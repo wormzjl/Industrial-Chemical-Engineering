@@ -26,8 +26,8 @@ import java.util.function.LongFunction;
  * <li>FEEDWATER, an inlet: a void at {@code P_high}, 1.1 times the stored drum set, whose valve takes the level law's target
  * into its account; the cycle ({@link BoilerOperation}) takes the account whole into the drum;</li>
  * <li>STEAM and BLOWDOWN, outlets: the cycle credits their accounts (the steam stated at {@code h_g} of the release floor, Q1;
- * the blowdown drum liquid at {@code h_f} with its tags and solids); a generator at the delivery pressure gives each into its
- * line;</li>
+ * the blowdown drum liquid at {@code h_f} with its tags and solids); a generator at the outlet, the stored set less the
+ * outlet's loss ({@link BoilerLaws#outlet}), gives each into its line;</li>
  * <li>FUEL, an inlet: a void at 1.5 bar whose valve takes the firing's fuel (a fuel heater's; none in this package).</li>
  * </ul>
  * A header that takes less leaves the steam account full: an account is debited only by what its island booked, so the
@@ -89,13 +89,14 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     static double storedSet(FluidDeviceSpec spec){var b=spec.boiler();if(b==null)return 0;double p=b.set();return p>0&&!spec.refusesSet(p)?p:0;}
     /**
      * The pressure each port node of a boiler with {@code spec} stands at, Pa (plan section 3.3's table): the feedwater void at
-     * {@code P_high}, the steam and blowdown generators at the delivery pressure, the fuel void at 1.5 bar, a fitted safety valve's
+     * {@code P_high}, the steam and blowdown generators at the outlet (the stored set less
+     * 0.2 bar, {@link BoilerLaws#outlet}; they stay there while a controller holds the set lower), the fuel void at 1.5 bar, a fitted safety valve's
      * generator at its set; the ambient for every one while the stored set is refused (the unit then takes nothing).
      */
     static double pressure(FluidDeviceSpec spec,Nozzle nozzle) {
-        double set=storedSet(spec);var b=spec.boiler();
-        if(!(set>0)||b==null)return DesalterCut.NO_SET;
-        return switch(nozzle){case FEEDWATER->BoilerLaws.high(set);case STEAM,BLOWDOWN->b.delivery();case FUEL->FUEL_PRESSURE;case RELIEF->spec.relief()>0?spec.relief():DesalterCut.NO_SET;};
+        double set=storedSet(spec);
+        if(!(set>0)||spec.boiler()==null)return DesalterCut.NO_SET;
+        return switch(nozzle){case FEEDWATER->BoilerLaws.high(set);case STEAM,BLOWDOWN->BoilerLaws.outlet(set);case FUEL->FUEL_PRESSURE;case RELIEF->spec.relief()>0?spec.relief():DesalterCut.NO_SET;};
     }
     /**
      * The port nodes' states of every boiler unit among {@code records}, put in {@code stock} under their identities, as a
@@ -170,12 +171,12 @@ public final class BoilerCut implements IslandCoordinator.Ports {
     double tdsSet(long id,FluidDeviceSpec spec){return tdsSet(controlPlans,id,spec);}
     /**
      * The drum set in force under {@code plans} (WP8: the cycle's set; the saved set in {@code spec} never moves): a plan
-     * between the delivery plus 0.2 bar and the stored set, else the stored set; 0 where the stored set is refused.
+     * between the least set ({@link FluidDeviceSpec#MIN_RELIEF} plus the outlet's loss) and the stored set, else the stored set; 0 where the stored set is refused.
      */
     public static double drumSet(Plans plans,long id,FluidDeviceSpec spec) {
-        double stored=storedSet(spec);var b=spec.boiler();if(!(stored>0)||b==null)return 0;
+        double stored=storedSet(spec);if(!(stored>0)||spec.boiler()==null)return 0;
         double p=plans.pressure(id);
-        return p>0?Math.max(b.delivery()+BoilerLaws.SET_GAP,Math.min(stored,p)):stored;
+        return p>0?Math.max(FluidDeviceSpec.MIN_RELIEF+BoilerLaws.OUTLET_LOSS,Math.min(stored,p)):stored;
     }
     /** The blowdown target in force under {@code plans}, kg/kg: a plan clamped to 500 to 5000 mg/kg, else the saved one. */
     public static double tdsSet(Plans plans,long id,FluidDeviceSpec spec){double t=plans.tds(id);return t>0?Math.clamp(t,BoilerLaws.TDS_MIN,BoilerLaws.TDS_MAX):spec.boiler().tds();}

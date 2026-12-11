@@ -235,14 +235,11 @@ public final class UnitDoors {
     }
 
     /**
-     * A boiler drum's rows (WP9): its pressures and blowdown target, then what the run read: the steam, feed and blowdown, the
+     * A boiler drum's rows (WP9): its set (its one pressure; the steam leaves at its outlet) and blowdown target, then what the run read: the steam, feed and blowdown, the
      * drum water's dissolved solids and the scale's growth.
      */
     private static void drum(Rows r, SheetContext x) {
-        double delivery = r.number("delivery");
-        if (Double.isNaN(delivery)) delivery = com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY;
-        r.group("drum", r.entry("delivery", x.text("door.delivery_pressure"), Quantity.PRESSURE, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.DELIVERY),
-                r.entry("pressure", x.text("door.drum_pressure"), Quantity.PRESSURE, delivery + com.wormzjl.icheme.science.fluid.network.BoilerLaws.SET_GAP),
+        r.group("drum", r.entry("pressure", x.text("door.drum_pressure"), Quantity.PRESSURE, com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.SET),
                 r.entry("tds", x.text("door.tds_target"), Quantity.CONTENT, com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_DEFAULT));
         r.group("drum_readings", Door.meter(x.text("door.steam"), r.reading("steam", 1, 3), "kg/s"), Door.meter(x.text("door.feedwater"), r.reading("feed", 1, 3), "kg/s"),
                 Door.meter(x.text("door.blowdown"), r.reading("blowdown", 1, 3), "kg/s"), Door.meter(x.text("door.drum_tds"), r.reading("tds", 1e-6, 0), "mg/kg"),
@@ -341,13 +338,17 @@ public final class UnitDoors {
             case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> coolingTower(r);
             case "fired_heater" -> {
                 boolean separate = FiredHeaterUnit.separateCoils(unit.params());
-                r.group(separate ? "radiant" : "set_point", outletTemperature(r, "temperature"));
+                // The coils' outlet pressure (batch 2026-12-11-crude-heater-outlet): blank, the coils lose their drop from the inlet.
+                r.group(separate ? "radiant" : "set_point", outletTemperature(r, "temperature"), r.entry(FiredHeaterUnit.PRESSURE, x.text("door.outlet_pressure"), Quantity.PRESSURE));
                 if (separate) r.group("convection", outletTemperature(r, "convection_temperature"));
                 r.group("firing", r.entry("limit", x.text("door.limit"), Quantity.MEGAWATT));
                 if (!sized(x, unit)) r.group("drops", r.entry("radiant_drop", x.text("door.radiant"), Quantity.PRESSURE), r.entry("convection_drop", x.text("door.convection"), Quantity.PRESSURE));
                 else if (separate) r.group("drops_flow", drop(r, x, "radiant_drop", "door.radiant"), drop(r, x, "convection_drop", "door.convection"));
                 else r.group("drops_flow", drop(r, x, "coils", "door.coils"));
-                r.readings(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"), Door.meter(x.text("door.vapour_out"), r.reading("vapour", .01, 1), "%"));
+                var meters = new ArrayList<Column.Row>(List.of(Door.meter(x.text("door.duty"), r.reading("duty", 1e6, 2), "MW"), Door.meter(x.text("door.vapour_out"), r.reading("vapour", .01, 1), "%")));
+                if (unit.params().json().has(FiredHeaterUnit.PRESSURE))
+                    meters.add(Door.meter(x.text("door.pass_valves"), r.reading("valves", u.pressure().si(1), 2), u.pressure().symbol()));
+                r.readings(meters.toArray(Column.Row[]::new));
                 if (view.tab == 0) glass = UnitGlass.heat(x, unit, HeatSides.Unit.FIRED_HEATER, HeatSides.Side.RADIANT);
             }
             case "pump", "compressor" -> {
@@ -426,6 +427,11 @@ public final class UnitDoors {
     /** A coil's or a cooler's set point: the outlet temperature that {@code field} holds. */
     private static Column.Row outletTemperature(Rows r, String field) {
         return r.entry(field, r.x.text("door.outlet_temperature"), Quantity.TEMPERATURE);
+    }
+
+    /** An entry the player may leave blank, which takes its setting off: a duty limit, a fired heater's coil outlet pressure. */
+    private static boolean optional(Flowsheet.Unit unit, String key) {
+        return key.equals("limit") || unit.type().equals("fired_heater") && key.equals(FiredHeaterUnit.PRESSURE);
     }
 
     /** Whether the unit holds a size the constructor builds, whose law the run reads for its drops ({@code SizedPassages.of}). */
@@ -547,9 +553,9 @@ public final class UnitDoors {
             x.editor().setParams(id, new Params(json), step);
             return;
         }
-        if (key.equals("limit") && text.isBlank()) {
+        if (text.isBlank() && optional(x.editor().unit(id), key)) {
             var json = x.editor().unit(id).params().json().deepCopy();
-            json.remove("limit");
+            json.remove(key);
             x.editor().setParams(id, new Params(json), step);
             return;
         }

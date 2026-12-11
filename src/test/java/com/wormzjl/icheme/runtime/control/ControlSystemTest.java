@@ -860,8 +860,8 @@ class ControlSystemTest {
 
     /**
      * WP8: a controller's plan moves the boiler's cycle's set, never the saved one. The plans reach the cut as
-     * FluidWorldAuthority wires them (each kind's plan in force, NaN for none); the drum set is bounded by the delivery plus
-     * 0.2 bar and the stored set; the plans leave with their holder and the saved sets act again.
+     * FluidWorldAuthority wires them (each kind's plan in force, NaN for none); the drum set is bounded by the least set (the
+     * safety valve's least set plus the outlet's 0.2 bar) and the stored set; the plans leave with their holder and the saved sets act again.
      */
     @Test
     void aBoilerPlanMovesTheCyclesSetAndNeverTheSavedOne() {
@@ -874,7 +874,7 @@ class ControlSystemTest {
             public double tds(long id) { return plan(id, ControlOutput.Kind.BOILER_TDS); }
         };
         var saved = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 3.26e6, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.FUEL,
-                9e5, 10.2e5, 3000e-6, true);
+                10.2e5, 3000e-6, true);
         var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(10, 298.15, 101325, new double[]{1}, com.wormzjl.icheme.runtime.fluid.SlurryFeed.NONE, 2.4)
                 .withBoiler(saved);
         assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "no plan: the saved set");
@@ -895,9 +895,11 @@ class ControlSystemTest {
         plans.commit();
         assertEquals(10.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), "a plan never raises the set above the saved one");
         assertEquals(5000e-6, com.wormzjl.icheme.runtime.fluid.BoilerCut.tdsSet(cut, boiler, spec), 1e-18, "the target's range");
-        plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(5e5)));
+        plans.scanned(a, Map.of(ControlOutput.of(boiler, ControlOutput.Kind.BOILER_PRESSURE), new HandleWrite.Value(1e5)));
         plans.commit();
-        assertEquals(9.2e5, com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), 1e-6, "the delivery plus 0.2 bar at the least");
+        // A plan of 1 bar takes the least set, 1.31325 bar (was a plan of 5 bar taking the delivery plus 0.2 bar, 9.2 bar).
+        assertEquals(com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.MIN_RELIEF + com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS,
+                com.wormzjl.icheme.runtime.fluid.BoilerCut.drumSet(cut, boiler, spec), 1e-6, "the least set at the least");
 
         plans.retain(Set.of());
         plans.commit();
@@ -957,7 +959,7 @@ class ControlSystemTest {
                     new com.wormzjl.icheme.science.fluid.network.FlowControl.Passive()).build();
             var spec = new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(1, 298.15, 101325, new double[]{1});
             if (id == shell) spec = spec.withBoiler(new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Boiler(20, 0,
-                    com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS, 10e5, 10.2e5, 3000e-6, true));
+                    com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS, 10.2e5, 3000e-6, true));
             records.put(id, new com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration(device, spec, 0));
         }
         var nodes = List.of(tube, tubeOut, shell);

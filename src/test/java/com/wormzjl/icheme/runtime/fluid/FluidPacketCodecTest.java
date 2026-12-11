@@ -777,7 +777,7 @@ class FluidPacketCodecTest {
      */
     @Test void theNoiseAnswerRoundTripsAndHoldsAtMostSixteenSources() {
         var sources=new java.util.ArrayList<Noise.Source>();
-        for(var kind:Noise.Kind.values())sources.add(new Noise.Source(new BlockPos(kind.ordinal(),70,-9),kind,70+kind.ordinal()*4f,.5f+kind.ordinal()*.1f));
+        for(var kind:Noise.Kind.values())sources.add(new Noise.Source(new BlockPos(kind.ordinal(),70,-9),kind,70+kind.ordinal()*3f,.5f+kind.ordinal()*.1f));
         var answer=new FluidNetwork.NoiseSources(sources);
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
         try{

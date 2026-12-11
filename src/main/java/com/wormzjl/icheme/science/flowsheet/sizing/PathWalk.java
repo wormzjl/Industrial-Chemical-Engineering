@@ -71,12 +71,32 @@ final class PathWalk {
         if (unit == null) return null;
         String port = from.port();
         return switch (unit.type()) {
+            // A boiler drum's steam and blowdown (a shell boiler's, a steam kettle's shell) start at the run's outlet streams'
+            // pressure: the drum's outlet, its set less the outlet's loss (batch 2026-12-11-boiler-one-pressure).
             case "pump", "compressor", "steam_turbine", "drum", "desalter", "storage_tank", "shell_boiler" -> unit.id();
             case "kettle" -> port.equals("tube_out") ? null : unit.id();
             case COLUMN -> port.equals(ColumnUnit.CONDENSER_OUT) || port.equals(ColumnUnit.REBOILER_OUT) || port.startsWith(ColumnUnit.PUMPAROUND) ? null : unit.id();
             case "valve" -> set(unit) ? unit.id() : null;
+            // A heater whose door sets its coils' outlet (batch 2026-12-11-crude-heater-outlet) holds it there.
+            case "fired_heater" -> held(unit) && stream.id().equals(wires.getOrDefault(unit.id(), Map.of()).get(heldOutlet(unit))) ? unit.id() : null;
             default -> null;
         };
+    }
+
+    /** Whether a fired heater's door sets its coils' outlet pressure, which its pass valves hold. */
+    private static boolean held(Flowsheet.Unit heater) {
+        return !Double.isNaN(FiredHeaterUnit.outletPressure(heater.params()));
+    }
+
+    /** Whether a heater's convection coil feeds its radiant coil straight through a drawn crossover. */
+    private boolean crossover(Flowsheet.Unit heater) {
+        var wired = wires.getOrDefault(heater.id(), Map.of());
+        return FiredHeaterUnit.separateCoils(heater.params()) && wired.get("convection_out") != null && wired.get("convection_out").equals(wired.get("radiant_in"));
+    }
+
+    /** The outlet whose pressure a heater's door sets: the radiant coil's, the pair's in series. */
+    private static String heldOutlet(Flowsheet.Unit heater) {
+        return FiredHeaterUnit.separateCoils(heater.params()) ? "radiant_out" : "out";
     }
 
     /** Whether a valve holds its outlet, which ends a path and starts the next; one set to a drop is a step. */
@@ -110,9 +130,12 @@ final class PathWalk {
             case "cooler" -> through(walk, id, id, CoolerUnit.DROP, params.number(CoolerUnit.DROP, 0), streamId, "out", steps, seen, sized, paths);
             case "fired_heater" -> {
                 switch (port) {
-                    case "in" -> through(walk, id, id, FiredHeaterUnit.COILS, params.number(FiredHeaterUnit.RADIANT_DROP, 0) + params.number(FiredHeaterUnit.CONVECTION_DROP, 0), streamId, "out", steps, seen, sized, paths);
-                    case "convection_in" -> through(walk, id, id, FiredHeaterUnit.CONVECTION_DROP, params.number(FiredHeaterUnit.CONVECTION_DROP, 0), streamId, "convection_out", steps, seen, sized, paths);
-                    default -> through(walk, id, id, FiredHeaterUnit.RADIANT_DROP, params.number(FiredHeaterUnit.RADIANT_DROP, 0), streamId, "radiant_out", steps, seen, sized, paths);
+                    case "in" -> coils(walk, unit, FiredHeaterUnit.COILS, params.number(FiredHeaterUnit.RADIANT_DROP, 0) + params.number(FiredHeaterUnit.CONVECTION_DROP, 0), streamId, "out", steps, seen, sized, paths);
+                    case "convection_in" -> {
+                        if (held(unit) && crossover(unit)) pair(walk, unit, streamId, steps, seen, sized, paths);
+                        else through(walk, id, id, FiredHeaterUnit.CONVECTION_DROP, params.number(FiredHeaterUnit.CONVECTION_DROP, 0), streamId, "convection_out", steps, seen, sized, paths);
+                    }
+                    default -> coils(walk, unit, FiredHeaterUnit.RADIANT_DROP, params.number(FiredHeaterUnit.RADIANT_DROP, 0), streamId, "radiant_out", steps, seen, sized, paths);
                 }
             }
             case COLUMN -> column(walk, unit, port, streamId, steps, seen, sized, paths);
@@ -142,7 +165,7 @@ final class PathWalk {
     /** A boiler drum's {@code P_high}, bar: 1.1 times its set ({@code BoilerLaws.high}); null for a door the run refuses. */
     private static @Nullable Double high(com.wormzjl.icheme.science.flowsheet.Params params) {
         try {
-            return com.wormzjl.icheme.science.fluid.network.BoilerLaws.high(com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.pressures(params)[0]) / 1e5;
+            return com.wormzjl.icheme.science.fluid.network.BoilerLaws.high(com.wormzjl.icheme.science.flowsheet.unit.SteamDrum.set(params)) / 1e5;
         } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
             return null;
         }
@@ -176,16 +199,121 @@ final class PathWalk {
     }
 
     /**
+     * A fired heater's last coil, or its pair in series: a side as {@link #through}; where the door sets the coils' outlet, the path
+     * ends there, its pass valves the taker of what is left, and the next starts at the outlet ({@link #start}).
+     */
+    void coils(Walk walk, Flowsheet.Unit heater, String passage, double typed, String streamId, String outlet, List<PressurePath.Step> steps, java.util.Set<String> seen, Map<String, SizedUnit> sized, List<PressurePath> paths) {
+        if (!held(heater)) {
+            through(walk, heater.id(), heater.id(), passage, typed, streamId, outlet, steps, seen, sized, paths);
+            return;
+        }
+        double set = FiredHeaterUnit.outletPressure(heater.params());
+        var in = run.streams().get(streamId);
+        var out = sizing.stream(heater.id(), outlet);
+        var size = sized.get(heater.id()) == null ? null : sized.get(heater.id()).size();
+        Double lost = in == null || in.empty() || out.empty() ? null : heldLoss(size, passage, in, out, set);
+        steps.add(new PressurePath.Step(heater.id(), passage, (lost != null ? lost : typed) / 1e5, typed / 1e5));
+        end(walk, heater.id(), set / 1e5, steps, heater.id(), paths);
+    }
+
+    /**
+     * A held heater's coils through a direct crossover: the convection coil, the crossover's line and the radiant coil, each a step
+     * at design flow from the inlet at which the pair leaves the stream at the set, as the pass valves before the convection coil let
+     * it down; the path ends there, the valves the taker.
+     */
+    void pair(Walk walk, Flowsheet.Unit heater, String streamId, List<PressurePath.Step> steps, java.util.Set<String> seen, Map<String, SizedUnit> sized, List<PressurePath> paths) {
+        String id = heater.id(), cross = wires.get(id).get("convection_out");
+        seen.add(cross);
+        var params = heater.params();
+        double set = FiredHeaterUnit.outletPressure(params), convectionTyped = params.number(FiredHeaterUnit.CONVECTION_DROP, 0), radiantTyped = params.number(FiredHeaterUnit.RADIANT_DROP, 0);
+        var line = lines.get(cross);
+        double lineLoss = line == null ? 0 : drop(line) * 1e5;
+        var in = run.streams().get(streamId);
+        var convected = sizing.stream(id, "convection_out");
+        var out = sizing.stream(id, "radiant_out");
+        var size = sized.get(id) == null ? null : sized.get(id).size();
+        double convection = convectionTyped, radiant = radiantTyped;
+        if (size instanceof HeaterSizing.Size coils && UnitSize.built(coils) != null && in != null && !in.empty() && !convected.empty() && !out.empty()) {
+            java.util.function.DoubleUnaryOperator first = inlet -> SizedPassages.coils(coils, FiredHeaterUnit.CONVECTION_DROP, at(in, inlet), convected, basis.designFlow(), thermo);
+            java.util.function.DoubleUnaryOperator second = inlet -> SizedPassages.coils(coils, FiredHeaterUnit.RADIANT_DROP, at(convected, inlet), out, basis.designFlow(), thermo);
+            // A crossover under half the set leaves the radiant coil under it too: counted so without reading a state there.
+            double inlet = inlet(set, in.pressure(), at -> {
+                double cross0 = at - first.applyAsDouble(at) - lineLoss;
+                return cross0 < set / 2 ? cross0 - set : cross0 - second.applyAsDouble(cross0) - set;
+            });
+            convection = first.applyAsDouble(inlet);
+            radiant = second.applyAsDouble(inlet - convection - lineLoss);
+        }
+        steps.add(new PressurePath.Step(id, FiredHeaterUnit.CONVECTION_DROP, convection / 1e5, convectionTyped / 1e5));
+        steps.add(new PressurePath.Step(cross, PressurePath.Step.LINE, lineLoss / 1e5, 0));
+        steps.add(new PressurePath.Step(id, FiredHeaterUnit.RADIANT_DROP, radiant / 1e5, radiantTyped / 1e5));
+        end(walk, id, set / 1e5, steps, id, paths);
+    }
+
+    /** {@code stream} at {@code pressure} with its enthalpy: as a valve lets it down, or as it would stand there. */
+    private com.wormzjl.icheme.science.flowsheet.FlowStream at(com.wormzjl.icheme.science.flowsheet.FlowStream stream, double pressure) {
+        return pressure == stream.pressure() ? stream : thermo.heated(stream, 0, pressure);
+    }
+
+    /**
+     * What a held heater's coils lose at design flow (Pa): from the inlet at which their law leaves {@code in} at {@code set}, as its
+     * pass valves let it down; above {@code in}'s own pressure where the valves would need more than it holds. Null where the size
+     * has no law (the door's typed drop then stands), as in {@link SizedPassages#drop}.
+     */
+    private @Nullable Double heldLoss(@Nullable UnitSize size, String passage, com.wormzjl.icheme.science.flowsheet.FlowStream in, com.wormzjl.icheme.science.flowsheet.FlowStream out, double set) {
+        if (!(size instanceof HeaterSizing.Size heater) || UnitSize.built(heater) == null) return null;
+        java.util.function.DoubleUnaryOperator loss = inlet -> SizedPassages.coils(heater, passage, at(in, inlet), out, basis.designFlow(), thermo);
+        return loss.applyAsDouble(inlet(set, in.pressure(), inlet -> inlet - loss.applyAsDouble(inlet) - set));
+    }
+
+    /**
+     * The inlet pressure (Pa) at which {@code gap}, what the coils leave over the set, comes within {@link #HELD_SAME} of zero: from
+     * the set the coils lose something, so it is under zero there; the high end starts at {@code start} (at least twice the set) and
+     * grows until the coils leave at or over the set. A secant step inside the bracket, a halving every third round.
+     */
+    private static double inlet(double set, double start, java.util.function.DoubleUnaryOperator gap) {
+        double low = set, lowGap = gap.applyAsDouble(low), high = Math.max(start, 2 * set), highGap = gap.applyAsDouble(high);
+        for (int grow = 0; highGap < 0 && grow < HELD_ROUNDS; grow++) {
+            low = high;
+            lowGap = highGap;
+            high = set + 2 * (high - set);
+            highGap = gap.applyAsDouble(high);
+        }
+        for (int round = 0; round < HELD_ROUNDS && highGap > HELD_SAME && highGap - lowGap > 0; round++) {
+            double middle = round % 3 == 2 ? 0.5 * (low + high) : high - highGap * (high - low) / (highGap - lowGap);
+            if (!(middle > low && middle < high)) middle = 0.5 * (low + high);
+            double g = gap.applyAsDouble(middle);
+            if (g >= 0) {
+                high = middle;
+                highGap = g;
+            } else {
+                low = middle;
+                lowGap = g;
+            }
+        }
+        return high;
+    }
+
+    /** The held coils' search: within this of the set (Pa), at most this many rounds. */
+    private static final double HELD_SAME = 100;
+    private static final int HELD_ROUNDS = 40;
+
+    /**
      * A unit's side: one step, at design flow by {@code item}'s size where it has one the constructor builds, else the door's
      * {@code typed} (Pa); then on along what leaves by {@code outlet}.
      */
     void through(Walk walk, String unit, String item, String passage, double typed, String streamId, String outlet, List<PressurePath.Step> steps, java.util.Set<String> seen, Map<String, SizedUnit> sized, List<PressurePath> paths) {
+        step(unit, item, passage, typed, streamId, outlet, steps, sized);
+        onward(walk, unit, outlet, steps, seen, sized, paths);
+    }
+
+    /** A unit's side as one step of {@code steps}: at design flow by {@code item}'s size where it has one the constructor builds, else the door's {@code typed} (Pa). */
+    private void step(String unit, String item, String passage, double typed, String streamId, String outlet, List<PressurePath.Step> steps, Map<String, SizedUnit> sized) {
         var in = run.streams().get(streamId);
         var out = sizing.stream(unit, outlet);
         var size = sized.get(item) == null ? null : sized.get(item).size();
         var law = in == null || in.empty() ? null : SizedPassages.drop(size, passage, in, out.empty() ? null : out, basis.designFlow(), thermo);
         steps.add(new PressurePath.Step(item, passage, (law != null ? law : typed) / 1e5, typed / 1e5));
-        onward(walk, unit, outlet, steps, seen, sized, paths);
     }
 
     /** On along what leaves {@code unit} by {@code port}: a free outlet's own stream ends the path there. */

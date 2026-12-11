@@ -58,7 +58,7 @@ public final class BoilerView {
         double resistance = BoilerLaws.resistance(scale, b.area());
         var alarms = reading == null ? List.<String>of()
                 : reading.alarms().stream().sorted().map(Enum::name).toList();
-        return new FluidView.Boiler(b.heater().name(), b.delivery(), b.set(), b.high(), b.tds(), b.on(), height, levelSet,
+        return new FluidView.Boiler(b.heater().name(), b.set(), b.high(), b.tds(), b.on(), height, levelSet,
                 pressure, temperature, level, steam, feed, blowdown, firing, tds, hardness, metal,
                 scale, scale / b.area(), resistance, alarms, held, inventory(reading, contents, water), supply,
                 // A fitted safety valve's flow at the last cycle (D4), none without a valve.

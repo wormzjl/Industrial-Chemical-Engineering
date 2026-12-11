@@ -229,7 +229,7 @@ public final class CrudeUnitPlant {
      * the stream {@code STEAM} with its column end open. The plant's run makes the same steam in the same calculations, since
      * nothing downstream reaches back into the boilers, so the row equals the steam the column gets to the last digit and the
      * column's {@code column.steam_cool} check ({@code supply < row}) stays quiet. Saturated at {@link #SUPPLY} since D9, about
-     * 425 K; it follows the delivery.
+     * 425 K; it follows the drums' outlet, {@link #BOILER_SET} less the outlet's loss.
      *
      * @throws IllegalStateException where that run is not steady
      */
@@ -400,32 +400,35 @@ public final class CrudeUnitPlant {
     }
 
     /**
-     * The boilers' feedwater supply, Pa (15 bar: over the drum's {@code P_high}, 11.22 bar at its default set of 10.2 bar, so
-     * the feed void always takes it); the least bore of the world's makeup line, m (or the nozzle's largest), through which the
+     * The boilers' feedwater supply, Pa (15 bar: over the drum's {@code P_high}, 11.22 bar at the world's default set of 10.2 bar
+     * that a drum holds until the start sets it to {@link #BOILER_SET}, 5.72 bar after, so the feed void always takes it); the least bore of the world's makeup line, m (or the nozzle's largest), through which the
      * empty basin fills; the circulation pump's head over the tower's spray nozzle, m: the condenser's tubes and the loop's
      * piping, on the high side (a regulated drive turns slower, never past its top).
      */
     public static final double FEEDWATER_PRESSURE = 15e5, MAKEUP_BORE = .2, CIRCULATION_HEAD = 20;
     /**
-     * The sheet's boilers ({@link #boilers}): how many stand in parallel; their drums' set, Pa (the world's default, 10.2 bar);
+     * The sheet's boilers ({@link #boilers}): how many stand in parallel; their drums' set, Pa: the header's {@link #SUPPLY} plus
+     * the outlet's loss {@code BoilerLaws.OUTLET_LOSS}, 5.2 bar, so the steam leaves at the header's 5 bar (batch
+     * 2026-12-11-boiler-one-pressure: a drum has one pressure; 10.2 bar, the world's default, before);
      * their heater by the tile's name ({@code liquid}: the fuel burner, {@code EquipmentShape.BoilerHeater.FUEL}); the mixer
      * that joins their steam; where they stand on the drawing.
      */
     public static final int BOILERS = 2;
-    public static final double BOILER_SET = 10.2e5;
+    public static final double BOILER_SET = SUPPLY + com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS;
     public static final String BOILER_HEATER = "liquid", STEAM_MIXER = "M-101";
     static final int BOILER_X = 700, BOILER_Y = 262, BOILER_PITCH = 88, MIXER_X = 848, MIXER_Y = 304;
     /**
      * The sheet's tower loop ({@link #coolingLoop}): the tower's tag, its cells' width, m, and count (one row), the least fill
-     * area that holds the condenser's water at the tower's design loading (2 kg/s per m²: Size all's 724 kg/s on 362 m², six
-     * cells of 8 m, 384 m²; checked against the sized circulation); the circulation pump's tag; the loop's streams; the makeup's first guess,
+     * area that holds the condenser's water at the tower's design loading (2 kg/s per m²: Size all's 811 kg/s on 406 m², three
+     * cells of 12 m, 432 m², batch 2026-12-11-crude-heater-outlet; six of 8 m before; checked against the sized circulation); the
+     * circulation pump's tag; the loop's streams; the makeup's first guess,
      * kg/s (the tower sets it); where they stand on the drawing; liquid water's density, kg/m³, and gravity, m/s², for the pump's
      * rise.
      */
     public static final String COOLING_TOWER = "CT-101", CIRCULATION_PUMP = "P-103", COLD_WATER = "cold water", COOLING_WATER = "cooling water", WARM_WATER = "warm water",
             MAKEUP_WATER = "MAKEUP WATER", TOWER_BLOWDOWN = "TOWER BLOWDOWN";
-    public static final double TOWER_CELL = 8, MAKEUP_GUESS = 15, WATER_DENSITY = 997, GRAVITY = 9.81;
-    public static final int TOWER_CELLS = 6;
+    public static final double TOWER_CELL = 12, MAKEUP_GUESS = 15, WATER_DENSITY = 997, GRAVITY = 9.81;
+    public static final int TOWER_CELLS = 3;
     static final int TOWER_X = 744, TOWER_Y = 10, CIRCULATION_X = 830, CIRCULATION_Y = 96;
     /**
      * The utilities' lines on the drawing, sheet units: their bends, and a pill's centre last where the line ends at the sheet's
@@ -561,7 +564,7 @@ public final class CrudeUnitPlant {
                 new Flowsheet.Unit(RESIDUE_EXCHANGER, "exchanger", RESIDUE_EXCHANGER, 130, 330, json("{\"target\":\"outlet\",\"side\":\"shell\",\"temperature\":" + RESIDUE_TEMPERATURE
                         + ",\"tube_drop\":0.5e5,\"shell_drop\":0.3e5}")),
                 new Flowsheet.Unit(HEATER, "fired_heater", HEATER, 230, 290, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + input.feedTemperatureKelvin()
-                        + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5}")),
+                        + ",\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5,\"" + FiredHeaterUnit.PRESSURE + "\":" + (door.topPressure() + HEATER_OUTLET_RISE) + "}")),
                 new Flowsheet.Unit(WASH_PUMP, "pump", WASH_PUMP, 130, 250, json("{\"target\":\"outlet\",\"pressure\":" + WASH_PRESSURE + "}")),
                 new Flowsheet.Unit(STARTUP_HEATER, "fired_heater", STARTUP_HEATER, 110, 130, json("{\"coils\":\"series\",\"target\":\"outlet\",\"temperature\":" + STARTUP_OUTLET
                         + ",\"radiant_drop\":" + STARTUP_RADIANT_DROP + ",\"convection_drop\":" + STARTUP_CONVECTION_DROP + "}")),
@@ -580,8 +583,9 @@ public final class CrudeUnitPlant {
      * The column's steam from the plant's own boilers (batch 2026-12-10-test-world-utilities, D6): {@link #BOILERS} fuel-fired
      * shell boilers in parallel, each its boiler feed of water alone (the tile sets its flow to make its share of the column's
      * steam row, at {@code BoilerLaws.FEED_TEMPERATURE} and {@link #FEEDWATER_PRESSURE}, at the sheet's water hardness) and its
-     * blowdown to the sheet's edge; their steam delivered at {@link #SUPPLY}, joined by {@link #STEAM_MIXER} into the column's
-     * steam port as the stream {@code STEAM}. The drums stand at {@link #BOILER_SET}, the world's default set. The plant has one
+     * blowdown to the sheet's edge; their steam leaving at {@link #SUPPLY}, joined by {@link #STEAM_MIXER} into the column's
+     * steam port as the stream {@code STEAM}. The drums stand at {@link #BOILER_SET}, the header's pressure plus the outlet's
+     * loss. The plant has one
      * steam row.
      */
     private static void boilers(ColumnDoor door, FlowThermo thermo, List<Flowsheet.Unit> units, List<Flowsheet.Stream> streams) {
@@ -591,8 +595,8 @@ public final class CrudeUnitPlant {
         for (int k = 1; k <= BOILERS; k++) {
             String tag = boiler(k);
             int y = BOILER_Y + (k - 1) * BOILER_PITCH;
-            units.add(new Flowsheet.Unit(tag, "shell_boiler", tag, BOILER_X, y, json("{\"heater\":\"" + BOILER_HEATER + "\",\"delivery\":" + SUPPLY
-                    + ",\"pressure\":" + BOILER_SET + ",\"steam\":" + share + "}")));
+            units.add(new Flowsheet.Unit(tag, "shell_boiler", tag, BOILER_X, y, json("{\"heater\":\"" + BOILER_HEATER
+                    + "\",\"pressure\":" + BOILER_SET + ",\"steam\":" + share + "}")));
             streams.add(new Flowsheet.Stream(boilerFeed(k), boilerFeed(k), null, new Flowsheet.End(tag, com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.FEED),
                     new Flowsheet.Feed(com.wormzjl.icheme.science.fluid.network.BoilerLaws.FEED_TEMPERATURE, FEEDWATER_PRESSURE, Map.of("Water", share / thermo.waterMass()), List.of())));
             // On the drawing the steam rises from the drum's top, passes east of the drums and enters the mixer from the west; the
@@ -1049,6 +1053,13 @@ public final class CrudeUnitPlant {
      * stands 689 kPa over its crude and wash's highest bubble pressure, 732 kPa at the startup heater's 130 °C set.
      */
     public static final double DESALTER_PRESSURE = 1421019.656463519;
+    /**
+     * H-101's coil outlet over the column's top pressure, Pa (batch 2026-12-11-crude-heater-outlet): the flash zone stands about
+     * 0.2 bar over the top (2.71 bar solved at the feed tray), and the transfer line takes up to 0.2 bar (the sized charge line
+     * loses 0.013 bar at design flow). The pass valves at the coils' inlet take the rest of the desalter's pressure, as the test
+     * world's desalter valve does.
+     */
+    public static final double HEATER_OUTLET_RISE = 0.4e5;
     /** The heater's fuel gas supply, Pa: methane at 3 bar. */
     public static final double FUEL_SUPPLY = 3e5;
 
@@ -1884,7 +1895,7 @@ public final class CrudeUnitPlant {
             double blowdownBore = Math.min(u.blowdownBore(), largest(front(tower, Role.BLOWDOWN, 0)));
             resize(blowdown, blowdownBore);
             connect(blowdown, blowdownBore);
-            delivered();
+            drumsSet();
             IChemE.LOGGER.info("review_operation utilities boilers={} feedwater_bore={} fuel_bore={} makeup_bore={} blowdown_bore={} contents={}", boilers.size(),
                     Math.min(u.feedwaterBore(), largest(front(boilers.getFirst(), Role.FEEDWATER, 0))), Math.min(u.fuelBore(), largest(front(boilers.getFirst(), Role.FUEL, 0))),
                     makeupBore, blowdownBore, contents);
@@ -1905,16 +1916,17 @@ public final class CrudeUnitPlant {
             return out;
         }
 
-        private boolean delivered;
+        private boolean drumsSet;
 
         /**
-         * Whether every boiler delivers at {@link #SUPPLY} (always true without boilers): each registered drum not yet at it gets
-         * its delivery in one edit, as the boiler page's set points queue it ({@code FluidNetwork.BoilerSets}); its drum set
-         * stays at its default (10.2 bar, so {@code P_high} 11.22 bar, under the feedwater's {@link #FEEDWATER_PRESSURE}).
+         * Whether every boiler's drum stands set to {@link #BOILER_SET} (always true without boilers), so its steam leaves at
+         * {@link #SUPPLY}: each registered drum not yet at it gets its set in one edit, as the boiler page's set points queue it
+         * ({@code FluidNetwork.BoilerSets}); {@code P_high} 5.72 bar, under the feedwater's {@link #FEEDWATER_PRESSURE} (batch
+         * 2026-12-11-boiler-one-pressure; the drum stayed at the world's 10.2 bar before).
          * False while a drum is not yet registered as a boiler.
          */
-        public boolean delivered() {
-            if (delivered) return true;
+        public boolean drumsSet() {
+            if (drumsSet) return true;
             for (var b : boilers) {
                 var r = plant.world.registrations().get(fluidId(b));
                 if (r == null || r.spec().boiler() == null) return false;
@@ -1923,10 +1935,10 @@ public final class CrudeUnitPlant {
                 long id = fluidId(b);
                 var r = plant.world.registrations().get(id);
                 var boiler = r.spec().boiler();
-                if (boiler.delivery() != SUPPLY) plant.world.edit(id, r.revision(), r.device(), r.spec().withBoiler(boiler.withDelivery(SUPPLY)));
+                if (boiler.set() != BOILER_SET) plant.world.edit(id, r.revision(), r.device(), r.spec().withBoiler(boiler.withSet(BOILER_SET)));
             }
-            delivered = true;
-            IChemE.LOGGER.info("review_operation boilers delivery_kPa={} units={}", String.format(Locale.ROOT, "%.0f", SUPPLY / 1000), boilers.stream().map(this::fluidId).toList());
+            drumsSet = true;
+            IChemE.LOGGER.info("review_operation boilers set_kPa={} units={}", String.format(Locale.ROOT, "%.0f", BOILER_SET / 1000), boilers.stream().map(this::fluidId).toList());
             return true;
         }
 
@@ -2495,11 +2507,12 @@ public final class CrudeUnitPlant {
 
         /**
          * Whether the plant's own utilities run (always true without them; the start's UTILITIES step, batch
-         * 2026-12-10-test-world-utilities): every boiler delivering at {@link #SUPPLY} ({@link #delivered}); every motor's power
+         * 2026-12-10-test-world-utilities): every boiler's drum set to {@link #BOILER_SET} ({@link #drumsSet}); every motor's power
          * cable laid ({@link #motorsWired}: the circulation pump's with the column's); the basin at {@link #BASIN_READY} of its
          * level volume or more, then the circulation pump started in flow regulation ({@link #circulate}: its suction stands
          * empty until then); and both of these: the loop carrying {@link #WATER_READY} of the condenser's design water or more,
-         * and every drum's last cycle at or above its delivery pressure (within 0.1 %) with no {@link #TRIPS} alarm. The drums
+         * and every drum's last cycle at or above its outlet, {@code BoilerLaws.outlet(BOILER_SET)} (within 0.1 %; batch
+         * 2026-12-11-boiler-one-pressure), with no {@link #TRIPS} alarm. The drums
          * are read on their pressure, not on a steam flow: before the column starts its steam valve may pass nothing, so the
          * steam account fills and the release stops. {@link #utilityAdvanced} after each call says whether a drum's level or
          * pressure, the basin's level or the loop's flow rose. Logs every {@link #UTILITY_LOG} calls and when ready.
@@ -2507,7 +2520,7 @@ public final class CrudeUnitPlant {
         public boolean utilitiesReady() {
             utilityAdvanced = false;
             if (tower == null) return true;
-            if (!delivered() || !holdCirculation() || !motorsWired()) return false;
+            if (!drumsSet() || !holdCirculation() || !motorsWired()) return false;
             long ticks = plant.world.onlineTick();
             var sample = plant.world.towers().sample(fluidId(tower));
             double level = com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower());
@@ -2546,7 +2559,7 @@ public final class CrudeUnitPlant {
         /** What the utilities lack for the column's start ({@link #utilitiesReady}), or null where they run (always without them). */
         public @Nullable String utilitiesShort() {
             if (tower == null) return null;
-            if (!delivered) return "a boiler is not registered";
+            if (!drumsSet) return "a boiler is not registered";
             var out = new ArrayList<String>();
             double level = com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower());
             var sample = plant.world.towers().sample(fluidId(tower));
@@ -2555,11 +2568,12 @@ public final class CrudeUnitPlant {
             double design = java.util.Objects.requireNonNull(options.utilities()).condenserWater(), flow = circulation();
             if (!(circulating && flow >= WATER_READY * design))
                 out.add(String.format(Locale.ROOT, "the condenser water runs %.1f of %.1f kg/s", flow, WATER_READY * design));
+            double outlet = com.wormzjl.icheme.science.fluid.network.BoilerLaws.outlet(BOILER_SET);
             for (int k = 0; k < boilers.size(); k++) {
                 var r = plant.world.boilers().operation().reading(fluidId(boilers.get(k)));
                 if (r == null) out.add("boiler " + (k + 1) + " has no cycle");
-                else if (!(r.pressure() >= SUPPLY * (1 - 1e-3)) || !java.util.Collections.disjoint(r.alarms(), TRIPS))
-                    out.add(String.format(Locale.ROOT, "boiler %d at %.1f kPa (delivery %.1f) alarms %s", k + 1, r.pressure() / 1000, SUPPLY / 1000, r.alarms()));
+                else if (!(r.pressure() >= outlet * (1 - 1e-3)) || !java.util.Collections.disjoint(r.alarms(), TRIPS))
+                    out.add(String.format(Locale.ROOT, "boiler %d at %.1f kPa (outlet %.1f) alarms %s", k + 1, r.pressure() / 1000, outlet / 1000, r.alarms()));
             }
             return out.isEmpty() ? null : String.join("; ", out);
         }

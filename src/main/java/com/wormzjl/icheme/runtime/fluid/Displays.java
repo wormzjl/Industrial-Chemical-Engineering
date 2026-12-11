@@ -298,8 +298,16 @@ final class Displays {
         if(record==null||!FluidWorldAuthority.cell(record).equals(pos)||!record.device().position().dimension().equals(level.dimension().location().toString()))return null;
         return record;
     }
-    /** Whether {@code record}'s flue is watched: a fired heater's radiant coil, or a prime mover's fuel void (its stack). */
-    private static boolean flued(WorldTopologyLedger.Registration record){return FluidWorldAuthority.radiantCoil(record)||record.device().engineFuel();}
+    /**
+     * Whether {@code record}'s flue is watched: a fired heater's radiant coil, a prime mover's fuel void (its stack), or a
+     * shell boiler fired by fuel or a grate (its stack; batch 2026-12-11-minor-tasks, item 4).
+     */
+    private static boolean flued(WorldTopologyLedger.Registration record){return FluidWorldAuthority.radiantCoil(record)||record.device().engineFuel()||firedBoiler(record);}
+    /** Whether {@code record} is a shell boiler with a stack: its heater burns fuel or a grate's items. */
+    private static boolean firedBoiler(WorldTopologyLedger.Registration record) {
+        if(!BoilerCut.cut(record))return false;var h=record.spec().boiler().heater();
+        return h==FluidDeviceSpec.Heater.FUEL||h==FluidDeviceSpec.Heater.SOLID;
+    }
     /**
      * Tower {@code target}'s plume from the rates its island last accepted (a read): its dry air, its exhaust
      * ({@code TowerTransfer.exhaust}) and its evaporation; no air without rates or below {@code TowerTransfer.NO_AIR}.
@@ -323,6 +331,14 @@ final class Displays {
      */
     private com.wormzjl.icheme.network.FluidNetwork.HeaterFlue heaterFlue(com.wormzjl.icheme.network.FluidNetwork.Target target,Map<Long,IslandCoordinator.Snapshot> islands,java.util.function.Function<Long,IslandCoordinator.Snapshot> read) {
         long id=target.identity();var record=authority.registrations().get(id);if(record==null)return null;
+        if(firedBoiler(record)) {
+            // A shell boiler's stack (batch 2026-12-11-minor-tasks, item 4): its last cycle's firing, the stack over its drum,
+            // its flue gas and water ({@code BoilerHeaters.flue}); a cold stack before its first cycle.
+            var stack=authority.boilerHeaters.flue(id,record.spec().boiler(),authority.boilers.operation().reading(id));
+            if(stack==null)return null;
+            float flow=(float)stack.flow(),water=(float)Math.clamp(stack.water(),0,1);
+            return new com.wormzjl.icheme.network.FluidNetwork.HeaterFlue(target,(float)stack.firing(),(float)stack.stack(),Float.isFinite(flow)?flow:0,Float.isFinite(water)?water:0,stack.fuel().ordinal());
+        }
         if(record.device().engineFuel()) {
             // A prime mover's stack (batch 2026-11-10-prime-movers): its set's exhaust, by its fuel void.
             var stack=authority.shafts.primeMovers()==null?null:authority.shafts.primeMovers().flue(id);

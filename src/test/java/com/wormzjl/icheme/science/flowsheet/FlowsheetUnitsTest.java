@@ -434,6 +434,56 @@ final class FlowsheetUnitsTest {
         assertEquals(30e5 - 5.1e5, run.streams().get("hot crude").pressure(), 1e-6, "the radiant coil's drop alone");
     }
 
+    /**
+     * The door sets the coils' outlet (batch 2026-12-11-crude-heater-outlet): the pass valves let the crude down to the set plus the
+     * coils' typed drop, and the coils leave it at the set. At the lower outlet more of it boils at the same temperature.
+     */
+    @Test void aFiredHeatersPassValvesHoldItsCoilOutlet() {
+        String door = "{\"temperature\":640,\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5";
+        var held = closes(sheet().unit("H", "fired_heater", door + ",\"pressure\":3e5}").feed("in", "H", "a", feed(500, 30e5, WET_CRUDE, 100)).product("out", "H", "b").run());
+        assertEquals(3e5, held.streams().get("out").pressure(), 1e-6);
+        assertEquals(640, held.streams().get("out").temperature(), 1e-9);
+        assertEquals(30e5 - 7.6e5 - 3e5, reading(held, "H", "valves"), 1e-6);
+        var free = closes(sheet().unit("H", "fired_heater", door + "}").feed("in", "H", "a", feed(500, 30e5, WET_CRUDE, 100)).product("out", "H", "b").run());
+        assertTrue(reading(held, "H", "vapour") > reading(free, "H", "vapour"), "more of it boils");
+        assertTrue(reading(held, "H", "duty") > reading(free, "H", "duty"), "so it takes more heat");
+    }
+
+    /** An inlet that cannot reach the set plus the coils' drop passes the valves wide open, and the heater says so. */
+    @Test void aFiredHeaterShortOfItsSetOutletRunsFromItsInlet() {
+        var run = closes(sheet().unit("H", "fired_heater", "{\"temperature\":640,\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5,\"pressure\":25e5}")
+                .feed("in", "H", "a", feed(500, 30e5, WET_CRUDE, 100)).product("out", "H", "b").run());
+        assertEquals(30e5 - 7.6e5, run.streams().get("out").pressure(), 1e-6);
+        assertEquals(0, reading(run, "H", "valves"));
+        assertTrue(logged(run, "heater.outlet_short"));
+    }
+
+    /**
+     * Coils set apart, the set is the radiant coil's outlet. Through a direct crossover the pass valves stand before the convection
+     * coil, as a heater's stand at its inlet: both coils run at the low pressure. With the coils on two streams they stand at the
+     * radiant coil's inlet, and the convection coil keeps its stream's pressure.
+     */
+    @Test void aHeatersSetOutletIsItsRadiantCoils() {
+        String door = "{\"coils\":\"apart\",\"convection_temperature\":560,\"temperature\":640,\"radiant_drop\":5.1e5,\"convection_drop\":2.5e5,\"pressure\":3e5}";
+        var crossed = closes(sheet().unit("H", "fired_heater", door).feed("crude", "H", "convection_a", feed(500, 30e5, WET_CRUDE, 100))
+                .line("crossover", "H", "convection_b", "H", "radiant_a").product("hot crude", "H", "radiant_b").run());
+        assertEquals(3e5 + 5.1e5, crossed.streams().get("crossover").pressure(), 1e-6);
+        assertEquals(3e5, crossed.streams().get("hot crude").pressure(), 1e-6);
+        assertEquals(30e5 - 2.5e5 - 5.1e5 - 3e5, reading(crossed, "H/convection", "valves"), 1e-6);
+        var apart = closes(sheet().unit("H", "fired_heater", door).feed("steam", "H", "convection_a", feed(460, 10e5, PURE_WATER, 100)).feed("crude", "H", "radiant_a", feed(500, 30e5, WET_CRUDE, 100))
+                .product("hot steam", "H", "convection_b").product("hot crude", "H", "radiant_b").run());
+        assertEquals(10e5 - 2.5e5, apart.streams().get("hot steam").pressure(), 1e-6);
+        assertEquals(3e5, apart.streams().get("hot crude").pressure(), 1e-6);
+        assertEquals(30e5 - 5.1e5 - 3e5, reading(apart, "H/radiant", "valves"), 1e-6);
+    }
+
+    /** A set outlet that is not above zero is refused. */
+    @Test void aHeatersSetOutletMustBeAboveZero() {
+        var run = sheet().unit("H", "fired_heater", "{\"temperature\":640,\"pressure\":0}").feed("in", "H", "a", feed(500, 30e5, WET_CRUDE, 100)).product("out", "H", "b").run();
+        assertEquals(FlowsheetRun.Status.FAILED, run.status());
+        assertTrue(notes(run).anyMatch(note -> note.key().equals("unit.setting") && note.arguments().equals(List.of("pressure"))), () -> "log " + run.log());
+    }
+
     /** Coils set apart: a convection coil with no radiant coil is refused, on the radiant inlet it lacks (owner D2 A). */
     @Test void aHeatersConvectionCoilAloneIsRefusedOnItsRadiantInlet() {
         var run = sheet().unit("H", "fired_heater", "{\"coils\":\"apart\",\"convection_temperature\":600,\"temperature\":640}")

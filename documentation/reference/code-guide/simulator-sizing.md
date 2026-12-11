@@ -33,10 +33,10 @@ the snapshot. "pp" = package-private.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs` (a steam kettle's and a pumparound kettle's service, `pumparoundKettle`; a shell boiler's heater), the entries and results, `PumparoundMember`, `tower` (a cooling tower at its tile's geometry) and `treated` (its `TOWER_CYCLES` row), `Sizing.steamService`, `drum`, `shellBoiler`, `steamKettle` (also by sheet and id: a door's steam kettle or a pumparound kettle) | 851 |
+| [`SheetSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SheetSizing.java) | The whole sheet sized and rated, in the physics' order: `rate` (cheap, no trial columns), `pass`, `designs` (a steam kettle's and a pumparound kettle's service, `pumparoundKettle`; a shell boiler's heater), the entries and results, `PumparoundMember`, `tower` (a cooling tower at its tile's geometry) and `treated` (its `TOWER_CYCLES` row), `Sizing.steamService`, `drum`, `shellBoiler`, `steamKettle` (also by sheet and id: a door's steam kettle or a pumparound kettle) | 854 |
 | [`Proposal`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Proposal.java) | Size all: `sizeAll` (each fed tower's circulation first, `circulations`, with a warm run on it; every Auto size on a copy, its column doors and member counts with it, one warm re-run where a size moves the run), `applied`, `pruned` | 192 |
 | `BlockSizing` (pp) | One sizing's column and its block: the column at its diameter, then its members and their lines; the first trial warm from the run's `Report.Warm`; a pumparound kettle's load and rows (`kettle`, `kettleRows`, `POOL_BAND` 0.5 K), on the steam kettle's sizes (`SheetSizing.Sizing.steamKettle`) | 287 |
-| `PathWalk` (pp), [`PressurePath`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PressurePath.java) | The pressure paths from each stream that starts one (a shell boiler's outlets among them; a drum's feedwater ends at `P_high`); one path: available, lost, spare (bar), `spare()` | 207, 75 |
+| `PathWalk` (pp), [`PressurePath`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PressurePath.java) | The pressure paths from each stream that starts one (a shell boiler's outlets among them; a drum's feedwater ends at `P_high`); one path: available, lost, spare (bar), `spare()`; a held fired heater ends one at its set and starts one at its outlet | 335, 75 |
 | [`SizedPassages`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SizedPassages.java) | A sized unit's passages: the world's own law of each at flow times a stream's rate, read by the sizers and the run alike; `tube`, `shell`, `bank` with a design deposit `rf` (the narrowed passage) | 319 |
 | [`Limit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Limit.java) | Every rated row with its bound, unit and source (enum; `Kind` MUST, SHOULD, RULE; `Rank` CLOSEST, QUIET, PAID); the name is the stable id; a value changes here and nowhere else | 448 |
 | [`Bound`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Bound.java), [`Lamp`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/Lamp.java) | A row's ceiling, floor or band (one number, `Step` steps along an axis, or given); a row's state, NONE < GREEN < YELLOW < RED | 121, 13 |
@@ -58,7 +58,7 @@ the snapshot. "pp" = package-private.
 | [`FlareSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/FlareSizing.java), [`ChimneySizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/ChimneySizing.java) | The tip that passes the design flow; the exit diameter and the height on the constructor's grid | 87, 92 |
 | [`PrimeMoverSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/PrimeMoverSizing.java), [`StillSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/StillSizing.java) | The smallest engine or turbine model whose rated fuel holds the fuel heat; a batch still's pot from the constructor's list, with its heater, worm and column | 78, 138 |
 | [`CoolingTowerSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/CoolingTowerSizing.java) | A cooling tower at its tile's own geometry (`Size.of` the tile's `CoolingTowerUnit.geometry`): an induced bank's cell width, fill depth, columns and rows, or a natural shell's diameter and height | 53 |
-| [`SteamGeneratorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SteamGeneratorSizing.java) | A steam generator's drum rows: a shell boiler's `Size` (its rating, W; `shape` the least of `drums`, the kind's diameters at their default length; `area` the rating over `ShellBoilerDesign.RATED_FLUX`), `Load` (design steam, blowdown, h_g − h_f(105 °C) with a fired drum's h_g at its delivery pressure (D9), scale), `rows`, `kettleRows`, `scaleHours`, `rate`, `auto`; `EXCESS` 1.2, `KETTLE_SCALE`, `KETTLE_FILM` | 156 |
+| [`SteamGeneratorSizing`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/sizing/SteamGeneratorSizing.java) | A steam generator's drum rows: a shell boiler's `Size` (its rating, W; `shape` the least of `drums`, the kind's diameters at their default length; `area` the rating over `ShellBoilerDesign.RATED_FLUX`), `Load` (design steam, blowdown, h_g − h_f(105 °C) with a fired drum's h_g at its outlet pressure (D9), scale), `rows`, `kettleRows`, `scaleHours`, `rate`, `auto`; `EXCESS` 1.2, `KETTLE_SCALE`, `KETTLE_FILM` | 157 |
 
 **`science/flowsheet/metallurgy/`**: [`SheetMetallurgy`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/metallurgy/SheetMetallurgy.java)
 (the Materials tab's rows: `rate(sheet, run, thermo, sized)` per unit, `ratings`, `auto`, `trim`, `lamp`, `designFouling`,
@@ -106,7 +106,11 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
 - **Paths.** A `PressurePath` runs from a set pressure through every step to its taker; `spare()` feeds the heater's and
   the valve's sizing; `PATH_SPARE` (MUST, at least 0 bar) is red where a supply cannot reach its taker, a steam row's
   tray included. A boiler drum's feedwater (a shell boiler's `feed`, a steam kettle's `feed`) must reach `P_high`,
-  `BoilerLaws.high` = 1.1 times the drum's set; a shell boiler starts its outlets' paths, as a drum does.
+  `BoilerLaws.high` = 1.1 times the drum's set; a shell boiler starts its outlets' paths, as a drum does. A fired heater with a
+  coil outlet pressure ends the path that reaches it at that set, its pass valves the taker: the coils are steps at design flow
+  from the inlet their law needs there (`PathWalk.heldLoss`, through a direct crossover `pair`: convection coil, crossover line,
+  radiant coil), and `HEATER_SPARE` reads that path's spare. A new path starts at the heater's set outlet. `SheetSizing` rates
+  only a valve taker on `ValveSizing`.
 - **Columns.** `ColumnSizing` tries half-metre diameters with real solves; a trial that does not solve is red on
   `COLUMN_SOLVES`. A column with a vacuum pump has a `vacuum_pump` member in `BlockSizing`.
 - **Pumps** (`PumpSizing`): the discharges are the constructor's list (`UnitSize.grid` reads `UnitDesign.sizes()`):
@@ -181,8 +185,9 @@ Outside the package: [`science/equipment/SentDesign`](../../../src/main/java/com
   are `UNIT_SHAPE` and `TOWER_CYCLES` (MUST, above 1: the run's `cycles`, `SheetSizing.treated`). The Sizing tab shows the geometry as meters under the constructor's tower labels; it is changed on the
   tile's door.
 - **Steam generators** (`SteamGeneratorSizing`, `SheetSizing.drum`). The drum's load is the run's readings at design flow
-  (`SteamDrum.read`) and h_g − h_f(105 °C) with h_g at the world's release floor, a fired drum's delivery pressure
-  (`SteamDrum.ratedEnthalpy` of its `delivery_pressure`, D9 of batch 2026-12-10-test-world-utilities); its capacity is the
+  (`SteamDrum.read`) and h_g − h_f(105 °C) with h_g at the world's release floor, a fired drum's outlet pressure
+  (`SteamDrum.ratedEnthalpy` of its `outlet_pressure`, its set less 0.2 bar; D9 of batch 2026-12-10-test-world-utilities,
+  batch 2026-12-11-boiler-one-pressure); its capacity is the
   world's, S_cap = rating/(h_g − h_f(105 °C)) (`BoilerLaws.capacity`). Rows (t/h): `BOILER_CAPACITY` (MUST, design steam within
   S_cap), `BOILER_RATED` (SHOULD, within S_cap/1.2), `BOILER_BLOWDOWN` (MUST, the design blowdown within
   `BoilerLaws.BLOWDOWN_BOUND` 0.1 S_cap), and where the heated area is known `BOILER_SCALE_LIFE` (SHOULD, the process hours
@@ -267,4 +272,4 @@ Sizing facts are facts of the sheet (`SizingFactsFile`, in the flowsheet file); 
 - A steam kettle's drum readings are on `<id>/shell`, the shell calculation's report; `SheetSizing.drum` takes the report id.
 - A pumparound kettle changes nothing in the run: only `BlockSizing` and `SheetSizing.designs` read the row's `cooler`.
 
-**Snapshot:** `0b9436432`, 2026-12-11.
+**Snapshot:** `969ede73b`, 2026-12-11.

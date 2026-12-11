@@ -10,9 +10,9 @@
     "vanadium_mg_per_kg": 39.99999345982752
   },
   "column": {
-    "top_ph": 1.5741734362001245,
-    "top_carbon_steel_mm_per_year": 8.62004040804925,
-    "bottom_carbon_steel_mm_per_year": 0.35330637534298387
+    "top_ph": 1.5741734360899968,
+    "top_carbon_steel_mm_per_year": 8.620040408814301,
+    "bottom_carbon_steel_mm_per_year": 0.3885554257522675
   },
   "cracking_kelvin": 613.0,
   "sulfur_dioxide_kg_per_kg_sulfur": 1.9979354436301262

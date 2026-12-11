@@ -378,7 +378,8 @@ final class BuiltInInputs {
     /**
      * Group {@code BOILER}: the channels of boiler unit {@code drum}, hosted by {@code host} (its drum, or the equipment whose
      * drum it is), one set for every boiler kind (plan 3.9): its drum's level (m, % of the drum's height second), its drum's
-     * and its delivery pressure, the dissolved solids its water holds (kg/kg; the simple loop form never regulates on a
+     * pressure (no delivery pressure since batch 2026-12-11-boiler-one-pressure: the outlet is the drum set less 0.2 bar, so a
+     * program reads the drum set's own input), the dissolved solids its water holds (kg/kg; the simple loop form never regulates on a
      * composition, a program's search law may), its steam, blowdown and feed flows, a fired or electric drum's firing (W,
      * {@code fired}), and one {@code alarm_<name>} per alarm of its heater ({@code heater}, {@link #boilerAlarms}; role
      * {@code ALARM:<name>}, as every unit's, so the consoles list them, read from the drum's page).
@@ -387,7 +388,6 @@ final class BuiltInInputs {
         var out = new ArrayList<ControlInput>();
         out.add(ControlInput.builtIn(host, drum, "drum_level", Sensor.Kind.LEVEL, BOILER + "LEVEL"));
         out.add(ControlInput.builtIn(host, drum, "drum_pressure", Sensor.Kind.PRESSURE, BOILER + "PRESSURE"));
-        out.add(ControlInput.builtIn(host, drum, "delivery_pressure", Sensor.Kind.PRESSURE, BOILER + "DELIVERY"));
         out.add(ControlInput.builtIn(host, drum, "tds", Sensor.Kind.COMPOSITION, BOILER + "TDS"));
         out.add(ControlInput.builtIn(host, drum, "steam_flow", Sensor.Kind.FLOW, BOILER + "STEAM"));
         out.add(ControlInput.builtIn(host, drum, "blowdown_flow", Sensor.Kind.FLOW, BOILER + "BLOWDOWN"));
@@ -418,8 +418,7 @@ final class BuiltInInputs {
     /**
      * A boiler channel's reading from its drum's published page {@code page} (null before its view exists), at online tick
      * {@code tick}: the last cycle's values (the readings are the last publication's); a value the cycle has not given yet,
-     * or no page, reads 0 and unavailable. An alarm reads 1 while the last cycle raised it; a delivery pressure is a fact and
-     * always available with a page.
+     * or no page, reads 0 and unavailable. An alarm reads 1 while the last cycle raised it.
      */
     static Sensor.Reading boilerReading(ControlInput input, FluidView.Boiler page, long tick) {
         Double value = null;
@@ -434,7 +433,6 @@ final class BuiltInInputs {
                     yield page.level();
                 }
                 case "PRESSURE" -> page.pressure();
-                case "DELIVERY" -> page.delivery();
                 case "TDS" -> page.tds();
                 case "STEAM" -> page.steam();
                 case "BLOWDOWN" -> page.blowdown();

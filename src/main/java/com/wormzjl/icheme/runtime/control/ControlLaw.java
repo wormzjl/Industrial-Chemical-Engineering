@@ -538,7 +538,7 @@ final class ControlLaw implements ProgramRun.Plant {
             // the page's most rate) are checked at their read (brief 17, 4.2).
             case CONVERTER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
             // A boiler's drum set and a boiler's or a tower's blowdown target above 0 (steam generation,
-            // plan 3.9); their bounds on the unit (the delivery pressure, the stored set, the target's range) at their read.
+            // plan 3.9); their bounds on the unit (the least set, the stored set, the target's range) at their read.
             case CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
                  BOILER_PRESSURE, BOILER_TDS, TOWER_TDS -> {
                 if (!Double.isFinite(value)) throw new IllegalArgumentException("Invalid set point");

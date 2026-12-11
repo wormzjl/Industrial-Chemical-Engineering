@@ -10,8 +10,8 @@ import java.util.List;
 
 /**
  * A boiler unit's pane (steam generation batch, WP8; plan 3.3 "Page"), one for every boiler kind: a fired or electric drum,
- * a kettle in steam service and a shell boiler. Its set points lead under Controls (the delivery pressure, the drum
- * pressure set, the dissolved solids target, each with the controller's line while a plan holds it, and on a fired or
+ * a kettle in steam service and a shell boiler. Its set points lead under Controls (the drum pressure set, its steam
+ * and blowdown leaving 0.2 bar under it, the dissolved solids target, each with the controller's line while a plan holds it, and on a fired or
  * electric drum the On and Off keys of its burners, damper or heater, which act at once as a queued edit); then the Readings of the drum, its water, its flows and its scale, from the last publication.
  * No Minecraft classes: the gates and the render tool place the rows the screen draws.
  */
@@ -19,7 +19,7 @@ public final class BoilerColumn {
     private BoilerColumn() {}
 
     /** The entries' keys: the form's fields. */
-    public static final String DELIVERY = "boiler_delivery", SET = "boiler_set", TDS = "boiler_tds";
+    public static final String SET = "boiler_set", TDS = "boiler_tds";
     /** The switch's keys (boiler revision, the owner: "add a on/off switch"): each acts at once, queued as an edit. */
     public static final String OFF = "boiler_switch:off", ON = "boiler_switch:on";
 
@@ -82,7 +82,6 @@ public final class BoilerColumn {
                     new Column.Button(OFF, t.get("heat_switch.off"), canEdit && on, t.get("boiler_switch.off.hint." + heater), !on),
                     new Column.Button(ON, t.get("heat_switch.on"), canEdit && !on, t.get("boiler_switch.on.hint." + heater), on)));
         }
-        rows.add(entry(DELIVERY, canEdit, u.pressure(page.delivery()), p, t));
         rows.add(entry(SET, canEdit, u.pressure(page.set()), p, t));
         if (held != null && held.pressure() != null) rows.add(ControllerHeld.row(u.pressure(held.pressure()) + " " + p, t));
         rows.add(entry(TDS, canEdit, u.number(milligrams(page.tdsTarget())), "mg/kg", t));
@@ -171,7 +170,7 @@ public final class BoilerColumn {
      * The status line's words for a fired or electric drum switched off (batch 2026-12-09-boiler-revision): the damper shut,
      * the burners out or the heater off, as its switch reads; null where the engine's own words stand (switched on, a stream-
      * heated drum, a hold, an error or the first cycle not yet run). A drum switched off still steams from its stored heat
-     * while it stands over the delivery pressure; the words say only that it fires nothing.
+     * while it stands over the outlet, 0.2 bar under its set; the words say only that it fires nothing.
      */
     public static @Nullable String status(FluidView.Boiler page, String engineStatus, HeatControlColumn.Texts t) {
         if (!fired(page) || page.on()) return null;

@@ -15,6 +15,27 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.43.2] - 2026-12-12
+
+### Added
+
+- Minor tasks: a fired boiler sounds its burners and draught fan by its firing (a coal-fired one the batch still's fire) and drives the fired heaters' stack effects (a gas-fired one shows only heat shimmer); a boiler's and a cooling tower's ports carry marks with labels ("Feedwater in", "Warm water in") on the placement preview and with the pipe tool (`UtilityPlantPorts`); the test world's monitoring station cables every unit with a data socket (38 sockets, was 21); the test world's paint is a cooler silver, #C9CBCA (was #E4E4DA), in a newly made world. Answered with no change: a steady tower shows no plume in the test world's plains air (exhaust 29.3 °C, 96.8 % saturated, its mixing line stays 0.82 g/kg short of saturation); no crash path found for a column without water in its package (`81b2a7923`, `5cadec0f4`; `2026-12-11-minor-tasks`).
+
+### Changed
+
+- Boiler one pressure: a boiler has one pressure, its drum set; its steam and blowdown leave 0.2 bar under it (`BoilerLaws.OUTLET_LOSS`), a fired drum releases at that outlet and a kettle at its set. The delivery pressure is removed: the boiler's setting and Controls row, the sizing sheet's door entry and the `delivery_pressure` controller input (a saved reference reads MISSING DEVICE). Facts schema 37 keeps its layout (the old slot holds the outlet, unread). The test world's drums are set 5.2 bar, so their header stays at 5 bar; their blowdown lines read yellow (0.074 bar/100 m, was 0.718) as the blowdown hardly flashes (`96349eedb`, `8d31a46e7`, `6ea92eca3`; `2026-12-11-boiler-one-pressure`).
+
+### Fixed
+
+- Heater ring header: a vertical heater's burner ring drew as flat strips with a dark line, its near side inside out. `Mesh.torus` splits a segment until it sags at most half its tube's radius (at most 16 pieces, the asked ends kept) and faces each piece away from its own chord; the fuel nozzle roots on the drawn ring (`Mesh.drawnBend`). Layout revisions: vertical heater 6, motor and generator 6 (`136796f4c`, `4ea46a926`, `d4ba23498`; `2026-12-11-heater-ring-header`).
+- Nozzle neck gates: the grate boiler's feedwater port (half sizes 6.5 to 11.5 m) moves 1 m east to clear its economiser header, and the 3.0 and 3.2 m stirred reactor's four top ports move 1 m up to clear their head runs, which now collide where they are drawn; layout revisions grate boiler 3, stirred reactor 2. `ProcessUnitTest.everyNozzleNeckAtItsLargestStandsClear` and `aColumnNozzleTakesTheLargestPipeItsPlaceClears` pass again (the 3 m column's reflux takes 0.8 m, as since 0.40.0) (`8f944b1f3`; `2026-12-11-nozzle-neck-gates`).
+
+## [0.43.1] - 2026-12-11
+
+### Changed
+
+- Crude heater outlet: the sizing sheet's fired heater may hold its coils' outlet pressure (the door's Outlet pressure, `pressure`, Pa; blank, the coils lose their drop from the inlet as before). Its pass valves let the stream down at constant enthalpy to the inlet from which the coils leave at the set, before the convection coil where a direct crossover joins the coils, and read their drop (Pass valves, `valves`); an inlet that cannot reach the set warns `heater.outlet_short`. Pressure paths end at a held heater's set, its valves the taker and `HEATER_SPARE` that path's spare, and a new path starts at its outlet. The test world's sheet sets H-101 to the column's top plus 0.4 bar, 2.9 bar, as the world's desalter valve lets the charge down before its heaters: the sheet's charge left H-101 at 12.95 bar and 71.95 MW, the condenser 25.95 MW against the world's 33.3 MW; now 80.64 MW and a 33.62 MW condenser against the world's 33.56 MW, bottoms and draws within 0.8 K. The world's plant is sized again: column 8.0 m (7.5), tower three 12 m cells (six of 8 m), circulation 812.1 kg/s, start-up heaters 12 × 48 m; the 15-minute hold passed 30 of 30. The bundled Crude unit example carries the set; the Small crude unit is unchanged (`26edceb34`, `b23c3c4bb`, translation `7b92a1314`; the final lane passed at `22c63c261`) (`2026-12-11-crude-heater-outlet`).
+
 ## [0.43.0] - 2026-12-11
 
 ### Changed

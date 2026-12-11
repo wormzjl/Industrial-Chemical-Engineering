@@ -30,6 +30,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11: "Higher H2 pressure leads to less coking, check if your model says that". It did not: the law check's coke level followed the surface and the feed only.
 - 2026-12-11: "I'd assume coking is highly relevant to asphaltene", then "more papers?". Six papers on coke arrived over the two days (Richardson 1996, Gualda 1996, Matsushita 2004 in Fuel 83, 1669, Marafi 2001, Absi-Halabi 1991, Wiehe 1993). Answered from them: the asphaltenes' presence counts (a feed without them carries a quarter of the coke at 1 h and half to three quarters later), their amount does not from about 1 wt% up, and their solubility in the oil is not separable from temperature in the one paper that measures it (review, calibration 3).
 - 2026-12-12, on coke in the liquid (sediment from asphaltenes that fall out of solution at high conversion, which plugs the bed): "Later batch". It is not part of this batch; the plan's section 11 holds what was read.
+- 2026-12-12: "detailed work plan?", then, on how the documents reach a build thread: "Yes, merge docs".
 
 ## History
 
@@ -57,10 +58,11 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
   - The residue lives are shorter than in the run before (more coke in the pores): the standard catalyst 2720 h against 3460 h, design A 200 h against 400 h.
   - Said to the owner before the papers were read: "You are right" on the asphaltenes. The measurements support the presence, not the amount; corrected in the answer.
 - 2026-12-12: the owner asked "detailed work plan?". CATALYST_WORK_PLAN.md written by the main thread from five read-only sweeps of `main` at `95de8d5ef` (0.43.2; five subagents, Sonnet medium; their notes `survey-*.md` are in the research folder). Checked on `main`: shape fields 20, state format 57 and `icheme-42` are untaken, so 21, 58 and the next protocol numbers are free; the boiler's one-pressure change moved P0's table (the drum now needs its own top constant). Decisions taken in it (mine, open to the owner's veto): a part tag is a plain tag in the engine with `part_of` in the catalog only; the catalyst's deposits leave the fluid totals at each cycle; stage A and stage D are two batches each; one protocol number per batch.
+- 2026-12-12: on the owner's word the batch's documents and the law check are merged into `main` as a documentation-only merge (no code, no version, no CHANGELOG entry). `main` (0.43.2) was merged into the branch first; its one conflict, `documentation/INDEX.md`, keeps every row of both sides. Build threads now start from `main`. No format number is reserved: that waits for O4.
 
 ## Open items
 
-- The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing), and how the documents reach a build thread: a documentation-only merge of this branch into `main`, or batch branches cut from it (work plan 1.5).
+- The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing).
 - Laws to settle in package K0 before their build (plan section 11): the pairs' constants fitted together, the coke level's terms (surface, hydrogenation function, the asphaltenes' half point and solubility, the cover by function, acid sites, hydrogen above 15 MPa), nitrogen on the sulfur reactions, the route shares and the promoter by route, the end of a run against Dautzenberg's measurements, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
 - Format numbers to reserve before the first code commit: shape fields 21, state 58, protocol `icheme-43`.
 - Not yet read (open access; the page reader was refused): González-Cortés and others 2015 (10.1007/s13203-015-0097-y) and Li and others 2015 (10.1007/s13203-015-0124-z).

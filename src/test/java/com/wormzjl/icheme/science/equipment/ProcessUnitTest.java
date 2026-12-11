@@ -219,6 +219,53 @@ class ProcessUnitTest {
         }
     }
 
+    /**
+     * A torus asked for few segments, as a vertical heater's ring header (one segment between burners), faces away from its
+     * own centre line and shades that way, so no pipe reads as a flat strip from outside the ring. Before batch
+     * 2026-12-11-heater-ring-header each chord sagged past the tube's radius at every heater size and its outer faces
+     * turned inward.
+     */
+    @Test
+    void aCoarseTorusFacesAwayFromItsCentreLine() {
+        // The largest heater's ring (12 m: a 2.4 m circle, an 88 mm pipe, ten burners) and the least's (2.5 m: 0.5 m, 50 mm, three).
+        for (double[] ring : new double[][]{{2.4, .088, 10}, {.5, .05, 3}}) {
+            double bend = ring[0], r = ring[1];
+            int asked = (int) ring[2];
+            double first = Math.PI / asked;
+            var mesh = new Mesh();
+            var frame = Mesh.Frame.of(new double[]{0, 0, 0}, 1, 1);
+            mesh.torus(frame, bend, r, first, first + 2 * Math.PI, asked, 8, Mesh.Material.PIPE);
+            var facets = mesh.facets();
+            int segments = facets.size() / 16;
+            assertEquals(segments * 16, facets.size(), "two triangles a side, eight sides a segment");
+            assertTrue(segments > asked && segments % asked == 0, () -> segments + " segments: each asked one splits whole, so each burner keeps a section");
+            double step = 2 * Math.PI / segments;
+            double[] ref = frame.ref(), side = frame.side();
+            for (var facet : facets) {
+                var c = new double[3];
+                for (var p : facet.positions()) for (int a = 0; a < 3; a++) c[a] += p[a] / facet.positions().size();
+                double phi = Math.atan2(Mesh.dot(c, side), Mesh.dot(c, ref));
+                int k = Math.floorMod((int) Math.floor((phi - first) / step), segments);
+                double[] p0 = Mesh.scale(Mesh.plus(Mesh.scale(ref, Math.cos(first + k * step)), Mesh.scale(side, Math.sin(first + k * step))), bend);
+                double[] p1 = Mesh.scale(Mesh.plus(Mesh.scale(ref, Math.cos(first + (k + 1) * step)), Mesh.scale(side, Math.sin(first + (k + 1) * step))), bend);
+                var along = Mesh.unit(Mesh.sub(p1, p0));
+                var away = Mesh.sub(Mesh.sub(c, p0), Mesh.scale(along, Mesh.dot(Mesh.sub(c, p0), along)));
+                assertTrue(Mesh.dot(facet.normal(), away) > 0, () -> "a facet of segment " + k + " faces its centre line");
+                assertTrue(Mesh.dot(facet.shading().at(c), facet.normal()) > 0, () -> "a facet of segment " + k + " shades against its face");
+            }
+            // The drawn centre line, where a heater roots its fuel nozzle: on the chord through each angle.
+            for (int i = 0; i < 12; i++) {
+                double phi = first + .37 + i * Math.PI / 6;
+                int k = Math.floorMod((int) Math.floor((phi - first) / step), segments);
+                double c0 = Math.cos(first + k * step), s0 = Math.sin(first + k * step), c1 = Math.cos(first + (k + 1) * step), s1 = Math.sin(first + (k + 1) * step);
+                // The ray at phi meets the chord from (c0, s0) to (c1, s1), times the bend.
+                double dx = c1 - c0, dy = s1 - s0, t = (c0 * dy - s0 * dx) / (Math.cos(phi) * dy - Math.sin(phi) * dx);
+                assertEquals(bend * t, Mesh.drawnBend(bend, r, first, first + 2 * Math.PI, asked, phi), 1e-9, "the drawn centre line at " + phi);
+            }
+            assertEquals(bend, Mesh.drawnBend(bend, r, first, first + 2 * Math.PI, asked, first + 2 * Math.PI / asked), 1e-9, "a burner's section");
+        }
+    }
+
     private record Vertex(long x, long y, long z) {
         static Vertex at(double[] p) {
             return new Vertex(Math.round(p[0] * 1e7), Math.round(p[1] * 1e7), Math.round(p[2] * 1e7));
@@ -707,8 +754,6 @@ class ProcessUnitTest {
             new Touch(Kind.EXCHANGER, Role.TUBE_OUTLET, List.of(1.75)),
             // Shell 1.75 m: 0.01 m into the rod; the 0.75 m neck clears with its shortened drawn hub.
             new Touch(Kind.EXCHANGER, Role.SHELL_INLET, List.of(1.75)),
-            // Channel 0.75 m: the hub's base on its girth flanges (1.12 rb rod); 1 m: 0.02 m into them.
-            new Touch(Kind.KETTLE, Role.TUBE_OUTLET, List.of(.75, 1.)),
             // The smallest heater's front legs stand 0.68 m apart: the neck 0.08 m into each one's casing and footing (owner item).
             new Touch(Kind.VERTICAL_HEATER, Role.FUEL, List.of(2.5)),
             // A 3 m column's top outlet is designed at a pipe's largest, which it therefore takes: it stands 0.21 m, its hub's base 0.03 m into the head.
@@ -783,7 +828,7 @@ class ProcessUnitTest {
      * nozzle takes the largest pipe, in {@link NozzleBore#STEP}s, whose neck stands clear by this test's own {@link
      * NozzleRoom} (the next step does not), never less than its design pipe; so does a plunger pump's (batch
      * 2026-11-15-supercritical-fluids, S8: a 25 MPa pump's nozzles are DN25 to DN150); every other kind takes a pipe's
-     * largest. On the gated columns: the 3 m column's reflux 0.55 m (a ladder beside it), the 1.5 m column's 0.7 m, the
+     * largest. On the gated columns: the 1.5 m column's reflux 0.7 m, the
      * 0.5 m column's side nozzles 0.25 m (the neck wider than the column's cladding), its top outlet a pipe's largest. On the
      * plunger pumps: a pipe's largest but for PP-3's discharge and PP-30's suction 0.6 m and PP-10's discharge 0.2 m (its
      * dampener beside it). A liquid-fired still's burner takes
@@ -813,7 +858,7 @@ class ProcessUnitTest {
                 if (shape.diameter() == 3. && nozzle.role() == Role.VAPOUR_OUTLET) assertEquals(PipeSizes.MAX_BORE, largest, at + ": designed at a pipe's largest");
             }
         assertEquals(java.util.Map.of("0.5 FEED", .25, "0.5 PUMPAROUND_DRAW", .25, "0.5 REFLUX", .25, "0.5 RETURN", .25, "0.5 VAPOUR_RETURN", .25,
-                "1.5 REFLUX", .7, "3.0 REFLUX", .55), rounded(pinned));
+                "1.5 REFLUX", .7), rounded(pinned));
         assertEquals(java.util.Map.of("1.0 DISCHARGE", .6, "2.0 DISCHARGE", .2, "3.0 SUCTION", .6), rounded(plungers), "the plunger pumps' nozzles under a pipe's largest, by model");
     }
 

@@ -31,7 +31,7 @@ public final class NoteText {
         var raw = note.arguments();
         var out = new ArrayList<Object>(raw);
         switch (note.key()) {
-            case "mixer.pressures", "ejector.motive_pressure", "chimney.no_draft" -> {
+            case "mixer.pressures", "ejector.motive_pressure", "chimney.no_draft", "heater.outlet_short" -> {
                 out.set(0, pressure(raw.get(0), units));
                 out.set(1, pressure(raw.get(1), units));
             }

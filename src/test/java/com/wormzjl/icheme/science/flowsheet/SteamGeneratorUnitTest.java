@@ -68,7 +68,7 @@ final class SteamGeneratorUnitTest {
         return sheet(units, streams, basis);
     }
 
-    private static final String DOOR = "{\"steam\": " + STEAM + ", \"delivery\": 10e5, \"pressure\": 10.2e5, \"tds\": 3000e-6}";
+    private static final String DOOR = "{\"steam\": " + STEAM + ", \"pressure\": 10.2e5, \"tds\": 3000e-6}";
 
     /** WP3's gate on a sheet: the feed the drum sets, the blowdown at the law's share, the drum at its target, mass and energy closed. */
     @Test void aShellBoilerSetsItsFeedAndBlowsDownAtTheLawsShare() {
@@ -83,12 +83,13 @@ final class SteamGeneratorUnitTest {
         assertEquals(SHARE, r.readings().get("blowdown_share"), 1e-12, "B/S = f/(b − f)");
         assertEquals(STEAM * 3000. / 2890, feed.mass(), 1e-12, "the feed: S b/(b − f)");
         assertEquals(3000e-6, r.readings().get("tds"), 1e-15, "the drum at its target");
-        assertEquals(10e5, steam.pressure(), 0, "the steam at the delivery pressure");
-        assertEquals(10e5, blowdown.pressure(), 0, "the blowdown at the delivery pressure");
-        // Energy: the heat the drum takes is what the outlets carry over the feed; a fired drum's steam at h_g of the delivery, its
+        assertEquals(10e5, steam.pressure(), 0, "the steam at the drum's outlet, the 10.2 bar set less the outlet's 0.2 bar");
+        assertEquals(10e5, blowdown.pressure(), 0, "the blowdown at the drum's outlet");
+        assertEquals(10e5, r.readings().get("outlet_pressure"), 0, "the outlet's reading");
+        // Energy: the heat the drum takes is what the outlets carry over the feed; a fired drum's steam at h_g of the outlet, its
         // release floor (Q1 B; D9 of batch 2026-12-10-test-world-utilities: h_g of the set, about 1 kJ/kg more, before).
         var drum = SteamDrum.saturation(MODEL, 10e5);
-        assertEquals(steam.amountsView()[THERMO.water()] * drum.vapour(), steam.enthalpy(), 1e-9 * Math.abs(steam.enthalpy()), "the steam's enthalpy: h_g at the delivery");
+        assertEquals(steam.amountsView()[THERMO.water()] * drum.vapour(), steam.enthalpy(), 1e-9 * Math.abs(steam.enthalpy()), "the steam's enthalpy: h_g at the outlet");
         double heat = r.duty();
         assertEquals(feed.enthalpy() + heat, steam.enthalpy() + blowdown.enthalpy(), CLOSE * Math.abs(steam.enthalpy()), "energy");
         assertEquals(feed.mass(), steam.mass() + blowdown.mass(), 1e-12 * feed.mass(), "mass");
@@ -156,7 +157,7 @@ final class SteamGeneratorUnitTest {
      */
     @Test void aKettleInSteamServiceRaisesSteamFromItsTubesHeat() {
         var door = params("{\"service\": \"steam\", \"target\": \"outlet\", \"side\": \"tube\", \"temperature\": 473.15, \"tube_drop\": 0, \"shell_drop\": 0,"
-                + " \"delivery\": 10e5, \"pressure\": 10.2e5, \"tds\": 3000e-6}");
+                + " \"pressure\": 10.2e5, \"tds\": 3000e-6}");
         var units = List.of(new Flowsheet.Unit("E", "kettle", "E-101", 0, 0, door));
         var streams = new ArrayList<Flowsheet.Stream>();
         streams.add(new Flowsheet.Stream("hot", "hot", null, new Flowsheet.End("E", "tube_a"), water(10, 573.15, 100e5)));
@@ -203,7 +204,7 @@ final class SteamGeneratorUnitTest {
         var in = THERMO.atTemperature(FEED_TEMPERATURE, FEED_PRESSURE, THERMO.waterAlone(0.1 / THERMO.waterMass()), com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY, null);
         var report = new Report();
         double heat = 1e6;
-        var state = SteamDrum.heated(THERMO, in, heat, 10.2e5, 10e5, 3000e-6, 110e-6, "E", report);
+        var state = SteamDrum.heated(THERMO, in, heat, 10.2e5, 3000e-6, 110e-6, "E", report);
         assertTrue(report.notes().stream().anyMatch(n -> n.key().equals("steam_generator.boils_dry")), () -> "notes " + report.notes());
         assertTrue(state.blowdown().empty(), "no blowdown");
         assertEquals(0.1, state.steamKg(), 1e-12);

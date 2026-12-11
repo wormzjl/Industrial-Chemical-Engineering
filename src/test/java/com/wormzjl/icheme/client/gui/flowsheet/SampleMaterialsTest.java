@@ -182,7 +182,8 @@ final class SampleMaterialsTest {
         // 0.1110, 0.0185, 0.0185 on corrosion-form-r2 (r3, the sulfur form fitted to assay sheets: 1.8034, 0.1082, 0.0180, 0.0180).
         // 1.8034, 0.1082, 0.0180, 0.0180 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter).
         // 1.9369, 0.1162, 0.0194, 0.0194 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit).
-        rates(row, 1.9632, .1178, .0196, .0196);
+        // 1.9632, 0.1178, 0.0196, 0.0196 before batch 2026-12-11-crude-heater-outlet (H-101's coils leave at 2.9 bar).
+        rates(row, 2.0851, .1251, .0209, .0209);
         assertEquals(Metallurgy.STAINLESS_STEEL, row.auto());
     }
 

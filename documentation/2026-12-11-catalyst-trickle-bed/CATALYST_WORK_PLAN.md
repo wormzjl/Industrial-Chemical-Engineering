@@ -72,7 +72,7 @@ The reservation is a documentation-only commit on `main` that adds "reserved by 
 
 ### 1.5 How these documents reach a build thread
 
-The batch's documents and the law check are on the branch `claude/happy-cori-ebbcfb`, which is not merged: a thread started from `main` sees none of them. Two ways, both the owner's word:
+**Decided (the owner, 2026-12-12: "Yes, merge docs"): way 1.** The documents and the law check are on `main` by a documentation-only merge; every build thread starts from `main`. The two ways that were offered:
 
 1. **A documentation-only merge into `main`** (it changes only `documentation/` and `tools/`, so it needs no CHANGELOG entry and no version). Every later thread then starts from `main`. Recommended.
 2. Each batch branch is cut from this branch. `main`'s later changes then come in by merging `main` into the batch branch.
@@ -429,7 +429,6 @@ On the owner's word only, with the `merge-prep` skill: the final lane once (`bas
 | Input | Blocks | Whose |
 |---|---|---|
 | O4: the word to start | Everything but K0 | The owner |
-| How the documents reach a build thread (1.5) | Every build thread | The owner |
 | O2: the reading of "share in and out" | Nothing: W2 is written on reading (a) and names what (b) adds | The owner |
 | The three sets of option sheets | S2, C2, W4.6 | The owner, after each set is rendered |
 | K0's settled constants and its fixture | K1 to K3 | The main thread |

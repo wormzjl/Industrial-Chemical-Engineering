@@ -99,7 +99,7 @@
             "id": "1",
             "stage": 41,
             "flow": 330.70742728373403,
-            "temperature": 425.0222217999614
+            "temperature": 425.02222024826284
           }
         ],
         "pumparounds": [
@@ -164,6 +164,7 @@
         "temperature": 638.15,
         "radiant_drop": 5.1e5,
         "convection_drop": 2.5e5,
+        "pressure": 290000.0,
         "convection_temperature": 533.15
       }
     },
@@ -212,8 +213,7 @@
       "y": 262,
       "params": {
         "heater": "liquid",
-        "delivery": 500000.0,
-        "pressure": 1020000.0,
+        "pressure": 520000.0,
         "steam": 2.978893450298054
       }
     },
@@ -225,8 +225,7 @@
       "y": 350,
       "params": {
         "heater": "liquid",
-        "delivery": 500000.0,
-        "pressure": 1020000.0,
+        "pressure": 520000.0,
         "steam": 2.978893450298054
       }
     },
@@ -247,9 +246,9 @@
       "x": 744,
       "y": 10,
       "params": {
-        "cell_width": 8.0,
+        "cell_width": 12.0,
         "fill_depth": 2.0,
-        "columns": 6,
+        "columns": 3,
         "rows": 1,
         "temperature": 298.15
       }
@@ -262,7 +261,7 @@
       "y": 96,
       "params": {
         "target": "rise",
-        "rise": 268965.675
+        "rise": 278746.245
       }
     }
   ],

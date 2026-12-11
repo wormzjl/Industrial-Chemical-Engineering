@@ -253,7 +253,9 @@ public final class RegistryFirstGameTests {
                     for (int i = 0; i < ids.length && failure[0] == null; i++)
                         if (world.at(position(level, cells.get(i))).map(r -> r.device().id()).orElse(0L) != ids[i]) failure[0] = "the line's registrations changed at " + cells.get(i).toShortString();
                     if (failure[0] == null && !(moles(world, ids[3]) > .99 * before[0])) failure[0] = "the tank lost its charge: " + before[0] + " -> " + moles(world, ids[3]);
-                    if (failure[0] == null && !level.getEntitiesOfClass(ItemEntity.class, new AABB(west).inflate(6)).isEmpty()) failure[0] = "a replaced block dropped an item";
+                    var dropped = level.getEntitiesOfClass(ItemEntity.class, new AABB(west).inflate(6));
+                    if (failure[0] == null && !dropped.isEmpty())
+                        failure[0] = "a replaced block dropped an item: " + dropped.stream().map(e -> e.getItem() + " at " + e.blockPosition().subtract(west).toShortString()).toList();
                     for (int i = 0; i + 1 < cells.size() && failure[0] == null; i++)
                         if (!level.getBlockState(cells.get(i)).getValue(FluidDeviceBlock.connection(Direction.EAST)) || !level.getBlockState(cells.get(i + 1)).getValue(FluidDeviceBlock.connection(Direction.WEST)))
                             failure[0] = "the line is not connected between " + cells.get(i).toShortString() + " and " + cells.get(i + 1).toShortString();
