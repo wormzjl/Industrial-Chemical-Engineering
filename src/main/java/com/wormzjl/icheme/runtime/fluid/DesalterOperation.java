@@ -133,6 +133,12 @@ public final class DesalterOperation {
     boolean cycledThrough(long desalter,long tick){return unit(desalter).nextCycle>tick;}
     /** Unit {@code desalter}'s next cycle's tick, or {@link Long#MAX_VALUE} for none. */
     long nextCycle(long desalter){var r=runs.get(desalter);return r==null?Long.MAX_VALUE:r.nextCycle;}
+    /**
+     * Unit {@code desalter}'s next cycle's tick for a replay's bound (DesalterCut#replayThrough), read without restoring its
+     * run: the run's, else its saved state's (what a restore gives), else none. A certified port island has one of them (a
+     * slice restores the run first), and the value moves only at a cycle, which re-weighs the port islands.
+     */
+    long cycleDue(long desalter){var r=runs.get(desalter);if(r!=null)return r.nextCycle;var u=topology.desalter(desalter);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
     /** A unit gone: its run forgotten. */
     void forget(long desalter){runs.remove(desalter);}
     /** A unit's first cycle: its first cycle tick after now. */
@@ -208,7 +214,7 @@ public final class DesalterOperation {
             long now=coordinator.now();
             for(var r:List.copyOf(runs.values())) {
                 if(runs.get(r.unit)!=r)continue;
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);}
+                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);cut.reweigh(r.unit);}
             }
         } finally{cycling=false;}
         schedule();

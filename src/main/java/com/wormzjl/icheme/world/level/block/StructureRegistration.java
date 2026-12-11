@@ -145,7 +145,11 @@ final class StructureRegistration {
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
                     open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
-            if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) entity.bindIdentity(record.device().id());
+            if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity) {
+                entity.bindIdentity(record.device().id());
+                // A solid boiler's item ports answer from now on (D7): cached item handlers look again.
+                entity.invalidateItemPorts();
+            }
         });
     }
 
@@ -338,12 +342,18 @@ final class StructureRegistration {
         var node = nodes.get(sides.size());
         var device = record.device();
         var shape = vessel.shape();
-        var moved = device.withPlacement(Positions.of(level, node), ports(level, vessel)).withHeat(device.heat().withArea(sides.getFirst().area()));
+        // A fitted safety valve (batch 2026-12-09-boiler-revision, D4: a steam kettle's) keeps its set, its outlet the relief port
+        // where the layout now puts it, on its fitted face, as a vessel's (refresh).
+        var relief = record.spec().relief() > 0 ? fittedRelief(level, vessel, record) : null;
+        var nozzles = ports(level, vessel);
+        if (relief != null) { nozzles = new ArrayList<>(nozzles); nozzles.add(relief.port()); }
+        var moved = device.withPlacement(Positions.of(level, node), nozzles).withHeat(device.heat().withArea(sides.getFirst().area()));
         var spec = record.spec();
         // A breach (WP6b) is a fact the refresh keeps.
         // A kettle in steam service (WP5) keeps its boiler facts, its set points the player's, its area the drawing's.
         var respec = new FluidDeviceSpec(shape.volume(), spec.temperature(), spec.pressure(), spec.composition(), spec.solids(), shape.levelHeight(), false, shape.fluidGeometry(), null).withBreached(spec.breached()).withMetallurgy(shape.material()).withContents(spec.contents())
-                .withBoiler(shape.steamService() ? com.wormzjl.icheme.runtime.fluid.KettleHeat.boiler(spec.boiler(), sides.getFirst().area()) : null);
+                .withBoiler(shape.steamService() ? com.wormzjl.icheme.runtime.fluid.KettleHeat.boiler(spec.boiler(), sides.getFirst().area()) : null)
+                .withRelief(relief == null ? 0 : spec.relief(), null);
         if (!moved.equals(device) || !respec.equals(spec)) world.edit(device.id(), record.revision(), moved, respec);
         for (var other : nodes)
             if (!other.equals(node) && level.getBlockEntity(other) instanceof EquipmentShellBlockEntity stale && stale.fluidIdentity() == device.id()) stale.releaseIdentity();
@@ -612,6 +622,8 @@ final class StructureRegistration {
             var ids = new java.util.HashSet<>(bound.values());
             for (var at : cells)
                 if (!bound.containsKey(at) && level.getBlockEntity(at) instanceof EquipmentShellBlockEntity stale && ids.contains(stale.fluidIdentity())) stale.releaseIdentity();
+            // A solid still's item ports answer from now on (D7): cached item handlers look again.
+            if (level.getBlockEntity(cells.getFirst()) instanceof EquipmentShellBlockEntity first) first.invalidateItemPorts();
         });
     }
 
@@ -688,14 +700,19 @@ final class StructureRegistration {
         registerStill(level, vessel, former);
     }
 
-    /** A broken still's fuel slot drops its items at its pot's cell; the heat left in the burning item is lost with it. */
+    /**
+     * A broken still's or boiler's slots drop their items, fuel and ash, at its pot's cell; the heat left in the burning item
+     * and the pit's ash under one item (D7) are lost with it.
+     */
     private static void dropStillFuel(ServerLevel level, Vessel vessel) {
         var cell = ShapeRasterizer.fluidCell(vessel.shape());if (cell == null) return;
         var at = vessel.origin().offset(cell.x(), cell.y(), cell.z());
         FluidWorldAuthority.find(level.getServer()).flatMap(world -> world.at(Positions.of(level, at))
                 .map(record -> world.stillFuel(record.device().id()))).ifPresent(slot -> {
-            var stack = slot.extractItem(0, Integer.MAX_VALUE, false);
-            if (!stack.isEmpty()) net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
+            for (int i = 0; i < slot.getSlots(); i++) {
+                var stack = slot.extractItem(i, Integer.MAX_VALUE, false);
+                if (!stack.isEmpty()) net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
+            }
         });
     }
 

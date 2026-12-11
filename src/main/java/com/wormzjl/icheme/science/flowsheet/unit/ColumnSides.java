@@ -109,10 +109,13 @@ final class ColumnSides {
     /**
      * Steam's rule: the flow whose condensing gives the kettle's duty, the condensate leaving saturated at the side's outlet pressure.
      * Steam no hotter than the bottoms cannot heat them, and keeps its typed flow, which the reboiler's check reads as {@code
-     * column.reboiler_cold}; steam hotter than them that condenses no hotter can give them its superheat alone, and keeps its typed
-     * flow with {@code column.steam_low}. A feed of liquid water is no steam, and keeps its own.
+     * column.reboiler_cold}. Steam hotter than them condenses for the kettle only above the hottest point its liquid boils at,
+     * {@code kettleBoil}, by the kettle's approach {@link HeatSides#WATER_APPROACH} (the world's kettle rule, {@code
+     * ColumnOperation.kettleTakes}; D11 of batch 2026-12-10-test-world-utilities). Steam that condenses no hotter can give its
+     * superheat alone, and keeps its typed flow with {@code column.steam_low}. Before D11 the rule held the steam above the bottoms,
+     * which a stripped column's bottoms can sit under the kettle's boiling liquid. A feed of liquid water is no steam, and keeps its own.
      */
-    static Rule steam(WiredUnit u, String bottomsTemperature) {
+    static Rule steam(WiredUnit u, String bottomsTemperature, String kettleBoil) {
         return (board, report, typed, watts, pressure) -> {
             var thermo = u.thermo();
             if (!(thermo.vapourShare(typed) > TRACE) || watts > 0) return Double.NaN;
@@ -120,7 +123,7 @@ final class ColumnSides {
             double saturation = EjectorUnit.saturation(thermo, pressure);
             double bottoms = board.link(bottomsTemperature);
             if (typed.temperature() <= bottoms) return Double.NaN;
-            if (saturation <= bottoms) {
+            if (saturation <= board.link(kettleBoil) + HeatSides.WATER_APPROACH) {
                 report.note(Note.warning(u.id(), "column.steam_low"));
                 return Double.NaN;
             }

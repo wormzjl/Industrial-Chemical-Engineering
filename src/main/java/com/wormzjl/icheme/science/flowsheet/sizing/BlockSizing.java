@@ -155,8 +155,8 @@ final class BlockSizing {
         if (ColumnComponents.kettleRequired(door.reboilerDuty())) {
             thermo.checkpoint().run();
             // The bottom tray's liquid, boiled by the duty the column's reboiler puts in, as the condenser's sides balance.
-            var feed = ColumnSizing.liquid(thermo, solved, nodes.get(stages));
-            var boiled = thermo.heated(feed, block.reboiler(), nodes.get(stages + 1).pressurePascal());
+            var feed = ColumnSizing.kettleFeed(thermo, solved, nodes);
+            var boiled = ColumnSizing.kettleBoiled(thermo, solved, nodes, feed, block.reboiler());
             out.put(member(id, "reboiler"), exchanger(counted(entries.unit(member(id, "reboiler")), counts.kettle()), ExchangerSizing.Load.of(true, sizing.stream(id, ColumnUnit.REBOILER_IN), sizing.stream(id, ColumnUnit.REBOILER_OUT), feed, boiled, basis, thermo, scratch)));
         }
         thermo.checkpoint().run();
@@ -192,7 +192,8 @@ final class BlockSizing {
             // A kettle in steam service boils its drum's water on the pumparound's heat (steam generation batch, plan section 3.5);
             // an exchanger cools it with the sheet's stream or tower water.
             var load = pumparound.kettle() ? kettle(thermo, basis, scratch, hot, cooled, pumparound.steamPressure()) : sizing.water(id, ColumnUnit.pumparoundIn(pumparound), ColumnUnit.pumparoundOut(pumparound), hot, cooled);
-            var cooler = exchanger(counted(entries.unit(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))), counts.cooler(i)), load);
+            var coolerEntry = counted(entries.unit(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER))), counts.cooler(i));
+            var cooler = pumparound.kettle() ? steamKettle(coolerEntry, load) : exchanger(coolerEntry, load);
             if (pumparound.kettle()) cooler = kettleRows(cooler, hot, cooled, thermo.model().saturationTemperature(pumparound.steamPressure()));
             out.put(member(id, PumparoundMember.name(pumparound.id(), PumparoundMember.COOLER)), cooler);
             var drawLine = memberLine(member(id, PumparoundMember.name(pumparound.id(), "draw")), hot, new Service.Ends(true, true), block.nozzle(EquipmentShape.Role.PUMPAROUND_DRAW, i + 1));

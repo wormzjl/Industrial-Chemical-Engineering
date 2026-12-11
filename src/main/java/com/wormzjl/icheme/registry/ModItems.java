@@ -124,6 +124,8 @@ public final class ModItems {
     public static final DeferredItem<com.wormzjl.icheme.world.item.RespiratorItem> RESPIRATOR = ITEMS.registerItem("respirator", com.wormzjl.icheme.world.item.RespiratorItem::new);
     /** The respirator's consumable filter: one combined cartridge for every channel (owner). */
     public static final DeferredItem<com.wormzjl.icheme.world.item.RespiratorFilterItem> RESPIRATOR_FILTER_ITEM = ITEMS.registerItem("respirator_filter", com.wormzjl.icheme.world.item.RespiratorFilterItem::new);
+    /** Ash (batch 2026-12-09-boiler-revision D7): 80 kg of a solid fire's bottom ash, given at its ash outlet. */
+    public static final DeferredItem<net.minecraft.world.item.Item> ASH = ITEMS.registerSimpleItem("ash");
 
     public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> PRESSURE_PROBE=sensor("pressure_probe",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE);
     public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> TEMPERATURE_PROBE=sensor("temperature_probe",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.TEMPERATURE);

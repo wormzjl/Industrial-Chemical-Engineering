@@ -421,8 +421,12 @@ public final class SheetLayout {
             };
             // Either end of its bank takes the stream (owner 2026-11-04), so it stands as every passage does: first end left.
             case "cooler" -> new int[]{in ? 0 : w, 8, in ? L : R};
-            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL ->
-                    in ? new int[]{0, h / 2, L} : new int[]{w, 5 * h / 6, R};
+            // The basin's makeup enters low on the inlet's side and its blowdown leaves from the bottom (D7 of batch 2026-12-10-test-world-utilities).
+            case CoolingTowerUnit.INDUCED, CoolingTowerUnit.NATURAL -> switch (id) {
+                case CoolingTowerUnit.MAKEUP_IN -> new int[]{0, 5 * h / 6, L};
+                case CoolingTowerUnit.BLOWDOWN_OUT -> new int[]{w / 2, h, B};
+                default -> in ? new int[]{0, h / 2, L} : new int[]{w, 5 * h / 6, R};
+            };
             // A cabin's convection box sits on its radiant box, narrower: its coil ends stand on the box's sides.
             case "fired_heater" -> symbol == Symbol.CABIN ? switch (id) {
                 case "convection_a" -> new int[]{16, 18, L};

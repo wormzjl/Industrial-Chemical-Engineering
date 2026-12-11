@@ -36,8 +36,15 @@ public final class BoilerHeaters implements BoilerOperation.Heat {
         fuel=new FuelBoilerHeat(cut,topology,world.molecularWeights(),heatingValues,world.tagModel());
         this.electric=new ElectricBoilerHeat(electric);
     }
-    /** Where the boilers' items come from: the heat of the next item of a unit's slot, J (0: none). */
-    public void items(java.util.function.LongToDoubleFunction take){solid.items(take::applyAsDouble);}
+    /** Where the boilers' items come from: the heat of the next item of a unit's slots, J (0: none); no take refused for its ash. */
+    public void items(java.util.function.LongToDoubleFunction take){items(take,unit->false);}
+    /** Where the boilers' items come from, and whether a unit's next take is refused for its ash (D7: ASH_FULL). */
+    public void items(java.util.function.LongToDoubleFunction take,java.util.function.LongPredicate blocked) {
+        solid.items(new SolidBoilerHeat.Items(){
+            public double take(long unit){return take.applyAsDouble(unit);}
+            public boolean blocked(long unit){return blocked.test(unit);}
+        });
+    }
     /**
      * Where a burnt fuel goes (plan section 3.6, the flue books no stream): its SO2 through {@code releases}
      * ({@link Releases#burnt}), at the boiler's cell; and the world's {@code formulas} for the stack's water.
@@ -72,4 +79,5 @@ public final class BoilerHeaters implements BoilerOperation.Heat {
     @Override public double give(long unit,FluidDeviceSpec.Heater heater,double wanted,long tick){return of(heater).give(unit,heater,wanted,tick);}
     @Override public double fuel(long unit,FluidDeviceSpec.Heater heater,double firing){return of(heater).fuel(unit,heater,firing);}
     @Override public EquipmentAlarm lacked(long unit,FluidDeviceSpec.Heater heater){return of(heater).lacked(unit,heater);}
+    @Override public double buffer(long unit,FluidDeviceSpec.Heater heater,double rating){return of(heater).buffer(unit,heater,rating);}
 }

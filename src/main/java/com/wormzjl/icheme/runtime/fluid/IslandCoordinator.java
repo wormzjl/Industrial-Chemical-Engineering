@@ -264,7 +264,7 @@ public final class IslandCoordinator {
         Snapshot snapshot(){return new Snapshot(id,revision,graph,clock.snapshot(),lastResult,
                 !suspended&&!clock.busy()&&fence()==clock.committedTick()?"WAITING: event alignment":status,frozenFences(),
                 certificate==null?Optional.empty():Optional.of(new Certified(certificate.drift(),certifiedSince,certificate.baseTick(),certificate.horizonTick(),certificate.largestFlow(),
-                        savesCertificate()?Optional.of(new IslandCertificate.Saved(certifiedSince,certificate.horizonTick(),certificate.interval(),signature,certificate.summary().plan)):Optional.empty())),
+                        savesCertificate()?Optional.of(new IslandCertificate.Saved(certifiedSince,certificate.horizonTick(),certificate.interval(),signature,certificate.summary().plan,null,certificate.flowDrift())):Optional.empty())),
                 payloadGeneration,savedStreak(),portReads.isEmpty()&&portWake==Long.MAX_VALUE?Optional.empty():Optional.of(new PortReads(new TreeMap<>(portReads),portWake)));}
         /** The evidence a checkpoint keeps: the streak while awake, its last interval ending at the committed tick with the
          * island's last result; none otherwise (a revalidation or a suspension starts over). */

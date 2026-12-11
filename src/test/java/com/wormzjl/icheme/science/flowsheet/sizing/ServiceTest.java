@@ -132,13 +132,40 @@ final class ServiceTest {
         });
     }
 
-    @Test void aSuctionIsBoilingWithinItsThresholdOfTheBubblePressure() {
+    /**
+     * A suction is boiling within its threshold of its edge, the world pump's (D16 of batch 2026-12-10-test-world-utilities):
+     * the larger of its condensables' vapour pressure and the clean zone's edge E. The crude at 400 K: bubble pressure 4.34
+     * bar, vapour pressure 2.21 bar (its methane, ethane and propane are above their critical temperatures), E 4.17 bar.
+     */
+    @Test void aSuctionIsBoilingWithinItsThresholdOfItsEdge() {
         on(() -> {
             double[] amounts = mix(CRUDE, 0, WATER);
-            double bubble = THERMO.bubblePressure(400, amounts);
-            assertEquals(Service.SUCTION_BOILING, service(at(400, bubble + .25e5, amounts), PUMP));
-            assertEquals(Service.SUCTION_COLD, service(at(400, bubble + .35e5, amounts), PUMP));
-            assertEquals(Service.LIQUID, service(at(400, bubble + .25e5, amounts), OPEN));
+            double top = THERMO.bubblePressure(400, amounts) + 1e5;
+            double edge = Math.max(THERMO.vapourPressure(400, top, amounts), THERMO.zoneEdge(400, top, amounts));
+            assertTrue(edge < THERMO.bubblePressure(400, amounts), "its light ends shed a vapour share worth E below its bubble pressure");
+            assertEquals(Service.SUCTION_BOILING, service(at(400, edge + .25e5, amounts), PUMP));
+            assertEquals(Service.SUCTION_COLD, service(at(400, edge + .35e5, amounts), PUMP));
+            assertEquals(Service.LIQUID, service(at(400, edge + .25e5, amounts), OPEN));
+            return null;
+        });
+    }
+
+    /**
+     * D16: water saturated with nitrogen at 1 atm (x 1.17e-5) and 298.15 K, a tower's basin water, has its bubble pressure at
+     * 1.026 bar, over the stream's own, and is a cold suction: it boils at 3.2 kPa and sheds the clean zone's vapour share at
+     * 0.71 bar. Supersaturated (x 1e-4, bubble pressure 8.7 bar), it sheds that share at its own pressure: boiling.
+     */
+    @Test void waterSaturatedWithAPermanentGasIsAColdSuction() {
+        on(() -> {
+            double[] saturated = pure(WATER);
+            saturated[WATER] -= 100 * 1.17e-5;
+            saturated[NITROGEN] = 100 * 1.17e-5;
+            assertTrue(THERMO.bubblePressure(298.15, saturated) > 101325, "its bubble pressure over the stream's");
+            assertEquals(Service.SUCTION_COLD, service(at(298.15, 101325, saturated), PUMP));
+            double[] supersaturated = pure(WATER);
+            supersaturated[WATER] -= 100 * 1e-4;
+            supersaturated[NITROGEN] = 100 * 1e-4;
+            assertEquals(Service.SUCTION_BOILING, service(at(298.15, 101325, supersaturated), PUMP));
             return null;
         });
     }

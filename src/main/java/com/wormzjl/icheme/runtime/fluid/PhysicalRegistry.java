@@ -128,7 +128,8 @@ public final class PhysicalRegistry {
     /** Every pressure safety valve among {@code records} (batch 2026-11-11-gas-blanketing): its set pressure, and on a pipe its outlet face. */
     static Map<Long,PhysicalFluidTopology.Relief> reliefs(Collection<WorldTopologyLedger.Registration> records) {
         var reliefs=new HashMap<Long,PhysicalFluidTopology.Relief>();
-        for(var r:records)if(r.spec().relief()>0)reliefs.put(r.device().id(),new PhysicalFluidTopology.Relief(r.spec().relief(),r.spec().reliefFace()));
+        // A boiler unit's valve gives what its cycle relieves (batch 2026-12-09-boiler-revision, D4): a generator.
+        for(var r:records)if(r.spec().relief()>0)reliefs.put(r.device().id(),new PhysicalFluidTopology.Relief(r.spec().relief(),r.spec().reliefFace(),BoilerCut.cut(r)));
         return reliefs;
     }
     /**
@@ -142,7 +143,7 @@ public final class PhysicalRegistry {
         // A boiler unit's four (steam generation batch, WP3): feedwater and fuel inward, steam and blowdown outward, each on its
         // nozzle's class and index (BoilerCut.Nozzle) at its slot.
         for(var r:records)if(BoilerCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
-            for(var n:BoilerCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port,n.index,FlowControl.ControlValve.port(),n.inlet,n.ordinal()));
+            for(var n:BoilerCut.Nozzle.values())if(n.declared())list.add(new PhysicalFluidTopology.OutletValve(n.port,n.index,FlowControl.ControlValve.port(),n.inlet,n.ordinal()));
             outlets.put(r.device().id(),List.copyOf(list));}
         for(var r:records)if(DesalterCut.cut(r))
             outlets.put(r.device().id(),List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_HC,FlowControl.ControlValve.port()),
@@ -180,7 +181,10 @@ public final class PhysicalRegistry {
     }
     /** Compiles the loaded registry once and binds every device to the island a checkpoint restored for it. */
     public void load() {
-        var islands=host.coordinator().snapshots();
+        // The islands as stored, not materialised: a load books no replay before the units' ports stand (they are installed
+        // after this read), so a certified port island saved at its unit's pending cycle stays there (batch
+        // 2026-12-10-test-world-utilities, D17). Only the islands' structure and stored contents are read here.
+        var islands=host.coordinator().observe();
         // A saved island is found again by what only it holds: its connections (compiled pipe identities, filters included),
         // its tanks, and for an island with no connection its one boundary. A generator or a void may be in several islands.
         var stock=new HashMap<Long,PassiveNetwork.Reservoir>();var stockModels=new HashMap<Long,FluidThermodynamics>();var cakes=new HashMap<Long,InlineFilter>();var byPipe=new HashMap<Long,Long>();var byTank=new HashMap<Long,Long>();var byLone=new HashMap<Long,Long>();
@@ -747,7 +751,7 @@ public final class PhysicalRegistry {
         var set=IslandSets.held(island.graph(),model,origins);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
         // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.
-        for(var node:island.graph().reservoirs())if(UnitPorts.slot(node.id())>=0)set.addAll(host.portCompounds(node.id(),registration));
+        for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)set.addAll(host.portCompounds(node.id(),registration));
         for(long device:island.physicalIds()) {
             // W3b option A: a column or still outlet names Water whatever its account holds now, so its island is wet.
             if(fixedDevice(device)){set.addAll(host.portCompounds(device,registration));continue;}

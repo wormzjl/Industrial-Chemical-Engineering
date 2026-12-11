@@ -16,6 +16,8 @@ limited").
 
 - [TEST_WORLD_UTILITIES_PLAN.md](TEST_WORLD_UTILITIES_PLAN.md): the plant today, WP1 (no cap on a fill), WP2 (the
   boilers, the tower loop, the start step `UTILITIES`), what is ruled out, the pitfalls.
+- [FILL_UNCAPPED_REVIEW.md](FILL_UNCAPPED_REVIEW.md): WP1 as built: the port check, the caps removed, `LEVEL_LOW`, GIVE's
+  bound, the tower's water in transit, the overshoot numbers, the hidden give run's limit (options for the owner).
 
 ## History
 
@@ -109,9 +111,6 @@ limited").
   outlet the world adds 104.9 MW against the sheet's 97.3 MW, about 7.1 MW more into the column, and its condenser runs
   7.4 MW over the sheet's sized 25.95 MW. The candidate cause, inferred and not read: the world's coil outlet stands near
   the column's pressure (270.9 kPa) where the sheet's stands at 1295 kPa, so more crude vaporizes.
-- 2026-12-11: D15 built: the tower stands on a plinth raised 2 m, so its basin outlet is level with the pump's suction on
-  a straight line. The pump's eye (2.5 m) is under the basin's lowest operating water (2.9 m); sigma is expected at
-  least 4.62.
 - 2026-12-11: D15 as built (WP2, `ff177c4e4`): a 4 m plinth, the smallest whole-block raise that puts the pump's eye (4.5
   m) under the basin's lowest operating water (4.9 m). Sigma went from 3.71 to 5.51, with no CAVITATION after the start.
   The hold failed once at report 1, then passed its one replay 30 of 30. The failure: the column's first composition
@@ -125,6 +124,31 @@ limited").
 - 2026-12-10: the owner confirmed that both caps go, the boiler's feed cap and the tower's makeup cap ("Both caps").
   WP1 and WP2 run in their own sessions. WP2 found that the tower is the rule's 6 cells of 8 m (384 m²), not 3 of 12 m;
   the plan was corrected (`bef521bf7`).
+
+- 2026-12-10: WP1 built on `claude/optimistic-swartz-5ac677` (from main 0.42.2, `f6b305ab7`): no feed or makeup bound; a
+  fill port saturates (129.0 kg/s at 1000 and 2000 kg/s asked); `LEVEL_LOW` a plain level alarm (D2), on a tower at 0.9 of its level, on a boiler drum at the larger of that and the halfway point to the low-low (D10); GIVE's bound on the
+  plan in force, at least `TowerLaws.steadyMakeup`; the tower's level law counts the water in transit in GIVE (an empty
+  432 m³ basin stood 82 % over its level without it). Review: FILL_UNCAPPED_REVIEW.md.
+- 2026-12-11: WP2 done on `claude/trusting-khayyam-82d58c`. The 15-minute run passed (30 of 30 reports steady) and
+  `review-control-yard` passed. On the way: D12, the owner's A (a fuel boiler's fuel flange at its −x face; from 3.2 m its
+  pipe block lay in the head ring; layout revision 4), and D13, a pipe before a cooling tower's makeup or blowdown nozzle
+  now draws joined (`PhysicalFluidTopology.builtFaces`). Open findings: the column's steam valve reads 2/3 of its flow, a
+  desalter BRINE overdraw at the server's stop. Review: TEST_WORLD_UTILITIES_REVIEW.md.
+- 2026-12-11: WP2 fixes before the merge, on the main thread's request. D14: the column's steam inlet stood open behind
+  its boilers' rows in every other cycle (`ControlConstraints.standing`); the steam valve now reads 5.958 kg/s and both
+  drums hold 1 020 kPa with steam equal to feed. D16: the sheet's suction class reads the pump's own limit. D17: a
+  desalter's and a boiler's port island replays only to its unit's next cycle, and a load books no replay before the
+  ports stand (no more BRINE overdraw). D15 (pump `CAVITATION` at σ 3.71): recorded, no change. The world's 33.3 MW
+  condenser against the sheet's 25.95 MW: the charge path, a follow-up. The 15-minute run (30 of 30) and the control
+  yard (15 of 15) passed on `74a905f8c`.
+- 2026-12-11: D15, the main thread's choice C: the circulation pump's suction is flooded. The tower stands on a 4 m
+  plinth, its basin outlet level with the pump's suction; σ 3.71 → 5.51, no `CAVITATION` after the start, no rule
+  change. On `ff177c4e4` the 15-minute run failed once on report 1 (the column's first composition solve stalled) and
+  passed on its replay (30 of 30); the control yard passed.
+- 2026-12-11: D18, the world column's start table on the delivered steam (the rig had rebuilt the column from the
+  preset's 533.15 K steam), and D19, the circulation pump held stopped with its flow set before its motor runs (no run-out
+  before the start). On `d5c7c89ec` the 15-minute run passed in one run (30 of 30, no refusal, σ 5.56) and the control yard
+  passed.
 
 ## Code areas (planned)
 

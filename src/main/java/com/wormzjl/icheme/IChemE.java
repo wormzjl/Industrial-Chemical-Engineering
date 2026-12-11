@@ -46,7 +46,7 @@ public final class IChemE {
     private static final ModConfigSpec.DoubleValue FLUID_INITIAL_VOLUME,FLUID_MAXIMUM_VELOCITY,FLUID_TRACE_CUTOFF;
     private static final ModConfigSpec.BooleanValue FLUID_DEBUG_CHAT,FLUID_ADAPTIVE_CADENCE;
     private static final ModConfigSpec.BooleanValue FLUID_REST_DETECTION;
-    private static final ModConfigSpec.DoubleValue FLUID_CERTIFICATE_TOLERANCE,FLUID_CERTIFICATE_BUDGET;
+    private static final ModConfigSpec.DoubleValue FLUID_CERTIFICATE_TOLERANCE,FLUID_CERTIFICATE_BUDGET,FLUID_CERTIFICATE_STATE_BUDGET,FLUID_CERTIFICATE_FLOW_BUDGET;
     private static final ModConfigSpec.IntValue FLUID_CERTIFICATE_MAXIMUM_INTERVALS,FLUID_REST_CONFIRM_INTERVALS,FLUID_REST_RECHECK_SECONDS;
     private static final ModConfigSpec.DoubleValue COLUMN_V3_LIQUID_SUPPLY_SCREEN_RATIO;
     private static final ModConfigSpec.ConfigValue<String> EQUIPMENT_PRIMARY_COLOUR, EQUIPMENT_SECONDARY_COLOUR;
@@ -125,12 +125,18 @@ public final class IChemE {
                 "(the identity when nothing moved). Off disables certificates; islands solve every interval. Captured on server start.")
                 .define("restDetection",true);
         FLUID_CERTIFICATE_TOLERANCE=builder.comment("Largest change between two consecutive intervals that still counts as stationary: per node and component,",
-                "relative to that inventory; per node energy, relative to its thermal scale; per pipe, relative to the island's largest flow;",
-                "and the largest per-interval drift of a node's temperature or pressure. 0 admits only intervals that repeat exactly.",
-                "The default 1e-7 lets through-flow islands whose holdup drifts by a few 1e-7 per interval certify; their replay stays within the inventory budget. Captured on server start.")
+                "relative to that inventory, and per node energy, relative to its thermal scale. Also the share of its inventory a pipe may move",
+                "per interval and still count as quiet (its flow change then limits no certificate). A steady drift of temperature, pressure or",
+                "flow is not refused here: it shortens the horizon through the state and flow budgets. 0 admits only intervals that repeat exactly. Captured on server start.")
                 .defineInRange("certificateStationaryTolerance",1e-7,0,1e-6);
         FLUID_CERTIFICATE_BUDGET=builder.comment("Largest relative inventory change a certificate may extrapolate before one interval is solved again. Captured on server start.")
                 .defineInRange("certificateInventoryBudget",1e-6,1e-12,1e-3);
+        FLUID_CERTIFICATE_STATE_BUDGET=builder.comment("Largest relative temperature or pressure change of a vessel or junction a certificate may hold stale before one interval",
+                "is solved again: 1e-4 is 2.5 kPa at 250 bar, 10 Pa at 1 atm, 0.03 K at 300 K. Captured on server start.")
+                .defineInRange("certificateStateBudget",1e-4,1e-12,1e-3);
+        FLUID_CERTIFICATE_FLOW_BUDGET=builder.comment("Largest relative change of a pipe's flow (over pipes that move more than the stationary tolerance of the inventory",
+                "they draw on) a certificate may hold fixed before one interval is solved again. Captured on server start.")
+                .defineInRange("certificateFlowBudget",1e-4,1e-12,1e-3);
         FLUID_CERTIFICATE_MAXIMUM_INTERVALS=builder.comment("Most intervals one certificate of an island on which something moves may replay; 17280 is 24 h of play at a 5 s cadence. Captured on server start.")
                 .defineInRange("certificateMaximumIntervals",17_280,1,1_000_000);
         FLUID_REST_CONFIRM_INTERVALS=builder.comment("Consecutive stationary solved intervals before an island certifies, and again after a property hold. Captured on server start.")
@@ -336,8 +342,8 @@ public final class IChemE {
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK,ModBlockEntities.CREATIVE_POWER.get(),(source,side)->source);
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK,ModBlockEntities.FLUID_DEVICE.get(),(pipe,side)->pipe.energy());
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, ModBlockEntities.EQUIPMENT_SHELL.get(), (shell, side) -> shell.energy());
-        // A solid-fired batch still's fuel slot on every cell (batch 2026-11-09-batch-distiller, W4): hoppers feed its fire.
-        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, ModBlockEntities.EQUIPMENT_SHELL.get(), (shell, side) -> shell.fuel());
+        // A solid fire's item ports (batch 2026-12-09-boiler-revision D7): the feeder inlet's face inserts fuel, the ash outlet's face gives ash; no other face.
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, ModBlockEntities.EQUIPMENT_SHELL.get(), (shell, side) -> shell.items(side));
         // A fluid converter's Forge tank on its port cell's port face (batch 2026-11-12-fluid-conversion, W3): passive, whole mB.
         event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK, ModBlockEntities.EQUIPMENT_SHELL.get(), (shell, side) -> shell.forgeTank(side));
         // A liquid hopper's Forge tank (batch 2026-11-15-fluid-interfaces, W4).
@@ -490,7 +496,7 @@ public final class IChemE {
     }
     public static FluidOptions fluidOptions() {
         return new FluidOptions(20*FLUID_INITIAL_INTERVAL_SECONDS.getAsInt(),1_000_000L*FLUID_WALL_BUDGET_MILLISECONDS.getAsInt(),FLUID_INITIAL_VOLUME.get(),FLUID_DEBUG_CHAT.getAsBoolean(),FLUID_ADAPTIVE_CADENCE.getAsBoolean(),FLUID_MAXIMUM_VELOCITY.get(),FLUID_TRACE_CUTOFF.get(),new com.wormzjl.icheme.science.fluid.transport.SlurryTransport.Settings(SOLID_IMMOBILE_VISCOSITY.get(),SOLID_TRACE_FRACTION.get(),SOLID_SUSPENSION_MULTIPLIER.get(),FILTER_CAPACITY.get(),FILTER_RESISTANCE.get()),
-                new com.wormzjl.icheme.runtime.fluid.CertificatePolicy(FLUID_REST_DETECTION.getAsBoolean(),FLUID_CERTIFICATE_TOLERANCE.get(),FLUID_CERTIFICATE_BUDGET.get(),FLUID_CERTIFICATE_MAXIMUM_INTERVALS.getAsInt(),FLUID_REST_CONFIRM_INTERVALS.getAsInt(),FLUID_REST_RECHECK_SECONDS.getAsInt()),
+                new com.wormzjl.icheme.runtime.fluid.CertificatePolicy(FLUID_REST_DETECTION.getAsBoolean(),FLUID_CERTIFICATE_TOLERANCE.get(),FLUID_CERTIFICATE_BUDGET.get(),FLUID_CERTIFICATE_MAXIMUM_INTERVALS.getAsInt(),FLUID_REST_CONFIRM_INTERVALS.getAsInt(),FLUID_REST_RECHECK_SECONDS.getAsInt(),FLUID_CERTIFICATE_STATE_BUDGET.get(),FLUID_CERTIFICATE_FLOW_BUDGET.get()),
                 com.wormzjl.icheme.science.fluid.SimulationTime.of(FLUID_TIME_SCALE.getAsInt()),1_000_000L*SOLVER_DEADLINE_MILLISECONDS.getAsInt());
     }
 

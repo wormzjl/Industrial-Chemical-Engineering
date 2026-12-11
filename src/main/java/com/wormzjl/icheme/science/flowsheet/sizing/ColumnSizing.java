@@ -121,6 +121,20 @@ public final class ColumnSizing {
     }
 
     /** {@code node}'s liquid on the sheet's axis, at the node's own temperature and pressure, as the column's draws leave. */
+    /**
+     * What a kettle reboiler boils (batch 2026-12-10-test-world-utilities, D11): the bottom tray's liquid of the solved column
+     * {@code solved}, with its profile {@code nodes}. The sizing rates the kettle on it and {@link #kettleBoiled}; the run's steam
+     * rule ({@code ColumnSides.steam}) holds its steam above the second.
+     */
+    public static FlowStream kettleFeed(FlowThermo thermo, V3ColumnInput solved, java.util.List<V3ColumnInspection.Node> nodes) {
+        return liquid(thermo, solved, nodes.get(solved.stageCount()));
+    }
+
+    /** {@code feed} ({@link #kettleFeed}) boiled by {@code duty} W at the reboiler's pressure: the hottest point a kettle's liquid boils at. */
+    public static FlowStream kettleBoiled(FlowThermo thermo, V3ColumnInput solved, java.util.List<V3ColumnInspection.Node> nodes, FlowStream feed, double duty) {
+        return thermo.heated(feed, duty, nodes.get(solved.stageCount() + 1).pressurePascal());
+    }
+
     static FlowStream liquid(FlowThermo thermo, V3ColumnInput solved, V3ColumnInspection.Node node) {
         return stream(thermo, solved, node.liquidFractions(), node.liquidMolPerSecond(), 0, node.temperatureKelvin(), node.pressurePascal());
     }

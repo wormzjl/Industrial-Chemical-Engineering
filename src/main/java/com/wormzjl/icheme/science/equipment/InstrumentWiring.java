@@ -107,9 +107,12 @@ public final class InstrumentWiring {
                 .toList();
     }
 
+    // A shell boiler's cladding carries its probes' leads as a shell does (batch 2026-12-09-boiler-revision, D4); no other kind
+    // with probes draws cladding.
     private static final Set<Material> SKIN =
             Set.of(
                     Material.SHELL,
+                    Material.CLADDING,
                     Material.HEAD,
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,
@@ -125,10 +128,14 @@ public final class InstrumentWiring {
     private static final Set<Material> PROCESS =
             Set.of(
                     Material.SHELL,
+                    Material.CLADDING,
                     Material.HEAD,
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,
                     Material.CONCRETE);
+
+    /** A boiler drum's body, where its baseline runs (D4): its shell, heads and cladding, never the parts standing on it. */
+    private static final Set<Material> DRUM_BODY = Set.of(Material.SHELL, Material.HEAD, Material.CLADDING);
 
     static Drawing build(
             EquipmentShape shape,
@@ -612,6 +619,10 @@ public final class InstrumentWiring {
             return surface.ray(2, point, -1, PROCESS);
         if (kind == EquipmentShape.Kind.EXCHANGER)
             return surface.ray(0, point, 1, Set.of(Material.SHELL, Material.HEAD));
+        // A shell boiler's or a steam kettle's baseline (batch 2026-12-09-boiler-revision, D4) on its body's level-transmitter
+        // side, at one height: the nearest facet may be its manway, a riser or a cladding facet at another height.
+        if (kind == EquipmentShape.Kind.SHELL_BOILER || kind == EquipmentShape.Kind.KETTLE)
+            return surface.ray(0, point, -1, DRUM_BODY);
         return nearest(surface.polygons, point);
     }
 

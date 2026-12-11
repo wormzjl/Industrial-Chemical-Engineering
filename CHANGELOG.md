@@ -15,6 +15,35 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.42.2] - 2026-12-10
+
+### Changed
+
+- Trend certificates: an island whose interval continues the previous interval's trend now certifies while its temperatures, pressures and flows drift slowly (a large vessel emptying through an outlet of well size); the state and flow first-difference refusals are gone. The replay horizon is the least of the interval limit, the zero limit and each budget over its measured drift: inventory 1e-6 (unchanged), state and flow 1e-4 (new config keys `certificateStateBudget`, `certificateFlowBudget`); the flow drift counts only pipes that are not quiet. The state change is read from the interval's start states after the start refresh, so one solved interval renews a horizon instead of three. A liquid-full 4e5 m³ reservoir drawn at 1.6 kg/s solves 10 % of its intervals instead of all; 2e8 m³ solves 0.02 %. Formats: replay revision `replay-2`; state format 57 appends an interval's start states and an island's flow drift (records 3 and 4, no new number) (`a82f900d6`, `db7f837af`; tests `12392c04b`, `d1198bef2`, `d38073e44`) (`2026-12-09-reservoir-vessel-cost`).
+
+### Fixed
+
+- The still feeder GameTest (`StillFuelGameTests.aSolidStillsItemPortsFeedFuelAndGiveAsh`) waits for ASH FULL to clear after the fire's coal take: the alarm is set at a slice's dispatch and the take is booked at its end, so the alarm clears one slice later; the test read it in the tick of the take and failed once in the final lane. Test only, the jar is unchanged (`2edd2862a`) (`2026-12-09-reservoir-vessel-cost`).
+
+## [0.42.1] - 2026-12-10
+
+### Changed
+
+- Boiler revision, the owner's review of the 0.42.0 shell boiler and steam kettle. Both size by one dimension, the shell's diameter (the length or the bundle follows it); steam service starts at the 1.25 m kettle shell, and a saved 0.75 m steam kettle still loads and runs. The drum holds a real water holdup beside its tubes (`VesselGeometry` internals; the shell boiler's level at 0.83 D, low-low 0.78 D; small units on the minimum margins max(0.03 D, 50 mm) and max(0.05 D, 100 mm)), and a kettle's bundle sits on the shell's bottom with its channel and tube nozzles lower, on reboilers too. A pressure safety valve can be fitted: above its set the drum lifts steam to a fifth account, RELIEF, vented to the valve's outlet pipe or the air; boilers and steam kettles get pressure and level transmitters. The heaters are called Solid fuel fired, Liquid fuel fired and Electric. The liquid fuel fired boiler keeps a minute's fuel buffer (`LOW_FUEL`); the firing limit % is gone, and the burners or heater have an on/off switch (saved `BOILER_LIMIT` control links are dropped on load with a log). The solid fuel fired boiler and still get a feeder with its own item screen (three fuel slots, two ash slots, "Open feeder"), item ports for automation (fuel in at the inlet face, ash out at the ash face), each fuel's ash content (`ash_fraction`), 10 % fly ash up the stack and an ash pit whose fill stops the firing (`ASH_FULL`), and the `icheme:ash` item. The boiler page draws the drum's elevation with PT-1, LT-1, the PSV and its valves; the port valves are drawn on the models from real references, the shell boiler with a round rear smoke drum and stack and no skid. Every GUI puts a label beside its box in two lines where it fits. A boiler port island's slices end at the boiler's cycle ticks, so a feed plan acts from its own tick. Formats: fluid facts schema 37 with appended sections (internals, feeder slots, RELIEF; corpus images), protocol `icheme-42`; no state format change (packages: labels `e7b1e2e90`, looks `7c0018d35`, `43d31bd69`, `b836ee82c`, `979348803`, `449211924`, `02f853463`, verification `214be6826`, B `5836f1940`, A `e05c6a2f2`, `1b7cc6c53`, `ab80f81c3`, E `bfc8a40e1`, C `23b4ba0e3`, `d060a8574`, D `8a424d0fb`, `4305a3f73`; the final review's fixes `77f47c1b7`, `9a9fd2ca2`) (`2026-12-09-boiler-revision`).
+
+### Fixed
+
+- The boiler and steam kettle pages publish again: the tank sent a top pressure with no island state, and a steam kettle's heat side an outlet temperature of 0, so every presentation was refused (`fluid_presentation status=FAILED` in the GameTest logs). A still's head and venting tags survive a refresh. The fuel refill takes max(60 s, the cycle), so it no longer diverges at high time factors (`e4edb59c2`) (`2026-12-09-boiler-revision`).
+
+### Open for the owner
+
+- The certified replay bound in `IslandCoordinator` (left out; it also covers `TowerCut`).
+- The texture relief of the new looks.
+- No in-game check yet.
+- The chimney verdict (the shell boiler's smoke box and stack).
+- The 0.75 m steam kettle is no longer offered (main thread's choice, open to the owner's veto).
+- Left-out tests that fail on main before the batch: GRATE_BOILER, STIRRED_REACTOR, column REFLUX.
+
 ## [0.42.0] - 2026-12-09
 
 ### Added

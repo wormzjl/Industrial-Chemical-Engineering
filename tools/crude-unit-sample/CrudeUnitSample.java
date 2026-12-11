@@ -19,7 +19,17 @@ public final class CrudeUnitSample {
         var root = Path.of(args.length > 0 ? args[0] : ".");
         boolean write = false;
         for (int i = 1; i < args.length; i++) if (args[i].equals("-write")) write = true;
-        var plant = CrudeUnitPlant.sized(MaterialCatalog.bundled());
+        var catalog = MaterialCatalog.bundled();
+        // The example as it stands before this run writes it: its column's steam, bottoms and heater, for the review's moved numbers.
+        var bundled = com.wormzjl.icheme.science.flowsheet.FlowsheetFile.read(Files.readAllBytes(root.resolve(PATH)));
+        var before = com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, bundled.basis().packageId(),
+                () -> com.wormzjl.icheme.science.flowsheet.FlowsheetEngine.run(bundled, catalog, () -> {
+                }, null, com.wormzjl.icheme.science.flowsheet.FlowsheetSolver.Progress.NONE));
+        var tower = before.reports().get("T-101");
+        System.out.println("bundled before: status=" + before.status() + " bottoms_K=" + before.streams().get(CrudeUnitPlant.BOTTOMS).temperature()
+                + " steam_K=" + before.streams().get("STEAM").temperature() + " condenser_W=" + tower.readings().get("condenser")
+                + " H-101 duty_W=" + new com.wormzjl.icheme.client.gui.flowsheet.SheetResults(bundled, before).reading(CrudeUnitPlant.HEATER, "duty"));
+        var plant = CrudeUnitPlant.sized(catalog);
         byte[] sheet = plant.sheetFile();
         System.out.println("sized: desalter " + plant.desalter().diameter() + " x " + plant.desalter().tangentLength() + " m, wash pump " + plant.washPump().diameter()
                 + " m, startup heater " + plant.startupHeater().kind() + " " + plant.startupHeater().diameter() + " x " + plant.startupHeater().tangentLength() + " m, sheet " + sheet.length + " bytes");

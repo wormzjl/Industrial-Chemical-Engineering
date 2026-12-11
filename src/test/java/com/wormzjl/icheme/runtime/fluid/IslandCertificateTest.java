@@ -281,25 +281,27 @@ class IslandCertificateTest {
         assertEquals(solves+1+7,rig.solves,"one revalidating slice per four intervals");
     }
 
-    /** Plan section 5 item 5: a revalidation that no longer repeats drops the certificate; the island needs a fresh streak. */
-    @Test void aHorizonRevalidationThatNoLongerRepeatsDropsTheCertificate() {
-        // A loose tolerance lets the flush certify while its composition still moves; at the horizon it has moved on.
+    /**
+     * Slow-drift plan T1 (replaces plan section 5 item 5's drop): a revalidation is judged per interval of the span it closes.
+     * The flush certified under a loose tolerance still moves its composition; over the six intervals from its certified
+     * interval's start to the slice's, its component change halved (drift 9.1e-6 to 4.1e-6). Compared as consecutive
+     * intervals (span 1) the pair is refused; per interval of the span it continues the trend, and the slice renews.
+     */
+    @Test void aHorizonRevalidationIsJudgedPerIntervalOfItsSpan() {
         var policy=new CertificatePolicy(true,1e-6,1e-3,5,2,0);
         var rig=rig(policy);rig.register(1,throughTank(mix(.6),mix(.4),10,113000));
         long at=rig.certifiedAt(1,40_000);assertTrue(at>0,rig.coordinator.certificationRefusal(1));
         var first=rig.stored(1).certificate().orElseThrow();
         countFromHere();
         rig.run((int)(first.horizonTick()+100-rig.epoch[0]));
-        System.out.println("drop: certified "+first+", then "+rig.stored(1).certificate()+" refusal="+rig.coordinator.certificationRefusal(1));
-        assertTrue(rig.stored(1).certificate().isEmpty(),"the revalidation must not renew");
-        assertTrue(rig.coordinator.certificationRefusal(1).startsWith("revalidation: "),rig.coordinator.certificationRefusal(1));
-        assertEquals(0,counter("certificatesRenewed"));assertEquals(1,counter("certificateWakes"));
-        assertTrue(rig.coordinator.retainsSolver(1),"an awake island has fresh solver caches");
-        assertTrue(rig.stored(1).status().startsWith("FULL")||!rig.stored(1).status().startsWith("STEADY"),rig.stored(1).status());
-        // The next interval can certify again only if it repeats the revalidating one: two fresh stationary intervals.
-        rig.run(100);
-        var again=rig.stored(1).certificate();
-        if(again.isPresent())assertEquals(first.horizonTick()+200,again.orElseThrow().baseTick(),"the revalidating slice and one more");
+        System.out.println("span renewal: certified "+first+", then "+rig.stored(1).certificate()+" refusal="+rig.coordinator.certificationRefusal(1));
+        var renewed=rig.stored(1).certificate().orElseThrow(()->new AssertionError("the revalidation renews: "+rig.coordinator.certificationRefusal(1)));
+        assertEquals(1,counter("certificatesRenewed"));assertEquals(1,counter("certificateWakes"));
+        assertEquals(first.horizonTick()+100,renewed.baseTick(),"renewed by the one revalidating slice");
+        var a=new IslandCertificate.Summary(first.saved().orElseThrow().interval(),model);var b=new IslandCertificate.Summary(renewed.saved().orElseThrow().interval(),model);
+        long span=(b.startTick-a.startTick)/a.durationTicks;assertEquals(6,span);
+        assertNotNull(IslandCertificate.stationarity(a,b,1,policy.stationaryTolerance()).refusal(policy.stationaryTolerance()),"as consecutive intervals the pair is refused");
+        assertNull(IslandCertificate.stationarity(a,b,span,policy.stationaryTolerance()).refusal(policy.stationaryTolerance()),"per interval of the span it continues the trend");
     }
 
     /**
@@ -477,12 +479,16 @@ class IslandCertificateTest {
         assertEquals(0.0,rest.drift());assertEquals(Long.MAX_VALUE,rest.horizonTick());
     }
 
-    /** Plan section 5 item 5: a rate that keeps changing, however slowly, is not stationary. */
+    /**
+     * Plan section 5 item 5: a component rate that keeps changing, however slowly, is not stationary. Slow-drift plan T1: a
+     * flow that keeps changing is no refusal; its relative change per interval is d_flow, which bounds the horizon.
+     */
     @Test void slowMonotonicEvolutionFailsStationarity() {
         var drifting=draining(amounts(1000,0),amounts(-1,0),amounts(-1-2e-6,0),1,1);
         assertNotNull(IslandCertificate.stationaryRefusal(drifting[0],drifting[1],1e-9),"a rate change of 2e-9 of the inventory per interval");
         var flow=draining(amounts(1000,0),amounts(-1,0),amounts(-1,0),1,1+1e-8);
-        var refusal=IslandCertificate.stationaryRefusal(flow[0],flow[1],1e-9);assertNotNull(refusal);assertTrue(refusal.contains("pipe flow"),refusal);
+        assertNull(IslandCertificate.stationaryRefusal(flow[0],flow[1],1e-9),"a flow trend is not refused");
+        assertEquals(1e-8/(1+1e-8),IslandCertificate.stationarity(flow[0],flow[1],1,1e-9).flowDrift(),1e-15,"its d_flow");
         var repeat=draining(amounts(1000,0),amounts(-1,0),amounts(-1,0),1,1);
         assertNull(IslandCertificate.stationaryRefusal(repeat[0],repeat[1],1e-9));
     }
@@ -578,29 +584,30 @@ class IslandCertificateTest {
         assertNull(measured.refusal(tolerance),measured.toString());
         assertEquals(2.0/3,measured.largestRelativeFlowChange(),1e-12,"the relative test alone refuses");
         assertEquals(3e-10*5/drained,measured.flowMoves(),1e-12*3e-10*5/drained);
-        // The same relative change on a flow that moves material is refused.
+        assertEquals(0,IslandCertificate.stationarity(noise[0],noise[1],1,tolerance).flowDrift(),"a quiet pipe sets no d_flow");
+        // Slow-drift plan T1: the same relative change on a flow that moves material is no refusal; it is d_flow.
         var loud=draining(amounts(1000,0),amounts(-1e-3,0),amounts(-1e-3,0),1e-3,3e-3);
-        var refusal=IslandCertificate.stationaryRefusal(loud[0],loud[1],tolerance);
-        assertNotNull(refusal);assertTrue(refusal.contains("pipe flow"),refusal);
-        // The edge: quiet below eps_s of the inventory per interval, refused above it.
+        assertNull(IslandCertificate.stationaryRefusal(loud[0],loud[1],tolerance));
+        assertEquals(2.0/3,IslandCertificate.stationarity(loud[0],loud[1],1,tolerance).flowDrift(),1e-12,"a loud pipe's d_flow");
+        // The edge: quiet below eps_s of the inventory per interval, d_flow above it.
         for(double moves:new double[]{.9e-9,1.1e-9}) {
             double flow=moves*drained/5;var edge=draining(amounts(1000,0),amounts(-1e-3,0),amounts(-1e-3,0),flow/3,flow);
-            var s=IslandCertificate.stationarity(edge[0],edge[1]);
+            var s=IslandCertificate.stationarity(edge[0],edge[1],1,tolerance);
             assertEquals(moves,s.flowMoves(),1e-12*moves);
-            assertEquals(moves<tolerance,s.refusal(tolerance)==null,moves+" of the tank per interval: "+s);
+            assertNull(s.refusal(tolerance));
+            assertEquals(moves<tolerance?0:2.0/3,s.flowDrift(),1e-12,moves+" of the tank per interval: "+s);
         }
-        // eps_s = 0 admits only an exact repeat, so no flow that changes at all is quiet.
-        assertNotNull(IslandCertificate.stationaryRefusal(noise[0],noise[1],0));
+        // eps_s = 0: no flow that changes at all is quiet.
+        assertEquals(2.0/3,IslandCertificate.stationarity(noise[0],noise[1],1,0).flowDrift(),1e-12);
         // measure() is the smallest tolerance the pair passes at.
         for(var pair:List.of(noise,loud)) {
-            var s=IslandCertificate.stationarity(pair[0],pair[1]);double m=s.measure();
-            assertNull(s.refusal(m));assertNotNull(s.refusal(Math.nextDown(m)));
+            var s=IslandCertificate.stationarity(pair[0],pair[1]);assertNull(s.refusal(s.measure()));
         }
         // A generator straight into a void draws on no finite inventory: its noise is never quiet.
         var generator=new PassiveNetwork.Reservoir(1,0,gas,PassiveNetwork.NodeKind.GENERATOR);var sink=new PassiveNetwork.Reservoir(2,0,gas,PassiveNetwork.NodeKind.VOID);
         var line=new PassiveNetwork(List.of(generator,sink),List.of(new PassiveNetwork.Pipe(9,0,1,BLOCK)));
-        var boundaries=IslandCertificate.stationaryRefusal(interval(0,line,line,1e-10,5e-10,0,Map.of()),interval(100,line,line,3e-10,1.5e-9,0,Map.of()),tolerance);
-        assertNotNull(boundaries);assertTrue(boundaries.contains("pipe flow"),boundaries);
+        var boundaries=IslandCertificate.stationarity(interval(0,line,line,1e-10,5e-10,0,Map.of()),interval(100,line,line,3e-10,1.5e-9,0,Map.of()),1,tolerance);
+        assertNull(boundaries.refusal(tolerance));assertEquals(2.0/3,boundaries.flowDrift(),1e-12,"never quiet: its change is d_flow");
         // A junction holds nothing and passes its flow on: it stands for the island's smallest finite inventory.
         var small=new PassiveNetwork.Reservoir(1,0,gas,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(1,amounts(1000,0),-1e5));
         var large=new PassiveNetwork.Reservoir(4,0,gas,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Inventory(1,amounts(5000,0),-5e5));

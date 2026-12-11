@@ -314,6 +314,31 @@ public final class PlantBuilder {
         throw new IllegalStateException("No " + side + " side");
     }
 
+    /** The plain blocks the plant placed under its units ({@link #plinth}): removed with it. */
+    private final List<BlockPos> plinths = new ArrayList<>();
+
+    /**
+     * A plinth of smooth stone under {@code vessel}, from the plant's floor up to its lowest cells: a block under each cell of
+     * its lowest layer (batch 2026-12-10-test-world-utilities, D15: the cooling tower raised so its circulation pump's suction
+     * is flooded). Removed with the plant.
+     */
+    public void plinth(Vessel vessel) {
+        var layout = ShapeRasterizer.layout(vessel.shape());
+        var cells = new ArrayList<ShapeRasterizer.Cell>(layout.shell());
+        cells.addAll(layout.interior());
+        int lowest = Integer.MAX_VALUE;
+        for (var c : cells) lowest = Math.min(lowest, c.y());
+        for (var c : cells) {
+            if (c.y() != lowest) continue;
+            for (int y = base.getY(); y < vessel.origin().getY() + lowest; y++) {
+                var at = new BlockPos(vessel.origin().getX() + c.x(), y, vessel.origin().getZ() + c.z());
+                if (!level.getBlockState(at).isAir()) continue;
+                level.setBlock(at, net.minecraft.world.level.block.Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
+                plinths.add(at);
+            }
+        }
+    }
+
     public Vessel place(EquipmentShape shape, int dx, int dy, int dz) {
         var origin = base.offset(dx, dy, dz);
         EquipmentStructure.place(level, origin, shape, equipmentPaint, Integer.MAX_VALUE);
@@ -415,6 +440,22 @@ public final class PlantBuilder {
             if (!allowed.contains(n) && (devices.contains(n) || reserved.contains(n))) return false;
         }
         return true;
+    }
+
+    /** Why {@code at} is not {@link #free}: its place from the base and what stands in or beside it; empty where it is free. */
+    public String why(BlockPos at, Set<BlockPos> allowed) {
+        String from = at.subtract(base).toShortString() + " from the base";
+        if (!inside(at)) return from + ", outside the box";
+        if (!level.getBlockState(at).isAir()) return from + " holds " + level.getBlockState(at).getBlock().getDescriptionId();
+        if (reserved.contains(at) && !allowed.contains(at)) return from + ", reserved";
+        if (devices.contains(at)) return from + ", a device";
+        for (var d : Direction.values()) {
+            var n = at.relative(d);
+            if (allowed.contains(n)) continue;
+            if (devices.contains(n)) return from + ", a device beside it " + d + " (" + level.getBlockState(n).getBlock().getDescriptionId() + ")";
+            if (reserved.contains(n)) return from + ", a reserved cell beside it " + d + " (" + level.getBlockState(n).getBlock().getDescriptionId() + ")";
+        }
+        return "";
     }
 
     /** The positions a new block may stand beside. */
@@ -573,6 +614,7 @@ public final class PlantBuilder {
         removing = true;
         for (var at : devices) level.removeBlock(at, false);
         for (var vessel : structures) removeStructure(level, vessel.controller());
+        for (var at : plinths) level.removeBlock(at, false);
     }
 
     /**
@@ -605,6 +647,7 @@ public final class PlantBuilder {
     public boolean removed() {
         for (var at : devices) if (!level.getBlockState(at).isAir() || world.at(position(at)).isPresent()) return false;
         for (var vessel : structures) if (level.getBlockEntity(vessel.controller()) instanceof EquipmentShellBlockEntity) return false;
+        for (var at : plinths) if (!level.getBlockState(at).isAir()) return false;
         for (var record : world.registrations().values()) {
             var p = record.device().position();
             if (inside(new BlockPos(p.x(), p.y(), p.z()))) return false;

@@ -190,6 +190,31 @@ class ProgramFactsTest {
         assertEquals("Damaged control program", thrown.getMessage());
     }
 
+    /**
+     * A saved link to an output that no longer exists (batch 2026-12-09-boiler-revision: BOILER_LIMIT, the boiler's firing
+     * limit, replaced by its on/off switch) never refuses the world: a program's handle to it is dropped with its wires, the rest
+     * of the program kept; a controller's hand value of it is dropped.
+     */
+    @Test
+    void aSavedLinkToTheRemovedBoilerLimitIsDroppedNotRefused() {
+        var tag = everyKind().save();
+        block(tag, "out").putString("handle", "BOILER_LIMIT");
+        var loaded = ProgramFacts.load(tag);
+        var ids = loaded.program().blocks().stream().map(Block::id).toList();
+        assertFalse(ids.contains("out"), "the handle dropped");
+        assertEquals(everyKind().program().blocks().size() - 1, ids.size(), "every other block kept");
+        assertTrue(loaded.program().wires().stream().noneMatch(w -> w.to().equals("out") || w.from().equals("out")), "its wire dropped");
+        assertEquals(everyKind().program().wires().size() - 1, loaded.program().wires().size(), "every other wire kept");
+        assertTrue(loaded.handles().isEmpty(), "no handle named");
+
+        var settings = new ControlSettings("PIC-1", false, null, 42, com.wormzjl.icheme.runtime.instrument.Sensor.Unit.ABSOLUTE_PASCAL, 1e6,
+                ControlSettings.Action.OUTLET, new ControlSettings.Hand(ControlOutput.Kind.BOILER_PRESSURE, 1e6)).save();
+        settings.getCompound("hand").putString("kind", "BOILER_LIMIT");
+        var hand = ControlSettings.load(settings);
+        assertNull(hand.hand(), "the hand value dropped");
+        assertEquals("PIC-1", hand.name(), "the controller kept");
+    }
+
     @Test
     void aDamagedProgramOfEachSortIsRefused() {
         // A missing key, at the top and in a block.

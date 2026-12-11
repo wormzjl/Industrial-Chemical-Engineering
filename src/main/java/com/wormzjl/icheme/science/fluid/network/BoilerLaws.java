@@ -14,8 +14,6 @@ public final class BoilerLaws {
      * datum is not the steam tables'.
      */
     public static final double FEED_TEMPERATURE=378.15;
-    /** The feed's bound, times the capacity [cand]: an empty 5 t/h drum would ask 150 kg/s without it. */
-    public static final double FEED_BOUND=2;
     /** The blowdown's most, times the capacity [cand]. */
     public static final double BLOWDOWN_BOUND=.1;
     /** The default blowdown target and the range a player sets, kg of dissolved salts per kg of liquid water. */
@@ -24,10 +22,54 @@ public final class BoilerLaws {
     public static final double HIGH_FACTOR=1.1;
     /** The least gap between the drum's set and the delivery pressure, Pa. */
     public static final double SET_GAP=.2e5;
-    /** The low-low level, a share of the level's volume [cand]: below it the firing is cut. */
-    public static final double LOW_LOW=.5;
-    /** The level, a share of a lying drum's diameter (0.69 of its volume): a shell boiler's design fact. */
-    public static final double LEVEL_SHARE=.65;
+    /**
+     * A drum without internals: its level a share of its height (0.69 of a lying 2:1 drum's volume), its low-low trip a share of
+     * the level's volume [cand]. Every drum that has internals sets both over them instead ({@link #level}, {@link #lowLow}).
+     */
+    static final double PLAIN_LEVEL=.65,PLAIN_LOW_LOW=.5;
+    /**
+     * The low-low trip over the internals' top (batch 2026-12-09-boiler-revision, plan 2.1, the owner's decision D): the lowest
+     * water stands {@link #LOW_LOW_OVER} of the shell's diameter over the highest heating surface, and at least
+     * {@link #LOW_LOW_MIN} m (sources 50 to 100 mm).
+     */
+    public static final double LOW_LOW_OVER=.03,LOW_LOW_MIN=.05;
+    /**
+     * The normal level over the low-low (the owner's decision D): {@link #BAND} of the shell's diameter, and at least
+     * {@link #BAND_MIN} m, so a small drum's band holds a load step's fall while its feed answers.
+     */
+    public static final double BAND=.05,BAND_MIN=.10;
+    /** The low-low's height over the floor, m, for a drum with internals: the top plus {@code max(0.03 D, 50 mm)}, at most the height. */
+    static double lowLowHeight(VesselGeometry g){return Math.min(g.height(),g.internalsHigh()+Math.max(LOW_LOW_OVER*g.diameter(),LOW_LOW_MIN));}
+    /** The level's height over the floor, m, for a drum with internals: the low-low plus {@code max(0.05 D, 100 mm)}, at most the height. */
+    static double levelHeight(VesselGeometry g){return Math.min(g.height(),lowLowHeight(g)+Math.max(BAND*g.diameter(),BAND_MIN));}
+    /**
+     * The drum's normal level as a volume, m³: over its internals' top by {@link #levelHeight}; without internals 0.65 of its
+     * height ({@link #PLAIN_LEVEL}). From 2 m up a shell boiler stands at 0.83 D and a steam kettle at 0.755 Ds; a smaller
+     * drum stands higher, on the minimums.
+     */
+    public static double level(VesselGeometry geometry) {
+        return geometry.internals()?geometry.volumeAt(levelHeight(geometry)):geometry.volumeAt(PLAIN_LEVEL*geometry.height());
+    }
+    /**
+     * The low-low trip's volume, m³: below it the firing and the blowdown stop (BOIL_DRY). Over the internals' top by
+     * {@link #lowLowHeight}; without internals half the level's volume ({@link #PLAIN_LOW_LOW}).
+     */
+    public static double lowLow(VesselGeometry geometry) {
+        return geometry.internals()?geometry.volumeAt(lowLowHeight(geometry)):PLAIN_LOW_LOW*level(geometry);
+    }
+    /**
+     * LEVEL_LOW, a plain level alarm for a drum and a tower's basin alike (the owner's decision D2 of batch
+     * 2026-12-10-test-world-utilities, "reaches low level"): it stands while the liquid is below its level-low volume,
+     * whatever flows in, so a fill from empty raises it until it nears its level. A tower's stands at this share of its level's
+     * volume ({@link TowerLaws#levelLow}).
+     */
+    public static final double LEVEL_LOW_SHARE=.9;
+    /**
+     * A drum's level-low volume, m³ (D10 of the same batch): the larger of {@link #LEVEL_LOW_SHARE} of the level's volume and
+     * the halfway point between the level's and the low-low's, so LEVEL_LOW stands over the low-low at every size. On a steam
+     * kettle from a 1.25 m bundle up 0.9 of the level falls under the low-low (1.25 m: 7.579 against 7.605 m³).
+     */
+    public static double levelLow(VesselGeometry geometry){double level=level(geometry);return Math.max(LEVEL_LOW_SHARE*level,(level+lowLow(geometry))/2);}
     /** HIGH_TDS stands above the target times this, with the blowdown at its most. */
     public static final double HIGH_TDS_FACTOR=1.1;
     /** The share of hardness the released steam leaves behind that lands on the wall (Q3) [cand]. */
@@ -48,15 +90,15 @@ public final class BoilerLaws {
     /** {@code P_high}: 1.1 times the stored drum set, Pa. */
     public static double high(double storedSet){return HIGH_FACTOR*storedSet;}
     /**
-     * The capacity {@code S_cap}, kg/s: the rating times the firing limit over {@code h_g − h_f}, {@code steamEnthalpy} the
+     * The capacity {@code S_cap}, kg/s: the rating over {@code h_g − h_f}, {@code steamEnthalpy} the
      * stated steam's and {@code feedEnthalpy} the reference liquid's (J/kg, one datum). A fired or electric drum's reference is
      * the saturated liquid at {@link #FEED_TEMPERATURE} (2338 kJ/kg at 10 bar on the steam tables); a drum a stream heats
      * (its rating the duty it took) states it on the saturated liquid at its set, the latent heat (2015 kJ/kg at 10 bar), so
      * the cap holds what any feed below saturation raises. 0 for no rating.
      */
-    public static double capacity(double rating,double limit,double steamEnthalpy,double feedEnthalpy) {
+    public static double capacity(double rating,double steamEnthalpy,double feedEnthalpy) {
         double dh=steamEnthalpy-feedEnthalpy;
-        return rating>0&&limit>0&&dh>0?rating*Math.min(1,limit)/dh:0;
+        return rating>0&&dh>0?rating/dh:0;
     }
     /**
      * The steam release of one cycle, kg: the lesser of what tops the steam account ({@code account} kg) up to
@@ -69,6 +111,23 @@ public final class BoilerLaws {
         return Math.min(room,table.releaseTo(water,energy,volume,floor,enthalpy));
     }
     /**
+     * A safety valve's capacity over the drum's rated steam (batch 2026-12-09-boiler-revision, plan 2.2) [cand]: EN 12953-8
+     * sizes a shell boiler's valves to discharge its full output; 1.1 of it at the rating.
+     */
+    public static final double RELIEF_CAPACITY=1.1;
+    /**
+     * A safety valve's lift over one cycle, kg (plan 2.2): where the drum ({@code water} kg, {@code energy} J, {@code volume} m³)
+     * stands over the valve's set {@code set} Pa, the steam whose release at {@code enthalpy} takes it down to the set, at most
+     * the valve's capacity over the cycle ({@link #RELIEF_CAPACITY} times {@code rated}, the drum's rated steam in kg/s, times
+     * {@code cycle} s), and at most what tops the RELIEF account ({@code account} kg; 0 where the valve vents to the air) up to
+     * two cycles of that capacity: a discharge pipe that takes less holds the valve back, as a steam header holds the release.
+     */
+    public static double relief(BoilerTable table,double water,double energy,double volume,double set,double enthalpy,double account,double cycle,double rated) {
+        double most=RELIEF_CAPACITY*rated*cycle,room=Math.min(most,Math.max(0,2*most-account));
+        if(!(room>0)||!(set>0))return 0;
+        return Math.min(room,table.releaseTo(water,energy,volume,set,enthalpy));
+    }
+    /**
      * The firing, W: {@code clamp(out − in + (U* − U)/τ, 0, most)}; {@code out} and {@code in} the last cycle's credits' and
      * takes' enthalpy over the cycle (W), each above the drum's marginal energy at its set ({@link BoilerTable#marginalEnergy}:
      * the balance then holds on any datum, and with no feed a drum fires {@code S h_fg}), {@code target} U* the drum's energy
@@ -78,10 +137,15 @@ public final class BoilerLaws {
         double q=out-in+(target-energy)/tau;
         return Double.isFinite(q)?Math.max(0,Math.min(most,q)):0;
     }
-    /** The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³: at most {@code 2 S_cap}. */
-    public static double feed(double decision,double density,double capacity) {
+    /**
+     * The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³,
+     * from 0 up, with no bound of its own (batch 2026-12-10-test-world-utilities, WP1): the feed's line sets what arrives. The
+     * feed's void regulates its valve to this target; a line that cannot carry it leaves the valve fully open and the flow
+     * short, as a column's feed port at FEED_SHORT.
+     */
+    public static double feed(double decision,double density) {
         double kg=decision*density;
-        return Double.isFinite(kg)?Math.max(0,Math.min(FEED_BOUND*capacity,kg)):0;
+        return Double.isFinite(kg)?Math.max(0,kg):0;
     }
     /**
      * The blowdown rate, kg/s: the dissolved salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s)

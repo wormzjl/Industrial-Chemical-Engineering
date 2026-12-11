@@ -25,6 +25,13 @@ public final class ControlConstraints {
      * ascending by target. A row its predecessors already fix stands open too, and only that one, so in a branched group a
      * port keeps its row. An outlet ranks first because only its valve bounds what its account gives; an inlet given more
      * only holds more. Actual-volume rows depend on the local density, so they fix no constant mass flow and stay out.
+     *
+     * <p>A row stands open behind rows of its own rank only where the flow their targets fix for it is at most its own target
+     * (batch 2026-12-10-test-world-utilities, D14, {@link #settled}): in a plain series that flow is one lower target, as
+     * before; where it is a sum of parallel targets it can be more. Two shell boilers' steam ports at 4.083 kg/s each into
+     * one header fixed the column's steam inlet at their sum, so its valve, set to 4.26 kg/s, stood open and passed 7.94; at
+     * 3.97 kg/s it sorted first and regulated. The column's level then took one and the other in turn, every cycle. Such a
+     * row keeps its row, and the last row of its rank that fixed it stands in its place.</p>
      */
     public static BitSet standing(PassiveNetwork graph){
         int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
@@ -39,9 +46,52 @@ public final class ControlConstraints {
             for(int e:line.valves())if(e!=regulator)result.set(e);
         }
         regulators.sort(Comparator.<Integer>comparingInt(ranks::get).thenComparing(lowest));
-        for(int e:regulators)if(!insert(basis,unit(edges,e)))result.set(e);
+        for(int e:settled(graph,basis,regulators))if(!insert(basis,unit(edges,e)))result.set(e);
         return result;
     }
+    /**
+     * {@code regulators}, in {@link #standing}'s order, rearranged so that no row stands open behind rows of its own rank whose
+     * targets fix it a flow above its own (D14): such a row moves to just before the last row of its rank whose removal frees
+     * it, and the order is tried again. Each move puts a row earlier; with no order settled within the square of their count,
+     * the order given. {@code junctions} is not changed.
+     */
+    private static List<Integer> settled(PassiveNetwork graph,double[][] junctions,List<Integer> regulators){
+        int edges=graph.pipes().size();var order=new ArrayList<>(regulators);
+        for(int round=0;round<=order.size()*order.size();round++){
+            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int over=-1;
+            for(int e:order){
+                double t=target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
+                if(Double.isNaN(implied)){placed.add(e);continue;}
+                if(implied>t+OVER*Math.max(t,implied)+1e-12){over=e;break;}
+            }
+            if(over<0)return order;
+            int moved=-1;
+            for(int k=placed.size()-1;k>=0&&moved<0;k--){
+                int p=placed.get(k);if(rank(graph,p)!=rank(graph,over))continue;
+                var without=copy(junctions);for(int q:placed)if(q!=p)insert(without,unit(edges,q));
+                if(Double.isNaN(fixed(without,new double[edges],unit(edges,over),0)))moved=p;
+            }
+            if(moved<0)return regulators;
+            order.remove(Integer.valueOf(over));order.add(order.indexOf(moved),over);
+        }
+        return regulators;
+    }
+    /** The share of a row's target by which the flow its predecessors fix may exceed it before the row keeps its own (D14). */
+    private static final double OVER=1e-9;
+    /**
+     * Puts {@code row}, whose flow is set to {@code target}, in {@code basis} with its value in {@code fixed} (per pivot column,
+     * the junction rows' 0): NaN where it went in; else the flow the basis already fixes for it.
+     */
+    private static double fixed(double[][] basis,double[] fixed,double[] row,double target){
+        double value=target;
+        for(int col=0;col<row.length;col++){
+            if(Math.abs(row[col])<1e-10)continue;
+            if(basis[col]==null){double scale=row[col];for(int j=col;j<row.length;j++)row[j]/=scale;basis[col]=row;fixed[col]=value/scale;return Double.NaN;}
+            double factor=row[col];for(int j=col;j<row.length;j++)row[j]-=factor*basis[col][j];value-=factor*fixed[col];
+        }
+        return target-value;
+    }
+    private static double[][] copy(double[][] basis){var out=new double[basis.length][];for(int i=0;i<basis.length;i++)out[i]=basis[i]==null?null:basis[i].clone();return out;}
     /**
      * The flow valves whose line ({@link #standing}'s grouping: the valves junction balances make one flow) is shut: its
      * lowest target is 0, so the line carries nothing (batch 2026-11-27-port-lines-and-desalter-unit, WP3). A standing

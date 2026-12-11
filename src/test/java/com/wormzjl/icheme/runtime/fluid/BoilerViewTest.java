@@ -14,15 +14,16 @@ import org.junit.jupiter.api.Test;
  * kettle; the page and the tank the view builds with it are valid in each.
  */
 class BoilerViewTest {
-    private static final VesselGeometry DRUM = VesselGeometry.round(VesselGeometry.Form.HORIZONTAL_DRUM, 2.4, 6, 0, 0);
+    /** A 2.4 m by 6 m shell boiler's drum: its flat cylinder with its internals (batch 2026-12-09-boiler-revision, D3). */
+    private static final VesselGeometry DRUM = com.wormzjl.icheme.science.equipment.EquipmentShape.shellBoilerDrum(2.4, 6);
 
     private static FluidDeviceSpec spec(FluidDeviceSpec.Heater heater) {
         return new FluidDeviceSpec(DRUM.capacity(), 298.15, 101325, new double[]{1}, SlurryFeed.NONE, DRUM.height(), false, DRUM, null)
-                .withBoiler(new FluidDeviceSpec.Boiler(60, 3.26e6, heater, 10e5, 10.2e5, 3000e-6, .9));
+                .withBoiler(new FluidDeviceSpec.Boiler(60, 3.26e6, heater, 10e5, 10.2e5, 3000e-6, true));
     }
 
     private static BoilerOperation.Reading reading(double pressure, double temperature, double liquid, double tds, double metal) {
-        return new BoilerOperation.Reading(pressure, temperature, liquid, DRUM.volumeAt(.65 * DRUM.height()), 1.389, 1.442, .053, 3.26e6,
+        return new BoilerOperation.Reading(pressure, temperature, liquid, BoilerLaws.level(DRUM), 1.389, 1.442, .053, 3.26e6,
                 tds, 12e-6, 4.2, BoilerLaws.resistance(4.2, 60), metal, List.of(), Set.of(EquipmentAlarm.HIGH_TDS, EquipmentAlarm.BLOWDOWN_HELD));
     }
 
@@ -41,7 +42,7 @@ class BoilerViewTest {
         assertNull(page.level());
         assertNull(page.steam());
         assertEquals(10e5, page.delivery());
-        assertEquals(.65 * DRUM.height(), page.levelSet(), 1e-12);
+        assertEquals(.83 * DRUM.height(), page.levelSet(), 1e-9, "the level set 0.08 D over the internals' top");
         assertEquals(4.2, page.scaleKg());
         assertEquals(4.2 / 60, page.scaleLoad(), 1e-15);
         assertEquals(List.of(), page.alarms());
@@ -71,7 +72,7 @@ class BoilerViewTest {
         assertEquals(10.2e5, page.setInForce(), "no plan: the stored set");
         assertEquals(1.389, page.steamRate());
         var held = BoilerView.of(spec(FluidDeviceSpec.Heater.FUEL), reading(10.17e5, 453.4, liquid, 2980e-6, 553), 4.2,
-                new FluidView.BoilerHeld(10.1e5, null, null));
+                new FluidView.BoilerHeld(10.1e5, null));
         assertEquals(10.1e5, held.setInForce(), "a controller's plan in force");
         assertNull(page(spec(FluidDeviceSpec.Heater.FUEL), null, 0).steamRate(), "before the first cycle");
     }
@@ -86,7 +87,7 @@ class BoilerViewTest {
     }
 
     /**
-     * The drum's contents on the page (WP8, the main thread's choice B): a 2.4 m by 6 m drum at 65 % of its height, its
+     * The drum's contents on the page (WP8, the main thread's choice B): a 2.4 m by 6 m drum at its level (0.83 D), its
      * water 887 kg/m³ and its steam 5.15 kg/m³ at 10.17 bar, a second component of 2 mol. The page carries the unit's moles
      * whole, the water split by the closure's liquid and vapour mass, the rest in the liquid; the drum state built from it
      * holds the level's volume of water, the steam above and the moles' mass. The boiler stays on the view through
@@ -94,7 +95,7 @@ class BoilerViewTest {
      */
     @Test
     void thePageCarriesTheUnitsContentsSplitByTheClosure() {
-        double water = DRUM.volumeAt(.65 * DRUM.height()), vapour = DRUM.capacity() - water;
+        double water = BoilerLaws.level(DRUM), vapour = DRUM.capacity() - water;
         double liquidKg = 887 * water, steamKg = 5.15 * vapour;
         double[] contents = {2, (liquidKg + steamKg) / .018};
         var reading = new BoilerOperation.Reading(10.17e5, 453.4, water, water, 1.389, 1.442, .053, 3.26e6, 2980e-6, 12e-6, 4.2,

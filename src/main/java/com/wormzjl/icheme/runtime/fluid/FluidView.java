@@ -38,35 +38,45 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * A boiler unit's page (steam generation batch, WP8; plan 3.3 "Page"), from its last cycle's reading
      * ({@code BoilerOperation.Reading}) and its facts; display data, no protocol number. Its heater by name ({@code SOLID},
      * {@code FUEL}, {@code ELECTRIC}, {@code PROCESS}, {@code COLUMN}: {@link FluidDeviceSpec.Heater}); its delivery pressure, stored drum set and {@code P_high}, Pa absolute;
-     * its stored blowdown target, kg/kg, and firing limit, 0 to 1; its drum's height and the level it holds, m. From the last
+     * its stored blowdown target, kg/kg, and whether its burners or heater are on; its drum's height and the level it holds, m. From the last
      * cycle, null before the first: the drum's pressure, Pa, and temperature, K; the level, m over the drum's bottom; the
      * steam, feed and blowdown, kg/s; the firing, W (null for a kettle); the dissolved solids and the hardness its water
      * holds, kg/kg; the mid-wall metal temperature, K (null for a kettle). Always: the scale, kg, its load, kg/m², and its
      * resistance, m²K/W. The alarms raised at the last cycle by name, and what a controller holds ({@code held}, null for
      * nothing). The drum's contents at the last cycle ({@code inventory}, null before the first): the composition card's
-     * inventory and the figure read them; the view publishes no island {@link State} for the drum.
+     * inventory and the figure read them; the view publishes no island {@link State} for the drum. What a fitted safety valve
+     * relieved over the last cycle, kg/s ({@code relieving}, batch 2026-12-09-boiler-revision D4; null with no valve or before
+     * the first cycle).
      */
-    public record Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+    public record Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                          Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                          Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
-                         @org.jetbrains.annotations.Nullable BoilerInventory inventory,@org.jetbrains.annotations.Nullable BoilerSupply supply) {
+                         @org.jetbrains.annotations.Nullable BoilerInventory inventory,@org.jetbrains.annotations.Nullable BoilerSupply supply,
+                         @org.jetbrains.annotations.Nullable Double relieving) {
+        /** Every field but the safety valve's reading. */
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
+                      Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
+                      Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
+                      @org.jetbrains.annotations.Nullable BoilerInventory inventory,@org.jetbrains.annotations.Nullable BoilerSupply supply) {
+            this(heater,delivery,set,high,tdsTarget,on,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,supply,null);
+        }
         /** Every field but the heater's supply. */
-        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                       Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                       Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held,
                       @org.jetbrains.annotations.Nullable BoilerInventory inventory) {
-            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,null);
+            this(heater,delivery,set,high,tdsTarget,on,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,inventory,null);
         }
         /** Every field but the drum's contents. */
-        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,double limit,double height,double levelSet,
+        public Boiler(String heater,double delivery,double set,double high,double tdsTarget,boolean on,double height,double levelSet,
                       Double pressure,Double temperature,Double level,Double steam,Double feed,Double blowdown,Double firing,Double tds,Double hardness,
                       Double metalTemperature,double scaleKg,double scaleLoad,double resistance,List<String> alarms,@org.jetbrains.annotations.Nullable BoilerHeld held) {
-            this(heater,delivery,set,high,tdsTarget,limit,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null,null);
+            this(heater,delivery,set,high,tdsTarget,on,height,levelSet,pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,scaleKg,scaleLoad,resistance,alarms,held,null,null);
         }
         public Boiler {
             Objects.requireNonNull(heater);alarms=List.copyOf(alarms);
-            for(double v:new double[]{delivery,set,high,tdsTarget,limit,height,levelSet,scaleKg,scaleLoad,resistance})if(!(v>=0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid boiler presentation");
-            for(Double v:new Double[]{pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature})if(v!=null&&(!Double.isFinite(v)||v<0))throw new IllegalArgumentException("Invalid boiler reading");
+            for(double v:new double[]{delivery,set,high,tdsTarget,height,levelSet,scaleKg,scaleLoad,resistance})if(!(v>=0)||!Double.isFinite(v))throw new IllegalArgumentException("Invalid boiler presentation");
+            for(Double v:new Double[]{pressure,temperature,level,steam,feed,blowdown,firing,tds,hardness,metalTemperature,relieving})if(v!=null&&(!Double.isFinite(v)||v<0))throw new IllegalArgumentException("Invalid boiler reading");
         }
         /** Whether a controller holds any of its set points. */
         public boolean controlled(){return held!=null;}
@@ -92,16 +102,24 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
         }
     }
     /**
-     * What a shell boiler's heater has to fire with (WP8, after WP4), display data: a solid heater's slot (its item id, ""
-     * for an empty slot, its count, one item's heat, J, and the heat left in the burning item, J); a fuel heater's fuel flow
-     * at its last cycle's firing, kg/s (null before one); an electric heater's store, J (null where the world has no stores).
+     * What a shell boiler's heater has to fire with (WP8, after WP4), display data: a solid heater's fuel slots (the item id
+     * that burns next, "" for empty slots, the items in all three, their heat, J, and the heat left in the burning item, J); a fuel heater's fuel flow
+     * at its last cycle's firing, kg/s (null before one), and its buffer's fill, the FUEL account over one minute of rated firing
+     * ({@code buffer}, batch 2026-12-09-boiler-revision D9; null before a cycle); an electric heater's store, J (null where
+     * the world has no stores). A solid heater's ash pit fill, its ash items' and remainder's mass over what its ash slots hold, 0
+     * to 1 ({@code ash}, batch 2026-12-09-boiler-revision D5, the figure's pit; null for other heaters).
      */
-    public record BoilerSupply(String fuel,int fuelCount,double fuelEnergy,double burning,Double fuelFlow,Double stored) {
+    public record BoilerSupply(String fuel,int fuelCount,double fuelStock,double burning,Double fuelFlow,Double stored,Double buffer,Double ash) {
         public BoilerSupply {
             Objects.requireNonNull(fuel);
-            if(fuelCount<0||!(fuelEnergy>=0)||!Double.isFinite(fuelEnergy)||!(burning>=0)||!Double.isFinite(burning))throw new IllegalArgumentException("Invalid boiler fuel");
-            for(Double v:new Double[]{fuelFlow,stored})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler supply");
+            if(fuelCount<0||!(fuelStock>=0)||!Double.isFinite(fuelStock)||!(burning>=0)||!Double.isFinite(burning))throw new IllegalArgumentException("Invalid boiler fuel");
+            for(Double v:new Double[]{fuelFlow,stored,buffer})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler supply");
+            if(ash!=null&&!(ash>=0&&ash<=1))throw new IllegalArgumentException("Invalid boiler ash pit fill");
         }
+        /** Every field but the ash pit's fill. */
+        public BoilerSupply(String fuel,int fuelCount,double fuelStock,double burning,Double fuelFlow,Double stored,Double buffer){this(fuel,fuelCount,fuelStock,burning,fuelFlow,stored,buffer,null);}
+        /** Every field but a fuel burner's buffer. */
+        public BoilerSupply(String fuel,int fuelCount,double fuelEnergy,double burning,Double fuelFlow,Double stored){this(fuel,fuelCount,fuelEnergy,burning,fuelFlow,stored,null);}
     }
     /**
      * A boiler drum's contents at its last cycle (WP8), mol per component on the world list: the water its cycle's closure
@@ -118,14 +136,14 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
     }
     /**
      * What a data-network controller holds of a boiler's set points (WP8), each the value in force while a plan stands for
-     * it, null where none does: the drum set, Pa; the blowdown target, kg/kg; the firing limit, 0 to 1. Display data.
+     * it, null where none does: the drum set, Pa; the blowdown target, kg/kg. Display data.
      */
-    public record BoilerHeld(Double pressure,Double tds,Double limit) {
+    public record BoilerHeld(Double pressure,Double tds) {
         public BoilerHeld {
-            for(Double v:new Double[]{pressure,tds,limit})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler hold");
+            for(Double v:new Double[]{pressure,tds})if(v!=null&&(!(v>=0)||!Double.isFinite(v)))throw new IllegalArgumentException("Invalid boiler hold");
         }
         /** Null where nothing is held. */
-        public static @org.jetbrains.annotations.Nullable BoilerHeld of(Double pressure,Double tds,Double limit){return pressure==null&&tds==null&&limit==null?null:new BoilerHeld(pressure,tds,limit);}
+        public static @org.jetbrains.annotations.Nullable BoilerHeld of(Double pressure,Double tds){return pressure==null&&tds==null?null:new BoilerHeld(pressure,tds);}
     }
     /** Physical process contacts of a standalone source or sink, including the inlet of a flare or chimney. */
     public FluidView withBoundaryNozzles(List<VesselNozzle> nozzles) {
@@ -358,18 +376,18 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * holds instead (null where the setting rules; {@code heldClosed} for a controller that closes the valve); the readings:
      * the pot's and the head's temperatures (K, null for none yet), the liquid level (m) and its share of the pot, the heat
      * into the pot (W), the distillate and vent flows (kg/s), the condenser's share, the reflux the column runs at (null for
-     * no column, or total reflux); the status word and the alarms' words; a solid still's fuel slot: the item's id (empty for
-     * none), its count, one item's heat (J), and the heat left in the burning item (J). No process state is inferred from it.
+     * no column, or total reflux); the status word and the alarms' words; a solid still's fuel slots: the id of the item that
+     * burns next (empty for none), the items in all three, their heat (J), and the heat left in the burning item (J). No process state is inferred from it.
      */
     public record Still(String heater,int stages,boolean condenser,double rating,double firing,double reflux,boolean closed,
                         Double heldFiring,Double heldReflux,boolean heldClosed,
                         Double potTemperature,Double headTemperature,double level,double filled,double heat,double distillate,double vent,double condensed,Double effectiveReflux,
-                        String status,List<String> alarms,String fuel,int fuelCount,double fuelEnergy,double burning) {
+                        String status,List<String> alarms,String fuel,int fuelCount,double fuelStock,double burning) {
         public Still {
             Objects.requireNonNull(heater);Objects.requireNonNull(status);Objects.requireNonNull(fuel);alarms=List.copyOf(alarms);
-            if(heater.length()>16||status.length()>32||fuel.length()>128||alarms.size()>8||stages<0||stages>16||fuelCount<0||fuelCount>64
-                    ||!(rating>0)||!(firing>=0&&firing<=1)||!(reflux>=0)||!(level>=0)||!(filled>=0)||!(heat>=0)||!(distillate>=0)||!(vent>=0)||!(condensed>=0&&condensed<=1)||!(fuelEnergy>=0)||!(burning>=0)
-                    ||!Double.isFinite(rating+reflux+level+filled+heat+distillate+vent+fuelEnergy+burning)
+            if(heater.length()>16||status.length()>32||fuel.length()>128||alarms.size()>8||stages<0||stages>16||fuelCount<0||fuelCount>ItemSlots.FUEL*net.minecraft.world.item.Item.ABSOLUTE_MAX_STACK_SIZE
+                    ||!(rating>0)||!(firing>=0&&firing<=1)||!(reflux>=0)||!(level>=0)||!(filled>=0)||!(heat>=0)||!(distillate>=0)||!(vent>=0)||!(condensed>=0&&condensed<=1)||!(fuelStock>=0)||!(burning>=0)
+                    ||!Double.isFinite(rating+reflux+level+filled+heat+distillate+vent+fuelStock+burning)
                     ||heldFiring!=null&&!(heldFiring>=0&&heldFiring<=1)||heldReflux!=null&&!(heldReflux>=0&&Double.isFinite(heldReflux))
                     ||potTemperature!=null&&!(potTemperature>0&&Double.isFinite(potTemperature))||headTemperature!=null&&!(headTemperature>0&&Double.isFinite(headTemperature))
                     ||effectiveReflux!=null&&!(effectiveReflux>=0&&Double.isFinite(effectiveReflux)))

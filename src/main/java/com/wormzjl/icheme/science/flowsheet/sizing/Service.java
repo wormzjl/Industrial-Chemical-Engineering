@@ -89,7 +89,16 @@ public enum Service {
         if (ends.feedsPump()) {
             // One dense fluid has no bubble pressure and, at its own temperature, no edge (S4b): a cold suction.
             if (state.dense()) return SUCTION_COLD;
-            double spare = (stream.pressure() - thermo.bubblePressure(stream.temperature(), stream.amountsView())) / 1e5;
+            // The suction's edge as the world's pump reads it and the pump's own sizing does (PumpSizing.Load): the larger of the
+            // condensables' vapour pressure and the clean zone's edge E (batch 2026-12-10-test-world-utilities, D16). A permanent
+            // gas dissolved in the liquid counts only through E: water saturated with nitrogen at 1 atm and 298.15 K reads a
+            // bubble pressure of 1.026 bar over its own 1.013, which the bubble-pressure rule sized as boiling; it boils at 3.2 kPa
+            // and sheds the clean zone's vapour share only at 0.71 bar. A drum's liquid saturated with its light ends sheds it close under its
+            // bubble pressure (a crude at 400 K: 4.17 bar against 4.34): a boiling suction as before.
+            var x = stream.amountsView();
+            double edge = com.wormzjl.icheme.science.fluid.network.ReleasePressure.limit(thermo.vapourPressure(stream.temperature(), stream.pressure(), x),
+                    thermo.zoneEdge(stream.temperature(), stream.pressure(), x), 0);
+            double spare = edge < Double.POSITIVE_INFINITY ? (stream.pressure() - edge) / 1e5 : Double.POSITIVE_INFINITY;
             return spare <= Limit.SERVICE_BOILING.value() ? SUCTION_BOILING : SUCTION_COLD;
         }
         return water(state) ? WATER : LIQUID;

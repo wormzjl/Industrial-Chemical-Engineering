@@ -173,6 +173,17 @@ public record ControlSettings(
                 Sensor.Unit.valueOf(t.getString("unit")),
                 t.getDouble("target"),
                 Action.valueOf(t.getString("action")),
-                t.contains("hand") ? Hand.load(t.getCompound("hand")) : null);
+                t.contains("hand") ? hand(t) : null);
+    }
+
+    /** A saved hand value; one of an output that no longer exists ({@link ControlOutput#RETIRED}) is dropped and logged. */
+    private static Hand hand(CompoundTag t) {
+        var hand = t.getCompound("hand");
+        if (ControlOutput.RETIRED.contains(hand.getString("kind"))) {
+            com.wormzjl.icheme.IChemE.LOGGER.warn("control_facts status=DROPPED detail=controller {} hand value of the removed output {} of equipment {}",
+                    t.getString("name"), hand.getString("kind"), t.getLong("output"));
+            return null;
+        }
+        return Hand.load(hand);
     }
 }

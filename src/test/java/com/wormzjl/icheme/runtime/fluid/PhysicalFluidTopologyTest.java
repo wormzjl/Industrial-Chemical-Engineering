@@ -767,6 +767,23 @@ class PhysicalFluidTopologyTest {
     }
 
     /**
+     * A cooling tower's MAKEUP and BLOWDOWN nozzles are served by outer hidden ports in their own cells' port lane, facing
+     * out (batch 2026-12-10-test-world-utilities): a pipe before one draws that face, as the network joins it. Not one
+     * facing away (an inner port meets its basin from inside), and a device across the face keeps deciding.
+     */
+    @Test void aPipeBeforeATowersOuterPortDrawsThatFace() {
+        var flange=new PhysicalFluidTopology.Position("minecraft:overworld",1,0,0,PhysicalFluidTopology.PORT_LANE);
+        java.util.function.Function<PhysicalFluidTopology.Direction,PhysicalFluidTopology.Device> port=face->PhysicalFluidTopology.Device.builder(2,flange,Kind.VOID,face,
+                new PipeResistance.Geometry(1,.1,.000045,0),FlowControl.ControlValve.converter())
+                .ports(List.of(new PhysicalFluidTopology.Port(flange,face,PassiveNetwork.PhasePort.BULK))).build();
+        assertEquals(FACE_E,drawn(List.of(pipe(1,0,0,PhysicalFluidTopology.ALL_FACES),port.apply(WEST)),1),"a hand-placed pipe before the outer port");
+        assertEquals(FACE_E,drawn(List.of(pipe(1,0,0,FACE_E|FACE_N),port.apply(WEST)),1),"a laid pipe that bends there");
+        assertEquals(0,drawn(List.of(pipe(1,0,0,PhysicalFluidTopology.ALL_FACES),port.apply(EAST)),1),"a port facing away");
+        assertEquals(0,drawn(List.of(pipe(1,0,0,FACE_N|1<<SOUTH.ordinal()|FACE_W),port.apply(WEST)),1),"no joint towards it");
+        assertEquals(0,drawn(List.of(port.apply(WEST)),2),"the port draws nothing of its own");
+    }
+
+    /**
      * {@link com.wormzjl.icheme.science.equipment.NozzlePorts#at} finds every port of a column at its flange cell and step,
      * and none at the opposite step; the fluid world's nozzle index ({@link StructureNozzles}) answers the same for a
      * recorded column, and nothing for a structure that is a fluid device or once the column's record is removed.
