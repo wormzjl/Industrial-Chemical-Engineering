@@ -128,6 +128,31 @@ const DIRECT = { easy: 0.85, hindered: 0.55, refractory: 0.3, bound: 0.5 };
 // the promoter lifts dibenzothiophene 6 to 10 times and the dimethyl compound about 2 (Egorova and Prins 2004). FIT on those two lifts
 // with the shares above: 0.07 on the direct route, 0.68 on the hydrogenation route.
 const PROM_D0 = 0.07, PROM_H0 = 0.68;
+// K0.2: mol of hydrogen per sulfur atom. Stoichiometry: a dibenzothiophene gives biphenyl on the direct route (2) and cyclohexylbenzene on the
+// hydrogenation route (5); the hindered, refractory and bound classes take the two by the rates of their routes. The easy class is thiols,
+// sulfides, thiophenes and benzothiophenes (1 to 4): 3 on both routes (FIT). Before K0.2: 3 and 5 by class, recalled.
+const H2_PER_S = { easy: 3, direct: 2, hyd: 5 };
+// K0.6, saturation. A cut's capacity for hydrogen is half a mole per mole of aromatic carbon (stoichiometry: benzene 3 on 6, naphthalene 5 on 10);
+// the aromatic share of a cut's carbon from its formula, 0.4 x (2.2 - H/C) (FIT: 0.15 on a diesel cut, 0.21 on a vacuum gas oil, 0.34 on the
+// heaviest cut; no measured types are bundled). The share that can be saturated at equilibrium, y / (1 - y) = K f^n, f the hydrogen's fugacity
+// from its dissolved concentration (MPa): n = 2 (FIT: a first ring takes 2, a last ring 3), heat 62 kJ per mol of hydrogen (READ as cited by the
+// DTU model, its Table 7, two-ring aromatics; benzene to cyclohexane from the mod's own formation enthalpies gives 68.7), a half at 390 C and
+// 4 MPa (FIT on a RECALLED trend: saturation passes a maximum near 360 to 380 C at diesel pressures). Rate: first order to the equilibrium on
+// the hydrogenation function, first order in the dissolved hydrogen (FIT), 50.5 kJ/mol (READ: Petras 2025's plant fit); the constant is a FIT:
+// the reference catalyst saturates 13 % of a diesel's aromatic carbon at 345 C, 5 MPa of hydrogen and LHSV 1.67. With it a cobalt catalyst gives
+// the one READ anchor, a plant bed 14 K hotter near its exit than near its entrance (Petras 2025; catalyst, pressure and gas rate not printed),
+// within 20 % at the top of the gas rates its paper lists (check 2b). A quarter gave 26 K there.
+const SAT = { n: 2, dH: 62e3, Thalf: 663.15, pHalf: 4, E: 50.5e3, T0: 618.15, p0: 5, quarter: 0.13, lhsv0: 1.67 };
+const aromatic = i => { const el = json('properties', cuts[i].id + '.json').thermochemistry.elements; return { fa: Math.min(1, Math.max(0, 0.4 * (2.2 - el.H / el.C))), carbon: el.C / (cuts[i].M / 1000) }; };
+const satCapacity = i => { const a = aromatic(i); return 0.5 * a.fa * a.carbon; }; // mol of hydrogen per kg of the cut
+const satEq = (T, pH2) => { const k = Math.exp(SAT.n * SAT.dH / R * (1 / T - 1 / SAT.Thalf)) * Math.pow(pH2 / SAT.pHalf, SAT.n); return k / (1 + k); };
+function saturation(f, cat, o) { // an isothermal plug; mol of hydrogen per kg of oil taken, and the share of the capacity
+  const sg = sgOf(f), cRel = (o.pH2 / henry(lamH2(o.T - 273.15, sg), rhoT(sg, o.T))) / (SAT.p0 / henry(lamH2(SAT.T0 - 273.15, sg), rhoT(sg, SAT.T0)));
+  const k0 = -Math.log(1 - SAT.quarter) * SAT.lhsv0; // 1/h on the reference catalyst at 345 C and 5 MPa of hydrogen
+  const k = k0 * Math.exp(-SAT.E / R * (1 / o.T - 1 / SAT.T0)) * cRel * cat.sites / REF.sites * cat.fn.hyd * (o.wet ?? 1);
+  const y = satEq(o.T, o.pH2) * (1 - Math.exp(-k / o.lhsv)), cap = f.w.reduce((x, w, i) => x + w * satCapacity(i), 0);
+  return { h2: y * cap, y, cap, eq: satEq(o.T, o.pH2) };
+}
 const RHO_OXIDE = { MoO3: 4.69, WO3: 7.16, prom: 6.6, P2O5: 2.39 }; // g/cm3 (RECALLED handbook values)
 // a finished catalyst from a support (its own pore volume cm3/g, pore diameter nm, macropore share) and oxides as mass shares of the finished catalyst:
 // the support's surface is kept per g of support, and the oxides take their own volume out of the pores (DERIVED: mass and volume)
@@ -152,7 +177,10 @@ function pellet(d) {
   const sh = SHAPES[d.shape], pair = PAIRS[d.pair || 'Ni'], prep = d.typeII ? CHELATED : { dds: 1, hyd: 1 }, ph = phosphorus((d.P2O5 || 0) / 141.94 * 2 / nMo / 0.43);
   // preparation and phosphorus act on one thing, the bond of the sulfide to the support: the larger of the two counts, not their product (FIT)
   // sites are the direct route's; the hydrogenation route carries its own promoter curve through fn.hyd
-  const fn = { dds: pair.dds * Math.max(prep.dds, ph.dds), hyd: pair.hyd * Math.max(prep.hyd, ph.hyd) * gH / g, kH2S: pair.kH2S };
+  // K0.8: the layers a chelated preparation keeps above the first add sites of the direct route only (edges of the stacked slabs); the
+  // hydrogenation route's sites are on the top slab (READ: the brim sites of Topsoe's group), so its factor stays the per-site 3
+  const top = Math.min(base.w, mono) / Math.min(base.w, (d.typeII ? CHELATED.layers : 1) * mono);
+  const fn = { dds: pair.dds * Math.max(prep.dds, ph.dds), hyd: pair.hyd * Math.max(prep.hyd, ph.hyd) * gH / g * top, kH2S: pair.kH2S };
   return { ...d, epsP, rhoP, S, theta, r, sites: dispersed * g, fn, L: sh.L * d.dp * 1e-3, void: sh.void, bulk: rhoP * (1 - sh.void) };
 }
 const dMol = (M, rho) => 2 * Math.cbrt(3 * M / (4 * Math.PI * rho * NA)) * 1e7; // nm, M g/mol, rho g/cm3 (DERIVED: 0.96 nm at 250 g/mol)
@@ -240,7 +268,7 @@ function hds(f, cat, o, state) {
   const tau = cat.bulk / 1000 * 3600 / (o.lhsv * 999 * sg / rL); // g s / cm3
   const s = f.w.map((w, i) => classes(f, i, o.mode).map(([share]) => w * f.sulfur[i] * share));
   const total = () => s.reduce((x, c) => x + sum(c), 0);
-  const s0 = total(), steps = 400, arr = Math.exp(-E_S / R * (1 / T - 1 / MA.T)); let etaSum = 0, etaN = 0;
+  const s0 = total(), steps = 400, arr = Math.exp(-E_S / R * (1 / T - 1 / MA.T)); let etaSum = 0, etaN = 0, h2 = 0;
   for (let st = 0; st < steps; st++) {
     const nH2S = (s0 - total()) / 0.032065; // mol per kg oil: one hydrogen sulfide per sulfur
     const [pS, pT] = press(T, CH2, (o.P * nH2S / (gas + nH2S)) / HH2S, cat.fn.kH2S, 10 / HH2);
@@ -252,12 +280,15 @@ function hds(f, cat, o, state) {
         const kInt = k360 * arr * cat.sites / REF.sites * (direct * cat.fn.dds * pS + (1 - direct) * cat.fn.hyd * pT) * (state ? state.aS : 1);
         const et = eta(cat.L * Math.sqrt(kInt * cat.rhoP / 1000 / De)); // 1/s per pellet volume over m2/s
         etaSum += et; etaN++;
+        const before = s[i][c];
         s[i][c] *= Math.exp(-kInt * et * (o.wet ?? 1) * (tau / steps));
+        const rD = direct * cat.fn.dds * pS, rH = (1 - direct) * cat.fn.hyd * pT; // K0.2: hydrogen per sulfur atom by the route the atom left on
+        h2 += (before - s[i][c]) / 0.032065 * (direct === DIRECT.easy ? H2_PER_S.easy : (H2_PER_S.direct * rD + H2_PER_S.hyd * rH) / (rD + rH));
       });
     }
   }
   const out = total();
-  return { s0, out, x: 1 - out / s0, eta: etaSum / etaN };
+  return { s0, out, x: 1 - out / s0, eta: etaSum / etaN, h2 }; // h2: mol of hydrogen per kg of oil taken by the sulfur
 }
 
 // ---------- calibration 1: the class constants from Ma's batch constants ----------
@@ -412,6 +443,28 @@ console.log('\n== check 2: diesel HDS (medium crude pc05-pc07), a prediction; an
   console.log(' two and three classes against the four groups at 345 C on the reference catalyst, by depth:');
   for (const l of [8, 4, 1.67, 0.8, 0.4]) console.log(`   LHSV ${l}: ${['two', 'three', 'four'].map(m => (hds(f, old, { ...o, lhsv: l, mode: m }).out * 1e6).toFixed(0)).join(', ')} mg/kg`);
 }
+
+// ---------- check 2b (K0.2, K0.6): the hydrogen a diesel takes and the heat it gives ----------
+console.log('\n== check 2b: the hydrogen a diesel takes (medium crude pc05-pc07, 6 MPa, 5 MPa of hydrogen, LHSV 1.67) and its adiabatic rise; anchors: a plant\'s bed 14 K hotter at its fourth ring, near the exit, than at its first, near the entrance, on feeds of 0.55 to 0.99 wt% sulfur at 335 to 355 C (READ, Petras 2025; catalyst, pressure, gas rate and hydrogen use not printed; heavy diesel in general 400 to 1100 Nm3/m3 of gas); 35 to 120 Nm3/m3 of hydrogen on a diesel (RECALLED)');
+{
+  const f = feed('medium_crude', 5, 7), sg = sgOf(f), nm3 = mol => mol * 0.022414 * 999 * sg;
+  console.log(` aromatic share of the carbon and capacity by cut (mol of hydrogen per kg): ${cuts.map((c, i) => `${c.id.slice(6)} ${aromatic(i).fa.toFixed(2)}, ${satCapacity(i).toFixed(1)}`).join('; ')}`);
+  console.log(` the share that can be saturated at equilibrium, at 2, 4, 6, 10, 15 MPa of hydrogen: ${[320, 345, 370, 390, 410, 430].map(t => `${t} C ${[2, 4, 6, 10, 15].map(q => satEq(t + 273.15, q).toFixed(2)).join(', ')}`).join('; ')}`);
+  const old = pellet({ name: 'reference NiMo, 1.3 mm', shape: 'trilobe', dp: 1.3, ...TEXTURE });
+  const modern = pellet({ name: 'designed NiMo, type II', shape: 'trilobe', dp: 1.3, Vp: 0.55, dpore: 8.5, macro: 0, MoO3: 0.22, prom: 0.05, typeII: 2 });
+  const nN = mix(f, f.nitrogen) / 0.014007;
+  const cobalt = pellet({ name: 'reference texture, cobalt', shape: 'trilobe', dp: 1.3, ...TEXTURE, pair: 'Co' });
+  for (const cat of [cobalt, old, modern]) for (const T of cat === cobalt ? [618.15] : [618.15, 648.15, 678.15]) {
+    const o = { T, P: 6, pH2: 5, lhsv: 1.67, h2oil: 400, mode: 'four' }, r = hds(f, cat, o), a = saturation(f, cat, o);
+    const sulfur = r.h2, removed = (r.s0 - r.out) / 0.032065, total = sulfur + 6 * nN + a.h2;
+    const heat = 60.4e3 * sulfur + 64.9e3 * 6 * nN + SAT.dH * a.h2; // J per kg of oil (READ per mol of hydrogen: 60.4 sulfur, 64.85 nitrogen)
+    const rise = gas => heat / (2900 + gas / 0.022414 / (999 * sg) * 29.3); // liquid 2.9 kJ/kg K (FIT; the engine's in the build), hydrogen 29.3 J/mol K
+    console.log(` ${cat.name.padEnd(24)} ${(T - 273.15).toFixed(0)} C: sulfur ${nm3(sulfur).toFixed(0)} Nm3/m3 (${(sulfur / removed).toFixed(2)} per atom), nitrogen if all leaves ${nm3(6 * nN).toFixed(0)}, saturation ${nm3(a.h2).toFixed(0)} (${(a.y * 100).toFixed(0)} % of the aromatic carbon, equilibrium ${(a.eq * 100).toFixed(0)} %); total ${nm3(total).toFixed(0)} Nm3/m3 = ${(total * 0.2016).toFixed(2)} wt%; rise ${rise(400).toFixed(0)} K at 400 Nm3/m3 of gas, ${rise(1100).toFixed(0)} K at 1100`);
+  }
+  const v = feed('medium_crude', 8, 9), r = feed('heavy_crude', 10, 12);
+  console.log(` capacity of the medium crude's diesel ${nm3(f.w.reduce((x, w, i) => x + w * satCapacity(i), 0)).toFixed(0)} Nm3/m3, of its vacuum gas oil ${(v.w.reduce((x, w, i) => x + w * satCapacity(i), 0) * 0.022414 * 999 * sgOf(v)).toFixed(0)}, of the heavy crude's vacuum residue ${(r.w.reduce((x, w, i) => x + w * satCapacity(i), 0) * 0.022414 * 999 * sgOf(r)).toFixed(0)}`);
+}
+if (process.env.LAW_STOP === '2b') process.exit(0);
 
 // ---------- catalyst life: metals and coke in the pellet over a run ----------
 const VM = 0.615; // cm3 of sulfide per g of metal: V2S3 and NiS at 3 g/cm3 (READ, Newson), V:Ni 3:1
@@ -855,7 +908,7 @@ console.log('\n== check 7: composition. A gamma alumina of 0.75 cm3/g and 10 nm 
     const a = make(rin, oxr, { pair: 'Co' }), b = make(rin, oxr, { pair: 'Co', typeII: 1 }), F = c => DIRECT.easy * c.fn.dds + (1 - DIRECT.easy) * c.fn.hyd;
     const t0 = make(rin, { MoO3: 0.30, prom: 0 });
     console.log(`   Rinaldi 2010 (READ): 30 wt% MoO3 on 180 m2/g and 1.26 cm3/g: finished ${t0.S.toFixed(0)} m2/g and ${t0.Vp.toFixed(2)} cm3/g by the law, 116 and 0.72 measured`);
-    console.log(`   the same with 7.6 wt% CoO (layer ${(a.theta * 100).toFixed(0)} % full), citric acid over none: on dibenzothiophene ${(b.sites * F(b) / (a.sites * F(a))).toFixed(1)}, measured 2.5; on a hydrogenation-route reaction ${(b.sites * b.fn.hyd / (a.sites * a.fn.hyd)).toFixed(1)}, not measured there (3 is the largest read)`);
+    console.log(`   the same with 7.6 wt% CoO (layer ${(a.theta * 100).toFixed(0)} % full), citric acid over none: on dibenzothiophene ${(b.sites * F(b) / (a.sites * F(a))).toFixed(1)}, measured 2.5; on a hydrogenation-route reaction ${(b.sites * b.fn.hyd / (a.sites * a.fn.hyd)).toFixed(1)}, not measured there (3 per site is the largest read; the limit of K0.8 is 2.5 +/- 0.5)`);
   }
   console.log(' (g) read recipes on the diesel at 6 MPa, LHSV 1.67 (the plant anchor: 8 to 14 mg/kg at 335 to 355 C; its catalyst is not stated; nitrogen does not slow the sulfur law yet).');
   console.log('     The patent\'s preparation was not read: its two recipes run both ways.');
