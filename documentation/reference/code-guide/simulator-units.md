@@ -179,7 +179,7 @@ The column block, the one unit with more than one calculation:
   ([simulator-sizing.md](simulator-sizing.md)).
 - **Steam generators** (`SteamDrum`, `ShellBoilerUnit`, a kettle in steam service). The drum stands at its set `P_set`
   (`pressure`, `SteamDrum.set`: from `SteamDrum.MIN_SET`, the world's least relief plus `BoilerLaws.OUTLET_LOSS` 0.2 bar,
-  to `EquipmentShape.MAX_OPERATING_PRESSURE`, else `unit.setting pressure`; `SteamDrum.SET` 10.2 bar by default). The drum
+  to `BoilerLaws.MAX_SET`, 101 bar, else `unit.setting pressure`; `SteamDrum.SET` 10.2 bar by default). The drum
   has one pressure: its steam and blowdown leave at its outlet, `BoilerLaws.outlet(P_set)` = P_set − 0.2 bar (batch
   2026-12-11-boiler-one-pressure). Its steam is stated at h_g of the world's release
   floor (Q1 B): a fired drum's at h_g(T_sat(outlet)), saturated at the outlet, the difference from h_g(P_set) counted in its
@@ -211,7 +211,7 @@ The column block, the one unit with more than one calculation:
   its row's `steam_pressure`. The run is the same as an exchanger's (its sheet side stays the pumparound's ports); the cooler
   kind travels in the door's choices (`ColumnDoor.choices`), and sizing and Send to block read it
   ([simulator-sizing.md](simulator-sizing.md)). An unknown name fails `unit.setting cooler`; a pressure not above 0 or above
-  `MAX_OPERATING_PRESSURE` fails `unit.setting steam_pressure`.
+  the drum's top set `BoilerLaws.MAX_SET` fails `unit.setting steam_pressure`.
 - **Refusals.** Each unit refuses what the world's device refuses, as a `FlowsheetFailure` whose note key the solver
   shows.
 
