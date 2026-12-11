@@ -22,6 +22,8 @@ import java.util.Locale;
  */
 public final class Mesh {
     static final double EPS = 1e-9, MIN_AREA = 1e-7, OWNER_NUDGE = 1e-6;
+    /** The most pieces a {@link #torus} splits one asked segment into, so it never sags more than half its tube's radius. */
+    static final int MOST_SPLIT = 16;
 
     /**
      * Which sprite a polygon samples, how many metres one sprite tile covers when a part has no frame of its own, and
@@ -1249,17 +1251,26 @@ public final class Mesh {
      */
     void torus(Frame f, double bend, double r, double a0, double a1, int segments, int n, double phase, Material material) {
         n = detail.sides(n);
+        // A segment's facets join its two end sections, a chord that sags inside the arc. Where the sag passed the tube's
+        // radius, the arc lay outside the chord's pipe: the outer faces turned inward and shaded dark, and the pipe read as a
+        // flat strip (a vertical heater's ring header, one segment between burners). Each asked segment splits until it sags
+        // at most half the radius; its ends stay vertices, so a ring keeps one section at each burner.
+        double asked = Math.abs(a1 - a0) / segments;
+        int split = 1;
+        while (split < MOST_SPLIT && bend * (1 - DeterministicMath.cos(asked / split / 2)) > r / 2) split++;
+        segments *= split;
         var shading = new Torus(f.origin, f.axis, bend);
         double chord = 2 * r * DeterministicMath.sin(Math.PI / n);
         for (int s = 0; s < segments; s++) {
             double phi0 = a0 + (a1 - a0) * s / segments, phi1 = a0 + (a1 - a0) * (s + 1) / segments;
+            // Inside the segment's pipe: the middle of its chord, which the arc's own point leaves where the segment is coarse.
+            var centre = scale(plus(torusPoint(f, bend, 0, phi0, 0), torusPoint(f, bend, 0, phi1, 0)), .5);
             for (int i = 0; i < n; i++) {
                 double t0 = phase + 2 * Math.PI * i / n, t1 = phase + 2 * Math.PI * (i + 1) / n;
                 var p00 = torusPoint(f, bend, r, phi0, t0);
                 var p01 = torusPoint(f, bend, r, phi0, t1);
                 var p11 = torusPoint(f, bend, r, phi1, t1);
                 var p10 = torusPoint(f, bend, r, phi1, t0);
-                var centre = torusPoint(f, bend, 0, (phi0 + phi1) / 2, 0);
                 var around = new Uv(p00, unit(sub(p01, p00)), i * chord, material.period());
                 var along = new Uv(p00, unit(sub(p10, p00)), bend * phi0, material.period());
                 // Quads of a torus are planar only in the limit; split each into two triangles.

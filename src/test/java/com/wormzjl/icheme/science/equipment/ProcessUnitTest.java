@@ -219,6 +219,43 @@ class ProcessUnitTest {
         }
     }
 
+    /**
+     * A torus asked for few segments, as a vertical heater's ring header (one segment between burners), faces away from its
+     * own centre line and shades that way, so no pipe reads as a flat strip from outside the ring. Before batch
+     * 2026-12-11-heater-ring-header each chord sagged past the tube's radius at every heater size and its outer faces
+     * turned inward.
+     */
+    @Test
+    void aCoarseTorusFacesAwayFromItsCentreLine() {
+        // The largest heater's ring (12 m: a 2.4 m circle, an 88 mm pipe, ten burners) and the least's (2.5 m: 0.5 m, 50 mm, three).
+        for (double[] ring : new double[][]{{2.4, .088, 10}, {.5, .05, 3}}) {
+            double bend = ring[0], r = ring[1];
+            int asked = (int) ring[2];
+            double first = Math.PI / asked;
+            var mesh = new Mesh();
+            var frame = Mesh.Frame.of(new double[]{0, 0, 0}, 1, 1);
+            mesh.torus(frame, bend, r, first, first + 2 * Math.PI, asked, 8, Mesh.Material.PIPE);
+            var facets = mesh.facets();
+            int segments = facets.size() / 16;
+            assertEquals(segments * 16, facets.size(), "two triangles a side, eight sides a segment");
+            assertTrue(segments > asked && segments % asked == 0, () -> segments + " segments: each asked one splits whole, so each burner keeps a section");
+            double step = 2 * Math.PI / segments;
+            double[] ref = frame.ref(), side = frame.side();
+            for (var facet : facets) {
+                var c = new double[3];
+                for (var p : facet.positions()) for (int a = 0; a < 3; a++) c[a] += p[a] / facet.positions().size();
+                double phi = Math.atan2(Mesh.dot(c, side), Mesh.dot(c, ref));
+                int k = Math.floorMod((int) Math.floor((phi - first) / step), segments);
+                double[] p0 = Mesh.scale(Mesh.plus(Mesh.scale(ref, Math.cos(first + k * step)), Mesh.scale(side, Math.sin(first + k * step))), bend);
+                double[] p1 = Mesh.scale(Mesh.plus(Mesh.scale(ref, Math.cos(first + (k + 1) * step)), Mesh.scale(side, Math.sin(first + (k + 1) * step))), bend);
+                var along = Mesh.unit(Mesh.sub(p1, p0));
+                var away = Mesh.sub(Mesh.sub(c, p0), Mesh.scale(along, Mesh.dot(Mesh.sub(c, p0), along)));
+                assertTrue(Mesh.dot(facet.normal(), away) > 0, () -> "a facet of segment " + k + " faces its centre line");
+                assertTrue(Mesh.dot(facet.shading().at(c), facet.normal()) > 0, () -> "a facet of segment " + k + " shades against its face");
+            }
+        }
+    }
+
     private record Vertex(long x, long y, long z) {
         static Vertex at(double[] p) {
             return new Vertex(Math.round(p[0] * 1e7), Math.round(p[1] * 1e7), Math.round(p[2] * 1e7));
