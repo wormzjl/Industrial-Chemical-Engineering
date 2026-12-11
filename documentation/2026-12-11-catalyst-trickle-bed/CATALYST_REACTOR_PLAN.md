@@ -16,7 +16,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for th
 
 | # | Question | Options | Recommended |
 |---|---|---|---|
-| O1 | The largest operating pressure is 10 MPa above ambient (`EquipmentShape.MAX_OPERATING_PRESSURE`, every kind) | (a) Raise it to 20 MPa, with a thermo check of the cuts with hydrogen at 350 to 430 °C and 5 to 20 MPa first. (b) Keep 10 MPa: hydrotreating and mild hydrocracking only; a full-conversion hydrocracker (15 to 19 MPa) cannot be built | (a), as its own first package |
+| O1 | The largest operating pressure is 10 MPa above ambient (`EquipmentShape.MAX_OPERATING_PRESSURE`, every kind) | (a) Raise it to 20 MPa, with a thermo check of the cuts with hydrogen at 350 to 430 °C and 5 to 20 MPa first. (b) Keep 10 MPa: hydrotreating and mild hydrocracking only; a full-conversion hydrocracker (15 to 19 MPa) cannot be built | **Decided: (a).** Owner, 2026-12-11: "Yes, 20 MPa". Package P0, section 12.1 |
 | O2 | "Share in and out whenever possible" | (a) My reading: the zones of one reactor pass their stream to the next with no buffer; the quench mixes inside; the reactor has one account per nozzle. Two reactors in series each keep their accounts, with a line between. (b) Two reactors joined directly also share one account | (a) |
 | O3 | Papers | Review section 8, rows 1 to 4 first | Fetch as offered |
 | O4 | The build | Start stage A after this design is accepted; the stages in the order of section 12 | Owner's word |
@@ -251,12 +251,32 @@ Each stage is its own batch branch and merges on the owner's word. The main thre
 | | S2 | The reactor designer: option sheets, then the screen | Column builder gates, renders |
 | C: item and shop | C1 | The item, its components, the shop block, menu and server actions | Codec round trips, a GameTest |
 | | C2 | The shop screen: option sheets, then the screen | Gates, renders |
-| D: the world | P0 | The pressure limit and the thermo check (if O1 is taken) | A qualification test |
+| D: the world | P0 | The thermo check, then the pressure limit to 20 MPa with the boiler's own top (O1 decided; section 12.1; may run first, it waits for nothing) | A qualification test; the boiler tests unchanged |
 | | W1 | Shape fields 21, zones and pilot sizes in `TrickleBedReactorDesign`, layouts, drawings | `EquipmentLayoutGoldenTest`, a corpus image |
 | | W2 | `ReactorCut`, `ReactorOperation`, `ReactorUnit`, `ReactorFacts`, registration, the ledger | `ReactorOperationTest`, `ReactorCutTest`, world closure, a recycle loop of a thousand cycles that neither grows nor drains, a GameTest |
 | | W3 | Loading and unloading, wear at the cadence, the burn and the sulfiding | Facts tests, a burn's mass closure |
 | | W4 | Quench handles, thermowell channels, alarms, the device pages | `ControlSystemTest`, gates, renders |
 | E | | Tutorial, translation, code guide, merge preparation | On the owner's word |
+
+### 12.1 Package P0: the pressure limit (owner's decision O1, 2026-12-11)
+
+P0 does not wait for the papers or for the other stages. Read in the code at `5f66f880e`:
+
+| What | Where | Change |
+|---|---|---|
+| The two limits, both ambient + 1e7 Pa | `EquipmentShape.MAX_OPERATING_PRESSURE` (line 167), `FluidDeviceSpec.MAX_RELIEF` (line 174) | Both to ambient + 2e7 Pa |
+| A boiler drum's set, whose top is the shared limit | `FluidNetwork` (line 968), `FluidDeviceSpec` (line 75), `SteamDrum` (line 275) | The drum keeps its own top of ambient + 1e7 Pa as a constant of `BoilerLaws`: the steam table ends at `BoilerTable.TOP_PRESSURE` = 133 bar, which was chosen above the old limit, so a drum set of 200 bar would leave its table. No boiler behaviour changes |
+| A desalter's operating pressure and a controller's pressure plan | `EquipmentShape` (line 838), `DesalterSizing`, `EquipmentConstructorBlockEntity`, `EquipmentShellBlockEntity`, `DesalterCut.plannedPressure`, the constructor screen's entry | Follow the limit: a wider accepted range, nothing saved changes meaning |
+| A column's steam pressure check | `ColumnDoor` (line 198) | Follows the limit |
+| A safety valve's set range | `FluidDeviceSpec.reliefTakes`, `FluidNetwork` (line 1066) | Follows the limit: a reactor loop needs valves set near 200 bar |
+
+No test names either constant; a test that pins the number 1e7 or "101 bar" shows at the selection run.
+
+Order inside P0:
+
+1. **The thermo check first.** One qualification test: the medium and heavy crudes' diesel, vacuum gas oil and residue cuts with hydrogen (300 to 1500 Nm³/m³) and 1 mol% hydrogen sulfide, TP and PH flashes at 300, 350, 400 and 430 °C and 2, 5, 10, 15 and 20 MPa. It asserts that every flash returns, that the phase amounts and the liquid's density and enthalpy are continuous across 2 MPa (the cuts' data range ends there; a notice, never a hold), and it records the hydrogen in the liquid against Korsten and Hoffmann's solubility as a printed comparison (the pairs are zero by rule; the rate laws do not read it, T5).
+2. **Then the limits**, with the boiler's own top.
+3. If a flash fails or a property jumps, P0 stops there and the finding goes to the owner with the numbers before any limit moves.
 
 ## 13. Risks
 
