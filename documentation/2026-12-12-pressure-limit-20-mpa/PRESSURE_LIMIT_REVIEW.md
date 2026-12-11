@@ -43,8 +43,9 @@ A limit that is not one of these constants:
 - Every flash converged. No `INTERNAL`, no failure.
 - Each worst step lies at 1.8 to 1.9 MPa and shrinks as the pressure rises, so the change is smooth. None of the steps is at the 2 MPa edge.
 - The brief's 1 % step limit holds as an assertion; the declared bounds are tighter.
-- A feed all vaporised (diesel at 623 K and over with much hydrogen) is a single gas phase. Its density rises with its pressure, 1/19 at the step from 1.9 to 2.0 MPa. For it the test judges density over pressure, its compressibility; the first run judged the plain density and listed 64 such gas steps of about 5 % as failures.
-- Coverage: every state graded `ESTIMATED_DECLARED_ERROR`, at 2 MPa as at 20 MPa. The package envelope reaches 30 MPa, so the engine names no range above the cuts' 2 MPa (see the open items).
+- A feed all vaporised (diesel at 623 K and over with much hydrogen) is a single gas phase. Its density rises with its pressure, 1/19 at the step from 1.9 to 2.0 MPa. For it the test judges density over pressure, its compressibility (the change of measure is described below).
+- Coverage, measured: every state is graded `ESTIMATED_DECLARED_ERROR`, at 2 MPa as at 20 MPa.
+- Read in the code: the package envelope reaches 30 MPa. The island's notices (`FluidThermodynamics.dataRanges`) check a component's temperature, not its pressure, so nothing names the cuts' 2 MPa end (see the README's open items).
 
 Hydrogen in the oil phase, Nl per kg of oil per MPa of hydrogen partial pressure. The engine is set beside Korsten and Hoffmann (1996), over the 314 two-phase states. It is printed, not asserted:
 
@@ -54,7 +55,9 @@ Hydrogen in the oil phase, Nl per kg of oil per MPa of hydrogen partial pressure
 | Vacuum gas oil | 0.60 to 0.86 | near flat; 0.66 to 0.82 by mean |
 | Residue | 0.27 to 0.40 | flat, about 0.33 |
 
-The engine's every hydrogen pair is zero (the owner's rule). It dissolves too much hydrogen in the light cut and too little in the heavy. No rate law reads this value: the catalyst plan's kinetics take Korsten and Hoffmann's own solubility, which is why the comparison is not an assertion.
+The engine's every hydrogen pair is zero (the owner's rule). It dissolves too much hydrogen in the light cut and too little in the heavy. No rate law reads this value. The catalyst plan's kinetics take Korsten and Hoffmann's own solubility (`CATALYST_REACTOR_PLAN.md`, T5), which is why the comparison is not an assertion.
+
+The continuity measure changed once. The first run judged a feed vaporised to a single gas phase on its plain density. It listed 64 steps of 4.7 to 5.7 % as failures, all diesel at 623 K and over, all one phase with no phase change. That is the rise of a gas's density with its pressure, 0.1/1.9 MPa = 5.3 %. Since then the test judges such a phase on its density over its pressure. Its worst step is then about 0.1 %. A liquid is still judged on its density.
 
 ## No reference moved
 

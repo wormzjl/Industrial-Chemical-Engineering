@@ -30,22 +30,25 @@ Class (`COLLABORATION.md` section 4): PHYSICS. Lanes touched:
   - **P0.4:** the four drum readers read it.
   - **P0.5:** `EquipmentShape.MAX_OPERATING_PRESSURE` and `FluidDeviceSpec.MAX_RELIEF` set to ambient + 2e7 Pa.
   - **P0.6:** one case each in `EquipmentShapeCompatTest`, `BoilerSetsTest` and `DesalterControlsTest`.
-  - **Code guide:** `steam-generation.md` and `simulator-units.md` name the drum's own top.
   - **Tests:**
-    - After the last commit, `select --since 599792f03` picked 676 `test` classes, 11 `holdGates` classes and 47 `equipmentGates` classes. Every one passed: 4240 tests in `test` (1 skipped), 96 in `holdGates` and 449 in `equipmentGates`.
-    - In the first run, one test JVM ran out of heap in a tutorial film (`Actors.moved`), so 15 `test` classes never ran. They then ran alone and passed.
+    - After the last commit, `select --since 599792f03` picked 676 `test` classes, 10 `holdGates` classes and 47 `equipmentGates` classes. Every one passed: 4240 tests in `test` (1 skipped), 96 in `holdGates` and 449 in `equipmentGates`.
+    - In the first run, one test fork ran out of heap in a tutorial film (`Actors.moved`), so 15 `test` classes never ran. They then ran alone and passed.
     - `LanguageFilesTest` and `UnitTextTest` were left out (batch rule).
     - `CrudeUnitSampleTest`, `UtilityRegulationTest` and `SteamGeneratorUnitTest` passed unchanged.
     - `select` named the GameTests and the campaign as due: those are the final lane's.
 
 ## Open items
 
-- **Hydrogen solubility.** The engine's dissolved hydrogen is 1.2 to 2.7 times Korsten and Hoffmann's in diesel, 0.6 to 0.9 times in vacuum gas oil and 0.27 to 0.40 times in residue (every hydrogen pair is zero). No rate law reads it. The catalyst plan takes the correlation's own value.
-- **No notice above 2 MPa.** The engine grades every state `ESTIMATED_DECLARED_ERROR` up to 20 MPa. The `icheme:refinery` envelope is the hull of its members' ranges, 30 MPa, so neither the engine's coverage nor the island's envelope notice names the cuts' own 2 MPa end. rules/physics.md asks for a notice when a property leaves its data range. A per-component notice is a change to the notice path: the owner's call.
+- **Hydrogen solubility.** The engine's dissolved hydrogen is 1.2 to 2.7 times Korsten and Hoffmann's in diesel, 0.6 to 0.9 times in vacuum gas oil and 0.27 to 0.40 times in residue (every hydrogen pair is zero). No rate law reads it. The catalyst plan takes the correlation's own value (`CATALYST_REACTOR_PLAN.md`, T5).
+- **No notice above 2 MPa.**
+  - Measured: the engine grades every state `ESTIMATED_DECLARED_ERROR` up to 20 MPa.
+  - Read in the code: the island's notices (`FluidThermodynamics.dataRanges`) check the pressure only against the `icheme:refinery` envelope. That envelope is the hull of its members' ranges and reaches 30 MPa. They check each component's temperature, not its pressure.
+  - So nothing names the cuts' own 2 MPa end. rules/physics.md asks for a notice when a property leaves its data range. A per-component notice is a change to the notice path: the owner's call.
 - **Boiler safety valve.** A boiler's safety valve may now be set above its drum's 101 bar top. The drum itself is still refused above 101 bar.
 - **`BoilerTable` comment.** The comment still names `EquipmentShape.MAX_OPERATING_PRESSURE` for its 101 bar. The value is right. It is left for the boiler batches.
-- **Test heap.** A test JVM ran out of heap in `Actors.moved` (tutorial films) when it shared a fork with seven other classes. This is not caused by this batch. Watch it in the final lane.
+- **Test heap.** In one fork of the picked run, a test JVM ran out of heap. The stack was a tutorial film's (`Actors.moved`). The fork's 15 unfinished classes then passed alone. Watch it in the final lane.
 - **Merge preparation, on the owner's word:**
+  - the code guide: three lines still give a drum's top as `EquipmentShape.MAX_OPERATING_PRESSURE`. They are `steam-generation.md` ("Sets.") and `simulator-units.md` (`SteamDrum.set` and `ColumnDoor`'s steam pressure). Each should read `BoilerLaws.MAX_SET`, 101 bar. They were left alone because they are outside this package and the live boiler branches edit those chapters;
   - a CHANGELOG entry;
   - the version (a patch is proposed);
   - no translation commit (`en_us.json` is unchanged);
