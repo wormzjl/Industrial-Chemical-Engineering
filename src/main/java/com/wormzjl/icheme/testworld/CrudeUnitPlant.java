@@ -1241,7 +1241,14 @@ public final class CrudeUnitPlant {
                 layout.below().toShortString(), layout.above().toShortString());
         // The tower's feed line is the charge line out of the heater. The pumps turn on motors fed with FE (the flag after the two
         // zeros; owner, 2026-12-01: no creative motor), each wired to a power source in the drive step (Rig#motorsWired).
-        return new Options(SIZED_SCALE, null, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, true, false, layout,
+        // D18 (batch 2026-12-10-test-world-utilities): the world column is designed on the steam its boilers deliver, as the
+        // sheet is (D8): the bundled preset with its steam rows at the sized input's, which the rig then scales and sets at
+        // the sized diameter (the sized input itself, rebuilt). On the preset's own 533.15 K its start table was built on
+        // steam 116 K hotter than it gets, and the first composition solve after it could stall.
+        double delivered = s.input().steamFeeds().getFirst().temperatureKelvin();
+        java.util.function.Function<MaterialCatalog, V3ColumnInput> designed = c -> delivered(
+                com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(c.presets().column(c.presets().network().defaultColumnPreset()), c), delivered);
+        return new Options(SIZED_SCALE, designed, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, true, false, layout,
                 s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, lineBores, BEND_COST, preheat, s.designSpecs(), utilities);
     }
 
@@ -2481,7 +2488,7 @@ public final class CrudeUnitPlant {
         static final java.util.Set<com.wormzjl.icheme.runtime.fluid.EquipmentAlarm> TRIPS = java.util.EnumSet.of(com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.BOIL_DRY,
                 com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NO_FUEL, com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.NOT_COMBUSTIBLE,
                 com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.DRUM_PRESSURE_HIGH);
-        private boolean circulating, circulationCableLaid, utilityAdvanced;
+        private boolean circulating, circulationCableLaid, circulationHeld, utilityAdvanced;
         private int utilityCalls;
         private double bestBasin = Double.NEGATIVE_INFINITY, bestFlow = Double.NEGATIVE_INFINITY;
         private final Map<Long, double[]> bestDrums = new java.util.HashMap<>();
@@ -2500,7 +2507,7 @@ public final class CrudeUnitPlant {
         public boolean utilitiesReady() {
             utilityAdvanced = false;
             if (tower == null) return true;
-            if (!delivered() || !motorsWired()) return false;
+            if (!delivered() || !holdCirculation() || !motorsWired()) return false;
             long ticks = plant.world.onlineTick();
             var sample = plant.world.towers().sample(fluidId(tower));
             double level = com.wormzjl.icheme.science.fluid.network.TowerLaws.level(tower.shape().coolingTower());
@@ -2563,6 +2570,33 @@ public final class CrudeUnitPlant {
         }
 
         /**
+         * The circulation pump held stopped before its motor is wired (D19, batch 2026-12-10-test-world-utilities), as
+         * {@link #hold} holds the charge pump: its flow target on its control ({@link Utilities#circulation}, m³/s at suction,
+         * as its page's Apply sets it) and its drive switched off in {@code REGULATE_FLOW}. A drive runs at its default, full
+         * speed, once it has power; with its suction flooded (D15) the pump then ran out into the open loop at 1 245 kg/s, its
+         * NPSH3 6.07 m and sigma 1.86 (CAVITATION), until {@link #circulate} set its flow. True once queued; false while the
+         * pump has no drive yet, and the motors wait.
+         */
+        private boolean holdCirculation() {
+            if (circulationHeld) return true;
+            long pump = fluidId(cwPump);
+            var driver = plant.world.shafts().driverOf(pump);
+            if (driver == null) return false;
+            var old = plant.world.registrations().get(pump);
+            var d = old.device();
+            if (!(d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Machine m))
+                throw new IllegalStateException("The circulation pump's control is " + d.control());
+            double flow = java.util.Objects.requireNonNull(options.utilities()).circulation();
+            plant.world.edit(pump, old.revision(), d.withControl(new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), flow, 0)), old.spec());
+            var s = driver.settings();
+            plant.world.shafts().queue(new ShaftTrains.Configure(driver.id(), new ShaftUnit.Settings(false, ShaftTrain.Mode.REGULATE_FLOW, s.setPoint(), s.powerLimit(), s.ratio())));
+            circulationHeld = true;
+            IChemE.LOGGER.info("review_operation circulation_pump hold t={} pump={} driver={} mode={} set_m3_s={}", plant.world.onlineTick(), pump, driver.id(),
+                    ShaftTrain.Mode.REGULATE_FLOW, String.format(Locale.ROOT, "%.4f", flow));
+            return true;
+        }
+
+        /**
          * Starts the circulation pump, once (as {@link #prepareColumnDrives} arms the column's): a data cable from its drive's
          * port to the pump's, laid once; when the control network sees the pump on the drive's cable, its flow target on the
          * pump's control ({@link Utilities#circulation}, m³/s at suction, as its page's Apply sets it) and its drive switched on
@@ -2572,7 +2606,7 @@ public final class CrudeUnitPlant {
         private void circulate() {
             long pump = fluidId(cwPump);
             var driver = plant.world.shafts().driverOf(pump);
-            if (driver == null) return;
+            if (driver == null || !circulationHeld) return;
             var from = drivePort(driver.id());
             var to = PlantBuilder.port(plant, cwPump.origin(), CableMedium.DATA);
             if (from == null || to == null) return;
@@ -2581,12 +2615,9 @@ public final class CrudeUnitPlant {
                 circulationCableLaid = true;
             }
             if (!plant.world.controls().connectedHosts(driver.id()).contains(pump)) return;
-            var old = plant.world.registrations().get(pump);
-            var d = old.device();
-            if (!(d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Machine m))
-                throw new IllegalStateException("The circulation pump's control is " + d.control());
-            double flow = java.util.Objects.requireNonNull(options.utilities()).circulation();
-            plant.world.edit(pump, old.revision(), d.withControl(new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), flow, 0)), old.spec());
+            // Its flow target stands on its control since holdCirculation.
+            var m = (com.wormzjl.icheme.science.fluid.network.FlowControl.Machine) plant.world.registrations().get(pump).device().control();
+            double flow = m.setFlow();
             var s = driver.settings();
             plant.world.shafts().queue(new ShaftTrains.Configure(driver.id(), new ShaftUnit.Settings(true, ShaftTrain.Mode.REGULATE_FLOW, s.setPoint(), s.powerLimit(), s.ratio())));
             circulating = true;
