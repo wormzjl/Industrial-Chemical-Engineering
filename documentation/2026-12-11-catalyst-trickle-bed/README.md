@@ -30,7 +30,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 
 - 2026-12-11: the eleven fetched papers read (four subagents, Opus medium, for ten; the main thread for Stangeland 1974 and the constants pages of Korsten and Hoffmann 1996). The law check built again on them; review revision 2, plan revision 2. No Gradle run; no code. What changed:
   - Korsten and Hoffmann's printed constants differ from the reproduction's and belong to a model with a slow gas-liquid transfer; the sulfur law is now fitted on measured points (decision T12).
-  - Ma 1994's absolute constants give the sulfur classes and predict Korsten and Hoffmann's pilot within a factor 1.21. Diesel: 41 mg/kg at 345 °C and 12 at 355 °C with a modern catalyst, against the plant's 8 to 14.
+  - Ma 1994's absolute constants give the sulfur classes and predict Korsten and Hoffmann's pilot within a factor 1.21. Diesel: 17 mg/kg at 345 °C with a well loaded modern catalyst, against the plant's 8 to 14 at 335 to 355 °C.
   - Three sulfur classes for distillates and a bound class for residues: five new tags instead of four, the bound class's carrier open (decision T3).
   - Read hindrance law and deposit density: the catalysts' metal capacities are close to practice with no fill factor. The absolute lives are not settled: no picture of the metals' carriers meets both the one measured plant life and Newson's model.
   - Stangeland's kernel runs on the twelve cuts; Mohanty's printed set reproduces a plant's slate within 5 wt%.

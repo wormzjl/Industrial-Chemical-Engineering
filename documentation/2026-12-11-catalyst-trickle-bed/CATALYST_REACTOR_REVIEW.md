@@ -23,7 +23,7 @@ Revision 2 (2026-12-11): the owner fetched the eleven papers of section 8. Their
 4. **What the papers changed.**
    - **Korsten and Hoffmann's constants cannot be copied.** The reproduction's `k0` and `Ea` (4.266e9, 131 993 J/mol) are not in the paper. The paper prints 0.67 at 370 °C and 72.5 kJ/mol. Its constants belong to its three-phase model; with gas and liquid at equilibrium, as in a bed slice of the mod, they give 46 mg/kg where the paper measures 2200 (check 1). The sulfur law is therefore fitted on measured points, not copied.
    - **Ma's batch constants carry the sulfur law.** The four groups' absolute constants (diesel, 2.9 MPa, a 1994 catalyst) predict Korsten and Hoffmann's ten pilot points on vacuum gas oil at 10 MPa within a factor 1.21 in the sulfur left, with nothing fitted (check 1).
-   - **The diesel gap is closed to a factor 1.3.** The same constants predict 283 mg/kg at 345 °C on a 1994 catalyst, which is that era's product (recalled). With the more active sulfide phase (a factor 2, still a fit) they give 107, 41 and 12 mg/kg at 335, 345 and 355 °C. The plant's 8 to 14 mg/kg at 335 to 355 °C is met at the top of its window (check 2).
+   - **The diesel gap is closed.** The same constants predict 283 mg/kg at 345 °C on a 1994 catalyst, which is that era's product (recalled). With the more active sulfide phase (a factor 2, still a fit) a well loaded catalyst gives 56, 17 and 4 mg/kg at 335, 345 and 355 °C. The plant's 8 to 14 mg/kg at 335 to 355 °C is met inside its window (check 2).
    - **Three sulfur classes, not two.** A two-class lump leaves up to 1.6 times the sulfur of the four groups at medium depth. Three classes (easy, hindered, refractory) stay within 4 %.
    - **A residue's sulfur is a class of its own.** Alvarez and Ancheyta's residue reacts about ten times slower than a boiling-point law gives, and close to first order. The sulfur of cuts that carry resins and asphaltenes is taken as one slow class; one fitted constant then matches their twelve points within a factor 1.3 (calibration 2).
    - **The hydrocracking kernel is read.** Stangeland's equations run on the twelve cuts. With Mohanty's printed constants and recycle to extinction they give a plant's slate within 5 wt% per product at 40 to 60 % conversion per pass, with 5 to 19 % less hydrogen than the plant (check 4).
@@ -35,7 +35,7 @@ Revision 2 (2026-12-11): the owner fetched the eleven papers of section 8. Their
    - Macropores: this law gives a catalyst with 15 % macropores 1.7 to 12 times the life, where Newson's model gives 1.3 times.
    - A gas oil's sulfur depends on what its heavy cuts carry: with the resins and asphaltenes of residue cuts, check 1 misses by a factor 6.8. The mod's distillates carry none (the two tags stay in the liquid), but how the bound sulfur is remembered between two reactors is open.
 6. **Selectivity is still the weakest of the four answers.** The kernel's two shape parameters depend on the catalyst and the feed, and Stangeland gives them only as curves against the feed's paraffin content. The link from a design's acid support to them is a fit.
-7. **The reactor.** A pilot bed of 1 m at a commercial space velocity wets about half of its catalyst and leaves five times the sulfur of a 12 m bed (check 6). Scale therefore matters in the model without a special rule. Al-Dahhan and Dudukovic's wetting law gives 0.25 to 0.44 for Korsten and Hoffmann's pilot, where their own fit gives 0.11 to 0.58.
+7. **The reactor.** A pilot bed of 1 m at a commercial space velocity wets about half of its catalyst and leaves seven times the sulfur of a 12 m bed (check 6). Scale therefore matters in the model without a special rule. Al-Dahhan and Dudukovic's wetting law gives 0.25 to 0.44 for Korsten and Hoffmann's pilot, where their own fit gives 0.11 to 0.58.
 8. **Hydrogen closes by the cuts' own formulas.** The products of hydrocracking hold more hydrogen than the feed by formula; that difference is the hydrogen consumed. On the medium crude's vacuum gas oil it is 2.25 wt% of the feed at 90 % conversion (232 Nm³/m³), 2.9 wt% with the feed's sulfur and nitrogen.
 9. **Compounds.** The reactions need no new compound: hydrogen, hydrogen sulfide, ammonia and every light product exist. One compound is proposed for the catalyst's activation (dimethyl disulfide) and one salt record for the effluent cooler (ammonium hydrosulfide). Section 7.
 10. **Limits found in the code.** A cut unit has four port slots. The largest operating pressure is 10 MPa above ambient (the owner decided 20 MPa). The cuts' data range ends at 2 MPa and every hydrogen pair is zero. Section 3.
@@ -82,7 +82,7 @@ From the code at `5f66f880e` (0.43.0). Checked by the main thread in the source 
 | Metal pair (cobalt, nickel, tungsten with molybdenum) | Direct desulfurisation against hydrogenation and denitrogenation | Fit | Order recalled. Read on Ma 1994: the two pairs differ little at 0.06 MPa of hydrogen sulfide; under 0.01 MPa nickel converts 72 and 38 % of the two hindered compounds where cobalt converts 48 and 25 % |
 | The sulfide phase of a modern preparation | About twice the activity per site | Fit | An excerpt. It is what separates a 1994 catalyst (283 mg/kg in check 2) from today's diesel |
 | Molecule size over pore size, λ | Hindered diffusivity, `De = D ε F(λ) / τ` | Law | Read on the paper (Chantong and Massoth 1983, eq. 12): `F = (1 − λ)^3.5` with tortuosity 1.4, measured for λ 0.045 to 0.39 in aluminas of 4.9 to 15.4 nm; their other form `1.03 exp(−4.5 λ)`. The metals' carriers reach λ 0.6: an extrapolation |
-| Particle size and shape | Effectiveness factor, `η = tanh φ / φ`, `φ = L sqrt(k / De)`, `L` the volume over the outer surface | Law | Measured effectiveness of commercial pellets read: 0.40 to 0.64 on gas oils, 0.11 to 0.26 on coal tar; Newson uses 0.6 (sulfur) and 0.2 (metals) for a 1.6 mm sphere on residue. The script gives 0.85 on diesel and 0.65 and 0.18 on Newson's case |
+| Particle size and shape | Effectiveness factor, `η = tanh φ / φ`, `φ = L sqrt(k / De)`, `L` the volume over the outer surface | Law | Measured effectiveness of commercial pellets read: 0.40 to 0.64 on gas oils, 0.11 to 0.26 on coal tar; Newson uses 0.6 (sulfur) and 0.2 (metals) for a 1.6 mm sphere on residue. The script gives 0.83 on diesel and 0.65 on Newson's case |
 | Shape | Bed void, activity | Law and a table | Trilobe 15 to 20 % more active than a cylinder, read. Void 0.43 for a trilobe (excerpt), 0.36 to 0.40 for spheres (recalled) |
 | Pore size against the feed | Sulfur removal falls and metals removal rises with pore diameter | Law (follows from the two rows above) | Read off a review's figure: 6 to 17 nm moves sulfur removal 72 to 57 % and metals removal 50 to 57 % |
 | Acid support (silica-alumina, zeolite), its site density | Cracking rate, the split between naphtha and middle distillate | Fit | Brønsted sites 0.49 to 0.90 mmol/g on modified zeolite Y read; silica-alumina more selective to middle distillate (excerpt). Stangeland's `B` and `C` move with the catalyst and the feed's paraffins (his Fig. 10) |
@@ -173,10 +173,10 @@ Two more lines of this check. The paper's own constants in one lump at equilibri
 | Catalyst | 335 °C | 345 °C | 355 °C |
 |---|---|---|---|
 | Reference (1994), 1.3 mm | 479 | 283 | 152 |
-| Designed: 1.3 mm trilobe, 8.5 nm, 0.55 cm³/g, 22 wt% MoO3, nickel: 1.16 times the reference's sites | 402 | 229 | 116 |
-| The same with the type II sulfide phase (twice the activity per site: an excerpt, a fit): 2.33 times | 107 | 41 | 12 |
+| Designed: 1.3 mm trilobe, 8.5 nm, 0.55 cm³/g, 22 wt% MoO3, nickel: 1.48 times the reference's sites | 273 | 141 | 62 |
+| The same with the type II sulfide phase (twice the activity per site: an excerpt, a fit): 2.96 times | 56 | 17 | 4 |
 
-The plant anchor is 8 to 14 mg/kg at 335 to 355 °C. The model meets it at 355 °C; at 345 °C it needs a factor 1.3 more rate. The loading and the surface area alone move the sites little (1.16 times), because the reference is already near its monolayer: the design's large levers on a distillate are the sulfide phase, the metal pair and the particle size.
+The plant anchor is 8 to 14 mg/kg at 335 to 355 °C. The model meets it between 345 and 350 °C. The loading moves the sites 1.48 times (22 against 14.9 wt% MoO3, each under its monolayer) and the sulfide phase doubles them: on a distillate the design's large levers are the loading up to the monolayer, the sulfide phase and the metal pair (check 7). A correction against this revision's first form: the monolayer is counted on the finished catalyst's surface, not on the support's share of it; that had capped this catalyst at 1.16 times.
 
 Classes against Ma's four groups, reference catalyst at 345 °C, mg/kg at space velocities 8, 4, 1.67, 0.8: two classes 2204, 1416, 448, 55; three classes 1707, 943, 283, 50; four groups 1786, 953, 284, 50.
 
@@ -254,17 +254,17 @@ At 60 % conversion the first set takes 1.21 wt% (125 Nm³/m³, 55 K), at 30 % 0.
 
 The model's hydrogen is 5 to 19 % under the plant's 1.93 at 40 to 60 % per pass. The plant's conversion per pass is not printed. With the paper's rate constant, 60 % per pass needs 1.9 kg of oil per kg of catalyst per hour at 680 K; the plant runs near 1.5 to 1.9 at 661 to 693 K (derived from its volumes).
 
-**Check 5: particle size** (the designed catalyst with the type II phase on diesel at 345 °C). 0.8 / 1.3 / 2.5 / 5 mm: effectiveness 0.93 / 0.85 / 0.68 / 0.46, sulfur left 39 / 41 / 51 / 102 mg/kg, liquid-only Ergun 23.4 / 10.5 / 3.9 / 1.5 mbar/m.
+**Check 5: particle size** (the designed catalyst with the type II phase on diesel at 345 °C). 0.8 / 1.3 / 2.5 / 5 mm: effectiveness 0.92 / 0.83 / 0.64 / 0.42, sulfur left 16 / 17 / 24 / 61 mg/kg, liquid-only Ergun 23.4 / 10.5 / 3.9 / 1.5 mbar/m.
 
 **Check 6: scale** (the same, 1.67 h⁻¹, 400 Nm³/m³; the bed height sets the mass fluxes).
 
 | Bed | Liquid, gas flux kg/m² s | Pressure drop | Liquid saturation | Wetting | Sulfur left |
 |---|---|---|---|---|---|
-| 1 m | 0.40, 0.025 | 24 mbar/m | 0.41 | 0.53 | 208 mg/kg |
-| 2 m | 0.81, 0.050 | 37 mbar/m | 0.43 | 0.68 | 122 |
-| 6 m | 2.42, 0.150 | 75 mbar/m | 0.46 | 1.00 | 41 |
-| 12 m | 4.84, 0.300 | 120 mbar/m, 1.44 bar | 0.49 | 1.00 | 41 |
-| 24 m | 9.67, 0.601 | 197 mbar/m, 4.72 bar | 0.51 | 1.00 | 41 |
+| 1 m | 0.40, 0.025 | 24 mbar/m | 0.41 | 0.53 | 126 mg/kg |
+| 2 m | 0.81, 0.050 | 37 mbar/m | 0.43 | 0.68 | 66 |
+| 6 m | 2.42, 0.150 | 75 mbar/m | 0.46 | 1.00 | 17 |
+| 12 m | 4.84, 0.300 | 120 mbar/m, 1.44 bar | 0.49 | 1.00 | 17 |
+| 24 m | 9.67, 0.601 | 197 mbar/m, 4.72 bar | 0.51 | 1.00 | 17 |
 
 What the script leaves out, and the build does not: the vaporised part of the oil (the engine's flash gives it), the temperature profile, nitrogen and saturation, metals bound in asphaltenes, the coupling of the checks.
 

@@ -235,7 +235,7 @@ Settled by the fetched papers (review, revision 2): the sulfur classes' absolute
 | Law | State after the papers | Settled by |
 |---|---|---|
 | Hydrogen order above 10 MPa | With 0.45 the equilibrium form gains nothing from 10 to 20 MPa; Korsten and Hoffmann measure 480 to 300 mg/kg (review check 1). The owner's 20 MPa makes this matter | K0: the order fitted on their pressure points (near 0.7, derived), Ma's constants converted again with it, checks 1 and 2 run again |
-| Type II factor | 2, from an excerpt. With it the diesel anchor is met at 355 °C and is a factor 1.3 short at 345 °C | K0: read a source or keep it as a stated fit |
+| Type II factor | 2, from an excerpt. With it and a full monolayer the diesel anchor is met near 347 °C, inside the plant's window | K0: read a source or keep it as a stated fit |
 | The sulfur classes' energy | One value, 95 kJ/mol; the reads span 62 to 104 | K0 |
 | Hindered and refractory share above 350 °C | 0.6, a fit; with it Korsten and Hoffmann's pilot is predicted within 1.21 | K0 |
 | Bound sulfur | The share rule and one constant, fitted on twelve points within 1.30 | K0: their plant row (88 % against the pilot's 76 %) and Chen 2022's two beds as checks |
