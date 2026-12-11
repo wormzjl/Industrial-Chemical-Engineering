@@ -6,6 +6,8 @@ Revision 2 (2026-12-11): the owner fetched the eleven papers of section 8. Their
 
 Revision 4 (2026-12-11): on the owner's word the sulfur law is in dissolved-concentration terms (check 1) and the coke level falls with the dissolved hydrogen (check 3d); every law-check number is from a run on these. Two solubility papers: section 8.3.
 
+Revision 5 (2026-12-12): six papers on coke read (section 8.4). The coke level is fitted on eleven measured levels (calibration 3): it no longer follows the surface in proportion, it saturates in the asphaltenes, and its hydrogen power is read. The life model's sulfur sites are lost under the metals' deposit in the whole pellet. Checks 3 and 7d and calibration 2 are from a run on these.
+
 Revision 3 (2026-12-11): the owner fetched twelve more papers (section 8.1), then four more (section 8.2; check 1 tests other forms of the hydrogen terms on them). Added: check 3 against measured ageing, check 4c, check 7, and the composition's links in [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md), whose section 9 holds the status of each composition link and replaces the rows on loading, promoter, pair and preparation of section 4's table.
 
 ## 1. Summary
@@ -91,7 +93,7 @@ From the code at `5f66f880e` (0.43.0). Checked by the main thread in the source 
 | Pore size against the feed | Sulfur removal falls and metals removal rises with pore diameter | Law (follows from the two rows above) | Read off a review's figure: 6 to 17 nm moves sulfur removal 72 to 57 % and metals removal 50 to 57 % |
 | Acid support (silica-alumina, zeolite), its site density | Cracking rate, the split between naphtha and middle distillate | Fit | Brønsted sites 0.49 to 0.90 mmol/g on modified zeolite Y read; silica-alumina more selective to middle distillate (excerpt). Stangeland's `B` and `C` move with the catalyst and the feed's paraffins (his Fig. 10) |
 | Organic nitrogen and ammonia | Inhibition of the acid sites, reversible in hours to days | Law form, fitted constants | Limits read (US 3,702,818): amorphous under about 10 mg/kg of organic nitrogen, zeolite under 500, better under 30 |
-| Coke | A fast rise to a steady level, sites covered, pores narrowed | Fit on read levels | Read on the papers: carbon 13, 15 and 20 g per 100 g of catalyst at 1, 12 and 240 h on a residue at 380 °C and 12 MPa (Matsushita 2004, Fig. 1; a 200 m²/g catalyst); 10 wt%, level after about 40 h, a third of the porosity (Newson 1975). Activity falls to 60 to 80 % within 100 h (Chen 2022, read) |
+| Coke | A fast rise to a steady level, sites covered, pores narrowed | Fit on eleven read levels (calibration 3) | Read on the papers: 15 to 30 g of carbon per 100 g of catalyst on residues at 8 to 14 MPa and 360 to 430 °C, on catalysts of 115 to 317 m²/g; four fifths of it within 6 h; falling with hydrogen pressure to a power of 0.44 to 0.65; a vacuum gas oil three quarters of a residue's at 24 h (section 8.4). Activity falls to 60 to 80 % within 100 h (Chen 2022, read) |
 | Nickel and vanadium | Sulfide deposits in the outer shell, pore mouth narrowing, end of life | Law | Read on the paper (Newson 1975): V2S3 and NiS at 3 g/cm³, laid in the outer shell; his model's lives and their change with pore size, particle size and space velocity (section 6, check 3). Linear uptake and 7.9 to 10.3 wt% on a wide-pore catalyst after 800 h (Chen 2022). A patent read (US 4,552,650): two catalysts of equal area and pore volume hold 50 % and 32 %, the macropores decide. Capacities 10 to 25 and 50 to 100 g per 100 g recalled |
 | Temperature in service and in a burn | Sintering | Law form, fitted rate | Tamman temperature of MoS2 729 K read; a burn above 500 °C sinters (read) |
 | A burn in dilute air | Coke and sulfur leave; metals, sintering and aluminate stay | Law (which part is reversible), fitted recovery | Sulfur burns at 225 to 325 °C and carbon at 375 to 575 °C; keep under 450 to 500 °C; the catalyst then needs sulfiding again; a 2-year-old catalyst recovers 72 %, a young one all (read) |
@@ -242,7 +244,47 @@ Classes against Ma's four groups, reference catalyst at 345 °C, mg/kg at space 
 
 A factor 1.24 in the sulfur left. Without the bound class (a boiling-point decay alone) the fit is a factor 1.66 and the model removes 65 % where the paper measures 34 %.
 
-**Check 3: catalyst life on residues.** Metals in two classes of carriers: free molecules of 1.5 nm and asphaltene clusters of 5 nm (sizes read). The deposit is sulfide at 0.615 cm³ per g of metal (read). Each slice of the bed keeps the share of the pellet its slowest class reached at the start as its pore-mouth layer; the deposit narrows that layer's pores. Deposit and coke never exceed the pore volume (asserted). Coke: 0.7 mg per m² of surface on a residue (a fit between the two read levels), 65 % of it at once. Two ends of a run are printed: the metals' (removal at 38 % of its start, Newson's criterion) and the sulfur's (removal at half its start).
+**Calibration 3: the coke level on measured levels.** The owner (2026-12-11): "I'd assume coking is highly relevant to asphaltene". Six papers on coke were fetched and read (section 8.4). The law before them put the level in proportion to the catalyst's surface and to a ramp on the feed's asphaltenes and resins; both were fits with one read level behind them. The law now, in g of coke per 100 g of fresh catalyst (coke is 85 % carbon, read):
+
+`level = 17.5 × (surface / 200 m²/g)^0.5 × (1 + 0.6 × the share of the reference catalyst's hydrogenation function that is missing) × feed term × (dissolved hydrogen)^-0.5 × exp(-27.1 kJ/mol / R × (1/T - 1/653 K))`, the hydrogen against its value at 12 MPa and 380 °C; three quarters of it at once, the rest with a time constant of 60 h.
+
+The eleven measured levels (carbon on washed used catalysts, g per 100 g of fresh catalyst), with total pressure taken as the hydrogen's:
+
+| Source | Catalyst | Feed and condition | Measured | Model | Measured per m² |
+|---|---|---|---|---|---|
+| Gualda and Kasztelan 1996 | Nickel-molybdenum, 115 m²/g | Safaniya atmospheric residue (7.2 wt% asphaltenes), 8 MPa, 380 °C, 240 h | 15.9 | 15.5 | 1.38 mg |
+| Richardson and others 1996 | Nickel-molybdenum, 317 m²/g | Athabasca bitumen, 13.8 MPa, 430 °C, stirred reactor | 16.0 | 26.1 | 0.51 |
+| Matsushita and others 2004 (Fuel 83, 1669) | Molybdenum, 150 to 200 m²/g | Kuwait atmospheric residue (3.6 wt% asphaltenes), 12 MPa, 120 h, at 360, 380, 400, 420 °C | 19.1, 21.9, 24.0, 28.1 | 18.8, 21.6, 24.7, 27.9 | 1.09 to 1.61 |
+| The same | Nickel-molybdenum, 200 to 250 m²/g | The same, at 360, 380, 420 °C | 14.9, 18.0, 22.4 | 15.1, 17.3, 22.4 | 0.66 to 0.99 |
+| Marafi and Stanislaus 2001 | Nickel-molybdenum, 300 m²/g | A hydrotreated atmospheric residue (1.3 wt% asphaltenes), 8 MPa, 24 h | 29.9 | 24.5 | 1.00 |
+| The same | The same | Its vacuum gas oil (no asphaltenes), 8 MPa, 24 h | 21.2 | 16.7 | 0.71 |
+
+The error of the eleven is a factor 1.19. Seven of them are one paper's, so the fit leans on it. What each term rests on:
+
+- **The catalyst's surface.** Error of the eleven levels by form, each with its level fitted; columns are the strength of the hydrogenation term:
+
+  | Power of the surface | 0 | 0.3 | 0.6 | 1.0 |
+  |---|---|---|---|---|
+  | 0 (per mass of catalyst) | 1.25 | 1.22 | 1.24 | 1.29 |
+  | 0.5 | 1.28 | 1.21 | **1.19** | 1.21 |
+  | 1 (per surface, the law before) | 1.40 | 1.31 | 1.27 | 1.25 |
+
+  Per surface alone is the worst: catalysts of 115 to 317 m²/g carry 15 to 30 g of carbon per 100 g, and 0.51 to 1.61 mg per m². The levels do not tell a power of 0 from 0.5. The square root is taken; it is a fit.
+- **The hydrogenation function.** Measured: the molybdenum catalyst carries 1.25 times the nickel-molybdenum one's coke at every temperature (Matsushita), and a support alone 1.8 to 2.5 times its catalyst's in a batch (Gualda; the model gives 1.41, not in the fit). The pair also differs in surface and pore size, so the term's strength and the surface's power are not separable on it. No gain is taken for a catalyst above the reference: none was measured.
+- **The asphaltenes: their presence counts, their amount does not.** Measured:
+  - coke is flat, 13 ± 1 wt% carbon, while the residue in the reactor's liquid goes from 8 to 32 %; it is 0.53 of that on a product with no residue, and a third with the bitumen's maltenes alone in a short batch (Richardson);
+  - a vacuum gas oil with no asphaltenes carries 0.28 of the residue's coke at 1 h and 0.76 at 24 h (Marafi: 3.4 against 12 and 17.5 against 23 wt% carbon). The asphaltenes bring the coke in the first hour; the level differs by a quarter;
+  - residues of 1.3, 3.6 and 7.2 wt% asphaltenes and a bitumen reach the same range of levels.
+
+  So the feed term saturates: 0.65 with no asphaltenes (a fit between 0.53 and 0.76), 0.95 at 1.3 wt%, 0.98 at 3.6 wt%, 0.99 and 1.00 on the mod's two residues (9.2 and 25.5 wt%). Its half point, 0.2 wt%, is a fit: nothing is measured between none and 1.3 wt%. The ramp before it gave 0.30, 0.84 and 1.00, and on asphaltenes alone 0.33 and 0.38 at 1.3 and 3.6 wt%, where the measured levels are equal.
+- **The asphaltenes' solubility, not in the law.** In Matsushita's runs the coke rises from 19 to 28 g per 100 g while the product's asphaltenes fall from 3 to 1 or 2 wt%. The authors tie the coke to how well the asphaltenes stay dissolved: the hydrogen-to-carbon ratio of the product's asphaltenes over that of its maltenes falls from 0.63 to 0.53 on the molybdenum catalyst (0.71 to 0.64 on the other), and coke follows it (r² 0.89 on seven points, derived). The same seven points are fitted as well by temperature and a catalyst factor, which is what the law's temperature and hydrogenation terms are; a solubility term on top would count the effect twice. K0 holds it as a row.
+- **Hydrogen.** The power 0.5 is now read: 0.44 on Gualda's batch series (2 to 15 MPa at 390 °C; 0.51 to 0.93 if the carbon of presulfiding is taken off) and 0.52 to 0.65 on Richardson's stirred reactor (6.9 to 15.2 MPa at 430 °C). Both are total pressures, and both series steepen with pressure. Not in the fit: 6.9 against 13.8 MPa measured 1.32, model 1.41; 15.2 against 13.8 MPa measured 0.80, model 0.95; 2 against 15 MPa measured 2.70, model 2.74. Nothing is measured above 15.2 MPa (check 3d).
+- **Temperature.** Fitted on Matsushita's rise of 1.48 from 360 to 420 °C: 27.1 kJ/mol on the dissolved hydrogen form, an apparent 24.0 kJ/mol at one pressure; Toulhoat's model has 20.9. Gualda's batch series goes the other way (0.73 from 370 to 420 °C, model 1.38): a closed batch cleans its liquid as it heats, and it is not used. Only one continuous series stands behind the sign.
+- **Time.** 0.83 of the 240 h level at 6 h, the rest in 25 to 60 h (Gualda); 0.78 at 6 h (Marafi); 0.65 at 1 h and 0.75 at 12 h (Matsushita, Fuel 83, 1031).
+- **Read and not in the law** (plan, section 11): coke takes the functions unequally (after coking, toluene hydrogenation keeps 0.09 to 0.31 of its rate, thiophene desulfurisation 0.65 to 0.79, isomerisation nothing: Gualda, Table 5, read on the page); fluorine at 5 wt% gives 3.7 times the coke at 1 h and at 2.6 wt% none (Marafi, Gualda); coke in the liquid by phase separation is a second mechanism (Wiehe's thermal model; Richardson saw particles in the liquid at 6.9 MPa while the catalyst's coke stayed on its curve).
+- **Weak points of the table:** Marafi's basis is not stated (taken per used catalyst; per fresh catalyst its two levels are 23 and 17.5); Richardson prints no asphaltene content and runs for 6 to 15 h at 430 °C, above the fitted temperatures: the model is 1.6 times high there.
+
+**Check 3: catalyst life on residues.** Metals in two classes of carriers: free molecules of 1.5 nm and asphaltene clusters of 5 nm (sizes read). The deposit is sulfide at 0.615 cm³ per g of metal (read). Each slice of the bed keeps the share of the pellet its slowest class reached at the start as its pore-mouth layer; the deposit narrows that layer's pores. Deposit and coke never exceed the pore volume (asserted). Coke: the level of calibration 3, three quarters of it at once. The sulfur's sites are lost in proportion to the open pore volume the metals' deposit fills, in the whole pellet (before 2026-12-12 in the pore-mouth layer only, and a catalyst with macropores kept a third of its sulfur removal with its pores full). Two ends of a run are printed: the metals' (removal at 38 % of its start, Newson's criterion) and the sulfur's (removal at half its start).
 
 (a) Newson's cases, on the medium crude's atmospheric residue (2.76 wt% sulfur, 126 mg/kg of metals; his has 4 wt% and 100). Fitted on his numbers at the start of a run: the temperature for 75 % of the sulfur (376 °C), the metals constant for 60 % of the metals, the bound sulfur's carrier for his effective diffusivity (2.8 nm for 5e-7 cm²/s). Fitted on the one measured life he quotes (a plant at space velocity 0.5): the free share of the metals, 26 %. Beside it, his own picture: one lump of carriers of 4.4 nm, which has his 7e-8 cm²/s. Lives are the metals' end; Newson's are his model's results.
 
@@ -283,16 +325,18 @@ Neither picture meets both the plant's life and Newson's model. The one lump giv
 
 A's metals end 1.8 to 3.6 times sooner than B's in every row, and A's sulfur 1.5 to 2.5 times sooner in the three rows that hold a small carrier. With the one lump A's sulfur never ends (it still removes 68 % at 2000 h) and B's ends at 1400 h.
 
-**Check 3d: hydrogen against coke.** The owner (2026-12-11): "Higher H2 pressure leads to less coking, check if your model says that." It did not: the law check's coke level followed the catalyst's surface and the feed's asphaltenes and resins only. Now the level also falls as the dissolved hydrogen to the power 0.5 and rises with temperature by 5 kcal/mol. Its reference, 0.7 mg per m² (a fit between two read levels), is taken at Matsushita's condition, 380 °C and 12 MPa, where he measured about 1.0. The sites the coke covers are counted against that reference level, so less coke is also less loss of activity. The form and the temperature term are read (Toulhoat 2005, eq. 6 and Table 7: an equilibrium of asphaltene with coke and hydrogen, the level falling as a power of the hydrogen pressure); the power is not printed there. The paper's pre-factor is in bar, which implies a power of 1 in its model; 0.5 here is a fit, with no measurement read. Designs A and B of (b) at 400 °C:
+**Check 3d: hydrogen against coke.** The owner (2026-12-11): "Higher H2 pressure leads to less coking, check if your model says that." It did not: the law check's coke level followed the catalyst's surface and the feed only. Now the level falls as the dissolved hydrogen to the power 0.5, read on two measured series (calibration 3), and the sites the coke covers are counted against the level at the reference condition, so less coke is also less loss of activity. Designs A and B of (b) at 400 °C:
 
 | Hydrogen | A: coke level | A: sulfur removed at the start | A: metals' end, sulfur's end | B: coke level | B: sulfur removed at the start | B: metals' end, sulfur's end |
 |---|---|---|---|---|---|---|
-| 7 MPa | 20.6 wt% | 80 % | 360 h, 800 h | 12.8 wt% | 53 % | 1360 h, 1200 h |
-| 10 MPa | 17.3 | 84 % | 380, 800 | 10.7 | 58 % | 1340, 1400 |
-| 13.5 MPa | 14.9 | 87 % | 400, 700 | 9.2 | 63 % | 1320, 1400 |
-| 20 MPa | 12.2 | 90 % | 420, 700 | 7.6 | 68 % | 1300, 1400 |
+| 7 MPa | 26.3 wt% | 80 % | 160 h, 400 h | 28.2 wt% | 53 % | 660 h, 700 h |
+| 10 MPa | 22.0 | 86 % | 180, 400 | 23.6 | 60 % | 680, 700 |
+| 13.5 MPa | 18.9 | 89 % | 200, 400 | 20.3 | 65 % | 700, 700 |
+| 20 MPa | 15.6 | 92 % | 220, 400 | 16.7 | 71 % | 740, 700 |
 
-More hydrogen gives less coke and more removal at the start (part of the gain is the sulfur law's own hydrogen term). The lives at one temperature stay within about 15 %: a more active catalyst also takes up its metals faster. Tamm measured the same: at 16 MPa in place of 12 MPa, less early loss and an end of run 10 % earlier (section 8.1). The power is package K0's to read from a measurement (plan, section 11).
+- More hydrogen gives less coke, more removal at the start (part of the gain is the sulfur law's own hydrogen term) and a metals' end 12 to 38 % later from 7 to 20 MPa, at one temperature.
+- Tamm measured, at 16 against 12 MPa, less early loss and an end of run 10 % earlier (section 8.1). The model has the first and not the second.
+- The level against its value at 12 MPa, at 7, 10, 13.5 and 20 MPa: the power law 1.31, 1.10, 0.94, 0.77; Richardson's own fitted curve 1.22, 1.10, 0.91, 0.40. They agree where coke was measured, to 15.2 MPa. At 20 MPa they differ twofold and neither is measured.
 
 **Check 3 against measured ageing** (the second set of papers; nothing is fitted on them). Newson's four cases at 376 °C:
 
@@ -469,6 +513,24 @@ Against Korsten and Hoffmann's correlation (derived by the subagent, by hand; th
 - The correlation's linearity holds as far as it was measured, to 25 MPa.
 - Its size is within 20 % for a gas oil and an atmospheric residue at reactor temperatures. On the heaviest oils the two papers disagree by 30 % with each other, and nothing was measured above 380 °C. The law check keeps the correlation; the plan's T5 names what K0 checks.
 - The correlation is extrapolated in density above about 0.97 g/cm³.
+
+### 8.4 The fifth set
+
+Six papers on coke, fetched on 2026-12-11 and 2026-12-12 after the owner's two remarks on coke (hydrogen, asphaltenes). Three subagents transcribed them. The main thread read on the pages: Richardson's Tables 2 and 3, Fig. 3 and page 3947; Gualda's Tables 3 and 5; Matsushita's Tables 1 to 5 and Figs. 4 and 5; Marafi's Table 1 and Figs. 2 and 4.
+
+| # | Paper | What it gave | What it did not hold |
+|---|---|---|---|
+| 30 | Richardson, Nagaishi and Gray 1996, Ind. Eng. Chem. Res. 35, 3940, [doi 10.1021/ie950761o](https://doi.org/10.1021/ie950761o) | Carbon on a nickel-molybdenum catalyst from Athabasca bitumen at 430 °C against pressure (6.9 to 15.2 MPa), feed per catalyst and the liquid's residue content; the maltenes alone; a monolayer model fitted on the pressure series | The feed's asphaltenes; another temperature; any activity |
+| 31 | Gualda and Kasztelan 1996, J. Catal. 161, 319, [doi 10.1006/jcat.1996.0190](https://doi.org/10.1006/jcat.1996.0190) | Carbon from Safaniya atmospheric residue against pressure (2 to 15 MPa), temperature and contact time in a batch, and against time on stream to 240 h; the used catalysts' texture; each function's activity against carbon | A steady level against pressure (that series is a 1 h batch) |
+| 32 | Matsushita, Marafi, Hauser and Stanislaus 2004, Fuel 83, 1669, [doi 10.1016/j.fuel.2004.02.008](https://doi.org/10.1016/j.fuel.2004.02.008) | Carbon at 120 h on a molybdenum and a nickel-molybdenum catalyst at 360 to 420 °C and 12 MPa; the product's asphaltenes and maltenes; a relative solubility index | A series in the feed's asphaltenes (one feed); an equation |
+| 33 | Marafi and Stanislaus 2001, Pet. Sci. Technol. 19, 697, [doi 10.1081/LFT-100105284](https://doi.org/10.1081/LFT-100105284) | Carbon against time to 24 h from a residue with asphaltenes and a gas oil without; sodium and fluorine on the coke at 1 h | The temperature of the two feed runs; activity per coke |
+| 34 | Absi-Halabi, Stanislaus and Trimm 1991, Appl. Catal. 72, 193, [doi 10.1016/0166-9834(91)85053-X](https://doi.org/10.1016/0166-9834(91)85053-X) | A review: the order of coke from the oil's fractions, the solubility picture, cited thermal constants | Any measured series of coke on a catalyst against asphaltenes, pressure or acid sites |
+| 35 | Wiehe 1993, Ind. Eng. Chem. Res. 32, 2447, [doi 10.1021/ie00023a001](https://doi.org/10.1021/ie00023a001) | A thermal model (400 °C, no catalyst, no hydrogen): coke forms when the asphaltene cores pass their solubility in the heptane-soluble oil; its constants; induction periods of 45 and 90 min | Hydrogen and catalysts |
+
+- What they settled is in calibration 3 and check 3d.
+- The fetch list said the third paper would give the direct link between coke and asphaltenes. It gives a link to the asphaltenes' solubility at one feed, which the same points cannot tell from temperature.
+- Both papers that vary the hydrogen report total pressure. Carbon is on the used catalyst's mass, after a wash in dichloromethane (Richardson) or toluene (the others).
+- Not fetched: de Jong 1994 (10.1021/ie00028a006, coke against the oil that vaporises).
 
 ## 9. Sources
 

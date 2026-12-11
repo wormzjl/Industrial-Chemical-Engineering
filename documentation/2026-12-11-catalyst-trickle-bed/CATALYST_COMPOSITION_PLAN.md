@@ -175,7 +175,7 @@ What follows for a player:
 
 | Wear | What in the recipe sets it | Reads |
 |---|---|---|
-| Coke | Its level follows the finished surface (0.7 mg per m² on a residue at 380 °C and 12 MPa, a fit between two read levels), falls as the dissolved hydrogen to the power 0.5 (the form read, the power a fit) and rises with temperature (read). In the design it also rises with acid sites and falls with a stronger hydrogenation function (fits, not in the law check yet) | About 10 wt% carbon on a spent distillate hydrocracking catalyst, 3.4 wt% after regeneration. In Newson's model 7 % coke in place of 10 % gives 950 h in place of 650 h |
+| Coke | Its level is per mass of catalyst (17.5 g per 100 g at 380 °C and 12 MPa on the reference catalyst) and follows the square root of the finished surface, a weak hydrogenation function (up to 1.6 times with none; no gain above the reference), and a feed term that saturates in the asphaltenes; it falls as the dissolved hydrogen to the power 0.5 and rises with temperature (fitted on eleven measured levels: review, calibration 3). Acid sites are not in the law check yet | About 10 wt% carbon on a spent distillate hydrocracking catalyst, 3.4 wt% after regeneration. In Newson's model 7 % coke in place of 10 % gives 950 h in place of 650 h |
 | Nickel and vanadium deposits | Capacity follows pore volume and pore diameter; life follows how deep the metals reach, so particle size, pore size and activity (review check 3) | A demetallation catalyst of 0.9 to 1.5 cm³/g held 116 wt% of its mass by day 45 and can hold 150 to 200 %; one with 17 % macropores kept its activity where one with 3.7 % lost it faster (US 4,549,957). A catalyst with macropores holds up to 100 g per 100 g, a one-mode desulfurisation catalyst 10 (Toulhoat 2005). The deposit's mean over its peak is 0.20 on a 1.6 mm extrudate and 0.38 on a 0.8 mm one (Tamm 1981); the model gives 0.26 and 0.37 |
 | Nitrogen on acid sites | 3.8 | Reverses in tens of hours |
 | Loss of the chelated phase | A burn | 3.6 |
@@ -324,6 +324,7 @@ Derived and shown, never saved: finished texture, layer coverage, sites, each fu
 | `A`, `B` and `C` by acid support | Fit on three read splits; zeolite Y fits, the amorphous and the beta sit at the kernel's ends |
 | Nitrogen on amorphous cracking catalysts | Read on the paper; on zeolites one read at one ammonia pressure and one confounded read |
 | Noble metals | Balance with the acid sites read; level on sulfur compounds read at 300 °C against the sulfides at 340 °C |
-| Coke against acid sites and hydrogenation strength | Fit |
+| Coke against the surface and the hydrogenation strength | Fit on eleven measured levels (review, calibration 3) |
+| Coke against acid sites | Not in the law check; two reads that disagree (plan, section 11) |
 
 The second set of papers did not hold three things the fetch list promised: Kabe 1992 prints no energies, Topsøe 2007 no type II factor, Stangeland and Kittrell 1972 nothing on the kernel's parameters. The review's section 8.1 lists what each paper gave.

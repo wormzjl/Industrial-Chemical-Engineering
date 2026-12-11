@@ -383,24 +383,37 @@ console.log('\n== check 2: diesel HDS (medium crude pc05-pc07), a prediction; an
 
 // ---------- catalyst life: metals and coke in the pellet over a run ----------
 const VM = 0.615; // cm3 of sulfide per g of metal: V2S3 and NiS at 3 g/cm3 (READ, Newson), V:Ni 3:1
-const RHOC = 1.0; // g/cm3 of coke (READ, Newson; 0.7 and 0.8 measured on spent catalysts)
-// coke level per m2 of surface: between Newson's 10 wt% on 250 m2/g and Matsushita's 20 g of carbon per 100 g on 200 m2/g (FIT between two READ levels)
-const CS = 0.7e-3;
-// The coke level against hydrogen and temperature (the owner, 2026-12-11: "Higher H2 pressure leads to less coking"). READ (Toulhoat 2005, eq. 6
-// and Table 7): the level is an equilibrium, asphaltene = coke + n H2, that falls as P_H2^-n and rises with temperature (5 kcal/mol); n is not
-// printed; the paper's pre-factor is in bar, which implies n = 1 in its model). Here it is on the dissolved hydrogen, the order a FIT (0.5:
-// no measurement was read; K0 reads one), and 1 at Matsushita's condition (READ: 380 C, 12 MPa), where one of the two levels behind CS was measured.
-const COKE_H2 = 0.5, COKE_DH = 5e3 * 4.184, COKE_REF = { T: 653.15, pH2: 12 };
-const FAST = 0.65, TAUSLOW = 120; // READ (Matsushita 2004, Fig. 1): 13 g per 100 g at 1 h, 15 at 12 h, 20 at 240 h: the fast part is there at once
+const RHOC = 1.0; // g/cm3 of coke (READ: Newson 1.0; 0.75 cited by Richardson 1996; 1.15 +/- 0.2 measured by Gualda 1996)
+// The coke level (the owner, 2026-12-11: "Higher H2 pressure leads to less coking"; "I'd assume coking is highly relevant to asphaltene").
+// g of coke per g of fresh catalyst = level x catalyst x feed x (dissolved hydrogen / reference)^-0.5 x exp(-dH/R (1/T - 1/Tref)); 1 at 380 C, 12 MPa.
+// - catalyst: the square root of the surface and a hydrogenation term of 0.6, a FIT on the measured levels of calibration 3: they do not tell
+//   the power between 0 and 0.5 (errors 1.19 to 1.25); per surface alone, the form before this one, is the worst (1.40).
+//   A weak hydrogenation function cokes more (READ: Matsushita 2004b, a molybdenum catalyst 1.25 times a nickel-molybdenum one at every
+//   temperature; Gualda 1996, the support alone 1.8 to 2.5 times in a batch); no gain is taken above the reference catalyst (not measured).
+// - feed: saturating in the asphaltenes. READ: Richardson 1996, flat from 8 to 32 % residue in the liquid, 0.53 on a product with no residue and a
+//   third with the maltenes alone in a short batch; Marafi 2001, no asphaltenes 0.76 of 1.3 wt% at 24 h. The floor is a FIT between 0.53 and 0.76;
+//   the half point is a FIT: nothing is measured between none and 1.3 wt%.
+// - hydrogen: the power is READ on total pressure (0.44, Gualda, 2 to 15 MPa at 390 C in a batch; 0.52 to 0.65, Richardson, 6.9 to 15.2 MPa at
+//   430 C), taken on the dissolved hydrogen, which is linear in pressure. The form is Toulhoat 2005's eq. 6.
+// - temperature: fitted in calibration 3 on Matsushita 2004b's continuous runs (an apparent 24 kJ/mol; Toulhoat's model has 21).
+const COKE_C = 0.85; // carbon in coke by mass (READ, Gualda: H/C about 1, S/C 0.035 and N/C 0.02 atomic)
+const COKE_H2 = 0.5, COKE_REF = { T: 653.15, pH2: 12 }, COKE_F0 = 0.65, COKE_AHALF = 0.002;
+let COKE_LEVEL = 0.2, COKE_DH = 28e3, COKE_FORM = { surface: 0.5, hyd: 0.6 }; // set in calibration 3
+const cokeFeed = asph => COKE_F0 + (1 - COKE_F0) * asph / (asph + COKE_AHALF);
+function cokeLevel(cat, asph, sg, T, pH2) {
+  const hydrogen = (pH2 / henry(lamH2(T - 273.15, sg), rhoT(sg, T))) / (COKE_REF.pH2 / henry(lamH2(COKE_REF.T - 273.15, sg), rhoT(sg, COKE_REF.T))); // dissolved, against the reference
+  const weak = 1 - Math.min(1, cat.sites / REF.sites * cat.fn.hyd); // the share of the reference catalyst's hydrogenation function that is missing
+  const cRef = COKE_LEVEL * Math.pow(cat.S / 200, COKE_FORM.surface) * (1 + COKE_FORM.hyd * weak) * cokeFeed(asph); // at the reference condition: the cover of the sites is counted against it
+  return { cRef, cEq: cRef * Math.pow(hydrogen, -COKE_H2) * Math.exp(-COKE_DH / R * (1 / T - 1 / COKE_REF.T)), weak };
+}
+// READ: 0.83 of the 240 h level at 6 h and the rest in 25 to 60 h (Gualda); 0.78 at 6 h (Marafi 2001); 0.65 at 1 h and 0.75 at 12 h (Matsushita 2004)
+const FAST = 0.75, TAUSLOW = 60;
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
 function life(design, f, o, kM0, hours, classes) {
   const cat = pellet(design), n = 20, T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T);
   const CLS = classes || METALS;
-  const feedFactor = 0.3 + 0.7 * Math.min(1, (mix(f, f.asphaltenes) + mix(f, f.resins)) / 0.3); // FIT
   must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
-  const hydrogen = (o.pH2 / henry(lamH2(T - 273.15, sg), rL)) / (COKE_REF.pH2 / henry(lamH2(COKE_REF.T - 273.15, sg), rhoT(sg, COKE_REF.T))); // dissolved, against the reference
-  const cRef = CS * cat.S * feedFactor; // the level at the reference condition: the cover of the sites is counted against it
-  const cEq = cRef * Math.pow(hydrogen, -COKE_H2) * Math.exp(-COKE_DH / R * (1 / T - 1 / COKE_REF.T));
+  const { cRef, cEq } = cokeLevel(cat, mix(f, f.asphaltenes), sg, T, o.pH2);
   const oilPerCat = o.lhsv * 999 * sg / cat.bulk; // kg oil per kg catalyst per hour
   const metal0 = mix(f, f.nickel) + mix(f, f.vanadium);
   const vp0 = cat.Vp * (1 - cat.macro);
@@ -429,7 +442,10 @@ function life(design, f, o, kM0, hours, classes) {
       const room = Math.max(0, free(s)) / (VM * k), want = sum(removed); // a deposit needs an open pore volume
       if (want > room) removed.forEach((r, q) => { removed[q] = r * room / want; });
       removed.forEach((r, q) => { metal[q] -= r; });
-      states.push({ s, dc, ds, th, fo, aC, removed, fc, des });
+      // the sulfur's sites under the metals' deposit: the share of the open pore volume the deposit fills, in the whole pellet, and at least the
+      // mouth layer's (before 2026-12-12 the mouth layer alone: a catalyst with macropores kept its sulfur removal with its pores full)
+      const cov = Math.min(1, Math.max(fo * th, s.M * VM / Math.max(1e-6, cat.Vp - s.C / RHOC)));
+      states.push({ s, dc, ds, th, fo, aC, removed, fc, des, aSite: aC * (1 - cov) });
     }
     const xM = 1 - sum(metal) / metal0;
     if (ref === null) ref = xM; // the start: the fast coke is in, no metal yet (Newson's 50 h)
@@ -439,7 +455,7 @@ function life(design, f, o, kM0, hours, classes) {
       const mean = q => states.reduce((x, y) => x + y[q], 0) / n;
       const fM = mean('fo'), dsM = mean('ds'), dcM = mean('dc'), thM = mean('th');
       const st = {
-        aS: mean('aC') * (1 - fM * thM),
+        aS: mean('aSite'),
         De: (Db, dm) => { const a = Deff(Db, cat, dm, dsM), b = Deff(Db, cat, dm, dcM); return a <= 0 ? 1e-30 : 1 / (fM / a + (1 - fM) / b); },
       };
       const s = hds(f, cat, { T, P: o.P, pH2: o.pH2, lhsv: o.lhsv, h2oil: o.h2oil, wet: o.wet }, st);
@@ -501,6 +517,48 @@ console.log('\n== calibration 2: Alvarez and Ancheyta 2008 pilot (READ: atmosphe
   for (const [t, row] of Object.entries(pts)) console.log(`   ${t} C, LHSV ${lhsvs.join(', ')}: model ${row.map((s, n) => run(+t, lhsvs[n]).s.toFixed(2)).join(', ')} wt%; paper ${row.map(x => x.toFixed(2)).join(', ')}; wetting ${lhsvs.map(l => run(+t, l).wet.toFixed(2)).join(', ')}`);
   globalThis.alvarezMetals = () => { for (const [t, left] of Object.entries(metals)) console.log(`   ${t} C, LHSV 0.5: model ${(run(+t, 0.5).xM * 100).toFixed(0)} % of the metals removed, paper ${((1 - left / 722) * 100).toFixed(0)} %`); };
 }
+
+// ---------- calibration 3: the coke level on measured levels ----------
+console.log('\n== calibration 3: the coke level on measured levels (carbon on washed used catalysts, g per 100 g of fresh catalyst)');
+{
+  // the catalysts by their printed surface, pore volume and oxides; total pressure is taken as the hydrogen's, as at the reference
+  const cat = (S, Vp, MoO3, prom) => pellet({ shape: 'trilobe', dp: 1.3, Vp, dpore: 4000 * Vp / S, macro: 0, MoO3, prom });
+  const fresh = c => c / (100 - c) * 100; // from wt% of the used catalyst
+  const gualda = cat(115, 0.95, 0.126, 0.025), rich = cat(317, 0.57, 0.125, 0.035), hdm = cat(175, 0.45, 0.0375, 0), hds = cat(225, 0.65, 0.12, 0.032), marafi = cat(300, 0.68, 0.132, 0.040);
+  // READ: name, catalyst, asphaltenes of the feed, specific gravity, C, MPa, carbon. Richardson prints no asphaltenes (a bitumen: taken as 10 wt%);
+  // Matsushita prints no density (taken as 0.97) and gives g per 100 g of fresh catalyst; Marafi's runs are at 380 and 400 C (390 taken).
+  const cases = [
+    ['Gualda 1996, Safaniya atmospheric residue, 8 MPa, 380 C, 240 h', gualda, 0.072, 0.977, 380, 8, fresh(13.7)],
+    ['Richardson 1996, Athabasca bitumen, 13.8 MPa, 430 C, stirred reactor', rich, 0.10, 1.008, 430, 13.8, fresh(13.8)],
+    ...[[360, 19.09], [380, 21.93], [400, 24.02], [420, 28.11]].map(([t, c]) => [`Matsushita 2004b, molybdenum catalyst, 12 MPa, ${t} C, 120 h`, hdm, 0.036, 0.97, t, 12, c]),
+    ...[[360, 14.93], [380, 18.04], [420, 22.35]].map(([t, c]) => [`Matsushita 2004b, nickel-molybdenum catalyst, 12 MPa, ${t} C, 120 h`, hds, 0.036, 0.97, t, 12, c]),
+    ['Marafi 2001, atmospheric residue of 1.3 wt% asphaltenes, 8 MPa, 24 h', marafi, 0.013, 0.9304, 390, 8, fresh(23)],
+    ['Marafi 2001, vacuum gas oil with no asphaltenes, 8 MPa, 24 h', marafi, 0, 0.904, 390, 8, fresh(17.5)],
+  ];
+  const at = (c, T, P) => cokeLevel(c[1], c[2], c[3], T + 273.15, P).cEq * COKE_C * 100, model = c => at(c, c[4], c[5]);
+  // the temperature term: the model's rise from 360 to 420 C at 12 MPa on the two catalysts' measured rises (1.47 and 1.50)
+  const rise = Math.sqrt(28.11 / 19.09 * 22.35 / 14.93);
+  COKE_DH = bis(1e3, 2e5, m => { COKE_DH = m; return model(cases[5]) / model(cases[2]) > rise; });
+  const fit = form => { COKE_FORM = form; COKE_LEVEL = 1; COKE_LEVEL = Math.exp(sum(cases.map(c => Math.log(c[6] / model(c)))) / cases.length); return Math.exp(Math.sqrt(sum(cases.map(c => Math.log(c[6] / model(c)) ** 2)) / cases.length)); };
+  console.log(` temperature term fitted on Matsushita's rise of ${rise.toFixed(2)} from 360 to 420 C at 12 MPa: ${(COKE_DH / 1000).toFixed(1)} kJ/mol on the dissolved-hydrogen form (an apparent ${(R * Math.log(rise) / (1 / 633.15 - 1 / 693.15) / 1000).toFixed(1)} kJ/mol at one pressure; Toulhoat's model 20.9)`);
+  console.log(' forms of the catalyst term, each with its level fitted: error of the eleven levels as a factor; rows the power of the surface, columns the strength of the hydrogenation term 0, 0.3, 0.6, 1.0');
+  for (const pw of [0, 0.5, 1]) console.log(`   surface^${pw}: ${[0, 0.3, 0.6, 1].map(b => fit({ surface: pw, hyd: b }).toFixed(2)).join(', ')}`);
+  const form = { surface: +(process.env.COKE_SURFACE ?? 0.5), hyd: +(process.env.COKE_HYD ?? 0.6) }, err = fit(form);
+  console.log(` the law: surface^${form.surface}, hydrogenation term ${form.hyd}: ${(COKE_LEVEL * 100).toFixed(1)} g of coke (${(COKE_LEVEL * COKE_C * 100).toFixed(1)} g of carbon) per 100 g of catalyst at 380 C and 12 MPa on the reference catalyst with a feed full of asphaltenes; error a factor ${err.toFixed(2)}`);
+  for (const c of cases) console.log(`   ${c[0].padEnd(72)} ${c[1].S.toFixed(0).padStart(3)} m2/g, hydrogenation missing ${cokeLevel(c[1], c[2], c[3], 653.15, 12).weak.toFixed(2)}: measured ${c[6].toFixed(1)}, model ${model(c).toFixed(1)}; per m2: ${(c[6] / c[1].S * 10).toFixed(2)} mg`);
+  // reads that are not in the fit
+  const bare = { ...gualda, sites: 0 };
+  console.log(' not in the fit:');
+  console.log(`   the support alone against its catalyst (Gualda, batch at 390 C, 12 MPa: 1.8 at 1 h, 2.5 at 2 h): model ${(cokeLevel(bare, 0.072, 0.977, 663.15, 12).cEq / cokeLevel(gualda, 0.072, 0.977, 663.15, 12).cEq).toFixed(2)}`);
+  console.log(`   pressure, Richardson's stirred reactor at 430 C, against 13.8 MPa: 6.9 MPa measured ${(fresh(17.5) / fresh(13.8)).toFixed(2)}, model ${(at(cases[1], 430, 6.9) / at(cases[1], 430, 13.8)).toFixed(2)}; 15.2 MPa measured ${(fresh(11.3) / fresh(13.8)).toFixed(2)}, model ${(at(cases[1], 430, 15.2) / at(cases[1], 430, 13.8)).toFixed(2)}`);
+  console.log(`   pressure, Gualda's batch at 390 C, 1 h, 2 against 15 MPa: measured ${(fresh(10.1) / fresh(4.0)).toFixed(2)}, model ${(at(cases[0], 390, 2) / at(cases[0], 390, 15)).toFixed(2)}`);
+  console.log(`   temperature, Gualda's batch at 12 MPa, 1 h, 420 against 370 C: measured ${(fresh(4.5) / fresh(6.1)).toFixed(2)} (the closed batch cleans its liquid as it heats), model ${(at(cases[0], 420, 12) / at(cases[0], 370, 12)).toFixed(2)}`);
+  console.log(`   feed: no asphaltenes against 1.3 wt% (Marafi, 24 h): measured ${(fresh(17.5) / fresh(23)).toFixed(2)}, model ${(cokeFeed(0) / cokeFeed(0.013)).toFixed(2)}; a product with no residue against the bitumen (Richardson): measured 0.53, model ${(cokeFeed(0) / cokeFeed(0.10)).toFixed(2)}`);
+  const fm = feed('medium_crude', 8, 12), fh = feed('heavy_crude', 10, 12), ramp = f => 0.3 + 0.7 * Math.min(1, (mix(f, f.asphaltenes) + mix(f, f.resins)) / 0.3);
+  console.log(`   the feed term: none ${cokeFeed(0).toFixed(2)}, 1.3 wt% ${cokeFeed(0.013).toFixed(2)}, 3.6 wt% ${cokeFeed(0.036).toFixed(2)}; the medium crude's atmospheric residue (${(mix(fm, fm.asphaltenes) * 100).toFixed(1)} wt% asphaltenes) ${cokeFeed(mix(fm, fm.asphaltenes)).toFixed(2)}, the heavy crude's vacuum residue (${(mix(fh, fh.asphaltenes) * 100).toFixed(1)} wt%) ${cokeFeed(mix(fh, fh.asphaltenes)).toFixed(2)}`);
+  console.log(`   the term before it (a ramp on asphaltenes and resins to 30 wt%): none 0.30, the two residues ${ramp(fm).toFixed(2)} and ${ramp(fh).toFixed(2)}; on asphaltenes alone it gives 1.3 wt% ${(0.3 + 0.7 * 0.013 / 0.3).toFixed(2)} and 3.6 wt% ${(0.3 + 0.7 * 0.036 / 0.3).toFixed(2)}, where the measured levels are equal`);
+}
+if (process.env.LAW_STOP === '3') process.exit(0); // a quick run that ends with the coke level's calibration
 
 // ---------- check 3: residue, small-pore active against wide-pore catalyst over a run ----------
 console.log('\n== check 3: catalyst life on residues: Newson\'s cases, then four designs on the heavy crude\'s vacuum residue');
@@ -582,11 +640,15 @@ console.log('\n== check 3: catalyst life on residues: Newson\'s cases, then four
     }
     console.log(`  ${name.padEnd(52)} ${out.join(' | ')}`);
   }
-  console.log(` (d) hydrogen against coke: A and B on the same residue at 400 C; the coke level falls as the dissolved hydrogen to the power ${COKE_H2} (a fit; the form is Toulhoat's eq. 6):`);
+  console.log(` (d) hydrogen against coke: A and B on the same residue at 400 C; the coke level falls as the dissolved hydrogen to the power ${COKE_H2} (read: 0.44 to 0.65 measured, on 2 to 15.2 MPa):`);
   for (const pH2 of [7, 10, 13.5, 20]) {
     const out = [];
     for (const d of [A, B]) { const r = life(d, f, { ...o, P: pH2 + 1.5, pH2 }, kM0, 8000); out.push(`${d.name[0]}: coke level ${(r.cEq * 100).toFixed(1)} wt%, start ${(r.rows[0].xS * 100).toFixed(0)}/${(r.rows[0].xM * 100).toFixed(0)} %, ends ${r.eor ?? '>8000'} (metals) and ${r.eorS ?? '>8000'} h (sulfur)`); }
     console.log(`   hydrogen ${String(pH2).padStart(4)} MPa: ${out.join(' | ')}`);
+  }
+  { // Richardson 1996, eq. 6 with his fitted 22.8 MPa and 0.093: the share of a monolayer left at a pressure
+    const eq6 = P => 1 + 0.093 - (P / 22.8) ** 2, ps = [7, 10, 13.5, 20];
+    console.log(`   the level against its value at 12 MPa, at 7, 10, 13.5, 20 MPa: the power law ${ps.map(P => Math.pow(P / 12, -COKE_H2).toFixed(2)).join(', ')}; Richardson's fitted curve ${ps.map(P => (eq6(P) / eq6(12)).toFixed(2)).join(', ')} (measured to 15.2 MPa: 20 MPa is beyond both)`);
   }
 }
 
