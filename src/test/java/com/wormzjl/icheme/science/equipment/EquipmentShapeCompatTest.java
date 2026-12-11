@@ -247,6 +247,25 @@ class EquipmentShapeCompatTest {
     }
 
     /**
+     * The largest operating pressure is 20 MPa over the ambient (batch 2026-12-12-pressure-limit-20-mpa): a desalter saved at
+     * 15 MPa reads back with no repair; one saved at 21 MPa is dropped and named.
+     */
+    @Test
+    void aDesaltersOperatingPressureReadsUpTo20MegapascalsOverTheAmbient() {
+        var desalter = EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0);
+        var high = desalter.withOperatingPressure(15e6);
+        var read = EquipmentShellBlockEntity.readShape(saved(high));
+        assertEquals(high, read.shape());
+        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        var over = saved(high);
+        over.putDouble("OperatingPressure", 21e6);
+        var repaired = EquipmentShellBlockEntity.readShape(over);
+        assertEquals(desalter, repaired.shape());
+        assertEquals(List.of("operating pressure 2.1E7 Pa on a desalter -> none"), repaired.repairs());
+        assertThrows(IllegalArgumentException.class, () -> desalter.withOperatingPressure(21e6));
+    }
+
+    /**
      * A drum's demister (shape fields 14): saved only when it has one, so a drum without keeps its tags of before the
      * field; absent reads none with no repair; one saved on a structure that is no drum is dropped and named. Not part of
      * the layout; only a drum carries it.
