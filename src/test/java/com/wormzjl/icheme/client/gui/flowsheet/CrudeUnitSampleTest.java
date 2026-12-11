@@ -833,13 +833,13 @@ class CrudeUnitSampleTest {
         @Test
         void theCondenserIsSetByItsShellDrop() {
             var condenser = unit("condenser");
-            assertEquals(new ExchangerSizing.Size(false, 1, 2.0, 6, com.wormzjl.icheme.science.equipment.ExchangerType.CROSSFLOW), condenser.size(), "qualify scale-up before scaling out");
+            assertEquals(new ExchangerSizing.Size(false, 1, 2.25, 7, com.wormzjl.icheme.science.equipment.ExchangerType.CROSSFLOW), condenser.size(), "qualify scale-up before scaling out; on the tower's reference water, 864 kg/s; 2.0 × 6 m before " + H);
             assertEquals(Lamp.YELLOW, condenser.rating().lamp());
             assertTrue(condenser.rating().reading(Limit.EXCHANGER_DROP_GAS).met());
             assertTrue(condenser.rating().reading(Limit.EXCHANGER_DROP_LIQUID).met());
             assertTrue(condenser.rating().reading(Limit.EXCHANGER_SURFACE).met());
             assertFalse(condenser.rating().reading(Limit.EXCHANGER_OVER_NEED).met());
-            assertEquals(386.2, condenser.rating().reading(Limit.EXCHANGER_SURFACE).low(), 8, "423.9 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter); 640 before the conductive film (D15); 766 before the halved end deposits (D14); 509 before the design deposit (WP5)");
+            assertEquals(404.9, condenser.rating().reading(Limit.EXCHANGER_SURFACE).low(), 8, "386.2 before " + H + "; 423.9 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter); 640 before the conductive film (D15); 766 before the halved end deposits (D14); 509 before the design deposit (WP5)");
             assertTrue(condenser.rating().reading(Limit.EXCHANGER_SURFACE).value() >= 1.2*condenser.rating().reading(Limit.EXCHANGER_SURFACE).low());
             var single = new SheetSizing.Entries(DesignBasis.DEFAULT, Map.of(), Map.of(SheetSizing.member(T, "condenser"), new SheetSizing.UnitEntry(new ExchangerSizing.Size(false, 1, 2.5, 8), null, null, false)));
             var singleRating = size(sheet, run, thermo, single).units().get(SheetSizing.member(T, "condenser")).rating();
@@ -849,7 +849,7 @@ class CrudeUnitSampleTest {
             assertEquals(new ExchangerSizing.Size(false, 3, 1.25, 4), three.size());
             var kept = three.rating();
             assertEquals(Lamp.YELLOW, kept.lamp(), () -> "GREEN before the halved end deposits (D14): " + text(kept));
-            assertEquals(.127, read(kept, Limit.EXCHANGER_DROP_GAS), HUNDREDTH, "0.12 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 0.13 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter); over 0.20 on Tia Juana (O3)");
+            assertEquals(.151, read(kept, Limit.EXCHANGER_DROP_GAS), HUNDREDTH, "0.127 before " + H + "; 0.12 before V-101 held its set in the typed-drop run, 99 kPa under its old remainder (WP6 (i) of batch 2026-11-27-port-lines-and-desalter-unit); 0.13 before the test world's crude unit became the sample (batch 2026-11-24-test-world-desalter); over 0.20 on Tia Juana (O3)");
             var one = size(sheet, run, thermo, probe).units().get(SheetSizing.member(T, "condenser"));
             assertEquals(new ExchangerSizing.Size(false, 1, 1.25, 4), one.size(), "the door's one shell");
             assertEquals(Lamp.YELLOW, one.rating().lamp(), () -> "RED, short of surface, before the conductive film (D15): " + text(one.rating()));
@@ -1302,7 +1302,11 @@ class CrudeUnitSampleTest {
             proposal.units().forEach((id, unit) -> {
                 if (unit.size() == null || !unit.size().fact() || unit.size() instanceof ColumnSizing.Size || unit.size() instanceof com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing.Size) return;
                 // Size all's pass runs on the circulation it set first (D7 of batch 2026-12-10-test-world-utilities), not this run's.
-                if (LOOP_UNITS.contains(id)) {
+                // The condenser's tubes carry the loop's water, so it follows the circulation too: the unsized run sends the tower's
+                // reference water, 864 kg/s on three 12 m cells, where Size all sets 812.1 kg/s from the condenser's duty, and the two
+                // fall on two sides of a shell step (2.25 x 7 m against 2.0 x 6 m). 768 kg/s on six 8 m cells gave the same shell before
+                // batch 2026-12-11-crude-heater-outlet (H-101's coils leave at 2.9 bar).
+                if (LOOP_UNITS.contains(id) || id.equals(SheetSizing.member("T-101", "condenser"))) {
                     assertEquals(facts.unit(id).size(), all.sized().units().get(id).size(), id);
                     return;
                 }
