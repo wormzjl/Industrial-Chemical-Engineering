@@ -62,3 +62,30 @@ drums stood at 10.2 bar and fed a 5 bar header with no valve taking the 5.2 bar.
 - **S (sheet and test world):** `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` (doc), `SheetSizing`, `SteamGeneratorSizing`,
   `PressurePath` (doc), `UnitDoors`, `SheetEditor`, `CrudeUnitPlant`, `ColumnTestWorld`, `crude_unit.json` (rewritten by
   `recordCrudeUnitSample -Pwrite`), en_us lines, their tests.
+
+## Verification (S1)
+
+On `96349eedb`, in this batch's verification session (branch `claude/agitated-gagarin-d90357`, pin commit `8d31a46e7`):
+
+- **Tests:** `affected.mjs select --since 58c15db6c`: `test` 672 of 810, `holdGates` 10 of 12, `equipmentGates` 34 of 48, no
+  `FULL`; `LanguageFilesTest` and `UnitTextTest` left out for the translation commit. One failure, a moved pin:
+  `CrudeUnitSampleTest$LineSizingSampleTest.theSheetsLinesEqualTheProbes`, both boilers' blowdown lines yellow on
+  `TWO_PHASE_SPEED` (green before) at 0.074 bar/100 m (0.718 before): the drums at 5.2 bar blow down to 5.0 bar and hardly
+  flash (from 10.2 bar to 5 bar before), so the 0.025 m line runs under 3 m/s. The class passes after the update.
+- **GameTests:** `shell-boiler`, `shell-boiler-ports`, `kettle-steam`, `cooling-tower`, `column-read`, `column-operation`,
+  `column-dcs`, `column-dcs-unloaded`, `tutorial-unit`: 9 of 9; `review-control-yard`: 15 of 15.
+- **The 15-minute hold:** the first run held 27 of 30 reports: reports 1 to 3, at the hold's start, saw the column refuse a
+  composition re-solve (`INFEASIBLE_SPECIFICATION`: the pumparound cooling of 40.38 MW over the 30.17 MW the feed, reboiler and
+  steam made available) and recover by report 4. At its first report both boilers had released and fired nothing over their
+  last cycle and the column's steam stood at 425.0 K (417.5 K after). The replay, alone, held 30 of 30 with no refusal; at its
+  first report the boilers were taking the load (3.08 and 0.92 kg/s) and the steam stood at 417.5 K.
+- **The boilers over the replay's 30 reports:** drum 1 from 516.4 to 519.9 kPa, drum 2 from 519.1 to 520.0 kPa (the band 500
+  to 520 kPa); no boiler alarm (`BOIL_DRY` and `LEVEL_LOW` only in the empty drums' fill, before the start, as before);
+  `P_high` 572 kPa. Report 30: boiler 1 at its rating, 9 442 kW, 4.083 kg/s; boiler 2 at 4 334 kW, 1.875 kg/s; together 5.96 kg/s,
+  the column's steam (1 190.55 kmol/h at 417.5 K and 271.3 kPa), as before.
+- **The column, report 30, unchanged:** H-101 74.12 MW (13.64 + 24.05, 13.19 + 23.23); FEED0 638.0 K at 269.7 kPa; condenser
+  33.53 MW booked; bottoms 569.6 K; draws 426.9, 504.0 and 556.1 K; circulation 810.6 kg/s.
+
+**S2 not needed now.** The drums stay inside the 0.2 bar band at full load (boiler 1 at its rating sits 0.1 to 0.4 bar under
+its set) and the firing follows the load within one report. The moving port would change what a drum shows on overload and a
+controller-lowered drum's port; neither arises in the plant. Open: the hold's start once caught the boilers idle (above).

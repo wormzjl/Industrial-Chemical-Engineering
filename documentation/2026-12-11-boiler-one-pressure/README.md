@@ -17,8 +17,15 @@ Status: in progress since 2026-12-11, branch `claude/boiler-one-pressure` from `
   floor at the outlet; the page, the edit form, the built-in input `delivery_pressure` and the doors lose the delivery; facts
   schema 37 keeps its layout (the old slot written as the outlet, read and not used); the test world's drums at 5.2 bar, so
   the header stays at 5 bar (`crude_unit.json` re-recorded: only the boilers' set moved).
+- 2026-12-11: S1 verified (session on `claude/agitated-gagarin-d90357`, pin `8d31a46e7`): selected tests green but the two
+  translation tests, one pin moved (the boilers' blowdown lines yellow, they hardly flash at 5.2 bar); GameTests 9 of 9 and
+  the control yard 15 of 15; the hold 27 of 30, then 30 of 30 on its one replay; drums 516 to 520 kPa, no alarm; the column
+  unchanged. S2 not needed now (plan, "Verification (S1)").
 
 ## Open items
 
-- The selected tests, the GameTests and the 15-minute hold.
-- S2, the moving port: decided on S1's numbers.
+- The hold's first run once caught both boilers idle at its start: the column refused a re-solve for three reports. The
+  replay held. Watch it in the final lane's hold.
+- S2, the moving port: not needed now; it would matter for a drum on overload or a controller-lowered drum.
+- Merge preparation, on the owner's word: translation commit (removed keys), code guide `steam-generation.md`, tutorial,
+  CHANGELOG, version.
