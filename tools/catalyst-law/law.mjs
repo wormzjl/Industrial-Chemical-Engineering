@@ -139,16 +139,17 @@ const H2_PER_S = { easy: 3, direct: 2, hyd: 5 };
 // DTU model, its Table 7, two-ring aromatics; benzene to cyclohexane from the mod's own formation enthalpies gives 68.7), a half at 390 C and
 // 4 MPa (FIT on a RECALLED trend: saturation passes a maximum near 360 to 380 C at diesel pressures). Rate: first order to the equilibrium on
 // the hydrogenation function, first order in the dissolved hydrogen (FIT), 50.5 kJ/mol (READ: Petras 2025's plant fit); the constant is a FIT:
-// the reference catalyst saturates 13 % of a diesel's aromatic carbon at 345 C, 5 MPa of hydrogen and LHSV 1.67. With it a cobalt catalyst gives
-// the one READ anchor, a plant bed 14 K hotter near its exit than near its entrance (Petras 2025; catalyst, pressure and gas rate not printed),
-// within 20 % at the top of the gas rates its paper lists (check 2b). A quarter gave 26 K there.
-const SAT = { n: 2, dH: 62e3, Thalf: 663.15, pHalf: 4, E: 50.5e3, T0: 618.15, p0: 5, quarter: 0.13, lhsv0: 1.67 };
+// the reference catalyst saturates 13 % of a diesel's aromatic carbon at 345 C, 5 MPa of hydrogen and LHSV 1.67. The one READ anchor is a plant bed
+// 14 K hotter near its exit than near its entrance (Petras 2025, Sec. 3.1, read through a fetch that returned under half the page verbatim;
+// catalyst, pressure and gas rate not printed). Sulfur and nitrogen alone give 13 to 17 K; with this constant a cobalt catalyst gives 18 K at
+// the top of the gas rates the paper lists and 24 K at the bottom (check 2b): the anchor bounds the constant from above and is missed by 29 %.
+const SAT = { n: 2, dH: 62e3, Thalf: 663.15, pHalf: 4, E: 50.5e3, T0: 618.15, p0: 5, share: 0.13, lhsv0: 1.67 };
 const aromatic = i => { const el = json('properties', cuts[i].id + '.json').thermochemistry.elements; return { fa: Math.min(1, Math.max(0, 0.4 * (2.2 - el.H / el.C))), carbon: el.C / (cuts[i].M / 1000) }; };
 const satCapacity = i => { const a = aromatic(i); return 0.5 * a.fa * a.carbon; }; // mol of hydrogen per kg of the cut
 const satEq = (T, pH2) => { const k = Math.exp(SAT.n * SAT.dH / R * (1 / T - 1 / SAT.Thalf)) * Math.pow(pH2 / SAT.pHalf, SAT.n); return k / (1 + k); };
 function saturation(f, cat, o) { // an isothermal plug; mol of hydrogen per kg of oil taken, and the share of the capacity
   const sg = sgOf(f), cRel = (o.pH2 / henry(lamH2(o.T - 273.15, sg), rhoT(sg, o.T))) / (SAT.p0 / henry(lamH2(SAT.T0 - 273.15, sg), rhoT(sg, SAT.T0)));
-  const k0 = -Math.log(1 - SAT.quarter) * SAT.lhsv0; // 1/h on the reference catalyst at 345 C and 5 MPa of hydrogen
+  const k0 = -Math.log(1 - SAT.share) * SAT.lhsv0; // 1/h on the reference catalyst at 345 C and 5 MPa of hydrogen
   const k = k0 * Math.exp(-SAT.E / R * (1 / o.T - 1 / SAT.T0)) * cRel * cat.sites / REF.sites * cat.fn.hyd * (o.wet ?? 1);
   const y = satEq(o.T, o.pH2) * (1 - Math.exp(-k / o.lhsv)), cap = f.w.reduce((x, w, i) => x + w * satCapacity(i), 0);
   return { h2: y * cap, y, cap, eq: satEq(o.T, o.pH2) };
@@ -178,7 +179,7 @@ function pellet(d) {
   // preparation and phosphorus act on one thing, the bond of the sulfide to the support: the larger of the two counts, not their product (FIT)
   // sites are the direct route's; the hydrogenation route carries its own promoter curve through fn.hyd
   // K0.8: the layers a chelated preparation keeps above the first add sites of the direct route only (edges of the stacked slabs); the
-  // hydrogenation route's sites are on the top slab (READ: the brim sites of Topsoe's group), so its factor stays the per-site 3
+  // hydrogenation route's sites are on the top slab (READ, Topsoe's group: "only the top layer of multi-stacks will expose the special brim sites"), so its factor stays the per-site 3
   const top = Math.min(base.w, mono) / Math.min(base.w, (d.typeII ? CHELATED.layers : 1) * mono);
   const fn = { dds: pair.dds * Math.max(prep.dds, ph.dds), hyd: pair.hyd * Math.max(prep.hyd, ph.hyd) * gH / g * top, kH2S: pair.kH2S };
   return { ...d, epsP, rhoP, S, theta, r, sites: dispersed * g, fn, L: sh.L * d.dp * 1e-3, void: sh.void, bulk: rhoP * (1 - sh.void) };
@@ -493,12 +494,30 @@ function cokeLevel(cat, asph, sg, T, pH2) {
 }
 // READ: 0.83 of the 240 h level at 6 h and the rest in 25 to 60 h (Gualda); 0.78 at 6 h (Marafi 2001); 0.65 at 1 h and 0.75 at 12 h (Matsushita 2004)
 const FAST = 0.75, TAUSLOW = 60;
+// K0.3, the metals' classes. A metal is free (carried by resins, 1.5 nm) or in the asphaltenes (clusters of 5 nm). An asphaltene metal leaves
+// only as its asphaltene converts (the reaction asphaltene_conversion: its own constant and energy, fitted in calibration 2 on Alvarez and
+// Ancheyta's asphaltene points); it is laid down where the asphaltene converted. The asphaltenes' share of a feed's metals follows the
+// feed: ENRICH a / (ENRICH a + r), a and r the mass shares of asphaltenes and resins (FIT; a third of the metals in the clusters is READ on one feed, Pham 2025;
+// life). ENRICH is a FIT on that pilot's vanadium points; free nickel reacts R_NI times as fast as free vanadium, a FIT on its nickel points
+// (0.05; READ: vanadium 3 to 5 times more reactive, Sato as cited by Tamm: the fit is four to seven times under that); free vanadium's
+// constant is a FIT on the one measured life (check 3). LAW_KM, LAW_ENRICH and LAW_RNI pin them for a quick run.
+let ENRICH = +(process.env.LAW_ENRICH || 1.26), R_NI = +(process.env.LAW_RNI || 0.05), KA0 = 1e-3, E_A = 150e3;
+const GATE = process.env.LAW_GATE !== '0'; // LAW_GATE=0, a test: the asphaltene metals on the free metals' constant (the form before K0.3)
+function metalClasses(f) {
+  const a = mix(f, f.asphaltenes), r = mix(f, f.resins), inA = a + r > 0 ? ENRICH * a / (ENRICH * a + r) : 0;
+  const ni = mix(f, f.nickel), v = mix(f, f.vanadium), xV = v / (ni + v);
+  return [{ metal: 'V', share: xV * (1 - inA), d: 1.5, k: 1 }, { metal: 'Ni', share: (1 - xV) * (1 - inA), d: 1.5, k: R_NI },
+    { metal: 'V', share: xV * inA, d: 5.0, k: 1, asph: true }, { metal: 'Ni', share: (1 - xV) * inA, d: 5.0, k: R_NI, asph: true }];
+}
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
 function life(design, f, o, kM0, hours, classes) {
-  const cat = pellet(design), n = 20, T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T);
-  const CLS = classes || METALS;
+  // o.hold (K0.3): the sulfur removal to hold; the temperature is raised every 100 h to hold it, to o.Tlimit; the run ends when it cannot
+  const cat = pellet(design), n = 20, sg = sgOf(f);
+  const CLS = classes || metalClasses(f);
   must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
-  const { cRef, cEq } = cokeLevel(cat, mix(f, f.asphaltenes), sg, T, o.pH2);
+  let T, rL, muL, cRef, cEq, eorT = null;
+  const setT = temp => { T = temp; rL = rhoT(sg, T); muL = muOf(f, T); ({ cRef, cEq } = cokeLevel(cat, mix(f, f.asphaltenes), sg, T, o.pH2)); };
+  setT(o.T); const cEq0 = cEq;
   const oilPerCat = o.lhsv * 999 * sg / cat.bulk; // kg oil per kg catalyst per hour
   const metal0 = mix(f, f.nickel) + mix(f, f.vanadium);
   const vp0 = cat.Vp * (1 - cat.macro);
@@ -508,7 +527,7 @@ function life(design, f, o, kM0, hours, classes) {
   while (t <= hours + 1e-9) {
     const metal = CLS.map(c => metal0 * c.share), k = oilPerCat * n * dt; // k: kg metal per kg catalyst of the slice per kg/kg removed
     const tauSlice = cat.bulk / 1000 * 3600 / (o.lhsv * 999 * sg / rL) / n; // g s/cm3 per slice
-    const states = [];
+    const states = []; let aLeft = 1;
     for (const s of sl) {
       const vpc = Math.max(1e-6, vp0 - s.C / RHOC); // cm3/g of mesopores left by the coke
       const dc = cat.dpore * Math.sqrt(vpc / vp0);
@@ -516,10 +535,13 @@ function life(design, f, o, kM0, hours, classes) {
       const th = Math.min(1, s.Mo * VM / (fo * vpc));
       const ds = dc * Math.sqrt(1 - th);
       const aC = 1 - 0.4 * Math.min(1.5, s.C / cRef); // sites under coke (READ: activity to 60-80 % in 100 h), against the reference level: less coke, more sites
-      const act = kM0 * Math.exp(-E_M / R * (1 / T - 1 / T_M)) * cat.sites * aC * (1 - 0.7 * th); // deposits keep 30 % of the sites' activity (FIT)
+      const sites = cat.sites * aC * (1 - 0.7 * th); // deposits keep 30 % of the sites' activity (FIT)
+      const kA = KA0 * Math.exp(-E_A / R * (1 / T - 1 / T_M)) * sites;
+      const kOf = c => GATE && c.asph ? kA : kM0 * (c.k ?? 1) * Math.exp(-E_M / R * (1 / T - 1 / T_M)) * sites;
+      { const DeA = Deff(stokes(T, muL, 5.0), cat, 5.0, ds), etA = DeA <= 0 ? 0 : eta(cat.L * Math.sqrt(kA * cat.rhoP / 1000 / DeA)); aLeft *= Math.exp(-kA * etA * (o.wet ?? 1) * tauSlice); } // asphaltene conversion: clusters of 5 nm
       const removed = [], fc = [], des = [];
       CLS.forEach((c, q) => {
-        const De = Deff(stokes(T, muL, c.d), cat, c.d, ds);
+        const De = Deff(stokes(T, muL, c.d), cat, c.d, ds), act = kOf(c);
         const et = De <= 0 ? 0 : eta(cat.L * Math.sqrt(act * cat.rhoP / 1000 / De));
         fc[q] = Math.min(1, Math.max(1e-3, et)); des[q] = De;
         removed[q] = et <= 0 ? 0 : metal[q] * (1 - Math.exp(-act * et * (o.wet ?? 1) * tauSlice));
@@ -533,6 +555,7 @@ function life(design, f, o, kM0, hours, classes) {
       states.push({ s, dc, ds, th, fo, aC, removed, fc, des, aSite: aC * (1 - cov) });
     }
     const xM = 1 - sum(metal) / metal0;
+    const part = pick => { const tot = sum(CLS.map(c => pick(c) ? c.share : 0)); return tot > 0 ? 1 - sum(CLS.map((c, q) => pick(c) ? metal[q] : 0)) / (metal0 * tot) : 0; };
     if (ref === null) ref = xM; // the start: the fast coke is in, no metal yet (Newson's 50 h)
     if (eor === null && xM < 0.38 * ref) eor = t; // Newson's end of run: Z = 7, the flux at 1 / sqrt(7) of its start
     const mark = next < marks.length && t >= marks[next] - 1e-9;
@@ -543,14 +566,22 @@ function life(design, f, o, kM0, hours, classes) {
         aS: mean('aSite'),
         De: (Db, dm) => { const a = Deff(Db, cat, dm, dsM), b = Deff(Db, cat, dm, dcM); return a <= 0 ? 1e-30 : 1 / (fM / a + (1 - fM) / b); },
       };
-      const s = hds(f, cat, { T, P: o.P, pH2: o.pH2, lhsv: o.lhsv, h2oil: o.h2oil, wet: o.wet }, st);
+      const at = temp => hds(f, cat, { T: temp, P: o.P, pH2: o.pH2, lhsv: o.lhsv, h2oil: o.h2oil, wet: o.wet }, st);
+      let s = at(T);
+      if (o.hold) {
+        for (let it = 0; it < 5 && s.x < o.hold - 5e-4 && T < o.Tlimit - 1e-9; it++) { // a step from the last temperature, on an apparent 70 kJ/mol
+          const need = Math.log(1 - o.hold) / Math.log(1 - Math.max(s.x, 1e-6));
+          setT(Math.min(o.Tlimit, 1 / (1 / T - R * Math.log(need) / 70e3))); s = at(T);
+        }
+        if (eorT === null && s.x < o.hold - 5e-3) eorT = t;
+      }
       if (refS === null) refS = s.x;
       if (eorS === null && s.x < 0.5 * refS) eorS = t; // the sulfur's end: its removal at half its start
       // Dautzenberg's point B (READ): the metals' first-order activity at half its start; the sulfur's activity then
       if (eorD === null && Math.log(1 - Math.min(xM, 1 - 1e-12)) > 0.5 * Math.log(1 - Math.min(ref, 1 - 1e-12))) { eorD = t; aSD = Math.log(1 - s.x) / Math.log(1 - refS); }
       if (mark) {
         rows.push({
-          t, xS: s.x, etaS: s.eta, xM, Mtop: sl[0].M, Mavg: sl.reduce((x, y) => x + y.M, 0) / n, Cavg: sl.reduce((x, y) => x + y.C, 0) / n,
+          t, T, xS: s.x, etaS: s.eta, xM, xNi: part(c => c.metal === 'Ni'), xV: part(c => c.metal === 'V'), xA: 1 - aLeft, shares: CLS.map(c => c.share), Mtop: sl[0].M, Mavg: sl.reduce((x, y) => x + y.M, 0) / n, Cavg: sl.reduce((x, y) => x + y.C, 0) / n,
           dsTop: states[0].ds, fTop: states[0].fo, etaM: states[0].fc.slice(), DeM: states[0].des.slice(), DeS: Deff(stokes(T, muL, D_RESID_S), cat, D_RESID_S, states[0].ds),
         });
         next++;
@@ -567,7 +598,7 @@ function life(design, f, o, kM0, hours, classes) {
     }
     t += dt;
   }
-  return { cat, rows, cEq, eor, eorS, eorD, aSD };
+  return { cat, rows, cEq: cEq0, eor, eorS, eorD, aSD, eorT, Tend: T };
 }
 const show = (d, r, hours) => {
   console.log(` ${d.name}: S ${r.cat.S.toFixed(0)} m2/g, bulk ${r.cat.bulk.toFixed(0)} kg/m3, coke level ${(r.cEq * 100).toFixed(1)} wt%, end of run: metals removal at 38 % of its start ${r.eor === null ? 'beyond ' + hours : r.eor} h, sulfur removal at half its start ${r.eorS === null ? 'beyond ' + hours : r.eorS} h`);
@@ -585,12 +616,15 @@ console.log('\n== calibration 2: Alvarez and Ancheyta 2008 pilot (READ: atmosphe
   const cat = { name: 'residue catalyst', shape: 'trilobe', dp: 1.3, Vp: 0.65, dpore: 14, macro: 0, MoO3: 0.10, prom: 0.025 };
   const f = feed('heavy_crude', 8, 12); { const s0 = mix(f, f.sulfur); f.sulfur = f.sulfur.map(x => x * 0.0574 / s0); }
   const pts = { 380: [3.78, 3.32, 2.62, 1.38], 400: [2.87, 2.35, 1.62, 0.60], 420: [1.92, 1.38, 0.82, 0.22] }, lhsvs = [1.0, 0.75, 0.5, 0.25];
-  const metals = { 380: 369, 400: 261, 420: 146 }; // Ni + V left at LHSV 0.5, mg/kg, of 722
+  // READ off Fig. 5: nickel (of 102 mg/kg), vanadium (of 620) and asphaltenes (of 21.77 wt%) left at LHSV 1, 0.75, 0.5, 0.25
+  const NI = { 380: [89, 89, 74, 51], 400: [80, 72, 64, 34], 420: [69, 62, 45, 12] }, VA = { 380: [372, 322, 295, 152], 400: [265, 230, 197, 82], 420: [216, 178, 101, 32] };
+  const AS = { 380: [19.4, 18.3, 16.8, 12.2], 400: [16.5, 15.1, 13.2, 6.6], 420: [13.7, 10.9, 8.5, 2.2] };
+  { const ni = mix(f, f.nickel), v = mix(f, f.vanadium); f.nickel = f.nickel.map(x => x * 102e-6 / ni); f.vanadium = f.vanadium.map(x => x * 620e-6 / v); } // the paper's metals on the cuts
   const run = (tc, lhsv) => {
     const T = tc + 273.15, sg = sgOf(f), pl = pellet(cat), L = lhsv * 999 * sg * 3.5 / 3600, G = L * 891 * 0.0899 / (999 * sg);
     const h = hydro(L, G, rhoT(sg, T), muOf(f, T), 9.81e6 * 0.003 / (R * T), 0.012, 6 * pl.L, pl.void);
     const r = life(cat, f, { T, P: 9.81, pH2: 9.5, lhsv, h2oil: 891, wet: h.wet }, kM0, 0).rows[0];
-    return { s: 5.74 * (1 - r.xS), xM: r.xM, wet: h.wet };
+    return { s: 5.74 * (1 - r.xS), xM: r.xM, xNi: r.xNi, xV: r.xV, xA: r.xA, wet: h.wet };
   };
   const err = () => Math.sqrt(sum(Object.entries(pts).flatMap(([t, row]) => row.map((s, n) => Math.log(run(+t, lhsvs[n]).s / s) ** 2))) / 12);
   let best = [1e9, 0];
@@ -600,7 +634,21 @@ console.log('\n== calibration 2: Alvarez and Ancheyta 2008 pilot (READ: atmosphe
   console.log(` check 1's gas oil, if it carried its cuts' resins and asphaltenes (a residue's cuts, not a distillate), with this constant: a factor ${(() => { const k = K_BOUND; K_BOUND = best[1]; const v = globalThis.khWithResins(); K_BOUND = k; return v; })().toFixed(2)} on the ten points`);
   console.log(` bound in resins and asphaltenes: ${(f.w.reduce((x, w, i) => x + w * f.sulfur[i] * boundShare(f, i), 0) / mix(f, f.sulfur) * 100).toFixed(0)} % of the feed's sulfur; fitted constant ${K_BOUND.toFixed(4)} at 360 C (the refractory group ${KG[3].toFixed(3)}); error of the twelve points: a factor ${Math.exp(best[0]).toFixed(2)} in the sulfur left`);
   for (const [t, row] of Object.entries(pts)) console.log(`   ${t} C, LHSV ${lhsvs.join(', ')}: model ${row.map((s, n) => run(+t, lhsvs[n]).s.toFixed(2)).join(', ')} wt%; paper ${row.map(x => x.toFixed(2)).join(', ')}; wetting ${lhsvs.map(l => run(+t, l).wet.toFixed(2)).join(', ')}`);
-  globalThis.alvarezMetals = () => { for (const [t, left] of Object.entries(metals)) console.log(`   ${t} C, LHSV 0.5: model ${(run(+t, 0.5).xM * 100).toFixed(0)} % of the metals removed, paper ${((1 - left / 722) * 100).toFixed(0)} %`); };
+  {
+    // asphaltene conversion (K0.3): its constant and energy on the twelve asphaltene points (it does not depend on the metals' constants)
+    const errA = () => Math.sqrt(sum(Object.entries(AS).flatMap(([t, row]) => row.map((a, n) => ((1 - run(+t, lhsvs[n]).xA) - a / 21.77) ** 2))) / 12);
+    let bestA = [1e9, 0, 0];
+    for (const e of [80e3, 100e3, 120e3, 140e3, 160e3, 180e3, 200e3, 230e3, 260e3]) for (let a = Math.log(1e-6); a <= Math.log(1e2); a += 0.25) { E_A = e; KA0 = Math.exp(a); const x = errA(); if (x < bestA[0]) bestA = [x, KA0, e]; }
+    KA0 = bestA[1]; E_A = bestA[2];
+    console.log(` asphaltene conversion fitted on the twelve asphaltene points: constant ${KA0.toExponential(2)} at 380 C, ${(E_A / 1000).toFixed(0)} kJ/mol; error ${(bestA[0] * 100).toFixed(1)} points of the share left`);
+    for (const [t, row] of Object.entries(AS)) console.log(`   ${t} C, LHSV ${lhsvs.join(', ')}: asphaltenes left, model ${lhsvs.map(l => ((1 - run(+t, l).xA) * 21.77).toFixed(1)).join(', ')} wt%; paper ${row.join(', ')}`);
+  }
+  const errOf = (pts, feed0, key) => Math.sqrt(sum(Object.entries(pts).flatMap(([t, row]) => row.map((x, n) => ((1 - run(+t, lhsvs[n])[key]) - x / feed0) ** 2))) / 12);
+  globalThis.alvarez = { errNi: () => errOf(NI, 102, 'xNi'), errV: () => errOf(VA, 620, 'xV') };
+  globalThis.alvarezMetals = () => {
+    for (const [t, row] of Object.entries(NI)) console.log(`   ${t} C, LHSV ${lhsvs.join(', ')}: nickel removed, model ${lhsvs.map(l => (run(+t, l).xNi * 100).toFixed(0)).join(', ')} %; paper ${row.map(x => ((1 - x / 102) * 100).toFixed(0)).join(', ')} | vanadium, model ${lhsvs.map(l => (run(+t, l).xV * 100).toFixed(0)).join(', ')} %; paper ${VA[t].map(x => ((1 - x / 620) * 100).toFixed(0)).join(', ')}`);
+    console.log(`   errors: nickel ${(errOf(NI, 102, 'xNi') * 100).toFixed(0)} points of removal, vanadium ${(errOf(VA, 620, 'xV') * 100).toFixed(0)} (limit 15); the asphaltenes hold ${(sum(run(380, 0.5) && life(cat, f, { T: 653.15, P: 9.81, pH2: 9.5, lhsv: 0.5, h2oil: 891 }, kM0, 0).rows[0].shares.slice(2)) * 100).toFixed(0)} % of this feed's metals`);
+  };
 }
 
 // ---------- calibration 3: the coke level on measured levels ----------
@@ -669,23 +717,36 @@ console.log('\n== check 3: catalyst life on residues: Newson\'s cases, then four
   for (let round = 0; round < 6; round++) {
     T = tempFor(0.75, 1.0);
     D_RESID_S = bis(1.0, 6.0, m => { D_RESID_S = m; return start(T, 1.0).DeS * 1e4 < 5e-7; });
-    kM0 = bis(1e-9, 1e3, m => { kM0 = m; return start(T, 1.0).xM > 0.6; });
   }
   const t05 = tempFor(0.75, 0.5);
-  const setFree = x => { METALS[0].share = x; METALS[1].share = 1 - x; kM0 = bis(1e-9, 1e3, m => { kM0 = m; return start(T, 1.0).xM > 0.6; }); };
-  let lo = 0, hi = 0.67;
-  for (let it = 0; it < 12; it++) { const m = (lo + hi) / 2; setFree(m); const r = life(std, f, op(t05, 0.5), kM0, 12000); if (r.eor === null || r.eor > 4750) hi = m; else lo = m; }
-  setFree((lo + hi) / 2);
+  const LIMIT = 693.15; // the temperature limit of a run at one product sulfur (FIT: 420 C, the top of Alvarez and Ancheyta's tests)
+  // K0.3's fits. The asphaltenes' enrichment on the pilot's twelve vanadium points and free nickel's factor on its nickel points (calibration
+  // 2's residue and catalyst); free vanadium's constant on the one measured life, a plant at LHSV 0.5 held at 75 % of the sulfur to the
+  // temperature limit: 4500 to 5000 h. Newson's 60 % of the metals at the start is his model's case: a check below.
+  const plant = () => life(std, f, { ...op(tempFor(0.75, 0.5), 0.5), hold: 0.75, Tlimit: LIMIT }, kM0, 16000).eorT ?? 16000;
+  const least = (set, err, lo, hi, n) => { let best = [1e9, lo]; for (let i = 0; i <= n; i++) { const x = lo * Math.pow(hi / lo, i / n); set(x); const e = err(); if (e < best[0]) best = [e, x]; } set(best[1]); return best[1]; };
+  const refit = () => {
+    const pin = process.env; kM0 = +(pin.LAW_KM || 0.05);
+    for (let round = 0; round < (pin.LAW_KM ? 1 : 2); round++) {
+      if (!pin.LAW_ENRICH) least(x => { ENRICH = x; }, globalThis.alvarez.errV, 0.2, 20, 40);
+      if (!pin.LAW_RNI) least(x => { R_NI = x; }, globalThis.alvarez.errNi, 0.02, 1, 30);
+      T = tempFor(0.75, 1.0);
+      if (!pin.LAW_KM) { let lo = 0.005, hi = 0.5; for (let it = 0; it < 7; it++) { kM0 = Math.sqrt(lo * hi); if (plant() > 4750) lo = kM0; else hi = kM0; } kM0 = Math.sqrt(lo * hi); }
+    }
+  };
+  refit();
+  console.log(`   constants: free vanadium ${kM0.toExponential(2)}, nickel at ${R_NI.toFixed(2)} of it, enrichment ${ENRICH.toFixed(2)}; the pilot's nickel ${(globalThis.alvarez.errNi() * 100).toFixed(0)} and vanadium ${(globalThis.alvarez.errV() * 100).toFixed(0)} points off`);
   const r0 = start(T, 1.0);
-  must(Math.abs(r0.xS - 0.75) < 0.01 && Math.abs(r0.xM - 0.6) < 0.01, 'the fit on Newson\'s start did not close');
-  console.log(`   fitted on the plant's 4500 to 5000 h at LHSV 0.5: ${(METALS[0].share * 100).toFixed(0)} % of the metals in free carriers of 1.5 nm, the rest in clusters of 5 nm`);
+  must(Math.abs(r0.xS - 0.75) < 0.01, 'the fit on Newson\'s start did not close');
+  console.log(`   Newson's case at the start: ${(r0.xM * 100).toFixed(0)} % of the metals removed at LHSV 1.0 (his model's case: 60 %)`);
+  console.log(`   the metals' classes: enrichment in the asphaltenes ${ENRICH}, free nickel at ${R_NI} of free vanadium's constant: ${(sum(r0.shares.slice(0, 2)) * 100).toFixed(0)} % of this feed's metals free (1.5 nm), the rest in its asphaltenes (5 nm)`);
   console.log(`   fitted at the start: 75 % of the sulfur at ${(T - 273.15).toFixed(0)} C; the bound sulfur's carrier ${D_RESID_S.toFixed(1)} nm (effective diffusivity ${(r0.DeS * 1e4).toExponential(1)} cm2/s)`);
   console.log(`   predicted at the start: the metals' two classes: effective diffusivities ${r0.DeM.map(x => (x * 1e4).toExponential(1)).join(' and ')} cm2/s (Newson's one lump 7e-8), effectiveness ${r0.etaM.map(x => x.toFixed(2)).join(' and ')} (0.2 over the run); the sulfur's ${r0.etaS.toFixed(2)} (0.6)`);
   const runs = [std, shift, macro, half].map(d => [d, life(d, f, op(T, 1.0), kM0, 6000)]);
   for (const [d, r] of runs) show(d, r, 6000);
   console.log(' against measured ageing (READ on the pages: Tamm 1981, Figs. 8, 9 and 14; Dautzenberg 1978, Fig. 4); nothing fitted on them:');
   for (const [d, r] of runs) {
-    const th = sum(METALS.map((c, q) => c.share * r.rows[0].etaM[q]));
+    const th = sum(r.rows[0].shares.map((sh, q) => sh * r.rows[0].etaM[q]));
     console.log(`   ${d.name}: the metals' deposit, mean over peak, at the start ${th.toFixed(2)}; the metals' activity at half its start at ${r.eorD ?? 'beyond 6000'} h, the sulfur's activity then ${r.aSD == null ? '-' : r.aSD.toFixed(2)} of its start; the sulfur's removal at half at ${r.eorS ?? 'beyond 6000'} h`);
   }
   console.log('   measured: vanadium\'s mean over peak 0.20 on 1.6 mm and 0.38 on 0.8 mm extrudates, 0.15 against 0.20 for pores 1.4 times wider (Tamm); the smaller particle runs 1.7 times longer at one product sulfur (Tamm)');
@@ -700,6 +761,22 @@ console.log('\n== check 3: catalyst life on residues: Newson\'s cases, then four
     console.log(`   with Newson's one lump of carriers (4.4 nm: ${(s0.DeM[0] * 1e4).toExponential(1)} cm2/s, effectiveness ${s0.etaM[0].toFixed(2)}), metals' ends: standard ${end(std, op(T, 1.0))}, 13 nm ${end(shift, op(T, 1.0))}, half the diameter ${end(half, op(T, 1.0))}, 15 % macropores ${end(macro, op(T, 1.0))}, LHSV 0.5 ${end(std, op(t05, 0.5))}; the sulfur's removal never falls to half`);
     kM0 = keep;
   }
+  {
+    // K0.3: a run at one product sulfur, the temperature raised to hold it, to the limit
+    const hold = (d, lhsv, t0, hours) => life(d, f, { ...op(t0, lhsv), hold: 0.75, Tlimit: LIMIT }, kM0, hours);
+    console.log(`   at one product sulfur (75 % removed, LHSV 1.0, from ${(T - 273.15).toFixed(0)} C to the limit of ${(LIMIT - 273.15).toFixed(0)} C): hours | temperature C | metals removed % | pores filled %`);
+    const ends = [];
+    for (const d of [std, shift, macro, half]) {
+      const t0 = (() => { let a = 560, b = 760; for (let it = 0; it < 18; it++) { const m = (a + b) / 2; if (life(d, f, op(m, 1.0), kM0, 0).rows[0].xS > 0.75) b = m; else a = m; } return (a + b) / 2; })();
+      const r = hold(d, 1.0, t0, 12000); ends.push(r.eorT);
+      console.log(`   ${d.name.padEnd(30)} start ${(t0 - 273.15).toFixed(0)} C, end ${r.eorT ?? 'beyond 12000'} h (metals' end at this temperature course ${r.eor ?? '-'} h): ${r.rows.filter(x => r.eorT === null || x.t <= r.eorT + 1000).map(x => `${x.t} h ${(x.T - 273.15).toFixed(0)} C ${(x.xM * 100).toFixed(0)} % ${((x.Mavg * VM + x.Cavg / RHOC) / r.cat.Vp * 100).toFixed(0)} %`).join(' | ')}`);
+    }
+    const rr = i => ends[i] == null || ends[0] == null ? '-' : (ends[i] / ends[0]).toFixed(2);
+    console.log(`   life against the standard catalyst: pores of 13 nm ${rr(1)} (practice about 2, Newson's model 2.2), 15 % macropores ${rr(2)} (Newson's model 1.3), half the diameter ${rr(3)} (Tamm measured 1.7)`);
+    const p05 = hold(std, 0.5, t05, 16000);
+    console.log(`   the plant's case, LHSV 0.5 from ${(t05 - 273.15).toFixed(0)} C: end ${p05.eorT ?? 'beyond 16000'} h (the plant 4500 to 5000 h), ${(p05.rows[p05.rows.length - 1].Mavg * 100).toFixed(0)} g of metals per 100 g at the last mark`);
+  }
+  if (process.env.LAW_STOP === '3a') process.exit(0);
   console.log(' not fitted: the metals of calibration 2\'s residue with this constant');
   globalThis.alvarezMetals();
 }
@@ -715,7 +792,7 @@ console.log('\n== check 3: catalyst life on residues: Newson\'s cases, then four
   // sensitivity: which assumption about the metals' carriers the order of A and B rests on
   console.log(' (c) sensitivity of the order of A and B to the metals\' carriers (the same metals constant):');
   const variants = [
-    [`${METALS[0].share.toFixed(2)} at 1.5 nm, the rest in clusters of 5 nm (above)`, METALS],
+    ['the feed\'s classes (above)', null],
     ['0.67 at 1.5 nm, 0.33 in clusters of 5 nm (as read)', [{ share: 0.67, d: 1.5 }, { share: 0.33, d: 5.0 }]],
     ['one class of 2 nm', [{ share: 1, d: 2.0 }]],
     ['one class of 4.4 nm (Newson\'s lump: no small carrier)', [{ share: 1, d: 4.4 }]],
