@@ -52,7 +52,7 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
    `EquipmentStructure` ([equipment-structure.md](equipment-structure.md)): one `UnitSide` per `HeatSides.of(shape)` entry at its first
    inlet's cell (`ShapeRasterizer.fluidCells`), its nozzles as `INLET` and `OUTLET` ports, its passage geometry and a new
    `HeatUnit`; a kettle adds its shell as a `UnitVessel`, which in steam service (`EquipmentShape.steamService()`)
-   carries boiler facts (`KettleHeat.boiler`: the tubes' surface, heater PROCESS, delivery 10 bar, drum set 0.2 bar above;
+   carries boiler facts (`KettleHeat.boiler`: the tubes' surface, heater PROCESS, drum set 10.2 bar, its outlet 10 bar;
    a refresh keeps the held set points, `KettleHeat.boiler(held, area)`). `FluidWorldAuthority.placeUnit` places them in one ledger event
    and names the partners. A refresh moves or restates the sides with their identities, partner, control and transit; a
    removal takes all of them in one event (`removeUnit`).
@@ -258,4 +258,4 @@ studies: `tools/heat-exchanger-design/`.
 - Not built: the split-range pass valve, a LIMITED status for a saturated real valve, operating a valve outside the
   side's own island.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09.
+**Snapshot:** `969ede73b`, 2026-12-11.

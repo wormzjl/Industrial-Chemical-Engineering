@@ -225,7 +225,7 @@ The column block, the one unit with more than one calculation:
 - Boiler drum: B = S f/(b − f), F = S b/(b − f); salts = dissolved salts + 1.648 Cl; c = F H/(B + κ S), scale κ S c. The
   reference boiler (5 t/h, the drum at 10.2 bar delivering 10 bar, feed at 105 °C, 110 mg/kg hardness and salts, 3000 mg/kg):
   blowdown 3.81 % of the steam, about 3.26 MW, the drum water at 2152 mg/kg hardness, scale 0.161 kg/h.
-- `SteamDrum.DELIVERY` 10 bar, `ShellBoilerUnit.STEAM_DEFAULT` 5 t/h, `ColumnDoor.STEAM_PRESSURE` 10 bar,
+- `SteamDrum.SET` 10.2 bar, `SteamDrum.MIN_SET`, `ShellBoilerUnit.STEAM_DEFAULT` 5 t/h, `ColumnDoor.STEAM_PRESSURE` 10 bar,
   `CoolingTowerUnit.TDS_DEFAULT` (`TowerLaws.TDS_DEFAULT`, 550 mg/kg); the drum's limits are `BoilerLaws` constants.
 
 ## Formats
@@ -259,4 +259,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - A kettle in steam service has no tile of its own: it is the `kettle` tile with `service` `steam`. Its drum's readings
   are on its shell calculation's report (`<id>/shell`), not the unit's.
 
-**Snapshot:** `26edceb34`, 2026-12-11.
+**Snapshot:** `969ede73b`, 2026-12-11.

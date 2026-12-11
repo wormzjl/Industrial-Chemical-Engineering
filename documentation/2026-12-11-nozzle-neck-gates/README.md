@@ -110,6 +110,8 @@ Logs in `tmp/nozzle-tests/` (not tracked).
   check. The real test stops first at an older MOTOR failure.
 - `EquipmentLayoutGoldenTest`: only the revision numbers of the six sampled rows change. Its sampled sizes (stirred 1.0,
   2.6 and 4.0 m; grate 2, 7 and 12 m) do not move.
+- Code guide: `equipment-designs.md` (the grate boiler's feedwater face and the stirred reactor's head ports, their layout revisions).
+- Tutorial: no change.
 
 ## Code areas
 

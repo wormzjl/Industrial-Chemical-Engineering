@@ -161,6 +161,8 @@ bypassed exchanger's connections (`ConnectionMarkers`), on the placement ghost a
 - No drawings rendered: the port marks, the haze and the sounds are client overlays and effects, which the equipment
   drawings do not draw, and the drawings take no paint (`EngineeringExport` has no paint input). These wait for the in-game
   look.
+- Code guide: `effects.md`, `runtime-presentation.md`, `steam-generation.md` (the boiler's sound and stack), `pipe-laying.md`, `client-rendering.md` (`UtilityPlantPorts`), `wired-control-power.md`, `verification.md` (the station's cable, the paint), `README.md` (the package count).
+- Tutorial: no change.
 
 ## Open items
 

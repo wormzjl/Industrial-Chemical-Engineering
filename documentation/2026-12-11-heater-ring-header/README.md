@@ -40,6 +40,8 @@ Status: in progress since 2026-12-11, branch `claude/heater-ring-header` from `m
 - Renders: `tools/equipment-drawings` for `VERTICAL_HEATER` and `GENERATOR_LARGE`, and a close-up of the ring from the exported
   geometry with back faces culled as the game does (`tmp/heater-ring/`, not tracked): the near side of the ring was a strip
   and a line, and is now a round pipe at both sizes.
+- Code guide: `equipment-geometry.md` (the `Mesh` row: `torus` split, `MOST_SPLIT`, `torusSplit`, `drawnBend`), `equipment-designs.md` (the vertical heater's fuel root, layout revisions, the torus test).
+- Tutorial: no change.
 
 ## History
 

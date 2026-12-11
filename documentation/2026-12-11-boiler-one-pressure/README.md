@@ -21,6 +21,8 @@ Status: in progress since 2026-12-11, branch `claude/boiler-one-pressure` from `
   translation tests, one pin moved (the boilers' blowdown lines yellow, they hardly flash at 5.2 bar); GameTests 9 of 9 and
   the control yard 15 of 15; the hold 27 of 30, then 30 of 30 on its one replay; drums 516 to 520 kPa, no alarm; the column
   unchanged. S2 not needed now (plan, "Verification (S1)").
+- Code guide: `steam-generation.md`, `process-control.md`, `client-screens.md`, `heat-units.md`, `runtime-saves.md`, `simulator-units.md`, `simulator-sizing.md`, `simulator-screen.md`, `equipment-structure.md`, `wired-control-power.md`, `verification.md`.
+- Tutorial: boiler tour line 5 rewritten (`tutorial.icheme.tour.fluid_device.boiler.5`).
 
 ## Open items
 
