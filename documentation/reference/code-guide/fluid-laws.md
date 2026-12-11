@@ -24,7 +24,7 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at the snapshot.
 | Class | Role | Lines |
 |---|---|---|
 | [`network/FlowControl`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/FlowControl.java) | A connection's device and `Mode`; movers (`Pump`, `Compressor`, `Machine`, `Ejector`; `lawRise`, `lawRiseSlope`, `lawResidual`, `riseLimit`, `power`, `npsh`, `refuses`), valves (`PressureValve`, `ControlValve` with `ValveSource`, `Turbine`), the controls' bounds | 435 |
-| [`network/ControlConstraints`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ControlConstraints.java) | Which regulation rows a junction's mass balances leave free: `standing` (flow valves in one series), `moverBounds`, `dependent` (pressure valves on one node), `series` | 175 |
+| [`network/ControlConstraints`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ControlConstraints.java) | Which regulation rows a junction's mass balances leave free: `standing` (flow valves in one series; a row its own rank's parallel targets over-fix keeps its row, `settled`, D14), `moverBounds`, `dependent` (pressure valves on one node), `series` | 225 |
 | [`network/PipeResistance`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/PipeResistance.java) | Darcy-Weisbach with a laminar-turbulent blend and minor loss; `Geometry` (sections, `channels`, `narrowed`: a fouled passage); `DEFAULT_ROUGHNESS_METRES` | 76 |
 | [`network/Orifice`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Orifice.java) | A restriction orifice plate's loss coefficient `loss(beta)` (C 0.61), its ratios 0.20 to 0.80 by 0.05 (`valid`, `snap`, `next`); batch 2026-11-15-fluid-interfaces W6 | 49 |
 | [`network/InletPhase`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/InletPhase.java) | A mover's suction supply (`walk`, `Supply`), the per-slice refusal (`decide`: a dry suction, a compressor's solids), `density`, `bulk`, `starved` | 343 |
@@ -163,4 +163,4 @@ The devices' controls, valve sources and heat laws are written by the runtime's 
 - **`ScheduledTransfer` has no runtime producer** since the desalter became a unit; see [fluid-interval.md](fluid-interval.md).
 - **`InlineMovers`' fixed duty** (liquid at 2 m/s and 25 m, gas at 10 m/s and ratio 1.5 at 300 K, in `InlineMachines`) is a game design value, not a universal rating.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10.
+**Snapshot:** `c2d9e6bfd`, 2026-12-11.

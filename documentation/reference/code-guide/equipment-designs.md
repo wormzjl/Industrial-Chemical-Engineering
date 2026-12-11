@@ -122,7 +122,7 @@ In `equipmentGates` unless noted:
 | `ColumnStructureTest` | Platforms, fenced decks, alternating ladders, side nozzles in their bands on their home sides or turned, unplaced nozzles listed, decks and davit clear of the nozzles' rooms, the vapour return with a kettle, trays from a calculator |
 | `AirCoolerBayTest` | The larger bays rate as AIR_COOLER_BAY_PLAN.md says; every bay to 3 by 6 m keeps its face, support and fan speed; every listed bay builds, its fans in whole turns |
 | `ColumnComponentsTest` | What a design requires; member counts in range; the trim count; a design whose nozzle finds no row is not saved |
-| `EquipmentLayoutGoldenTest` | Every recorded layout equals `layouts.txt`; a changed layout whose revision did not rise fails first, naming the kind |
+| `EquipmentLayoutGoldenTest` | Every recorded layout equals `layouts.txt`; a changed layout whose revision did not rise fails first, naming the kind; `everyNozzleFacesACellOutsideItsUnit`: every designed shape's nozzle opens onto a cell outside its own unit (808 shapes, batch 2026-12-10-test-world-utilities) |
 | `EquipmentRefreshTest` | Every kind declares one layout revision, 1 or more |
 | `UnitTextTest` | Every kind's constructor and datasheet lines fit, in every language |
 | `SteamTurbineSectionsTest`, `MachineRpmDesignTest`, `ConstructorDefaultsTest`, `CrossflowEquipmentTest` | Turbine sections; machine speeds; starting sizes; crossflow exchangers and their layouts |
@@ -145,4 +145,4 @@ Offline: `tools/new-units/` (sweeps every size through the walk, climb and pipe 
 - New kinds join the simulator (`FlowsheetCatalog`), the reference items and pages (`EquipmentInfoCoverageTest`, `GuideCoverageTest`, [tutorial.md](tutorial.md)); a renamed kind needs a `ShapeRepair` alias and an item alias.
 - The shell boiler's nozzle order is the boiler unit's (BULK 0 feedwater, VAPOUR 0 steam, LIQUID 0 blowdown, BULK 1 fuel): moving or reordering them moves the engine's ports. It has no solids nozzles: a solid heater takes items through its item ports (`ProcessUnit.itemInlet`, `ashOutlet`, read by `ShapeRasterizer.itemInlet`, `ashOutlet`), which are no nozzles.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10.
+**Snapshot:** `27164dec6`, 2026-12-11.
