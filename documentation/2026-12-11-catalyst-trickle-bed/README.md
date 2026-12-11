@@ -31,13 +31,13 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11: the eleven fetched papers read (four subagents, Opus medium, for ten; the main thread for Stangeland 1974 and the constants pages of Korsten and Hoffmann 1996). The law check built again on them; review revision 2, plan revision 2. No Gradle run; no code. What changed:
   - Korsten and Hoffmann's printed constants differ from the reproduction's and belong to a model with a slow gas-liquid transfer; the sulfur law is now fitted on measured points (decision T12).
   - Ma 1994's absolute constants give the sulfur classes and predict Korsten and Hoffmann's pilot within a factor 1.21. Diesel: 41 mg/kg at 345 °C and 12 at 355 °C with a modern catalyst, against the plant's 8 to 14.
-  - Three sulfur classes for distillates and a bound class for residues: six new tags instead of four (decision T3).
-  - Read hindrance law and deposit density: the catalysts' metal capacities agree with practice with no fill factor.
+  - Three sulfur classes for distillates and a bound class for residues: five new tags instead of four, the bound class's carrier open (decision T3).
+  - Read hindrance law and deposit density: the catalysts' metal capacities are close to practice with no fill factor. The absolute lives are not settled: no picture of the metals' carriers meets both the one measured plant life and Newson's model.
   - Stangeland's kernel runs on the twelve cuts; Mohanty's printed set reproduces a plant's slate within 5 wt%.
   - Larachi's pressure drop form corrected (the thesis copy was wrong).
 
 ## Open items
 
 - The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing).
-- Laws to settle in package K0 before their build (plan section 11): the hydrogen order above 10 MPa, the type II factor, metals bound in asphaltenes (the check is three times too fast on a high-asphaltene residue), macropores and the pore-size effect on life, the kernel's parameters from a design, saturation, the coke level.
+- Laws to settle in package K0 before their build (plan section 11): the hydrogen order above 10 MPa, the type II factor, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
 - Format numbers to reserve before the first code commit: shape fields 21, state 58, protocol `icheme-43`.

@@ -12,27 +12,28 @@ Revision 2 (2026-12-11): the owner fetched the eleven papers of section 8. Their
    - **Fits (game laws on published trends):** activity above the monolayer, the promoter ratio's optimum, the cobalt, nickel and tungsten families, the more active sulfide phase of a modern preparation, acid strength and its selectivity, the coke level per surface area, recovery after a regeneration.
 3. **The owner's example falls out of the laws.** On the heavy crude's vacuum residue at 400 °C (section 6, check 3):
 
-   | Catalyst | Sulfur removed at the start | End of life | Metals held at the end |
+   | Catalyst | Sulfur removed at the start | Sulfur removal at half its start | Metals held at the end |
    |---|---|---|---|
-   | A: small pore (12 nm), highly loaded, 1.3 mm | 76 % | 420 h | 20 g per 100 g |
-   | B: wide pore (22 nm), lightly loaded | 54 % | 1420 h | 69 g |
-   | C: as B with 30 % macropores | 50 % | 2540 h | 133 g (its pores full) |
-   | D: as A, 2.5 mm | 70 % | 240 h | 10 g |
+   | A: small pore (12 nm), highly loaded, 1.3 mm | 76 % | 800 h | 27 g per 100 g |
+   | B: wide pore (22 nm), lightly loaded | 54 % | 1500 h | 69 g |
+   | C: as B with 30 % macropores | 50 % | 1600 h | 133 g (its pores full) |
+   | D: as A, 2.5 mm | 70 % | 600 h | 16 g |
 
-   The order holds for the three assumptions about the metals' carriers that were tried. The capacities now agree with practice (10 to 25 and 50 to 100 g per 100 g, recalled) with no fitted fill factor: the read deposit density and the read hindrance law give them.
+   The active small-pore catalyst starts higher and ends sooner; larger particles end sooner still. The metals' removal ends in the same order under each of four assumptions about the metals' carriers, and the sulfur's in the three that hold a small carrier (check 3c). The capacities are close to practice (10 to 25 and 50 to 100 g per 100 g, recalled) with no fill factor: the read deposit density and the read hindrance law give them. The absolute lives are not settled: they move two to eight times with the carriers (point 5).
 4. **What the papers changed.**
-   - **Korsten and Hoffmann's constants cannot be copied.** The reproduction's `k0` and `Ea` (4.266e9, 131 993 J/mol) are not in the paper. The paper prints 0.67 at 370 °C and 72.5 kJ/mol. Its constants belong to its three-phase model, where the hydrogen sulfide leaves the liquid slowly; a bed slice of the mod is at gas-liquid equilibrium. The sulfur law is therefore fitted on measured points, not copied.
+   - **Korsten and Hoffmann's constants cannot be copied.** The reproduction's `k0` and `Ea` (4.266e9, 131 993 J/mol) are not in the paper. The paper prints 0.67 at 370 °C and 72.5 kJ/mol. Its constants belong to its three-phase model; with gas and liquid at equilibrium, as in a bed slice of the mod, they give 46 mg/kg where the paper measures 2200 (check 1). The sulfur law is therefore fitted on measured points, not copied.
    - **Ma's batch constants carry the sulfur law.** The four groups' absolute constants (diesel, 2.9 MPa, a 1994 catalyst) predict Korsten and Hoffmann's ten pilot points on vacuum gas oil at 10 MPa within a factor 1.21 in the sulfur left, with nothing fitted (check 1).
-   - **The diesel gap is closed to a factor 1.3.** The same constants predict 283 mg/kg at 345 °C on a 1994 catalyst, which is that era's product. With the more active sulfide phase (a factor 2, still a fit) they give 107, 41 and 12 mg/kg at 335, 345 and 355 °C. The plant's 8 to 14 mg/kg at 335 to 355 °C is met at the top of its window (check 2).
+   - **The diesel gap is closed to a factor 1.3.** The same constants predict 283 mg/kg at 345 °C on a 1994 catalyst, which is that era's product (recalled). With the more active sulfide phase (a factor 2, still a fit) they give 107, 41 and 12 mg/kg at 335, 345 and 355 °C. The plant's 8 to 14 mg/kg at 335 to 355 °C is met at the top of its window (check 2).
    - **Three sulfur classes, not two.** A two-class lump leaves up to 1.6 times the sulfur of the four groups at medium depth. Three classes (easy, hindered, refractory) stay within 4 %.
    - **A residue's sulfur is a class of its own.** Alvarez and Ancheyta's residue reacts about ten times slower than a boiling-point law gives, and close to first order. The sulfur of cuts that carry resins and asphaltenes is taken as one slow class; one fitted constant then matches their twelve points within a factor 1.3 (calibration 2).
-   - **The hydrocracking kernel is read.** Stangeland's equations run on the twelve cuts. With Mohanty's printed constants and recycle to extinction they give a plant's slate within 5 wt% per product and its hydrogen within 15 % (check 4).
+   - **The hydrocracking kernel is read.** Stangeland's equations run on the twelve cuts. With Mohanty's printed constants and recycle to extinction they give a plant's slate within 5 wt% per product at 40 to 60 % conversion per pass, with 5 to 19 % less hydrogen than the plant (check 4).
    - **One trickle-bed form was wrong in the thesis.** Larachi's `X_G` stands outside the quarter power. A 12 m bed's pressure drop moves from 0.77 to 1.44 bar.
 5. **What still does not agree** (plan, section 11):
+   - **The metals' carriers and catalyst life.** One measured life was read (a plant, 4500 to 5000 h); the other lives are Newson's model's. With his one lump of carriers this law gives his model's 600 h (520 h) but a third of the plant's life, and the sulfur removal never ends. With a free and a cluster class, the free share fitted on the plant's life (26 %; one source reads 67 %), the sulfur ends, but his model's lives are missed sixfold. No carrier picture tried meets both.
    - Pressure above 10 MPa: the equilibrium form gives no gain from 10 to 20 MPa, where the paper measures 480 to 300 mg/kg.
-   - The metals of a high-asphaltene residue leave three times too fast (86 % removed where the paper measures 49 %): the check has no metals bound in asphaltenes; the plan has.
-   - Macropores: this law keeps a catalyst with 15 % macropores alive beyond 6000 h, where Newson's model gives 30 % more life.
-   - Pore size: 13 nm against 8 nm gives 4.8 times the life; Newson's model 2.2 times, practice about 2.
+   - The metals of a high-asphaltene residue leave too fast (89 % removed where the paper measures 49 %): the check has no metals bound in asphaltenes; the plan has.
+   - Macropores: this law gives a catalyst with 15 % macropores 1.7 to 12 times the life, where Newson's model gives 1.3 times.
+   - A gas oil's sulfur depends on what its heavy cuts carry: with the resins and asphaltenes of residue cuts, check 1 misses by a factor 6.8. The mod's distillates carry none (the two tags stay in the liquid), but how the bound sulfur is remembered between two reactors is open.
 6. **Selectivity is still the weakest of the four answers.** The kernel's two shape parameters depend on the catalyst and the feed, and Stangeland gives them only as curves against the feed's paraffin content. The link from a design's acid support to them is a fit.
 7. **The reactor.** A pilot bed of 1 m at a commercial space velocity wets about half of its catalyst and leaves five times the sulfur of a 12 m bed (check 6). Scale therefore matters in the model without a special rule. Al-Dahhan and Dudukovic's wetting law gives 0.25 to 0.44 for Korsten and Hoffmann's pilot, where their own fit gives 0.11 to 0.58.
 8. **Hydrogen closes by the cuts' own formulas.** The products of hydrocracking hold more hydrogen than the feed by formula; that difference is the hydrogen consumed. On the medium crude's vacuum gas oil it is 2.25 wt% of the feed at 90 % conversion (232 Nm³/m³), 2.9 wt% with the feed's sulfur and nitrogen.
@@ -100,7 +101,7 @@ From the code at `5f66f880e` (0.43.0). Checked by the main thread in the source 
 |---|---|---|
 | Korsten and Hoffmann 1996, sulfur removal on vacuum gas oil (2.00 wt% sulfur, 245 to 617 °C) | Eq. 39: `r = k C_S C_H2^0.45 / (1 + K C_H2S)^2` per mass of catalyst, order 1 in sulfur. `K` 70 000 cm³/mol at 370 °C, heat of adsorption 2761 J/mol (eq. 42). Fully wetted `k` 0.67 (cm³/(g s))(cm³/mol)^0.45 at 370 °C; wetting by eq. 41, `1/k_app − 1/k = 0.21 / G_L^1.40` (kg/m² s). Eq. 43: 72.5 kJ/mol, `k0` 0.545e6. 9 H2S and 15 H2 per mole of sulfur compound of molar mass 420, which is 0.69 H2S per sulfur atom. Catalyst: a commercial nickel-molybdenum trilobe of 1.72 mm; its texture, the bed void and a heat of reaction are not printed | Read on the paper, pp. 1356 to 1359 |
 | The constants of revision 1 (`k0` 4.266e9, `Ea` 131 993 J/mol, a cobalt catalyst, heat 251 kJ per mole of sulfur) | Not in the paper. They are the reproduction's. Its pair gives 0.081 at 370 °C, which is the paper's apparent constant at its pilot's flux (0.077 by eq. 41). The heat is Alvarez and Ancheyta's (7820 kJ per kg of sulfur, overall) | Withdrawn |
-| Why the paper's constants are not copied | In the paper's model the hydrogen sulfide leaves the liquid by a gas-liquid transfer; at its pilot's rates that holds the liquid's content above equilibrium (derived, about tenfold at the inlet). `k` and `K` are fitted inside that model. With equilibrium between gas and liquid they give 50 mg/kg where the paper measures 2200 | Derived |
+| Why the paper's constants are not copied | With gas and liquid at equilibrium and one first-order lump, the paper's `k` (with its eq. 41) and `K` give 46 mg/kg where it measures 2200 (space velocity 4.58) and 79 where it measures 500 (0.85): the law check prints both. A candidate reason, not checked by a run: in the paper's model the hydrogen sulfide leaves the liquid by a gas-liquid transfer, which at its pilot's rates holds the liquid's content well above equilibrium (by hand from its Table 2), so `k` and `K` are fitted inside that model | Derived |
 | Hydrogen and hydrogen sulfide solubility in oil, the same paper | Eqs. 27 to 29: `λ_H2`, `λ_H2S` as functions of temperature and oil density; Henry coefficient `22.414 / (λ ρ)` | Read on the paper |
 | Ma, Sakanishi, Mochida 1994: a 232 to 350 °C diesel of 0.706 wt% sulfur, batch, 360 °C, 2.9 MPa, 0.1 g of catalyst per g of oil | Four groups: 39 / 20 / 26 / 15 % of the sulfur; pseudo-first-order constants about 0.25, 0.058, 0.020, 0.007 per minute (p. 221). Dibenzothiophene, its 4-methyl and its 4,6-dimethyl homologue: 0.058, 0.018, 0.006 on cobalt-molybdenum, 0.057, 0.020, 0.008 on nickel-molybdenum (Table 3). Catalysts (Table 2): 14.9 % MoO3 with 4.4 % CoO or 3.1 % NiO, 268 and 273 m²/g, 0.53 and 0.52 ml/g. No energies and no other temperature's constants are printed | Read on the paper |
 | The same, derived from its Table 4 (sulfur left after 20 minutes at 300 to 360 °C, with and without added hydrogen sulfide) | Energies 62 to 91 kJ/mol (the heating time is inside the 20 minutes, which lowers them). `K` 40 000 to 80 000 cm³/mol, against 48 100 from Korsten and Hoffmann's on one H2S per sulfur | Derived |
@@ -149,7 +150,7 @@ Not read: the trickle-to-pulse boundary at high pressure (one abstract: no pulsi
 
 `node tools/catalyst-law/law.mjs`. Every feed is a bundled assay's cuts with their own tags and viscosity. A paper's feed is laid on the cuts by its distillation. The reference catalyst is Ma's nickel-molybdenum (its read texture and loading) as Korsten and Hoffmann's 1.72 mm trilobe. Two calibrations fit numbers; every check is a prediction unless it says otherwise.
 
-**The sulfur law.** `r = k C_S C_H2^0.45 / (1 + K C_H2S)^2` per class at gas-liquid equilibrium, one hydrogen sulfide per sulfur, `K` 48 100 cm³/mol at 370 °C, one energy of 95 kJ/mol for every class (a fit between the read values), the pellet's effectiveness factor by class.
+**The sulfur law.** `r = k C_S C_H2^0.45 / (1 + K C_H2S)^2` per class at gas-liquid equilibrium, one hydrogen sulfide per sulfur, `K` 48 100 cm³/mol at 370 °C, one energy of 95 kJ/mol for every class, the pellet's effectiveness factor by class. The energy is a fit between the read values (62 to 104), chosen with check 1's temperature row in view: 85 kJ/mol gave an apparent 56 there against the paper's 62.
 
 **Calibration 1: the classes, from Ma.** The four groups' constants, converted to the law's form at Ma's conditions (hydrogen at 2.5 MPa, hydrogen sulfide at 0.05 MPa) and freed of his pellet's effectiveness (0.66 to 0.99): 6.18, 1.03, 0.336, 0.115 (cm³/(g s))(cm³/mol)^0.45 at 360 °C. Three classes for the mod: easy (groups 1 and 2, one constant of 1.94), hindered (group 3), refractory (group 4). The hindered and refractory share of a cut's sulfur rises from 0 at 270 °C to 0.6 at 350 °C of boiling point and stays there (a fit: 41 % in Ma's diesel).
 
@@ -165,7 +166,9 @@ Not read: the trickle-to-pulse boundary at high pressure (one abstract: no pulsi
 
 The ten points of the first three rows: a factor 1.21 in the sulfur left. Apparent energy 61 kJ/mol against 62 from the paper's points. Above 10 MPa the model gains nothing: at equilibrium the dissolved hydrogen sulfide rises with pressure as fast as the hydrogen term. The measured gain from 10 to 20 MPa needs a hydrogen order near 0.7 in this form (derived).
 
-**Check 2: diesel, a prediction.** Medium crude `crude_pc05` to `crude_pc07`, 0.931 wt% sulfur, 6 MPa, 1.67 h⁻¹, 400 Nm³/m³, isothermal, fully wetted. Sulfur left, mg/kg, with three classes:
+Two more lines of this check. The paper's own constants in one lump at equilibrium give 46 and 79 mg/kg where it measures 2200 and 500 (section 5.1). And the feed is taken as a distillate, with no resins or asphaltenes: 31 % of it lies on `crude_pc10`, a residue cut in the assays. Carrying that cut's resins and asphaltenes (and so calibration 2's bound sulfur) the ten points are missed by a factor 6.8. In the mod `resins` and `asphaltenes` are dissolved tags: they stay in the liquid when a cut distils, so a distilled gas oil holds none.
+
+**Check 2: diesel, a prediction.** Medium crude `crude_pc05` to `crude_pc07`, 0.931 wt% sulfur, 1.67 h⁻¹, isothermal, fully wetted. The plant's pressure and gas rate are not printed: 6 MPa and 400 Nm³/m³ are picked at the top and the bottom of the read ranges for such units (3.1 to 6.2 MPa, 400 to 1100). Sulfur left, mg/kg, with three classes:
 
 | Catalyst | 335 °C | 345 °C | 355 °C |
 |---|---|---|---|
@@ -187,42 +190,46 @@ Classes against Ma's four groups, reference catalyst at 345 °C, mg/kg at space 
 
 A factor 1.30 in the sulfur left. Without the bound class (a boiling-point decay alone) the fit is a factor 1.66 and the model removes 65 % where the paper measures 34 %.
 
-**Check 3: catalyst life on residues.** Metals as one class of carriers. The deposit is sulfide at 0.615 cm³ per g of metal (read). Each slice of the bed keeps the share of the pellet its metals reached at the start as its pore-mouth layer; the deposit narrows that layer's pores; the run ends when the metals removal is at 38 % of its start (Newson's criterion). Deposit and coke never exceed the pore volume (asserted). Coke: 0.7 mg per m² of surface on a residue (a fit between the two read levels), 65 % of it at once.
+**Check 3: catalyst life on residues.** Metals in two classes of carriers: free molecules of 1.5 nm and asphaltene clusters of 5 nm (sizes read). The deposit is sulfide at 0.615 cm³ per g of metal (read). Each slice of the bed keeps the share of the pellet its slowest class reached at the start as its pore-mouth layer; the deposit narrows that layer's pores. Deposit and coke never exceed the pore volume (asserted). Coke: 0.7 mg per m² of surface on a residue (a fit between the two read levels), 65 % of it at once. Two ends of a run are printed: the metals' (removal at 38 % of its start, Newson's criterion) and the sulfur's (removal at half its start).
 
-(a) Newson's cases, on the medium crude's atmospheric residue (2.76 wt% sulfur, 126 mg/kg of metals; his has 4 wt% and 100). Fitted on his numbers at the start of the run: the temperature for 75 % of the sulfur (375 °C), the metals constant for 60 % of the metals, the carriers' sizes for his effective diffusivities (4.4 nm for 7e-8 cm²/s, 2.8 nm for 5e-7). Everything below is predicted:
+(a) Newson's cases, on the medium crude's atmospheric residue (2.76 wt% sulfur, 126 mg/kg of metals; his has 4 wt% and 100). Fitted on his numbers at the start of a run: the temperature for 75 % of the sulfur (375 °C), the metals constant for 60 % of the metals, the bound sulfur's carrier for his effective diffusivity (2.8 nm for 5e-7 cm²/s). Fitted on the one measured life he quotes (a plant at space velocity 0.5): the free share of the metals, 26 %. Beside it, his own picture: one lump of carriers of 4.4 nm, which has his 7e-8 cm²/s. Lives are the metals' end; Newson's are his model's results.
 
-| | This law | Newson |
-|---|---|---|
-| Effectiveness: metals, sulfur | 0.18, 0.65 | 0.2, 0.6 |
-| Life of the standard catalyst (8 nm, 0.5 cm³/g, 1.6 mm sphere), space velocity 1.0 | 560 h | 600 h |
-| Metals held at its end | 6 g per 100 g | 26 wt% with coke and sulfur at the end of a longer run |
-| At 63 % of the sulfur | 980 h | 1500 h |
-| At space velocity 0.5 | 1540 h | 3500 h; a plant 4500 to 5000 h |
-| Mean pore 13 nm, 0.7 cm³/g | 2660 h (4.8 times) | 1300 h (2.2 times); about twice in practice |
-| Half the diameter | 880 h (1.6 times) | twice (on another residue) |
-| 15 % macropores | beyond 6000 h | 1.3 times (on another residue) |
+| | Two classes, 26 % free | One lump of 4.4 nm | Newson |
+|---|---|---|---|
+| Effectiveness of the metals | 0.74 and 0.10 | 0.17 | 0.2 |
+| Effectiveness of the sulfur | 0.65 | 0.65 | 0.6 |
+| The plant: space velocity 0.5 | 4760 h (fitted), 18 g of metal per 100 g | 1440 h | measured 4500 to 5000 h; his model 3500 h |
+| Standard catalyst (8 nm, 0.5 cm³/g, 1.6 mm sphere), space velocity 1.0 | 3520 h; the sulfur's end 5000 h | 520 h; the sulfur's end never | 600 h |
+| Mean pore 13 nm, 0.7 cm³/g | 2680 h; 5600 h | 2540 h | 1300 h; about twice the standard in practice |
+| Half the diameter | 1120 h; 5700 h | 820 h | twice the standard (on another residue) |
+| 15 % macropores | 5940 h; beyond 6000 h | 6240 h | 1.3 times the standard (on another residue) |
 
-(b) Four designs on the heavy crude's vacuum residue (`crude_pc10` to `crude_pc12`: 4.94 wt% sulfur, 110 mg/kg nickel, 293 mg/kg vanadium, 25.5 wt% asphaltenes), 400 °C, 15 MPa, 0.8 h⁻¹. Sulfur / metals removed:
+Neither picture meets both the plant's life and Newson's model. The one lump gives his model's standard life and the direction of his pore size and particle size cases, but a third of the plant's life; and the pore mouth stops at the lump's own size, so the sulfur never ends. The two classes meet the plant's life by their fit and end the sulfur; their metals' end is not ordered as his, because that criterion trips when the clusters are shut out, which depends on the mix. Package K0 settles the carriers and the end criterion.
 
-| Catalyst | Start | At 500 h | At 2000 h | End of life | Metals held, g per 100 g |
-|---|---|---|---|---|---|
-| A: 12 nm, 0.613 cm³/g, 204 m²/g, 15 wt% MoO3, 1.3 mm | 76 / 98 % | 62 / 16 | 58 / 0 | 420 h | 20 |
-| B: 22 nm, 0.70 cm³/g, 127 m²/g, 6 wt% MoO3, 1.3 mm | 54 / 96 % | 43 / 87 | 26 / 2 | 1420 h | 69 |
-| C: as B with 30 % macropores, 0.90 cm³/g | 50 / 95 % | 38 / 84 | 20 / 50 | 2540 h | 133 (pores full) |
-| D: as A, 2.5 mm | 70 / 87 % | 55 / 2 | 53 / 0 | 240 h | 10 |
+(b) Four designs on the heavy crude's vacuum residue (`crude_pc10` to `crude_pc12`: 4.94 wt% sulfur, 110 mg/kg nickel, 293 mg/kg vanadium, 25.5 wt% asphaltenes), 400 °C, 15 MPa, 0.8 h⁻¹, the two classes. Sulfur / metals removed:
+
+| Catalyst | Start | At 500 h | At 1000 h | The sulfur's end | The metals' end | Metals held, g per 100 g |
+|---|---|---|---|---|---|---|
+| A: 12 nm, 0.613 cm³/g, 204 m²/g, 15 wt% MoO3, 1.3 mm | 76 / 98 % | 63 / 31 | 3 / 19 | 800 h | 440 h | 27 |
+| B: 22 nm, 0.70 cm³/g, 127 m²/g, 6 wt% MoO3, 1.3 mm | 54 / 98 % | 44 / 89 | 37 / 67 | 1500 h | 1380 h | 69 |
+| C: as B with 30 % macropores, 0.90 cm³/g | 50 / 97 % | 38 / 88 | 30 / 77 | 1600 h | 2420 h | 133 (pores full) |
+| D: as A, 2.5 mm | 70 / 88 % | 49 / 23 | 3 / 0 | 600 h | 280 h | 16 |
 
 - The textures of A and B are the two read catalysts of Chen 2022.
-- A's metals reach 31 % of the pellet (16 % for D), B's 70 %.
+- A's clusters reach 22 % of the pellet (11 % for D), B's 60 %.
 - A catalyst of this feed alone lasts weeks: 403 mg/kg of metals at this space velocity lay 5 g per 100 g of catalyst every 100 h. A guard bed is what a plant uses, and what the zones of the reactor allow.
-- The metals constant is too high for this feed: with it, calibration 2's residue loses 86, 96 and 99 % of its metals at 380, 400 and 420 °C where the paper measures 49, 64 and 80 %. The check has one free class of metals; the plan binds a share in the asphaltenes. The lives above are therefore short by about that factor.
+- The metals constant is too high for such a feed: with it, calibration 2's residue loses 89, 97 and 99 % of its metals at 380, 400 and 420 °C where the paper measures 49, 64 and 80 %. The check lets every metal react at once; the plan binds a share in the asphaltenes. The lives above are short for that reason too.
 
-(c) The order of A and B against the metals' carriers (the same constant):
+(c) The order of A and B against the metals' carriers (the same constant). The sulfur's end / the metals' end, metals held:
 
-| Carriers | A's end | A holds | B's end | B holds |
-|---|---|---|---|---|
-| One class of 4.4 nm (above) | 420 h | 20 g | 1420 h | 69 g |
-| 0.67 at 1.5 nm, 0.33 in clusters of 5 nm | 920 h | 40 g | 1700 h | 83 g |
-| One class of 2 nm | 1040 h | 52 g | 1820 h | 90 g |
+| Carriers | A | B |
+|---|---|---|
+| 0.26 free at 1.5 nm, the rest in clusters of 5 nm (above) | 800 / 440 h, 27 g | 1500 / 1380 h, 69 g |
+| 0.67 free, 0.33 in clusters (the read split) | 700 / 820 h, 37 g | 1600 / 1600 h, 80 g |
+| One class of 2 nm | 800 / 960 h, 48 g | 1400 / 1720 h, 88 g |
+| One lump of 4.4 nm | never / 360 h, 17 g | never / 1300 h, 64 g |
+
+A's metals end 1.8 to 3.6 times sooner than B's in every row, and A's sulfur about twice sooner in the three rows that hold a small carrier. With the one lump no sulfur ends: at 2000 h A still removes 60 % and B 28 %.
 
 **Check 4: hydrocracking.** Stangeland's kernel on the twelve cuts, the product shares integrated over each cut's boiling range, butanes and pentanes as the two lightest products. The carbon balance of each cracking step fixes the hydrogen taken.
 
@@ -245,7 +252,7 @@ At 60 % conversion the first set takes 1.21 wt% (125 Nm³/m³, 55 K), at 30 % 0.
 | Model, 60 % per pass | 45.6 | 31.1 | 19.1 | 4.1 | 1.84 |
 | Model, 80 % per pass | 32.6 | 30.3 | 30.0 | 7.1 | 2.27 |
 
-The plant's conversion per pass is not printed. With the paper's rate constant, 60 % per pass needs 1.9 kg of oil per kg of catalyst per hour at 680 K; the plant runs near 1.5 to 1.9 at 661 to 693 K (derived from its volumes).
+The model's hydrogen is 5 to 19 % under the plant's 1.93 at 40 to 60 % per pass. The plant's conversion per pass is not printed. With the paper's rate constant, 60 % per pass needs 1.9 kg of oil per kg of catalyst per hour at 680 K; the plant runs near 1.5 to 1.9 at 661 to 693 K (derived from its volumes).
 
 **Check 5: particle size** (the designed catalyst with the type II phase on diesel at 345 °C). 0.8 / 1.3 / 2.5 / 5 mm: effectiveness 0.93 / 0.85 / 0.68 / 0.46, sulfur left 39 / 41 / 51 / 102 mg/kg, liquid-only Ergun 23.4 / 10.5 / 3.9 / 1.5 mbar/m.
 

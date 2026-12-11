@@ -10,7 +10,7 @@ The law check of batch `2026-12-11-catalyst-trickle-bed` (`documentation/2026-12
 
 ## How to run
 
-From the worktree root (about four minutes; check 3 runs some forty catalyst lives):
+From the worktree root (about five minutes; check 3 runs some sixty catalyst lives):
 
 ```bash
 node tools/catalyst-law/law.mjs
@@ -22,7 +22,7 @@ It prints, in this order:
 2. Check 1: Korsten and Hoffmann's pilot points, with nothing fitted.
 3. Check 2: diesel desulfurisation depth against an industrial anchor, with two, three and four sulfur classes.
 4. Calibration 2: the bound sulfur of a residue on Alvarez and Ancheyta's points.
-5. Check 3: catalyst life: Newson's cases (four numbers fitted at the start of a run, the lives predicted), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers.
+5. Check 3: catalyst life: Newson's cases (three numbers fitted at the start of a run, the metals' free share on the one measured life; his one-lump picture beside it), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers.
 6. Check 4: Stangeland's hydrocracking kernel on the twelve cuts, once through and as Mohanty's plant with recycle; hydrogen taken from the cuts' formulas.
 7. Check 5: particle size against effectiveness and pressure drop.
 8. Check 6: pilot against commercial bed heights at one space velocity: mass fluxes, pressure drop, liquid saturation, wetting.
