@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.List;
 
@@ -326,7 +327,7 @@ public final class ShellBoilerDesign extends UnitDesign {
         for (int c = 0; c < 4; c++)
             for (int j = 0; j <= k; j++) {
                 double t = Math.PI / 2 * (c + (double) j / k);
-                outline.add(new double[]{centres[c][0] + rc * Math.sin(t), centres[c][1] + rc * Math.cos(t), c});
+                outline.add(new double[]{centres[c][0] + rc * DeterministicMath.sin(t), centres[c][1] + rc * DeterministicMath.cos(t), c});
             }
         int m = outline.size();
         for (int i = 0; i < m; i++) {
