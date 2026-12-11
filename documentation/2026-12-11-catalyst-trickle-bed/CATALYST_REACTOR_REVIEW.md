@@ -166,7 +166,7 @@ Not read: the trickle-to-pulse boundary at high pressure (one abstract: no pulsi
 | Pressure 5, 10, 20, 30 MPa (space velocity 0.9) | 652, 503, 506, 594 | 650, 480, 300, 275 |
 | A second gas oil at 345, 365, 390 °C | 2410, 892, 141 | 2900, 1100, 200 |
 
-The ten points of the first three rows: a factor 1.21 in the sulfur left. Apparent energy 61 kJ/mol against 62 from the paper's points. Above 10 MPa the model gains nothing: at equilibrium the dissolved hydrogen sulfide rises with pressure as fast as the hydrogen term. The measured gain from 10 to 20 MPa needs a hydrogen order near 0.7 in this form (derived).
+The ten points of the first three rows: a factor 1.21 in the sulfur left. Apparent energy 61 kJ/mol against 62 from the paper's points. Above 10 MPa the model gains nothing: at equilibrium the dissolved hydrogen sulfide rises with pressure as fast as the hydrogen term. Other forms of the two terms are tested below.
 
 Two more lines of this check. The paper's own constants in one lump at equilibrium give 46 and 79 mg/kg where it measures 2200 and 500 (section 5.1). And the feed is taken as a distillate, with no resins or asphaltenes: 31 % of it lies on `crude_pc10`, a residue cut in the assays. Carrying that cut's resins and asphaltenes (and so calibration 2's bound sulfur) the ten points are missed by a factor 6.8. In the mod `resins` and `asphaltenes` are dissolved tags: they stay in the liquid when a cut distils, so a distilled gas oil holds none.
 
@@ -378,9 +378,9 @@ What the second set changed in the law check and the design:
 Papers that would settle what is left, each checked on Crossref. The owner fetched items 1 to 3 and Yao and others 2012 the same day (section 8.2):
 
 1. Vanrysselberghe and Froment 1996, Ind. Eng. Chem. Res. 35, 3311, [doi 10.1021/ie960099b](https://doi.org/10.1021/ie960099b): the hydrogen and hydrogen sulfide adsorption constants and dibenzothiophene's energies. It completes paper 15.
-2. Egorova and Prins 2004, J. Catal. 225, 417, [doi 10.1016/j.jcat.2004.05.002](https://doi.org/10.1016/j.jcat.2004.05.002). By its title: dibenzothiophene and the dimethyl compound on nickel-molybdenum, cobalt-molybdenum and molybdenum alone. Not seen; what it holds is to be read.
-3. Niquille-Röthlisberger and Prins 2006, J. Catal. 242, 207, [doi 10.1016/j.jcat.2006.06.009](https://doi.org/10.1016/j.jcat.2006.06.009). By its title: the same two compounds on platinum, palladium and their alloy. Not seen.
-4. From the composition reading, each refused by the page reader: Yao and others 2012, Catal. Sci. Technol. 2, 1925, [doi 10.1039/c2cy20042b](https://doi.org/10.1039/c2cy20042b) (fluorine and boron on nickel-molybdenum, by its title); González-Cortés and others 2015, Appl. Petrochem. Res. 5, 181, [doi 10.1007/s13203-015-0097-y](https://doi.org/10.1007/s13203-015-0097-y) (citric acid on high-loading cobalt-molybdenum, sulfur and nitrogen removal); Li and others 2015, Appl. Petrochem. Res. 5, 405, [doi 10.1007/s13203-015-0124-z](https://doi.org/10.1007/s13203-015-0124-z) (cobalt-molybdenum-phosphorus on dibenzothiophene). The last two are open access.
+2. Egorova and Prins 2004, J. Catal. 225, 417, [doi 10.1016/j.jcat.2004.05.002](https://doi.org/10.1016/j.jcat.2004.05.002). Read since (section 8.2).
+3. Niquille-Röthlisberger and Prins 2006, J. Catal. 242, 207, [doi 10.1016/j.jcat.2006.06.009](https://doi.org/10.1016/j.jcat.2006.06.009). Read since (section 8.2).
+4. From the composition reading, each refused by the page reader: Yao and others 2012, Catal. Sci. Technol. 2, 1925, [doi 10.1039/c2cy20042b](https://doi.org/10.1039/c2cy20042b) (fluorine and boron on nickel-molybdenum; read since, section 8.2); González-Cortés and others 2015, Appl. Petrochem. Res. 5, 181, [doi 10.1007/s13203-015-0097-y](https://doi.org/10.1007/s13203-015-0097-y) (citric acid on high-loading cobalt-molybdenum, sulfur and nitrogen removal); Li and others 2015, Appl. Petrochem. Res. 5, 405, [doi 10.1007/s13203-015-0124-z](https://doi.org/10.1007/s13203-015-0124-z) (cobalt-molybdenum-phosphorus on dibenzothiophene). The last two are open access.
 
 ### 8.2 The third set
 
