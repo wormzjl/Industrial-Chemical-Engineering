@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | Planned; laws checked on 35 fetched papers (2026-12-12) |
 | [2026-12-11-heater-ring-header/](2026-12-11-heater-ring-header/README.md) | A vertical heater's fuel ring header drew as flat strips: the mesh kit's torus splits a coarse segment and faces away from its chord | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
 | [2026-12-11-boiler-one-pressure/](2026-12-11-boiler-one-pressure/README.md) | A boiler's one pressure: the steam and blowdown leave at the drum set less 0.2 bar; the delivery pressure setting removed | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
 | [2026-12-11-nozzle-neck-gates/](2026-12-11-nozzle-neck-gates/README.md) | Two left-out ProcessUnitTest nozzle gates failing on main: grate boiler feedwater and stirred reactor head necks rebuilt clear of their pipes, the 3 m column reflux pin and stale kettle touches dropped | Merged as 0.43.2 2026-12-12 (final lane passed at `3d3c23022`) |
