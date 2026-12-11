@@ -641,7 +641,7 @@ class CrudeUnitSampleTest {
 
         /**
          * S4c: the bare duty sets the type and the one cabin; the spare sets the size, the least that holds 1.2 × the bare duty.
-         * The cabin's spare is the desalter's path's, to the column's feed: what is left of the charge pump's pressure there.
+         * The cabin's spare is the desalter's path's, to H-101's set outlet: what its pass valves take of the charge pump's pressure (to the column's feed before batch 2026-12-11-crude-heater-outlet).
          * Before batch 2026-11-24-test-world-desalter: 11.0 × 45 m on 96.6 MW, a bare 80.39, and the spare of P-101's path to the
          * old feed valve's set outlet.
          */
@@ -662,7 +662,7 @@ class CrudeUnitSampleTest {
         /**
          * V-101, the desalter, settles the wash water out of the warm crude: Auto takes the least plan area whose oil layer settles
          * to a number of 15, in the band's 110 to 150 °C, on 5 % wash water. P-101's path ends at its inlet, which holds no set
-         * pressure, and the desalter's own path runs on to the column.
+         * pressure, and the desalter's own path runs on to H-101's set outlet.
          */
         @Test
         void v101SettlesTheWashWater() {
