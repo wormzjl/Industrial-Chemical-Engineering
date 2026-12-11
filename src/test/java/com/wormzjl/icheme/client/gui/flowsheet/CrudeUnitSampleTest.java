@@ -450,9 +450,11 @@ class CrudeUnitSampleTest {
                 // The plant's own utilities (D6, D7 of batch 2026-12-10-test-world-utilities): two shell boilers into the column's
                 // steam, saturated (STEAM_SUPERHEATED at 0.096 while a typed feed brought it at 533.15 K), and the tower loop. The
                 // basin's water, which carries air, reads as a boiling suction: 812 kg/s takes two runs of 0.7 m, yellow on the one-run row.
+                // Batch 2026-12-11-boiler-one-pressure (one drum pressure): the drums at 5.2 bar blow down to 5.0 bar, so the blowdown
+                // hardly flashes (it flashed from 10.2 bar to 5 bar before) and runs under 3 m/s in the least bore: yellow, green before; 0.074 bar/100 m, 0.718 before.
                 new Probe("BOILER FEED 1", Service.WATER, .075, Limit.WATER_SPEED, .080), new Probe("B-101 steam", Service.STEAM_SATURATED, .2, Limit.STEAM_SATURATED_SPEED, .151),
-                new Probe("BLOWDOWN 1", Service.TWO_PHASE, .025, Limit.TWO_PHASE_SPEED, .718), new Probe("BOILER FEED 2", Service.WATER, .075, Limit.WATER_SPEED, .080),
-                new Probe("B-102 steam", Service.STEAM_SATURATED, .2, Limit.STEAM_SATURATED_SPEED, .151), new Probe("BLOWDOWN 2", Service.TWO_PHASE, .025, Limit.TWO_PHASE_SPEED, .718),
+                new Probe("BLOWDOWN 1", Service.TWO_PHASE, .025, 1, Limit.TWO_PHASE_SPEED, Lamp.YELLOW, .074), new Probe("BOILER FEED 2", Service.WATER, .075, Limit.WATER_SPEED, .080),
+                new Probe("B-102 steam", Service.STEAM_SATURATED, .2, Limit.STEAM_SATURATED_SPEED, .151), new Probe("BLOWDOWN 2", Service.TWO_PHASE, .025, 1, Limit.TWO_PHASE_SPEED, Lamp.YELLOW, .074),
                 new Probe("STEAM", Service.STEAM_SATURATED, .3, Limit.STEAM_SATURATED_SPEED, .074),
                 new Probe("cold water", Service.SUCTION_BOILING, .7, 2, Limit.LINE_RUNS, Lamp.YELLOW, .014), new Probe("cooling water", Service.WATER, .7, Limit.WATER_SPEED, .053),
                 new Probe("warm water", Service.WATER, .7, Limit.WATER_SPEED, .053), new Probe("MAKEUP WATER", Service.WATER, .15, Limit.WATER_SPEED, .098),
