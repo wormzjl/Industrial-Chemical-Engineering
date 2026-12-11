@@ -79,6 +79,10 @@ limited").
   floor(side − NECK)`, from 0.42.1), so no pipe could join it. The fuel flange now sits at the boiler's −x face for every
   size: 1.2 to 2.8 m are unchanged, and the FUEL pipe block of 3.0 to 3.8 m moves one cell west. A new test checks that
   every nozzle opens onto a free cell. WP2 builds it.
+  Built form: `plane = min(floor(side − NECK), floor(a − r − 0.03))`. The first formula, `floor(min(side, a − r − 0.03) −
+  NECK)`, also grew the 2.6 and 2.8 m boxes by one cell. 1.2 to 2.8 m are unchanged; on 3.0 to 3.8 m the FUEL pipe block
+  moves from (0,1,0) to (−1,1,0) and no box changes. No nozzle faces its own unit on any of the 808 designed shapes.
+  The shell boiler's layout revision goes from 3 to 4.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
