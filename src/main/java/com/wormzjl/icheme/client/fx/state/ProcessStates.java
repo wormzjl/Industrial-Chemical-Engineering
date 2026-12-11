@@ -32,16 +32,25 @@ public final class ProcessStates {
     static final double FLARE_SIGHT=FluidNetwork.MOVER_RANGE-8;
     /** Stills are watched within this distance, blocks, as before: a still is a few metres across. */
     static final double STILL_SIGHT=48;
-    private static final CellWatch<FluidNetwork.FlareState> FLARES=new CellWatch<>(FluidNetwork.Watch.FLARES,k->k==EquipmentShape.Kind.FLARE_STACK,FLARE_SIGHT);
-    private static final CellWatch<FluidNetwork.StillState> STILLS=new CellWatch<>(FluidNetwork.Watch.STILLS,k->k==EquipmentShape.Kind.BATCH_STILL,STILL_SIGHT);
-    private static final CellWatch<FluidNetwork.TowerPlume> TOWERS=new CellWatch<>(FluidNetwork.Watch.TOWERS,EquipmentShape.Kind::coolingTower,SIGHT);
-    private static final CellWatch<FluidNetwork.HeaterFlue> HEATERS=new CellWatch<>(FluidNetwork.Watch.HEATERS,k->HeatSides.burners(k)||k.primeMover(),SIGHT);
+    private static final CellWatch<FluidNetwork.FlareState> FLARES=new CellWatch<>(FluidNetwork.Watch.FLARES,s->s.kind()==EquipmentShape.Kind.FLARE_STACK,FLARE_SIGHT);
+    private static final CellWatch<FluidNetwork.StillState> STILLS=new CellWatch<>(FluidNetwork.Watch.STILLS,s->s.kind()==EquipmentShape.Kind.BATCH_STILL,STILL_SIGHT);
+    private static final CellWatch<FluidNetwork.TowerPlume> TOWERS=new CellWatch<>(FluidNetwork.Watch.TOWERS,s->s.kind().coolingTower(),SIGHT);
+    private static final CellWatch<FluidNetwork.HeaterFlue> HEATERS=new CellWatch<>(FluidNetwork.Watch.HEATERS,ProcessStates::flued,SIGHT);
     /** The chimneys (batch 2026-11-10-chimney): their release at the tip. */
-    private static final CellWatch<FluidNetwork.ChimneyState> CHIMNEYS=new CellWatch<>(FluidNetwork.Watch.CHIMNEYS,EquipmentShape.Kind::chimney,SIGHT);
+    private static final CellWatch<FluidNetwork.ChimneyState> CHIMNEYS=new CellWatch<>(FluidNetwork.Watch.CHIMNEYS,s->s.kind().chimney(),SIGHT);
     private static final List<CellWatch<?>> ALL=List.of(FLARES,STILLS,TOWERS,HEATERS,CHIMNEYS);
     private static ClientLevel world;
     private static int age;
     private ProcessStates(){}
+
+    /**
+     * Whether {@code shape}'s flue is watched (the server's {@code Displays.flued}): a fired heater, a prime mover, or a shell
+     * boiler fired by fuel or a grate (batch 2026-12-11-minor-tasks, item 4); an electric boiler has no stack.
+     */
+    static boolean flued(EquipmentShape shape){
+        var k=shape.kind();
+        return HeatSides.burners(k)||k.primeMover()||k==EquipmentShape.Kind.SHELL_BOILER&&shape.boilerHeater()!=EquipmentShape.BoilerHeater.ELECTRIC;
+    }
 
     /** A shell cell loaded on the client (its call site in {@code EquipmentShellBlockEntity}). */
     public static void track(BlockEntity entity){for(var w:ALL)w.track(entity);}

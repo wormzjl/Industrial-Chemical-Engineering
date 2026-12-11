@@ -121,4 +121,30 @@ class NoiseTest {
         Noise.add(into,BlockPos.ZERO,Noise.Kind.VALVE_GAS,Noise.valve(1e3),1);
         assertEquals(List.of(),into,"a silent source is not kept");
     }
+
+    /**
+     * A fired shell boiler sounds as a fired heater (batch 2026-12-11-minor-tasks, item 1): a fuel burner roars and a grate
+     * fire draws by the heat released, 30 + 10 log10 Q; the forced-draught fan by the firing over the rating; an electric
+     * boiler, a kettle's drum, no cycle and no firing are silent.
+     */
+    @Test void aFiredShellBoilerSoundsByItsFiring() {
+        var at=new BlockPos(3,64,-2);
+        var reading=new BoilerOperation.Reading(1e6,453,10,12,3,3,0,8.5e6,0,0,0,0,460,List.of(),Set.of());
+        var fuel=FluidDeviceSpec.Heater.FUEL;
+        var into=new ArrayList<Noise.Source>();
+        FluidWorldAuthority.boilerNoise(into,at,fuel,8.5e6,reading);
+        assertEquals(2,into.size(),into.toString());
+        assertEquals(Noise.Kind.BURNER,into.get(0).kind());
+        assertEquals(30+10*Math.log10(8.5e6/FluidDeviceSpec.Heater.FUEL.efficiency()),into.get(0).level(),1e-3,"10 MW released: 100 dB");
+        assertEquals(Noise.Kind.FAN,into.get(1).kind());
+        assertEquals(Noise.draftFan(1),into.get(1).level(),1e-3,"the fan at full firing");
+        into.clear();
+        FluidWorldAuthority.boilerNoise(into,at,FluidDeviceSpec.Heater.SOLID,8.5e6,reading);
+        assertEquals(Noise.Kind.FIRE,into.get(0).kind(),"a grate's fire");
+        into.clear();
+        FluidWorldAuthority.boilerNoise(into,at,FluidDeviceSpec.Heater.ELECTRIC,8.5e6,reading);
+        FluidWorldAuthority.boilerNoise(into,at,fuel,8.5e6,null);
+        FluidWorldAuthority.boilerNoise(into,at,fuel,8.5e6,new BoilerOperation.Reading(1e6,453,10,12,0,0,0,0,0,0,0,0,460,List.of(),Set.of()));
+        assertEquals(List.of(),into,"silent: electric, no cycle, no firing");
+    }
 }

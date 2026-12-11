@@ -58,8 +58,12 @@ import java.util.function.Consumer;
 public final class ColumnTestWorld {
     private ColumnTestWorld() {}
 
-    /** Pale equipment bodies and neutral gray support steel for the refinery and its control yard. */
-    private static final Paint EQUIPMENT_PAINT = new Paint(0xE4E4DA, 0xA6ADAE);
+    /**
+     * Light silver equipment bodies and neutral gray support steel for the refinery and its control yard: a cool neutral
+     * gray between the earlier warm pale ivory (#E4E4DA) and RAL 9006 white aluminium (#A1A1A0), the common silver of
+     * plant vessels (owner, 2026-12-11: "a bit more metallic"; the satin finish, {@code ReflectionClass.PAINT}, is every paint's).
+     */
+    private static final Paint EQUIPMENT_PAINT = new Paint(0xC9CBCA, 0xA6ADAE);
     private static final LinePaint PIPE_PAINT = new LinePaint(0xCED1CF, Paint.BARE);
 
     /** The preset's key. */

@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.ExchangerBypassRoute;
 import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.UtilityPlantPorts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
@@ -22,7 +23,8 @@ import java.util.List;
  * Shared flange ring, direction arrow and label for the plant connections of previewed and installed equipment: an
  * exchanger with a bypass fitted (its four ids) and a desalter (crude and wash water in, desalted crude and brine out;
  * owner, 2026-11-27, "you need markers on the inlet to make it obvious for users about where to connect oil and where to
- * connect water, as well as outlets").
+ * connect water, as well as outlets"); and the utilities, a shell boiler and a cooling tower (feedwater, fuel, steam and
+ * blowdown; warm water, makeup, cold water and blowdown; owner, 2026-12-11, "Port indicator for boiler and water cooler").
  */
 final class ConnectionMarkers {
     private static final int SEGMENTS = 12;
@@ -47,6 +49,11 @@ final class ConnectionMarkers {
         static Mark desalter(BlockPos cell, Direction face, DesalterPlantPorts.Id id) {
             return new Mark(cell, face, Component.translatable(id.key()), id.rgb(), id.inlet());
         }
+
+        /** A utility unit's connection: what joins there ("Feedwater in"). */
+        static Mark utility(BlockPos cell, Direction face, UtilityPlantPorts.Id id) {
+            return new Mark(cell, face, Component.translatable(id.key()), id.rgb(), id.inlet());
+        }
     }
 
     /** A connection in the equipment's local grid, before it stands at an origin. */
@@ -60,7 +67,7 @@ final class ConnectionMarkers {
 
     /**
      * The marked connections of {@code shape} in its local grid: an exchanger's where a bypass is fitted (its ports on
-     * {@code bypass}), a desalter's always; none for another kind.
+     * {@code bypass}), a desalter's, a shell boiler's and a cooling tower's always; none for another kind.
      */
     static List<Local> of(EquipmentShape shape, @Nullable ExchangerBypassRoute bypass) {
         var out = new ArrayList<Local>(4);
@@ -69,6 +76,8 @@ final class ConnectionMarkers {
                 out.add(new Local(port.cell(), Mark.exchanger(BlockPos.ZERO, Direction.values()[port.face().ordinal()], port.id())));
         for (var port : DesalterPlantPorts.of(shape))
             out.add(new Local(port.at().cell(), Mark.desalter(BlockPos.ZERO, Direction.values()[port.at().face().ordinal()], port.id())));
+        for (var port : UtilityPlantPorts.of(shape))
+            out.add(new Local(port.at().cell(), Mark.utility(BlockPos.ZERO, Direction.values()[port.at().face().ordinal()], port.id())));
         return List.copyOf(out);
     }
 

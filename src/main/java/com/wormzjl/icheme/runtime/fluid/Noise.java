@@ -16,7 +16,8 @@ import net.minecraft.core.BlockPos;
  * <li>{@link #vent}: an open vessel's vent, a free jet (Lighthill: its acoustic share 1e-4 M⁵ of its stream power).</li>
  * <li>{@link #fans}: axial fans, the fan law 50 log10 of the speed share.</li>
  * <li>{@link #water}: falling water at a tower's air inlets, 10 log10 of the water flow.</li>
- * <li>{@link #burner}: a fired heater's burners, 10 log10 of the heat released.</li>
+ * <li>{@link #burner}: a fired heater's burners, 10 log10 of the heat released; a fired shell boiler's burner ({@link Kind#BURNER})
+ * or grate fire ({@link Kind#FIRE}, batch 2026-12-11-minor-tasks) by the same law.</li>
  * <li>{@link #gear}: a gearbox's mesh, of its rated power and speed share.</li>
  * <li>{@link #kettle}: a kettle reboiler's boiling pool, muffled by its shell.</li>
  * <li>{@link #knock}: a liquid line stopped between two publications, a one-shot by its Joukowsky surge.</li>
@@ -26,7 +27,7 @@ import net.minecraft.core.BlockPos;
  */
 public final class Noise {
     /** What makes the noise; the client picks its loop by this, a one-shot for the knock. */
-    public enum Kind { VALVE_GAS, VALVE_LIQUID, VENT, FAN, WATER_FALL, BURNER, GEAR, KETTLE, PIPE_KNOCK, VALVE_CAVITATING, VALVE_FLASHING, EJECTOR, TRANSFORMER;
+    public enum Kind { VALVE_GAS, VALVE_LIQUID, VENT, FAN, WATER_FALL, BURNER, GEAR, KETTLE, PIPE_KNOCK, VALVE_CAVITATING, VALVE_FLASHING, EJECTOR, TRANSFORMER, FIRE;
         public boolean oneShot(){return this==PIPE_KNOCK;}
     }
     /** One source: where, what, its sound power level, dB, and its loop's pitch. */

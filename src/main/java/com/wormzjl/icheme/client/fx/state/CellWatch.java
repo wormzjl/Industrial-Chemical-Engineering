@@ -32,14 +32,17 @@ public final class CellWatch<S> {
     public record Watched<S>(EquipmentShellBlockEntity cell,Target target,S state) {}
 
     private final CustomPacketPayload.Type<FluidNetwork.Watch> kind;
-    private final Predicate<EquipmentShape.Kind> kinds;
+    private final Predicate<EquipmentShape> shapes;
     private final double sight;
     private final Set<EquipmentShellBlockEntity> cells=Collections.newSetFromMap(new WeakHashMap<>());
     private final ClientWatch<Target,S> watch;
 
-    /** A watch of the structures of {@code kinds} by the payload {@code kind}, within {@code sight} blocks of the player. */
-    CellWatch(CustomPacketPayload.Type<FluidNetwork.Watch> kind,Predicate<EquipmentShape.Kind> kinds,double sight) {
-        this.kind=Objects.requireNonNull(kind);this.kinds=Objects.requireNonNull(kinds);this.sight=sight;
+    /**
+     * A watch of the structures whose shapes {@code shapes} takes (by kind, or by kind and option: a shell boiler with a
+     * stack) by the payload {@code kind}, within {@code sight} blocks of the player.
+     */
+    CellWatch(CustomPacketPayload.Type<FluidNetwork.Watch> kind,Predicate<EquipmentShape> shapes,double sight) {
+        this.kind=Objects.requireNonNull(kind);this.shapes=Objects.requireNonNull(shapes);this.sight=sight;
         watch=new ClientWatch<>(FluidNetwork.MAXIMUM_WATCHED,(in,out)->FluidNetwork.request(kind,in,out));
     }
 
@@ -81,10 +84,10 @@ public final class CellWatch<S> {
     /** The last state published for {@code target}, or null. */
     public @Nullable S state(Target target){return watch.state(target);}
 
-    /** {@code shell}'s target: its fluid cell's position and identity, for a structure of this watch's kinds; null otherwise. */
+    /** {@code shell}'s target: its fluid cell's position and identity, for a structure this watch takes; null otherwise. */
     @Nullable Target target(EquipmentShellBlockEntity shell) {
         var shape=shell.shape();var origin=shell.origin();
-        if(shell.isRemoved()||shape==null||origin==null||!kinds.test(shape.kind())||!(shell instanceof FluidView.Receiver receiver)||receiver.fluidIdentity()<=0)return null;
+        if(shell.isRemoved()||shape==null||origin==null||!shapes.test(shape)||!(shell instanceof FluidView.Receiver receiver)||receiver.fluidIdentity()<=0)return null;
         var cell=ShapeRasterizer.fluidCell(shape);
         return cell!=null&&origin.offset(cell.x(),cell.y(),cell.z()).equals(shell.getBlockPos())?new Target(shell.getBlockPos(),receiver.fluidIdentity()):null;
     }

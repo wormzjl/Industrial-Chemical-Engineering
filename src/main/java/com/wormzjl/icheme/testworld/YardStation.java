@@ -4,9 +4,11 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
@@ -177,8 +179,7 @@ final class YardStation implements ControlYard.Job {
     }
 
     /**
-     * The plant's sockets the station cables: the station's and the wall's, the column's, every unit outside the column's
-     * assembly that has one (the heaters, the residue exchanger, the desalter, the charge and wash pumps and their drives), and
+     * The plant's sockets the station cables: the station's and the wall's, every unit's that has one ({@link #units()}), and
      * the fitted sensors' pipes; null where none is bound yet.
      */
     private List<@Nullable DataPort> ports() {
@@ -203,21 +204,21 @@ final class YardStation implements ControlYard.Job {
         return out;
     }
 
-    /** The column, then the units outside its assembly that the station cables. */
+    /**
+     * The column, then every other unit of the plant in the order placed whose shape has a data socket (owner, 2026-12-11:
+     * "Data cable should connect to all equipment in the test world"): the heaters, exchangers, coolers and condensers, the
+     * desalter, the pumps and their motors, the boilers and the cooling tower. A drum the built column holds has no socket
+     * of its own ({@code ControlHosts}: the column's carries its readings); a sensor fitted on it brings its connector, which
+     * {@link #ports()} cables as the sensor's.
+     */
     List<Vessel> units() {
+        var plant = rig.plant;
         var out = new ArrayList<Vessel>();
-        if (rig.plant.column != null) out.add(rig.plant.column);
-        out.addAll(rig.heaters);
-        if (rig.startupHeater != null) out.add(rig.startupHeater);
-        for (var v : rig.plant.structures)
-            if (v.shape().kind() == EquipmentShape.Kind.EXCHANGER && !rig.coolers.contains(v) && !rig.condensers.contains(v) && !rig.trims.contains(v)) out.add(v);
-        if (rig.desalter != null) out.add(rig.desalter);
-        var driven = rig.driven();
-        for (var pump : new Vessel[] {rig.chargePump, rig.washPump}) {
-            if (pump == null) continue;
-            out.add(pump);
-            int k = driven.indexOf(pump);
-            if (k >= 0 && k < rig.motors.size()) out.add(rig.motors.get(k));
+        if (plant.column != null) out.add(plant.column);
+        for (var v : plant.structures) {
+            if (v == plant.column || ShapeRasterizer.services(v.shape()).data() == null) continue;
+            if (v.shape().kind() == EquipmentShape.Kind.DRUM && AssemblyService.columnHolds(plant.level, v.origin())) continue;
+            out.add(v);
         }
         return out;
     }
