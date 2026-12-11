@@ -156,6 +156,12 @@ public final class BoilerOperation {
     }
     boolean cycledThrough(long boiler,long tick){return unit(boiler).nextCycle>tick;}
     long nextCycle(long boiler){var r=runs.get(boiler);return r==null?Long.MAX_VALUE:r.nextCycle;}
+    /**
+     * Unit {@code boiler}'s next cycle's tick for a replay's bound (BoilerCut#replayThrough), read without restoring its run:
+     * the run's, else its saved state's (what a restore gives), else none. A certified port island has one of them (a slice
+     * restores the run first), and the value moves only at a cycle, which re-weighs the port islands.
+     */
+    long cycleDue(long boiler){var r=runs.get(boiler);if(r!=null)return r.nextCycle;var u=topology.boiler(boiler);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
     void forget(long boiler){runs.remove(boiler);kettles.forget(boiler);}
     /** Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, staggered by its identity (the desalter's rule). */
     static long cycleAfter(long unit,long tick){return DesalterOperation.cycleAfter(unit,tick);}
@@ -194,7 +200,7 @@ public final class BoilerOperation {
             for(var r:List.copyOf(runs.values())) {
                 if(runs.get(r.unit)!=r)continue;
                 // A kettle's cycle waits for its tube island too, and restates the bath its tube side reads (WP5, KettleHeat).
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);}
+                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);cut.reweigh(r.unit);}
             }
         } finally{cycling=false;}
         schedule();

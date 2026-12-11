@@ -433,9 +433,11 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      */
     @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.nextCycle(p.desalter);through=Math.min(through,next>=committed?next:DesalterOperation.cycleAfter(p.desalter,committed));}}
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.cycleDue(p.desalter);through=Math.min(through,next>=committed?next:DesalterOperation.cycleAfter(p.desalter,committed));}}
         return through;
     }
+    /** After unit {@code desalter}'s cycle, each of its port islands is re-weighed: its replay may now reach the next cycle (as TowerCut#moved). */
+    void reweigh(long desalter){for(var n:Nozzle.values()){Long island=owner.apply(identity(desalter,n,true));if(island!=null&&coordinator.certified(island))coordinator.reconsiderShaftInput(island);}}
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         Map<Long,PortPlan> plans=null;
         for(var node:graph.reservoirs()) {

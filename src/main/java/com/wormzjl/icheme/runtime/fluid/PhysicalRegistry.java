@@ -181,7 +181,10 @@ public final class PhysicalRegistry {
     }
     /** Compiles the loaded registry once and binds every device to the island a checkpoint restored for it. */
     public void load() {
-        var islands=host.coordinator().snapshots();
+        // The islands as stored, not materialised: a load books no replay before the units' ports stand (they are installed
+        // after this read), so a certified port island saved at its unit's pending cycle stays there (batch
+        // 2026-12-10-test-world-utilities, D17). Only the islands' structure and stored contents are read here.
+        var islands=host.coordinator().observe();
         // A saved island is found again by what only it holds: its connections (compiled pipe identities, filters included),
         // its tanks, and for an island with no connection its one boundary. A generator or a void may be in several islands.
         var stock=new HashMap<Long,PassiveNetwork.Reservoir>();var stockModels=new HashMap<Long,FluidThermodynamics>();var cakes=new HashMap<Long,InlineFilter>();var byPipe=new HashMap<Long,Long>();var byTank=new HashMap<Long,Long>();var byLone=new HashMap<Long,Long>();
