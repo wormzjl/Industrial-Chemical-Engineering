@@ -851,6 +851,12 @@ public final class ProcessUnit {
         hazards.add(new EquipmentSigns.Hazard(lo, hi, java.util.Set.of(signs), reached));
     }
 
+    /**
+     * The parts no safety sign plate covers ({@link EquipmentSigns}), each a box {x0, y0, z0, x1, y1, z1} in the frame over
+     * the part and the room before it a plate would stand in: a burner's air inlet and its fan motor.
+     */
+    final List<double[]> signClear = new ArrayList<>();
+
     /** A heater's decks and ladders, for the access gates. */
     List<Deck> decks() {
         return List.copyOf(decks);

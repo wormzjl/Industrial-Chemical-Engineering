@@ -313,6 +313,36 @@ public final class ShellBoilerDesign extends UnitDesign {
         return face;
     }
 
+    /**
+     * A cast housing from {@code lo} to {@code hi}: a box whose four edges along x are rounded to radius {@code rc}, in
+     * {@code k} facets each; flat ends (the x faces) and flat runs between the rounds.
+     */
+    private static void housing(Mesh mesh, double[] lo, double[] hi, double rc, Material material) {
+        int k = 4;
+        double[] inside = {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, x = {1, 0, 0};
+        // The section's outline in (y, z), counter-clockwise seen from +x; each point with the round it lies on (null on a flat).
+        double[][] centres = {{hi[1] - rc, hi[2] - rc}, {hi[1] - rc, lo[2] + rc}, {lo[1] + rc, lo[2] + rc}, {lo[1] + rc, hi[2] - rc}};
+        var outline = new java.util.ArrayList<double[]>();
+        for (int c = 0; c < 4; c++)
+            for (int j = 0; j <= k; j++) {
+                double t = Math.PI / 2 * (c + (double) j / k);
+                outline.add(new double[]{centres[c][0] + rc * Math.sin(t), centres[c][1] + rc * Math.cos(t), c});
+            }
+        int m = outline.size();
+        for (int i = 0; i < m; i++) {
+            double[] p = outline.get(i), q = outline.get((i + 1) % m);
+            var quad = List.of(new double[]{lo[0], p[0], p[1]}, new double[]{hi[0], p[0], p[1]}, new double[]{hi[0], q[0], q[1]}, new double[]{lo[0], q[0], q[1]});
+            int c = (int) p[2];
+            boolean round = c == (int) q[2];
+            mesh.add(quad, inside, round ? new Mesh.Radial(new double[]{0, centres[c][0], centres[c][1]}, x) : Mesh.FLAT, material, null, null);
+        }
+        for (double end : new double[]{lo[0], hi[0]}) {
+            var face = new java.util.ArrayList<double[]>();
+            for (var p : outline) face.add(new double[]{end, p[0], p[1]});
+            mesh.add(face, inside, Mesh.FLAT, material, null, null);
+        }
+    }
+
     /** The burner's fan box, frame corners {lo, hi}: round the blast tube, down to the fuel line's height at least. */
     private static double[][] fanBox(double a, double furnace, double face, double d) {
         double hx = .18 + .1 * d, zt = face - .12, zb = Math.max(.12, zt - (.3 + .1 * d));
@@ -320,9 +350,12 @@ public final class ShellBoilerDesign extends UnitDesign {
     }
 
     /**
-     * L2 for a liquid fuel fired heater: a forced-draught monoblock burner on the door at the furnace's mouth (its blast tube,
-     * its fan box with the air intake's louvres on its front and a motor on its +x flank) and the control cabinet on the
-     * ground before the door's +x side, past the motor (the fuel line leaves the -x flank).
+     * L2 for a liquid fuel fired heater: a forced-draught monoblock burner on the door at the furnace's mouth and the control
+     * cabinet on the ground before the door's +x side, past the motor (the fuel line leaves the -x flank). As a monoblock
+     * burner is built (batch 2026-12-12-boiler-finish): a cast fan housing in its maker's red enamel, its edges along the
+     * fan's axis rounded; the fan's motor bolted on its +x flank (a motor on the face away from the boiler would leave the
+     * boiler's cells: the door stands 0.6 to 0.75 m in); the round air inlet with its guard in the upper half of that face,
+     * which no sign plate covers; the blast tube from the housing into the door, bolted to it by its mounting plate.
      */
     private static void fuelFront(ProcessUnit u, Frame f, double a, double y, double r, int n, double furnace, double front) {
         double face = door(u, f, a, y, r, n, front), d = 2 * r;
@@ -330,19 +363,35 @@ public final class ShellBoilerDesign extends UnitDesign {
         var box = fanBox(a, furnace, face, d);
         double[] lo = box[0], hi = box[1];
         double hx = hi[0] - a, zt = hi[2], zb = lo[2];
+        int st = ProcessUnit.sides(2 * tube);
         var blast = new Frame(new double[]{a, furnace, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0});
-        u.mesh.cylinder(blast, tube, zt, face, ProcessUnit.sides(2 * tube), Material.BURNER);
-        u.box(lo, hi, Material.BURNER, false);
+        u.mesh.prism(blast, tube, zt, face - .03, st, Material.MACHINE);
+        u.mesh.ring(blast, 0, 1.7 * tube, face - .03, face, st, 1, Material.MACHINE);
+        // The rounding stays clear of the fuel line's flange on the -x flank, REACH over the ground.
+        double rc = Math.min(Math.min(.45 * (zt - zb), .3 * (hi[1] - lo[1])), REACH - lo[1]);
+        housing(u.mesh, lo, hi, rc, Material.BURNER_CASING);
         u.solids.add(Solid.box(lo.clone(), new double[]{hi[0], hi[1], face}));
-        // The air intake: louvre bars across the lower half of the fan box's front.
-        double span = Math.min(.8 * hx, (hi[1] - lo[1]) / 2);
-        for (int k = 0; k < 4; k++) {
-            double yl = lo[1] + .12 * span + k * .22 * span;
-            u.mesh.bar(new double[]{lo[0] + .1 * hx, yl, zb - .02}, new double[]{hi[0] - .1 * hx, yl, zb - .02}, .05, new double[]{0, 1, -1}, Material.STEELWORK);
+        // The burner carries the hot surface's sign, on its own faces: not over its motor or its air inlet.
+        u.hazard(lo, hi, true);
+        // The air inlet: a bell-mouth ring round the dark inlet behind its guard, in the flat of the face's upper half. Where
+        // the housing is tall enough for both, it leaves a sign plate's room under it on the face.
+        double tall = hi[1] - lo[1], ri = Math.min(.55 * hx, (tall - 2 * rc) / 2 - .02);
+        double under = (tall - rc - EquipmentSigns.PLATE - .11) / 2;
+        if (under >= .12) ri = Math.min(ri, under);
+        double yi = hi[1] - rc - ri - .01;
+        if (ri > .06) {
+            int si = ProcessUnit.sides(2 * ri);
+            var inlet = Frame.of(new double[]{a, yi, 0}, 2, -1);
+            u.mesh.ring(inlet, ri, ri + .04, -zb, -zb + .04, si, 2, Material.BURNER_CASING);
+            u.mesh.disc(inlet, ri, -zb + .004, si, 1, Material.OPENING);
+            u.mesh.disc(inlet, ri, -zb + .03, si, 1, Material.FAN_GUARD);
+            u.signClear.add(new double[]{a - ri - .04, yi - ri - .04, zb - EquipmentSigns.BRACKET - EquipmentSigns.THICK, a + ri + .04, yi + ri + .04, zb});
         }
-        double rm = .07 + .05 * d, ym = furnace + .2 * hx;
-        u.motor(new Frame(new double[]{a + hx, ym, (zb + zt) / 2}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), rm, 0, 2.6 * rm, 0,
+        double rm = .07 + .05 * d, ym = furnace + .2 * hx, zm = (zb + zt) / 2;
+        u.motor(new Frame(new double[]{a + hx, ym, zm}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), rm, 0, 2.6 * rm, 0,
                 ym - .6 * rm, ProcessUnit.MotorDetail.PLAIN);
+        double rf = rm + .05;
+        u.signClear.add(new double[]{a + hx, ym - rf, zm - rf - EquipmentSigns.BRACKET - EquipmentSigns.THICK, a + hx + 2.6 * rm + .05, ym + rf, zm + rf});
         double width = Math.min(.7, .25 + .12 * d);
         cabinet(u, a + hx + 2.6 * rm + .12 + width, face, d);
     }
