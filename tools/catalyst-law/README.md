@@ -5,25 +5,31 @@ The law check of batch `2026-12-11-catalyst-trickle-bed` (`documentation/2026-12
 ## The source of the numbers
 
 - The feeds: `src/main/resources/data/icheme/materials/properties/crude_pc01.json` to `crude_pc12.json` (boiling point, molar mass, density, formula, viscosity table, the `content` and `corrosion` blocks) and `assays/*.json` (cut amounts, content targets). The script reads them at each run.
-- The constants: in the script, each with a mark in its comment. READ: seen on a page (the review's section 9 names the source). DERIVED: arithmetic on read values. RECALLED: from memory, to be read before the build. FIT: a game fit.
+- The constants: in the script, each with a mark in its comment. READ: seen on the paper's page (the review's sections 5 and 8 name the paper and the equation). DERIVED: arithmetic on read values. RECALLED: from memory, to be read before the build. FIT: a game fit.
+- Measured points of three papers (Korsten and Hoffmann 1996, Alvarez and Ancheyta 2008, Ma, Sakanishi and Mochida 1994) stand in the script as the values the checks compare with. Points from a figure are read by eye, about ±10 %.
 
 ## How to run
 
-From the worktree root (about three minutes; check 2's sensitivity runs twelve catalyst lives):
+From the worktree root (about four minutes; check 3 runs some forty catalyst lives):
 
 ```bash
 node tools/catalyst-law/law.mjs
 ```
 
-It prints:
+It prints, in this order:
 
-1. The calibration of the sulfur classes on Korsten and Hoffmann's lumped rate (vacuum gas oil, 370 °C, 10 MPa).
-2. Check 1: diesel desulfurisation depth for the reference catalyst and a designed catalyst, against an industrial anchor.
-3. Check 2: four catalyst designs on the heavy crude's vacuum residue over 8000 hours: activity, metals held, pore mouth, end of life.
-4. Check 3: hydrogen taken by hydrocracking from the cuts' formulas, with the adiabatic temperature rise.
-5. Check 4: particle size against effectiveness and pressure drop.
-6. Check 5: pilot against commercial bed heights at one space velocity: mass fluxes, pressure drop, liquid saturation, wetting.
+1. Calibration 1: the sulfur classes' constants from Ma's batch constants, with the energies and the hydrogen sulfide constant his rows give.
+2. Check 1: Korsten and Hoffmann's pilot points, with nothing fitted.
+3. Check 2: diesel desulfurisation depth against an industrial anchor, with two, three and four sulfur classes.
+4. Calibration 2: the bound sulfur of a residue on Alvarez and Ancheyta's points.
+5. Check 3: catalyst life: Newson's cases (four numbers fitted at the start of a run, the lives predicted), four designs on the heavy crude's vacuum residue, the order's sensitivity to the metals' carriers.
+6. Check 4: Stangeland's hydrocracking kernel on the twelve cuts, once through and as Mohanty's plant with recycle; hydrogen taken from the cuts' formulas.
+7. Check 5: particle size against effectiveness and pressure drop.
+8. Check 6: pilot against commercial bed heights at one space velocity: mass fluxes, pressure drop, liquid saturation, wetting.
+
+It throws if a kernel's shares do not sum to one, if the products' mass is not the feed's plus the hydrogen, if deposit and coke exceed a pellet's pore volume, or if the fit on Newson's start does not close.
 
 ## History
 
 - 2026-12-11: written for the design review. No fixture is made from it yet; work package K0 of the plan turns it into the reference run of the built laws, as `tools/cracking-law/` is for thermal cracking.
+- 2026-12-11: built again on the eleven fetched papers (review revision 2): the sulfur classes from Ma's absolute constants, Korsten and Hoffmann's pilot as a check, a bound sulfur class, the read hindrance law and deposit density with no fill factor, Stangeland's kernel, Larachi's corrected form.

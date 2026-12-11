@@ -1,6 +1,6 @@
 # Designed catalysts and the trickle-bed reactor: design plan
 
-Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for the owner to judge; no code is written. The research and the law check it rests on: [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md). The goal of the batch: a working hydrotreating and hydrocracking reactor.
+Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 2 (the fetched papers: decisions T3 and T12, sections 3.2, 3.3, 4 and 11). A design for the owner to judge; no code is written. The research and the law check it rests on: [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md). The goal of the batch: a working hydrotreating and hydrocracking reactor.
 
 ## 1. Summary
 
@@ -18,7 +18,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for th
 |---|---|---|---|
 | O1 | The largest operating pressure is 10 MPa above ambient (`EquipmentShape.MAX_OPERATING_PRESSURE`, every kind) | (a) Raise it to 20 MPa, with a thermo check of the cuts with hydrogen at 350 to 430 °C and 5 to 20 MPa first. (b) Keep 10 MPa: hydrotreating and mild hydrocracking only; a full-conversion hydrocracker (15 to 19 MPa) cannot be built | **Decided: (a).** Owner, 2026-12-11: "Yes, 20 MPa". Package P0, section 12.1 |
 | O2 | "Share in and out whenever possible" | (a) My reading: the zones of one reactor pass their stream to the next with no buffer; the quench mixes inside; the reactor has one account per nozzle. Two reactors in series each keep their accounts, with a line between. (b) Two reactors joined directly also share one account | (a) |
-| O3 | Papers | Review section 8, rows 1 to 4 first | Fetch as offered |
+| O3 | Papers | Review section 8 | **Done.** The owner fetched the eleven papers on 2026-12-11; the review and the law check use them |
 | O4 | The build | Start stage A after this design is accepted; the stages in the order of section 12 | Owner's word |
 
 ### 2.2 Taken (mine, reversible until the named package)
@@ -27,7 +27,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for th
 |---|---|---|---|
 | T1 | Four ports: FEED, HYDROGEN, QUENCH, EFFLUENT. One quench header; each distributor's control valve is inside the unit | `UnitPorts` has four slots and the drawn reactor has these four nozzles with one riser and valve per quench zone. A real unit has one quench header too | W2 |
 | T2 | The reactor is a cut unit, as the desalter and the boiler. No "Check parts" assembly in this batch | It runs when built and loaded. The loop round it (heater, separator, recycle compressor) is the player's piping | W2 |
-| T3 | Four new tags: `refractory_sulfur` (a part of `sulfur`), `asphaltene_nickel`, `asphaltene_vanadium` (parts of `nickel`, `vanadium`), `hydrogen_taken` | A product must remember which part of its sulfur and metals is left: after a first bed only the hard part remains. Without the tags a second reactor would see fresh feed. Section 4.2 | K1 |
+| T3 | Six new tags: `hindered_sulfur`, `refractory_sulfur`, `bound_sulfur` (parts of `sulfur`), `asphaltene_nickel`, `asphaltene_vanadium` (parts of `nickel`, `vanadium`), `hydrogen_taken` | A product must remember which part of its sulfur and metals is left: after a first bed only the hard part remains. Without the tags a second reactor would see fresh feed. Three classes of a distillate's sulfur, not two: a two-class lump leaves up to 1.6 times the sulfur of Ma's four groups, three stay within 4 % (review check 2). A residue's sulfur is its own class (review calibration 2). Section 4.2 | K1 |
 | T4 | No hydrocarbon type tags (aromatics, naphthenes, olefins) in this batch | Saturation runs on `hydrogen_taken` against a capacity per cut. Type tags come with the reformer and the cracker, which cannot run without them | K1 |
 | T5 | The rate laws carry Korsten and Hoffmann's own hydrogen and hydrogen sulfide solubility | Every hydrogen pair of the package is zero by rule, so the engine's dissolved hydrogen is no measured amount. The engine's flash still gives the phase split and the gas's partial pressures | K1 |
 | T6 | Catalyst wear runs in process time at `catalyst.yearProcessHours`, default 500 as the walls' | One pace for the plant. A residue catalyst of 11 months then lasts about 460 process hours (115 hours of play), a diesel catalyst of 3 years 1500 process hours. A config value | W3 |
@@ -35,7 +35,8 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 1. A design for th
 | T8 | A zone holds whole items: `floor(zone volume × bulk density / 100 kg)`; the rest of its height is inert balls. One catalyst design per zone | 1 item = 100 kg (owner). A 0.4 m pilot zone of 1 m holds one item | W1 |
 | T9 | A zone's wear is kept in four slices from top to bottom. Unloaded items carry their slice's wear, rounded to twentieths so equal items stack | The top of a bed takes the metals first; a zone of 577 items cannot keep 577 states | W3 |
 | T10 | The inlet ports stand at the outlet's pressure set plus the solved pressure drop, moved in steps of 0.2 bar with a hysteresis of half a step | Flow is set upstream and pressure downstream, as in a plant; a fouled bed pushes back on the feed pump and the compressor. A step is a registration revision, as a running column's stage pressures are; the hysteresis keeps a flow at a step's edge from moving the port back and forth | W2 |
-| T11 | Pilot sizes: the reactor's diameters start at 0.4 m (0.4, 0.6, 0.8, then 1 to 5 m by 0.5) | "Pilot to mass production" (owner). Check 5 of the review shows what a short bed costs | W1 |
+| T12 | The sulfur law's constants are fitted on measured points with gas and liquid at equilibrium: Ma's batch constants for the classes, Alvarez and Ancheyta's residue points for the bound class. Korsten and Hoffmann's printed constants are not used; their measured points are the check | Their constants belong to a model with a slow gas-liquid transfer of hydrogen sulfide, which a bed slice of the mod does not have (review 5.1). With Ma's constants their ten pilot points are predicted within a factor 1.21 | K0 |
+| T11 | Pilot sizes: the reactor's diameters start at 0.4 m (0.4, 0.6, 0.8, then 1 to 5 m by 0.5) | "Pilot to mass production" (owner). Check 6 of the review shows what a short bed costs | W1 |
 
 ## 3. The catalyst
 
@@ -63,14 +64,14 @@ The review's coverage check (section 7) shows this descriptor, with optional blo
 - Texture: surface area, porosity, pellet and bulk density, bed void by form.
 - Crush strength `σ0 exp(−b ε)` (fit): it sets the largest bed height above a zone and falls with pore volume and macropores.
 - Sites per function. Dispersed base metal is the loading up to the monolayer (4.2 atoms per nm², read), falling above it (fit). The promoter ratio multiplies it with a maximum at 0.3 (fit). Each metal pair gives the four functions in its own proportions (fit): direct desulfurisation, hydrogenation (hindered sulfur, nitrogen, saturation), demetallation, and acid cracking from the support's acid sites.
-- Effectiveness per reaction and reacting lump: `η = tanh φ / φ`, `φ = L sqrt(k / De)`, `De = D ε / τ F(λ)`, with `D` from the oil's viscosity and the molecule's size (a cut's own molar mass; 1.5 nm for free metals; 5.0 nm for asphaltene clusters), `λ` the molecule over the pore diameter, macropores a parallel path.
+- Effectiveness per reaction and reacting lump: `η = tanh φ / φ`, `φ = L sqrt(k / De)`, `De = D ε F(λ) / τ`, `F = (1 − λ)^3.5`, `τ` 1.4 (read: Chantong and Massoth 1983), with `D` from the oil's viscosity and the molecule's size, `λ` the molecule over the pore diameter, macropores a parallel path. Sizes: a cut's own molar mass for its free sulfur and nitrogen; 2.8 nm for sulfur bound in resins and asphaltenes and 4.4 nm for the metals' carriers (derived from Newson's effective diffusivities; the split of the metals into a free and an asphaltene class is settled in K0).
 
 ### 3.3 The state (wear, per slice of a zone and on an unloaded item)
 
 | State | Law | Reverses in a burn |
 |---|---|---|
-| Coke, kg per kg | Rises to a level per m² of surface that depends on the feed's asphaltenes and resins, the temperature, the hydrogen pressure and the acid sites, with a time constant; covers sites and narrows every pore. The coke's mass leaves the heaviest cuts | Yes |
-| Nickel, vanadium, kg per kg | What the oil lost, as sulfides; each class lays its deposit over the shell it reaches; the deposit narrows the pore mouth; a closed mouth ends the pellet. A fitted fill factor sets the level | No |
+| Coke, kg per kg | Rises to a level per m² of surface that depends on the feed's asphaltenes and resins, the temperature, the hydrogen pressure and the acid sites: about two thirds within the first hours, the rest with a time constant near 120 h (read: Matsushita 2004, Newson 1975); covers sites and narrows every pore. The coke's mass leaves the heaviest cuts | Yes |
+| Nickel, vanadium, kg per kg | What the oil lost, as sulfides of 3 g/cm³ (0.615 cm³ per g of metal, read: Newson 1975); each class lays its deposit over the shell it reaches; the deposit narrows the pore mouth; a closed mouth ends the pellet. Deposit and coke never exceed the pore volume. No fill factor: the read density and hindrance give the capacities of practice (review check 3) | No |
 | Sintered share | A rate above the phase's limit temperature (service or burn) | No |
 | Sulfided share | Rises with hydrogen sulfide in the gas above about 230 °C, taking its sulfur; falls slowly in hot gas without hydrogen sulfide | Set to 0 by a burn |
 | Process hours on stream | Counted | No |
@@ -96,16 +97,19 @@ A new law type `catalytic` on `reactions` records and a new site `CATALYST_BED`.
 
 | Record | Uses, makes | Rate | Hydrogen, heat |
 |---|---|---|---|
-| `desulfurisation_easy`, `desulfurisation_hindered` | `sulfur` (and `refractory_sulfur`) to hydrogen sulfide | First order, Korsten and Hoffmann's hydrogen term and hydrogen sulfide inhibition; relative rates per cut from the four groups (fit); 120 and 145 kJ/mol | 3 and 5 per sulfur atom; 60.4 kJ per mole of hydrogen |
+| `desulfurisation_easy`, `desulfurisation_hindered`, `desulfurisation_refractory`, `desulfurisation_bound` | `sulfur` (and its three part tags) to hydrogen sulfide | First order with Korsten and Hoffmann's form, `C_H2^0.45 / (1 + K C_H2S)^2`, `K` 48 100 cm³/mol at 370 °C on one hydrogen sulfide per sulfur. Constants at 360 °C on the reference catalyst: 1.94, 0.336, 0.115 (Ma 1994) and 0.028 (fitted on Alvarez and Ancheyta), in (cm³/(g s))(cm³/mol)^0.45; 95 kJ/mol for all (a fit between the read values). The bound class diffuses as a resin | 3 per sulfur atom for the easy class and 5 for the others (recalled; K0); 60.4 kJ per mole of hydrogen |
 | `denitrogenation` | `nitrogen` to ammonia | First order on the hydrogenation function, 105 kJ/mol | 6 per nitrogen atom; 64.9 kJ |
 | `demetallation_*` (nickel, vanadium; free and asphaltene) | The metal tags to the catalyst's deposit | First order; vanadium faster; the asphaltene class by its size | Negligible |
 | `asphaltene_conversion` | `asphaltenes` to `resins`, and the asphaltene metals to the free class | First order, hindered by size | Small |
 | `saturation` | `hydrogen_given` down, then `hydrogen_taken` up to the cut's capacity times an equilibrium share that falls with temperature and rises with pressure | First order to the equilibrium | 62 kJ per mole |
-| `hydrocracking` | A cut to lighter cuts and gas by a boiling-point kernel (Stangeland's form) | Rate rising with boiling point on the acid function; organic nitrogen and ammonia inhibit; constants after the papers | The hydrogen the products' formulas need; 49 kJ per mole |
+| `hydrocracking` | A cut to lighter cuts and gas by Stangeland's kernel (read: his eqs. 4 to 8), the product shares integrated over each cut's boiling range | His rate function of the boiling point on the acid function, the absolute rate and its 88 kJ/mol from Mohanty 1991; organic nitrogen and ammonia inhibit. His parameters `A`, `B`, `C` come from the catalyst's design (a fit: section 11) | The hydrogen the products' formulas need; 42 kJ per mole (Mohanty) |
 
 ### 4.2 Tags
 
-- `refractory_sulfur`, `asphaltene_nickel`, `asphaltene_vanadium`: bound, on the cuts, each a part of its parent tag with a default profile (the hindered share by boiling point; 0.33 of the metals, read). They move and mix as their parents do. A crude states them only through the parents' factors.
+- `hindered_sulfur`, `refractory_sulfur`, `bound_sulfur`, `asphaltene_nickel`, `asphaltene_vanadium`: bound, on the cuts, each a part of its parent tag with a default profile. They move and mix as their parents do. A crude states them only through the parents' factors.
+  - Hindered and refractory together: 0 of a cut's free sulfur at a boiling point of 270 °C, 0.6 from 350 °C (a fit on Ma's 41 % for a diesel), split 26 to 15 (Ma's groups 3 and 4).
+  - Bound: `4 × (resins + asphaltenes)` of the cut, at most 1, of the cut's sulfur (a fit on Alvarez and Ancheyta); the three free classes share the rest.
+  - Asphaltene metals: 0.33 of the metals (read).
 - `hydrogen_taken`: bound, kg of hydrogen a cut holds above its formula. Each cut's `content` block gains `saturable_hydrogen` (kg per kg, a fit to the cut's formula against its paraffin).
 
 ### 4.3 Closure
@@ -226,15 +230,21 @@ Review section 7. This batch adds dimethyl disulfide (sulfiding) through `tools/
 
 ## 11. Laws still to settle before their package (laws verified in planning)
 
-| Law | State | Settled by |
+Settled by the fetched papers (review, revision 2): the sulfur classes' absolute constants, the hindrance form and tortuosity, the deposit's density (no fill factor), the first coke's course, the hydrocracking kernel's equations, the trickle-bed forms.
+
+| Law | State after the papers | Settled by |
 |---|---|---|
-| Hindered sulfur class | About 3 times too slow on diesel with the type II factor, 5 times without (review check 1) | K0: a fit on the plant anchor and Ma 1994's absolute constants |
-| Type II factor | 2, from an excerpt | K0: read a source or keep it as a stated fit |
-| Metals fill factor | Capacity 2 to 4 times high (check 2) | K0: a fit to 10 to 25 and 50 to 100 g per 100 g; Newson 1975 if fetched |
-| Hydrocracking kernel | Constants unread | K0 after papers 1 and 2; until then the build of `hydrocracking` waits |
-| Hindrance form | Recalled | K0; a second form compared on check 2 |
+| Hydrogen order above 10 MPa | With 0.45 the equilibrium form gains nothing from 10 to 20 MPa; Korsten and Hoffmann measure 480 to 300 mg/kg (review check 1). The owner's 20 MPa makes this matter | K0: the order fitted on their pressure points (near 0.7, derived), Ma's constants converted again with it, checks 1 and 2 run again |
+| Type II factor | 2, from an excerpt. With it the diesel anchor is met at 355 °C and is a factor 1.3 short at 345 °C | K0: read a source or keep it as a stated fit |
+| The sulfur classes' energy | One value, 95 kJ/mol; the reads span 62 to 104 | K0 |
+| Hindered and refractory share above 350 °C | 0.6, a fit; with it Korsten and Hoffmann's pilot is predicted within 1.21 | K0 |
+| Bound sulfur | The share rule and one constant, fitted on twelve points within 1.30 | K0: their plant row (88 % against the pilot's 76 %) and Chen 2022's two beds as checks |
+| Metals in asphaltenes | The check has one free class and is three times too fast on a 22 % asphaltene residue | K0: the free and asphaltene classes with `asphaltene_conversion`, fitted on Alvarez and Ancheyta's nickel, vanadium and asphaltene points; check 3 run again |
+| Macropores | The macropore path never plugs: life beyond 6000 h where Newson's model gives 1.3 times | K0: a law for the filling of the mesopores along a macropore; the patent's two measured capacities (50 and 32 %) as the anchor |
+| Pore size against life | 4.8 times for 13 nm against 8 nm; Newson's model 2.2, practice about 2 | K0, with the row above |
+| The kernel's parameters from the design | Stangeland gives `A`, `B`, `C` as curves against the feed's paraffins for three catalysts; Mohanty's one set reproduces a plant within 5 wt% (check 4) | K0: a map from the acid support and the feed to `B` and `C`, stated as a fit; nitrogen inhibition on the rate |
 | Saturation capacity and equilibrium | Fit not yet run | K0: diesel hydrogen consumption and the plant's 14 K rise as anchors |
-| Coke level | Fit on two read anchors | K0 |
+| Coke level per surface area | A fit between two read levels (10 wt% on 250 m²/g, 20 g of carbon per 100 g on 200 m²/g) | K0 |
 | Thermo above 2 MPa with hydrogen | Not asserted by any test | P0: one qualification run at 350 to 430 °C, 5 to 20 MPa |
 
 ## 12. Work packages
@@ -243,8 +253,8 @@ Each stage is its own batch branch and merges on the owner's word. The main thre
 
 | Stage | Package | Content | Proof |
 |---|---|---|---|
-| A: science and data | K0 | The reference run: `tools/catalyst-law` extended to every law of section 11, its fits settled, a fixture written | The review's five checks with the anchors met |
-| | K1 | The `catalytic` law type and site, the reaction records, the four tags, `saturable_hydrogen`, support and phase records, dimethyl disulfide | `ReactionTest`, `MaterialCatalogTest`, tag tests |
+| A: science and data | K0 | The reference run: `tools/catalyst-law` extended to every law of section 11, its fits settled, a fixture written | The review's six checks with the anchors met |
+| | K1 | The `catalytic` law type and site, the reaction records, the six tags, `saturable_hydrogen`, support and phase records, dimethyl disulfide | `ReactionTest`, `MaterialCatalogTest`, tag tests |
 | | K2 | `science/catalyst`: design, pellet, activity, deposits, regeneration | Against the fixture, 1e-9 |
 | | K3 | `science/reactor`: hydraulics, solve, table, cycle, bands | Conservation over a thousand drifting cycles (as `ColumnCycleTest`); the checks through the engine's thermo |
 | B: simulator | S1 | Sheet unit, sizing rows, sheet file keys, `SentDesign` payload | Sheet tests, `SizingCoverageTest`, `FlowsheetPaletteCoverageTest` |
