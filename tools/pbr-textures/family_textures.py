@@ -53,6 +53,8 @@ stretched once over the face the design places them on (wrap off; their relief l
   edges and small corner fasteners. The sheet stretches once over each face.
 - motor_terminal_cover (32 x 32): the small motor terminal box's gasketed cover and four captive screws, fitted once.
 - intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands.
+- burner_casing (tiled, unpainted): a monoblock burner's cast fan housing in its maker's red enamel (batch
+  2026-12-12-boiler-finish; owner's pick 2026-12-12, "Burner red"). Smooth cast grain only: its edges are drawn rounded.
 
 The electrical substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md):
 - porcelain (tiled, unpainted): a bushing's or a post insulator's brown glazed porcelain. Small sheds round it, 125 mm
@@ -78,6 +80,7 @@ GREY = (NEUTRAL,) * 3
 BARE = (124.1, 130.1, 136.1)      # equipment_machine's mean: the line devices' unpainted parts
 SCREEN = (160.0, 165.0, 170.0)    # stainless wedge wire
 PORCELAIN = (112.0, 64.0, 42.0)   # brown glazed porcelain
+BURNER_RED = (184.0, 50.0, 42.0)  # a monoblock burner's red enamel
 GLAZE = lab_finish(.2, 13)
 
 
@@ -420,6 +423,13 @@ def porcelain():
     return f, True
 
 
+def burner_casing():
+    """A burner's cast fan housing in red enamel, tiled: smooth cast grain under the paint, nothing else."""
+    f = Face(N, N, BURNER_RED, PAINT, 407, grain=2.0)
+    cast_grain(f, 407, .2)
+    return f, True
+
+
 def battery_door():
     """Stretched once over a battery cabinet's front (0.9 m by 2 m): two leaves in their frame gap, three hinges on each
     outer edge, two full-height lock bars with their handles at the meeting stiles, a label plate on each leaf, a vent strip
@@ -505,6 +515,7 @@ SPRITES = {
     "motor_terminal_cover": (motor_terminal_cover, NEUTRAL, False, (9.0, 7.0)),
     "intake_screen": (intake_screen, None, False),
     "porcelain": (porcelain, None, False),
+    "burner_casing": (burner_casing, None, False),
     "battery_door": (battery_door, NEUTRAL, False, (14.0, 32.0)),
     "switchgear_panel": (switchgear_panel, NEUTRAL, False, (14.0, 23.0)),
 }

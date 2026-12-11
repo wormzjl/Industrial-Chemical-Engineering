@@ -72,7 +72,8 @@ public final class PortHover {
 
     private static String physicalName(Texts texts, String type, String role, boolean placeholder) {
         if (role.equals("blanket") || role.equals("relief")) return texts.get("fluid.accessory." + role);
-        if (type.equals(CoolingTowerUnit.INDUCED) || type.equals(CoolingTowerUnit.NATURAL))
+        // A tower's water ports by their vessel roles; its makeup and blowdown by their model ports' names.
+        if ((type.equals(CoolingTowerUnit.INDUCED) || type.equals(CoolingTowerUnit.NATURAL)) && (role.equals("in") || role.equals("out")))
             return texts.get("vessel.role." + (role.equals("in") ? "hot_water_inlet" : "cold_water_outlet"));
         var vesselRole = switch (role) {
             case "water_a" -> "water_inlet";

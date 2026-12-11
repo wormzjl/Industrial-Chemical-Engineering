@@ -40,7 +40,9 @@ class EquipmentTexturesTest {
             Map.entry("generator_grille", 64),
             Map.entry("motor_cooler_top", 64), Map.entry("motor_cooler_case", 64), Map.entry("motor_terminal_cover", 32),
             // The substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md).
-            Map.entry("porcelain", 64), Map.entry("battery_door", 64), Map.entry("switchgear_panel", 64));
+            Map.entry("porcelain", 64), Map.entry("battery_door", 64), Map.entry("switchgear_panel", 64),
+            // A burner's enamelled fan housing (batch 2026-12-12-boiler-finish).
+            Map.entry("burner_casing", 64));
     /** Heights for the relief sprites that are not square. */
     private static final Map<String, Integer> HEIGHT =
             Map.of("gearbox_flange", 16, "valve_arrow", 64, "motor_cooler_top", 128, "motor_cooler_case", 32);

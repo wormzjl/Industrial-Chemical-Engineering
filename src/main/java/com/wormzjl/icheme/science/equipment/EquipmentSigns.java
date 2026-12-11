@@ -283,6 +283,8 @@ public final class EquipmentSigns {
                 }
                 keepOut.add(local(box));
             }
+            // The parts the design keeps clear of plates (a burner's air inlet and fan motor), in the frame already.
+            for (var o : unit.signClear) keepOut.add(o.clone());
             for (var d : unit.decks()) decks.add(d.level() + Access.DECK);
             out = new Mesh(mesh.detail());
             out.transform(transform);
