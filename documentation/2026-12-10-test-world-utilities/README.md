@@ -92,6 +92,13 @@ limited").
   pipe block lay in the head ring; layout revision 4), and D13, a pipe before a cooling tower's makeup or blowdown nozzle
   now draws joined (`PhysicalFluidTopology.builtFaces`). Open findings: the column's steam valve reads 2/3 of its flow, a
   desalter BRINE overdraw at the server's stop. Review: TEST_WORLD_UTILITIES_REVIEW.md.
+- 2026-12-11: WP2 fixes before the merge, on the main thread's request. D14: the column's steam inlet stood open behind
+  its boilers' rows in every other cycle (`ControlConstraints.standing`); the steam valve now reads 5.958 kg/s and both
+  drums hold 1 020 kPa with steam equal to feed. D16: the sheet's suction class reads the pump's own limit. D17: a
+  desalter's and a boiler's port island replays only to its unit's next cycle, and a load books no replay before the
+  ports stand (no more BRINE overdraw). D15 (pump `CAVITATION` at σ 3.71): recorded, no change. The world's 33.3 MW
+  condenser against the sheet's 25.95 MW: the charge path, a follow-up. The 15-minute run (30 of 30) and the control
+  yard (15 of 15) passed on `74a905f8c`.
 
 ## Code areas (planned)
 

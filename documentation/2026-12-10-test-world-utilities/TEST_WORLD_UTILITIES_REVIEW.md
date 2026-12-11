@@ -16,6 +16,20 @@ cools its own condenser water. Branch `claude/trusting-khayyam-82d58c`, from 0.4
   the fill's outlet at 298.15 K, no island held. `review-control-yard` passed (15 of 15).
 - Fixed on the way, both older than this batch: a fuel boiler's fuel nozzle faced its own head ring from 3.2 m (D12),
   and a pipe before a cooling tower's makeup or blowdown nozzle was never drawn joined.
+- Fixed after the run, on the main thread's request ("fix bugs" before the merge):
+  - D14: the column's steam inlet stood open behind its own boilers' rows in every other cycle, so the boilers' cycles
+    swung and the steam valve read 2/3 of its flow (`ControlConstraints.standing`).
+  - D16: the sheet called a gas-saturated cold liquid a boiling suction. `Service.of` now reads the pump's own limit. The
+    review plant's cold water holds no gas and is unaffected.
+  - D17: a save replayed the desalter's brine port past a cycle that had not run, and minted water
+    (`replayThrough` on the desalter and the boiler cuts). A load did the same before the ports stood
+    (`PhysicalRegistry.load` no longer materialises: open to veto).
+- Explained, not this batch's: the world's condenser at 33.3 MW against the sized sheet's 25.95 MW, and its hotter
+  bottoms. The world's heater coil outlet stands near the column's pressure; the sheet's stands at 12.95 bar (item 4).
+- Recorded, no change (D15, option A, open to veto): the circulation pump's `CAVITATION` reading at σ = 3.71, under
+  the inception threshold 4. A flooded suction would need 0.64 m more head.
+- The 15-minute run on the final code (`74a905f8c`) passed: 30 of 30 reports steady, the steam valve at 5.958 kg/s,
+  both drums at 1 020.0 kPa with steam equal to feed, no `OVERDRAWN` at the stop. `review-control-yard` passed (15 of 15).
 
 ## Probes (plan section 3, "Probes")
 
@@ -99,9 +113,9 @@ set, throttled to the delivery. The blowdown stays at h_f(set), and the heat cou
 The tower on the sized run: evaporation 9.64 kg/s, blowdown 6.43 kg/s, makeup 16.07 kg/s, 2.5 cycles, fans at 70 % and
 7.4 kW, cold water 298.22 K.
 
-`cold water` reads as a boiling suction: the basin's water carries air at the basin's pressure. 723.8 kg/s then takes
-two runs of 0.6 m, yellow on the one-run row. A real loop of this size has two or more circulating pumps with their own
-suctions.
+`cold water` takes two runs of 0.6 m for 723.8 kg/s, yellow on the one-run row. A real loop of this size has two or more
+circulating pumps with their own suctions. It is a cold suction: the sheet's makeup is pure water (an earlier line here
+said "boiling, from dissolved air"; D16 corrects it).
 
 Size all takes the circulation from the run it starts with, as it takes every size: the tower's 30.25 MW there over
 41.8 kJ/kg. On the sized re-run the condenser takes 25.95 MW, not 29.97 MW, and the water warms 8.6 K, not 10 K. The
@@ -230,6 +244,178 @@ cell's port lane that joins back through it (`hiddenPortMeets`). A running colum
 it is unchanged. A converter's inner ports stand inside their vessel, where no pipe stands. Islands and joins are
 unchanged. Test: `PhysicalFluidTopologyTest.aPipeBeforeATowersOuterPortDrawsThatFace`.
 
+## D14: the column's steam inlet stood open behind its own boilers' rows
+
+**Expected:** two boilers deliver into one header, and the column's steam valve takes what its inlet plan asks, 5.958 kg/s
+on average. Each boiler's steam port regulates at its own plan, 4.083 kg/s (its rating). The header carries the sum, and
+the column's valve regulates below that sum. The steam drawn, the feed and the firing then hold steady from cycle to
+cycle.
+
+**What the code did:** cycle probes logged both boilers and the header island at every cycle over two reports. The feed
+was 0 in the window. The tower's GIVE case was not involved. The header island alternated in 100-tick blocks, locked to
+B-102's cycle ticks:
+- One block: the column's valve was `VALVE_OPEN` at 7.94 kg/s against its 4.26 kg/s target. B-101 regulated at 4.083 and
+  B-102 ran open at 3.86 kg/s, firing 9.44 MW.
+- The next block: the column's valve regulated at 3.97 kg/s. B-101 ran open at 3.08 and B-102 at 0.89, firing about
+  0.5 MW.
+
+The column's inlet plan then swung its gain between 4/3 and 2/3. It held 52 928 and 50 986 mol against its 39 685 mol aim.
+The report always sampled the low block, so the steam valve read 3.972 kg/s, 2/3 of the average (item 3).
+
+The cause is `ControlConstraints.standing`, the "lower target wins" rule (owner, 2026-11-02). It sorts flow regulators by
+rank, then by target. A cut unit's outlet port (its node is its valve) has rank 1, the same as the column's inlet. At
+4.26 kg/s the column's row sorted after both 4.083 rows. Its flow is their sum, so its row became dependent and "stood"
+open, and `DeviceModes` never let it regulate. At 3.97 kg/s it sorted first and regulated. Each block's plan moved the
+target across 4.083, so the order flipped at every cycle.
+
+**The fix (D14):** `standing` now sorts the regulators by `settled`. It places the rows in the old order. When a placed row
+fixes a regulator's flow above that regulator's own target, the regulator moves in front of the same-rank row that made
+it dependent, and the order is placed again. The lower target still wins on a line. A regulator whose flow other rows fix
+now stands open only where that flow is within its own target. Islands, ranks and the junction basis are unchanged.
+
+**After the fix** (the 15-minute run on the final code, below): the steam valve regulates and reads 5.150 kg/s at the
+first report, 5.955 at the sixth and 5.958 from the ninth to the thirtieth. At every report from the ninth on:
+- B-101 sends 4.083 kg/s (its rating) against 4.080 to 4.085 of feed, firing 9.44 MW at 1 019.6 to 1 020.0 kPa;
+- B-102 sends 1.875 kg/s against 1.873 to 1.876 of feed, firing 4.33 MW at 1 020.0 kPa.
+The sampled cycles balance, and 4.083 + 1.875 = 5.958 kg/s, the column's steam. No block alternates.
+
+This changes the order of the owner's "lower target wins" rule (2026-11-02) where a regulator's flow is fixed by rows of
+its own rank: open to veto.
+
+**Test:** `FlowControlTest.anInletFedByParallelOutletsRegulatesBelowTheirSum`. Two generators each feed a COLUMN_SENSOR
+valve at 0.02 into a header, which feeds an inlet valve at 0.015, 0.03 and 0.05. Below 0.04 the inlet regulates and
+takes its target. Above 0.04 it stands open and takes 0.04. The outlets stay at 0.02 or below. 15 of 15 passed.
+
+## D15: the circulation pump's CAVITATION (item 2)
+
+**Expected:** the basin holds water at 298 K, 1.0 m deep, under the atmosphere. The pump stands about 40 m away on a 0.8 m
+line. Its suction stands 1.9 m below atmospheric (about 1.4 m of lift and 0.4 m of losses). Water's vapour pressure at
+298 K is 3.2 kPa. The net positive suction head available is then about 8.2 m.
+
+**What the code reads:** NPSH available 8.17 m, NPSH3 2.20 m at a speed share of 0.685, so σ = 3.71. `MachineHealth` shows
+`CAVITATION` below `Wear.INCEPTION` = 4. The wear's intensity there is 0.027 of its peak. The vapour pressure is water's:
+`MoverSuction.release` leaves out dissolved N2 and O2 (above their critical temperatures), and the basin holds only the
+salts and hardness tags. So the reading follows the incipient-cavitation band (σ from 2.06 to 4), not the dissolved
+air. The review's earlier text (air-saturated water, "the same reading as the sheet's SUCTION_BOILING") was wrong. The
+sheet's `PUMP_NPSH` (HI, a 1 m margin) passes the pump. The review's circulation pump line now logs `npsh_available_m`,
+`npsh3_m` and `sigma`.
+
+**Choice taken (A, open to veto):** no rule change in this batch. The pump passes the sheet's HI margin, and at σ = 3.71
+the wear is a faint crackle. The other options:
+- B: the sheet's `PUMP_NPSH` asks NPSH available ≥ 4 × NPSH3. Every atmospheric-tank pump near D21's 3.3 m NPSH3 then
+  fails it, and sizing references move widely.
+- C: a flooded suction for the test world's pump. σ ≥ 4 needs 4 × 2.20 = 8.81 m available against 8.17 m: 0.64 m more,
+  for example the pump one block lower in a pit. Real circulating pumps stand that way. The pump's siting is WP2's own
+  stage, but the plant builder places every unit at y = 0, and a pit is a layout change with its own run.
+- D: the word shows only above a wear intensity, which changes D37.
+
+The main thread was asked and had not answered by the end of the work; A was the recommendation sent. Follow-up: make
+the sheet's margin and the world's inception rule agree.
+
+## D16: the sheet's suction class reads the pump's own limit
+
+**Expected:** the sheet calls a suction boiling when it stands within 0.3 bar of the pressure where it would flash in the
+pump. A trace of permanent gas leaves solution as a little gas, not as the vapour a pump cavitates on. That is the rule
+the world's pump already uses: `ReleasePressure.limit(p_v, E)`, the larger of the condensables' vapour pressure and the
+zone edge E, where a share of vapour by volume first appears.
+
+**What the code did:** `Service.of` compared the suction with the bubble pressure over all compounds. A water
+saturated with nitrogen at 1 atm and 298.15 K (x = 1.17e-5, as a basin under air) has its bubble pressure at 1.026 bar, over
+its own 1.013 bar, so the rule called it `SUCTION_BOILING`, although it boils at 3.2 kPa.
+
+**The review plant's own sheet is not affected.** Its makeup is pure water (`MAKEUP WATER`'s feed), and the tower adds
+only dissolved solids and hardness tags. So its cold water was a cold suction under the old rule too, and D16 moves no
+reference on it. The review's earlier line ("the basin's water carries air", a boiling suction) was never measured and
+was wrong.
+
+**The fix (D16):** `Service.of` reads `ReleasePressure.limit(FlowThermo.vapourPressure, FlowThermo.zoneEdge)`. The
+nitrogen-saturated water's edge is E = 0.71 bar, a spare of 0.30 bar, so it is `SUCTION_COLD` (at the 0.3 bar threshold).
+The dissolved gas still counts through E: at x = 1e-4 (bubble pressure 8.7 bar) the water is `SUCTION_BOILING`. A crude at
+400 K keeps its class: bubble 4.34 bar, p_v 2.21 bar, E 4.17 bar. The light ends are condensable, so the edge stays near
+the bubble pressure.
+
+**Tests:** `ServiceTest.aSuctionIsBoilingWithinItsThresholdOfItsEdge` (in place of the bubble-pressure test: BOILING at
+the edge + 0.25 bar, COLD at + 0.35) and `waterSaturatedWithAPermanentGasIsAColdSuction` (N2 at x = 1.17e-5 is COLD at
+101 325 Pa and 298.15 K; x = 1e-4 is BOILING). 24 of 24 passed.
+
+## D17: a desalter's and a boiler's certified port island replays to its unit's next cycle (item 5)
+
+**Expected:** an outlet port's account holds what the unit's last cycle credited. A port island takes from it only up to
+the unit's next cycle, and the next cycle credits again. A save materialises every certified island first: its replay
+books its takes through the save tick (`FluidWorldAuthority.capture`).
+
+**What the code did:** a certified island's replay stops at `Ports.replayThrough` (decision D A, the steam generation
+batch's WP7). Only the cooling tower answered it. At the stop after the 15-minute hold, the save replayed the desalter's
+BRINE port island past a cycle that had not run. It gave 2.4 times what the BRINE account held, on every component (15
+`OVERDRAWN` lines). The clamp booked the rest as the port's MINT record, so the ledger stayed exact, but water was made.
+Any save does it, an autosave included, whenever the island is certified across a cycle tick. The boilers' outlet ports
+had the same gap.
+
+**The fix (D17):**
+- `DesalterCut` and `BoilerCut` answer `replayThrough` as the tower does. They return the unit's next cycle, or the cycle
+  after it from a committed tick past it.
+- The bound moves only where its islands are re-weighed. The scheduler's check re-derives each certified island's
+  deadline from it, and the first form (`4c9462035`) failed three save-and-load tests on that check ("deadline=422137
+  expected MAX"). Now the unit's operation reads the bound without restoring its run (`cycleDue`): the run's next cycle,
+  else the saved state's, which is what a restore gives. A certified port island always has one or the other, because a
+  slice's `ready()` restores the run first. After each cycle the unit re-weighs its certified port islands (`reweigh`,
+  as `TowerCut#moved` does).
+- A load books no replay before the units' ports stand. `PhysicalRegistry.load` runs after the saved islands are
+  registered and before any unit installs its ports. It read the islands through `snapshots()`, which materialises
+  every certified island. So a port island saved at its pending cycle replayed past it at the load: the same overdraw,
+  moved from the save to the load. `KettleSteamTest`'s load continuation found it. With the shell's id lower, the saving
+  world's STEAM island stood at the pending cycle 4 037 while the loaded one stood at 4 081, and the cycles' duty
+  differed by 9.2e-4. `load` now reads the islands as stored (`coordinator.observe()`): it needs only their structure
+  and stored contents. The continuation matches to 2.2e-6. The tower's bound (WP7) had the same gap at a load.
+
+**Tests:** `DesalterOperationTest.aPortIslandReplaysToTheUnitsNextCycle` and
+`BoilerOperationTest.theSteamIslandReplaysToTheBoilersNextCycle`. `ReplayThroughTest` holds the coordinator to the bound.
+The save-and-load tests hold the rest: `BoilerCutTest` and `DesalterCutTest`'s `theUnitSavesExactlyAndALoadedWorldRunsOnFromIt`,
+`BoilerOperationTest.aLoadRebuildsTheLastFuelsHeatFromItsAccount`, and
+`KettleSteamTest.theTransitAndTheBathSurviveALoadWhicheverSideHasTheLowerId`.
+
+## Item 4: the world's condenser and bottoms against the sheet's
+
+**The sheet's figure:** 25.95 MW. The world is built from that run, the sized re-run, which sized the loop
+(`sizing loop condenser_MW=25.954`). 29.97 MW is the first, unsized run (typed coil drops, charge at the column at 6.11
+bar). Both appear above in their own rows. The review compares the world with 25.95 MW.
+
+**The column's inputs, sheet against world** (the sheet's streams from the review's new sizing log line; the world's
+from report 18 of the 15-minute run on `74a905f8c`, t = 21 561):
+
+| Input | Sized sheet | World |
+|---|---|---|
+| Steam | 5.96 kg/s at 425.02 K (417.45 K at 270.7 kPa in the column) | 5.958 kg/s at 417.5 K, 272.7 kPa |
+| Crude 4 (out of the last pumparound cooler) | 432.01 K | 431.0 K |
+| Heater inlet (E-101 out, crude 5) | 490.17 K | 501.7 K |
+| E-101 duty | 25.4 MW (scaled from the world's 0.4365 MW/K) | 30.86 MW |
+| Heater duty, absorbed | 71.95 MW, outlet 638.15 K at 1 295 kPa, 0.389 vapour by mass | 74.03 MW, coil outlet 638.2 K |
+| Heat from crude 4 to the coil outlet | 97.3 MW | 104.9 MW |
+| Charge at the column | the heater's stream, flashed in the column's feed stage | 637.7 K at 270.9 kPa |
+| Pumparounds | duty specs | 13.09, 21.01, 13.24 MW: the same specs |
+| Condenser | 25.95 MW | 33.32 MW |
+| Draws: kerosene, diesel, AGO | 410.8, 489.1, 536.0 K | 426.6, 503.8, 555.7 K |
+| Bottoms | 559.49 K | 569.6 K |
+
+**Mechanism:** the steam, the charge's mass, the coil outlet's temperature and the pumparound duties match. The heat into
+the charge does not: from crude 4 to the coil outlet the world adds 104.9 MW, the sheet 97.3 MW. With crude 4 1 K colder
+in the world (0.44 MW), the world's charge carries about 7.1 MW more into the column at the same 638 K. The condenser
+carries 7.4 MW more. The world's feed reaches the column only 0.5 K below the coil outlet. A letdown of 10 bar after the
+coil would cool a flashing feed by tens of kelvin, so the world's coil outlet stands near the column's pressure (inferred:
+the report reads no coil outlet pressure). The sheet's sized coils lose less than its typed drops, and its charge leaves
+the heater at 12.95 bar (see Sized above). At the lower pressure more crude vaporises at 638 K, so the same temperature
+holds more heat. With the pumparound duties fixed, the surplus leaves at the condenser and warms the trays: the draws run
+15 to 20 K hotter and the bottoms 10 K hotter. The hotter bottoms then lift E-101's outlet to 501.7 K, and the heaters
+fire less: 91.0 MW absorbed at the first report, while E-101 still stood at 481.5 K, down to 74.0 MW.
+
+**Physically**, the world's form is the real one. A crude heater's coil outlet stands just over the flash zone's
+pressure, and the crude vaporises in the coil. The sheet takes its letdown in the column's feed flash instead.
+
+**Not this batch's:** the charge path (charge pump, pumparound coolers, desalter, E-101, heaters and the feed line) is
+unchanged by WP2. WP2's saturated steam lowers the bottoms (D9: 4.7 K colder on the sample), and the condenser's duty is
+the column's own. The tower holds the fill's outlet at 298.15 K with its fans at 0.84, so the loop carries the 33.3 MW.
+Recorded as a follow-up: the sheet's charge pressure at the heater outlet against the world's.
+
 ## The hold (run option)
 
 `./gradlew runReviewWorldServer -PreviewBatch=review-operation -PreviewHold=18000` holds the plant 18 000 paced ticks (15
@@ -245,6 +431,57 @@ which checks:
 The test fails at the end if any report was off steady, naming the first. Unset (0), the gate runs as before. The bounds
 (`HOLD_PRESSURE`, `HOLD_LEVEL`, `HOLD_FLOW`, `HOLD_TEMPERATURE`) are my choice. The option stays: it is the batch's
 acceptance run and a tool for later batches.
+
+## The 15-minute run on the final code (D14 to D17)
+
+The same command on `74a905f8c`, one run, 2026-12-11. All 15 tests passed, and `review-control-yard` passed after it
+(15 of 15). `aCrudeColumnRuns` held 30 reports after DONE. Every report was `steady=true` with `held_islands=0`, and the
+column was on a solved table at every report. The start reached `utilities` at t = 4 901 and `drive` at t = 4 902; the
+first report came at t = 11 378 (11 777 in the last run). The log has no `OVERDRAWN` and no `CROSSED` line, at the stop
+or anywhere else.
+
+Against the last run (on `27164dec6`, the section below):
+- The steam valve reads the flow it passes, 5.958 kg/s from report 9 on. The last run read 3.969 to 3.972 kg/s: D14's low
+  block.
+- B-102 holds its set: 1 019.7 to 1 020.0 kPa from report 5 on. The last run held it 1 % under, at 1 006.5 to 1 009.7 kPa.
+- Each drum's sampled steam equals its feed: B-101's from report 4, B-102's from report 9 (its level loop opens its feed
+  at report 8). The last run sampled B-102 at 3.861 kg/s of steam and no feed at every report.
+- Unchanged at steady: the column's steam (1 190.55 kmol/h), the bottoms (569.6 K), the pumparounds and the fill's
+  outlet (298.15 K) to the last digit; the condenser (33.324 against 33.329 MW booked), the circulation (726.2 kg/s) and
+  the tower's duty (33.44 against 33.45 MW) within 0.01 MW. The circulation pump reads σ = 3.70 to 3.71 (D15).
+
+| # | t | steam valve kg/s | B-101 kPa, steam/feed kg/s, MW | B-102 kPa, steam/feed kg/s, MW | tower MW | steady, held | last run: valve | last run: B-102 kPa, steam/feed, MW | last run: tower MW |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 11378 | 5.150 | 1015.7, 3.940/0.000, 8.24 | 1018.3, 1.124/0.000, 2.29 | 30.12 | true, 0 | 3.969 | 1008.0, 3.861/0.000, 3.72 | 30.61 |
+| 2 | 11977 | 5.691 | 1019.9, 4.083/0.000, 8.19 | 1019.0, 1.554/0.000, 3.14 | 30.82 | true, 0 | 3.970 | 1007.4, 3.861/0.000, 0.00 | 31.19 |
+| 3 | 12576 | 5.870 | 1018.9, 4.083/3.956, 9.44 | 1019.6, 1.769/0.000, 3.56 | 31.35 | true, 0 | 3.971 | 1006.7, 3.861/0.000, 0.00 | 31.65 |
+| 4 | 13175 | 5.929 | 1019.1, 4.083/4.082, 9.44 | 1019.9, 1.840/0.000, 3.68 | 31.78 | true, 0 | 3.971 | 1006.5, 3.861/0.000, 0.48 | 32.02 |
+| 5 | 13774 | 5.948 | 1019.2, 4.083/4.082, 9.44 | 1020.0, 1.863/0.000, 3.73 | 32.12 | true, 0 | 3.971 | 1009.0, 3.861/0.000, 1.57 | 32.31 |
+| 6 | 14373 | 5.955 | 1019.3, 4.083/4.082, 9.44 | 1020.0, 1.871/0.000, 3.74 | 32.39 | true, 0 | 3.971 | 1009.6, 3.861/0.000, 1.74 | 32.54 |
+| 7 | 14972 | 5.957 | 1019.4, 4.083/4.082, 9.44 | 1020.0, 1.873/0.000, 3.74 | 32.61 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.78 | 32.73 |
+| 8 | 15571 | 5.957 | 1019.5, 4.083/4.082, 9.44 | 1019.7, 1.874/1.798, 4.34 | 32.78 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 32.88 |
+| 9 | 16170 | 5.958 | 1019.6, 4.083/4.082, 9.44 | 1020.0, 1.875/1.873, 4.34 | 32.91 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 32.99 |
+| 10 | 16769 | 5.958 | 1019.7, 4.083/4.082, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.02 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.09 |
+| 11 | 17368 | 5.958 | 1019.8, 4.083/4.082, 9.44 | 1020.0, 1.875/1.875, 4.33 | 33.11 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.16 |
+| 12 | 17967 | 5.958 | 1019.9, 4.083/4.082, 9.44 | 1020.0, 1.875/1.873, 4.33 | 33.18 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.22 |
+| 13 | 18566 | 5.958 | 1020.0, 4.083/4.082, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.23 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.27 |
+| 14 | 19165 | 5.958 | 1020.0, 4.083/4.082, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.27 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.30 |
+| 15 | 19764 | 5.958 | 1020.0, 4.083/4.082, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.31 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.33 |
+| 16 | 20363 | 5.958 | 1020.0, 4.083/4.082, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.34 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.36 |
+| 17 | 20962 | 5.958 | 1020.0, 4.083/4.083, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.36 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.38 |
+| 18 | 21561 | 5.958 | 1020.0, 4.083/4.083, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.38 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.39 |
+| 19 | 22160 | 5.958 | 1020.0, 4.083/4.083, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.39 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.41 |
+| 20 | 22759 | 5.958 | 1020.0, 4.083/4.083, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.40 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.41 |
+| 21 | 23358 | 5.958 | 1020.0, 4.083/4.083, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.41 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.42 |
+| 22 | 23957 | 5.958 | 1020.0, 4.083/4.081, 9.44 | 1020.0, 1.875/1.875, 4.33 | 33.42 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.43 |
+| 23 | 24556 | 5.958 | 1020.0, 4.083/4.085, 9.44 | 1020.0, 1.875/1.873, 4.33 | 33.42 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.43 |
+| 24 | 25155 | 5.958 | 1020.0, 4.083/4.085, 9.44 | 1020.0, 1.875/1.875, 4.33 | 33.43 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.44 |
+| 25 | 25754 | 5.958 | 1020.0, 4.083/4.081, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.43 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.44 |
+| 26 | 26353 | 5.958 | 1020.0, 4.083/4.080, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.44 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.44 |
+| 27 | 26952 | 5.958 | 1020.0, 4.083/4.085, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.44 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.44 |
+| 28 | 27551 | 5.958 | 1020.0, 4.083/4.085, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.44 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.45 |
+| 29 | 28150 | 5.958 | 1020.0, 4.083/4.080, 9.44 | 1020.0, 1.875/1.876, 4.33 | 33.44 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.45 |
+| 30 | 28749 | 5.958 | 1020.0, 4.083/4.082, 9.44 | 1020.0, 1.875/1.874, 4.33 | 33.44 | true, 0 | 3.972 | 1009.7, 3.861/0.000, 1.79 | 33.45 |
 
 ## The 15-minute run
 
@@ -361,35 +598,23 @@ finding below.
 - The bottoms leave at 569.6 K (`BOTTOMS0`), against 559.49 K in the sizing's run of the world sheet (see the findings).
   No world reading of the last run is stored to compare. On the bundled sample, the saturated steam leaves the bottoms
   4.7 K colder (D9).
-- Condenser 33.3 MW booked; pumparounds 13.09, 21.01 and 13.24 MW; heaters 41.2 and 39.9 MW (convection and radiant).
+- Condenser 33.3 MW booked; pumparounds 13.09, 21.01 and 13.24 MW; heaters 37.6 and 36.4 MW absorbed (convection and
+  radiant; 42.7 and 41.3 MW fired) at report 17.
 
-### Findings (no change made)
+### Findings
 
-- **The boilers' sampled cycles do not balance.** At the sampled phase, for 25 reports: B-101 reads 3.712 kg/s of steam
-  against 3.194 kg/s of feed, B-102 3.861 against 0, both at a level that holds to 0.01 m³. B-102's sampled firing, 1.8 MW,
-  is far under the 5.5 MW its average 2.38 kg/s needs. So feed, steam and firing swing between the cycles in a period the
-  report cannot see. Candidates, neither checked: the feed reaches the drum in uneven parts as its island books it, or the
-  level and firing loops hunt (WP1 removed `FEED_BOUND`; step 7 of `BoilerOperation.cycle` records an earlier alternation
-  between the clamps). The diagnosis needs the boilers' lines at every cycle over one report: proposed, not run. The
-  hold's bounds on pressure and level held at every report.
-- **The world's condenser books 33.3 MW, where the sheet sized the loop on 25.95 MW.** The tower holds the fill's outlet
-  at 298.15 K with its fans at 0.84 and the circulation at its design. The world column's own solve sets that duty. Not
-  explained here.
-- **The world's bottoms leave at 569.6 K, where the sizing's run of the world sheet reads 559.49 K.** Not explained here.
-- **The column's steam valve reads 3.972 kg/s**, exactly 2/3 of the 5.958 kg/s the column takes and the boilers feed on
-  average (measured). Read from `plant.world.view(valve).massFlow()`. The mechanism is not checked. A player reading that
-  valve would see 2/3 of its flow.
-- **`desalter status=OVERDRAWN … nozzle=BRINE`**, 15 lines, one per component, at the server's stop after the hold, none
-  during it. Each gave about 2.4 times what its account held; the clamp books the rest as the port's MINT record, so the
-  ledger stays exact. `review-control-yard`'s shorter run shows none at its stop. No stored run with a running column
-  exists to compare. The mechanism is not checked.
-- **The circulation pump reads `CAVITATION`** for the whole hold ("limit 159 887 Pa on this fluid"). The basin's water is
-  saturated with air, so its bubble pressure stands over the suction's. That is the same reading as the sheet's
-  `SUCTION_BOILING` on the cold water. The pump runs at its flow.
-- **B-102 sits 1 % under its set**, at 1 006.5 to 1 009.7 kPa, with its sampled firing at 0 to 3.7 MW. B-101 holds 1 018.5
-  to 1 021.6 kPa. The two drums share the 5.96 kg/s as 3.58 and 2.38 kg/s. Within the hold's 5 % bound.
-
-
+The run on `27164dec6` found these. Each was diagnosed after the run, and the fixes are D14 to D17 above.
+- **The boilers' sampled cycles did not balance.** At the sampled phase B-101 read 3.712 kg/s of steam against 3.194 of
+  feed, and B-102 3.861 against 0 at a 1.8 MW firing. The header alternated between cycles: D14.
+- **The column's steam valve read 3.972 kg/s**, 2/3 of the 5.958 kg/s it passes on average. The report sampled D14's low
+  block: D14.
+- **The world's condenser books 33.3 MW against the sized sheet's 25.95 MW, and its bottoms leave at 569.6 K against
+  559.49 K.** The world's charge carries more heat into the column, and the charge path is not this batch's: item 4.
+- **`desalter status=OVERDRAWN … nozzle=BRINE`**, 15 lines at the server's stop: the save replayed the port island past a
+  cycle that had not run: D17.
+- **The circulation pump reads `CAVITATION`**, at σ = 3.71 under the inception threshold 4, not from dissolved air: D15.
+- **B-102 sat 1 % under its set**, at 1 006.5 to 1 009.7 kPa, within the hold's 5 % bound. The two drums shared the 5.96
+  kg/s as 3.58 and 2.38 kg/s. After D14, B-101 regulates at its rating and B-102 takes the rest.
 
 ## Probes and run options
 
@@ -400,6 +625,11 @@ finding below.
   size), `FrontProbe` (every designed shape's nozzle fronts, now `everyNozzleFacesACellOutsideItsUnit`), `TableProbe` and
   `FuelLines` (the layout table's lines before and after D12), and the earlier `KettleProbe`, `SampleProbe` and
   `RowProbe` (D9 and D11). Nothing under `src/` holds a probe.
+- **The cycle probes of D14** (`PROBE_CYCLE`, `PROBE_BOOK`, `PROBE_PLAN`, `PROBE_VALVE`, `PROBE_INLET` and others in
+  `BoilerOperation`, `BoilerCut` and `ColumnOperation`) and the `PROBE_K` prints of D17 in `KettleSteamTest`: temporary,
+  never committed. The D14 set is kept as `tmp/wp2-utilities/probe/cycle-probes.patch`.
+- **Kept in the review's log:** the circulation pump's `npsh_available_m`, `npsh3_m` and `sigma` (D15), and the sizing
+  sheet's column streams and condenser duty (`review_operation sizing column`, item 4).
 
 ## Choices taken
 
@@ -466,19 +696,39 @@ finding below.
   door, at the line's height, and its flange stands past the shell's −x face. Nothing clips.
 - `review-operation` with the hold and `review-control-yard`: one run each on `27164dec6`, both 15 of 15 passed. The runs
   before them stopped at the build (D12) and at the settle step (the drawn joins): each was read from its log.
+- After D14, D16 and the first D17 form (`4c9462035`): `select --since 5800dc124`, 816 picks, no `FULL`. `test`: 577
+  classes, 3 809 tests, 5 failures: the Chinese width test, and the four save-and-load tests of D17's first form.
+  `holdGates`: 14 classes, 96 tests, 0 failures. `equipmentGates`: 1 class, 31 tests, 0 failures.
+- On the final code (`74a905f8c`): the six classes D17 touches, run whole (`BoilerCutTest`, `BoilerOperationTest`,
+  `DesalterCutTest`, `KettleSteamTest`, `DesalterOperationTest`, `ReplayThroughTest`): 51 tests, 0 failures. Then
+  `select --since 4c9462035`, 491 picks, no `FULL`, less LanguageFilesTest (left for the translation commit) and those six: `test` 322 classes, 2 122 tests, 1 failure (the Chinese
+  width test); `holdGates` 8 classes, 73 tests, 0 failures; `equipmentGates` 1 class, 31 tests, 0 failures.
+- `select` reports the GameTest and campaign steps due (`BoilerCut` changed), and the solver regression due after D14
+  (`ControlConstraints` changed): the final lane's, not run here.
+- No reference moved: D14 to D17 needed no re-pin in the picked tests. The 15-minute run's steady readings outside the
+  boilers and the steam valve are within 0.01 MW of the last run.
+- `review-operation` with the hold and `review-control-yard` on `74a905f8c`: one run each, both 15 of 15 passed (the
+  section on the final code).
 
 ## Follow-ups
 
 - `steam-generation.md`: remove the stale trap on steam lines on `icheme:refinery`.
 - The plan's package id: `icheme:refinery`, not `icheme:tjl20_methane`.
 - In-game look of the boilers, the tower and the loop: not seen in a client.
-- The column's steam valve reads 2/3 of the flow it passes (findings above): a diagnosis of `view(valve).massFlow()` on a
-  running column's steam station.
-- The desalter's BRINE overdraw at the server's stop after a long run: a diagnosis, from a held run's stop.
+- The sheet's charge pressure at the heater outlet against the world's (item 4). The sized sheet's coil outlet stands at
+  12.95 bar and flashes in the column's feed stage. The world's stands near the column's pressure and vaporises in the
+  coil, so the column gets about 7 MW more, the condenser 33.3 MW and not 25.95 MW. Either the sheet takes the letdown
+  before the column, as a real heater does, or the world's sizing reads the sheet as it is. That is a sizing-sheet
+  question for its own batch.
+- The circulation pump's `CAVITATION` at σ = 3.71 (D15, option A taken): the sheet's NPSH margin and the world's
+  inception rule disagree; option C (a flooded suction, 0.64 m more) stays open.
+- `IslandCoordinator.presentation`'s preview target does not read `Ports.replayThrough`: a view of a certified port
+  island may show it past its unit's pending cycle. A preview books nothing, so no account moves (read, not run).
 - `select` reports the hold-fuzz campaign due (`PhysicalFluidTopology` changed): the final lane's.
 - `everyNozzleFacesACellOutsideItsUnit` rasters 808 shapes in `equipmentGates`. The same check in
   `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe` is left out of the lane for cost: merge prep weighs it against
   the lane's ceiling.
 - The two left-out `ProcessUnitTest` methods that fail on code unchanged since main: STIRRED_REACTOR 3.2 m's and
   GRATE_BOILER 6.5 to 10.5 m's necks, and a 1 400 kW MOTOR's frame.
-- The boilers' cycles at every cycle over one report (the first finding).
+- `select` reports the regression, GameTest and campaign steps due (`ControlConstraints`, `BoilerCut` changed): the final
+  lane's.
