@@ -83,6 +83,17 @@ limited").
   NECK)`, also grew the 2.6 and 2.8 m boxes by one cell. 1.2 to 2.8 m are unchanged; on 3.0 to 3.8 m the FUEL pipe block
   moves from (0,1,0) to (−1,1,0) and no box changes. No nozzle faces its own unit on any of the 808 designed shapes.
   The shell boiler's layout revision goes from 3 to 4.
+- 2026-12-11: WP2's 15-minute run passed on `27164dec6`: 30 of 30 reports steady, the column on a solved table, both
+  boilers at their set, the basin at its level, the circulation 0.3 % over design, the fill's outlet at 298.15 K, no
+  island held. First steam came 229 s of play after the check. `review-control-yard` passed 15 of 15. D13: a pipe before
+  a tower's makeup or blowdown nozzle is now drawn joined (an older defect). The owner asked to fix bugs before the
+  merge, so WP2 now fixes its findings:
+  - the boilers' cycles that do not balance;
+  - CAVITATION on the circulation pump;
+  - the steam valve reading 2/3 of its flow;
+  - the world's condenser and bottoms against the sheet;
+  - the desalter's BRINE overdraw at the stop.
+  It then reruns the hold.
 - 2026-12-10: AGENTS.md audit at the owner's request. `COLLABORATION.md` and `rules/physics.md` were read late, the
   choices above were first taken as "open to veto" instead of offered as options, and the index status was stale (fixed
   `7ea5e309d`). The briefs file was not written to `research/`: the worktree hook blocks writes to the main checkout.
