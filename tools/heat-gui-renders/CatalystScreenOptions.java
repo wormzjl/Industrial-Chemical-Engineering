@@ -54,11 +54,11 @@ final class CatalystScreenOptions {
     // ---- The sample (section 1) ----
 
     /** Zone bounds from the top of the bed, m; each zone's inlet temperature, its rise, and its first-order constant (fitted to the thermowells). */
-    static final double[] Z = {0, 2, 8, 16}, IN = {345.0, 346.6, 352.0}, RISE = {1.6, 13.2, 14.4}, K = {2.2, 3.0, 2.0};
+    static final double[] Z = {0, 2, 8, 16}, IN = {345.0, 346.6, 352.0}, RISE = {1.6, 13.2, 14.8}, K = {2.2, 3.0, 2.0};
     static final double BED = 16, DIAMETER = 2.4, QUENCH = 8.0;
     static final double[] WELLS = {1.0, 3.0, 6.0, 8.5, 12.0, 15.5};
     static final String[] READINGS = {"346.2", "351.8", "359.6", "353.4", "361.9", "366.3"};
-    static final String[] ZONE_CATALYST = {"Guard ring", "NiMo trilobe", "NiMo trilobe"};
+    static final String[] ZONE_CATALYST = {"NiMo ring", "NiMo trilobe", "NiMo trilobe"};
     /** The selected zone (index) and the selected thermowell (index). */
     static final int SELECTED_ZONE = 1, SELECTED_WELL = 3;
 
@@ -72,7 +72,7 @@ final class CatalystScreenOptions {
     /** A catalyst's stroke colour: one per library entry, from the kit's palette. */
     static int stroke(String catalyst) {
         return switch (catalyst) {
-            case "Guard ring" -> Palette.YELLOW;
+            case "NiMo ring" -> Palette.YELLOW;
             case "NiMo trilobe" -> Palette.TEAL;
             default -> Palette.RED;
         };
@@ -80,7 +80,7 @@ final class CatalystScreenOptions {
 
     static int fillOf(String catalyst) {
         return switch (catalyst) {
-            case "Guard ring" -> Palette.YELLOW_FILL;
+            case "NiMo ring" -> Palette.YELLOW_FILL;
             case "NiMo trilobe" -> Palette.TEAL_FILL;
             default -> Palette.RED_FILL;
         };
@@ -118,7 +118,7 @@ final class CatalystScreenOptions {
             }
             case 1 -> {
                 rows.add(group("Zone 2", keys(key("previous", "<"), key("next", ">")),
-                        new Column.Choice("Guard ring", null, false, "pick/0"),
+                        new Column.Choice("NiMo ring", null, false, "pick/0"),
                         new Column.Choice("NiMo trilobe", null, true, "pick/1"),
                         new Column.Choice("CoMo trilobe", null, false, "pick/2"),
                         keys(key("item", "Copy from item"), key("shop", "Copy from shop"))));
@@ -189,7 +189,8 @@ final class CatalystScreenOptions {
     // ---- The vessel's elevation (one method for the three sets) ----
 
     /** Where the elevation stands: the shell's left and right, the bed's top and bottom, px a metre of height, the head's depth. */
-    record Elevation(int left, int right, int bedTop, int bedBottom, double s, int head) {
+    /** {@code inert}: the inert packing's layer above zone 1 and under the last zone, px; it counts in no axis or number. */
+    record Elevation(int left, int right, int bedTop, int bedBottom, double s, int head, int inert) {
         int y(double z) {
             return bedTop + (int) Math.round(z * s);
         }
@@ -199,12 +200,16 @@ final class CatalystScreenOptions {
         }
     }
 
-    /** The elevation centred on {@code cx} in {@code h} px from {@code y0}: the height to scale, the width at twice that scale and at least 24 px, a 3 px nozzle at each end. */
+    /**
+     * The elevation centred on {@code cx} in {@code h} px from {@code y0}: the height to scale, the width at twice that scale
+     * and at least 24 px, a 3 px nozzle at each end, and a layer of inert packing above zone 1 and under the last, each 8 %
+     * of the drawn vessel (heads, packing and zones: 0.08 (2.4 s + 16 s) / 0.84 = 1.75 s).
+     */
     static Elevation fit(int cx, int y0, int h) {
-        double s = (h - 6) / (BED + 2 * 1.2);
-        int head = (int) Math.round(1.2 * s), width = Math.max(24, (int) Math.round(2 * DIAMETER * s));
-        int top = y0 + 3 + head;
-        return new Elevation(cx - width / 2, cx - width / 2 + width, top, top + (int) Math.round(BED * s), s, head);
+        double s = (h - 6) / (BED + 2 * 1.2 + 2 * 1.752);
+        int head = (int) Math.round(1.2 * s), inert = (int) Math.round(1.752 * s), width = Math.max(24, (int) Math.round(2 * DIAMETER * s));
+        int top = y0 + 3 + head + inert;
+        return new Elevation(cx - width / 2, cx - width / 2 + width, top, top + (int) Math.round(BED * s), s, head, inert);
     }
 
     /**
@@ -216,22 +221,30 @@ final class CatalystScreenOptions {
         var m = c.measure();
         int w = e.right() - e.left();
         double r = w / 2.0;
-        // The shell: a line-coloured silhouette, its inside one px in.
-        for (int y = e.bedTop() - e.head(); y < e.bedBottom() + e.head(); y++) {
-            double dy = y < e.bedTop() ? (e.bedTop() - y - 0.5) / e.head() : y >= e.bedBottom() ? (y - e.bedBottom() + 0.5) / e.head() : 0;
+        // The shell: a line-coloured silhouette, its inside one px in; its straight side runs from the top packing to the bottom's.
+        int upper = e.bedTop() - e.inert(), lower = e.bedBottom() + e.inert();
+        for (int y = upper - e.head(); y < lower + e.head(); y++) {
+            double dy = y < upper ? (upper - y - 0.5) / e.head() : y >= lower ? (y - lower + 0.5) / e.head() : 0;
             if (dy > 1) continue;
             double half = r * Math.sqrt(1 - dy * dy);
             int x0 = (int) Math.round(e.cx() - half), x1 = (int) Math.round(e.cx() + half);
             if (w % 2 == 1) x1++;
             c.fill(x0, y, x1, y + 1, Palette.LINE);
-            boolean edge = y == e.bedTop() - e.head() || y == e.bedBottom() + e.head() - 1;
+            boolean edge = y == upper - e.head() || y == lower + e.head() - 1;
             if (!edge && x1 - x0 > 2) c.fill(x0 + 1, y, x1 - 1, y + 1, Palette.BG);
         }
-        // The bed: a band a zone, packed pellets as dots in the catalyst's colour (the guard ring's coarser).
+        // The inert packing above zone 1 and under the last: neutral grey balls, larger than a catalyst's dots.
+        for (int[] band : new int[][]{{upper, e.bedTop()}, {e.bedBottom(), lower}}) {
+            c.fill(e.left() + 1, band[0], e.right() - 1, band[1], 0xFF2E3438);
+            for (int y = band[0] + 1; y + 2 <= band[1]; y += 3)
+                for (int x = e.left() + 2 + ((y / 3) % 2) * 2; x + 2 <= e.right() - 1; x += 4)
+                    c.fill(x, y, x + 2, y + 2, 0xFF8E979C);
+        }
+        // The bed: a band a zone, packed pellets as dots in the catalyst's colour, one pattern for every catalyst.
         for (int i = 0; i < 3; i++) {
             int y0 = e.y(Z[i]), y1 = e.y(Z[i + 1]);
             c.fill(e.left() + 1, y0, e.right() - 1, y1, fillOf(ZONE_CATALYST[i]));
-            int pitch = i == 0 ? 4 : 3, dot = i == 0 ? 2 : 1;
+            int pitch = 3, dot = 1;
             for (int y = y0 + 1; y + dot <= y1; y += pitch)
                 for (int x = e.left() + 2 + ((y / pitch) % 2) * (pitch / 2); x + dot <= e.right() - 1; x += pitch)
                     c.fill(x, y, x + dot, y + dot, alpha(stroke(ZONE_CATALYST[i]), 0x90));
@@ -246,7 +259,7 @@ final class CatalystScreenOptions {
             c.outline(e.left() - 2, y0 - 1, w + 4, y1 - y0 + 2, 0xFFFFFFFF);
         }
         // Nozzles: the feed and the hydrogen on the top head, the effluent on the bottom, the quench on the side.
-        int topY = e.bedTop() - e.head(), botY = e.bedBottom() + e.head();
+        int topY = upper - e.head(), botY = lower + e.head();
         if (named) {
             // Hydrogen on the head's left shoulder, named at the left; the feed on its right, named at the right.
             int hx = e.cx() - w / 4, fx = e.cx() + w / 4;
@@ -267,13 +280,17 @@ final class CatalystScreenOptions {
             c.text("Quench", e.cx() + 4, botY + 4, Palette.MUTED);
         }
         // The thermowells: ticks on the left of the shell, the selected one bright.
+        // Their labels a line apart at least: a label that would touch the one under it moves up.
+        int[] at = new int[WELLS.length];
+        for (int j = 0; j < WELLS.length; j++) at[j] = e.y(WELLS[j]) - 4;
+        for (int j = WELLS.length - 1; j > 0; j--) at[j - 1] = Math.min(at[j - 1], at[j] - 9);
         for (int j = 0; j < WELLS.length; j++) {
             int y = e.y(WELLS[j]);
             boolean chosen = select && j == SELECTED_WELL;
             int colour = chosen ? 0xFFFFFFFF : Palette.MUTED;
             c.fill(e.left() - 5, y, e.left(), y + 1, colour);
             String text = wellText == null ? "TI-" + (j + 1) : wellText[j];
-            c.text(text, e.left() - 7 - m.width(text), y - 4, chosen ? 0xFFFFFFFF : Palette.MUTED);
+            c.text(text, e.left() - 7 - m.width(text), at[j], chosen ? 0xFFFFFFFF : Palette.MUTED);
         }
     }
 
@@ -291,7 +308,7 @@ final class CatalystScreenOptions {
 
     static void reactorA(Canvas c, Rect box) {
         var m = c.measure();
-        String[] callouts = {"Zone 1  2.0 m  Guard ring", "Zone 2  6.0 m  NiMo trilobe", "FV-1  quench  5200 Nm³/h", "Zone 3  8.0 m  NiMo trilobe"};
+        String[] callouts = {"Zone 1  2.0 m  NiMo ring", "Zone 2  6.0 m  NiMo trilobe", "FV-1  quench  5200 Nm³/h", "Zone 3  8.0 m  NiMo trilobe"};
         int text = 0;
         for (var t : callouts) text = Math.max(text, m.width(t));
         var probe = fit(0, box.y() + 2, box.h() - 4);
@@ -432,20 +449,22 @@ final class CatalystScreenOptions {
             dot(c, x, y, full ? 0xFFFFFFFF : alpha(0xFFFFFFFF, 0x70));
         }
         if (full) {
-            String out = "366.4 °C";
+            String out = "366.8 °C";
             c.text(out, lastX + 3, lastY - 8, Palette.TEXT);
         }
     }
 
     /** Option B's Reactor tab: the callouts of option A, each at its zone's height, over the faint curve. */
     static void calloutsBeside(Canvas c, Rect chart, Elevation e) {
-        String[] texts = {"2.0 m  Guard ring", "6.0 m  NiMo trilobe", "FV-1  quench  5200 Nm³/h", "8.0 m  NiMo trilobe"};
+        String[] texts = {"2.0 m  NiMo ring", "6.0 m  NiMo trilobe", "FV-1  quench  5200 Nm³/h", "8.0 m  NiMo trilobe"};
         double[] at = {1.0, 5.0, QUENCH, 12.0};
         for (int i = 0; i < texts.length; i++) {
             int y = e.y(at[i]);
             boolean chosen = i == 1;
             int x = chart.x() + 6;
             if (i == 2) y += 6;
+            // A backing band under the text, so the faint curve behind stays clear of it.
+            c.fill(x - 2, y - 5, x + c.measure().width(texts[i]) + 2, y + 5, 0xF00E161C);
             c.text(texts[i], x, y - 4, chosen ? 0xFFFFFFFF : Palette.TEXT);
         }
     }
@@ -594,7 +613,7 @@ final class CatalystScreenOptions {
     static void pellet(Canvas c, Rect area) {
         var m = c.measure();
         // A trilobe of lobe radius r spans 3.73 r across and 3.5 r down (2 r over its centre, 1.5 r under).
-        double lobe = Math.min(area.w() / 3.8, (area.h() - 24) / 3.5);
+        double lobe = Math.min(area.w() / 3.8, (area.h() - 27) / 3.5);
         double cx = area.x() + area.w() / 2.0, cy = area.y() + 1 + 2 * lobe;
         int minY = (int) (cy - 2.1 * lobe), maxY = (int) Math.ceil(cy + 1.5 * lobe);
         for (int y = minY; y <= maxY; y++) {
@@ -615,7 +634,7 @@ final class CatalystScreenOptions {
         scaleBar(c, x0, x1, y, "1.3 mm");
         // The rim's label, in the rim's colour.
         String reach = "Metals reach";
-        c.text(reach, (int) cx - m.width(reach) / 2, y + 12, 0xFF6FC2B4);
+        c.text(reach, (int) cx - m.width(reach) / 2, y + 13, 0xFF6FC2B4);
     }
 
     static void scaleBar(Canvas c, int x0, int x1, int y, String label) {
@@ -623,7 +642,7 @@ final class CatalystScreenOptions {
         c.fill(x0, y, x1, y + 1, Palette.TEXT);
         c.fill(x0, y - 2, x0 + 1, y + 3, Palette.TEXT);
         c.fill(x1 - 1, y - 2, x1, y + 3, Palette.TEXT);
-        c.text(label, (x0 + x1 - m.width(label)) / 2, y + 2, Palette.TEXT);
+        c.text(label, (x0 + x1 - m.width(label)) / 2, y + 4, Palette.TEXT);
     }
 
     /**
@@ -635,7 +654,7 @@ final class CatalystScreenOptions {
     static void pore(Canvas c, Rect area, int channel, boolean deposit) {
         var m = c.measure();
         double nm = channel / 9.0;
-        int wall = Math.max(5, channel / 6), tall = 11 + 2 * wall + channel + 22;
+        int wall = channel < 20 ? 2 : Math.max(3, channel / 6), tall = 11 + 2 * wall + channel + 22;
         int top = area.y() + Math.max(0, (area.h() - tall) / 2) + 11 + wall, bottom = top + channel, cy = (top + bottom) / 2;
         int x0 = area.x() + 2, x1 = area.right() - 2;
         // The walls: alumina, grained.
@@ -763,9 +782,9 @@ final class CatalystScreenOptions {
     }
 
     static void shopA(GuiPrototypes.Door d, Rect box) {
-        int topH = 76;
+        int topH = 51;
         pellet(d.c, new Rect(box.x() + 2, box.y() + 2, 62, topH - 2));
-        pore(d.c, new Rect(box.x() + 68, box.y() + 1, box.w() - 70, topH - 1), 30, false);
+        pore(d.c, new Rect(box.x() + 68, box.y() + 1, box.w() - 70, topH - 1), 13, false);
         d.c.fill(box.x() + 2, box.y() + topH + 1, box.right() - 2, box.y() + topH + 2, alpha(Palette.LINE, 0x90));
         scrolledTable(d, new Rect(box.x() + 1, box.y() + topH + 4, box.w() - 2, box.h() - topH - 5));
     }
@@ -897,15 +916,43 @@ final class CatalystScreenOptions {
                 points.add(new int[]{(int) Math.round(xOf.applyAsDouble(352.0)), qy});
             }
         }
-        for (int i = 1; i < points.size(); i++)
+        var line = new java.util.HashSet<Long>();
+        for (int i = 1; i < points.size(); i++) {
             line(c, points.get(i - 1)[0], points.get(i - 1)[1], points.get(i)[0], points.get(i)[1], Palette.ACCENT);
+            trace(line, points.get(i - 1)[0], points.get(i - 1)[1], points.get(i)[0], points.get(i)[1]);
+        }
         var m = c.measure();
         for (int j = 0; j < WELLS.length; j++) {
-            int x = (int) Math.round(xOf.applyAsDouble(Double.parseDouble(READINGS[j]))), y = e.y(WELLS[j]);
+            int x = (int) Math.round(xOf.applyAsDouble(Double.parseDouble(READINGS[j]))), y = e.y(WELLS[j]), w = m.width(READINGS[j]);
             dot(c, x, y, 0xFFFFFFFF);
-            c.text(READINGS[j], Math.min(x + 3, chart.right() - m.width(READINGS[j])), y - 4, Palette.TEXT);
+            // Each value where the line leaves it clear: at the right, else at the left, else under at the left, else under at the right.
+            int[][] places = {{x + 3, y - 4}, {x - 3 - w, y - 4}, {x - 3 - w, y + 2}, {x + 3, y + 2}};
+            int[] at = places[0];
+            for (var place : places)
+                if (place[0] >= chart.x() && place[0] + w <= chart.right() && clear(line, place[0] - 1, place[1] - 1, w + 2, 10)) { at = place; break; }
+            c.text(READINGS[j], at[0], at[1], Palette.TEXT);
         }
         c.text("°C", chart.right() - m.width("°C") - 1, e.bedBottom() + 2, Palette.MUTED);
+    }
+
+    /** The pixels of the line from (x0, y0) to (x1, y1), as {@link #line} draws them. */
+    static void trace(java.util.Set<Long> into, int x0, int y0, int x1, int y1) {
+        int dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+        while (true) {
+            into.add(((long) x0 << 32) | (y0 & 0xFFFFFFFFL));
+            if (x0 == x1 && y0 == y1) return;
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+    }
+
+    /** Whether no pixel of {@code line} lies in the box at ({@code x}, {@code y}), {@code w} by {@code h}. */
+    static boolean clear(java.util.Set<Long> line, int x, int y, int w, int h) {
+        for (int yy = y; yy < y + h; yy++)
+            for (int xx = x; xx < x + w; xx++)
+                if (line.contains(((long) xx << 32) | (yy & 0xFFFFFFFFL))) return false;
+        return true;
     }
 
     /** The right glass's stepper: the page's title centred between the ‹ and › keys. */
