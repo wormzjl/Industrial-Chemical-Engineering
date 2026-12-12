@@ -2352,7 +2352,7 @@ class ProcessUnitTest {
 
     /**
      * Every trickle-bed size, the pilot ones too (plan T11), at both bed counts' ends on its default support, and the stated
-     * reactors: decks walked and ladders climbed. {@link #everyUnitsDecksAreWalkedAndLaddersClimbed} stops on an older unit's
+     * reactors: decks walked and ladders climbed, a player getting off each ladder at its landing. {@link #everyUnitsDecksAreWalkedAndLaddersClimbed} stops on an older unit's
      * open item before it reaches them.
      */
     @Test
@@ -2366,6 +2366,11 @@ class ProcessUnitTest {
         for (var shape : shapes)
             try {
                 walkedAndClimbed(shape);
+                // And a player climbs each ladder and gets off at its landing (PlayerWalk.leave), as on every other unit.
+                for (var l : ProcessUnit.of(shape).ladders()) {
+                    String why = PlayerWalk.leave(shape, l);
+                    if (why != null) failed.add(shape.diameter() + " m x " + (int) shape.tangentLength() + " skirt " + shape.support() + " " + l + ": " + why);
+                }
             } catch (AssertionError e) {
                 String m = String.valueOf(e.getMessage());
                 failed.add(shape.diameter() + " m x " + (int) shape.tangentLength() + " skirt " + shape.support() + " zones " + shape.zoneHeights() + ": "
