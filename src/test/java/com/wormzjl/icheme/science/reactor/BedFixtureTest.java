@@ -34,6 +34,8 @@ class BedFixtureTest {
     private static final String PACKAGE = "icheme:refinery";
     /** The law check's units against SI: mol/cm³ to mol/m³, cm³/(g s) to m³/(kg s). */
     private static final double PER_CUBIC_CENTIMETRE = 1e6, CUBIC_CENTIMETRE_PER_GRAM = 1e-3;
+    /** Hydrogen's molar mass as the records' profile takes it (tools/crude-grades/content-profile.mjs), kg/mol. */
+    private static final double HYDROGEN_MOLAR_MASS = .002016;
 
     private static JsonObject read() {
         try (InputStream in = BedFixtureTest.class.getResourceAsStream(FIXTURE)) {
@@ -42,6 +44,15 @@ class BedFixtureTest {
     }
     private static void near(double expected, double actual, String what) {
         assertEquals(expected, actual, 1e-9 * Math.abs(expected) + 1e-300, what);
+    }
+    /** Mohanty, Saraf and Kunzru 1991's product form, held in the tests only (production cracks with Stangeland's form). */
+    static final StangelandKernel.Form MOHANTY = new StangelandKernel.Form(229.5, 2.5, 50);
+
+    /** Mohanty, Saraf and Kunzru 1991's rate (eq. 9) of a cut boiling at {@code boilingKelvin}, relative: 1.00 at the 638 K cut; 0 below 127 °C. Tests only. */
+    static double mohantyRate(double boilingKelvin) {
+        double t = boilingKelvin - 273.15;
+        if (t < 127) return 0;
+        return .494 + .52e-2 * t - 2.185e-5 * t * t + .312e-7 * t * t * t;
     }
     private static double d(JsonObject o, String key) { return o.get(key).getAsDouble(); }
     private static double[] array(JsonArray a) {
@@ -105,13 +116,13 @@ class BedFixtureTest {
         for (var element : sets) {
             var set = element.getAsJsonObject();
             String form = set.get("form").getAsString();
-            var kernelForm = form.equals("mohanty") ? StangelandKernel.Form.MOHANTY : StangelandKernel.Form.STANGELAND;
+            var kernelForm = form.equals("mohanty") ? MOHANTY : StangelandKernel.Form.STANGELAND;
             double b = d(set, "B"), c = d(set, "C");
             double[] rate = array(set.getAsJsonArray("rate"));
             var products = set.getAsJsonArray("products");
             for (int j = 0; j < cuts.size(); j++) {
                 String at = form + " B " + b + " C " + c + " cut " + j;
-                double r = form.equals("mohanty") ? StangelandKernel.mohantyRate(cuts.get(j).boilingKelvin()) : StangelandKernel.stangelandRate(d(set, "A"), cuts.get(j).boilingKelvin());
+                double r = form.equals("mohanty") ? mohantyRate(cuts.get(j).boilingKelvin()) : StangelandKernel.stangelandRate(d(set, "A"), cuts.get(j).boilingKelvin());
                 near(rate[j], r, at + " rate");
                 var p = products.get(j).getAsJsonObject();
                 double[] cut = array(p.getAsJsonArray("cut"));
@@ -186,13 +197,21 @@ class BedFixtureTest {
         var saturation = CASES.getAsJsonObject("saturation");
         var species = CATALOG.crackingSpecies(PACKAGE);
         var capacity = saturation.getAsJsonArray("capacity");
+        var names = CATALOG.conservedComponents(PACKAGE);
+        var saturable = CATALOG.saturableHydrogen(PACKAGE);
         assertEquals(12, capacity.size());
         for (var element : capacity) {
             var c = element.getAsJsonObject(); String id = c.get("id").getAsString();
             var s = species.stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow();
-            near(d(c, "fa"), RateTerms.aromaticShare(s.carbon(), s.hydrogen()), id + " aromatic share");
+            // The law check's capacity form (K0.6, a fit), held here only: production reads the records' saturable_hydrogen.
+            double share = Math.min(1, Math.max(0, .4 * (2.2 - s.hydrogen() / s.carbon())));
+            double molesPerKilogram = .5 * share * (s.carbon() / s.molarMass());
+            near(d(c, "fa"), share, id + " aromatic share");
             near(d(c, "carbon"), s.carbon() / s.molarMass(), id + " carbon, mol/kg");
-            near(d(c, "capacity"), RateTerms.saturationCapacity(s.carbon(), s.hydrogen(), s.molarMass()), id + " capacity, mol/kg");
+            near(d(c, "capacity"), molesPerKilogram, id + " capacity, mol/kg");
+            // The records hold it in kg of hydrogen per kg, to six digits.
+            double record = saturable[names.indexOf(id)], fixture = d(c, "capacity") * HYDROGEN_MOLAR_MASS;
+            assertEquals(fixture, record, 1e-5 * fixture, id + " saturable_hydrogen against the law check's capacity");
         }
         var law = law("saturation").saturation().orElseThrow();
         var equilibrium = saturation.getAsJsonArray("equilibrium");

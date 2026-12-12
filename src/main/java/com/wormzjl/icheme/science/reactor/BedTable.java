@@ -22,8 +22,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
         notices = Set.copyOf(notices);
     }
 
-    /** What a table notes: a solubility outside its measured range, a zone wetted under 0.8, a zone above its catalyst's limit, a pressure drop above the weakest zone's limit. */
-    public enum Notice { SOLUBILITY_EXTRAPOLATED, LOW_WETTING, EXCURSION, PRESSURE_DROP_HIGH }
+    /**
+     * What a table notes: a solubility outside its measured range, a zone wetted under 0.8, a zone above its catalyst's limit, a
+     * pressure drop above the weakest zone's limit, a catalyst zone with no liquid (its rates are 0: the bed has no law for
+     * vapour-phase hydrotreating).
+     */
+    public enum Notice { SOLUBILITY_EXTRAPOLATED, LOW_WETTING, EXCURSION, PRESSURE_DROP_HIGH, DRY_ZONE }
 
     /** The four metal classes a deposit is kept by: free vanadium, free nickel, vanadium in asphaltenes, nickel in asphaltenes (the law check's order). */
     public static final int METAL_CLASSES = 4;

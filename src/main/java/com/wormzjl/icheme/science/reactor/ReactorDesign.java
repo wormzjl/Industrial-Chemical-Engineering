@@ -17,7 +17,7 @@ import java.util.Optional;
  * its capacity needs the pellet's bulk density ({@code science/catalyst.Pellet}), so that check is the caller's, with
  * {@link #itemCapacity}.
  */
-public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distributor> distributors, List<Double> thermowellMetres, Sets sets) {
+public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distributor> distributors, List<Thermowell> thermowells, Sets sets) {
     /** The fewest and most zones. */
     public static final int FEWEST_ZONES = 1, MOST_ZONES = 4;
     /** The shortest and tallest zone, m. */
@@ -39,6 +39,13 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
         }
     }
 
+    /**
+     * A thermowell point: the zone it stands in (0 at the top) and its depth below that zone's top, m of bed. A point below
+     * the bed the zone's items fill reads the bed's outlet (the converter's matter, not a refusal).
+     */
+    public record Thermowell(int zone, double depthMetres) {
+    }
+
     /** A distributor between two zones: whether its quench is on, and its valve's capacity, kg/s (0 with the quench off). */
     public record Distributor(boolean quench, double valveCapacityKilogramsPerSecond) {
     }
@@ -57,7 +64,7 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
     public ReactorDesign {
         zones = List.copyOf(zones);
         distributors = List.copyOf(distributors);
-        thermowellMetres = List.copyOf(thermowellMetres);
+        thermowells = List.copyOf(thermowells);
         Objects.requireNonNull(sets);
     }
 
@@ -66,7 +73,7 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
         return Math.PI * diameterMetres * diameterMetres / 4;
     }
 
-    /** The zones' set heights together, m: the span the thermowells stand in. */
+    /** The zones' set heights together, m. */
     public double height() {
         double h = 0;
         for (var zone : zones) h += zone.heightMetres;
@@ -87,7 +94,7 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
      * {@code design} if every value lies in its range, else a refusal naming the field: a diameter of {@link #NARROWEST} to
      * {@link #WIDEST} m; {@link #FEWEST_ZONES} to {@link #MOST_ZONES} zones, each {@link #SHORTEST_ZONE} to {@link #TALLEST_ZONE} m,
      * with items only with a catalyst and a valid catalyst design; one distributor between each two zones, a quench's valve
-     * capacity above 0 and none with the quench off; at most {@link #MOST_THERMOWELLS} thermowells, each inside the zones' span;
+     * capacity above 0 and none with the quench off; at most {@link #MOST_THERMOWELLS} thermowells, each in a zone and no deeper than its set height;
      * an outlet pressure above 0 and at most {@link EquipmentShape#MAX_OPERATING_PRESSURE}; one quench flow set per distributor,
      * not negative, 0 with the quench off. Never repairs a value.
      */
@@ -114,9 +121,12 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
             if (d.quench ? !(d.valveCapacityKilogramsPerSecond > 0) || Double.isInfinite(d.valveCapacityKilogramsPerSecond) : d.valveCapacityKilogramsPerSecond != 0)
                 throw new IllegalArgumentException("distributors[" + i + "].valve_capacity_kilograms_per_second: above 0 and finite with the quench on, 0 with it off, got " + d.valveCapacityKilogramsPerSecond);
         }
-        if (design.thermowellMetres.size() > MOST_THERMOWELLS) throw new IllegalArgumentException("thermowell_metres: at most " + MOST_THERMOWELLS + ", got " + design.thermowellMetres.size());
-        double span = design.height();
-        for (int i = 0; i < design.thermowellMetres.size(); i++) range("thermowell_metres[" + i + "]", design.thermowellMetres.get(i), 0, span);
+        if (design.thermowells.size() > MOST_THERMOWELLS) throw new IllegalArgumentException("thermowells: at most " + MOST_THERMOWELLS + ", got " + design.thermowells.size());
+        for (int i = 0; i < design.thermowells.size(); i++) {
+            var well = design.thermowells.get(i);
+            if (well.zone < 0 || well.zone >= n) throw new IllegalArgumentException("thermowells[" + i + "].zone: 0 to " + (n - 1) + ", got " + well.zone);
+            range("thermowells[" + i + "].depth_metres", well.depthMetres, 0, design.zones.get(well.zone).heightMetres);
+        }
         var sets = design.sets;
         if (!(sets.outletPascal > 0 && sets.outletPascal <= EquipmentShape.MAX_OPERATING_PRESSURE))
             throw new IllegalArgumentException("sets.outlet_pascal: above 0 and at most " + EquipmentShape.MAX_OPERATING_PRESSURE + ", got " + sets.outletPascal);

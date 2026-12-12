@@ -28,11 +28,11 @@ public final class StangelandKernel {
 
     /**
      * A printed form of the kernel: the butanes' share {@code C exp(-0.00693 (1.8 t_b - offset))} (t_b in °C), and the products
-     * spread from {@code start} (°C) to the cut's boiling point less {@code gap} (K). Stangeland's own (F: from 50 F to TBP less
-     * 100 F) and Mohanty, Saraf and Kunzru 1991's (eqs. 4 and 5: from 2.5 °C to t_b less 50 °C).
+     * spread from {@code start} (°C) to the cut's boiling point less {@code gap} (K). Production cracks with Stangeland's own (F:
+     * from 50 F to TBP less 100 F); the tests hold Mohanty, Saraf and Kunzru 1991's (eqs. 4 and 5) beside it.
      */
     public record Form(double offset, double start, double gap) {
-        public static final Form STANGELAND = new Form(218, 10, 100 / 1.8), MOHANTY = new Form(229.5, 2.5, 50);
+        public static final Form STANGELAND = new Form(218, 10, 100 / 1.8);
     }
 
     /** A cut's normal boiling point and its range's edges, K. */
@@ -127,13 +127,6 @@ public final class StangelandKernel {
         double t = ((boilingKelvin - CELSIUS) * 1.8 + 32) / 1000;
         if (t <= .25) return 0;
         return (t + a * (t * t * t - t)) * (t < .325 ? .33 : t < .375 ? .78 : 1);
-    }
-
-    /** Mohanty, Saraf and Kunzru 1991's rate (eq. 9) of a cut boiling at {@code boilingKelvin}, relative: 1.00 at the 638 K cut; 0 below 127 °C. */
-    public static double mohantyRate(double boilingKelvin) {
-        double t = boilingKelvin - CELSIUS;
-        if (t < 127) return 0;
-        return .494 + .52e-2 * t - 2.185e-5 * t * t + .312e-7 * t * t * t;
     }
 
     /**

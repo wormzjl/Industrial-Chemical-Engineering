@@ -60,17 +60,4 @@ public final class RateTerms {
                 * DeterministicMath.pow(fugacityPascal / law.halfFugacityPascal(), n);
         return k / (1 + k);
     }
-
-    /** The aromatic share of a cut's carbon from its formula: {@code 0.4 (2.2 - H/C)}, in 0 to 1 (K0.6, a fit). */
-    public static double aromaticShare(double carbon, double hydrogen) {
-        return Math.min(1, Math.max(0, .4 * (2.2 - hydrogen / carbon)));
-    }
-
-    /**
-     * A cut's capacity for hydrogen, mol per kg: half a mole per mole of aromatic carbon (K0.6), {@code carbon} and
-     * {@code hydrogen} the atoms of its formula, {@code molarMass} kg/mol.
-     */
-    public static double saturationCapacity(double carbon, double hydrogen, double molarMass) {
-        return .5 * aromaticShare(carbon, hydrogen) * (carbon / molarMass);
-    }
 }

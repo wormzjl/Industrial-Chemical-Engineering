@@ -54,6 +54,26 @@ public final class Solubility {
         return NORMAL_LITRES_PER_MOLE * PASCAL_PER_MEGAPASCAL / (lambda * liquidDensity);
     }
 
+    /**
+     * The law's reference state's oil density, kg/m³, at {@code kelvin} for an oil of specific gravity {@code gravity}: the law
+     * check's linear expansion {@code 999 sg (1 - 0.00065 (T - 288.7))} (a fit). For saturation's reference hydrogen only
+     * ({@link #referenceHydrogen}); every bed state reads its flash's density.
+     */
+    public static double referenceDensity(double gravity, double kelvin) {
+        return 999 * gravity * (1 - .00065 * (kelvin - 288.7));
+    }
+
+    /**
+     * Saturation's reference dissolved hydrogen, mol/m³: {@code law}'s reference hydrogen pressure over the Henry constant at its
+     * reference temperature, in an oil of {@code standardDensity} kg/m³ at {@link #referenceDensity} (the law's reference state,
+     * no flash). 0 with no cut.
+     */
+    public static double referenceHydrogen(double referencePascal, double referenceKelvin, double standardDensity) {
+        if (!(standardDensity > 0)) return 0;
+        double sg = gravity(standardDensity);
+        return referencePascal / henry(hydrogenLambda(referenceKelvin, sg), referenceDensity(sg, referenceKelvin));
+    }
+
     /** Whether a state of {@code kelvin} and {@code gravity} lies outside the correlations' measured range. */
     public static boolean outside(double kelvin, double gravity) {
         return kelvin > MEASURED_KELVIN || gravity > MEASURED_GRAVITY;
