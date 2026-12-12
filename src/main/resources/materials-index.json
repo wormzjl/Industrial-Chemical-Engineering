@@ -249,5 +249,7 @@
   "data/icheme/materials/reactions/demetallation_nickel.json",
   "data/icheme/materials/reactions/asphaltene_conversion.json",
   "data/icheme/materials/reactions/saturation.json",
-  "data/icheme/materials/reactions/hydrocracking.json"
+  "data/icheme/materials/reactions/hydrocracking.json",
+  "data/icheme/materials/reactions/denitrogenation.json",
+  "data/icheme/materials/reactions/denitrogenation_bound.json"
 ]

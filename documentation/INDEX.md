@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-12-catalyst-records/](2026-12-12-catalyst-records/README.md) | Package K1 of the catalyst work: the catalytic law, the catalyst bed site, catalytic reaction records, part tags, catalyst supports, phases and designs | In progress since 2026-12-12 |
 | [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | In progress since 2026-12-12 (the laws' reference run closed; no code yet) |
 | [2026-12-12-boiler-finish/](2026-12-12-boiler-finish/README.md) | The shell boiler's burner redrawn as a monoblock burner: a rounded red housing, a round air inlet, sign plates kept off the inlet and motor | Merged as 0.43.3 2026-12-12 (final lane at `373423754`; one GameTest's drop check fixed at `8be822cf0`) |
 | [2026-12-12-dcs-boiler-lines/](2026-12-12-dcs-boiler-lines/README.md) | A shell boiler's and a cooling tower's lines on the DCS plant sheet end at their tile's ports, not open; a vessel labelled by what it is (B-, CT-, V-); the test world station places its boilers and cooling tower beside the column | Merged as 0.43.3 2026-12-12 (final lane at `373423754`; one GameTest's drop check fixed at `8be822cf0`) |

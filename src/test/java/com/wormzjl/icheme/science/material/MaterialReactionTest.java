@@ -22,7 +22,8 @@ class MaterialReactionTest {
         assertTrue(failure.getMessage().startsWith(ROOT+path+": "+field),failure.getMessage());
     }
     private static Reaction record(String id){return CATALOG.reaction(id).orElseThrow(()->new AssertionError(id));}
-    private static final Set<Site> ALL=EnumSet.allOf(Site.class),VESSELS=EnumSet.of(Site.VESSEL,Site.COLUMN_BOTTOM);
+    // ALL: every site a tag-pass record can name; CATALYST_BED is a catalytic record's alone (K1 of batch 2026-12-12-catalyst-records).
+    private static final Set<Site> ALL=EnumSet.complementOf(EnumSet.of(Site.CATALYST_BED)),VESSELS=EnumSet.of(Site.VESSEL,Site.COLUMN_BOTTOM);
     /** kg of sodium hydroxide per kg of chlorine: the two tags' molar masses. */
     private static final double CAUSTIC=0.039997/0.035453;
 

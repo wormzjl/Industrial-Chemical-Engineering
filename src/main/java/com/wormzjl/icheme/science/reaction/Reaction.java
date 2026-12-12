@@ -264,7 +264,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * <li>Hydrogen: {@code hydrogenPerUnit} mol per mol of what is consumed, or by route {@code hydrogenDirect} and
      * {@code hydrogenHydrogenation} weighted by the routes' rates; one mole of it goes into {@code makes}, the rest into
      * {@code hydrogen_taken}. {@code heatJoulePerMoleHydrogen}: released per mole of hydrogen taken.</li>
-     * <li>{@code bound} ({@link Family#DESULFURISATION} with no part): the sulfur its holders hold, up to a capacity.
+     * <li>{@code bound} ({@link Family#DESULFURISATION} with no part, or {@link Family#DENITROGENATION}): the sulfur or nitrogen its
+     * holders hold, up to a capacity.
      * {@code becomes} and {@code carried} ({@link Family#ASPHALTENE_CONVERSION}): the tag the consumed tag turns into, and the
      * tags laid down on the catalyst where it converts. {@code saturation} and {@code kernel}: their families' own terms.</li>
      * </ul>
@@ -357,7 +358,8 @@ public record Reaction(String id, String revision, String source, List<Use> uses
                 if (!(h >= 0) || Double.isInfinite(h)) throw new IllegalArgumentException("hydrogen_per_unit, hydrogen_direct, hydrogen_hydrogenation, heat_joule_per_mole_hydrogen: not negative and finite");
             if (hydrogenPerUnit > 0 && (hydrogenDirect > 0 || hydrogenHydrogenation > 0)) throw new IllegalArgumentException("hydrogen_per_unit: either one value or one per route, not both");
             if ((hydrogenDirect > 0) != (hydrogenHydrogenation > 0)) throw new IllegalArgumentException("hydrogen_direct, hydrogen_hydrogenation: both or neither");
-            if (bound.isPresent() && (family != Family.DESULFURISATION || part.isPresent())) throw new IllegalArgumentException("bound: only a desulfurisation record of no part");
+            if (bound.isPresent() && (family != Family.DESULFURISATION && family != Family.DENITROGENATION || part.isPresent()))
+                throw new IllegalArgumentException("bound: only a desulfurisation or denitrogenation record of no part");
             boolean asphaltene = family == Family.ASPHALTENE_CONVERSION;
             if (becomes.isPresent() != asphaltene) throw new IllegalArgumentException("becomes: exactly for asphaltene_conversion");
             if (!asphaltene && !carried.isEmpty()) throw new IllegalArgumentException("carried: only for asphaltene_conversion");

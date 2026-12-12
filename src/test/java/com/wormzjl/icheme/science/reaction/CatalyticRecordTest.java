@@ -25,6 +25,7 @@ class CatalyticRecordTest {
     private static final double LUMP_EASY = 1.9412782895621978, HINDERED = 0.3355487703110469, REFRACTORY = 0.11512218865205388, K_BOUND = 0.03302995599096492;
     private static final double MA_CH2 = 0.00014821699300748118, BOUND_CARRIER_NM = 2.6222387329421397, BOUND_CAP = 0.2;
     private static final double FREE_VANADIUM = 0.034269479193250414, NICKEL_FACTOR = 0.06467270065773574, ASPHALTENE = 0.00298095798704173;
+    private static final double K_NF = 0.0015644361642202845, K_NB = 6.922865780363948e-05, N_CAP = 0.02, E_N = 105000, ORDER_N = 1;
     private static final double E_M = 125520, T_M = 653.15, E_A = 160000, R = 8.314462;
     /** (cm³/(g s))(cm³/mol)^0.45 to (m³/(kg s))(m³/mol)^0.45; cm³/(g s) to m³/(kg s). */
     private static final double S_UNIT = 1e-3 * Math.pow(1e-6, ORDER_H2), CM3G = 1e-3;
@@ -41,7 +42,7 @@ class CatalyticRecordTest {
 
     @Test void theBundledCatalyticRecordsCarryTheFixturesConstants() {
         var ids = CATALOG.reactions().stream().filter(r -> r.law() instanceof Catalytic).map(Reaction::id).toList();
-        assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "desulfurisation_bound", "desulfurisation_easy",
+        assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "desulfurisation_easy",
                 "desulfurisation_hindered", "desulfurisation_refractory", "hydrocracking", "saturation"), ids);
         record Sulfur(String id, Optional<String> part, double constant, double direct) {}
         for (var s : List.of(new Sulfur("desulfurisation_easy", Optional.empty(), LUMP_EASY, .85), new Sulfur("desulfurisation_hindered", Optional.of("hindered_sulfur"), HINDERED, .55),
@@ -64,6 +65,18 @@ class CatalyticRecordTest {
         assertEquals(new Catalytic.Bound(BOUND_CAP, List.of("resins", "asphaltenes")), bound.bound().orElseThrow());
         near(BOUND_CARRIER_NM * 1e-9, bound.size().diameterMetres(), "the bound class's carrier");
         assertTrue(law("desulfurisation_easy").size().ownMolecule() && law("desulfurisation_easy").bound().isEmpty());
+        // Nitrogen (K0 addendum): law.mjs writes K (C_H2 / C_H2 of Ma); the record's constant is K over Ma's hydrogen, absolute, power 1.
+        for (var id : List.of("denitrogenation", "denitrogenation_bound")) {
+            var l = law(id); boolean held = id.endsWith("bound");
+            assertEquals(Family.DENITROGENATION, l.family(), id); assertEquals(Optional.of("nitrogen"), l.consumes(), id); assertTrue(l.part().isEmpty(), id);
+            assertEquals(Optional.of("Ammonia"), l.makes(), id); assertEquals(0, l.directShare(), id);
+            near((held ? K_NB : K_NF) / MA_CH2 * 1e-3 * 1e-6, l.constant(), id + " constant");
+            assertEquals(633.15, l.referenceKelvin(), id); assertEquals(E_N, l.activationJoulePerMole(), id); assertEquals(ORDER_N, l.hydrogenOrder(), id);
+            assertEquals(0, l.hydrogenReferenceConcentration(), id); assertEquals(0, l.ratioPower(), id); assertEquals(0, l.hydrogenSulfideConstant(), id); assertEquals(0, l.nitrogenConstant(), id);
+            assertEquals(6, l.hydrogenPerUnit(), id); assertEquals(64900, l.heatJoulePerMoleHydrogen(), id); assertEquals("nickel_molybdenum_1994", l.referenceCatalyst(), id);
+            assertEquals(held ? Optional.of(new Catalytic.Bound(N_CAP, List.of("resins", "asphaltenes"))) : Optional.empty(), l.bound(), id);
+            if (held) near(BOUND_CARRIER_NM * 1e-9, l.size().diameterMetres(), id); else assertTrue(l.size().ownMolecule(), id);
+        }
         for (var metal : List.of("vanadium", "nickel")) {
             var l = law("demetallation_" + metal);
             assertEquals(Family.DEMETALLATION, l.family()); assertEquals(Optional.of(metal), l.consumes()); assertTrue(l.part().isEmpty() && l.makes().isEmpty());
@@ -127,7 +140,7 @@ class CatalyticRecordTest {
         refused(changed(h, law(l -> l.addProperty("size", "small"))), h, "law.size: ");
         refused(changed(h, law(l -> l.add("size", JsonParser.parseString("{\"diameter_metres\":0}")))), h, "law.size: ");
         refused(changed(h, law(l -> l.remove("reference_catalyst"))), h, "law.reference_catalyst: ");
-        refused(changed(h, law(l -> l.add("bound", JsonParser.parseString("{\"capacity\":0.2,\"holders\":[\"resins\"]}")))), h, "law.bound: only a desulfurisation record of no part");
+        refused(changed(h, law(l -> l.add("bound", JsonParser.parseString("{\"capacity\":0.2,\"holders\":[\"resins\"]}")))), h, "law.bound: only a desulfurisation or denitrogenation record of no part");
         refused(changed("reactions/desulfurisation_bound.json", law(l -> l.getAsJsonObject("bound").addProperty("capacity", 0))), "reactions/desulfurisation_bound.json", "law.bound.capacity: ");
         refused(changed(s, law(l -> l.remove("saturation"))), s, "law.saturation: exactly for saturation");
         refused(changed(s, law(l -> l.getAsJsonObject("saturation").addProperty("taken", "no_such_tag"))), s, "law.saturation.tag: unknown tag");
