@@ -90,6 +90,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: plan T9's rounding of an unloaded item's wear withdrawn on the C1 thread's finding (it broke the mouth layer's fill and erased small deposits, and bought no stacking); an item carries its slice's state exact. The shop burns at 723.15 K for 12 h.
 - 2026-12-12: the owner's word on bulk catalyst written into plan rows T8 and T9, the loading section, K3.1 and W3 (a zone holds a mass; one mixed kind at unloading; a load or an unload mixes the zone). K3 told: `Zone` holds kilograms.
 - 2026-12-12: K3, a class's vapour share does not react as if dissolved (rate on the liquid's concentration): the diesel anchors move (work plan, K3 decisions); no band accepted before the misses are split into factors. W1: the lowest deck of a stated short-zone reactor blocks the effluent's pipe; cause to be measured before a fix.
+- 2026-12-12: W1 measured the blocked effluent block (a bracket of the 2 m ring); a stated reactor's least support now rises until its lowest valve deck clears the quench header (work plan, section 6). The owner: "try reuse threads when possible before launching new threads, keep this as a rule".
 
 ## K0 running record
 
