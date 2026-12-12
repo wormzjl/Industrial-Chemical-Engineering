@@ -37,6 +37,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, the four questions put as choices. On how far "share in/out whenever possible" goes: "Inside one reactor". On the cuts' records that say they are checked only to 2 MPa: "Raise the checked records". On the three format numbers: "Take them on the branch". On where the build packages are written: "Threads, merged into this branch".
 - 2026-12-12, on the option sheets' content (a Run length page that found the temperature to hold a product sulfur, a quench valve with a temperature mode): "reactor only do simulation, not solving against a target!", then "it's user's job to setup the reactor and the system only resolves it".
 - 2026-12-12, on the rendered sheets: "inert packing do not count". Asked which was meant, the owner chose "Not a zone", "Not in the model", "Not an item" and wrote: "Reactor top and bottom will include these zones".
+- 2026-12-12, on the report of the law check's promoter correction and of K2's four values stated without a source (crush strength 31 MPa falling with porosity; sintering (T − limit)/50 K per 100 h; sulfiding in 10 h; its loss in 1000 h): "ok". Read by the main thread as: the report and those values stand. Not read as the three screen picks, which were asked again.
 
 ## History
 
