@@ -29,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * The catalyst shop on a world (batch 2026-12-12-catalyst-item-shop, C1; the form of
  * {@code ProcessSimulatorGameTests.aSheetSurvivesAReloadAndRidesInNoUpdateTag}): a real block entity, its menu and a player
  * run the shop's handlers for Save design, Make and Regenerate. The made stack carries the design and a fresh state; items of
- * equal design and wear stack, and still do after a save; the burn's output is what {@link Regeneration#burn} gives; the shop
+ * equal design and wear stack, and still do after a save, and one bit apart do not; the burn's output is what {@link Regeneration#burn} gives; the shop
  * keeps its designs and slots through a save and rides in no update tag. Registers nothing; it empties the slots it filled, so
  * the structure's clearing drops no item.
  */
@@ -99,11 +99,14 @@ public final class CatalystShopGameTests {
             var saved = ItemStack.parse(registries, made.save(registries)).orElseThrow();
             helper.assertTrue(ItemStack.isSameItemSameComponents(made, saved) && saved.getCount() == 10, "A saved catalyst does not stack with its own");
 
-            // Wear inside one step stacks; a burn's output is what the burn gives.
-            var worn = new CatalystState(.151, .011, .021, .004, .1, 0, 1, 2000);
-            var near = new CatalystState(.149, .0105, .0215, .004, .1, 0, .99, 2000);
-            helper.assertTrue(ItemStack.isSameItemSameComponents(CatalystItem.stack(presulfided, worn, 1), CatalystItem.stack(presulfided, near, 1)),
-                    "Equal wear does not stack");
+            // Equal wear stacks, also after a save; wear one bit apart in the mouth's share does not; a burn's output is what the burn gives.
+            var worn = new CatalystState(.151, .011, .021, .004, .0234, 0, 1, 2000.25);
+            var wornStack = CatalystItem.stack(presulfided, worn, 1);
+            var savedWorn = ItemStack.parse(registries, wornStack.save(registries)).orElseThrow();
+            helper.assertTrue(ItemStack.isSameItemSameComponents(wornStack, CatalystItem.stack(presulfided, worn, 1))
+                    && ItemStack.isSameItemSameComponents(wornStack, savedWorn), "Equal wear does not stack");
+            var bit = new CatalystState(.151, .011, .021, .004, Math.nextUp(.0234), 0, 1, 2000.25);
+            helper.assertTrue(!ItemStack.isSameItemSameComponents(wornStack, CatalystItem.stack(presulfided, bit, 1)), "Wear one bit apart stacks");
             shop.slots().setStackInSlot(CatalystShopBlockEntity.OUTPUT, ItemStack.EMPTY);
             shop.slots().setStackInSlot(CatalystShopBlockEntity.INPUT, CatalystItem.stack(presulfided, worn, 6));
             CatalystShopNetwork.receive(player, new CatalystShopNetwork.Regenerate(CONTAINER));
@@ -115,7 +118,7 @@ public final class CatalystShopGameTests {
             helper.assertTrue(out.getCount() == 6 && ItemStack.isSameItemSameComponents(out, CatalystItem.stack(burnt.design(), burnt.state(), 1)),
                     "The burnt stack: " + out.get(ModItems.CATALYST_STATE.get()));
             var state = out.get(ModItems.CATALYST_STATE.get());
-            helper.assertTrue(state.coke() == 0 && state.sulfided() == 0 && state.metal() > 0 && state.processHours() == 2000, "The burn's state: " + state);
+            helper.assertTrue(state.coke() == 0 && state.sulfided() == 0 && state.metal() > 0 && state.processHours() == 2000.25, "The burn's state: " + state);
             // A Regenerate with an empty input changes nothing.
             CatalystShopNetwork.receive(player, new CatalystShopNetwork.Regenerate(CONTAINER));
             helper.assertTrue(shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).getCount() == 6, "An empty Regenerate moved the output");
@@ -131,6 +134,29 @@ public final class CatalystShopGameTests {
             } finally {
                 empty(fresh);
             }
+        } finally {
+            empty(shop);
+            player.containerMenu = player.inventoryMenu;
+        }
+        helper.succeed();
+    }
+
+    /** A burn returns a chelated catalyst standard (no rejuvenation), so a regenerated chelated item does not stack with a fresh chelated one. */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = "catalyst")
+    public static void aRegeneratedChelatedCatalystIsStandard(GameTestHelper helper) {
+        var shop = place(helper, AT);
+        var player = opened(helper, shop, "catalyst-burner");
+        try {
+            var d = reference();
+            var chelated = new CatalystDesign(d.name(), d.form(), d.sizeMetres(), d.lengthRatio(), d.support(), d.poreVolume(), d.poreDiameterMetres(), d.macroporeShare(),
+                    d.loadings(), d.additives(), CatalystDesign.Preparation.CHELATED, d.zeolite(), d.delivery(), d.texture());
+            shop.slots().setStackInSlot(CatalystShopBlockEntity.INPUT, CatalystItem.stack(chelated, new CatalystState(.1, .005, .01, .002, .1, 0, 1, 500), 4));
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Regenerate(CONTAINER));
+            var out = shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT);
+            helper.assertTrue(out.getCount() == 4, "Regenerated " + out.getCount() + " items");
+            var design = out.get(ModItems.CATALYST_DESIGN.get());
+            helper.assertTrue(design != null && design.preparation() == CatalystDesign.Preparation.STANDARD, "The burnt design is " + design);
+            helper.assertTrue(!ItemStack.isSameItemSameComponents(out, CatalystItem.fresh(chelated, 1)), "A regenerated chelated item stacks with a fresh chelated one");
         } finally {
             empty(shop);
             player.containerMenu = player.inventoryMenu;

@@ -5,26 +5,20 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
 /**
  * The saved form of a catalyst item's wear, the data component {@code icheme:catalyst_state} (batch
  * 2026-12-12-catalyst-item-shop, C1.1; CATALYST_REACTOR_PLAN.md T9): kilograms per kilogram of fresh catalyst, as
- * {@link CatalystState} holds them. An item's state is {@link #rounded}: the sintered and sulfided shares to twentieths and
- * the coke, nickel and vanadium to 0.5 g per 100 g, so items of equal wear compare equal and stack. The pore mouth's share and
- * its metal are kept exact, as are the process hours (interim, the question is with the main thread: rounding the mouth's
- * share moves the spent test). The codec rounds on both ways, so a stack read back equals the stack written. A saved format
- * from its first day: fields append-only with defaults. No Minecraft registry, so a plain test reads it.
+ * {@link CatalystState} holds them, every field exact. Nothing is rounded (the main thread, 2026-12-12: a step would erase
+ * small deposits at an unload and move the pore mouth's fill, and buys no stacking, since the items of one slice carry one
+ * state bit for bit and two slices differ in the mouth's share). One normalisation only, {@link #normal}: a {@code -0.0}
+ * becomes {@code 0.0}, so two equal states compare equal and stack. A saved format from its first day: fields append-only
+ * with defaults. No Minecraft registry, so a plain test reads it.
  */
 public final class CatalystStateCodec {
     private CatalystStateCodec() {
     }
-
-    /** A share's step on an item. */
-    public static final double SHARE_STEP = 1.0 / 20;
-    /** A deposit's step on an item, kg per kg: 0.5 g per 100 g. */
-    public static final double DEPOSIT_STEP = .005;
 
     /** The codec's field names, in {@link CatalystState}'s order. */
     public static final String COKE = "coke", NICKEL = "nickel", VANADIUM = "vanadium", MOUTH_METAL = "mouth_metal", MOUTH_SHARE = "mouth_share",
@@ -44,20 +38,20 @@ public final class CatalystStateCodec {
             Codec.DOUBLE.fieldOf(SULFIDED).forGetter(Encoded::sulfided),
             Codec.DOUBLE.fieldOf(PROCESS_HOURS).forGetter(Encoded::processHours)).apply(i, Encoded::new));
 
-    /** The component's codec: rounds what it reads and what it writes. */
+    /** The component's codec: exact, normalised on both ways. */
     public static final Codec<CatalystState> CODEC = ENCODED.comapFlatMap(CatalystStateCodec::read,
             s -> {
-                var r = rounded(s);
+                var r = normal(s);
                 return new Encoded(r.coke(), r.nickel(), r.vanadium(), r.mouthMetal(), r.mouthShare(), r.sintered(), r.sulfided(), r.processHours());
             });
-    /** The component on the wire: eight doubles, rounded on both ways. */
+    /** The component on the wire: eight doubles, exact, normalised on both ways. */
     public static final StreamCodec<ByteBuf, CatalystState> STREAM_CODEC = new StreamCodec<>() {
         @Override
         public CatalystState decode(ByteBuf b) {
             double[] v = new double[8];
             for (int k = 0; k < v.length; k++) v[k] = b.readDouble();
             try {
-                return rounded(new CatalystState(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]));
+                return normal(new CatalystState(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]));
             } catch (IllegalArgumentException invalid) {
                 throw new io.netty.handler.codec.DecoderException(invalid.getMessage(), invalid);
             }
@@ -65,7 +59,7 @@ public final class CatalystStateCodec {
 
         @Override
         public void encode(ByteBuf b, CatalystState s) {
-            var r = rounded(s);
+            var r = normal(s);
             for (double v : new double[]{r.coke(), r.nickel(), r.vanadium(), r.mouthMetal(), r.mouthShare(), r.sintered(), r.sulfided(), r.processHours()})
                 b.writeDouble(v);
         }
@@ -73,21 +67,15 @@ public final class CatalystStateCodec {
 
     private static DataResult<CatalystState> read(Encoded e) {
         try {
-            return DataResult.success(rounded(new CatalystState(e.coke, e.nickel, e.vanadium, e.mouthMetal, e.mouthShare, e.sintered, e.sulfided, e.processHours)));
+            return DataResult.success(normal(new CatalystState(e.coke, e.nickel, e.vanadium, e.mouthMetal, e.mouthShare, e.sintered, e.sulfided, e.processHours)));
         } catch (IllegalArgumentException invalid) {
             return DataResult.error(() -> "Invalid catalyst state: " + invalid.getMessage());
         }
     }
 
-    /** {@code state} as an item carries it: every value an item rounds, rounded; the rest as it is. Rounding twice changes nothing. */
-    public static CatalystState rounded(CatalystState state) {
-        return new CatalystState(step(state.coke(), DEPOSIT_STEP), step(state.nickel(), DEPOSIT_STEP), step(state.vanadium(), DEPOSIT_STEP),
-                state.mouthMetal(), state.mouthShare(), step(state.sintered(), SHARE_STEP), step(state.sulfided(), SHARE_STEP), state.processHours());
-    }
-
-    /** {@code value} to the nearest whole number of {@code step}s, as the number of steps over their count (exact for a whole count). */
-    static double step(double value, double step) {
-        double per = Math.rint(1 / step);
-        return Math.round(value * per) / per;
+    /** {@code state} as an item carries it: every value exact, a {@code -0.0} as {@code 0.0} ({@code v + 0.0}). Twice changes nothing. */
+    public static CatalystState normal(CatalystState state) {
+        return new CatalystState(state.coke() + 0.0, state.nickel() + 0.0, state.vanadium() + 0.0, state.mouthMetal() + 0.0, state.mouthShare() + 0.0,
+                state.sintered() + 0.0, state.sulfided() + 0.0, state.processHours() + 0.0);
     }
 }

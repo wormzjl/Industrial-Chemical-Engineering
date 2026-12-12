@@ -14,7 +14,7 @@ Status: in progress since 2026-12-12, branch `claude/catalyst-item-shop-74763e` 
 
 ## History
 
-- 2026-12-12, C1 part 1 (sub-thread, Opus): C1.1 to C1.5 written with their tests (`7b3ee753d`, `cd2ebbdea`), no Gradle run yet (both lanes taken). Three values sent to the main thread: the shop's burn conditions, the process hours' rounding, the mouth layer's rounding.
+- 2026-12-12, C1 part 1 (sub-thread, Opus): C1.1 to C1.5 written with their tests (`7b3ee753d`, `cd2ebbdea`), no Gradle run yet (both lanes taken). Three values sent to the main thread, answered the same day: the burn at 723.15 K for 12 h, no rejuvenation, the state written exact (T9's rounding withdrawn); built in the next commit.
 
 ## Open items
 

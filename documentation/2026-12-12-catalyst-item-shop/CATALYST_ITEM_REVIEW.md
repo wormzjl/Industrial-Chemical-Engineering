@@ -6,7 +6,7 @@ Package C1 of [CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYS
 
 | Step | Built | Notes |
 |---|---|---|
-| C1.1 | `CatalystDesignCodec`, `CatalystStateCodec`; components `icheme:catalyst_design` and `icheme:catalyst_state` in `ModItems.COMPONENTS` | The design codec is a `RecordCodecBuilder` over plain values, then `CatalystDesign.checked`; a refusal is a `DataResult.error`, so the component is dropped. Keys are `CatalystJson`'s; the component leaves out a field at its default (no additives, a support texture). Phases bounded at 8. The wire form is the same codec through `ByteBufCodecs.fromCodec`. The state codec rounds on both ways |
+| C1.1 | `CatalystDesignCodec`, `CatalystStateCodec`; components `icheme:catalyst_design` and `icheme:catalyst_state` in `ModItems.COMPONENTS` | The design codec is a `RecordCodecBuilder` over plain values, then `CatalystDesign.checked`; a refusal is a `DataResult.error`, so the component is dropped. Keys are `CatalystJson`'s; the component leaves out a field at its default (no additives, a support texture). Phases bounded at 8. The wire form is the same codec through `ByteBufCodecs.fromCodec`. The state codec writes every field exact, a `-0.0` as `0.0` |
 | C1.2 | `CatalystItem` (`icheme:catalyst`), creative tab, item model, tooltip, lang | Stack 64, 100 kg an item. Tooltip: name; form and size; surface and pore diameter (from `Pellet.of`, a dash where this world's records lack the support or a phase); the metals as their oxide formulas with mass shares; coke, nickel and vanadium held, sulfided or oxide, hours. A blank stack says it loads into no reactor. The tab holds the kinetics' reference catalyst (`nickel_molybdenum_1994`), fresh |
 | C1.3 | `CatalystShopBlock`, `CatalystShopBlockEntity`, `CatalystShopTags`, `CatalystShopSlots`; blockstate, block and item models, loot table, pickaxe tag | The block faces the player and drops itself; its slots' items drop when it is broken. Designs: at most 32, each a name and a design through the codec with `NbtOps`; an entry not read is kept and written back. Slots: `ItemStackHandler`'s tag. No update tag |
 | C1.4 | `CatalystShopMenu`, `CatalystShopGeometry`, `CatalystShopScreen`, `ModMenus.CATALYST_SHOP`, `IChemEClient.registerScreens` | Input slot (a catalyst with design and state), output slot (taken only), the player's 36 at the feeder's places; `quickMoveStack` in the feeder's three branches; `stillValid` on the block. The plain screen draws the door, the Input and Output groups, the wells and the inventory's label. A click's change in place marks the shop changed |
@@ -23,10 +23,10 @@ Package C1 of [CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYS
 
 | Test | What it proves |
 |---|---|
-| `CatalystComponentCodecTest` | Every bundled design and one with every optional field round trip through JSON, NBT and bytes; the records' reader reads the component's JSON and the component reads the records' JSON; absent fields read their defaults; a value out of range, an unknown form, 9 phases or a negative share fail; a state round trips rounded, rounding twice changes nothing, two states inside one step encode equal; a state out of range fails |
+| `CatalystComponentCodecTest` | Every bundled design and one with every optional field round trip through JSON, NBT and bytes; the records' reader reads the component's JSON and the component reads the records' JSON; absent fields read their defaults; a value out of range, an unknown form, 9 phases or a negative share fail; a state round trips bit for bit (a mouth share of 0.0234 and mouth metal of 0.004 among them) and the mouth's fill and `Regeneration.spent` read the same after it; equal states encode equal, one bit apart in the mouth's share does not, `-0.0` and `0.0` are one state; a state out of range fails |
 | `CatalystShopNetworkCodecTest` | Every payload round trips; five distinct ids; a name over 64 characters is refused on the wire; a refusal's detail is clipped to 256 |
 | `CatalystShopTagsTest` | Designs write and read back whole; a design out of range, a missing design and a second of one name are kept unread and written back; the corpus image reads as saved |
-| GameTest batch `catalyst` (`CatalystShopGameTests`, `icheme_fluid_test`) | On a world: save and delete designs; Make ten presulfided items, the design and a fresh state on them; a second Make refused; equal items stack, also after a save; equal wear inside a step stacks; Regenerate gives `Regeneration.burn`'s output for the whole stack; an empty Regenerate changes nothing; designs and slots survive a save, no update tag; another container or a player 40 m away changes nothing |
+| GameTest batch `catalyst` (`CatalystShopGameTests`, `icheme_fluid_test`) | On a world: save and delete designs; Make ten presulfided items, the design and a fresh state on them; a second Make refused; equal items stack, also after a save; equal wear stacks and wear one bit apart does not; Regenerate gives `Regeneration.burn`'s output for the whole stack; a regenerated chelated item is standard and does not stack with a fresh chelated one; an empty Regenerate changes nothing; designs and slots survive a save, no update tag; another container or a player 40 m away changes nothing |
 
 ## Runs
 
@@ -34,8 +34,14 @@ Not run yet (part 2 waits for a free lane). The runs: `./gradlew testClasses --m
 
 ## Values taken here, not stated by a plan row
 
-- The shop's burn: 723.15 K for 12 h (interim, with the main thread).
-- The state's rounding: the mouth layer's share, its metal and the process hours kept exact (interim, with the main thread: rounding the mouth's share moves `Regeneration.spent`).
+Decided by the main thread on 2026-12-12:
+
+- The shop's burn: one fixed condition for every item, 723.15 K for 12 h (`CatalystShopNetwork.BURN_KELVIN`, `BURN_HOURS`): 50 K under the three supports' limit, so no current support sinters; a record with a lower limit sinters by `Wear.sinter`.
+- No rejuvenation in C1: the shop keeps `Regeneration.burn`'s result, so a chelated catalyst comes back standard. Open for the owner.
+- The state written exact, plan T9's rounding withdrawn (after this package's finding: rounding the mouth's share moves `Regeneration.spent`, and an absolute step erases small deposits at an unload); only `-0.0` is normalised.
+
+Taken here:
+
 - The answer carries a key and a detail (`Answer(container, ok, key, detail)`) in place of one reason, as the process simulator's answer does: the screen tells Saved from Made, and a refusal shows the checker's words.
 - The handlers also require `mayBuild` and not a spectator (the design route's `editable` checks).
 - Make sets the delivery on the design it makes (the payload's delivery wins over the design's).
@@ -47,12 +53,11 @@ Not run yet (part 2 waits for a free lane). The runs: `./gradlew testClasses --m
 ## What the plan says and the code does not
 
 - Section 8.1's GameTest names `ProcessSimulatorGameTests` as its form; that class is in `icheme_column_test`, run by `columnGameTestServer`, which has no batch filter. The batch `catalyst` is in `icheme_fluid_test`.
-- CATALYST_REACTOR_PLAN.md section 3.2's Preparation row says the shop's regeneration can restore a chelated preparation; `Regeneration.burn` returns it standard and C1.5 calls only the burn. The shop keeps the burn's result.
 - `COLLABORATION.md` reserves a number with a commit on `main`; plan section 1.4 sets that aside for this work (the owner's word), so `icheme-43` is taken on the branch.
 
 ## Open items
 
-- The three interim values above, until the main thread answers.
+- Rejuvenation of a chelated catalyst (no law yet), for the owner.
 - C1.6 after K3.
 - The shop's and the item's look (main thread).
 - The translation commit (all new keys are in `en_us.json` only).

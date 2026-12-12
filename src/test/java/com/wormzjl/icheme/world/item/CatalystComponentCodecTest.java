@@ -6,9 +6,12 @@ import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import com.wormzjl.icheme.science.catalyst.Activity;
 import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.catalyst.CatalystJson;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
+import com.wormzjl.icheme.science.catalyst.Pellet;
+import com.wormzjl.icheme.science.catalyst.Regeneration;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -22,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The catalyst item's two components (batch 2026-12-12-catalyst-item-shop, C1.1): a design and a state round trip through
  * JSON, NBT and a byte buffer; the design's saved keys are {@link CatalystJson}'s; a design outside a range or with too many
- * phases fails; absent optional fields read their defaults; states inside one step encode equal, so their items stack.
+ * phases fails; absent optional fields read their defaults; a state crosses bit for bit, so items of one slice stack and the laws read the same.
  */
 class CatalystComponentCodecTest {
     /** The bundled design records, and one with every optional field set. */
@@ -111,28 +114,36 @@ class CatalystComponentCodecTest {
         assertTrue(CatalystDesignCodec.CODEC.parse(JsonOps.INSTANCE, negative).isError());
     }
 
+    /** A state round trips bit for bit, a thin pore mouth's share and metal included, and the laws read the same from it. */
     @Test
-    void aStateRoundTripsRounded() {
-        var worn = new CatalystState(.1234, .0311, .0687, .0123, .0471, .33, .96, 1234.5);
-        var rounded = CatalystStateCodec.rounded(worn);
-        assertEquals(new CatalystState(.125, .03, .07, .0123, .0471, .35, .95, 1234.5), rounded);
-        assertEquals(rounded, CatalystStateCodec.rounded(rounded), "rounding twice changes nothing");
-        for (var state : List.of(CatalystState.fresh(0), CatalystState.fresh(1), worn)) {
-            var r = CatalystStateCodec.rounded(state);
-            assertEquals(r, through(CatalystStateCodec.CODEC, JsonOps.INSTANCE, state));
-            assertEquals(r, through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, state));
-            assertEquals(r, through(CatalystStateCodec.STREAM_CODEC, state));
+    void aStateRoundTripsExact() {
+        var worn = new CatalystState(.1234, .0311, .0687, .004, .0234, .33, .96, 1234.56789);
+        for (var state : List.of(CatalystState.fresh(0), CatalystState.fresh(1), worn, new CatalystState(.0011, .0003, .0007, 1e-5, .0123, 0, 0, .25))) {
+            assertEquals(state, through(CatalystStateCodec.CODEC, JsonOps.INSTANCE, state));
+            assertEquals(state, through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, state));
+            assertEquals(state, through(CatalystStateCodec.STREAM_CODEC, state));
         }
+        var record = MaterialCatalog.bundled().catalysts().designs().get(CatalystItem.REFERENCE);
+        var pellet = Pellet.of(record.design(), MaterialCatalog.bundled().catalysts());
+        var back = through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, worn);
+        assertEquals(Activity.of(pellet, worn, 1).mouthFill(), Activity.of(pellet, back, 1).mouthFill());
+        assertEquals(Regeneration.spent(pellet, worn), Regeneration.spent(pellet, back));
     }
 
-    /** Two states inside one step of every rounded value encode equal, so their items compare equal and stack. */
+    /** Equal states compare equal and encode equal; a state one bit apart in the mouth's share does not; -0.0 and 0.0 are one state. */
     @Test
-    void statesInsideOneStepEncodeEqual() {
-        var a = new CatalystState(.101, .021, .049, .01, .05, .26, .99, 500);
-        var b = new CatalystState(.1024, .0224, .0476, .01, .05, .274, .976, 500);
-        assertEquals(CatalystStateCodec.CODEC.encodeStart(NbtOps.INSTANCE, a).getOrThrow(), CatalystStateCodec.CODEC.encodeStart(NbtOps.INSTANCE, b).getOrThrow());
-        assertEquals(CatalystStateCodec.rounded(a), CatalystStateCodec.rounded(b));
-        assertEquals(CatalystStateCodec.rounded(a).hashCode(), CatalystStateCodec.rounded(b).hashCode());
+    void equalStatesAreEqualAndOneBitApartAreNot() {
+        var a = new CatalystState(.101, .021, .049, .004, .0234, .25, 1, 500);
+        var same = new CatalystState(.101, .021, .049, .004, .0234, .25, 1, 500);
+        assertEquals(CatalystStateCodec.CODEC.encodeStart(NbtOps.INSTANCE, a).getOrThrow(), CatalystStateCodec.CODEC.encodeStart(NbtOps.INSTANCE, same).getOrThrow());
+        assertEquals(CatalystStateCodec.normal(a), CatalystStateCodec.normal(same));
+        var bit = new CatalystState(.101, .021, .049, .004, Math.nextUp(.0234), .25, 1, 500);
+        assertNotEquals(CatalystStateCodec.normal(a), CatalystStateCodec.normal(bit));
+        var negative = new CatalystState(-0.0, 0, 0, 0, 0, 0, 1, 0);
+        assertNotEquals(negative, CatalystState.fresh(1), "records compare doubles by bits");
+        assertEquals(CatalystState.fresh(1), CatalystStateCodec.normal(negative));
+        assertEquals(CatalystState.fresh(1), through(CatalystStateCodec.STREAM_CODEC, negative));
+        assertEquals(CatalystStateCodec.normal(a), CatalystStateCodec.normal(CatalystStateCodec.normal(a)));
     }
 
     @Test

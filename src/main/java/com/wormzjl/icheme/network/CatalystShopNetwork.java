@@ -39,8 +39,9 @@ public final class CatalystShopNetwork {
     /** The most items one Make makes: one stack. */
     public static final int MOST_MADE = 64;
     /**
-     * The shop's burn (CATALYST_REACTOR_PLAN.md 3.4: "fixed, safe conditions"): K and h. INTERIM, the values are with the
-     * main thread: 50 K under every bundled support's largest temperature (773.15 K), so no bundled support sinters.
+     * The shop's burn (CATALYST_REACTOR_PLAN.md 3.4: "fixed, safe conditions"), one condition for every item, K and h (the main
+     * thread, 2026-12-12): 50 K under the three supports' limit (773.15 K), so no current support sinters; a record with a lower
+     * limit sinters by {@code Wear.sinter} as anywhere else.
      */
     public static final double BURN_KELVIN = 723.15, BURN_HOURS = 12;
     /** Answer keys, under {@code message.icheme.catalyst_shop.}. */

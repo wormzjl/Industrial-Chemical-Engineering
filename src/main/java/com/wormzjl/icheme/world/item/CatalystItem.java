@@ -16,7 +16,7 @@ import net.minecraft.world.item.TooltipFlag;
 /**
  * A catalyst (batch 2026-12-12-catalyst-item-shop, C1.2; CATALYST_REACTOR_PLAN.md 3.5): one item is {@link #KILOGRAMS} kg,
  * up to 64 to a stack. It carries its design ({@code icheme:catalyst_design}) and its wear ({@code icheme:catalyst_state}) by
- * value; two stacks of equal design and equal rounded wear stack. A stack with no design is blank and loads into no reactor.
+ * value; two stacks of equal design and equal wear, bit for bit, stack. A stack with no design is blank and loads into no reactor.
  */
 public final class CatalystItem extends Item {
     /** The catalyst one item holds, kg (the owner). */
@@ -28,11 +28,11 @@ public final class CatalystItem extends Item {
         super(properties.stacksTo(64));
     }
 
-    /** {@code count} items of {@code design} at {@code state}, the state rounded as an item carries it. */
+    /** {@code count} items of {@code design} at {@code state}, the state as an item carries it ({@link CatalystStateCodec#normal}). */
     public static ItemStack stack(CatalystDesign design, CatalystState state, int count) {
         var stack = new ItemStack(ModItems.CATALYST.get(), count);
         stack.set(ModItems.CATALYST_DESIGN.get(), design);
-        stack.set(ModItems.CATALYST_STATE.get(), CatalystStateCodec.rounded(state));
+        stack.set(ModItems.CATALYST_STATE.get(), CatalystStateCodec.normal(state));
         return stack;
     }
 
