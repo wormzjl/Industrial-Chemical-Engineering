@@ -311,7 +311,7 @@ function hds(f, cat, o, state) {
 // the nitrogen bound in a cut's resins and asphaltenes, N_CAP kg per kg of them and at most the cut's nitrogen (a stated FIT, the form of the bound sulfur),
 // which diffuses as a resin (D_RESID_S), constant K_NB fitted in calibration 2 on Alvarez and Ancheyta's twelve nitrogen points; and the rest, free, the cut's
 // own molecule, constant K_NF set in calibration 2 on Yao's light cycle oil (READ: nitrogen and sulfur left on three catalysts). cm3/(g s) at 360 C on the reference sites.
-let K_NF = 0, K_NB = 0, N_CAP = 0.0125; const E_N = 105e3, ORDER_N = 1;
+let K_NF = 0, K_NB = 0, N_CAP = 0.02; const E_N = 105e3, ORDER_N = 1; // N_CAP is pinned: calibration 2 prints the scan and never picks by the least error
 const boundNitrogen = (f, i) => (f.distillate || !(f.nitrogen[i] > 0) ? 0 : Math.min(1, N_CAP * (f.asphaltenes[i] + f.resins[i]) / f.nitrogen[i]));
 function hdn(f, cat, o, state) {
   const T = o.T, sg = sgOf(f), rL = rhoT(sg, T), muL = muOf(f, T);
@@ -721,9 +721,9 @@ console.log('\n== calibration 2: Alvarez and Ancheyta 2008 pilot (READ: atmosphe
       console.log(` nitrogen removal, the free class set on Yao's light cycle oil (ln of nitrogen left 1.18 times that of sulfur left, at 6.2 % of the sulfur left): constant ${K_NF.toExponential(3)} cm3/(g s) at 360 C on the reference sites; the stand-in reaches that sulfur at LHSV ${lhsvY.toFixed(2)} and leaves ${(target * 100).toFixed(1)} % of the nitrogen (read 2.9, 3.9, 4.8 %)`);
     }
     let bestN = [1e9, 0, 0]; const capsN = [];
-    for (const cap of [0.004, 0.006, 0.008, 0.01, 0.0125, 0.02]) { let b = [1e9, 0]; N_CAP = cap; for (let a = Math.log(1e-7); a <= Math.log(1); a += 0.02) { K_NB = Math.exp(a); const e = errN(); if (e < b[0]) b = [e, K_NB]; } capsN.push(`${cap}: ${Math.exp(b[0]).toFixed(2)}`); if (b[0] < bestN[0]) bestN = [b[0], b[1], cap]; }
+    for (const cap of [0.004, 0.006, 0.008, 0.01, 0.0125, 0.02]) { let b = [1e9, 0]; N_CAP = cap; for (let a = Math.log(1e-7); a <= Math.log(1); a += 0.02) { K_NB = Math.exp(a); const e = errN(); if (e < b[0]) b = [e, K_NB]; } capsN.push(`${cap}: ${Math.exp(b[0]).toFixed(2)}`); if (cap === 0.02) bestN = [b[0], b[1], cap]; }
     K_NB = bestN[1]; N_CAP = bestN[2];
-    console.log(` the nitrogen the resins and asphaltenes hold, kg per kg of them: error of the twelve points by value ${capsN.join('; ')}; taken ${N_CAP}`);
+    console.log(` the nitrogen the resins and asphaltenes hold, kg per kg of them: error of the twelve points by value ${capsN.join('; ')}; taken ${N_CAP}, a stated fit: the points say only that nearly all of this feed's nitrogen is bound`);
     console.log(` nitrogen removal, the bound class fitted on the twelve nitrogen points: constant ${K_NB.toExponential(3)} cm3/(g s) at 360 C on the reference sites (105 kJ/mol, first order in the dissolved hydrogen); error a factor ${Math.exp(bestN[0]).toFixed(2)} in the nitrogen left; ${(f.w.reduce((x, w, i) => x + w * f.nitrogen[i] * boundNitrogen(f, i), 0) / mix(f, f.nitrogen) * 100).toFixed(0)} % of the feed's nitrogen is bound`);
     for (const t of Object.keys(NN)) console.log(`   ${t} C, LHSV ${lhsvs.join(', ')}: nitrogen left, model ${cases.filter(c => c.t === t).map(c => ((1 - hdn(f, pl, c.o, c.st).x) * 5960).toFixed(0)).join(', ')} mg/kg; paper ${NN[t].join(', ')}`);
     {
