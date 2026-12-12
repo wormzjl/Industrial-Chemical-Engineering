@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "asphaltene_conversion",
+  "revision": "asphaltene_conversion-r1",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). First order in the asphaltenes, clusters of 5 nm (read), to resins; the asphaltene parts of the nickel and vanadium tags go to the catalyst's deposit where the asphaltene converts. 2.98e-3 cm3/(g s) at 380 C and 160 kJ/mol fitted on the pilot's twelve asphaltene points (6.9 points off). Hydrogen and heat small, taken as none. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "asphaltene_conversion",
+    "consumes": "asphaltenes",
+    "direct_share": 0,
+    "constant": 2.98095798704173e-06,
+    "reference_kelvin": 653.15,
+    "activation_joule_per_mole": 160000,
+    "hydrogen_order": 0,
+    "size": {
+      "diameter_metres": 5e-09
+    },
+    "heat_joule_per_mole_hydrogen": 0,
+    "becomes": "resins",
+    "carried": [
+      "asphaltene_nickel",
+      "asphaltene_vanadium"
+    ],
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}

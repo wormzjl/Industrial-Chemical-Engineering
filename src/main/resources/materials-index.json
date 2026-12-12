@@ -240,5 +240,14 @@
   "data/icheme/materials/catalyst_designs/cobalt_molybdenum_1994.json",
   "data/icheme/materials/catalyst_designs/residue_desulfurisation.json",
   "data/icheme/materials/catalyst_designs/nickel_molybdenum_residue.json",
-  "data/icheme/materials/catalyst_designs/nickel_molybdenum_phosphorus_diesel.json"
+  "data/icheme/materials/catalyst_designs/nickel_molybdenum_phosphorus_diesel.json",
+  "data/icheme/materials/reactions/desulfurisation_easy.json",
+  "data/icheme/materials/reactions/desulfurisation_hindered.json",
+  "data/icheme/materials/reactions/desulfurisation_refractory.json",
+  "data/icheme/materials/reactions/desulfurisation_bound.json",
+  "data/icheme/materials/reactions/demetallation_vanadium.json",
+  "data/icheme/materials/reactions/demetallation_nickel.json",
+  "data/icheme/materials/reactions/asphaltene_conversion.json",
+  "data/icheme/materials/reactions/saturation.json",
+  "data/icheme/materials/reactions/hydrocracking.json"
 ]

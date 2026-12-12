@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "saturation",
+  "revision": "saturation-r1",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). hydrogen_given down, then hydrogen_taken up to the cut's saturable_hydrogen times the equilibrium share y / (1 - y) = K f^2, a half at 390 C and 4 MPa of hydrogen fugacity, 62 kJ per mole of hydrogen (a fit). First order to the equilibrium on the hydrogenation function and in the dissolved hydrogen (relative to 5 MPa at 345 C), 50.5 kJ/mol; the reference catalyst goes 13 % of the way at 345 C, 5 MPa and 1.67 per hour: -ln(0.87) 1.67 per hour at unit space velocity (a fit). Heat 62 kJ per mole of hydrogen. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "saturation",
+    "consumes": "hydrogen_given",
+    "direct_share": 0,
+    "constant": 6.460212567971048e-05,
+    "reference_kelvin": 618.15,
+    "activation_joule_per_mole": 50500,
+    "hydrogen_order": 1,
+    "size": "own",
+    "heat_joule_per_mole_hydrogen": 62000,
+    "saturation": {
+      "power": 2,
+      "heat_joule_per_mole_hydrogen": 62000,
+      "half_kelvin": 663.15,
+      "half_fugacity_pascal": 4000000.0,
+      "reference_pressure_pascal": 5000000.0,
+      "taken": "hydrogen_taken"
+    },
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}
