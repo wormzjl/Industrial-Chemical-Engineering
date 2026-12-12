@@ -26,9 +26,13 @@ reactor's (`science/reactor`, package K3), not this package's.
   - the pair (nickel, cobalt, nickel-tungsten);
   - the preparation and phosphorus, of which the larger counts;
   - for hydrogenation, its own promoter curve and the top layer's share.
+- **Cracking activity.** `CatalystSupport.crackingActivity(design)`, relative to amorphous silica-alumina: 0 with no kernel;
+  else the kernel's `activity × (zeolite share / reference_share)^share_power` (zeolite Y in alumina 1.35 at 0.2, power
+  0.29, CATALYST_COMPOSITION_PLAN.md 3.8). The trickle bed multiplies the hydrocracking record's rate by it.
 - **Other fields:**
   - `demetallation`: the sites, which is the law check's form;
-  - `acidSites`: mol per kg, the support's acid sites times the share that is not oxide, plus a zeolite's framework aluminium;
+  - `acidSites`: mol per kg, the support's acid sites times the share that is not oxide, plus a zeolite's framework aluminium
+    (it serves the balance with the metals and the nitrogen, not the cracking rate);
   - `crushStrength`: `σ0 exp(−b ε)`;
   - `limitKelvin`: the support's largest temperature.
 

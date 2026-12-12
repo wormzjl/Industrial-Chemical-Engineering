@@ -17,6 +17,7 @@ The new `science/reactor` (`ReactorDesign`, `BedThermo`, `Phases`, `EngineBedThe
 - 2026-12-12, K3 part 1 (sub-thread, Opus high): K3.1 to K3.4, K3.6, K3.11 and the K2-free part of K3.5 (`4870e6097`, `d6bbd1356`, test fix `f12b8101c`); `BedFixtureTest` against the fixture at 1e-9; picked classes green at `f12b8101c` (run 1: 757 test classes and 11 hold-gate classes, the one failure of this package fixed; `LanguageFilesTest` waits for the translation commit); documents.
 
 - 2026-12-12, K3 part 2 (sub-thread, Opus high): K3.5, K3.7 to K3.10, K3.12 (`403d4bce8` to `a8e3ca319`); the plug harness at 1e-9; `BedSolve` against the plug, the life and the engine's anchors at stated bands; picked classes green at `712db2a06`, the last test-only commit's class green; documents.
+- 2026-12-12, K3 part 2, the main thread's rulings (`7b072fff4`): reactions on the liquid share; series cracking (a defect found by Mohanty's case: products did not crack in their zone); the support's cracking activity (zeolite r2); a zone's catalyst by mass; the anchors on the extent with the factor split; Mohanty like with like.
 
 ## Open items
 

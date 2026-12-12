@@ -62,8 +62,13 @@ recorded by `BedSolve`.
 - **Saturation.** `y / (1 − y) = K f²`, a half at 663.15 K and 4 MPa, 62 kJ/mol; capacity the cut records'
   `saturable_hydrogen`.
 - **Cracking.** Stangeland's eq. 4 with the support kernel's `A`, normalised at the record's 638 K cut, times the record's
-  constant, Arrhenius, and `1 / (1 + K (N_org + 0.1 N_NH3))`.
-- **The march.** Extents as `ln(1 + u)` at 1e-4; under 400 steps a zone on the engine's diesel (227 to 257).
+  constant, the support's cracking activity (catalyst.md), Arrhenius, and `1 / (1 + K (N_org + 0.1 N_NH3))`.
+- **Catalyst in a zone** is a bulk solid counted by mass (`Zone.catalystKilograms`; the owner, 2026-12-12): the bed is
+  `kg / (bulk density × area)`, and `checked(design, catalog)` refuses more than the zone's volume holds. Loading whole
+  items and the inert rest of a zone are the loading's matter.
+- **The march.** Sulfur and nitrogen extents as `ln(1 + u)` at 1e-4; each class, each cut's saturation and its cracking on
+  the carrier's liquid share at the half-way flash (vapour does not react). Cracking in series: a cut's mass present is its
+  inlet's, less what cracked, plus what heavier cuts made; the cycle cracks the heaviest cut first. Under 400 steps a zone.
 
 ## Tests
 
