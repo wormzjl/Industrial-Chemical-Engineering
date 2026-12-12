@@ -15,7 +15,7 @@ public final class CokeLaw {
     /** The gas constant, J/(mol K) (the law check's). */
     public static final double GAS_CONSTANT = 8.314462;
     /** The level at 380 °C and 12 MPa on the reference catalyst before the feed term, kg/kg (fitted in calibration 3). */
-    public static final double LEVEL = 0.17901922985837332;
+    public static final double LEVEL = 0.17901457147753191;
     /** The level's apparent energy, J/mol (fitted in calibration 3, on Matsushita 2004b's runs). */
     public static final double ENERGY = 27059.235554885086;
     /** The reference temperature, K (380 °C). */
