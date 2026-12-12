@@ -25,7 +25,7 @@ class CatalyticRecordTest {
     private static final double LUMP_EASY = 1.9412782895621978, HINDERED = 0.3355487703110469, REFRACTORY = 0.11512218865205388, K_BOUND = 0.03302995599096492;
     private static final double MA_CH2 = 0.00014821699300748118, BOUND_CARRIER_NM = 2.6222387329421397, BOUND_CAP = 0.2;
     private static final double FREE_VANADIUM = 0.034269479193250414, NICKEL_FACTOR = 0.06467270065773574, ASPHALTENE = 0.00298095798704173;
-    private static final double K_NF = 0.0015644361642202845, K_NB = 6.922865780363948e-05, N_CAP = 0.02, E_N = 105000, ORDER_N = 1;
+    private static final double K_NF = 0.0015644539896948197, K_NB = 6.922865780363948e-05, N_CAP = 0.02, E_N = 105000, ORDER_N = 1;
     private static final double E_M = 125520, T_M = 653.15, E_A = 160000, R = 8.314462;
     /** (cm³/(g s))(cm³/mol)^0.45 to (m³/(kg s))(m³/mol)^0.45; cm³/(g s) to m³/(kg s). */
     private static final double S_UNIT = 1e-3 * Math.pow(1e-6, ORDER_H2), CM3G = 1e-3;
@@ -34,7 +34,7 @@ class CatalyticRecordTest {
         var r = CATALOG.reaction(id).orElseThrow(() -> new AssertionError(id));
         assertEquals(Set.of(Reaction.Site.CATALYST_BED), r.sites(), id);
         assertTrue(r.uses().isEmpty() && r.makes().isEmpty(), id + ": no tag of the tag pass");
-        assertEquals(id + "-r1", r.revision(), id);
+        assertEquals(id + (id.equals("denitrogenation") ? "-r2" : "-r1"), r.revision(), id + ": denitrogenation at r2 since the law check counted each promoter by its own molar mass (K2)");
         assertTrue(r.source().contains("batch 2026-12-12-catalyst-records".replace("batch ", "Batch ")), id);
         return (Catalytic) r.law();
     }

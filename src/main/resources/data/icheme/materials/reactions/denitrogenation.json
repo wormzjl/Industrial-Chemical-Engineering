@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "denitrogenation",
-  "revision": "denitrogenation-r1",
+  "revision": "denitrogenation-r2",
   "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). First order in the class's nitrogen on the hydrogenation function (direct share 0), times the dissolved hydrogen to the power 1, absolute: the constant is the law check's K over Ma's reference dissolved hydrogen (law.mjs writes K (C_H2 / C_H2 of Ma)), (cm3/(g s))(cm3/mol) converted to (m3/(kg s))(m3/mol); the sulfur records carry (m3/mol)^0.45 instead. No hydrogen sulfide, ammonia or self-inhibition term, and no nitrogen term (stated fits). 105 kJ/mol (read, Ramirez-Castelan and others 2019, Table 6; 94 to 113 read elsewhere), referred to 360 C. 6 hydrogen per nitrogen, 64.9 kJ per mole of hydrogen (read). The free class: the nitrogen the bound class leaves (all of a distilled cut's), the cut's own molecule; K set on Yao and others 2012, Catal. Sci. Technol. 2, 1925, Table 3 (a light cycle oil on three catalysts: ln of nitrogen left 1.18 times that of sulfur left). Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
   "uses": [],
   "makes": [],
@@ -11,7 +11,7 @@
     "consumes": "nitrogen",
     "makes": "Ammonia",
     "direct_share": 0,
-    "constant": 1.0555039152233513e-08,
+    "constant": 1.0555159418298648e-8,
     "reference_kelvin": 633.15,
     "activation_joule_per_mole": 105000,
     "hydrogen_order": 1,
