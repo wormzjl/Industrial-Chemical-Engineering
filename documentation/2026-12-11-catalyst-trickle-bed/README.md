@@ -40,6 +40,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, on the report of the law check's promoter correction and of K2's four values stated without a source (crush strength 31 MPa falling with porosity; sintering (T − limit)/50 K per 100 h; sulfiding in 10 h; its loss in 1000 h): "ok". Read by the main thread as: the report and those values stand. Not read as the three screen picks, which were asked again.
 - 2026-12-12, asked whether that ok also took the screen picks (designer B, shop A, Overview B): "Yes, B, A, B".
 - 2026-12-12: "try to do things in parallel when possible".
+- 2026-12-12, on the three drawn looks of a pilot reactor (A skirt, B braced legs, C steel frame): "B: braced legs", then "uh steel frame". Taken as C.
 
 ## History
 
