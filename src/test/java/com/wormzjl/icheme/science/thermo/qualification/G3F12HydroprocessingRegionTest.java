@@ -27,8 +27,9 @@ import org.junit.jupiter.api.Test;
 /**
  * G3 fixture family F12 (batch 2026-12-12-pressure-limit-20-mpa, package P0 of the catalyst work plan): the hydroprocessing
  * region of the bundled network model ({@link G3Support#bundledNetwork}), the qualification the largest operating pressure's
- * rise from ambient + 10 MPa to ambient + 20 MPa rests on. The crude cuts' records end at 2 MPa ({@code fluid_domain}); above
- * it they extrapolate on PR78 with a notice, never a hold (rules/physics.md, thermo validity).
+ * rise from ambient + 10 MPa to ambient + 20 MPa rests on. The twelve crude cuts' and hydrogen sulfide's records name this
+ * test and state the limit as their pressure top ({@code fluid_domain}, package P0b; 2 MPa before it). Outside a record's range
+ * the properties extrapolate on PR78, never a hold (rules/physics.md, thermo validity).
  *
  * <p>Feeds: the medium and the heavy crude's naphtha ({@code crude_pc01} to {@code 04}, package P0b), diesel ({@code crude_pc05}
  * to {@code 07}), vacuum gas oil ({@code 08} to {@code 10}) and residue ({@code 10} to {@code 12}), so that all twelve cuts are
@@ -41,7 +42,7 @@ import org.junit.jupiter.api.Test;
  *   <li>A TP flash at 573.15, 623.15, 673.15 and 703.15 K and 2, 5, 10, 15 and 20 MPa and at the largest operating pressure
  *   itself ({@code EquipmentShape.MAX_OPERATING_PRESSURE}, 20.101325 MPa, package P0b), and a PH flash back at each state's
  *   enthalpy: every flash converges, and the PH flash returns the TP temperature within {@link #PH_TOLERANCE}.</li>
- *   <li>Continuity across 2 MPa, where the cuts' data end: TP at 1.8 to 2.2 MPa in steps of 0.1 MPa. Per step the phase
+ *   <li>Continuity across 2 MPa, where the cuts' data ended before package P0b: TP at 1.8 to 2.2 MPa in steps of 0.1 MPa. Per step the phase
  *   amounts (each phase's share of the feed, percentage points), the oil phase's mass density (a feed all vaporised: its
  *   density over its pressure, {@link State#judgedDensity}) and its molar enthalpy (percent of the value) move by no more
  *   than {@link #STEP_BOUND} %, and no phase appears or goes.</li>
