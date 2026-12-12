@@ -833,6 +833,8 @@ public final class MaterialCatalog {
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted));
         // The cracking law's compounds (T1) against the components; a refusal points at the record.
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCracking(reactionsById.get(text(o,"id")),names.keySet()));
+        // The catalytic laws' compounds and reference catalysts (K1); a refusal points at the record.
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCatalytic(reactionsById.get(text(o,"id")),names.keySet(),tagsById,Set.of()));
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
             var spine=ReferenceSpine.read(o); require(names,spine.component(),"component"); spines.put(spine.id(),spine);
         });
@@ -1258,6 +1260,8 @@ public final class MaterialCatalog {
         boolean kinetic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("kinetic");
         // The thermal cracking law (T1) names its compounds in its law, and no tag either.
         boolean cracking=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("cracking");
+        // A catalytic law (K1) names its tags and compound in its law, and no tag of the tag pass.
+        boolean catalytic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("catalytic");
         var uses=new ArrayList<Reaction.Use>();
         var usesArray=array(o,"uses");
         if(ionisation&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: an ionisation record uses no tags");
@@ -1266,6 +1270,8 @@ public final class MaterialCatalog {
         if(kinetic&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: a kinetic record makes no tags");
         if(cracking&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a cracking record uses no tags");
         if(cracking&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: a cracking record makes no tags");
+        if(catalytic&&!usesArray.isEmpty())throw new IllegalArgumentException("uses: a catalytic record uses no tags");
+        if(catalytic&&!array(o,"makes").isEmpty())throw new IllegalArgumentException("makes: a catalytic record makes no tags");
         for(int k=0;k<usesArray.size();k++) {
             try {
                 var e=usesArray.get(k);if(!e.isJsonObject())throw new IllegalArgumentException("expected an object");
@@ -1273,7 +1279,7 @@ public final class MaterialCatalog {
                 uses.add(new Reaction.Use(reactionTag(tags,text(u,"tag")),number(u,"ratio")));
             } catch (RuntimeException invalid) { throw new IllegalArgumentException("uses["+k+"]."+invalid.getMessage(),invalid); }
         }
-        if(uses.isEmpty()&&!ionisation&&!kinetic&&!cracking)throw new IllegalArgumentException("uses: at least one used tag");
+        if(uses.isEmpty()&&!ionisation&&!kinetic&&!cracking&&!catalytic)throw new IllegalArgumentException("uses: at least one used tag");
         var makes=new ArrayList<Reaction.Make>();
         var makesArray=array(o,"makes");
         var first=uses.isEmpty()?null:tags.get(uses.getFirst().tag());
@@ -1347,7 +1353,9 @@ public final class MaterialCatalog {
                 case "kinetic"->readKinetic(l,solids);
                 // T1: its compounds are checked once the components are read (checkCracking).
                 case "cracking"->readCracking(l);
-                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic or cracking, got "+type);
+                // K1: its tags are checked here, its compound and reference catalyst once those are read (checkCatalytic).
+                case "catalytic"->readCatalytic(l,tags);
+                default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking or catalytic, got "+type);
             };
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("law."+invalid.getMessage(),invalid); }
         // A salt's equilibrium (WP4d-1): two used tags, one mole of each per mole of salt, and no product tag; that both are
@@ -1371,10 +1379,14 @@ public final class MaterialCatalog {
                 case "vessel"->Reaction.Site.VESSEL;
                 case "heat_side"->Reaction.Site.HEAT_SIDE;
                 case "column_bottom"->Reaction.Site.COLUMN_BOTTOM;
-                default->throw new IllegalArgumentException("sites: expected vessel, heat_side or column_bottom, got "+name);
+                case "catalyst_bed"->Reaction.Site.CATALYST_BED;
+                default->throw new IllegalArgumentException("sites: expected vessel, heat_side, column_bottom or catalyst_bed, got "+name);
             };
             if(!sites.add(site))throw new IllegalArgumentException("sites: duplicate site "+name);
         }
+        // K1: a catalytic record acts at the catalyst bed alone, and no other law acts there.
+        if((law instanceof Reaction.Catalytic)!=sites.contains(Reaction.Site.CATALYST_BED)||law instanceof Reaction.Catalytic&&sites.size()!=1)
+            throw new IllegalArgumentException(law instanceof Reaction.Catalytic?"sites: a catalytic record acts at catalyst_bed alone":"sites: only a catalytic record acts at catalyst_bed");
         return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites,enthalpy(o,makes,tags));
     }
     /** A record's {@code enthalpy} (decision D-r11): 0 for {@code none}, else its heat per kg of the first made tag, which must name a solid. */
@@ -1472,6 +1484,87 @@ public final class MaterialCatalog {
         }
         return new Reaction.Cracking(linear,offset,number(l,"reference_kelvin"),number(l,"activation_kelvin"),number(l,"scale"),number(l,"gas_share"),
                 number(l,"size_exponent"),gas,text(l,"lightest_liquid"),number(l,"heat_joule_per_mole_made"));
+    }
+    /** The keys of a {@code catalytic} law block (K1); any other is refused. */
+    private static final List<String> CATALYTIC_KEYS=List.of("type","family","consumes","part","makes","direct_share","constant","reference_kelvin","activation_joule_per_mole",
+            "hydrogen_order","hydrogen_reference_concentration","ratio_power","hydrogen_sulfide_constant","hydrogen_sulfide_reference_kelvin","hydrogen_sulfide_heat",
+            "nitrogen_constant","size","hydrogen_per_unit","hydrogen_direct","hydrogen_hydrogenation","heat_joule_per_mole_hydrogen","reference_catalyst",
+            "bound","becomes","carried","saturation","kernel");
+    /**
+     * A {@code catalytic} law (K1, {@link Reaction.Catalytic}); a refusal names the field. Every key is read by name and an
+     * unknown one is refused. The tags it names ({@code consumes}, {@code part}, {@code becomes}, {@code carried}, the
+     * bound's holders, saturation's {@code taken}) are tags of {@code tags}; its compound and reference catalyst are checked
+     * by {@link #checkCatalytic}. Optional numbers read 0 where absent; {@code size} is {@code "own"} or
+     * {@code {"diameter_metres": d}}.
+     */
+    static Reaction.Catalytic readCatalytic(JsonObject l,Map<String,TagKind> tags) {
+        for(var key:l.keySet())if(!CATALYTIC_KEYS.contains(key))throw new IllegalArgumentException(key+": unknown field");
+        var family=TagKind.parse(Reaction.Catalytic.Family.class,"family",text(l,"family"));
+        java.util.function.Function<String,Optional<String>> tag=key->{
+            if(!l.has(key))return Optional.empty();
+            try { return Optional.of(reactionTag(tags,text(l,key))); }
+            catch (RuntimeException invalid) { throw new IllegalArgumentException(key+"."+invalid.getMessage(),invalid); }
+        };
+        java.util.function.ToDoubleFunction<String> optional=key->l.has(key)?number(l,key):0;
+        var consumes=tag.apply("consumes");var part=tag.apply("part");var becomes=tag.apply("becomes");
+        Optional<String> makes=l.has("makes")?Optional.of(text(l,"makes")):Optional.empty();
+        Reaction.Catalytic.Size size;
+        var s=l.get("size");
+        if(s==null)throw new IllegalArgumentException("size: required");
+        if(s.isJsonPrimitive()&&s.getAsJsonPrimitive().isString()) {
+            if(!s.getAsString().equals("own"))throw new IllegalArgumentException("size: expected own or an object with diameter_metres, got "+s.getAsString());
+            size=Reaction.Catalytic.Size.own();
+        } else if(s.isJsonObject()) {
+            var d=s.getAsJsonObject();
+            try {
+                for(var key:d.keySet())if(!key.equals("diameter_metres"))throw new IllegalArgumentException(key+": unknown field");
+                size=Reaction.Catalytic.Size.fixed(number(d,"diameter_metres"));
+            } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("size")?m:"size."+m,invalid); }
+        } else throw new IllegalArgumentException("size: expected own or an object with diameter_metres");
+        Optional<Reaction.Catalytic.Bound> bound=Optional.empty();
+        if(l.has("bound")) {
+            var b=object(l,"bound");
+            try {
+                for(var key:b.keySet())if(!List.of("capacity","holders").contains(key))throw new IllegalArgumentException(key+": unknown field");
+                var holders=strings(b,"holders");for(String h:holders)reactionTag(tags,h);
+                bound=Optional.of(new Reaction.Catalytic.Bound(number(b,"capacity"),holders));
+            } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("bound.")?m:"bound."+m,invalid); }
+        }
+        List<String> carried=new ArrayList<>();
+        if(l.has("carried"))try { for(String c:strings(l,"carried"))carried.add(reactionTag(tags,c)); }
+            catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("carried")?m:"carried."+m,invalid); }
+        Optional<Reaction.Catalytic.Saturation> saturation=Optional.empty();
+        if(l.has("saturation")) {
+            var t=object(l,"saturation");
+            try {
+                for(var key:t.keySet())if(!List.of("power","heat_joule_per_mole_hydrogen","half_kelvin","half_fugacity_pascal","reference_pressure_pascal","taken").contains(key))
+                    throw new IllegalArgumentException(key+": unknown field");
+                saturation=Optional.of(new Reaction.Catalytic.Saturation(number(t,"power"),number(t,"heat_joule_per_mole_hydrogen"),number(t,"half_kelvin"),
+                        number(t,"half_fugacity_pascal"),number(t,"reference_pressure_pascal"),reactionTag(tags,text(t,"taken"))));
+            } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("saturation.")?m:"saturation."+m,invalid); }
+        }
+        Optional<Reaction.Catalytic.Kernel> kernel=Optional.empty();
+        if(l.has("kernel")) {
+            var k=object(l,"kernel");
+            try {
+                for(var key:k.keySet())if(!List.of("reference_boiling_kelvin","ammonia_weight").contains(key))throw new IllegalArgumentException(key+": unknown field");
+                kernel=Optional.of(new Reaction.Catalytic.Kernel(number(k,"reference_boiling_kelvin"),number(k,"ammonia_weight")));
+            } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("kernel.")?m:"kernel."+m,invalid); }
+        }
+        return new Reaction.Catalytic(family,consumes,part,makes,number(l,"direct_share"),number(l,"constant"),number(l,"reference_kelvin"),number(l,"activation_joule_per_mole"),
+                number(l,"hydrogen_order"),optional.applyAsDouble("hydrogen_reference_concentration"),optional.applyAsDouble("ratio_power"),
+                optional.applyAsDouble("hydrogen_sulfide_constant"),optional.applyAsDouble("hydrogen_sulfide_reference_kelvin"),optional.applyAsDouble("hydrogen_sulfide_heat"),
+                optional.applyAsDouble("nitrogen_constant"),size,optional.applyAsDouble("hydrogen_per_unit"),optional.applyAsDouble("hydrogen_direct"),
+                optional.applyAsDouble("hydrogen_hydrogenation"),number(l,"heat_joule_per_mole_hydrogen"),text(l,"reference_catalyst"),bound,becomes,carried,saturation,kernel);
+    }
+    /**
+     * A {@code catalytic} record (K1) against the components and the catalyst designs: its compound is a component and its
+     * reference catalyst a design of {@code designs}. A refusal names the field.
+     */
+    static void checkCatalytic(Reaction r,Set<String> components,Map<String,TagKind> tags,Set<String> designs) {
+        if(!(r.law() instanceof Reaction.Catalytic law))return;
+        if(law.makes().isPresent()&&!components.contains(law.makes().get()))throw new IllegalArgumentException("law.makes: unknown compound "+law.makes().get());
+        if(!designs.contains(law.referenceCatalyst()))throw new IllegalArgumentException("law.reference_catalyst: unknown catalyst design "+law.referenceCatalyst());
     }
     /** A {@code cracking} record (T1) against the components: each gas compound and the lightest liquid is a component. */
     static void checkCracking(Reaction r,Set<String> components) {
