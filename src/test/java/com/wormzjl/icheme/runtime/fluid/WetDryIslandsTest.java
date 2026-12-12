@@ -135,6 +135,7 @@ class WetDryIslandsTest {
         var w=new EventPathWorld();long generator=w.place(0,0,0,Kind.GENERATOR,NORTH,water(2e5),.05);
         w.runTo(60);w.assertKeptUp("the lone generator");
         assertTrue(list(w,generator).contains(WATER),"a water generator's island is wet");
+        assertTrue(w.coordinator.observe(w.registry.owner(generator)).lastResult().isPresent(),"solved once: the edit carries its result and states");
         respecify(w,generator,methane(w,2e5));applied(w);
         assertTrue(list(w,generator).containsAll(Set.of(N2,METHANE,WATER)),"the edit keeps the old list and adds the new feed: "+list(w,generator));
         w.runTo(w.ledger.onlineTick()+200);w.assertKeptUp("the lone generator, now methane");
@@ -145,9 +146,46 @@ class WetDryIslandsTest {
         var w=new EventPathWorld();long generator=w.place(0,0,0,Kind.GENERATOR,NORTH,methane(w,2e5),.05);
         w.runTo(60);w.assertKeptUp("the lone generator");
         assertEquals(Set.of(N2,METHANE),list(w,generator),"a methane generator's island is dry");
+        assertTrue(w.coordinator.observe(w.registry.owner(generator)).lastResult().isPresent(),"solved once: the edit carries its result and states");
         respecify(w,generator,water(2e5));applied(w);
         assertTrue(list(w,generator).containsAll(Set.of(N2,METHANE,WATER)),"the edit keeps the old list and adds water: "+list(w,generator));
         w.runTo(w.ledger.onlineTick()+200);w.assertKeptUp("the lone generator, now water");
+    }
+
+    /**
+     * Random builds, breaks and generator edits (water or methane, 2 to 4 bar) on a 6 by 4 grid, 40 seeds of 50 steps, 1 to
+     * 200 ticks after each: no topology change throws. Before the fix 71 of 150 such seeds crashed on a lone generator's edit
+     * (water onto a list without water, or methane onto a list without methane).
+     */
+    @Test void randomBuildsBreaksAndGeneratorEditsNeverThrow() {
+        for(int seed=1;seed<=40;seed++) {
+            var r=new Random(seed);var w=new EventPathWorld();var placed=new LinkedHashMap<Long,int[]>();var generators=new ArrayList<Long>();
+            var log=new ArrayList<String>();var taken=new HashSet<String>();
+            try {
+                for(int step=0;step<50;step++) {
+                    int a=r.nextInt(100);
+                    if(a<45||placed.size()<4) {
+                        int x=r.nextInt(6),z=r.nextInt(4);if(!taken.add(x+","+z))continue;
+                        int k=r.nextInt(100);Kind kind=k<60?Kind.PIPE:k<72?Kind.RESERVOIR:k<88?Kind.GENERATOR:Kind.VOID;
+                        FluidDeviceSpec spec=kind==Kind.GENERATOR?(r.nextBoolean()?water(2e5+r.nextInt(3)*1e5):methane(w,2e5+r.nextInt(3)*1e5)):null;
+                        long id=w.place(x,0,z,kind,NORTH,EventPathWorld.defaultControl(kind),spec,.05);
+                        placed.put(id,new int[]{x,z});if(kind==Kind.GENERATOR)generators.add(id);
+                        log.add("t"+w.ledger.onlineTick()+" place "+kind+" at "+x+","+z+" id "+id);
+                    } else if(a<70) {
+                        var ids=new ArrayList<>(placed.keySet());long id=ids.get(r.nextInt(ids.size()));var at=placed.remove(id);taken.remove(at[0]+","+at[1]);generators.remove(id);
+                        remove(w,id);log.add("t"+w.ledger.onlineTick()+" remove id "+id);
+                    } else if(!generators.isEmpty()) {
+                        long id=generators.get(r.nextInt(generators.size()));if(w.registry.registrations().get(id)==null)continue;
+                        boolean wet=r.nextBoolean();respecify(w,id,wet?water(2e5+r.nextInt(3)*1e5):methane(w,2e5+r.nextInt(3)*1e5));
+                        log.add("t"+w.ledger.onlineTick()+" edit generator id "+id+" to "+(wet?"water":"methane"));
+                    }
+                    int ticks=1+r.nextInt(r.nextInt(4)==0?200:20);
+                    for(int t=0;t<ticks;t++)w.tick();
+                }
+            } catch(RuntimeException e) {
+                throw new AssertionError("seed "+seed+" threw after:\n  "+String.join("\n  ",log),e);
+            }
+        }
     }
 
     /**
