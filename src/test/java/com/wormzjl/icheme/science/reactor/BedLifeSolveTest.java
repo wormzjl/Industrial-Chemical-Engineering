@@ -14,11 +14,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * {@link BedLife} looping {@link BedSolve} against the law check's {@code standingRun} through the harness (K3 part 2, the main
- * thread's decision 4): the residue on pellet B, one zone of 20 slices, steps of 20 h to 2000 h, the isothermal thermo at the
+ * thread's decision 4): the residue on pellet B, one zone of one state (the owner, 2026-12-12; the fixture's {@code slices} 1), steps of 20 h to 2000 h, the isothermal thermo at the
  * case's properties. The harness runs at the solve's wetting (the law check's {@code o.wet}): the bed's hydraulics wet the
  * residue's pellets about half, which the law check's life does not count. The metal, coke and mouth-pore columns at the
- * solve's band; the sulfur and nitrogen columns measured at each mark (per slice in the solve, on the bed-mean state in the
- * harness).
+ * solve's band; the sulfur and nitrogen columns measured at each mark (both on the zone's one state; the gas's hydrogen falls
+ * along the bed in the solve only).
  */
 class BedLifeSolveTest {
     private static final double[] MARKS = {0, 100, 500, 1000, 2000};
@@ -47,7 +47,7 @@ class BedLifeSolveTest {
                 "denitrogenation", "denitrogenation_bound", "demetallation_vanadium", "demetallation_nickel", "asphaltene_conversion");
         double[] wetting = {Double.NaN};
         BedLife.Solve solve = (t, states, mark) -> {
-            var inputs = new BedSolve.Inputs(design, catalysts, records, AXIS, cuts, List.of(states), streams[0], streams[1], List.of(), stepHours);
+            var inputs = new BedSolve.Inputs(design, catalysts, records, AXIS, cuts, states, streams[0], streams[1], List.of(), stepHours);
             var outcome = BedSolve.solve(inputs, thermo, () -> { });
             if (outcome instanceof BedSolve.Refused r) throw new AssertionError("refused at " + t + " h: " + r.reason());
             var solved = (BedSolve.Solved) outcome;
@@ -57,8 +57,10 @@ class BedLifeSolveTest {
         var level = cokeLevel(feed, pellet, op, properties, cokeReference);
         var pellets = new ArrayList<Pellet>();
         var start = new ArrayList<CatalystState>();
-        for (int s = 0; s < slices; s++) { pellets.add(pellet); start.add(new CatalystState(CokeLaw.start(level.level()), 0, 0, 0, 0, 0, 1, 0)); }
-        var life = BedLife.run(pellets, new int[]{slices}, start, solve, MARKS[MARKS.length - 1], stepHours, MARKS);
+        pellets.add(pellet);
+        start.add(new CatalystState(CokeLaw.start(level.level()), 0, 0, 0, 0, 0, 1, 0));
+        assertEquals(1, slices, "the harness's bed is one state, as the solve's zone");
+        var life = BedLife.run(pellets, start, solve, MARKS[MARKS.length - 1], stepHours, MARKS);
         var harness = FixedPlug.life(feed, pellet, op.with(op.mode(), wetting[0]), properties, cokeReference, metals, slices, stepHours, MARKS[MARKS.length - 1], MARKS);
         assertEquals(MARKS.length, life.rows().size());
         for (int k = 0; k < MARKS.length; k++) {
@@ -68,8 +70,8 @@ class BedLifeSolveTest {
                             + " sites %.5f / %.5f, metal mean %.6f / %.6f, top %.6f / %.6f, coke %.6f / %.6f, mouth pore %.4f / %.4f nm; wetting %.3f%n",
                     MARKS[k], a.readings().sulfur(), b.readings().sulfur(), a.readings().nitrogen(), b.readings().nitrogen(), a.readings().metals(), b.readings().metals(),
                     a.readings().nickel(), b.readings().nickel(), a.readings().vanadium(), b.readings().vanadium(), a.readings().asphaltenes(), b.readings().asphaltenes(),
-                    a.meanSiteActivity(), b.meanSiteActivity(), a.metalAverage(), b.metalAverage(), a.metalTop(), b.metalTop(), a.cokeAverage(), b.cokeAverage(),
-                    a.mouthPoreTop() * 1e9, b.mouthPoreTop() * 1e9, wetting[0]);
+                    a.meanSiteActivity(), b.meanSiteActivity(), a.metalAverage(), b.metalAverage(), a.metalTopZone(), b.metalTopZone(), a.cokeAverage(), b.cokeAverage(),
+                    a.mouthPoreTopZone() * 1e9, b.mouthPoreTopZone() * 1e9, wetting[0]);
             // the wear's columns: within 2 % (measured: coke +1.4 %, the rest within 0.6 %; the gas's hydrogen falls along the bed in
             // the solve and raises the coke's level, which covers the metals' sites)
             String at = "hour " + MARKS[k];
@@ -79,11 +81,11 @@ class BedLifeSolveTest {
             near(b.readings().asphaltenes(), a.readings().asphaltenes(), .02, at + " asphaltenes");
             near(b.meanSiteActivity(), a.meanSiteActivity(), .02, at + " mean site activity");
             near(b.metalAverage(), a.metalAverage(), .02, at + " metal, mean");
-            near(b.metalTop(), a.metalTop(), .02, at + " metal, top");
+            near(b.metalTopZone(), a.metalTopZone(), .02, at + " metal, top");
             near(b.cokeAverage(), a.cokeAverage(), .02, at + " coke");
-            near(b.mouthPoreTop(), a.mouthPoreTop(), .02, at + " mouth pore, top");
-            // sulfur and nitrogen in -ln(1 - x): per slice in the solve, on the bed-mean state in the harness, and the gas's
-            // hydrogen falling in the solve only. Measured: sulfur -1.5 % to 0.0 %, nitrogen -3.9 % to -2.1 %.
+            near(b.mouthPoreTopZone(), a.mouthPoreTopZone(), .02, at + " mouth pore, top");
+            // sulfur and nitrogen in -ln(1 - x): both on the zone's one state; the gas's hydrogen falls in the solve only.
+            // Measured at 20 slices: sulfur -1.5 % to 0.0 %, nitrogen -3.9 % to -2.1 %.
             near(Math.log(1 - b.readings().sulfur()), Math.log(1 - a.readings().sulfur()), .03, at + " sulfur, -ln(1 - x)");
             near(Math.log(1 - b.readings().nitrogen()), Math.log(1 - a.readings().nitrogen()), .05, at + " nitrogen, -ln(1 - x)");
         }

@@ -7,9 +7,9 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.reaction.Reaction;
 
 /**
- * The rate of a catalytic class on a bed slice (K3.5): its parameter row's constant, energy and hydrogen terms
+ * The rate of a catalytic class in a bed zone (K3.5): its parameter row's constant, energy and hydrogen terms
  * ({@link Row}, {@link RateTerms}) on the dissolved concentrations ({@link Solubility}), the pellet's sites and functions against the
- * reference catalyst's, the slice's wear ({@code science/catalyst.Activity}), pore diffusion and the effectiveness
+ * reference catalyst's, the zone's wear ({@code science/catalyst.Activity}), pore diffusion and the effectiveness
  * ({@code PoreDiffusion}), and the wetting as the law check applies it ({@code o.wet} in {@code hds} and {@code hdn}: a factor
  * on the effective constant). First order in the class's amount. SI: a constant in m³ per kg of catalyst per s. Pure.
  */
@@ -35,12 +35,12 @@ public final class BedKinetics {
         }
     }
 
-    /** A slice's liquid: its temperature (K), viscosity (Pa s), dissolved hydrogen and hydrogen sulfide (mol/m³) and the wetted share of the pellets. */
+    /** The liquid at a point of the march: its temperature (K), viscosity (Pa s), dissolved hydrogen and hydrogen sulfide (mol/m³) and the wetted share of the pellets. */
     public record Liquid(double kelvin, double viscosity, double hydrogen, double hydrogenSulfide, double wetting) {
     }
 
     /**
-     * What a slice's wear leaves for the sulfur, nitrogen, saturation and cracking laws: the share of the fresh sites that work
+     * What a zone's wear leaves for the sulfur, nitrogen, saturation and cracking laws: the share of the fresh sites that work
      * and the effective diffusivity (m²/s) of a molecule of a diameter (m) with a bulk diffusivity (m²/s).
      */
     public interface Pores {
@@ -63,7 +63,7 @@ public final class BedKinetics {
     }
 
     /**
-     * A first-order rate on a slice: the intrinsic constant on the slice's sites, the effectiveness, the constant that acts
+     * A first-order rate in a zone: the intrinsic constant on the zone's sites, the effectiveness, the constant that acts
      * ({@code intrinsic × effectiveness × wetting}) and the hydrogen one unit converted takes (mol per mol of the atom; the
      * routes weighted by their rates where the record names two).
      */
@@ -88,10 +88,10 @@ public final class BedKinetics {
     }
 
     /**
-     * A desulfurisation or denitrogenation record's rate on a slice of {@code pellet} (whose fresh sites are counted against
+     * A desulfurisation or denitrogenation record's rate on {@code pellet} (whose fresh sites are counted against
      * {@code reference}'s, the record's reference catalyst) worn to {@code pores}, for a molecule of {@code diameter} (m). The
      * law check's {@code hds} and {@code hdn}: {@code k = constant × arrhenius × sites/reference × (d direct + (1 - d)
-     * hydrogenation) × term × share of sites working}; {@code η = tanh φ / φ} on the slice's effective diffusivity.
+     * hydrogenation) × term × share of sites working}; {@code η = tanh φ / φ} on the zone's effective diffusivity.
      */
     public static Rate first(Row law, Pellet pellet, Pellet reference, Pores pores, Liquid liquid, double diameter) {
         double term = hydrogenTerm(law, pellet, liquid);

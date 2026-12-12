@@ -10,7 +10,7 @@ import java.util.Set;
  * One bed solve's result (K3.8; plan 5.2 step 5): what {@link BedCycle} applies by arithmetic until the bands ask a new
  * solve. Per zone: each record's extent {@code k τ} on each carrier at the solved state with its temperature and activation
  * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the quench's price; the temperature
- * profile at the thermowells and at each slice; the pressure drop; the wetting; the deposit's spread over the slices. Also the
+ * profile (inlet, half-way, outlet) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
  * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference). SI.
  */
 public record BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices) {
@@ -88,12 +88,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     /**
      * The inputs the table was solved at: the feed's mass flow (kg/s), the hydrogen stream's (mol/s), the mixed inlet's
      * temperature (K), enthalpy (J/kg) and heat capacity (J/(kg K)) for the cycle's inlet shift, the hydrogen's partial
-     * pressure at the inlet (Pa), the feed's mole shares, each quench flow taken (kg/s), each zone's slices' site activity, and
+     * pressure at the inlet (Pa), the feed's mole shares, each quench flow taken (kg/s), each zone's site activity, and
      * the components present.
      */
     public record Reference(double feedKilogramsPerSecond, double hydrogenMolesPerSecond, double inletKelvin, double inletEnthalpyPerKilogram,
                             double inletHeatCapacity, double hydrogenPascal, double[] feedShares, List<Double> quenchKilogramsPerSecond,
-                            double[][] sliceActivity, Set<String> components) {
+                            double[] zoneActivity, Set<String> components) {
         public Reference {
             quenchKilogramsPerSecond = List.copyOf(quenchKilogramsPerSecond);
             components = Set.copyOf(components);
@@ -119,16 +119,21 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
 
     /**
      * A zone's row: its conversions and cracks; the quench of the distributor above it (none for the first zone or a closed
-     * valve); its inlet and outlet temperature (K); its heat per kg of feed (J/kg); the thermowells inside it and its slices'
-     * temperatures (K); its pressure drop (Pa); its wetting; and, per metal class, the share of the zone's deposit each slice
-     * takes ({@code depositShares[slice][class]}, each class summing to 1 over the slices).
+     * valve); its inlet, half-way and outlet temperature (K: the march's three states); its heat per kg of feed (J/kg); the
+     * thermowells inside it (K, read by straight lines between the three); its pressure drop (Pa); its wetting; and the metals
+     * the zone lays per kg of feed, by class (kg/kg). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
      */
-    public record Zone(List<Conversion> conversions, List<Crack> cracks, Optional<Quench> quench, double inletKelvin, double outletKelvin,
-                       double heatPerKilogram, double[] wellKelvin, double[] sliceKelvin, double pressureDrop, double wetting, double[][] depositShares) {
+    public record Zone(List<Conversion> conversions, List<Crack> cracks, Optional<Quench> quench, double inletKelvin, double halfKelvin, double outletKelvin,
+                       double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
         public Zone {
             conversions = List.copyOf(conversions);
             cracks = List.copyOf(cracks);
             Objects.requireNonNull(quench);
+        }
+
+        /** The zone's mean temperature (K): Simpson's rule on its three states, {@code (inlet + 4 half + outlet) / 6}. */
+        public double meanKelvin() {
+            return (inletKelvin + 4 * halfKelvin + outletKelvin) / 6;
         }
     }
 }

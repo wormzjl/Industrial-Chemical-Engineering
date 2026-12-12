@@ -22,7 +22,7 @@ import java.util.Set;
  *
  * <p>Closure (plan 4.3): a sulfur or nitrogen atom leaves its cut as hydrogen sulfide or ammonia with the hydrogen of that
  * compound; the hydrogen a record's route takes beyond it stays on the oil, repaying {@code hydrogen_given} before
- * {@code hydrogen_taken} grows, and adds its mass to the cut. Metals leave the oil to the slices' deposit. Asphaltenes become
+ * {@code hydrogen_taken} grows, and adds its mass to the cut. Metals leave the oil to the zone's deposit. Asphaltenes become
  * resins, mass for mass, and their metals go to the deposit. A cracked kilogram becomes {@code 1 + g} kilograms of products,
  * {@code g} the hydrogen it takes; its tags follow the product cuts by mass. The cut's mass change is the balance of the
  * compounds' molar masses, so the mass closes to rounding; the hydrogen consumed is the sum of its four terms.
@@ -48,7 +48,7 @@ public final class BedCycle {
 
     /**
      * What the cycle shows: the thermowells' temperatures (K, zone by zone), each zone's rise (K), the bed's mean temperature
-     * (K, its slices'), the pressure drop (Pa), each quench valve's flow (kg/s), and the shares of the sulfur and nitrogen
+     * (K, its zones' means), the pressure drop (Pa), each quench valve's flow (kg/s), and the shares of the sulfur and nitrogen
      * removed.
      */
     public record Readings(double[] wellKelvin, double[] zoneRise, double averageKelvin, double pressureDrop, double[] quenchKilogramsPerSecond,
@@ -58,11 +58,11 @@ public final class BedCycle {
     /**
      * A cycle's result: the share of the intake the effluent's room allowed; the intake (feed and hydrogen) and the quench
      * taken; the moles made by component (signed) and the tags made by carrier (signed, kg); the hydrogen; the heat (J); the
-     * effluent; the metals laid on each slice ({@code deposits[zone][slice][class]}, kg, the classes of
+     * effluent; the metals laid in each zone ({@code deposits[zone][class]}, kg, the classes of
      * {@link BedTable#METAL_CLASSES}); the readings; the conditions and the table's notices.
      */
     public record CycleResult(double scale, BedStream intake, BedStream quench, double[] made, double[][] tagsMade, Hydrogen hydrogen, double heat,
-                              BedStream effluent, double[][][] deposits, Readings readings, Set<Condition> conditions, Set<BedTable.Notice> notices) {
+                              BedStream effluent, double[][] deposits, Readings readings, Set<Condition> conditions, Set<BedTable.Notice> notices) {
     }
 
     /** The hydrogen a mole of the atom keeps in the compound it leaves as: hydrogen sulfide 1, ammonia 1.5 (their formulas). */
@@ -164,7 +164,7 @@ public final class BedCycle {
         var quench = BedStream.empty(mass.length, axis.tags().size());
         double quenchEnergy = 0;
         int zones = table.zones().size();
-        double[][][] deposits = new double[zones][][];
+        double[][] deposits = new double[zones][];
         double[] zoneHeat = new double[zones];
         for (int z = 0; z < zones; z++) {
             var zone = table.zones().get(z);
@@ -182,16 +182,7 @@ public final class BedCycle {
             double heatBefore = work.heat;
             double[] removed = zone(laws, zone.conversions(), zone.cracks(), work, flowRatio, shift, conditions);
             zoneHeat[z] = work.heat - heatBefore;
-            int slices = zone.depositShares().length;
-            deposits[z] = new double[slices][BedTable.METAL_CLASSES];
-            for (int k = 0; k < BedTable.METAL_CLASSES; k++) {
-                double rest = removed[k];
-                for (int s = 0; s < slices; s++) {
-                    double share = s == slices - 1 ? rest : removed[k] * zone.depositShares()[s][k];
-                    deposits[z][s][k] = share;
-                    rest -= share;
-                }
-            }
+            deposits[z] = removed.clone();
         }
 
         // 5. the effluent: the worked stream itself (the shortages bound it, so nothing in it is below 0), and what was made its
@@ -484,10 +475,8 @@ public final class BedCycle {
             rise[z] = tableRise * ratio;
             double zoneShift = z == 0 ? shift : inlet - zone.inletKelvin();
             for (double w : zone.wellKelvin()) wells.add(zone.inletKelvin() + zoneShift + (w - zone.inletKelvin()) * ratio);
-            for (double s : zone.sliceKelvin()) {
-                sum += zone.inletKelvin() + zoneShift + (s - zone.inletKelvin()) * ratio;
-                count++;
-            }
+            sum += zone.inletKelvin() + zoneShift + (zone.meanKelvin() - zone.inletKelvin()) * ratio;
+            count++;
             drop += zone.pressureDrop();
             if (z + 1 < zones) inlet = table.zones().get(z + 1).inletKelvin() + shift;
         }

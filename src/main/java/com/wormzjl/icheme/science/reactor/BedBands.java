@@ -13,16 +13,16 @@ public final class BedBands {
     private BedBands() {
     }
 
-    /** The bands: the composition's summed share moves, the hydrogen partial pressure's, the inlet temperature's (K), the flow's, a quench's and a slice's activity's. */
+    /** The bands: the composition's summed share moves, the hydrogen partial pressure's, the inlet temperature's (K), the flow's, a quench's and a zone's activity's. */
     public static final double COMPOSITION = .01, HYDROGEN = .03, INLET_KELVIN = 3, FLOW = .2, QUENCH = .05, ACTIVITY = .02;
 
     /**
      * The bed now: the components it holds, the feed's mole shares, the hydrogen's partial pressure at the inlet (Pa), the
-     * mixed inlet's temperature (K), the feed flow (kg/s), each quench valve's flow (kg/s), each zone's slices' activity, whether
+     * mixed inlet's temperature (K), the feed flow (kg/s), each quench valve's flow (kg/s), each zone's activity, whether
      * a set point changed and whether a catalyst was loaded since the table.
      */
     public record Now(Set<String> components, double[] feedShares, double hydrogenPascal, double inletKelvin, double feedKilogramsPerSecond,
-                      List<Double> quenchKilogramsPerSecond, double[][] sliceActivity, boolean setChanged, boolean catalystLoaded) {
+                      List<Double> quenchKilogramsPerSecond, double[] zoneActivity, boolean setChanged, boolean catalystLoaded) {
     }
 
     /** The first band {@code now} leaves against {@code reference}, as a reason; empty inside every band. */
@@ -41,12 +41,10 @@ public final class BedBands {
             double was = d < quench.size() ? quench.get(d) : 0;
             if (relative(now.quenchKilogramsPerSecond.get(d), was, QUENCH)) return Optional.of("quench " + (d + 1) + " moved to " + now.quenchKilogramsPerSecond.get(d) + " kg/s");
         }
-        var activity = reference.sliceActivity();
-        for (int z = 0; z < now.sliceActivity.length; z++) {
-            for (int s = 0; s < now.sliceActivity[z].length; s++) {
-                double was = z < activity.length && s < activity[z].length ? activity[z][s] : 0;
-                if (relative(now.sliceActivity[z][s], was, ACTIVITY)) return Optional.of("zone " + (z + 1) + " slice " + (s + 1) + "'s activity moved to " + now.sliceActivity[z][s]);
-            }
+        var activity = reference.zoneActivity();
+        for (int z = 0; z < now.zoneActivity.length; z++) {
+            double was = z < activity.length ? activity[z] : 0;
+            if (relative(now.zoneActivity[z], was, ACTIVITY)) return Optional.of("zone " + (z + 1) + "'s activity moved to " + now.zoneActivity[z]);
         }
         return Optional.empty();
     }

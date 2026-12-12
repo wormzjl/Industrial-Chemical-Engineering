@@ -134,9 +134,9 @@ class FixedPlugTest {
             near(d(e, "asphaltenes"), r.asphaltenes(), at + " asphaltenes");
             near(d(e, "meanSiteActivity"), row.meanSiteActivity(), at + " mean site activity");
             near(d(e, "metalAverage"), row.metalAverage(), at + " metal, mean");
-            near(d(e, "metalTop"), row.metalTop(), at + " metal, top");
+            near(d(e, "metalTop"), row.metalTopZone(), at + " metal, top");
             near(d(e, "cokeAverage"), row.cokeAverage(), at + " coke, mean");
-            near(d(e, "mouthPoreTop"), row.mouthPoreTop() / NANOMETRE, at + " mouth pore, top, nm");
+            near(d(e, "mouthPoreTop"), row.mouthPoreTopZone() / NANOMETRE, at + " mouth pore, top, nm");
         }
     }
 

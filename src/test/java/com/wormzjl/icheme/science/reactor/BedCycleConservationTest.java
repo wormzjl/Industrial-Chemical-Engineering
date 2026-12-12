@@ -88,17 +88,11 @@ class BedCycleConservationTest {
             }
             var price = new double[axis.components().size()];
             for (int i = 0; i < price.length; i++) price[i] = -2e4 + 4e4 * random.nextDouble();
-            var shares = new double[5][BedTable.METAL_CLASSES];
-            for (int k = 0; k < BedTable.METAL_CLASSES; k++) {
-                double sum = 0;
-                for (int s = 0; s < 5; s++) sum += shares[s][k] = random.nextDouble();
-                for (int s = 0; s < 5; s++) shares[s][k] /= sum;
-            }
-            zones.add(new BedTable.Zone(conversions, cracks, z == 0 ? Optional.empty() : Optional.of(new BedTable.Quench(price)), 620 + 10 * z, 640 + 10 * z,
-                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, new double[]{622, 627, 631, 635, 639}, 2e4, .9, shares));
+            zones.add(new BedTable.Zone(conversions, cracks, z == 0 ? Optional.empty() : Optional.of(new BedTable.Quench(price)), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z,
+                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, new double[BedTable.METAL_CLASSES]));
         }
         var reference = new BedTable.Reference(feedFlow, 50, 620, inletEnthalpy, 2600, 6e6, new double[axis.components().size()], List.of(1.0),
-                new double[][]{{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}}, Set.copyOf(axis.components()));
+                new double[]{1, 1}, Set.copyOf(axis.components()));
         return new BedTable(axis, records, reference, zones, Set.of());
     }
 
@@ -155,7 +149,7 @@ class BedCycleConservationTest {
     static void closes(BedTable.Axis axis, BedCycle.CycleResult r, String at) {
         double[] m = axis.molarMass();
         double in = r.intake().mass(m) + r.quench().mass(m), out = r.effluent().mass(m), deposit = 0;
-        for (var zone : r.deposits()) for (var slice : zone) for (double d : slice) deposit += d;
+        for (var zone : r.deposits()) for (double d : zone) deposit += d;
         close(in, out + deposit, in, at + ": mass in = mass out + deposit");
         int sulfur = axis.tag("sulfur"), nitrogen = axis.tag("nitrogen"), nickel = axis.tag("nickel"), vanadium = axis.tag("vanadium");
         double sIn = r.intake().tag(sulfur) + r.quench().tag(sulfur);
@@ -163,7 +157,7 @@ class BedCycleConservationTest {
         double nIn = r.intake().tag(nitrogen) + r.quench().tag(nitrogen);
         close(nIn, r.effluent().tag(nitrogen) + r.made()[axis.ammonia()] * axis.tagMolarMass()[nitrogen], nIn, at + ": nitrogen");
         double niDeposit = 0, vDeposit = 0;
-        for (var zone : r.deposits()) for (var slice : zone) { vDeposit += slice[0] + slice[2]; niDeposit += slice[1] + slice[3]; }
+        for (var zone : r.deposits()) { vDeposit += zone[0] + zone[2]; niDeposit += zone[1] + zone[3]; }
         double niIn = r.intake().tag(nickel), vIn = r.intake().tag(vanadium);
         close(niIn, r.effluent().tag(nickel) + niDeposit, niIn, at + ": nickel");
         close(vIn, r.effluent().tag(vanadium) + vDeposit, vIn, at + ": vanadium");

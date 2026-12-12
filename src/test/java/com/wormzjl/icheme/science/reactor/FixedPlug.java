@@ -28,8 +28,9 @@ import java.util.function.IntFunction;
 /**
  * The law check's own scheme, as one harness on the production laws (batch 2026-12-11-catalyst-trickle-bed, K3 part 2; the main
  * thread's decision 2): an isothermal plug of 400 equal steps at a fixed hydrogen pressure, the hydrogen sulfide read from what the
- * steps before made ({@code hds}); nitrogen in one step ({@code hdn}); and a life of 20 slices whose metals each slice takes by
- * {@link Wear#pass}, with the sulfur and nitrogen through the plug on the bed-mean state at a mark ({@code life}). The rates are
+ * steps before made ({@code hds}); nitrogen in one step ({@code hdn}); and a life on the fixture's {@code slices} states in series
+ * (1: the bed's one state) whose metals each takes by {@link Wear#pass}, with the sulfur and nitrogen through the plug on their
+ * mean state at a mark ({@code life}). The rates are
  * production's ({@link BedKinetics#first} on rows built here from the law check's constants, {@link Activity},
  * {@link PoreDiffusion}, {@link Wear}, {@link CokeLaw}); the loop of the life is production's {@link BedLife#run}. Properties
  * are the cases' stated ones. The fixture's units convert here: MPa, mol/cm³, cm³/(g s) and nm to SI.
@@ -332,7 +333,10 @@ final class FixedPlug {
         return CokeLaw.level(pellet, REFERENCE, f.mix(f.asphaltenes), ratio, o.kelvin);
     }
 
-    /** The law check's {@code life} without a hold, through production's {@link BedLife#run}: one zone of {@code slices} slices. */
+    /**
+     * The law check's {@code life} without a hold, through production's {@link BedLife#run}: the fixture's {@code slices} states
+     * in series (1: the bed's one state, as the solve's zone), each run as a zone of its own.
+     */
     static BedLife.Life life(Feed f, Pellet pellet, Op o, Properties p, Properties cokeReference, List<Wear.MetalClass> classes, int slices, double stepHours,
                              double hours, double[] marks) {
         var level = cokeLevel(f, pellet, o, p, cokeReference);
@@ -370,7 +374,7 @@ final class FixedPlug {
                     part(classes, metal, metal0, Wear.Metal.VANADIUM), 1 - asphaltenes, 0);
             return new BedLife.Solved(passes, conditions, classes, readings);
         };
-        return BedLife.run(pellets, new int[]{slices}, start, solve, hours, stepHours, marks);
+        return BedLife.run(pellets, start, solve, hours, stepHours, marks);
     }
 
     /** The share of a metal's feed the bed removed: the law check's {@code part}. */

@@ -3,11 +3,11 @@ package com.wormzjl.icheme.science.reactor;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
 /**
- * A bed slice's hydraulics (K3.4; the law check's {@code hydro}): Larachi and others 1991's pressure gradient and liquid
+ * A bed's hydraulics (K3.4; the law check's {@code hydro}): Larachi and others 1991's pressure gradient and liquid
  * saturation (eqs. 3 and 5) and Al-Dahhan and Dudukovic 1995's wetting (eq. 9) for a trickle bed; Ergun's equation for a bed
  * that holds one phase. SI: mass fluxes kg/(m² s), densities kg/m³, viscosities Pa s, lengths m, the gradient Pa/m. The pellet
  * enters by its equivalent diameter {@code 6 L} ({@code L} its volume over its outer surface, {@code science/catalyst.Pellet})
- * and the bed void the caller gives (the form's void less the slice's deposits). Pure: no property call.
+ * and the pellet's bed void (every deposit lies inside the pellets, so the void between them stays). Pure: no property call.
  */
 public final class BedHydraulics {
     private BedHydraulics() {
@@ -20,7 +20,7 @@ public final class BedHydraulics {
     /** Ergun's viscous and inertial constants (Ergun 1952, the textbook form). */
     static final double ERGUN_VISCOUS = 150, ERGUN_INERTIAL = 1.75;
 
-    /** A slice's flow: the pressure gradient (Pa/m, the pressure falling downwards), the liquid's share of the void and the wetted share of the pellets. */
+    /** A bed's flow: the pressure gradient (Pa/m, the pressure falling downwards), the liquid's share of the void and the wetted share of the pellets. */
     public record Flow(double pressureGradient, double liquidSaturation, double wetting) {
     }
 
@@ -30,7 +30,7 @@ public final class BedHydraulics {
     }
 
     /**
-     * The flow of a slice with liquid flux {@code liquid} and gas flux {@code gas} (kg/(m² s)). Both above 0: the trickle-bed
+     * The flow of a bed with liquid flux {@code liquid} and gas flux {@code gas} (kg/(m² s)). Both above 0: the trickle-bed
      * correlations. Gas alone: Ergun on the gas, no liquid, wetting 1 (plan K3.4). Liquid alone: Ergun on the liquid, the void
      * full, wetting 1. Neither: no gradient.
      */
