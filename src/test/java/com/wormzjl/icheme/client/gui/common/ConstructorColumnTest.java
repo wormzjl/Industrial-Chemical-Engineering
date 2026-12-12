@@ -123,10 +123,6 @@ class ConstructorColumnTest {
         out.add(serviced(design(Form.KETTLE, kettle.minSize(), kettle.minLength(kettle.minSize()), 1, 1, 0, 0), EquipmentShape.Service.STEAM_GENERATOR));
         out.add(serviced(design(Form.KETTLE, kettle.maxSize(), kettle.maxLength(kettle.maxSize()), 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT,
                 -VesselPlacement.MAX_SHIFT, true), EquipmentShape.Service.STEAM_GENERATOR));
-        // A trickle bed of four stated zones at its largest (shape fields 21, W1.7): its zones' reading row, the widest.
-        var reactor = UnitDesign.of(EquipmentShape.Kind.TRICKLE_BED_REACTOR);
-        out.add(zoned(design(Form.TRICKLE_BED_REACTOR, reactor.maxSize(), 4, 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT, -VesselPlacement.MAX_SHIFT, true),
-                List.of(new ConstructorColumn.Zone(6.5, 127.6), new ConstructorColumn.Zone(7, 137.4), new ConstructorColumn.Zone(7, 137.4), new ConstructorColumn.Zone(7, 137.4))));
         return out;
     }
 
@@ -166,6 +162,13 @@ class ConstructorColumnTest {
         assertEquals("Zones, top first: 3.5, 4.5, 6.0 m high, " + String.join(", ", UnitDesign.number(24.74), UnitDesign.number(31.81), UnitDesign.number(42.41))
                 + " m³ of catalyst", row);
         assertTrue(t.missing.isEmpty(), t.missing.toString());
+        // Four zones at the largest size, the widest row: inside the door at its width and narrowed for its bar.
+        var reactor = UnitDesign.of(EquipmentShape.Kind.TRICKLE_BED_REACTOR);
+        var widest = ConstructorColumn.design(zoned(design(Form.TRICKLE_BED_REACTOR, reactor.maxSize(), 4, 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT,
+                -VesselPlacement.MAX_SHIFT, true), List.of(new ConstructorColumn.Zone(6.5, 127.6), new ConstructorColumn.Zone(7, 137.4),
+                new ConstructorColumn.Zone(7, 137.4), new ConstructorColumn.Zone(7, 137.4))), t);
+        for (int width : new int[]{ConstructorColumn.WIDTH, ConstructorColumn.WIDTH - BAR})
+            assertTrue(Column.place(widest.rows(), 0, 0, width, M, Column.Metrics.COMPACT).bounds().w() <= width, "at " + width);
     }
 
     /** {@code d} with a kettle's service {@code service}. */
