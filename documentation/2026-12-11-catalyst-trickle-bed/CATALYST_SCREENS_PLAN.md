@@ -136,7 +136,7 @@ The sheets draw the Reactor, Profiles and Catalyst life tabs. Streams and Sizing
 
 ## 5. What the picks decide
 
-**The picks** (the owner, 2026-12-12: "Yes, B, A, B", on the redrawn sheets): the reactor designer B (the vessel as a strip, the curve beside it on one height axis), the catalyst shop A (the pellet and one pore, the table under them), the built reactor's Overview B (the bed beside the vessel, compositions one press away). The sheets are rendered by `tools/heat-gui-renders/CatalystScreenOptions.java` (`GuiPrototypes -Donly=catalyst-screens` or as its README states); the screens are built from the picked options, and the options not picked leave the tool with the first screen that ships.
+**The picks** (the owner, 2026-12-12: "Yes, B, A, B", on the redrawn sheets): the reactor designer B (the vessel as a strip, the curve beside it on one height axis), the catalyst shop A (the pellet and one pore, the table under them), the built reactor's Overview B (the bed beside the vessel, compositions one press away). The sheets are rendered by `tools/heat-gui-renders/CatalystScreenOptions.java` (`GuiPrototypes -Donly=catalyst-`); the screens are built from the picked options, and the options not picked leave the tool with the first screen that ships.
 
 | Pick | Decides | Package |
 |---|---|---|
