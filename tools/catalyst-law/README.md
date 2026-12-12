@@ -36,7 +36,7 @@ A quick run of the sulfur law only (calibration 1, checks 1, 2 and 2b; under a m
 
 ## The records' constants
 
-`node tools/catalyst-law/records.mjs` (seconds) writes the `constant` of each catalytic reaction record under `src/main/resources/data/icheme/materials/reactions/` from the fixture, in SI, and steps the revision of each record whose constant moved; `--check` changes nothing and exits 1 if a record differs from the fixture (within 4 ulp). Run it after every reference run that rewrites the fixture, then copy the fixture to `src/test/resources/com/wormzjl/icheme/science/catalyst/` byte for byte (`CatalystLawFixtureTest` asserts the copy).
+`node tools/catalyst-law/records.mjs` (seconds) writes every number each catalytic reaction record takes from the fixture (the constant, energies, orders, sizes, capacities, the saturation block and the kernel's nitrogen weight) under `src/main/resources/data/icheme/materials/reactions/` from the fixture, in SI, and steps the revision of each record where one moved; `--check` changes nothing and exits 1 if a record's number differs from the fixture (within 4 ulp). Run it after every reference run that rewrites the fixture, then copy the fixture to `src/test/resources/com/wormzjl/icheme/science/catalyst/` byte for byte (`CatalystLawFixtureTest` asserts the copy).
 
 It throws if a kernel's shares do not sum to one or one of them is negative, if the products' mass is not the feed's plus the hydrogen, if deposit and coke exceed a pellet's pore volume, or if the fit on Newson's start does not close.
 

@@ -12,7 +12,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The catalytic records (batch 2026-12-12-catalyst-records, K1): every bundled record loads with the law check's constants
- * (tools/catalyst-law/catalyst-law.json, its {@code constants} block, copied here at 17 digits and converted to SI) to 1e-12;
+ * (the fixture {@code tools/catalyst-law/catalyst-law.json}, read here from its byte-equal copy in the catalyst tests' resource
+ * folder, its {@code constants} block converted to SI) to 1e-12; no fixture constant is copied by hand into this test;
  * each invalid field is refused naming it; a catalytic record on another site, and another law on {@code catalyst_bed}, are
  * refused; no island, plan or site reads a catalytic record.
  */
@@ -20,13 +21,27 @@ class CatalyticRecordTest {
     private static final String ROOT = "data/icheme/materials/";
     private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
 
-    // The fixture's constants block (law check, K0 of 2026-12-12), at 17 digits.
-    private static final double ORDER_H2 = 0.45, RATIO_POWER = 0.2, E_S = 95000, KH2S_370C = 48097.5, KH2S_HEAT = 2761;
-    private static final double LUMP_EASY = 1.9412782895621978, HINDERED = 0.3355487703110469, REFRACTORY = 0.11512218865205388, K_BOUND = 0.03302995599096492;
-    private static final double MA_CH2 = 0.00014821699300748118, BOUND_CARRIER_NM = 2.6222387329421397, BOUND_CAP = 0.2;
-    private static final double FREE_VANADIUM = 0.034269479193250414, NICKEL_FACTOR = 0.06467270065773574, ASPHALTENE = 0.00298095798704173;
-    private static final double K_NF = 0.0015644539896948197, K_NB = 6.922865780363948e-05, N_CAP = 0.02, E_N = 105000, ORDER_N = 1;
-    private static final double E_M = 125520, T_M = 653.15, E_A = 160000, R = 8.314462;
+    /** The law check's fixture, the copy {@code CatalystLawFixtureTest} keeps byte-equal to the tool's (K2). */
+    static final String FIXTURE = "com/wormzjl/icheme/science/catalyst/catalyst-law.json";
+    private static final JsonObject LAW;
+    static {
+        try (var in = Objects.requireNonNull(CatalyticRecordTest.class.getClassLoader().getResourceAsStream(FIXTURE), FIXTURE)) {
+            LAW = JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("constants");
+        } catch (java.io.IOException e) { throw new ExceptionInInitializerError(e); }
+    }
+    private static double c(String... keys) {
+        com.google.gson.JsonElement e = LAW;
+        for (var k : keys) e = k.matches("[0-9]+") ? e.getAsJsonArray().get(Integer.parseInt(k)) : e.getAsJsonObject().get(k);
+        return e.getAsDouble();
+    }
+    // The fixture's constants block (law check, K0 of 2026-12-12 and its reference runs since), read from the fixture.
+    private static final double ORDER_H2 = c("ORDER_H2"), RATIO_POWER = c("RATIO_POWER"), E_S = c("E_S"), KH2S_370C = c("KH2S_370C"), KH2S_HEAT = c("KH2S_heat");
+    private static final double LUMP_EASY = c("lumps", "easy"), HINDERED = c("classConstants360C", "2"), REFRACTORY = c("classConstants360C", "3"), K_BOUND = c("K_BOUND");
+    private static final double MA_CH2 = c("maReference", "cH2"), MA_T = c("maReference", "T"), BOUND_CARRIER_NM = c("boundCarrier_nm"), BOUND_CAP = c("BOUND_CAP");
+    private static final double FREE_VANADIUM = c("freeVanadium"), NICKEL_FACTOR = c("nickelFactor"), ASPHALTENE = c("asphalteneConversion");
+    private static final double K_NF = c("K_NF"), K_NB = c("K_NB"), N_CAP = c("N_CAP"), E_N = c("E_N"), ORDER_N = c("ORDER_N");
+    private static final double E_M = c("E_M"), T_M = c("T_M"), E_A = c("E_A"), R = c("R"), D_FREE = c("D_FREE"), D_ASPH = c("D_ASPH"), KERNEL_NITROGEN = c("kernelNitrogen");
+    private static final double H2_EASY = c("H2_PER_S", "easy"), H2_DIRECT = c("H2_PER_S", "direct"), H2_HYDROGENATION = c("H2_PER_S", "hyd");
     /** (cm³/(g s))(cm³/mol)^0.45 to (m³/(kg s))(m³/mol)^0.45; cm³/(g s) to m³/(kg s). */
     private static final double S_UNIT = 1e-3 * Math.pow(1e-6, ORDER_H2), CM3G = 1e-3;
 
@@ -34,7 +49,8 @@ class CatalyticRecordTest {
         var r = CATALOG.reaction(id).orElseThrow(() -> new AssertionError(id));
         assertEquals(Set.of(Reaction.Site.CATALYST_BED), r.sites(), id);
         assertTrue(r.uses().isEmpty() && r.makes().isEmpty(), id + ": no tag of the tag pass");
-        assertEquals(id + (id.equals("denitrogenation") ? "-r2" : "-r1"), r.revision(), id + ": denitrogenation at r2 since the law check counted each promoter by its own molar mass (K2)");
+        assertEquals(id + (Set.of("denitrogenation", "denitrogenation_bound", "desulfurisation_bound").contains(id) ? "-r2" : "-r1"), r.revision(),
+                id + ": r2 where a value moved when the law check counted each promoter by its own molar mass (K2: the free nitrogen's constant, the bound carrier)");
         assertTrue(r.source().contains("batch 2026-12-12-catalyst-records".replace("batch ", "Batch ")), id);
         return (Catalytic) r.law();
     }
@@ -45,20 +61,20 @@ class CatalyticRecordTest {
         assertEquals(List.of("asphaltene_conversion", "demetallation_nickel", "demetallation_vanadium", "denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "desulfurisation_easy",
                 "desulfurisation_hindered", "desulfurisation_refractory", "hydrocracking", "saturation"), ids);
         record Sulfur(String id, Optional<String> part, double constant, double direct) {}
-        for (var s : List.of(new Sulfur("desulfurisation_easy", Optional.empty(), LUMP_EASY, .85), new Sulfur("desulfurisation_hindered", Optional.of("hindered_sulfur"), HINDERED, .55),
-                new Sulfur("desulfurisation_refractory", Optional.of("refractory_sulfur"), REFRACTORY, .3), new Sulfur("desulfurisation_bound", Optional.empty(), K_BOUND, .5))) {
+        for (var s : List.of(new Sulfur("desulfurisation_easy", Optional.empty(), LUMP_EASY, c("DIRECT", "easy")), new Sulfur("desulfurisation_hindered", Optional.of("hindered_sulfur"), HINDERED, c("DIRECT", "hindered")),
+                new Sulfur("desulfurisation_refractory", Optional.of("refractory_sulfur"), REFRACTORY, c("DIRECT", "refractory")), new Sulfur("desulfurisation_bound", Optional.empty(), K_BOUND, c("DIRECT", "bound")))) {
             var l = law(s.id());
             assertEquals(Family.DESULFURISATION, l.family(), s.id());
             assertEquals(Optional.of("sulfur"), l.consumes(), s.id()); assertEquals(s.part(), l.part(), s.id()); assertEquals(Optional.of("HydrogenSulfide"), l.makes(), s.id());
             near(s.constant() * S_UNIT, l.constant(), s.id() + " constant");
-            assertEquals(633.15, l.referenceKelvin(), s.id()); assertEquals(E_S, l.activationJoulePerMole(), s.id());
+            assertEquals(MA_T, l.referenceKelvin(), s.id()); assertEquals(E_S, l.activationJoulePerMole(), s.id());
             assertEquals(ORDER_H2, l.hydrogenOrder(), s.id()); assertEquals(RATIO_POWER, l.ratioPower(), s.id());
             near(MA_CH2 * 1e6, l.hydrogenReferenceConcentration(), s.id() + " Ma's hydrogen");
             near(KH2S_370C * 1e-6, l.hydrogenSulfideConstant(), s.id() + " K_H2S"); assertEquals(643.15, l.hydrogenSulfideReferenceKelvin(), s.id()); assertEquals(KH2S_HEAT, l.hydrogenSulfideHeat(), s.id());
             assertEquals(0, l.nitrogenConstant(), s.id() + ": no nitrogen term on the sulfur (K0)");
             assertEquals(s.direct(), l.directShare(), s.id()); assertEquals(60400, l.heatJoulePerMoleHydrogen(), s.id());
             boolean easy = s.id().equals("desulfurisation_easy");
-            assertEquals(easy ? 3 : 0, l.hydrogenPerUnit(), s.id()); assertEquals(easy ? 0 : 2, l.hydrogenDirect(), s.id()); assertEquals(easy ? 0 : 5, l.hydrogenHydrogenation(), s.id());
+            assertEquals(easy ? H2_EASY : 0, l.hydrogenPerUnit(), s.id()); assertEquals(easy ? 0 : H2_DIRECT, l.hydrogenDirect(), s.id()); assertEquals(easy ? 0 : H2_HYDROGENATION, l.hydrogenHydrogenation(), s.id());
             assertEquals("nickel_molybdenum_1994", l.referenceCatalyst(), s.id());
         }
         var bound = law("desulfurisation_bound");
@@ -71,7 +87,7 @@ class CatalyticRecordTest {
             assertEquals(Family.DENITROGENATION, l.family(), id); assertEquals(Optional.of("nitrogen"), l.consumes(), id); assertTrue(l.part().isEmpty(), id);
             assertEquals(Optional.of("Ammonia"), l.makes(), id); assertEquals(0, l.directShare(), id);
             near((held ? K_NB : K_NF) / MA_CH2 * 1e-3 * 1e-6, l.constant(), id + " constant");
-            assertEquals(633.15, l.referenceKelvin(), id); assertEquals(E_N, l.activationJoulePerMole(), id); assertEquals(ORDER_N, l.hydrogenOrder(), id);
+            assertEquals(MA_T, l.referenceKelvin(), id); assertEquals(E_N, l.activationJoulePerMole(), id); assertEquals(ORDER_N, l.hydrogenOrder(), id);
             assertEquals(0, l.hydrogenReferenceConcentration(), id); assertEquals(0, l.ratioPower(), id); assertEquals(0, l.hydrogenSulfideConstant(), id); assertEquals(0, l.nitrogenConstant(), id);
             assertEquals(6, l.hydrogenPerUnit(), id); assertEquals(64900, l.heatJoulePerMoleHydrogen(), id); assertEquals("nickel_molybdenum_1994", l.referenceCatalyst(), id);
             assertEquals(held ? Optional.of(new Catalytic.Bound(N_CAP, List.of("resins", "asphaltenes"))) : Optional.empty(), l.bound(), id);
@@ -82,21 +98,22 @@ class CatalyticRecordTest {
             assertEquals(Family.DEMETALLATION, l.family()); assertEquals(Optional.of(metal), l.consumes()); assertTrue(l.part().isEmpty() && l.makes().isEmpty());
             near(FREE_VANADIUM * (metal.equals("nickel") ? NICKEL_FACTOR : 1) * CM3G, l.constant(), metal);
             assertEquals(T_M, l.referenceKelvin()); assertEquals(E_M, l.activationJoulePerMole()); assertEquals(0, l.hydrogenOrder());
-            near(1.5e-9, l.size().diameterMetres(), metal); assertEquals(0, l.hydrogenSulfideConstant());
+            near(D_FREE * 1e-9, l.size().diameterMetres(), metal); assertEquals(0, l.hydrogenSulfideConstant());
         }
         var asphaltene = law("asphaltene_conversion");
         assertEquals(Optional.of("asphaltenes"), asphaltene.consumes()); assertEquals(Optional.of("resins"), asphaltene.becomes());
         assertEquals(List.of("asphaltene_nickel", "asphaltene_vanadium"), asphaltene.carried());
-        near(ASPHALTENE * CM3G, asphaltene.constant(), "asphaltene"); assertEquals(E_A, asphaltene.activationJoulePerMole()); near(5e-9, asphaltene.size().diameterMetres(), "clusters");
+        near(ASPHALTENE * CM3G, asphaltene.constant(), "asphaltene"); assertEquals(E_A, asphaltene.activationJoulePerMole()); near(D_ASPH * 1e-9, asphaltene.size().diameterMetres(), "clusters");
         var saturation = law("saturation");
-        near(-Math.log(1 - .13) * 1.67 / 3600, saturation.constant(), "saturation: 13 % of the way at 1.67 per hour");
-        assertEquals(618.15, saturation.referenceKelvin()); assertEquals(50500, saturation.activationJoulePerMole()); assertEquals(1, saturation.hydrogenOrder());
-        assertEquals(new Catalytic.Saturation(2, 62000, 663.15, 4e6, 5e6, "hydrogen_taken"), saturation.saturation().orElseThrow(), "the reference hydrogen 5 MPa (law.mjs SAT.p0)");
+        near(-Math.log(1 - c("SAT", "share")) * c("SAT", "lhsv0") / 3600, saturation.constant(), "saturation: 13 % of the way at 1.67 per hour");
+        assertEquals(c("SAT", "T0"), saturation.referenceKelvin()); assertEquals(c("SAT", "E"), saturation.activationJoulePerMole()); assertEquals(1, saturation.hydrogenOrder());
+        assertEquals(c("SAT", "dH"), saturation.heatJoulePerMoleHydrogen());
+        assertEquals(new Catalytic.Saturation(c("SAT", "n"), c("SAT", "dH"), c("SAT", "Thalf"), c("SAT", "pHalf") * 1e6, c("SAT", "p0") * 1e6, "hydrogen_taken"), saturation.saturation().orElseThrow(), "the reference hydrogen 5 MPa (law.mjs SAT.p0)");
         assertEquals(Optional.of("hydrogen_given"), saturation.consumes());
         var cracking = law("hydrocracking");
         assertTrue(cracking.consumes().isEmpty());
         near(0.9906e7 * Math.exp(-10620 / 653.15) / 3600, cracking.constant(), "Mohanty's rate at 380 C");
-        near(10620 * R, cracking.activationJoulePerMole(), "88 kJ/mol"); near(.6e6, cracking.nitrogenConstant(), "0.6 per mg/kg");
+        near(10620 * R, cracking.activationJoulePerMole(), "88 kJ/mol"); near(KERNEL_NITROGEN * 1e6, cracking.nitrogenConstant(), "0.6 per mg/kg");
         assertEquals(new Catalytic.Kernel(638, .1), cracking.kernel().orElseThrow()); assertEquals(42000, cracking.heatJoulePerMoleHydrogen());
     }
 
