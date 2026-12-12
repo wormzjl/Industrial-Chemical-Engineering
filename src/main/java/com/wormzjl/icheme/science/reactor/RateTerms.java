@@ -6,9 +6,9 @@ import com.wormzjl.icheme.science.reaction.Reaction;
 /**
  * The pieces of the bed's rate laws that need no catalyst state (K3.5, its part that needs no {@code science/catalyst} class):
  * the sulfur law's hydrogen terms (plan T13; the law check's {@code press}), the Arrhenius factor, a class's intrinsic rate on
- * a pellet's functions, and saturation's equilibrium share and capacity (K0.6; {@code satEq}, {@code satCapacity}). The law
- * constants are the catalytic records' ({@link Reaction.Catalytic}, SI); the pellet's factors are plain numbers. SI: kelvin,
- * mol/m³, Pa.
+ * a pellet's functions, and saturation's equilibrium share (K0.6; {@code satEq}). The law constants are a parameter row
+ * ({@link BedKinetics.Row}, SI: a catalytic record's through {@link BedKinetics.Row#of}); the pellet's factors are plain numbers.
+ * SI: kelvin, mol/m³, Pa.
  */
 public final class RateTerms {
     private RateTerms() {
@@ -29,11 +29,11 @@ public final class RateTerms {
      * ({@code K0 exp(heat/R (1/T - 1/T0))}) and {@code pairFactor} the pellet's ({@code kH2S} of its metal pair). In
      * (mol/m³)^n.
      */
-    public static double sulfurHydrogen(Reaction.Catalytic law, double kelvin, double hydrogen, double hydrogenSulfide, double pairFactor) {
+    public static double sulfurHydrogen(BedKinetics.Row law, double kelvin, double hydrogen, double hydrogenSulfide, double pairFactor) {
         if (!(hydrogen > 0)) return 0;
-        double ref = law.hydrogenReferenceConcentration(), n = law.hydrogenOrder();
+        double ref = law.hydrogenReference(), n = law.hydrogenOrder();
         double h = DeterministicMath.pow(ref, n) * DeterministicMath.pow(hydrogen / ref, n);
-        double k = law.hydrogenSulfideConstant() * DeterministicMath.exp(law.hydrogenSulfideHeat() / GAS_CONSTANT * (1 / kelvin - 1 / law.hydrogenSulfideReferenceKelvin())) * pairFactor;
+        double k = law.sulfideConstant() * DeterministicMath.exp(law.sulfideHeat() / GAS_CONSTANT * (1 / kelvin - 1 / law.sulfideReferenceKelvin())) * pairFactor;
         double inhibition = 1 + k * hydrogenSulfide * DeterministicMath.pow(ref / hydrogen, law.ratioPower());
         return h / (inhibition * inhibition);
     }
@@ -44,9 +44,9 @@ public final class RateTerms {
      * pellet's functions: {@code d direct termDirect + (1 - d) hydrogenation termHydrogenation}, {@code d} the record's direct
      * share. The terms are {@link #sulfurHydrogen}'s (or the hydrogen to its order for the other families).
      */
-    public static double classRate(Reaction.Catalytic law, double kelvin, double siteRatio, double direct, double hydrogenation, double termDirect, double termHydrogenation) {
+    public static double classRate(BedKinetics.Row law, double kelvin, double siteRatio, double direct, double hydrogenation, double termDirect, double termHydrogenation) {
         double d = law.directShare();
-        return law.constant() * arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin) * siteRatio
+        return law.constant() * arrhenius(law.activation(), law.referenceKelvin(), kelvin) * siteRatio
                 * (d * direct * termDirect + (1 - d) * hydrogenation * termHydrogenation);
     }
 

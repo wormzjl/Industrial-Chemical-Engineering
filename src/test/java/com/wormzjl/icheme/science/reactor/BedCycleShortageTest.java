@@ -29,7 +29,8 @@ class BedCycleShortageTest {
         assertFalse(plenty.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT));
         var r = run(.5, 0, 1e9, 0);
         assertTrue(r.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT));
-        assertTrue(r.hydrogen().consumed() <= .5 && r.hydrogen().consumed() > .49, "the hydrogen held is consumed: " + r.hydrogen().consumed());
+        // Zone 1 takes all but 1e-12 of the hydrogen held; zone 2 takes what is left: all of it, to rounding.
+        assertTrue(r.hydrogen().consumed() <= .5 * (1 + 1e-12) && r.hydrogen().consumed() > .49, "the hydrogen held is consumed: " + r.hydrogen().consumed());
         assertTrue(r.effluent().moles()[axis().hydrogen()] >= 0, "no hydrogen below 0");
         assertTrue(r.readings().sulfurRemoved() < plenty.readings().sulfurRemoved(), "less sulfur removed short of hydrogen");
     }

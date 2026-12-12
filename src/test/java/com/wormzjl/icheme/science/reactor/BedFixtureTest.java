@@ -184,11 +184,11 @@ class BedFixtureTest {
             var out = pellets.getAsJsonObject(c.get("pellet").getAsString()).getAsJsonObject("out");
             double t = d(c, "T");
             String at = c.get("pellet").getAsString() + " at " + t + " K, " + d(c, "cH2") + " and " + d(c, "cH2S") + " mol/cm3";
-            double term = RateTerms.sulfurHydrogen(law, t, d(c, "cH2") * PER_CUBIC_CENTIMETRE, d(c, "cH2S") * PER_CUBIC_CENTIMETRE, d(out, "kH2S"));
+            double term = RateTerms.sulfurHydrogen(BedKinetics.Row.of(law), t, d(c, "cH2") * PER_CUBIC_CENTIMETRE, d(c, "cH2S") * PER_CUBIC_CENTIMETRE, d(out, "kH2S"));
             near(d(c, "direct"), term * termUnit, at + " direct route's terms");
             near(d(c, "hydrogenation"), term * termUnit, at + " hydrogenation route's terms");
             near(d(c, "arrhenius"), RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), t), at + " Arrhenius");
-            double rate = RateTerms.classRate(law, t, d(out, "sites") / referenceSites, d(out, "direct"), d(out, "hydrogenation"), term, term);
+            double rate = RateTerms.classRate(BedKinetics.Row.of(law), t, d(out, "sites") / referenceSites, d(out, "direct"), d(out, "hydrogenation"), term, term);
             near(d(c, "refractory"), rate / CUBIC_CENTIMETRE_PER_GRAM, at + " refractory class's rate");
         }
     }

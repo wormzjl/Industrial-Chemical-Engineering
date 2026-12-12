@@ -15,7 +15,8 @@ import java.util.Set;
  * the shift of the mixed inlet's enthalpy over the table's heat capacity), conversions {@code 1 - exp(-k τ)};</li>
  * <li>zone by zone, the quench mixed in at the table's prices, then the heteroatoms, metals, asphaltenes and saturation,
  * then cracking, every conversion scaled by the share of the hydrogen needed that the zone holds ({@code HYDROGEN_SHORT});</li>
- * <li>the effluent: everything taken plus what was made (moles, tags) and the energy taken plus the heat.</li>
+ * <li>the effluent: the worked stream (moles, tags), which the shortages keep at or above 0, and the energy taken plus the
+ * heat; what was made is its difference from everything taken.</li>
  * </ol>
  *
  * <p>Closure (plan 4.3): a sulfur or nitrogen atom leaves its cut as hydrogen sulfide or ammonia with the hydrogen of that
@@ -72,28 +73,24 @@ public final class BedCycle {
         };
     }
 
-    /** A working stream: amounts that the zones change, with what was made kept apart. */
+    /** A working stream: amounts that the zones change, and the cycle's hydrogen and heat counts. */
     private static final class Work {
-        final double[] moles, made;
-        final double[][] tags, tagsMade;
+        final double[] moles;
+        final double[][] tags;
         double heat, consumed, inProducts, takenGained, givenRepaid, cracked;
 
         Work(BedStream intake) {
             moles = intake.moles().clone();
             tags = new double[intake.tags().length][];
             for (int t = 0; t < tags.length; t++) tags[t] = intake.tags()[t].clone();
-            made = new double[moles.length];
-            tagsMade = new double[tags.length][moles.length];
         }
 
         void mole(int i, double delta) {
             moles[i] += delta;
-            made[i] += delta;
         }
 
         void tag(int t, int i, double delta) {
             tags[t][i] += delta;
-            tagsMade[t][i] += delta;
         }
 
         void add(BedStream s) {
@@ -175,17 +172,23 @@ public final class BedCycle {
             }
         }
 
-        // 5. the effluent: everything taken plus what was made, in one fixed order
+        // 5. the effluent: the worked stream itself (the shortages bound it, so nothing in it is below 0), and what was made its
+        // difference from everything taken, in one fixed order
         int n = mass.length, tags = axis.tags().size();
-        var moles = new double[n];
-        for (int i = 0; i < n; i++) moles[i] = intake.moles()[i] + quench.moles()[i] + work.made[i];
-        var tagged = new double[tags][n];
-        for (int t = 0; t < tags; t++) for (int i = 0; i < n; i++) tagged[t][i] = intake.tags()[t][i] + quench.tags()[t][i] + work.tagsMade[t][i];
+        var moles = work.moles.clone();
+        var made = new double[n];
+        for (int i = 0; i < n; i++) made[i] = moles[i] - intake.moles()[i] - quench.moles()[i];
+        var tagged = new double[tags][];
+        var tagsMade = new double[tags][n];
+        for (int t = 0; t < tags; t++) {
+            tagged[t] = work.tags[t].clone();
+            for (int i = 0; i < n; i++) tagsMade[t][i] = tagged[t][i] - intake.tags()[t][i] - quench.tags()[t][i];
+        }
         var effluent = new BedStream(moles, tagged, intake.enthalpy() + quenchEnergy + work.heat);
 
         var readings = readings(table, take, seconds, feedFlow, shift, zoneHeat, intake, quench, effluent);
         var hydrogen = new Hydrogen(work.consumed, work.inProducts, work.takenGained, work.givenRepaid, work.cracked);
-        return new CycleResult(scale, intake, quench, work.made, work.tagsMade, hydrogen, work.heat, effluent, deposits, readings, conditions, table.notices());
+        return new CycleResult(scale, intake, quench, made, tagsMade, hydrogen, work.heat, effluent, deposits, readings, conditions, table.notices());
     }
 
     /** A conversion's extent at the cycle's flow and inlet shift. */
