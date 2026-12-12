@@ -978,7 +978,11 @@ class ProcessUnitTest {
         int skirt = UnitDesign.of(kind).defaultSupport(3, 3);
         var stated = EquipmentShape.unit(kind, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110)
                 .withThermowells(List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5));
-        return List.of(stated, turned(stated, 2));
+        // Rule A's cases (four 0.5 m zones): decks 2 m apart at 1 m, a deck moved off the skirt top at 5 m, two merged at 4.5 m.
+        var close = new ArrayList<>(List.of(stated, turned(stated, 2)));
+        for (double d : new double[]{1, 4.5, 5})
+            close.add(EquipmentShape.unit(kind, d, 4, Heading.NORTH, UnitDesign.of(kind).defaultSupport(d, 4)).withZones(List.of(.5, .5, .5, .5)));
+        return List.copyOf(close);
     }
 
     /** {@code shape} with its bottom outlet {@code q} quarter turns from the front, every other field kept. */
@@ -2115,6 +2119,11 @@ class ProcessUnitTest {
                     assertEquals(beds == 1, plan.trim(), at);
                     assertEquals(wanted, plan.wanted(), at);
                     assertEquals(levels, plan.levels(), at);
+                    // No deck merged or moved (rule A of 2026-12-12): each riser's valve over its own wanted deck, every wanted deck a full ring.
+                    var valves = new ArrayList<Integer>();
+                    for (int k = 1; k < beds; k++) valves.add(wanted.get(beds - 1 - k));
+                    assertEquals(valves, java.util.Arrays.stream(plan.valves()).boxed().toList(), at);
+                    assertEquals(wanted.stream().sorted().toList(), plan.decks(), at);
                     assertEquals(bits(wells.stream().mapToDouble(Double::doubleValue).toArray()), bits(zones.wells(yT, s)), at);
                     var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, s);
                     var held = design.held(shape);
@@ -2183,6 +2192,62 @@ class ProcessUnitTest {
         var none = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(shape.withQuench(0b100)), s);
         assertTrue(none.trim(), "no distributor injecting: the one riser trims the inlet");
         assertEquals(List.of(), none.wanted());
+    }
+
+    /**
+     * W1, rule A of 2026-12-12 (main thread): one deck serves close injections. The wanted decks, rising: the lowest kept, each
+     * next joining the last kept one when under 2 m over it; offTangent then moves a deck off the skirt top; each riser's
+     * valve 0.8 m over the deck its injection ended with. Four 0.5 m zones, every distributor injecting: at 1 m decks 2, 4
+     * and 6, one valve each; at 5 m the lowest deck, wanted on the skirt top (6), moved to 5 with its valve; at 4.5 m the
+     * decks 5 and 6 merge and move to 4, its two valves on it; at 3 m with zones 0.5, 0.5, 0.8 and 0.5, decks 6 and 7 merge.
+     * Numbers worked by the same expressions (review, section 1).
+     */
+    @Test
+    void closeInjectionsShareOneDeck() {
+        Object[][] cases = {
+                {1.0, List.of(.5, .5, .5, .5), List.of(2, 4, 6), List.of(6, 4, 2), List.of(2, 4, 6)},
+                {5.0, List.of(.5, .5, .5, .5), List.of(6, 8, 10), List.of(10, 8, 5), List.of(5, 8, 10)},
+                {4.5, List.of(.5, .5, .5, .5), List.of(5, 6, 8), List.of(8, 4, 4), List.of(4, 8)},
+                {3.0, List.of(.5, .5, .8, .5), List.of(3, 6, 7), List.of(6, 6, 3), List.of(3, 6)}};
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        for (var c : cases) {
+            double d = (double) c[0];
+            @SuppressWarnings("unchecked") var zones = (List<Double>) c[1];
+            int s = design.defaultSupport(d, 4);
+            var plan = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, 4, zones, List.of(), EquipmentShape.ALL_QUENCH), s);
+            String at = d + " m, zones " + zones;
+            assertEquals(c[2], plan.wanted(), at);
+            assertEquals(c[3], java.util.Arrays.stream(plan.valves()).boxed().toList(), at);
+            assertEquals(c[4], plan.decks(), at);
+            assertEquals(c[4], plan.levels(), at);
+            var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, 4, Heading.NORTH, s).withZones(zones);
+            assertFalse(ShapeRasterizer.layout(shape).shell().isEmpty(), at);
+            walkedAndClimbed(shape);
+        }
+    }
+
+    /**
+     * Rule A over a sweep of stated zones (0.5 to 1.5 m, the last 0.5 or 1 m), every quench mask, every size: no two decks
+     * under 2 m apart, and every valve 0.8 m over one of the decks.
+     */
+    @Test
+    void statedZonesKeepTheirDecksTwoMetresApart() {
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        double[] heights = {.5, .6, .7, .8, .9, 1, 1.5};
+        int checked = 0;
+        for (double d : design.sizes())
+            for (double a : heights) for (double b : heights) for (double c : heights) for (double last : new double[]{.5, 1})
+                for (int mask = 0; mask <= EquipmentShape.ALL_QUENCH; mask++) {
+                    var zones = List.of(a, b, c, last);
+                    int s = design.defaultSupport(d, 4);
+                    var plan = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, 4, zones, List.of(), mask), s);
+                    String at = d + " m, zones " + zones + ", mask " + mask;
+                    var levels = plan.levels();
+                    for (int j = 1; j < levels.size(); j++) assertTrue(levels.get(j) - levels.get(j - 1) >= 2, at + ": " + levels);
+                    for (int v : plan.valves()) assertTrue(levels.contains(v), at + ": valve over " + v + ", decks " + levels);
+                    checked++;
+                }
+        assertEquals(9 * 7 * 7 * 7 * 2 * 8, checked);
     }
 
     /** W1.1: what a trickle bed may state, and that nothing else states it. */

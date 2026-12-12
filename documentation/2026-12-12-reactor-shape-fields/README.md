@@ -43,9 +43,9 @@ Class (`COLLABORATION.md` section 4): FORMAT (shape fields 21). Lanes touched:
   - The documents.
   - W1.6 decided (A, no reorder): layout revision 2 kept, the nozzles' order and classes pinned by a test (`77dbb24d9`).
 - 2026-12-12, part 2: the compile fix `feb4d55c5`; the recorded corpus image, layout line, pipe-reflection rows and `SentDesignTagsTest`'s strip (`0b97322b7`). Every picked class passes (review, section 8).
+- 2026-12-12, the main thread's three items: the effluent's sides from the stated zones' platforms (`9728dfb17`), the stated reactors walked, one deck for close injections (rule A).
 
 ## Open items
 
 - W2: the trickle bed's EFFLUENT mapped to `PhasePort.LIQUID` by role in `StructureRegistration`, `ReactorCut`'s slots by role.
 - Left-out `ProcessUnitTest` trickle-bed tests were not run (review, section 8).
-- `outlets` reads the computed beds' platform levels, not the stated ones (the plan keeps it as it is). The review names the case where this matters.

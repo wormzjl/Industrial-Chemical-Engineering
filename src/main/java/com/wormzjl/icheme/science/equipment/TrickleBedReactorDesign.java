@@ -278,18 +278,25 @@ final class TrickleBedReactorDesign extends UnitDesign {
     }
 
     /**
-     * The quench risers' injection heights (rising index: the riser nearest the trunk first), whether the one riser trims
-     * the inlet in the top zone (a single bed, or no distributor injecting), the platform levels wanted under the
-     * injections, and every platform level under the top deck, rising.
+     * The quench risers' injection heights (index: the riser nearest the trunk first, the highest injection), whether the
+     * one riser trims the inlet in the top zone (a single bed, or no distributor injecting), the platform levels wanted under
+     * the injections (rising, one per riser, before any merge), the deck each riser's valve stands 0.8 m over ({@code valves},
+     * by riser), the decks that carry valves (full rings, rising), and every platform level under the top deck, rising. The
+     * pilot look's floors read the same record.
      */
-    record Platforms(double[] quench, boolean trim, List<Integer> wanted, List<Integer> levels) {
+    record Platforms(double[] quench, boolean trim, List<Integer> wanted, int[] valves, List<Integer> decks, List<Integer> levels) {
     }
 
     /**
-     * The quench risers and the platforms of a reactor of zones {@code z} on a skirt {@code s} high: a riser and a full ring
-     * 1.2 m under each injecting distributor (no rest platforms: owner 2026-12-01), none at a distributor that only
-     * redistributes. None on the bottom tangent, where its brackets would hang off the skirt's top: a metre lower onto the
-     * skirt, or higher where the level under it is in the way.
+     * The quench risers and the platforms of a reactor of zones {@code z} on a skirt {@code s} high: a riser at each injecting
+     * distributor (none at one that only redistributes), a deck wanted 1.2 m under each injection (no rest platforms: owner
+     * 2026-12-01). One deck serves close injections (stated zones; the main thread's rule A of 2026-12-12): the wanted levels
+     * are taken rising, the lowest kept, and each next one joins the last kept deck when it is less than 2 m over it, else it
+     * is kept as its own deck (5, 6, 7 gives 5 and 7; 5, 6, 8 gives 5 and 8). None then on the bottom tangent, where its
+     * brackets would hang off the skirt's top: a metre lower onto the skirt, or higher where the level under it is in the way.
+     * Each riser's valve stands 0.8 m over the deck its injection ended with, after the merge and that move; several valves
+     * may share a deck, each on its own riser. Computed beds' injections are 3.3 m apart or more and never on the tangent, so
+     * no deck of theirs merges or moves: their figures are those of before the rule.
      */
     static Platforms platforms(Zones z, int s) {
         double yT = s + z.tangent();
@@ -301,10 +308,29 @@ final class TrickleBedReactorDesign extends UnitDesign {
         if (trim) quench[0] = Math.min(yT - z.topZone() / 2, level - .8);
         for (int i = 0; i < injecting.length; i++) quench[i] = z.distributor(yT, injecting[i]);
         for (int i = injecting.length - 1; i >= 0; i--) wanted.add((int) Math.floor(quench[i] - 1.2));
-        var levels = Access.climbs(0, wanted, level);
+        // The merge, rising: riser i's wanted level is wanted's (n - 1 - i)-th.
+        int n = injecting.length;
+        var kept = new ArrayList<Integer>();
+        var keptOf = new int[n];
+        for (int j = 0; j < n; j++) {
+            int w = wanted.get(j);
+            if (kept.isEmpty() || w - kept.getLast() >= 2) kept.add(w);
+            keptOf[n - 1 - j] = kept.size() - 1;
+        }
+        var levels = Access.climbs(0, kept, level);
         levels.removeLast();
+        var placed = List.copyOf(levels);
         offTangent(levels, s, level);
-        return new Platforms(quench, trim, wanted, levels);
+        // Each kept deck where offTangent left it; one under grade or at the top deck has no platform, and its valve keeps its level.
+        var valves = new int[n];
+        var decks = new ArrayList<Integer>();
+        for (int i = 0; i < n; i++) {
+            int at = placed.indexOf(kept.get(keptOf[i]));
+            valves[i] = at < 0 ? kept.get(keptOf[i]) : levels.get(at);
+            if (at >= 0 && !decks.contains(valves[i])) decks.add(valves[i]);
+        }
+        decks.sort(null);
+        return new Platforms(quench, trim, wanted, valves, List.copyOf(decks), levels);
     }
 
     @Override
@@ -406,7 +432,6 @@ final class TrickleBedReactorDesign extends UnitDesign {
         var plan = platforms(zones, s);
         double[] quench = plan.quench();
         int risers = quench.length;
-        var wanted = plan.wanted();
         var levels = plan.levels();
         // Caged ladders alternate between the back and the right, the one onto the top deck at the back (the column's
         // pattern); a part ring runs the quarter turn from where its ladder comes up to the next one's foot; decks under
@@ -416,7 +441,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         for (int j = 0; j < m; j++) {
             int lv = levels.get(j);
             double in = (m - j) % 2 == 0 ? Math.PI / 2 : Math.PI, clear = Access.clearance(j < low ? skirt : wall);
-            rings.add(wanted.contains(lv) ? new Ring(lv, in, in, in + 2 * Math.PI)
+            rings.add(plan.decks().contains(lv) ? new Ring(lv, in, in, in + 2 * Math.PI)
                     : in < Math.PI ? new Ring(lv, in, in, Math.PI + clear) : new Ring(lv, in, Math.PI / 2 - clear, in));
         }
         double girder = girder(d);
@@ -442,7 +467,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         double riserRadius = rq / 2;
         int riserSides = ProcessUnit.tubeSides(riserRadius);
         for (int k = 1; k <= risers; k++) {
-            // Riser k (from the trunk) at the k-th injecting distributor; its valve over the deck wanted under it.
+            // Riser k (from the trunk) at the k-th injecting distributor; its valve 0.8 m over the deck its injection ended with.
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);
             if (k > 1) pipework.sphere(foot, .52 * q, nq, Material.PIPE);
@@ -452,7 +477,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
             fittings.add(new double[]{y - .2, y + .2});
             double[] start = foot;
             if (!plan.trim()) {
-                double flangeTop = u.valve(foot[0], wanted.get(risers - k) + Access.DECK + .8, foot[2], riserRadius, outward(t));
+                double flangeTop = u.valve(foot[0], plan.valves()[k - 1] + Access.DECK + .8, foot[2], riserRadius, outward(t));
                 start = new double[]{foot[0], flangeTop, foot[2]};
                 u.line(riserRadius, riserSides, Material.PIPE, foot, start);
             }

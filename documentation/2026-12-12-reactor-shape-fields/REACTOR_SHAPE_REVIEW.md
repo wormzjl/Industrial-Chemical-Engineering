@@ -13,6 +13,12 @@ A distributor that injects cold hydrogen quench takes a quench zone of `1 + 0.1 
 
 The quench header feeds one riser per injecting distributor, entering at the middle of its zone. Each riser has a control valve over a platform 1.2 m under the injection. A distributor that does not inject has no riser and no platform.
 
+One deck serves close injections (the main thread's rule A, 2026-12-12). Stated zones can put injections 1.5 m apart, where a deck under each would leave 1 m of headroom. The wanted decks (1.2 m under each injection, floored) are taken rising: the lowest is kept, and each next one joins the last kept deck when it is less than 2 m over it, else it is kept (5, 6, 7 gives 5 and 7; 5, 6, 8 gives 5 and 8). `offTangent` then moves a deck off the skirt top as before. Each riser's valve stands 0.8 m over the deck its injection ended with; two valves may share a ring, each on its own riser, the riser running on from its valve to its injection. `Platforms` holds which deck each valve belongs to (`valves`) and the decks that carry valves (`decks`, full rings), so the pilot frame's floors read the same answer.
+
+- Why the decks stay 2 m apart after `offTangent`: it moves a deck down only onto `skirt − 1` when the deck under it is below that, and the lowest wanted deck is at least `skirt − 1` (the lowest zone is 0.5 m and its quench zone 0.2 m half at least), so there is no deck at `skirt − 2`; it never moves one up (that needs a kept deck at `skirt − 1` under one at the skirt top, 1 m apart, which the merge forbids).
+- Computed beds' injections are 3.3 m apart or more, and none of their wanted decks is on the skirt top, under grade or at the top deck (every size, bed count and skirt from the least to 16 m, checked by the same expressions): nothing merges or moves, so the earlier finding the main thread asked about does not exist.
+- Worked cases, four 0.5 m zones, every distributor injecting: 1 m, decks 2, 4, 6, one valve each; 5 m, wanted 6, 8, 10, the 6 on the skirt top moved to 5 with its valve; 4.5 m, wanted 5, 6, 8, the 6 joins the 5, which moves to 4, two valves on it; 3 m with zones 0.5, 0.5, 0.8, 0.5, wanted 3, 6, 7, the 7 joins the 6.
+
 A thermowell bundle reads the bed temperature. Without stated points there are three per zone: top, middle and bottom. With stated points they stand at the stated heights.
 
 A zone's catalyst is its height times the shell's cross-section. Inert layers above and under the beds count neither in a zone's height nor in the tangent length (plan T14, T15).
@@ -116,4 +122,4 @@ Part 1 ran nothing. Part 2, on the second lane with 4 workers, `select --since 6
 ## 9. Open items
 
 - W2: `StructureRegistration` maps the trickle bed's EFFLUENT to `PhasePort.LIQUID` by role, and `ReactorCut` matches its slots by role, not by class count or index (the main thread's rows W1.6 and W2.2).
-- `outlets()` reads the computed beds' platform levels. With stated zones whose platform count has the other parity, the allowed effluent sides can disagree with the drawn ladder from grade.
+- Closed 2026-12-12 (main thread's items): `outlets()` follows the stated zones' platforms (`UnitDesign.outlets(EquipmentShape)`); close injections share a deck (rule A); the stated reactors join `ProcessUnitTest.everySize()` and the effluent-turn test.
