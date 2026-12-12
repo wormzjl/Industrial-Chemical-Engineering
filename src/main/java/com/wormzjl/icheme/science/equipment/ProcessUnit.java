@@ -128,22 +128,37 @@ public final class ProcessUnit {
         return UnitDesign.of(kind).minSupport(diameter, (int) length);
     }
 
+    /**
+     * The lowest support of a unit that states trickle-bed zones and a quench mask (shape fields 21): a trickle bed's
+     * {@link TrickleBedReactorDesign#leastSupport}, which is {@link #minSupport(Kind, double, double)} with nothing stated.
+     */
+    public static int minSupport(Kind kind, double diameter, double length, List<Double> zones, int quenchMask) {
+        return kind == Kind.TRICKLE_BED_REACTOR && !zones.isEmpty() ? TrickleBedReactorDesign.leastSupport(diameter, (int) length, zones, quenchMask)
+                : minSupport(kind, diameter, length);
+    }
+
     /** A new unit's support, m; as {@link #minSupport}, it truncates the second size to the design's whole number. */
     public static int defaultSupport(Kind kind, double diameter, double length) {
         return UnitDesign.of(kind).defaultSupport(diameter, (int) length);
     }
 
     static void validate(Kind kind, double diameter, double length, Orientation orientation, int support, Bank bank) {
+        validate(kind, diameter, length, orientation, support, bank, List.of(), EquipmentShape.ALL_QUENCH);
+    }
+
+    /** As above, the support checked against the least the stated trickle-bed zones and quench mask allow (shape fields 21). */
+    static void validate(Kind kind, double diameter, double length, Orientation orientation, int support, Bank bank, List<Double> zones, int quenchMask) {
         var design = UnitDesign.of(kind);
         String name = kind.name().toLowerCase(Locale.ROOT);
         if (!design.banks() && !bank.equals(Bank.ONE)) throw new IllegalArgumentException("Only air coolers are built in banks");
-        if (!(diameter >= design.minSize() - 1e-9 && diameter <= design.maxSize() + 1e-9) || Math.abs(design.snap(diameter) - diameter) > 1e-9)
-            throw new IllegalArgumentException("A " + name + "'s size must be one of its sizes from " + design.minSize() + " to " + design.maxSize() + ", not " + diameter);
+        if (!(diameter >= design.leastSize() - 1e-9 && diameter <= design.maxSize() + 1e-9) || Math.abs(design.snap(diameter) - diameter) > 1e-9)
+            throw new IllegalArgumentException("A " + name + "'s size must be one of its sizes from " + design.leastSize() + " to " + design.maxSize() + ", not " + diameter);
         if (length != Math.rint(length) || length < design.minLength(diameter) || length > design.maxLength(diameter))
             throw new IllegalArgumentException("A " + name + "'s " + (design.lengthInMetres() ? "length" : "count") + " must be " + design.minLength(diameter) + " to "
                     + design.maxLength(diameter) + (design.lengthInMetres() ? " whole metres" : "") + ", not " + length);
         if (orientation != design.orientation()) throw new IllegalArgumentException("A " + name + " " + (design.orientation().horizontal() ? "lies" : "stands"));
-        int lowest = minSupport(kind, diameter, length);
+        if (kind == Kind.TRICKLE_BED_REACTOR && !zones.isEmpty()) TrickleBedReactorDesign.checkStated(diameter, (int) length, zones, List.of(), quenchMask);
+        int lowest = minSupport(kind, diameter, length, zones, quenchMask);
         if (support < lowest || support > design.maxSupport())
             throw new IllegalArgumentException("A " + name + "'s support must be " + lowest + " to " + design.maxSupport() + " m, not " + support);
         design.check(diameter, (int) length, support, bank);

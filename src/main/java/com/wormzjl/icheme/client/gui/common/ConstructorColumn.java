@@ -390,6 +390,13 @@ public final class ConstructorColumn {
         }
     }
 
+    /**
+     * A trickle bed's stated zone, as a simulator's import states it (shape fields 21, plan W1.7): its height, m, and the
+     * catalyst it holds, m³. Shown, not edited: zone heights are a simulator's result.
+     */
+    public record Zone(double height, double volume) {
+    }
+
     /** A column's imported design as the column calculator counts it: its diameter, its trays with the condenser and reboiler, its feed tray from the condenser. */
     public record Imported(double diameter, int trays, int feed) {
     }
@@ -402,7 +409,21 @@ public final class ConstructorColumn {
     public record Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                          @Nullable Imported column, Outlet outlet, int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
                          com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass, double operatingPressure,
-                         EquipmentShape.Service service) {
+                         EquipmentShape.Service service, List<Zone> zones) {
+        public Design {
+            zones = List.copyOf(zones);
+        }
+
+        /** The draft of a form with no stated zones (none but an imported trickle bed states them, shape fields 21). */
+        public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
+                      @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                      com.wormzjl.icheme.science.equipment.BatchStillOptions still, com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass,
+                      double operatingPressure, EquipmentShape.Service service) {
+            this(form, diameter, length, support, forward, right, up, bank, column, outlet, reach, towerBank, duty, exchangerType, still, material, exchangerBypass,
+                    operatingPressure, service, List.of());
+        }
+
         /** The draft of a reboiler (none but a kettle has another service, shape fields 20). */
         public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                       @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
@@ -508,6 +529,16 @@ public final class ConstructorColumn {
                     size.add(step("pressure", "desalter.pressure", Long.toString(Math.round(in.operatingPressure() / 1e3)), "kPa", t));
                 if (design.supportRow() != null && !design.fixedProportions(service))
                     size.add(step("support", design.supportRow(), support, "m", t));
+                // A trickle bed's stated zones (shape fields 21, W1.7), top first: one reading row of their heights and catalyst.
+                if (form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && !in.zones().isEmpty()) {
+                    var heights = new ArrayList<String>();
+                    var volumes = new ArrayList<String>();
+                    for (var zone : in.zones()) {
+                        heights.add(UnitDesign.number(zone.height()));
+                        volumes.add(UnitDesign.number(zone.volume()));
+                    }
+                    size.add(new Column.Paragraph(t.get(KEY + "trickle_bed_reactor.zones", String.join(", ", heights), String.join(", ", volumes)), Palette.MUTED));
+                }
             }
         }
         var rows = new ArrayList<Column.Row>();

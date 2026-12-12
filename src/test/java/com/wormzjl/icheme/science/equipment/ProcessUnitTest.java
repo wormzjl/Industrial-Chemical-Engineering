@@ -370,6 +370,8 @@ class ProcessUnitTest {
         }
         shapes.add(EquipmentShape.unit(Kind.PUMP, .25, 1, Heading.EAST, 0));
         shapes.add(EquipmentShape.unit(Kind.PUMP, .45, 1, Heading.SOUTH, 0));
+        // Trickle beds with stated zones (shape fields 21): their decks, ladders and nozzles are walked as the computed ones'.
+        shapes.addAll(statedReactors());
         // The multistage barrels (WP7 step 2), which the default duties cannot reach: at 2 and at 4 poles.
         shapes.addAll(barrels(2));
         shapes.addAll(barrels(4));
@@ -722,11 +724,15 @@ class ProcessUnitTest {
             var sides = shape.kind() == Kind.PUMP && (shape.diameter() > ProcessUnit.OH2_MAX || UnitRatings.stages(shape.duty().head()) > 1) ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
                     : shape.kind() == Kind.BATCH_STILL ? stillSides(shape.still())
                     : shape.kind() == Kind.GAS_TURBINE && !PrimeMoverDesign.coil(shape) ? Map.of(Role.FUEL, "0+") : expected.get(shape.kind());
+            // A trickle bed's effluent leaves on its outlet's side (the stated reactor turned to the back, shape fields 21).
+            int[] out = shape.kind() == Kind.TRICKLE_BED_REACTOR ? EquipmentShape.side(shape.outlet()) : null;
+            String effluent = out != null ? out[0] + (out[1] > 0 ? "+" : "-") : null;
             var nozzles = shape.nozzles();
             assertEquals(sides.keySet(), new HashSet<>(nozzles.stream().map(EquipmentShape.Nozzle::role).toList()), shape.toString());
             assertEquals(sides.size(), nozzles.size(), shape.toString());
             for (var nozzle : nozzles) {
-                assertEquals(sides.get(nozzle.role()), nozzle.axis() + (nozzle.sign() > 0 ? "+" : "-"), shape + " " + nozzle.role());
+                assertEquals(effluent != null && nozzle.role() == Role.EFFLUENT ? effluent : sides.get(nozzle.role()), nozzle.axis() + (nozzle.sign() > 0 ? "+" : "-"),
+                        shape + " " + nozzle.role());
                 assertTrue(nozzle.defaultOd() > 0 && nozzle.defaultOd() <= PipeSizes.MAX_OUTSIDE, shape + " " + nozzle.role());
             }
         }
@@ -931,9 +937,96 @@ class ProcessUnitTest {
                 }
             }
         assertEquals(9 * 4 * 2 * 3, built);
+        // The stated reactors (shape fields 21): each side their own ladder leaves free, built and walked as above.
+        for (var front : statedReactors()) {
+            if (front.outlet() != 0) continue;
+            int sides = front.allowedOutlets();
+            var grade = ProcessUnit.of(front).ladders().stream().filter(l -> l.base() == 0).toList();
+            assertEquals(1, grade.size(), front.toString());
+            for (int q = 0; q < EquipmentShape.CONNECTION_SIDES; q++) {
+                int[] side = EquipmentShape.side(q);
+                boolean ladder = Math.abs(grade.getFirst().outX() - (side[0] == 0 ? side[1] : 0)) < 1e-9 && Math.abs(grade.getFirst().outZ() - (side[0] == 2 ? side[1] : 0)) < 1e-9;
+                String at = front + " turned " + q;
+                assertEquals(ladder, (sides >> q & 1) == 0, at);
+                int turn = q;
+                if (ladder) {
+                    assertThrows(IllegalArgumentException.class, () -> turned(front, turn), at);
+                    continue;
+                }
+                var shape = turned(front, q);
+                var e = shape.nozzles().get(role(shape, Role.EFFLUENT));
+                int across = 2 - side[0];
+                for (double t = 0; t <= e.length() + 1e-9; t += .1)
+                    for (double[] off : new double[][]{{0, 0}, {.4, 0}, {-.4, 0}, {0, .4}, {0, -.4}}) {
+                        var p = e.base().clone();
+                        p[side[0]] += side[1] * t;
+                        p[across] += off[0];
+                        p[1] += off[1];
+                        assertFalse(climbable(shape, p), at + " effluent line on a ladder at " + t);
+                    }
+                walkedAndClimbed(shape);
+            }
+        }
         for (var shape : everySize())
             if (shape.kind() != kind)
                 assertEquals(1, EquipmentShape.outlets(shape.kind(), shape.diameter(), shape.tangentLength(), shape.orientation(), shape.support()), shape.toString());
+    }
+
+    /**
+     * Trickle beds with stated zones (shape fields 21, W1): the golden 3 m reactor of zones 3.5, 4.5 and 6 m whose top
+     * distributor only redistributes, with stated thermowells, at the front and turned to the back (the side its computed
+     * beds' ladder takes: the back).
+     */
+    static List<EquipmentShape> statedReactors() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        int skirt = UnitDesign.of(kind).defaultSupport(3, 3);
+        var stated = EquipmentShape.unit(kind, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110)
+                .withThermowells(List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5));
+        // Rule A's cases (four 0.5 m zones), each on its least support: decks 2 m apart at 1 m (its skirt raised from 3 to 5 m),
+        // a deck moved off the skirt top at 5 m, two merged at 4.5 m.
+        var close = new ArrayList<>(List.of(stated, turned(stated, 2)));
+        var zones = List.of(.5, .5, .5, .5);
+        for (double d : new double[]{1, 4.5, 5})
+            close.add(EquipmentShape.unit(kind, d, 4, Heading.NORTH, ProcessUnit.minSupport(kind, d, 4, zones, EquipmentShape.ALL_QUENCH)).withZones(zones));
+        return List.copyOf(close);
+    }
+
+    /** {@code shape} with its bottom outlet {@code q} quarter turns from the front, every other field kept. */
+    static EquipmentShape turned(EquipmentShape s, int q) {
+        return new EquipmentShape(s.kind(), s.diameter(), s.tangentLength(), s.orientation(), s.front(), s.support(), s.trays(), s.connections(), s.bank(), s.boot(), q,
+                s.towerBank(), s.duty(), s.exchangerType(), s.still(), s.material(), s.demister(), s.exchangerBypass(), s.operatingPressure(), s.feedRate(), s.washRatio(),
+                s.service(), s.boilerHeater(), s.zoneHeights(), s.thermowells(), s.quenchMask());
+    }
+
+    /**
+     * W1, owner item of 2026-12-12 (main thread): a trickle bed's effluent sides follow the platforms its stated zones place.
+     * The golden 3 m reactor's computed beds have two platform levels (the ladder from grade at the back: front, left, right
+     * free); its stated zones have one (the ladder at the right: front, left, back free). The shape refuses the side its own
+     * ladder takes and keeps the one its computed beds' ladder would take; the three-argument form keeps the computed answer.
+     */
+    @Test
+    void aStatedTrickleBedsEffluentSidesFollowItsPlatforms() {
+        var stated = statedReactors().getFirst();
+        int computed = EquipmentShape.outlets(Kind.TRICKLE_BED_REACTOR, 3, 3, EquipmentShape.Orientation.VERTICAL, stated.support());
+        assertEquals(0b1011, computed);
+        assertEquals(0b1011, EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, stated.support()).allowedOutlets());
+        assertEquals(0b0111, stated.allowedOutlets());
+        assertEquals(0b0111, UnitDesign.of(Kind.TRICKLE_BED_REACTOR).outlets(stated));
+        assertThrows(IllegalArgumentException.class, () -> turned(stated, 3), "the right: the stated reactor's ladder from grade");
+        assertEquals(2, turned(stated, 2).outlet());
+        var grade = ProcessUnit.of(stated).ladders().stream().filter(l -> l.base() == 0).toList();
+        assertEquals(1, grade.size());
+        int ladder = -1;
+        for (int q = 0; q < EquipmentShape.CONNECTION_SIDES; q++) {
+            int[] side = EquipmentShape.side(q);
+            if (Math.abs(grade.getFirst().outX() - (side[0] == 0 ? side[1] : 0)) < 1e-9 && Math.abs(grade.getFirst().outZ() - (side[0] == 2 ? side[1] : 0)) < 1e-9) ladder = q;
+        }
+        assertEquals(3, ladder, "the stated reactor's ladder from grade stands at the right, a side its computed beds leave the effluent");
+        assertEquals(0, stated.allowedOutlets() >> ladder & 1);
+        assertEquals(1, computed >> ladder & 1);
+        // A saved stated reactor turned to the right reads its zones dropped, a named repair, not an unbound shell.
+        var right = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, stated.support(), ProcessUnit.Bank.ONE, 3);
+        assertThrows(IllegalArgumentException.class, () -> ShapeRepair.checkReactor(right, stated.zoneHeights(), List.of(), 0b110));
     }
 
     private static int role(EquipmentShape shape, Role role) {
@@ -1012,7 +1105,36 @@ class ProcessUnitTest {
 
     @Test
     void everyNozzleLeavesAFreeBlockForItsPipe() {
-        for (var shape : everySize()) {
+        for (var shape : everySize()) freeBlocks(shape);
+    }
+
+    /**
+     * The stated trickle beds (shape fields 21) on their own: {@link #everyNozzleLeavesAFreeBlockForItsPipe} stops on an older
+     * unit's open item before it reaches them.
+     */
+    @Test
+    void aStatedTrickleBedsNozzlesLeaveAFreeBlockForTheirPipes() {
+        var shapes = new ArrayList<>(statedReactors());
+        // The computed beds on their default skirts beside them, every size and both lengths' ends.
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        for (double d : UnitDesign.of(kind).sizes())
+            for (int length : new int[]{UnitDesign.of(kind).minLength(d), UnitDesign.of(kind).maxLength(d)})
+                shapes.add(EquipmentShape.unit(kind, d, length, Heading.NORTH, UnitDesign.of(kind).defaultSupport(d, length)));
+        var failed = new ArrayList<String>();
+        for (var shape : shapes)
+            try {
+                freeBlocks(shape);
+            } catch (AssertionError e) {
+                String m = String.valueOf(e.getMessage());
+                failed.add(shape.diameter() + " m x " + (int) shape.tangentLength() + " skirt " + shape.support() + " zones " + shape.zoneHeights() + " outlet "
+                        + shape.outlet() + ": " + m.substring(m.indexOf("quenchMask=") < 0 ? 0 : m.indexOf(']', m.indexOf("quenchMask=")) + 1));
+            }
+        assertEquals(List.of(), failed);
+    }
+
+    /** {@code shape}'s nozzles each leave a free block for a pipe; its flanges clear, its insides sealed, its box filled. */
+    static void freeBlocks(EquipmentShape shape) {
+        {
             var layout = ShapeRasterizer.layout(shape);
             var occupied = new HashSet<ShapeRasterizer.Cell>(layout.shell());
             occupied.addAll(layout.interior());
@@ -1930,5 +2052,353 @@ class ProcessUnitTest {
         var out = new ArrayList<Long>(values.length);
         for (double v : values) out.add(Double.doubleToRawLongBits(v));
         return out;
+    }
+
+    // ---- Batch 2026-12-12-reactor-shape-fields (plan W1): small sizes, the trickle bed's zones ------------------------
+
+    /** A design with sizes below its grid (W1.4), as the trickle bed's pilot sizes will be: 0.4, 0.6 and 0.8 under 1 to 5 m. */
+    private static UnitDesign smallSized() {
+        return new UnitDesign(new Sizes(1, 5, .5, 1, 4, 0, EquipmentShape.MAX_SUPPORT, EquipmentShape.Orientation.VERTICAL,
+                "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false, 1)) {
+            @Override
+            public List<Double> smallSizes() {
+                return List.of(.4, .6, .8);
+            }
+
+            @Override
+            public Line held(EquipmentShape shape) {
+                return new Line("none");
+            }
+
+            @Override
+            public List<Line> datasheet(EquipmentShape shape) {
+                return List.of();
+            }
+
+            @Override
+            void build(ProcessUnit unit) {
+            }
+        };
+    }
+
+    /**
+     * W1.4: a design's small sizes come before its grid in its sizes; snap takes the nearest (the larger at a tie), step
+     * moves by places through them and the grid, held at the ends; the service forms and the least size start at the
+     * smallest. Every registered design but none has no small size and keeps its grid's least as its least size, and the
+     * trickle bed's sizes are the 1 to 5 m grid while its pilot list is empty.
+     */
+    @Test
+    void smallSizesComeBeforeTheGrid() {
+        var design = smallSized();
+        assertEquals(List.of(.4, .6, .8, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0), design.sizes());
+        assertEquals(1, design.minSize());
+        assertEquals(.4, design.leastSize());
+        assertEquals(.4, design.minSize(EquipmentShape.Service.REBOILER));
+        double[][] snaps = {{0, .4}, {.45, .4}, {.5, .6}, {.7, .8}, {.9, 1}, {.95, 1}, {1.2, 1}, {1.25, 1.5}, {9, 5}, {Double.NaN, 1}};
+        for (var s : snaps) assertEquals(s[1], design.snap(s[0]), "snap " + s[0]);
+        assertEquals(.6, design.step(.4, 1));
+        assertEquals(1, design.step(.8, 1));
+        assertEquals(.8, design.step(1, -1));
+        assertEquals(.4, design.step(.4, -1));
+        assertEquals(1.5, design.step(.6, 3));
+        assertEquals(5, design.step(5, 1));
+        assertEquals(.8, design.step(1, -1, EquipmentShape.Service.REBOILER), "the constructor's step reaches the small sizes");
+        assertEquals(.4, design.snap(.4, EquipmentShape.Service.REBOILER));
+        for (var kind : Kind.values()) {
+            if (!kind.designed()) continue;
+            var d = UnitDesign.of(kind);
+            assertEquals(List.of(), d.smallSizes(), kind.toString());
+            assertEquals(d.minSize(), d.leastSize(), kind.toString());
+        }
+        var reactor = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        assertEquals(List.of(), TrickleBedReactorDesign.PILOT_SIZES, "the pilot sizes stay off until the pilot look lands");
+        assertEquals(List.of(1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0), reactor.sizes());
+        assertEquals(1, reactor.step(1, -1));
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .8, 1, Heading.NORTH, 3));
+    }
+
+    /**
+     * W1.5: a trickle bed with nothing stated has, to the bit, the figures of before shape fields 21 at every size, bed count
+     * and skirt: its tangent length, catalyst, quench injections, wanted platforms, platform levels, thermowell heights,
+     * middle line and datasheet. The expressions below are those of layout revision 2.
+     */
+    @Test
+    void aTrickleBedWithNothingStatedKeepsItsFiguresToTheBit() {
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        int checked = 0;
+        for (double d : design.sizes())
+            for (int beds = 1; beds <= 4; beds++)
+                for (int s = design.minSupport(d, beds); s <= Math.min(design.maxSupport(), design.minSupport(d, beds) + 4); s++) {
+                    String at = d + " m, " + beds + " beds, skirt " + s;
+                    double hb = Math.min(1.2 * d + 1, 7), zq = 1 + .1 * d, zt = .8 + .1 * d, tangent = zt + beds * hb + (beds - 1) * zq;
+                    double yT = s + tangent, catalyst = beds * hb * Math.PI * d * d / 4;
+                    int level = (int) Math.floor(yT), risers = Math.max(1, beds - 1);
+                    var quench = new double[risers];
+                    var wanted = new ArrayList<Integer>();
+                    if (beds == 1) quench[0] = Math.min(yT - zt / 2, level - .8);
+                    for (int k = 1; k < beds; k++) quench[k - 1] = yT - zt - k * hb - (k - .5) * zq;
+                    for (int k = beds - 1; k >= 1; k--) wanted.add((int) Math.floor(quench[k - 1] - 1.2));
+                    var levels = Access.climbs(0, wanted, level);
+                    levels.removeLast();
+                    HydroprocessingParts.offTangent(levels, s, level);
+                    var wells = new ArrayList<Double>();
+                    for (int b = 1; b <= beds; b++) {
+                        double bedTop = yT - zt - (b - 1) * (hb + zq);
+                        for (double y : new double[]{bedTop - .3, bedTop - hb / 2, bedTop - hb + .3}) wells.add(y);
+                    }
+                    var zones = TrickleBedReactorDesign.Zones.of(d, beds);
+                    var plan = TrickleBedReactorDesign.platforms(zones, s);
+                    assertEquals(Double.doubleToRawLongBits(tangent), Double.doubleToRawLongBits(zones.tangent()), at);
+                    assertEquals(Double.doubleToRawLongBits(catalyst), Double.doubleToRawLongBits(zones.catalyst()), at);
+                    assertEquals(bits(quench), bits(plan.quench()), at);
+                    assertEquals(beds == 1, plan.trim(), at);
+                    assertEquals(wanted, plan.wanted(), at);
+                    assertEquals(levels, plan.levels(), at);
+                    // No deck merged or moved (rule A of 2026-12-12): each riser's valve over its own wanted deck, every wanted deck a full ring.
+                    var valves = new ArrayList<Integer>();
+                    for (int k = 1; k < beds; k++) valves.add(wanted.get(beds - 1 - k));
+                    assertEquals(valves, java.util.Arrays.stream(plan.valves()).boxed().toList(), at);
+                    assertEquals(wanted.stream().sorted().toList(), plan.decks(), at);
+                    assertEquals(bits(wells.stream().mapToDouble(Double::doubleValue).toArray()), bits(zones.wells(yT, s)), at);
+                    var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, s);
+                    var held = design.held(shape);
+                    assertEquals("trickle_bed_reactor.catalyst", held.key(), at);
+                    assertEquals(List.of(UnitDesign.number(catalyst), beds), List.of(held.args()), at);
+                    var sheet = design.datasheet(shape);
+                    assertEquals(2, sheet.size(), at);
+                    assertEquals(List.of(UnitDesign.size(d), UnitDesign.number(tangent), UnitDesign.size(Math.max(.03, .05 * d))), List.of(sheet.get(0).args()), at);
+                    assertEquals(List.of(beds, UnitDesign.number(hb), UnitDesign.number(catalyst)), List.of(sheet.get(1).args()), at);
+                    checked++;
+                }
+        assertTrue(checked > 150, "shapes checked: " + checked);
+    }
+
+    /**
+     * W1.5: a 3 m reactor of three stated zones (3.5, 4.5 and 6 m) whose distributor under the top zone only redistributes:
+     * its tangent length is the top zone, the zones, a 0.4 m redistribution zone and a quench zone (1.3 m); one riser, at
+     * the injecting distributor, the middle of its zone, with one platform wanted under it; thermowells at the stated heights;
+     * each zone's catalyst in the middle line and the datasheet. With no distributor injecting the one riser trims the inlet,
+     * as a single bed's.
+     */
+    @Test
+    void aTrickleBedWithStatedZonesTakesTheirHeights() {
+        double d = 3;
+        int beds = 3, s = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultSupport(d, beds);
+        var zones = List.of(3.5, 4.5, 6.0);
+        var wells = List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5);
+        var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, s).withZones(zones).withQuench(0b110).withThermowells(wells);
+        var z = TrickleBedReactorDesign.Zones.of(shape);
+        double tangent = 1.1 + 3.5 + 4.5 + 6 + .4 + 1.3;
+        assertEquals(tangent, z.tangent(), 1e-9);
+        assertEquals(tangent, TrickleBedReactorDesign.tangentLength(shape), 1e-9);
+        double[][] spans = {{15.7, 12.2}, {11.8, 7.3}, {6, 0}};
+        for (int b = 1; b <= beds; b++) {
+            assertEquals(spans[b - 1][0], z.zoneTop(z.tangent(), b), 1e-9, "zone " + b);
+            assertEquals(spans[b - 1][1], z.zoneBottom(z.tangent(), b), 1e-9, "zone " + b);
+        }
+        assertArrayEquals(new int[]{2}, z.injecting());
+        assertEquals(12.0, z.distributor(z.tangent(), 1), 1e-9, "the redistribution tray's zone, 12.2 to 11.8 m");
+        assertEquals(6.65, z.distributor(z.tangent(), 2), 1e-9, "the quench zone, 7.3 to 6 m");
+        var plan = TrickleBedReactorDesign.platforms(z, s);
+        assertFalse(plan.trim());
+        assertEquals(1, plan.quench().length, "a riser only at the injecting distributor");
+        assertEquals(s + 6.65, plan.quench()[0], 1e-9);
+        assertEquals(List.of((int) Math.floor(s + 6.65 - 1.2)), plan.wanted());
+        var heights = z.wells(s + z.tangent(), s);
+        assertEquals(wells.size(), heights.length);
+        for (int i = 0; i < heights.length; i++) assertEquals(s + wells.get(i), heights[i], 1e-12);
+        double area = Math.PI * d * d / 4;
+        assertArrayEquals(new double[]{3.5 * area, 4.5 * area, 6 * area}, z.volumes(), 1e-9);
+        assertEquals(14 * area, z.catalyst(), 1e-9);
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        var held = design.held(shape);
+        assertEquals("trickle_bed_reactor.catalyst_zones", held.key());
+        assertEquals(List.of(UnitDesign.number(14 * area), 3, String.join(", ", UnitDesign.number(3.5 * area), UnitDesign.number(4.5 * area), UnitDesign.number(6 * area))),
+                List.of(held.args()));
+        var sheet = design.datasheet(shape).stream().map(UnitDesign.Line::key).toList();
+        assertEquals(List.of("trickle_bed_reactor.vessel", "trickle_bed_reactor.zones", "trickle_bed_reactor.distributors", "trickle_bed_reactor.thermowells"), sheet);
+        // Drawn: other cells than the computed beds' (16.8 m against 17.5 m, one platform against two), and every variant lays its cells.
+        var computed = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, s);
+        assertNotEquals(ShapeRasterizer.layout(computed).shell(), ShapeRasterizer.layout(shape).shell());
+        for (int mask = 0b100; mask <= EquipmentShape.ALL_QUENCH; mask++) {
+            var variant = shape.withQuench(mask);
+            assertFalse(ShapeRasterizer.layout(variant).shell().isEmpty(), "mask " + mask);
+        }
+        var none = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(shape.withQuench(0b100)), s);
+        assertTrue(none.trim(), "no distributor injecting: the one riser trims the inlet");
+        assertEquals(List.of(), none.wanted());
+    }
+
+    /**
+     * W1, rule A of 2026-12-12 (main thread): one deck serves close injections. The wanted decks, rising: the lowest kept, each
+     * next joining the last kept one when under 2 m over it; offTangent then moves a deck off the skirt top; each riser's
+     * valve 0.8 m over the deck its injection ended with. Each on its least support (the lowest valve deck 3.3 m up or
+     * higher). Four 0.5 m zones, every distributor injecting: at 1 m (skirt 5 m, from 3) decks 4, 6 and 8, one valve each; at
+     * 5 m the lowest deck, wanted on the skirt top (6), moved to 5 with its valve; at 4.5 m the decks 5 and 6 merge and move
+     * to 4, its two valves on it; at 3 m with zones 0.5, 0.5, 0.8 and 0.5 (skirt 5 m, from 4), decks 7 and 8 merge.
+     * Numbers worked by the same expressions (review, section 1).
+     */
+    @Test
+    void closeInjectionsShareOneDeck() {
+        Object[][] cases = {
+                {1.0, List.of(.5, .5, .5, .5), List.of(4, 6, 8), List.of(8, 6, 4), List.of(4, 6, 8), 5},
+                {5.0, List.of(.5, .5, .5, .5), List.of(6, 8, 10), List.of(10, 8, 5), List.of(5, 8, 10), 6},
+                {4.5, List.of(.5, .5, .5, .5), List.of(5, 6, 8), List.of(8, 4, 4), List.of(4, 8), 5},
+                {3.0, List.of(.5, .5, .8, .5), List.of(4, 7, 8), List.of(7, 7, 4), List.of(4, 7), 5}};
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        for (var c : cases) {
+            double d = (double) c[0];
+            @SuppressWarnings("unchecked") var zones = (List<Double>) c[1];
+            int s = ProcessUnit.minSupport(Kind.TRICKLE_BED_REACTOR, d, 4, zones, EquipmentShape.ALL_QUENCH);
+            var plan = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, 4, zones, List.of(), EquipmentShape.ALL_QUENCH), s);
+            String at = d + " m, zones " + zones;
+            assertEquals(c[5], s, at);
+            assertEquals(c[2], plan.wanted(), at);
+            assertEquals(c[3], java.util.Arrays.stream(plan.valves()).boxed().toList(), at);
+            assertEquals(c[4], plan.decks(), at);
+            assertEquals(c[4], plan.levels(), at);
+            var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, 4, Heading.NORTH, s).withZones(zones);
+            assertFalse(ShapeRasterizer.layout(shape).shell().isEmpty(), at);
+            walkedAndClimbed(shape);
+        }
+    }
+
+    /**
+     * W1, the main thread's rule of 2026-12-12: a stated reactor's least support is the smallest at which its lowest valve
+     * deck stands 1.8 m over the port row (the quench header's clearances, 0.9 m over the row and 0.9 m under the deck), so
+     * that deck's knee-braced brackets stand clear of the effluent's line (measured: the 2 m deck's bracket filled the
+     * effluent's pipe block of the 1 m reactor of four 0.5 m zones on its 3 m skirt). That reactor on 5 m: decks 4, 6 and 8,
+     * the header at 3.1 m; on 3 or 4 m it is refused, naming 5. Over a sweep of stated zones the skirt rises 0, 1 or 2 m, never
+     * past the largest; a computed reactor's lowest valve deck stands 3.3 m up or higher on every skirt, so its least support
+     * is its old one.
+     */
+    @Test
+    void aStatedReactorsLeastSupportKeepsItsLowestValveDeckOverTheHeader() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var design = UnitDesign.of(kind);
+        double floor = HydroprocessingParts.PORT_ROW + TrickleBedReactorDesign.HEADER_OVER_PORT + TrickleBedReactorDesign.HEADER_UNDER_DECK;
+        assertEquals(3.3, floor, 1e-9);
+        var zones = List.of(.5, .5, .5, .5);
+        assertEquals(3, design.minSupport(1, 4));
+        assertEquals(5, ProcessUnit.minSupport(kind, 1, 4, zones, EquipmentShape.ALL_QUENCH));
+        var z = TrickleBedReactorDesign.Zones.of(1, 4, zones, List.of(), EquipmentShape.ALL_QUENCH);
+        var plan = TrickleBedReactorDesign.platforms(z, 5);
+        assertEquals(List.of(4, 6, 8), plan.decks());
+        int level = (int) Math.floor(5 + z.tangent());
+        assertEquals(3.1, TrickleBedReactorDesign.header(5, plan.levels(), level), 1e-9);
+        var shape = EquipmentShape.unit(kind, 1, 4, Heading.NORTH, 5).withZones(zones);
+        freeBlocks(shape);
+        for (int low : new int[]{3, 4}) {
+            var e = assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(kind, 1, 4, Heading.NORTH, low).withZones(zones), "skirt " + low);
+            assertTrue(e.getMessage().contains("must be 5 to " + design.maxSupport()), e.getMessage());
+        }
+        // The sweep: every size and bed count, zones of 0.5 to 7 m, every quench mask.
+        double[] heights = {.5, 1, 1.5, 2, 2.5, 3, 4, 5, 7};
+        var rises = new int[3];
+        int injecting = 0;
+        for (double d : design.sizes())
+            for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) {
+                int unused = EquipmentShape.ALL_QUENCH & ~((1 << beds - 1) - 1);
+                for (int c = 0; c < (int) Math.pow(heights.length, beds); c++) {
+                    var stated = new ArrayList<Double>();
+                    for (int k = 0, r = c; k < beds; k++, r /= heights.length) stated.add(heights[r % heights.length]);
+                    for (int bits = 0; bits < 1 << beds - 1; bits++) {
+                        int mask = unused | bits, least = ProcessUnit.minSupport(kind, d, beds, stated, mask);
+                        String at = d + " m, zones " + stated + ", mask " + mask;
+                        int rise = least - design.minSupport(d, beds);
+                        assertTrue(rise >= 0 && rise <= 2 && least <= design.maxSupport(), at + ": " + least);
+                        rises[rise]++;
+                        var decks = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, beds, stated, List.of(), mask), least).decks();
+                        if (!decks.isEmpty()) {
+                            injecting++;
+                            assertTrue(decks.getFirst() >= floor, at + ": " + decks);
+                        }
+                    }
+                }
+            }
+        assertEquals(List.of(443583, 28296, 28296), java.util.Arrays.stream(rises).boxed().toList());
+        assertEquals(500175 - 66420, injecting);
+        // Computed beds: their least support is the old one, and on every skirt their lowest valve deck stands at the floor or higher.
+        int computed = 0;
+        for (double d : design.sizes())
+            for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) {
+                assertEquals(design.minSupport(d, beds), ProcessUnit.minSupport(kind, d, beds, List.of(), EquipmentShape.ALL_QUENCH));
+                for (int s = design.minSupport(d, beds); s <= design.maxSupport(); s++) {
+                    var decks = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, beds), s).decks();
+                    assertTrue(decks.isEmpty() || decks.getFirst() >= floor, d + " m x " + beds + " on " + s + ": " + decks);
+                    computed++;
+                }
+            }
+        assertEquals(464, computed);
+    }
+
+    /**
+     * Rule A over a sweep of stated zones (0.5 to 1.5 m, the last 0.5 or 1 m), every quench mask, every size: no two decks
+     * under 2 m apart, and every valve 0.8 m over one of the decks.
+     */
+    @Test
+    void statedZonesKeepTheirDecksTwoMetresApart() {
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        double[] heights = {.5, .6, .7, .8, .9, 1, 1.5};
+        int checked = 0;
+        for (double d : design.sizes())
+            for (double a : heights) for (double b : heights) for (double c : heights) for (double last : new double[]{.5, 1})
+                for (int mask = 0; mask <= EquipmentShape.ALL_QUENCH; mask++) {
+                    var zones = List.of(a, b, c, last);
+                    int s = design.defaultSupport(d, 4);
+                    var plan = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, 4, zones, List.of(), mask), s);
+                    String at = d + " m, zones " + zones + ", mask " + mask;
+                    var levels = plan.levels();
+                    for (int j = 1; j < levels.size(); j++) assertTrue(levels.get(j) - levels.get(j - 1) >= 2, at + ": " + levels);
+                    for (int v : plan.valves()) assertTrue(levels.contains(v), at + ": valve over " + v + ", decks " + levels);
+                    checked++;
+                }
+        assertEquals(9 * 7 * 7 * 7 * 2 * 8, checked);
+    }
+
+    /** W1.1: what a trickle bed may state, and that nothing else states it. */
+    @Test
+    void aTrickleBedsStatedFieldsAreChecked() {
+        var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3));
+        assertEquals(List.of(), shape.zoneHeights());
+        assertEquals(List.of(), shape.thermowells());
+        assertEquals(EquipmentShape.ALL_QUENCH, shape.quenchMask());
+        assertThrows(IllegalArgumentException.class, () -> shape.withZones(List.of(3.0, 3.0)), "a zone for each bed");
+        assertThrows(IllegalArgumentException.class, () -> shape.withZones(List.of(3.0, .4, 3.0)));
+        assertThrows(IllegalArgumentException.class, () -> shape.withZones(List.of(3.0, 7.5, 3.0)));
+        assertThrows(IllegalArgumentException.class, () -> shape.withQuench(0b011), "a bit past the last distributor stays set");
+        assertThrows(IllegalArgumentException.class, () -> shape.withQuench(8));
+        assertThrows(IllegalArgumentException.class, () -> shape.withQuench(-1));
+        assertThrows(IllegalArgumentException.class, () -> shape.withThermowells(List.of(-.1)));
+        assertThrows(IllegalArgumentException.class, () -> shape.withThermowells(List.of(17.6)), "over the 17.5 m tangent length");
+        assertThrows(IllegalArgumentException.class, () -> shape.withThermowells(Collections.nCopies(13, 1.0)));
+        assertEquals(12, shape.withThermowells(Collections.nCopies(12, 1.0)).thermowells().size());
+        assertTrue(shape.withQuench(0b110).injects(2));
+        assertFalse(shape.withQuench(0b110).injects(1));
+        var drum = EquipmentShape.drum(2, 4, EquipmentShape.Orientation.VERTICAL, Heading.NORTH, 2);
+        assertThrows(IllegalArgumentException.class, () -> drum.withZones(List.of(2.0)));
+        assertThrows(IllegalArgumentException.class, () -> drum.withThermowells(List.of(1.0)));
+        assertThrows(IllegalArgumentException.class, () -> drum.withQuench(0));
+    }
+
+    /**
+     * W1.6 (decided by the main thread, 2026-12-12: option A, no reorder): a trickle bed's four nozzles keep their order,
+     * EFFLUENT, QUENCH, FEED, HYDROGEN, and every port is BULK, at every size and bed count and with stated zones. Its
+     * effluent is oil and gas together; the engine's liquid draw at it is W2's mapping by role in StructureRegistration.
+     */
+    @Test
+    void aTrickleBedsNozzlesKeepTheirOrderAndClasses() {
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        var shapes = new ArrayList<EquipmentShape>();
+        for (double d : design.sizes())
+            for (int beds = 1; beds <= 4; beds++) shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, design.defaultSupport(d, beds)));
+        shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, design.defaultSupport(3, 3)).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110));
+        for (var shape : shapes) {
+            String at = shape.diameter() + " m, " + shape.tangentLength() + " beds, " + shape.zoneHeights();
+            assertEquals(List.of(Role.EFFLUENT, Role.QUENCH, Role.FEED, Role.HYDROGEN), shape.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(), at);
+            var ports = ShapeRasterizer.ports(shape);
+            assertEquals(List.of(0, 1, 2, 3), ports.stream().map(ShapeRasterizer.Port::nozzle).toList(), at);
+            for (var port : ports) assertEquals(EquipmentShape.PortClass.BULK, port.port(), at);
+        }
     }
 }
