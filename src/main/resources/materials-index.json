@@ -221,5 +221,10 @@
   "data/icheme/materials/reactions/n_butane_to_ethylene_hydrogen.json",
   "data/icheme/materials/reactions/n_butane_dehydrogenation.json",
   "data/icheme/materials/reactions/isobutane_dehydrogenation.json",
-  "data/icheme/materials/reactions/isobutane_to_propylene.json"
+  "data/icheme/materials/reactions/isobutane_to_propylene.json",
+  "data/icheme/materials/solutes/hindered_sulfur.json",
+  "data/icheme/materials/solutes/refractory_sulfur.json",
+  "data/icheme/materials/solutes/asphaltene_nickel.json",
+  "data/icheme/materials/solutes/asphaltene_vanadium.json",
+  "data/icheme/materials/solutes/hydrogen_taken.json"
 ]

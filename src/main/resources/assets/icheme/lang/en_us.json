@@ -6686,5 +6686,10 @@
   "tutorial.icheme.tour.feeder.slots.1": "Put fuel in these three slots; only items that burn fit, and the green lamp marks the slot that burns next.",
   "tutorial.icheme.tour.feeder.slots.2": "The fire's ash collects here: take it out by hand or empty it through the ash outlet, as nothing can go in.",
   "tutorial.icheme.tour.feeder.slots.3": "Fire shows the firing, hours of fuel left, the ash in the fuel and the pit's fill; a full pit puts the fire out.",
-  "tutorial.icheme.tour.feeder.slots.4": "Your inventory: click or shift-click to move items between it and the slots."
+  "tutorial.icheme.tour.feeder.slots.4": "Your inventory: click or shift-click to move items between it and the slots.",
+  "gui.icheme.fluid.contents_tag.hindered_sulfur": "Hindered sulfur",
+  "gui.icheme.fluid.contents_tag.refractory_sulfur": "Refractory sulfur",
+  "gui.icheme.fluid.contents_tag.asphaltene_nickel": "Nickel in asphaltenes",
+  "gui.icheme.fluid.contents_tag.asphaltene_vanadium": "Vanadium in asphaltenes",
+  "gui.icheme.fluid.contents_tag.hydrogen_taken": "Hydrogen taken"
 }

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "hindered_sulfur",
+  "revision": "hindered_sulfur-r1",
+  "source": "A solute tag of batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md section 4.2, CATALYST_WORK_PLAN.md section 2.1). A part of sulfur: kg of the sulfur in hindered dibenzothiophenes (Ma, Sakanishi and Mochida 1994, group 3) of a cut. On a cut's content block its value is its share of the cut's sulfur: with refractory_sulfur 0 at a boiling point of 270 C rising to 0.6 from 350 C, split 26 to 15 (a fit on Ma's 41 % of a diesel's sulfur in groups 3 and 4; tools/catalyst-law/law.mjs, K0).",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "bound",
+  "molar_mass_kg_per_mol": 0.032065,
+  "maximum_per_kg_carrier": 0.08,
+  "part_of": "sulfur"
+}

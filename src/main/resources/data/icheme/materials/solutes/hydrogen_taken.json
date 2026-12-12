@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "hydrogen_taken",
+  "revision": "hydrogen_taken-r1",
+  "source": "A solute tag of batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md section 4.2, CATALYST_WORK_PLAN.md section 2.1). Kg of hydrogen a cut holds above its formula, taken on a catalyst by sulfur and nitrogen removal (the ring hydrogen beyond the one mole that leaves with each hydrogen sulfide or ammonia) and by the saturation of aromatics; molar mass that of H2. No hard maximum (CATALYST_WORK_PLAN.md 2.1): the saturation reaction stops at its target, a cut's saturable_hydrogen times the equilibrium share; maximum_per_kg_carrier is the field's top, 1. A feed holds none.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "bound",
+  "molar_mass_kg_per_mol": 0.002016,
+  "maximum_per_kg_carrier": 1
+}

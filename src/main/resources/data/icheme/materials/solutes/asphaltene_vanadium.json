@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "asphaltene_vanadium",
+  "revision": "asphaltene_vanadium-r1",
+  "source": "A solute tag of batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md section 4.2, CATALYST_WORK_PLAN.md section 2.1). A part of vanadium: kg of the vanadium the asphaltene clusters of a cut hold (carriers of 5 nm); it leaves only as its asphaltene converts (asphaltene_conversion). On a cut's content block its value is its share of the cut's vanadium, 1.26 a / (1.26 a + r) as asphaltene_nickel.",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.050942,
+  "maximum_per_kg_carrier": 0.005,
+  "part_of": "vanadium"
+}
