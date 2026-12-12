@@ -1,0 +1,104 @@
+package com.wormzjl.icheme.science.catalyst;
+
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import java.util.List;
+import java.util.Random;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * A slice's wear keeps to its pores (batch 2026-12-12-catalyst-records, K2.7 and K2.8): over 10 000 random steps the deposit
+ * and the coke never fill more than the pore volume (the open volume stays at or above 0 to 1e-12 of the pore volume); a
+ * deposit the pores cannot take stays in the oil; a burn takes the coke and the sulfide and never the metals.
+ */
+class WearTest {
+    private static final CatalystCatalog CATALOG = MaterialCatalog.bundled().catalysts();
+    private static final List<Wear.MetalClass> CLASSES = List.of(new Wear.MetalClass(Wear.Metal.VANADIUM, .4, 1.5e-9, false),
+            new Wear.MetalClass(Wear.Metal.NICKEL, .2, 1.5e-9, false), new Wear.MetalClass(Wear.Metal.VANADIUM, .3, 5e-9, true),
+            new Wear.MetalClass(Wear.Metal.NICKEL, .1, 5e-9, true));
+    private static final Wear.Rate VANADIUM = new Wear.Rate(3.4e-5, 125520, 653.15), NICKEL = new Wear.Rate(2.2e-6, 125520, 653.15),
+            ASPHALTENES = new Wear.Rate(3e-6, 160000, 653.15);
+
+    private static Wear.Conditions conditions(Random random, double oil) {
+        double kelvin = 600 + 120 * random.nextDouble();
+        return new Wear.Conditions(kelvin, 2e-4 + 2e-3 * random.nextDouble(), .5 + .5 * random.nextDouble(), 1e3 + 1e5 * random.nextDouble(), oil,
+                1 + 100 * random.nextDouble(), .4 * random.nextDouble(), .05 + .3 * random.nextDouble(), VANADIUM, NICKEL, ASPHALTENES, 5e-9);
+    }
+
+    @Test void depositAndCokeNeverExceedThePoreVolume() {
+        var random = new Random(20261212);
+        var designs = List.copyOf(CATALOG.designs().values());
+        for (int run = 0; run < 100; run++) {
+            var pellet = Pellet.of(designs.get(run % designs.size()).design(), CATALOG);
+            var state = CatalystState.fresh(1);
+            for (int step = 0; step < 100; step++) {
+                double[] metal = new double[CLASSES.size()];
+                double oil = 10 + 2000 * random.nextDouble(), m = 1e-5 + 5e-4 * random.nextDouble();
+                for (int q = 0; q < metal.length; q++) metal[q] = m * CLASSES.get(q).share();
+                var c = conditions(random, oil);
+                var pass = Wear.pass(pellet, state, CLASSES, metal, c);
+                double laid = 0;
+                for (int q = 0; q < metal.length; q++) {
+                    assertTrue(pass.removed()[q] >= 0 && pass.removed()[q] <= metal[q] * (1 + 1e-12), "a class removes at most what it carries");
+                    laid += pass.removed()[q] * oil;
+                }
+                assertTrue(laid * Wear.SULFIDE_VOLUME <= Math.max(0, Wear.open(pellet, state)) * (1 + 1e-12) + 1e-18, "the deposit fits the open pores");
+                state = Wear.lay(pellet, state, CLASSES, pass, c);
+                assertTrue(Wear.open(pellet, state) >= -1e-12 * pellet.poreVolume(), "run " + run + " step " + step + ": open volume " + Wear.open(pellet, state));
+            }
+        }
+    }
+
+    @Test void aDepositThePoresCannotTakeStaysInTheOil() {
+        var pellet = Pellet.of(CATALOG.designs().get("residue_desulfurisation").design(), CATALOG);
+        double open = pellet.poreVolume() * .001; // one thousandth left open
+        double metalHeld = (pellet.poreVolume() - open) / Wear.SULFIDE_VOLUME;
+        var state = new CatalystState(0, metalHeld / 4, metalHeld * 3 / 4, 0, 0, 0, 1, 1000);
+        double[] metal = {1e-4, 5e-5, 1e-4, 5e-5};
+        var c = new Wear.Conditions(673.15, 8.6e-4, 1, 1e5, 1e4, 20, .1, .15, VANADIUM, NICKEL, ASPHALTENES, 5e-9);
+        var pass = Wear.pass(pellet, state, CLASSES, metal, c);
+        double laid = 0, carried = 0;
+        for (int q = 0; q < metal.length; q++) { laid += pass.removed()[q]; carried += metal[q]; }
+        assertEquals(open / Wear.SULFIDE_VOLUME / c.oil(), laid, 1e-12 * laid, "the deposit fills what is open and no more");
+        assertTrue(laid < carried, "the rest stays in the oil");
+        var after = Wear.lay(pellet, state, CLASSES, pass, c);
+        assertEquals(0, Wear.open(pellet, after), 1e-12 * pellet.poreVolume());
+        assertTrue(Regeneration.spent(pellet, after), "no open pore volume: spent");
+    }
+
+    @Test void aBurnTakesCokeAndSulfideNeverMetals() {
+        var record = CATALOG.designs().get("nickel_molybdenum_1994");
+        var chelated = new CatalystDesign(record.design().name(), record.design().form(), record.design().sizeMetres(), record.design().lengthRatio(),
+                record.design().support(), record.design().poreVolume(), record.design().poreDiameterMetres(), record.design().macroporeShare(),
+                record.design().loadings(), record.design().additives(), CatalystDesign.Preparation.CHELATED, record.design().zeolite(),
+                record.design().delivery(), record.design().texture());
+        var pellet = Pellet.of(chelated, CATALOG);
+        var worn = new CatalystState(.15, .01, .03, .02, .4, .1, 1, 3000);
+        var cool = Regeneration.burn(pellet, worn, 723.15, 24);
+        assertEquals(0, cool.state().coke()); assertEquals(0, cool.state().sulfided());
+        assertEquals(worn.nickel(), cool.state().nickel()); assertEquals(worn.vanadium(), cool.state().vanadium());
+        assertEquals(worn.mouthMetal(), cool.state().mouthMetal()); assertEquals(worn.mouthShare(), cool.state().mouthShare());
+        assertEquals(worn.sintered(), cool.state().sintered(), "under the support's limit (773.15 K) a burn does not sinter");
+        assertEquals(worn.processHours(), cool.state().processHours());
+        assertEquals(CatalystDesign.Preparation.STANDARD, cool.design().preparation(), "a chelated preparation is standard after a burn");
+        var hot = Regeneration.burn(pellet, worn, 823.15, 24);
+        assertTrue(hot.state().sintered() > worn.sintered(), "above the limit a burn sinters");
+        assertEquals(worn.metal(), hot.state().metal());
+        var again = Regeneration.burn(Pellet.of(hot.design(), CATALOG), hot.state(), 673.15, 24);
+        assertEquals(hot.state().sintered(), again.state().sintered(), "sintering never reverses");
+    }
+
+    @Test void sulfidingTakesSulfurAndAHotGasWithoutItGivesItBack() {
+        var design = CATALOG.designs().get("nickel_molybdenum_1994").design();
+        double demand = Wear.sulfurDemand(design, CATALOG);
+        assertEquals((2 * .149 / .14394 + .031 / .07469) * .032065, demand, 1e-15);
+        var oxide = CatalystState.fresh(0);
+        var cold = Wear.sulfide(oxide, demand, true, 473.15, 10);
+        assertEquals(0, cold.state().sulfided(), "nothing under 230 C"); assertEquals(0, cold.sulfur());
+        var hot = Wear.sulfide(oxide, demand, true, 593.15, 10);
+        assertEquals(1 - Math.exp(-1), hot.state().sulfided(), 1e-12);
+        assertEquals(hot.state().sulfided() * demand, hot.sulfur(), 1e-15);
+        var lost = Wear.sulfide(hot.state(), demand, false, 593.15, 100);
+        assertTrue(lost.state().sulfided() < hot.state().sulfided() && lost.sulfur() < 0);
+    }
+}

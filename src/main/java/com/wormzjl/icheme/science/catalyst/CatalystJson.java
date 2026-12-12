@@ -24,7 +24,7 @@ public final class CatalystJson {
     /** The keys every record carries besides its values. */
     private static final List<String> RECORD_KEYS = List.of("schema_version", "id", "revision", "source");
     private static final List<String> DESIGN_KEYS = List.of("name", "form", "size_metres", "length_ratio", "support", "pore_volume_m3_per_kg",
-            "pore_diameter_metres", "macropore_share", "phases", "additives", "preparation", "zeolite", "delivery");
+            "pore_diameter_metres", "macropore_share", "phases", "additives", "preparation", "zeolite", "delivery", "texture");
 
     /** A design read from {@code o}: its {@link #DESIGN_KEYS} and, if {@code record}, the record keys; checked ({@link CatalystDesign#checked}). */
     public static CatalystDesign design(JsonObject o, boolean record) {
@@ -58,7 +58,8 @@ public final class CatalystJson {
                 number(o, "length_ratio"), o.has("support") ? Optional.of(text(o, "support")) : Optional.empty(), number(o, "pore_volume_m3_per_kg"),
                 number(o, "pore_diameter_metres"), number(o, "macropore_share"), loadings, additives,
                 parse(CatalystDesign.Preparation.class, "preparation", text(o, "preparation")), zeolite,
-                parse(CatalystDesign.Delivery.class, "delivery", text(o, "delivery"))));
+                parse(CatalystDesign.Delivery.class, "delivery", text(o, "delivery")),
+                o.has("texture") ? parse(CatalystDesign.Texture.class, "texture", text(o, "texture")) : CatalystDesign.Texture.SUPPORT));
     }
 
     /** {@code design} as a JSON object with the keys {@link #design} reads (no record keys); a design read back is equal. */
@@ -83,6 +84,7 @@ public final class CatalystJson {
         o.addProperty("preparation", name(design.preparation()));
         design.zeolite().ifPresent(z -> { var j = new JsonObject(); j.addProperty("share", z.share()); j.addProperty("silicon_aluminium_ratio", z.siliconAluminiumRatio()); o.add("zeolite", j); });
         o.addProperty("delivery", name(design.delivery()));
+        o.addProperty("texture", name(design.texture()));
         return o;
     }
 

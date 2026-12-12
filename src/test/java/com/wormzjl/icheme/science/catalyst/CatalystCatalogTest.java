@@ -34,10 +34,10 @@ class CatalystCatalogTest {
         assertEquals("MoO3", mo.formula()); assertEquals(.14394, mo.molarMass()); assertEquals(4690, mo.density()); assertEquals(CatalystPhase.Role.BASE, mo.role());
         assertEquals(CatalystPhase.Role.NOBLE, c.phases().get("platinum").role());
         var reference = c.designs().get("nickel_molybdenum_1994");
-        assertEquals("nickel_molybdenum_1994-r1", reference.revision());
+        assertEquals("nickel_molybdenum_1994-r2", reference.revision());
         var d = reference.design();
         assertEquals(CatalystDesign.Form.TRILOBE, d.form()); assertEquals(1.72e-3, d.sizeMetres()); assertEquals(Optional.of("gamma_alumina"), d.support());
-        assertEquals(.52e-3, d.poreVolume()); assertEquals(4000 * .52 / 273 * 1e-9, d.poreDiameterMetres(), 1e-15, "the record holds 4V/S to 7 significant digits");
+        assertEquals(.52e-3, d.poreVolume()); assertEquals(4000 * .52 / 273 * 1e-9, d.poreDiameterMetres(), "the record holds 4V/S with all its digits (K2)");
         assertEquals(List.of(new CatalystDesign.Loading("molybdenum", .149), new CatalystDesign.Loading("nickel", .031)), d.loadings());
         assertEquals(CatalystDesign.Preparation.STANDARD, d.preparation()); assertEquals(CatalystDesign.Delivery.OXIDE, d.delivery());
         assertEquals(.011, c.designs().get("nickel_molybdenum_phosphorus_diesel").design().additives().phosphorusPentoxide());
