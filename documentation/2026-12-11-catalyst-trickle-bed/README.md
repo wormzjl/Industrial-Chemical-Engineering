@@ -45,6 +45,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: "Catalyst loaded in a reactor should be treated as bulk solid with the same property, not items. They can be unloaded during downtime as item again." Asked what the unloaded items carry: "One mixed kind". Asked how 100 kg items meet a zone's capacity: "Let the reactor size adapt (buffer with inerts)", taken as: whole items only, the rest of the zone's height inert.
 - 2026-12-12: "Also, keep a bed section as bulk when doing simulation, don't make it too complex". Taken as: one catalyst state per zone, no slices of wear; the rates still integrated down the zone.
 - 2026-12-12, on memory: "try minimize the reactor ram footprint, there will be a lot of reactors in a single world". Plan row T17; K3 counts what one reactor holds before it changes code.
+- 2026-12-12, on the pilot look's renders (the one-bed reactor at each pilot size, four beds, the tallest, the shortest, two short zones): "Yes, record it". The golden layout lines are recorded by the W1 thread after its test run.
 
 ## History
 
@@ -100,6 +101,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the pilot look written (`PilotReactorLook`, `316df0e06`, not compiled: both lanes taken by K3 and the K1 thread); seven departures from its specification, each with its reason, in the work plan, section 6; renders when a lane frees.
 - 2026-12-12: K3 counted a reactor's memory (49 kB today, about 7 kB as one array a zone, no result moved; plan T17); the column form released to K3. The pilot look rendered without Gradle and shown to the owner (work plan, section 6); the large reactors' exports unchanged.
 - 2026-12-12: K3's 1258-class run green but two reactor tests: the three-point thermowell reading 11.7 K low at a quarter of a steep zone, and coke 2.3 % high (read at the outlet's hydrogen). Decided: wells read the march scaled to the flashes, means accumulated along the march (plan T16); then the column form.
+- 2026-12-12: the K1 thread's one state per bed merged into the batch branch (`dc71be76b`; its run 9 green). The owner approved the pilot look; the W1 thread tests it and records its golden lines. C1's session was found archived: its untested part 1 goes to the K1 thread on a new branch `claude/catalyst-item-shop-run` from C1's head `6e83a63d6`.
 
 ## K0 running record
 
