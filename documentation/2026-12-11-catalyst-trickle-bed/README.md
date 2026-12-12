@@ -74,6 +74,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: package K1 (records, the catalytic law, part tags, two nitrogen records) reported, checked against the fixture and merged into the batch branch (`cf541f325`; index conflict, every row kept; no test run on the merge). Package K2 briefed to the same thread. The option sheets redrawn (inert packing, four fixes) and sent again; the picks are open.
 - 2026-12-12: the owner picked the screens (designer B, shop A, Overview B). The sheets thread's branch (`claude/catalyst-option-sheets-ae5fbe`, the render tool `CatalystScreenOptions.java`) merged into the batch branch.
 - 2026-12-12: packages side by side on the owner's word. K2 is finishing in its thread. Started: K3 (`claude/catalyst-bed-solver-7bd3b1`, Opus high; part 1 now, the steps that need no K2 class; part 2 held until K2 is merged) and P0b (`claude/pressure-limit-records-d6656b`, Opus high; part 1 without Gradle: the boiler valve read, the cost of a record's revision, the edits; part 2 held until a build lane is free). A subagent reads sources for the nine recalled values. W1's look is the main thread's, begun beside them; W1's fields thread waits for the look and a lane. Two Gradle lanes on the machine stay the limit.
+- 2026-12-12: the pilot look's references seen and its specification written (work plan section 6); the W1 fields thread started with a hold; K2 read, one stale value sent back (the bound carrier's diameter in two records).
 
 ## K0 running record
 
@@ -118,5 +119,3 @@ One line per step of the work plan's section 2, written as the step closes; the 
 - Package P0b, after K1 is merged into the batch branch.
 - The property records the pressure-limit test does not carry keep a 2 MPa span (listed in the pressure-limit README): a later item, outside this work.
 - The named misses the build inherits from K0 (work plan, section 2.1).
-
-- 2026-12-12: the pilot look's references seen and its specification written (work plan section 6); the W1 fields thread started with a hold; K2 read, one stale value sent back (the bound carrier's diameter in two records).
