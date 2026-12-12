@@ -391,6 +391,7 @@ Decided on 2026-12-12: the records by the owner ("Raise the checked records"), t
 - **Thread.** Sub-thread, Opus, medium. Lanes: equipment (`registry`, `world`), the `network/` files. One protocol number.
 - **Started 2026-12-12** beside K3, W1 and the pilot look (the owner: "what else can be built in parallel"), as the session "C1: catalyst item and shop block" (Opus, medium; branch `claude/catalyst-item-shop-*`): C1.1 to C1.5 and their tests; C1.6 held until K3 is merged. Part 1 without Gradle; part 2 on "a lane is free". The shop block gets a placeholder model: its look is the main thread's. The regeneration's fixed conditions come back to the main thread as options.
 - **Decided 2026-12-12 (C1.5), open to the owner's veto:** the shop burns every item at 723.15 K for 12 h (50 K under the three supports' limit of 773.15 K, so none sinters; a record with a lower limit sinters by `Wear.sinter`). No rejuvenation in C1: a burnt chelated catalyst stays standard and no longer stacks with fresh chelated items. The plans' "the shop's rejuvenation restores it (over 90 % of fresh, read)" has no law in `science/catalyst`: an open item.
+- **Decided 2026-12-12 (C1.1), open to the owner's veto:** an item's process hours are rounded to the whole hour in the state codec, beside T9's roundings: no law reads the hours, the tooltip shows whole hours, and items whose tooltips read the same stack.
 - **Read first.** `rules/saves.md`, `rules/engine-schedule.md`, the `gui-creation` skill's `references/server-actions.md`.
 
 | Step | Files, classes, methods | Change |
