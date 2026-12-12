@@ -20,7 +20,7 @@ class ReactorDesignTest {
     private static ReactorDesign valid() {
         return new ReactorDesign(2, List.of(new ReactorDesign.Zone(4, Optional.of(CATALYST), 8000), new ReactorDesign.Zone(5, Optional.of(CATALYST), 10000), new ReactorDesign.Zone(1, Optional.empty(), 0)),
                 List.of(new ReactorDesign.Distributor(true, 3), new ReactorDesign.Distributor(false, 0)), List.of(new ReactorDesign.Thermowell(0, 0), new ReactorDesign.Thermowell(0, 2), new ReactorDesign.Thermowell(1, 5), new ReactorDesign.Thermowell(2, 1)),
-                new ReactorDesign.Sets(6e6, List.of(1.5, 0.0)));
+                new ReactorDesign.Sets(6e6, new double[]{1.5, 0.0}));
     }
 
     private static void refused(String field, UnaryOperator<ReactorDesign> change) {
@@ -28,7 +28,7 @@ class ReactorDesignTest {
         assertTrue(e.getMessage().startsWith(field), "expected " + field + ", got " + e.getMessage());
     }
 
-    private static ReactorDesign zones(ReactorDesign d, List<ReactorDesign.Zone> zones, List<ReactorDesign.Distributor> distributors, List<Double> quench) {
+    private static ReactorDesign zones(ReactorDesign d, List<ReactorDesign.Zone> zones, List<ReactorDesign.Distributor> distributors, double[] quench) {
         return new ReactorDesign(d.diameterMetres(), zones, distributors, d.thermowells(), new ReactorDesign.Sets(d.sets().outletPascal(), quench));
     }
 
@@ -37,10 +37,10 @@ class ReactorDesignTest {
         assertEquals(10, valid().height(), 1e-12);
         refused("diameter_metres", d -> new ReactorDesign(.3, d.zones(), d.distributors(), d.thermowells(), d.sets()));
         refused("diameter_metres", d -> new ReactorDesign(5.5, d.zones(), d.distributors(), d.thermowells(), d.sets()));
-        refused("zones", d -> zones(d, List.of(), List.of(), List.of()));
-        var five = new ArrayList<ReactorDesign.Zone>(); var four = new ArrayList<ReactorDesign.Distributor>(); var sets = new ArrayList<Double>();
+        refused("zones", d -> zones(d, List.of(), List.of(), new double[0]));
+        var five = new ArrayList<ReactorDesign.Zone>(); var four = new ArrayList<ReactorDesign.Distributor>(); var sets = new double[4];
         for (int i = 0; i < 5; i++) five.add(new ReactorDesign.Zone(1, Optional.empty(), 0));
-        for (int i = 0; i < 4; i++) { four.add(new ReactorDesign.Distributor(false, 0)); sets.add(0.0); }
+        for (int i = 0; i < 4; i++) { four.add(new ReactorDesign.Distributor(false, 0)); }
         refused("zones", d -> zones(d, five, four, sets));
         refused("zones[1].height_metres", d -> zones(d, List.of(d.zones().get(0), new ReactorDesign.Zone(.4, Optional.empty(), 0), d.zones().get(2)), d.distributors(), d.sets().quenchKilogramsPerSecond()));
         refused("zones[0].height_metres", d -> zones(d, List.of(new ReactorDesign.Zone(7.5, Optional.empty(), 0), d.zones().get(1), d.zones().get(2)), d.distributors(), d.sets().quenchKilogramsPerSecond()));
@@ -49,7 +49,7 @@ class ReactorDesignTest {
         var wide = new CatalystDesign("wide", CatalystDesign.Form.TRILOBE, 1.3e-3, 3, Optional.of("gamma_alumina"), .52e-3, 80e-9, 0, CATALYST.loadings(),
                 CatalystDesign.Additives.NONE, CatalystDesign.Preparation.STANDARD, Optional.empty(), CatalystDesign.Delivery.OXIDE);
         refused("zones[1].catalyst.pore_diameter_metres", d -> zones(d, List.of(d.zones().get(0), new ReactorDesign.Zone(5, Optional.of(wide), 1000), d.zones().get(2)), d.distributors(), d.sets().quenchKilogramsPerSecond()));
-        refused("distributors", d -> zones(d, d.zones(), List.of(d.distributors().get(0)), List.of(1.5)));
+        refused("distributors", d -> zones(d, d.zones(), List.of(d.distributors().get(0)), new double[]{1.5}));
         refused("distributors[0].valve_capacity_kilograms_per_second", d -> zones(d, d.zones(), List.of(new ReactorDesign.Distributor(true, 0), d.distributors().get(1)), d.sets().quenchKilogramsPerSecond()));
         refused("distributors[1].valve_capacity_kilograms_per_second", d -> zones(d, d.zones(), List.of(d.distributors().get(0), new ReactorDesign.Distributor(false, 2)), d.sets().quenchKilogramsPerSecond()));
         refused("thermowells[1].depth_metres", d -> new ReactorDesign(d.diameterMetres(), d.zones(), d.distributors(), List.of(new ReactorDesign.Thermowell(0, 1), new ReactorDesign.Thermowell(1, 5.5)), d.sets()));
@@ -58,14 +58,14 @@ class ReactorDesignTest {
         refused("thermowells", d -> new ReactorDesign(d.diameterMetres(), d.zones(), d.distributors(), thirteen, d.sets()));
         refused("sets.outlet_pascal", d -> new ReactorDesign(d.diameterMetres(), d.zones(), d.distributors(), d.thermowells(), new ReactorDesign.Sets(3e7, d.sets().quenchKilogramsPerSecond())));
         refused("sets.outlet_pascal", d -> new ReactorDesign(d.diameterMetres(), d.zones(), d.distributors(), d.thermowells(), new ReactorDesign.Sets(0, d.sets().quenchKilogramsPerSecond())));
-        refused("sets.quench_kilograms_per_second", d -> zones(d, d.zones(), d.distributors(), List.of(1.5)));
-        refused("sets.quench_kilograms_per_second[0]", d -> zones(d, d.zones(), d.distributors(), List.of(-1.0, 0.0)));
-        refused("sets.quench_kilograms_per_second[1]", d -> zones(d, d.zones(), d.distributors(), List.of(1.5, 0.5)));
+        refused("sets.quench_kilograms_per_second", d -> zones(d, d.zones(), d.distributors(), new double[]{1.5}));
+        refused("sets.quench_kilograms_per_second[0]", d -> zones(d, d.zones(), d.distributors(), new double[]{-1.0, 0.0}));
+        refused("sets.quench_kilograms_per_second[1]", d -> zones(d, d.zones(), d.distributors(), new double[]{1.5, 0.5}));
     }
 
     @Test void aFlowSetAboveItsValvesCapacityStands() {
         var d = valid();
-        var above = zones(d, d.zones(), d.distributors(), List.of(9.0, 0.0));
+        var above = zones(d, d.zones(), d.distributors(), new double[]{9.0, 0.0});
         assertSame(above, ReactorDesign.checked(above, CATALYSTS), "the cycle passes what the valve allows and names QUENCH_SHORT");
     }
 

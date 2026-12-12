@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** {@link BedBands} (K3.10): each band trips at its bound and not inside it; a steady bed asks nothing. */
 class BedBandsTest {
-    private static final BedTable.Reference REFERENCE = new BedTable.Reference(10, 50, 620, -3e5, 2600, 6e6, new double[]{.5, .3, .2}, List.of(1.0, 0.0),
-            new double[]{.9, 1}, Set.of("Hydrogen", "crude_pc05"));
+    private static final BedTable.Reference REFERENCE = new BedTable.Reference(10, 50, 620, -3e5, 2600, 6e6, new double[]{.5, .3, .2}, new double[]{1, 0},
+            new double[]{.9, 1}, List.of("Hydrogen", "crude_pc05"), new long[]{3});
     private static final double OUT = 1 + 1e-9, IN = 1 - 1e-6;
 
     private static BedBands.Now steady() {

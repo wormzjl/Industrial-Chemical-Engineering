@@ -49,7 +49,11 @@ class BedCycleConservationTest {
         return h / (c + h);
     }
 
-    /** A table drawn from {@code random}: every record on every cut in two zones, cracking on the heavier cuts, a priced quench above the second zone. */
+    /**
+     * A table drawn from {@code random}: every record on every cut in two zones, cracking on the heavier cuts, a priced quench
+     * above the second zone; each zone at one solve temperature and one kernel, the metals at one extent a record, as the solve
+     * writes them (the columns of 2026-12-12).
+     */
     static BedTable table(BedTable.Axis axis, List<Reaction> records, Random random, double feedFlow, double inletEnthalpy) {
         var species = CATALOG.crackingSpecies(PACKAGE);
         double[] boiling = new double[12]; Double[] lower = new Double[12], upper = new Double[12];
@@ -66,33 +70,54 @@ class BedCycleConservationTest {
         }
         var cuts = StangelandKernel.cuts(boiling, lower, upper);
         var zones = new ArrayList<BedTable.Zone>();
+        int n = axis.components().size(), words = BedTable.words(n);
+        int[] metals = BedTable.metalRecords(records);
         for (int z = 0; z < 2; z++) {
-            var conversions = new ArrayList<BedTable.Conversion>();
-            var cracks = new ArrayList<BedTable.Crack>();
-            for (int r = 0; r < records.size(); r++) {
-                var law = (Reaction.Catalytic) records.get(r).law();
-                for (int c = 0; c < 12; c++) {
-                    double kelvin = 600 + 80 * random.nextDouble();
-                    if (law.family() == Reaction.Catalytic.Family.HYDROCRACKING) {
-                        if (c < 6) continue;
-                        var row = StangelandKernel.row(cuts, c, -.5 + random.nextDouble(), .3 + random.nextDouble(), StangelandKernel.Form.STANGELAND);
-                        if (row.isEmpty()) continue;
-                        double g = StangelandKernel.hydrogenPerKilogram(row.get(), share[c], java.util.Arrays.copyOf(share, 12), share[axis.butanes()], share[axis.pentanes()]);
-                        cracks.add(new BedTable.Crack(r, c, .6 * random.nextDouble(), kelvin, law.activationJoulePerMole(), row.get(), g));
-                        continue;
+            // a zone in the table's columns (BedTable.Entries): one solve temperature, one kernel, the entries in the cycle's order
+            double kelvin = 600 + 80 * random.nextDouble(), b = -.5 + random.nextDouble(), cKernel = .3 + random.nextDouble();
+            var rows = new StangelandKernel.Row[12];
+            double[] g = new double[12];
+            for (int c = 6; c < 12; c++) {
+                rows[c] = StangelandKernel.row(cuts, c, b, cKernel, StangelandKernel.Form.STANGELAND).orElse(null);
+                g[c] = rows[c] == null ? Double.NaN : StangelandKernel.hydrogenPerKilogram(rows[c], share[c], java.util.Arrays.copyOf(share, 12), share[axis.butanes()], share[axis.pentanes()]);
+            }
+            long[] mask = new long[records.size() * words];
+            var values = new ArrayList<Double>();
+            for (int pass = 0; pass < 2; pass++) {
+                for (int r = 0; r < records.size(); r++) {
+                    var law = (Reaction.Catalytic) records.get(r).law();
+                    boolean classes = law.family() == Reaction.Catalytic.Family.DESULFURISATION || law.family() == Reaction.Catalytic.Family.DENITROGENATION;
+                    if (pass == 0 ? !classes : law.family() != Reaction.Catalytic.Family.SATURATION) continue;
+                    for (int c = 0; c < 12; c++) {
+                        BedTable.set(mask, r, words, c);
+                        if (pass == 0) {
+                            values.add(3 * random.nextDouble());
+                            values.add(law.hydrogenPerUnit() > 0 ? law.hydrogenPerUnit() : law.hydrogenDirect() + (law.hydrogenHydrogenation() - law.hydrogenDirect()) * random.nextDouble());
+                        } else values.add(.02 * random.nextDouble());
                     }
-                    double hydrogen = law.hydrogenPerUnit() > 0 ? law.hydrogenPerUnit() : law.hydrogenDirect() + (law.hydrogenHydrogenation() - law.hydrogenDirect()) * random.nextDouble();
-                    double target = law.family() == Reaction.Catalytic.Family.SATURATION ? .02 * random.nextDouble() : 0;
-                    conversions.add(new BedTable.Conversion(r, c, 3 * random.nextDouble(), kelvin, law.activationJoulePerMole(), hydrogen, target));
                 }
             }
-            var price = new double[axis.components().size()];
-            for (int i = 0; i < price.length; i++) price[i] = -2e4 + 4e4 * random.nextDouble();
-            zones.add(new BedTable.Zone(conversions, cracks, z == 0 ? Optional.empty() : Optional.of(new BedTable.Quench(price)), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
+            for (int r : metals) {
+                if (r < 0) continue;
+                values.add(3 * random.nextDouble());
+                for (int c = 0; c < 12; c++) BedTable.set(mask, r, words, c);
+            }
+            for (int r = 0; r < records.size(); r++) {
+                if (((Reaction.Catalytic) records.get(r).law()).family() != Reaction.Catalytic.Family.HYDROCRACKING) continue;
+                for (int c = 6; c < 12; c++) {
+                    if (rows[c] == null) continue;
+                    BedTable.set(mask, r, words, c);
+                    values.add(.6 * random.nextDouble());
+                }
+            }
+            var entries = new BedTable.Entries(mask, values.stream().mapToDouble(Double::doubleValue).toArray(), kelvin, new BedTable.KernelRows(rows, g));
+            zones.add(new BedTable.Zone(entries, z == 0 ? Double.NaN : -2e4 + 4e4 * random.nextDouble(), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
                     5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, new double[BedTable.METAL_CLASSES]));
         }
-        var reference = new BedTable.Reference(feedFlow, 50, 620, inletEnthalpy, 2600, 6e6, new double[axis.components().size()], List.of(1.0),
-                new double[]{1, 1}, Set.copyOf(axis.components()));
+        long[] all = new long[words];
+        for (int i = 0; i < n; i++) BedTable.set(all, 0, words, i);
+        var reference = new BedTable.Reference(feedFlow, 50, 620, inletEnthalpy, 2600, 6e6, new double[n], new double[]{1},
+                new double[]{1, 1}, axis.components(), all);
         return new BedTable(axis, records, reference, zones, Set.of());
     }
 
@@ -138,7 +163,7 @@ class BedCycleConservationTest {
 
     static ReactorDesign design(double quenchSet) {
         return new ReactorDesign(2, List.of(new ReactorDesign.Zone(4, Optional.empty(), 0), new ReactorDesign.Zone(5, Optional.empty(), 0)),
-                List.of(new ReactorDesign.Distributor(true, 2)), List.of(), new ReactorDesign.Sets(6e6, List.of(quenchSet)));
+                List.of(new ReactorDesign.Distributor(true, 2)), List.of(), new ReactorDesign.Sets(6e6, new double[]{quenchSet}));
     }
 
     static void close(double expected, double actual, double scale, String what) {

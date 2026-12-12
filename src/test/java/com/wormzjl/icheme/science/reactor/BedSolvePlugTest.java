@@ -80,7 +80,7 @@ class BedSolvePlugTest {
     static Run solve(JsonCase c, List<Reaction> records, double catalyst, CatalystState state, double stepHours) {
         var o = c.op;
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet)), catalyst)), List.of(), List.of(),
-                new ReactorDesign.Sets(o.pascal(), List.of()));
+                new ReactorDesign.Sets(o.pascal(), new double[0]));
         var catalysts = BedSolve.Catalysts.of(design, CATALYSTS);
         var pellet = catalysts.pellets().get(0).orElseThrow();
         double oil = o.lhsv() * 999 * c.properties.gravity() * (catalyst / pellet.bulkDensity()) / 3600;
@@ -161,7 +161,7 @@ class BedSolvePlugTest {
         double oil = o.lhsv() * 999 * c.properties().gravity() * (2000 / pellet.bulkDensity()) / 3600;
         var streams = streams(c.feed(), o, c.properties(), oil, null);
         double seconds = 5;
-        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet())), 2000)), List.of(), List.of(), new ReactorDesign.Sets(o.pascal(), List.of()));
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet())), 2000)), List.of(), List.of(), new ReactorDesign.Sets(o.pascal(), new double[0]));
         var taken = new BedCycle.Taken(streams[0].times(seconds), streams[1].times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds);
         var result = BedCycle.step(run.solved().table(), taken, 1e12, design);
         BedCycleConservationTest.closes(AXIS, result, "a solved table");

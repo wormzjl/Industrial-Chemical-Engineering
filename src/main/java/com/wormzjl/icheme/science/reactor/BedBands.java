@@ -29,7 +29,7 @@ public final class BedBands {
     public static Optional<String> check(BedTable.Reference reference, Now now) {
         if (now.catalystLoaded) return Optional.of("a catalyst was loaded");
         if (now.setChanged) return Optional.of("a set point changed");
-        for (String c : now.components) if (!reference.components().contains(c)) return Optional.of("a new component: " + c);
+        for (String c : now.components) if (!reference.holds(c)) return Optional.of("a new component: " + c);
         double moved = 0;
         for (int i = 0; i < now.feedShares.length; i++) moved += Math.abs(now.feedShares[i] - (i < reference.feedShares().length ? reference.feedShares()[i] : 0));
         if (moved >= COMPOSITION) return Optional.of("the composition moved " + moved);
@@ -38,7 +38,7 @@ public final class BedBands {
         if (relative(now.feedKilogramsPerSecond, reference.feedKilogramsPerSecond(), FLOW)) return Optional.of("the flow moved to " + now.feedKilogramsPerSecond + " kg/s");
         var quench = reference.quenchKilogramsPerSecond();
         for (int d = 0; d < now.quenchKilogramsPerSecond.size(); d++) {
-            double was = d < quench.size() ? quench.get(d) : 0;
+            double was = d < quench.length ? quench[d] : 0;
             if (relative(now.quenchKilogramsPerSecond.get(d), was, QUENCH)) return Optional.of("quench " + (d + 1) + " moved to " + now.quenchKilogramsPerSecond.get(d) + " kg/s");
         }
         var activity = reference.zoneActivity();

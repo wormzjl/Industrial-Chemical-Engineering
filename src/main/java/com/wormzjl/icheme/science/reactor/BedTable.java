@@ -3,7 +3,6 @@ package com.wormzjl.icheme.science.reactor;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -58,8 +57,8 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
                 tagMass[t] = tags.get(t).molarMass();
                 parent[t] = tags.get(t).partOf().map(names::indexOf).orElse(-1);
             }
-            return new Axis(components, molarMass, cut, names, tagMass, parent, components.indexOf("Hydrogen"), components.indexOf("HydrogenSulfide"),
-                    components.indexOf("Ammonia"), components.indexOf("N-butane"), components.indexOf("N-pentane"));
+            return BedShared.axis(new Axis(components, molarMass, cut, names, tagMass, parent, components.indexOf("Hydrogen"), components.indexOf("HydrogenSulfide"),
+                    components.indexOf("Ammonia"), components.indexOf("N-butane"), components.indexOf("N-pentane")));
         }
 
         /** The index of tag {@code name}, -1 where the axis has none. */
@@ -88,48 +87,111 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     /**
      * The inputs the table was solved at: the feed's mass flow (kg/s), the hydrogen stream's (mol/s), the mixed inlet's
      * temperature (K), enthalpy (J/kg) and heat capacity (J/(kg K)) for the cycle's inlet shift, the hydrogen's partial
-     * pressure at the inlet (Pa), the feed's mole shares, each quench flow taken (kg/s), each zone's site activity, and
-     * the components present.
+     * pressure at the inlet (Pa), the feed's mole shares, each quench flow taken (kg/s), each zone's site activity, and the
+     * components present: a mask over {@code names} (the axis's own list, shared), bit {@code i} for component {@code i}.
      */
     public record Reference(double feedKilogramsPerSecond, double hydrogenMolesPerSecond, double inletKelvin, double inletEnthalpyPerKilogram,
-                            double inletHeatCapacity, double hydrogenPascal, double[] feedShares, List<Double> quenchKilogramsPerSecond,
-                            double[] zoneActivity, Set<String> components) {
-        public Reference {
-            quenchKilogramsPerSecond = List.copyOf(quenchKilogramsPerSecond);
-            components = Set.copyOf(components);
+                            double inletHeatCapacity, double hydrogenPascal, double[] feedShares, double[] quenchKilogramsPerSecond,
+                            double[] zoneActivity, List<String> names, long[] present) {
+        /** Whether component {@code name} was present. */
+        public boolean holds(String name) {
+            int i = names.indexOf(name);
+            return i >= 0 && bit(present, 0, i);
         }
     }
 
     /**
-     * A record's first-order conversion on one carrier: {@code record} its index in {@link #records}, {@code carrier} the cut it
-     * rides, {@code extent} its {@code k τ} at the solved state, {@code kelvin} the temperature it was solved at (the zone's
-     * mean), {@code activation} its energy (J/mol), {@code hydrogen} the moles of hydrogen one mole of the atom (or one kg of a
-     * tag without atoms) takes, {@code target} saturation's equilibrium (kg of hydrogen per kg of the cut; 0 otherwise).
+     * A zone's conversions and cracks in columns (the owner's word of 2026-12-12 on the reactor's memory): {@code mask} a bit per
+     * record and carrier ({@code records × words} longs, {@code words} = components / 64 rounded up) where the record acts on
+     * the carrier, and {@code values} in the cycle's order:
+     * <ol>
+     * <li>each desulfurisation and denitrogenation record (in record order) on each carrier of its bits (rising): its extent
+     * {@code k τ} and the moles of hydrogen one mole of the atom takes;</li>
+     * <li>each saturation record on each carrier of its bits: the target (kg of hydrogen per kg of the cut; the extent is 1);</li>
+     * <li>the extents of vanadium's, nickel's and the asphaltenes' records ({@link #metalRecords}), one each for every carrier
+     * of its bits (the solve writes one extent over the whole oil);</li>
+     * <li>each hydrocracking record on each cut of its bits: its extent; its kernel row and the hydrogen a kg cracked takes in
+     * {@code kernel} (shared, one per catalyst kernel and package).</li>
+     * </ol>
+     * Every entry was solved at {@code kelvin}; each record's activation energy is its own. No object per entry.
      */
-    public record Conversion(int record, int carrier, double extent, double kelvin, double activation, double hydrogen, double target) {
+    public record Entries(long[] mask, double[] values, double kelvin, KernelRows kernel) {
+        /** No entry, on {@code records} records and {@code components} components. */
+        public static Entries none(int records, int components) {
+            return new Entries(new long[records * words(components)], new double[0], 0, null);
+        }
     }
 
-    /** A cut's cracking: its extent (mass share cracked per unit, {@code k (1 - kept) τ}), temperature, energy and kernel row, and the hydrogen a kg cracked takes (kg). */
-    public record Crack(int record, int cut, double extent, double kelvin, double activation, StangelandKernel.Row row, double hydrogenPerKilogram) {
+    /** The longs a record's carrier bits take. */
+    public static int words(int components) {
+        return (components + 63) >>> 6;
     }
 
-    /** A distributor's quench as the table priced it: the enthalpy of a mole of each component at the header's state, J/mol. */
-    public record Quench(double[] price) {
+    /** Bit {@code carrier} of record {@code record}'s carriers in {@code mask}. */
+    public static boolean bit(long[] mask, int record, int words, int carrier) {
+        return (mask[record * words + (carrier >>> 6)] & (1L << carrier)) != 0;
+    }
+
+    private static boolean bit(long[] mask, int from, int i) {
+        return (mask[from + (i >>> 6)] & (1L << i)) != 0;
+    }
+
+    /** Sets bit {@code carrier} of record {@code record}. */
+    public static void set(long[] mask, int record, int words, int carrier) {
+        mask[record * words + (carrier >>> 6)] |= 1L << carrier;
     }
 
     /**
-     * A zone's row: its conversions and cracks; the quench of the distributor above it (none for the first zone or a closed
-     * valve); its inlet, half-way and outlet temperature (K, the flashes); its mean temperature over the catalyst and the
-     * thermowells inside it (K: the march's own, each half scaled so its ends meet the flashes); its heat per kg of feed (J/kg);
-     * its pressure drop (Pa); its wetting; and the metals the zone lays per kg of feed, by class (kg/kg). A zone's catalyst is
-     * one bulk with one state (the owner, 2026-12-12).
+     * The records of vanadium's and nickel's demetallation and of the asphaltenes' conversion, in that order (-1 where none;
+     * the last of a kind in {@code records} counts, as the solve reads them).
      */
-    public record Zone(List<Conversion> conversions, List<Crack> cracks, Optional<Quench> quench, double inletKelvin, double halfKelvin, double outletKelvin,
+    public static int[] metalRecords(List<Reaction> records) {
+        int[] out = {-1, -1, -1};
+        for (int r = 0; r < records.size(); r++) {
+            if (!(records.get(r).law() instanceof Reaction.Catalytic law)) continue;
+            if (law.family() == Reaction.Catalytic.Family.DEMETALLATION) {
+                String metal = law.consumes().orElseThrow();
+                if (metal.equals("vanadium")) out[0] = r; else if (metal.equals("nickel")) out[1] = r;
+            } else if (law.family() == Reaction.Catalytic.Family.ASPHALTENE_CONVERSION) out[2] = r;
+        }
+        return out;
+    }
+
+    /**
+     * A catalyst kernel's rows on a package's cuts (shared by every zone and reactor with that kernel and those cuts): by the
+     * kernel's cut index, the row (null where the kernel gives none) and the hydrogen a kg cracked takes (kg).
+     */
+    public static final class KernelRows {
+        private final StangelandKernel.Row[] rows;
+        private final double[] hydrogen;
+
+        KernelRows(StangelandKernel.Row[] rows, double[] hydrogen) {
+            this.rows = rows;
+            this.hydrogen = hydrogen;
+        }
+
+        /** The row of kernel cut {@code k}; null where none. */
+        public StangelandKernel.Row row(int k) {
+            return rows[k];
+        }
+
+        /** The hydrogen a kg of kernel cut {@code k} cracked takes, kg. */
+        public double hydrogenPerKilogram(int k) {
+            return hydrogen[k];
+        }
+    }
+
+    /**
+     * A zone's row: its conversions and cracks ({@link Entries}); the quench price of the distributor above it (J/mol, one
+     * for every component; NaN for the first zone or a closed valve); its inlet, half-way and outlet temperature (K, the
+     * flashes); its mean temperature over the catalyst and the thermowells inside it (K: the march's own, each half scaled so
+     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and the metals the zone
+     * lays per kg of feed, by class (kg/kg). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
+     */
+    public record Zone(Entries entries, double quenchPrice, double inletKelvin, double halfKelvin, double outletKelvin,
                        double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
         public Zone {
-            conversions = List.copyOf(conversions);
-            cracks = List.copyOf(cracks);
-            Objects.requireNonNull(quench);
+            Objects.requireNonNull(entries);
         }
     }
 }

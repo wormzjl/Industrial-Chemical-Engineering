@@ -62,7 +62,7 @@ class BedCycleShortageTest {
     @Test void aClosedQuenchTakesNothing() {
         var axis = axis();
         var design = new ReactorDesign(2, List.of(new ReactorDesign.Zone(4, Optional.empty(), 0), new ReactorDesign.Zone(5, Optional.empty(), 0)),
-                List.of(new ReactorDesign.Distributor(false, 0)), List.of(), new ReactorDesign.Sets(6e6, List.of(0.0)));
+                List.of(new ReactorDesign.Distributor(false, 0)), List.of(), new ReactorDesign.Sets(6e6, new double[]{0.0}));
         var random = new Random(7);
         var table = table(axis, records(), random, 2.5, -3e5);
         var r = BedCycle.step(table, new BedCycle.Taken(feed(axis, random, 1, SECONDS), gas(axis, 1e4, 0, 1e3), gas(axis, 1e4, 0, 5e2), SECONDS), 1e9, design);

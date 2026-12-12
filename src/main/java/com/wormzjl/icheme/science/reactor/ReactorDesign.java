@@ -54,9 +54,9 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
      * the quench is off). A flow set above its valve's capacity stands: the cycle passes what the valve and the quench account
      * allow and names {@code QUENCH_SHORT}.
      */
-    public record Sets(double outletPascal, List<Double> quenchKilogramsPerSecond) {
+    public record Sets(double outletPascal, double[] quenchKilogramsPerSecond) {
         public Sets {
-            quenchKilogramsPerSecond = List.copyOf(quenchKilogramsPerSecond);
+            quenchKilogramsPerSecond = quenchKilogramsPerSecond.clone();
         }
     }
 
@@ -137,10 +137,10 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
         var sets = design.sets;
         if (!(sets.outletPascal > 0 && sets.outletPascal <= EquipmentShape.MAX_OPERATING_PRESSURE))
             throw new IllegalArgumentException("sets.outlet_pascal: above 0 and at most " + EquipmentShape.MAX_OPERATING_PRESSURE + ", got " + sets.outletPascal);
-        if (sets.quenchKilogramsPerSecond.size() != design.distributors.size())
-            throw new IllegalArgumentException("sets.quench_kilograms_per_second: one per distributor, " + design.distributors.size() + ", got " + sets.quenchKilogramsPerSecond.size());
-        for (int i = 0; i < sets.quenchKilogramsPerSecond.size(); i++) {
-            double set = sets.quenchKilogramsPerSecond.get(i);
+        if (sets.quenchKilogramsPerSecond.length != design.distributors.size())
+            throw new IllegalArgumentException("sets.quench_kilograms_per_second: one per distributor, " + design.distributors.size() + ", got " + sets.quenchKilogramsPerSecond.length);
+        for (int i = 0; i < sets.quenchKilogramsPerSecond.length; i++) {
+            double set = sets.quenchKilogramsPerSecond[i];
             if (design.distributors.get(i).quench ? !(set >= 0) || Double.isInfinite(set) : set != 0)
                 throw new IllegalArgumentException("sets.quench_kilograms_per_second[" + i + "]: not negative and finite with the quench on, 0 with it off, got " + set);
         }

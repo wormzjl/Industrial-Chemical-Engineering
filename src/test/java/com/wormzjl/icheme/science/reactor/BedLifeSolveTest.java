@@ -35,7 +35,7 @@ class BedLifeSolveTest {
         double catalyst = 2000; // kg: the bed of the twenty items of 100 kg this test first held
         String pelletName = c.get("pellet").getAsString();
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(pelletName)), catalyst)), List.of(), List.of(),
-                new ReactorDesign.Sets(op.pascal(), List.of()));
+                new ReactorDesign.Sets(op.pascal(), new double[0]));
         var catalysts = BedSolve.Catalysts.of(design, CATALYSTS);
         Pellet pellet = catalysts.pellets().get(0).orElseThrow();
         double oil = op.lhsv() * 999 * properties.gravity() * (catalyst / pellet.bulkDensity()) / 3600;

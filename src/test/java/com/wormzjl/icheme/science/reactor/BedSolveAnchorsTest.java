@@ -45,7 +45,7 @@ class BedSolveAnchorsTest {
 
     /** A one-zone bed of {@code kilograms} of {@code catalyst} in a vessel of {@code diameter} m, set {@code height} m. */
     private static ReactorDesign oneZone(CatalystDesign catalyst, double kilograms, double diameter, double height, double pascal) {
-        return new ReactorDesign(diameter, List.of(new ReactorDesign.Zone(height, Optional.of(catalyst), kilograms)), List.of(), List.of(), new ReactorDesign.Sets(pascal, List.of()));
+        return new ReactorDesign(diameter, List.of(new ReactorDesign.Zone(height, Optional.of(catalyst), kilograms)), List.of(), List.of(), new ReactorDesign.Sets(pascal, new double[0]));
     }
 
     /** Solves {@code design} on {@code thermo} with the oil {@code feed} and {@code hydrogen} mol/s of hydrogen entering at {@code kelvin}. */
@@ -145,7 +145,7 @@ class BedSolveAnchorsTest {
         double filled = ReactorDesign.filledHeight(2000, 1, p.bulkDensity());
         var wells = new ArrayList<ReactorDesign.Thermowell>();
         for (double f : fractions) wells.add(new ReactorDesign.Thermowell(0, f * filled));
-        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), wells, new ReactorDesign.Sets(op.pascal(), List.of()));
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), wells, new ReactorDesign.Sets(op.pascal(), new double[0]));
         return solve(thermo, design, records, oil(feed, kilograms), hydrogen, kelvin);
     }
 
@@ -306,7 +306,12 @@ class BedSolveAnchorsTest {
             SolverDiagnostics.ENABLED = enabled;
             if (outcome instanceof BedSolve.Refused r) fail("refused: " + r.reason());
             var table = ((BedSolve.Solved) outcome).table();
-            assertFalse(table.zones().get(0).cracks().isEmpty(), "the silica-alumina zone cracks");
+            var entries = table.zones().get(0).entries();
+            int words = BedTable.words(axis.components().size()), crackBits = 0;
+            for (int r = 0; r < records.size(); r++)
+                if (records.get(r).law() instanceof Reaction.Catalytic law && law.family() == Reaction.Catalytic.Family.HYDROCRACKING)
+                    for (int c = 0; c < axis.components().size(); c++) if (BedTable.bit(entries.mask(), r, words, c)) crackBits++;
+            assertTrue(crackBits > 0, "the silica-alumina zone cracks");
             double seconds = 5;
             result = BedCycle.step(table, new BedCycle.Taken(inlet.times(seconds), gas.times(seconds), BedStream.empty(n, tags), seconds), 1e12, design);
             var next = BedStream.empty(n, tags);
