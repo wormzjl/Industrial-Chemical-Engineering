@@ -93,6 +93,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: K3, a class's vapour share does not react as if dissolved (rate on the liquid's concentration): the diesel anchors move (work plan, K3 decisions); no band accepted before the misses are split into factors. W1: the lowest deck of a stated short-zone reactor blocks the effluent's pipe; cause to be measured before a fix.
 - 2026-12-12: W1 measured the blocked effluent block (a bracket of the 2 m ring); a stated reactor's least support now rises until its lowest valve deck clears the quench header (work plan, section 6). The owner: "try reuse threads when possible before launching new threads, keep this as a rule".
 - 2026-12-12: the law check run at one state for the bed (`LAW_SLICES`, default 1 from now): the metals' constants refit and the anchors hold (plan T16 has the old and new values). The fixture is not regenerated yet: the K1 thread does it with the records.
+- 2026-12-12: the test fork heap thread reproduced the failure and measured it (one JVM of 512 MB, the 780th of 790 classes; retained at the failure: the geometry cache at its bound 178 MB, test classes' statics 107 MB, thread-locals 43 MB, the film itself at least 89 MB over a 422 MB baseline). Chosen: one heap of 1 GB for every `Test` task, the gates' own line removed. Two findings for the owner, not built: the geometry caches' bounds do not follow the heap (up to about 530 MB); `NetworkPhaseEngine` keeps a thread-local workspace per instance.
 
 ## K0 running record
 
