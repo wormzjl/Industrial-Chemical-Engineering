@@ -1043,6 +1043,16 @@ console.log('\n== check 4: Stangeland\'s kernel on the twelve cuts; hydrogen tak
       console.log(`   ${name}: A ${b2[1].toFixed(1)}, B ${b2[2].toFixed(1)}, C ${b2[3].toFixed(1)}: ${show3(b2[4])}; paper ${show3(target)}`);
     }
   }
+  { // (d) the acid function's activity by support, against the amorphous silica-alumina of Mohanty's constant (= 1). DERIVED 2026-12-12 on READ
+    // series (composition plan 3.8) with the cracking energy: the temperature a catalyst needs for one conversion gives its rate, exp(E / R T).
+    const E = 10620 * R, rate = (T, T0) => Math.exp(E / R * (1 / (T + 273.15) - 1 / (T0 + 273.15))), lower = (r, T0) => { const Tk = T0 + 273.15; return 1 / (1 / Tk - R / E * Math.log(r)) - Tk; };
+    const z = [0.2, 0.5, 0.7], y = [390, 379.5, 375].map(t => Math.log(rate(t, 390))), x = z.map(Math.log), mx = sum(x) / 3, my = sum(y) / 3;
+    const power = sum(x.map((v, q) => (v - mx) * (y[q] - my))) / sum(x.map(v => (v - mx) ** 2)), level = rate(399, 412); // US 7,192,900; US 4,419,271
+    const ACID = { level: 1.35, share: 0.2, power: 0.29 }, factor = s => ACID.level * Math.pow(s / ACID.share, ACID.power);
+    console.log(` (d) cracking activity by support (zeolite Y in alumina against amorphous silica-alumina = 1): ${ACID.level} x (share / ${ACID.share})^${ACID.power}; fitted power ${power.toFixed(4)}, level at 20 % ${level.toFixed(4)}`);
+    console.log(`   shares 50 and 70 % against 20 %: ${[0.5, 0.7].map(s => lower(factor(s) / factor(0.2), 390).toFixed(1)).join(' and ')} K lower (read 10.5 and 15, US 7,192,900); 50 % against amorphous: ${lower(factor(0.5), 412).toFixed(1)} K lower (read 22, Ward 1993, share not printed)`);
+    console.log(`   Ward's shares 50, 70, 80 % against 40 %: ${[0.5, 0.7, 0.8].map(s => lower(factor(s) / factor(0.4), 385).toFixed(1)).join(', ')} K lower (read 2.8, 5.0, 7.2). Not modelled: the metals covering the acid support (Kobayashi 2007: ${[378, 390].map(t => rate(t, 369).toFixed(2)).join(' and ')} of the rate at 1.4 and 3.3 times the metal; the oxides' dilution gives ${[0.18, 0.43].map(m => ((1 + 0.13) / (1 + m)).toFixed(2)).join(' and ')}); the unit cell`);
+  }
   const f = feed('medium_crude', 8, 9), s = mix(f, f.sulfur), nN = mix(f, f.nitrogen);
   console.log(` K0.5, nitrogen on the acid function, 1 / (1 + K N) with K = 0.6 per mg/kg of organic nitrogen (FIT on READ, Kobayashi 2007, Fig. 5): ${[0.5, 2, 8, 16].map(n => (1 / (1 + 0.6 * n)).toFixed(2)).join(', ')} of the rate at 0.5, 2, 8, 16 mg/kg (read 0.63, 0.46, 0.22, 0.09); ammonia's nitrogen counts a tenth (READ there: adsorption constants 0.048 against 0.51 per kPa)`);
   console.log(` the medium crude's vacuum gas oil: sulfur (${(s * 100).toFixed(2)} wt%) at 4 H2 per S, an upper estimate (the law gives 3.0 to 3.4 on a diesel): ${(s / 0.032065 * 4 * 0.002016 * 100).toFixed(2)} wt%; nitrogen (${(nN * 1e6).toFixed(0)} mg/kg) at 6 H2 per N: ${(nN / 0.014007 * 6 * 0.002016 * 100).toFixed(3)} wt%`);
