@@ -381,6 +381,9 @@ public final class MaterialCatalog {
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
     private final SolidFuelCatalog fuels;
     public SolidFuelCatalog fuels(){return fuels;}
+    /** Catalyst supports, phases and designs (K1 of batch 2026-12-12-catalyst-records), read apart by their own catalog. */
+    private final com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts;
+    public com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts(){return catalysts;}
     private final FluidData fluidData;
     private final Map<String, MaterialName> names;
     private final Map<String, Package> packages;
@@ -445,7 +448,8 @@ public final class MaterialCatalog {
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
             List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs,
-            Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements) {
+            Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements, com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts) {
+        this.catalysts = Objects.requireNonNull(catalysts);
         this.idealGas = Map.copyOf(idealGas); this.idealGasElements = Map.copyOf(idealGasElements);
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
@@ -472,7 +476,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -735,7 +739,7 @@ public final class MaterialCatalog {
                 String path = entry.getKey(); int start = path.indexOf("materials/");
                 if (start < 0) throw new IllegalArgumentException("Expected materials resource path");
                 String kind = path.substring(start + 10).split("/")[0];
-                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions").contains(kind))
+                if (!Set.of("components","properties","interactions","methods","packages","assays","water","transport","presets","networks","solids","fuels","spine","crystals","group_interactions","solutes","reactions","catalyst_supports","catalyst_phases","catalyst_designs").contains(kind))
                     throw new IllegalArgumentException("Unknown record kind: " + kind + (kind.equals("bases") ? " (a package names its compounds and may extend another package)" : ""));
                 String id = text(o, "id");
                 if (!kind.equals("components") && !id.matches("[a-z][a-z0-9_.:-]{0,127}"))
@@ -840,8 +844,9 @@ public final class MaterialCatalog {
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted));
         // The cracking law's compounds (T1) against the components; a refusal points at the record.
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCracking(reactionsById.get(text(o,"id")),names.keySet()));
-        // The catalytic laws' compounds and reference catalysts (K1); a refusal points at the record.
-        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCatalytic(reactionsById.get(text(o,"id")),names.keySet(),tagsById,Set.of()));
+        // The catalyst records (K1), read by their own catalog; then the catalytic laws' compounds and reference catalysts.
+        var catalysts=com.wormzjl.icheme.science.catalyst.CatalystCatalog.parse(resources);
+        for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCatalytic(reactionsById.get(text(o,"id")),names.keySet(),tagsById,catalysts.designs().keySet()));
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
             var spine=ReferenceSpine.read(o); require(names,spine.component(),"component"); spines.put(spine.id(),spine);
         });
@@ -1000,7 +1005,7 @@ public final class MaterialCatalog {
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
                 propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
-                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements);
+                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts);
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
         for(var row:group(groups,"networks").values())checked(origins,row,()->{

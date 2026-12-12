@@ -226,5 +226,19 @@
   "data/icheme/materials/solutes/refractory_sulfur.json",
   "data/icheme/materials/solutes/asphaltene_nickel.json",
   "data/icheme/materials/solutes/asphaltene_vanadium.json",
-  "data/icheme/materials/solutes/hydrogen_taken.json"
+  "data/icheme/materials/solutes/hydrogen_taken.json",
+  "data/icheme/materials/catalyst_supports/gamma_alumina.json",
+  "data/icheme/materials/catalyst_supports/silica_alumina.json",
+  "data/icheme/materials/catalyst_supports/zeolite_y_alumina.json",
+  "data/icheme/materials/catalyst_phases/molybdenum.json",
+  "data/icheme/materials/catalyst_phases/tungsten.json",
+  "data/icheme/materials/catalyst_phases/cobalt.json",
+  "data/icheme/materials/catalyst_phases/nickel.json",
+  "data/icheme/materials/catalyst_phases/platinum.json",
+  "data/icheme/materials/catalyst_phases/palladium.json",
+  "data/icheme/materials/catalyst_designs/nickel_molybdenum_1994.json",
+  "data/icheme/materials/catalyst_designs/cobalt_molybdenum_1994.json",
+  "data/icheme/materials/catalyst_designs/residue_desulfurisation.json",
+  "data/icheme/materials/catalyst_designs/nickel_molybdenum_residue.json",
+  "data/icheme/materials/catalyst_designs/nickel_molybdenum_phosphorus_diesel.json"
 ]
