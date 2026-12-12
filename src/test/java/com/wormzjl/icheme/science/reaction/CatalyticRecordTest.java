@@ -78,7 +78,7 @@ class CatalyticRecordTest {
         var saturation = law("saturation");
         near(-Math.log(1 - .13) * 1.67 / 3600, saturation.constant(), "saturation: 13 % of the way at 1.67 per hour");
         assertEquals(618.15, saturation.referenceKelvin()); assertEquals(50500, saturation.activationJoulePerMole()); assertEquals(1, saturation.hydrogenOrder());
-        assertEquals(new Catalytic.Saturation(2, 62000, 663.15, 4e6, 5e6, "hydrogen_taken"), "the reference hydrogen 5 MPa (law.mjs SAT.p0)", saturation.saturation().orElseThrow());
+        assertEquals(new Catalytic.Saturation(2, 62000, 663.15, 4e6, 5e6, "hydrogen_taken"), saturation.saturation().orElseThrow(), "the reference hydrogen 5 MPa (law.mjs SAT.p0)");
         assertEquals(Optional.of("hydrogen_given"), saturation.consumes());
         var cracking = law("hydrocracking");
         assertTrue(cracking.consumes().isEmpty());
