@@ -32,13 +32,13 @@ class BedLifeSolveTest {
         var metals = metalClasses(c.getAsJsonArray("classes"));
         int slices = c.get("slices").getAsInt();
         double stepHours = d(c, "stepHours");
-        int items = 20;
+        double catalyst = 2000; // kg: the bed of the twenty items of 100 kg this test first held
         String pelletName = c.get("pellet").getAsString();
-        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(pelletName)), items)), List.of(), List.of(),
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(pelletName)), catalyst)), List.of(), List.of(),
                 new ReactorDesign.Sets(op.pascal(), List.of()));
         var catalysts = BedSolve.Catalysts.of(design, CATALYSTS);
         Pellet pellet = catalysts.pellets().get(0).orElseThrow();
-        double oil = op.lhsv() * 999 * properties.gravity() * (items * ReactorDesign.ITEM_KILOGRAMS / pellet.bulkDensity()) / 3600;
+        double oil = op.lhsv() * 999 * properties.gravity() * (catalyst / pellet.bulkDensity()) / 3600;
         var jsonCase = new BedSolvePlugTest.JsonCase(feed, op, properties, pelletName, metals);
         var streams = BedSolvePlugTest.streams(feed, op, properties, oil, metals);
         var thermo = new IsothermalBedThermo(AXIS, op.kelvin(), properties.density(), properties.viscosity(), 30, 1.6e-5, BedSolvePlugTest.cutDensity());

@@ -1,6 +1,8 @@
 package com.wormzjl.icheme.science.reactor;
 
+import com.wormzjl.icheme.science.catalyst.CatalystCatalog;
 import com.wormzjl.icheme.science.catalyst.CatalystDesign;
+import com.wormzjl.icheme.science.catalyst.Pellet;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import java.util.List;
 import java.util.Objects;
@@ -11,11 +13,10 @@ import java.util.Optional;
  * 5.5): the vessel's diameter, its zones from top to bottom, a distributor between each two zones, the thermowells and the
  * sets. SI throughout. It holds no inlet temperature, no flow and no mode: the streams bring their temperature and flow, and
  * the reactor only simulates what this setup does (the owner, 2026-12-12). Inert packing is no part of it (plan T14): a
- * zone's bed is the height its catalyst items fill ({@link #filledHeight}).
+ * zone's bed is the height its catalyst fills ({@link #filledHeight}). The catalyst in a zone is a bulk solid, counted by
+ * mass (the owner, 2026-12-12: loaded and unloaded as items during downtime, which is the loading's matter, not the bed's).
  *
- * <p>{@link #checked} refuses a value outside its range, naming the field, and never repairs one. A zone's item count against
- * its capacity needs the pellet's bulk density ({@code science/catalyst.Pellet}), so that check is the caller's, with
- * {@link #itemCapacity}.
+ * <p>{@link #checked} refuses a value outside its range, naming the field, and never repairs one.
  */
 public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distributor> distributors, List<Thermowell> thermowells, Sets sets) {
     /** The fewest and most zones. */
@@ -26,14 +27,12 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
     public static final double NARROWEST = .4, WIDEST = 5;
     /** The most thermowell points. */
     public static final int MOST_THERMOWELLS = 12;
-    /** One catalyst item, kg (the owner; plan T8). */
-    public static final double ITEM_KILOGRAMS = 100;
 
     /**
      * A zone: its set height (m), the catalyst design loaded in it (empty: no catalyst, the zone passes its stream) and the
-     * items loaded, 0 with no catalyst.
+     * catalyst's mass loaded, kg, 0 with no catalyst.
      */
-    public record Zone(double heightMetres, Optional<CatalystDesign> catalyst, int items) {
+    public record Zone(double heightMetres, Optional<CatalystDesign> catalyst, double catalystKilograms) {
         public Zone {
             Objects.requireNonNull(catalyst);
         }
@@ -41,7 +40,7 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
 
     /**
      * A thermowell point: the zone it stands in (0 at the top) and its depth below that zone's top, m of bed. A point below
-     * the bed the zone's items fill reads the bed's outlet (the converter's matter, not a refusal).
+     * the bed the zone's catalyst fills reads the bed's outlet (the converter's matter, not a refusal).
      */
     public record Thermowell(int zone, double depthMetres) {
     }
@@ -80,39 +79,47 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
         return h;
     }
 
-    /** The whole items a zone of {@code heightMetres} holds in a vessel of {@code diameterMetres} at {@code bulkDensity} kg/m³ (plan T8). */
-    public static int itemCapacity(double heightMetres, double diameterMetres, double bulkDensity) {
-        return (int) Math.floor(Math.PI * diameterMetres * diameterMetres / 4 * heightMetres * bulkDensity / ITEM_KILOGRAMS);
+    /** The catalyst a zone of {@code heightMetres} holds in a vessel of {@code diameterMetres} at {@code bulkDensity} kg/m³, kg: its volume full. */
+    public static double capacityKilograms(double heightMetres, double diameterMetres, double bulkDensity) {
+        return Math.PI * diameterMetres * diameterMetres / 4 * heightMetres * bulkDensity;
     }
 
-    /** The height, m, that {@code items} fill in a vessel of {@code diameterMetres} at {@code bulkDensity} kg/m³: the bed the model has. */
-    public static double filledHeight(int items, double diameterMetres, double bulkDensity) {
-        return items * ITEM_KILOGRAMS / (bulkDensity * (Math.PI * diameterMetres * diameterMetres / 4));
+    /** The height, m, that {@code kilograms} of catalyst fill in a vessel of {@code diameterMetres} at {@code bulkDensity} kg/m³: the bed the model has. */
+    public static double filledHeight(double kilograms, double diameterMetres, double bulkDensity) {
+        return kilograms / (bulkDensity * (Math.PI * diameterMetres * diameterMetres / 4));
     }
 
     /**
      * {@code design} if every value lies in its range, else a refusal naming the field: a diameter of {@link #NARROWEST} to
      * {@link #WIDEST} m; {@link #FEWEST_ZONES} to {@link #MOST_ZONES} zones, each {@link #SHORTEST_ZONE} to {@link #TALLEST_ZONE} m,
-     * with items only with a catalyst and a valid catalyst design; one distributor between each two zones, a quench's valve
+     * a catalyst mass not negative and finite, 0 with no catalyst, a valid catalyst design, and no more than the zone holds at
+     * its pellet's bulk density (1e-9 relative); one distributor between each two zones, a quench's valve
      * capacity above 0 and none with the quench off; at most {@link #MOST_THERMOWELLS} thermowells, each in a zone and no deeper than its set height;
      * an outlet pressure above 0 and at most {@link EquipmentShape#MAX_OPERATING_PRESSURE}; one quench flow set per distributor,
      * not negative, 0 with the quench off. Never repairs a value.
      */
-    public static ReactorDesign checked(ReactorDesign design) {
+    public static ReactorDesign checked(ReactorDesign design, CatalystCatalog catalog) {
         range("diameter_metres", design.diameterMetres, NARROWEST, WIDEST);
         int n = design.zones.size();
         if (n < FEWEST_ZONES || n > MOST_ZONES) throw new IllegalArgumentException("zones: " + FEWEST_ZONES + " to " + MOST_ZONES + ", got " + n);
         for (int i = 0; i < n; i++) {
             var zone = design.zones.get(i);
             range("zones[" + i + "].height_metres", zone.heightMetres, SHORTEST_ZONE, TALLEST_ZONE);
-            if (zone.items < 0) throw new IllegalArgumentException("zones[" + i + "].items: not negative, got " + zone.items);
-            if (zone.catalyst.isEmpty() && zone.items != 0) throw new IllegalArgumentException("zones[" + i + "].items: 0 with no catalyst, got " + zone.items);
+            String mass = "zones[" + i + "].catalyst_kilograms";
+            if (!(zone.catalystKilograms >= 0) || Double.isInfinite(zone.catalystKilograms))
+                throw new IllegalArgumentException(mass + ": not negative and finite, got " + zone.catalystKilograms);
+            if (zone.catalyst.isEmpty() && zone.catalystKilograms != 0) throw new IllegalArgumentException(mass + ": 0 with no catalyst, got " + zone.catalystKilograms);
             if (zone.catalyst.isPresent()) {
+                Pellet pellet;
                 try {
                     CatalystDesign.checked(zone.catalyst.get());
+                    pellet = Pellet.of(zone.catalyst.get(), catalog);
                 } catch (IllegalArgumentException refused) {
                     throw new IllegalArgumentException("zones[" + i + "].catalyst." + refused.getMessage(), refused);
                 }
+                double capacity = capacityKilograms(zone.heightMetres, design.diameterMetres, pellet.bulkDensity());
+                if (zone.catalystKilograms > capacity * (1 + 1e-9))
+                    throw new IllegalArgumentException(mass + ": at most the zone's " + capacity + " kg at the pellet's bulk density, got " + zone.catalystKilograms);
             }
         }
         if (design.distributors.size() != n - 1) throw new IllegalArgumentException("distributors: one between each two zones, " + (n - 1) + ", got " + design.distributors.size());

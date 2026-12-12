@@ -34,9 +34,9 @@ import java.util.function.Function;
  * <li>a zone with no catalyst item has no bed: its stream passes unchanged;</li>
  * <li>the hydraulics at the inlet's phases (pressure drop over the filled height, liquid saturation, wetting);</li>
  * <li>the march ({@link StiffMarch}) slice by slice over the catalyst's mass, each slice with its own wear
- * ({@link Activity}): the states are each sulfur and nitrogen class's extent {@code u} ({@code -ln} of its share left) and each
- * cut's cracking extent, marched as {@code ln(1 + u)} (smooth, and a fixed tolerance on it is a relative one on a large extent),
- * and each cut's saturation (its share of the capacity held); the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
+ * ({@link Activity}): the states are each sulfur and nitrogen class's extent {@code u} ({@code -ln} of its share left),
+ * marched as {@code ln(1 + u)} (smooth, and a fixed tolerance on it is a relative one on a large extent), each cut's
+ * saturation (its share of the capacity held) and each cut's mass cracked over the zone's cut flow (the products crack too); the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
  * the heat over the stream's heat capacity, the slope taken from the last flash: the zone above's for the first half (the
  * top zone: the thermo's heat capacity, or the stated estimate), the half-way {@code ph} flash's for the second;</li>
  * <li>the metals and asphaltenes on each slice by {@link Wear#pass} at the slice's temperature;</li>
@@ -109,10 +109,11 @@ public final class BedSolve {
      * The catalysts: each zone's pellet and its support's kernel (empty with no catalyst), and the pellet of a record's reference
      * catalyst by its design id.
      */
-    public record Catalysts(List<Optional<Pellet>> pellets, List<Optional<CatalystSupport.Kernel>> kernels, Function<String, Pellet> reference) {
+    public record Catalysts(List<Optional<Pellet>> pellets, List<Optional<CatalystSupport.Kernel>> kernels, List<Double> crackingActivity, Function<String, Pellet> reference) {
         public Catalysts {
             pellets = List.copyOf(pellets);
             kernels = List.copyOf(kernels);
+            crackingActivity = List.copyOf(crackingActivity);
             Objects.requireNonNull(reference);
         }
 
@@ -120,12 +121,15 @@ public final class BedSolve {
         public static Catalysts of(ReactorDesign design, CatalystCatalog catalog) {
             var pellets = new ArrayList<Optional<Pellet>>();
             var kernels = new ArrayList<Optional<CatalystSupport.Kernel>>();
+            var activities = new ArrayList<Double>();
             for (var zone : design.zones()) {
                 pellets.add(zone.catalyst().map(c -> Pellet.of(c, catalog)));
-                kernels.add(zone.catalyst().flatMap(c -> c.support()).map(catalog.supports()::get).flatMap(CatalystSupport::kernel));
+                var support = zone.catalyst().flatMap(c -> c.support()).map(catalog.supports()::get);
+                kernels.add(support.flatMap(CatalystSupport::kernel));
+                activities.add(support.isPresent() ? support.get().crackingActivity(zone.catalyst().get()) : 0.0);
             }
             var cache = new java.util.HashMap<String, Pellet>();
-            return new Catalysts(pellets, kernels, id -> cache.computeIfAbsent(id, k -> Pellet.of(Objects.requireNonNull(catalog.designs().get(k), "no catalyst design " + k).design(), catalog)));
+            return new Catalysts(pellets, kernels, activities, id -> cache.computeIfAbsent(id, k -> Pellet.of(Objects.requireNonNull(catalog.designs().get(k), "no catalyst design " + k).design(), catalog)));
         }
     }
 
@@ -176,8 +180,51 @@ public final class BedSolve {
     private record Saturable(int record, Reaction.Catalytic law, int cut, double mass, double capacity, double held) {
     }
 
-    /** A cut's cracking: its record, the cut, its mass (kg/s), the kernel row, the hydrogen per kg cracked, its rate relative to the reference cut. */
-    private record Crackable(int record, Reaction.Catalytic law, int cut, double mass, StangelandKernel.Row row, double hydrogen, double relative) {
+    /**
+     * A cut's cracking: its record, the cut, its mass at the zone's inlet (kg/s), the kernel row, the hydrogen per kg cracked,
+     * its rate relative to the record's (the cut's eq. 4 rate over the reference cut's, times the support's cracking activity),
+     * the zone's cut flow (kg/s), and what a kilogram of it cracked gives each lighter crackable cut (kg). Its march state is
+     * the mass cracked over the zone's cut flow: products made in the zone crack in it (series cracking, as the law check's).
+     */
+    private record Crackable(int record, Reaction.Catalytic law, int cut, double mass, StangelandKernel.Row row, double hydrogen, double relative, double zoneCut,
+                             double[] toward) {
+    }
+
+    /**
+     * A probe for the tests' factor split (K3 part 2; to leave {@code src/main} before the merge): a zone's state at its half-way
+     * flash, as the march reads it there. Never set in the game.
+     */
+    record HalfProbe(int zone, double kelvin, double pascal, double hydrogenPascal, double hydrogen, double hydrogenSulfide, double viscosity, double wetting,
+                     double liquidDensity, double liquidVolumeFlow, double liquidMass, Pellet pellet, BedKinetics.Pores pores, List<ProbeClass> classes) {
+    }
+
+    /** A class at the probe: its record, carrier, amount at the zone's inlet (kg/s), row, diameter, share in the liquid and rate. */
+    record ProbeClass(int record, int carrier, double amount, BedKinetics.Row row, double diameter, double liquidShare, BedKinetics.Rate rate) {
+    }
+
+    /** The tests' probe, per thread; null in the game. */
+    static final ThreadLocal<java.util.function.Consumer<HalfProbe>> PROBE = new ThreadLocal<>();
+
+    private static HalfProbe probe(Inputs in, BedTable.Axis axis, int z, Pellet pellet, BedKinetics.Pores pores, List<Klass> klasses, List<Saturable> saturables,
+                                   List<Crackable> crackables, double[] rateHydrogen, Half h, double[] y, double liquidMass, double wetting) {
+        var d = derive(axis, klasses, saturables, crackables, rateHydrogen, y);
+        double kelvin = h.startKelvin + h.slope * Math.max(0, d.heat - h.heatAtStart);
+        double[] c = dissolved(axis, h, d, kelvin);
+        var liquid = new BedKinetics.Liquid(kelvin, h.viscosity, c[0], c[1], wetting);
+        var classes = new ArrayList<ProbeClass>();
+        for (var kl : klasses) {
+            var rate = BedKinetics.first(kl.row(), pellet, in.catalysts().reference().apply(kl.law().referenceCatalyst()), pores, liquid, kl.diameter());
+            classes.add(new ProbeClass(kl.record(), kl.carrier(), kl.amount(), kl.row(), kl.diameter(), liquidShare(h, kl.carrier()), rate));
+        }
+        double hydrogenPascal = h.hasGas && h.gasTotal > 0 ? h.gas[axis.hydrogen()] / h.gasTotal * h.pascal : 0;
+        return new HalfProbe(z, kelvin, h.pascal, hydrogenPascal, c[0], c[1], h.viscosity, wetting, h.liquidDensity, liquidMass / h.liquidDensity, liquidMass, pellet, pores,
+                List.copyOf(classes));
+    }
+
+    /** The share of component {@code i} in the liquid at the half's flash; 1 where the flash holds none of it. */
+    private static double liquidShare(Half h, int i) {
+        double total = h.liquid[i] + h.gas[i];
+        return total > 0 ? h.liquid[i] / total : 1;
     }
 
     /** What the march reads on a half: the last flash's state and the march's start in it. */
@@ -247,7 +294,7 @@ public final class BedSolve {
             var pellet = in.catalysts().pellets().get(z);
             sliceActivity[z] = new double[states.size()];
             var wells = wells(design, z);
-            if (pellet.isEmpty() || zone.items() == 0) {
+            if (pellet.isEmpty() || zone.catalystKilograms() == 0) {
                 java.util.Arrays.fill(sliceActivity[z], 1);
                 double t = phases.kelvin();
                 double[] wellKelvin = new double[wells.size()];
@@ -280,7 +327,7 @@ public final class BedSolve {
         for (int z = 0; z < zones; z++) {
             cumulativeDrop += zoneDrop[z];
             var pellet = in.catalysts().pellets().get(z);
-            if (pellet.isPresent() && design.zones().get(z).items() > 0 && cumulativeDrop > pellet.get().crushStrength()) notices.add(BedTable.Notice.PRESSURE_DROP_HIGH);
+            if (pellet.isPresent() && design.zones().get(z).catalystKilograms() > 0 && cumulativeDrop > pellet.get().crushStrength()) notices.add(BedTable.Notice.PRESSURE_DROP_HIGH);
         }
         double dropTotal = cumulativeDrop;
 
@@ -364,8 +411,8 @@ public final class BedSolve {
         var states = in.states().get(z);
         var done = new ZoneDone();
         done.pellet = pellet;
-        double catalyst = zone.items() * ReactorDesign.ITEM_KILOGRAMS, sliceMass = catalyst / slices;
-        done.filled = ReactorDesign.filledHeight(zone.items(), design.diameterMetres(), pellet.bulkDensity());
+        double catalyst = zone.catalystKilograms(), sliceMass = catalyst / slices;
+        done.filled = ReactorDesign.filledHeight(catalyst, design.diameterMetres(), pellet.bulkDensity());
         double area = design.area();
 
         // the hydraulics at the inlet's phases
@@ -456,21 +503,22 @@ public final class BedSolve {
                 }
                 case HYDROCRACKING -> {
                     var kernel = in.catalysts().kernels().get(z);
-                    if (kernel.isEmpty()) continue;
+                    double activity = in.catalysts().crackingActivity().get(z);
+                    if (kernel.isEmpty() || !(activity > 0)) continue;
                     var k = kernel.get();
                     double referenceRate = StangelandKernel.stangelandRate(k.a(), law.kernel().orElseThrow().referenceBoilingKelvin());
                     if (!(referenceRate > 0)) continue;
                     for (int ck = 0; ck < nCuts; ck++) {
                         int c = cutIndex[ck];
                         double m = stream.moles()[c] * mass[c];
-                        if (!(m > 0)) continue;
+                        if (!(cutMass > 0)) continue; // a cut absent at the inlet cracks what the heavier cuts make of it
                         double rate = StangelandKernel.stangelandRate(k.a(), cuts.boilingKelvin()[c]);
                         if (!(rate > 0)) continue;
                         var row = StangelandKernel.row(cuts.kernel(), ck, k.b(), k.c(), StangelandKernel.Form.STANGELAND);
                         if (row.isEmpty()) continue;
                         double g = StangelandKernel.hydrogenPerKilogram(row.get(), cuts.hydrogenShare()[c], cutHydrogen,
                                 axis.butanes() >= 0 ? cuts.hydrogenShare()[axis.butanes()] : 0, axis.pentanes() >= 0 ? cuts.hydrogenShare()[axis.pentanes()] : 0);
-                        crackables.add(new Crackable(r, law, c, m, row.get(), g, rate / referenceRate));
+                        crackables.add(new Crackable(r, law, c, m, row.get(), g, rate / referenceRate * activity, cutMass, new double[0]));
                     }
                 }
                 case DEMETALLATION -> {
@@ -479,6 +527,18 @@ public final class BedSolve {
                 }
                 case ASPHALTENE_CONVERSION -> { asphaltenes = law; asphalteneRecord = r; }
             }
+        }
+        // what a kilogram cracked of each cut gives each lighter crackable cut, kg (its products, the hydrogen taken with them)
+        for (int i = 0; i < crackables.size(); i++) {
+            var ci = crackables.get(i);
+            int own = axis.kernelIndex(ci.cut());
+            double share = 1 - ci.row().kept();
+            double[] toward = new double[crackables.size()];
+            for (int j = 0; j < crackables.size(); j++) {
+                int kj = axis.kernelIndex(crackables.get(j).cut());
+                if (kj < own && share > 0) toward[j] = (1 + ci.hydrogen()) * ci.row().entry(2 + kj) / share;
+            }
+            crackables.set(i, new Crackable(ci.record(), ci.law(), ci.cut(), ci.mass(), ci.row(), ci.hydrogen(), ci.relative(), ci.zoneCut(), toward));
         }
         int nk = klasses.size(), ns = saturables.size(), nc = crackables.size(), m = nk + ns + nc;
         double[] y = new double[m];
@@ -546,6 +606,7 @@ public final class BedSolve {
                 done.boundaryKelvin[s] = midPhases.kelvin();
             }
             var pores = BedKinetics.pores(pellet, activities[s]);
+            if (s == halfway && PROBE.get() != null) PROBE.get().accept(probe(in, axis, z, pellet, pores, klasses, saturables, crackables, rateHydrogen, half, y, liquidMass, done.wetting));
             final var h = half;
             final double flowLiquid = liquidMass, flowCut = cutMass;
             StiffMarch.Field field = (state, out) -> {
@@ -661,7 +722,7 @@ public final class BedSolve {
         }
         for (int k = 0; k < crackables.size(); k++) {
             var c = crackables.get(k);
-            double moles = -DeterministicMath.expm1(-DeterministicMath.expm1(y[nk + ns + k])) * c.mass() * c.hydrogen() / hydrogenMass;
+            double moles = y[nk + ns + k] * c.zoneCut() * c.hydrogen() / hydrogenMass;
             d.hydrogen += moles;
             d.heat += moles * c.law().heatJoulePerMoleHydrogen();
         }
@@ -706,7 +767,8 @@ public final class BedSolve {
         for (int k = 0; k < nk; k++) {
             var kl = klasses.get(k);
             var rate = BedKinetics.first(kl.row(), pellet, in.catalysts().reference().apply(kl.law().referenceCatalyst()), pores, liquid, kl.diameter());
-            out[k] = rate.constant() / liquidVolumeFlow * DeterministicMath.exp(-y[k]);
+            // only the class's share in the liquid meets the catalyst (vapour-phase hydrotreating is not in the model)
+            out[k] = rate.constant() * liquidShare(h, kl.carrier()) / liquidVolumeFlow * DeterministicMath.exp(-y[k]);
         }
         double spaceTime = standard > 0 && cutMass > 0 ? standard / (pellet.bulkDensity() * cutMass) : 0; // s of space time per kg of catalyst
         for (int k = 0; k < ns; k++) {
@@ -719,7 +781,7 @@ public final class BedSolve {
             double k1 = RateTerms.classRate(row, kelvin, pellet.sites() / ref.sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites() * wetting;
             double fugacity = h.hasGas ? c[0] * Solubility.henry(Solubility.hydrogenLambda(kelvin, h.gravity), h.liquidDensity) : 0;
             double equilibrium = RateTerms.saturationShare(sat, kelvin, fugacity);
-            out[nk + k] = k1 * Math.max(0, equilibrium - y[nk + k]) * spaceTime;
+            out[nk + k] = k1 * Math.max(0, equilibrium - y[nk + k]) * spaceTime * liquidShare(h, s.cut());
         }
         if (!crackables.isEmpty()) {
             double organic = cutMass > 0 ? Math.max(0, nitrogenIn - d.nitrogen) / cutMass : 0;
@@ -730,18 +792,23 @@ public final class BedSolve {
                 double weight = law.kernel().map(Reaction.Catalytic.Kernel::ammoniaWeight).orElse(0.0);
                 double inhibition = 1 / (1 + law.nitrogenConstant() * (organic + weight * ammonia));
                 double rate = law.constant() * cr.relative() * RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin) * inhibition
-                        * acidFunction(pellet) * pores.sites() * wetting;
-                out[nk + ns + k] = cutMass > 0 ? rate / cutMass * DeterministicMath.exp(-y[nk + ns + k]) : 0;
+                        * pores.sites() * wetting;
+                out[nk + ns + k] = cutMass > 0 ? rate / cutMass * Math.max(0, available(crackables, nk + ns, k, y)) * liquidShare(h, cr.cut()) : 0;
             }
         }
     }
 
-    /**
-     * The acid function's share of the record's cracking rate on {@code pellet}: 1 where its support carries a kernel (the
-     * zone holds the kernel; the main thread's decision on a scaling by acid sites is open).
-     */
-    private static double acidFunction(Pellet pellet) {
-        return 1;
+    /** The mass of crackable {@code k}'s cut present at march state {@code y}, over the zone's cut flow: its inlet's, less what cracked, plus what heavier cuts gave it. */
+    private static double available(List<Crackable> crackables, int offset, int k, double[] y) {
+        var c = crackables.get(k);
+        return (c.zoneCut() > 0 ? c.mass() / c.zoneCut() : 0) - y[offset + k] + given(crackables, offset, k, y);
+    }
+
+    /** What heavier cuts gave crackable {@code k}'s cut at march state {@code y}, over the zone's cut flow. */
+    private static double given(List<Crackable> crackables, int offset, int k, double[] y) {
+        double sum = 0;
+        for (int i = 0; i < crackables.size(); i++) sum += y[offset + i] * crackables.get(i).toward()[k];
+        return sum;
     }
 
     /** A zone's extents for the table. */
@@ -794,7 +861,11 @@ public final class BedSolve {
         var cracks = new ArrayList<BedTable.Crack>();
         for (int k = 0; k < crackables.size(); k++) {
             var cr = crackables.get(k);
-            double cracked = DeterministicMath.expm1(y[nk + ns + k]);
+            // the share cracked of what reached the cut (its inlet's and what heavier cuts gave it): the cycle cracks the heaviest
+            // cut first, so this extent on what is there when the cut's turn comes gives the march's mass at the table's inlet
+            double reached = (cr.zoneCut() > 0 ? cr.mass() / cr.zoneCut() : 0) + given(crackables, nk + ns, k, y);
+            double fraction = reached > 0 ? Math.min(y[nk + ns + k] / reached, 1 - 1e-15) : 0;
+            double cracked = -DeterministicMath.log1p(-fraction);
             if (!(cracked > 0)) continue;
             cracks.add(new BedTable.Crack(cr.record(), cr.cut(), cracked, kelvin,
                     cr.law().activationJoulePerMole(), cr.row(), cr.hydrogen()));

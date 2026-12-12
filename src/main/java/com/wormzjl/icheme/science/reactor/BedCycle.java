@@ -264,20 +264,37 @@ public final class BedCycle {
         double[] removed = new double[BedTable.METAL_CLASSES];
         for (var p : plans) apply(table, p, share, work, removed);
         // cracking on what the heteroatoms left, at the common share or what hydrogen is left
+        // the heaviest cut first: a lighter cut's extent acts on what reached it, its own and what the heavier cuts made of it
+        // (series cracking, as the solve marches it). The hydrogen needed is counted on a dry run of the same order.
         double left = Math.max(0, work.moles[axis.hydrogen()]), need = 0;
-        double[] cracked = new double[crackList.size()];
-        for (int k = 0; k < cracked.length; k++) {
+        int n = crackList.size();
+        Integer[] order = new Integer[n];
+        for (int k = 0; k < n; k++) order[k] = k;
+        java.util.Arrays.sort(order, (p, q) -> Integer.compare(axis.kernelIndex(crackList.get(q).cut()), axis.kernelIndex(crackList.get(p).cut())));
+        double[] x = new double[n], extra = new double[mass.length];
+        int[] cuts = axis.cutIndices();
+        for (int o = 0; o < n; o++) {
+            int k = order[o];
             var crack = crackList.get(k);
-            double x = -DeterministicMath.expm1(-extent(crack.extent(), crack.kelvin(), crack.activation(), flowRatio, shift));
-            cracked[k] = Math.max(0, work.moles[crack.cut()] * mass[crack.cut()]) * x * share;
-            need += cracked[k] * crack.hydrogenPerKilogram() / hydrogenMass;
+            x[k] = -DeterministicMath.expm1(-extent(crack.extent(), crack.kelvin(), crack.activation(), flowRatio, shift)) * share;
+            double cracked = (Math.max(0, work.moles[crack.cut()] * mass[crack.cut()]) + extra[crack.cut()]) * x[k];
+            need += cracked * crack.hydrogenPerKilogram() / hydrogenMass;
+            var row = crack.row();
+            double rowShare = 1 - row.kept();
+            if (!(rowShare > 0)) continue;
+            int own = axis.kernelIndex(crack.cut());
+            for (int e = 2; e < row.entries() - 1; e++) if (e - 2 != own) extra[cuts[e - 2]] += cracked * (1 + crack.hydrogenPerKilogram()) * row.entry(e) / rowShare;
         }
+        double cut = 1;
         if (need > left) {
-            double cut = left / need * (1 - 1e-12);
-            for (int k = 0; k < cracked.length; k++) cracked[k] *= cut;
+            cut = left / need * (1 - 1e-12);
             conditions.add(Condition.HYDROGEN_SHORT);
         }
-        for (int k = 0; k < cracked.length; k++) crack(table, crackList.get(k), cracked[k], work);
+        for (int o = 0; o < n; o++) {
+            int k = order[o];
+            var crack = crackList.get(k);
+            crack(table, crack, Math.max(0, work.moles[crack.cut()] * mass[crack.cut()]) * x[k] * cut, work);
+        }
         return removed;
     }
 

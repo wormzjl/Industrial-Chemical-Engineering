@@ -93,6 +93,10 @@ final class FixedPlug {
         Op with(String mode, double wet) {
             return new Op(kelvin, pascal, hydrogenPascal, lhsv, gasToOil, mode, wet);
         }
+
+        Op withLhsv(double space) {
+            return new Op(kelvin, pascal, hydrogenPascal, space, gasToOil, mode, wet);
+        }
     }
 
     /** A case's stated properties, SI: specific gravity, oil density (kg/m³), viscosity (Pa s), Henry constants (Pa m³/mol, the fixture's MPa cm³/mol). */

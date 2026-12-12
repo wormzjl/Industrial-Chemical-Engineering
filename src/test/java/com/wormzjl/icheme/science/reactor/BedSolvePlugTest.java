@@ -76,14 +76,13 @@ class BedSolvePlugTest {
         return d;
     }
 
-    /** One zone of {@code items} fresh items of {@code pellet}, four slices, on the case. */
-    static Run solve(JsonCase c, List<Reaction> records, int items, int slices, List<CatalystState> states, double stepHours) {
+    /** One zone of {@code catalyst} kg of fresh {@code pellet}, four slices, on the case. */
+    static Run solve(JsonCase c, List<Reaction> records, double catalyst, int slices, List<CatalystState> states, double stepHours) {
         var o = c.op;
-        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet)), items)), List.of(), List.of(),
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet)), catalyst)), List.of(), List.of(),
                 new ReactorDesign.Sets(o.pascal(), List.of()));
         var catalysts = BedSolve.Catalysts.of(design, CATALYSTS);
         var pellet = catalysts.pellets().get(0).orElseThrow();
-        double catalyst = items * ReactorDesign.ITEM_KILOGRAMS;
         double oil = o.lhsv() * 999 * c.properties.gravity() * (catalyst / pellet.bulkDensity()) / 3600;
         var streams = streams(c.feed, o, c.properties, oil, c.metals);
         var thermo = new IsothermalBedThermo(AXIS, o.kelvin(), c.properties.density(), c.properties.viscosity(), 30, 1.6e-5, cutDensity());
@@ -121,7 +120,7 @@ class BedSolvePlugTest {
         var runs = new ArrayList<Run>();
         for (String name : List.of("sulfurPlug", "bedCut")) {
             var c = JsonCase.of(CASES.getAsJsonObject(name));
-            var run = solve(c, records(SULFUR.toArray(String[]::new)), 20, 4, null, 20);
+            var run = solve(c, records(SULFUR.toArray(String[]::new)), 2000, 4, null, 20);
             var pellet = pellet(c.pellet());
             var o = c.op().with("three", run.wetting());
             var plug = sulfur(c.feed(), pellet, o, c.properties(), i -> sulfurClasses(c.feed(), i, "three"), fresh(pellet), false);
@@ -147,7 +146,7 @@ class BedSolvePlugTest {
             var c0 = JsonCase.of(CASES.getAsJsonObject(name));
             var o0 = c0.op();
             var c = new JsonCase(c0.feed(), new Op(o0.kelvin(), o0.pascal(), o0.hydrogenPascal(), o0.lhsv(), o0.gasToOil() * 100, o0.mode(), 1), c0.properties(), c0.pellet(), null);
-            var run = solve(c, records(SULFUR.toArray(String[]::new)), 20, 4, null, 20);
+            var run = solve(c, records(SULFUR.toArray(String[]::new)), 2000, 4, null, 20);
             var pellet = pellet(c.pellet());
             var plug = sulfur(c.feed(), pellet, c.op().with("three", run.wetting()), c.properties(), i -> sulfurClasses(c.feed(), i, "three"), fresh(pellet), false);
             double xs = run.solved().readings().sulfur(), xp = plug.removed();
@@ -161,13 +160,13 @@ class BedSolvePlugTest {
     @Test void aSolvedTableClosesInTheCycle() {
         var c = JsonCase.of(CASES.getAsJsonObject("bedCut"));
         var all = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
-        var run = solve(c, all, 20, 4, null, 20);
+        var run = solve(c, all, 2000, 4, null, 20);
         var o = c.op();
         var pellet = pellet(c.pellet());
-        double oil = o.lhsv() * 999 * c.properties().gravity() * (20 * ReactorDesign.ITEM_KILOGRAMS / pellet.bulkDensity()) / 3600;
+        double oil = o.lhsv() * 999 * c.properties().gravity() * (2000 / pellet.bulkDensity()) / 3600;
         var streams = streams(c.feed(), o, c.properties(), oil, null);
         double seconds = 5;
-        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet())), 20)), List.of(), List.of(), new ReactorDesign.Sets(o.pascal(), List.of()));
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet())), 2000)), List.of(), List.of(), new ReactorDesign.Sets(o.pascal(), List.of()));
         var taken = new BedCycle.Taken(streams[0].times(seconds), streams[1].times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds);
         var result = BedCycle.step(run.solved().table(), taken, 1e12, design);
         BedCycleConservationTest.closes(AXIS, result, "a solved table");
@@ -178,7 +177,7 @@ class BedSolvePlugTest {
     @Test void theSolvesNitrogenIsThePlugsWithinItsBand() {
         for (String k : List.of("diesel", "residue")) {
             var c = JsonCase.of(CASES.getAsJsonObject("nitrogenPlug").getAsJsonObject(k));
-            var run = solve(c, records(NITROGEN.toArray(String[]::new)), 20, 4, null, 20);
+            var run = solve(c, records(NITROGEN.toArray(String[]::new)), 2000, 4, null, 20);
             var pellet = pellet(c.pellet());
             var o = c.op().with("three", run.wetting());
             var plug = nitrogen(c.feed(), pellet, o, c.properties(), fresh(pellet));
