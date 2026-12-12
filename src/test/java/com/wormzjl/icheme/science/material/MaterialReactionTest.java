@@ -34,7 +34,8 @@ class MaterialReactionTest {
                         "chloride_hydrolysis","core_coking","ethane_account","ethane_dehydrogenation","ethylene_account","hardness_in_water","hydrogen_account","hydrogen_chloride_ionisation","hydrogen_oxidation","isobutane_account","isobutane_dehydrogenation","isobutane_to_propylene","isobutene_account","methane_account","methane_partial_oxidation",
                         "methane_steam_reforming","n_butane_account","n_butane_dehydrogenation","n_butane_to_ethylene","n_butane_to_ethylene_hydrogen","n_butane_to_propylene",
                         "oxygen_account","propane_account","propane_dehydrogenation","propane_to_ethylene","propylene_account","resin_reaction","surface_coking","thermal_cracking","water_account","water_gas_shift","water_ionisation"),
-                CATALOG.reactions().stream().map(Reaction::id).toList(),"sorted by id");
+                // K1 (batch 2026-12-12-catalyst-records): the catalytic records are CatalyticRecordTest's.
+                CATALOG.reactions().stream().filter(r->!(r.law() instanceof Reaction.Catalytic)).map(Reaction::id).toList(),"sorted by id");
         // T2: core_coking at r3 (its heat none, owner's X4), asphaltene_reaction and resin_reaction at r2 (they make cracked too).
         for(var r:CATALOG.reactions()){
             String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")?"-r2":"-r1";
