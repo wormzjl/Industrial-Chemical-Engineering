@@ -96,6 +96,7 @@ class BedSolvePlugTest {
         SolverDiagnostics.ENABLED = enabled;
         if (outcome instanceof BedSolve.Refused r) fail("refused: " + r.reason());
         var solved = (BedSolve.Solved) outcome;
+        System.out.printf("BITS plug solve on %d records, %s kg: %08x%n", records.size(), catalyst, BedBits.of(solved));
         return new Run(solved, o, solved.table().zones().get(0).wetting(), steps, flashes);
     }
 

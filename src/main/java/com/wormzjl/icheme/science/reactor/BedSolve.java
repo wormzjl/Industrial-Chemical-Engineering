@@ -408,7 +408,7 @@ public final class BedSolve {
             this.top = top;
             t = hottest = kelvin;
             h = hydrogen;
-            for (int w = 0; w < wellAt.length; w++) if (wellAt[w] - top == 0) wellRaw[w] = kelvin;
+            if (top == 0) for (int w = 0; w < wellAt.length; w++) if (wellAt[w] == 0) wellRaw[w] = kelvin;
         }
 
         void step(double to, double kelvin, double hydrogen) {
@@ -424,8 +424,12 @@ public final class BedSolve {
             h = hydrogen;
         }
 
-        /** The half's rest past where the march ended (a stop), at its last state. */
+        /** The half's rest past where the march ended (a stop, or a last step an ulp short), at its last state. */
         void finish(double mass) {
+            for (int w = 0; w < wellAt.length; w++) {
+                double at = wellAt[w] - top;
+                if (Double.isNaN(wellRaw[w]) && at > x && at <= mass) wellRaw[w] = t;
+            }
             if (x < mass) {
                 integralT += (mass - x) * t;
                 integralH += (mass - x) * h;

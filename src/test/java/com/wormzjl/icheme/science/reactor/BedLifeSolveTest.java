@@ -63,6 +63,7 @@ class BedLifeSolveTest {
         var life = BedLife.run(pellets, start, solve, MARKS[MARKS.length - 1], stepHours, MARKS);
         var harness = FixedPlug.life(feed, pellet, op.with(op.mode(), wetting[0]), properties, cokeReference, metals, slices, stepHours, MARKS[MARKS.length - 1], MARKS);
         assertEquals(MARKS.length, life.rows().size());
+        for (var row : life.rows()) System.out.printf("BITS life row at %s h: %08x%n", row.hours(), BedBits.of(row));
         for (int k = 0; k < MARKS.length; k++) {
             var a = life.rows().get(k);
             var b = harness.rows().get(k);

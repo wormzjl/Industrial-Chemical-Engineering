@@ -66,6 +66,7 @@ class BedSolveAnchorsTest {
         long steps = SolverDiagnostics.bedMarchSteps.sum() - steps0, flashes = SolverDiagnostics.bedFlashes.sum() - flashes0;
         SolverDiagnostics.ENABLED = enabled;
         if (outcome instanceof BedSolve.Refused r) fail("refused at " + kelvin + " K: " + r.reason());
+        System.out.printf("BITS anchor solve at %s K on %d records: %08x%n", kelvin, records.size(), BedBits.of((BedSolve.Solved) outcome));
         return new Run((BedSolve.Solved) outcome, steps, flashes);
     }
 
@@ -319,6 +320,7 @@ class BedSolveAnchorsTest {
             recycle = next;
         }
         assertTrue(change <= 1e-9, "the recycle settles");
+        System.out.printf("BITS recycle at %s K, %d passes: effluent %08x%n", kelvin, passes, BedBits.of(result.effluent()));
         BedCycleConservationTest.closes(axis, result, "a cracked table on the axis");
         double[] out = result.effluent().moles(), p = new double[7];
         for (int k = 0; k < 7; k++) p[k] = out[cuts[k]] * m[cuts[k]];
