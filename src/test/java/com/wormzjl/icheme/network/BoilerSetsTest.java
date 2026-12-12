@@ -47,6 +47,23 @@ class BoilerSetsTest {
                 "the drum's top lies under the shared limit");
     }
 
+    /**
+     * A boiler's safety valve stays under its drum's top, 101 bar, while another vessel's goes to 20 MPa over the ambient
+     * (P0b.3 of the catalyst work plan): the valve edit, the facts and the form's check all read {@code reliefTop}.
+     */
+    @Test
+    void aBoilersSafetyValveStaysUnderItsDrumsTop() {
+        var boiler = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withBoiler(FIRED).withValves(0, 12e5);
+        assertEquals(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET, boiler.reliefTop());
+        assertTrue(boiler.reliefTakes(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET), "the drum's top taken");
+        assertFalse(boiler.reliefTakes(102e5), "102 bar refused");
+        assertFalse(FluidDeviceSpec.reliefTakes(102e5, 0, boiler.reliefTop()), "102 bar refused on the form");
+        assertThrows(IllegalArgumentException.class, () -> boiler.withValves(0, 102e5), "and in the facts");
+        var vessel = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withValves(0, 12e5);
+        assertEquals(FluidDeviceSpec.MAX_RELIEF, vessel.reliefTop());
+        assertTrue(vessel.reliefTakes(150e5), "another vessel's valve at 150 bar");
+    }
+
     @Test
     void theServerChecksTheTowersBlowdownTarget() {
         var natural = com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(40);

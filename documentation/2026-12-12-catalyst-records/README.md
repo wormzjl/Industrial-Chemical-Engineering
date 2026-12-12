@@ -6,6 +6,7 @@ Status: in progress since 2026-12-12, branch `claude/catalyst-records-55c28b` fr
 
 ## Documents
 
+- [CATALYST_PELLET_REVIEW.md](CATALYST_PELLET_REVIEW.md): K2, the pellet, activity and wear: what was built by step, the public API, units, what moved, the tests, the values taken, the open items.
 - [CATALYST_RECORDS_REVIEW.md](CATALYST_RECORDS_REVIEW.md): what was built by step, the law's fields and units, what moved, the tests, the open items.
 
 ## Code areas
@@ -15,6 +16,7 @@ Status: in progress since 2026-12-12, branch `claude/catalyst-records-55c28b` fr
 ## History
 
 - 2026-12-12, K1 (sub-thread, Opus): K1.1 to K1.8 built, one commit per step (`63884c12f` to `f8a448f2a`), tests at `7c5f5c8a0`, fixes at `bb52b728f`. Main thread's decisions taken (`7e52f2550`, `779f16f82`); K1.9 dropped (dimethyl disulfide is its own package); nitrogen records added on the K0 addendum at `6bf1ef229`. Picked classes green in run 4 (test 780 classes, 4916 tests; the gates 15, 84, 13 classes), `verifyMaterialIndex` passes.
+- 2026-12-12, K2 (sub-thread, Opus): `science/catalyst` pellet, diffusion, activity, coke, wear and burn (K2.3 to K2.8, `b083fee51`, `500f1ab9a`), the design's `texture` field with the five designs at finished (r2), `tools/catalyst-law/records.mjs` (`e98ea04c1`; `denitrogenation` r2), the fixture copy (`6c6d2605b`); K2.9 moved to K3 on the main thread's decision. Fixture test green at 1e-9 (run 7). Review: [CATALYST_PELLET_REVIEW.md](CATALYST_PELLET_REVIEW.md).
 
 ## Open items
 

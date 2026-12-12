@@ -102,7 +102,7 @@ public final class VesselScreen extends Screen implements com.wormzjl.icheme.cli
             String kind = shape.kind().name().toLowerCase(Locale.ROOT);
             notes.add(text(KEY + "kind." + kind + design.variant(shape)));
             for (var line : design.datasheet(shape)) notes.add(text(KEY + line.key(), line.args()));
-            notes.add(text(KEY + "unit_support." + kind, shape.support()));
+            notes.add(text(KEY + "unit_support." + kind + design.supportVariant(shape), shape.support()));
         } else {
             notes.add(shape.column() ? text(KEY + "kind.column", shape.trays().trays())
                     : text(KEY + (shape.saddles() ? "kind.saddles" : shape.skirt() ? "kind.skirt" : "kind.bare")));

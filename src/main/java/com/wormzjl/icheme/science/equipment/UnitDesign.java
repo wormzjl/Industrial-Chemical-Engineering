@@ -202,10 +202,11 @@ public abstract class UnitDesign {
         }
     }
 
-    /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's sizes. */
+    /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's grid, its {@link #smallSizes()} apart. */
     public double startSize() {
         var all = sizes();
-        return all.get(all.size() / 2);
+        int small = smallSizes().size();
+        return all.get(small + (all.size() - small) / 2);
     }
 
     /** The constructor's starting second size at {@link #startSize}; 0 leaves it to {@link ConstructorDefaults}' own rule. */
@@ -376,6 +377,11 @@ public abstract class UnitDesign {
 
     /** The vessel screen's kind line's key suffix after {@code kind.<kind>} (a pump above {@link ProcessUnit#OH2_MAX} is radially split between bearings). */
     public String variant(EquipmentShape shape) {
+        return "";
+    }
+
+    /** The vessel screen's support line's key suffix after {@code unit_support.<kind>} (a pilot reactor hangs in a frame). */
+    public String supportVariant(EquipmentShape shape) {
         return "";
     }
 

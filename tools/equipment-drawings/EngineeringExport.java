@@ -130,6 +130,18 @@ public class EngineeringExport {
     if (kind == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
      emit(form.name() + "_LARGEST_MIRRORED", EquipmentShape.unit(kind, large, longLength, heading,
              design.minSupport(large, longLength), ProcessUnit.Bank.ONE, 1));
+     // The pilot sizes (PilotReactorLook): the one-bed reactor the constructor builds, the shortest and the tallest stated.
+     for (double d : TrickleBedReactorDesign.PILOT_SIZES) {
+      String id = form.name() + "_PILOT_" + Math.round(d * 10);
+      emit(id, EquipmentShape.unit(kind, d, 1, heading, design.minSupport(d, 1)));
+      var low = java.util.List.of(.5);
+      emit(id + "_SHORTEST", EquipmentShape.unit(kind, d, 1, heading, TrickleBedReactorDesign.leastSupport(d, 1, low, EquipmentShape.ALL_QUENCH)).withZones(low));
+      var tall = java.util.List.of(7., 7., 7., 7.);
+      emit(id + "_TALLEST", EquipmentShape.unit(kind, d, 4, heading, TrickleBedReactorDesign.leastSupport(d, 4, tall, EquipmentShape.ALL_QUENCH)).withZones(tall));
+     }
+     var close = java.util.List.of(.5, .5);
+     emit(form.name() + "_PILOT_CLOSE", EquipmentShape.unit(kind, .4, 2, heading, TrickleBedReactorDesign.leastSupport(.4, 2, close, EquipmentShape.ALL_QUENCH)).withZones(close));
+     emit(form.name() + "_PILOT_8_FOUR_BEDS_MIRRORED", EquipmentShape.unit(kind, .8, 4, heading, design.minSupport(.8, 4), ProcessUnit.Bank.ONE, 1));
     }
    }
    else if(kind==EquipmentShape.Kind.GRATE_BOILER || kind==EquipmentShape.Kind.FLUIDIZED_BED_BOILER

@@ -21,6 +21,12 @@ Class (`COLLABORATION.md` section 4): PHYSICS. Lanes touched:
   - the qualification's declared bounds;
   - the hydrogen comparison;
   - that no reference moved.
+- [PRESSURE_LIMIT_RECORDS_REVIEW.md](PRESSURE_LIMIT_RECORDS_REVIEW.md) is package P0b's review. It holds:
+  - the boiler valve's reading and its top;
+  - the thirteen records at the limit;
+  - every pin that moved;
+  - the cost of the revision change;
+  - the tests and the open items.
 
 ## History
 
@@ -37,14 +43,22 @@ Class (`COLLABORATION.md` section 4): PHYSICS. Lanes touched:
     - `CrudeUnitSampleTest`, `UtilityRegulationTest` and `SteamGeneratorUnitTest` passed unchanged.
     - `select` named the GameTests and the campaign as due: those are the final lane's.
 - 2026-12-12: the owner stopped a merge of this package into `main` ("why merge to main when this is not done???"). The branch was merged into the catalyst batch branch instead, with no merge preparation and no test run. The open items below were settled the same day: the cuts' span by the owner ("Raise the checked records"), the rest by the main thread. They are package P0b (catalyst work plan, section 5.1), built after the catalyst records package.
+- 2026-12-12, P0b part 1 written on branch `claude/pressure-limit-records-d6656b` from `3e8e7cc1b` (`5c2730d0e` to `87eb351e4`; nothing compiled or run, both Gradle lanes taken):
+  - **P0b.3:** a boiler's safety valve is taken up to `BoilerLaws.MAX_SET`, 101 bar (`FluidDeviceSpec.reliefTop`), with one case in `BoilerSetsTest`.
+  - **P0b.1:** the qualification carries naphtha and a row at the limit.
+  - **P0b.2:** the twelve cuts' and hydrogen sulfide's records state 20.101325 MPa and name the test, with their revisions stepped. The two bundled crude examples carry the new data identity.
+  - **P0b.4:** the `BoilerTable` comment and the code guide's lines name `BoilerLaws.MAX_SET`.
+  - **Part 2** runs the picked classes ([PRESSURE_LIMIT_RECORDS_REVIEW.md](PRESSURE_LIMIT_RECORDS_REVIEW.md)).
+- 2026-12-12, P0b part 2, tested:
+  - **Hard stop.** The first picked run stopped at the four hold-gate captures, which the new revisions turned from `EXACT` to `FACTS`.
+  - **Option A** (main thread, under the owner's veto): `tools/load-hold/HeldIdentityScratchTest` wrote the captures again at the new identity, only the tokens and digests changed (`16d50449a`).
+  - **Tests.** Every picked class then passed, apart from `LanguageFilesTest` (batch rule): `G3F12HydroprocessingRegionTest` with all twelve cuts and the limit row inside P0's bounds, `HeldIslandCapturesTest`, and the 10 classes a heap loss had skipped.
+  - **Corpus gate.** The left-out gate, run once by name, fails on an older expectation: the `delivery` field removed by `96349eedb`.
 
 ## Open items
 
-- **Package P0b** (catalyst work plan, section 5.1), not built yet:
-  - the qualification grows to all twelve cuts, and the records of the cuts and of hydrogen sulfide state the limit in place of 2 MPa;
-  - a boiler's safety valve back under its drum's top, 101 bar, if a read of the check shows it can be set above it (a candidate, not read yet);
-  - the `BoilerTable` comment and the code guide's three lines name `BoilerLaws.MAX_SET`.
-- **Records left at 2 MPa.** 45 property records name 2 MPa as their pressure top: the twelve cuts, `cubic_water`, 28 ChemSep compounds and four light paraffins. P0b raises the twelve cuts' and hydrogen sulfide's. The rest are a later item: no notice names a component above its span (`FluidThermodynamics.dataRanges` reads no component's pressure), at 10 MPa before this package as at 20 MPa now. A notice per component was ruled out for now: it would show on every plant above 2 MPa.
+- **Package P0b** (catalyst work plan, section 5.1): built and tested on `claude/pressure-limit-records-d6656b`, not merged. Its open items are in its review: the boiler valve's top (101 bar, or 111.1 bar), the corpus gate's `delivery` expectations, the test heap, the ChemSep importer, and the evidence's temperature window.
+- **Records left at 2 MPa.** 32 property records name 2 MPa as their pressure top: `cubic_water`, 27 ChemSep compounds and four light paraffins (45 before P0b, which raised the twelve cuts' and hydrogen sulfide's). They are a later item: no notice names a component above its span (`FluidThermodynamics.dataRanges` reads no component's pressure), at 10 MPa before this package as at 20 MPa now. A notice per component was ruled out for now: it would show on every plant above 2 MPa.
 - **Hydrogen solubility.** The engine's dissolved hydrogen is 1.2 to 2.7 times Korsten and Hoffmann's in diesel, 0.6 to 0.9 times in vacuum gas oil and 0.27 to 0.40 times in residue (every hydrogen pair is zero). Settled: it stays. No rate law reads it; the catalyst plan takes the correlation's own value (`CATALYST_REACTOR_PLAN.md`, T5).
 - **Test heap.** In one fork of the picked run, a test JVM ran out of heap. The stack was a tutorial film's (`Actors.moved`). The fork's 15 unfinished classes then passed alone. Watch it in the final lane.
 - **At the merge into `main`** (with the catalyst work): a CHANGELOG entry; no translation commit from this package (`en_us.json` is unchanged); the tutorial names no limit.
