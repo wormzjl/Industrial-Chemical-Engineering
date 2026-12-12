@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-12-catalyst-item-shop/](2026-12-12-catalyst-item-shop/README.md) | Package C1 of the catalyst work: the catalyst item with its design and wear, and the catalyst shop block that keeps designs, makes and regenerates | In progress since 2026-12-12; written, not yet run; on its thread branch |
 | [2026-12-12-catalyst-records/](2026-12-12-catalyst-records/README.md) | Packages K1 and K2 of the catalyst work: the pellet, activity and wear classes; the catalytic law, the catalyst bed site, catalytic reaction records, part tags, catalyst supports, phases and designs | Built and tested 2026-12-12; on the catalyst batch branch, not on `main` |
 | [2026-12-12-pressure-limit-20-mpa/](2026-12-12-pressure-limit-20-mpa/README.md) | The largest operating pressure and relief set to ambient + 20 MPa, qualified with hydrogen on the crude cuts; boilers keep 101 bar (catalyst package P0) | Built and tested 2026-12-12; on the catalyst batch branch, not on `main` |
 | [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | In progress since 2026-12-12 (reference run closed; the pressure limit on the batch branch; the records package in build; one merge to `main` at the end) |
