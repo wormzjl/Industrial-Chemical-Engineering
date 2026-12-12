@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-12-test-fork-heap/](2026-12-12-test-fork-heap/README.md) | A test JVM of task `test` ran out of Gradle's default 512 MiB on large picked runs (geometry cache, test statics, thread-locals, a film's peak, measured); every `Test` task gets 1 GB | Built and tested 2026-12-12 (run 2: no class lost, live peak at most 649 MB of 1 GB); for the catalyst batch branch, not on `main` |
 | [2026-12-12-catalyst-records/](2026-12-12-catalyst-records/README.md) | Packages K1 and K2 of the catalyst work: the pellet, activity and wear classes; the catalytic law, the catalyst bed site, catalytic reaction records, part tags, catalyst supports, phases and designs | Built and tested 2026-12-12; on the catalyst batch branch, not on `main` |
 | [2026-12-12-reactor-shape-fields/](2026-12-12-reactor-shape-fields/README.md) | Package W1 of the catalyst work: a trickle-bed reactor's stated zone heights, thermowells and quench distributors (shape fields 21), and sizes below a kind's grid (the pilot sizes, still off) | Built and tested 2026-12-12; on branch `claude/catalyst-shape-fields-7e6cb9`, not on `main` |
 | [2026-12-12-pressure-limit-20-mpa/](2026-12-12-pressure-limit-20-mpa/README.md) | The largest operating pressure and relief set to ambient + 20 MPa, qualified with hydrogen on the crude cuts; boilers keep 101 bar (catalyst package P0) | Built and tested 2026-12-12; on the catalyst batch branch, not on `main` |
