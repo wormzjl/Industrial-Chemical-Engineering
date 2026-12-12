@@ -821,15 +821,19 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         var repairs = new java.util.ArrayList<>(read.repairs());
         String kind = shape.kind().name().toLowerCase(Locale.ROOT);
         boolean reactor = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR;
+        // The skirt first: one under the saved zones' least support is raised, so they are kept (ShapeRepair.reactorSupport).
+        var saved = tag.contains("ZoneHeights") ? doubles(tag, "ZoneHeights") : null;
+        int savedMask = tag.contains("QuenchMask") ? tag.getInt("QuenchMask") : EquipmentShape.ALL_QUENCH;
+        if (reactor && saved != null) shape = ShapeRepair.reactorSupport(shape, saved, savedMask, repairs);
         if (tag.contains("ZoneHeights")) {
-            var zones = doubles(tag, "ZoneHeights");
-            if (reactor && zones != null && stated(shape, zones, List.of(), EquipmentShape.ALL_QUENCH)) shape = shape.withZones(zones);
-            else repairs.add("zone heights " + (zones == null ? "damaged" : zones) + " on a " + kind + " -> computed");
+            // Zones and mask together, so neither is checked against the other's default; the mask alone where it is refused.
+            int mask = reactor && saved != null && stated(shape, saved, List.of(), savedMask) ? savedMask : EquipmentShape.ALL_QUENCH;
+            if (reactor && saved != null && stated(shape, saved, List.of(), mask)) shape = shape.withStated(shape.support(), saved, mask);
+            else repairs.add("zone heights " + (saved == null ? "damaged" : saved) + " on a " + kind + " -> computed");
         }
-        if (tag.contains("QuenchMask")) {
-            int mask = tag.getInt("QuenchMask");
-            if (reactor && stated(shape, shape.zoneHeights(), List.of(), mask)) shape = shape.withQuench(mask);
-            else repairs.add("quench mask " + mask + " on a " + kind + " -> every distributor");
+        if (tag.contains("QuenchMask") && shape.quenchMask() != savedMask) {
+            if (reactor && stated(shape, shape.zoneHeights(), List.of(), savedMask)) shape = shape.withQuench(savedMask);
+            else repairs.add("quench mask " + savedMask + " on a " + kind + " -> every distributor");
         }
         if (tag.contains("Thermowells")) {
             var wells = doubles(tag, "Thermowells");

@@ -428,6 +428,24 @@ class EquipmentShapeCompatTest {
                 "thermowells [1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5] on a drum -> three a bed"), onDrum.repairs());
     }
 
+    /**
+     * A saved reactor whose skirt is under its zones' least support (the main thread, 2026-12-12): the 1 m reactor of four
+     * 0.5 m zones saved on 3 m loads on 5 m, its zones, mask and thermowells kept, with one repair line; nothing else changes.
+     */
+    @Test
+    void aSavedReactorsSkirtRisesToItsZonesLeastSupport() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var zones = List.of(.5, .5, .5, .5);
+        var wells = List.of(.5, 1.5, 2.5);
+        var raised = EquipmentShape.unit(kind, 1, 4, Heading.NORTH, 5).withZones(zones).withQuench(0b101).withThermowells(wells);
+        assertEquals(5, ProcessUnit.minSupport(kind, 1, 4, zones, 0b101));
+        var tag = saved(raised);
+        tag.putInt("Support", 3);
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(raised, read.shape());
+        assertEquals(List.of("support 3 -> 5 (its zones' least)"), read.repairs());
+    }
+
     /** A constructor's draft keeps its demister across a save and a load and a form switch, and builds it only on a drum. */
     @Test
     void aConstructorKeepsItsDemisterAcrossAReload() {

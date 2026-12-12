@@ -167,6 +167,15 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 value, thermowells, quenchMask);
     }
 
+    /**
+     * This trickle-bed reactor on a skirt {@code support} m high with its zones and quench mask stated at once (shape fields
+     * 21): a saved reactor is read so, the skirt its zones need first; every other field kept.
+     */
+    public EquipmentShape withStated(int support, List<Double> zones, int mask) {
+        return new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot, outlet, towerBank, duty,
+                exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater, zones, thermowells, mask);
+    }
+
     /** This trickle-bed reactor with its thermowells stated, m above the bottom tangent line (shape fields 21; empty: three per bed). */
     public EquipmentShape withThermowells(List<Double> value) {
         return value.equals(thermowells) ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
