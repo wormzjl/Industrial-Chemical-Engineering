@@ -2084,8 +2084,9 @@ class ProcessUnitTest {
     /**
      * W1.4: a design's small sizes come before its grid in its sizes; snap takes the nearest (the larger at a tie), step
      * moves by places through them and the grid, held at the ends; the service forms and the least size start at the
-     * smallest. Every registered design but none has no small size and keeps its grid's least as its least size, and the
-     * trickle bed's sizes are the 1 to 5 m grid while its pilot list is empty.
+     * smallest. Every registered design but the trickle bed has no small size and keeps its grid's least as its least
+     * size; the trickle bed's pilot sizes (the pilot look, 2026-12-12) stand before its 1 to 5 m grid, and the constructor
+     * still starts in the grid's middle.
      */
     @Test
     void smallSizesComeBeforeTheGrid() {
@@ -2106,19 +2107,25 @@ class ProcessUnitTest {
         assertEquals(.4, design.snap(.4, EquipmentShape.Service.REBOILER));
         for (var kind : Kind.values()) {
             if (!kind.designed()) continue;
+            if (kind == Kind.TRICKLE_BED_REACTOR) continue;
             var d = UnitDesign.of(kind);
             assertEquals(List.of(), d.smallSizes(), kind.toString());
             assertEquals(d.minSize(), d.leastSize(), kind.toString());
         }
         var reactor = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
-        assertEquals(List.of(), TrickleBedReactorDesign.PILOT_SIZES, "the pilot sizes stay off until the pilot look lands");
-        assertEquals(List.of(1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0), reactor.sizes());
-        assertEquals(1, reactor.step(1, -1));
-        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .8, 1, Heading.NORTH, 3));
+        assertEquals(List.of(.4, .6, .8), TrickleBedReactorDesign.PILOT_SIZES);
+        assertEquals(List.of(.4, .6, .8, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0), reactor.sizes());
+        assertEquals(.8, reactor.step(1, -1));
+        assertEquals(3, reactor.startSize(), "the constructor starts where it did before the pilot sizes");
+        for (double d : TrickleBedReactorDesign.PILOT_SIZES) assertEquals(3, reactor.minSupport(d, 1), "a pilot reactor hangs 3 m up at least");
+        assertEquals(.8, EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .8, 1, Heading.NORTH, 3).diameter());
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .5, 1, Heading.NORTH, 3));
+        assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .8, 1, Heading.NORTH, 2));
     }
 
     /**
-     * W1.5: a trickle bed with nothing stated has, to the bit, the figures of before shape fields 21 at every size, bed count
+     * W1.5: a trickle bed with nothing stated has, to the bit, the figures of before shape fields 21 at every grid size (the
+     * pilot sizes are new with their look), bed count
      * and skirt: its tangent length, catalyst, quench injections, wanted platforms, platform levels, thermowell heights,
      * middle line and datasheet. The expressions below are those of layout revision 2.
      */
@@ -2127,7 +2134,7 @@ class ProcessUnitTest {
         var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
         int checked = 0;
         for (double d : design.sizes())
-            for (int beds = 1; beds <= 4; beds++)
+            for (int beds = 1; beds <= 4 && !TrickleBedReactorDesign.pilot(d); beds++)
                 for (int s = design.minSupport(d, beds); s <= Math.min(design.maxSupport(), design.minSupport(d, beds) + 4); s++) {
                     String at = d + " m, " + beds + " beds, skirt " + s;
                     double hb = Math.min(1.2 * d + 1, 7), zq = 1 + .1 * d, zt = .8 + .1 * d, tangent = zt + beds * hb + (beds - 1) * zq;

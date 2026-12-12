@@ -202,10 +202,11 @@ public abstract class UnitDesign {
         }
     }
 
-    /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's sizes. */
+    /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's grid, its {@link #smallSizes()} apart. */
     public double startSize() {
         var all = sizes();
-        return all.get(all.size() / 2);
+        int small = smallSizes().size();
+        return all.get(small + (all.size() - small) / 2);
     }
 
     /** The constructor's starting second size at {@link #startSize}; 0 leaves it to {@link ConstructorDefaults}' own rule. */

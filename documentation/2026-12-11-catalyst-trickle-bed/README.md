@@ -98,6 +98,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: W1 merged into the batch branch (`d0400d456`): shape fields 21, the small-size mechanism, one deck for close injections, a stated reactor's least support, the load repair that raises a skirt and keeps the zones.
 - 2026-12-12: the test fork heap fix merged into the batch branch (`bc0b92c32`: every Test task 1 GB; run 2 lost no class, live peak at most 649 MB). The owner's memory rule recorded (plan T17) and sent to K3 with lane 1; the K1 thread has lane 2 for its part 2. The pilot frame's first draft is a WIP commit (`8e631144c`, not compiled).
 - 2026-12-12: the pilot look written (`PilotReactorLook`, `316df0e06`, not compiled: both lanes taken by K3 and the K1 thread); seven departures from its specification, each with its reason, in the work plan, section 6; renders when a lane frees.
+- 2026-12-12: K3 counted a reactor's memory (49 kB today, about 7 kB as one array a zone, no result moved; plan T17); the column form released to K3. The pilot look rendered without Gradle and shown to the owner (work plan, section 6); the large reactors' exports unchanged.
 
 ## K0 running record
 

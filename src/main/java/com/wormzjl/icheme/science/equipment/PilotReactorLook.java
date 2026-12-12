@@ -147,10 +147,13 @@ final class PilotReactorLook {
             double edge = left ? HOLE : WIDTH - HOLE;
             u.climb(new Access.Line(new double[]{edge, 0, LADDER - .5}, Z, left ? BACK_X : X, 1), k == 0 ? 0 : floors.get(k - 1) + Access.DECK, level + Access.DECK, .5);
         }
-        double seat = top + Access.DECK + .06, corner = Math.sqrt(2) * (trimmer + FLANGE / 2);
+        // Each lug bears on a beam across a corner of the trimmers, its middle as far from the axis as theirs.
+        double seat = top + Access.DECK + .06, rho = trimmer + FLANGE / 2, far = Math.sqrt(2) * rho - trimmer, under = top - BEAM / 2;
         for (int q = 0; q < 4; q++) {
             double t = Math.PI / 4 + q * Math.PI / 2;
-            u.bar(around(a, a, wall - .03, t, seat), around(a, a, corner, t, seat), .12, UP, BOTH_ENDS, Material.SUPPORT, true);
+            int sx = q == 0 || q == 3 ? 1 : -1, sz = q < 2 ? 1 : -1;
+            u.bar(new double[]{a + sx * trimmer, under, a + sz * far}, new double[]{a + sx * far, under, a + sz * trimmer}, FLANGE, UP, NO_ENDS, Material.STEELWORK, false);
+            u.bar(around(a, a, wall - .03, t, seat), around(a, a, rho + .03, t, seat), .12, UP, BOTH_ENDS, Material.SUPPORT, true);
         }
 
         // ---- The bottom ports: the effluent down from the bottom head to the port row and out its side; the quench at
@@ -169,8 +172,8 @@ final class PilotReactorLook {
         var fittings = new ArrayList<double[]>();
         TrickleBedReactorDesign.quenchRisers(u, pipework, a, wall, line, plan, header, fittings);
         // The catalyst dump nozzle, 45° down from the bottom head at the front right.
-        double dump = Math.max(.06, .04 * d), rho = .6 * wall;
-        TrickleBedReactorDesign.dumpNozzle(u, a, rho + .05, -3 * Math.PI / 4, yB - Math.sqrt(wall * wall - rho * rho) - .05, dump, .3 + 2 * dump);
+        double dump = Math.max(.06, .04 * d), out = .6 * wall;
+        TrickleBedReactorDesign.dumpNozzle(u, a, out + .05, -3 * Math.PI / 4, yB - Math.sqrt(wall * wall - out * out) - .05, dump, .3 + 2 * dump);
 
         // ---- The top: the run's tee, the feed to the front face and the hydrogen to the left one.
         int teeSides = ProcessUnit.sides(p);
