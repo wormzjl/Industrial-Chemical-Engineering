@@ -571,9 +571,11 @@ function metalClasses(f) {
 // sizes (READ, Pham 2025), and the temperature limit of a run at one product sulfur (FIT: 420 C, the top of Alvarez and Ancheyta's tests)
 const COVER = 0.4, COVER_CAP = 1.5, DEPOSIT_LOSS = 0.7, SHELL_FLOOR = 1e-3, D_FREE = 1.5, D_ASPH = 5.0, LIFE_LIMIT = 693.15;
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
+// LAW_SLICES: the slices a bed's wear is kept in (20 until 2026-12-12; the owner: a bed section is one bulk, so 1). Another value than the fixture's is a test: no fixture is written.
+const SLICES = +(process.env.LAW_SLICES || 20);
 function life(design, f, o, kM0, hours, classes) {
   // o.hold (K0.3): the sulfur removal to hold; the temperature is raised every 100 h to hold it, to o.Tlimit; the run ends when it cannot
-  const cat = pellet(design), n = 20, sg = sgOf(f);
+  const cat = pellet(design), n = SLICES, sg = sgOf(f);
   const CLS = classes || metalClasses(f);
   must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
   let T, rL, muL, cRef, cEq, eorT = null;
@@ -1210,6 +1212,5 @@ if (FIXTURE) {
   const file = path.join(root, 'tools', 'catalyst-law', 'catalyst-law.json'), text = JSON.stringify(fixture, null, 1) + '\n';
   const walk = (x, at) => { if (typeof x === 'number') must(Number.isFinite(x), 'the fixture holds a number that is not finite at ' + at); else if (x === null || x === undefined) must(at.endsWith('.A'), 'the fixture holds nothing at ' + at); else if (typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, at + '.' + k); };
   walk(fixture, 'fixture');
-  fs.writeFileSync(file, text);
-  console.log(`\n== fixture: ${file} (${(text.length / 1024).toFixed(0)} kB)`);
+  if (SLICES === 20) { fs.writeFileSync(file, text); console.log(`\n== fixture: ${file} (${(text.length / 1024).toFixed(0)} kB)`); } else console.log(`\n== no fixture written: LAW_SLICES=${SLICES}`);
 }
