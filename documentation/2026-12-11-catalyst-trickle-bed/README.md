@@ -77,6 +77,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the pilot look's references seen and its specification written (work plan section 6); the W1 fields thread started with a hold; K2 read, one stale value sent back (the bound carrier's diameter in two records).
 - 2026-12-12: package K2 (pellet, pore diffusion, state, activity, coke, wear, regeneration; `records.mjs`) merged into the batch branch at `c48dc950c` after one fix; K3's part 2 and P0b's part 2 released.
 - 2026-12-12: W1.6 decided on the W1 thread's question: no port class or order changes in the shape; the engine matches the reactor's ports by role (W2.2).
+- 2026-12-12: K3's part 1 reported; its part-2 questions decided (one integrator, the law check's plug in tests only; the hydraulics anchor; capacity from the records; Stangeland's rate curve; thermowells by zone and depth; T8's example corrected).
 
 ## K0 running record
 
