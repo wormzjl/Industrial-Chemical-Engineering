@@ -201,7 +201,7 @@ The temperature feedback is in the march, so a hydrocracking zone without enough
 | Equipment shape fields | Zone heights, thermowell heights, distributor flags | 21 (taken on the batch branch) |
 | Fluid facts | `ReactorFacts` section | Inside 37, appended |
 | State | Reactor state, jobs | 58 (taken on the batch branch) |
-| Network protocol | Reactor views, shop and designer packets | `icheme-43` on (taken on the batch branch) |
+| Network protocol | Reactor views, shop and designer packets | `icheme-43` and on (taken on the batch branch) |
 | Sheet file | `catalysts`, the reactor's door | New keys, as `crude` was added |
 | Item data components | Catalyst design, catalyst state | New components, no number |
 | Datapack | `catalyst_supports`, `catalyst_phases`, the `catalytic` law, four solute records, `saturable_hydrogen` | Records with revisions; in no identity |
