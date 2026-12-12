@@ -237,8 +237,11 @@ final class PilotReactorLook {
         double edge = left ? HOLE : WIDTH - HOLE, outer = left ? 0 : WIDTH, from = Math.min(edge, outer);
         u.platform(new Access.Line(new double[]{edge + (left ? -g : g), 0, h0}, Z, left ? X : BACK_X, 2 * HOLE_HALF), level, WIDTH - HOLE + g, Access.RAILED, false, false);
         u.fill(a, a, opening, body, 24, level);
-        u.railing(new Access.Line(new double[]{from, 0, h0}, X, BACK_Z, HOLE), level, 0);
-        u.railing(new Access.Line(new double[]{from, 0, h1}, X, Z, HOLE), level, 0);
+        // The hole's two rails face the hole from the decks beside it: a rail's band a player meets lies behind it, on
+        // those decks, so the hole keeps its 0.9 m for the climber (W1 thread's measure, 2026-12-12: facing out of the
+        // hole each band stood 0.2 m inside it and the climb stopped under the landing).
+        u.railing(new Access.Line(new double[]{from, 0, h0}, X, Z, HOLE), level, 0);
+        u.railing(new Access.Line(new double[]{from, 0, h1}, X, BACK_Z, HOLE), level, 0);
         u.railing(new Access.Line(new double[]{outer, 0, h0}, Z, left ? BACK_X : X, 2 * HOLE_HALF), level, 0);
     }
 }
