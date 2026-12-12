@@ -334,7 +334,7 @@ final class FixedPlug {
         var level = cokeLevel(f, pellet, o, p, cokeReference);
         double tM = d(CONSTANTS, "T_M"), eM = d(CONSTANTS, "E_M"), v = d(CONSTANTS, "freeVanadium") * CUBIC_CENTIMETRE_PER_GRAM;
         double oil = o.lhsv * 999 * p.gravity / pellet.bulkDensity() * slices * stepHours;
-        var c = new Wear.Conditions(o.kelvin, p.viscosity, 1, residence(pellet, o, p) / slices, oil, stepHours, level.level(), level.atReference(),
+        var c = new Wear.Conditions(o.kelvin, p.viscosity, o.wet, residence(pellet, o, p) / slices, oil, stepHours, level.level(), level.atReference(),
                 new Wear.Rate(v, eM, tM), new Wear.Rate(v * d(CONSTANTS, "nickelFactor"), eM, tM),
                 new Wear.Rate(d(CONSTANTS, "asphalteneConversion") * CUBIC_CENTIMETRE_PER_GRAM, d(CONSTANTS, "E_A"), tM), d(CONSTANTS, "D_ASPH") * NANOMETRE);
         double metal0 = f.mix(f.nickel) + f.mix(f.vanadium);

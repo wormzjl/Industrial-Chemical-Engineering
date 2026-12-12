@@ -386,7 +386,10 @@ public final class BedSolve {
         done.depositShares = new double[states.size()][BedTable.METAL_CLASSES];
         double standard = thermo.standardDensity(phases.liquidMoles());
         var reference = referencePellet(in);
-        double cokeReference = CokeLaw.level(pellet, reference, 0, 1, CokeLaw.REFERENCE_KELVIN).atReference();
+        // the coke's reference level: the pellet's and the oil's asphaltenes (no temperature or hydrogen term), as the wear's passes count it
+        int asphalteneTag = axis.tag("asphaltenes");
+        double asphaltenesShare = asphalteneTag < 0 || cutMass <= 0 ? 0 : stream.tag(asphalteneTag) / cutMass;
+        double cokeReference = CokeLaw.level(pellet, reference, asphaltenesShare, 1, CokeLaw.REFERENCE_KELVIN).atReference();
         Activity[] activities = new Activity[slices];
         for (int s = 0; s < slices; s++) {
             var state = s < states.size() ? states.get(s) : CatalystState.fresh(1);
@@ -488,7 +491,7 @@ public final class BedSolve {
             rateHydrogen[k] = BedKinetics.first(kl.row(), pellet, in.catalysts().reference().apply(kl.law().referenceCatalyst()), BedKinetics.pores(pellet, activities[0]), fresh, kl.diameter()).hydrogen();
         }
 
-        int nitrogenTag = axis.tag("nitrogen"), asphalteneTag = axis.tag("asphaltenes");
+        int nitrogenTag = axis.tag("nitrogen");
         double nitrogenIn = nitrogenTag < 0 ? 0 : stream.tag(nitrogenTag);
         var half = half(axis, phases, thermo, slope, 0, standard);
         double ammoniaIn = axis.ammonia() >= 0 ? stream.moles()[axis.ammonia()] : 0;
@@ -514,7 +517,7 @@ public final class BedSolve {
         var aRate = asphaltenes == null ? zeroRate : new Wear.Rate(asphaltenes.constant(), asphaltenes.activationJoulePerMole(), asphaltenes.referenceKelvin());
         double[] metal = new double[BedTable.METAL_CLASSES];
         for (int q = 0; q < metal.length; q++) metal[q] = cutMass > 0 ? metalIn[q] / cutMass : 0;
-        double asphaltenesLeft = 1, asphaltenesShare = asphalteneTag < 0 || cutMass <= 0 ? 0 : stream.tag(asphalteneTag) / cutMass;
+        double asphaltenesLeft = 1;
         double[][] sliceRemoved = new double[slices][BedTable.METAL_CLASSES];
         double hydrogenReference = Solubility.referenceHydrogen(COKE_REFERENCE_PASCAL, CokeLaw.REFERENCE_KELVIN, standard);
 
