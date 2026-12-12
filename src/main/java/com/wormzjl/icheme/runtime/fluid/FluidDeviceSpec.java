@@ -170,14 +170,26 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     public FluidDeviceSpec withCharge(double temperature,double pressure,double[] composition){return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio,boiler,towerTds);}
     /**
      * A pressure safety valve's set pressure, Pa absolute (decision D3 of the plan): from 10 kPa over the game's ambient to
-     * 20 MPa over it (10 MPa until batch 2026-12-12-pressure-limit-20-mpa); 300 kPa over it when fitted.
+     * 20 MPa over it (10 MPa until batch 2026-12-12-pressure-limit-20-mpa), on a boiler to its drum's top ({@link #reliefTop});
+     * 300 kPa over it when fitted.
      */
     public static final double MIN_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e4,MAX_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+2e7,DEFAULT_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+3e5;
     /**
      * Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes: in
      * range, above its blanketing valve's vent pressure, and above a desalter's control pressure (D1).
      */
-    public boolean reliefTakes(double value){return reliefTakes(value,blanket)&&!(pressureSet()>0&&setRefused(pressureSet(),value));}
+    public boolean reliefTakes(double value){return reliefTakes(value,blanket,reliefTop())&&!(pressureSet()>0&&setRefused(pressureSet(),value));}
+    /**
+     * The highest set a pressure safety valve on a device with these settings takes, Pa absolute ({@link #reliefTop(Boiler)}).
+     */
+    public double reliefTop(){return reliefTop(boiler);}
+    /**
+     * The highest set a pressure safety valve takes on a device with boiler facts {@code boiler} (null: none), Pa absolute: a
+     * boiler's drum top, {@link com.wormzjl.icheme.science.fluid.network.BoilerLaws#MAX_SET} (101 bar), as before batch
+     * 2026-12-12-pressure-limit-20-mpa (P0b.3 of the catalyst work plan): the drum's steam table ends at
+     * {@code BoilerTable.TOP_PRESSURE} (133 bar), so a valve set above it could never lift; else {@link #MAX_RELIEF}.
+     */
+    public static double reliefTop(Boiler boiler){return boiler!=null?com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET:MAX_RELIEF;}
     /**
      * Whether a pressure safety valve set to {@code relief} Pa (0: none fitted) refuses a desalter's pressure control set
      * {@code set} Pa: one at or above the valve's set (D1; owner decision D7 of the Codex GUI/runtime review). The valve stays
@@ -198,8 +210,13 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * {@link com.wormzjl.icheme.science.equipment.EquipmentShape#MAX_OPERATING_PRESSURE}.
      */
     public static double refreshedOperatingPressure(FluidDeviceSpec former,double shaped,double relief){return former.desalterPressure==0&&setRefused(shaped,relief)?former.operatingPressure:shaped;}
-    /** Whether a safety valve takes the set pressure {@code value} beside a blanketing valve set to {@code blanket} (0: none). */
-    public static boolean reliefTakes(double value,double blanket){return value>=MIN_RELIEF&&value<=MAX_RELIEF&&(!(blanket>0)||value>com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(blanket));}
+    /** Whether a safety valve takes the set pressure {@code value} beside a blanketing valve set to {@code blanket} (0: none), on a device that is no boiler. */
+    public static boolean reliefTakes(double value,double blanket){return reliefTakes(value,blanket,MAX_RELIEF);}
+    /**
+     * Whether a safety valve takes the set pressure {@code value} beside a blanketing valve set to {@code blanket} (0: none),
+     * up to {@code top} Pa ({@link #reliefTop}).
+     */
+    public static boolean reliefTakes(double value,double blanket,double top){return value>=MIN_RELIEF&&value<=top&&(!(blanket>0)||value>com.wormzjl.icheme.science.fluid.network.GasBlanket.ventPressure(blanket));}
     /** The largest vessel volume, m³ (a floating-roof tank 40 m across with 23 m of fill holds about 28,900 m³, owner
      * decision FR6), and the tallest level height, m. */
     /** A gas blanketing valve's set pressure, Pa absolute: from 5 kPa over the game's ambient to 10 bar over it; 20 kPa over it when fitted. */
@@ -226,7 +243,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         if(!Double.isFinite(towerTds)||!com.wormzjl.icheme.science.fluid.network.TowerLaws.settable(towerTds)||towerTds!=0&&tower==null)throw new IllegalArgumentException("Invalid cooling tower blowdown target");
         if(tower!=null&&(!open||Math.abs(tower.basinVolume()-volume)>1e-8*volume||levelHeight!=com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH))throw new IllegalArgumentException("A cooling tower needs its own open basin geometry");
         if(!(blanket>=0)||!Double.isFinite(blanket)||blanket>0&&(open||blanket<MIN_BLANKET||blanket>MAX_BLANKET))throw new IllegalArgumentException("Invalid gas blanket pressure");
-        if(!(relief>=0)||!Double.isFinite(relief)||relief>0&&(open||!reliefTakes(relief,blanket))||relief==0&&reliefFace!=null)throw new IllegalArgumentException("Invalid relief set pressure");
+        if(!(relief>=0)||!Double.isFinite(relief)||relief>0&&(open||!reliefTakes(relief,blanket,reliefTop(boiler)))||relief==0&&reliefFace!=null)throw new IllegalArgumentException("Invalid relief set pressure");
         if(ambient&&(open||tower!=null||blanket>0||relief>0||solids.volumeFraction()>0))throw new IllegalArgumentException("The atmosphere is a plain gas boundary");
         if(!(operatingPressure==0||operatingPressure>=com.wormzjl.icheme.science.equipment.EquipmentShape.MIN_OPERATING_PRESSURE&&operatingPressure<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)
                 ||!(desalterPressure==0||desalterPressure>=MIN_RELIEF&&desalterPressure<=MAX_RELIEF)||!(interfaceHeight==0||interfaceHeight>0&&interfaceHeight<.9*levelHeight)
