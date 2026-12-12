@@ -30,7 +30,32 @@ Package C1 of [CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYS
 
 ## Runs
 
-Not run yet (part 2 waits for a free lane). The runs: `./gradlew testClasses --max-workers=4`; `node tools/merge-lane/affected.mjs select --since 70b154f29`; the `PICK` lines, stripped, through `--init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/catalyst-item/picks.txt --max-workers=4` with the tasks they name; then `./gradlew runFluidGameTestServer -PfluidGameTestBatches=catalyst -PfluidGameTestNamespaces=icheme_fluid_test -PfluidGameTestRunId=catalyst-item --max-workers=4`.
+Run by the K1 thread on branch `claude/catalyst-item-shop-run` (C1's `6e83a63d6` with the batch branch `0624b47cb` merged at `6feedd4b0`; lane 2, `--max-workers=4`). `testClasses` compiled with no error; no compile fix was needed. `LanguageFilesTest` and `UnitTextTest` were not run (a batch's rule).
+
+| Run | Head | Picks | test | holdGates | equipmentGates | Result |
+|---|---|---|---|---|---|---|
+| 10 | `6feedd4b0` | `select --since 0624b47cb` (the main thread's choice; since `70b154f29` it picked 961 classes, the merge's), no FULL | 555 classes, 3612 tests, 2 failed | 4 suites of 5 picks, 51, 0 | 25, 292, 2 failed | C1: `FormatsTableTest`, `TutorialTextTest`; outside C1: two `ProcessUnitTest` |
+| 11 | `b85e37899` | `select --since 6feedd4b0`, no FULL | 434, 2713, 0 | 4 of 5, 51, 0 | 19, 243, 2 failed | outside C1 only: the same two `ProcessUnitTest` |
+| GameTest | `b85e37899` | `runFluidGameTestServer -PfluidGameTestBatches=catalyst -PfluidGameTestNamespaces=icheme_fluid_test -PfluidGameTestRunId=catalyst-item` | | | | 3 of 3 passed, a fresh world |
+
+No OutOfMemoryError in either run (the 1 GB fork heap is in the merge).
+
+Fixes, one cause one commit:
+
+- `c647c427f`, `FormatsTableTest.everyRowStatesTheValueItsCodeDeclares`: the two rows for the item components and the shop's tags named only the codec files, no constant, inline string or digest tag the test can check. Now one row per component id (`catalyst_design`, `catalyst_state`, inline in `ModItems.java`) and per tag name (`Designs`, `Slots`, inline in `CatalystShopBlockEntity.java`), as the pipe tool's row; the descriptions are unchanged.
+- `b85e37899`, `TutorialTextTest.theEquipmentAndItemLinesAreShortAndPlain`: `tutorial.icheme.item.catalyst.serves` was two sentences of 21 words; an item line is one sentence of at most 14. Now "100 kg of a hydroprocessing catalyst, with its design and wear, for reactor beds."
+
+Outside C1, reported and not fixed: `ProcessUnitTest.statedZonesKeepTheirDecksTwoMetresApart` (expected 49392, was 65856) and `ProcessUnitTest.aStatedReactorsLeastSupportKeepsItsLowestValveDeckOverTheHeader` (expected [443583, 28296, 28296], was [582012, 28296, 56592]). C1 changes nothing under `science/`; both tests and the layout came with the batch branch (the pilot look, `128163c29`; W1, `5b5867dbd`).
+
+## Memory per item and per block (owner, 2026-12-12: "try minimize the reactor ram footprint")
+
+Read, not changed:
+
+- `catalyst_state` is a record of eight doubles: primitives only.
+- `catalyst_design` holds the whole `CatalystDesign` by value on each stack: the name and support id strings, a list of `Loading` records with phase id strings, an `Additives` record, an `Optional<Zeolite>`, enums. About 15 to 25 objects a stack. Every stack decoded from a save or a packet holds its own copy: nothing interns equal designs. Equal stacks merge, so this costs per stack, not per item. A reactor that keeps an `ItemStack` or a `CatalystDesign` per bed (C1.6 or K3) would hold one such copy per bed unless designs are shared by value.
+- No support or phase record is copied into an item or the shop: the design carries their ids, and the shop and tooltip look them up in the catalog.
+- The shop's block entity holds up to 32 named designs (each a full `CatalystDesign`), any entries it could not read as `CompoundTag`s, and two slots. That is per shop, not per reactor.
+- The tooltip computes `Pellet.of` each time it is drawn (client CPU, nothing held).
 
 ## Values taken here, not stated by a plan row
 

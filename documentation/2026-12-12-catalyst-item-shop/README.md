@@ -15,6 +15,7 @@ Status: in progress since 2026-12-12, branch `claude/catalyst-item-shop-74763e` 
 ## History
 
 - 2026-12-12, C1 part 1 (sub-thread, Opus): C1.1 to C1.5 written with their tests (`7b3ee753d`, `cd2ebbdea`), no Gradle run yet (both lanes taken). Three values sent to the main thread, answered the same day: the burn at 723.15 K for 12 h, no rejuvenation, the state written exact (T9's rounding withdrawn); built in the next commit.
+- 2026-12-12, C1 part 1 run (the K1 thread, Opus, branch `claude/catalyst-item-shop-run` with the batch branch merged): compiled clean; two C1 fixes (`c647c427f` the FORMATS rows, `b85e37899` the item's tutorial line); runs 10 and 11 and the GameTest batch `catalyst` (3 of 3) pass but for two `ProcessUnitTest` failures outside C1; the memory per item and block read for the owner's rule (review).
 
 ## Open items
 
