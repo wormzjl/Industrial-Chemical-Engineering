@@ -20,9 +20,22 @@ A trickle bed takes oil and hydrogen down through one to four catalyst zones. In
 
 Units: SI inside; the correlations' and the kernel's own units converted at the constants (Celsius at 273.15; 22.414 Nl/mol; Pa per MPa; the specific gravity over 999.016 as the law check takes it). `exp`, `pow`, `cbrt` through `DeterministicMath`. The package imports nothing from Minecraft or `runtime`.
 
+## What the code does (part 2)
+
+Part 2 follows K2's merge (`ab3d85c93`) and the main thread's decisions on part 1's open items (thermowells by zone and depth; saturation's capacity from the records' `saturable_hydrogen`; Stangeland's eq. 4 in production, Mohanty's form in the tests only; the hydraulics anchor the fixture's two beds; `BedLife` loops `BedSolve`, no fixed plug or bed-mean state in `src/main`).
+
+| Step | Commit | What |
+|---|---|---|
+| K3.5 | `403d4bce8`, `ae9641b4e` | `BedKinetics`: a class's first-order rate on K2's `Activity` and `PoreDiffusion` (intrinsic constant, effectiveness, the hydrogen term); its parameters in `Row`, `Row.of(Catalytic)` |
+| K3.8, K3.9 | `403d4bce8`, `ae9641b4e`, `f9bca5bc7` | `BedStream`, `BedTable` (`Axis`, zones, conversions, cracks, notices `SOLUBILITY_EXTRAPOLATED`, `LOW_WETTING`, `EXCURSION`, `PRESSURE_DROP_HIGH`, `DRY_ZONE`), `BedCycle` (the table applied to what the account took: classes by carrier, cracking by the kernel's rows, quench bounded by the valve and the account, deposits, readings). The effluent is the worked stream, so a shortage never leaves a component below 0. `BedCycle.apply(Laws, conversions, cracks, inlet)` is the zone arithmetic `BedSolve` shares |
+| K3.10 | `bdee17d83` | `BedBands`: when a table stands against the account's inlet |
+| K3.12 | `ae9641b4e` | `BedLife`: the life's loop; per mark a solve on the slices' states, then `Wear.lay` on each slice; a zone is spent when no slice has an open pore volume. Its solve is a function (`BedSolve` in production, the plug in the tests) |
+| K3.7 | `f9bca5bc7`, `51675bb55`, `712db2a06` | `BedSolve`, zone by zone: quench mixed in; an inlet PH flash; a zone without catalyst or items passes the flow through; hydraulics on the pellet's bed void; a dry zone gives `DRY_ZONE`, rates 0. Then a march per slice on `StiffMarch`: each sulfur and nitrogen class's extent `u = -ln(share left)` and each cut's cracking extent, marched as `ln(1 + u)` at 1e-4; each cut's saturation share. The temperature along the zone is the inlet's plus a slope on the heat released, the slope from a PH flash at the zone's half. Metals by `Wear.pass` at each slice's mean temperature. The outlet by `BedCycle.apply` and a PH flash: three flashes a zone. Coke counted against the oil's asphaltenes (`51675bb55`: the reference had read 0 asphaltenes). Counters `bedSolves`, `bedFlashes`, `bedMarchSteps` |
+| axis | `712db2a06` | `BedTable.Axis.cutIndices` and `kernelIndex`: the kernel's cuts wherever they stand in the component list; `EngineBedThermo.axis(tags)` the bed's axis on the engine's own order (the engine puts the light gases first). `BedSolve.Cuts.of` and `BedCycle.crack` map the kernel's entries through it |
+
 ## Results that moved
 
-None: a new package; `SolverDiagnostics` gains three counters that nothing records yet.
+None outside the package: a new package; `SolverDiagnostics` gains three counters that only `BedSolve` records. Inside, in part 2: the march's tolerance moved from 1e-5 on `u` to 1e-4 on `ln(1 + u)` (`712db2a06`); `BedSolvePlugTest`'s bands moved by at most 1e-4 (bedCut's sulfur ratio 0.9789 to 0.9788, its 100-times-the-gas ratio 1.000087 to 1.000025).
 
 ## Tests (part 1)
 
@@ -37,6 +50,30 @@ Runs (`affected.mjs select`, `--max-workers=4`; scratch in `tmp/k3-part1/`):
 
 No `FULL` line in either run.
 
+## Tests (part 2)
+
+| Class | What | Band (measured) |
+|---|---|---|
+| `FixedPlug`, `FixedPlugTest` | The law check's own fixed scheme in the test sources: `sulfurPlug`, `nitrogenPlug` (2), `bedCut`, `residueZone`, `standingRun`'s seven marks through `BedLife`, saturation's plugs | 1e-9 (capacity and hydrogen 1e-5, from the records' six digits) |
+| `BedSolvePlugTest` | `BedSolve` on `IsothermalBedThermo`, one zone, against the plug | sulfur in `-ln(1-x)`: +1.8 % (sulfurPlug), -2.1 % (bedCut), band 3 %; at 100 times the gas: 3e-4, band 1e-3; nitrogen -0.2 and -0.3 %, band 0.5 %. Cause: the solve's gas phase (hydrogen falls as it is consumed; the hydrogen sulfide's share counts the inert butane), the plug's pressure is hydrogen alone. A table the solve made closes in `BedCycle` (mass, components, tags, energy at 1e-12) and the cycle at its inlet removes the solve's sulfur at 1e-9 |
+| `BedLifeSolveTest` | `BedLife` + `BedSolve` against the harness's `standingRun` to 2000 h, at the law check's wetting | metals, nickel, vanadium, asphaltenes, site activity, metal mean and top, coke, mouth pore: band 2 % (coke +0.9 to +1.4 %, the rest within 0.6 %). Sulfur in `-ln(1-x)`: -1.5 % to 0, band 3 %. Nitrogen: -3.9 % to -2.1 %, band 5 %. Cause: per-slice states in the solve against the bed-mean state in the harness, and the falling hydrogen |
+| `BedSolveAnchorsTest` | On `EngineBedThermo`: the diesel on the chelated catalyst at 6 MPa, space velocity 1.67, 335, 345, 355 °C; the fixture's two hydraulic beds | Diesel: 0.00 mg/kg at all three (the law check's isothermal plug: 17, 4, 0); the adiabatic rise is 64, 61, 57 K. 3 flashes and 227 to 257 steps a zone. Hydraulics: 28.5 against 23.7 mbar/m (+20 %), 178.5 against 120.3 (+48 %); wetting 0.441 against 0.533, 1.000 against 1.000. Bands: 30 % on the short bed, 60 % on the long one (see Open items) |
+| `BedBandsTest`, `BedCycleShortageTest`, `BedCycleConservationTest` | The bands; a quench or hydrogen shortage; conservation on random tables | 1e-12 |
+
+Runs (part 2; `select --since`, `--max-workers=4`, `LanguageFilesTest` and `UnitTextTest` left out):
+
+| Run | Since | Picked | Result |
+|---|---|---|---|
+| 3 | at `403d4bce8` | 784 `test`, 15 `holdGates`, 84 `columnGates`, 13 `equipmentGates` files | green |
+| 4 | `403d4bce8` | 34 | 1 failure: the shortage bound's last 1e-12 (fixed in the test) |
+| 5 | `bdee17d83` | 35 | `BedCycleShortageTest`: the effluent re-summed below 0 (fixed: the effluent is the worked stream) |
+| 6 to 8 | `ae9641b4e` | 40 | green |
+| 9 | `f9bca5bc7` | 41 | green |
+| 10 | `51675bb55` | 42 (`test` 38 of 826 classes; no gate class) | green |
+| — | — | `BedSolvePlugTest` alone after `a8e3ca319` (test only) | green, 4 of 4 |
+
+No `FULL` line.
+
 ## Values taken here (mine, open to veto)
 
 - The single-phase bed: Ergun's 150 and 1.75 (the textbook constants; no source in the plans). Gas alone: no liquid, wetting 1 (plan K3.4 states the wetting). Liquid alone: the void full, wetting 1. No flow: no gradient.
@@ -48,12 +85,19 @@ No `FULL` line in either run.
 - The kernel refuses `B` outside -2 to 1 (where a share would go negative: the law check's own check) and a negative `C`; the entry written as 1 less the others is the row's largest.
 - `FixedBedThermo` (tests only): the law check's diesel bed's density and viscosity, gas heat capacities 29, 36, 38 J/(mol K), cuts 2.9 kJ/(kg K).
 
+- Part 2, `BedSolve`: the flashes at the outlet pressure set (the bed's pressure drop left out of the flashes); a quench priced uniformly per mole (its enthalpy over its moles); the heat capacity's estimate where the thermo gives none, 29.3 J/(mol K) for the gases and 2800 J/(kg K) for the rest; `PRESSURE_DROP_HIGH` when the cumulative drop passes the zone's pellet's crush strength; `EXCURSION` 100 K above the pellet's limit stops the march; a thermowell below a zone's bed reads the zone's outlet; `LOW_WETTING` under 0.8; the march's tolerance 1e-4 on `ln(1 + u)`.
+- Part 2, saturation and cracking: saturation's target share read from the equilibrium at the slice's hydrogen fugacity; saturation and cracking scaled by the slice's site activity and wetting, as the classes are. Cracking's acid function is 1 (a kernel present: the record's rate), pending the main thread's answer on scaling by the support's acid sites.
+- Part 2: the space velocity's basis is the feed's real standard density, not `999 sg`.
+- Part 2, tests: `IsothermalBedThermo` (fixed temperature and properties, cuts liquid, the rest gas, heat capacity infinite); an inert butane gives the plug's hydrogen partial pressure.
+
 ## Open items
 
-1. **Part 2, for the main thread before it starts: the march against the fixture at 1e-9.** Section 4 asks the one-zone march cases (`sulfurPlug`, `nitrogenPlug`, `residueZone`, `bedCut`) and K3.12's `standingRun` at 1e-9, and K3.7 builds the march on `StiffMarch`. The law check's plug is its own fixed scheme: 400 equal steps, each a factor `exp(-k η τ/400)` with the hydrogen sulfide term from the step's start (`hds`), and `life` loops it per 20 h with slice states. An adaptive `StiffMarch` reaches the plug's exact solution, which differs from the 400-step product by its step error, far above 1e-9. Options: (a) the tests pin `BedKinetics`' rates by running the law check's fixed scheme in the test (or in a small pure `FixedPlug` beside `BedSolve`), at 1e-9, and `BedSolve`'s march is checked against the same cases at a stated band (its error against the 400-step scheme); (b) `BedSolve` marches the law check's fixed scheme itself (no `StiffMarch`); (c) the march cases at a band, not 1e-9. Recommended: (a), the plan's `StiffMarch` kept and the laws pinned exactly.
-2. **Plan T8's example** (a 0.4 m pilot zone of 1 m holds one item) needs a bulk density of at least 796 kg/m³; the reference pellet's 685 kg/m³ gives 86 kg, no whole item. W1's pilot sizes may need a taller zone or the example a correction.
-3. **Check 6's second bed**: the work plan's numbers to expect say 36.5 mbar/m and wetting 0.68; the fixture's case `hydraulics` holds, for its second bed (twelve times the first's fluxes), 120 mbar/m and wetting 1. The anchor test of part 2 takes its band from one of them: which?
-4. **Saturation's capacity in part 2**: the cuts' `saturable_hydrogen` (K1, six digits) or the formula (`RateTerms.saturationCapacity`, the fixture's to 1e-9). The fixture tests the formula.
-5. **Hydrocracking's rate curve**: Stangeland's eq. 4 with the support's `A`, or Mohanty's eq. 9 (the record's constant is Mohanty's at the 638 K cut). Both are built and pinned.
-6. The code guide's map row for `science/reactor` is folded into the catalyst row, keeping the guide's README under 150 lines.
-7. `CatalystDesign`'s 13-argument constructor is used by `ReactorDesignTest`; K2 keeps it, so the merge needs no change there.
+Part 1's items 1, 3, 4 and 5 are settled by the main thread's decisions (the plug harness at 1e-9 and the solve at a band; the fixture's two beds; the records' capacity; Stangeland's eq. 4). Open:
+
+1. **Anchors not built**: the pilot gas oil (3600 and 450 mg/kg at 370 °C, 10 MPa, space velocity 4.58 and 0.85) and Mohanty's plant (5 wt% + 2, silica-alumina) are not in `BedSolveAnchorsTest` yet.
+2. **The diesel anchor on the engine leaves no sulfur**: the adiabatic bed rises 57 to 64 K (saturation's heat as well as sulfur's), so it runs 60 K hotter than the law check's isothermal plug. The test checks only that it stays under the plug. A pilot or a quenched bed would compare like with like.
+3. **The long hydraulic bed is +48 % on the engine**, against the plan's 30 %. The engine vaporises about 44 % of the diesel at 345 °C under the hydrogen: its gas carries 7.5 times the law check's mass flux at 2.4 times its density. The law check takes the oil all liquid and the gas pure hydrogen. The short bed is +20 %.
+4. **Cracking's acid sites**: scale the record's rate by the support's acid sites (silica-alumina 0.2 mol/kg) or not; asked of the main thread, built as 1.
+5. Vapour-phase hydrotreating in a dry zone (rates 0 with `DRY_ZONE` now); the bed void less the deposits in the hydraulics.
+6. Plan T8's example (a 0.4 m pilot zone of 1 m holds one item) needs a bulk density of at least 796 kg/m³; the reference pellet's is 685.
+7. The code guide's map row for `science/reactor` is folded into the catalyst row, keeping the guide's README under 150 lines.

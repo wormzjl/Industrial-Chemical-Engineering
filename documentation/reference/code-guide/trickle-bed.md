@@ -20,9 +20,11 @@ for a temperature, a flow or a size that meets a product. Inert packing is not i
 its catalyst items fill. Every law is the law check's (`tools/catalyst-law/law.mjs`) and is pinned to its fixture at a
 relative 1e-9 by `BedFixtureTest`. SI inside; the papers' units are converted at the constants.
 
-Built so far (K3 part 1, batch 2026-12-12-catalyst-bed-solver): the design, the property door, the solubility, the
-hydraulics, the hydrocracking kernel and the rate terms that need no catalyst state. The solve, the table, the cycle, the
-bands and the life (`BedKinetics`, `BedSolve`, `BedTable`, `BedCycle`, `BedBands`, `BedLife`) follow in part 2.
+The flow: `BedSolve` makes a `BedTable` from the design, the catalyst's slice states and a reference inlet, zone by
+zone (an inlet PH flash, the hydraulics, a march of the classes' extents slice by slice, an outlet PH flash: three
+flashes a zone). `BedCycle` applies that table to what the account took each cycle, with pure arithmetic (no property
+call); `BedBands` says when the table still stands against the account's inlet. `BedLife` loops the solve and K2's
+`Wear` over a catalyst's life. Pellet, activity, coke and wear are K2's ([catalyst.md](catalyst.md)).
 
 ## Class map
 
@@ -30,16 +32,24 @@ bands and the life (`BedKinetics`, `BedSolve`, `BedTable`, `BedCycle`, `BedBands
 
 | Class | Role | Lines |
 |---|---|---|
-| [`ReactorDesign`](../../../src/main/java/com/wormzjl/icheme/science/reactor/ReactorDesign.java) | The setup: diameter, `Zone` (set height, catalyst design or none, items), `Distributor` (quench on or off, valve capacity), thermowell heights, `Sets` (outlet pressure, each quench valve's flow set); `checked` names the refused field; `itemCapacity` (`floor(zone volume × bulk density / 100 kg)`) and `filledHeight` take the pellet's bulk density | 136 |
-| [`BedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedThermo.java) | The only door to properties: `tp`, `ph`, `standardDensity` (the cuts mixed by volume); a flash answers `Phases` or `Refused` | 38 |
+| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by `Wear.pass`, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 804 |
+| [`BedKinetics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedKinetics.java) | A class's first-order rate on `Activity` and `PoreDiffusion`: intrinsic constant, effectiveness, hydrogen term; `Row.of` a catalytic record | 109 |
+| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`), zones, conversions, cracks, notices, the reference inlet | 134 |
+| [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, deposits, readings; exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 490 |
+| [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the account's inlet | 58 |
+| [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the slices' states, a row at the marks, `Wear.lay` on each slice | 118 |
+| [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 55 |
+| [`ReactorDesign`](../../../src/main/java/com/wormzjl/icheme/science/reactor/ReactorDesign.java) | The setup: diameter, `Zone` (set height, catalyst design or none, items), `Distributor` (quench on or off, valve capacity), thermowell heights, `Sets` (outlet pressure, each quench valve's flow set), `Thermowell(zone, depth)`; `checked` names the refused field; `itemCapacity` (`floor(zone volume × bulk density / 100 kg)`) and `filledHeight` take the pellet's bulk density | 146 |
+| [`BedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedThermo.java) | The only door to properties: `tp`, `ph`, `standardDensity` (the cuts mixed by volume); a flash answers `Phases` or `Refused` | 47 |
 | [`Phases`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Phases.java) | A state's liquid and gas moles, densities, viscosities, enthalpy, temperature, pressure; `partialPressure` (`y_i P`) | 42 |
-| [`EngineBedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/EngineBedThermo.java) | `BedThermo` on `FluidThermodynamics` (`equilibriumTP`, `equilibriumPH`, the phase accessors); a null, an engine refusal or an aqueous phase is `Refused` | 92 |
-| [`Solubility`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Solubility.java) | Korsten and Hoffmann 1996: dissolved hydrogen and hydrogen sulfide (mol/m³) from the gas's partial pressures; a notice above 380 °C or a gravity above 0.97, never a hold | 91 |
+| [`EngineBedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/EngineBedThermo.java) | `BedThermo` on `FluidThermodynamics` (`equilibriumTP`, `equilibriumPH`, the phase accessors); a null, an engine refusal or an aqueous phase is `Refused`; `axis(tags)` the bed's axis on the engine's order | 99 |
+| [`Solubility`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Solubility.java) | Korsten and Hoffmann 1996: dissolved hydrogen and hydrogen sulfide (mol/m³) from the gas's partial pressures; a notice above 380 °C or a gravity above 0.97, never a hold; saturation's reference hydrogen | 115 |
 | [`BedHydraulics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedHydraulics.java) | Larachi 1991's gradient and saturation, Al-Dahhan and Dudukovic 1995's wetting; Ergun for one phase; surface tension 0.009 N/m | 73 |
-| [`StangelandKernel`](../../../src/main/java/com/wormzjl/icheme/science/reactor/StangelandKernel.java) | Stangeland 1974's product rows (Stangeland's and Mohanty's forms), each summing to 1 to the bit in `Row.total`'s order; the cuts' open edges; the two rate curves; hydrogen per kg cracked by the carbon balance | 151 |
-| [`RateTerms`](../../../src/main/java/com/wormzjl/icheme/science/reactor/RateTerms.java) | The sulfur law's hydrogen terms (plan T13), the Arrhenius factor, a class's rate on a pellet's functions, saturation's equilibrium share and capacity; the law check's gas constant 8.314462 | 75 |
+| [`StangelandKernel`](../../../src/main/java/com/wormzjl/icheme/science/reactor/StangelandKernel.java) | Stangeland 1974's product rows, each summing to 1 to the bit in `Row.total`'s order; the cuts' open edges; eq. 4's rate curve; hydrogen per kg cracked by the carbon balance (Mohanty's form is in the tests) | 144 |
+| [`RateTerms`](../../../src/main/java/com/wormzjl/icheme/science/reactor/RateTerms.java) | The sulfur law's hydrogen terms (plan T13), the Arrhenius factor, a class's rate on a pellet's functions, saturation's equilibrium share; the law check's gas constant 8.314462 | 63 |
 
-The three counters `bedSolves`, `bedFlashes` and `bedMarchSteps` are in `science/fluid/diagnostics/SolverDiagnostics`.
+The three counters `bedSolves`, `bedFlashes` and `bedMarchSteps` are in `science/fluid/diagnostics/SolverDiagnostics`,
+recorded by `BedSolve`.
 
 ## The laws, with their numbers
 
@@ -49,11 +59,17 @@ The three counters `bedSolves`, `bedFlashes` and `bedMarchSteps` are in `science
 - **Sulfur terms.** `C_H2^0.45 / (1 + K kS C_H2S (C_ref / C_H2)^0.2)²`, `K` 0.0481 m³/mol at 643.15 K with 2761 J/mol,
   `C_ref` 148.2 mol/m³ (Ma's), `kS` the pellet's metal pair; the records' fields.
 - **Hydraulics.** Check 6's two beds: 23.7 and 120 mbar/m, wetting 0.53 and 1 (the fixture's `hydraulics`).
-- **Saturation.** `y / (1 − y) = K f²`, a half at 663.15 K and 4 MPa, 62 kJ/mol; capacity half a mole of hydrogen per
-  mole of aromatic carbon, the aromatic share `0.4 (2.2 − H/C)`.
+- **Saturation.** `y / (1 − y) = K f²`, a half at 663.15 K and 4 MPa, 62 kJ/mol; capacity the cut records'
+  `saturable_hydrogen`.
+- **Cracking.** Stangeland's eq. 4 with the support kernel's `A`, normalised at the record's 638 K cut, times the record's
+  constant, Arrhenius, and `1 / (1 + K (N_org + 0.1 N_NH3))`.
+- **The march.** Extents as `ln(1 + u)` at 1e-4; under 400 steps a zone on the engine's diesel (227 to 257).
 
 ## Tests
 
 `BedFixtureTest` (the fixture's `hydraulics`, `kernel`, `sulfurTerms`, `saturation` capacity and equilibrium, the stated
 properties' Henry constants, the kernel's carbon), `BedThermoTest` (the engine's round trip and refusal; the tests'
-`FixedBedThermo`), `ReactorDesignTest`. The fixture is read from `science/catalyst`'s resource folder.
+`FixedBedThermo`), `ReactorDesignTest`. The fixture is read from `science/catalyst`'s resource folder. Part 2:
+`FixedPlug` (the law check's fixed scheme, test sources) and `FixedPlugTest` at 1e-9; `BedSolvePlugTest`,
+`BedLifeSolveTest` and `BedSolveAnchorsTest` against it and the engine at stated bands; `BedCycleConservationTest`,
+`BedCycleShortageTest`, `BedBandsTest`.

@@ -10,11 +10,13 @@ Status: part 1 built 2026-12-12 on branch `claude/catalyst-bed-solver-7bd3b1` fr
 
 ## Code areas
 
-The new `science/reactor` (`ReactorDesign`, `BedThermo`, `Phases`, `EngineBedThermo`, `Solubility`, `BedHydraulics`, `StangelandKernel`, `RateTerms`); three counters in `science/fluid/diagnostics/SolverDiagnostics`; tests under `src/test/java/.../science/reactor`; the law check's fixture copied byte for byte to `src/test/resources/com/wormzjl/icheme/science/catalyst/catalyst-law.json` (the same blob as K2's); the code guide's chapter [trickle-bed.md](../reference/code-guide/trickle-bed.md) and its row in the guide's map.
+The new `science/reactor` (`ReactorDesign`, `BedThermo`, `Phases`, `EngineBedThermo`, `Solubility`, `BedHydraulics`, `StangelandKernel`, `RateTerms`, `BedKinetics`, `BedStream`, `BedTable`, `BedCycle`, `BedBands`, `BedSolve`, `BedLife`); three counters in `science/fluid/diagnostics/SolverDiagnostics`; tests under `src/test/java/.../science/reactor`; the law check's fixture copied byte for byte to `src/test/resources/com/wormzjl/icheme/science/catalyst/catalyst-law.json` (the same blob as K2's); the code guide's chapter [trickle-bed.md](../reference/code-guide/trickle-bed.md) and its row in the guide's map.
 
 ## History
 
 - 2026-12-12, K3 part 1 (sub-thread, Opus high): K3.1 to K3.4, K3.6, K3.11 and the K2-free part of K3.5 (`4870e6097`, `d6bbd1356`, test fix `f12b8101c`); `BedFixtureTest` against the fixture at 1e-9; picked classes green at `f12b8101c` (run 1: 757 test classes and 11 hold-gate classes, the one failure of this package fixed; `LanguageFilesTest` waits for the translation commit); documents.
+
+- 2026-12-12, K3 part 2 (sub-thread, Opus high): K3.5, K3.7 to K3.10, K3.12 (`403d4bce8` to `a8e3ca319`); the plug harness at 1e-9; `BedSolve` against the plug, the life and the engine's anchors at stated bands; picked classes green at `712db2a06`, the last test-only commit's class green; documents.
 
 ## Open items
 
