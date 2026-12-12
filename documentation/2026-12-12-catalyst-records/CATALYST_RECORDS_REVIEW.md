@@ -21,7 +21,7 @@ Nothing a player sees changes. The catalog reads three new record kinds and elev
 | Tests | `7c5f5c8a0` | `CatalyticRecordTest`, `CatalystCatalogTest`, five cases in `MaterialSoluteTest`; `MaterialReactionTest`'s list leaves the catalytic records to `CatalyticRecordTest` |
 | Fixes | `bb52b728f` | `checkCatalytic` compared a part with its own parent; `build.gradle`'s column and equipment gate class lists gain `science/catalyst` (the catalog reads it) |
 | Fixes 2 | `7e52f2550`, `779f16f82` | Saturation's reference pressure named `reference_hydrogen_pascal` (the oil's dissolved hydrogen at 618.15 K and 5 MPa, apart from `hydrogen_reference_concentration`); hydrocracking's source names Mohanty eq. 22, the first stage (0.9906e7; the second's 0.7844e7), observed with the feed's nitrogen present; `RefineryImportTest` drops the catalytic records before the import (they name hydrogen sulfide); `MaterialReactionTest`'s revision loop and type message; the pore diameter compared at 7 digits |
-| Nitrogen | NITROGEN | Two `denitrogenation` records (free and bound) from the law check's nitrogen fit (main thread, K0 addendum `98ec8bb54`, `941a02cd9`; the three `tools/catalyst-law` files taken as they are): first order in the class's nitrogen on the hydrogenation function, the dissolved hydrogen to the power 1, absolute (the record's constant is the fixture's `K_NF` or `K_NB` over Ma's reference hydrogen, (cm3/(g s))(cm3/mol) in SI), 105 kJ/mol at 633.15 K, 6 hydrogen per nitrogen, 64.9 kJ per mole of hydrogen, makes `Ammonia`; the bound one `bound(0.02, resins and asphaltenes)` and the 2.62 nm carrier. `bound` is allowed on a denitrogenation record |
+| Nitrogen | `6bf1ef229` | Two `denitrogenation` records (free and bound) from the law check's nitrogen fit (main thread, K0 addendum `98ec8bb54`, `941a02cd9`; the three `tools/catalyst-law` files taken as they are): first order in the class's nitrogen on the hydrogenation function, the dissolved hydrogen to the power 1, absolute (the record's constant is the fixture's `K_NF` or `K_NB` over Ma's reference hydrogen, (cm3/(g s))(cm3/mol) in SI), 105 kJ/mol at 633.15 K, 6 hydrogen per nitrogen, 64.9 kJ per mole of hydrogen, makes `Ammonia`; the bound one `bound(0.02, resins and asphaltenes)` and the 2.62 nm carrier. `bound` is allowed on a denitrogenation record |
 | K1.9 | none | Dropped on the main thread's decision 9: dimethyl disulfide is a package of its own |
 
 ## The `catalytic` law's fields (SI)
@@ -37,7 +37,15 @@ Units by family: the sulfur classes m³/(kg s) (m³/mol)^0.45 (the fixture's (cm
 
 ## Tests
 
-RESULTS
+Every run took the classes `node tools/merge-lane/affected.mjs select` picked (no FULL line), `LanguageFilesTest` and `UnitTextTest` left out until the translation commit, with `--max-workers=4`. `verifyMaterialIndex` passes at `6bf1ef229`.
+
+| Run | Commit | Since | test | holdGates | columnGates | equipmentGates |
+|---|---|---|---|---|---|---|
+| 2 | `bb52b728f` | `0b53c269f` | 791 classes, 4964 tests, 8 failed | 15, 103, 0 | 84, 450, 0 | 25, 297, 0 |
+| 3 | `779f16f82` | `0b53c269f` | 788 classes, 4960 tests, 1 failed; 13 classes lost to a test-executor heap OOM (as in run 2) | 15, 103, 0 | 84, 450, 0 | 24, 296, 0 |
+| 4 | `6bf1ef229` | `779f16f82`, plus the four lost classes `select` no longer named | 780 classes, 4916 tests, 0 failed (the 13 lost classes ran) | 15, 103, 0 | 84, 450, 0 | 13, 161, 0 |
+
+Run 2's failures: `CatalystCatalogTest` (a pore diameter written to 7 digits), `MaterialReactionTest` ×2 (its revision loop met the catalytic records; the law type message), `RefineryImportTest` ×3 (its pre-import catalog has no hydrogen sulfide: the catalytic records leave it, by law type), `LanguageFilesTest` (expected before the translation commit), and the OOM. Run 3's: `MaterialReactionTest`'s site set (`ALL` now leaves `CATALYST_BED` out). `select`'s STEP notes: regression, GameTest and campaign due (`Reactions.java` changed): not run here, for the batch.
 
 ## Open items
 

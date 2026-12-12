@@ -14,7 +14,7 @@ Status: in progress since 2026-12-12, branch `claude/catalyst-records-55c28b` fr
 
 ## History
 
-- 2026-12-12, K1 (sub-thread, Opus): K1.1 to K1.8 built, one commit per step (`63884c12f` to `f8a448f2a`), tests at `7c5f5c8a0`, fixes at `bb52b728f`. Main thread's decisions taken (`7e52f2550`, `779f16f82`); K1.9 dropped (dimethyl disulfide is its own package); nitrogen records added on the K0 addendum (NITROGEN). RESULTS
+- 2026-12-12, K1 (sub-thread, Opus): K1.1 to K1.8 built, one commit per step (`63884c12f` to `f8a448f2a`), tests at `7c5f5c8a0`, fixes at `bb52b728f`. Main thread's decisions taken (`7e52f2550`, `779f16f82`); K1.9 dropped (dimethyl disulfide is its own package); nitrogen records added on the K0 addendum at `6bf1ef229`. Picked classes green in run 4 (test 780 classes, 4916 tests; the gates 15, 84, 13 classes), `verifyMaterialIndex` passes.
 
 ## Open items
 
