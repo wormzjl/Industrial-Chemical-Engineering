@@ -11,6 +11,8 @@
 // SI: (cm3/(g s))(cm3/mol)^n is (m3/(kg s))(m3/mol)^n times 1e-3 x 1e-6^n; mol/cm3 is 1e6 mol/m3; nm is 1e-9 m; MPa is 1e6 Pa.
 import fs from 'node:fs';
 import path from 'node:path';
+// A number as JSON: shortest round trip, in exponent form below 1e-3 (as the records hold them).
+const number = v => v !== 0 && Math.abs(v) < 1e-3 ? v.toExponential() : String(v);
 
 const root = process.cwd();
 const fixture = JSON.parse(fs.readFileSync(path.join(root, 'tools', 'catalyst-law', 'catalyst-law.json'), 'utf8'));
@@ -94,7 +96,7 @@ for (const [id, fields] of Object.entries(want)) {
   moved++;
   for (const c of changes) console.log(`${id}: ${c.field} ${c.now} in the record, ${c.value} from the fixture`);
   if (check) continue;
-  for (const c of changes) { const p = locate(text, c.keys, id); text = text.slice(0, p.start) + String(c.value) + text.slice(p.end); }
+  for (const c of changes) { const p = locate(text, c.keys, id); text = text.slice(0, p.start) + number(c.value) + text.slice(p.end); }
   const m = /^(.*)-r(\d+)$/.exec(record.revision);
   const revision = `${m[1]}-r${Number(m[2]) + 1}`;
   text = text.replace(/("revision":\s*")([^"]+)(")/, `$1${revision}$3`);
