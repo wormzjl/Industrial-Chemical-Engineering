@@ -157,6 +157,24 @@ class BedSolvePlugTest {
         }
     }
 
+    /** A table the solve made, every catalytic record on the residue, applied by the cycle: mass, components, tags and energy close (work plan section 4). */
+    @Test void aSolvedTableClosesInTheCycle() {
+        var c = JsonCase.of(CASES.getAsJsonObject("bedCut"));
+        var all = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var run = solve(c, all, 20, 4, null, 20);
+        var o = c.op();
+        var pellet = pellet(c.pellet());
+        double oil = o.lhsv() * 999 * c.properties().gravity() * (20 * ReactorDesign.ITEM_KILOGRAMS / pellet.bulkDensity()) / 3600;
+        var streams = streams(c.feed(), o, c.properties(), oil, null);
+        double seconds = 5;
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design(c.pellet())), 20)), List.of(), List.of(), new ReactorDesign.Sets(o.pascal(), List.of()));
+        var taken = new BedCycle.Taken(streams[0].times(seconds), streams[1].times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds);
+        var result = BedCycle.step(run.solved().table(), taken, 1e12, design);
+        BedCycleConservationTest.closes(AXIS, result, "a solved table");
+        assertTrue(result.readings().sulfurRemoved() > 0, "the cycle removes sulfur on the solved table");
+        assertEquals(run.solved().readings().sulfur(), result.readings().sulfurRemoved(), 1e-9, "the cycle at the table's own inlet removes the solve's sulfur");
+    }
+
     @Test void theSolvesNitrogenIsThePlugsWithinItsBand() {
         for (String k : List.of("diesel", "residue")) {
             var c = JsonCase.of(CASES.getAsJsonObject("nitrogenPlug").getAsJsonObject(k));
