@@ -20,9 +20,10 @@ for a temperature, a flow or a size that meets a product. Inert packing is not i
 its catalyst items fill. Every law is the law check's (`tools/catalyst-law/law.mjs`) and is pinned to its fixture at a
 relative 1e-9 by `BedFixtureTest`. SI inside; the papers' units are converted at the constants.
 
-The flow: `BedSolve` makes a `BedTable` from the design, the catalyst's slice states and a reference inlet, zone by
-zone (an inlet PH flash, the hydraulics, a march of the classes' extents slice by slice, an outlet PH flash: three
-flashes a zone). `BedCycle` applies that table to what the account took each cycle, with pure arithmetic (no property
+The flow: `BedSolve` makes a `BedTable` from the design, each zone's one catalyst state (a zone is one bulk) and a
+reference inlet, zone by zone (an inlet PH flash, the hydraulics, a march of the classes' extents from the zone's top to
+its bottom in two halves around a half-way PH flash, an outlet PH flash: three flashes a zone; the zone's mean
+temperature is Simpson's on the three, a thermowell reads straight lines between them). `BedCycle` applies that table to what the account took each cycle, with pure arithmetic (no property
 call); `BedBands` says when the table still stands against the account's inlet. `BedLife` loops the solve and K2's
 `Wear` over a catalyst's life. Pellet, activity, coke and wear are K2's ([catalyst.md](catalyst.md)).
 
@@ -32,12 +33,12 @@ call); `BedBands` says when the table still stands against the account's inlet. 
 
 | Class | Role | Lines |
 |---|---|---|
-| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by `Wear.pass`, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 804 |
+| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 804 |
 | [`BedKinetics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedKinetics.java) | A class's first-order rate on `Activity` and `PoreDiffusion`: intrinsic constant, effectiveness, hydrogen term; `Row.of` a catalytic record | 109 |
 | [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`), zones, conversions, cracks, notices, the reference inlet | 134 |
 | [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, deposits, readings; exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 490 |
 | [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the account's inlet | 58 |
-| [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the slices' states, a row at the marks, `Wear.lay` on each slice | 118 |
+| [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 118 |
 | [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 55 |
 | [`ReactorDesign`](../../../src/main/java/com/wormzjl/icheme/science/reactor/ReactorDesign.java) | The setup: diameter, `Zone` (set height, catalyst design or none, items), `Distributor` (quench on or off, valve capacity), thermowell heights, `Sets` (outlet pressure, each quench valve's flow set), `Thermowell(zone, depth)`; `checked` names the refused field; `itemCapacity` (`floor(zone volume × bulk density / 100 kg)`) and `filledHeight` take the pellet's bulk density | 146 |
 | [`BedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedThermo.java) | The only door to properties: `tp`, `ph`, `standardDensity` (the cuts mixed by volume); a flash answers `Phases` or `Refused` | 47 |
