@@ -123,7 +123,49 @@ class ConstructorColumnTest {
         out.add(serviced(design(Form.KETTLE, kettle.minSize(), kettle.minLength(kettle.minSize()), 1, 1, 0, 0), EquipmentShape.Service.STEAM_GENERATOR));
         out.add(serviced(design(Form.KETTLE, kettle.maxSize(), kettle.maxLength(kettle.maxSize()), 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT,
                 -VesselPlacement.MAX_SHIFT, true), EquipmentShape.Service.STEAM_GENERATOR));
+        // A trickle bed of four stated zones at its largest (shape fields 21, W1.7): its zones' reading row, the widest.
+        var reactor = UnitDesign.of(EquipmentShape.Kind.TRICKLE_BED_REACTOR);
+        out.add(zoned(design(Form.TRICKLE_BED_REACTOR, reactor.maxSize(), 4, 16, VesselPlacement.MAX_FORWARD, -VesselPlacement.MAX_SHIFT, -VesselPlacement.MAX_SHIFT, true),
+                List.of(new ConstructorColumn.Zone(6.5, 127.6), new ConstructorColumn.Zone(7, 137.4), new ConstructorColumn.Zone(7, 137.4), new ConstructorColumn.Zone(7, 137.4))));
         return out;
+    }
+
+    /** {@code d} with a trickle bed's stated zones {@code zones}. */
+    static ConstructorColumn.Design zoned(ConstructorColumn.Design d, List<ConstructorColumn.Zone> zones) {
+        return new ConstructorColumn.Design(d.form(), d.diameter(), d.length(), d.support(), d.forward(), d.right(), d.up(), d.bank(), d.column(), d.outlet(), d.reach(),
+                d.towerBank(), d.duty(), d.exchangerType(), d.still(), d.material(), d.exchangerBypass(), d.operatingPressure(), d.service(), zones);
+    }
+
+    /** Every paragraph of {@code rows}, inside their groups too. */
+    private static List<String> paragraphs(List<Column.Row> rows) {
+        var out = new ArrayList<String>();
+        for (var row : rows) {
+            if (row instanceof Column.Paragraph p) out.add(p.text());
+            if (row instanceof Column.Group g) out.addAll(paragraphs(g.rows()));
+        }
+        return out;
+    }
+
+    /**
+     * A trickle bed's design page (shape fields 21, W1.7): a manual draft keeps its diameter, beds and skirt rows and shows no
+     * zones; a draft with stated zones (a simulator's import) keeps the same rows and adds one reading row of each zone's
+     * height and catalyst, top first. The zones are shown, never stepped.
+     */
+    @Test void aTrickleBedShowsItsStatedZonesInOneReadingRow() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var manual = design(Form.TRICKLE_BED_REACTOR, 3, 3, 5, 1, 0, 0);
+        var plain = ConstructorColumn.design(manual, t);
+        var zoned = ConstructorColumn.design(zoned(manual, List.of(new ConstructorColumn.Zone(3.5, 24.74), new ConstructorColumn.Zone(4.5, 31.81),
+                new ConstructorColumn.Zone(6, 42.41))), t);
+        assertEquals(ConstructorColumn.buttons(plain.rows()).stream().map(Column.Button::key).toList(),
+                ConstructorColumn.buttons(zoned.rows()).stream().map(Column.Button::key).toList(), "the same rows and keys");
+        var before = paragraphs(plain.rows());
+        var after = paragraphs(zoned.rows());
+        assertEquals(before.size() + 1, after.size());
+        var row = after.stream().filter(p -> !before.contains(p)).findFirst().orElseThrow();
+        assertEquals("Zones, top first: 3.5, 4.5, 6.0 m high, " + String.join(", ", UnitDesign.number(24.74), UnitDesign.number(31.81), UnitDesign.number(42.41))
+                + " m³ of catalyst", row);
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
     /** {@code d} with a kettle's service {@code service}. */
