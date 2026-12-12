@@ -63,11 +63,11 @@ public final class CatalystShopNetwork {
         return ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, path);
     }
 
-    private static String name(FriendlyByteBuf b) {
+    private static String readName(FriendlyByteBuf b) {
         return b.readUtf(CatalystDesign.LONGEST_NAME);
     }
 
-    private static CatalystDesign design(FriendlyByteBuf b) {
+    private static CatalystDesign readDesign(FriendlyByteBuf b) {
         try {
             return CatalystDesignCodec.STREAM_CODEC.decode(b);
         } catch (RuntimeException invalid) {
@@ -80,7 +80,7 @@ public final class CatalystShopNetwork {
         public static final Type<SaveDesign> TYPE = new Type<>(id("catalyst_shop_save"));
         public static final StreamCodec<FriendlyByteBuf, SaveDesign> STREAM_CODEC = StreamCodec.of(
                 (b, p) -> { b.writeVarInt(p.container); b.writeUtf(p.name, CatalystDesign.LONGEST_NAME); CatalystDesignCodec.STREAM_CODEC.encode(b, p.design); },
-                b -> new SaveDesign(b.readVarInt(), name(b), design(b)));
+                b -> new SaveDesign(b.readVarInt(), readName(b), readDesign(b)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -93,7 +93,7 @@ public final class CatalystShopNetwork {
         public static final Type<DeleteDesign> TYPE = new Type<>(id("catalyst_shop_delete"));
         public static final StreamCodec<FriendlyByteBuf, DeleteDesign> STREAM_CODEC = StreamCodec.of(
                 (b, p) -> { b.writeVarInt(p.container); b.writeUtf(p.name, CatalystDesign.LONGEST_NAME); },
-                b -> new DeleteDesign(b.readVarInt(), name(b)));
+                b -> new DeleteDesign(b.readVarInt(), readName(b)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -106,7 +106,7 @@ public final class CatalystShopNetwork {
         public static final Type<Make> TYPE = new Type<>(id("catalyst_shop_make"));
         public static final StreamCodec<FriendlyByteBuf, Make> STREAM_CODEC = StreamCodec.of(
                 (b, p) -> { b.writeVarInt(p.container); CatalystDesignCodec.STREAM_CODEC.encode(b, p.design); b.writeVarInt(p.count); b.writeEnum(p.delivery); },
-                b -> new Make(b.readVarInt(), design(b), b.readVarInt(), b.readEnum(CatalystDesign.Delivery.class)));
+                b -> new Make(b.readVarInt(), readDesign(b), b.readVarInt(), b.readEnum(CatalystDesign.Delivery.class)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
