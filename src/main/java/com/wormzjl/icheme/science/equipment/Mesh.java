@@ -166,7 +166,12 @@ public final class Mesh {
         /** Fixed finishes for the studded and gasketed pump flange, using the existing joint and cover relief. */
         PUMP_FLANGE_RIM(1, -1), PUMP_FLANGE_DISC(1, -1), PUMP_FLANGE_COVER(1, -1),
         /** A casing joint or end-cover ring. It keeps the flange's tiling and uses the shell's painted sprite. */
-        BODY_FLANGE(1, Paint.BODY);
+        BODY_FLANGE(1, Paint.BODY),
+        /**
+         * A monoblock burner's cast fan housing in its maker's red enamel, never painted (batch 2026-12-12-boiler-finish;
+         * {@code tools/pbr-textures/family_textures.py}).
+         */
+        BURNER_CASING(1, -1);
 
         private final double period;
         private final int channel;

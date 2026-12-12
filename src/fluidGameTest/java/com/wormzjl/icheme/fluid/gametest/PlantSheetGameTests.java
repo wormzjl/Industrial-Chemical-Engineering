@@ -15,9 +15,17 @@ import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import com.wormzjl.icheme.runtime.fluid.BoilerCut;
+import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -128,6 +136,241 @@ public final class PlantSheetGameTests {
                 .thenSucceed();
     }
 
+    /**
+     * A shell boiler on a console's cable (batch 2026-12-12-dcs-boiler-lines; the owner's report of 2026-12-12, "steam generator
+     * not showing on dcs correctly ... not connected"): a fuel-fired boiler whose steam line runs into a lying drum's side nozzle,
+     * its feedwater and fuel from generators and its blowdown to a void, with the boiler and the drum cabled to a console. The
+     * sheet draws the boiler as a shell boiler tile labelled {@code B-}, its steam line from the tile's {@code steam} port to the
+     * drum's {@code side/1}, and its feedwater, fuel and blowdown lines at its {@code feed}, {@code fuel} and {@code blowdown} ports,
+     * each ending open where the cable stops (the generators and the void have no socket). Each line ends at a boiler port node
+     * ({@code BoilerCut}), not at the boiler's own device.
+     */
+    @GameTest(template = "empty", timeoutTicks = 3000, batch = "plant-sheet-boiler")
+    public static void aShellBoilersLinesMeetItsTilesPorts(GameTestHelper helper) {
+        var plant = AssemblyGameTests.plant(helper);
+        var world = plant.world;
+        var design = UnitDesign.of(EquipmentShape.Kind.SHELL_BOILER);
+        double size = design.minSize();
+        var shape = EquipmentShape.unit(EquipmentShape.Kind.SHELL_BOILER, size, design.defaultLength(size), EquipmentShape.Heading.NORTH, 0)
+                .withBoilerHeater(EquipmentShape.BoilerHeater.FUEL);
+        var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
+        var u = new UnitRig();
+        var ends = new EnumMap<BoilerCut.Nozzle, BlockPos>(BoilerCut.Nozzle.class);
+        Vessel[] drum = {null};
+        long[] id = {0};
+        plant.hold();
+        try {
+            u.unit = plant.place(shape, 0, 3, 0);
+            drum[0] = plant.place(EquipmentShape.drum(1.5, 4, EquipmentShape.Orientation.HORIZONTAL, EquipmentShape.Heading.NORTH, 2), 14, 3, 0);
+            ends.put(BoilerCut.Nozzle.FEEDWATER, KettleSteamGameTests.line(plant, u.unit, Role.FEEDWATER, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
+            ends.put(BoilerCut.Nozzle.BLOWDOWN, KettleSteamGameTests.line(plant, u.unit, Role.DRAIN, ModBlocks.FLUID_VOID.get().defaultBlockState()));
+            ends.put(BoilerCut.Nozzle.FUEL, KettleSteamGameTests.line(plant, u.unit, Role.FUEL, ModBlocks.FLUID_GENERATOR.get().defaultBlockState()));
+            plant.route(PlantBuilder.front(u.unit, Role.VAPOUR_OUTLET), PlantBuilder.front(drum[0], Role.SIDE));
+            KettleSteamGameTests.generator(plant, ends.get(BoilerCut.Nozzle.FEEDWATER), 378.15, 20e5, water);
+            KettleSteamGameTests.sink(plant, ends.get(BoilerCut.Nozzle.BLOWDOWN), 101_325, water);
+            KettleSteamGameTests.generator(plant, ends.get(BoilerCut.Nozzle.FUEL), 298.15, 3e5, ReliefFlareGameTests.methane());
+            u.console = consoleSpot(plant, u.unit.origin());
+        } catch (RuntimeException e) {
+            u.failure = "build: " + e.getMessage();
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (u.failure != null) return;
+                    var cell = ShapeRasterizer.fluidCell(u.unit.shape());
+                    var held = world.at(plant.position(u.unit.origin().offset(cell.x(), cell.y(), cell.z()))).orElse(null);
+                    helper.assertTrue(held != null && held.spec().boiler() != null, "Waiting for the boiler's registration");
+                    id[0] = held.device().id();
+                    for (var nozzle : List.of(BoilerCut.Nozzle.FEEDWATER, BoilerCut.Nozzle.STEAM, BoilerCut.Nozzle.BLOWDOWN, BoilerCut.Nozzle.FUEL))
+                        helper.assertTrue(world.portIslandOf(BoilerCut.identity(id[0], nozzle, true)) != null, "Waiting for the " + nozzle + " port node's island");
+                })
+                .thenExecute(() -> {
+                    if (u.failure == null) u.box = ColumnFailureModesReviewWorld.panel(plant, u.console, Direction.EAST, true);
+                })
+                .thenWaitUntil(() -> {
+                    if (u.failure != null) return;
+                    helper.assertTrue(u.ports(plant, drum[0]) != null, "Waiting for the data sockets");
+                })
+                .thenExecute(() -> u.open(plant, helper, drum[0]))
+                .thenWaitUntil(() -> u.settled(helper, sheet -> boilerLines(sheet, id[0], drum[0] == null ? List.of() : drumHosts(plant, drum[0]))))
+                .thenExecute(() -> u.finish(plant))
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the plant to leave"))
+                .thenExecute(() -> {
+                    plant.release();
+                    if (u.failure != null) helper.fail(u.failure);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * An induced-draft cooling tower on a console's cable (batch 2026-12-12-dcs-boiler-lines, the owner's report's other cut
+     * unit): its makeup from a generator and its blowdown to a void. The sheet draws the tower as its tile labelled {@code CT-},
+     * the makeup line at its {@code makeup} port and the blowdown at its {@code blowdown}, each ending open where the cable stops.
+     * Those lines end at the tower's hidden makeup void and blowdown generator ({@code TowerUnit}), not at its basin.
+     */
+    @GameTest(template = "empty", timeoutTicks = 3000, batch = "plant-sheet-tower")
+    public static void aCoolingTowersMakeupAndBlowdownMeetItsTilesPorts(GameTestHelper helper) {
+        var plant = AssemblyGameTests.plant(helper);
+        var world = plant.world;
+        var water = FluidDeviceSpec.water(MaterialRuntime.active()).composition();
+        var shape = EquipmentShape.unit(EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER, 8, 2, EquipmentShape.Heading.NORTH, 0);
+        var u = new UnitRig();
+        long[] basin = {0};
+        plant.hold();
+        try {
+            u.unit = plant.place(shape, 0, 0, 0);
+            var makeup = KettleSteamGameTests.line(plant, u.unit, Role.WATER, ModBlocks.FLUID_GENERATOR.get().defaultBlockState());
+            KettleSteamGameTests.line(plant, u.unit, Role.BLOWDOWN, ModBlocks.FLUID_VOID.get().defaultBlockState());
+            KettleSteamGameTests.generator(plant, makeup, 298.15, 3e5, water);
+            u.console = consoleSpot(plant, u.unit.origin());
+        } catch (RuntimeException e) {
+            u.failure = "build: " + e.getMessage();
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (u.failure != null) return;
+                    var cell = ShapeRasterizer.fluidCell(u.unit.shape());
+                    var held = world.at(plant.position(u.unit.origin().offset(cell.x(), cell.y(), cell.z()))).orElse(null);
+                    helper.assertTrue(held != null && held.spec().tower() != null, "Waiting for the basin's registration");
+                    basin[0] = held.device().id();
+                    var unit = world.powerTopology().tower(basin[0]);
+                    helper.assertTrue(unit != null && world.islandOf(unit.makeupIn()) != null && world.islandOf(unit.blowdownOut()) != null,
+                            "Waiting for the makeup's and the blowdown's islands");
+                })
+                .thenExecute(() -> {
+                    if (u.failure == null) u.box = ColumnFailureModesReviewWorld.panel(plant, u.console, Direction.EAST, true);
+                })
+                .thenWaitUntil(() -> {
+                    if (u.failure != null) return;
+                    helper.assertTrue(u.ports(plant, null) != null, "Waiting for the data sockets");
+                })
+                .thenExecute(() -> u.open(plant, helper, null))
+                .thenWaitUntil(() -> u.settled(helper, sheet -> towerLines(sheet, basin[0])))
+                .thenExecute(() -> u.finish(plant))
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the plant to leave"))
+                .thenExecute(() -> {
+                    plant.release();
+                    if (u.failure != null) helper.fail(u.failure);
+                })
+                .thenSucceed();
+    }
+
+    /** A cut unit's rig on a console's cable: the unit, the console, the operator, the tick the cable was laid and the first failure. */
+    private static final class UnitRig {
+        Vessel unit;
+        BlockPos console;
+        @Nullable ControlPanelBlockEntity box;
+        ControlLoopGameTests.@Nullable ViewCapture operator;
+        long cabled = -1;
+        @Nullable String failure;
+
+        /** The console's, the unit's and {@code other}'s (null: none) data sockets, or null while one is not yet there. */
+        @Nullable List<DataPort> ports(PlantBuilder plant, @Nullable Vessel other) {
+            var console = box == null ? null : box.dataPort();
+            var own = PlantBuilder.port(plant, unit.origin(), CableMedium.DATA);
+            var second = other == null ? null : PlantBuilder.port(plant, other.origin(), CableMedium.DATA);
+            if (console == null || own == null || other != null && second == null) return null;
+            return other == null ? List.of(console, own) : List.of(console, own, second);
+        }
+
+        void open(PlantBuilder plant, GameTestHelper helper, @Nullable Vessel other) {
+            if (failure != null) return;
+            PlantBuilder.lay(plant, ports(plant, other), CableMedium.DATA);
+            operator = ControlLoopGameTests.operator(plant.level, console);
+            ControlPanelMenu.open(operator.player, console);
+            cabled = plant.level.getGameTime();
+        }
+
+        /**
+         * Waits for the console's plant until {@code check} passes on it (null) or 600 ticks (six publications) pass after the
+         * cable; then keeps {@code check}'s complaint as the failure, so the plant still leaves on a red run.
+         */
+        void settled(GameTestHelper helper, java.util.function.Function<PlantSheet, String> check) {
+            if (failure != null) return;
+            var sheet = latest(operator, box);
+            helper.assertTrue(sheet != null, "Waiting for the console's plant");
+            String complaint = check.apply(sheet);
+            if (complaint == null) return;
+            helper.assertTrue(operator.player.serverLevel().getGameTime() - cabled > 600, "Waiting for the unit's lines: " + complaint);
+            failure = complaint;
+        }
+
+        void finish(PlantBuilder plant) {
+            if (operator != null) operator.player.closeContainer();
+            plant.remove();
+        }
+    }
+
+    /** A free cell for a console (two blocks tall) at the base's height, nearest {@code near} first; the box's corner where none is. */
+    private static BlockPos consoleSpot(PlantBuilder plant, BlockPos near) {
+        BlockPos best = null;
+        for (int dx = -8; dx <= 32; dx++)
+            for (int dz = -18; dz <= 14; dz++) {
+                var at = plant.base.offset(dx, 0, dz);
+                if (!plant.free(at, Set.of()) || !plant.free(at.above(), Set.of(at)) || !plant.free(at.east(), Set.of(at))) continue;
+                if (best == null || at.distManhattan(near) < best.distManhattan(near)) best = at;
+            }
+        if (best == null) throw new IllegalStateException("No free cell for the console");
+        return best;
+    }
+
+    /** The registered devices at {@code drum}'s nodes. */
+    private static List<Long> drumHosts(PlantBuilder plant, Vessel drum) {
+        var cell = ShapeRasterizer.fluidCell(drum.shape());
+        return plant.world.at(plant.position(drum.origin().offset(cell.x(), cell.y(), cell.z()))).map(r -> List.of(r.device().id())).orElse(List.of());
+    }
+
+    /** What is wrong with {@code sheet}'s boiler {@code boiler} and its lines, or null. */
+    static @Nullable String boilerLines(PlantSheet sheet, long boiler, List<Long> drumHosts) {
+        var tile = tileOf(sheet, boiler);
+        if (tile == null) return "no tile holds the boiler: " + describe(sheet);
+        if (!tile.type().equals("shell_boiler") || !tile.id().startsWith("B-")) return "the boiler's tile is " + tile.id() + "=" + tile.type() + ": " + describe(sheet);
+        var drum = drumHosts.isEmpty() ? null : tileOf(sheet, drumHosts.getFirst());
+        if (drum == null) return "no tile holds the drum: " + describe(sheet);
+        if (!has(sheet, new PlantSheet.End(tile.id(), "steam", ""), new PlantSheet.End(drum.id(), "side/1", ""))) return "no steam line from the boiler to the drum: " + describe(sheet);
+        if (!hasOpen(sheet, tile.id(), "feed", true)) return "no feedwater line into the boiler's feed: " + describe(sheet);
+        if (!hasOpen(sheet, tile.id(), "fuel", true)) return "no fuel line into the boiler's fuel: " + describe(sheet);
+        if (!hasOpen(sheet, tile.id(), "blowdown", false)) return "no blowdown line out of the boiler's blowdown: " + describe(sheet);
+        return null;
+    }
+
+    /** What is wrong with {@code sheet}'s tower of basin {@code basin} and its makeup and blowdown lines, or null. */
+    static @Nullable String towerLines(PlantSheet sheet, long basin) {
+        var tile = tileOf(sheet, basin);
+        if (tile == null) return "no tile holds the basin: " + describe(sheet);
+        if (!tile.type().equals(CoolingTowerUnit.INDUCED) || !tile.id().startsWith("CT-")) return "the tower's tile is " + tile.id() + "=" + tile.type() + ": " + describe(sheet);
+        if (!hasOpen(sheet, tile.id(), CoolingTowerUnit.MAKEUP_IN, true)) return "no makeup line into the tower: " + describe(sheet);
+        if (!hasOpen(sheet, tile.id(), CoolingTowerUnit.BLOWDOWN_OUT, false)) return "no blowdown line out of the tower: " + describe(sheet);
+        return null;
+    }
+
+    private static PlantSheet.@Nullable Tile tileOf(PlantSheet sheet, long host) {
+        for (var t : sheet.tiles()) if (t.hosts().contains(host)) return t;
+        return null;
+    }
+
+    private static boolean has(PlantSheet sheet, PlantSheet.End from, PlantSheet.End to) {
+        return sheet.streams().stream().anyMatch(s -> s.from().tile().equals(from.tile()) && s.from().port().equals(from.port())
+                && s.to().tile().equals(to.tile()) && s.to().port().equals(to.port()));
+    }
+
+    /** Whether a stream runs from an open end into ({@code into}) or out of tile {@code tile}'s port {@code port}. */
+    private static boolean hasOpen(PlantSheet sheet, String tile, String port, boolean into) {
+        return sheet.streams().stream().anyMatch(s -> {
+            var at = into ? s.to() : s.from();
+            var other = into ? s.from() : s.to();
+            return at.tile().equals(tile) && at.port().equals(port) && other.isOpen();
+        });
+    }
+
+    private static String describe(PlantSheet sheet) {
+        return "tiles " + sheet.tiles().stream().map(t -> t.id() + "=" + t.type() + t.hosts()).toList() + ", streams "
+                + sheet.streams().stream().map(s -> end(s.from()) + ">" + end(s.to())).toList();
+    }
+
+    private static String end(PlantSheet.End e) {
+        return e.isOpen() ? "(" + e.name() + ")" : e.tile() + ":" + e.port();
+    }
+
     /** The console's, the drum's, the pump's and the valve's data sockets, or null while one is not yet there. */
     private static @Nullable List<DataPort> ports(Built b) {
         var console = b.box == null ? null : b.box.dataPort();
@@ -140,10 +383,15 @@ public final class PlantSheetGameTests {
 
     /** The plant of the latest view of the console that carried one, else null. */
     private static @Nullable PlantSheet latest(Built b) {
-        if (b.operator == null || b.box == null) return null;
-        var id = b.box.identity();
-        for (int i = b.operator.views.size() - 1; i >= 0; i--) {
-            var view = b.operator.views.get(i);
+        return latest(b.operator, b.box);
+    }
+
+    /** The plant of {@code operator}'s latest view of console {@code box} that carried one, else null. */
+    private static @Nullable PlantSheet latest(ControlLoopGameTests.@Nullable ViewCapture operator, @Nullable ControlPanelBlockEntity box) {
+        if (operator == null || box == null) return null;
+        var id = box.identity();
+        for (int i = operator.views.size() - 1; i >= 0; i--) {
+            var view = operator.views.get(i);
             if (!view.panel().equals(id)) continue;
             CompoundTag data = view.data();
             if (data.contains("plant", Tag.TAG_COMPOUND)) return PlantSheet.load(data.getCompound("plant"));

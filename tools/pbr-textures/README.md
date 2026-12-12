@@ -189,6 +189,7 @@ stretched once over their face.
 | `valve_body` | `VALVE_BODY` | body | cast grain only |
 | `generator_panel` | `GENERATOR_PANEL` | body | a generator frame's flat-bar ribs 250 mm apart, no openings or labels |
 | `intake_screen` | `INTAKE_SCREEN` | none (line device) | stainless wedge-wire bars and slots, two hoop bands |
+| `burner_casing` | `BURNER_CASING` | none (red enamel, #B8322A) | smooth cast grain only; a shell boiler's monoblock burner housing (batch `2026-12-12-boiler-finish`) |
 
 A tiled sprite carries only the finish its part has all over (batch `2026-12-01-equipment-visual-refinements`,
 `ROTATING_TEXTURES_REVIEW.md`: features drawn into a sprite tiled by the metre came back on every metre of every face).

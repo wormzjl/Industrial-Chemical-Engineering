@@ -88,6 +88,7 @@ One line per step of the work plan's section 2, written as the step closes; the 
   - Not run again: the pairs' hydrogen sulfide constants against Nakamura's kept rates under the new powers.
 - **P0, the pressure limit to 20 MPa (2026-12-12):** built and tested by its thread on branch `claude/pressure-limit-20-mpa-623cc5` (its own batch folder, `2026-12-12-pressure-limit-20-mpa`); not merged. The main thread read its production diff, its review and its qualification test. Its first run met the brief's stop rule on 64 steps of about 5 %; the thread found them to be a single gas phase's density rising with pressure and changed the measure for that case to density over pressure. Accepted: a step that changes the number of phases still fails the test.
 - K0 is closed. The review (revision 6), the two plans and the work plan (section 2.1) are on the final run.
+- 2026-12-12: the owner, on the K0 documents, law check and fixture: "Yes, merge K0". Merged into `main` as a documentation-only merge (no code, no version, no CHANGELOG entry). `main` (0.43.3) was merged into the branch first; its one conflict, `documentation/INDEX.md`, keeps every row of both sides. P0's branch is not in it: its merge waits for the owner's word.
 
 ## Open items
 

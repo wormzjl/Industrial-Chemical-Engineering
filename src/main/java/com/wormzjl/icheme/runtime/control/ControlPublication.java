@@ -427,11 +427,6 @@ final class ControlPublication {
         if (record.device().kind()
                 == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.DIVERTER_VALVE)
             return String.format(Locale.ROOT, "DV-%04d", id);
-        // An in-line pump or compressor (brief 9's hosts, shown by label on a console's Loops page: brief 10).
-        if (record.device().ports().isEmpty() && record.device().control() instanceof FlowControl.Pump)
-            return String.format(Locale.ROOT, "P-%04d", id);
-        if (record.device().ports().isEmpty() && record.device().control() instanceof FlowControl.Compressor)
-            return String.format(Locale.ROOT, "K-%04d", id);
         var heat = record.device().heat();
         if (heat != null)
             return String.format(
@@ -447,7 +442,29 @@ final class ControlPublication {
                     },
                     id,
                     heat.side());
-        return record.device().kind().name() + " #" + id;
+        // A device by what it is (batch 2026-12-12-dcs-boiler-lines): a pump P- and a compressor K-, a structure's or an
+        // in-line one (brief 9's hosts, shown by label on a console's Loops page: brief 10); a shell boiler B-, a cooling
+        // tower's basin CT-, a desalter or any other vessel V-; a steam turbine ST-, an ejector EJ-, a filter F-, a hand valve
+        // HV-. A creative source or sink, a pipe: its kind and id.
+        var spec = record.spec();
+        var control = record.device().control();
+        var kind = record.device().kind();
+        String prefix = kind == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.GENERATOR
+                || kind == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.VOID ? null
+                : control instanceof FlowControl.Pump ? "P" : control instanceof FlowControl.Compressor ? "K"
+                : control instanceof FlowControl.Machine m ? m.liquid() ? "P" : "K"
+                : control instanceof FlowControl.Valve ? "HV"
+                : switch (kind) {
+                    case RESERVOIR -> spec.boiler() != null ? "B" : spec.tower() != null ? "CT" : "V";
+                    case PUMP -> "P";
+                    case COMPRESSOR -> "K";
+                    case TURBINE -> "ST";
+                    case EJECTOR -> "EJ";
+                    case FILTER -> "F";
+                    case VALVE -> "HV";
+                    default -> null;
+                };
+        return prefix != null ? String.format(Locale.ROOT, "%s-%04d", prefix, id) : kind.name() + " #" + id;
     }
 
     /** A shaft unit's label (brief 8): a motor M-, a creative motor CM-, a steam turbine ST-, an engine CE-, a gas turbine GT-, a generator G-, else its kind. */

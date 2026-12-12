@@ -390,7 +390,7 @@ public final class YardKit {
     }
 
     /** A tile's key on the sheet: a unit's its origin ({@code PlantSources.key}), a device's its fluid id. */
-    static String key(BlockPos origin) {
+    public static String key(BlockPos origin) {
         return origin.getX() + "," + origin.getY() + "," + origin.getZ();
     }
 

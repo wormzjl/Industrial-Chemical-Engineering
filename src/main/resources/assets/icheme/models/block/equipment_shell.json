@@ -178,6 +178,7 @@
     "porcelain": "icheme:block/porcelain",
     "battery_door": "icheme:block/battery_door",
     "switchgear_panel": "icheme:block/switchgear_panel",
+    "burner_casing": "icheme:block/burner_casing",
     "duct_flat": "icheme:block/duct_flat",
     "conveyor_flat": "icheme:block/conveyor_flat",
     "fan_housing_flat": "icheme:block/fan_housing_flat",
@@ -200,6 +201,7 @@
     "porcelain_flat": "icheme:block/porcelain_flat",
     "battery_door_flat": "icheme:block/battery_door_flat",
     "switchgear_panel_flat": "icheme:block/switchgear_panel_flat",
+    "burner_casing_flat": "icheme:block/burner_casing_flat",
     "generator_panel_flat": "icheme:block/generator_panel_flat",
     "particle": "icheme:block/vessel_shell"
   }

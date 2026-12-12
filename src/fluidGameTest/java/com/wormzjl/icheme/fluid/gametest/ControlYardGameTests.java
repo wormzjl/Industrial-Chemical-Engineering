@@ -2,6 +2,11 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.runtime.control.DataBus;
 import com.wormzjl.icheme.runtime.control.DataPort;
+import com.wormzjl.icheme.runtime.control.PlantSheet;
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.world.inventory.ControlPanelMenu;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
@@ -36,6 +41,9 @@ public final class ControlYardGameTests {
 
     static final int TIMEOUT = 24000;
 
+    /** How far a boiler's, and the tower's and its pump's, places on the station's sheet may stand from the column's, design px. */
+    static final int NEAR_BOILER = 850, NEAR_TOWER = 250;
+
     @GameTest(template = "empty", timeoutTicks = TIMEOUT, batch = BATCH)
     public static void theStationsReadThePlant(GameTestHelper helper) {
         AssemblyGameTests.clearStartControls(helper);
@@ -48,6 +56,7 @@ public final class ControlYardGameTests {
         var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
         var rig = ColumnTestWorld.build(level, base);
         boolean[] ended = {false, false};
+        ControlLoopGameTests.ViewCapture[] operator = {null};
         var start = new ColumnTestWorld.Start(rig, ok -> {
             ended[0] = true;
             ended[1] = ok;
@@ -77,11 +86,74 @@ public final class ControlYardGameTests {
                     // In the same step, so a failure above ends the test before the stations are read.
                     try {
                         assertStations(helper, rig, layout);
+                    } catch (RuntimeException e) {
+                        rig.plant.release();
+                        throw e;
+                    }
+                    // The station's Flowsheet page, as a player opens it (batch 2026-12-12-dcs-boiler-lines).
+                    operator[0] = ControlLoopGameTests.operator(level, layout.station());
+                    ControlPanelMenu.open(operator[0].player, layout.station());
+                })
+                .thenWaitUntil(() -> helper.assertTrue(stationSheet(helper, operator[0], layout) != null, "Waiting for the station's plant sheet"))
+                .thenExecute(() -> {
+                    try {
+                        var sheet = stationSheet(helper, operator[0], layout);
+                        IChemE.LOGGER.info("control_yard station_sheet {}", sheet.save());
+                        assertUtilities(helper, rig, sheet);
                     } finally {
+                        operator[0].player.closeContainer();
                         rig.plant.release();
                     }
                 })
                 .thenSucceed();
+    }
+
+    /** The plant of {@code operator}'s latest view of the station at {@code layout}, else null. */
+    private static @Nullable PlantSheet stationSheet(GameTestHelper helper, ControlLoopGameTests.@Nullable ViewCapture operator, ControlYard.Layout layout) {
+        if (operator == null || !(helper.getLevel().getBlockEntity(layout.station()) instanceof ControlPanelBlockEntity box)) return null;
+        for (int i = operator.views.size() - 1; i >= 0; i--) {
+            var view = operator.views.get(i);
+            if (view.panel().equals(box.identity()) && view.data().contains("plant", Tag.TAG_COMPOUND)) return PlantSheet.load(view.data().getCompound("plant"));
+        }
+        return null;
+    }
+
+    /**
+     * The plant's utilities on the station's sheet (batch 2026-12-12-dcs-boiler-lines; the owner, 2026-12-12: "steam generator
+     * not showing on dcs correctly ... not connected", and they "need to be placed close to the column"): each boiler a
+     * {@code B-} shell boiler tile whose steam port starts a stream; the column's steam inlet takes a stream from a boiler or
+     * from the header's mixer; the tower a {@code CT-} tile. Each boiler stands within {@link #NEAR_BOILER} design px of the
+     * column's place, the tower and its circulation pump within {@link #NEAR_TOWER} (Manhattan; the auto arrangement left
+     * the boilers 1000 px and more away, the tower 350 and its pump 350).
+     */
+    private static void assertUtilities(GameTestHelper helper, CrudeUnitPlant.Rig rig, PlantSheet sheet) {
+        String all = sheet.tiles().stream().map(t -> t.id() + "=" + t.type() + "@" + t.x() + "," + t.y()).toList() + " streams "
+                + sheet.streams().stream().map(s -> (s.from().isOpen() ? "()" : s.from().tile() + ":" + s.from().port()) + ">"
+                + (s.to().isOpen() ? "()" : s.to().tile() + ":" + s.to().port())).toList();
+        var column = sheet.tiles().stream().filter(t -> t.key().equals(YardKit.key(rig.plant.column.origin()))).findFirst().orElse(null);
+        helper.assertTrue(column != null && column.type().equals("column"), "No column tile: " + all);
+        var boilers = new java.util.HashSet<String>();
+        for (var b : rig.boilers) {
+            var tile = sheet.tiles().stream().filter(t -> t.key().equals(YardKit.key(b.origin()))).findFirst().orElse(null);
+            helper.assertTrue(tile != null && tile.type().equals("shell_boiler") && tile.id().startsWith("B-"), "Boiler " + b.origin().toShortString() + " is no B- shell boiler tile: " + all);
+            helper.assertTrue(sheet.streams().stream().anyMatch(s -> s.from().tile().equals(tile.id()) && s.from().port().equals("steam") && !s.to().isOpen()),
+                    tile.id() + "'s steam reaches nothing: " + all);
+            boilers.add(tile.id());
+            helper.assertTrue(Math.abs(tile.x() - column.x()) + Math.abs(tile.y() - column.y()) <= NEAR_BOILER, tile.id() + " stands far from the column: " + all);
+        }
+        var mixers = sheet.tiles().stream().filter(t -> t.type().equals("mixer")).map(PlantSheet.Tile::id).toList();
+        helper.assertTrue(sheet.streams().stream().anyMatch(s -> s.to().tile().equals(column.id()) && s.to().port().startsWith("steam")
+                && (boilers.contains(s.from().tile()) || mixers.contains(s.from().tile()))), "The column's steam inlet takes no boiler's steam: " + all);
+        if (rig.tower != null) {
+            var tower = sheet.tiles().stream().filter(t -> t.key().equals(YardKit.key(rig.tower.origin()))).findFirst().orElse(null);
+            helper.assertTrue(tower != null && tower.id().startsWith("CT-"), "The tower is no CT- tile: " + all);
+            for (var unit : java.util.Arrays.asList(rig.tower, rig.cwPump)) {
+                if (unit == null) continue;
+                var tile = sheet.tiles().stream().filter(t -> t.key().equals(YardKit.key(unit.origin()))).findFirst().orElse(null);
+                helper.assertTrue(tile != null && Math.abs(tile.x() - column.x()) + Math.abs(tile.y() - column.y()) <= NEAR_TOWER,
+                        "The " + unit.shape().kind() + " stands far from the column: " + all);
+            }
+        }
     }
 
     private static void assertStations(GameTestHelper helper, CrudeUnitPlant.Rig rig, ControlYard.Layout layout) {
