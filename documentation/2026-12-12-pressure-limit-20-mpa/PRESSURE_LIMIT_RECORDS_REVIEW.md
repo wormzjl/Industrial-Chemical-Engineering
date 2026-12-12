@@ -51,7 +51,7 @@ Side effect, as before P0: a drum set above 91.83 bar gets no valve at fitting, 
 | `BoilerSetsTest` | — | one new case (P0b.3) |
 | `G3F12HydroprocessingRegionTest.DECLARED` | P0's four bounds | changes only if the first run in part 2 goes beyond them; each new value is then stated here with the old one |
 
-Each record was written line by line on its CRLF working copy. The script checked that every other JSON value stayed the same (`tmp/p0b-records/records.py`, `examples.py`, single-use).
+Each record was written line by line on its CRLF working copy. The script checked that every other JSON value stayed the same (`tmp/pressure-records/records.py`, `examples.py`, single-use).
 
 ## The cost of the revision change (measured before the build)
 
@@ -79,8 +79,8 @@ The examples were re-stamped by swapping the twelve tokens, not re-recorded with
 Not run in part 1. Part 2 runs:
 
 1. `./gradlew testClasses --max-workers=4`
-2. `node tools/merge-lane/affected.mjs select --since 3e8e7cc1b`, its `PICK` lines stripped into `tmp/p0b-records/picks.txt`.
-3. `./gradlew --init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/p0b-records/picks.txt <the tasks named> --max-workers=4`.
+2. `node tools/merge-lane/affected.mjs select --since 3e8e7cc1b`, its `PICK` lines stripped into `tmp/pressure-records/picks.txt`.
+3. `./gradlew --init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/pressure-records/picks.txt <the tasks named> --max-workers=4`.
 4. If the first run of `G3F12HydroprocessingRegionTest` prints a bound beyond its declared value or an `UNDECLARED` line, the bounds are copied in with the Edit tool and committed, and the rerun goes through `select --since <that run's commit>`. A naphtha edge row may cross its dew line or change its single-phase label between 1.8 and 2.2 MPa. If it does, the states go to the main thread with options; the measure and the feed are not changed. A flash that fails is a thermo finding, reported with its state, and the records commit `f3e813ea9` waits.
 
 Expected to be picked, at least: `G3F12HydroprocessingRegionTest`, `BoilerSetsTest`, `FlowsheetExamplesTest`, `DesalterControlsTest`, `BoilerReliefTest`, `FluidFactsCompatTest`, the sample gates and the classes that load the cut records. GameTest or campaign lines that `select` names as due are reported, not run.
