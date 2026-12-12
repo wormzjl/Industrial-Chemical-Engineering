@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "demetallation_nickel",
+  "revision": "demetallation_nickel-r1",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). First order on the free metal (what the asphaltene part leaves), carriers of 1.5 nm (read, Pham and others 2025), 125.5 kJ/mol (read, Newson: 30 kcal/mol), to the catalyst's deposit; hydrogen and heat negligible. Constant at 0.0647 of free vanadium's (fitted on Alvarez and Ancheyta's pilot nickel points; under the cited 0.2 to 0.33, a named miss). Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "demetallation",
+    "consumes": "nickel",
+    "direct_share": 0,
+    "constant": 2.2162997695615873e-06,
+    "reference_kelvin": 653.15,
+    "activation_joule_per_mole": 125520,
+    "hydrogen_order": 0,
+    "size": {
+      "diameter_metres": 1.5000000000000002e-09
+    },
+    "heat_joule_per_mole_hydrogen": 0,
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}

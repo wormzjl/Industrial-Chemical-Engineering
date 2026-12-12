@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "desulfurisation_bound",
+  "revision": "desulfurisation_bound-r1",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). First order in the class with the hydrogen terms of T13: C_H2^0.45 / (1 + K C_H2S (C_H2 of Ma / C_H2)^0.2)^2, the powers fitted on Korsten and Hoffmann's pilot (K0.1); K at 370 C on one hydrogen sulfide per sulfur. 95 kJ/mol for all classes (a stated fit between the read 62 to 104). Heat 60.4 kJ per mole of hydrogen (read). The bound class: the sulfur the resins and asphaltenes hold, 0.2 kg per kg of them at most the cut's sulfur in no part (a stated fit: the points do not tell values from 0.15 up apart); constant fitted on Alvarez and Ancheyta's twelve residue points (within a factor 1.29); it diffuses as a resin, 2.62 nm (solved so that Newson's effective diffusivity holds); direct share 0.5 (a fit); hydrogen 2 and 5 by route. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "desulfurisation",
+    "consumes": "sulfur",
+    "makes": "HydrogenSulfide",
+    "direct_share": 0.5,
+    "constant": 6.590342645385288e-08,
+    "reference_kelvin": 633.15,
+    "activation_joule_per_mole": 95000,
+    "hydrogen_order": 0.45,
+    "hydrogen_reference_concentration": 148.2169930074812,
+    "ratio_power": 0.2,
+    "hydrogen_sulfide_constant": 0.048097499999999994,
+    "hydrogen_sulfide_reference_kelvin": 643.15,
+    "hydrogen_sulfide_heat": 2761,
+    "size": {
+      "diameter_metres": 2.6222387329421397e-09
+    },
+    "hydrogen_direct": 2,
+    "hydrogen_hydrogenation": 5,
+    "heat_joule_per_mole_hydrogen": 60400,
+    "bound": {
+      "capacity": 0.2,
+      "holders": [
+        "resins",
+        "asphaltenes"
+      ]
+    },
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}

@@ -20,12 +20,12 @@ the deposits act on are [integrity.md](integrity.md); a column's tags are [colum
 A *tag* is an amount (kg) of a solute carried by one carrier compound: a crude cut, the water, or (class `bound`) any other
 compound. A tag has no mass, volume, heat capacity or pressure of its own, so no flash, step, certificate or identity reads
 it. A stock holds its tags as a `TagSet`, kg `[tag][carrier]` on its model's axis (`TagModel`: the model's compounds, then
-the water; 33 tags with the bundled records). A stock without a `TagSet` holds its default contents: each cut's profile
+the water; 38 tags with the bundled records). A *part tag* (`part_of`) is a plain tag of its parent's class that the catalog alone relates to its parent: on a cut's `content` block its value is its share of the parent, and a crude's contents put it at that share of the parent's final value (`ContentProfile.parts`), so an assay's factor or target on the parent scales it. No pass keeps a part under its parent: a law that removes some of a parent (cracking's sulfur to hydrogen sulfide) can leave a part slightly above its share, and the reactor reads it scaled down. A stock without a `TagSet` holds its default contents: each cut's profile
 from its properties record. The water carries two tags of its own, `hardness` and `dissolved_salts`; plain Minecraft water
 brings 110 mg/kg of each through its conversion rule.
 
 A *transformation* is a `reactions` record (`Reaction`): what it uses and makes, by tag id, its law, its window and its
-sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`). The server reads each site's last committed state at the walls' cadence
+sites (`VESSEL`, `HEAT_SIDE`, `COLUMN_BOTTOM`; `CATALYST_BED` for a `catalytic` record alone, which the trickle-bed reactor's cycle will run and nothing here reads). The server reads each site's last committed state at the walls' cadence
 (`runtime/fluid/Reactions`) and stores a coefficient per record; the island's next slice applies them in the tag pass
 through a `TagPlan`. The tag pass (`TagTransport`) runs once per interval after the solve: it moves every stock's tags by
 what the pipes moved, books what crossed the island's boundary (a take's `MINT` record removes the placeholder's
@@ -41,10 +41,10 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`TagKind`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagKind.java) | A `solutes` record: `Carrier` (`PSEUDOCOMPONENTS`, `WATER`, `COMPOUNDS`), `TagClass` (`BOUND`, `DISSOLVED`, ...), `Stranded` (`HEAVIEST_CUT`, `WATER`, `STAY`; exactly for a dissolved tag), molar mass, `particulate`, `Ion`, `Distribution` (`PROFILE`, `HOLDUP`), `maximumPerKgCarrier`, hazard, `Solid`, sum group, `BurnsTo` | 131 |
+| [`TagKind`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagKind.java) | A `solutes` record: `Carrier` (`PSEUDOCOMPONENTS`, `WATER`, `COMPOUNDS`), `TagClass` (`BOUND`, `DISSOLVED`, ...), `Stranded` (`HEAVIEST_CUT`, `WATER`, `STAY`; exactly for a dissolved tag), molar mass, `particulate`, `Ion`, `Distribution` (`PROFILE`, `HOLDUP`), `maximumPerKgCarrier`, hazard, `Solid`, sum group, `BurnsTo`, `partOf` (a part tag's parent: same carriers, class, stranded rule and molar mass, no sum group or `burns_to`; K1 of batch 2026-12-12-catalyst-records) | 149 |
 | [`TagModel`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagModel.java) | The tag axis of one fluid model: `profile`, `molarMass`, `carries`, `cutLowerKelvin`, the holdup weights (`holdupAt`, `withHoldup`), the accounts (`accountAt`, `accountsOf`, `set`); the plans it carries (`speciation`, `solids`, `salts`, `accountPlan`, `cracking`); `perKg` and `mol`, the one home of a stock's per-kg and per-mol readings; `heaviestCut`, `cutWeights`, `spread`, `less` | 281 |
 | [`TagSet`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagSet.java) | A stock's amounts, immutable; `of` (strict, or with the account mask), `defaults`, `plus`, `rescaled`, `mapped` | 131 |
-| [`ContentProfile`](../../../src/main/java/com/wormzjl/icheme/science/solute/ContentProfile.java) | A crude's contents from its numbers: `contents` (factor times profile, capped), `whole`, `fit` (the factor that gives a whole-crude target), `holdup` (a `HOLDUP` tag's row), `bounded` (sum groups) | 177 |
+| [`ContentProfile`](../../../src/main/java/com/wormzjl/icheme/science/solute/ContentProfile.java) | A crude's contents from its numbers: `contents` (factor times profile, capped), `whole`, `fit` (the factor that gives a whole-crude target), `holdup` (a `HOLDUP` tag's row), `bounded` (sum groups), `parts` (each part its share times its parent's final row) | 210 |
 | [`StockContents`](../../../src/main/java/com/wormzjl/icheme/science/solute/StockContents.java) | A stock's readings: `Axis` (which carriers are oil, the tags' indices), `Stock`, `of` (a `Reading`: the oil's rows, the free water's rows and its pH; `water`, `withPh`, `asDefault`), `Ions` (the free water's acid, base, caustic and bicarbonate alkalinity, one count for its rows and its pH), `oilKg`, `carriers` (each carrier's own tags, `Carried`; account tags left out); `TRACE`; `Stock.kelvin` for a hard water's pH | 292 |
 | [`TagUnits`](../../../src/main/java/com/wormzjl/icheme/science/solute/TagUnits.java) | Each tag's shown unit and its scale from kg per kg: `Unit`, the rows (`ROWS`), the free water's (`WATER_SALT`, `WATER_ACID`, `WATER_BASE`, `WATER_CAUSTIC`, `WATER_HARDNESS`, `WATER_DISSOLVED_SALTS`, `WATER_TDS`, mg/kg; `WATER_CONDUCTIVITY`, µS/cm), `of`, `other`, `salt`; `SODIUM_CHLORIDE_PER_CHLORINE`, `ACID_UNIT`, `CONDUCTIVITY_PER_TDS` | 93 |
 | [`PhaseSplit`](../../../src/main/java/com/wormzjl/icheme/science/solute/PhaseSplit.java) | A vessel's tags into its phase outlets by the tag's class (a sheet's drum and kettle) | 98 |
@@ -57,7 +57,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 
 | Class | Role | Lines |
 |---|---|---|
-| [`Reaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/Reaction.java) | A `reactions` record: `Use`, `Make` (`Placement`), `Site`, `Window`, the laws `FirstOrder`, `Transfer` (at once, `Limit`), `ThresholdDeposit`, `Ionisation`, `Equilibrium`, `Account`, `Kinetic` (`Mechanism` `COMBUSTION` or `CRACKING`), `Cracking`; `enthalpyJoulePerKg`, `order` | 481 |
+| [`Reaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/Reaction.java) | A `reactions` record: `Use`, `Make` (`Placement`), `Site`, `Window`, the laws `FirstOrder`, `Transfer` (at once, `Limit`), `ThresholdDeposit`, `Ionisation`, `Equilibrium`, `Account`, `Kinetic` (`Mechanism` `COMBUSTION` or `CRACKING`), `Cracking`, `Catalytic` (`Family`, `Size`, `Bound`, `Saturation`, `Kernel`: a trickle bed's reaction, site `CATALYST_BED` alone, read by no island, plan or site); `enthalpyJoulePerKg`, `order` | 617 |
 | [`TagPlan`](../../../src/main/java/com/wormzjl/icheme/science/reaction/TagPlan.java) | The coefficients the tag pass applies over one interval: per node and pipe the first-order terms, the at-once records, `Crack`, `Salt`, `Entry`, `Wash`, `Burn`, the hot pipes (`hotIds`) and the paid cracking (`withPaid`); `steady()`, `EMPTY` | 371 |
 | [`SiteReaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/SiteReaction.java) | Records acting on one site's tags for one residence time: a column's bottom and a sheet's heat side; `crack` | 235 |
 | [`SaltEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/reaction/SaltEquilibrium.java) | `reacted(pa, pb, K)`, `depositionKelvin` | 36 |
@@ -313,4 +313,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09.
+**Snapshot:** `2c4b598c6`, 2026-12-09 · **Updated:** 2026-12-12 (batch 2026-12-12-catalyst-records, K1: part tags, the `catalytic` law and site `CATALYST_BED`, five tags, `saturable_hydrogen`).

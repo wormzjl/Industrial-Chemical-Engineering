@@ -35,10 +35,11 @@ class RefineryImportTest {
             if(path.equals(ROOT+"interactions/dwsim_refinery_pr78_rare_gases.json")||path.equals(ROOT+"transport/chemsep_rare_gas_liquid_reference.json"))return true;
             // Batch 2026-11-16-solute-reaction-system: every transformation record whose law names a compound (the speciation
             // records, the salts' equilibria, the compounds' accounts, the mechanism's steps, the cracking law) is later than the import and names
-            // its compounds: before the import it did not exist. Decided by the law's type, not by a list of files.
+            // its compounds: before the import it did not exist. Decided by the law's type, not by a list of files. The catalytic
+            // records (K1 of batch 2026-12-11-catalyst-trickle-bed) name hydrogen sulfide: later too.
             if(path.startsWith(ROOT+"reactions/")) {
                 var law=JsonParser.parseString(e.getValue()).getAsJsonObject().getAsJsonObject("law");
-                if(java.util.Set.of("ionisation","equilibrium","account","kinetic","cracking").contains(law.get("type").getAsString()))return true;
+                if(java.util.Set.of("ionisation","equilibrium","account","kinetic","cracking","catalytic").contains(law.get("type").getAsString()))return true;
             }
             if(path.startsWith(ROOT+"properties/chemsep_"))return true;
             if(!path.startsWith(ROOT+"components/"))return false;

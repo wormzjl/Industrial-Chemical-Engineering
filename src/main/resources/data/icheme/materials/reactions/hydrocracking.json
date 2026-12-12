@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "hydrocracking",
+  "revision": "hydrocracking-r1",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). A cut to lighter cuts and gas by Stangeland's kernel (read: his eqs. 4 to 8), A, B, C from the catalyst's acid support. The rate of the cut boiling at 638 K: k = 0.9906e7 exp(-10 620 / T) kg of oil per kg of catalyst per hour (read, Mohanty, Saraf and Kunzru 1991, eq. 22, the first stage; the second stage's is 0.7844e7; 88 kJ/mol), here per second at 380 C. It was observed with the feed's nitrogen present: K3 checks the absolute rate with the nitrogen term in, and it may move then. Organic nitrogen slows the acid function by 1 / (1 + 0.6 N), N in mg/kg (a fit on Kobayashi 2007, Fig. 5), ammonia's nitrogen counting a tenth (read there). Heat 42 kJ per mole of hydrogen (read, Mohanty eq. 20); hydrogen from the products' formulas. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "hydrocracking",
+    "direct_share": 0,
+    "constant": 0.0002388433562371776,
+    "reference_kelvin": 653.15,
+    "activation_joule_per_mole": 88299.58644000001,
+    "hydrogen_order": 0,
+    "nitrogen_constant": 600000.0,
+    "size": "own",
+    "heat_joule_per_mole_hydrogen": 42000,
+    "kernel": {
+      "reference_boiling_kelvin": 638,
+      "ammonia_weight": 0.1
+    },
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}

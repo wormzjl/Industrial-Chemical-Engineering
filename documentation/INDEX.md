@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-12-catalyst-records/](2026-12-12-catalyst-records/README.md) | Package K1 of the catalyst work: the catalytic law, the catalyst bed site, catalytic reaction records, part tags, catalyst supports, phases and designs | Built and tested 2026-12-12; on the catalyst batch branch, not on `main` |
 | [2026-12-12-pressure-limit-20-mpa/](2026-12-12-pressure-limit-20-mpa/README.md) | The largest operating pressure and relief set to ambient + 20 MPa, qualified with hydrogen on the crude cuts; boilers keep 101 bar (catalyst package P0) | Built and tested 2026-12-12; on the catalyst batch branch, not on `main` |
 | [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | In progress since 2026-12-12 (reference run closed; the pressure limit on the batch branch; the records package in build; one merge to `main` at the end) |
 | [2026-12-12-boiler-finish/](2026-12-12-boiler-finish/README.md) | The shell boiler's burner redrawn as a monoblock burner: a rounded red housing, a round air inlet, sign plates kept off the inlet and motor | Merged as 0.43.3 2026-12-12 (final lane at `373423754`; one GameTest's drop check fixed at `8be822cf0`) |

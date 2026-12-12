@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "refractory_sulfur",
+  "revision": "refractory_sulfur-r1",
+  "source": "A solute tag of batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md section 4.2, CATALYST_WORK_PLAN.md section 2.1). A part of sulfur: kg of the sulfur in the most refractory dibenzothiophenes, 4,6-dialkyl (Ma, Sakanishi and Mochida 1994, group 4) of a cut. On a cut's content block its value is its share of the cut's sulfur, 15/41 of the hindered and refractory share (see hindered_sulfur).",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "bound",
+  "molar_mass_kg_per_mol": 0.032065,
+  "maximum_per_kg_carrier": 0.08,
+  "part_of": "sulfur"
+}

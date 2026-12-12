@@ -9,6 +9,14 @@
 // game evaluates it), sigma_ow = sigma_water - sigma_cut (Antonoff), sigma_cut by Brock and Bird (1955) from the record's
 // pr78 Tc, Pc and its Tb; water 0.2321 mPa s (IAPWS 2008) and 54.96 mN/m (IAPWS 2014) at 393.15 K.
 //
+// r4 (batch 2026-12-12-catalyst-records, K1; CATALYST_WORK_PLAN.md 2.1 and 3.1, CATALYST_REACTOR_PLAN.md 4.2): the part tags
+// as shares of their parent on the cut, and saturable_hydrogen. hindered_sulfur and refractory_sulfur: together h = 0 at a normal
+// boiling point of 270 C rising linearly to 0.6 from 350 C (a fit on Ma 1994's 41 % of a diesel's sulfur in groups 3 and 4), split 26
+// to 15 (Ma's groups 3 and 4), as tools/catalyst-law/law.mjs hardShare. asphaltene_nickel and asphaltene_vanadium: 1.26 a / (1.26 a + r),
+// a and r the cut's own asphaltenes and resins above, 0 where both are 0 (the enrichment fitted on Alvarez and Ancheyta's pilot, K0).
+// saturable_hydrogen, kg of H2 per kg of cut: half a mole per mole of aromatic carbon, the aromatic share 0.4 (2.2 - H/C) of the cut's
+// thermochemistry formula clamped to [0, 1] (a fit, K0.6), as law.mjs satCapacity.
+//
 // Usage, from the repository root: node tools/crude-grades/content-profile.mjs [--write]
 // Without --write it prints the blocks, the constants and the checks, and the medium crude's whole values from the bundled
 // files. With --write it inserts the blocks after each record's corrosion block, keeping the file's line ends and its
@@ -20,7 +28,7 @@ import path from 'node:path';
 import {MATERIALS, CUTS, readJson, loadComponents, evalTable} from './lib/materials.mjs';
 
 const write = process.argv.includes('--write');
-const REVISION = 'content-profile-r3';
+const REVISION = 'content-profile-r4';
 /**
  * The medium crude's whole-crude anchors, kg per kg of crude: resins and asphaltenes those of Alaska North Slope [2015]
  * (ECCC 2713.1; r2, batch 2026-11-16-solute-reaction-system WP3b; r1 had 0.09 and 0.03).
@@ -42,7 +50,12 @@ const SOURCE = 'Estimated default profile, written by tools/crude-grades/content
   + 'salt per cut exists): h = ln(1 + mu_cut/mu_water)/sigma_ow^1.2 at 393.15 K over crude_pc12\'s, mu_cut the liquid viscosity '
   + 'table, sigma_ow = sigma_water - sigma_cut (Antonoff\'s rule), sigma_cut by Brock and Bird (1955) from the pr78 critical point '
   + 'and the normal boiling point, water 0.2321 mPa s (IAPWS 2008) and 54.96 mN/m (IAPWS 2014); the shape from Stokes settling '
-  + '(d^2/mu) with a Hinze (1955) drop d ~ sigma^0.6, the viscosity by its logarithm as an oil\'s blends.';
+  + '(d^2/mu) with a Hinze (1955) drop d ~ sigma^0.6, the viscosity by its logarithm as an oil\'s blends. r4 (batch 2026-12-12-catalyst-records, K1): '
+  + 'hindered_sulfur and refractory_sulfur are shares of the cut\'s sulfur, together 0 at a normal boiling point of 270 C rising linearly to 0.6 '
+  + 'from 350 C, split 26 to 15 (a fit on S. Ma, K. Sakanishi and I. Mochida, Ind. Eng. Chem. Res. 33 (1994) 218, groups 3 and 4); '
+  + 'asphaltene_nickel and asphaltene_vanadium are shares of the cut\'s nickel and vanadium, 1.26 a / (1.26 a + r) of its asphaltenes a and '
+  + 'resins r (the enrichment fitted on Alvarez and Ancheyta\'s pilot vanadium points, tools/catalyst-law); saturable_hydrogen, kg of '
+  + 'hydrogen per kg, is half a mole per mole of aromatic carbon, the aromatic share 0.4 (2.2 - H/C) of the cut\'s formula (a fit).';
 
 // The holdup weight (r3): at the desalter's design point, where every cut's viscosity table holds a real value.
 const T_REF = 393.15, MU_WATER = 0.2321e-3, SIGMA_WATER = 54.96;
@@ -86,6 +99,21 @@ for (const [tag, anchor] of Object.entries(ANCHORS)) {
     blocks[cut][tag] = value;
   }
 }
+// r4: the part tags as shares of their parent, and the hydrogen a cut's aromatics can take.
+const lerp = (x, x0, x1, y0, y1) => y0 + (y1 - y0) * Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
+const ENRICHMENT = 1.26, HARD = {low: 270, high: 350, share: 0.6, hindered: 26, refractory: 15};
+for (const cut of CUTS) {
+  const p = readJson(path.join(MATERIALS, 'properties', cut + '.json')), b = blocks[cut];
+  const h = lerp(p.normal_boiling_point_kelvin - 273.15, HARD.low, HARD.high, 0, HARD.share), split = HARD.hindered + HARD.refractory;
+  b.hindered_sulfur = sig6(h * HARD.hindered / split);
+  b.refractory_sulfur = sig6(h * HARD.refractory / split);
+  const a = ENRICHMENT * b.asphaltenes, held = a + b.resins > 0 ? sig6(a / (a + b.resins)) : 0;
+  b.asphaltene_nickel = held; b.asphaltene_vanadium = held;
+  const el = p.thermochemistry.elements, aromatic = Math.min(1, Math.max(0, 0.4 * (2.2 - el.H / el.C)));
+  b.saturable_hydrogen = sig6(0.5 * aromatic * el.C / p.molecular_weight_kg_per_mol * 0.002016);
+  for (const k of ['hindered_sulfur', 'refractory_sulfur', 'asphaltene_nickel', 'asphaltene_vanadium', 'saturable_hydrogen'])
+    if (!(b[k] >= 0 && b[k] <= 1)) throw new Error(`${cut} ${k}: ${b[k]} outside [0, 1]`);
+}
 for (const cut of CUTS) {
   const sum = blocks[cut].asphaltenes + blocks[cut].resins;
   if (!(sum < 0.9)) throw new Error(`${cut}: asphaltenes plus resins ${sum} reach 0.9; stop and report (the forms are the owner's)`);
@@ -109,6 +137,8 @@ for (const cut of CUTS) console.log(cut.padEnd(12) + theta[cut].toFixed(2).padSt
 const whole = tag => CUTS.reduce((s, cut) => s + w[cut] * blocks[cut][tag], 0);
 console.log('checks: every value within its cap; asphaltenes + resins below 0.9 on every cut (largest '
   + Math.max(...CUTS.map(c => blocks[c].asphaltenes + blocks[c].resins)).toPrecision(4) + ')');
+console.log('r4 shares and saturable hydrogen (kg/kg):');
+for (const cut of CUTS) console.log('  ' + cut.padEnd(12) + ['hindered_sulfur', 'refractory_sulfur', 'asphaltene_nickel', 'saturable_hydrogen'].map(k => String(blocks[cut][k]).padStart(12)).join(''));
 console.log('medium crude, from the 6-digit blocks: ' + Object.keys(ANCHORS).map(t => `${t} ${whole(t).toPrecision(6)}`).join(', '));
 
 let written = 0;
