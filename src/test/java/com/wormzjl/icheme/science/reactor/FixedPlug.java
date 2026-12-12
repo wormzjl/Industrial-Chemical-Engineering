@@ -80,10 +80,18 @@ final class FixedPlug {
         }
     }
 
-    /** A case's operation, SI: K, Pa (total and hydrogen), the space velocity (1/h), the gas to oil (Nm³/m³), the sulfur classes' mode. */
-    record Op(double kelvin, double pascal, double hydrogenPascal, double lhsv, double gasToOil, String mode) {
+    /**
+     * A case's operation, SI: K, Pa (total and hydrogen), the space velocity (1/h), the gas to oil (Nm³/m³), the sulfur classes'
+     * mode, the share of the rate a partly wetted bed keeps (the law check's {@code o.wet}, 1 where absent).
+     */
+    record Op(double kelvin, double pascal, double hydrogenPascal, double lhsv, double gasToOil, String mode, double wet) {
         static Op of(JsonObject o) {
-            return new Op(d(o, "T"), d(o, "P") * MEGAPASCAL, d(o, "pH2") * MEGAPASCAL, d(o, "lhsv"), d(o, "h2oil"), o.has("mode") ? o.get("mode").getAsString() : "three");
+            return new Op(d(o, "T"), d(o, "P") * MEGAPASCAL, d(o, "pH2") * MEGAPASCAL, d(o, "lhsv"), d(o, "h2oil"), o.has("mode") ? o.get("mode").getAsString() : "three",
+                    o.has("wet") ? d(o, "wet") : 1);
+        }
+
+        Op with(String mode, double wet) {
+            return new Op(kelvin, pascal, hydrogenPascal, lhsv, gasToOil, mode, wet);
         }
     }
 
@@ -115,16 +123,20 @@ final class FixedPlug {
 
     /** A fixture pellet design (law units: mm, cm³/g, nm, oxide mass shares) as a finished design: the copy of {@code science/catalyst}'s fixture test. */
     static Pellet pellet(String name) {
+        return Pellet.of(design(name), CATALYSTS);
+    }
+
+    /** A fixture pellet's design. */
+    static CatalystDesign design(String name) {
         var d = CASES.getAsJsonObject("pellets").getAsJsonObject(name).getAsJsonObject("design");
         var loadings = new ArrayList<CatalystDesign.Loading>();
         loadings.add(new CatalystDesign.Loading("molybdenum", d(d, "MoO3")));
         if (d(d, "prom") > 0) loadings.add(new CatalystDesign.Loading(d.has("pair") && d.get("pair").getAsString().equals("Co") ? "cobalt" : "nickel", d(d, "prom")));
         var form = CatalystDesign.Form.valueOf(d.get("shape").getAsString().toUpperCase(Locale.ROOT));
-        var design = CatalystDesign.checked(new CatalystDesign(name, form, d(d, "dp") * 1e-3, 3, Optional.of("gamma_alumina"), d(d, "Vp") * 1e-3,
+        return CatalystDesign.checked(new CatalystDesign(name, form, d(d, "dp") * 1e-3, 3, Optional.of("gamma_alumina"), d(d, "Vp") * 1e-3,
                 d(d, "dpore") * 1e-9, d(d, "macro"), loadings, CatalystDesign.Additives.NONE,
                 d.has("typeII") ? CatalystDesign.Preparation.CHELATED : CatalystDesign.Preparation.STANDARD, Optional.empty(),
                 CatalystDesign.Delivery.OXIDE, CatalystDesign.Texture.FINISHED));
-        return Pellet.of(design, CATALYSTS);
     }
 
     static final Pellet REFERENCE = pellet("reference");
@@ -256,7 +268,7 @@ final class FixedPlug {
             }
             double made = (s0 - total(s)) / Wear.SULFUR;
             double sulfide = (o.pascal * made / (gas + made)) / p.sulfideHenry;
-            var liquid = new BedKinetics.Liquid(o.kelvin, p.viscosity, hydrogen, sulfide, 1);
+            var liquid = new BedKinetics.Liquid(o.kelvin, p.viscosity, hydrogen, sulfide, o.wet);
             for (int i = 0; i < n; i++) {
                 if (f.w[i] <= 0) continue;
                 for (int c = 0; c < s[i].length; c++) {
@@ -281,7 +293,7 @@ final class FixedPlug {
     /** The law check's {@code hdn}: each cut's free and bound nitrogen, first order over the whole residence. */
     static Nitrogen nitrogen(Feed f, Pellet pellet, Op o, Properties p, BedKinetics.Pores pores) {
         double tau = residence(pellet, o, p);
-        var liquid = new BedKinetics.Liquid(o.kelvin, p.viscosity, o.hydrogenPascal / p.hydrogenHenry, 0, 1);
+        var liquid = new BedKinetics.Liquid(o.kelvin, p.viscosity, o.hydrogenPascal / p.hydrogenHenry, 0, o.wet);
         double n0 = 0, out = 0, cap = d(CONSTANTS, "N_CAP");
         for (int i = 0; i < f.w.length; i++) {
             if (f.w[i] <= 0 || !(f.nitrogen[i] > 0)) continue;

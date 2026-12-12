@@ -28,6 +28,15 @@ public interface BedThermo {
      */
     double standardDensity(double[] moles);
 
+    /**
+     * The heat capacity of the flash's stream, J/K, where the property model gives one; NaN where it does not, and the bed solve
+     * takes its stated estimate ({@link BedSolve#estimatedHeatCapacity}). It serves the march's rise in the first half of the
+     * top zone only: the energy of every zone is closed by its outlet's flash.
+     */
+    default double heatCapacity(Phases phases) {
+        return Double.NaN;
+    }
+
     /** A flash's answer. */
     sealed interface Flash permits Phases, Refused {
     }

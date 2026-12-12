@@ -70,6 +70,10 @@ final class FixedBedThermo implements BedThermo {
         return phases(kelvin, pascal, moles, joule);
     }
 
+    @Override public double heatCapacity(Phases phases) {
+        return capacity(phases.moles());
+    }
+
     @Override public double standardDensity(double[] moles) {
         double mass = 0, volume = 0;
         for (int i = 0; i < moles.length; i++) {
