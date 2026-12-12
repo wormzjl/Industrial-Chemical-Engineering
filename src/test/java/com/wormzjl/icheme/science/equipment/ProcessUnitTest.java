@@ -2299,9 +2299,9 @@ class ProcessUnitTest {
             var e = assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(kind, 1, 4, Heading.NORTH, low).withZones(zones), "skirt " + low);
             assertTrue(e.getMessage().contains("must be 5 to " + design.maxSupport()), e.getMessage());
         }
-        // The sweep: every size and bed count, zones of 0.5 to 7 m, every quench mask.
+        // The sweep: every size and bed count, zones of 0.5 to 7 m, every quench mask; the grid's sizes and the pilot ones apart.
         double[] heights = {.5, 1, 1.5, 2, 2.5, 3, 4, 5, 7};
-        var rises = new int[3];
+        var rises = new int[2][3];
         int injecting = 0;
         for (double d : design.sizes())
             for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) {
@@ -2312,31 +2312,66 @@ class ProcessUnitTest {
                     for (int bits = 0; bits < 1 << beds - 1; bits++) {
                         int mask = unused | bits, least = ProcessUnit.minSupport(kind, d, beds, stated, mask);
                         String at = d + " m, zones " + stated + ", mask " + mask;
-                        int rise = least - design.minSupport(d, beds);
+                        int rise = least - design.minSupport(d, 1);
                         assertTrue(rise >= 0 && rise <= 2 && least <= design.maxSupport(), at + ": " + least);
-                        rises[rise]++;
+                        rises[TrickleBedReactorDesign.pilot(d) ? 1 : 0][rise]++;
                         var decks = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, beds, stated, List.of(), mask), least).decks();
                         if (!decks.isEmpty()) {
-                            injecting++;
+                            if (!TrickleBedReactorDesign.pilot(d)) injecting++;
                             assertTrue(decks.getFirst() >= floor, at + ": " + decks);
                         }
                     }
                 }
             }
-        assertEquals(List.of(443583, 28296, 28296), java.util.Arrays.stream(rises).boxed().toList());
+        assertEquals(List.of(443583, 28296, 28296), java.util.Arrays.stream(rises[0]).boxed().toList(), "the grid's sizes");
+        assertEquals(List.of(138429, 0, 28296), java.util.Arrays.stream(rises[1]).boxed().toList(), "the pilot sizes");
         assertEquals(500175 - 66420, injecting);
-        // Computed beds: their least support is the old one, and on every skirt their lowest valve deck stands at the floor or higher.
+        // Computed beds, the one rule for both looks: the grid's sizes keep their geometric least (one bed's, which has no valve
+        // deck) at every bed count; a pilot of one bed hangs on 3 m, the 0.4 m one of 2 to 4 beds on 5 m, its lowest injection
+        // else putting its valve floor at 2 m; on every skirt their lowest valve deck stands at the floor or higher.
+        var pilots = new java.util.LinkedHashMap<Double, List<Integer>>();
+        for (double d : TrickleBedReactorDesign.PILOT_SIZES) {
+            var least = new ArrayList<Integer>();
+            for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) least.add(design.minSupport(d, beds));
+            pilots.put(d, least);
+        }
+        assertEquals(Map.of(.4, List.of(3, 5, 5, 5), .6, List.of(3, 3, 3, 3), .8, List.of(3, 3, 3, 3)), pilots);
         int computed = 0;
         for (double d : design.sizes())
             for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) {
                 assertEquals(design.minSupport(d, beds), ProcessUnit.minSupport(kind, d, beds, List.of(), EquipmentShape.ALL_QUENCH));
+                if (!TrickleBedReactorDesign.pilot(d)) assertEquals(design.minSupport(d, 1), design.minSupport(d, beds), d + " m x " + beds);
                 for (int s = design.minSupport(d, beds); s <= design.maxSupport(); s++) {
                     var decks = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, beds), s).decks();
                     assertTrue(decks.isEmpty() || decks.getFirst() >= floor, d + " m x " + beds + " on " + s + ": " + decks);
-                    computed++;
+                    if (!TrickleBedReactorDesign.pilot(d)) computed++;
                 }
             }
-        assertEquals(464, computed);
+        assertEquals(464, computed, "the grid's sizes");
+    }
+
+    /**
+     * Every trickle-bed size, the pilot ones too (plan T11), at both bed counts' ends on its default support, and the stated
+     * reactors: decks walked and ladders climbed. {@link #everyUnitsDecksAreWalkedAndLaddersClimbed} stops on an older unit's
+     * open item before it reaches them.
+     */
+    @Test
+    void everyTrickleBedsDecksAreWalkedAndLaddersClimbed() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var design = UnitDesign.of(kind);
+        var shapes = new ArrayList<>(statedReactors());
+        for (double d : design.sizes())
+            for (int length : new int[]{design.minLength(d), design.maxLength(d)}) shapes.add(EquipmentShape.unit(kind, d, length, Heading.NORTH, design.defaultSupport(d, length)));
+        var failed = new ArrayList<String>();
+        for (var shape : shapes)
+            try {
+                walkedAndClimbed(shape);
+            } catch (AssertionError e) {
+                String m = String.valueOf(e.getMessage());
+                failed.add(shape.diameter() + " m x " + (int) shape.tangentLength() + " skirt " + shape.support() + " zones " + shape.zoneHeights() + ": "
+                        + m.substring(m.indexOf("quenchMask=") < 0 ? 0 : m.indexOf(']', m.indexOf("quenchMask=")) + 1));
+            }
+        assertEquals(List.of(), failed);
     }
 
     /**
@@ -2360,7 +2395,7 @@ class ProcessUnitTest {
                     for (int v : plan.valves()) assertTrue(levels.contains(v), at + ": valve over " + v + ", decks " + levels);
                     checked++;
                 }
-        assertEquals(9 * 7 * 7 * 7 * 2 * 8, checked);
+        assertEquals(design.sizes().size() * 7 * 7 * 7 * 2 * 8, checked);
     }
 
     /** W1.1: what a trickle bed may state, and that nothing else states it. */

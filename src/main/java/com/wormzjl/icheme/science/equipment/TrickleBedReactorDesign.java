@@ -253,13 +253,19 @@ final class TrickleBedReactorDesign extends UnitDesign {
                 2));
     }
 
-    /**
-     * The skirt: D/2 + t + 1.5 m at least (survey), and room under the bottom head for the effluent's elbow (bend 1 D of
-     * the line, 0.15 D) over the port row 1.5 m up: 1.55 + 0.7 D, which decides from 2.5 m. A pilot reactor hangs with its
-     * bottom head's cladding half a metre over the port row, where the effluent turns: 3 m at each pilot size.
-     */
+    /** The least support of a reactor of {@code length} beds with nothing stated: {@link #leastSupport}. */
     @Override
     public int minSupport(double size, int length) {
+        return leastSupport(size, length, List.of(), EquipmentShape.ALL_QUENCH);
+    }
+
+    /**
+     * The geometric least support, m: the skirt D/2 + t + 1.5 m at least (survey), and room under the bottom head for the
+     * effluent's elbow (bend 1 D of the line, 0.15 D) over the port row 1.5 m up: 1.55 + 0.7 D, which decides from 2.5 m. A
+     * pilot reactor hangs with its bottom head's cladding half a metre over the port row, where the effluent turns: 3 m at
+     * each pilot size.
+     */
+    private static int baseSupport(double size) {
         if (pilot(size)) return (int) Math.ceil(PORT_ROW + .5 + size / 2 + wall(size) + insulation(size) - 1e-9);
         return (int) Math.ceil(Math.max(size / 2 + wall(size) + 1.5, PORT_ROW + .05 + .15 * size + size / 2 + wall(size)) - 1e-9);
     }
@@ -360,19 +366,19 @@ final class TrickleBedReactorDesign extends UnitDesign {
     }
 
     /**
-     * The least support of a reactor of these sizes, stated zones and quench mask (shape fields 21; main thread 2026-12-12):
-     * the smallest skirt, not under {@link #minSupport}, at which its lowest valve deck stands {@link #HEADER_OVER_PORT} and
-     * {@link #HEADER_UNDER_DECK} over the port row, so the quench header fits between the effluent's row and that deck, and
-     * the deck's knee-braced brackets stand clear of the effluent's line. A wanted level rises with the skirt, a metre a metre.
-     * With nothing stated, or no distributor injecting (no valve deck), it is {@link #minSupport}: computed beds' lowest valve
-     * deck stands at 4 m or higher, so theirs is unchanged. Past the largest support none fits: one more than it, which every
-     * support check refuses.
+     * The least support of a reactor of these sizes, zones (empty: computed) and quench mask, in both looks (main thread
+     * 2026-12-12): the smallest skirt, not under {@link #baseSupport}, at which its lowest valve deck stands
+     * {@link #HEADER_OVER_PORT} and {@link #HEADER_UNDER_DECK} over the port row. In the large look the quench header then
+     * fits between the effluent's row and that deck, whose knee-braced brackets stand clear of the effluent's line; in the
+     * pilot look a player walks under the lowest valve floor's beams into the frame, and the header has room between the port
+     * row and that floor. A wanted level rises with the skirt, a metre a metre. A reactor with no distributor injecting has
+     * no valve deck: {@link #baseSupport}. Large computed beds' lowest valve deck stands at 4 m or higher, so theirs is the
+     * geometric least. Past the largest support none fits: one more than it, which every support check refuses.
      */
     static int leastSupport(double d, int beds, List<Double> zones, int mask) {
         var design = UnitDesign.of(EquipmentShape.Kind.TRICKLE_BED_REACTOR);
-        int least = design.minSupport(d, beds);
-        if (zones.isEmpty()) return least;
-        var z = Zones.of(d, beds, zones, List.of(), mask);
+        int least = baseSupport(d);
+        var z = zones.isEmpty() ? Zones.of(d, beds) : Zones.of(d, beds, zones, List.of(), mask);
         for (int s = least; s <= design.maxSupport(); s++) {
             var decks = platforms(z, s).decks();
             if (decks.isEmpty() || decks.getFirst() >= PORT_ROW + HEADER_OVER_PORT + HEADER_UNDER_DECK - 1e-9) return s;

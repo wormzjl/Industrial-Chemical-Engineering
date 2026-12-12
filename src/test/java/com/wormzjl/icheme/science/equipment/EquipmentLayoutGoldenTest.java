@@ -300,6 +300,12 @@ class EquipmentLayoutGoldenTest {
         // distributor only redistributes.
         int skirt = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3);
         shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110));
+        // The pilot sizes (plan T11, PilotReactorLook; the owner approved the look on its renders, 2026-12-12), each at its
+        // default bed count and support.
+        for (double d : TrickleBedReactorDesign.PILOT_SIZES) {
+            int beds = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultLength(d);
+            shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, ProcessUnit.defaultSupport(Kind.TRICKLE_BED_REACTOR, d, beds)));
+        }
         return shapes;
     }
 
