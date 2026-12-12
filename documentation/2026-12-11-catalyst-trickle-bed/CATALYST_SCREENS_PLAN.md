@@ -20,7 +20,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-12. The content of the three se
 | Operating point | Inlet 345.0 °C; outlet 366.8 °C; outlet pressure 60.0 bar; pressure drop 1.9 bar; weighted average bed temperature 357.4 °C; zone rises 1.6, 13.2 and 14.4 K |
 | Product | Feed sulfur 1.02 wt%; product sulfur 9.6 mg/kg; nitrogen removed 78 %; hydrogen consumed 71 Nm³/m³ |
 | Catalyst life | The setup as it stands, held for 8000 process hours: product sulfur 9.6 mg/kg at the start, 31 after 4000 h, 88 after 8000 h; sulfur activity left 0.62; metals taken up 0.4 g per 100 g; pressure drop 1.9 bar rising to 2.3. Nothing is raised to hold a product: the player sees the drift and changes the setup |
-| Temperature profile | From 345.0 °C at the top: 346.6 at 2.0 m; 359.8 at 8.0 m; the quench steps it down to 352.0; 366.4 at 16.0 m. Curved as a first-order rise: steep at each zone's top, flat at its end |
+| Temperature profile | From 345.0 °C at the top: 346.6 at 2.0 m; 359.8 at 8.0 m; the quench steps it down to 352.0; 366.8 at 16.0 m (the outlet reading). Curved as a first-order rise: steep at each zone's top, flat at its end |
 
 ## 2. Set 1: the reactor designer (the simulator's unit door)
 
