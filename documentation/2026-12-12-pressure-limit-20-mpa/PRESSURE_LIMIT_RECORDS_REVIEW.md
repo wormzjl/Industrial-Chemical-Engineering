@@ -1,0 +1,90 @@
+# P0b: the checked records and the boiler's valve: review
+
+Package P0b of the catalyst work plan ([CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYST_WORK_PLAN.md), section 5.1). It closes what P0 left open ([PRESSURE_LIMIT_REVIEW.md](PRESSURE_LIMIT_REVIEW.md)). The owner's decision of 2026-12-12, "Raise the checked records"; the rest by the main thread.
+
+Status: **part 1 written, nothing compiled or run** (both Gradle lanes were taken). Part 2 runs the picked classes and fills the qualification's declared bounds.
+
+## Expected behaviour
+
+- A record states the span it was checked over. P0's qualification carries hydrogen and hydrogen sulfide on the crude cuts to 20 MPa, so the twelve cut records and hydrogen sulfide's state ambient + 20 MPa (20.101325 MPa), not 2 MPa, and name the test. Nothing the engine computes reads a component's pressure top: the package envelope is the hull of the members' ranges and already reaches 30 MPa. The change is a fact about the data, and the identity that names it.
+- A record's value change bumps its `revision` (rules/saves.md). A saved world on the old identity restates once at its load: amounts and temperature kept, energy and pressure recomputed, the difference booked. A column's warm seeds drop once.
+- A boiler's drum stands at its set. Its firing stops above `P_high`, 1.1 times the set. Its steam table ends at 133 bar, 1.2 times the highest `P_high`. A safety valve above that could never lift. The valve is therefore taken only up to the drum's top, 101 bar, as before P0.
+
+## P0b.3: the boiler's safety valve (read, then built)
+
+Read at the start commit `3e8e7cc1b`:
+
+| Question | Reading |
+|---|---|
+| Can a boiler's valve be set above the drum's 101 bar top? | **Yes.** Every valve check reads `FluidDeviceSpec.MAX_RELIEF` (ambient + 20 MPa since P0): the facts (`FluidDeviceSpec.java:229`), the static and instance `reliefTakes` (`:202`, `:180`), the vessel form (`FluidNetwork.java:1093`), the valve edit (`Placement.java:425`) and the fitting (`Placement.java:376`, 1.1 times the drum set). Before P0 the same constant was 101 bar. |
+| Can the check tell a boiler's valve from another? | **Yes.** The spec carries `boiler`. Each caller has the spec, so one top read from it serves all of them. |
+| Can a drum pass its set? | **Yes, up to about `P_high`, and never past 133 bar.** A stream-heated drum rises while its steam line holds the steam back (`BoilerOperation.java:366-372`). Above `P_high` the firing stops (`:476`, `:482`). The valve lifts where the drum stands over its set (`:405-409`). `BoilerTable.closure` clamps at the table's top row (`BoilerTable.java:155-156`, `TOP_PRESSURE` 133 bar). A valve set above 133 bar could never lift. |
+
+Built (`5c2730d0e`): `FluidDeviceSpec.reliefTop()` and `reliefTop(Boiler)` return `BoilerLaws.MAX_SET` on a boiler and `MAX_RELIEF` elsewhere. A three-argument `reliefTakes(value, blanket, top)` holds the range check. The two-argument form keeps `MAX_RELIEF` for the desalter's readers. The facts and the instance check read the spec's top, and the vessel form passes `spec.reliefTop()`. A new case, `BoilerSetsTest.aBoilersSafetyValveStaysUnderItsDrumsTop`, checks each of these:
+
+- 101 bar is taken.
+- 102 bar is refused on the edit, on the form and in the facts.
+- Another vessel takes 150 bar.
+
+Side effect, as before P0: a drum set above 91.83 bar gets no valve at fitting, because 1.1 times its set passes 101.01 bar and `fittedRelief` returns 0. A valve fitted earlier at a lower set can still be edited up to 101 bar. A world saved on the batch branch since P0 with a boiler valve above 101 bar fails the facts check at load. Nothing outside the batch branch can hold one.
+
+## By step
+
+| Step | Commit | What |
+|---|---|---|
+| P0b.3 | `5c2730d0e` | The boiler valve's top, above |
+| P0b.1 | `3bbc5ddb4` | `G3F12HydroprocessingRegionTest`: a fourth feed, naphtha (`crude_pc01` to `04`), and a pressure row at `EquipmentShape.MAX_OPERATING_PRESSURE` (20.101325 MPa) beside 20 MPa. Pressure labels and coverage keys print 20.1 MPa apart from 20 MPa. 1080 requests become 1632. The declared bounds follow the first run in part 2 |
+| P0b.2 | `f3e813ea9` | The thirteen records and the two bundled examples' data identity, below |
+| P0b.4 | `87eb351e4` | `BoilerTable.TOP_PRESSURE`'s comment links `BoilerLaws.MAX_SET`. The code guide names it in `steam-generation.md` ("Sets.", with the valve's top) and in `simulator-units.md` (`SteamDrum.set`, `ColumnDoor`'s steam pressure) |
+
+## Every pin that moved
+
+| Pin | Old | New |
+|---|---|---|
+| `properties/crude_pc01.json` to `crude_pc12.json`, `revision` | `crude-regrouped-r1` | `crude-regrouped-r2` |
+| the same, `fluid_domain.pressure_max_pascal` | 2000000 | 20101325 |
+| the same, `fluid_domain.evidence` | "...100 Pa..2 MPa is the span... above 2 MPa this record is not qualified)." | "...100 Pa..20.101325 MPa (the ambient plus 20 MPa, the largest operating pressure) is the span..., qualified with hydrogen and hydrogen sulfide by G3F12HydroprocessingRegionTest (batch 2026-12-12-pressure-limit-20-mpa, P0b...; 2 MPa until then)." |
+| `properties/chemsep_hydrogen_sulfide.json`, `revision` | `chemsep-8.3-dwsim-10.2.5-r1` | `chemsep-8.3-dwsim-10.2.5-r2` |
+| the same, `pressure_max_pascal` | 2000000 | 20101325 |
+| the same, `evidence` | ends "...not qualified above that." | the same, then "To 20.101325 MPa ... since batch 2026-12-12-pressure-limit-20-mpa (P0b...): qualified at 1 mol% of the gas beside hydrogen on the twelve crude cuts by G3F12HydroprocessingRegionTest." (the form of S3's nine records) |
+| `flowsheet_examples/crude_unit.json` and `small_crude_unit.json`, `basis.revision` | twelve tokens `icheme:crude_pcNN@crude-regrouped-r1` | `...@crude-regrouped-r2`. The viscosity tokens `crude-regrouped-r1-vapor` are unchanged. `FlowsheetExamplesTest` checks it |
+| `BoilerSetsTest` | — | one new case (P0b.3) |
+| `G3F12HydroprocessingRegionTest.DECLARED` | P0's four bounds | changes only if the first run in part 2 goes beyond them; each new value is then stated here with the old one |
+
+Each record was written line by line on its CRLF working copy. The script checked that every other JSON value stayed the same (`tmp/p0b-records/records.py`, `examples.py`, single-use).
+
+## The cost of the revision change (measured before the build)
+
+| Reader | What a new revision does | Count |
+|---|---|---|
+| `MaterialCatalog.fluidRevision`, the world's `FluidBasis` | A saved world restates once at its load (`FluidCheckpointStore.java:371-372`): amounts and temperature kept, energy recomputed, the difference booked. The next save is on the new basis | 1 identity |
+| `Package.scientificRevision`, the column's `datasetRevision` | Warm seeds and caches on the old identity drop (`V3LearnedRoute.java:144`), and the column starts classically once | 1 identity |
+| Bundled flowsheet examples | `FlowsheetExamplesTest` asserts the current token: re-stamped | 2 files, 12 tokens each |
+| Fluid corpus images (`compat/fluid/schema-37*`) | They hold the old token. The gate loads every image facts-only and checks amounts and facts, which a restate keeps. Not changed | 9 images |
+| Frozen flowsheet images (`compat/flowsheet/format-2*`, `materials/tia-juana/flowsheet/crude_unit.json`) | The old token is a notice. No test asserts it. Not changed | 7 files |
+| Neural model (`data/icheme/neural/`) | It names no record revision. Its binding compares values: `V3NeuralRegistryTest` states that a revision bump of a cut is no change | 0 |
+| Java tests pinning `crude-regrouped-r1` or H2S's revision | none (`PilotCryogenicCatalogTest` pins the packages' `crude-regrouped-r2` and `-r3`, other records) | 0 |
+| Format numbers, facts fields | none | 0 |
+
+The cost was within "state dropped and rebuilt once", so the hard stop did not apply.
+
+Writers. No tool writes these fields. `tools/crude-grades` writes only the cuts' `content`, `thermochemistry` and viscosity blocks. The ChemSep importer (`tools/compound-import/import.mjs`) writes a whole record from one selection-wide `properties_revision` and `fluid_domain`. It needs the DWSIM extract, which is not in the worktree. It has been out of step since S3 of batch 2026-11-15-supercritical-fluids (`ceefe09044`), which edited nine records in place the same way. A re-run of the importer would write those nine back to 2 MPa, and this record with them.
+
+Left as they are: each cut's `freezing.source` and `thermochemistry.source` texts name "revision crude-regrouped-r1". They name the record revision whose molar mass the estimate used. The molar mass did not change, so the texts stay true.
+
+## Tests
+
+Not run in part 1. Part 2 runs:
+
+1. `./gradlew testClasses --max-workers=4`
+2. `node tools/merge-lane/affected.mjs select --since 3e8e7cc1b`, its `PICK` lines stripped into `tmp/p0b-records/picks.txt`.
+3. `./gradlew --init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/p0b-records/picks.txt <the tasks named> --max-workers=4`.
+4. If the first run of `G3F12HydroprocessingRegionTest` prints a bound beyond its declared value or an `UNDECLARED` line, the bounds are copied in and that one class runs again. A flash that fails is a thermo finding, reported with its state, and the records commit `f3e813ea9` waits.
+
+Expected to be picked, at least: `G3F12HydroprocessingRegionTest`, `BoilerSetsTest`, `FlowsheetExamplesTest`, `DesalterControlsTest`, `BoilerReliefTest`, `FluidFactsCompatTest` and the classes that load the cut records.
+
+## Open items
+
+- **The boiler valve's top.** The plan restores the value from before P0: 101 bar. Physics allows up to 133 bar, the end of the drum's table. With the 101 bar top, no valve fits at the default 1.1 times the set on a drum set above 91.8 bar, and the 101 bar top set itself can never carry a valve. A top of `BoilerLaws.high(MAX_SET)` (111.1 bar) would fit a valve at every drum set. It is a one-line change in `reliefTop`, for the main thread to choose.
+- **The ChemSep importer** has not written the S3 records or this one. A per-entry `fluid_domain` and revision in its selection would let it do so. This is a tools item for later.
+- **Records left at 2 MPa:** 32 (`cubic_water`, 27 ChemSep compounds with ammonia among them, four light paraffins). They are a later item, as the plan rules.
