@@ -95,7 +95,13 @@ public final class CatalystJson {
         Optional<CatalystSupport.Kernel> kernel = Optional.empty();
         if (o.has("kernel")) {
             var k = object(o.get("kernel"));
-            try { keys(k, "a", "b", "c"); kernel = Optional.of(new CatalystSupport.Kernel(number(k, "a"), number(k, "b"), number(k, "c"))); }
+            try {
+                keys(k, "a", "b", "c", "activity", "reference_share", "share_power");
+                kernel = Optional.of(new CatalystSupport.Kernel(number(k, "a"), number(k, "b"), number(k, "c"),
+                        k.has("activity") ? number(k, "activity") : CatalystSupport.Kernel.ACTIVITY,
+                        k.has("reference_share") ? number(k, "reference_share") : CatalystSupport.Kernel.REFERENCE_SHARE,
+                        k.has("share_power") ? number(k, "share_power") : CatalystSupport.Kernel.SHARE_POWER));
+            }
             catch (RuntimeException invalid) { throw new IllegalArgumentException(prefix("kernel.", invalid), invalid); }
         }
         return new CatalystSupport(text(o, "id"), text(o, "revision"), text(o, "source"), number(o, "skeleton_density_kg_per_m3"), number(o, "acid_sites_mol_per_kg"),

@@ -27,7 +27,7 @@ class CatalystCatalogTest {
         var alumina = c.supports().get("gamma_alumina");
         assertEquals(3200, alumina.skeletonDensity()); assertEquals(0, alumina.acidSites()); assertEquals(4.2e18, alumina.monolayerAtomsPerSquareMetre());
         assertTrue(alumina.kernel().isEmpty() && !alumina.zeolite());
-        assertEquals(new CatalystSupport.Kernel(1, -.5, 1), c.supports().get("zeolite_y_alumina").kernel().orElseThrow());
+        assertEquals(new CatalystSupport.Kernel(1, -.5, 1, 1.35, .2, .29), c.supports().get("zeolite_y_alumina").kernel().orElseThrow());
         assertTrue(c.supports().get("zeolite_y_alumina").zeolite());
         assertEquals(new CatalystSupport.Kernel(1, 1, .37), c.supports().get("silica_alumina").kernel().orElseThrow());
         var mo = c.phases().get("molybdenum");

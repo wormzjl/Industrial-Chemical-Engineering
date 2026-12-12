@@ -1,0 +1,219 @@
+package com.wormzjl.icheme.science.reactor;
+
+import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.reaction.Cracking;
+import com.wormzjl.icheme.science.reaction.Reaction;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * {@link BedCycle} closes every component, tag and the energy (K3.9; work plan section 4): over a thousand cycles with a
+ * fixed seed, a feed, a hydrogen rate, a quench and an inlet enthalpy that drift, and a table drawn anew every 50 cycles on
+ * every bundled catalytic record, each cycle's mass in equals the mass out plus the deposit, the sulfur and nitrogen in equal
+ * what leaves in the oil plus the hydrogen sulfide and ammonia made, the metals in equal those out plus the deposit, the gas
+ * hydrogen consumed equals plan 4.3's four terms, and the energy in plus the heat equals the energy out (1e-12 relative).
+ */
+class BedCycleConservationTest {
+    static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
+    static final String PACKAGE = "icheme:refinery";
+    static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
+
+    /** The bed's axis: the light compounds and the twelve cuts, the catalog's tags. */
+    static BedTable.Axis axis() {
+        var species = CATALOG.crackingSpecies(PACKAGE);
+        var names = new ArrayList<String>();
+        for (int i = 1; i <= 12; i++) names.add(String.format("crude_pc%02d", i));
+        names.addAll(COMPOUNDS);
+        var mass = new double[names.size()];
+        var cut = new boolean[names.size()];
+        for (int i = 0; i < names.size(); i++) {
+            String id = names.get(i);
+            var s = species.stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow(() -> new AssertionError("no species " + id));
+            mass[i] = s.molarMass();
+            cut[i] = s.cut();
+        }
+        return BedTable.Axis.of(names, mass, cut, CATALOG.tags());
+    }
+
+    static List<Reaction> records() {
+        return CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+    }
+
+    static double hydrogenShare(Cracking.Species s) {
+        double h = s.hydrogen() * 1.008, c = s.carbon() * 12.011;
+        return h / (c + h);
+    }
+
+    /**
+     * A table drawn from {@code random}: every record on every cut in two zones, cracking on the heavier cuts, a priced quench
+     * above the second zone; each zone at one solve temperature and one kernel, the metals at one extent a record, as the solve
+     * writes them (the columns of 2026-12-12).
+     */
+    static BedTable table(BedTable.Axis axis, List<Reaction> records, Random random, double feedFlow, double inletEnthalpy) {
+        var species = CATALOG.crackingSpecies(PACKAGE);
+        double[] boiling = new double[12]; Double[] lower = new Double[12], upper = new Double[12];
+        var pack = CATALOG.requirePackage(PACKAGE);
+        double[] share = new double[axis.components().size()];
+        for (int i = 0; i < axis.components().size(); i++) {
+            String id = axis.components().get(i);
+            share[i] = hydrogenShare(species.stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow());
+        }
+        for (int i = 0; i < 12; i++) {
+            String id = axis.components().get(i);
+            boiling[i] = pack.properties().stream().filter(p -> p.component().equals(id)).findFirst().orElseThrow().normalBoilingPoint();
+            lower[i] = CATALOG.name(id).lowerKelvin(); upper[i] = CATALOG.name(id).upperKelvin();
+        }
+        var cuts = StangelandKernel.cuts(boiling, lower, upper);
+        var zones = new ArrayList<BedTable.Zone>();
+        int n = axis.components().size(), words = BedTable.words(n);
+        int[] metals = BedTable.metalRecords(records);
+        for (int z = 0; z < 2; z++) {
+            // a zone in the table's columns (BedTable.Entries): one solve temperature, one kernel, the entries in the cycle's order
+            double kelvin = 600 + 80 * random.nextDouble(), b = -.5 + random.nextDouble(), cKernel = .3 + random.nextDouble();
+            var rows = new StangelandKernel.Row[12];
+            double[] g = new double[12];
+            for (int c = 6; c < 12; c++) {
+                rows[c] = StangelandKernel.row(cuts, c, b, cKernel, StangelandKernel.Form.STANGELAND).orElse(null);
+                g[c] = rows[c] == null ? Double.NaN : StangelandKernel.hydrogenPerKilogram(rows[c], share[c], java.util.Arrays.copyOf(share, 12), share[axis.butanes()], share[axis.pentanes()]);
+            }
+            long[] mask = new long[records.size() * words];
+            var values = new ArrayList<Double>();
+            for (int pass = 0; pass < 2; pass++) {
+                for (int r = 0; r < records.size(); r++) {
+                    var law = (Reaction.Catalytic) records.get(r).law();
+                    boolean classes = law.family() == Reaction.Catalytic.Family.DESULFURISATION || law.family() == Reaction.Catalytic.Family.DENITROGENATION;
+                    if (pass == 0 ? !classes : law.family() != Reaction.Catalytic.Family.SATURATION) continue;
+                    for (int c = 0; c < 12; c++) {
+                        BedTable.set(mask, r, words, c);
+                        if (pass == 0) {
+                            values.add(3 * random.nextDouble());
+                            values.add(law.hydrogenPerUnit() > 0 ? law.hydrogenPerUnit() : law.hydrogenDirect() + (law.hydrogenHydrogenation() - law.hydrogenDirect()) * random.nextDouble());
+                        } else values.add(.02 * random.nextDouble());
+                    }
+                }
+            }
+            for (int r : metals) {
+                if (r < 0) continue;
+                values.add(3 * random.nextDouble());
+                for (int c = 0; c < 12; c++) BedTable.set(mask, r, words, c);
+            }
+            for (int r = 0; r < records.size(); r++) {
+                if (((Reaction.Catalytic) records.get(r).law()).family() != Reaction.Catalytic.Family.HYDROCRACKING) continue;
+                for (int c = 6; c < 12; c++) {
+                    if (rows[c] == null) continue;
+                    BedTable.set(mask, r, words, c);
+                    values.add(.6 * random.nextDouble());
+                }
+            }
+            var entries = new BedTable.Entries(mask, values.stream().mapToDouble(Double::doubleValue).toArray(), kelvin, new BedTable.KernelRows(rows, g));
+            zones.add(new BedTable.Zone(entries, z == 0 ? Double.NaN : -2e4 + 4e4 * random.nextDouble(), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
+                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, new double[BedTable.METAL_CLASSES]));
+        }
+        long[] all = new long[words];
+        for (int i = 0; i < n; i++) BedTable.set(all, 0, words, i);
+        var reference = new BedTable.Reference(feedFlow, 50, 620, inletEnthalpy, 2600, 6e6, new double[n], new double[]{1},
+                new double[]{1, 1}, axis.components(), all);
+        return new BedTable(axis, records, reference, zones, Set.of());
+    }
+
+    /** A feed of the twelve cuts with sulfur and its parts, nitrogen, metals and their asphaltene parts, asphaltenes, resins and a little hydrogen given. */
+    static BedStream feed(BedTable.Axis axis, Random random, double drift, double seconds) {
+        int n = axis.components().size();
+        var stream = BedStream.empty(n, axis.tags().size());
+        for (int c = 0; c < 12; c++) {
+            double kg = (2 + random.nextDouble()) * drift * seconds / 12;
+            stream.moles()[c] = kg / axis.molarMass()[c];
+            double heavy = c / 11.0;
+            set(axis, stream, "sulfur", c, kg * (.005 + .03 * heavy) * random.nextDouble());
+            set(axis, stream, "hindered_sulfur", c, value(axis, stream, "sulfur", c) * .26 * heavy);
+            set(axis, stream, "refractory_sulfur", c, value(axis, stream, "sulfur", c) * .15 * heavy);
+            set(axis, stream, "nitrogen", c, kg * .003 * heavy * random.nextDouble());
+            set(axis, stream, "nickel", c, kg * 2e-5 * heavy * heavy);
+            set(axis, stream, "vanadium", c, kg * 6e-5 * heavy * heavy);
+            set(axis, stream, "asphaltene_nickel", c, value(axis, stream, "nickel", c) * .5);
+            set(axis, stream, "asphaltene_vanadium", c, value(axis, stream, "vanadium", c) * .5);
+            set(axis, stream, "asphaltenes", c, kg * .08 * heavy * heavy);
+            set(axis, stream, "resins", c, kg * .1 * heavy);
+            set(axis, stream, "hydrogen_given", c, kg * 2e-4 * random.nextDouble());
+        }
+        return new BedStream(stream.moles(), stream.tags(), -3e5 * drift * seconds * (1 + .1 * random.nextDouble()));
+    }
+
+    static void set(BedTable.Axis axis, BedStream s, String tag, int c, double kg) {
+        int t = axis.tag(tag);
+        assertTrue(t >= 0, "the catalog has tag " + tag);
+        s.tags()[t][c] = kg;
+    }
+
+    static double value(BedTable.Axis axis, BedStream s, String tag, int c) {
+        return s.tags()[axis.tag(tag)][c];
+    }
+
+    static BedStream gas(BedTable.Axis axis, double hydrogenMoles, double sulfideMoles, double energy) {
+        var s = BedStream.empty(axis.components().size(), axis.tags().size());
+        s.moles()[axis.hydrogen()] = hydrogenMoles;
+        s.moles()[axis.hydrogenSulfide()] = sulfideMoles;
+        return new BedStream(s.moles(), s.tags(), energy);
+    }
+
+    static ReactorDesign design(double quenchSet) {
+        return new ReactorDesign(2, List.of(new ReactorDesign.Zone(4, Optional.empty(), 0), new ReactorDesign.Zone(5, Optional.empty(), 0)),
+                List.of(new ReactorDesign.Distributor(true, 2)), List.of(), new ReactorDesign.Sets(6e6, new double[]{quenchSet}));
+    }
+
+    static void close(double expected, double actual, double scale, String what) {
+        assertEquals(expected, actual, 1e-12 * Math.max(Math.abs(expected), scale), what);
+    }
+
+    /** Every closure of one cycle. */
+    static void closes(BedTable.Axis axis, BedCycle.CycleResult r, String at) {
+        double[] m = axis.molarMass();
+        double in = r.intake().mass(m) + r.quench().mass(m), out = r.effluent().mass(m), deposit = 0;
+        for (var zone : r.deposits()) for (double d : zone) deposit += d;
+        close(in, out + deposit, in, at + ": mass in = mass out + deposit");
+        int sulfur = axis.tag("sulfur"), nitrogen = axis.tag("nitrogen"), nickel = axis.tag("nickel"), vanadium = axis.tag("vanadium");
+        double sIn = r.intake().tag(sulfur) + r.quench().tag(sulfur);
+        close(sIn, r.effluent().tag(sulfur) + r.made()[axis.hydrogenSulfide()] * axis.tagMolarMass()[sulfur], sIn, at + ": sulfur");
+        double nIn = r.intake().tag(nitrogen) + r.quench().tag(nitrogen);
+        close(nIn, r.effluent().tag(nitrogen) + r.made()[axis.ammonia()] * axis.tagMolarMass()[nitrogen], nIn, at + ": nitrogen");
+        double niDeposit = 0, vDeposit = 0;
+        for (var zone : r.deposits()) { vDeposit += zone[0] + zone[2]; niDeposit += zone[1] + zone[3]; }
+        double niIn = r.intake().tag(nickel), vIn = r.intake().tag(vanadium);
+        close(niIn, r.effluent().tag(nickel) + niDeposit, niIn, at + ": nickel");
+        close(vIn, r.effluent().tag(vanadium) + vDeposit, vIn, at + ": vanadium");
+        var h = r.hydrogen();
+        double hMass = m[axis.hydrogen()];
+        close(-r.made()[axis.hydrogen()], h.consumed(), h.consumed(), at + ": the gas hydrogen made is the hydrogen consumed");
+        close(h.consumed(), h.inProducts() + (h.takenGained() + h.givenRepaid() + h.cracked()) / hMass, h.consumed(), at + ": hydrogen's four terms");
+        double eIn = r.intake().enthalpy() + r.quench().enthalpy();
+        close(eIn + r.heat(), r.effluent().enthalpy(), Math.abs(eIn) + Math.abs(r.heat()), at + ": energy in + heat = energy out");
+        for (int i = 0; i < m.length; i++) assertTrue(r.effluent().moles()[i] >= -1e-12 * in / m[i], at + ": component " + i + " not below 0");
+    }
+
+    @Test void everyComponentTagAndTheEnergyCloseOverAThousandDriftingCycles() {
+        var axis = axis();
+        var records = records();
+        var random = new Random(20261212);
+        double seconds = 5;
+        BedTable table = null;
+        int shortCycles = 0, fullCycles = 0;
+        for (int cycle = 0; cycle < 1000; cycle++) {
+            double drift = 1 + .3 * Math.sin(cycle / 37.0) + .1 * random.nextDouble();
+            if (cycle % 50 == 0) table = table(axis, records, random, 2.5 * drift, -3e5);
+            var feed = feed(axis, random, drift, seconds);
+            double hydrogen = (cycle % 7 == 3 ? .05 : 4) * drift * seconds;
+            var taken = new BedCycle.Taken(feed, gas(axis, hydrogen, .01 * seconds, 1e3 * seconds), gas(axis, 3 * seconds, 0, 5e2 * seconds), seconds);
+            double room = cycle % 11 == 5 ? 4 : 1e9;
+            var r = BedCycle.step(table, taken, room, design(.2 + .2 * random.nextDouble()));
+            closes(axis, r, "cycle " + cycle);
+            if (r.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) shortCycles++;
+            if (r.conditions().contains(BedCycle.Condition.EFFLUENT_FULL)) fullCycles++;
+        }
+        assertTrue(shortCycles > 50 && fullCycles > 50, shortCycles + " cycles short of hydrogen, " + fullCycles + " with the effluent full");
+    }
+}
