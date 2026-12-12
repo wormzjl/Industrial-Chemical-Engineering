@@ -43,6 +43,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, on the three drawn looks of a pilot reactor (A skirt, B braced legs, C steel frame): "B: braced legs", then "uh steel frame". Taken as C.
 - 2026-12-12, on the corrected drawing of the pilot frame (3 m wide, 5 m deep; the specification in the work plan, section 6): "Yes, build it".
 - 2026-12-12: "Catalyst loaded in a reactor should be treated as bulk solid with the same property, not items. They can be unloaded during downtime as item again." Asked what the unloaded items carry: "One mixed kind". Asked how 100 kg items meet a zone's capacity: "Let the reactor size adapt (buffer with inerts)", taken as: whole items only, the rest of the zone's height inert.
+- 2026-12-12: "Also, keep a bed section as bulk when doing simulation, don't make it too complex". Taken as: one catalyst state per zone, no slices of wear; the rates still integrated down the zone.
 
 ## History
 
@@ -91,6 +92,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the owner's word on bulk catalyst written into plan rows T8 and T9, the loading section, K3.1 and W3 (a zone holds a mass; one mixed kind at unloading; a load or an unload mixes the zone). K3 told: `Zone` holds kilograms.
 - 2026-12-12: K3, a class's vapour share does not react as if dissolved (rate on the liquid's concentration): the diesel anchors move (work plan, K3 decisions); no band accepted before the misses are split into factors. W1: the lowest deck of a stated short-zone reactor blocks the effluent's pipe; cause to be measured before a fix.
 - 2026-12-12: W1 measured the blocked effluent block (a bracket of the 2 m ring); a stated reactor's least support now rises until its lowest valve deck clears the quench header (work plan, section 6). The owner: "try reuse threads when possible before launching new threads, keep this as a rule".
+- 2026-12-12: the law check run at one state for the bed (`LAW_SLICES`, default 1 from now): the metals' constants refit and the anchors hold (plan T16 has the old and new values). The fixture is not regenerated yet: the K1 thread does it with the records.
 
 ## K0 running record
 
