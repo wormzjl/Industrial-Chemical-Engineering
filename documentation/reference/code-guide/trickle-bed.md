@@ -35,7 +35,8 @@ call); `BedBands` says when the table still stands against the account's inlet. 
 |---|---|---|
 | [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 804 |
 | [`BedKinetics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedKinetics.java) | A class's first-order rate on `Activity` and `PoreDiffusion`: intrinsic constant, effectiveness, hydrogen term; `Row.of` a catalytic record | 109 |
-| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`), zones, conversions, cracks, notices, the reference inlet | 134 |
+| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the quench price, the temperatures (inlet, half-way, outlet, mean, wells), notices, the reference inlet (primitives and a component mask) | 134 |
+| [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `KernelRows` per catalyst kernel and package cuts; bounded maps of 64, least recently used out | 104 |
 | [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, deposits, readings; exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 490 |
 | [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the account's inlet | 58 |
 | [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 118 |
@@ -78,4 +79,6 @@ properties' Henry constants, the kernel's carbon), `BedThermoTest` (the engine's
 `FixedBedThermo`), `ReactorDesignTest`. The fixture is read from `science/catalyst`'s resource folder. Part 2:
 `FixedPlug` (the law check's fixed scheme, test sources) and `FixedPlugTest` at 1e-9; `BedSolvePlugTest`,
 `BedLifeSolveTest` and `BedSolveAnchorsTest` against it and the engine at stated bands; `BedCycleConservationTest`,
-`BedCycleShortageTest`, `BedBandsTest`.
+`BedCycleShortageTest`, `BedBandsTest`. `BedMemoryTest` pins what a reactor keeps (primitives, primitive arrays sized by the
+zone's entries, shared references; at most 8 kB for four zones); `BedBits` (test sources) prints `BITS` hashes so that a change
+that only moves code shows it moved nothing.

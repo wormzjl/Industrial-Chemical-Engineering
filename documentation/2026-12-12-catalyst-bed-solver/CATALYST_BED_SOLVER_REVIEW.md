@@ -106,7 +106,20 @@ No `FULL` line.
 
 The owner's word (2026-12-12): a bed section is one bulk in the simulation. What it costs: the metals' profile down a zone (the top no longer takes the metals first; `BedLife.Row` reads the top zone's metal and mouth pore), and the temperature between the march's three states.
 
-The three-point reading on the adiabatic diesel (`BedSolveAnchorsTest.theDieselsSulfurAtThreeTemperatures`, at 335 and 355 °C, against the march's own temperature at a quarter and three quarters of the catalyst; the main thread's bound 3 K): MEASURED ON THE LANE RUN.
+The three-point reading (straight lines between inlet, half-way and outlet) missed the 3 K bound on the adiabatic diesel at 335 °C: 630.6 K at a quarter of the catalyst against the march's 642.3 K (−11.7 K), 658.7 against 659.5 at three quarters; the rise is front-loaded (34 of its 56 K in the first quarter). It left the code (the main thread's ruling, row "march readings").
+
+The march readings, on the baseline run at `3199a3da4` (`BedSolveAnchorsTest.theDieselsSulfurAtThreeTemperatures`; the reference a flash at the well's depth on the extents marched so far, as the half-way flash is made; bound 3 K):
+
+| Inlet | Depth | Well | Flash there | Difference |
+|---|---|---|---|---|
+| 335 °C | 0.25 | 639.41 K | 639.69 K | −0.27 K |
+| 335 °C | 0.75 | 659.28 K | 659.30 K | −0.02 K |
+| 355 °C | 0.25 | 660.14 K | 660.38 K | −0.24 K |
+| 355 °C | 0.75 | 675.15 K | 675.16 K | −0.01 K |
+
+The well at half-way reads the half-way flash (653.04 and 671.33 K). The zone's mean over the catalyst: 648.30 K at 335 °C (Simpson's on three points gave 647.44), 666.59 at 355 °C.
+
+Results that moved with the march readings (`ac121288e`; old: the run at `47a02ca9d`, with Simpson's mean and the outlet's hydrogen), `BedLifeSolveTest`, solve against the harness at 100 h (bound 2 % on the wear's columns, 3 and 5 % on sulfur's and nitrogen's extents): coke 0.20255 to 0.20059 (harness 0.19791: +2.35 % to +1.36 %), sites 0.56152 to 0.56549 (0.57093), metals 0.45431 to 0.45532 (0.45669), sulfur 0.43532 to 0.43688 (0.44154), nitrogen 0.24776 to 0.24922 (0.25771). At 2000 h: coke 0.20932 (0.20771, +0.78 %), sites 0.22337 (0.22485), metals 0.36318 (0.36388). The coke's level at the mean dissolved hydrogen meets the band, so the level's hydrogen factor was not needed. The isothermal anchors, the pilot, Mohanty and the plug tests do not move (their wear does not enter their readings; isothermal means are the inlet's).
 
 ## Memory a reactor holds
 
@@ -130,7 +143,9 @@ Beside the aim: **the outlet `BedStream` is 17 kB**: `moles[52]` and `tags[38][5
 
 **(a) Shared by every reactor**, one instance by reference: the reaction records (already: `List.copyOf` copies references), the catalog and pellet data, the `Axis` of a component set (today built per thermo; to be one per package and tag set), the class layout (which record rides which carrier), each record's activation energy, and the kernel rows and each cut's hydrogen per kg cracked (they depend only on the catalyst design's kernel and the package's cuts: one per design and package, today rebuilt in every solve and kept in every table).
 
-**Built** (`aa9055bbb`), the main thread's decisions: the columns, the shared axis and kernel rows; not `float` and not one hydrogen per record (each moves results). Counted by `BedMemoryTest`: MEASURED ON THE RUN. Over the 6.9 kB counted above by the component mask and the per-record carrier bits the cycle's exact order needs.
+**Built** (`aa9055bbb`), the main thread's decisions: the columns, the shared axis and kernel rows; not `float` and not one hydrogen per record (each moves results). Counted by `BedMemoryTest` (run at `241a448df`): a four-zone reactor on the plug's axis (17 components, 12 cuts, 11 catalytic records, the `bedCut` feed) keeps 230 numbers in 20 arrays and 13 objects, **about 2.4 kB** beside its outlet stream. On the refinery package's 52 components the most a zone can hold is 171 values (every class on every cut, every saturation and crack), a 13-long mask and its scalars: about 7.7 kB a four-zone reactor, over the 6.9 kB counted above by the carrier bits the cycle's exact order needs. The test pins the form, not a number of the feed: a zone keeps its 8 scalars, its wells, its 4 deposits and its entries (the mask of a bit per record and component, the values, one solve temperature) and nothing else; its values at most an entry per record and cut; the reference its 6 scalars, the feed's shares, the quench flows, the zones' activities and a component mask; every component a primitive, a primitive array or a shared reference (`kernel`, `names`); the four states 8 numbers each; and at most 8 kB.
+
+**Bit-equal**: the 26 `BITS` lines (every solve of `BedSolveAnchorsTest` and `BedSolvePlugTest`, the Mohanty recycles' effluents, the life's rows) of the run at `aa9055bbb` equal the baseline's at `3199a3da4` to the bit; the rerun after `ReactorDesign.Sets`' equality (`bc989283f`, 40 classes) prints the same. The conservation test's random table is drawn in the columns now (one solve temperature and kernel a zone, one metal extent a record, the quench at one price), so its draws are new; its closures hold at 1e-12.
 
 **The outlet `BedStream` stays as it is**: the main thread asked for its tags over the 12 cuts only, but the tags' own records name other carriers (the accounts ride water, the cuts and any compound; the salts ride the water), so a cut-only grid would drop mass. A grid per tag over its own carriers (most tags on the 12 cuts, the accounts on every component) would hold about 8 kB in place of 16; it touches every `tags[t][c]` in `BedCycle` and the network's conversion of its stream: an open item.
 
