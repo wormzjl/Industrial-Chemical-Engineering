@@ -39,6 +39,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, on the rendered sheets: "inert packing do not count". Asked which was meant, the owner chose "Not a zone", "Not in the model", "Not an item" and wrote: "Reactor top and bottom will include these zones".
 - 2026-12-12, on the report of the law check's promoter correction and of K2's four values stated without a source (crush strength 31 MPa falling with porosity; sintering (T − limit)/50 K per 100 h; sulfiding in 10 h; its loss in 1000 h): "ok". Read by the main thread as: the report and those values stand. Not read as the three screen picks, which were asked again.
 - 2026-12-12, asked whether that ok also took the screen picks (designer B, shop A, Overview B): "Yes, B, A, B".
+- 2026-12-12: "try to do things in parallel when possible".
 
 ## History
 
@@ -71,6 +72,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the eleven option sheets rendered by the sheets thread (branch `claude/catalyst-option-sheets-ae5fbe`, not merged) and sent to the owner. The owner's rule on inert packing taken through the plans (design plan T8 and T14; screens plan section 1; work plan 2.1): layers above the first zone and under the last, drawn, not zones, not in the model, not items. The sample's first catalyst renamed "NiMo ring" (mine).
 - 2026-12-12: package K1 (records, the catalytic law, part tags, two nitrogen records) reported, checked against the fixture and merged into the batch branch (`cf541f325`; index conflict, every row kept; no test run on the merge). Package K2 briefed to the same thread. The option sheets redrawn (inert packing, four fixes) and sent again; the picks are open.
 - 2026-12-12: the owner picked the screens (designer B, shop A, Overview B). The sheets thread's branch (`claude/catalyst-option-sheets-ae5fbe`, the render tool `CatalystScreenOptions.java`) merged into the batch branch.
+- 2026-12-12: packages side by side on the owner's word. K2 is finishing in its thread. Started: K3 (`claude/catalyst-bed-solver-7bd3b1`, Opus high; part 1 now, the steps that need no K2 class; part 2 held until K2 is merged) and P0b (`claude/pressure-limit-records-d6656b`, Opus high; part 1 without Gradle: the boiler valve read, the cost of a record's revision, the edits; part 2 held until a build lane is free). A subagent reads sources for the nine recalled values. W1's look is the main thread's, begun beside them; W1's fields thread waits for the look and a lane. Two Gradle lanes on the machine stay the limit.
 
 ## K0 running record
 

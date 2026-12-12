@@ -26,6 +26,7 @@ Each package is built on its own thread branch and merged into the batch branch 
 
 - A batch above 1500 lines splits at a package boundary (D2: W2 alone, then W3 with W4).
 - Side by side: P0 with anything; D1 with A1 and A2; C with D1 and B. At most two Gradle invocations run on the machine at a time, so at most two build threads work at once.
+- Running side by side since 2026-12-12 (the owner: "try to do things in parallel when possible"): a package starts on its steps that need nothing unmerged and holds before the rest (K3: its hydraulics, kernel, solubility and thermo door before K2 is merged); a package with no free lane does its reads and edits first and runs afterwards (P0b); reading and sourcing go to subagents; the main thread builds W1's look meanwhile. A thread that must follow another is started in the owner's turn with its hold and released by a message.
 - One merge preparation, at the end (`merge-prep` skill, section 10). Each package still leaves its part ready on the batch branch: its `en_us.json` keys, its code guide lines, its `FORMATS.md` rows. The tutorial's hydrotreating chapter comes with D2.
 
 ### 1.2 Who does what
