@@ -1090,7 +1090,7 @@ public final class FluidNetwork {
                 if(spec.blanket()>0||spec.relief()>0){
                     double blanket=spec.blanket()>0?controls.blanket:0,relief=spec.relief()>0?controls.relief:0;
                     if(spec.blanket()>0&&(!(blanket>=FluidDeviceSpec.MIN_BLANKET)||!(blanket<=FluidDeviceSpec.MAX_BLANKET)))throw new IllegalArgumentException("Set pressure outside the valve's range");
-                    if(spec.relief()>0&&!FluidDeviceSpec.reliefTakes(relief,blanket))throw new IllegalArgumentException(blanket>0&&FluidDeviceSpec.reliefTakes(relief,0)?"The safety valve's set pressure must lie above the blanketing valve's vent pressure":"Set pressure outside the safety valve's range");
+                    if(spec.relief()>0&&!FluidDeviceSpec.reliefTakes(relief,blanket,spec.reliefTop()))throw new IllegalArgumentException(blanket>0&&FluidDeviceSpec.reliefTakes(relief,0,spec.reliefTop())?"The safety valve's set pressure must lie above the blanketing valve's vent pressure":"Set pressure outside the safety valve's range");
                     // A desalter's safety valve stands above its pressure control's set (batch 2026-11-24-test-world-desalter, D1); a
                     // boiler's above its drum set (steam generation batch, WP3: FluidDeviceSpec.pressureSet).
                     var below=reliefBelowSet(spec,relief);
