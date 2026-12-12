@@ -397,7 +397,7 @@ public enum Limit {
 
     private static Bound size(EquipmentShape.Kind kind) {
         var design = UnitDesign.of(kind);
-        return within(design.minSize(), design.maxSize());
+        return within(design.leastSize(), design.maxSize());
     }
 
     public Kind kind() {

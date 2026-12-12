@@ -47,6 +47,30 @@ Every run took the classes `node tools/merge-lane/affected.mjs select` picked (n
 
 Run 2's failures: `CatalystCatalogTest` (a pore diameter written to 7 digits), `MaterialReactionTest` ×2 (its revision loop met the catalytic records; the law type message), `RefineryImportTest` ×3 (its pre-import catalog has no hydrogen sulfide: the catalytic records leave it, by law type), `LanguageFilesTest` (expected before the translation commit), and the OOM. Run 3's: `MaterialReactionTest`'s site set (`ALL` now leaves `CATALYST_BED` out). `select`'s STEP notes: regression, GameTest and campaign due (`Reactions.java` changed): not run here, for the batch.
 
+## One state per bed (2026-12-12)
+
+The owner: a bed section is one bulk when simulating (plan row T16). The law check's `LAW_SLICES` is 1 (20 before); the fixture was written again with `node tools/catalyst-law/law.mjs --fixture` (the brief's command without `--fixture` runs the check but writes nothing) and copied byte for byte to the test resources (`be73c0edd`). Compared number by number (`tmp/catalyst-law/compare.mjs`):
+
+Constants (what a record or a Java constant holds), 2 moved:
+
+| Constant | Old | New | Move | Where it lives |
+|---|---|---|---|---|
+| `freeVanadium` (cm3/(g s) at 380 C) | 0.034269479193250414 | 0.07562362726553118 | +121 % | `demetallation_vanadium` r1 to r2: `law.constant` 3.4269479193250415e-5 to 7.562362726553117e-5 m3/(kg s) |
+| `nickelFactor` (free nickel against free vanadium) | 0.06467270065773574 | 0.03369452431575296 | -47.9 % | `demetallation_nickel` r1 to r2: `law.constant` 2.2162997695615873e-6 to 2.5481021477438792e-6 m3/(kg s) |
+
+No Java constant moved (`CokeLaw`, `Wear`, `Activity`, `PoreDiffusion`, `Pellet` keep theirs; `CatalystLawFixtureTest` checks them against the new fixture). The nine other records hold every number (`records.mjs --check` exits 0). Nothing in `CatalystSupport`, `CatalystJson`'s support part, `zeolite_y_alumina.json`, `science/reactor` or `world/item` moved.
+
+Case results (what K3's tests read), 372 numbers moved:
+
+| Case | Numbers | Largest relative move | What it is |
+|---|---|---|---|
+| `residueZone` | 4 | 4.0 % | the start's metals 0.5625 to 0.5689, nickel 0.3535 to 0.3677, vanadium 0.6409 to 0.6444 removed |
+| `standingRun` | 74 | 471 % | `slices` 20 to 1; at 8000 h product metals 1.37e-6 to 6.0e-7, mean site activity 0.042 to 0.071 |
+| `heldRun` | 16 | 55 % | the course's values; the end stays at 700 h |
+| `wear` | 278 | 1.2e5 % | `slices` 20 to 1; the trace is the bed's one state, not the inlet slice: at 400 h metal 0.408 to 0.136 kg/kg, mouth fill 0.78 to 0.31, sites left 0.24 to 0.46 |
+
+The plant's case still ends at 4800 h (the plant 4500 to 5000 h): calibration 3 refits the metals on it. `records.mjs` now writes a number below 1e-3 in exponent form, as the records hold them. The two records' source sentences state the new constants and r2. `CatalystLawFixtureTest` reads `slices` and the trace's length from the fixture (no 20 of its own); `CatalyticRecordTest` expects r2 on the two metals' records. The javadocs of `science/catalyst` and the code guide say "bed section" where they said "slice".
+
 ## Open items
 
 1. Denitrogenation: settled by the main thread's fit (K0 addendum); two records in K1. The plug case `nitrogenPlug` is K3's.

@@ -571,9 +571,12 @@ function metalClasses(f) {
 // sizes (READ, Pham 2025), and the temperature limit of a run at one product sulfur (FIT: 420 C, the top of Alvarez and Ancheyta's tests)
 const COVER = 0.4, COVER_CAP = 1.5, DEPOSIT_LOSS = 0.7, SHELL_FLOOR = 1e-3, D_FREE = 1.5, D_ASPH = 5.0, LIFE_LIMIT = 693.15;
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
+// LAW_SLICES: the slices a bed's wear is kept in. 1 since 2026-12-12 (the owner: "keep a bed section as bulk when doing simulation"): one state for the bed, as a zone has
+// in the game; 20 before. Another value is a test: no fixture is written.
+const SLICES = +(process.env.LAW_SLICES || 1);
 function life(design, f, o, kM0, hours, classes) {
   // o.hold (K0.3): the sulfur removal to hold; the temperature is raised every 100 h to hold it, to o.Tlimit; the run ends when it cannot
-  const cat = pellet(design), n = 20, sg = sgOf(f);
+  const cat = pellet(design), n = SLICES, sg = sgOf(f);
   const CLS = classes || metalClasses(f);
   must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
   let T, rL, muL, cRef, cEq, eorT = null;
@@ -1200,16 +1203,15 @@ if (FIXTURE) {
       sulfurPlug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, steps: 400, properties: props(diesel, plugOp.T), classes: dieselRows, out: (({ s0, out, x, eta, h2 }) => ({ s0, out, x, eta, h2 }))(hds(diesel, cats.chelated, plugOp)) },
       nitrogenPlug: { diesel: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: hdn(diesel, cats.chelated, plugOp) }, residue: { feed: tags(resid), pellet: 'B', op: cutOp, properties: props(resid, cutOp.T), out: hdn(resid, cats.B, cutOp) } },
       residueZone: { feed: tags(resid), pellet: 'B', op: wearOp, properties: props(resid, wearOp.T), start: zone },
-      standingRun: { feed: tags(resid), pellet: 'B', op: wearOp, slices: 20, stepHours: 20, properties: props(resid, wearOp.T), cokeReferenceProperties: props(resid, COKE_REF.T), classes: metalClasses(resid), cokeLevel: standing.cEq,
+      standingRun: { feed: tags(resid), pellet: 'B', op: wearOp, slices: SLICES, stepHours: 20, properties: props(resid, wearOp.T), cokeReferenceProperties: props(resid, COKE_REF.T), classes: metalClasses(resid), cokeLevel: standing.cEq,
         course: standing.rows.map(r => ({ hours: r.t, sulfur: r.xS, nitrogen: hdn(resid, cats.B, wearOp, r.st).x, metals: r.xM, nickel: r.xNi, vanadium: r.xV, asphaltenes: r.xA, meanSiteActivity: r.st.aS, metalAverage: r.Mavg, metalTop: r.Mtop, cokeAverage: r.Cavg, mouthPoreTop: r.dsTop })) },
       heldRun: { feed: tags(resid), pellet: 'B', op: { ...wearOp, T: holdStart, hold: 0.6, Tlimit: LIFE_LIMIT }, end: held.eorT, course: held.rows.map(r => ({ hours: r.t, T: r.T, sulfur: r.xS, metals: r.xM })) },
       bedCut: { feed: tags(resid), pellet: 'B', op: cutOp, properties: props(resid, cutOp.T), onePiece: hds(resid, cats.B, cutOp).out, cutInTwoCapacityFirst: hds(resid, cats.B, { ...cutOp, memory: 'capacity' }).out },
-      wear: { feed: tags(resid), pellet: 'A', op: wearOp, slices: 20, stepHours: 20, properties: props(resid, wearOp.T), classes: metalClasses(resid), cokeLevel: wear.cEq, firstSlice: trace },
+      wear: { feed: tags(resid), pellet: 'A', op: wearOp, slices: SLICES, stepHours: 20, properties: props(resid, wearOp.T), classes: metalClasses(resid), cokeLevel: wear.cEq, firstSlice: trace },
     },
   };
   const file = path.join(root, 'tools', 'catalyst-law', 'catalyst-law.json'), text = JSON.stringify(fixture, null, 1) + '\n';
   const walk = (x, at) => { if (typeof x === 'number') must(Number.isFinite(x), 'the fixture holds a number that is not finite at ' + at); else if (x === null || x === undefined) must(at.endsWith('.A'), 'the fixture holds nothing at ' + at); else if (typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, at + '.' + k); };
   walk(fixture, 'fixture');
-  fs.writeFileSync(file, text);
-  console.log(`\n== fixture: ${file} (${(text.length / 1024).toFixed(0)} kB)`);
+  if (SLICES === 1) { fs.writeFileSync(file, text); console.log(`\n== fixture: ${file} (${(text.length / 1024).toFixed(0)} kB)`); } else console.log(`\n== no fixture written: LAW_SLICES=${SLICES}`);
 }

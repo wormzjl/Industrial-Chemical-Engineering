@@ -48,24 +48,57 @@ public abstract class UnitDesign {
         return stated.sizeStep();
     }
 
-    /** Every main size a unit of the kind may take, smallest first: the grid from {@link #minSize()} by {@link #sizeStep()}. */
+    /**
+     * The sizes a kind offers below its grid's least, {@link #minSize()}, smallest first (batch 2026-12-12-reactor-shape-fields,
+     * W1.4: a trickle-bed reactor's pilot sizes); none for every other kind. An override, not a {@link Sizes} field: a
+     * design's own static list may not be set yet while the registry builds the design ({@link Sizes}).
+     */
+    public List<Double> smallSizes() {
+        return List.of();
+    }
+
+    /** The least main size a unit of the kind may take: the first of {@link #smallSizes()}, else {@link #minSize()}. */
+    public double leastSize() {
+        var small = smallSizes();
+        return small.isEmpty() ? minSize() : small.getFirst();
+    }
+
+    /**
+     * Every main size a unit of the kind may take, smallest first: {@link #smallSizes()}, then the grid from
+     * {@link #minSize()} by {@link #sizeStep()}.
+     */
     public List<Double> sizes() {
-        var out = new java.util.ArrayList<Double>();
+        var out = new java.util.ArrayList<Double>(smallSizes());
         long count = Math.round((maxSize() - minSize()) / sizeStep());
         for (long k = 0; k <= count; k++) out.add(Math.round((minSize() + k * sizeStep()) * 1000) / 1000.0);
         return out;
     }
 
-    /** {@code size} on the kind's grid and inside its range, cleared of rounding (0.30000000000000004 becomes 0.3). */
+    /**
+     * {@code size} on the kind's sizes and inside its range, cleared of rounding (0.30000000000000004 becomes 0.3): the grid's
+     * nearest, or below the grid the nearest of {@link #smallSizes()} and {@link #minSize()}, the larger at a tie.
+     */
     public double snap(double size) {
         double step = sizeStep(), min = minSize();
+        var small = smallSizes();
+        if (!small.isEmpty() && size < min) {
+            double best = min;
+            for (int k = small.size() - 1; k >= 0; k--) if (Math.abs(small.get(k) - size) < Math.abs(best - size) - 1e-9) best = small.get(k);
+            return best;
+        }
         double k = Math.max(0, Math.min(Math.round((maxSize() - min) / step), Math.round((size - min) / step)));
         return Math.round((min + k * step) * 1000) / 1000.0;
     }
 
-    /** {@code size} moved {@code steps} places along the kind's sizes (the constructor's [−] and [+]). */
+    /**
+     * {@code size} moved {@code steps} places along the kind's sizes (the constructor's [−] and [+]), held at its ends: on
+     * the grid by {@link #sizeStep()}, through {@link #smallSizes()} by their places in {@link #sizes()}.
+     */
     public double step(double size, int steps) {
-        return snap(size + steps * sizeStep());
+        if (smallSizes().isEmpty()) return snap(size + steps * sizeStep());
+        var all = sizes();
+        int at = Math.max(0, Math.min(all.size() - 1, all.indexOf(snap(size)) + steps));
+        return all.get(at);
     }
 
     // ---- Design point (shape fields 8, batch 2026-11-03-rotating-machinery) ------------------------------------------
@@ -169,10 +202,11 @@ public abstract class UnitDesign {
         }
     }
 
-    /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's sizes. */
+    /** The constructor's starting main size for a new choice ({@link ConstructorDefaults}): the middle of the kind's grid, its {@link #smallSizes()} apart. */
     public double startSize() {
         var all = sizes();
-        return all.get(all.size() / 2);
+        int small = smallSizes().size();
+        return all.get(small + (all.size() - small) / 2);
     }
 
     /** The constructor's starting second size at {@link #startSize}; 0 leaves it to {@link ConstructorDefaults}' own rule. */
@@ -218,6 +252,15 @@ public abstract class UnitDesign {
      */
     public int outlets(double size, int length, int support) {
         return 1;
+    }
+
+    /**
+     * {@link #outlets(double, int, int)} for {@code shape}, whose other fields may move the parts the outlet must keep clear
+     * of (a trickle bed's stated zones move its platforms and so its ladders, shape fields 21); the sizes' answer for every
+     * other design.
+     */
+    public int outlets(EquipmentShape shape) {
+        return outlets(shape.diameter(), (int) shape.tangentLength(), shape.support());
     }
 
     /** Whether units of the kind have moving parts: their datasheet carries the switch. */
@@ -293,7 +336,7 @@ public abstract class UnitDesign {
 
     /** {@link #minSize()} in service {@code service}: the least size the constructor and the sizing offer in it. */
     public double minSize(EquipmentShape.Service service) {
-        return minSize();
+        return leastSize();
     }
 
     /** {@link #snap(double)} in service {@code service}: on the sizes from {@link #minSize(EquipmentShape.Service)} up. */
@@ -334,6 +377,11 @@ public abstract class UnitDesign {
 
     /** The vessel screen's kind line's key suffix after {@code kind.<kind>} (a pump above {@link ProcessUnit#OH2_MAX} is radially split between bearings). */
     public String variant(EquipmentShape shape) {
+        return "";
+    }
+
+    /** The vessel screen's support line's key suffix after {@code unit_support.<kind>} (a pilot reactor hangs in a frame). */
+    public String supportVariant(EquipmentShape shape) {
         return "";
     }
 

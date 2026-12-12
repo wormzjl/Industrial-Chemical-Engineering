@@ -3,7 +3,7 @@ package com.wormzjl.icheme.science.catalyst;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
 /**
- * The coke a catalyst holds (batch 2026-12-12-catalyst-records, K2.6; CATALYST_REACTOR_PLAN.md 3.3): its level and how a slice
+ * The coke a catalyst holds (batch 2026-12-12-catalyst-records, K2.6; CATALYST_REACTOR_PLAN.md 3.3): its level and how a bed section
  * reaches it. The law check's {@code cokeLevel}, {@code cokeFeed}, {@code FAST} and {@code TAUSLOW}
  * ({@code tools/catalyst-law/law.mjs}) with calibration 3's constants, pinned by its fixture's {@code cokeLevels} case.
  * Kilograms of coke per kilogram of fresh catalyst. The dissolved hydrogen against the reference condition is an argument:
@@ -28,7 +28,7 @@ public final class CokeLaw {
     public static final double HYDROGEN_POWER = .5;
     /** The feed term: 0.65 with no asphaltenes, saturating with a half at 0.002 kg/kg (FIT between reads). */
     public static final double NO_ASPHALTENES = .65, ASPHALTENE_HALF = .002;
-    /** The share a fresh slice takes at once, and the time constant of the rest, h (READ: Gualda, Marafi, Matsushita). */
+    /** The share a fresh bed section takes at once, and the time constant of the rest, h (READ: Gualda, Marafi, Matsushita). */
     public static final double FAST = .75, SLOW_HOURS = 60;
 
     /**
@@ -59,7 +59,7 @@ public final class CokeLaw {
         return new Level(atReference, level, weak);
     }
 
-    /** The coke of a fresh slice at its first step: {@link #FAST} of the level. */
+    /** The coke of a fresh bed section at its first step: {@link #FAST} of the level. */
     public static double start(double level) { return FAST * level; }
 
     /**

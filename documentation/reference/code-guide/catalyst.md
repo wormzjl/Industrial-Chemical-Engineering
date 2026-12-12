@@ -3,7 +3,7 @@
 Up: [code guide](README.md)
 
 `science/catalyst/` holds a catalyst as pure code: its design and records ([materials.md](materials.md), the catalyst
-records), the pellet a design makes, diffusion in its pores, its activity as it wears, its coke, a slice's wear over a step
+records), the pellet a design makes, diffusion in its pores, its activity as it wears, its coke, a bed section's wear over a step
 and a burn. No Minecraft or engine class, no property call: the oil's viscosity, its density and the dissolved hydrogen are
 arguments. SI inside. The formulas are the law check's (`tools/catalyst-law/law.mjs`), and `CatalystLawFixtureTest`
 holds them to its fixture at a relative 1e-9. The run of a zone over time (bed solve, deposit rates, wear) is the
@@ -46,7 +46,7 @@ A rate constant here is m³ per kg of catalyst per second.
 
 ## Activity
 
-`CatalystState` is one slice's wear, in kg per kg of fresh catalyst: coke, nickel, vanadium, the metal in the pore mouth
+`CatalystState` is one bed section's wear, in kg per kg of fresh catalyst: coke, nickel, vanadium, the metal in the pore mouth
 layer, the mouth layer's share (0 until the first step), and the sintered share, sulfided share and process hours.
 
 `Activity.of(pellet, state, cokeReference)` gives:
@@ -68,21 +68,21 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - a feed term saturating in the asphaltenes;
   - the dissolved hydrogen against 380 °C and 12 MPa, to the power −0.5;
   - 27.1 kJ/mol.
-- `start(level)`: three quarters of the level on a fresh slice.
+- `start(level)`: three quarters of the level on a fresh bed section.
 - `step(coke, level, hours, open)`: the exact exponential toward the level with 60 h, never above the open pore volume.
 
 ## Wear and the burn
 
 - **Inputs.** `Wear.Conditions` carries everything for one step:
   - the temperature, the oil's viscosity and the wetted share;
-  - the residence on the slice and the oil per kg of catalyst over the step;
+  - the residence on the bed section and the oil per kg of catalyst over the step;
   - the hours, and the coke level and its reference level;
   - the three rates (free vanadium, free nickel, asphaltenes) and the clusters' diameter.
 - **One step.** `Wear.step(pellet, state, classes, metal, conditions)` is `pass` then `lay`.
-  - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the slice converts. A deposit the open pores cannot take is scaled away and stays in the oil.
+  - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the bed section converts. A deposit the open pores cannot take is scaled away and stays in the oil.
   - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, and the coke goes toward its level.
-  - `Step.notRemoved` is what the oil carries to the next slice.
-  - There is no rounding: an item carries its slice's state exact.
+  - `Step.notRemoved` is what the oil carries to the next bed section.
+  - There is no rounding: an item carries its bed section's state exact.
 - **`Wear.sinter`.** Above the limit temperature, first order in what is left, (T − limit) / 50 K per 100 h. It never reverses.
 - **`Wear.sulfide`.**
   - Above 503.15 K with hydrogen sulfide in the gas, the sulfided share rises toward 1 with 10 h.
@@ -105,7 +105,7 @@ Batch 2026-12-12-catalyst-item-shop (C1), outside `science/`:
 
 | Test | What it holds |
 |---|---|
-| `CatalystLawFixtureTest` | The fixture (a byte-equal copy of `tools/catalyst-law/catalyst-law.json`, named in its constant `FIXTURE`) at 1e-9: every pellet; the reference design record; effectiveness; the coke levels; the wear case's twenty steps of one slice in a twenty-slice zone; the constants |
+| `CatalystLawFixtureTest` | The fixture (a byte-equal copy of `tools/catalyst-law/catalyst-law.json`, named in its constant `FIXTURE`) at 1e-9: every pellet; the reference design record; effectiveness; the coke levels; the wear case's steps of the one state a zone keeps (the fixture's `slices`, 1); the constants |
 | `CatalystDesignTest` | Range refusals name their field; equal designs are equal and read back equal; the texture's two readings and the finished pore volume's floor |
 | `WearTest` | 10 000 random steps keep the deposit and coke in the pores; a deposit the pores cannot take stays in the oil; a burn takes coke and sulfide, never metals; sulfiding and its loss |
 | `CatalystCatalogTest` | The records ([materials.md](materials.md)) |

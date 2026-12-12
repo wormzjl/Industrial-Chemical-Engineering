@@ -785,6 +785,72 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         // A shell boiler's heater (shape fields 20, steam generation batch, WP4) by name, only when it is not the solid grate:
         // absent reads the solid grate, so every other shape keeps its image.
         if (shape.boilerHeater() != EquipmentShape.BoilerHeater.SOLID) tag.putString("BoilerHeater", shape.boilerHeater().name());
+        // A trickle-bed reactor's stated zones, m top first, its thermowells, m over the bottom tangent line, and its quench mask
+        // (shape fields 21, batch 2026-12-12-reactor-shape-fields, W1.2), each only when stated: absent reads the computed
+        // beds, three thermowells a bed and every distributor injecting, so every other shape keeps its image.
+        if (!shape.zoneHeights().isEmpty()) tag.put("ZoneHeights", doubles(shape.zoneHeights()));
+        if (!shape.thermowells().isEmpty()) tag.put("Thermowells", doubles(shape.thermowells()));
+        if (shape.quenchMask() != EquipmentShape.ALL_QUENCH) tag.putInt("QuenchMask", shape.quenchMask());
+    }
+
+    /** {@code values} as a list tag of doubles. */
+    private static net.minecraft.nbt.ListTag doubles(List<Double> values) {
+        var list = new net.minecraft.nbt.ListTag();
+        for (double v : values) list.add(net.minecraft.nbt.DoubleTag.valueOf(v));
+        return list;
+    }
+
+    /** A list tag of doubles {@code name} as values; {@code null} where it holds anything else. */
+    private static @org.jetbrains.annotations.Nullable List<Double> doubles(CompoundTag tag, String name) {
+        if (tag.getTagType(name) != net.minecraft.nbt.Tag.TAG_LIST) return null;
+        var list = (net.minecraft.nbt.ListTag) tag.get(name);
+        if (!list.isEmpty() && list.getElementType() != net.minecraft.nbt.Tag.TAG_DOUBLE) return null;
+        var out = new java.util.ArrayList<Double>();
+        for (int i = 0; i < list.size(); i++) out.add(list.getDouble(i));
+        return out;
+    }
+
+    /**
+     * {@code shape} with its stated reactor fields read from {@code tag} (shape fields 21, W1.2), in the order the next one
+     * is checked against: the zones, the quench mask, then the thermowells inside the tangent length those give. Absent is
+     * the default with no repair; a field that is damaged, out of range or on a structure that is no trickle-bed reactor is
+     * dropped, a named repair.
+     */
+    private static ShapeRepair.Read reactorFields(CompoundTag tag, ShapeRepair.Read read) {
+        var shape = read.shape();
+        var repairs = new java.util.ArrayList<>(read.repairs());
+        String kind = shape.kind().name().toLowerCase(Locale.ROOT);
+        boolean reactor = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR;
+        // The skirt first: one under the saved zones' least support is raised, so they are kept (ShapeRepair.reactorSupport).
+        var saved = tag.contains("ZoneHeights") ? doubles(tag, "ZoneHeights") : null;
+        int savedMask = tag.contains("QuenchMask") ? tag.getInt("QuenchMask") : EquipmentShape.ALL_QUENCH;
+        if (reactor && saved != null) shape = ShapeRepair.reactorSupport(shape, saved, savedMask, repairs);
+        if (tag.contains("ZoneHeights")) {
+            // Zones and mask together, so neither is checked against the other's default; the mask alone where it is refused.
+            int mask = reactor && saved != null && stated(shape, saved, List.of(), savedMask) ? savedMask : EquipmentShape.ALL_QUENCH;
+            if (reactor && saved != null && stated(shape, saved, List.of(), mask)) shape = shape.withStated(shape.support(), saved, mask);
+            else repairs.add("zone heights " + (saved == null ? "damaged" : saved) + " on a " + kind + " -> computed");
+        }
+        if (tag.contains("QuenchMask") && shape.quenchMask() != savedMask) {
+            if (reactor && stated(shape, shape.zoneHeights(), List.of(), savedMask)) shape = shape.withQuench(savedMask);
+            else repairs.add("quench mask " + savedMask + " on a " + kind + " -> every distributor");
+        }
+        if (tag.contains("Thermowells")) {
+            var wells = doubles(tag, "Thermowells");
+            if (reactor && wells != null && stated(shape, shape.zoneHeights(), wells, shape.quenchMask())) shape = shape.withThermowells(wells);
+            else repairs.add("thermowells " + (wells == null ? "damaged" : wells) + " on a " + kind + " -> three a bed");
+        }
+        return new ShapeRepair.Read(shape, read.retired(), repairs);
+    }
+
+    /** Whether a trickle-bed reactor {@code shape} may state these fields (they are checked before the shape is made). */
+    private static boolean stated(EquipmentShape shape, List<Double> zones, List<Double> wells, int mask) {
+        try {
+            com.wormzjl.icheme.science.equipment.ShapeRepair.checkReactor(shape, zones, wells, mask);
+            return true;
+        } catch (IllegalArgumentException refused) {
+            return false;
+        }
     }
 
     /**
@@ -872,6 +938,8 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
                 read = new ShapeRepair.Read(read.shape(), read.retired(), repairs);
             }
         }
+        if (read.shape() != null && (tag.contains("ZoneHeights") || tag.contains("Thermowells") || tag.contains("QuenchMask")))
+            read = reactorFields(tag, read);
         if(read.shape()!=null && read.shape().kind()==EquipmentShape.Kind.EXCHANGER) {
             // An exchanger's type by name: a name this build does not have reads standard, a repair.
             var repairs = new java.util.ArrayList<>(read.repairs());

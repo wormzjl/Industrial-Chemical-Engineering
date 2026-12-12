@@ -5,13 +5,13 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One slice's wear over one step (batch 2026-12-12-catalyst-records, K2.7; CATALYST_REACTOR_PLAN.md 3.3): the metals the oil
+ * One bed section's wear over one step (batch 2026-12-12-catalyst-records, K2.7; CATALYST_REACTOR_PLAN.md 3.3): the metals the oil
  * lays down, the asphaltenes it converts, the coke, sintering and sulfiding. The loop body of the law check's {@code life}
  * ({@code tools/catalyst-law/law.mjs}), pinned by its fixture's {@code wear} case. SI; no rounding (an item carries its
  * slice's state exact). The oil's viscosity and the rate constants are arguments: this class calls no property and
  * reads no record.
  *
- * <p>A step is {@link #pass} (what the slice removes from the oil passing it, the deposit never above the open pore volume:
+ * <p>A step is {@link #pass} (what the bed section removes from the oil passing it, the deposit never above the open pore volume:
  * a metal the pores cannot take stays in the oil) followed by {@link #lay} (the state after the step).
  */
 public final class Wear {
@@ -57,9 +57,9 @@ public final class Wear {
     }
 
     /**
-     * What a slice works on in a step: {@code kelvin}; the oil's {@code viscosity} (Pa s); the share of the rate a partly wetted
-     * bed keeps ({@code wet}); the oil's {@code residence} on the slice (kg of catalyst × s per m³ of oil); the kg of oil
-     * per kg of the slice's catalyst over the step ({@code oil}); the step's {@code hours}; the coke {@code cokeLevel} and its
+     * What a bed section works on in a step: {@code kelvin}; the oil's {@code viscosity} (Pa s); the share of the rate a partly wetted
+     * bed keeps ({@code wet}); the oil's {@code residence} on the bed section (kg of catalyst × s per m³ of oil); the kg of oil
+     * per kg of the bed section's catalyst over the step ({@code oil}); the step's {@code hours}; the coke {@code cokeLevel} and its
      * {@code cokeReference} (kg/kg); the free metals' rates by metal ({@code vanadium}, {@code nickel}), the asphaltenes' rate
      * ({@code asphaltenes}) and their clusters' diameter (m).
      */
@@ -67,13 +67,13 @@ public final class Wear {
                              double cokeReference, Rate vanadium, Rate nickel, Rate asphaltenes, double clusterDiameter) {}
 
     /**
-     * What one step's oil left on the slice: each class's metal removed (kg per kg of oil), its effectiveness (at least
-     * {@link #SHELL_FLOOR}, at most 1), the share of the asphaltenes the slice leaves in the oil, the activity it worked at.
+     * What one step's oil left on the bed section: each class's metal removed (kg per kg of oil), its effectiveness (at least
+     * {@link #SHELL_FLOOR}, at most 1), the share of the asphaltenes the bed section leaves in the oil, the activity it worked at.
      */
     public record Pass(double[] removed, double[] effectiveness, double asphaltenesLeft, Activity activity) {}
 
     /**
-     * The slice in {@code state} meeting oil whose classes carry {@code metal} (kg per kg of oil, by class). The deposit fits
+     * The bed section in {@code state} meeting oil whose classes carry {@code metal} (kg per kg of oil, by class). The deposit fits
      * in the open pore volume: where it would not, every class is scaled down alike and the rest stays in the oil.
      */
     public static Pass pass(Pellet pellet, CatalystState state, List<MetalClass> classes, double[] metal, Conditions c) {
@@ -100,7 +100,7 @@ public final class Wear {
     }
 
     /**
-     * The slice's state after the step: the mouth layer's share set on the first step (the thinnest shell a class reaches);
+     * The bed section's state after the step: the mouth layer's share set on the first step (the thinnest shell a class reaches);
      * each class's deposit laid over its own shell, the mouth layer taking its share of each; the metals by metal; the coke
      * toward its level, never above the open pore volume; the hours counted.
      */
@@ -118,12 +118,12 @@ public final class Wear {
         return new CatalystState(coke, nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours() + c.hours());
     }
 
-    /** A step: the slice's state after it, what it removed, and what each class carries on (kg per kg of oil). */
+    /** A step: the bed section's state after it, what it removed, and what each class carries on (kg per kg of oil). */
     public record Step(CatalystState state, Pass pass, double[] notRemoved) {}
 
     /**
-     * One step of the slice in {@code state} meeting oil whose classes carry {@code metal}: {@link #pass} then {@link #lay}.
-     * What the slice did not remove (the oil's metal less the deposit, the pores' refusal included) is returned to carry on.
+     * One step of the bed section in {@code state} meeting oil whose classes carry {@code metal}: {@link #pass} then {@link #lay}.
+     * What the bed section did not remove (the oil's metal less the deposit, the pores' refusal included) is returned to carry on.
      */
     public static Step step(Pellet pellet, CatalystState state, List<MetalClass> classes, double[] metal, Conditions c) {
         var pass = pass(pellet, state, classes, metal, c);

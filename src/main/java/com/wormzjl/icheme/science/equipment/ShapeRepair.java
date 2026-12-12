@@ -325,6 +325,53 @@ public final class ShapeRepair {
         }
     }
 
+    /**
+     * Checks a trickle-bed reactor's stated zones, thermowells and quench mask against {@code shape}'s diameter and beds
+     * (shape fields 21, W1.2), as the shape itself would; throws {@link IllegalArgumentException} with the reason. The
+     * shell's reader checks a saved field here before it makes the shape, so a refused one is dropped with a repair line.
+     */
+    public static void checkReactor(EquipmentShape shape, List<Double> zones, List<Double> wells, int mask) {
+        TrickleBedReactorDesign.checkStated(shape.diameter(), (int) shape.tangentLength(), zones, wells, mask);
+        // They need a skirt tall enough for the quench header under their lowest valve deck: a lower saved skirt refuses them.
+        int least = ProcessUnit.minSupport(shape.kind(), shape.diameter(), shape.tangentLength(), zones, mask);
+        if (shape.support() < least) throw new IllegalArgumentException("These zones need a skirt of " + least + " m at least, not " + shape.support());
+        // The zones move the platforms, and so the sides the effluent may take: a saved outlet they would put on a ladder refuses them.
+        if ((TrickleBedReactorDesign.outlets(shape.diameter(), (int) shape.tangentLength(), shape.support(), zones, mask) >> shape.outlet() & 1) == 0)
+            throw new IllegalArgumentException("The effluent's side " + shape.outlet() + " would meet a ladder with these zones");
+    }
+
+    /**
+     * A saved trickle-bed reactor's support brought into the range its saved zones and quench mask allow (shape fields 21; the
+     * main thread, 2026-12-12): a skirt under their least support ({@link ProcessUnit#minSupport(Kind, double, double, List, int)})
+     * is raised to it, with a repair line, so the zones, wells and mask are kept. Zones {@link TrickleBedReactorDesign#checkStated}
+     * refuses leave the skirt as it is (they are dropped after), as does a mask it refuses (the zones' least with every
+     * distributor injecting then); a least past the largest skirt too.
+     */
+    public static EquipmentShape reactorSupport(EquipmentShape shape, List<Double> zones, int mask, List<String> repairs) {
+        if (shape.kind() != Kind.TRICKLE_BED_REACTOR || zones.isEmpty()) return shape;
+        int beds = (int) shape.tangentLength();
+        if (!checks(shape.diameter(), beds, zones, mask)) mask = EquipmentShape.ALL_QUENCH;
+        if (!checks(shape.diameter(), beds, zones, mask)) return shape;
+        int least = ProcessUnit.minSupport(shape.kind(), shape.diameter(), shape.tangentLength(), zones, mask);
+        if (shape.support() >= least || least > UnitDesign.of(shape.kind()).maxSupport()) return shape;
+        try {
+            var raised = shape.withStated(least, shape.zoneHeights(), shape.quenchMask());
+            repairs.add("support " + shape.support() + " -> " + least + " (its zones' least)");
+            return raised;
+        } catch (IllegalArgumentException refused) {
+            return shape;
+        }
+    }
+
+    private static boolean checks(double d, int beds, List<Double> zones, int mask) {
+        try {
+            TrickleBedReactorDesign.checkStated(d, beds, zones, List.of(), mask);
+            return true;
+        } catch (IllegalArgumentException refused) {
+            return false;
+        }
+    }
+
     /** Reads {@code saved} (see the class comment); never throws for any saved value. */
     public static Read read(Saved saved) {
         var kind = kind(saved.kind()).orElse(null);

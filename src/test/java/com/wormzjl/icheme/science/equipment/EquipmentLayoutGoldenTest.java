@@ -296,6 +296,10 @@ class EquipmentLayoutGoldenTest {
         // ring's cells.
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler.maxSize(), boiler.defaultLength(boiler.maxSize()), Heading.NORTH, 0)
                 .withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+        // Shape fields 21 (batch 2026-12-12-reactor-shape-fields, W1.8): a 3 m trickle bed of three stated zones whose top
+        // distributor only redistributes.
+        int skirt = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3);
+        shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110));
         return shapes;
     }
 
@@ -310,7 +314,8 @@ class EquipmentLayoutGoldenTest {
         // Shape fields 14: a shape without a demister prints as it did before the field (a pad places no cell).
         // Shape fields 19: a shape without an operating pressure prints as it did before the field (it places no cell).
         // Shape fields 20: a reboiler kettle (every shape without a steam service) prints as it did before the field.
-        var printed = shape.toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]").replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
+        // Shape fields 21: a shape with no stated zones, thermowells or quench mask prints as it did before them, each stripped on its own.
+        var printed = shape.toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]").replace(", exchangerBypass=LEGACY]", "]").replace(", demister=false]", "]")
                 .replace(", material=CARBON_STEEL]", "]").replace(", baseSpeed=0.0]","]");
         // Shape fields 11: a shape with the default still options prints as it did before they existed.
         if (shape.still().equals(BatchStillOptions.DEFAULT)) printed = printed.replace(", still=" + BatchStillOptions.DEFAULT + "]", "]");
