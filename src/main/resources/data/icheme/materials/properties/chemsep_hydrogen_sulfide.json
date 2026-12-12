@@ -16,7 +16,7 @@
     "temperature_max_kelvin": 900,
     "pressure_min_pascal": 100,
     "pressure_max_pascal": 20101325,
-    "evidence": "Fluid network only (not the column range): the ideal-gas Cp fit range, from max(ChemSep Cp data start, triple point) to 900 K; below it Cp is held and integrated, with a notice (a data-range end, never a validity floor). 100 Pa..2000000 Pa as the bundled light ends: PR78 from ChemSep critical constants, not qualified above that. To 20.101325 MPa (the ambient plus 20 MPa, the largest operating pressure) since batch 2026-12-12-pressure-limit-20-mpa (P0b of the catalyst work plan): qualified at 1 mol% of the gas beside hydrogen on the twelve crude cuts by G3F12HydroprocessingRegionTest."
+    "evidence": "Fluid network only (not the column range): the ideal-gas Cp fit range, from max(ChemSep Cp data start, triple point) to 900 K; below it Cp is held and integrated, with a notice (a data-range end, never a validity floor). 100 Pa..2000000 Pa as the bundled light ends: PR78 from ChemSep critical constants, not qualified above that. To 20.101325 MPa (the ambient plus 20 MPa, the largest operating pressure) since batch 2026-12-12-pressure-limit-20-mpa (P0b of the catalyst work plan): qualified at 573.15 to 703.15 K and 1 mol% of the gas beside hydrogen on the twelve crude cuts by G3F12HydroprocessingRegionTest."
   },
   "estimated_heavy_residue": false,
   "ideal_gas_cp": {
