@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Fixed
+
+- Stream template names: the catalog's own fluids (water, nitrogen, light, medium and heavy crude, oil sand dilbit, carbon dioxide, ethanol, the demo slurry) showed their data label in English in the simulator's Stream templates and the generator's template list; both now name them in the player's language through `ColumnTemplates.name` (key `gui.icheme.fluid_preset.<id>`, the data label where a language has no line, as for a data pack's own fluid), with zh_cn, fr_fr, es_es and ja_jp lines (`6d294d691`, `c74e8f081`; batch `2026-12-12-stream-template-names`).
+
 ## [0.43.4] - 2026-12-12
 
 ### Fixed
