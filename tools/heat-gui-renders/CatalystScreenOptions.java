@@ -42,7 +42,7 @@ final class CatalystScreenOptions {
                 designer("reactor-designer-a-profiles", 2, Glass.A_PROFILES),
                 designer("reactor-designer-b-reactor", 0, Glass.B_REACTOR),
                 designer("reactor-designer-b-profiles", 2, Glass.B_PROFILES),
-                designer("reactor-designer-run-length", 3, Glass.RUN),
+                designer("reactor-designer-catalyst-life", 3, Glass.LIFE),
                 designer("reactor-designer-catalyst", 1, Glass.B_REACTOR),
                 shop("catalyst-shop-a-design", true, false),
                 shop("catalyst-shop-b-design", false, false),
@@ -92,17 +92,16 @@ final class CatalystScreenOptions {
 
     // ---- Set 1: the reactor designer ----
 
-    enum Glass { A_REACTOR, A_PROFILES, B_REACTOR, B_PROFILES, RUN }
+    enum Glass { A_REACTOR, A_PROFILES, B_REACTOR, B_PROFILES, LIFE }
 
-    static final String[] DESIGNER_TABS = {"Reactor", "Catalyst", "Profiles", "Run length", "Streams", "Sizing"};
+    static final String[] DESIGNER_TABS = {"Reactor", "Catalyst", "Profiles", "Catalyst life", "Streams", "Sizing"};
 
     static List<Column.Row> designerRows(int tab) {
         var rows = new ArrayList<Column.Row>();
         switch (tab) {
             case 0 -> {
                 rows.add(com.wormzjl.icheme.client.gui.flowsheet.Door.name("Name"));
-                rows.add(group("Vessel", field("diameter", "Diameter", "m"), field("outlet", "Outlet pressure", "bar"),
-                        field("inlet", "Inlet temperature", "°C")));
+                rows.add(group("Vessel", field("diameter", "Diameter", "m"), field("outlet", "Outlet pressure", "bar")));
                 var zones = new ArrayList<Column.Row>();
                 String[] heights = {"2.0", "6.0", "8.0"};
                 for (int i = 0; i < 3; i++) {
@@ -113,8 +112,7 @@ final class CatalystScreenOptions {
                 rows.add(new Column.Group("Zones", null, zones));
                 rows.add(group("Distributors", title("Under zone 1"), selector("under1", "Under zone 1", "Plain", "Quench", false),
                         title("Under zone 2"), selector("under2", "Under zone 2", "Plain", "Quench", true),
-                        title("Mode"), selector("mode", "Mode", "Flow", "Temperature", true),
-                        field("set", "Set", "°C"), field("capacity", "Valve capacity", "Nm³/h")));
+                        field("set", "Flow set", "Nm³/h"), field("capacity", "Valve capacity", "Nm³/h")));
                 rows.add(group("Thermowells", new Column.Setting("points", "Points", "6", "", null, true),
                         keys(key("even", "Space evenly")), field("point", "Selected point", "m")));
             }
@@ -138,17 +136,19 @@ final class CatalystScreenOptions {
                         reading("s", "Product sulfur", "9.6", "mg/kg"), reading("h2", "Hydrogen consumed", "71", "Nm³/m³")));
             }
             default -> {
-                rows.add(group("Target", field("target", "Product sulfur", "mg/kg")));
-                rows.add(group("Run", reading("start", "Start temperature", "345", "°C"), reading("limit", "Temperature limit", "420", "°C"),
-                        reading("length", "Run length", "17800", "h"), reading("metals", "Metals taken up", "2.1", "g/100 g"),
-                        new Column.Line("Ended by: temperature limit", Palette.TEXT)));
+                rows.add(group("Span", new Column.Setting("span", "Hours shown", "8000", "h", null, true)));
+                rows.add(group("At the start", reading("s0", "Product sulfur", "9.6", "mg/kg"), reading("t0", "Outlet temperature", "366.8", "°C"),
+                        reading("dp0", "Pressure drop", "1.9", "bar")));
+                rows.add(group("After 8000 h", reading("s1", "Product sulfur", "88", "mg/kg"), reading("activity", "Sulfur activity left", "0.62", ""),
+                        reading("metals", "Metals taken up", "0.4", "g/100 g"), reading("dp1", "Pressure drop", "2.3", "bar"),
+                        new Column.Line("Catalyst not spent", Palette.TEXT)));
             }
         }
         return rows;
     }
 
-    static final Map<String, String> DESIGNER_VALUES = Map.of("name", "R-201", "diameter", "2.4", "outlet", "60.0", "inlet", "345.0",
-            "set", "352.0", "capacity", "12000", "point", "8.5", "target", "10");
+    static final Map<String, String> DESIGNER_VALUES = Map.of("name", "R-201", "diameter", "2.4", "outlet", "60.0",
+            "set", "5200", "capacity", "12000", "point", "8.5");
 
     static GuiPrototypes.Prototype designer(String file, int tab, Glass glass) {
         return new GuiPrototypes.Prototype(file, 464, HEIGHT, (d, s) -> {
@@ -182,7 +182,7 @@ final class CatalystScreenOptions {
                     calloutsBeside(c, chart, e);
                 } else profileBeside(c, chart, e, true);
             }
-            case RUN -> runChart(c, box);
+            case LIFE -> lifeChart(c, box);
         }
     }
 
@@ -450,64 +450,66 @@ final class CatalystScreenOptions {
         }
     }
 
-    /** The Run length tab: the temperature the target needs against process hours, the limit, the end; the pressure drop faint on its own scale at the right. */
-    static void runChart(Canvas c, Rect box) {
+    /**
+     * The Catalyst life tab: the product sulfur against process hours as the catalyst ages at the setup as it stands
+     * (9.6 mg/kg at the start, 31 after 4000 h, 88 after 8000 h: a quadratic through the three); the pressure drop faint on
+     * its own scale at the right (1.9 to 2.3 bar). No zone is spent inside the span, so no hour is marked.
+     */
+    static void lifeChart(Canvas c, Rect box) {
         var m = c.measure();
         int px0 = box.x() + 22, px1 = box.right() - 22, py0 = box.y() + 12, py1 = box.bottom() - 22;
-        double t0 = 340, t1 = 425, h1 = 20000, p0 = 1.0, p1 = 3.0;
-        java.util.function.DoubleUnaryOperator xOf = h -> px0 + h / h1 * (px1 - px0), yOf = t -> py1 - (t - t0) / (t1 - t0) * (py1 - py0),
+        double s1 = 100, h1 = 8000, p0 = 1.5, p1 = 3.0;
+        java.util.function.DoubleUnaryOperator xOf = h -> px0 + h / h1 * (px1 - px0), yOf = s -> py1 - s / s1 * (py1 - py0),
                 yP = p -> py1 - (p - p0) / (p1 - p0) * (py1 - py0);
         axes(c, px0, py0, px1, py1);
         c.fill(px1, py0, px1 + 1, py1 + 1, alpha(Palette.LINE, 0x90));
-        for (int t = 340; t <= 420; t += 20) {
-            int y = (int) Math.round(yOf.applyAsDouble(t));
+        for (int s = 0; s <= 100; s += 25) {
+            int y = (int) Math.round(yOf.applyAsDouble(s));
             c.fill(px0 - 3, y, px0, y + 1, Palette.LINE);
-            c.text(String.valueOf(t), px0 - 4 - m.width(String.valueOf(t)), y - 4, Palette.MUTED);
+            if (s > 0 && s < 100) dashedH(c, px0, px1, y, alpha(Palette.LINE, 0x60));
+            c.text(String.valueOf(s), px0 - 4 - m.width(String.valueOf(s)), y - 4, Palette.MUTED);
         }
-        for (double p : new double[]{1.5, 2.0, 2.5}) {
+        // The right scale's top tick (3.0) stands under the axis's name and goes unwritten.
+        for (double p : new double[]{1.5, 2.0, 2.5, 3.0}) {
             int y = (int) Math.round(yP.applyAsDouble(p));
             c.fill(px1 + 1, y, px1 + 4, y + 1, alpha(Palette.LINE, 0x90));
             String s = String.format(java.util.Locale.ROOT, "%.1f", p);
-            c.text(s, px1 + 5, y - 4, alpha(Palette.MUTED, 0xA0));
+            if (p < 3) c.text(s, px1 + 5, y - 4, alpha(Palette.MUTED, 0xA0));
         }
-        String[] hours = {"0", "5 000", "10 000", "15 000", "20 000"};
+        String[] hours = {"0", "2 000", "4 000", "6 000", "8 000"};
         for (int i = 0; i < hours.length; i++) {
-            int x = (int) Math.round(xOf.applyAsDouble(i * 5000));
+            int x = (int) Math.round(xOf.applyAsDouble(i * 2000));
             c.fill(x, py1, x + 1, py1 + 3, Palette.LINE);
             int tx = i == hours.length - 1 ? Math.min(x - m.width(hours[i]) / 2, box.right() - 2 - m.width(hours[i])) : x - m.width(hours[i]) / 2;
             c.text(hours[i], tx, py1 + 4, Palette.MUTED);
         }
-        c.text("Temperature needed, °C", px0 + 2, box.y() + 2, Palette.MUTED);
+        c.text("Product sulfur, mg/kg", px0 + 2, box.y() + 2, Palette.MUTED);
         String right = "Pressure drop, bar";
         c.text(right, box.right() - 2 - m.width(right), box.y() + 2, alpha(Palette.MUTED, 0xA0));
         String axis = "Process hours, h";
         c.text(axis, px1 - m.width(axis), box.bottom() - 10, Palette.MUTED);
-        // The limit at 420 °C, dashed, and the run's end at 17 800 h.
-        int ly = (int) Math.round(yOf.applyAsDouble(420));
-        dashedH(c, px0, px1, ly, Palette.WARN);
-        c.text("Limit 420 °C", px0 + 4, ly + 2, Palette.WARN);
-        int ex = (int) Math.round(xOf.applyAsDouble(17800));
-        c.fill(ex, py0, ex + 1, py1, Palette.TEXT);
-        c.text("17 800 h", ex - 2 - m.width("17 800 h"), py1 - 12, Palette.TEXT);
-        // The pressure drop, faint, 1.9 to 2.6 bar; then the temperature, 345 to 420 °C.
+        // The pressure drop, faint; then the product sulfur at full strength, its ends written.
         int lastX = -1, lastY = -1;
-        for (int x = px0; x <= ex; x++) {
-            double f = (x - px0) / (double) (ex - px0);
-            int y = (int) Math.round(yP.applyAsDouble(1.9 + 0.7 * (0.6 * f + 0.4 * f * f)));
+        for (int x = px0; x <= px1; x++) {
+            double f = (x - px0) / (double) (px1 - px0);
+            int y = (int) Math.round(yP.applyAsDouble(1.9 + 0.4 * (0.6 * f + 0.4 * f * f)));
             if (lastX >= 0) line(c, lastX, lastY, x, y, alpha(Palette.MUTED, 0x90));
             lastX = x;
             lastY = y;
         }
         lastX = -1;
-        for (int x = px0; x <= ex; x++) {
-            double hour = (x - px0) / (double) (px1 - px0) * h1, f = hour / 17800;
-            double t = 345 + 6 * (1 - Math.exp(-hour / 1000)) + 53.4 * f + 15.6 * Math.pow(f, 4);
-            int y = (int) Math.round(yOf.applyAsDouble(t));
+        for (int x = px0; x <= px1; x++) {
+            double hour = (x - px0) / (double) (px1 - px0) * h1;
+            int y = (int) Math.round(yOf.applyAsDouble(9.6 + 9.0e-4 * hour + 1.1125e-6 * hour * hour));
             if (lastX >= 0) line(c, lastX, lastY, x, y, Palette.ACCENT);
             lastX = x;
             lastY = y;
         }
-        dot(c, ex, (int) Math.round(yOf.applyAsDouble(420)), 0xFFFFFFFF);
+        int y0 = (int) Math.round(yOf.applyAsDouble(9.6));
+        dot(c, px0, y0, 0xFFFFFFFF);
+        c.text("9.6", px0 + 4, y0 - 10, Palette.TEXT);
+        dot(c, lastX, lastY, 0xFFFFFFFF);
+        c.text("88", lastX - 4 - m.width("88"), lastY - 4, Palette.TEXT);
     }
 
     // ---- Set 2: the catalyst shop ----
@@ -783,20 +785,27 @@ final class CatalystScreenOptions {
     static int testRows(Canvas c, Rect box, int dy, boolean draw) {
         var m = c.measure();
         String[][] rows = {
-                {"Diesel", "99.9", "78", "none", "0.82", "17 800", "temperature limit"},
-                {"Vacuum gas oil", "96.5", "61", "none", "0.64", "9 400", "temperature limit"},
-                {"Vacuum residue", "58", "22", "41", "0.31", "700", "pore mouth"}};
-        String[] names = {"Sulfur removed, %", "Nitrogen removed, %", "Metals removed, %", "Effectiveness", "Life, h", "Ended by"};
+                {"Diesel", "99.9", "100", "none", "0.82", "99.7", "not in 20 000"},
+                {"Vacuum gas oil", "96.5", "88", "none", "0.64", "93.1", "not in 20 000"},
+                {"Vacuum residue", "58", "22", "41", "0.31", "37", "2600 (pore mouths closed)"}};
+        String[] names = {"Sulfur removed, %", "Nitrogen removed, %", "Metals removed, %", "Effectiveness", "Sulfur removed after 2000 h, %", "Spent after, h"};
         int y = box.y() + 2 - dy;
         for (int r = 0; r < rows.length; r++) {
-            int h = 10 * (1 + names.length) + 2;
+            // A cell too long for its name's line stands right-aligned on the line under it.
+            int lines = 1;
+            for (int i = 0; i < names.length; i++) lines += box.x() + 9 + m.width(names[i]) + 6 + m.width(rows[r][i + 1]) > box.right() - 3 ? 2 : 1;
+            int h = 10 * lines + 2;
             if (draw) {
                 if (r % 2 == 1) c.fill(box.x(), y - 1, box.right(), y + h - 1, com.wormzjl.icheme.client.gui.common.DialogColumns.BAND);
                 c.text(rows[r][0], box.x() + 3, y, Palette.TEXT);
+                int yy = y + 10;
                 for (int i = 0; i < names.length; i++) {
-                    int yy = y + 10 * (i + 1);
+                    String cell = rows[r][i + 1];
+                    boolean under = box.x() + 9 + m.width(names[i]) + 6 + m.width(cell) > box.right() - 3;
                     c.text(names[i], box.x() + 9, yy, Palette.MUTED);
-                    c.text(rows[r][i + 1], box.right() - 3 - m.width(rows[r][i + 1]), yy, Palette.ACCENT);
+                    if (under) yy += 10;
+                    c.text(cell, box.right() - 3 - m.width(cell), yy, Palette.ACCENT);
+                    yy += 10;
                 }
             }
             y += h;
@@ -822,9 +831,9 @@ final class CatalystScreenOptions {
         rows.add(group("Readings", reading("in", "Inlet temperature", "345.0", "°C"), reading("out", "Outlet temperature", "366.8", "°C"),
                 reading("wabt", "Weighted average bed temperature", "357.4", "°C"), reading("dp", "Pressure drop", "1.9", "bar"),
                 reading("h2", "Hydrogen consumed", "71", "Nm³/m³"), reading("feed", "Feed", "212.0", "m³/h")));
-        rows.add(group("Quench", title("FV-1"), selector("fv1", "FV-1", "Flow", "Temperature", true),
-                new Column.Setting("set", "Set", "352.0", "°C", null, true),
-                reading("flow", "Flow", "5200", "Nm³/h"), reading("opening", "Opening", "46", "%"), reading("valve", "Valve pressure drop", "3.1", "bar")));
+        rows.add(group("Quench", new Column.Setting("set", "Flow set", "5200", "Nm³/h", null, true),
+                reading("flow", "Flow", "5200", "Nm³/h"), reading("opening", "Opening", "46", "%"), reading("valve", "Valve pressure drop", "3.1", "bar"),
+                reading("under", "Temperature under it", "352.0", "°C")));
         rows.add(DeviceColumn.integrity(new DeviceColumn.Wall("98.0", "0.05", "620.0", "High-temperature sulfidation", "Chromium-molybdenum steel"), t));
         return BoilerColumn.aligned(rows);
     }
