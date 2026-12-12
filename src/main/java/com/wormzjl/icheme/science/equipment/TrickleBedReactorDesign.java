@@ -19,7 +19,8 @@ import static com.wormzjl.icheme.science.equipment.ProcessUnit.tangential;
 /**
  * A refinery hot-wall trickle-bed reactor (hydrotreater, hydrocracker; owner request 2026-10-18, NEW_UNITS_PLAN.md, form
  * logged from {@code NEW_UNITS_SURVEY_HYDROPROCESSING.md} section 1): oil runs down over fixed catalyst beds with hydrogen,
- * cold hydrogen quenching the flow between beds. Sizes: inside diameter D 1 to 5 m in 0.5 m steps (forged reactors reach
+ * cold hydrogen quenching the flow between beds. Sizes: the pilot ones, 0.4, 0.6 and 0.8 m, hung in a steel frame
+ * ({@link PilotReactorLook}; all below is the large look); inside diameter D 1 to 5 m in 0.5 m steps (forged reactors reach
  * 5.5 m, L&T; the GE Massa hydrocracker is 5.5 m by 42 m), 1 to 4 beds; the skirt from grade to the bottom
  * tangent, {@link #minSupport} at least.
  *
@@ -254,10 +255,12 @@ final class TrickleBedReactorDesign extends UnitDesign {
 
     /**
      * The skirt: D/2 + t + 1.5 m at least (survey), and room under the bottom head for the effluent's elbow (bend 1 D of
-     * the line, 0.15 D) over the port row 1.5 m up: 1.55 + 0.7 D, which decides from 2.5 m.
+     * the line, 0.15 D) over the port row 1.5 m up: 1.55 + 0.7 D, which decides from 2.5 m. A pilot reactor hangs with its
+     * bottom head's cladding half a metre over the port row, where the effluent turns: 3 m at each pilot size.
      */
     @Override
     public int minSupport(double size, int length) {
+        if (pilot(size)) return (int) Math.ceil(PORT_ROW + .5 + size / 2 + wall(size) + insulation(size) - 1e-9);
         return (int) Math.ceil(Math.max(size / 2 + wall(size) + 1.5, PORT_ROW + .05 + .15 * size + size / 2 + wall(size)) - 1e-9);
     }
 
@@ -318,7 +321,8 @@ final class TrickleBedReactorDesign extends UnitDesign {
         boolean trim = injecting.length == 0;
         var quench = new double[Math.max(1, injecting.length)];
         var wanted = new ArrayList<Integer>();
-        if (trim) quench[0] = Math.min(yT - z.topZone() / 2, level - .8);
+        // A pilot reactor has no top deck: its trim stands by its top floor (PilotReactorLook.trim).
+        if (trim) quench[0] = pilot(z.diameter()) ? PilotReactorLook.trim(yT, z.topZone(), PilotReactorLook.topFloor(s, yT)) : Math.min(yT - z.topZone() / 2, level - .8);
         for (int i = 0; i < injecting.length; i++) quench[i] = z.distributor(yT, injecting[i]);
         for (int i = injecting.length - 1; i >= 0; i--) wanted.add((int) Math.floor(quench[i] - 1.2));
         // The merge, rising: riser i's wanted level is wanted's (n - 1 - i)-th.
@@ -374,6 +378,17 @@ final class TrickleBedReactorDesign extends UnitDesign {
             if (decks.isEmpty() || decks.getFirst() >= PORT_ROW + HEADER_OVER_PORT + HEADER_UNDER_DECK - 1e-9) return s;
         }
         return design.maxSupport() + 1;
+    }
+
+    /** A pilot size's kind and support lines are its own: hung in a steel frame. */
+    @Override
+    public String variant(EquipmentShape shape) {
+        return pilot(shape.diameter()) ? ".pilot" : "";
+    }
+
+    @Override
+    public String supportVariant(EquipmentShape shape) {
+        return variant(shape);
     }
 
     @Override

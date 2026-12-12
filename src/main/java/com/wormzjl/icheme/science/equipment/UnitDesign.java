@@ -379,6 +379,11 @@ public abstract class UnitDesign {
         return "";
     }
 
+    /** The vessel screen's support line's key suffix after {@code unit_support.<kind>} (a pilot reactor hangs in a frame). */
+    public String supportVariant(EquipmentShape shape) {
+        return "";
+    }
+
     /** The vessel screen's lines between the kind and the overall length. */
     public abstract List<Line> datasheet(EquipmentShape shape);
 

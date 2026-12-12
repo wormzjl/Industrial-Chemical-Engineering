@@ -27,21 +27,23 @@ import static com.wormzjl.icheme.science.equipment.Mesh.NO_ENDS;
  * base beams as a skid).
  *
  * <p>Drawn: a frame {@link #WIDTH} by {@link #DEPTH} m at every pilot size, the front 3 m by 3 m the reactor's bay with the
- * vessel on its centre, the back 3 m by 2 m the access bay. Six columns from grade to the frame's top over the top nozzle's
- * run; perimeter beams at grade (the skid), at every floor and at the top; trimmers round the vessel's opening; knee braces
- * under the front and back beams; one diagonal a storey on the back face; a tie round a storey over 4 m; a hoist beam
- * across the top over the axis. Floors: one at every deck the quench valves stand over
- * ({@link TrickleBedReactorDesign.Platforms#decks}, the levels the large look rings) and a top floor half a metre or more
- * under the top tangent, never less than 1 m over the bottom one; grating over both bays with an opening round the vessel,
- * railed on the frame's outline; a caged ladder a storey in the access bay, alternating between its two sides, each coming
- * up through a hole in its floor. The vessel: the clad shell with its bands and both heads hemispherical, each head on a
- * bare bolted flange pair at its tangent line, hung by two lugs on the trimmers of its lowest floor (two, on the diagonal
- * the quench risers and the thermowells leave free). No skirt, base ring, top deck, davit or trunnions.
+ * vessel on its centre, the back 3 m by 2 m the access bay. Six columns from grade to the frame's top, 3 m or more over the
+ * top floor and over the top nozzle's run; beams between them at grade (the skid), at every floor and at the top; trimmers
+ * round the vessel beyond its quench risers; knee braces under the front and back beams; one diagonal a storey on the back
+ * face; a tie round a storey over 4 m; a hoist beam across the top over the axis. Floors ({@link #floors}): one at every
+ * deck the quench valves stand over ({@link TrickleBedReactorDesign.Platforms#decks}, the levels the large look rings) and
+ * a top floor half a metre or more under the top tangent, never less than 1 m over the bottom one; grating over both bays
+ * up to the cladding (the risers come up through it, as through the large look's rings), railed on the frame's outline; a
+ * caged ladder a storey in the access bay, alternating between its two sides, each coming up through a hole in its floor,
+ * its cage against the side face. The vessel: the clad shell with its bands and both heads hemispherical, each head on a
+ * bare bolted flange pair at its tangent line, hung by four lugs on the top floor's trimmers, on the diagonals (no riser
+ * reaches the top floor on a diagonal; the thermowells, on the back left one, keep off every floor); the trimmers of the
+ * floors under it close round it as its guides. No skirt, base ring, top deck, davit or trunnions.
  *
- * <p>Nozzles, in the large look's order and classes: EFFLUENT from the bottom head's apex down to the port row and out the
- * front, or the left or the right where turned; QUENCH at the foot of its trunk to the left, or the front where the
- * effluent leaves to the left, its header and risers as the large look's; FEED from the top nozzle's run to the front and
- * HYDROGEN off its tee to the left, over the top floor's rails. Every face lies on the frame's outline. It reads the
+ * <p>Nozzles, in the large look's order, classes and sides: EFFLUENT from the bottom head's apex down to the port row and
+ * out the front, or the left or the right where turned; QUENCH at the foot of its trunk to the left, or the front where
+ * the effluent leaves to the left, its header and risers as the large look's; FEED from the top nozzle's run to the front
+ * and HYDROGEN off its tee to the left, over the top floor's rails. Every face lies on the frame's outline. It reads the
  * reactor's vertical layout from {@link TrickleBedReactorDesign.Zones}, the record the large look reads.
  */
 final class PilotReactorLook {
@@ -51,10 +53,10 @@ final class PilotReactorLook {
     private static final double AXIS = 1.5;
     /** Columns' square section, beams' depth and width, braces' section, m. */
     private static final double COLUMN = .15, BEAM = .2, FLANGE = .15, BRACE = .08;
-    /** The grating's clearance round the cladding, m: room for the lugs and the risers. */
-    private static final double GAP = .25;
+    /** The trimmers' clear distance from the cladding, m: beyond the quench risers (0.2 m out at most). */
+    private static final double TRIMMER = .22;
     /** The ladders' line across the access bay, the half width of a ladder's hole along it and the hole's depth from the frame's side, m. */
-    private static final double LADDER = 4, HOLE_HALF = .45, HOLE = .95;
+    private static final double LADDER = 4, HOLE_HALF = .45, HOLE = 1;
     private static final double[] UP = {0, 1, 0}, X = {1, 0, 0}, Z = {0, 0, 1}, BACK_X = {-1, 0, 0}, BACK_Z = {0, 0, -1};
 
     private PilotReactorLook() {
@@ -74,6 +76,17 @@ final class PilotReactorLook {
         return List.copyOf(floors);
     }
 
+    /**
+     * Where the one riser of a reactor with no injecting distributor trims the inlet, m: in the top zone ({@code topZone}
+     * deep under the top tangent {@code yT}), under the beams of the top floor at {@code top} where the zone reaches 0.1 m
+     * lower than that, else over the floor's grating, 0.2 m under the top tangent at most.
+     */
+    static double trim(double yT, double topZone, int top) {
+        double under = top - BEAM - .15;
+        if (under >= yT - topZone + .1) return under;
+        return Math.min(yT - .2, Math.max(top + Access.DECK + .2, yT - topZone / 2));
+    }
+
     /** Draws the pilot reactor {@code u} of zones {@code zones}. */
     static void build(ProcessUnit u, TrickleBedReactorDesign.Zones zones) {
         var pipework = u.mesh.pipework();
@@ -85,7 +98,6 @@ final class PilotReactorLook {
         var up = Frame.of(axis, 1, 1);
         var floors = floors(zones, s);
         int top = floors.getLast();
-        double half = wall + GAP;
 
         // ---- The vessel: the clad shell, both heads hemispherical under cladding, a bare flange pair at each tangent line.
         u.mesh.prism(up, wall, yB, yT, n, Material.CLADDING);
@@ -95,9 +107,8 @@ final class PilotReactorLook {
         u.volumes.add(Solid.rod(axis, 1, yB, yT, .94 * wall, .94 * wall, .94 * wall));
         u.round(a, a, yB, yT, wall, 1);
         for (double y : new double[]{yB, yT}) {
-            u.mesh.ring(up, wall - .02, wall + .09, y - .07, y - .008, n, 3, Material.FLANGE);
-            u.mesh.ring(up, wall - .02, wall + .09, y + .008, y + .07, n, 3, Material.FLANGE);
-            u.solids.add(Solid.ring(a, a, y - .07, y + .07, wall, wall + .09, 0, 2 * Math.PI));
+            u.mesh.ring(up, wall - .02, wall + .08, y - .07, y - .008, n, 3, Material.FLANGE);
+            u.mesh.ring(up, wall - .02, wall + .08, y + .008, y + .07, n, 3, Material.FLANGE);
         }
 
         // ---- The top nozzle and its run to the front (drawn first: the frame's top stands over it).
@@ -106,46 +117,44 @@ final class PilotReactorLook {
         double run = nozzle[0], zEnd = nozzle[1], zTee = Math.floor(zEnd - h2 / 2 - .08 - .5) + .5, teeRadius = p / 2;
         int crown = (int) Math.ceil(Math.max(top + 3, run + p / 2 + .3 + BEAM));
 
-        // ---- The frame: six columns, the skid, the floors' beams, the top's beams with the hoist beam over the axis.
+        // ---- The frame: six columns, the skid, the top's beams with the hoist beam over the axis, a diagonal a storey
+        // on the back face (leaning the other way each storey), a tie round a storey over 4 m under the top floor.
         double c = COLUMN / 2;
-        double[] columnX = {c, WIDTH - c}, columnZ = {c, BAY, DEPTH - c};
-        for (double x : columnX) for (double z : columnZ) u.post(x, z, 0, crown, COLUMN, true);
-        perimeter(u, 0, BEAM, false);
+        for (double x : new double[]{c, WIDTH - c}) for (double z : new double[]{c, BAY, DEPTH - c}) u.post(x, z, 0, crown, COLUMN, true);
+        perimeter(u, 0, BEAM, true);
         perimeter(u, crown - BEAM, crown, true);
-        u.box(new double[]{a - FLANGE / 2, crown - BEAM, FLANGE}, new double[]{a + FLANGE / 2, crown, BAY - FLANGE / 2}, Material.STEELWORK, true);
+        u.box(new double[]{COLUMN, crown - BEAM, a - FLANGE / 2}, new double[]{WIDTH - COLUMN, crown, a + FLANGE / 2}, Material.STEELWORK, true);
         int below = 0;
         for (int k = 0; k <= floors.size(); k++) {
             int level = k < floors.size() ? floors.get(k) : crown;
-            // One diagonal a storey on the back face, leaning the other way each storey; a tie round a storey over 4 m.
             double lo = below + (k == 0 ? BEAM : Access.DECK), hi = level - BEAM, zBack = DEPTH - c;
-            double[] foot = {k % 2 == 0 ? COLUMN : WIDTH - COLUMN, lo, zBack}, head = {k % 2 == 0 ? WIDTH - COLUMN : COLUMN, hi, zBack};
-            u.bar(foot, head, BRACE, Z, NO_ENDS, Material.STEELWORK, true);
-            if (level - below > 4) {
+            u.bar(new double[]{k % 2 == 0 ? COLUMN : WIDTH - COLUMN, lo, zBack}, new double[]{k % 2 == 0 ? WIDTH - COLUMN : COLUMN, hi, zBack}, BRACE, Z, NO_ENDS,
+                    Material.STEELWORK, true);
+            if (k < floors.size() && level - below > 4) {
                 double mid = (below + level) / 2.0;
                 perimeter(u, mid - FLANGE / 2, mid + FLANGE / 2, true);
             }
             below = level;
         }
 
-        // ---- The floors, the ladders between them and the lugs the vessel hangs by.
-        double effluent = Math.max(.1, .15 * d);
-        int hung = top;
-        for (int level : floors) if (level >= yB + .3 && level <= yT - .2) { hung = level; break; }
+        // ---- The floors and the ladders between them; the four lugs on the top floor's trimmers.
+        double effluent = Math.max(.1, .15 * d), opening = wall + Access.GAP, trimmer = wall + TRIMMER;
         for (int k = 0; k < floors.size(); k++) {
             int level = floors.get(k);
-            boolean left = (floors.size() - 1 - k) % 2 == 0, passes = level + Access.DECK > yB - wall && level < yT + wall;
-            floor(u, level, half, left);
-            if (!passes) u.fill(a, a, half, effluent / 2 + .05, 8, level);
+            boolean left = (floors.size() - 1 - k) % 2 == 0;
+            // Round the cladding; under the bottom head round the effluent's line.
+            floor(u, level, opening, trimmer, level + Access.DECK < yB - wall ? effluent / 2 + .05 : opening, left);
             double edge = left ? HOLE : WIDTH - HOLE;
             u.climb(new Access.Line(new double[]{edge, 0, LADDER - .5}, Z, left ? BACK_X : X, 1), k == 0 ? 0 : floors.get(k - 1) + Access.DECK, level + Access.DECK, .5);
         }
-        for (double t : new double[]{Math.PI / 4, -3 * Math.PI / 4}) {
-            double reach = Math.sqrt(2) * half;
-            u.bar(around(a, a, wall - .03, t, hung + .06), around(a, a, reach + .05, t, hung + .06), .12, UP, BOTH_ENDS, Material.SUPPORT, true);
-            u.bar(around(a, a, wall - .03, t, hung + .45), around(a, a, reach - .1, t, hung + .14), .06, UP, NO_ENDS, Material.SUPPORT, false);
+        double seat = top + Access.DECK + .06, corner = Math.sqrt(2) * (trimmer + FLANGE / 2);
+        for (int q = 0; q < 4; q++) {
+            double t = Math.PI / 4 + q * Math.PI / 2;
+            u.bar(around(a, a, wall - .03, t, seat), around(a, a, corner, t, seat), .12, UP, BOTH_ENDS, Material.SUPPORT, true);
         }
 
-        // ---- The bottom ports: the effluent down from the bottom head to the port row and out its side; the quench.
+        // ---- The bottom ports: the effluent down from the bottom head to the port row and out its side; the quench at
+        // the foot of its trunk, its header under the lowest floor and the lowest injection.
         int[] side = EquipmentShape.SIDES[u.shape.outlet()];
         double[] turn = {a, PORT_ROW, a};
         u.pipe(effluent / 2, Material.PIPE, true, new double[]{a, yB - wall + .03, a}, turn);
@@ -153,8 +162,12 @@ final class PilotReactorLook {
         u.rootedNozzle(new Nozzle(Role.EFFLUENT, turn.clone(), side[0], side[1], AXIS, PipeSizes.od(effluent, .1, effluent), 0), effluent / 2, Material.PIPE);
         var line = TrickleBedReactorDesign.quenchPort(u, a, d, wall, u.shape.outlet() == 1, 0, AXIS);
         var plan = TrickleBedReactorDesign.platforms(zones, s);
+        double lowest = Double.POSITIVE_INFINITY;
+        for (double y : plan.quench()) lowest = Math.min(lowest, y);
+        // A trim riser is the trunk alone: its valve stands on it within reach of the ground.
+        double header = Math.max(PORT_ROW + .3, Math.min(plan.trim() ? PORT_ROW + 1.4 : TrickleBedReactorDesign.header(s, floors, top), lowest - .25));
         var fittings = new ArrayList<double[]>();
-        TrickleBedReactorDesign.quenchRisers(u, pipework, a, wall, line, plan, TrickleBedReactorDesign.header(s, floors, top), fittings);
+        TrickleBedReactorDesign.quenchRisers(u, pipework, a, wall, line, plan, header, fittings);
         // The catalyst dump nozzle, 45° down from the bottom head at the front right.
         double dump = Math.max(.06, .04 * d), rho = .6 * wall;
         TrickleBedReactorDesign.dumpNozzle(u, a, rho + .05, -3 * Math.PI / 4, yB - Math.sqrt(wall * wall - rho * rho) - .05, dump, .3 + 2 * dump);
@@ -168,7 +181,7 @@ final class PilotReactorLook {
         u.rootedNozzle(new Nozzle(Role.HYDROGEN, new double[]{a, run, zTee}, 0, 1, WIDTH - a, PipeSizes.od(h2, .1, h2), 0),
                 Math.min(h2 / 2, .85 * teeRadius), Material.PIPE);
 
-        // ---- The thermowells, back left, off the floors and the lugs; the cladding's bands.
+        // ---- The thermowells, back left, off the floors and the lugs; the cladding's bands off the flanges and the lugs.
         for (double y : zones.wells(yT, yB)) {
             if (!clear(y, floors, .75, .5)) continue;
             u.thermowell(a, a, wall, Math.PI / 4, y);
@@ -179,9 +192,11 @@ final class PilotReactorLook {
         bands(u, up, wall, n, yB, yT, crown, 0, floors, fittings);
     }
 
-    /** Four beams round the frame's outline between heights {@code y0} and {@code y1}; {@code bare} ones show their tops (nothing lies on them). */
+    /** Beams between the columns round the frame's outline from height {@code y0} to {@code y1}; {@code bare} ones show their tops (nothing lies on them). */
     private static void perimeter(ProcessUnit u, double y0, double y1, boolean bare) {
-        double[][] runs = {{0, 0, WIDTH, FLANGE}, {0, DEPTH - FLANGE, WIDTH, DEPTH}, {0, FLANGE, FLANGE, DEPTH - FLANGE}, {WIDTH - FLANGE, FLANGE, WIDTH, DEPTH - FLANGE}};
+        double w = FLANGE, c = COLUMN, m = COLUMN / 2;
+        double[][] runs = {{c, 0, WIDTH - c, w}, {c, DEPTH - w, WIDTH - c, DEPTH}, {0, c, w, BAY - m}, {0, BAY + m, w, DEPTH - c}, {WIDTH - w, c, WIDTH, BAY - m},
+                {WIDTH - w, BAY + m, WIDTH, DEPTH - c}};
         for (var r : runs) {
             double[] lo = {r[0], y0, r[1]}, hi = {r[2], y1, r[3]};
             if (bare) u.box(lo, hi, Material.STEELWORK, true);
@@ -190,32 +205,35 @@ final class PilotReactorLook {
     }
 
     /**
-     * A floor at {@code level}: its beams (the outline's, one between the bays, trimmers round the vessel's opening of half
-     * side {@code half}, knee braces under the front and back beams), grating over both bays but the opening and the
-     * ladder's hole on the {@code left} or the right of the access bay, rails on the outline and round the hole.
+     * A floor at {@code level}: its beams (the outline's, one between the bays, trimmers {@code trimmer} from the axis, knee
+     * braces under the front and back beams) and its grating over both bays, up to a square of half side {@code opening}
+     * round the axis whose corners are filled round a body of radius {@code body}, and but the ladder's hole on the
+     * {@code left} or the right of the access bay; rails on the outline and round the hole.
      */
-    private static void floor(ProcessUnit u, int level, double half, boolean left) {
-        double a = AXIS, y0 = level - BEAM, w = FLANGE;
+    private static void floor(ProcessUnit u, int level, double opening, double trimmer, double body, boolean left) {
+        double a = AXIS, y0 = level - BEAM, w = FLANGE, g = Access.GAP;
         perimeter(u, y0, level, false);
         u.beam(new double[]{w, y0, BAY - w / 2}, new double[]{WIDTH - w, level, BAY + w / 2});
-        u.beam(new double[]{w, y0, a - half - w}, new double[]{WIDTH - w, level, a - half});
-        u.beam(new double[]{w, y0, a + half}, new double[]{WIDTH - w, level, a + half + w});
-        u.beam(new double[]{a - half - w, y0, a - half}, new double[]{a - half, level, a + half});
-        u.beam(new double[]{a + half, y0, a - half}, new double[]{a + half + w, level, a + half});
+        u.beam(new double[]{w, y0, a - trimmer - w}, new double[]{WIDTH - w, level, a - trimmer});
+        u.beam(new double[]{w, y0, a + trimmer}, new double[]{WIDTH - w, level, a + trimmer + w});
+        u.beam(new double[]{a - trimmer - w, y0, a - trimmer}, new double[]{a - trimmer, level, a + trimmer});
+        u.beam(new double[]{a + trimmer, y0, a - trimmer}, new double[]{a + trimmer + w, level, a + trimmer});
         for (double z : new double[]{w / 2, DEPTH - w / 2})
             for (int sx = -1; sx <= 1; sx += 2) {
                 double x = sx < 0 ? COLUMN : WIDTH - COLUMN;
                 u.bar(new double[]{x, y0 - .45, z}, new double[]{x - sx * .45, y0, z}, BRACE, Z, NO_ENDS, Material.STEELWORK, false);
             }
-        // Grating: the front strip, the pieces beside the opening, the back strip in three round the ladder's hole.
-        double front = a - half, back = a + half, h0 = LADDER - HOLE_HALF, h1 = LADDER + HOLE_HALF;
-        u.platform(new Access.Line(new double[]{0, 0, front}, X, BACK_Z, WIDTH), level, front, Access.RAILED, true, true);
-        u.platform(new Access.Line(new double[]{front, 0, front}, Z, BACK_X, 2 * half), level, front, Access.RAILED, false, false);
-        u.platform(new Access.Line(new double[]{back, 0, front}, Z, X, 2 * half), level, WIDTH - back, Access.RAILED, false, false);
-        u.platform(new Access.Line(new double[]{0, 0, back}, X, Z, WIDTH), level, h0 - back, 0, true, true);
-        u.platform(new Access.Line(new double[]{0, 0, h1}, X, Z, WIDTH), level, DEPTH - h1, Access.RAILED, true, true);
+        // Grating (each run starts a gap behind its line, as the kit's square deck's): the front strip, the pieces beside
+        // the opening, the back strip up to the ladder's row, the row beside the hole, the strip behind it.
+        double front = a - opening, back = a + opening, h0 = LADDER - HOLE_HALF, h1 = LADDER + HOLE_HALF;
+        u.platform(new Access.Line(new double[]{0, 0, front + g}, X, BACK_Z, WIDTH), level, front + g, Access.RAILED, true, true);
+        u.platform(new Access.Line(new double[]{front + g, 0, front}, Z, BACK_X, 2 * opening), level, front + g, Access.RAILED, false, false);
+        u.platform(new Access.Line(new double[]{back - g, 0, front}, Z, X, 2 * opening), level, WIDTH - back + g, Access.RAILED, false, false);
+        u.platform(new Access.Line(new double[]{0, 0, back - g}, X, Z, WIDTH), level, h0 - back + g, 0, true, true);
+        u.platform(new Access.Line(new double[]{0, 0, h1 - g}, X, Z, WIDTH), level, DEPTH - h1 + g, Access.RAILED, true, true);
         double edge = left ? HOLE : WIDTH - HOLE, outer = left ? 0 : WIDTH, from = Math.min(edge, outer);
-        u.platform(new Access.Line(new double[]{edge, 0, h0}, Z, left ? X : BACK_X, 2 * HOLE_HALF), level, WIDTH - HOLE, Access.RAILED, false, false);
+        u.platform(new Access.Line(new double[]{edge + (left ? -g : g), 0, h0}, Z, left ? X : BACK_X, 2 * HOLE_HALF), level, WIDTH - HOLE + g, Access.RAILED, false, false);
+        u.fill(a, a, opening, body, 24, level);
         u.railing(new Access.Line(new double[]{from, 0, h0}, X, BACK_Z, HOLE), level, 0);
         u.railing(new Access.Line(new double[]{from, 0, h1}, X, Z, HOLE), level, 0);
         u.railing(new Access.Line(new double[]{outer, 0, h0}, Z, left ? BACK_X : X, 2 * HOLE_HALF), level, 0);
