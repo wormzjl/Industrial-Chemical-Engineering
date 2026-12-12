@@ -89,6 +89,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: a side thread started on the owner's "Yes, start it": the test fork that runs out of heap on a large picked run (five runs of K1, P0, P0b and W1 lost 10 to 15 classes each). Session "Test fork heap: find and fix the memory failure" (Opus, high; branch `claude/test-fork-heap-*`, cut from the batch branch; documents in `documentation/2026-12-12-test-fork-heap/`). Part 1 reads the stored results without Gradle; part 2 runs on "a lane is free".
 - 2026-12-12: plan T9's rounding of an unloaded item's wear withdrawn on the C1 thread's finding (it broke the mouth layer's fill and erased small deposits, and bought no stacking); an item carries its slice's state exact. The shop burns at 723.15 K for 12 h.
 - 2026-12-12: the owner's word on bulk catalyst written into plan rows T8 and T9, the loading section, K3.1 and W3 (a zone holds a mass; one mixed kind at unloading; a load or an unload mixes the zone). K3 told: `Zone` holds kilograms.
+- 2026-12-12: K3, a class's vapour share does not react as if dissolved (rate on the liquid's concentration): the diesel anchors move (work plan, K3 decisions); no band accepted before the misses are split into factors. W1: the lowest deck of a stated short-zone reactor blocks the effluent's pipe; cause to be measured before a fix.
 
 ## K0 running record
 
