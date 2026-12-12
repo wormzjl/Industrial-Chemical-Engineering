@@ -82,7 +82,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the bed section converts. A deposit the open pores cannot take is scaled away and stays in the oil.
   - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, and the coke goes toward its level.
   - `Step.notRemoved` is what the oil carries to the next bed section.
-  - There is no rounding: an item's state is rounded by the item codec.
+  - There is no rounding: an item carries its bed section's state exact.
 - **`Wear.sinter`.** Above the limit temperature, first order in what is left, (T − limit) / 50 K per 100 h. It never reverses.
 - **`Wear.sulfide`.**
   - Above 503.15 K with hydrogen sulfide in the gas, the sulfided share rises toward 1 with 10 h.
@@ -90,6 +90,16 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - The sulfur moved is `sulfurDemand` per share: two per base metal atom and one per promoter atom.
 - **`Regeneration.burn(pellet, state, T, hours)`.** Coke and the sulfided share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
 - **`Regeneration.spent`.** True when the pore mouth is closed (the mouth layer full) or no pore volume is open.
+
+## The item and the shop
+
+Batch 2026-12-12-catalyst-item-shop (C1), outside `science/`:
+
+- **`world/item/CatalystItem`** (`icheme:catalyst`): 100 kg an item, 64 to a stack. Two components, `ModItems.CATALYST_DESIGN` and `CATALYST_STATE`; equal stacks stack. `CatalystItem.stack` and `fresh` put a normalised state on the item; `whole` says both components are there. A stack with no design is blank.
+- **`CatalystDesignCodec`**: the design by value with `CatalystJson`'s keys; at most 8 phases; a value `CatalystDesign.checked` refuses fails the component. No catalog check: the shop and the reactor check the ids.
+- **`CatalystStateCodec`**: every field exact; `normal` writes a `-0.0` as `0.0`, so equal states stack. Items of one slice carry one state bit for bit.
+- **`CatalystShopBlockEntity`**: at most 32 named designs (`CatalystShopTags`, unread entries kept) and two slots (`CatalystShopSlots`); no update tag. `CatalystShopMenu` gates the actions; `CatalystShopScreen` is the plain screen until C2.
+- **`network/CatalystShopNetwork`**: Save design, Delete design, Make, Regenerate and Answer, handled at once and answered on every path. The server checks a design again (`checked`, `CatalystCatalog.check`, `Pellet.of`). Regenerate is `Regeneration.burn` at `BURN_KELVIN` for `BURN_HOURS`; a spent catalyst is refused.
 
 ## Tests
 
@@ -99,8 +109,9 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
 | `CatalystDesignTest` | Range refusals name their field; equal designs are equal and read back equal; the texture's two readings and the finished pore volume's floor |
 | `WearTest` | 10 000 random steps keep the deposit and coke in the pores; a deposit the pores cannot take stays in the oil; a burn takes coke and sulfide, never metals; sulfiding and its loss |
 | `CatalystCatalogTest` | The records ([materials.md](materials.md)) |
+| `CatalystComponentCodecTest`, `CatalystShopTagsTest`, `CatalystShopNetworkCodecTest`, GameTest batch `catalyst` | The components' exact round trips; the shop's saved designs and corpus image `compat/catalyst-shop/`; the shop's wire; Make, Regenerate and a save on a world |
 
 When the law check's fixture changes, run `node tools/catalyst-law/records.mjs` (the catalytic records' constants),
 copy the fixture here byte for byte, and rerun these tests.
 
-**Snapshot:** 2026-12-12 (batch 2026-12-12-catalyst-records, K2).
+**Snapshot:** 2026-12-12 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1).

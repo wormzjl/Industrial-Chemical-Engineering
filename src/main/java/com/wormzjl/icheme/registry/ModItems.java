@@ -54,6 +54,14 @@ public final class ModItems {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Double>> RESPIRATOR_FILTER = COMPONENTS.register("respirator_filter",
             () -> DataComponentType.<Double>builder().persistent(com.wormzjl.icheme.world.item.RespiratorFilterCodec.CODEC)
                     .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.DOUBLE).build());
+    /** A catalyst item's design, by value (batch 2026-12-12-catalyst-item-shop, C1.1); absent: a blank catalyst. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.wormzjl.icheme.science.catalyst.CatalystDesign>> CATALYST_DESIGN = COMPONENTS.register("catalyst_design",
+            () -> DataComponentType.<com.wormzjl.icheme.science.catalyst.CatalystDesign>builder().persistent(com.wormzjl.icheme.world.item.CatalystDesignCodec.CODEC)
+                    .networkSynchronized(com.wormzjl.icheme.world.item.CatalystDesignCodec.STREAM_CODEC).build());
+    /** A catalyst item's wear, exact: items of one slice stack (C1.1). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.wormzjl.icheme.science.catalyst.CatalystState>> CATALYST_STATE = COMPONENTS.register("catalyst_state",
+            () -> DataComponentType.<com.wormzjl.icheme.science.catalyst.CatalystState>builder().persistent(com.wormzjl.icheme.world.item.CatalystStateCodec.CODEC)
+                    .networkSynchronized(com.wormzjl.icheme.world.item.CatalystStateCodec.STREAM_CODEC).build());
     /** The respirator's wearable material: no armour, no toughness, no durability; the worn look's texture is {@code textures/models/armor/respirator_layer_1.png}. */
     private static final DeferredRegister<net.minecraft.world.item.ArmorMaterial> ARMOR_MATERIALS = DeferredRegister.create(Registries.ARMOR_MATERIAL, IChemE.MOD_ID);
     public static final DeferredHolder<net.minecraft.world.item.ArmorMaterial, net.minecraft.world.item.ArmorMaterial> RESPIRATOR_MATERIAL = ARMOR_MATERIALS.register("respirator",
@@ -126,6 +134,10 @@ public final class ModItems {
     public static final DeferredItem<com.wormzjl.icheme.world.item.RespiratorFilterItem> RESPIRATOR_FILTER_ITEM = ITEMS.registerItem("respirator_filter", com.wormzjl.icheme.world.item.RespiratorFilterItem::new);
     /** Ash (batch 2026-12-09-boiler-revision D7): 80 kg of a solid fire's bottom ash, given at its ash outlet. */
     public static final DeferredItem<net.minecraft.world.item.Item> ASH = ITEMS.registerSimpleItem("ash");
+    /** A catalyst (batch 2026-12-12-catalyst-item-shop, C1.2): 100 kg an item, its design and wear on it by value. */
+    public static final DeferredItem<com.wormzjl.icheme.world.item.CatalystItem> CATALYST = ITEMS.registerItem("catalyst", com.wormzjl.icheme.world.item.CatalystItem::new);
+    /** The catalyst shop (C1.3): designs, makes and regenerates catalysts. */
+    public static final DeferredItem<BlockItem> CATALYST_SHOP = ITEMS.registerSimpleBlockItem("catalyst_shop", ModBlocks.CATALYST_SHOP);
 
     public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> PRESSURE_PROBE=sensor("pressure_probe",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE);
     public static final DeferredItem<com.wormzjl.icheme.world.item.SensorItem> TEMPERATURE_PROBE=sensor("temperature_probe",com.wormzjl.icheme.runtime.instrument.Sensor.Kind.TEMPERATURE);

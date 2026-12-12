@@ -70,6 +70,10 @@ public final class ModCreativeTabs {
                 output.accept(ModItems.RECOVERED_SOLIDS.get());
                 output.accept(ModItems.FLUID_DEBUGGER.get());
                 output.accept(ModItems.EQUIPMENT_CONSTRUCTOR.get());
+                // Batch 2026-12-12-catalyst-item-shop (C1.2, C1.3): the shop, and the kinetics' reference catalyst, fresh.
+                output.accept(ModItems.CATALYST_SHOP.get());
+                var reference = com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts().designs().get(com.wormzjl.icheme.world.item.CatalystItem.REFERENCE);
+                if (reference != null) output.accept(com.wormzjl.icheme.world.item.CatalystItem.fresh(reference.design(), 1));
                 output.accept(ModItems.SHAFT.get());
                 output.accept(ModItems.CREATIVE_MOTOR.get());
                 output.accept(ModItems.CREATIVE_POWER.get());
