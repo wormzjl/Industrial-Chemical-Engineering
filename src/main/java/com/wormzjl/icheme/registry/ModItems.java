@@ -58,7 +58,7 @@ public final class ModItems {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.wormzjl.icheme.science.catalyst.CatalystDesign>> CATALYST_DESIGN = COMPONENTS.register("catalyst_design",
             () -> DataComponentType.<com.wormzjl.icheme.science.catalyst.CatalystDesign>builder().persistent(com.wormzjl.icheme.world.item.CatalystDesignCodec.CODEC)
                     .networkSynchronized(com.wormzjl.icheme.world.item.CatalystDesignCodec.STREAM_CODEC).build());
-    /** A catalyst item's wear, rounded so equal items stack (C1.1). */
+    /** A catalyst item's wear, exact: items of one slice stack (C1.1). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.wormzjl.icheme.science.catalyst.CatalystState>> CATALYST_STATE = COMPONENTS.register("catalyst_state",
             () -> DataComponentType.<com.wormzjl.icheme.science.catalyst.CatalystState>builder().persistent(com.wormzjl.icheme.world.item.CatalystStateCodec.CODEC)
                     .networkSynchronized(com.wormzjl.icheme.world.item.CatalystStateCodec.STREAM_CODEC).build());

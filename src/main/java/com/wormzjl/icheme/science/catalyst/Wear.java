@@ -7,8 +7,8 @@ import java.util.Objects;
 /**
  * One slice's wear over one step (batch 2026-12-12-catalyst-records, K2.7; CATALYST_REACTOR_PLAN.md 3.3): the metals the oil
  * lays down, the asphaltenes it converts, the coke, sintering and sulfiding. The loop body of the law check's {@code life}
- * ({@code tools/catalyst-law/law.mjs}), pinned by its fixture's {@code wear} case. SI; no rounding (an item's state is
- * rounded by the item codec). The oil's viscosity and the rate constants are arguments: this class calls no property and
+ * ({@code tools/catalyst-law/law.mjs}), pinned by its fixture's {@code wear} case. SI; no rounding (an item carries its
+ * slice's state exact). The oil's viscosity and the rate constants are arguments: this class calls no property and
  * reads no record.
  *
  * <p>A step is {@link #pass} (what the slice removes from the oil passing it, the deposit never above the open pore volume:

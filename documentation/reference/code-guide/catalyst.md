@@ -82,7 +82,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the slice converts. A deposit the open pores cannot take is scaled away and stays in the oil.
   - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, and the coke goes toward its level.
   - `Step.notRemoved` is what the oil carries to the next slice.
-  - There is no rounding: an item's state is rounded by the item codec.
+  - There is no rounding: an item carries its slice's state exact.
 - **`Wear.sinter`.** Above the limit temperature, first order in what is left, (T − limit) / 50 K per 100 h. It never reverses.
 - **`Wear.sulfide`.**
   - Above 503.15 K with hydrogen sulfide in the gas, the sulfided share rises toward 1 with 10 h.
