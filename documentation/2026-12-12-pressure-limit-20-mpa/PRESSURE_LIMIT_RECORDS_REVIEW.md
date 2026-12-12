@@ -98,10 +98,10 @@ Side effect, as before P0: a drum set above 91.83 bar gets no valve at fitting, 
 |---|---|---|
 | `properties/crude_pc01.json` to `crude_pc12.json`, `revision` | `crude-regrouped-r1` | `crude-regrouped-r2` |
 | the same, `fluid_domain.pressure_max_pascal` | 2000000 | 20101325 |
-| the same, `fluid_domain.evidence` | "...100 Pa..2 MPa is the span... above 2 MPa this record is not qualified)." | "...100 Pa..20.101325 MPa (the ambient plus 20 MPa, the largest operating pressure) is the span..., qualified with hydrogen and hydrogen sulfide by G3F12HydroprocessingRegionTest (batch 2026-12-12-pressure-limit-20-mpa, P0b...; 2 MPa until then)." |
+| the same, `fluid_domain.evidence` | "...100 Pa..2 MPa is the span... above 2 MPa this record is not qualified)." | "...100 Pa..20.101325 MPa (the ambient plus 20 MPa, the largest operating pressure) is the span..., qualified at 573.15 to 703.15 K with hydrogen and hydrogen sulfide by G3F12HydroprocessingRegionTest (batch 2026-12-12-pressure-limit-20-mpa, P0b...; 2 MPa until then)." |
 | `properties/chemsep_hydrogen_sulfide.json`, `revision` | `chemsep-8.3-dwsim-10.2.5-r1` | `chemsep-8.3-dwsim-10.2.5-r2` |
 | the same, `pressure_max_pascal` | 2000000 | 20101325 |
-| the same, `evidence` | ends "...not qualified above that." | the same, then "To 20.101325 MPa ... since batch 2026-12-12-pressure-limit-20-mpa (P0b...): qualified at 1 mol% of the gas beside hydrogen on the twelve crude cuts by G3F12HydroprocessingRegionTest." (the form of S3's nine records) |
+| the same, `evidence` | ends "...not qualified above that." | the same, then "To 20.101325 MPa ... since batch 2026-12-12-pressure-limit-20-mpa (P0b...): qualified at 573.15 to 703.15 K and 1 mol% of the gas beside hydrogen on the twelve crude cuts by G3F12HydroprocessingRegionTest." (the form of S3's nine records) |
 | `flowsheet_examples/crude_unit.json` and `small_crude_unit.json`, `basis.revision` | twelve tokens `icheme:crude_pcNN@crude-regrouped-r1` | `...@crude-regrouped-r2`. The viscosity tokens `crude-regrouped-r1-vapor` are unchanged. `FlowsheetExamplesTest` checks it |
 | `BoilerSetsTest` | — | one new case (P0b.3) |
 | The four hold-gate captures (`src/test/resources/fluid/held/*/`), saved identity | 13 tokens per pack and 36 to 72 in the core strings at `-r1`; the topology and manifest digests | the same tokens at `-r2`; the digests recomputed (option A, `16d50449a`) |
@@ -148,5 +148,5 @@ Expected to be picked, at least: `G3F12HydroprocessingRegionTest`, `BoilerSetsTe
 
 - **The boiler valve's top.** The plan restores the value from before P0: 101 bar. Physics allows up to 133 bar, the end of the drum's table. With the 101 bar top, no valve fits at the default 1.1 times the set on a drum set above 91.8 bar, and the 101 bar top set itself can never carry a valve. A top of `BoilerLaws.high(MAX_SET)` (111.1 bar) would fit a valve at every drum set. It is a one-line change in `reliefTop`, for the main thread to choose.
 - **The ChemSep importer** has not written the S3 records or this one. A per-entry `fluid_domain` and revision in its selection would let it do so. This is a tools item for later.
-- **The evidence states no temperature window.** The qualification covers 573.15 to 703.15 K, while the sentence states only the pressure span. Proposed: add "at 573 to 703 K" with the part-2 numbers in one amend of the records commit.
+- **The evidence's temperature window:** settled. The thirteen evidence texts now state the 573.15 to 703.15 K the qualification covered, within r2 (main thread's decision; the commit after `2475b3aa8`).
 - **Records left at 2 MPa:** 32 (`cubic_water`, 27 ChemSep compounds with ammonia among them, four light paraffins). They are a later item, as the plan rules.
