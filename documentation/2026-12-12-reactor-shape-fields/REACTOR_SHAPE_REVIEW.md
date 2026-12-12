@@ -55,14 +55,19 @@ The shell tag writes `ZoneHeights`, `Thermowells` (both lists of doubles) and `Q
 
 ## 4. A placed reactor on load
 
-The layout revision goes from 2 to 3. A placed reactor of revision 2 is laid again by the usual path (`EquipmentRefresh`), with its origin, paint, nozzle sizes and name kept. It has no stated field, so its cells, box and nozzles are the ones it had. The re-lay rewrites the same cells.
+The layout revision stays 2. `rules/equipment.md` and the code guide raise it when "a change of the design's box, cells or nozzles at any size" happens, and `rules/saves.md` re-lays a placed structure only when another layout placed its cells. Neither applies:
+- a placed reactor states no field, so its cells, box, nozzles, stamp and pipes order are the ones it had (W1.5's bit-for-bit test; the golden lines);
+- a stated field makes a new shape, which no placed reactor holds;
+- the pilot sizes are off.
+
+A placed reactor loads as before, with nothing re-laid. The main thread's pilot look will raise the revision when it changes a layout.
 
 ## 5. What moved
 
 - No figure of a reactor with nothing stated. `ProcessUnitTest.aTrickleBedWithNothingStatedKeepsItsFiguresToTheBit` compares, against layout revision 2's expressions, at every size, bed count and five skirts:
   - the tangent length, catalyst, quench heights, wanted platforms, platform levels and thermowell heights, by their bits;
   - the middle line and the datasheet.
-- The three trickle-bed golden lines: only `revision 2` to `revision 3` (with W1.6 in form A). A form that changes the effluent's class or the nozzle order also moves their stamp and, for a reorder, their pipes column.
+- The three trickle-bed golden lines: byte-equal (revision 2 kept; W1.6 in form A changes nothing in the shape).
 - No other kind: every design states no small size, and `leastSize() == minSize()` (the same test class checks each).
 
 ## 6. Plan rows the code contradicts
@@ -74,8 +79,8 @@ The layout revision goes from 2 to 3. A placed reactor of revision 2 is laid aga
    - **B:** change `Role.EFFLUENT` to LIQUID for both reactors.
    - **C:** add a per-nozzle class.
    - For each option: whether to reorder.
-   - Held until the answer.
-4. **W1.8, "change only in their revision".** That holds only for W1.6 in form A.
+   - **Decided by the main thread (2026-12-12): A, no reorder.** The order stays EFFLUENT, QUENCH, FEED, HYDROGEN, all BULK (the effluent is oil and gas together). `ProcessUnitTest.aTrickleBedsNozzlesKeepTheirOrderAndClasses` pins it.
+4. **W1.8, "change only in their revision".** Nothing moves at all: with W1.6 in form A and no layout change, the revision stays 2 (section 4).
 5. **W1.8, recording.** The corpus image `shapes-21.snbt` and the golden table are written by the tests' first run (into `build/compat/`). They are copied and run again in part 2.
 
 ## 7. Choices no plan row states
@@ -102,5 +107,10 @@ Part 2:
 3. Run those with `--init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/shape-fields/picks.txt --max-workers=4` and the tasks they name.
 4. The expected first failures, by design:
    - `EquipmentShapeCompatTest.everyCorpusShapeReadsAsItWasSaved` (no `shapes-21.snbt`);
-   - `EquipmentLayoutGoldenTest.everyLayoutIsTheRecordedOne` (the new line and the three revisions).
+   - `EquipmentLayoutGoldenTest.everyLayoutIsTheRecordedOne` (the new line only; the three old lines must come back byte-equal).
 5. Their written files are read, checked line by line against section 5, copied, and only those two classes run again.
+
+## 9. Open items
+
+- W2: `StructureRegistration` maps the trickle bed's EFFLUENT to `PhasePort.LIQUID` by role, and `ReactorCut` matches its slots by role, not by class count or index (the main thread's rows W1.6 and W2.2).
+- `outlets()` reads the computed beds' platform levels. With stated zones whose platform count has the other parity, the allowed effluent sides can disagree with the drawn ladder from grade.

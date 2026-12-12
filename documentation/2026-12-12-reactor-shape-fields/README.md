@@ -4,7 +4,7 @@ A trickle-bed reactor's vertical layout can be stated: each zone's height, the t
 
 Status: **In progress since 2026-12-12; on branch `claude/catalyst-shape-fields-7e6cb9`**, cut from the catalyst batch branch `claude/happy-cori-ebbcfb` at `680cce76e`. It reaches `main` with the catalyst work's one merge, on the owner's word.
 
-The main thread keeps these parts of W1: the pilot look (`PilotReactorLook`, `PILOT_SIZES`), the pilot golden lines and the drawings (W1.9). W1.6 (the effluent's port class) is waiting for the main thread's choice.
+The main thread keeps these parts of W1: the pilot look (`PilotReactorLook`, `PILOT_SIZES`), the pilot golden lines and the drawings (W1.9). W1.6 (the effluent's port class) was decided by the main thread as form A, no reorder: the shape keeps its nozzles and classes, and the engine's mapping is W2's.
 
 Class (`COLLABORATION.md` section 4): FORMAT (shape fields 21). Lanes touched:
 - equipment (`EquipmentShape`, a hot file; `UnitDesign`, `ProcessUnit`, `ShapeRepair`, `TrickleBedReactorDesign`);
@@ -27,7 +27,7 @@ Class (`COLLABORATION.md` section 4): FORMAT (shape fields 21). Lanes touched:
 ## Code areas
 
 - `science/equipment/EquipmentShape`: `zoneHeights`, `thermowells`, `quenchMask`, `ALL_QUENCH`, `withZones`, `withThermowells`, `withQuench`, `injects`.
-- `science/equipment/TrickleBedReactorDesign`: `Zones`, `checkStated`, `platforms`, `PILOT_SIZES`, layout revision 3.
+- `science/equipment/TrickleBedReactorDesign`: `Zones`, `checkStated`, `platforms`, `PILOT_SIZES`; layout revision 2 kept.
 - `science/equipment/PilotReactorLook`: a stub, unreachable while `PILOT_SIZES` is empty.
 - `science/equipment/UnitDesign`: `smallSizes`, `leastSize`, `sizes`, `snap`, `step`, `minSize(Service)`.
 - `world/level/block/entity/EquipmentShellBlockEntity`: `ZoneHeights`, `Thermowells`, `QuenchMask`.
@@ -41,12 +41,13 @@ Class (`COLLABORATION.md` section 4): FORMAT (shape fields 21). Lanes touched:
   - `5fa8c945b`: the `FORMATS.md` row.
   - `6aac090f8`: the constructor's row and the texts.
   - The documents.
+  - W1.6 decided (A, no reorder): layout revision 2 kept, the nozzles' order and classes pinned by a test.
 
 ## Open items
 
-- W1.6: waiting for the main thread's choice of form. The options are in the review.
+- W2: the trickle bed's EFFLUENT mapped to `PhasePort.LIQUID` by role in `StructureRegistration`, `ReactorCut`'s slots by role.
 - Part 2:
   - the selected runs;
   - the recorded corpus image `shapes-21.snbt`;
-  - the layout table's new line and the three revised lines.
+  - the layout table's new line (the three old lines unchanged).
 - `outlets` reads the computed beds' platform levels, not the stated ones (the plan keeps it as it is). The review names the case where this matters.

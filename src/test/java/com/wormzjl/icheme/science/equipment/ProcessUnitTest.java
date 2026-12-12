@@ -2126,4 +2126,25 @@ class ProcessUnitTest {
         assertThrows(IllegalArgumentException.class, () -> drum.withThermowells(List.of(1.0)));
         assertThrows(IllegalArgumentException.class, () -> drum.withQuench(0));
     }
+
+    /**
+     * W1.6 (decided by the main thread, 2026-12-12: option A, no reorder): a trickle bed's four nozzles keep their order,
+     * EFFLUENT, QUENCH, FEED, HYDROGEN, and every port is BULK, at every size and bed count and with stated zones. Its
+     * effluent is oil and gas together; the engine's liquid draw at it is W2's mapping by role in StructureRegistration.
+     */
+    @Test
+    void aTrickleBedsNozzlesKeepTheirOrderAndClasses() {
+        var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
+        var shapes = new ArrayList<EquipmentShape>();
+        for (double d : design.sizes())
+            for (int beds = 1; beds <= 4; beds++) shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, d, beds, Heading.NORTH, design.defaultSupport(d, beds)));
+        shapes.add(EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, design.defaultSupport(3, 3)).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110));
+        for (var shape : shapes) {
+            String at = shape.diameter() + " m, " + shape.tangentLength() + " beds, " + shape.zoneHeights();
+            assertEquals(List.of(Role.EFFLUENT, Role.QUENCH, Role.FEED, Role.HYDROGEN), shape.nozzles().stream().map(EquipmentShape.Nozzle::role).toList(), at);
+            var ports = ShapeRasterizer.ports(shape);
+            assertEquals(List.of(0, 1, 2, 3), ports.stream().map(ShapeRasterizer.Port::nozzle).toList(), at);
+            for (var port : ports) assertEquals(EquipmentShape.PortClass.BULK, port.port(), at);
+        }
+    }
 }
