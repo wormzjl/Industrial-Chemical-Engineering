@@ -370,6 +370,8 @@ class ProcessUnitTest {
         }
         shapes.add(EquipmentShape.unit(Kind.PUMP, .25, 1, Heading.EAST, 0));
         shapes.add(EquipmentShape.unit(Kind.PUMP, .45, 1, Heading.SOUTH, 0));
+        // Trickle beds with stated zones (shape fields 21): their decks, ladders and nozzles are walked as the computed ones'.
+        shapes.addAll(statedReactors());
         // The multistage barrels (WP7 step 2), which the default duties cannot reach: at 2 and at 4 poles.
         shapes.addAll(barrels(2));
         shapes.addAll(barrels(4));
@@ -931,9 +933,90 @@ class ProcessUnitTest {
                 }
             }
         assertEquals(9 * 4 * 2 * 3, built);
+        // The stated reactors (shape fields 21): each side their own ladder leaves free, built and walked as above.
+        for (var front : statedReactors()) {
+            if (front.outlet() != 0) continue;
+            int sides = front.allowedOutlets();
+            var grade = ProcessUnit.of(front).ladders().stream().filter(l -> l.base() == 0).toList();
+            assertEquals(1, grade.size(), front.toString());
+            for (int q = 0; q < EquipmentShape.CONNECTION_SIDES; q++) {
+                int[] side = EquipmentShape.side(q);
+                boolean ladder = Math.abs(grade.getFirst().outX() - (side[0] == 0 ? side[1] : 0)) < 1e-9 && Math.abs(grade.getFirst().outZ() - (side[0] == 2 ? side[1] : 0)) < 1e-9;
+                String at = front + " turned " + q;
+                assertEquals(ladder, (sides >> q & 1) == 0, at);
+                int turn = q;
+                if (ladder) {
+                    assertThrows(IllegalArgumentException.class, () -> turned(front, turn), at);
+                    continue;
+                }
+                var shape = turned(front, q);
+                var e = shape.nozzles().get(role(shape, Role.EFFLUENT));
+                int across = 2 - side[0];
+                for (double t = 0; t <= e.length() + 1e-9; t += .1)
+                    for (double[] off : new double[][]{{0, 0}, {.4, 0}, {-.4, 0}, {0, .4}, {0, -.4}}) {
+                        var p = e.base().clone();
+                        p[side[0]] += side[1] * t;
+                        p[across] += off[0];
+                        p[1] += off[1];
+                        assertFalse(climbable(shape, p), at + " effluent line on a ladder at " + t);
+                    }
+                walkedAndClimbed(shape);
+            }
+        }
         for (var shape : everySize())
             if (shape.kind() != kind)
                 assertEquals(1, EquipmentShape.outlets(shape.kind(), shape.diameter(), shape.tangentLength(), shape.orientation(), shape.support()), shape.toString());
+    }
+
+    /**
+     * Trickle beds with stated zones (shape fields 21, W1): the golden 3 m reactor of zones 3.5, 4.5 and 6 m whose top
+     * distributor only redistributes, with stated thermowells, at the front and turned to the back (the side its computed
+     * beds' ladder takes: the back).
+     */
+    static List<EquipmentShape> statedReactors() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        int skirt = UnitDesign.of(kind).defaultSupport(3, 3);
+        var stated = EquipmentShape.unit(kind, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110)
+                .withThermowells(List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5));
+        return List.of(stated, turned(stated, 2));
+    }
+
+    /** {@code shape} with its bottom outlet {@code q} quarter turns from the front, every other field kept. */
+    static EquipmentShape turned(EquipmentShape s, int q) {
+        return new EquipmentShape(s.kind(), s.diameter(), s.tangentLength(), s.orientation(), s.front(), s.support(), s.trays(), s.connections(), s.bank(), s.boot(), q,
+                s.towerBank(), s.duty(), s.exchangerType(), s.still(), s.material(), s.demister(), s.exchangerBypass(), s.operatingPressure(), s.feedRate(), s.washRatio(),
+                s.service(), s.boilerHeater(), s.zoneHeights(), s.thermowells(), s.quenchMask());
+    }
+
+    /**
+     * W1, owner item of 2026-12-12 (main thread): a trickle bed's effluent sides follow the platforms its stated zones place.
+     * The golden 3 m reactor's computed beds have two platform levels (the ladder from grade at the back: front, left, right
+     * free); its stated zones have one (the ladder at the right: front, left, back free). The shape refuses the side its own
+     * ladder takes and keeps the one its computed beds' ladder would take; the three-argument form keeps the computed answer.
+     */
+    @Test
+    void aStatedTrickleBedsEffluentSidesFollowItsPlatforms() {
+        var stated = statedReactors().getFirst();
+        int computed = EquipmentShape.outlets(Kind.TRICKLE_BED_REACTOR, 3, 3, EquipmentShape.Orientation.VERTICAL, stated.support());
+        assertEquals(0b1011, computed);
+        assertEquals(0b1011, EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, stated.support()).allowedOutlets());
+        assertEquals(0b0111, stated.allowedOutlets());
+        assertEquals(0b0111, UnitDesign.of(Kind.TRICKLE_BED_REACTOR).outlets(stated));
+        assertThrows(IllegalArgumentException.class, () -> turned(stated, 3), "the right: the stated reactor's ladder from grade");
+        assertEquals(2, turned(stated, 2).outlet());
+        var grade = ProcessUnit.of(stated).ladders().stream().filter(l -> l.base() == 0).toList();
+        assertEquals(1, grade.size());
+        int ladder = -1;
+        for (int q = 0; q < EquipmentShape.CONNECTION_SIDES; q++) {
+            int[] side = EquipmentShape.side(q);
+            if (Math.abs(grade.getFirst().outX() - (side[0] == 0 ? side[1] : 0)) < 1e-9 && Math.abs(grade.getFirst().outZ() - (side[0] == 2 ? side[1] : 0)) < 1e-9) ladder = q;
+        }
+        assertEquals(3, ladder, "the stated reactor's ladder from grade stands at the right, a side its computed beds leave the effluent");
+        assertEquals(0, stated.allowedOutlets() >> ladder & 1);
+        assertEquals(1, computed >> ladder & 1);
+        // A saved stated reactor turned to the right reads its zones dropped, a named repair, not an unbound shell.
+        var right = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, stated.support(), ProcessUnit.Bank.ONE, 3);
+        assertThrows(IllegalArgumentException.class, () -> ShapeRepair.checkReactor(right, stated.zoneHeights(), List.of(), 0b110));
     }
 
     private static int role(EquipmentShape shape, Role role) {

@@ -951,7 +951,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 if (Math.abs(c.offset()) > across) throw new IllegalArgumentException("A side connection's offset is at most " + across + ", not " + c.offset());
             }
         }
-        if ((outlets(kind, diameter, tangentLength, orientation, support) >> outlet & 1) == 0)
+        // A trickle bed's sides follow the platforms its stated zones place (shape fields 21; a shape is not yet made here).
+        int sides = kind == Kind.TRICKLE_BED_REACTOR ? TrickleBedReactorDesign.outlets(diameter, (int) tangentLength, support, zoneHeights, quenchMask)
+                : outlets(kind, diameter, tangentLength, orientation, support);
+        if ((sides >> outlet & 1) == 0)
             throw new IllegalArgumentException("This " + kind.name().toLowerCase(java.util.Locale.ROOT) + "'s bottom outlet does not turn " + outlet + " quarter turns from the front");
     }
 
@@ -969,7 +972,12 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     /** Whether this shape's bottom outlet may face more than the front: the constructor shows its control. */
     public boolean outletTurns() {
-        return Integer.bitCount(outlets(kind, diameter, tangentLength, orientation, support)) > 1;
+        return Integer.bitCount(allowedOutlets()) > 1;
+    }
+
+    /** The sides this shape's bottom outlet may take ({@link #outlets}), its design's reading of the whole shape where it has one. */
+    public int allowedOutlets() {
+        return kind.designed() ? UnitDesign.of(kind).outlets(this) : outlets(kind, diameter, tangentLength, orientation, support);
     }
 
     /**

@@ -259,7 +259,22 @@ final class TrickleBedReactorDesign extends UnitDesign {
      */
     @Override
     public int outlets(double size, int length, int support) {
-        return 0b0011 | (platforms(Zones.of(size, length), support).levels().size() % 2 == 0 ? 1 << 3 : 1 << 2);
+        return outlets(Zones.of(size, length), support);
+    }
+
+    /** The effluent's sides with the platforms the shape's stated zones and quench mask place (shape fields 21). */
+    @Override
+    public int outlets(EquipmentShape shape) {
+        return outlets(shape.diameter(), (int) shape.tangentLength(), shape.support(), shape.zoneHeights(), shape.quenchMask());
+    }
+
+    /** The effluent's sides of a reactor of these sizes, stated zones and quench mask: the shape checks its outlet by it. */
+    static int outlets(double size, int beds, int support, List<Double> zones, int mask) {
+        return outlets(Zones.of(size, beds, zones, List.of(), mask), support);
+    }
+
+    private static int outlets(Zones z, int support) {
+        return 0b0011 | (platforms(z, support).levels().size() % 2 == 0 ? 1 << 3 : 1 << 2);
     }
 
     /**

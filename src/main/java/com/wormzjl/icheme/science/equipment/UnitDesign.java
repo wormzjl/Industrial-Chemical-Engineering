@@ -253,6 +253,15 @@ public abstract class UnitDesign {
         return 1;
     }
 
+    /**
+     * {@link #outlets(double, int, int)} for {@code shape}, whose other fields may move the parts the outlet must keep clear
+     * of (a trickle bed's stated zones move its platforms and so its ladders, shape fields 21); the sizes' answer for every
+     * other design.
+     */
+    public int outlets(EquipmentShape shape) {
+        return outlets(shape.diameter(), (int) shape.tangentLength(), shape.support());
+    }
+
     /** Whether units of the kind have moving parts: their datasheet carries the switch. */
     public boolean moves() {
         return stated.moves();
