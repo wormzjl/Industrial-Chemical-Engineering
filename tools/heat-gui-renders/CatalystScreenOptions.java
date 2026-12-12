@@ -33,6 +33,9 @@ final class CatalystScreenOptions {
     private CatalystScreenOptions() {
     }
 
+    /** The sheets' height: 254, the design size; {@code -Dcatalyst.height=660} shows every column whole, for a check of its rows. */
+    static final int HEIGHT = Integer.getInteger("catalyst.height", 254);
+
     static List<GuiPrototypes.Prototype> all() {
         return List.of(
                 designer("reactor-designer-a-reactor", 0, Glass.A_REACTOR),
@@ -148,7 +151,7 @@ final class CatalystScreenOptions {
             "set", "352.0", "capacity", "12000", "point", "8.5", "target", "10");
 
     static GuiPrototypes.Prototype designer(String file, int tab, Glass glass) {
-        return new GuiPrototypes.Prototype(file, 464, 254, (d, s) -> {
+        return new GuiPrototypes.Prototype(file, 464, HEIGHT, (d, s) -> {
             var door = new com.wormzjl.icheme.client.gui.flowsheet.Door("Trickle-bed reactor",
                     com.wormzjl.icheme.client.gui.flowsheet.Door.tabs(tab, DESIGNER_TABS), tab, "Solved.", Palette.ACCENT, false,
                     List.of(designerRows(tab)), DESIGNER_VALUES, (c, skin, box) -> designerGlass(c, box, glass), List.of(), null);
@@ -172,7 +175,7 @@ final class CatalystScreenOptions {
             case A_REACTOR -> reactorA(c, box);
             case A_PROFILES -> profileAcross(c, box);
             case B_REACTOR, B_PROFILES -> {
-                var e = strip(c, box);
+                var e = strip(c, box, true);
                 var chart = new Rect(box.x() + 72, box.y(), box.w() - 74, box.h());
                 if (glass == Glass.B_REACTOR) {
                     profileBeside(c, chart, e, false);
@@ -384,10 +387,10 @@ final class CatalystScreenOptions {
 
     // ---- Set 1, option B ----
 
-    /** Option B's strip: the vessel standing in 70 px at the left of {@code box}, no callouts. */
-    static Elevation strip(Canvas c, Rect box) {
+    /** Option B's strip: the vessel standing in 70 px at the left of {@code box}, no callouts; the designer's selection where {@code select}. */
+    static Elevation strip(Canvas c, Rect box, boolean select) {
         var e = fit(box.x() + 30 + 14, box.y() + 2, box.h() - 4);
-        vessel(c, e, null, true, false);
+        vessel(c, e, null, select, false);
         c.fill(box.x() + 70, box.y() + 2, box.x() + 71, box.bottom() - 2, alpha(Palette.LINE, 0x80));
         return e;
     }
@@ -539,7 +542,7 @@ final class CatalystScreenOptions {
             "mo", "20.0", "ni", "4.5", "p", "1.5");
 
     static GuiPrototypes.Prototype shop(String file, boolean optionA, boolean test) {
-        return new GuiPrototypes.Prototype(file, 464, 254, (d, s) -> {
+        return new GuiPrototypes.Prototype(file, 464, HEIGHT, (d, s) -> {
             d.skin.page(d.c, new Rect(0, 0, d.w, d.h));
             d.title("Catalyst shop");
             d.tabs(test ? 1 : 0, "Design", "Test", "Make", "Regenerate");
@@ -827,7 +830,7 @@ final class CatalystScreenOptions {
     }
 
     static GuiPrototypes.Prototype overview(String file, boolean optionB) {
-        return new GuiPrototypes.Prototype(file, 464, 254, (d, s) -> {
+        return new GuiPrototypes.Prototype(file, 464, HEIGHT, (d, s) -> {
             d.title("Trickle-bed reactor");
             d.name("R-201", false);
             d.tabs(0, "Overview", "Quench", "Catalyst", "Datasheet");
@@ -845,7 +848,7 @@ final class CatalystScreenOptions {
             GuiPrototypes.doorColumn(d, overviewRows(), places.readings(), Map.of(), file);
             var glass = d.well(figure);
             if (optionB) {
-                var e = strip(d.c, glass);
+                var e = strip(d.c, glass, false);
                 liveProfile(d.c, new Rect(glass.x() + 72, glass.y(), glass.w() - 74, glass.h()), e);
                 bed(d, composition);
             } else {
