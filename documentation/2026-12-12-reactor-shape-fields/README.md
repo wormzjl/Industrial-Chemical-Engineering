@@ -1,0 +1,52 @@
+# 2026-12-12 reactor shape fields
+
+A trickle-bed reactor's vertical layout can be stated: each zone's height, the thermowells' heights and which quench distributors inject. These are shape fields 21. The batch also adds the mechanism for sizes below a kind's 1 m grid (the pilot sizes, still off). This is package W1 of the catalyst work plan ([CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYST_WORK_PLAN.md), section 6), steps W1.1, W1.2, W1.4, W1.5, W1.7 and W1.8 without the pilot lines.
+
+Status: **In progress since 2026-12-12; on branch `claude/catalyst-shape-fields-7e6cb9`**, cut from the catalyst batch branch `claude/happy-cori-ebbcfb` at `680cce76e`. It reaches `main` with the catalyst work's one merge, on the owner's word.
+
+The main thread keeps these parts of W1: the pilot look (`PilotReactorLook`, `PILOT_SIZES`), the pilot golden lines and the drawings (W1.9). W1.6 (the effluent's port class) is waiting for the main thread's choice.
+
+Class (`COLLABORATION.md` section 4): FORMAT (shape fields 21). Lanes touched:
+- equipment (`EquipmentShape`, a hot file; `UnitDesign`, `ProcessUnit`, `ShapeRepair`, `TrickleBedReactorDesign`);
+- `EquipmentShellBlockEntity`;
+- the constructor's column builder;
+- `Limit`.
+
+## Documents
+
+- [REACTOR_SHAPE_REVIEW.md](REACTOR_SHAPE_REVIEW.md) holds:
+  - the expected behaviour;
+  - the fields and their checks;
+  - the size mechanism and its readers;
+  - what a placed reactor does on load;
+  - what moved;
+  - the plan rows the code contradicted;
+  - the choices no plan row states;
+  - the runs.
+
+## Code areas
+
+- `science/equipment/EquipmentShape`: `zoneHeights`, `thermowells`, `quenchMask`, `ALL_QUENCH`, `withZones`, `withThermowells`, `withQuench`, `injects`.
+- `science/equipment/TrickleBedReactorDesign`: `Zones`, `checkStated`, `platforms`, `PILOT_SIZES`, layout revision 3.
+- `science/equipment/PilotReactorLook`: a stub, unreachable while `PILOT_SIZES` is empty.
+- `science/equipment/UnitDesign`: `smallSizes`, `leastSize`, `sizes`, `snap`, `step`, `minSize(Service)`.
+- `world/level/block/entity/EquipmentShellBlockEntity`: `ZoneHeights`, `Thermowells`, `QuenchMask`.
+- `client/gui/common/ConstructorColumn`: `Zone`, `Design.zones`, the zones' reading row.
+
+## History
+
+- 2026-12-12, part 1, written without Gradle (both lanes taken):
+  - `145ccbfe9`: the fields, the codec, the size mechanism and `Zones`.
+  - `5fd650b8e`: the tests.
+  - `5fa8c945b`: the `FORMATS.md` row.
+  - `6aac090f8`: the constructor's row and the texts.
+  - The documents.
+
+## Open items
+
+- W1.6: waiting for the main thread's choice of form. The options are in the review.
+- Part 2:
+  - the selected runs;
+  - the recorded corpus image `shapes-21.snbt`;
+  - the layout table's new line and the three revised lines.
+- `outlets` reads the computed beds' platform levels, not the stated ones (the plan keeps it as it is). The review names the case where this matters.
