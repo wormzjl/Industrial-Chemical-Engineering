@@ -2,8 +2,7 @@
 
 The owner: "stream templates should be localized".
 
-Status: in progress since 2026-12-12 on `claude/sharp-thompson-41a785` (code and translation commits made; selected
-tests running).
+Status: merged into main as 0.43.5 on 2026-12-12 (final lane: not run, a fix-only patch whose selected classes passed).
 
 ## What was wrong
 
@@ -34,6 +33,13 @@ mixtures:
 - 2026-12-12: code `6d294d691`, translation commit `c74e8f081`, documents (this commit). Selected tests: run by a
   sub-thread from `tmp/preset-names/select.txt` (427 of 811 `test` classes, 20 `equipmentGates`, 4 `holdGates`: the
   lang file is read widely).
+- 2026-12-12: selected tests all passed: `test` 427 classes (2681 tests), `holdGates` 4 classes (51), `equipmentGates`
+  20 classes (234), no failure or skip; the left-out `ColumnTemplatesTest` by name, 6 of 6. Merge preparation
+  `265616d98`, version 0.43.5 and merge to main (the owner: "merge to main when done").
+
+## Documents
+
+- [STREAM_TEMPLATE_NAMES_REVIEW.md](STREAM_TEMPLATE_NAMES_REVIEW.md): the fix, the commits, the merge checklist, the runs.
 
 ## Code areas
 
@@ -43,4 +49,3 @@ mixtures:
 ## Open items
 
 - Not seen in a client.
-- Not merged; no CHANGELOG entry or version yet (owner's call).

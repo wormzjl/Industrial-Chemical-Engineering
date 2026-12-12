@@ -27,7 +27,7 @@ Batch [README.md](README.md). Branch `claude/sharp-thompson-41a785`, from main `
 - Tooling: none made; nothing to remove.
 - Tests: `affected.mjs select --since 009e3d633` picks 427 of 811 `test` classes, 20 `equipmentGates`, 4 `holdGates`
   (the lang files are read widely), run with `tmp/preset-names/picks.txt`; the left-out
-  `ColumnTemplatesTest.aStreamTemplateKeepsItsConditions`, whose call changed, run by name. Results: see the history line
-  of the merge in the README.
+  `ColumnTemplatesTest.aStreamTemplateKeepsItsConditions`, whose call changed, run by name. All passed: `test` 427 classes (2681
+  tests), `holdGates` 4 (51), `equipmentGates` 20 (234), the left-out class 6 of 6; no failure or skip.
 - Final lane: not run (a fix-only patch whose selected classes pass, as 0.40.1 and 0.43.4).
 - Version: 0.43.5 (patch: a fix).
