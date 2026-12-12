@@ -1,0 +1,21 @@
+# 2026-12-12 catalyst bed solver: package K3
+
+Package K3 of the catalyst and trickle-bed work ([2026-12-11-catalyst-trickle-bed](../2026-12-11-catalyst-trickle-bed/README.md), [CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYST_WORK_PLAN.md) sections 1.3, 2.1 and 4): the trickle bed as pure code, `science/reactor`. Built in two parts: part 1 the pieces that need no `science/catalyst` class of K2; part 2, after K2 is merged into the batch branch, the kinetics, the solve, the table, the cycle, the bands and the life.
+
+Status: part 1 built 2026-12-12 on branch `claude/catalyst-bed-solver-7bd3b1` from the batch branch at `3e8e7cc1b`; part 2 held until K2 is merged. Not merged into the batch branch. No merge to `main`, push, CHANGELOG entry or version bump.
+
+## Documents
+
+- [CATALYST_BED_SOLVER_REVIEW.md](CATALYST_BED_SOLVER_REVIEW.md): expected behaviour, what the code does by step with its commits, results that moved, tests, the values taken here, open items.
+
+## Code areas
+
+The new `science/reactor` (`ReactorDesign`, `BedThermo`, `Phases`, `EngineBedThermo`, `Solubility`, `BedHydraulics`, `StangelandKernel`, `RateTerms`); three counters in `science/fluid/diagnostics/SolverDiagnostics`; tests under `src/test/java/.../science/reactor`; the law check's fixture copied byte for byte to `src/test/resources/com/wormzjl/icheme/science/catalyst/catalyst-law.json` (the same blob as K2's); the code guide's chapter [trickle-bed.md](../reference/code-guide/trickle-bed.md) and its row in the guide's map.
+
+## History
+
+- 2026-12-12, K3 part 1 (sub-thread, Opus high): K3.1 to K3.4, K3.6, K3.11 and the K2-free part of K3.5 (`4870e6097`, `d6bbd1356`, test fix `f12b8101c`); `BedFixtureTest` against the fixture at 1e-9; picked classes green at `f12b8101c` (run 1: 757 test classes and 11 hold-gate classes, the one failure of this package fixed; `LanguageFilesTest` waits for the translation commit); documents.
+
+## Open items
+
+See the review's Open items.
