@@ -22,7 +22,7 @@ public final class BoilerTable {
     public static final double LOW=273.16;
     /**
      * The pressure the grid reaches, Pa: 1.2 times the highest {@code P_high} (1.1 times
-     * {@code EquipmentShape.MAX_OPERATING_PRESSURE}, 101 bar), plan section 3.3.
+     * {@link BoilerLaws#MAX_SET}, 101 bar), plan section 3.3.
      */
     public static final double TOP_PRESSURE=133e5;
 

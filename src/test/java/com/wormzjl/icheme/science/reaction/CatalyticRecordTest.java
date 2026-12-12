@@ -49,8 +49,9 @@ class CatalyticRecordTest {
         var r = CATALOG.reaction(id).orElseThrow(() -> new AssertionError(id));
         assertEquals(Set.of(Reaction.Site.CATALYST_BED), r.sites(), id);
         assertTrue(r.uses().isEmpty() && r.makes().isEmpty(), id + ": no tag of the tag pass");
-        assertEquals(id + (Set.of("denitrogenation", "denitrogenation_bound", "desulfurisation_bound").contains(id) ? "-r2" : "-r1"), r.revision(),
-                id + ": r2 where a value moved when the law check counted each promoter by its own molar mass (K2: the free nitrogen's constant, the bound carrier)");
+        assertEquals(id + (Set.of("denitrogenation", "denitrogenation_bound", "desulfurisation_bound", "demetallation_vanadium", "demetallation_nickel")
+                .contains(id) ? "-r2" : "-r1"), r.revision(), id + ": r2 where a value moved: each promoter by its own molar mass (K2: the free"
+                + " nitrogen's constant, the bound carrier), the bed's wear as one state (the metals' constants)");
         assertTrue(r.source().contains("batch 2026-12-12-catalyst-records".replace("batch ", "Batch ")), id);
         return (Catalytic) r.law();
     }

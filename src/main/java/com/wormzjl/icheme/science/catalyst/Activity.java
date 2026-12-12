@@ -1,8 +1,8 @@
 package com.wormzjl.icheme.science.catalyst;
 
 /**
- * What a slice's wear leaves of its pellet (batch 2026-12-12-catalyst-records, K2.5; CATALYST_REACTOR_PLAN.md 3.3): the law
- * check's slice state in {@code life} ({@code tools/catalyst-law/law.mjs}). SI.
+ * What a bed section's wear leaves of its pellet (batch 2026-12-12-catalyst-records, K2.5; CATALYST_REACTOR_PLAN.md 3.3): the law
+ * check's bed state in {@code life} ({@code tools/catalyst-law/law.mjs}). SI.
  *
  * <ul>
  * <li>{@code cokeActivity}: what the coke's cover leaves, {@code 1 − 0.4 min(1.5, coke / reference level)}, one cover for every
@@ -44,7 +44,7 @@ public record Activity(double cokeActivity, double mouthFill, double corePore, d
     }
 
     /**
-     * The effective diffusivity (m²/s) of a molecule of {@code diameter} with bulk diffusivity {@code bulk} through this slice:
+     * The effective diffusivity (m²/s) of a molecule of {@code diameter} with bulk diffusivity {@code bulk} through this bed section:
      * the mouth layer's and the core's in series, each by its share of the pellet.
      */
     public double effective(double bulk, Pellet pellet, double diameter) {

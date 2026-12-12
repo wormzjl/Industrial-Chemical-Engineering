@@ -571,9 +571,12 @@ function metalClasses(f) {
 // sizes (READ, Pham 2025), and the temperature limit of a run at one product sulfur (FIT: 420 C, the top of Alvarez and Ancheyta's tests)
 const COVER = 0.4, COVER_CAP = 1.5, DEPOSIT_LOSS = 0.7, SHELL_FLOOR = 1e-3, D_FREE = 1.5, D_ASPH = 5.0, LIFE_LIMIT = 693.15;
 const E_M = 30 * 4184, T_M = 653.15; // J/mol, the metals' intrinsic energy (READ, Newson: 30 kcal/mol; Alvarez and Ancheyta fit 85 and 99 kJ/mol apparent); kM0 is at 380 C
+// LAW_SLICES: the slices a bed's wear is kept in. 1 since 2026-12-12 (the owner: "keep a bed section as bulk when doing simulation"): one state for the bed, as a zone has
+// in the game; 20 before. Another value is a test: no fixture is written.
+const SLICES = +(process.env.LAW_SLICES || 1);
 function life(design, f, o, kM0, hours, classes) {
   // o.hold (K0.3): the sulfur removal to hold; the temperature is raised every 100 h to hold it, to o.Tlimit; the run ends when it cannot
-  const cat = pellet(design), n = 20, sg = sgOf(f);
+  const cat = pellet(design), n = SLICES, sg = sgOf(f);
   const CLS = classes || metalClasses(f);
   must(o.pH2 > 0, 'a catalyst life needs the hydrogen partial pressure');
   let T, rL, muL, cRef, cEq, eorT = null;
@@ -1043,6 +1046,16 @@ console.log('\n== check 4: Stangeland\'s kernel on the twelve cuts; hydrogen tak
       console.log(`   ${name}: A ${b2[1].toFixed(1)}, B ${b2[2].toFixed(1)}, C ${b2[3].toFixed(1)}: ${show3(b2[4])}; paper ${show3(target)}`);
     }
   }
+  { // (d) the acid function's activity by support, against the amorphous silica-alumina of Mohanty's constant (= 1). DERIVED 2026-12-12 on READ
+    // series (composition plan 3.8) with the cracking energy: the temperature a catalyst needs for one conversion gives its rate, exp(E / R T).
+    const E = 10620 * R, rate = (T, T0) => Math.exp(E / R * (1 / (T + 273.15) - 1 / (T0 + 273.15))), lower = (r, T0) => { const Tk = T0 + 273.15; return 1 / (1 / Tk - R / E * Math.log(r)) - Tk; };
+    const z = [0.2, 0.5, 0.7], y = [390, 379.5, 375].map(t => Math.log(rate(t, 390))), x = z.map(Math.log), mx = sum(x) / 3, my = sum(y) / 3;
+    const power = sum(x.map((v, q) => (v - mx) * (y[q] - my))) / sum(x.map(v => (v - mx) ** 2)), level = rate(399, 412); // US 7,192,900; US 4,419,271
+    const ACID = { level: 1.35, share: 0.2, power: 0.29 }, factor = s => ACID.level * Math.pow(s / ACID.share, ACID.power);
+    console.log(` (d) cracking activity by support (zeolite Y in alumina against amorphous silica-alumina = 1): ${ACID.level} x (share / ${ACID.share})^${ACID.power}; fitted power ${power.toFixed(4)}, level at 20 % ${level.toFixed(4)}`);
+    console.log(`   shares 50 and 70 % against 20 %: ${[0.5, 0.7].map(s => lower(factor(s) / factor(0.2), 390).toFixed(1)).join(' and ')} K lower (read 10.5 and 15, US 7,192,900); 50 % against amorphous: ${lower(factor(0.5), 412).toFixed(1)} K lower (read 22, Ward 1993, share not printed)`);
+    console.log(`   Ward's shares 50, 70, 80 % against 40 %: ${[0.5, 0.7, 0.8].map(s => lower(factor(s) / factor(0.4), 385).toFixed(1)).join(', ')} K lower (read 2.8, 5.0, 7.2). Not modelled: the metals covering the acid support (Kobayashi 2007: ${[378, 390].map(t => rate(t, 369).toFixed(2)).join(' and ')} of the rate at 1.4 and 3.3 times the metal; the oxides' dilution gives ${[0.18, 0.43].map(m => ((1 + 0.13) / (1 + m)).toFixed(2)).join(' and ')}); the unit cell`);
+  }
   const f = feed('medium_crude', 8, 9), s = mix(f, f.sulfur), nN = mix(f, f.nitrogen);
   console.log(` K0.5, nitrogen on the acid function, 1 / (1 + K N) with K = 0.6 per mg/kg of organic nitrogen (FIT on READ, Kobayashi 2007, Fig. 5): ${[0.5, 2, 8, 16].map(n => (1 / (1 + 0.6 * n)).toFixed(2)).join(', ')} of the rate at 0.5, 2, 8, 16 mg/kg (read 0.63, 0.46, 0.22, 0.09); ammonia's nitrogen counts a tenth (READ there: adsorption constants 0.048 against 0.51 per kPa)`);
   console.log(` the medium crude's vacuum gas oil: sulfur (${(s * 100).toFixed(2)} wt%) at 4 H2 per S, an upper estimate (the law gives 3.0 to 3.4 on a diesel): ${(s / 0.032065 * 4 * 0.002016 * 100).toFixed(2)} wt%; nitrogen (${(nN * 1e6).toFixed(0)} mg/kg) at 6 H2 per N: ${(nN / 0.014007 * 6 * 0.002016 * 100).toFixed(3)} wt%`);
@@ -1190,16 +1203,15 @@ if (FIXTURE) {
       sulfurPlug: { feed: tags(diesel), pellet: 'chelated', op: plugOp, steps: 400, properties: props(diesel, plugOp.T), classes: dieselRows, out: (({ s0, out, x, eta, h2 }) => ({ s0, out, x, eta, h2 }))(hds(diesel, cats.chelated, plugOp)) },
       nitrogenPlug: { diesel: { feed: tags(diesel), pellet: 'chelated', op: plugOp, properties: props(diesel, plugOp.T), out: hdn(diesel, cats.chelated, plugOp) }, residue: { feed: tags(resid), pellet: 'B', op: cutOp, properties: props(resid, cutOp.T), out: hdn(resid, cats.B, cutOp) } },
       residueZone: { feed: tags(resid), pellet: 'B', op: wearOp, properties: props(resid, wearOp.T), start: zone },
-      standingRun: { feed: tags(resid), pellet: 'B', op: wearOp, slices: 20, stepHours: 20, properties: props(resid, wearOp.T), cokeReferenceProperties: props(resid, COKE_REF.T), classes: metalClasses(resid), cokeLevel: standing.cEq,
+      standingRun: { feed: tags(resid), pellet: 'B', op: wearOp, slices: SLICES, stepHours: 20, properties: props(resid, wearOp.T), cokeReferenceProperties: props(resid, COKE_REF.T), classes: metalClasses(resid), cokeLevel: standing.cEq,
         course: standing.rows.map(r => ({ hours: r.t, sulfur: r.xS, nitrogen: hdn(resid, cats.B, wearOp, r.st).x, metals: r.xM, nickel: r.xNi, vanadium: r.xV, asphaltenes: r.xA, meanSiteActivity: r.st.aS, metalAverage: r.Mavg, metalTop: r.Mtop, cokeAverage: r.Cavg, mouthPoreTop: r.dsTop })) },
       heldRun: { feed: tags(resid), pellet: 'B', op: { ...wearOp, T: holdStart, hold: 0.6, Tlimit: LIFE_LIMIT }, end: held.eorT, course: held.rows.map(r => ({ hours: r.t, T: r.T, sulfur: r.xS, metals: r.xM })) },
       bedCut: { feed: tags(resid), pellet: 'B', op: cutOp, properties: props(resid, cutOp.T), onePiece: hds(resid, cats.B, cutOp).out, cutInTwoCapacityFirst: hds(resid, cats.B, { ...cutOp, memory: 'capacity' }).out },
-      wear: { feed: tags(resid), pellet: 'A', op: wearOp, slices: 20, stepHours: 20, properties: props(resid, wearOp.T), classes: metalClasses(resid), cokeLevel: wear.cEq, firstSlice: trace },
+      wear: { feed: tags(resid), pellet: 'A', op: wearOp, slices: SLICES, stepHours: 20, properties: props(resid, wearOp.T), classes: metalClasses(resid), cokeLevel: wear.cEq, firstSlice: trace },
     },
   };
   const file = path.join(root, 'tools', 'catalyst-law', 'catalyst-law.json'), text = JSON.stringify(fixture, null, 1) + '\n';
   const walk = (x, at) => { if (typeof x === 'number') must(Number.isFinite(x), 'the fixture holds a number that is not finite at ' + at); else if (x === null || x === undefined) must(at.endsWith('.A'), 'the fixture holds nothing at ' + at); else if (typeof x === 'object') for (const [k, v] of Object.entries(x)) walk(v, at + '.' + k); };
   walk(fixture, 'fixture');
-  fs.writeFileSync(file, text);
-  console.log(`\n== fixture: ${file} (${(text.length / 1024).toFixed(0)} kB)`);
+  if (SLICES === 1) { fs.writeFileSync(file, text); console.log(`\n== fixture: ${file} (${(text.length / 1024).toFixed(0)} kB)`); } else console.log(`\n== no fixture written: LAW_SLICES=${SLICES}`);
 }

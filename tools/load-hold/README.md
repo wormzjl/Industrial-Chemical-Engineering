@@ -41,6 +41,7 @@ factor and the wall budget among them) and the unsolvable island, which the repl
 - 2026-12-06: `HeldCaptureScratchTest`, the hold gates' capture writer, replacing `OwnerHoldScratchTest` (same batch, `HOLD_2056_REVIEW.md` section 10).
 - 2026-12-06: `StoppedPartnerScratchTest` and `stall-report.patch`, island 1808 with its exchanger's partner side not moving (same batch, `STOPPED_PARTNER_REVIEW.md`).
 - 2026-12-07: merge preparation: `LoadHoldScratchTest` removed as single-use (section "Removed"); `StoppedPartnerScratchTest` and `stall-report.patch` kept, as the writer of the tracked capture `run1-1808-stopped`.
+- 2026-12-12: `HeldIdentityScratchTest`, the four captures at P0b's new data identity (batch `2026-12-12-pressure-limit-20-mpa`).
 
 ## The motor hold's replay (batch `2026-12-01-fouling-step-cold-restart`)
 
@@ -101,6 +102,22 @@ It replaced `OwnerHoldScratchTest.java`, the owner hold readback. That class rel
 retry and solved that job again with a 60 s limit, printing time and counters (`FEED_STOP_REVIEW.md` sections 8 to 10).
 Restore it with `git show 2ef2f3778:tools/load-hold/OwnerHoldScratchTest.java`. The reload and the run to the retry moved
 into the gate; the capture writer above prints the retry's outcome.
+
+## A capture at a new data identity (batch `2026-12-12-pressure-limit-20-mpa`, P0b)
+
+`HeldIdentityScratchTest.java` writes the four captures again when a record revision they name steps, and the data the
+engine reads stays the same. A capture's held state exists only under the identity it was saved on, so a save cannot be
+captured again on new data. The tool takes these steps:
+
+- It swaps each listed token in the core record's strings and in the packs. The old and new tokens have the same length.
+- It recomputes the island, topology and manifest digests with the codec's functions.
+- It asserts that every changed pack byte is a token's last character and every changed core field is a swapped string or a
+  digest.
+- It asserts that the capture loads `EXACT` on today's catalog.
+- It writes to `tmp/pressure-records/held-out/<name>/` and prints one `IDENTITY` line per capture.
+
+Run it as a scratch test (above), then copy each folder over `src/test/resources/fluid/held/<name>/`. For another revision
+step, edit `CUT`, `SULFIDE` and `swap`. Results: `PRESSURE_LIMIT_RECORDS_REVIEW.md`.
 
 ## Removed
 
