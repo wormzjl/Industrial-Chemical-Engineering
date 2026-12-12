@@ -2,7 +2,22 @@
 
 Package P0b of the catalyst work plan ([CATALYST_WORK_PLAN.md](../2026-12-11-catalyst-trickle-bed/CATALYST_WORK_PLAN.md), section 5.1). It closes what P0 left open ([PRESSURE_LIMIT_REVIEW.md](PRESSURE_LIMIT_REVIEW.md)). The owner's decision of 2026-12-12, "Raise the checked records"; the rest by the main thread.
 
-Status: **part 1 written, nothing compiled or run** (both Gradle lanes were taken). Part 2 runs the picked classes and fills the qualification's declared bounds.
+Status: **stopped at the revision cost, 2026-12-12.** The first picked run found four hold-gate captures that the revision change cannot keep (section "Part 2: the first run"). The decision is with the owner, through the main thread.
+
+## Part 2: the first run
+
+`select --since 3e8e7cc1b` picked 1007 `test` lines, 63 `holdGates`, 139 `columnGates` and 32 `equipmentGates`, with no `FULL` line. It named the GameTests, the campaign and `fluidSolverRegression` as due: those are reported, not run. One run, `--max-workers=4`.
+
+- **`G3F12HydroprocessingRegionTest` passes.** Naphtha and the 20.101325 MPa row are in it: 1632 requests, all converged, and the PH flash back within 0.0 mK. The worst edge steps are still P0's diesel and vacuum gas oil (64.38, 20.70 and 87.91 hundredths), all inside the declared bounds, so `DECLARED` is unchanged. Coverage is `ESTIMATED_DECLARED_ERROR` at every pressure, 20.1 MPa included. Over 388 two-phase states the engine dissolves 0.27 to 5.30 times Korsten and Hoffmann's hydrogen; the 5.30 is naphtha's, outside the correlation's oils.
+- `columnGates` and `equipmentGates` pass. `BoilerSetsTest` and `FlowsheetExamplesTest` pass.
+- **`HeldIslandCapturesTest` (`holdGates`) fails, all four cases** (`:45`): "the property data of package icheme:refinery changed", so a capture loads `FACTS` where it must load `EXACT`. The captures (`src/test/resources/fluid/held/`) hold the fluid identity inside gzipped packs, which the part-1 census by `git grep` could not see. A capture cannot be written again from its save: the held state exists only under the old identity, and a save reloaded on the new data restates from its facts. This is the brief's hard stop. Options went to the main thread:
+  - A: write the four captures again with only the saved identity changed;
+  - B: retire the four cases;
+  - C: no revision bump;
+  - D: no records change.
+- `LanguageFilesTest` fails, as the batch rule expects before the translation commit.
+- One test fork ran out of heap, as in P0, so 10 picked classes never ran: `CrudeBarrelTest`, `SteamCardsTest`, `CableTreeTest`, `CrudeUnitSimulatorSheetTest`, `DesalterMixedInletTest`, `PlantBuilderCableRouteTest`, `ControlMenuDeliverTest`, `RespiratorFilterCodecTest`, `EquipmentRepairTest` and `PipeLineCompatTest`.
+- The corpus gate `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals` is in `left-out.txt` and did not run.
 
 ## Expected behaviour
 
