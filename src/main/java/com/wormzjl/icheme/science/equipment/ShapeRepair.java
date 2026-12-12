@@ -332,6 +332,9 @@ public final class ShapeRepair {
      */
     public static void checkReactor(EquipmentShape shape, List<Double> zones, List<Double> wells, int mask) {
         TrickleBedReactorDesign.checkStated(shape.diameter(), (int) shape.tangentLength(), zones, wells, mask);
+        // They need a skirt tall enough for the quench header under their lowest valve deck: a lower saved skirt refuses them.
+        int least = ProcessUnit.minSupport(shape.kind(), shape.diameter(), shape.tangentLength(), zones, mask);
+        if (shape.support() < least) throw new IllegalArgumentException("These zones need a skirt of " + least + " m at least, not " + shape.support());
         // The zones move the platforms, and so the sides the effluent may take: a saved outlet they would put on a ladder refuses them.
         if ((TrickleBedReactorDesign.outlets(shape.diameter(), (int) shape.tangentLength(), shape.support(), zones, mask) >> shape.outlet() & 1) == 0)
             throw new IllegalArgumentException("The effluent's side " + shape.outlet() + " would meet a ladder with these zones");

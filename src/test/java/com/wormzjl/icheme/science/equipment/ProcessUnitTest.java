@@ -982,10 +982,12 @@ class ProcessUnitTest {
         int skirt = UnitDesign.of(kind).defaultSupport(3, 3);
         var stated = EquipmentShape.unit(kind, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110)
                 .withThermowells(List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5));
-        // Rule A's cases (four 0.5 m zones): decks 2 m apart at 1 m, a deck moved off the skirt top at 5 m, two merged at 4.5 m.
+        // Rule A's cases (four 0.5 m zones), each on its least support: decks 2 m apart at 1 m (its skirt raised from 3 to 5 m),
+        // a deck moved off the skirt top at 5 m, two merged at 4.5 m.
         var close = new ArrayList<>(List.of(stated, turned(stated, 2)));
+        var zones = List.of(.5, .5, .5, .5);
         for (double d : new double[]{1, 4.5, 5})
-            close.add(EquipmentShape.unit(kind, d, 4, Heading.NORTH, UnitDesign.of(kind).defaultSupport(d, 4)).withZones(List.of(.5, .5, .5, .5)));
+            close.add(EquipmentShape.unit(kind, d, 4, Heading.NORTH, ProcessUnit.minSupport(kind, d, 4, zones, EquipmentShape.ALL_QUENCH)).withZones(zones));
         return List.copyOf(close);
     }
 
@@ -2230,25 +2232,27 @@ class ProcessUnitTest {
     /**
      * W1, rule A of 2026-12-12 (main thread): one deck serves close injections. The wanted decks, rising: the lowest kept, each
      * next joining the last kept one when under 2 m over it; offTangent then moves a deck off the skirt top; each riser's
-     * valve 0.8 m over the deck its injection ended with. Four 0.5 m zones, every distributor injecting: at 1 m decks 2, 4
-     * and 6, one valve each; at 5 m the lowest deck, wanted on the skirt top (6), moved to 5 with its valve; at 4.5 m the
-     * decks 5 and 6 merge and move to 4, its two valves on it; at 3 m with zones 0.5, 0.5, 0.8 and 0.5, decks 6 and 7 merge.
+     * valve 0.8 m over the deck its injection ended with. Each on its least support (the lowest valve deck 3.3 m up or
+     * higher). Four 0.5 m zones, every distributor injecting: at 1 m (skirt 5 m, from 3) decks 4, 6 and 8, one valve each; at
+     * 5 m the lowest deck, wanted on the skirt top (6), moved to 5 with its valve; at 4.5 m the decks 5 and 6 merge and move
+     * to 4, its two valves on it; at 3 m with zones 0.5, 0.5, 0.8 and 0.5 (skirt 5 m, from 4), decks 7 and 8 merge.
      * Numbers worked by the same expressions (review, section 1).
      */
     @Test
     void closeInjectionsShareOneDeck() {
         Object[][] cases = {
-                {1.0, List.of(.5, .5, .5, .5), List.of(2, 4, 6), List.of(6, 4, 2), List.of(2, 4, 6)},
-                {5.0, List.of(.5, .5, .5, .5), List.of(6, 8, 10), List.of(10, 8, 5), List.of(5, 8, 10)},
-                {4.5, List.of(.5, .5, .5, .5), List.of(5, 6, 8), List.of(8, 4, 4), List.of(4, 8)},
-                {3.0, List.of(.5, .5, .8, .5), List.of(3, 6, 7), List.of(6, 6, 3), List.of(3, 6)}};
+                {1.0, List.of(.5, .5, .5, .5), List.of(4, 6, 8), List.of(8, 6, 4), List.of(4, 6, 8), 5},
+                {5.0, List.of(.5, .5, .5, .5), List.of(6, 8, 10), List.of(10, 8, 5), List.of(5, 8, 10), 6},
+                {4.5, List.of(.5, .5, .5, .5), List.of(5, 6, 8), List.of(8, 4, 4), List.of(4, 8), 5},
+                {3.0, List.of(.5, .5, .8, .5), List.of(4, 7, 8), List.of(7, 7, 4), List.of(4, 7), 5}};
         var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
         for (var c : cases) {
             double d = (double) c[0];
             @SuppressWarnings("unchecked") var zones = (List<Double>) c[1];
-            int s = design.defaultSupport(d, 4);
+            int s = ProcessUnit.minSupport(Kind.TRICKLE_BED_REACTOR, d, 4, zones, EquipmentShape.ALL_QUENCH);
             var plan = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, 4, zones, List.of(), EquipmentShape.ALL_QUENCH), s);
             String at = d + " m, zones " + zones;
+            assertEquals(c[5], s, at);
             assertEquals(c[2], plan.wanted(), at);
             assertEquals(c[3], java.util.Arrays.stream(plan.valves()).boxed().toList(), at);
             assertEquals(c[4], plan.decks(), at);
@@ -2257,6 +2261,75 @@ class ProcessUnitTest {
             assertFalse(ShapeRasterizer.layout(shape).shell().isEmpty(), at);
             walkedAndClimbed(shape);
         }
+    }
+
+    /**
+     * W1, the main thread's rule of 2026-12-12: a stated reactor's least support is the smallest at which its lowest valve
+     * deck stands 1.8 m over the port row (the quench header's clearances, 0.9 m over the row and 0.9 m under the deck), so
+     * that deck's knee-braced brackets stand clear of the effluent's line (measured: the 2 m deck's bracket filled the
+     * effluent's pipe block of the 1 m reactor of four 0.5 m zones on its 3 m skirt). That reactor on 5 m: decks 4, 6 and 8,
+     * the header at 3.1 m; on 3 or 4 m it is refused, naming 5. Over a sweep of stated zones the skirt rises 0, 1 or 2 m, never
+     * past the largest; a computed reactor's lowest valve deck stands 3.3 m up or higher on every skirt, so its least support
+     * is its old one.
+     */
+    @Test
+    void aStatedReactorsLeastSupportKeepsItsLowestValveDeckOverTheHeader() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var design = UnitDesign.of(kind);
+        double floor = HydroprocessingParts.PORT_ROW + TrickleBedReactorDesign.HEADER_OVER_PORT + TrickleBedReactorDesign.HEADER_UNDER_DECK;
+        assertEquals(3.3, floor, 1e-9);
+        var zones = List.of(.5, .5, .5, .5);
+        assertEquals(3, design.minSupport(1, 4));
+        assertEquals(5, ProcessUnit.minSupport(kind, 1, 4, zones, EquipmentShape.ALL_QUENCH));
+        var z = TrickleBedReactorDesign.Zones.of(1, 4, zones, List.of(), EquipmentShape.ALL_QUENCH);
+        var plan = TrickleBedReactorDesign.platforms(z, 5);
+        assertEquals(List.of(4, 6, 8), plan.decks());
+        int level = (int) Math.floor(5 + z.tangent());
+        assertEquals(3.1, TrickleBedReactorDesign.header(5, plan.levels(), level), 1e-9);
+        var shape = EquipmentShape.unit(kind, 1, 4, Heading.NORTH, 5).withZones(zones);
+        freeBlocks(shape);
+        for (int low : new int[]{3, 4}) {
+            var e = assertThrows(IllegalArgumentException.class, () -> EquipmentShape.unit(kind, 1, 4, Heading.NORTH, low).withZones(zones), "skirt " + low);
+            assertTrue(e.getMessage().contains("must be 5 to " + design.maxSupport()), e.getMessage());
+        }
+        // The sweep: every size and bed count, zones of 0.5 to 7 m, every quench mask.
+        double[] heights = {.5, 1, 1.5, 2, 2.5, 3, 4, 5, 7};
+        var rises = new int[3];
+        int injecting = 0;
+        for (double d : design.sizes())
+            for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) {
+                int unused = EquipmentShape.ALL_QUENCH & ~((1 << beds - 1) - 1);
+                for (int c = 0; c < (int) Math.pow(heights.length, beds); c++) {
+                    var stated = new ArrayList<Double>();
+                    for (int k = 0, r = c; k < beds; k++, r /= heights.length) stated.add(heights[r % heights.length]);
+                    for (int bits = 0; bits < 1 << beds - 1; bits++) {
+                        int mask = unused | bits, least = ProcessUnit.minSupport(kind, d, beds, stated, mask);
+                        String at = d + " m, zones " + stated + ", mask " + mask;
+                        int rise = least - design.minSupport(d, beds);
+                        assertTrue(rise >= 0 && rise <= 2 && least <= design.maxSupport(), at + ": " + least);
+                        rises[rise]++;
+                        var decks = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, beds, stated, List.of(), mask), least).decks();
+                        if (!decks.isEmpty()) {
+                            injecting++;
+                            assertTrue(decks.getFirst() >= floor, at + ": " + decks);
+                        }
+                    }
+                }
+            }
+        assertEquals(List.of(443583, 28296, 28296), java.util.Arrays.stream(rises).boxed().toList());
+        assertEquals(500175 - 66420, injecting);
+        // Computed beds: their least support is the old one, and on every skirt their lowest valve deck stands at the floor or higher.
+        int computed = 0;
+        for (double d : design.sizes())
+            for (int beds = design.minLength(d); beds <= design.maxLength(d); beds++) {
+                assertEquals(design.minSupport(d, beds), ProcessUnit.minSupport(kind, d, beds, List.of(), EquipmentShape.ALL_QUENCH));
+                for (int s = design.minSupport(d, beds); s <= design.maxSupport(); s++) {
+                    var decks = TrickleBedReactorDesign.platforms(TrickleBedReactorDesign.Zones.of(d, beds), s).decks();
+                    assertTrue(decks.isEmpty() || decks.getFirst() >= floor, d + " m x " + beds + " on " + s + ": " + decks);
+                    computed++;
+                }
+            }
+        assertEquals(464, computed);
     }
 
     /**

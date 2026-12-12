@@ -912,7 +912,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             // A storage vessel's ports are fixed (owner decision 2026-10-21): it takes no side connections, as a unit takes none.
             if (trays != null || !connections.isEmpty()) throw new IllegalArgumentException("A " + kind.name().toLowerCase(java.util.Locale.ROOT)
                     + " has no trays and no side connections");
-            ProcessUnit.validate(kind, diameter, tangentLength, orientation, support, bank);
+            ProcessUnit.validate(kind, diameter, tangentLength, orientation, support, bank, zoneHeights, quenchMask);
             UnitDesign.of(kind).check(diameter, (int) tangentLength, duty);
             if (kind == Kind.TRICKLE_BED_REACTOR) TrickleBedReactorDesign.checkStated(diameter, (int) tangentLength, zoneHeights, thermowells, quenchMask);
             if (boot) throw new IllegalArgumentException("Only a lying drum has a boot");

@@ -86,6 +86,12 @@ final class TrickleBedReactorDesign extends UnitDesign {
     static final double REDISTRIBUTION_ZONE = .4;
 
     /**
+     * The quench ring header's clearances, m: over the port row its trunk leaves, and under the first platform. The header
+     * stands between them, and a stated shape's least support ({@link #leastSupport}) keeps room for both.
+     */
+    static final double HEADER_OVER_PORT = .9, HEADER_UNDER_DECK = .9;
+
+    /**
      * The pilot sizes below the 1 m grid, m (plan T11; batch 2026-12-12-reactor-shape-fields, W1.4). Empty until the main
      * thread's pilot look ({@link PilotReactorLook}) lands, which fills it with 0.4, 0.6 and 0.8: until then every size,
      * row and layout is the 1 to 5 m grid's.
@@ -333,6 +339,36 @@ final class TrickleBedReactorDesign extends UnitDesign {
         return new Platforms(quench, trim, wanted, valves, List.copyOf(decks), levels);
     }
 
+    /**
+     * The quench ring header's height on a skirt {@code s} high, m: {@link #HEADER_UNDER_DECK} under the lowest platform (the
+     * top deck at {@code level} without one) and 0.6 m under the skirt's top, never under {@link #HEADER_OVER_PORT} over the
+     * port row.
+     */
+    static double header(int s, List<Integer> levels, int level) {
+        return Math.max(PORT_ROW + HEADER_OVER_PORT, Math.min(s - .6, (levels.isEmpty() ? level : levels.getFirst()) - HEADER_UNDER_DECK));
+    }
+
+    /**
+     * The least support of a reactor of these sizes, stated zones and quench mask (shape fields 21; main thread 2026-12-12):
+     * the smallest skirt, not under {@link #minSupport}, at which its lowest valve deck stands {@link #HEADER_OVER_PORT} and
+     * {@link #HEADER_UNDER_DECK} over the port row, so the quench header fits between the effluent's row and that deck, and
+     * the deck's knee-braced brackets stand clear of the effluent's line. A wanted level rises with the skirt, a metre a metre.
+     * With nothing stated, or no distributor injecting (no valve deck), it is {@link #minSupport}: computed beds' lowest valve
+     * deck stands at 4 m or higher, so theirs is unchanged. Past the largest support none fits: one more than it, which every
+     * support check refuses.
+     */
+    static int leastSupport(double d, int beds, List<Double> zones, int mask) {
+        var design = UnitDesign.of(EquipmentShape.Kind.TRICKLE_BED_REACTOR);
+        int least = design.minSupport(d, beds);
+        if (zones.isEmpty()) return least;
+        var z = Zones.of(d, beds, zones, List.of(), mask);
+        for (int s = least; s <= design.maxSupport(); s++) {
+            var decks = platforms(z, s).decks();
+            if (decks.isEmpty() || decks.getFirst() >= PORT_ROW + HEADER_OVER_PORT + HEADER_UNDER_DECK - 1e-9) return s;
+        }
+        return design.maxSupport() + 1;
+    }
+
     @Override
     public boolean lengthInMetres() {
         return false;
@@ -450,7 +486,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         // ---- The quench trunk up the left (the front where mirrored) from its port to the ring header round the front
         // left at the skirt's top, a riser from it to each zone's nozzle with its valve 0.8 m over the zone's deck; the
         // first riser is the trunk's.
-        double step = (rq + .3) / rr, yh = Math.max(PORT_ROW + .9, Math.min(yB - .6, (levels.isEmpty() ? level : levels.getFirst()) - .9));
+        double step = (rq + .3) / rr, yh = header(s, levels, level);
         double[] branch = {port[0], yh, port[2]};
         int nq = ProcessUnit.sides(q);
         u.line(q / 2, Material.PIPE, port, branch);

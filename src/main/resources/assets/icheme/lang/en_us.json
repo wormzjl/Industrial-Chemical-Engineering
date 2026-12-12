@@ -882,7 +882,7 @@
   "gui.icheme.equipment_constructor.trickle_bed_reactor.beds": "Beds",
   "gui.icheme.equipment_constructor.trickle_bed_reactor.beds.hint": "Catalyst beds, 1 to 4, one over the other with a cold hydrogen quench zone and a platform between each two. A single bed's quench line trims the inlet instead",
   "gui.icheme.equipment_constructor.trickle_bed_reactor.skirt": "Skirt",
-  "gui.icheme.equipment_constructor.trickle_bed_reactor.skirt.hint": "Height from the ground to the bottom head seam, up to 16 m: at least half the diameter and 1.5 m, and from 2.5 m across enough for the effluent line to turn under the head to its port 1.5 m up",
+  "gui.icheme.equipment_constructor.trickle_bed_reactor.skirt.hint": "Height from the ground to the bottom head seam, up to 16 m: at least half the diameter and 1.5 m, and from 2.5 m across enough for the effluent line to turn under the head to its port 1.5 m up; with stated zones, also enough for the quench header to pass between that port and the lowest platform with a valve, which then stands at least 3.3 m up",
   "gui.icheme.equipment_constructor.trickle_bed_reactor.catalyst": "Beds: %2$s, %1$s m³ of catalyst",
   "gui.icheme.equipment_constructor.trickle_bed_reactor.catalyst.hint": "The catalyst the beds hold, each bed filling the shell's cross-section to its depth",
   "gui.icheme.equipment_constructor.trickle_bed_reactor.catalyst_zones": "Beds: %2$s, %1$s m³ of catalyst (by zone, top first: %3$s m³)",
