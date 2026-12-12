@@ -48,6 +48,7 @@ Every run took the classes `node tools/merge-lane/affected.mjs select` picked (n
 | 5 | `cf541f325` + work | `cf541f325` | stopped: the fixture changed under it (the main thread's decisions) | | | |
 | 6 | `b083fee51` | `cf541f325` | 780 classes, 4918 tests, 3 failed (all in `CatalystLawFixtureTest`) | 15, 103, 0 | 84, 450, 0 | 13, 161, 0 |
 | 7 | `500f1ab9a` | `b083fee51` | 28 classes, 208 tests, 0 failed | | | |
+| 8 | `7cb6b88c4` | `500f1ab9a` | 780 classes, 4918 tests, 0 failed | 15, 103, 0 | 84, 450, 0 | 13, 161, 0 |
 
 Run 6's three failures had one cause: the new fixture refitted calibration 3's coke level (`COKE_LEVEL` 0.17901922985837332 to 0.17901457147753191, by 2.6e-5; the main thread's note named only `K_NF`), which `CokeLaw.LEVEL` still held; the coke levels, the wear steps (through the cover) and the constants missed. Every pellet, the reference record and the effectiveness case matched at 1e-9 on the first run. The test-executor heap OOM of K1's runs 2 and 3 did not recur in runs 6 and 7. `select`'s STEP notes: regression, GameTest and campaign due (data under `materials/` changed): not run here, for the batch.
 
