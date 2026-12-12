@@ -267,7 +267,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
      * the inlet in the top zone (a single bed, or no distributor injecting), the platform levels wanted under the
      * injections, and every platform level under the top deck, rising.
      */
-    private record Platforms(double[] quench, boolean trim, List<Integer> wanted, List<Integer> levels) {
+    record Platforms(double[] quench, boolean trim, List<Integer> wanted, List<Integer> levels) {
     }
 
     /**
@@ -276,7 +276,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
      * redistributes. None on the bottom tangent, where its brackets would hang off the skirt's top: a metre lower onto the
      * skirt, or higher where the level under it is in the way.
      */
-    private static Platforms platforms(Zones z, int s) {
+    static Platforms platforms(Zones z, int s) {
         double yT = s + z.tangent();
         int level = (int) Math.floor(yT);
         int[] injecting = z.injecting();
