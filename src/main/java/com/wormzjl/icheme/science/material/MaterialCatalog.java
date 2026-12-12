@@ -227,14 +227,19 @@ public final class MaterialCatalog {
      * distribution {@code profile}, at most its {@code maximum_per_kg_carrier}); whether estimated, its source and the
      * sub-record's own revision; and {@code holdupWeight}, the compound's share of a {@code holdup} tag per kg relative to
      * the package's heaviest cut ({@code holdup_weight}, content-profile-r3, the holdup weight of CONTENTS_DISPLAY_REVIEW.md;
-     * 1 where absent, so a record without it spreads by mass alone, as before the field). In no identity, like
-     * {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile} and {@link MaterialCatalog#holdupWeights}.
+     * 1 where absent, so a record without it spreads by mass alone, as before the field). {@code saturableHydrogen} (K1 of
+     * batch 2026-12-12-catalyst-records, {@code saturable_hydrogen}): kg of hydrogen per kg of the cut its aromatics can take
+     * on a catalyst, 0 where absent. In no identity, like {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile},
+     * {@link MaterialCatalog#holdupWeights} and {@link MaterialCatalog#saturableHydrogen}.
      */
-    public record Content(Map<String, Double> values, boolean estimated, String source, String revision, double holdupWeight) {
+    public record Content(Map<String, Double> values, boolean estimated, String source, String revision, double holdupWeight, double saturableHydrogen) {
         public Content {
             values = Map.copyOf(values); Objects.requireNonNull(source); Objects.requireNonNull(revision);
             if (!(holdupWeight > 0) || Double.isInfinite(holdupWeight)) throw new IllegalArgumentException("holdup_weight: must be finite and above 0");
+            if (!(saturableHydrogen >= 0 && saturableHydrogen <= 1)) throw new IllegalArgumentException("saturable_hydrogen: must lie in [0, 1] kg per kg");
         }
+        /** A content with no saturable hydrogen (before K1). */
+        public Content(Map<String, Double> values, boolean estimated, String source, String revision, double holdupWeight) { this(values, estimated, source, revision, holdupWeight, 0); }
         /** A content without a holdup weight: 1. */
         public Content(Map<String, Double> values, boolean estimated, String source, String revision) { this(values, estimated, source, revision, 1); }
     }
@@ -1738,8 +1743,14 @@ public final class MaterialCatalog {
                 holdup=number(o,"holdup_weight");
                 if(!(holdup>0)||Double.isInfinite(holdup))throw new IllegalArgumentException("holdup_weight: must be finite and above 0");
             }
+            // K1: the hydrogen the cut's aromatics can take, kg per kg (no tag).
+            double saturable=0;
+            if(o.has("saturable_hydrogen")) {
+                saturable=number(o,"saturable_hydrogen");
+                if(!(saturable>=0&&saturable<=1))throw new IllegalArgumentException("saturable_hydrogen: must lie in [0, 1] kg per kg");
+            }
             for(String key:o.keySet()) {
-                if(key.equals("estimated")||key.equals("source")||key.equals("revision")||key.equals("holdup_weight"))continue;
+                if(key.equals("estimated")||key.equals("source")||key.equals("revision")||key.equals("holdup_weight")||key.equals("saturable_hydrogen"))continue;
                 var tag=tags.get(key);
                 if(tag==null)throw new IllegalArgumentException(key+": unknown tag");
                 if(!tag.carriers().contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException(key+": the tag has no carrier pseudocomponents");
@@ -1761,7 +1772,7 @@ public final class MaterialCatalog {
                 double maximum=tags.values().stream().filter(t->entry.getKey().equals(t.sumGroup())).findFirst().orElseThrow().sumMaximum();
                 if(entry.getValue()>maximum)throw new IllegalArgumentException("sum group "+entry.getKey()+": its tags sum to "+entry.getValue()+" kg per kg, above its maximum "+maximum);
             }
-            return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"),holdup);
+            return new Content(values,bool(o,"estimated"),text(o,"source"),revision(o,"revision"),holdup,saturable);
         } catch (RuntimeException invalid) { throw new IllegalArgumentException("content."+invalid.getMessage(),invalid); }
     }
     /**
@@ -1802,6 +1813,16 @@ public final class MaterialCatalog {
         var keys=datasetKeys(packageId);var out=new double[conservedComponents(packageId).size()];
         Arrays.fill(out,1);
         for(int k=0;k<keys.size();k++){var content=contents.get(keys.get(k));if(content!=null)out[k]=content.holdupWeight();}
+        return out;
+    }
+    /**
+     * Package {@code packageId}'s saturable hydrogen on its conserved axis ({@link #conservedComponents}, K1): each dataset's
+     * {@link Content#saturableHydrogen}, kg per kg; 0 for a compound with no content record and for the water. A new array on
+     * every call.
+     */
+    public double[] saturableHydrogen(String packageId) {
+        var keys=datasetKeys(packageId);var out=new double[conservedComponents(packageId).size()];
+        for(int k=0;k<keys.size();k++){var content=contents.get(keys.get(k));if(content!=null)out[k]=content.saturableHydrogen();}
         return out;
     }
     /**
