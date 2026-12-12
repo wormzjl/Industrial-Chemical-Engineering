@@ -86,6 +86,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: a law K0 left out, found by K3: how the acid support scales the cracking rate. Derived by the main thread from the composition plan's read series (law check 4 d, printed only): zeolite Y in alumina `1.35 × (share / 0.2)^0.29` against amorphous silica-alumina. Open: the metals covering the acid support are not modelled.
 - 2026-12-12: P0b's last commit merged (`55ba0b6d3`; its run on the merged tree passed every picked class but `LanguageFilesTest`). C1 (the catalyst item and the shop block) started beside K3 and W1 on the owner's "what else can be built in parallel"; its burn conditions decided (723.15 K, 12 h; no rejuvenation in C1). W1: one deck serves close injections.
 - 2026-12-12: a side thread started on the owner's "Yes, start it": the test fork that runs out of heap on a large picked run (five runs of K1, P0, P0b and W1 lost 10 to 15 classes each). Session "Test fork heap: find and fix the memory failure" (Opus, high; branch `claude/test-fork-heap-*`, cut from the batch branch; documents in `documentation/2026-12-12-test-fork-heap/`). Part 1 reads the stored results without Gradle; part 2 runs on "a lane is free".
+- 2026-12-12: plan T9's rounding of an unloaded item's wear withdrawn on the C1 thread's finding (it broke the mouth layer's fill and erased small deposits, and bought no stacking); an item carries its slice's state exact. The shop burns at 723.15 K for 12 h.
 
 ## K0 running record
 
