@@ -775,6 +775,8 @@ public final class MaterialCatalog {
         });
         var tagsById = new TreeMap<String, TagKind>();
         for (var o : group(groups,"solutes").values()) checked(origins,o,() -> { var tag=readTag(o,solids); tagsById.put(tag.id(),tag); });
+        // K1: each part tag against its parent, once every tag is read; a refusal points at the part.
+        for (var o : group(groups,"solutes").values()) checked(origins,o,() -> checkPart(tagsById.get(text(o,"id")),tagsById));
         // The members of one sum group share its maximum (WP3b).
         var groupMaxima=new TreeMap<String,TagKind>();
         for (var tag : tagsById.values()) if (tag.sumGroup()!=null) {
@@ -1242,7 +1244,24 @@ public final class MaterialCatalog {
                 throw new IllegalArgumentException(m!=null&&m.startsWith("burns_to.")?m:"burns_to."+m,invalid);
             }
         }
-        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum,burnsTo);
+        // K1: the parent of a part tag; its carriers, class and the rest are checked against the parent by checkParts.
+        Optional<String> partOf=o.has("part_of")?Optional.of(text(o,"part_of")):Optional.empty();
+        return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum,burnsTo,partOf);
+    }
+    /**
+     * A part tag against its parent (K1): the parent is a whole tag of {@code tags}, and the part has its carriers, class,
+     * stranded rule, distribution ({@code profile}) and molar mass. A refusal names the field.
+     */
+    static void checkPart(TagKind tag,Map<String,TagKind> tags) {
+        if(!tag.part())return;
+        var parent=tags.get(tag.partOf().get());
+        if(parent==null)throw new IllegalArgumentException("part_of: unknown tag "+tag.partOf().get());
+        if(parent.part())throw new IllegalArgumentException("part_of: "+parent.id()+" is itself a part");
+        if(!parent.carriers().equals(tag.carriers()))throw new IllegalArgumentException("carriers: a part has its parent's, "+parent.carriers());
+        if(parent.tagClass()!=tag.tagClass())throw new IllegalArgumentException("class: a part has its parent's, "+TagKind.jsonName(parent.tagClass()));
+        if(parent.stranded()!=tag.stranded())throw new IllegalArgumentException("stranded: a part has its parent's, "+(parent.stranded()==null?"none":TagKind.jsonName(parent.stranded())));
+        if(parent.distribution()!=TagKind.Distribution.PROFILE||tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException("distribution: a part and its parent are spread by profile");
+        if(parent.molarMass()!=tag.molarMass())throw new IllegalArgumentException("molar_mass_kg_per_mol: a part has its parent's, "+parent.molarMass());
     }
     /**
      * A {@code reactions} record ({@link Reaction}, WP4a); a refusal names the field. Every tag it names is a record of
@@ -1563,6 +1582,10 @@ public final class MaterialCatalog {
      */
     static void checkCatalytic(Reaction r,Set<String> components,Map<String,TagKind> tags,Set<String> designs) {
         if(!(r.law() instanceof Reaction.Catalytic law))return;
+        if(law.part().isPresent()&&!law.part().equals(tags.get(law.part().get()).partOf()))
+            throw new IllegalArgumentException("law.part: "+law.part().get()+" is no part of "+law.consumes().orElse("nothing"));
+        if(law.consumes().isPresent()&&tags.get(law.consumes().get()).part())throw new IllegalArgumentException("law.consumes: "+law.consumes().get()+" is a part; name its parent and the part");
+        for(var c:law.carried())if(!tags.get(c).part())throw new IllegalArgumentException("law.carried: "+c+" is no part tag");
         if(law.makes().isPresent()&&!components.contains(law.makes().get()))throw new IllegalArgumentException("law.makes: unknown compound "+law.makes().get());
         if(!designs.contains(law.referenceCatalyst()))throw new IllegalArgumentException("law.reference_catalyst: unknown catalyst design "+law.referenceCatalyst());
     }
@@ -1722,9 +1745,15 @@ public final class MaterialCatalog {
                 if(!tag.carriers().contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException(key+": the tag has no carrier pseudocomponents");
                 if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(key+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it has no profile");
                 double value=number(o,key);
-                if(!(value>=0&&value<=tag.maximumPerKgCarrier()))throw new IllegalArgumentException(key+": must lie in [0, "+tag.maximumPerKgCarrier()+"] kg per kg");
+                // K1: a part's value is its share of its parent on this dataset.
+                if(tag.part()) { if(!(value>=0&&value<=1))throw new IllegalArgumentException(key+": a part's share of "+tag.partOf().get()+" must lie in [0, 1]"); }
+                else if(!(value>=0&&value<=tag.maximumPerKgCarrier()))throw new IllegalArgumentException(key+": must lie in [0, "+tag.maximumPerKgCarrier()+"] kg per kg");
                 values.put(key,value);
             }
+            // The parts of one parent (K1) sum to at most 1 of it on this dataset.
+            var shares=new TreeMap<String,Double>();
+            for(var entry:values.entrySet()){var tag=tags.get(entry.getKey());if(tag.part())shares.merge(tag.partOf().get(),entry.getValue(),Double::sum);}
+            for(var entry:shares.entrySet())if(entry.getValue()>1)throw new IllegalArgumentException("parts of "+entry.getKey()+": their shares sum to "+entry.getValue()+", above 1");
             // A sum group's members (WP3b) sum to at most its maximum on this dataset.
             var sums=new TreeMap<String,Double>();
             for(var entry:values.entrySet()){var tag=tags.get(entry.getKey());if(tag.sumGroup()!=null)sums.merge(tag.sumGroup(),entry.getValue(),Double::sum);}
@@ -1743,6 +1772,17 @@ public final class MaterialCatalog {
      * and {@code acid} is {@code acid_number * 1e-3} (mg KOH per g to kg per kg). A new array on every call.
      */
     public double[][] contentProfile(String packageId) {
+        var raw=rawContentProfile(packageId);
+        return com.wormzjl.icheme.science.solute.ContentProfile.parts(raw,partParents(),raw);
+    }
+    /** Each tag's parent index on the tag axis ({@link #tags}), -1 for a whole tag (K1). */
+    private int[] partParents() {
+        var out=new int[tags.size()];
+        for(int t=0;t<out.length;t++)out[t]=tags.get(t).part()?tagIndex(tags.get(t).partOf().get()):-1;
+        return out;
+    }
+    /** {@link #contentProfile} with each part's row its share of its parent, as the datasets state it (K1). */
+    private double[][] rawContentProfile(String packageId) {
         var keys=datasetKeys(packageId);var out=new double[tags.size()][conservedComponents(packageId).size()];
         int sulfur=tagIndex("sulfur"),acid=tagIndex("acid");
         for(int k=0;k<keys.size();k++) {
@@ -2344,6 +2384,7 @@ public final class MaterialCatalog {
                             var tag=tags.get(id);
                             if(tag==null)throw new IllegalArgumentException(id+": unknown tag");
                             if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(id+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it takes no factor");
+                            if(tag.part())throw new IllegalArgumentException(id+": a part follows its parent "+tag.partOf().get()+", it takes no factor");
                             double factor=number(block,id);
                             if(factor<0)throw new IllegalArgumentException(id+": must not be negative");
                             factors.put(id,factor);
@@ -2424,11 +2465,13 @@ public final class MaterialCatalog {
         // The cuts: the carriers of a holdup tag (a compound that is no cut and the water carry none).
         var cuts=new boolean[size];
         for(int k=0;k<size-1;k++){var name=names.get(axis.get(k));cuts[k]=name!=null&&name.kind().equals("petroleum_fraction");}
-        var profile=contentProfile(p.id());var holdup=holdupWeights(p.id());int n=tags.size();
+        var profile=rawContentProfile(p.id());var holdup=holdupWeights(p.id());int n=tags.size();var parents=partParents();
         var factors=new double[n];var caps=new double[n];var reached=new double[n];var capped=new boolean[n];
         for(int t=0;t<n;t++) {
             var tag=tags.get(t);caps[t]=tag.maximumPerKgCarrier();
             if(tag.distribution()!=TagKind.Distribution.PROFILE)continue;
+            // K1: a part follows its parent (below); its row here is its share, cut by nothing.
+            if(tag.part()){factors[t]=1;caps[t]=1;continue;}
             if(spec.targets()!=null&&spec.targets().containsKey(tag.id())) {
                 var fit=ContentProfile.fit(profile[t],w,spec.targets().get(tag.id()),caps[t]);
                 factors[t]=fit.factor();reached[t]=fit.reached();capped[t]=fit.capped();
@@ -2451,6 +2494,9 @@ public final class MaterialCatalog {
         for(int t=0;t<n;t++){groups[t]=tags.get(t).sumGroup();maxima[t]=tags.get(t).sumMaximum();}
         var bounded=ContentProfile.bounded(unbounded,groups,maxima);var contents=bounded.contents();
         for(int t=0;t<n;t++)if(bounded.cut()[t]){capped[t]=true;reached[t]=ContentProfile.whole(contents[t],w);}
+        // K1: each part is its share times its parent as the assay left it, so the parent's factor, target, cap and group scale it.
+        contents=ContentProfile.parts(contents,parents,unbounded);
+        for(int t=0;t<n;t++)if(parents[t]>=0){reached[t]=ContentProfile.whole(contents[t],w);capped[t]=capped[parents[t]];}
         return new AssayContent(contents,reached,capped);
     }
     /**
