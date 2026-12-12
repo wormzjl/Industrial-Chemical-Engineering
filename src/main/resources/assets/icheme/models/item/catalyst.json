@@ -1,0 +1,7 @@
+{
+  "credit": "placeholder: the main thread builds the look (batch 2026-12-12-catalyst-item-shop, C1.2; the ash item's texture)",
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "icheme:item/ash"
+  }
+}
