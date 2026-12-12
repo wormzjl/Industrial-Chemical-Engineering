@@ -2,7 +2,7 @@
 
 Purpose: a catalyst the player designs (particle size and form, support, pore size, metal and additive loading) and a trickle-bed reactor of zones, each loaded with its own catalyst, with quench distributors and thermowells, designed in the process simulator and built in the world. The batch's goal is a working hydrotreating and hydrocracking reactor.
 
-Status: **Planned** (2026-12-11). Research and design only; no mod code. The build waits for the owner's word on the design.
+Status: **In progress since 2026-12-12**. The laws' reference run (K0) is closed. The pressure limit (P0) is built and on the batch branch. The records and tags (K1) are being built by a thread. The packages meet on the batch branch `claude/happy-cori-ebbcfb`; nothing more merges into `main` before the whole work is done (the owner, 2026-12-12).
 
 Class (`COLLABORATION.md` section 4): PHYSICS. Lanes when built: flowsheet and control (the sheet unit), equipment (the kind's shape), runtime (the cut unit; hot files `FluidWorldAuthority`, `IslandCoordinator`, `FluidFacts`, `FluidCheckpointCodec`), fluid laws (`science/reaction`, new `science/catalyst` and `science/reactor`), thermo (`MaterialCatalog` for the new records), client.
 
@@ -13,7 +13,7 @@ Class (`COLLABORATION.md` section 4): PHYSICS. Lanes when built: flowsheet and c
 | [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md) | The research: which links from a catalyst's design to its behaviour are published laws and which are fits, the kinetics and trickle-bed correlations read with their sources, the law check on the bundled cuts, the eleven papers the owner fetched and what each gave |
 | [CATALYST_REACTOR_PLAN.md](CATALYST_REACTOR_PLAN.md) | The design: the catalyst's descriptor, pellet and wear, the reaction records and their closure, the reactor's solve, table and cycle, the engine side, the simulator path, the screens, formats, work packages, risks |
 | [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md) | The catalyst's composition in full: the six parts of a recipe, where each enters the rate law, the reads behind each factor, limits and warnings of the shop, reference recipes, the law check's composition sweeps, the records |
-| [CATALYST_WORK_PLAN.md](CATALYST_WORK_PLAN.md) | The work plan: the batches in order and what each needs, and every package written out (files, classes and methods read on `main` at `95de8d5ef`; logic with numbers; what is ruled out; pitfalls; tests; done). It starts nothing: the build waits for the owner's word |
+| [CATALYST_WORK_PLAN.md](CATALYST_WORK_PLAN.md) | The work plan: the batches in order and what each needs, and every package written out (files, classes and methods read on `main` at `95de8d5ef`; logic with numbers; what is ruled out; pitfalls; tests; done). Section 1.5: where the packages meet; section 11: what is open and what was settled |
 
 Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check). In the main checkout's git-ignored `research/2026-12-11-catalyst-trickle-bed/`: the research subagents' notes, the transcriptions of the fetched papers (`papers-*.md`), the papers themselves (`papers/`) and the law check's last output.
 
@@ -31,6 +31,9 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-11: "I'd assume coking is highly relevant to asphaltene", then "more papers?". Six papers on coke arrived over the two days (Richardson 1996, Gualda 1996, Matsushita 2004 in Fuel 83, 1669, Marafi 2001, Absi-Halabi 1991, Wiehe 1993). Answered from them: the asphaltenes' presence counts (a feed without them carries a quarter of the coke at 1 h and half to three quarters later), their amount does not from about 1 wt% up, and their solubility in the oil is not separable from temperature in the one paper that measures it (review, calibration 3).
 - 2026-12-12, on coke in the liquid (sediment from asphaltenes that fall out of solution at high conversion, which plugs the bed): "Later batch". It is not part of this batch; the plan's section 11 holds what was read.
 - 2026-12-12: "detailed work plan?", then, on how the documents reach a build thread: "Yes, merge docs".
+- 2026-12-12: "start autonomous work"; on the K0 documents, law check and fixture: "Yes, merge K0".
+- 2026-12-12, asked whether to prepare and merge P0 into `main` as a patch version: "work here"; then, on seeing the merge preparation listed as the next step: "why merge to main when this is not done???"; then: "Resolve the standing questions first".
+- 2026-12-12, the four questions put as choices. On how far "share in/out whenever possible" goes: "Inside one reactor". On the cuts' records that say they are checked only to 2 MPa: "Raise the checked records". On the three format numbers: "Take them on the branch". On where the build packages are written: "Threads, merged into this branch".
 
 ## History
 
@@ -89,10 +92,13 @@ One line per step of the work plan's section 2, written as the step closes; the 
 - **P0, the pressure limit to 20 MPa (2026-12-12):** built and tested by its thread on branch `claude/pressure-limit-20-mpa-623cc5` (its own batch folder, `2026-12-12-pressure-limit-20-mpa`); not merged. The main thread read its production diff, its review and its qualification test. Its first run met the brief's stop rule on 64 steps of about 5 %; the thread found them to be a single gas phase's density rising with pressure and changed the measure for that case to density over pressure. Accepted: a step that changes the number of phases still fails the test.
 - K0 is closed. The review (revision 6), the two plans and the work plan (section 2.1) are on the final run.
 - 2026-12-12: the owner, on the K0 documents, law check and fixture: "Yes, merge K0". Merged into `main` as a documentation-only merge (no code, no version, no CHANGELOG entry). `main` (0.43.3) was merged into the branch first; its one conflict, `documentation/INDEX.md`, keeps every row of both sides. P0's branch is not in it: its merge waits for the owner's word.
+- 2026-12-12: K1 (records, the catalytic law, tags) started as a sub-thread (Opus, medium; branch `claude/catalyst-records-55c28b`, from `main` at `0b53c269f`; its brief in the research folder's `BRIEFS.md`).
+- 2026-12-12: the owner stopped the merge of P0 into `main` (the words are above). The main thread had read "work here" as a yes to preparing that merge in this session; it meant this branch. Since then the packages meet on the batch branch: P0's branch was merged into it at `9a0f8ab4f` (its one conflict, `documentation/INDEX.md`, keeps every row; no merge preparation, no test run). The two documentation-only merges already on `main` stay.
+- 2026-12-12: the standing questions settled (work plan, section 11). The owner's four answers are above. By the main thread: P0's open items become package P0b (work plan 5.1), after K1; a boiler's safety valve goes back under its drum's top; the three papers not read are closed, no law waits for them; the three code facts left to the threads were read (the reservoir predicate, the integrity discovery, the GameTest run); the ChemSep set with dimethyl disulfide is on the machine and K1's thread was told. The option sheets are brought forward so that the owner's picks are in before the build reaches them. Work plan sections 1.1, 1.4, 1.5, 5.1, 9.1, 10 and 11 and the design plan's O2, O4 and last row of section 11 follow.
 
 ## Open items
 
-- The owner's decisions O2 (the reading of "share in and out") and O4 (the build's start; package P0 can run first and waits for nothing).
-- Laws to settle in package K0 before their build (plan section 11): the pairs' constants fitted together, the coke level's terms (surface, hydrogenation function, the asphaltenes' half point and solubility, the cover by function, acid sites, hydrogen above 15 MPa), nitrogen on the sulfur reactions, the route shares and the promoter by route, the end of a run against Dautzenberg's measurements, the metals' carriers and the end of a run, macropores and the pore-size effect on life, the bound sulfur's memory between reactors, the kernel's parameters from a design, saturation, the coke level.
-- Format numbers to reserve before the first code commit: shape fields 21, state 58, protocol `icheme-43`.
-- Not yet read (open access; the page reader was refused): González-Cortés and others 2015 (10.1007/s13203-015-0097-y) and Li and others 2015 (10.1007/s13203-015-0124-z).
+- The owner's picks on the three sets of option sheets (the designer in the simulator, the catalyst shop, the reactor's overview), after the main thread has rendered them.
+- Package P0b, after K1 is merged into the batch branch.
+- The property records the pressure-limit test does not carry keep a 2 MPa span (listed in the pressure-limit README): a later item, outside this work.
+- The named misses the build inherits from K0 (work plan, section 2.1).

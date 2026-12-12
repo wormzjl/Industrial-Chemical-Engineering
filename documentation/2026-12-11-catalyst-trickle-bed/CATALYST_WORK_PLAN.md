@@ -3,18 +3,19 @@
 Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-12. The packages of [CATALYST_REACTOR_PLAN.md](CATALYST_REACTOR_PLAN.md) section 12, each written out so that the thread that builds it needs no further design: the files, classes and methods; the logic with its numbers; what is ruled out; the pitfalls; the tests; what done is. The design stays in the design plan ("plan 5.2" below), the composition in [CATALYST_COMPOSITION_PLAN.md](CATALYST_COMPOSITION_PLAN.md) ("composition 3.4"), the laws' numbers in [CATALYST_REACTOR_REVIEW.md](CATALYST_REACTOR_REVIEW.md) and `tools/catalyst-law/law.mjs` ("the law check").
 
 - **Code facts** were read on `main` at `95de8d5ef` (0.43.2) on 2026-12-12 by five read-only sweeps (notes `survey-*.md` in the main checkout's `research/2026-12-11-catalyst-trickle-bed/`). Classes and methods are named, never lines. The sweeps were subagents' reports; the main thread then checked on `main` by its own search: the twenty class and method names that carry a decision here (all found), how a nozzle is matched to a unit slot (`PhysicalRegistry.outlets`, `PhysicalFluidTopology.unitVessel`), and the readers of a shape's operating pressure and of a design's sizes. The rest is as the sweeps reported it, and a brief written from this plan checks its names again at its own start commit.
-- **This plan starts nothing.** The build waits for the owner's word (O4). It reserves no number and starts no thread.
-- **Open inputs** are named where they block a step: the owner's O2 (package W2), the owner's picks on three sets of option sheets (S2, C2, W4), and K0's settled constants (K1 to K3).
+- **The build runs since 2026-12-12** (the owner: "start autonomous work"). Section 1.5 holds where the packages meet, section 11 what is still open.
+- **Open input:** the owner's picks on three sets of option sheets (S2, C2, W4). O2 is decided (reading (a), section 9.1), the format numbers are taken on the branch (section 1.4) and K0's constants are settled (section 2.1).
 
 ## 1. How the work runs
 
 ### 1.1 Batches and order
 
-Each batch is its own branch, merges on the owner's word and leaves `main` working.
+Each package is built on its own thread branch and merged into the batch branch `claude/happy-cori-ebbcfb` by the main thread after it has read the diff. Nothing merges into `main` before the whole work is done (the owner, 2026-12-12; section 1.5). The batch branch works after each package.
 
-| Batch | Packages | Class | Production lines (a count, not measured) | Needs | Leaves `main` with |
+| Batch | Packages | Class | Production lines (a count, not measured) | Needs | Leaves the batch branch with |
 |---|---|---|---|---|---|
 | 0 | P0 | PHYSICS: a limit moves, after a thermo check | 150 | nothing | A 20 MPa limit; boilers unchanged |
+| 0b | P0b | records, a limit of the boiler | 60 | P0, and K1 merged (both edit the cuts' records) | The cuts' records checked to the limit; a boiler's safety valve inside its drum's top |
 | A0 | K0 | documents and tools | 0 (the law check and its fixture, both under `tools/`) | nothing | The reference run of every law and its fixture |
 | A1 | K1, K2 | new records, a new pure package | 700 and 1100 | A0 | The records, the tags and `science/catalyst`; nothing uses them yet |
 | A2 | K3 | a new pure package | 1500 | A1 | `science/reactor` |
@@ -25,7 +26,7 @@ Each batch is its own branch, merges on the owner's word and leaves `main` worki
 
 - A batch above 1500 lines splits at a package boundary (D2: W2 alone, then W3 with W4).
 - Side by side: P0 with anything; D1 with A1 and A2; C with D1 and B. At most two Gradle invocations run on the machine at a time, so at most two build threads work at once.
-- Each batch's merge carries its own merge preparation (`merge-prep` skill): the CHANGELOG entry, the version proposal, the translation commit, the code guide and the tutorial update. The tutorial's hydrotreating chapter comes with D2.
+- One merge preparation, at the end (`merge-prep` skill, section 10). Each package still leaves its part ready on the batch branch: its `en_us.json` keys, its code guide lines, its `FORMATS.md` rows. The tutorial's hydrotreating chapter comes with D2.
 
 ### 1.2 Who does what
 
@@ -56,7 +57,7 @@ Each brief repeats these.
 - **Reporting:** a sub-thread reports on a decision needed (at once, with options), every 50 minutes at most (a few lines), and at the end. It never ends its turn to report progress.
 - **Not allowed:** a dev client, real desktop input, a merge to `main`, a push, a format number that is not reserved.
 
-### 1.4 Numbers, reserved on the owner's word (O4)
+### 1.4 Numbers, taken on the batch branch
 
 Checked on `main` at `95de8d5ef`: none of these is taken or reserved.
 
@@ -68,14 +69,17 @@ Checked on `main` at `95de8d5ef`: none of these is taken or reserved.
 | Network protocol | `icheme-42` | one new number for each batch that changes a payload, in merge order: B (the import list carries a reactor payload), C (the shop's packets), D2 (the reactor's views and edits) | S1, C1, W2 |
 | Process simulator sheet file | 2 | stays 2: new optional keys | S1 |
 
-The reservation is a documentation-only commit on `main` that adds "reserved by `2026-12-11-catalyst-trickle-bed`" rows to `documentation/reference/FORMATS.md`, before the first code commit of the batch that takes the number.
+**Decided (the owner, 2026-12-12: "Take them on the branch").** No reservation commit goes to `main`: `COLLABORATION.md`'s reservation rule is set aside for this work on the owner's word. A package takes the next free number on the batch branch, with its `FORMATS.md` row in the commit that changes the format. Before each package that takes a number, and before the final merge, the main thread merges `main` into the batch branch and reads the counters: a number another batch has taken in the meantime moves this work to the next one, with its corpus image and goldens.
 
-### 1.5 How these documents reach a build thread
+### 1.5 Where the packages meet
 
-**Decided (the owner, 2026-12-12: "Yes, merge docs"): way 1.** The documents and the law check are on `main` by a documentation-only merge; every build thread starts from `main`. The two ways that were offered:
+**Decided (the owner, 2026-12-12): the batch branch, not `main`.** Asked whether package P0 should merge into `main`, the owner answered "work here", then "why merge to main when this is not done???"; asked where the packages are written: "Threads, merged into this branch".
 
-1. **A documentation-only merge into `main`** (it changes only `documentation/` and `tools/`, so it needs no CHANGELOG entry and no version). Every later thread then starts from `main`. Recommended.
-2. Each batch branch is cut from this branch. `main`'s later changes then come in by merging `main` into the batch branch.
+- The batch branch is `claude/happy-cori-ebbcfb`, the main thread's worktree. The main thread merges every finished thread branch into it, with no test run on the merge.
+- A build thread starts from the batch branch's head. Where the app starts it from `main`, the brief's first step is `git merge claude/happy-cori-ebbcfb`.
+- `main` comes in by the main thread merging `main` into the batch branch before a package starts. A thread never merges `main` itself.
+- One merge into `main`, at the end, on the owner's word (section 10). Nothing proposes an earlier one.
+- Before this decision: the documents ("Yes, merge docs", `7280a05e4`) and K0 ("Yes, merge K0", `0b53c269f`) went to `main` as documentation-only merges, and K1's thread was started from `main` at `0b53c269f`, which holds the batch branch of that time. They stay. P0 was merged into the batch branch at `9a0f8ab4f`.
 
 ### 1.6 The band a law is settled in
 
@@ -154,7 +158,7 @@ Named misses the build inherits (design plan, section 11): the deposit's profile
 | K1.6 | `properties/crude_pc01.json` to `crude_pc12.json`: the `content` block; `tools/crude-grades/content-profile.mjs` | The script writes: `hindered_sulfur` and `refractory_sulfur` as shares (together 0 at a boiling point of 270 °C rising to 0.6 from 350 °C, split 26 to 15: plan 4.2); `asphaltene_nickel`, `asphaltene_vanadium` 0.33; and a new reserved key `saturable_hydrogen` (kg per kg, from K0.6's rule), read by `readContent` beside `holdup_weight`. Each cut's content `revision` is bumped |
 | K1.7 | New kinds `catalyst_supports`, `catalyst_phases`, `catalyst_designs` under `materials/`. New in `science/catalyst`, pure: `CatalystDesign` (record, with `Form`, `Preparation`, `Delivery` enums, `Loading(phase, massShare)`, `Additives`, `Zeolite`; the fields of plan 3.1 in SI; `CatalystDesign.checked(...)` refuses a value outside plan 3.1's ranges and composition 5's shop limits, naming the field, and never repairs; value `equals`), `CatalystSupport`, `CatalystPhase` (records), `CatalystJson` (one reader and writer of a design as a `JsonObject`: the records, the sheet file of S1.3 and the tests use it) and `CatalystCatalog` with `parse(Map<String,String> resources)` in the form of `science/material/SolidFuelCatalog`; the kind set in `MaterialCatalog.parse`; the `MaterialCatalog` constructor and `build`; an accessor `catalysts()`; `materials-index.json` | Records: supports (gamma alumina, silica-alumina, zeolite Y in alumina, titania, silica, alpha alumina: skeleton density, acid site density, largest surface, largest temperature, monolayer capacity); phases (molybdenum, tungsten, cobalt, nickel, platinum, palladium: oxide molar mass and density, role, functions); designs (the reference catalyst and composition 6's recipes). Each with a `revision`; in no package identity |
 | K1.8 | `materials/reactions/`: `desulfurisation_easy.json`, `_hindered`, `_refractory`, `_bound`, `denitrogenation.json`, `demetallation_nickel.json`, `demetallation_vanadium.json` (the free parts), `asphaltene_conversion.json` (it takes `asphaltene_nickel` and `asphaltene_vanadium` to the catalyst's deposit at its own rate: K0.3), `saturation.json`, `hydrocracking.json`; `materials-index.json` | The constants of the fixture's `records` block, each record's `source` naming its paper and the law check |
-| K1.9 | `tools/compound-import/` (`import.mjs` with a selection file); `components/`, `properties/`, `packages/refinery.json` | Dimethyl disulfide, if the ChemSep set holds it: the file is not in the repository, so the thread asks the main thread for the data set's path first. If it is absent the step is dropped and named in the report: a presulfided delivery and a sour feed still activate a catalyst (plan 10). Sulfur dioxide exists on `main`; nothing to add |
+| K1.9 | `tools/compound-import/` (`import.mjs` with a selection file); `components/`, `properties/`, `packages/refinery.json` | Dimethyl disulfide, if the ChemSep set holds it: the set is not in the repository: `tools/compound-import/Extract-DwsimData.ps1 -OutDir tmp/dwsim-data` copies it out of the DWSIM installation on this machine, and a lookup on 2026-12-12 found the compound in it (told to the thread). If it is absent the step is dropped and named in the report: a presulfided delivery and a sour feed still activate a catalyst (plan 10). Sulfur dioxide exists on `main`; nothing to add |
 
 - **Decided here (mine).**
   - **A part tag is a plain tag in the engine.** It moves and mixes as any tag of its class; `part_of` lives in the catalog only (content as a share, checks). The one law that consumes a parent in bulk is the reactor's, and its cycle takes the parts with it. Where another law removes some of a parent (thermal cracking turns the sulfur of gas products into hydrogen sulfide), a part can stand slightly above its share; the reactor reads each cut's parts scaled down to their parent when they exceed it (K3). Ruled out: a follow rule in `TagTransport`, `SiteReaction` and `CrackingPlan` that scales parts whenever a parent changes: three hot paths for a deviation as large as the sulfur of cracked gas.
@@ -258,6 +262,26 @@ Named misses the build inherits (design plan, section 11): the deposit's profile
 - **Pitfalls.** `BoilerSetsTest.theServerChecksEachRange` pins "at most 101 bar" and a refused 102 bar: both must stay true, which is why P0.4 comes before P0.5. Tests that use 100 bar kettles (`CrudeUnitSampleTest`, `UtilityRegulationTest`, `SteamGeneratorUnitTest`) stay inside the boiler's top. `EquipmentShapeCompatTest` refuses a desalter pressure of 0.5 bar: the lower limit does not move. The qualification family runs in `test` and is no lane step.
 - **Tests.** The new qualification class. One new case each, added to existing classes: `EquipmentShapeCompatTest` (a desalter shape at 15 MPa reads back; one at 21 MPa is dropped with its repair line), `BoilerSetsTest` (102 bar still refused), `DesalterControlsTest` (a relief valve set at 190 bar is taken; one at 201.5 bar refused).
 - **Done.** The qualification test holds with its declared bounds; the picked classes pass; the boiler tests are unchanged; the review of the batch states the old and new limit and that no reference moved.
+- **Result (2026-12-12).** Built and tested by its thread; merged into the batch branch at `9a0f8ab4f`. Its folder is `2026-12-12-pressure-limit-20-mpa`. What it left open is package P0b.
+
+### 5.1 Package P0b: what P0 left open
+
+Decided on 2026-12-12: the records by the owner ("Raise the checked records"), the rest by the main thread.
+
+- **Goal.** A record states the span it was checked over, and a boiler's safety valve stays inside its drum's range.
+- **Thread.** Sub-thread, Opus, high: a flash of the light cuts with hydrogen at the limit may fail. It starts after K1 is merged into the batch branch, because K1 edits the same cut records. Its brief is written then, with the records' writers and the pinned revisions read first.
+- **Read on the batch branch (2026-12-12).** 45 records under `materials/properties/` name 2 MPa as their pressure top: the twelve cuts, `cubic_water`, 28 ChemSep compounds (hydrogen sulfide and ammonia among them) and four light paraffins. A cut's evidence text says "above 2 MPa this record is not qualified". `FluidThermodynamics.dataRanges` checks the package envelope's pressure (the hull of the members, 30 MPa) and each component's ideal-gas and viscosity temperatures; it reads no component's pressure span. So no notice names the 2 MPa end: not at 10 MPa before P0, not at 20 MPa now.
+
+| Step | Files, classes, methods | Change |
+|---|---|---|
+| P0b.1 | `G3F12HydroprocessingRegionTest` | A fourth feed, naphtha (`crude_pc01` to `04`), so that all twelve cuts are carried. The gas carries, besides hydrogen and hydrogen sulfide, the reactor's light products where the package holds them: ammonia and the C1 to C5 paraffins, 1 mol% each. A pressure row at the limit itself (`EquipmentShape.MAX_OPERATING_PRESSURE`) beside the 20 MPa row. The same assertions and the stop rule of P0.2 |
+| P0b.2 | The property records of exactly the components P0b.1 carried whose span ends at 2 MPa; the tool that writes each (the cut tables' writer under `tools/crude-grades/`, the ChemSep importer) | `fluid_domain.pressure_max_pascal` to 20101325 (the limit); the evidence sentence names the test; the record's `revision` changes (rules/saves.md: a value change bumps the revision of the record that holds it). Where a tool writes the record, the tool changes and writes it again. A test or a golden that pins a revision follows, and the review lists each |
+| P0b.3 | The relief-set check of a boiler in `network/FluidNetwork` and `runtime/fluid/FluidDeviceSpec` | A boiler's safety valve is taken only up to `BoilerLaws.MAX_SET`, as before P0. The drum's steam table ends at 133 bar; a valve set above the drum's top would let the drum leave it. One case in `BoilerSetsTest` |
+| P0b.4 | `BoilerTable` (a comment); the code guide's `steam-generation.md` ("Sets.") and `simulator-units.md` (`SteamDrum.set`, `ColumnDoor`'s steam pressure) | Each names `BoilerLaws.MAX_SET`, 101 bar |
+
+- **Ruled out.** A pressure notice per component: it would show on every plant above 2 MPa until every record is checked; the owner chose the records. The records the test does not carry: they keep 2 MPa and are listed in the pressure-limit README as a later item. New hydrogen pairs.
+- **Pitfalls.** A record's revision is part of `MaterialCatalog.fluidRevision`: a world's saved engine state is dropped and rebuilt once. A changed test resource that no class names makes `select` answer `FULL`: stop and report. Crude and neural JSON files may be pinned byte for byte: write them with their tools.
+- **Done.** The qualification holds on all twelve cuts; each record it carried states the limit and names the test; a boiler's valve above 101 bar is refused; the picked classes pass; the review states every pin that moved.
 
 ## 6. Batch D1, package W1: the reactor's shape and look
 
@@ -364,7 +388,7 @@ Named misses the build inherits (design plan, section 11): the deposit's profile
 ### 9.1 Package W2: the reactor in the fluid engine
 
 - **Goal.** A built trickle bed registers as a cut unit with four port accounts, cycles every 100 ticks on a table solved on a worker, and closes the world's totals (plan 5.3, 6).
-- **Open input.** O2. Written here on reading (a): one account per nozzle; the zones of one reactor pass their stream inside the solve; two reactors in series each keep their accounts with a line between. Under (b), two reactors joined nozzle to nozzle would share one account: `ReactorCut.plans` and `booked` would then treat the upstream effluent account as the downstream feed account, and `PhysicalFluidTopology` would need a rule for a nozzle-to-nozzle join; that is a second step after W2, not a change of it.
+- **O2, decided (the owner, 2026-12-12: "Inside one reactor").** One account per nozzle; the zones of one reactor pass their stream inside the solve; two reactors in series each keep their accounts, with a line between. An account shared by two reactors joined nozzle to nozzle is not built.
 - **Thread.** Sub-thread, Opus, high. Lane: runtime (hot files `FluidWorldAuthority`, `IslandCoordinator`, `FluidFacts`, `FluidCheckpointCodec`: no other runtime batch while W2 runs). State format 58, one protocol number.
 - **Read first.** `rules/engine-schedule.md`, `rules/saves.md`, `rules/physics.md`; the code guide's chapters on port lines and the desalter unit, and on steam generation; `DesalterCut`, `DesalterOperation`, `DesalterUnit`, `DesalterFacts` whole: the reactor is the desalter's pattern with a different table.
 
@@ -441,17 +465,29 @@ Named misses the build inherits (design plan, section 11): the deposit's profile
 - **Tests.** `ControlOutputsTest`, `BuiltInInputsTest` (a reactor with five points offers and reads five channels) and `ControlSystemTest` (a controller on `thermowell_3` drives `REACTOR_QUENCH` 1 and the zone's inlet follows), extended; a new `ReactorColumnTest` with the builder gates; `DeviceColumnTest`, `DeviceTourTest`, `KitLayoutTest`, `FluidGuiConsistencyTest`; renders of the shipped pages.
 - **Done.** The gates pass; the renders are sent; a controller holds a zone's inlet temperature in `ControlSystemTest`.
 
-## 10. At each batch's merge
+## 10. At the merge into `main`
 
-On the owner's word only, with the `merge-prep` skill: the final lane once (`bash tools/merge-lane/lane.sh head`), the CHANGELOG entry, the version proposal (the patch for P0; a minor for each batch that adds a player-facing feature: B, C, D2), the translation commit (`translation-commit` skill), the code guide (a new chapter `catalyst-and-reactor.md` begun at A1 and grown by each batch; `FORMATS.md` rows in the commits that change a format), the tutorial (a Field Guide chapter on hydrotreating with D2; the catalyst shop's page with C), and the tooling cleanup (`tools/catalyst-law` stays: it is the fixture's source).
+Once, when the whole work is done, on the owner's word only, with the `merge-prep` skill: the final lane once (`bash tools/merge-lane/lane.sh head`), the CHANGELOG entry, the version proposal (a minor), the translation commit (`translation-commit` skill), the code guide (a new chapter `catalyst-and-reactor.md` begun at A1 and grown by each package on the batch branch; `FORMATS.md` rows in the commits that change a format), the tutorial (a Field Guide chapter on hydrotreating with D2; the catalyst shop's page with C), and the tooling cleanup (`tools/catalyst-law` stays: it is the fixture's source).
 
 ## 11. What is still open
 
 | Input | Blocks | Whose |
 |---|---|---|
-| O4: the word to start | Everything but K0 | The owner |
-| O2: the reading of "share in and out" | Nothing: W2 is written on reading (a) and names what (b) adds | The owner |
-| The three sets of option sheets | S2, C2, W4.6 | The owner, after each set is rendered |
-| K0's settled constants and its fixture | K1 to K3 | The main thread |
-| The ChemSep data set's path for dimethyl disulfide | K1.9 only | The main thread asks the owner if the set is not on the machine |
-| `Kind.reservoir()` membership; `Integrity`'s discovery of unit walls; which GameTest server runs a new batch | W2.1, W2.11, C1's and W2's GameTests | Read by the thread at its start; they were not read in the sweeps |
+| The three sets of option sheets | S2, C2, W4.6 | The owner, after each set is rendered. Brought forward: the main thread designs all three before the build reaches them, so that the picks are in before S2 |
+
+Settled on 2026-12-12:
+
+| Input | Settled as |
+|---|---|
+| O4: the word to start | The owner: "start autonomous work" |
+| O2: the reading of "share in and out" | The owner: "Inside one reactor" (reading (a); section 9.1) |
+| Where the packages meet | The owner: the batch branch; one merge into `main` at the end (section 1.5) |
+| The format numbers | The owner: "Take them on the branch" (section 1.4) |
+| The cuts' 2 MPa span and P0's other open items | The owner: "Raise the checked records"; package P0b (section 5.1) |
+| K0's constants and fixture | Section 2.1 |
+| The ChemSep set for dimethyl disulfide | On this machine inside the DWSIM installation; the compound is in it (K1.9) |
+| `Kind.reservoir()` membership (W2.1) | Read: `EquipmentShape.Kind.reservoir()` is a hand-written expression (drum, storage, cooling tower, desalter, shell boiler). It gates `EquipmentShape.fluidDevice`, the level and sample sensor mounts (`Sensor`) and a vessel's re-registration. Recommended to W2.1: the reactor joins it, as the desalter does, and its shape names no level probe; the thread confirms on the desalter's registration |
+| `Integrity`'s discovery of unit walls (W2.11) | Read: `Integrity.kind` covers a constructed device of `TopologyCompiler.Kind.RESERVOIR` as a vessel (not an open one, a tower, a still pot or a burner). A reactor registered as the desalter is needs no new integrity kind |
+| Which GameTest server runs a new batch (C1, W2) | Lookup (a subagent's, not checked by the main thread): `runFluidGameTestServer -PfluidGameTestRunId=<id> -PfluidGameTestBatches=<batch>`; a test belongs to its template's namespace (`icheme_fluid_test`, `icheme_dense_test`) |
+| Papers not read | Stanislaus and Cooper 1994, González-Cortés 2015 and Li 2015: no law waits for them; closed |
+| The engine's dissolved hydrogen against Korsten and Hoffmann's (P0's comparison) | Stays: the rate laws read the correlation (plan T5); every hydrogen pair stays zero by the owner's rule |

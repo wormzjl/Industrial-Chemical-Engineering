@@ -17,9 +17,9 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-11, revision 2 (the fetched pap
 | # | Question | Options | Recommended |
 |---|---|---|---|
 | O1 | The largest operating pressure is 10 MPa above ambient (`EquipmentShape.MAX_OPERATING_PRESSURE`, every kind) | (a) Raise it to 20 MPa, with a thermo check of the cuts with hydrogen at 350 to 430 °C and 5 to 20 MPa first. (b) Keep 10 MPa: hydrotreating and mild hydrocracking only; a full-conversion hydrocracker (15 to 19 MPa) cannot be built | **Decided: (a).** Owner, 2026-12-11: "Yes, 20 MPa". Package P0, section 12.1 |
-| O2 | "Share in and out whenever possible" | (a) My reading: the zones of one reactor pass their stream to the next with no buffer; the quench mixes inside; the reactor has one account per nozzle. Two reactors in series each keep their accounts, with a line between. (b) Two reactors joined directly also share one account | (a) |
+| O2 | "Share in and out whenever possible" | (a) My reading: the zones of one reactor pass their stream to the next with no buffer; the quench mixes inside; the reactor has one account per nozzle. Two reactors in series each keep their accounts, with a line between. (b) Two reactors joined directly also share one account | **Decided: (a).** Owner, 2026-12-12: "Inside one reactor" |
 | O3 | Papers | Review section 8 | **Done.** The owner fetched the eleven papers on 2026-12-11; the review and the law check use them |
-| O4 | The build | Start stage A after this design is accepted; the stages in the order of section 12 | Owner's word |
+| O4 | The build | Start stage A after this design is accepted; the stages in the order of section 12 | **Decided.** Owner, 2026-12-12: "start autonomous work" |
 
 ### 2.2 Taken (mine, reversible until the named package)
 
@@ -259,7 +259,7 @@ Settled by the fetched papers (review, revision 2): the sulfur classes' absolute
 | Coke's cover by function | One cover for every function stays. Gualda's Table 5 (hydrogenation at 0.31 to 0.07 of its rate once the first coke is on, desulfurisation at 0.65 to 0.79) does not carry to a lined-out unit: the pilot is met within 1.25 with the hydrogenation function whole, 2.05 at 0.3 of it, 2.72 at 0.07 | K0, 2026-12-12: not taken |
 | Coke against acid sites | No term. The level on a vacuum gas oil at 390 °C and 15 MPa is 9.8 wt% of carbon against the read 10 wt% on a used distillate hydrocracking catalyst (US 6,106,695). The two reads on fluorine disagree | K0, 2026-12-12: no term |
 | Coke and sediment in the liquid | Not in this batch (the owner, 2026-12-12: "Later batch"). Read: a thermal model in which coke forms when the asphaltene cores pass their solubility in the oil (Wiehe 1993); particles in the liquid at 6.9 MPa and 430 °C while the catalyst's coke stayed on its curve (Richardson 1996) | A later batch: bed plugging by sediment at high conversion |
-| Thermo above 2 MPa with hydrogen | Not asserted by any test | P0: one qualification run at 350 to 430 °C, 5 to 20 MPa |
+| Thermo above 2 MPa with hydrogen | 1080 flashes of diesel, vacuum gas oil and residue with hydrogen converge up to 20 MPa; the steps across 2 MPa stay within 0.88 % (`G3F12HydroprocessingRegionTest`) | P0, 2026-12-12: held. The naphtha cuts and the records' span follow in P0b (work plan 5.1) |
 
 ## 12. Work packages
 
