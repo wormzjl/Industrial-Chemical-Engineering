@@ -39,7 +39,13 @@ public record Reaction(String id, String revision, String source, List<Use> uses
         // The thermal cracking law (T1) names its compounds in its law: it uses and makes no tag.
         boolean cracking = law instanceof Cracking;
         if (cracking && !makes.isEmpty()) throw new IllegalArgumentException("makes: a cracking law makes no tags, got " + makes.size());
-        int expected = ionisation || kinetic || cracking ? 0 : law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
+        // A catalytic law (K1) names its tags and compound in its law: it uses and makes none through the tag pass, and it
+        // acts at the catalyst bed alone.
+        boolean catalytic = law instanceof Catalytic;
+        if (catalytic && !makes.isEmpty()) throw new IllegalArgumentException("makes: a catalytic law makes no tags, got " + makes.size());
+        if (catalytic != sites.contains(Site.CATALYST_BED) || catalytic && sites.size() != 1)
+            throw new IllegalArgumentException("sites: a catalytic law acts at catalyst_bed alone, and no other law acts there");
+        int expected = ionisation || kinetic || cracking || catalytic ? 0 :law instanceof Equilibrium || law instanceof Transfer transfer && transfer.limit().isEmpty() ? 2 : 1;
         if (uses.size() != expected) throw new IllegalArgumentException("uses: a " + law.name() + " law uses " + expected + " tag" + (expected == 1 ? "" : "s") + ", got " + uses.size());
         if (expected > 0 && uses.getFirst().ratio() != 1) throw new IllegalArgumentException("uses: the first used tag's ratio is 1 (ratios are kg per kg of it), got " + uses.getFirst().ratio());
         var seen = new HashSet<String>();
@@ -73,7 +79,11 @@ public record Reaction(String id, String revision, String source, List<Use> uses
     }
 
     /** The equipment classes a transformation acts at (plan 7.2). */
-    public enum Site { VESSEL, HEAT_SIDE, COLUMN_BOTTOM }
+    public enum Site {
+        VESSEL, HEAT_SIDE, COLUMN_BOTTOM,
+        /** A trickle bed's catalyst (K1): only a {@link Catalytic} law acts there, and the reactor's cycle runs it (K3, W2). */
+        CATALYST_BED
+    }
 
     /**
      * The window (decision D-r5): the temperature at or above {@code minimumKelvin} (0: none) and the phases that must be
@@ -92,7 +102,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * The rate law: one of three (plan 7.1), or the speciation law {@link Ionisation} (plan 7.4), a salt's
      * {@link Equilibrium} (plan 7.5) or a compound's {@link Account} (WPK-2), which are no rates.
      */
-    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic, Cracking {
+    public sealed interface Law permits FirstOrder, Transfer, ThresholdDeposit, Ionisation, Equilibrium, Account, Kinetic, Cracking, Catalytic {
         /** The law's JSON name. */
         String name();
     }
@@ -229,6 +239,132 @@ public record Reaction(String id, String revision, String source, List<Use> uses
             if (!(kelvin > 0)) throw new IllegalArgumentException("temperature: must be above 0 K, got " + kelvin);
             return com.wormzjl.icheme.science.math.DeterministicMath.exp(-activationKelvin * (1 / kelvin - 1 / referenceKelvin));
         }
+    }
+
+    /**
+     * {@code catalytic} (batch 2026-12-12-catalyst-records, K1; CATALYST_REACTOR_PLAN.md section 4.1): a reaction on a
+     * trickle bed's catalyst, run by the reactor's cycle (K3, W2) at {@link Site#CATALYST_BED} alone. No island, tag pass,
+     * plan or site term reads it. Pure data; every number SI.
+     *
+     * <ul>
+     * <li>{@code consumes}: the tag the reaction removes (absent for {@link Family#HYDROCRACKING}, which moves a cut's oil);
+     * {@code part}: one of its part tags, or absent for what the parts leave. {@code makes}: the compound it frees
+     * (hydrogen sulfide, ammonia), or absent.</li>
+     * <li>The rate per kg of catalyst on the reference catalyst's sites ({@code referenceCatalyst}, a design id), first order
+     * in what it consumes: {@code constant exp(-activation/R (1/T - 1/referenceKelvin)) C_H2^hydrogenOrder /
+     * (1 + K_H2S C_H2S (hydrogenReferenceConcentration / C_H2)^ratioPower)^2}, the concentrations dissolved, mol/m³;
+     * {@code K_H2S = hydrogenSulfideConstant exp(hydrogenSulfideHeat/R (1/T - 1/hydrogenSulfideReferenceKelvin))}, m³/mol,
+     * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, metal and
+     * asphaltene families; 1/s at unit space velocity on the reference bed for {@link Family#SATURATION}, relative to the
+     * dissolved hydrogen at {@link Saturation#referencePressurePascal}; kg of oil per kg of catalyst per second for the
+     * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: the acid function's {@code 1 / (1 + K N)}, per
+     * kg/kg of organic nitrogen (0: none).</li>
+     * <li>{@code directShare}: the direct route's share of the rate on the reference catalyst (the rest by hydrogenation).
+     * {@code size}: the reacting molecule, the cut's own or a fixed diameter.</li>
+     * <li>Hydrogen: {@code hydrogenPerUnit} mol per mol of what is consumed, or by route {@code hydrogenDirect} and
+     * {@code hydrogenHydrogenation} weighted by the routes' rates; one mole of it goes into {@code makes}, the rest into
+     * {@code hydrogen_taken}. {@code heatJoulePerMoleHydrogen}: released per mole of hydrogen taken.</li>
+     * <li>{@code bound} ({@link Family#DESULFURISATION} with no part): the sulfur its holders hold, up to a capacity.
+     * {@code becomes} and {@code carried} ({@link Family#ASPHALTENE_CONVERSION}): the tag the consumed tag turns into, and the
+     * tags laid down on the catalyst where it converts. {@code saturation} and {@code kernel}: their families' own terms.</li>
+     * </ul>
+     */
+    public record Catalytic(Family family, Optional<String> consumes, Optional<String> part, Optional<String> makes, double directShare,
+                            double constant, double referenceKelvin, double activationJoulePerMole,
+                            double hydrogenOrder, double hydrogenReferenceConcentration, double ratioPower,
+                            double hydrogenSulfideConstant, double hydrogenSulfideReferenceKelvin, double hydrogenSulfideHeat,
+                            double nitrogenConstant, Size size, double hydrogenPerUnit, double hydrogenDirect, double hydrogenHydrogenation,
+                            double heatJoulePerMoleHydrogen, String referenceCatalyst,
+                            Optional<Bound> bound, Optional<String> becomes, List<String> carried, Optional<Saturation> saturation, Optional<Kernel> kernel) implements Law {
+        /** What a catalytic record does. Saved by name nowhere yet; JSON its name in lower case. */
+        public enum Family { DESULFURISATION, DENITROGENATION, DEMETALLATION, ASPHALTENE_CONVERSION, SATURATION, HYDROCRACKING }
+
+        /** The reacting molecule: the cut's own ({@code ownMolecule}) or a fixed diameter in metres. */
+        public record Size(boolean ownMolecule, double diameterMetres) {
+            public Size {
+                if (ownMolecule ? diameterMetres != 0 : !(diameterMetres > 0) || Double.isInfinite(diameterMetres))
+                    throw new IllegalArgumentException("size: the cut's own molecule, or a diameter_metres above 0 and finite");
+            }
+            public static Size own() { return new Size(true, 0); }
+            public static Size fixed(double metres) { return new Size(false, metres); }
+        }
+
+        /** The bound class: {@code capacity} kg of the consumed tag per kg of the {@code holders} tags together, at most the cut's own. */
+        public record Bound(double capacity, List<String> holders) {
+            public Bound {
+                holders = List.copyOf(holders);
+                if (!(capacity > 0) || Double.isInfinite(capacity)) throw new IllegalArgumentException("bound.capacity: above 0 and finite, got " + capacity);
+                if (holders.isEmpty() || Set.copyOf(holders).size() != holders.size() || holders.stream().anyMatch(h -> h == null || h.isEmpty()))
+                    throw new IllegalArgumentException("bound.holders: one or more different tags");
+            }
+        }
+
+        /**
+         * Saturation's equilibrium: the saturated share {@code y} of the capacity at {@code y / (1 - y) = K f^power}, {@code K}
+         * such that it is a half at {@code halfKelvin} and the hydrogen fugacity {@code halfFugacityPascal}, falling with
+         * {@code heatJoulePerMoleHydrogen} per mole of hydrogen ({@code K f^n = exp(n dH/R (1/T - 1/Thalf)) (f/fhalf)^n});
+         * {@code taken}, the tag that holds the hydrogen; the rate's dissolved hydrogen is relative to its value at
+         * {@code referencePressurePascal} and the law's reference temperature.
+         */
+        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referencePressurePascal, String taken) {
+            public Saturation {
+                if (!(power > 0) || Double.isInfinite(power)) throw new IllegalArgumentException("saturation.power: above 0 and finite, got " + power);
+                if (!(heatJoulePerMoleHydrogen > 0) || Double.isInfinite(heatJoulePerMoleHydrogen)) throw new IllegalArgumentException("saturation.heat_joule_per_mole_hydrogen: above 0 and finite, got " + heatJoulePerMoleHydrogen);
+                if (!(halfKelvin > 0) || Double.isInfinite(halfKelvin)) throw new IllegalArgumentException("saturation.half_kelvin: above 0 and finite, got " + halfKelvin);
+                if (!(halfFugacityPascal > 0) || Double.isInfinite(halfFugacityPascal)) throw new IllegalArgumentException("saturation.half_fugacity_pascal: above 0 and finite, got " + halfFugacityPascal);
+                if (!(referencePressurePascal > 0) || Double.isInfinite(referencePressurePascal)) throw new IllegalArgumentException("saturation.reference_pressure_pascal: above 0 and finite, got " + referencePressurePascal);
+                if (taken == null || taken.isEmpty()) throw new IllegalArgumentException("saturation.taken: a tag");
+            }
+        }
+
+        /**
+         * Hydrocracking's kernel (Stangeland 1974, eqs. 4 to 8): its rate curve over the boiling point and the product shares
+         * take {@code A}, {@code B}, {@code C} from the catalyst's acid support; the record's constant is the rate of the cut
+         * boiling at {@code referenceBoilingKelvin}. {@code ammoniaWeight}: the share of the ammonia's nitrogen that counts
+         * against the acid function beside the organic nitrogen.
+         */
+        public record Kernel(double referenceBoilingKelvin, double ammoniaWeight) {
+            public Kernel {
+                if (!(referenceBoilingKelvin > 0) || Double.isInfinite(referenceBoilingKelvin)) throw new IllegalArgumentException("kernel.reference_boiling_kelvin: above 0 and finite, got " + referenceBoilingKelvin);
+                if (!(ammoniaWeight >= 0 && ammoniaWeight <= 1)) throw new IllegalArgumentException("kernel.ammonia_weight: in 0 to 1, got " + ammoniaWeight);
+            }
+        }
+
+        public Catalytic {
+            Objects.requireNonNull(family); Objects.requireNonNull(consumes); Objects.requireNonNull(part); Objects.requireNonNull(makes);
+            Objects.requireNonNull(size); Objects.requireNonNull(bound); Objects.requireNonNull(becomes); Objects.requireNonNull(saturation); Objects.requireNonNull(kernel);
+            carried = List.copyOf(carried);
+            if (referenceCatalyst == null || referenceCatalyst.isEmpty()) throw new IllegalArgumentException("reference_catalyst: a catalyst design id");
+            if (consumes.isPresent() == (family == Family.HYDROCRACKING)) throw new IllegalArgumentException("consumes: a tag for every family but hydrocracking, which consumes none");
+            if (part.isPresent() && consumes.isEmpty()) throw new IllegalArgumentException("part: only with a consumed tag");
+            for (var name : List.of(consumes, part, makes, becomes)) if (name.isPresent() && name.get().isEmpty()) throw new IllegalArgumentException("consumes, part, makes, becomes: not empty");
+            if (!(directShare >= 0 && directShare <= 1)) throw new IllegalArgumentException("direct_share: in 0 to 1, got " + directShare);
+            if (!(constant > 0) || Double.isInfinite(constant)) throw new IllegalArgumentException("constant: above 0 and finite, got " + constant);
+            if (!(referenceKelvin > 0) || Double.isInfinite(referenceKelvin)) throw new IllegalArgumentException("reference_kelvin: above 0 and finite, got " + referenceKelvin);
+            if (!(activationJoulePerMole >= 0) || Double.isInfinite(activationJoulePerMole)) throw new IllegalArgumentException("activation_joule_per_mole: not negative and finite, got " + activationJoulePerMole);
+            if (!(hydrogenOrder >= 0) || Double.isInfinite(hydrogenOrder)) throw new IllegalArgumentException("hydrogen_order: not negative and finite, got " + hydrogenOrder);
+            if (!(ratioPower >= 0) || Double.isInfinite(ratioPower)) throw new IllegalArgumentException("ratio_power: not negative and finite, got " + ratioPower);
+            if (!(hydrogenSulfideConstant >= 0) || Double.isInfinite(hydrogenSulfideConstant)) throw new IllegalArgumentException("hydrogen_sulfide_constant: not negative and finite, got " + hydrogenSulfideConstant);
+            if (hydrogenSulfideConstant > 0) {
+                if (!(hydrogenSulfideReferenceKelvin > 0) || Double.isInfinite(hydrogenSulfideReferenceKelvin)) throw new IllegalArgumentException("hydrogen_sulfide_reference_kelvin: above 0 and finite with a constant, got " + hydrogenSulfideReferenceKelvin);
+                if (!Double.isFinite(hydrogenSulfideHeat)) throw new IllegalArgumentException("hydrogen_sulfide_heat: finite, got " + hydrogenSulfideHeat);
+                if (!(hydrogenReferenceConcentration > 0) || Double.isInfinite(hydrogenReferenceConcentration)) throw new IllegalArgumentException("hydrogen_reference_concentration: above 0 and finite with a hydrogen sulfide term, got " + hydrogenReferenceConcentration);
+            } else if (hydrogenSulfideReferenceKelvin != 0 || hydrogenSulfideHeat != 0 || ratioPower != 0 || hydrogenReferenceConcentration != 0)
+                throw new IllegalArgumentException("hydrogen_sulfide_constant: 0 needs no reference, heat, ratio power or hydrogen reference");
+            if (!(nitrogenConstant >= 0) || Double.isInfinite(nitrogenConstant)) throw new IllegalArgumentException("nitrogen_constant: not negative and finite, got " + nitrogenConstant);
+            for (double h : new double[]{hydrogenPerUnit, hydrogenDirect, hydrogenHydrogenation, heatJoulePerMoleHydrogen})
+                if (!(h >= 0) || Double.isInfinite(h)) throw new IllegalArgumentException("hydrogen_per_unit, hydrogen_direct, hydrogen_hydrogenation, heat_joule_per_mole_hydrogen: not negative and finite");
+            if (hydrogenPerUnit > 0 && (hydrogenDirect > 0 || hydrogenHydrogenation > 0)) throw new IllegalArgumentException("hydrogen_per_unit: either one value or one per route, not both");
+            if ((hydrogenDirect > 0) != (hydrogenHydrogenation > 0)) throw new IllegalArgumentException("hydrogen_direct, hydrogen_hydrogenation: both or neither");
+            if (bound.isPresent() && (family != Family.DESULFURISATION || part.isPresent())) throw new IllegalArgumentException("bound: only a desulfurisation record of no part");
+            boolean asphaltene = family == Family.ASPHALTENE_CONVERSION;
+            if (becomes.isPresent() != asphaltene) throw new IllegalArgumentException("becomes: exactly for asphaltene_conversion");
+            if (!asphaltene && !carried.isEmpty()) throw new IllegalArgumentException("carried: only for asphaltene_conversion");
+            if (Set.copyOf(carried).size() != carried.size() || carried.stream().anyMatch(c -> c == null || c.isEmpty())) throw new IllegalArgumentException("carried: different tags");
+            if (saturation.isPresent() != (family == Family.SATURATION)) throw new IllegalArgumentException("saturation: exactly for saturation");
+            if (kernel.isPresent() != (family == Family.HYDROCRACKING)) throw new IllegalArgumentException("kernel: exactly for hydrocracking");
+        }
+        @Override public String name() { return "catalytic"; }
     }
 
     /**
