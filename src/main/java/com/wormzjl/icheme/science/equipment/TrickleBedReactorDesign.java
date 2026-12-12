@@ -79,13 +79,166 @@ final class TrickleBedReactorDesign extends UnitDesign {
         return beds * bed(d) * Math.PI * d * d / 4;
     }
 
+    /**
+     * The zone under a distributor that only redistributes the liquid (no quench injected), m (plan W1.5): a redistribution
+     * tray and its vapour space, where an injecting distributor takes {@link #quenchZone}.
+     */
+    static final double REDISTRIBUTION_ZONE = .4;
+
+    /**
+     * The pilot sizes below the 1 m grid, m (plan T11; batch 2026-12-12-reactor-shape-fields, W1.4). Empty until the main
+     * thread's pilot look ({@link PilotReactorLook}) lands, which fills it with 0.4, 0.6 and 0.8: until then every size,
+     * row and layout is the 1 to 5 m grid's.
+     */
+    static final List<Double> PILOT_SIZES = List.of();
+
+    @Override
+    public List<Double> smallSizes() {
+        return PILOT_SIZES;
+    }
+
+    /**
+     * The vessel's vertical layout, read from its shape (shape fields 21, W1.5), in metres above the bottom tangent line:
+     * the tangent length, the top zone's height, each zone's top and bottom (zone 1 the top one), each distributor's height
+     * (the one under zone {@code k} at index {@code k - 1}, the middle of its zone) and whether it injects quench, the
+     * thermowells, each zone's catalyst volume, m³. A zone's height is the height its catalyst fills (plan T14, T15: the
+     * inert layers are no zone). With no stated zones and every distributor injecting ({@code computed}) every figure is
+     * the one before the fields, by the same expressions in the same order; the drawing evaluates them from its own top
+     * tangent ({@link #zoneTop(double, int)}, {@link #distributor(double, int)}, {@link #wells(double, double)}) so its
+     * heights are those of before the fields to the bit. Free of drawing state: the pilot look reads the same record.
+     */
+    record Zones(double diameter, double topZone, double tangent, double[] heights, double[] quench, boolean[] injects,
+                 List<Double> stated, boolean computed) {
+        static Zones of(EquipmentShape shape) {
+            return of(shape.diameter(), (int) shape.tangentLength(), shape.zoneHeights(), shape.thermowells(), shape.quenchMask());
+        }
+
+        /** A reactor of inside diameter {@code d} and {@code beds} beds with nothing stated. */
+        static Zones of(double d, int beds) {
+            return of(d, beds, List.of(), List.of(), EquipmentShape.ALL_QUENCH);
+        }
+
+        static Zones of(double d, int beds, List<Double> zones, List<Double> wells, int mask) {
+            boolean computed = zones.isEmpty() && mask == EquipmentShape.ALL_QUENCH;
+            var heights = new double[beds];
+            var quench = new double[beds - 1];
+            var injects = new boolean[beds - 1];
+            for (int b = 0; b < beds; b++) heights[b] = zones.isEmpty() ? bed(d) : zones.get(b);
+            for (int k = 0; k < beds - 1; k++) {
+                injects[k] = (mask >> k & 1) != 0;
+                quench[k] = injects[k] ? quenchZone(d) : REDISTRIBUTION_ZONE;
+            }
+            double tangent;
+            if (computed) tangent = tangentLength(d, beds);
+            else {
+                tangent = topZone(d);
+                for (double h : heights) tangent += h;
+                for (double q : quench) tangent += q;
+            }
+            return new Zones(d, topZone(d), tangent, heights, quench, injects, List.copyOf(wells), computed);
+        }
+
+        int beds() {
+            return heights.length;
+        }
+
+        /** The top of zone {@code b} (from 1, top first), m, under a top tangent line at {@code top}. */
+        double zoneTop(double top, int b) {
+            if (computed) return top - topZone - (b - 1) * (bed(diameter) + quenchZone(diameter));
+            double y = top - topZone;
+            for (int j = 0; j < b - 1; j++) y -= heights[j] + quench[j];
+            return y;
+        }
+
+        /** The bottom of zone {@code b}, m, under a top tangent line at {@code top}. */
+        double zoneBottom(double top, int b) {
+            return zoneTop(top, b) - heights[b - 1];
+        }
+
+        /** The distributor under zone {@code k} (from 1, the middle of its zone), m, under a top tangent line at {@code top}. */
+        double distributor(double top, int k) {
+            if (computed) return top - topZone - k * bed(diameter) - (k - .5) * quenchZone(diameter);
+            return zoneBottom(top, k) - quench[k - 1] / 2;
+        }
+
+        /** The distributors that inject quench, by the zone over each (from 1), rising order of index. */
+        int[] injecting() {
+            int count = 0;
+            for (boolean i : injects) if (i) count++;
+            var out = new int[count];
+            for (int k = 1, i = 0; k < beds(); k++) if (injects[k - 1]) out[i++] = k;
+            return out;
+        }
+
+        /**
+         * The thermowells' heights, m, under a top tangent line at {@code top} over a bottom one at {@code bottom}: the
+         * stated ones over the bottom tangent, else a thermowell at the top, middle and bottom of each zone.
+         */
+        double[] wells(double top, double bottom) {
+            if (!stated.isEmpty()) {
+                var out = new double[stated.size()];
+                for (int i = 0; i < out.length; i++) out[i] = bottom + stated.get(i);
+                return out;
+            }
+            var out = new double[3 * beds()];
+            for (int b = 1; b <= beds(); b++) {
+                double zoneTop = zoneTop(top, b), h = heights[b - 1];
+                out[3 * b - 3] = zoneTop - .3;
+                out[3 * b - 2] = zoneTop - h / 2;
+                out[3 * b - 1] = zoneTop - h + .3;
+            }
+            return out;
+        }
+
+        /** Each zone's catalyst, m³: its height over the shell's cross-section. */
+        double[] volumes() {
+            var out = new double[beds()];
+            for (int b = 0; b < out.length; b++) out[b] = heights[b] * Math.PI * diameter * diameter / 4;
+            return out;
+        }
+
+        /** The catalyst in every zone, m³. */
+        double catalyst() {
+            if (computed) return TrickleBedReactorDesign.catalyst(diameter, beds());
+            double sum = 0;
+            for (double v : volumes()) sum += v;
+            return sum;
+        }
+    }
+
+    /**
+     * Checks a trickle-bed reactor's stated fields (shape fields 21) against its inside diameter {@code d} and its bed count:
+     * as many zones as beds, each {@link EquipmentShape#MIN_ZONE_HEIGHT} to {@link EquipmentShape#MAX_ZONE_HEIGHT} m; a
+     * quench mask of {@link EquipmentShape#ALL_QUENCH}'s bits with every bit past the last distributor set; at most
+     * {@link EquipmentShape#MAX_THERMOWELLS} thermowells, each inside the tangent length the zones give. Throws
+     * {@link IllegalArgumentException} with the reason.
+     */
+    static void checkStated(double d, int beds, List<Double> zones, List<Double> wells, int mask) {
+        if (!zones.isEmpty() && zones.size() != beds)
+            throw new IllegalArgumentException("A trickle-bed reactor states a zone for each of its " + beds + " beds, not " + zones.size());
+        for (double h : zones)
+            if (!(h >= EquipmentShape.MIN_ZONE_HEIGHT && h <= EquipmentShape.MAX_ZONE_HEIGHT))
+                throw new IllegalArgumentException("A zone is " + EquipmentShape.MIN_ZONE_HEIGHT + " to " + EquipmentShape.MAX_ZONE_HEIGHT + " m high, not " + h);
+        int unused = EquipmentShape.ALL_QUENCH & ~((1 << beds - 1) - 1);
+        if (mask < 0 || mask > EquipmentShape.ALL_QUENCH || (mask & unused) != unused)
+            throw new IllegalArgumentException("A quench mask has a bit for each of the " + (beds - 1) + " distributors and the rest set, not " + mask);
+        if (wells.size() > EquipmentShape.MAX_THERMOWELLS)
+            throw new IllegalArgumentException("A trickle-bed reactor has at most " + EquipmentShape.MAX_THERMOWELLS + " thermowells, not " + wells.size());
+        double tangent = Zones.of(d, beds, zones, List.of(), mask).tangent();
+        for (double h : wells)
+            if (!(h >= 0 && h <= tangent))
+                throw new IllegalArgumentException("A thermowell stands 0 to " + tangent + " m over the bottom tangent line, not " + h);
+    }
+
     TrickleBedReactorDesign() {
         // Computed in its overrides: minSupport.
+        // Layout 3: the stated zones, distributors and thermowells and the pilot sizes' mechanism (shape fields 21, batch
+        // 2026-12-12-reactor-shape-fields, W1.4); every shape without them lays the cells it laid at 2.
         super(new Sizes(1, 5, .5,
                 1, 4,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
-                2));
+                3));
     }
 
     /**
@@ -106,31 +259,37 @@ final class TrickleBedReactorDesign extends UnitDesign {
      */
     @Override
     public int outlets(double size, int length, int support) {
-        return 0b0011 | (platforms(size, length, support).levels().size() % 2 == 0 ? 1 << 3 : 1 << 2);
-    }
-
-    /** The quench injection heights, the platform levels wanted under them, and every platform level under the top deck, rising. */
-    private record Platforms(double[] quench, List<Integer> wanted, List<Integer> levels) {
+        return 0b0011 | (platforms(Zones.of(size, length), support).levels().size() % 2 == 0 ? 1 << 3 : 1 << 2);
     }
 
     /**
-     * The quench zones and the platforms of a reactor of inside diameter {@code d}, {@code beds} beds on a skirt {@code s}
-     * high: a full ring 1.2 m under each injection (no rest platforms: owner 2026-12-01). None on the bottom tangent,
-     * where its brackets would hang off the skirt's top: a metre lower onto the skirt, or higher where the level under it
-     * is in the way.
+     * The quench risers' injection heights (rising index: the riser nearest the trunk first), whether the one riser trims
+     * the inlet in the top zone (a single bed, or no distributor injecting), the platform levels wanted under the
+     * injections, and every platform level under the top deck, rising.
      */
-    private static Platforms platforms(double d, int beds, int s) {
-        double hb = bed(d), zq = quenchZone(d), zt = topZone(d), yT = s + tangentLength(d, beds);
-        int level = (int) Math.floor(yT), risers = Math.max(1, beds - 1);
-        var quench = new double[risers];
+    private record Platforms(double[] quench, boolean trim, List<Integer> wanted, List<Integer> levels) {
+    }
+
+    /**
+     * The quench risers and the platforms of a reactor of zones {@code z} on a skirt {@code s} high: a riser and a full ring
+     * 1.2 m under each injecting distributor (no rest platforms: owner 2026-12-01), none at a distributor that only
+     * redistributes. None on the bottom tangent, where its brackets would hang off the skirt's top: a metre lower onto the
+     * skirt, or higher where the level under it is in the way.
+     */
+    private static Platforms platforms(Zones z, int s) {
+        double yT = s + z.tangent();
+        int level = (int) Math.floor(yT);
+        int[] injecting = z.injecting();
+        boolean trim = injecting.length == 0;
+        var quench = new double[Math.max(1, injecting.length)];
         var wanted = new ArrayList<Integer>();
-        if (beds == 1) quench[0] = Math.min(yT - zt / 2, level - .8);
-        for (int k = 1; k < beds; k++) quench[k - 1] = yT - zt - k * hb - (k - .5) * zq;
-        for (int k = beds - 1; k >= 1; k--) wanted.add((int) Math.floor(quench[k - 1] - 1.2));
+        if (trim) quench[0] = Math.min(yT - z.topZone() / 2, level - .8);
+        for (int i = 0; i < injecting.length; i++) quench[i] = z.distributor(yT, injecting[i]);
+        for (int i = injecting.length - 1; i >= 0; i--) wanted.add((int) Math.floor(quench[i] - 1.2));
         var levels = Access.climbs(0, wanted, level);
         levels.removeLast();
         offTangent(levels, s, level);
-        return new Platforms(quench, wanted, levels);
+        return new Platforms(quench, trim, wanted, levels);
     }
 
     @Override
@@ -140,24 +299,50 @@ final class TrickleBedReactorDesign extends UnitDesign {
 
     @Override
     public Line held(EquipmentShape shape) {
-        int beds = (int) shape.tangentLength();
-        return new Line("trickle_bed_reactor.catalyst", number(catalyst(shape.diameter(), beds)), beds);
+        var z = Zones.of(shape);
+        if (shape.zoneHeights().isEmpty()) return new Line("trickle_bed_reactor.catalyst", number(z.catalyst()), z.beds());
+        // Stated zones (shape fields 21): each zone's catalyst, top first.
+        var each = new ArrayList<String>();
+        for (double v : z.volumes()) each.add(number(v));
+        return new Line("trickle_bed_reactor.catalyst_zones", number(z.catalyst()), z.beds(), String.join(", ", each));
+    }
+
+    /** The tangent length a reactor's shape gives, m: its stated zones', else its beds' (shape fields 21). */
+    static double tangentLength(EquipmentShape shape) {
+        return Zones.of(shape).tangent();
     }
 
     @Override
     public List<Line> datasheet(EquipmentShape shape) {
         double d = shape.diameter();
-        int beds = (int) shape.tangentLength();
-        return List.of(new Line("trickle_bed_reactor.vessel", size(d), number(tangentLength(d, beds)), size(wall(d))),
-                new Line("trickle_bed_reactor.beds", beds, number(bed(d)), number(catalyst(d, beds))));
+        var z = Zones.of(shape);
+        var lines = new ArrayList<Line>();
+        lines.add(new Line("trickle_bed_reactor.vessel", size(d), number(z.tangent()), size(wall(d))));
+        if (shape.zoneHeights().isEmpty()) lines.add(new Line("trickle_bed_reactor.beds", z.beds(), number(bed(d)), number(z.catalyst())));
+        else {
+            var each = new ArrayList<String>();
+            for (double h : z.heights()) each.add(number(h));
+            lines.add(new Line("trickle_bed_reactor.zones", z.beds(), String.join(", ", each), number(z.catalyst())));
+        }
+        // A distributor that only redistributes (shape fields 21): how many of them inject.
+        if (shape.quenchMask() != EquipmentShape.ALL_QUENCH)
+            lines.add(new Line("trickle_bed_reactor.distributors", z.injecting().length, z.beds() - 1));
+        if (!shape.thermowells().isEmpty()) lines.add(new Line("trickle_bed_reactor.thermowells", shape.thermowells().size()));
+        return List.copyOf(lines);
     }
 
     @Override
     void build(ProcessUnit u) {
+        var zones = Zones.of(u.shape);
+        // A pilot size (plan T11) has its own look: flanged heads in an open steel frame. Unreachable while PILOT_SIZES is empty.
+        if (u.shape.diameter() < 1 - 1e-9) {
+            PilotReactorLook.build(u, zones);
+            return;
+        }
         var pipework = u.mesh.pipework();
         double d = u.shape.diameter(), r = d / 2, shell = r + wall(d), wall = shell + insulation(d), skirt = shell;
-        int beds = (int) u.shape.tangentLength(), s = u.shape.support();
-        double hb = bed(d), zq = quenchZone(d), zt = topZone(d), yB = s, yT = s + tangentLength(d, beds);
+        int s = u.shape.support();
+        double yB = s, yT = s + zones.tangent();
         int n = ProcessUnit.sides(2 * wall), level = (int) Math.floor(yT);
         double outer = wall + Access.MIN_DECK, a = ProcessUnit.centre(outer + .1);
         double[] axis = {a, 0, a};
@@ -203,9 +388,9 @@ final class TrickleBedReactorDesign extends UnitDesign {
                 .4 * q, Material.PIPE);
 
         // ---- The quench zones and the platforms (platforms).
-        int risers = Math.max(1, beds - 1);
-        var plan = platforms(d, beds, s);
+        var plan = platforms(zones, s);
         double[] quench = plan.quench();
+        int risers = quench.length;
         var wanted = plan.wanted();
         var levels = plan.levels();
         // Caged ladders alternate between the back and the right, the one onto the top deck at the back (the column's
@@ -242,6 +427,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         double riserRadius = rq / 2;
         int riserSides = ProcessUnit.tubeSides(riserRadius);
         for (int k = 1; k <= risers; k++) {
+            // Riser k (from the trunk) at the k-th injecting distributor; its valve over the deck wanted under it.
             double t = t0 + spread * (k - 1) * step, y = quench[k - 1];
             double[] foot = around(a, a, rr, t, yh), bend = around(a, a, rr, t, y), into = around(a, a, wall - .05, t, y);
             if (k > 1) pipework.sphere(foot, .52 * q, nq, Material.PIPE);
@@ -250,15 +436,15 @@ final class TrickleBedReactorDesign extends UnitDesign {
             u.solids.add(Solid.ring(a, a, y - riserRadius, y + riserRadius, wall - .05, rr + riserRadius, t - riserRadius / wall, t + riserRadius / wall));
             fittings.add(new double[]{y - .2, y + .2});
             double[] start = foot;
-            if (beds > 1) {
-                double flangeTop = u.valve(foot[0], wanted.get(beds - 1 - k) + Access.DECK + .8, foot[2], riserRadius, outward(t));
+            if (!plan.trim()) {
+                double flangeTop = u.valve(foot[0], wanted.get(risers - k) + Access.DECK + .8, foot[2], riserRadius, outward(t));
                 start = new double[]{foot[0], flangeTop, foot[2]};
                 u.line(riserRadius, riserSides, Material.PIPE, foot, start);
             }
             // The upper spool starts at the valve flange, limiting the bend to the clearance above it.
             u.roundedTube(riserRadius, riserSides, Material.PIPE, start, bend, into);
         }
-        if (beds == 1 && yh - PORT_ROW >= 1.2) u.valve(port[0], (PORT_ROW + yh) / 2, port[2], q / 2, facing);
+        if (plan.trim() && yh - PORT_ROW >= 1.2) u.valve(port[0], (PORT_ROW + yh) / 2, port[2], q / 2, facing);
 
         // ---- The top: the nozzle, its elbow's run to the front with the hydrogen tee, the davit.
         double p = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.15, .15 * d)), h2 = Math.min(PipeSizes.MAX_OUTSIDE, Math.max(.1, .1 * d)), edge = wall + TOP_DECK;
@@ -280,14 +466,11 @@ final class TrickleBedReactorDesign extends UnitDesign {
         // ---- Trunnions under the top deck's girders on the diagonal between the ladders and the risers.
         trunnions(u, a, wall, d, level, girder, fittings, -Math.PI / 4, 3 * Math.PI / 4);
 
-        // ---- A thermowell at the top, middle and bottom of each bed, back left, off the platforms.
-        for (int b = 1; b <= beds; b++) {
-            double bedTop = yT - zt - (b - 1) * (hb + zq);
-            for (double y : new double[]{bedTop - .3, bedTop - hb / 2, bedTop - hb + .3}) {
-                if (!clear(y, levels, .75, .15)) continue;
-                u.thermowell(a, a, wall, Math.PI / 4, y);
-                fittings.add(new double[]{y - .1, y + .1});
-            }
+        // ---- The thermowells, back left, off the platforms: the stated ones, else at the top, middle and bottom of each bed.
+        for (double y : zones.wells(yT, yB)) {
+            if (!clear(y, levels, .75, .15)) continue;
+            u.thermowell(a, a, wall, Math.PI / 4, y);
+            fittings.add(new double[]{y - .1, y + .1});
         }
         bands(u, up, wall, n, yB, yT, level, girder, levels, fittings);
         u.round(a, a, 0, yB, skirt, 1);

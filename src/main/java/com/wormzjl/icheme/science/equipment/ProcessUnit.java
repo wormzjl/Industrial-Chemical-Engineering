@@ -137,8 +137,8 @@ public final class ProcessUnit {
         var design = UnitDesign.of(kind);
         String name = kind.name().toLowerCase(Locale.ROOT);
         if (!design.banks() && !bank.equals(Bank.ONE)) throw new IllegalArgumentException("Only air coolers are built in banks");
-        if (!(diameter >= design.minSize() - 1e-9 && diameter <= design.maxSize() + 1e-9) || Math.abs(design.snap(diameter) - diameter) > 1e-9)
-            throw new IllegalArgumentException("A " + name + "'s size must be one of its sizes from " + design.minSize() + " to " + design.maxSize() + ", not " + diameter);
+        if (!(diameter >= design.leastSize() - 1e-9 && diameter <= design.maxSize() + 1e-9) || Math.abs(design.snap(diameter) - diameter) > 1e-9)
+            throw new IllegalArgumentException("A " + name + "'s size must be one of its sizes from " + design.leastSize() + " to " + design.maxSize() + ", not " + diameter);
         if (length != Math.rint(length) || length < design.minLength(diameter) || length > design.maxLength(diameter))
             throw new IllegalArgumentException("A " + name + "'s " + (design.lengthInMetres() ? "length" : "count") + " must be " + design.minLength(diameter) + " to "
                     + design.maxLength(diameter) + (design.lengthInMetres() ? " whole metres" : "") + ", not " + length);

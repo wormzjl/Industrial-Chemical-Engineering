@@ -325,6 +325,15 @@ public final class ShapeRepair {
         }
     }
 
+    /**
+     * Checks a trickle-bed reactor's stated zones, thermowells and quench mask against {@code shape}'s diameter and beds
+     * (shape fields 21, W1.2), as the shape itself would; throws {@link IllegalArgumentException} with the reason. The
+     * shell's reader checks a saved field here before it makes the shape, so a refused one is dropped with a repair line.
+     */
+    public static void checkReactor(EquipmentShape shape, List<Double> zones, List<Double> wells, int mask) {
+        TrickleBedReactorDesign.checkStated(shape.diameter(), (int) shape.tangentLength(), zones, wells, mask);
+    }
+
     /** Reads {@code saved} (see the class comment); never throws for any saved value. */
     public static Read read(Saved saved) {
         var kind = kind(saved.kind()).orElse(null);
