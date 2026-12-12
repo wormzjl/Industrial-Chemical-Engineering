@@ -34,8 +34,9 @@ import java.util.function.Function;
  * <li>a zone with no catalyst item has no bed: its stream passes unchanged;</li>
  * <li>the hydraulics at the inlet's phases (pressure drop over the filled height, liquid saturation, wetting);</li>
  * <li>the march ({@link StiffMarch}) slice by slice over the catalyst's mass, each slice with its own wear
- * ({@link Activity}): the states are each sulfur and nitrogen class's extent ({@code -ln} of its share left, which grows
- * near linearly with the catalyst passed), each cut's saturation (its share of the capacity held) and each cut's cracking extent; the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
+ * ({@link Activity}): the states are each sulfur and nitrogen class's extent {@code u} ({@code -ln} of its share left) and each
+ * cut's cracking extent, marched as {@code ln(1 + u)} (smooth, and a fixed tolerance on it is a relative one on a large extent),
+ * and each cut's saturation (its share of the capacity held); the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
  * the heat over the stream's heat capacity, the slope taken from the last flash: the zone above's for the first half (the
  * top zone: the thermo's heat capacity, or the stated estimate), the half-way {@code ph} flash's for the second;</li>
  * <li>the metals and asphaltenes on each slice by {@link Wear#pass} at the slice's temperature;</li>
@@ -49,8 +50,8 @@ public final class BedSolve {
     private BedSolve() {
     }
 
-    /** The march's tolerance on the states: an extent's, so a class's share left to a relative 1e-5. */
-    public static final double TOLERANCE = 1e-5;
+    /** The march's tolerance on the states: on {@code ln(1 + u)}, so a class's share left to a relative {@code 1e-4 (1 + u)}. */
+    public static final double TOLERANCE = 1e-4;
     /** A slice's march stops this far above its catalyst's limit temperature (K): the zone is marked {@code EXCURSION}. */
     public static final double EXCURSION_KELVIN = 100;
     /** The coke law's reference hydrogen pressure, Pa (the law check's {@code COKE_REF.pH2}; its temperature is {@link CokeLaw#REFERENCE_KELVIN}). */
@@ -71,16 +72,16 @@ public final class BedSolve {
             kernel = List.copyOf(kernel);
         }
 
-        /** The cuts of {@code axis} from {@code catalog}'s package {@code packageId}; the axis's cuts lead it. */
+        /** The cuts of {@code axis} from {@code catalog}'s package {@code packageId}: the kernel's by {@link BedTable.Axis#cutIndices}. */
         public static Cuts of(MaterialCatalog catalog, String packageId, BedTable.Axis axis) {
             var pack = catalog.requirePackage(packageId);
             var species = catalog.crackingSpecies(packageId);
             var conserved = catalog.conservedComponents(packageId);
             double[] saturableAll = catalog.saturableHydrogen(packageId);
-            int n = axis.components().size(), cuts = 0;
-            while (cuts < n && axis.cut()[cuts]) cuts++;
-            for (int i = cuts; i < n; i++) if (axis.cut()[i]) throw new IllegalArgumentException("the axis's cuts lead it: " + axis.components().get(i) + " follows a compound");
-            double[] share = new double[n], saturable = new double[n], density = new double[n], boiling = new double[cuts];
+            int n = axis.components().size();
+            int[] cutIndex = axis.cutIndices();
+            int cuts = cutIndex.length;
+            double[] share = new double[n], saturable = new double[n], density = new double[n], boiling = new double[cuts], boilingAll = new double[n];
             Double[] lower = new Double[cuts], upper = new Double[cuts];
             for (int i = 0; i < n; i++) {
                 String id = axis.components().get(i);
@@ -91,17 +92,15 @@ public final class BedSolve {
                 }
                 int k = conserved.indexOf(id);
                 if (k >= 0) saturable[i] = saturableAll[k];
-                if (i < cuts) {
-                    int p = pack.components().indexOf(id);
-                    var property = pack.properties().get(p);
+                int kernel = axis.kernelIndex(i);
+                if (kernel >= 0) {
+                    var property = pack.properties().get(pack.components().indexOf(id));
                     density[i] = property.density();
-                    boiling[i] = property.normalBoilingPoint();
-                    lower[i] = catalog.name(id).lowerKelvin();
-                    upper[i] = catalog.name(id).upperKelvin();
+                    boilingAll[i] = boiling[kernel] = property.normalBoilingPoint();
+                    lower[kernel] = catalog.name(id).lowerKelvin();
+                    upper[kernel] = catalog.name(id).upperKelvin();
                 }
             }
-            double[] boilingAll = new double[n];
-            System.arraycopy(boiling, 0, boilingAll, 0, cuts);
             return new Cuts(StangelandKernel.cuts(boiling, lower, upper), share, saturable, density, boilingAll);
         }
     }
@@ -426,8 +425,10 @@ public final class BedSolve {
         var crackables = new ArrayList<Crackable>();
         Reaction.Catalytic vanadium = null, nickel = null, asphaltenes = null;
         int vanadiumRecord = -1, nickelRecord = -1, asphalteneRecord = -1;
-        int nCuts = cuts.kernel().size();
-        double[] cutHydrogen = java.util.Arrays.copyOf(cuts.hydrogenShare(), nCuts);
+        int[] cutIndex = axis.cutIndices();
+        int nCuts = cutIndex.length;
+        double[] cutHydrogen = new double[nCuts];
+        for (int k = 0; k < nCuts; k++) cutHydrogen[k] = cuts.hydrogenShare()[cutIndex[k]];
         for (int r = 0; r < in.records().size(); r++) {
             if (!(in.records().get(r).law() instanceof Reaction.Catalytic law)) continue;
             switch (law.family()) {
@@ -459,12 +460,13 @@ public final class BedSolve {
                     var k = kernel.get();
                     double referenceRate = StangelandKernel.stangelandRate(k.a(), law.kernel().orElseThrow().referenceBoilingKelvin());
                     if (!(referenceRate > 0)) continue;
-                    for (int c = 0; c < nCuts; c++) {
+                    for (int ck = 0; ck < nCuts; ck++) {
+                        int c = cutIndex[ck];
                         double m = stream.moles()[c] * mass[c];
                         if (!(m > 0)) continue;
                         double rate = StangelandKernel.stangelandRate(k.a(), cuts.boilingKelvin()[c]);
                         if (!(rate > 0)) continue;
-                        var row = StangelandKernel.row(cuts.kernel(), c, k.b(), k.c(), StangelandKernel.Form.STANGELAND);
+                        var row = StangelandKernel.row(cuts.kernel(), ck, k.b(), k.c(), StangelandKernel.Form.STANGELAND);
                         if (row.isEmpty()) continue;
                         double g = StangelandKernel.hydrogenPerKilogram(row.get(), cuts.hydrogenShare()[c], cutHydrogen,
                                 axis.butanes() >= 0 ? cuts.hydrogenShare()[axis.butanes()] : 0, axis.pentanes() >= 0 ? cuts.hydrogenShare()[axis.pentanes()] : 0);
@@ -643,7 +645,7 @@ public final class BedSolve {
         double hydrogenMass = axis.molarMass()[axis.hydrogen()];
         for (int k = 0; k < nk; k++) {
             var kl = klasses.get(k);
-            double gone = -DeterministicMath.expm1(-y[k]);
+            double gone = -DeterministicMath.expm1(-DeterministicMath.expm1(y[k]));
             double atoms = kl.amount() * gone / kl.atomMass();
             double h = atoms * rateHydrogen[k];
             d.hydrogen += h;
@@ -659,7 +661,7 @@ public final class BedSolve {
         }
         for (int k = 0; k < crackables.size(); k++) {
             var c = crackables.get(k);
-            double moles = -DeterministicMath.expm1(-y[nk + ns + k]) * c.mass() * c.hydrogen() / hydrogenMass;
+            double moles = -DeterministicMath.expm1(-DeterministicMath.expm1(y[nk + ns + k])) * c.mass() * c.hydrogen() / hydrogenMass;
             d.hydrogen += moles;
             d.heat += moles * c.law().heatJoulePerMoleHydrogen();
         }
@@ -704,7 +706,7 @@ public final class BedSolve {
         for (int k = 0; k < nk; k++) {
             var kl = klasses.get(k);
             var rate = BedKinetics.first(kl.row(), pellet, in.catalysts().reference().apply(kl.law().referenceCatalyst()), pores, liquid, kl.diameter());
-            out[k] = rate.constant() / liquidVolumeFlow;
+            out[k] = rate.constant() / liquidVolumeFlow * DeterministicMath.exp(-y[k]);
         }
         double spaceTime = standard > 0 && cutMass > 0 ? standard / (pellet.bulkDensity() * cutMass) : 0; // s of space time per kg of catalyst
         for (int k = 0; k < ns; k++) {
@@ -729,7 +731,7 @@ public final class BedSolve {
                 double inhibition = 1 / (1 + law.nitrogenConstant() * (organic + weight * ammonia));
                 double rate = law.constant() * cr.relative() * RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin) * inhibition
                         * acidFunction(pellet) * pores.sites() * wetting;
-                out[nk + ns + k] = cutMass > 0 ? rate / cutMass : 0;
+                out[nk + ns + k] = cutMass > 0 ? rate / cutMass * DeterministicMath.exp(-y[nk + ns + k]) : 0;
             }
         }
     }
@@ -759,7 +761,7 @@ public final class BedSolve {
         int nk = klasses.size(), ns = saturables.size();
         for (int k = 0; k < nk; k++) {
             var kl = klasses.get(k);
-            double extent = y[k];
+            double extent = DeterministicMath.expm1(y[k]);
             if (extent > 0) conversions.add(new BedTable.Conversion(kl.record(), kl.carrier(), extent, kelvin, kl.law().activationJoulePerMole(), rateHydrogen[k], 0));
         }
         for (int k = 0; k < ns; k++) {
@@ -792,7 +794,7 @@ public final class BedSolve {
         var cracks = new ArrayList<BedTable.Crack>();
         for (int k = 0; k < crackables.size(); k++) {
             var cr = crackables.get(k);
-            double cracked = y[nk + ns + k];
+            double cracked = DeterministicMath.expm1(y[nk + ns + k]);
             if (!(cracked > 0)) continue;
             cracks.add(new BedTable.Crack(cr.record(), cr.cut(), cracked, kelvin,
                     cr.law().activationJoulePerMole(), cr.row(), cr.hydrogen()));

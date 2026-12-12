@@ -405,16 +405,17 @@ public final class BedCycle {
         if (!(cracked > 0)) return;
         var axis = table.axis();
         double[] mass = axis.molarMass();
-        int j = crack.cut();
+        int j = crack.cut(), own = axis.kernelIndex(j) + 2;
+        int[] cuts = axis.cutIndices();
         var row = crack.row();
         double cutMass = work.moles[j] * mass[j];
         double hydrogen = cracked * crack.hydrogenPerKilogram(), products = cracked + hydrogen, share = 1 - row.kept();
         int entries = row.entries(), keptEntry = entries - 1, largest = -1;
-        for (int k = 0; k < keptEntry; k++) if (k != j + 2 && (largest < 0 || row.entry(k) > row.entry(largest))) largest = k;
+        for (int k = 0; k < keptEntry; k++) if (k != own && (largest < 0 || row.entry(k) > row.entry(largest))) largest = k;
         double[] made = new double[keptEntry];
         double others = 0;
         for (int k = 0; k < keptEntry; k++) {
-            if (k == largest || k == j + 2) continue;
+            if (k == largest || k == own) continue;
             made[k] = products * row.entry(k) / share;
             others += made[k];
         }
@@ -422,7 +423,7 @@ public final class BedCycle {
         double toCuts = 0;
         for (int k = 0; k < keptEntry; k++) {
             if (made[k] == 0) continue;
-            int target = k == 0 ? axis.butanes() : k == 1 ? axis.pentanes() : k - 2;
+            int target = k == 0 ? axis.butanes() : k == 1 ? axis.pentanes() : cuts[k - 2];
             work.mole(target, made[k] / mass[target]);
             if (k >= 2) toCuts += made[k];
         }
@@ -444,7 +445,7 @@ public final class BedCycle {
             for (int k = 2; k < keptEntry; k++) {
                 if (!(made[k] > 0)) continue;
                 double part = k == lastCut ? rest : carried * made[k] / toCuts;
-                work.tag(t, k - 2, part);
+                work.tag(t, cuts[k - 2], part);
                 rest -= part;
             }
         }

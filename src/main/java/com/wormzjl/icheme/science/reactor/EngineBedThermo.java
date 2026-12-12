@@ -42,6 +42,13 @@ public final class EngineBedThermo implements BedThermo {
         return components;
     }
 
+    /** The bed's axis on this thermo's components, in its order: the model's molar masses (kg/mol), the cuts by kind, {@code tags}. */
+    public BedTable.Axis axis(List<com.wormzjl.icheme.science.solute.TagKind> tags) {
+        boolean[] cut = new boolean[components.size()];
+        for (int i = 0; i < cut.length; i++) cut[i] = cutDensity[i] > 0;
+        return BedTable.Axis.of(components, molarMass.clone(), cut, tags);
+    }
+
     @Override public Flash tp(double kelvin, double pascal, double[] moles, Runnable checkpoint) {
         FluidThermodynamics.State state;
         try {

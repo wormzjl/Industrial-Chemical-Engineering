@@ -66,6 +66,23 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
         public int tag(String name) {
             return tags.indexOf(name);
         }
+
+        /** The cut components in the axis's order: the kernel's cuts, its entry {@code 2 + i} the component {@code cutIndices()[i]}. */
+        public int[] cutIndices() {
+            int n = 0;
+            for (boolean c : cut) if (c) n++;
+            int[] out = new int[n];
+            for (int i = 0, k = 0; i < cut.length; i++) if (cut[i]) out[k++] = i;
+            return out;
+        }
+
+        /** The kernel's index of component {@code component}, a cut; -1 for a compound. */
+        public int kernelIndex(int component) {
+            if (!cut[component]) return -1;
+            int k = 0;
+            for (int i = 0; i < component; i++) if (cut[i]) k++;
+            return k;
+        }
     }
 
     /**
