@@ -30,14 +30,16 @@ import org.junit.jupiter.api.Test;
  * rise from ambient + 10 MPa to ambient + 20 MPa rests on. The crude cuts' records end at 2 MPa ({@code fluid_domain}); above
  * it they extrapolate on PR78 with a notice, never a hold (rules/physics.md, thermo validity).
  *
- * <p>Feeds: the medium and the heavy crude's diesel ({@code crude_pc05} to {@code 07}), vacuum gas oil ({@code 08} to
- * {@code 10}) and residue ({@code 10} to {@code 12}), each cut in its preset's proportions, one mole of oil, with hydrogen at
+ * <p>Feeds: the medium and the heavy crude's naphtha ({@code crude_pc01} to {@code 04}, package P0b), diesel ({@code crude_pc05}
+ * to {@code 07}), vacuum gas oil ({@code 08} to {@code 10}) and residue ({@code 10} to {@code 12}), so that all twelve cuts are
+ * carried, each cut in its preset's proportions, one mole of oil, with hydrogen at
  * 300, 800 and 1500 Nm³ per m³ of oil and hydrogen sulfide at 1 mol% of the gas. Conventions: a normal cubic metre at 0 °C
  * and 1 atm (44.615 mol); the oil's volume from each cut's standard liquid density (15.6 °C); every hydrogen pair is zero (the
  * owner's rule), as the package derives it.</p>
  *
  * <ul>
- *   <li>A TP flash at 573.15, 623.15, 673.15 and 703.15 K and 2, 5, 10, 15 and 20 MPa, and a PH flash back at each state's
+ *   <li>A TP flash at 573.15, 623.15, 673.15 and 703.15 K and 2, 5, 10, 15 and 20 MPa and at the largest operating pressure
+ *   itself ({@code EquipmentShape.MAX_OPERATING_PRESSURE}, 20.101325 MPa, package P0b), and a PH flash back at each state's
  *   enthalpy: every flash converges, and the PH flash returns the TP temperature within {@link #PH_TOLERANCE}.</li>
  *   <li>Continuity across 2 MPa, where the cuts' data end: TP at 1.8 to 2.2 MPa in steps of 0.1 MPa. Per step the phase
  *   amounts (each phase's share of the feed, percentage points), the oil phase's mass density (a feed all vaporised: its
@@ -55,7 +57,7 @@ import org.junit.jupiter.api.Test;
 class G3F12HydroprocessingRegionTest {
     static final String PACKAGE = FluidMaterialCatalog.NETWORK_PACKAGE;
     static final double[] T = {573.15, 623.15, 673.15, 703.15};
-    static final double[] P = {2e6, 5e6, 10e6, 15e6, 20e6};
+    static final double[] P = {2e6, 5e6, 10e6, 15e6, 20e6, com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE};
     static final double[] EDGE = {1.8e6, 1.9e6, 2.0e6, 2.1e6, 2.2e6};
     static final double[] HYDROGEN = {300, 800, 1500};
     /** Moles in a normal cubic metre, 0 °C and 1 atm. */
@@ -65,7 +67,7 @@ class G3F12HydroprocessingRegionTest {
 
     record Cut(String label, int first, int last) {}
 
-    static final List<Cut> CUTS = List.of(new Cut("diesel", 5, 7), new Cut("vacuum gas oil", 8, 10), new Cut("residue", 10, 12));
+    static final List<Cut> CUTS = List.of(new Cut("naphtha", 1, 4), new Cut("diesel", 5, 7), new Cut("vacuum gas oil", 8, 10), new Cut("residue", 10, 12));
 
     static final Map<String, Double> DECLARED = declared();
 
@@ -228,7 +230,7 @@ class G3F12HydroprocessingRegionTest {
                     String where = f("%s %s %s Nm3/m3", crudeLabel, cut.label(), G3Support.number(nm3));
                     for (double t : T) {
                         for (double p : P) {
-                            String at = f("%s %.2f K %.0f MPa", where, t, p / 1e6);
+                            String at = f("%s %.2f K %s MPa", where, t, G3Support.number(p / 1e6));
                             var result = engine.tp(EquilibriumRequest.tp(t, p, basis, feed, PhaseCompetition.FLUID_ONLY), engine.newWorkspace());
                             requests++;
                             if (!result.converged()) {
@@ -238,7 +240,7 @@ class G3F12HydroprocessingRegionTest {
                                 continue;
                             }
                             var s = read(result, evaluator, cuts, hydrogen, total, p);
-                            coverage.merge(f("%.0f MPa %s", p / 1e6, s.coverage()), 1, Integer::sum);
+                            coverage.merge(f("%s MPa %s", G3Support.number(p / 1e6), s.coverage()), 1, Integer::sum);
                             var back = engine.ph(EquilibriumRequest.ph(p, result.enthalpy(), basis, feed, PhaseCompetition.FLUID_ONLY),
                                     engine.newWorkspace());
                             requests++;
