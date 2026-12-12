@@ -67,17 +67,18 @@ public final class ColumnTemplates {
 
     /** The stream templates a feed lists: the catalog's own mixtures, then the library's, with their conditions. One holding a component the sheet's axis has not is left out. */
     public static List<FileColumns.StreamTemplate> streams(Minecraft minecraft, MaterialCatalog catalog, StreamProps.Fluids fluids) {
-        return streams(FluidPresetCatalog.resolve(catalog), library(minecraft).refresh(V3ClientPresets.Kind.MIXTURE), fluids, ColumnTemplates::name);
+        return streams(FluidPresetCatalog.resolve(catalog), library(minecraft).refresh(V3ClientPresets.Kind.MIXTURE), fluids, ColumnTemplates::name, ColumnTemplates::name);
     }
 
-    static List<FileColumns.StreamTemplate> streams(List<FluidPresetCatalog.Preset> presets, V3ClientPresets.Snapshot snapshot, StreamProps.Fluids fluids, Function<V3ClientPresets.Preset, String> names) {
+    /** As {@link #streams(Minecraft, MaterialCatalog, StreamProps.Fluids)}: the catalog's mixtures named by {@code presetNames}, the library's by {@code names}. */
+    static List<FileColumns.StreamTemplate> streams(List<FluidPresetCatalog.Preset> presets, V3ClientPresets.Snapshot snapshot, StreamProps.Fluids fluids, Function<FluidPresetCatalog.Preset, String> presetNames, Function<V3ClientPresets.Preset, String> names) {
         var out = new ArrayList<FileColumns.StreamTemplate>();
         var axis = fluids.axis();
         for (var preset : presets) {
             var amounts = new LinkedHashMap<String, Double>();
             double[] shares = preset.moleFractions();
             for (int i = 0; i < shares.length && i < axis.size(); i++) if (shares[i] > 0) amounts.put(axis.get(i), shares[i]);
-            out.add(new FileColumns.StreamTemplate(preset.name(), amounts, Double.NaN, Double.NaN, Double.NaN));
+            out.add(new FileColumns.StreamTemplate(presetNames.apply(preset), amounts, Double.NaN, Double.NaN, Double.NaN));
         }
         var properties = fluids.pack().properties();
         for (var entry : snapshot.entries()) {
@@ -108,8 +109,20 @@ public final class ColumnTemplates {
         library(minecraft).delete(V3ClientPresets.Kind.COLUMN, file);
     }
 
-    private static String name(V3ClientPresets.Preset preset) {
+    /** A library preset's name in the player's language: its translation key's line, its own name where it has no key (the player's own). */
+    static String name(V3ClientPresets.Preset preset) {
         return preset.translationKey().isBlank() ? preset.name() : Component.translatable(preset.translationKey()).getString();
+    }
+
+    /** A catalog preset's name in the player's language: the line of {@link #key}, its data label where the language has none (a data pack's own preset). */
+    static String name(FluidPresetCatalog.Preset preset) {
+        return Component.translatableWithFallback(key(preset), preset.name()).getString();
+    }
+
+    /** A catalog preset's language key, from its id: {@code gui.icheme.fluid_preset.<path>}, a namespace other than icheme kept ahead of the path. */
+    static String key(FluidPresetCatalog.Preset preset) {
+        String id = preset.id().startsWith("icheme:") ? preset.id().substring("icheme:".length()) : preset.id();
+        return "gui.icheme.fluid_preset." + id.replace(':', '.');
     }
 
     /** The library as it stands on disk now: read again each time, as the calculator's Refresh reads it. */
