@@ -141,7 +141,7 @@ For each zone in order:
 
 1. The inlet: the zone above's outlet plus the distributor's quench, mixed at constant enthalpy by the engine's flash.
 2. The engine's flash at the inlet, the middle and the outlet gives the liquid and gas amounts, densities, viscosity and the gas's partial pressures. A zone with no liquid runs as a gas-phase bed (naphtha service).
-3. Hydraulics: pressure drop and liquid saturation (Larachi 1991; the relative-permeability form as its fallback), wetting (Al-Dahhan and Dudukovic 1995), with the bed void less the deposits in the slice.
+3. Hydraulics: pressure drop and liquid saturation (Larachi 1991; the relative-permeability form as its fallback), wetting (Al-Dahhan and Dudukovic 1995), with the pellet's bed void (2026-12-12: every deposit of the wear laws is inside the pellets, so none narrows the bed; a crust or deposits between pellets raising the pressure drop over a run is not modelled, an open item).
 4. The march (`StiffMarch`) along the zone on the cuts' amounts, the tags, the gas species and the temperature, with each slice's catalyst state.
 5. The zone's row of the table: per reaction and lump the extent `k τ` at the solved state with its activation energy; the cracking matrix; hydrogen and heat per unit converted; the temperature profile; the pressure drop; the deposit rates per slice per unit of feed.
 
