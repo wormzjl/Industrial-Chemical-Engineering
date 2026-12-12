@@ -145,6 +145,8 @@ Named misses the build inherits (design plan, section 11): the deposit's profile
 
 ### 3.1 Package K1: records, the `catalytic` law, tags
 
+**Built** (2026-12-12): branch `claude/catalyst-records-55c28b`, head `11d239e6d`, merged into the batch branch at `cf541f325`. Its review, with the `catalytic` law's field list and the run table: [CATALYST_RECORDS_REVIEW.md](../2026-12-12-catalyst-records/CATALYST_RECORDS_REVIEW.md). Checked by the main thread: every record's constant against the fixture (the four sulfur classes, both metals, the asphaltenes, both nitrogen classes, saturation, hydrocracking); the three law-check files equal to the batch branch's. K1 was tested on `main` without P0; the two meet at the merge, compiled first by K2.
+
 - **Goal.** The data the laws read: a law type and a site on reaction records, the reaction records, five tags, the cuts' new content, support, phase and design records, one compound. No behaviour changes: no existing unit reads any of it.
 - **Thread.** Sub-thread, Opus, medium. Lane: `science/reaction`, `science/solute`, `science/material` (hot file `MaterialCatalog`: this package holds it while it runs; no other batch in the thermo lane at that time), a new `science/catalyst`, and one added case in each of `runtime/fluid/Reactions`, `science/plant/column/BottomSite`, `science/flowsheet/SheetReactions`, `science/flowsheet/SheetCompounds`, `science/fluid/thermo/FluidThermodynamics` and `science/reaction/SurfaceCoking` (K1.3).
 - **Read first.** `rules/saves.md`; code guide chapters on the material catalog and on solutes and reactions; `tools/compound-import/README.md`; `tools/crude-grades/` for the content profile script.
@@ -181,6 +183,8 @@ Named misses the build inherits (design plan, section 11): the deposit's profile
 - **Done.** The build's `verifyMaterialIndex` passes; the picked classes pass; no existing reference moved (a STRUCTURE result for everything that existed); the thread's report lists every `switch` it extended.
 
 ### 3.2 Package K2: `science/catalyst`
+
+**In build** since 2026-12-12 (the K1 thread, from `cf541f325`). Decided at its brief (main thread): a design record gains an optional `texture`, `"support"` (the default, a shop design) or `"finished"` (a design from a source that prints the finished catalyst's surface and pore volume), as the law check's two entries `onSupport` and `pellet`; the reference design's pore diameter is written with all its digits and its pellet equals the fixture's at 1e-9; the fixture's `heldRun` is used as a schedule of hours and temperatures, never as a hold.
 
 - **Goal.** A catalyst's design, its pellet, its activity and its wear as pure code, equal to the law check at 1e-9.
 - **Thread.** Sub-thread, Opus, medium. Lane: a new package `science/catalyst` (no hot file). No Minecraft class, no engine class: `java.util`, the records of K1.7 and `science/math` only.
