@@ -25,11 +25,12 @@ public final class RateTerms {
     /**
      * The sulfur law's hydrogen terms (T13), the same on both routes: {@code C_H2^n / (1 + K kS C_H2S (C_ref / C_H2)^m)²}, the
      * dissolved concentrations {@code hydrogen} and {@code hydrogenSulfide} in mol/m³, {@code n} the record's hydrogen order, {@code m}
-     * its ratio power, {@code C_ref} its reference hydrogen (Ma's), {@code K} its hydrogen sulfide constant at {@code kelvin}
+     * its ratio power, {@code C_ref} its reference hydrogen (Ma's; 0 with no dissolved hydrogen), {@code K} its hydrogen sulfide constant at {@code kelvin}
      * ({@code K0 exp(heat/R (1/T - 1/T0))}) and {@code pairFactor} the pellet's ({@code kH2S} of its metal pair). In
      * (mol/m³)^n.
      */
     public static double sulfurHydrogen(Reaction.Catalytic law, double kelvin, double hydrogen, double hydrogenSulfide, double pairFactor) {
+        if (!(hydrogen > 0)) return 0;
         double ref = law.hydrogenReferenceConcentration(), n = law.hydrogenOrder();
         double h = DeterministicMath.pow(ref, n) * DeterministicMath.pow(hydrogen / ref, n);
         double k = law.hydrogenSulfideConstant() * DeterministicMath.exp(law.hydrogenSulfideHeat() / GAS_CONSTANT * (1 / kelvin - 1 / law.hydrogenSulfideReferenceKelvin())) * pairFactor;

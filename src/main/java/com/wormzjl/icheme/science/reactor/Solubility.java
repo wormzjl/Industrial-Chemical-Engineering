@@ -65,13 +65,17 @@ public final class Solubility {
     public record Dissolved(double hydrogen, double hydrogenSulfide, double hydrogenHenry, double hydrogenSulfideHenry, boolean notice) {
     }
 
+    /** No liquid, or a liquid that holds no cut: nothing dissolved, no Henry constant (what a gas-only zone's rates read is open). */
+    public static final Dissolved NONE = new Dissolved(0, 0, 0, 0, false);
+
     /**
      * The dissolved hydrogen and hydrogen sulfide of {@code phases}' liquid, whose cuts have {@code standardDensity} kg/m³
      * ({@link BedThermo#standardDensity}); {@code hydrogen} and {@code hydrogenSulfide} their indices on the axis (-1: not on it,
      * none dissolved). With a gas: each partial pressure over its Henry constant. With no gas the liquid holds all of it: each
-     * component's moles over the liquid's volume ({@code molarMass} kg/mol on the axis).
+     * component's moles over the liquid's volume ({@code molarMass} kg/mol on the axis). {@link #NONE} with no liquid or no cut in it.
      */
     public static Dissolved of(Phases phases, double standardDensity, int hydrogen, int hydrogenSulfide, double[] molarMass) {
+        if (!phases.holdsLiquid() || !(standardDensity > 0) || !(phases.liquidDensity() > 0)) return NONE;
         double gravity = gravity(standardDensity), kelvin = phases.kelvin(), rho = phases.liquidDensity();
         double hH2 = henry(hydrogenLambda(kelvin, gravity), rho), hH2S = henry(hydrogenSulfideLambda(kelvin), rho);
         double cH2, cH2S;
