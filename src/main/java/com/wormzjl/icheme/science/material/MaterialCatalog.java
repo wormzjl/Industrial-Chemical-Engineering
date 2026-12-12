@@ -1592,7 +1592,7 @@ public final class MaterialCatalog {
      */
     static void checkCatalytic(Reaction r,Set<String> components,Map<String,TagKind> tags,Set<String> designs) {
         if(!(r.law() instanceof Reaction.Catalytic law))return;
-        if(law.part().isPresent()&&!law.part().equals(tags.get(law.part().get()).partOf()))
+        if(law.part().isPresent()&&!tags.get(law.part().get()).partOf().equals(law.consumes()))
             throw new IllegalArgumentException("law.part: "+law.part().get()+" is no part of "+law.consumes().orElse("nothing"));
         if(law.consumes().isPresent()&&tags.get(law.consumes().get()).part())throw new IllegalArgumentException("law.consumes: "+law.consumes().get()+" is a part; name its parent and the part");
         for(var c:law.carried())if(!tags.get(c).part())throw new IllegalArgumentException("law.carried: "+c+" is no part tag");
