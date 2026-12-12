@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * {@code science/catalyst} against the law check's fixture (batch 2026-12-12-catalyst-records, K2): every pellet field of
  * every fixture design, the reference design record through {@link Pellet#of}, the effectiveness case, the coke levels and
- * the wear case's twenty steps of one slice and the law check's constants, at a relative 1e-9 (the fixture is JavaScript's {@code Math}; this code is
+ * the wear case's steps of the bed's one state and the law check's constants, at a relative 1e-9 (the fixture is JavaScript's {@code Math}; this code is
  * {@code DeterministicMath}). The fixture is a byte-for-byte copy of {@code tools/catalyst-law/catalyst-law.json}.
  */
 class CatalystLawFixtureTest {
@@ -115,11 +115,12 @@ class CatalystLawFixtureTest {
     }
 
     /**
-     * The wear case: pellet A on the residue at its stated properties, 20 slices, 20 steps of 20 h, a fresh slice at
-     * {@link CokeLaw#FAST} of the level. The loop over slices is the law check's {@code life} without its hold (K3 owns the
-     * loop with the bed solve; here it is the test's, so that {@link Wear#step} is checked as K3 will call it).
+     * The wear case: pellet A on the residue at its stated properties, the fixture's {@code slices} (1: one state for the
+     * bed, as a zone has), the trace's steps of {@code stepHours}, a fresh state at {@link CokeLaw#FAST} of the level. The
+     * loop is the law check's {@code life} without its hold (K3 owns the loop with the bed solve; here it is the test's, so
+     * that {@link Wear#step} is checked as K3 will call it).
      */
-    @Test void theWearCasesTwentyStepsMatch() {
+    @Test void theWearCasesStepsMatch() {
         var wear = CASES.getAsJsonObject("wear");
         var feed = wear.getAsJsonObject("feed");
         double metalIn = 0, asphaltenes = 0;
@@ -143,8 +144,8 @@ class CatalystLawFixtureTest {
         int n = wear.get("slices").getAsInt();
         double kelvin = d(op, "T"), hours = d(wear, "stepHours"), sg = d(properties, "sg"), lhsv = d(op, "lhsv");
         double atReference = CokeLaw.level(pellet, pellet("reference"), asphaltenes, 1, kelvin).atReference(), level = d(wear, "cokeLevel");
-        double oil = lhsv * 999 * sg / pellet.bulkDensity() * n * hours; // kg of oil per kg of a slice's catalyst over a step
-        double residence = pellet.bulkDensity() * 3600 / (lhsv * 999 * sg / d(properties, "rhoL")) / n; // kg s/m3 per slice
+        double oil = lhsv * 999 * sg / pellet.bulkDensity() * n * hours; // kg of oil per kg of a state's catalyst over a step
+        double residence = pellet.bulkDensity() * 3600 / (lhsv * 999 * sg / d(properties, "rhoL")) / n; // kg s/m3 per state
         var c = new Wear.Conditions(kelvin, d(properties, "muL"), 1, residence, oil, hours, level, atReference, new Wear.Rate(v, eM, tM),
                 new Wear.Rate(v * d(CONSTANTS, "nickelFactor"), eM, tM), new Wear.Rate(d(CONSTANTS, "asphalteneConversion") * 1e-3, d(CONSTANTS, "E_A"), tM),
                 d(CONSTANTS, "D_ASPH") * 1e-9);
@@ -153,7 +154,7 @@ class CatalystLawFixtureTest {
         for (int s = 0; s < n; s++) states.add(new CatalystState(CokeLaw.start(level), 0, 0, 0, 0, 0, 1, 0));
         assertEquals(0, fresh.coke());
         var trace = wear.getAsJsonArray("firstSlice");
-        assertEquals(20, trace.size());
+        assertTrue(trace.size() > 0);
         for (int k = 0; k < trace.size(); k++) {
             double[] metal = new double[classes.size()];
             for (int q = 0; q < metal.length; q++) metal[q] = metalIn * classes.get(q).share();

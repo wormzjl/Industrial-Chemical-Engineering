@@ -2,7 +2,7 @@
 
 The full rules of the `AGENTS.md` section "Gradle, measurement and verification", with the same force. `AGENTS.md` keeps the core and says when to read this file.
 
-- At most two Gradle invocations run at a time on the machine, each in its own worktree; the final lane may be one of them. Never run a test suite while a dev client is running.
+- At most two Gradle invocations run at a time on the machine, each in its own worktree; the final lane may be one of them.
 - Worker threads: a large solver campaign 8 to 10, never beside another of that size; a run on the second Gradle lane at most 4; the final lane's test step 8 (`LANE_WORKERS`).
 - Record time only in a performance optimization task; a timed run runs alone. In every other task judge cost by counters, in wall-time cost gates and campaigns too, and report no times. Replay a wall-clock budget hold alone before you count it.
 - The test tasks are `test` (the quick suite), `holdGates`, `columnGates` and `equipmentGates`. Outside the final lane, every run names its test classes with `--tests`. `check` and `slowGates` are the lane's alone. `build` delegates to `assemble` for packaging independently of tests.

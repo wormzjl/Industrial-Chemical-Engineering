@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A slice's wear keeps to its pores (batch 2026-12-12-catalyst-records, K2.7 and K2.8): over 10 000 random steps the deposit
+ * A bed section's wear keeps to its pores (batch 2026-12-12-catalyst-records, K2.7 and K2.8): over 10 000 random steps the deposit
  * and the coke never fill more than the pore volume (the open volume stays at or above 0 to 1e-12 of the pore volume); a
  * deposit the pores cannot take stays in the oil; a burn takes the coke and the sulfide and never the metals.
  */
