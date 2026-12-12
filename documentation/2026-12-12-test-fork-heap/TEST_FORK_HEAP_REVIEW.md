@@ -42,7 +42,14 @@ Option A (bound the caches by the heap) was not taken here. The caches sit at th
 
 ## Run 2
 
-See the README's history; the numbers are filled in when run 2 has run.
+Measured: `8d9559f71`, the same picks and instruments, task `test`, `--max-workers=4`, one JVM with a 1 GB heap.
+
+- **No class lost.** All 790 picked classes ran (4,950 tests). There was no OutOfMemoryError and no executor failure. The only failure is `LanguageFilesTest` (the batch's translation rule).
+- **Live heap after a full collection, every 50 classes (MB):** 64, 77, 105, 152, 174, 209, 239, 289, 289, 331, 345, 353, 356, 365, 373. It was 433 when `UnitFilmsTest` started and 434 at the plan's end, the largest.
+- **The live peak.** The largest heap after any collection is 649 MB: the young pause during `UnitFilmsTest`, 934 → 649 MB. That is the upper bound of the live peak: the 433 MB baseline plus the film's at most 216 MB. With run 1's lower bound on the film (89 MB), the live peak lies between 522 and 649 MB.
+- **Margin under 1 GB on the live peak:** at least 375 MB, at most 502 MB.
+- **Largest heap used:** 1,022 MB of 1,024. G1 fills the heap before it collects, so this is garbage, not a need.
+- **Evacuation failures** (young pauses without room to copy survivors): 34, against 162 in run 1.
 
 ## Findings for the owner (not built)
 
@@ -77,6 +84,7 @@ See the README's history; the numbers are filled in when run 2 has run.
 
 ## Not proven
 
-- Run 2 has not run yet at the time of writing.
+- The film's exact live peak: only its bounds (89 to 216 MB) are measured.
+- `columnGates`, `equipmentGates` and `holdGates` did not run here. They keep 1 GB, now from the common rule.
 - The client-side stale cases (render thread, `withTime`) are candidates read from code, not measured.
 - Option A's numbers assume the measured 590 B a facet holds for the shapes a client draws.
