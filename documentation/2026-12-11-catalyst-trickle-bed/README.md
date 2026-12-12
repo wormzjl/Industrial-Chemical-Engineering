@@ -118,3 +118,5 @@ One line per step of the work plan's section 2, written as the step closes; the 
 - Package P0b, after K1 is merged into the batch branch.
 - The property records the pressure-limit test does not carry keep a 2 MPa span (listed in the pressure-limit README): a later item, outside this work.
 - The named misses the build inherits from K0 (work plan, section 2.1).
+
+- 2026-12-12: the pilot look's references seen and its specification written (work plan section 6); the W1 fields thread started with a hold; K2 read, one stale value sent back (the bound carrier's diameter in two records).
