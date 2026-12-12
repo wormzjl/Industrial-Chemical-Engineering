@@ -6702,7 +6702,7 @@
   "gui.icheme.fluid.contents_tag.hydrogen_taken": "Hydrogen taken",
   "item.icheme.catalyst": "Catalyst",
   "block.icheme.catalyst_shop": "Catalyst Shop",
-  "tutorial.icheme.item.catalyst.serves": "100 kg of a hydroprocessing catalyst. It carries its design and its wear; a reactor's catalyst beds are loaded with it.",
+  "tutorial.icheme.item.catalyst.serves": "100 kg of a hydroprocessing catalyst, with its design and wear, for reactor beds.",
   "tutorial.icheme.item.catalyst_shop.serves": "Designs catalysts, makes them and burns the coke off a used catalyst.",
   "tooltip.icheme.catalyst.blank": "Blank: no design, loads into no reactor",
   "tooltip.icheme.catalyst.form": "%s, %s mm",
