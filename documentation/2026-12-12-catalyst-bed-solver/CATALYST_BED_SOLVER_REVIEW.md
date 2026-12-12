@@ -106,6 +106,46 @@ The owner's word (2026-12-12): a bed section is one bulk in the simulation. What
 
 The three-point reading on the adiabatic diesel (`BedSolveAnchorsTest.theDieselsSulfurAtThreeTemperatures`, at 335 and 355 °C, against the march's own temperature at a quarter and three quarters of the catalyst; the main thread's bound 3 K): MEASURED ON THE LANE RUN.
 
+## Memory a reactor holds
+
+The owner (2026-12-12): "try minimize the reactor ram footprint, there will be a lot of reactors in a single world"; read as about 1,000 loaded reactors in one world. Counted from the code at `47a02ca9d` (fields and array lengths; no heap dump), for one four-zone reactor on the refinery package: 52 components (12 of them the crude's cuts), 38 tags, every sulfur and nitrogen class on every cut. Sizes on a 64-bit JVM with compressed references: a header of 12 B, a reference 4 B, objects rounded to 8 B, an array 16 B plus its items. No reactor block exists yet, so "held between two updates" is what the plan keeps: the facts, the zones' states, the table the cycle applies until the bands ask a solve, and the outlet stream.
+
+**Per reactor today, about 49 kB** (49 MB for 1,000):
+
+| Item | Count | Bytes | Reader |
+|---|---|---|---|
+| `BedTable.Conversion` objects | 120 a zone (6 sulfur and nitrogen records × 12 cuts, 12 saturations, 3 metal and asphaltene records × 12 cuts), 64 B each, and their list | 8.2 k a zone | `BedCycle.zone` every cycle: extent, temperature, activation, hydrogen, target |
+| `StangelandKernel.Row` in each `Crack` | 12 a zone, about 176 B each | 2.1 k a zone | `BedCycle.crack` every cycle |
+| `BedTable.Crack` objects | 12 a zone, 56 B each | 0.7 k a zone | `BedCycle.crack` |
+| `Quench.price` | 52 doubles, zones 2 to 4 | 0.43 k a zone | `BedCycle`: the quench's enthalpy; every entry is the same number (the price is uniform per mole) |
+| a zone's scalars, wells, deposits | about 15 doubles | 0.2 k a zone | the cycle's readings, `BedLife`, the GUI |
+| `Axis` | 52 names, 52 molar masses, 52 flags, 38 tags, 38 masses, 38 parents | 1.4 k | everything; the same for every reactor on the package |
+| `Reference` | 52 feed shares, a `Set<String>` of 52, a boxed `List<Double>` of quench flows, 4 activities | 1.1 k | `BedBands` |
+| `CatalystState` | 8 doubles a zone | 0.3 k | the life step |
+| `ReactorDesign` | facts; `Sets.quench` a boxed `List<Double>` | about 0.3 k | the solve |
+
+Beside the aim: **the outlet `BedStream` is 17 kB**: `moles[52]` and `tags[38][52]`, dense, where only the 12 cuts carry tags (38 × 12 would be 3.7 kB). It is the stream the network takes; its form is the network's matter, not this package's alone.
+
+**(a) Shared by every reactor**, one instance by reference: the reaction records (already: `List.copyOf` copies references), the catalog and pellet data, the `Axis` of a component set (today built per thermo; to be one per package and tag set), the class layout (which record rides which carrier), each record's activation energy, and the kernel rows and each cut's hydrogen per kg cracked (they depend only on the catalyst design's kernel and the package's cuts: one per design and package, today rebuilt in every solve and kept in every table).
+
+**(b) Per engine thread**: everything the solve and the cycle allocate (the march's state and field arrays, `Klass`, `Saturable`, `Crackable` lists, `Half`, the flashes' work, `BedCycle`'s `Work` and its stream copies of 17 kB each). Today they are allocated per call and become garbage: none is held by a reactor, a zone or a table, and there is no `ThreadLocal` in `science/reactor` or `science/catalyst` but the two static test probes (null in the game; they leave before the merge). The proposal: one `BedWorkspace` a thread, made by the engine worker and passed as an argument to `BedSolve.solve` and `BedCycle.run`, never a per-instance `ThreadLocal`. This cuts allocation, not what a reactor holds.
+
+**(c) Per reactor, the proposal** (the main thread's rule, open to the owner's veto). The table cannot be dropped: the cycle applies it every cycle, and recomputing it in the march is a solve (three flashes and a few hundred march steps) every 5 s per reactor, the cost the table exists to avoid. It can be held as columns: a zone's entry one `double[]` over the shared class layout, with no per-entry object:
+
+- each class's extent and hydrogen per unit (72 + 72; the hydrogen is the solved route share's, it varies by carrier);
+- each cut's saturation target (12), the metals' three extents and the asphaltenes' one (one number each over every carrier: the code writes the same extent on each);
+- each cut's cracking extent (12);
+- the zone's solve temperature (one: every entry of a zone carries the same mean), the quench price (one: it is uniform per mole), the three temperatures, heat, pressure drop, wetting, the 4 deposits, the wells (2 typical).
+
+That is about 186 doubles, 1.5 kB a zone, 6.0 kB for four; with the reference as 65 doubles and a component mask, and the four states, **about 6.9 kB**, from 49. No result moves: every number kept is the one the cycle reads today.
+
+Over the 4 kB aim by about 2.9 kB (6.0 kB for the zones, 0.5 for the reference, 0.3 for the states), all of it the class columns the cycle reads every cycle. Two ways under it, each a result that moves, for the owner:
+
+1. The 172 class and cut columns in `float`: about 4.1 kB. The cycle's arithmetic stays in doubles, so conservation stays exact; the conversions move by the rounding of `k τ`, about 6e-8 relative.
+2. One hydrogen per record and zone in place of one per class (6 in place of 72): about 4.7 kB; with (1) as well, about 3.0 kB. It moves the hydrogen taken by the spread of the route share between cuts, not yet measured.
+
+The gate, after the form is chosen: a test that counts the doubles of a zone's entry and of a reactor's kept result on the heavy feed and pins them, so a later per-lump array fails it.
+
 ## Values taken here (mine, open to veto)
 
 - The single-phase bed: Ergun's 150 and 1.75 (the textbook constants; no source in the plans). Gas alone: no liquid, wetting 1 (plan K3.4 states the wetting). Liquid alone: the void full, wetting 1. No flow: no gradient.

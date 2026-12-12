@@ -299,13 +299,13 @@ public final class BedSolve {
                 }
             }
             var pellet = in.catalysts().pellets().get(z);
-            var wells = wells(design, z);
+            int wellCount = wells(design, z).size();
             if (pellet.isEmpty() || zone.catalystKilograms() == 0) {
                 zoneActivity[z] = 1;
                 double t = phases.kelvin();
-                double[] wellKelvin = new double[wells.size()];
+                double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
-                zoneRows.add(new BedTable.Zone(List.of(), List.of(), price, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
+                zoneRows.add(new BedTable.Zone(List.of(), List.of(), price, t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
                 continue;
             }
             var solvedZone = zone(in, laws, thermo, checkpoint, z, pellet.get(), stream, phases, slope, notices);
@@ -318,12 +318,10 @@ public final class BedSolve {
             conditions.add(done.condition);
             zoneActivity[z] = done.activity;
             zoneDrop[z] = done.drop;
-            double[] wellKelvin = new double[wells.size()];
-            for (int k = 0; k < wells.size(); k++) wellKelvin[k] = done.profile(wells.get(k).depthMetres());
             double[] deposit = new double[BedTable.METAL_CLASSES];
             for (int q = 0; q < deposit.length; q++) deposit[q] = feedMass > 0 ? done.removed[q] * done.cutMass / feedMass : 0;
-            zoneRows.add(new BedTable.Zone(done.conversions, done.cracks, price, phases.kelvin(), done.halfKelvin, done.outletKelvin, feedMass > 0 ? done.heat / feedMass : 0,
-                    wellKelvin, done.drop, done.wetting, deposit));
+            zoneRows.add(new BedTable.Zone(done.conversions, done.cracks, price, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
+                    done.wellKelvin, done.drop, done.wetting, deposit));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
         }
@@ -389,18 +387,57 @@ public final class BedSolve {
         Wear.Conditions condition;
         List<Wear.MetalClass> classes = List.of();
         double[] removed = new double[BedTable.METAL_CLASSES];
-        double activity, inletKelvin, halfKelvin, outletKelvin, heat, drop, wetting, slope, hottest, filled, cutMass;
+        double activity, inletKelvin, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled, cutMass;
+        double[] wellKelvin = new double[0];
         BedStream outlet;
+    }
 
-        /**
-         * The temperature at {@code depth} m below the zone's top: a straight line from the inlet to the half-way state and on to
-         * the outlet (the march's three states); below the filled bed, the outlet's.
-         */
-        double profile(double depth) {
-            if (!(filled > 0) || depth >= filled) return outletKelvin;
-            double x = depth / filled;
-            return x < .5 ? inletKelvin + (halfKelvin - inletKelvin) * 2 * x : halfKelvin + (outletKelvin - halfKelvin) * (2 * x - 1);
+    /**
+     * A half's march as it is accepted: the integrals over the catalyst (kg) of the march's temperature and dissolved hydrogen
+     * (trapezoids between accepted steps), the hottest temperature, and each thermowell's temperature between the two steps
+     * that bracket it ({@code wellAt}: kg of catalyst above it, from the zone's top; the half starts at {@code top}).
+     */
+    private static final class Track {
+        final double[] wellAt, wellRaw;
+        final double top;
+        double x, t, h, integralT, integralH, hottest;
+
+        Track(double[] wellAt, double[] wellRaw, double top, double kelvin, double hydrogen) {
+            this.wellAt = wellAt;
+            this.wellRaw = wellRaw;
+            this.top = top;
+            t = hottest = kelvin;
+            h = hydrogen;
+            for (int w = 0; w < wellAt.length; w++) if (wellAt[w] - top == 0) wellRaw[w] = kelvin;
         }
+
+        void step(double to, double kelvin, double hydrogen) {
+            for (int w = 0; w < wellAt.length; w++) {
+                double at = wellAt[w] - top;
+                if (at > x && at <= to) wellRaw[w] = t + (kelvin - t) * (at - x) / (to - x);
+            }
+            integralT += (to - x) * (t + kelvin) / 2;
+            integralH += (to - x) * (h + hydrogen) / 2;
+            hottest = Math.max(hottest, kelvin);
+            x = to;
+            t = kelvin;
+            h = hydrogen;
+        }
+
+        /** The half's rest past where the march ended (a stop), at its last state. */
+        void finish(double mass) {
+            if (x < mass) {
+                integralT += (mass - x) * t;
+                integralH += (mass - x) * h;
+                x = mass;
+            }
+        }
+    }
+
+    /** A march temperature of half {@code p} scaled so the half's ends meet its flashes: {@code start + (t - start) (flash end - start) / (march end - start)}. */
+    private static double scaled(double[] start, double[] marchEnd, double[] flashEnd, int p, double t) {
+        double rise = marchEnd[p] - start[p];
+        return rise != 0 ? start[p] + (t - start[p]) * (flashEnd[p] - start[p]) / rise : t;
     }
 
     /** One catalyst zone from its inlet {@code stream} flashed to {@code phases}. */
@@ -452,7 +489,9 @@ public final class BedSolve {
             done.pass = Wear.pass(pellet, state, dryClasses, new double[BedTable.METAL_CLASSES], c);
             done.condition = c;
             done.slope = slope;
-            done.halfKelvin = done.outletKelvin = done.hottest = phases.kelvin();
+            done.halfKelvin = done.outletKelvin = done.meanKelvin = done.hottest = phases.kelvin();
+            done.wellKelvin = new double[wells(design, z).size()];
+            java.util.Arrays.fill(done.wellKelvin, phases.kelvin());
             done.outlet = stream;
             return done;
         }
@@ -574,23 +613,38 @@ public final class BedSolve {
         double asphaltenesLeft = 1;
         double hydrogenReference = Solubility.referenceHydrogen(COKE_REFERENCE_PASCAL, CokeLaw.REFERENCE_KELVIN, standard);
 
-        // the march from the zone's top to its bottom on the zone's one state, in two halves around the half-way flash
+        // the march from the zone's top to its bottom on the zone's one state, in two halves around the half-way flash. During each
+        // half: the integral over the catalyst of the march's temperature and dissolved hydrogen, and each thermowell's march
+        // temperature between the two accepted steps that bracket its depth. The march gives the shape, the flashes the level:
+        // a half's readings are scaled so that its ends meet the flashes (the flash carries the vaporisation the march leaves out).
         var pores = BedKinetics.pores(pellet, activity);
         double halfMass = catalyst / 2, limit = pellet.limitKelvin() + EXCURSION_KELVIN;
+        var zoneWells = wells(design, z);
+        int nw = zoneWells.size();
+        double[] wellAt = new double[nw], wellRaw = new double[nw];
+        for (int w = 0; w < nw; w++) {
+            double depth = zoneWells.get(w).depthMetres();
+            wellAt[w] = done.filled > 0 && depth < done.filled ? depth / done.filled * catalyst : Double.NaN; // kg of catalyst above it; NaN below the bed
+            wellRaw[w] = Double.NaN;
+        }
+        double[] start = {phases.kelvin(), phases.kelvin()}, marchEnd = start.clone(), flashEnd = start.clone(), meanT = start.clone(), meanH = new double[2];
+        boolean[] marched = new boolean[2];
         done.hottest = phases.kelvin();
         done.halfKelvin = phases.kelvin();
-        double endKelvin = phases.kelvin();
+        double endKelvin = phases.kelvin(), endHydrogen = 0;
         boolean stopped = false;
         int steps = 0;
         for (int part = 0; part < 2; part++) {
             if (part == 1) {
                 // the half-way flash: the first half's extents by the cycle's arithmetic, at the inlet's enthalpy plus their heat
-                var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, (phases.kelvin() + endKelvin) / 2, metalIn, metal, asphaltenesLeft,
+                var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, meanT[0], metalIn, metal, asphaltenesLeft,
                         vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard);
                 var applied = BedCycle.apply(laws, at.conversions, at.cracks, stream);
                 var mid = flash(thermo, design.sets().outletPascal(), applied.outlet(), half.startKelvin, checkpoint);
                 if (!(mid instanceof Phases midPhases)) return new RefusedZone("zone " + (z + 1) + " half-way: " + ((BedThermo.Refused) mid).reason());
-                done.halfKelvin = midPhases.kelvin();
+                done.halfKelvin = flashEnd[0] = midPhases.kelvin();
+                start[1] = marchEnd[1] = meanT[1] = midPhases.kelvin();
+                meanH[1] = endHydrogen;
                 if (!midPhases.holdsLiquid()) { notices.add(BedTable.Notice.DRY_ZONE); break; }
                 double heatHalf = applied.heat();
                 double measured = heatHalf > 0 ? (midPhases.kelvin() - phases.kelvin()) / heatHalf : Double.NaN;
@@ -607,30 +661,50 @@ public final class BedSolve {
                 field(in, axis, pellet, pores, klasses, saturables, crackables, rateHydrogen, h, st, out, flowLiquid / h.liquidDensity, flowCut, done.wetting,
                         nitrogenIn, ammoniaIn, nitrogenAtom, standard);
             };
+            double t0 = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, y);
+            var track = new Track(wellAt, wellRaw, part * halfMass, t0, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, y), t0));
             var quarters = QUARTERS.get();
             int pieces = quarters != null ? 2 : 1;
             StiffMarch.Outcome outcome = null;
             for (int piece = 0; piece < pieces; piece++) {
-                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, st -> kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st) > limit);
+                final double offset = piece * halfMass / pieces;
+                StiffMarch.Observer observer = (x, st) -> {
+                    double t = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st);
+                    track.step(offset + x, t, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, st), t));
+                };
+                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, st -> kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st) > limit, observer);
                 steps += outcome.steps();
                 if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedMarchSteps.add(outcome.steps());
                 if (!outcome.complete()) return new RefusedZone("zone " + (z + 1) + "'s march did not complete in its " + (part == 0 ? "first" : "second") + " half (" + outcome.steps() + " steps)");
                 y = outcome.y();
-                if (quarters != null) quarters.add(new double[]{z, part * .5 + (piece + 1) * .25, kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, y)});
                 if (outcome.stopped()) break;
+                if (quarters != null && piece == 0) {
+                    // the probe's reference at the quarter: the extents so far by the cycle's arithmetic and a flash, as at half-way
+                    var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, track.t, metalIn, metal, asphaltenesLeft,
+                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard);
+                    var q = flash(thermo, design.sets().outletPascal(), BedCycle.apply(laws, at.conversions, at.cracks, stream).outlet(), track.t, checkpoint);
+                    quarters.add(new double[]{z, part * .5 + .25, q instanceof Phases qp ? qp.kelvin() : Double.NaN});
+                }
             }
-            endKelvin = kelvin(axis, klasses, saturables, crackables, rateHydrogen, half, y);
-            done.hottest = Math.max(done.hottest, endKelvin);
-            if (part == 0) done.halfKelvin = endKelvin;
+            endKelvin = track.t;
+            endHydrogen = track.h;
+            track.finish(halfMass);
+            meanT[part] = track.integralT / halfMass;
+            meanH[part] = track.integralH / halfMass;
+            marchEnd[part] = endKelvin;
+            if (part == 0) { done.halfKelvin = flashEnd[0] = start[1] = marchEnd[1] = meanT[1] = endKelvin; meanH[1] = endHydrogen; }
+            marched[part] = true;
+            done.hottest = Math.max(done.hottest, track.hottest);
             if (outcome.stopped()) { stopped = true; notices.add(BedTable.Notice.EXCURSION); break; }
         }
-        if (stopped && done.halfKelvin == phases.kelvin()) done.halfKelvin = endKelvin;
+        for (int w = 0; w < nw; w++) if (Double.isNaN(wellRaw[w]) && !Double.isNaN(wellAt[w])) wellRaw[w] = wellAt[w] <= halfMass ? marchEnd[0] : marchEnd[1];
 
-        // the metals and asphaltenes: one pass for the zone at its mean temperature (Simpson's on the march's three states)
-        double mean = (phases.kelvin() + 4 * done.halfKelvin + endKelvin) / 6;
+        // the metals and asphaltenes: one pass for the zone at its mean temperature over the catalyst (the first half's scaled to
+        // the half-way flash; the second half's as marched, its end flash not yet made) and at its mean dissolved hydrogen
+        double mean = (scaled(start, marchEnd, flashEnd, 0, meanT[0]) + meanT[1]) / 2;
+        double hydrogenMean = (meanH[0] + meanH[1]) / 2;
         if (Solubility.outside(Math.max(mean, done.hottest), half.gravity)) notices.add(BedTable.Notice.SOLUBILITY_EXTRAPOLATED);
-        double hydrogenNow = hydrogenConcentration(axis, half, derive(axis, klasses, saturables, crackables, rateHydrogen, y), mean);
-        var level = CokeLaw.level(pellet, reference, asphaltenesShare, hydrogenReference > 0 ? hydrogenNow / hydrogenReference : 1, mean);
+        var level = CokeLaw.level(pellet, reference, asphaltenesShare, hydrogenReference > 0 ? hydrogenMean / hydrogenReference : 1, mean);
         double residence = catalyst / (liquidMass / half.liquidDensity);
         double oil = cutMass * in.stepHours() * SECONDS_PER_HOUR / catalyst;
         var c = new Wear.Conditions(mean, half.viscosity, done.wetting, residence, oil, in.stepHours(), level.level(), level.atReference(), vRate, nRate, aRate, cluster);
@@ -652,6 +726,11 @@ public final class BedSolve {
         done.heat = applied.heat();
         done.outletKelvin = outPhases.kelvin();
         done.hottest = Math.max(done.hottest, done.outletKelvin);
+        if (marched[1]) flashEnd[1] = outPhases.kelvin();
+        done.meanKelvin = (scaled(start, marchEnd, flashEnd, 0, meanT[0]) + scaled(start, marchEnd, flashEnd, 1, meanT[1])) / 2;
+        done.wellKelvin = new double[nw];
+        for (int w = 0; w < nw; w++)
+            done.wellKelvin[w] = Double.isNaN(wellAt[w]) ? done.outletKelvin : scaled(start, marchEnd, flashEnd, wellAt[w] <= halfMass ? 0 : 1, wellRaw[w]);
         double rise = done.outletKelvin - phases.kelvin();
         done.slope = done.heat > 0 && rise >= 0 ? rise / done.heat : half.slope;
         return done;

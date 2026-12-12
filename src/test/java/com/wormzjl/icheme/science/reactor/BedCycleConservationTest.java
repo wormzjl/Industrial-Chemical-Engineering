@@ -88,7 +88,7 @@ class BedCycleConservationTest {
             }
             var price = new double[axis.components().size()];
             for (int i = 0; i < price.length; i++) price[i] = -2e4 + 4e4 * random.nextDouble();
-            zones.add(new BedTable.Zone(conversions, cracks, z == 0 ? Optional.empty() : Optional.of(new BedTable.Quench(price)), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z,
+            zones.add(new BedTable.Zone(conversions, cracks, z == 0 ? Optional.empty() : Optional.of(new BedTable.Quench(price)), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
                     5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, new double[BedTable.METAL_CLASSES]));
         }
         var reference = new BedTable.Reference(feedFlow, 50, 620, inletEnthalpy, 2600, 6e6, new double[axis.components().size()], List.of(1.0),

@@ -10,7 +10,7 @@ import java.util.Set;
  * One bed solve's result (K3.8; plan 5.2 step 5): what {@link BedCycle} applies by arithmetic until the bands ask a new
  * solve. Per zone: each record's extent {@code k τ} on each carrier at the solved state with its temperature and activation
  * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the quench's price; the temperature
- * profile (inlet, half-way, outlet) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
+ * profile (inlet, half-way, outlet, the mean) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
  * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference). SI.
  */
 public record BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices) {
@@ -119,21 +119,17 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
 
     /**
      * A zone's row: its conversions and cracks; the quench of the distributor above it (none for the first zone or a closed
-     * valve); its inlet, half-way and outlet temperature (K: the march's three states); its heat per kg of feed (J/kg); the
-     * thermowells inside it (K, read by straight lines between the three); its pressure drop (Pa); its wetting; and the metals
-     * the zone lays per kg of feed, by class (kg/kg). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
+     * valve); its inlet, half-way and outlet temperature (K, the flashes); its mean temperature over the catalyst and the
+     * thermowells inside it (K: the march's own, each half scaled so its ends meet the flashes); its heat per kg of feed (J/kg);
+     * its pressure drop (Pa); its wetting; and the metals the zone lays per kg of feed, by class (kg/kg). A zone's catalyst is
+     * one bulk with one state (the owner, 2026-12-12).
      */
     public record Zone(List<Conversion> conversions, List<Crack> cracks, Optional<Quench> quench, double inletKelvin, double halfKelvin, double outletKelvin,
-                       double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
+                       double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
         public Zone {
             conversions = List.copyOf(conversions);
             cracks = List.copyOf(cracks);
             Objects.requireNonNull(quench);
-        }
-
-        /** The zone's mean temperature (K): Simpson's rule on its three states, {@code (inlet + 4 half + outlet) / 6}. */
-        public double meanKelvin() {
-            return (inletKelvin + 4 * halfKelvin + outletKelvin) / 6;
         }
     }
 }

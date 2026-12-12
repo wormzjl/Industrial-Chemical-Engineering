@@ -132,6 +132,22 @@ class BedSolveAnchorsTest {
         return solve(thermo, oneZone(design("chelated"), 2000, 1, 7, op.pascal()), records, oil(feed, kilograms), hydrogen, kelvin);
     }
 
+    /** The diesel's bed with thermowells at {@code fractions} of its filled height. */
+    private static Run dieselWithWells(BedThermo thermo, double kelvin, List<Reaction> records, double... fractions) {
+        var c = CASES.getAsJsonObject("sulfurPlug");
+        var feed = Feed.of(c.getAsJsonObject("feed"));
+        var op = Op.of(c.getAsJsonObject("op"));
+        var properties = Properties.of(c.getAsJsonObject("properties"));
+        var p = pellet("chelated");
+        double kilograms = op.lhsv() * 999 * properties.gravity() * (2000 / p.bulkDensity()) / 3600;
+        double hydrogen = op.gasToOil() / NORMAL_CUBIC_METRE / (999 * properties.gravity()) * kilograms;
+        double filled = ReactorDesign.filledHeight(2000, 1, p.bulkDensity());
+        var wells = new ArrayList<ReactorDesign.Thermowell>();
+        for (double f : fractions) wells.add(new ReactorDesign.Thermowell(0, f * filled));
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), wells, new ReactorDesign.Sets(op.pascal(), List.of()));
+        return solve(thermo, design, records, oil(feed, kilograms), hydrogen, kelvin);
+    }
+
     private static double dieselLiquidShare(double kelvin) {
         var c = CASES.getAsJsonObject("sulfurPlug");
         var op = Op.of(c.getAsJsonObject("op"));
@@ -169,34 +185,29 @@ class BedSolveAnchorsTest {
             assertTrue(zone.outletKelvin() - zone.inletKelvin() > 30, "the adiabatic bed's rise");
             assertTrue(leftAdiabatic <= left, "the adiabatic bed, hotter, leaves no more than the isothermal one");
         }
-        // The zone's one state (the owner, 2026-12-12): a thermowell reads straight lines between the march's three states and the
-        // zone's mean is Simpson's on them; their error against the march's own temperature at the quarter points, on the adiabatic
-        // diesel (the main thread: over 3 K anywhere goes to it before the build goes on).
+        // The zone's one state (the owner, 2026-12-12): a thermowell reads the march's own temperature at its depth, each half
+        // scaled so its ends meet the flashes (the main thread's ruling). The reference: a flash at a quarter and three quarters
+        // of the catalyst on the extents marched so far, as the half-way flash is made (the probe marches each half in two).
         for (double kelvin : new double[]{335 + 273.15, 355 + 273.15}) {
             var quarters = new ArrayList<double[]>();
             BedSolve.QUARTERS.set(quarters);
             Run run;
             try {
-                run = diesel(THERMO, kelvin, CATALYTIC);
+                run = dieselWithWells(THERMO, kelvin, CATALYTIC, .25, .5, .75);
             } finally {
                 BedSolve.QUARTERS.remove();
             }
-            var zone = run.zone();
-            double[] march = new double[5];
-            march[0] = zone.inletKelvin();
-            for (var q : quarters) march[(int) Math.round(q[1] * 4)] = q[2];
-            double worst = 0;
-            for (int k : new int[]{1, 3}) {
-                double x = k / 4.0;
-                double line = x < .5 ? zone.inletKelvin() + (zone.halfKelvin() - zone.inletKelvin()) * 2 * x : zone.halfKelvin() + (zone.outletKelvin() - zone.halfKelvin()) * (2 * x - 1);
-                worst = Math.max(worst, Math.abs(line - march[k]));
-                System.out.printf("BAND diesel adiabatic at %.0f C, depth %.2f: the three-point line %.2f K, the march %.2f K (%+.2f K)%n", kelvin - 273.15, x, line, march[k], line - march[k]);
+            var zone = run.solved().table().zones().get(0);
+            double[] flashAt = new double[3];
+            for (var q : quarters) flashAt[(int) Math.round(q[1] * 4) - 1] = q[2];
+            for (int k : new int[]{0, 2}) {
+                double well = zone.wellKelvin()[k];
+                System.out.printf("BAND diesel adiabatic at %.0f C, depth %.2f: the well %.2f K, a flash there %.2f K (%+.2f K)%n", kelvin - 273.15, (k + 1) / 4.0, well, flashAt[k], well - flashAt[k]);
+                assertEquals(flashAt[k], well, 3, "the well within 3 K of a flash at its depth");
             }
-            double simpson = zone.meanKelvin(), fine = (march[0] + 4 * march[1] + 2 * march[2] + 4 * march[3] + march[4]) / 12;
-            System.out.printf("BAND diesel adiabatic at %.0f C: inlet %.2f, half %.2f (march %.2f), outlet %.2f (march %.2f); mean by Simpson on three %.2f, on five march points %.2f (%+.2f K)%n",
-                    kelvin - 273.15, zone.inletKelvin(), zone.halfKelvin(), march[2], zone.outletKelvin(), march[4], simpson, fine, simpson - fine);
-            assertTrue(worst <= 3, "the three-point reading within 3 K of the march at the quarter points, got " + worst);
-            assertEquals(fine, simpson, 3, "Simpson's mean on three points within 3 K of five");
+            System.out.printf("BAND diesel adiabatic at %.0f C: inlet %.2f, half %.2f (the well there %.2f), outlet %.2f, mean over the catalyst %.2f%n",
+                    kelvin - 273.15, zone.inletKelvin(), zone.halfKelvin(), zone.wellKelvin()[1], zone.outletKelvin(), zone.meanKelvin());
+            assertEquals(zone.halfKelvin(), zone.wellKelvin()[1], 1e-9 * zone.halfKelvin(), "the well at half-way reads the half-way flash");
         }
         // Bands on the extent (the main thread, 2026-12-12), after the factor split (theDieselAndPilotMissesSplitIntoFactors):
         // against the law check -10, -12 and -15 % (its check 2 is fully wetted; the code's bed wets 0.79: a factor 0.84 on the
