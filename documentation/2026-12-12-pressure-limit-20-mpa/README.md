@@ -41,10 +41,10 @@ Class (`COLLABORATION.md` section 4): PHYSICS. Lanes touched:
 ## Open items
 
 - **Package P0b** (catalyst work plan, section 5.1), not built yet:
-  - the qualification grows to all twelve cuts and the reactor's light products, and the records it carries state the limit in place of 2 MPa;
-  - a boiler's safety valve is taken only up to its drum's top, 101 bar, as before this package;
+  - the qualification grows to all twelve cuts, and the records of the cuts and of hydrogen sulfide state the limit in place of 2 MPa;
+  - a boiler's safety valve back under its drum's top, 101 bar, if a read of the check shows it can be set above it (a candidate, not read yet);
   - the `BoilerTable` comment and the code guide's three lines name `BoilerLaws.MAX_SET`.
-- **Records left at 2 MPa.** 45 property records name 2 MPa as their pressure top: the twelve cuts, `cubic_water`, 28 ChemSep compounds and four light paraffins. P0b raises only those its test carries. The rest are a later item: no notice names a component above its span (`FluidThermodynamics.dataRanges` reads no component's pressure), at 10 MPa before this package as at 20 MPa now. A notice per component was ruled out for now: it would show on every plant above 2 MPa.
+- **Records left at 2 MPa.** 45 property records name 2 MPa as their pressure top: the twelve cuts, `cubic_water`, 28 ChemSep compounds and four light paraffins. P0b raises the twelve cuts' and hydrogen sulfide's. The rest are a later item: no notice names a component above its span (`FluidThermodynamics.dataRanges` reads no component's pressure), at 10 MPa before this package as at 20 MPa now. A notice per component was ruled out for now: it would show on every plant above 2 MPa.
 - **Hydrogen solubility.** The engine's dissolved hydrogen is 1.2 to 2.7 times Korsten and Hoffmann's in diesel, 0.6 to 0.9 times in vacuum gas oil and 0.27 to 0.40 times in residue (every hydrogen pair is zero). Settled: it stays. No rate law reads it; the catalyst plan takes the correlation's own value (`CATALYST_REACTOR_PLAN.md`, T5).
 - **Test heap.** In one fork of the picked run, a test JVM ran out of heap. The stack was a tutorial film's (`Actors.moved`). The fork's 15 unfinished classes then passed alone. Watch it in the final lane.
 - **At the merge into `main`** (with the catalyst work): a CHANGELOG entry; no translation commit from this package (`en_us.json` is unchanged); the tutorial names no limit.

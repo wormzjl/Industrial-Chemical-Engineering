@@ -198,15 +198,15 @@ The temperature feedback is in the march, so a hydrocracking zone without enough
 
 | Format | Change | Number |
 |---|---|---|
-| Equipment shape fields | Zone heights, thermowell heights, distributor flags | 21 (to reserve) |
+| Equipment shape fields | Zone heights, thermowell heights, distributor flags | 21 (taken on the batch branch) |
 | Fluid facts | `ReactorFacts` section | Inside 37, appended |
-| State | Reactor state, jobs | 58 (to reserve) |
-| Network protocol | Reactor views, shop and designer packets | `icheme-43` (to reserve) |
+| State | Reactor state, jobs | 58 (taken on the batch branch) |
+| Network protocol | Reactor views, shop and designer packets | `icheme-43` on (taken on the batch branch) |
 | Sheet file | `catalysts`, the reactor's door | New keys, as `crude` was added |
 | Item data components | Catalyst design, catalyst state | New components, no number |
 | Datapack | `catalyst_supports`, `catalyst_phases`, the `catalytic` law, four solute records, `saturable_hydrogen` | Records with revisions; in no identity |
 
-Numbers are reserved by a documentation-only commit on `main` before the first code commit (`COLLABORATION.md` section 3), on the owner's word. Each facts or shape change adds its corpus image.
+The numbers are taken on the batch branch, with no reservation commit on `main` (the owner, 2026-12-12; work plan 1.4): each is the next free one when its package starts, read after `main` is merged into the batch branch. Each facts or shape change adds its corpus image.
 
 ## 9. Screens
 
