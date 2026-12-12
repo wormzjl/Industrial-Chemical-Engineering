@@ -58,6 +58,22 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
         public Sets {
             quenchKilogramsPerSecond = quenchKilogramsPerSecond.clone();
         }
+
+        /** A design is a value: equal sets have equal flow sets (the array compared by content). */
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Sets s && Double.compare(outletPascal, s.outletPascal) == 0 && java.util.Arrays.equals(quenchKilogramsPerSecond, s.quenchKilogramsPerSecond);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Double.hashCode(outletPascal) + java.util.Arrays.hashCode(quenchKilogramsPerSecond);
+        }
+
+        @Override
+        public String toString() {
+            return "Sets[outletPascal=" + outletPascal + ", quenchKilogramsPerSecond=" + java.util.Arrays.toString(quenchKilogramsPerSecond) + "]";
+        }
     }
 
     public ReactorDesign {
