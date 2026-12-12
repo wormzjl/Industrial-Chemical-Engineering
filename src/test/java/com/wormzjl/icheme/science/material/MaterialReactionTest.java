@@ -38,6 +38,7 @@ class MaterialReactionTest {
                 CATALOG.reactions().stream().filter(r->!(r.law() instanceof Reaction.Catalytic)).map(Reaction::id).toList(),"sorted by id");
         // T2: core_coking at r3 (its heat none, owner's X4), asphaltene_reaction and resin_reaction at r2 (they make cracked too).
         for(var r:CATALOG.reactions()){
+            if(r.law() instanceof Reaction.Catalytic)continue; // CatalyticRecordTest holds them
             String revision=r.id().equals("core_coking")?"-r3":r.id().equals("surface_coking")||r.id().equals("ammonium_chloride")||r.id().equals("asphaltene_reaction")||r.id().equals("resin_reaction")?"-r2":"-r1";
             assertEquals(r.id()+revision,r.revision(),"surface_coking at r2 since WP4s's law, core_coking at r3 since T2 took its heat away, ammonium_chloride since its solid (WP4d-4), the asphaltenes' and resins' records since they make cracked (T2)");
             // Steam generation (plan 3.1a): hardness_in_water names its own batch (old assertion: every record names the solute batch).
@@ -252,7 +253,7 @@ class MaterialReactionTest {
         refused(changed(a,o->o.getAsJsonArray("uses").get(0).getAsJsonObject().addProperty("tag","methane_account")),"reactions/methane_account.json","uses[0].tag: methane_account is already the account of oxygen_account");
         refused(changed(a,o->o.add("uses",JsonParser.parseString("[]"))),a,"uses: at least one used tag");
         refused(changed(a,o->o.add("makes",JsonParser.parseString("[{\"tag\":\"carbon_dioxide_account\",\"ratio\":1,\"placement\":\"same\"}]"))),a,"makes: an account law makes no tags");
-        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic or cracking, got ledger");
+        refused(changed(a,o->o.getAsJsonObject("law").addProperty("type","ledger")),a,"law.type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking or catalytic, got ledger");
     }
 
     /** CK-1: the mechanism's eight steps load with the law kinetic, as the brief's tables state them. */

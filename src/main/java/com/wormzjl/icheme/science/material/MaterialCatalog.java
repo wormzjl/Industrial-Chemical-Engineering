@@ -1566,10 +1566,10 @@ public final class MaterialCatalog {
         if(l.has("saturation")) {
             var t=object(l,"saturation");
             try {
-                for(var key:t.keySet())if(!List.of("power","heat_joule_per_mole_hydrogen","half_kelvin","half_fugacity_pascal","reference_pressure_pascal","taken").contains(key))
+                for(var key:t.keySet())if(!List.of("power","heat_joule_per_mole_hydrogen","half_kelvin","half_fugacity_pascal","reference_hydrogen_pascal","taken").contains(key))
                     throw new IllegalArgumentException(key+": unknown field");
                 saturation=Optional.of(new Reaction.Catalytic.Saturation(number(t,"power"),number(t,"heat_joule_per_mole_hydrogen"),number(t,"half_kelvin"),
-                        number(t,"half_fugacity_pascal"),number(t,"reference_pressure_pascal"),reactionTag(tags,text(t,"taken"))));
+                        number(t,"half_fugacity_pascal"),number(t,"reference_hydrogen_pascal"),reactionTag(tags,text(t,"taken"))));
             } catch (RuntimeException invalid) { String m=invalid.getMessage();throw new IllegalArgumentException(m!=null&&m.startsWith("saturation.")?m:"saturation."+m,invalid); }
         }
         Optional<Reaction.Catalytic.Kernel> kernel=Optional.empty();

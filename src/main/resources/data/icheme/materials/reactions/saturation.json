@@ -21,7 +21,7 @@
       "heat_joule_per_mole_hydrogen": 62000,
       "half_kelvin": 663.15,
       "half_fugacity_pascal": 4000000.0,
-      "reference_pressure_pascal": 5000000.0,
+      "reference_hydrogen_pascal": 5000000.0,
       "taken": "hydrogen_taken"
     },
     "reference_catalyst": "nickel_molybdenum_1994"

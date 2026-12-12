@@ -256,7 +256,7 @@ public record Reaction(String id, String revision, String source, List<Use> uses
      * {@code K_H2S = hydrogenSulfideConstant exp(hydrogenSulfideHeat/R (1/T - 1/hydrogenSulfideReferenceKelvin))}, m³/mol,
      * none where it is 0. The constant's unit: m³/(kg s) (m³/mol)^hydrogenOrder for the sulfur, nitrogen, metal and
      * asphaltene families; 1/s at unit space velocity on the reference bed for {@link Family#SATURATION}, relative to the
-     * dissolved hydrogen at {@link Saturation#referencePressurePascal}; kg of oil per kg of catalyst per second for the
+     * dissolved hydrogen at {@link Saturation#referenceHydrogenPascal}; kg of oil per kg of catalyst per second for the
      * reference cut of {@link Family#HYDROCRACKING}. {@code nitrogenConstant}: the acid function's {@code 1 / (1 + K N)}, per
      * kg/kg of organic nitrogen (0: none).</li>
      * <li>{@code directShare}: the direct route's share of the rate on the reference catalyst (the rest by hydrogenation).
@@ -303,16 +303,17 @@ public record Reaction(String id, String revision, String source, List<Use> uses
          * Saturation's equilibrium: the saturated share {@code y} of the capacity at {@code y / (1 - y) = K f^power}, {@code K}
          * such that it is a half at {@code halfKelvin} and the hydrogen fugacity {@code halfFugacityPascal}, falling with
          * {@code heatJoulePerMoleHydrogen} per mole of hydrogen ({@code K f^n = exp(n dH/R (1/T - 1/Thalf)) (f/fhalf)^n});
-         * {@code taken}, the tag that holds the hydrogen; the rate's dissolved hydrogen is relative to its value at
-         * {@code referencePressurePascal} and the law's reference temperature.
+         * {@code taken}, the tag that holds the hydrogen; the rate's dissolved hydrogen is relative to the same oil's dissolved
+         * hydrogen under {@code referenceHydrogenPascal} of hydrogen at the law's reference temperature (not the sulfur law's fixed
+         * {@code hydrogenReferenceConcentration}).
          */
-        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referencePressurePascal, String taken) {
+        public record Saturation(double power, double heatJoulePerMoleHydrogen, double halfKelvin, double halfFugacityPascal, double referenceHydrogenPascal, String taken) {
             public Saturation {
                 if (!(power > 0) || Double.isInfinite(power)) throw new IllegalArgumentException("saturation.power: above 0 and finite, got " + power);
                 if (!(heatJoulePerMoleHydrogen > 0) || Double.isInfinite(heatJoulePerMoleHydrogen)) throw new IllegalArgumentException("saturation.heat_joule_per_mole_hydrogen: above 0 and finite, got " + heatJoulePerMoleHydrogen);
                 if (!(halfKelvin > 0) || Double.isInfinite(halfKelvin)) throw new IllegalArgumentException("saturation.half_kelvin: above 0 and finite, got " + halfKelvin);
                 if (!(halfFugacityPascal > 0) || Double.isInfinite(halfFugacityPascal)) throw new IllegalArgumentException("saturation.half_fugacity_pascal: above 0 and finite, got " + halfFugacityPascal);
-                if (!(referencePressurePascal > 0) || Double.isInfinite(referencePressurePascal)) throw new IllegalArgumentException("saturation.reference_pressure_pascal: above 0 and finite, got " + referencePressurePascal);
+                if (!(referenceHydrogenPascal > 0) || Double.isInfinite(referenceHydrogenPascal)) throw new IllegalArgumentException("saturation.reference_hydrogen_pascal: above 0 and finite, got " + referenceHydrogenPascal);
                 if (taken == null || taken.isEmpty()) throw new IllegalArgumentException("saturation.taken: a tag");
             }
         }
