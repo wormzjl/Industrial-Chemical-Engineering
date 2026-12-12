@@ -68,6 +68,7 @@ A placed reactor loads as before, with nothing re-laid. The main thread's pilot 
   - the tangent length, catalyst, quench heights, wanted platforms, platform levels and thermowell heights, by their bits;
   - the middle line and the datasheet.
 - The three trickle-bed golden lines: byte-equal (revision 2 kept; W1.6 in form A changes nothing in the shape).
+- `pipe-reflections.csv`, the trickle bed's rows, from the added golden shape alone: NORMAL 1425, 1745, 0, 111, 9371 to 1945, 2370, 0, 151, 15047; LOW 1425, 449, 0, 111, 7606 to 1945, 594, 0, 151, 12811.
 - No other kind: every design states no small size, and `leastSize() == minSize()` (the same test class checks each).
 
 ## 6. Plan rows the code contradicts
@@ -99,16 +100,18 @@ A placed reactor loads as before, with nothing re-laid. The main thread's pilot 
 
 ## 8. Runs
 
-Part 1 ran nothing (no Gradle).
+Part 1 ran nothing. Part 2, on the second lane with 4 workers, `select --since 680cce76e`: 982 pick lines (873 `test`, 27 `holdGates`, 82 `equipmentGates`; `LanguageFilesTest` and `UnitTextTest` left out as briefed), no `FULL` line. Logs and picks in `tmp/shape-fields/`.
 
-Part 2:
-1. `./gradlew testClasses --max-workers=4`.
-2. `node tools/merge-lane/affected.mjs select --since 680cce76e`, with its `PICK` lines into `tmp/shape-fields/picks.txt`.
-3. Run those with `--init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/shape-fields/picks.txt --max-workers=4` and the tasks they name.
-4. The expected first failures, by design:
-   - `EquipmentShapeCompatTest.everyCorpusShapeReadsAsItWasSaved` (no `shapes-21.snbt`);
-   - `EquipmentLayoutGoldenTest.everyLayoutIsTheRecordedOne` (the new line only; the three old lines must come back byte-equal).
-5. Their written files are read, checked line by line against section 5, copied, and only those two classes run again.
+1. `testClasses` first failed to compile: the `Zones` record's `topZone()` accessor hid the outer `topZone(d)`. Fixed in `feb4d55c5`.
+2. Run 1, the picks:
+   - `holdGates`: every picked class passed.
+   - `equipmentGates`: 455 tests, 4 failed. Two were expected: `EquipmentShapeCompatTest` (no `shapes-21.snbt`) and `EquipmentLayoutGoldenTest`, whose only difference was the new line (`+`), with no old line changed. Two were `EquipmentPipeReflectionTest`'s trickle-bed rows, which sum every golden shape of a kind and so took in the new reactor (section 5).
+   - `test`: one executor ran out of its 1 GB heap in `UnitFilmsTest` (`CrudeUnit`) after about 650 classes. 15 picked classes and `UnitFilmsTest` were left unrun; every class that ran passed.
+3. The written files were read line by line and copied; the CSV rows were updated.
+4. Run 2: the 15 unrun classes, `UnitFilmsTest` (passed alone) and the three equipment classes. Everything passed except `SentDesignTagsTest`, whose corpus strip lacked the three new default fields; strip added.
+5. Run 3: `SentDesignTagsTest`, 6 tests, passed.
+
+`ProcessUnitTest`'s left-out tests (`!` in the picks: among them `aTrickleBedsEffluentTurnsWhereNoLadderComesDown`, `everyUnitsDecksAreWalkedAndLaddersClimbed`, `everyNozzleLeavesAFreeBlockForItsPipe`) did not run; they read only computed reactors, whose figures the bit-for-bit test covers.
 
 ## 9. Open items
 
