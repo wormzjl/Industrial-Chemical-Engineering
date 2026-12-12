@@ -131,11 +131,11 @@ final class TrickleBedReactorDesign extends UnitDesign {
             double tangent;
             if (computed) tangent = tangentLength(d, beds);
             else {
-                tangent = topZone(d);
+                tangent = TrickleBedReactorDesign.topZone(d);
                 for (double h : heights) tangent += h;
                 for (double q : quench) tangent += q;
             }
-            return new Zones(d, topZone(d), tangent, heights, quench, injects, List.copyOf(wells), computed);
+            return new Zones(d, TrickleBedReactorDesign.topZone(d), tangent, heights, quench, injects, List.copyOf(wells), computed);
         }
 
         int beds() {
