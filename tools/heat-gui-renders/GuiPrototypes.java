@@ -94,6 +94,8 @@ public final class GuiPrototypes {
         else if (only.startsWith("cooling-overview-built")) all = framed(CoolingOverviewRender.sheets());
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
+        // The catalyst batch's option sheets: three sets under their own names, so the prefix selects them and no further.
+        else if (only.startsWith("catalyst-")) { all = framed(CatalystScreenOptions.all()); only = ""; }
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
