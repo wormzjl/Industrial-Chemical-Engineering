@@ -218,6 +218,21 @@ class DesalterControlsTest {
     }
 
     /**
+     * A safety valve's set reaches 20 MPa over the ambient (batch 2026-12-12-pressure-limit-20-mpa): 190 bar is taken,
+     * 201.5 bar refused, on the static range and on a valve fitted on a device.
+     */
+    @Test
+    void aSafetyValveTakesASetUpTo20MegapascalsOverTheAmbient() {
+        assertTrue(FluidDeviceSpec.reliefTakes(190e5, 0), "190 bar");
+        assertFalse(FluidDeviceSpec.reliefTakes(201.5e5, 0), "201.5 bar");
+        var spec = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withRelief(FluidDeviceSpec.DEFAULT_RELIEF, null);
+        assertTrue(spec.reliefTakes(190e5), "an edit to 190 bar");
+        assertEquals(190e5, spec.withRelief(190e5, null).relief(), "the valve stores it");
+        assertFalse(spec.reliefTakes(201.5e5), "an edit to 201.5 bar");
+        assertThrows(IllegalArgumentException.class, () -> spec.withRelief(201.5e5, null));
+    }
+
+    /**
      * D7 A of the Codex GUI/runtime review: a controller's pressure plan at or above a fitted safety valve's set is refused
      * at its read, as a column's refused plan is. The vessel keeps its own set, the page holds no pressure, the unit's status
      * names the refusal and the stored set stays. A plan below the valve's set then acts and the notice goes.

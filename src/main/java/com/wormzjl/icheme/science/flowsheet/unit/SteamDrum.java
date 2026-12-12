@@ -270,13 +270,13 @@ public final class SteamDrum {
     }
 
     /**
-     * The door's drum set, Pa: from {@link #MIN_SET} to 101 bar (plan 3.3), else refused. The drum has one pressure; its steam and
+     * The door's drum set, Pa: from {@link #MIN_SET} to {@link BoilerLaws#MAX_SET}, 101 bar (plan 3.3), else refused. The drum has one pressure; its steam and
      * blowdown leave at {@link BoilerLaws#outlet} of it (batch 2026-12-11-boiler-one-pressure). A setting the door no longer has
      * is not read.
      */
     public static double set(com.wormzjl.icheme.science.flowsheet.Params params) {
         double set = params.number("pressure", SET);
-        if (!(set >= MIN_SET - 1e-6 && set <= com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)) throw new FlowsheetFailure("unit.setting", "pressure");
+        if (!(set >= MIN_SET - 1e-6 && set <= BoilerLaws.MAX_SET)) throw new FlowsheetFailure("unit.setting", "pressure");
         return set;
     }
 

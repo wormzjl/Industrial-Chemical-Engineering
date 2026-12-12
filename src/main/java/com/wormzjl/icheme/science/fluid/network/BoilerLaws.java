@@ -26,6 +26,12 @@ public final class BoilerLaws {
      */
     public static final double OUTLET_LOSS=.2e5;
     /**
+     * The highest drum set, Pa absolute: 10 MPa over the game's ambient, 101 bar (plan section 3.3). A boiler keeps this top
+     * while the largest operating pressure of other equipment rises to 20 MPa over the ambient (batch
+     * 2026-12-12-pressure-limit-20-mpa); {@code BoilerTable.TOP_PRESSURE} is sized on it.
+     */
+    public static final double MAX_SET=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e7;
+    /**
      * A drum without internals: its level a share of its height (0.69 of a lying 2:1 drum's volume), its low-low trip a share of
      * the level's volume [cand]. Every drum that has internals sets both over them instead ({@link #level}, {@link #lowLow}).
      */

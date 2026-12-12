@@ -31,6 +31,22 @@ class BoilerSetsTest {
         assertTrue(FluidNetwork.boilerSets(kettle, new FluidNetwork.BoilerSets(10.2e5, 3000e-6, false)).on(), "a kettle's switch stays as stored");
     }
 
+    /**
+     * A boiler keeps its own top set, 101 bar, while the largest operating pressure of other equipment rises to 20 MPa over
+     * the ambient (batch 2026-12-12-pressure-limit-20-mpa): 102 bar is still refused, on the form and in the facts.
+     */
+    @Test
+    void theDrumKeepsItsOwnTopSet() {
+        var refused = assertThrows(IllegalArgumentException.class, () -> FluidNetwork.boilerSets(FIRED, new FluidNetwork.BoilerSets(102e5, 3000e-6, true)));
+        assertTrue(refused.getMessage().endsWith("and 101 bar"), refused.getMessage());
+        assertEquals(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET,
+                FluidNetwork.boilerSets(FIRED, new FluidNetwork.BoilerSets(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET, 3000e-6, true)).set(),
+                "the top set taken");
+        assertThrows(IllegalArgumentException.class, () -> new FluidDeviceSpec.Boiler(60, 3.26e6, FluidDeviceSpec.Heater.FUEL, 102e5, 3000e-6, true));
+        assertTrue(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET < com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE,
+                "the drum's top lies under the shared limit");
+    }
+
     @Test
     void theServerChecksTheTowersBlowdownTarget() {
         var natural = com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(40);

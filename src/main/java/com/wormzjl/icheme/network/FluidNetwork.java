@@ -940,7 +940,7 @@ public final class FluidNetwork {
     /**
      * Boiler {@code current}'s facts with the form's set points {@code asked} (WP8), each checked against its range: the
      * drum set from {@link FluidDeviceSpec#MIN_RELIEF} plus the outlet's loss (0.2 bar) to
-     * {@code EquipmentShape.MAX_OPERATING_PRESSURE}, the target from 500 to 5000 mg/kg, the
+     * {@code BoilerLaws.MAX_SET} (101 bar), the target from 500 to 5000 mg/kg, the
      * on/off switch on a fired or electric drum (a kettle's stays as stored).
      */
     /**
@@ -965,7 +965,7 @@ public final class FluidNetwork {
     }
 
     static FluidDeviceSpec.Boiler boilerSets(FluidDeviceSpec.Boiler current, BoilerSets asked) {
-        double top=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE,least=FluidDeviceSpec.MIN_RELIEF+com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS;
+        double top=com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET,least=FluidDeviceSpec.MIN_RELIEF+com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS;
         if(!(asked.set()>=least*(1-1e-12)&&asked.set()<=top))throw new IllegalArgumentException("The drum pressure set must lie between "+String.format(java.util.Locale.ROOT,"%.2f",least/1e5)+" bar and "+(int)(top/1e5)+" bar");
         if(!(asked.tds()>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN*(1-1e-12)&&asked.tds()<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX*(1+1e-12)))
             throw new IllegalArgumentException("Dissolved solids target outside 500 to 5000 mg/kg");

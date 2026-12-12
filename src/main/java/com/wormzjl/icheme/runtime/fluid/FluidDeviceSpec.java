@@ -72,7 +72,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         public Boiler {
             Objects.requireNonNull(heater);
             if(!(area>0)||!Double.isFinite(area)||!(rating>=0)||!Double.isFinite(rating)||!Double.isFinite(set)||!(set>=(MIN_RELIEF+com.wormzjl.icheme.science.fluid.network.BoilerLaws.OUTLET_LOSS)*(1-1e-12))
-                    ||!(set<=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE)||!(tds>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN&&tds<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX)
+                    ||!(set<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET)||!(tds>=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MIN&&tds<=com.wormzjl.icheme.science.fluid.network.BoilerLaws.TDS_MAX)
                     )throw new IllegalArgumentException("Invalid boiler settings");
         }
         /** {@code P_high}: 1.1 times the stored drum set, Pa. */
@@ -170,9 +170,9 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     public FluidDeviceSpec withCharge(double temperature,double pressure,double[] composition){return new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio,boiler,towerTds);}
     /**
      * A pressure safety valve's set pressure, Pa absolute (decision D3 of the plan): from 10 kPa over the game's ambient to
-     * 10 MPa over it; 300 kPa over it when fitted.
+     * 20 MPa over it (10 MPa until batch 2026-12-12-pressure-limit-20-mpa); 300 kPa over it when fitted.
      */
-    public static final double MIN_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e4,MAX_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e7,DEFAULT_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+3e5;
+    public static final double MIN_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+1e4,MAX_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+2e7,DEFAULT_RELIEF=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE+3e5;
     /**
      * Whether {@code value} Pa absolute is a set pressure a pressure safety valve on a device with these settings takes: in
      * range, above its blanketing valve's vent pressure, and above a desalter's control pressure (D1).

@@ -162,9 +162,13 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 demister, exchangerBypass, 0,0, 0);
     }
 
-    /** The least and the most a desalter's operating pressure may be, Pa absolute: 10 kPa to 10 MPa over the ambient. */
+    /**
+     * The least and the most a desalter's operating pressure may be, Pa absolute: 10 kPa to 20 MPa over the ambient (the
+     * most 10 MPa until batch 2026-12-12-pressure-limit-20-mpa; a boiler's drum keeps its own top,
+     * {@code BoilerLaws.MAX_SET}).
+     */
     public static final double MIN_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e4,
-            MAX_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e7;
+            MAX_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 2e7;
     /** A desalter drafted by hand starts at this operating pressure, Pa absolute (owner decision O1: 12 bar). */
     public static final double DEFAULT_OPERATING_PRESSURE = 1.2e6;
     /** The most a desalter's design feed rate may be, kg/s, and its wash water ratio, a share of the crude by mass (D7). */
