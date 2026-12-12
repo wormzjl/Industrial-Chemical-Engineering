@@ -60,7 +60,7 @@ Each record was written line by line on its CRLF working copy. The script checke
 | `MaterialCatalog.fluidRevision`, the world's `FluidBasis` | A saved world restates once at its load (`FluidCheckpointStore.java:371-372`): amounts and temperature kept, energy recomputed, the difference booked. The next save is on the new basis | 1 identity |
 | `Package.scientificRevision`, the column's `datasetRevision` | Warm seeds and caches on the old identity drop (`V3LearnedRoute.java:144`), and the column starts classically once | 1 identity |
 | Bundled flowsheet examples | `FlowsheetExamplesTest` asserts the current token: re-stamped | 2 files, 12 tokens each |
-| Fluid corpus images (`compat/fluid/schema-37*`) | They hold the old token. The gate loads every image facts-only and checks amounts and facts, which a restate keeps. Not changed | 9 images |
+| Fluid corpus images (`compat/fluid/schema-37*`) | They hold the old token. The gate loads every image facts-only and checks amounts and facts, which a restate keeps. All nine hold the same identity string; whether it is today's was not read, so the gate (`everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`) is the first part-2 result to read, and a moved expectation there is a stop, not a re-record. Not changed | 9 images |
 | Frozen flowsheet images (`compat/flowsheet/format-2*`, `materials/tia-juana/flowsheet/crude_unit.json`) | The old token is a notice. No test asserts it. Not changed | 7 files |
 | Neural model (`data/icheme/neural/`) | It names no record revision. Its binding compares values: `V3NeuralRegistryTest` states that a revision bump of a cut is no change | 0 |
 | Java tests pinning `crude-regrouped-r1` or H2S's revision | none (`PilotCryogenicCatalogTest` pins the packages' `crude-regrouped-r2` and `-r3`, other records) | 0 |
@@ -70,7 +70,9 @@ The cost was within "state dropped and rebuilt once", so the hard stop did not a
 
 Writers. No tool writes these fields. `tools/crude-grades` writes only the cuts' `content`, `thermochemistry` and viscosity blocks. The ChemSep importer (`tools/compound-import/import.mjs`) writes a whole record from one selection-wide `properties_revision` and `fluid_domain`. It needs the DWSIM extract, which is not in the worktree. It has been out of step since S3 of batch 2026-11-15-supercritical-fluids (`ceefe09044`), which edited nine records in place the same way. A re-run of the importer would write those nine back to 2 MPa, and this record with them.
 
-Left as they are: each cut's `freezing.source` and `thermochemistry.source` texts name "revision crude-regrouped-r1". They name the record revision whose molar mass the estimate used. The molar mass did not change, so the texts stay true.
+Left as they are: each cut's `freezing.source` and `thermochemistry.source` texts name "revision crude-regrouped-r1". They name the record revision whose molar mass the estimate used. The molar mass did not change, so the texts stay true. The Tia Juana test assays (`tjl19.json`, `tjl20.json`) carry `crude-regrouped-r1` as their own revision, not as a reference to a cut record: unaffected.
+
+The examples were re-stamped by swapping the twelve tokens, not re-recorded with `tools/crude-unit-sample`. No value the sheets hold reads the changed field. The sample gates (`CrudeUnitSampleTest`, `SmallCrudeUnitTest`, `SmallUnitRecordingTest`) check this in part 2 if `select` picks them.
 
 ## Tests
 
@@ -79,12 +81,13 @@ Not run in part 1. Part 2 runs:
 1. `./gradlew testClasses --max-workers=4`
 2. `node tools/merge-lane/affected.mjs select --since 3e8e7cc1b`, its `PICK` lines stripped into `tmp/p0b-records/picks.txt`.
 3. `./gradlew --init-script tools/merge-lane/record.init.gradle -PlaneTests=tmp/p0b-records/picks.txt <the tasks named> --max-workers=4`.
-4. If the first run of `G3F12HydroprocessingRegionTest` prints a bound beyond its declared value or an `UNDECLARED` line, the bounds are copied in and that one class runs again. A flash that fails is a thermo finding, reported with its state, and the records commit `f3e813ea9` waits.
+4. If the first run of `G3F12HydroprocessingRegionTest` prints a bound beyond its declared value or an `UNDECLARED` line, the bounds are copied in with the Edit tool and committed, and the rerun goes through `select --since <that run's commit>`. A naphtha edge row may cross its dew line or change its single-phase label between 1.8 and 2.2 MPa. If it does, the states go to the main thread with options; the measure and the feed are not changed. A flash that fails is a thermo finding, reported with its state, and the records commit `f3e813ea9` waits.
 
-Expected to be picked, at least: `G3F12HydroprocessingRegionTest`, `BoilerSetsTest`, `FlowsheetExamplesTest`, `DesalterControlsTest`, `BoilerReliefTest`, `FluidFactsCompatTest` and the classes that load the cut records.
+Expected to be picked, at least: `G3F12HydroprocessingRegionTest`, `BoilerSetsTest`, `FlowsheetExamplesTest`, `DesalterControlsTest`, `BoilerReliefTest`, `FluidFactsCompatTest`, the sample gates and the classes that load the cut records. GameTest or campaign lines that `select` names as due are reported, not run.
 
 ## Open items
 
 - **The boiler valve's top.** The plan restores the value from before P0: 101 bar. Physics allows up to 133 bar, the end of the drum's table. With the 101 bar top, no valve fits at the default 1.1 times the set on a drum set above 91.8 bar, and the 101 bar top set itself can never carry a valve. A top of `BoilerLaws.high(MAX_SET)` (111.1 bar) would fit a valve at every drum set. It is a one-line change in `reliefTop`, for the main thread to choose.
 - **The ChemSep importer** has not written the S3 records or this one. A per-entry `fluid_domain` and revision in its selection would let it do so. This is a tools item for later.
+- **The evidence states no temperature window.** The qualification covers 573.15 to 703.15 K, while the sentence states only the pressure span. Proposed: add "at 573 to 703 K" with the part-2 numbers in one amend of the records commit.
 - **Records left at 2 MPa:** 32 (`cubic_water`, 27 ChemSep compounds with ammonia among them, four light paraffins). They are a later item, as the plan rules.
