@@ -44,6 +44,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, on the corrected drawing of the pilot frame (3 m wide, 5 m deep; the specification in the work plan, section 6): "Yes, build it".
 - 2026-12-12: "Catalyst loaded in a reactor should be treated as bulk solid with the same property, not items. They can be unloaded during downtime as item again." Asked what the unloaded items carry: "One mixed kind". Asked how 100 kg items meet a zone's capacity: "Let the reactor size adapt (buffer with inerts)", taken as: whole items only, the rest of the zone's height inert.
 - 2026-12-12: "Also, keep a bed section as bulk when doing simulation, don't make it too complex". Taken as: one catalyst state per zone, no slices of wear; the rates still integrated down the zone.
+- 2026-12-12, on memory: "try minimize the reactor ram footprint, there will be a lot of reactors in a single world". Plan row T17; K3 counts what one reactor holds before it changes code.
 
 ## History
 
@@ -95,6 +96,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the law check run at one state for the bed (`LAW_SLICES`, default 1 from now): the metals' constants refit and the anchors hold (plan T16 has the old and new values). The fixture is not regenerated yet: the K1 thread does it with the records.
 - 2026-12-12: the test fork heap thread reproduced the failure and measured it (one JVM of 512 MB, the 780th of 790 classes; retained at the failure: the geometry cache at its bound 178 MB, test classes' statics 107 MB, thread-locals 43 MB, the film itself at least 89 MB over a 422 MB baseline). Chosen: one heap of 1 GB for every `Test` task, the gates' own line removed. Two findings for the owner, not built: the geometry caches' bounds do not follow the heap (up to about 530 MB); `NetworkPhaseEngine` keeps a thread-local workspace per instance.
 - 2026-12-12: W1 merged into the batch branch (`d0400d456`): shape fields 21, the small-size mechanism, one deck for close injections, a stated reactor's least support, the load repair that raises a skirt and keeps the zones.
+- 2026-12-12: the test fork heap fix merged into the batch branch (`bc0b92c32`: every Test task 1 GB; run 2 lost no class, live peak at most 649 MB). The owner's memory rule recorded (plan T17) and sent to K3 with lane 1; the K1 thread has lane 2 for its part 2. The pilot frame's first draft is a WIP commit (`8e631144c`, not compiled).
 
 ## K0 running record
 
