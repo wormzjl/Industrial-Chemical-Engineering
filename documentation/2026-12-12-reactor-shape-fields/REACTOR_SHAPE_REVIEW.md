@@ -119,6 +119,15 @@ Part 1 ran nothing. Part 2, on the second lane with 4 workers, `select --since 6
 
 `ProcessUnitTest`'s left-out tests (`!` in the picks: among them `aTrickleBedsEffluentTurnsWhereNoLadderComesDown`, `everyUnitsDecksAreWalkedAndLaddersClimbed`, `everyNozzleLeavesAFreeBlockForItsPipe`) did not run; they read only computed reactors, whose figures the bit-for-bit test covers.
 
+After the review items (head `df405b0ef`), `select --since 0b97322b7`: 955 pick lines, no `FULL`; the three left-out tests added by name.
+
+6. Run 4: `holdGates` 56 passed. `equipmentGates` 461 tests, 3 failed, all in `ProcessUnitTest`:
+   - `nozzlesFaceWhereTheirFluidGoes`: the stated reactor turned to the back has its effluent on `2+`, the table said `2-` for every trickle bed. The test now takes the effluent's face from the outlet side.
+   - `everyUnitsDecksAreWalkedAndLaddersClimbed` (FLUID_CONVERTER 4 x 2) and `everyNozzleLeavesAFreeBlockForItsPipe` (MOTOR 1400): the known failures on `main` since 2026-11-23 (`left-out.txt`). Both stop before the stated reactors. The walk of every stated reactor at every free outlet side runs in `aTrickleBedsEffluentTurnsWhereNoLadderComesDown`, which passed; the free-block check is now a helper, `freeBlocks`, run alone on the trickle beds by the new `aStatedTrickleBedsNozzlesLeaveAFreeBlockForTheirPipes`.
+   - `test`: the executor ran out of heap in `UnitFilmsTest` again; 15 classes unrun.
+7. Run 5: the 15 classes passed (53 tests); `nozzlesFaceWhereTheirFluidGoes` passed.
+8. Run 6, `aStatedTrickleBedsNozzlesLeaveAFreeBlockForTheirPipes` (every stated reactor, and every computed size at both lengths on its default skirt): one failure, the stated 1 m x 4 reactor of four 0.5 m zones: `EFFLUENT: no room for a pipe at Cell[x=2, y=1, z=0]`. The effluent leaves 1.5 m over grade; this reactor's lowest deck stands at 2 m (rule A's case, decks 2, 4, 6), and is most likely what fills the pipe's block (read, not measured). Every computed size passes. Open item 9.x, options to the main thread.
+
 ## 9. Open items
 
 - W2: `StructureRegistration` maps the trickle bed's EFFLUENT to `PhasePort.LIQUID` by role, and `ReactorCut` matches its slots by role, not by class count or index (the main thread's rows W1.6 and W2.2).

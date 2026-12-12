@@ -724,11 +724,15 @@ class ProcessUnitTest {
             var sides = shape.kind() == Kind.PUMP && (shape.diameter() > ProcessUnit.OH2_MAX || UnitRatings.stages(shape.duty().head()) > 1) ? Map.of(Role.SUCTION, "1+", Role.DISCHARGE, "1+")
                     : shape.kind() == Kind.BATCH_STILL ? stillSides(shape.still())
                     : shape.kind() == Kind.GAS_TURBINE && !PrimeMoverDesign.coil(shape) ? Map.of(Role.FUEL, "0+") : expected.get(shape.kind());
+            // A trickle bed's effluent leaves on its outlet's side (the stated reactor turned to the back, shape fields 21).
+            int[] out = shape.kind() == Kind.TRICKLE_BED_REACTOR ? EquipmentShape.side(shape.outlet()) : null;
+            String effluent = out != null ? out[0] + (out[1] > 0 ? "+" : "-") : null;
             var nozzles = shape.nozzles();
             assertEquals(sides.keySet(), new HashSet<>(nozzles.stream().map(EquipmentShape.Nozzle::role).toList()), shape.toString());
             assertEquals(sides.size(), nozzles.size(), shape.toString());
             for (var nozzle : nozzles) {
-                assertEquals(sides.get(nozzle.role()), nozzle.axis() + (nozzle.sign() > 0 ? "+" : "-"), shape + " " + nozzle.role());
+                assertEquals(effluent != null && nozzle.role() == Role.EFFLUENT ? effluent : sides.get(nozzle.role()), nozzle.axis() + (nozzle.sign() > 0 ? "+" : "-"),
+                        shape + " " + nozzle.role());
                 assertTrue(nozzle.defaultOd() > 0 && nozzle.defaultOd() <= PipeSizes.MAX_OUTSIDE, shape + " " + nozzle.role());
             }
         }
@@ -1099,7 +1103,36 @@ class ProcessUnitTest {
 
     @Test
     void everyNozzleLeavesAFreeBlockForItsPipe() {
-        for (var shape : everySize()) {
+        for (var shape : everySize()) freeBlocks(shape);
+    }
+
+    /**
+     * The stated trickle beds (shape fields 21) on their own: {@link #everyNozzleLeavesAFreeBlockForItsPipe} stops on an older
+     * unit's open item before it reaches them.
+     */
+    @Test
+    void aStatedTrickleBedsNozzlesLeaveAFreeBlockForTheirPipes() {
+        var shapes = new ArrayList<>(statedReactors());
+        // The computed beds on their default skirts beside them, every size and both lengths' ends.
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        for (double d : UnitDesign.of(kind).sizes())
+            for (int length : new int[]{UnitDesign.of(kind).minLength(d), UnitDesign.of(kind).maxLength(d)})
+                shapes.add(EquipmentShape.unit(kind, d, length, Heading.NORTH, UnitDesign.of(kind).defaultSupport(d, length)));
+        var failed = new ArrayList<String>();
+        for (var shape : shapes)
+            try {
+                freeBlocks(shape);
+            } catch (AssertionError e) {
+                String m = String.valueOf(e.getMessage());
+                failed.add(shape.diameter() + " m x " + (int) shape.tangentLength() + " skirt " + shape.support() + " zones " + shape.zoneHeights() + " outlet "
+                        + shape.outlet() + ": " + m.substring(m.indexOf("quenchMask=") < 0 ? 0 : m.indexOf(']', m.indexOf("quenchMask=")) + 1));
+            }
+        assertEquals(List.of(), failed);
+    }
+
+    /** {@code shape}'s nozzles each leave a free block for a pipe; its flanges clear, its insides sealed, its box filled. */
+    static void freeBlocks(EquipmentShape shape) {
+        {
             var layout = ShapeRasterizer.layout(shape);
             var occupied = new HashSet<ShapeRasterizer.Cell>(layout.shell());
             occupied.addAll(layout.interior());
