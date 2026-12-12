@@ -79,6 +79,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: W1.6 decided on the W1 thread's question: no port class or order changes in the shape; the engine matches the reactor's ports by role (W2.2).
 - 2026-12-12: K3's part 1 reported; its part-2 questions decided (one integrator, the law check's plug in tests only; the hydraulics anchor; capacity from the records; Stangeland's rate curve; thermowells by zone and depth; T8's example corrected).
 - 2026-12-12: K3's follow-up decided: `BedLife` loops `BedSolve`; the law check's isothermal, bed-mean scheme is a test harness; saturation's reference state without a flash; a dry zone has no rate. Open: vapour-phase hydrotreating has no law in this batch.
+- 2026-12-12: P0b stopped on a cost its census missed: the revision change on the twelve cuts and hydrogen sulfide drops the saved state of the four held-island captures (`src/test/resources/fluid/held/`), which cannot be captured again. Decided by the main thread, reported to the owner with a veto: keep the bumps and write the captures again by swapping the saved identity only, as on 2026-12-08, with three proofs in its review (no reader turns the pressure bound into a computed value; the tool changes nothing else; no reference of `HeldIslandCapturesTest` moves). For a player the cost stays the stated one: state rebuilt once.
 
 ## K0 running record
 
