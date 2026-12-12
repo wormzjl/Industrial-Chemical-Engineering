@@ -38,6 +38,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, on the option sheets' content (a Run length page that found the temperature to hold a product sulfur, a quench valve with a temperature mode): "reactor only do simulation, not solving against a target!", then "it's user's job to setup the reactor and the system only resolves it".
 - 2026-12-12, on the rendered sheets: "inert packing do not count". Asked which was meant, the owner chose "Not a zone", "Not in the model", "Not an item" and wrote: "Reactor top and bottom will include these zones".
 - 2026-12-12, on the report of the law check's promoter correction and of K2's four values stated without a source (crush strength 31 MPa falling with porosity; sintering (T − limit)/50 K per 100 h; sulfiding in 10 h; its loss in 1000 h): "ok". Read by the main thread as: the report and those values stand. Not read as the three screen picks, which were asked again.
+- 2026-12-12, asked whether that ok also took the screen picks (designer B, shop A, Overview B): "Yes, B, A, B".
 
 ## History
 
@@ -69,6 +70,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the owner said "start autonomous work" (O4). Package P0 started as a sub-thread (Opus, high; branch `claude/pressure-limit-20-mpa-623cc5`, its brief in the research folder's `BRIEFS.md`). K0 started in the main thread; its running record is below. No format number is reserved yet: the first package that needs one is W1.
 - 2026-12-12: the eleven option sheets rendered by the sheets thread (branch `claude/catalyst-option-sheets-ae5fbe`, not merged) and sent to the owner. The owner's rule on inert packing taken through the plans (design plan T8 and T14; screens plan section 1; work plan 2.1): layers above the first zone and under the last, drawn, not zones, not in the model, not items. The sample's first catalyst renamed "NiMo ring" (mine).
 - 2026-12-12: package K1 (records, the catalytic law, part tags, two nitrogen records) reported, checked against the fixture and merged into the batch branch (`cf541f325`; index conflict, every row kept; no test run on the merge). Package K2 briefed to the same thread. The option sheets redrawn (inert packing, four fixes) and sent again; the picks are open.
+- 2026-12-12: the owner picked the screens (designer B, shop A, Overview B). The sheets thread's branch (`claude/catalyst-option-sheets-ae5fbe`, the render tool `CatalystScreenOptions.java`) merged into the batch branch.
 
 ## K0 running record
 
@@ -109,7 +111,7 @@ One line per step of the work plan's section 2, written as the step closes; the 
 
 ## Open items
 
-- The owner's picks on the three sets of option sheets (the designer in the simulator, the catalyst shop, the reactor's overview), after the main thread has rendered them.
+- (settled 2026-12-12) The option sheets: designer B, shop A, Overview B.
 - Package P0b, after K1 is merged into the batch branch.
 - The property records the pressure-limit test does not carry keep a 2 MPa span (listed in the pressure-limit README): a later item, outside this work.
 - The named misses the build inherits from K0 (work plan, section 2.1).

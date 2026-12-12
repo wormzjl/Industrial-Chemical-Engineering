@@ -52,7 +52,7 @@ The sheets draw the Reactor, Profiles and Catalyst life tabs. Streams and Sizing
 - **Profiles tab.** The curve at full strength, its axis labelled ("Temperature, °C", ticks at 345, 355, 365), the outlet value written at the curve's end.
 - **Catalyst life tab.** As option A's: the whole glass is the chart against process hours.
 
-Recommended: B. A plant's reactor display puts the bed temperatures beside the vessel for the same reason: the reader sees where each zone and each quench acts without reading an axis of metres.
+**Picked: B** (the owner, 2026-12-12: "Yes, B, A, B", on the redrawn sheets). Recommended: B. A plant's reactor display puts the bed temperatures beside the vessel for the same reason: the reader sees where each zone and each quench acts without reading an axis of metres.
 
 ### 2.4 Sheets of set 1
 
@@ -90,7 +90,7 @@ Recommended: B. A plant's reactor display puts the bed temperatures beside the v
 - Left two thirds of the glass: the pore drawn large, across the whole part, the same three labelled molecules inside it to scale, and a thin layer on each wall labelled "Deposit" to show how the pore narrows. A scale bar "9.0 nm". No cross-section: the form shows only on its keys.
 - Right third: the table and the bars of option A as one narrow column, values under their names where a line is too long.
 
-Recommended: A. The cross-section carries the second idea the player needs beside the pore's width: how far into a pellet of this size and form the reaction reaches.
+**Picked: A** (the owner, 2026-12-12: "Yes, B, A, B", on the redrawn sheets). Recommended: A. The cross-section carries the second idea the player needs beside the pore's width: how far into a pellet of this size and form the reaction reaches.
 
 ### 3.4 The Test tab (one sheet, the same in both options)
 
@@ -125,7 +125,7 @@ Recommended: A. The cross-section carries the second idea the player needs besid
 - Middle glass, wider than in A (about 150 px; the right glass narrows): the vessel's strip at the left and the live temperature profile beside it on the same height axis, as set 1's option B: the thermowell readings as dots joined by a line, each dot's value written beside it, the quench's step visible.
 - Right glass, stepped with "<" and ">" between **Bed** and the four Composition cards. Bed is shown first: a table, one line a zone: "Zone 1  NiMo ring  rise 1.6 K  activity" with a bar (0.97), "Zone 2  NiMo trilobe  rise 13.2 K" bar 0.91, "Zone 3  NiMo trilobe  rise 14.4 K" bar 0.94; under them "Pressure drop 1.9 of 6.0 bar" as a bar.
 
-Recommended: B. An operator's first questions are the bed temperatures and the catalyst's state; a stream's composition is a press away, as on every other unit.
+**Picked: B** (the owner, 2026-12-12: "Yes, B, A, B", on the redrawn sheets). Recommended: B. An operator's first questions are the bed temperatures and the catalyst's state; a stream's composition is a press away, as on every other unit.
 
 ### 4.4 Sheets of set 3
 
@@ -135,6 +135,8 @@ Recommended: B. An operator's first questions are the bed temperatures and the c
 | `reactor-overview-b` | Option B, opened and with its column scrolled to its end |
 
 ## 5. What the picks decide
+
+**The picks** (the owner, 2026-12-12: "Yes, B, A, B", on the redrawn sheets): the reactor designer B (the vessel as a strip, the curve beside it on one height axis), the catalyst shop A (the pellet and one pore, the table under them), the built reactor's Overview B (the bed beside the vessel, compositions one press away). The sheets are rendered by `tools/heat-gui-renders/CatalystScreenOptions.java` (`GuiPrototypes -Donly=catalyst-screens` or as its README states); the screens are built from the picked options, and the options not picked leave the tool with the first screen that ships.
 
 | Pick | Decides | Package |
 |---|---|---|

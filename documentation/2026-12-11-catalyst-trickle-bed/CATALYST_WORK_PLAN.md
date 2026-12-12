@@ -4,7 +4,7 @@ Batch `2026-12-11-catalyst-trickle-bed`, 2026-12-12. The packages of [CATALYST_R
 
 - **Code facts** were read on `main` at `95de8d5ef` (0.43.2) on 2026-12-12 by five read-only sweeps (notes `survey-*.md` in the main checkout's `research/2026-12-11-catalyst-trickle-bed/`). Classes and methods are named, never lines. The sweeps were subagents' reports; the main thread then checked on `main` by its own search: the twenty class and method names that carry a decision here (all found), how a nozzle is matched to a unit slot (`PhysicalRegistry.outlets`, `PhysicalFluidTopology.unitVessel`), and the readers of a shape's operating pressure and of a design's sizes. The rest is as the sweeps reported it, and a brief written from this plan checks its names again at its own start commit.
 - **The build runs since 2026-12-12** (the owner: "start autonomous work"). Section 1.5 holds where the packages meet, section 11 what is still open.
-- **Open input:** the owner's picks on three sets of option sheets (S2, C2, W4). O2 is decided (reading (a), section 9.1), the format numbers are taken on the branch (section 1.4) and K0's constants are settled (section 2.1).
+- **Open input:** none. The owner picked the option sheets on 2026-12-12: designer B, shop A, Overview B (`CATALYST_SCREENS_PLAN.md` section 5). O2 is decided (reading (a), section 9.1), the format numbers are taken on the branch (section 1.4) and K0's constants are settled (section 2.1).
 
 ## 1. How the work runs
 
@@ -341,7 +341,7 @@ Decided on 2026-12-12: the records by the owner ("Raise the checked records"), t
 
 ### 7.2 Package S2: the reactor designer
 
-- **Open input.** The owner's pick on the option sheets. Nothing of the screen is built before it.
+- **Open input.** None: the owner picked option B on 2026-12-12 (`CATALYST_SCREENS_PLAN.md`).
 - **Thread.** The sheets' content: main thread. The prototype code and then the screen: sub-thread, Opus, medium. Lane: client.
 - **Read first.** The `gui-creation` skill and its `references/recipes.md` and `fit-and-scale.md`.
 
@@ -379,7 +379,7 @@ Decided on 2026-12-12: the records by the owner ("Raise the checked records"), t
 
 ### 8.2 Package C2: the shop's screen
 
-- **Open input.** The owner's pick on the option sheets.
+- **Open input.** None: the owner picked option A on 2026-12-12 (`CATALYST_SCREENS_PLAN.md`).
 - **Thread.** The sheets' content: main thread. Code: sub-thread, Opus, medium. Lane: client.
 
 | Step | Files, classes | Content |
@@ -456,7 +456,7 @@ Decided on 2026-12-12: the records by the owner ("Raise the checked records"), t
 
 ### 9.3 Package W4: quench handles, thermowell channels, alarms, the pages
 
-- **Open input.** The owner's pick on the Overview's option sheets.
+- **Open input.** None: the owner picked option B on 2026-12-12 (`CATALYST_SCREENS_PLAN.md`).
 - **Thread.** Sub-thread, Opus, medium; the sheets' content by the main thread. Lanes: flowsheet and control, client (hot file `FluidDeviceScreen`).
 - **Read first.** The `gui-creation` skill with `references/equipment-overviews.md` and `server-actions.md`; the code guide's process-control chapter.
 
@@ -482,7 +482,7 @@ Once, when the whole work is done, on the owner's word only, with the `merge-pre
 
 | Input | Blocks | Whose |
 |---|---|---|
-| The three sets of option sheets | S2, C2, W4.6 | The owner, after each set is rendered. Brought forward: the main thread designs all three before the build reaches them, so that the picks are in before S2 |
+| The three sets of option sheets | S2, C2, W4.6 | **Decided** (the owner, 2026-12-12: "Yes, B, A, B"): designer B, shop A, Overview B |
 | Recalled values the law check and K1's records share: the alumina skeleton's 3.2 g/cm³ (Newson 1975 gives 3.0, read), the oxide densities of molybdenum, tungsten, cobalt and nickel, the largest surfaces (400, 400, 450 m²/g), silica-alumina's 0.2 mmol/g of acid sites | Nothing now: the records keep the law check's values so that K2's fixture test holds, each marked as recalled | The main thread: read each from a redistributable source; a changed value is a new reference run of the law check and a new fixture, before the final merge |
 | Dimethyl disulfide as a compound of `icheme:refinery` | Nothing: a presulfided delivery or a sour feed activates a catalyst | Its own package, not scheduled (K1.9) |
 
