@@ -76,6 +76,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: packages side by side on the owner's word. K2 is finishing in its thread. Started: K3 (`claude/catalyst-bed-solver-7bd3b1`, Opus high; part 1 now, the steps that need no K2 class; part 2 held until K2 is merged) and P0b (`claude/pressure-limit-records-d6656b`, Opus high; part 1 without Gradle: the boiler valve read, the cost of a record's revision, the edits; part 2 held until a build lane is free). A subagent reads sources for the nine recalled values. W1's look is the main thread's, begun beside them; W1's fields thread waits for the look and a lane. Two Gradle lanes on the machine stay the limit.
 - 2026-12-12: the pilot look's references seen and its specification written (work plan section 6); the W1 fields thread started with a hold; K2 read, one stale value sent back (the bound carrier's diameter in two records).
 - 2026-12-12: package K2 (pellet, pore diffusion, state, activity, coke, wear, regeneration; `records.mjs`) merged into the batch branch at `c48dc950c` after one fix; K3's part 2 and P0b's part 2 released.
+- 2026-12-12: W1.6 decided on the W1 thread's question: no port class or order changes in the shape; the engine matches the reactor's ports by role (W2.2).
 
 ## K0 running record
 
