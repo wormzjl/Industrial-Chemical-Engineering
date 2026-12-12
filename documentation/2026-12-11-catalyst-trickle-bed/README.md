@@ -42,6 +42,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: "try to do things in parallel when possible".
 - 2026-12-12, on the three drawn looks of a pilot reactor (A skirt, B braced legs, C steel frame): "B: braced legs", then "uh steel frame". Taken as C.
 - 2026-12-12, on the corrected drawing of the pilot frame (3 m wide, 5 m deep; the specification in the work plan, section 6): "Yes, build it".
+- 2026-12-12: "Catalyst loaded in a reactor should be treated as bulk solid with the same property, not items. They can be unloaded during downtime as item again." Asked what the unloaded items carry: "One mixed kind". Asked how 100 kg items meet a zone's capacity: "Let the reactor size adapt (buffer with inerts)", taken as: whole items only, the rest of the zone's height inert.
 
 ## History
 
@@ -87,6 +88,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: P0b's last commit merged (`55ba0b6d3`; its run on the merged tree passed every picked class but `LanguageFilesTest`). C1 (the catalyst item and the shop block) started beside K3 and W1 on the owner's "what else can be built in parallel"; its burn conditions decided (723.15 K, 12 h; no rejuvenation in C1). W1: one deck serves close injections.
 - 2026-12-12: a side thread started on the owner's "Yes, start it": the test fork that runs out of heap on a large picked run (five runs of K1, P0, P0b and W1 lost 10 to 15 classes each). Session "Test fork heap: find and fix the memory failure" (Opus, high; branch `claude/test-fork-heap-*`, cut from the batch branch; documents in `documentation/2026-12-12-test-fork-heap/`). Part 1 reads the stored results without Gradle; part 2 runs on "a lane is free".
 - 2026-12-12: plan T9's rounding of an unloaded item's wear withdrawn on the C1 thread's finding (it broke the mouth layer's fill and erased small deposits, and bought no stacking); an item carries its slice's state exact. The shop burns at 723.15 K for 12 h.
+- 2026-12-12: the owner's word on bulk catalyst written into plan rows T8 and T9, the loading section, K3.1 and W3 (a zone holds a mass; one mixed kind at unloading; a load or an unload mixes the zone). K3 told: `Zone` holds kilograms.
 
 ## K0 running record
 
