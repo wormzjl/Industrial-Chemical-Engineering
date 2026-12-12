@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.science.catalyst;
 
 /**
- * The wear of one slice of catalyst (batch 2026-12-12-catalyst-records, K2.5; CATALYST_REACTOR_PLAN.md 3.3): coke, the
+ * The wear of one bed section of catalyst (batch 2026-12-12-catalyst-records, K2.5; CATALYST_REACTOR_PLAN.md 3.3): coke, the
  * nickel and vanadium laid down (as metal; their sulfides take {@link Wear#SULFIDE_VOLUME} each), the metal laid in the pore
  * mouth layer, the mouth layer's share of the pellet (0 until the first step sets it: the thinnest shell a class reaches), the
  * sintered and sulfided shares and the process hours. Kilograms per kilogram of fresh catalyst. A value; rounding for an
