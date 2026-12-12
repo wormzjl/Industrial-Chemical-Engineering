@@ -97,6 +97,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: the test fork heap thread reproduced the failure and measured it (one JVM of 512 MB, the 780th of 790 classes; retained at the failure: the geometry cache at its bound 178 MB, test classes' statics 107 MB, thread-locals 43 MB, the film itself at least 89 MB over a 422 MB baseline). Chosen: one heap of 1 GB for every `Test` task, the gates' own line removed. Two findings for the owner, not built: the geometry caches' bounds do not follow the heap (up to about 530 MB); `NetworkPhaseEngine` keeps a thread-local workspace per instance.
 - 2026-12-12: W1 merged into the batch branch (`d0400d456`): shape fields 21, the small-size mechanism, one deck for close injections, a stated reactor's least support, the load repair that raises a skirt and keeps the zones.
 - 2026-12-12: the test fork heap fix merged into the batch branch (`bc0b92c32`: every Test task 1 GB; run 2 lost no class, live peak at most 649 MB). The owner's memory rule recorded (plan T17) and sent to K3 with lane 1; the K1 thread has lane 2 for its part 2. The pilot frame's first draft is a WIP commit (`8e631144c`, not compiled).
+- 2026-12-12: the pilot look written (`PilotReactorLook`, `316df0e06`, not compiled: both lanes taken by K3 and the K1 thread); seven departures from its specification, each with its reason, in the work plan, section 6; renders when a lane frees.
 
 ## K0 running record
 
