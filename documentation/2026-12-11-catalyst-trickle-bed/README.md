@@ -41,6 +41,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12, asked whether that ok also took the screen picks (designer B, shop A, Overview B): "Yes, B, A, B".
 - 2026-12-12: "try to do things in parallel when possible".
 - 2026-12-12, on the three drawn looks of a pilot reactor (A skirt, B braced legs, C steel frame): "B: braced legs", then "uh steel frame". Taken as C.
+- 2026-12-12, on the corrected drawing of the pilot frame (3 m wide, 5 m deep; the specification in the work plan, section 6): "Yes, build it".
 
 ## History
 
