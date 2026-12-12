@@ -141,7 +141,7 @@ class BedFixtureTest {
         var species = CATALOG.crackingSpecies(PACKAGE);
         double[] share = new double[cuts.size()];
         for (int i = 0; i < share.length; i++) share[i] = hydrogenShare(species, String.format("crude_pc%02d", i + 1));
-        double butanes = hydrogenShare(species, "nButane"), pentanes = hydrogenShare(species, "nPentane");
+        double butanes = hydrogenShare(species, "N-butane"), pentanes = hydrogenShare(species, "N-pentane");
         for (int j = 0; j < cuts.size(); j++) {
             var row = StangelandKernel.row(cuts, j, 0, .8, StangelandKernel.Form.STANGELAND);
             if (row.isEmpty()) continue;
