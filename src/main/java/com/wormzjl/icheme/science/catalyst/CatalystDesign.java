@@ -10,12 +10,12 @@ import java.util.Optional;
  * 8): a value, compared by value, SI throughout. The form, its size (m) and length over size; the support's id (empty: none)
  * with the pore volume (m³/kg), mean pore diameter (m) and macropore share it is made with; the loaded phases as mass shares
  * of the finished catalyst (oxides, a noble metal as metal); the additives; the preparation; the zeolite block (only on a
- * zeolite support); the state at delivery; a name. {@link #checked} refuses a value outside the plan's ranges, naming the
+ * zeolite support); the state at delivery; a name; whether the texture is the support's or the finished catalyst's (K2). {@link #checked} refuses a value outside the plan's ranges, naming the
  * field, and never repairs one; the catalog checks the ids against its records.
  */
 public record CatalystDesign(String name, Form form, double sizeMetres, double lengthRatio, Optional<String> support, double poreVolume,
                              double poreDiameterMetres, double macroporeShare, List<Loading> loadings, Additives additives, Preparation preparation,
-                             Optional<Zeolite> zeolite, Delivery delivery) {
+                             Optional<Zeolite> zeolite, Delivery delivery, Texture texture) {
     /** The smallest and largest size, m. */
     public static final double SMALLEST_SIZE = .8e-3, LARGEST_SIZE = 6e-3;
     /** The smallest and largest length over size. */
@@ -37,6 +37,13 @@ public record CatalystDesign(String name, Form form, double sizeMetres, double l
     public enum Preparation { STANDARD, CHELATED }
     /** The state at delivery: oxide, or presulfided. JSON its name in lower case. */
     public enum Delivery { OXIDE, PRESULFIDED }
+    /**
+     * What the pore volume, pore diameter and macropore share describe (K2): {@code SUPPORT}, the support the oxides are loaded
+     * on (a shop design: the oxides take their volume, {@link Pellet#of}); {@code FINISHED}, the finished catalyst (a design
+     * from a source that prints the finished surface and pore volume). JSON key {@code texture}, its name in lower case;
+     * absent: {@code SUPPORT}.
+     */
+    public enum Texture { SUPPORT, FINISHED }
 
     /** A loaded phase (a {@code catalyst_phases} id) and its mass share of the finished catalyst. */
     public record Loading(String phase, double massShare) {
@@ -63,7 +70,15 @@ public record CatalystDesign(String name, Form form, double sizeMetres, double l
         }
     }
 
+    /** A design whose texture is the support's. */
+    public CatalystDesign(String name, Form form, double sizeMetres, double lengthRatio, Optional<String> support, double poreVolume,
+                          double poreDiameterMetres, double macroporeShare, List<Loading> loadings, Additives additives, Preparation preparation,
+                          Optional<Zeolite> zeolite, Delivery delivery) {
+        this(name, form, sizeMetres, lengthRatio, support, poreVolume, poreDiameterMetres, macroporeShare, loadings, additives, preparation, zeolite, delivery, Texture.SUPPORT);
+    }
+
     public CatalystDesign {
+        Objects.requireNonNull(texture);
         Objects.requireNonNull(form); Objects.requireNonNull(support); Objects.requireNonNull(additives); Objects.requireNonNull(preparation);
         Objects.requireNonNull(zeolite); Objects.requireNonNull(delivery); Objects.requireNonNull(name);
         loadings = List.copyOf(loadings);
