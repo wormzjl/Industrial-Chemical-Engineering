@@ -476,6 +476,8 @@ Once, when the whole work is done, on the owner's word only, with the `merge-pre
 | Input | Blocks | Whose |
 |---|---|---|
 | The three sets of option sheets | S2, C2, W4.6 | The owner, after each set is rendered. Brought forward: the main thread designs all three before the build reaches them, so that the picks are in before S2 |
+| Recalled values the law check and K1's records share: the alumina skeleton's 3.2 g/cm³ (Newson 1975 gives 3.0, read), the oxide densities of molybdenum, tungsten, cobalt and nickel, the largest surfaces (400, 400, 450 m²/g), silica-alumina's 0.2 mmol/g of acid sites | Nothing now: the records keep the law check's values so that K2's fixture test holds, each marked as recalled | The main thread: read each from a redistributable source; a changed value is a new reference run of the law check and a new fixture, before the final merge |
+| Dimethyl disulfide as a compound of `icheme:refinery` | Nothing: a presulfided delivery or a sour feed activates a catalyst | Its own package, not scheduled (K1.9) |
 
 Settled on 2026-12-12:
 
