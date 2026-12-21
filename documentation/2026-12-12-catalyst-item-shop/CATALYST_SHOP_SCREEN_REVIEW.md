@@ -55,7 +55,7 @@ The reference catalyst (`nickel_molybdenum_1994`), from `CatalystTrialTest`, wit
 ## Tests and runs
 
 - New: `CatalystTrialTest` (3), `CatalystTestRunnerTest` (2), `CatalystShopColumnTest` (6). All 11 pass.
-- `affected.mjs select --since 7065cd203` picks 627 classes, because `en_us.json` is read by most text tests. Their run is in the final report.
+- `affected.mjs select --since 7065cd203`, run after the three commits, gave 627 `PICK` lines and no `FULL` line. Most come from `en_us.json`, which most text tests read. `LanguageFilesTest` and `UnitTextTest` were left out, as the batch rules say, which left 625 lines: 461 class filters and 100 method exclusions for `test`, 5 and 19 for `holdGates`, 19 and 21 for `equipmentGates`. One run with `--continue` gave 488 result classes and 3134 tests: 0 failures, 0 errors, 0 skipped.
 
 ## Renders
 
