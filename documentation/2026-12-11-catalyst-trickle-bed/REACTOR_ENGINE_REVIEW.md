@@ -86,6 +86,11 @@ longer reads it, so a reactor registers with no outlet set until the payload or 
   the K3 baseline after the quench change). `BedMemoryTest`'s zone scalar count 8 to 7 (the quench price left).
   `FluidCheckpointCodecTest`'s five-device facts 2,151 to 2,161 bytes (the reactor units' empty list on the facts and the
   state, and the sections added since the bound's last note); the bound 2,160 to 2,165.
+- **The layout table** (`compat/layouts/layouts.txt`): the trickle bed's layout revision 2 to 3. The three full-size
+  rows each turn one interior cell into a shell cell, the registration's (3 m by 1 bed: shell 310 to 311, interior 46 to
+  45; 5 m by 1: 630 to 631, 248 to 247; 3 m by 3: 554 to 555, 101 to 100); the 1 m and pilot rows lay the same cells and
+  only their revision moves. Placed reactors refresh on it. Commit `e0cdc9e92` alone fails this table by construction; the
+  revision is `50dbf79b5`.
 - **The four hold-gate captures** were at state format 57: read once with this build's reader let to take 57 (scratch, not
   committed) and written again at 58; every island's state is the same, each core 30 to 45 bytes longer.
 
@@ -100,4 +105,12 @@ See the package's report to the main thread for each run's picks and result (the
 - **W2.11, the wall.** `Integrity.unitBooked` needs a fluid state for the bed; the cycle runs no flash. Options for the
   main thread: (a) the worker's table carries its effluent's outlet state (one more kept object a reactor); (b) the wall
   reads the effluent line's island state at the nozzle; (c) leave the reactor's wall to W3.
+- **The registered vessel's size is the bed count's.** A trickle bed's `tangentLength` is its number of beds, and its
+  `fluidGeometry()` reads it as metres: the pilot registers a 0.6 m by 1 m drum, 0.339 m³, against a real tangent of
+  `Zones.tangent()`. Nothing in the engine reads it (an account's room is from its rates; the vessel is no island node);
+  only the page's tank shows it. Options: (a) the geometry on the layout's tangent; (b) leave it to W4, which draws the page.
+- **Files outside the brief's hot list** changed here: `EquipmentShape.levelHeight` and `fluidDevice`,
+  `TrickleBedReactorDesign` (public, `layout`, the fluid point, layout revision 3), `PilotReactorLook.AXIS` (package
+  visible), `compat/layouts/layouts.txt`, `FluidDeviceSpec` (the `Reactor` record, `equals`, `hashCode`),
+  `StructureRegistration`, `PlantSources`, `DesalterCut`, `ViewBuilder`, `FluidView`, `PhysicalRegistry`, `Placement`.
 - **The facts corpus image** for the reactor section is not added (a new unnamed test resource sends `select` to FULL).
