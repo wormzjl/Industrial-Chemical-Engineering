@@ -211,7 +211,20 @@ public final class CatalystShopNetwork {
     }
 
     private static void reply(ServerPlayer player, Answer answer) {
-        PacketDistributor.sendToPlayer(player, answer);
+        sender.accept(player, answer);
+    }
+
+    /** Where the server's answers and lists go: the player's connection; a GameTest records them instead. */
+    private static java.util.function.BiConsumer<ServerPlayer, CustomPacketPayload> sender = PacketDistributor::sendToPlayer;
+
+    /**
+     * Sends the server's packets through {@code to} and returns the sender before it. The catalyst GameTests use it: NeoForge's
+     * {@code FakePlayer} drops every packet sent to it, so the sends are seen only here.
+     */
+    public static java.util.function.BiConsumer<ServerPlayer, CustomPacketPayload> sendThrough(java.util.function.BiConsumer<ServerPlayer, CustomPacketPayload> to) {
+        var before = sender;
+        sender = java.util.Objects.requireNonNull(to);
+        return before;
     }
 
     /** {@code design} checked again on the server: its ranges, the records it names and the pellet it makes; a refusal throws with its reason. */
@@ -247,12 +260,12 @@ public final class CatalystShopNetwork {
 
     /** The shop's designs to every player whose open menu is this shop's ({@link #followers}). */
     private static void designs(ServerPlayer from, CatalystShopBlockEntity shop) {
-        for (var follower : followers(from, shop)) PacketDistributor.sendToPlayer(follower.getKey(), follower.getValue());
+        for (var follower : followers(from, shop)) sender.accept(follower.getKey(), follower.getValue());
     }
 
     /**
      * What an accepted Save or Delete sends: to {@code from} and every other player whose open menu is this shop's, the shop's
-     * list on that player's own container. The GameTest reads it, since a test's fake player drops what is sent to it.
+     * list on that player's own container.
      */
     public static java.util.List<java.util.Map.Entry<ServerPlayer, Designs>> followers(ServerPlayer from, CatalystShopBlockEntity shop) {
         var players = new java.util.LinkedHashSet<ServerPlayer>();

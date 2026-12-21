@@ -79,14 +79,27 @@ public final class CatalystShopGameTests {
             var design = reference();
 
             // Save design: two kept, one deleted.
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER, "Reference", design));
-            // A Save is followed by the shop's list, to the saver on its own container (C2's design list).
-            var followers = CatalystShopNetwork.followers(player, shop);
-            helper.assertTrue(followers.size() == 1 && followers.getFirst().getKey() == player
-                    && followers.getFirst().getValue().equals(new CatalystShopNetwork.Designs(CONTAINER, List.of(new CatalystShopTags.Entry("Reference", design)))),
-                    "A Save sends " + followers);
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER, "Spare", design));
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.DeleteDesign(CONTAINER, "Spare"));
+            // What the server sends, recorded: a fake player drops its packets. A Save, and a Delete, is followed by the shop's
+            // list to the player on its own container; a refused Delete sends the refusal alone (C2's design list).
+            var sent = new java.util.ArrayList<net.minecraft.network.protocol.common.custom.CustomPacketPayload>();
+            var before = CatalystShopNetwork.sendThrough((to, payload) -> { if (to == player) sent.add(payload); });
+            List<CatalystShopTags.Entry> one = List.of(new CatalystShopTags.Entry("Reference", design));
+            try {
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER, "Reference", design));
+                helper.assertTrue(sent.equals(List.of(new CatalystShopNetwork.Answer(CONTAINER, true, CatalystShopNetwork.SAVED, ""),
+                        new CatalystShopNetwork.Designs(CONTAINER, one))), "A Save sent " + sent);
+                sent.clear();
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER, "Spare", design));
+                sent.clear();
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.DeleteDesign(CONTAINER, "Spare"));
+                helper.assertTrue(sent.equals(List.of(new CatalystShopNetwork.Answer(CONTAINER, true, CatalystShopNetwork.DELETED, ""),
+                        new CatalystShopNetwork.Designs(CONTAINER, one))), "A Delete sent " + sent);
+                sent.clear();
+                CatalystShopNetwork.receive(player, new CatalystShopNetwork.DeleteDesign(CONTAINER, "Missing"));
+                helper.assertTrue(sent.size() == 1 && sent.getFirst() instanceof CatalystShopNetwork.Answer a && !a.ok(), "A refused Delete sent " + sent);
+            } finally {
+                CatalystShopNetwork.sendThrough(before);
+            }
             helper.assertTrue(shop.designs().equals(List.of(new CatalystShopTags.Entry("Reference", design))), "The shop keeps " + shop.designs());
 
             // Make: ten presulfided items in the output.

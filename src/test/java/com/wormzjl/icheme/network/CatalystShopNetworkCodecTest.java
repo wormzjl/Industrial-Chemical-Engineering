@@ -88,14 +88,8 @@ class CatalystShopNetworkCodecTest {
             buffer.clear();
             buffer.writeVarInt(1);
             buffer.writeUtf("Wide", CatalystDesign.LONGEST_NAME);
-            boolean written;
-            try {
-                com.wormzjl.icheme.world.item.CatalystDesignCodec.STREAM_CODEC.encode(buffer, wide);
-                written = true;
-            } catch (RuntimeException refusedByTheItemCodec) {
-                written = false;
-            }
-            if (written) assertThrows(DecoderException.class, () -> CatalystShopNetwork.readEntries(buffer));
+            com.wormzjl.icheme.world.item.CatalystDesignCodec.STREAM_CODEC.encode(buffer, wide);
+            assertThrows(DecoderException.class, () -> CatalystShopNetwork.readEntries(buffer));
         } finally {
             buffer.release();
         }

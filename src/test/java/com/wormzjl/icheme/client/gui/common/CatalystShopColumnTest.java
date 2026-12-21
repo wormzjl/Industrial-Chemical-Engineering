@@ -52,7 +52,9 @@ class CatalystShopColumnTest {
                     out.add(List.of(CatalystShopColumn.design(design("", edit, zeolite, picking), t),
                             CatalystShopColumn.design(design("Pore diameter: 3 to 50 nm, not 800, a value far too large for any pellet", edit, zeolite, picking), t),
                             CatalystShopColumn.design(design("", edit, zeolite, picking), List.of("Nickel-molybdenum, 1994", "Residue, second bed",
-                                    "A design named at its whole length of sixty-four characters, long"), t)));
+                                    "A design named at its whole length of sixty-four characters, long"), t),
+                            CatalystShopColumn.design(design("", edit, zeolite, picking), java.util.stream.IntStream.range(0, com.wormzjl.icheme.world.level.block.entity.CatalystShopTags.MOST)
+                                    .mapToObj(i -> "Saved design number " + i).toList(), t)));
         for (var feed : CatalystTrial.Feed.values())
             out.add(List.of(CatalystShopColumn.test(new CatalystShopColumn.Test(feed, true, "", false), t),
                     CatalystShopColumn.test(new CatalystShopColumn.Test(feed, false, "Testing feed 2 of 3", true), t),
