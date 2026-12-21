@@ -6012,7 +6012,6 @@
   "tutorial.icheme.tour.fluid_device.prime_mover.5": "Select a physical port to locate its stream.",
   "tutorial.icheme.tour.fluid_device.prime_mover.6": "Composition cards show published samples, with dashes for unavailable measurements.",
   "tutorial.icheme.tour.fluid_device.prime_mover.7": "The Datasheet shows the equipment's built specifications and connection roles.",
-  "tutorial.icheme.tour.fluid_device.prime_mover.8": "The display reports the latest operating status.",
   "tutorial.icheme.tour.fluid_device.valve.6": "The display flags a missing signal or a control limit.",
   "tutorial.icheme.tour.fluid_device.diverter.1": "This Overview shows the diverter's connected outlet and line stream.",
   "tutorial.icheme.tour.fluid_device.diverter.2": "The schematic names the connected outlet, and using an empty hand on the valve in the world turns it.",
