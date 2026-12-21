@@ -50,6 +50,25 @@ public final class ReactorCatalystLayout {
         return new Rect(ReactorCatalystGeometry.x(index), ReactorCatalystGeometry.y(index), SLOT, SLOT);
     }
 
+    /** The inventory's grid and hotbar: the tour's stop on the player's items. */
+    public static Rect inventoryArea() {
+        var first = well(ReactorCatalystGeometry.UNIT);
+        var last = well(ReactorCatalystGeometry.UNIT + 35);
+        return new Rect(first.x() - 2, first.y() - 2, last.right() - first.x() + 4, last.bottom() - first.y() + 4);
+    }
+
+    /** The help tour's anchors (door px): the Load and Unload groups, the zone keys, the Catalyst column, the display, the inventory. */
+    public static java.util.Map<String, Rect> tourFrame() {
+        var out = new java.util.LinkedHashMap<String, Rect>();
+        out.put("load", LOAD_GROUP);
+        out.put("unload", UNLOAD_GROUP);
+        out.put("zones", ZONES);
+        out.put("catalyst", COLUMN);
+        out.put("display", WINDOW);
+        out.put("inventory", inventoryArea());
+        return out;
+    }
+
     /** Every well, in the menu's slot order: the input, the output, the inventory, the hotbar. */
     public static List<Rect> slots() {
         var out = new ArrayList<Rect>();

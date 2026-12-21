@@ -35,8 +35,14 @@ import org.jetbrains.annotations.Nullable;
 public final class ReactorCatalystScreen extends AbstractContainerScreen<ReactorCatalystMenu> {
     private final KitDoor door = new KitDoor();
     private @Nullable String hovered;
-    /** No tour of its own yet: the help key is left out. */
-    private final TourHost tour = new TourHost(() -> null, (key, reveal) -> null);
+    /** The screen's help tour, opened by the ? key left of the theme key. */
+    private final TourHost tour = new TourHost(() -> com.wormzjl.icheme.client.gui.common.ScreenTours.REACTOR_CATALYST, this::anchor);
+
+    /** A tour's anchor on the screen: the title, else the door's frame ({@link ReactorCatalystLayout#tourFrame}). */
+    private @Nullable Rect anchor(String key, boolean reveal) {
+        if (key.equals("title")) return strip().plate().moved(leftPos, topPos);
+        return TourHost.resolve(ReactorCatalystLayout.tourFrame().get(key), door, key, reveal, k -> tr(k), leftPos, topPos);
+    }
     /** What the widgets were built for: the zone count and the selected zone. */
     private long signature = -1;
 
@@ -63,7 +69,7 @@ public final class ReactorCatalystScreen extends AbstractContainerScreen<Reactor
     }
 
     private TitleStrip.Strip strip() {
-        return TitleStrip.placeKeys(imageWidth, 1, title.getString(), GuiCanvas.measure(font));
+        return TitleStrip.placeKeys(imageWidth, 2, title.getString(), GuiCanvas.measure(font));
     }
 
     private String currentName() {
@@ -94,11 +100,14 @@ public final class ReactorCatalystScreen extends AbstractContainerScreen<Reactor
                 for (var spec : b.buttons()) addRenderableWidget(SkinButton.of(spec, p.slots().get(spec.key()), this::act, ReactorCatalystScreen::skin));
         signature = signature(in);
         String theme = tr(ClientConfig.theme() == ClientConfig.Theme.DARK ? "fluid.theme.dark" : "fluid.theme.light");
-        var themeKey = FluidGuiLayout.titleKeys(imageWidth, false).get(0).moved(leftPos, topPos);
+        var titleKeys = FluidGuiLayout.titleKeys(imageWidth, true);
+        var themeKey = titleKeys.get(0).moved(leftPos, topPos);
         addRenderableWidget(new SkinButton(themeKey.x(), themeKey.y(), themeKey.w(), themeKey.h(), Component.literal(theme), b -> {
             ClientConfig.toggleTheme();
             rebuildWidgets();
         }, ReactorCatalystScreen::skin)).icon(Skin.Icon.THEME).setTooltip(Tooltip.create(Component.literal(theme + "\n").append(Component.translatable("gui.icheme.fluid.theme.hint"))));
+        var help = tour.key(titleKeys.get(1).moved(leftPos, topPos), ReactorCatalystScreen::skin);
+        if (help != null) addRenderableWidget(help);
         door.place(leftPos, topPos);
     }
 
@@ -125,9 +134,16 @@ public final class ReactorCatalystScreen extends AbstractContainerScreen<Reactor
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         door.place(leftPos, topPos);
         hovered = null;
-        super.render(g, mouseX, mouseY, partialTick);
-        if (menu.getCarried().isEmpty() && hoveredSlot == null) DoorInput.overlay(this, g, font, tour, hovered, mouseX, mouseY);
-        renderTooltip(g, mouseX, mouseY);
+        // An open tour takes the pointer: the page under it shows no hover.
+        int px = tour.pointer(mouseX), py = tour.pointer(mouseY);
+        super.render(g, px, py, partialTick);
+        if (tour.isOpen() || menu.getCarried().isEmpty() && hoveredSlot == null) DoorInput.overlay(this, g, font, tour, hovered, mouseX, mouseY);
+        if (!tour.isOpen()) renderTooltip(g, px, py);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        return tour.keyPressed(key) || super.keyPressed(key, scan, modifiers);
     }
 
     @Override
