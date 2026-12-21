@@ -66,6 +66,34 @@ class ReactorOperationTest {
         sound(rig, "not finite");
     }
 
+    /**
+     * What a converting cycle allocates on the server thread (review W2R-04), counted by the thread's allocated bytes, not
+     * timed: the whole cycle and, inside it, the bed's arithmetic. Printed as REACTOR_ALLOC.
+     */
+    @Test
+    void aCycleAllocatesItsWorkOnly() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        w.runTo(3000);
+        var d = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.class;
+        boolean enabled = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
+        long c0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycles.sum(), b0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycleBytes.sum(),
+                bed0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorBedBytes.sum();
+        try {
+            w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        } finally {
+            com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = enabled;
+        }
+        long cycles = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycles.sum() - c0;
+        long bytes = (com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycleBytes.sum() - b0) / Math.max(1, cycles);
+        long bed = (com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorBedBytes.sum() - bed0) / Math.max(1, cycles);
+        System.out.println("REACTOR_ALLOC cycles=" + cycles + " bytes a cycle=" + bytes + " of which the bed's=" + bed + " components=" + w.model.components().size()
+                + " tags=" + w.model.tagModel().tagCount() + " log entries=" + rig.cuts().logs(rig.id()).size());
+        assertTrue(cycles >= 19, "the cycles ran: " + cycles);
+        assertTrue(rig.cuts().operation().shown(rig.id()).converting());
+    }
+
     @Test
     void aLayoutEditAsksOneTable() {
         var rig = rig(true, 150);

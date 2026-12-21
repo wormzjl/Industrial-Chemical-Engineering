@@ -230,6 +230,40 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return tags.tagCount() > 0;
     }
 
+    /**
+     * Account {@code h}'s tags after {@code tag} arrived into it or was given from it: only the rows the move touches are
+     * computed, on the account's own sparse rows (review W2R-04), with the dense arithmetic's rule (a gift clamps a row that is
+     * no account at 0; a row of all zeros leaves). An untagged account takes its defaults first, as the dense path did.
+     */
+    private AccountTags movedTags(DesalterUnit.Held h, TagSet tag, boolean arrival) {
+        if (h.tags() == null) {
+            var kept = tagsOf(h);
+            if (tag != null) kept = arrival ? kept.plus(tag) : less(kept, tag);
+            return AccountTags.of(kept, null, tags);
+        }
+        if (tag == null) return h.tags();
+        var rows = h.tags().byId();
+        var accounts = tags.accounts();
+        int n = tag.carriers();
+        for (int q = 0; q < tag.tags(); q++) {
+            boolean any = false;
+            for (int c = 0; c < n && !any; c++) any = tag.get(q, c) != 0;
+            if (!any) continue;
+            String id = tags.tags().get(q).id();
+            var row = rows.get(id);
+            if (row == null) row = new double[n];
+            boolean zero = true;
+            for (int c = 0; c < n; c++) {
+                double d = arrival ? row[c] + tag.get(q, c) : row[c] - tag.get(q, c);
+                row[c] = arrival || accounts[q] ? d : Math.max(0, d);
+                zero &= row[c] == 0;
+            }
+            if (zero) rows.remove(id);
+            else rows.put(id, row);
+        }
+        return new AccountTags(rows);
+    }
+
     private TagSet less(TagSet a, TagSet b) {
         return tags.set(tags.less(a.kg(), b.kg()));
     }
@@ -358,7 +392,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         var held = h.account().moles().clone();
         double heldEnergy = h.account().energy();
         var stock = h.solids();
-        var kept = tagged() ? tagsOf(h) : null;
         double sign = arrival ? 1 : -1;
         var minted = new double[held.length];
         for (int i = 0; i < held.length; i++) {
@@ -376,8 +409,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         topology.minted(minted);
         heldEnergy += sign * energy;
         stock = arrival ? stock.plus(solids) : stock.less(solids);
-        if (kept != null && tag != null) kept = arrival ? kept.plus(tag) : less(kept, tag);
-        topology.reactor(u.with(nozzle, new DesalterUnit.Held(new Account(held, heldEnergy), stock, kept == null ? null : AccountTags.of(kept, h.tags(), tags))));
+        topology.reactor(u.with(nozzle, new DesalterUnit.Held(new Account(held, heldEnergy), stock, tagged() ? movedTags(h, tag, arrival) : null)));
         logs.computeIfAbsent(key, k -> new ArrayDeque<>()).addLast(entry(key, tick, tick, arrival, mass(moles)));
         woken(key, mass(held), tick, 0);
     }

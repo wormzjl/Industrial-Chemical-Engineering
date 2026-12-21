@@ -113,6 +113,12 @@ public final class ReactorOperation {
 
     /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
     record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world) {
+        /** Whether each of the world's {@code components} is on the table's axis. */
+        boolean[] carried(int components) {
+            var out = new boolean[components];
+            for (int w : world) if (w >= 0) out[w] = true;
+            return out;
+        }
     }
 
     /** What the page and the channels read of a unit's last cycle (W2.12): its readings, conditions and notices; the intake's mass flow. */
@@ -136,6 +142,8 @@ public final class ReactorOperation {
     }
 
     private final Map<Long, Run> runs = new TreeMap<>();
+    /** The cycle's dense tag rows, reused by every unit's cycle on the engine thread (review W2R-04): the effluent's and the quench's. */
+    private double[][] outWork, quenchWork;
     /** The runs holding a table not yet accepted by the worker: the only ones a decision resends (review W2R-05). */
     private final Set<Run> unsent = new LinkedHashSet<>();
     private boolean booked, cycling;
@@ -314,7 +322,13 @@ public final class ReactorOperation {
             for (var r : List.copyOf(runs.values())) {
                 if (runs.get(r.unit) != r) continue;
                 while (r.nextCycle <= now && portsThrough(r, r.nextCycle) && applied(r, r.nextCycle)) {
+                    boolean counting = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
+                    long bytes = counting ? com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() : 0;
                     cycle(r, r.nextCycle);
+                    if (counting) {
+                        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycles.increment();
+                        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycleBytes.add(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() - bytes);
+                    }
                     r.nextCycle += CYCLE_TICKS;
                     save(r);
                     cut.cycled(r.unit);
@@ -541,7 +555,10 @@ public final class ReactorOperation {
                 var onFeed = onAxis(feed, t.world, tagCount);
                 var onHydrogen = onAxis(hydrogen, t.world, tagCount);
                 var onQuench = onAxis(quenchHeld, t.world, tagCount);
+                long bed = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED ? com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() : 0;
                 result = BedCycle.step(t.table(), new BedCycle.Taken(onFeed, onHydrogen, onQuench, C), Double.POSITIVE_INFINITY, design(x, unit, null));
+                if (com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED)
+                    com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorBedBytes.add(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() - bed);
                 b = converted(t, result, feed, hydrogen, quenchHeld, onFeed, onHydrogen, onQuench);
                 if (!b.finite()) failure = "a result that is not finite";
             } catch (RuntimeException e) {
@@ -629,6 +646,13 @@ public final class ReactorOperation {
     }
 
     /** The intake passing as it came; each injecting distributor's quench at its set, within its valve and the account. */
+    /** A workspace's rows zeroed, made on first use. */
+    private double[][] cleared(double[][] work) {
+        if (work == null) return new double[tags.tagCount()][axis.size()];
+        for (var row : work) Arrays.fill(row, 0);
+        return work;
+    }
+
     private Booking passed(WorldTopologyLedger.Registration reg, FluidDeviceSpec.Reactor x, Take feed, Take hydrogen, Take quenchHeld, double C) {
         double want = ReactorCut.quenchPlan(reg) * C, held = PortAccounts.mass(weights, quenchHeld.moles());
         double f = held > 0 ? Math.min(1, want / held) : 0;
@@ -636,25 +660,56 @@ public final class ReactorOperation {
         var valves = quenchTakes(x, PortAccounts.mass(weights, quench.moles()) / C);
         var out = new double[axis.size()];
         for (int i = 0; i < out.length; i++) out[i] = feed.moles()[i] + hydrogen.moles()[i] + quench.moles()[i];
-        return new Booking(quench, valves, out, feed.energy() + hydrogen.energy() + quench.energy(), tagged() ? sum(feed.tags(), hydrogen.tags(), quench.tags()) : null,
-                null, 0, Map.of());
+        double[][] outTags = null;
+        if (tagged()) {
+            outTags = outWork = cleared(outWork);
+            addTags(addTags(addTags(outTags, feed.tags()), hydrogen.tags()), quench.tags());
+        }
+        return new Booking(quench, valves, out, feed.energy() + hydrogen.energy() + quench.energy(), outTags, null, 0, Map.of());
     }
 
     /** The bed's cycle on the world's list: what it converted on the table's axis, and what is off the axis passing as it came. */
     private Booking converted(InForce t, BedCycle.CycleResult result, Take feed, Take hydrogen, Take quenchHeld, BedStream onFeed, BedStream onHydrogen, BedStream onQuench) {
         var table = t.table();
-        int n = table.axis().components().size(), tagCount = table.axis().tags().size();
+        int n = table.axis().components().size(), tagCount = table.axis().tags().size(), N = axis.size();
         // The quench taken: the bed's share of what was available, on the axis and off it alike.
         double availableMass = onQuench.mass(table.axis().molarMass());
         double f = availableMass > 0 ? result.quench().mass(table.axis().molarMass()) / availableMass : 0;
-        var offQuench = offAxis(quenchHeld, onQuench, t.world);
-        var quench = new Take(plus(onWorld(result.quench().moles(), t.world), scaled(offQuench.moles(), f)), result.quench().enthalpy() + offQuench.energy() * f,
-                quenchHeld.solids().scale(f), tagged() ? tags.set(addTags(onWorldTags(result.quench().tags(), t.world), scaledTags(offQuench.tags(), f))) : null);
-        var offFeed = offAxis(feed, onFeed, t.world);
-        var offHydrogen = offAxis(hydrogen, onHydrogen, t.world);
-        var out = plus(plus(onWorld(result.effluent().moles(), t.world), offFeed.moles()), plus(offHydrogen.moles(), scaled(offQuench.moles(), f)));
-        double energy = result.effluent().enthalpy() + offFeed.energy() + offHydrogen.energy() + offQuench.energy() * f;
-        double[][] outTags = tagged() ? addTags(addTags(onWorldTags(result.effluent().tags(), t.world), offFeed.tags()), addTags(scaledTags(offQuench.tags(), f), offHydrogen.tags())) : null;
+        // What is off the table's axis passes as it came (the quench's at the bed's share): summed straight onto the world's
+        // list, in the order the sums of whole arrays took, with no array of the off-axis parts made (review W2R-04).
+        var carried = t.carried(N);
+        var quenchMoles = new double[N];
+        var out = new double[N];
+        for (int i = 0; i < N; i++)
+            if (!carried[i]) {
+                quenchMoles[i] = quenchHeld.moles()[i] * f;
+                out[i] = feed.moles()[i] + (hydrogen.moles()[i] + quenchMoles[i]);
+            }
+        for (int k = 0; k < n; k++)
+            if (t.world[k] >= 0) {
+                quenchMoles[t.world[k]] += result.quench().moles()[k];
+                out[t.world[k]] += result.effluent().moles()[k];
+            }
+        double offQuenchEnergy = quenchHeld.energy() - onQuench.enthalpy();
+        var quenchTags = tagged() ? quenchWork = cleared(quenchWork) : null;
+        double[][] outTags = tagged() ? outWork = cleared(outWork) : null;
+        if (tagged()) {
+            for (int g = 0; g < quenchTags.length; g++)
+                for (int i = 0; i < N; i++)
+                    if (!carried[i]) {
+                        double q = quenchHeld.tags() == null ? 0 : quenchHeld.tags().get(g, i) * f;
+                        quenchTags[g][i] = q;
+                        outTags[g][i] = (feed.tags() == null ? 0 : feed.tags().get(g, i)) + (q + (hydrogen.tags() == null ? 0 : hydrogen.tags().get(g, i)));
+                    }
+            for (int g = 0; g < quenchTags.length && g < tagCount; g++)
+                for (int k = 0; k < n; k++)
+                    if (t.world[k] >= 0) {
+                        quenchTags[g][t.world[k]] += result.quench().tags()[g][k];
+                        outTags[g][t.world[k]] += result.effluent().tags()[g][k];
+                    }
+        }
+        var quench = new Take(quenchMoles, result.quench().enthalpy() + offQuenchEnergy * f, quenchHeld.solids().scale(f), tagged() ? tags.set(quenchTags) : null);
+        double energy = result.effluent().enthalpy() + (feed.energy() - onFeed.enthalpy()) + (hydrogen.energy() - onHydrogen.enthalpy()) + offQuenchEnergy * f;
         var spent = new TreeMap<String, Double>();
         for (int g = 0; g < tagCount; g++) {
             double sum = 0;
@@ -682,23 +737,10 @@ public final class ReactorOperation {
         for (int k = 0; k < n; k++) if (world[k] >= 0) on += moles[k] = take.moles()[world[k]];
         var tg = new double[tagCount][n];
         if (take.tags() != null) {
-            var kg = take.tags().kg();
-            for (int g = 0; g < tagCount && g < kg.length; g++) for (int k = 0; k < n; k++) if (world[k] >= 0) tg[g][k] = kg[g][world[k]];
+            var t = take.tags();
+            for (int g = 0; g < tagCount && g < t.tags(); g++) for (int k = 0; k < n; k++) if (world[k] >= 0) tg[g][k] = t.get(g, world[k]);
         }
         return new BedStream(moles, tg, all > 0 ? take.energy() * on / all : 0);
-    }
-
-    /** What of {@code take} is off the table's axis: the moles and tags of the world components it does not carry, and the rest of the energy. */
-    private Take offAxis(Take take, BedStream on, int[] world) {
-        var moles = take.moles().clone();
-        for (int w : world) if (w >= 0) moles[w] = 0;
-        TagSet tg = null;
-        if (take.tags() != null) {
-            var kg = take.tags().kg();
-            for (var row : kg) for (int w : world) if (w >= 0) row[w] = 0;
-            tg = tags.set(kg);
-        }
-        return new Take(moles, take.energy() - on.enthalpy(), SolidInventory.EMPTY, tg);
     }
 
     private double[] onWorld(double[] onAxis, int[] world) {
@@ -707,43 +749,14 @@ public final class ReactorOperation {
         return out;
     }
 
-    private double[][] onWorldTags(double[][] onAxis, int[] world) {
-        var out = new double[tags.tagCount()][axis.size()];
-        for (int g = 0; g < out.length && g < onAxis.length; g++) for (int k = 0; k < world.length; k++) if (world[k] >= 0) out[g][world[k]] += onAxis[g][k];
-        return out;
-    }
-
-    private static double[] plus(double[] a, double[] b) {
-        var out = a.clone();
-        for (int i = 0; i < out.length; i++) out[i] += b[i];
-        return out;
-    }
-
-    private static double[] scaled(double[] a, double f) {
-        var out = a.clone();
-        for (int i = 0; i < out.length; i++) out[i] *= f;
-        return out;
-    }
-
-    private double[][] scaledTags(TagSet set, double f) {
-        var out = set == null ? new double[tags.tagCount()][axis.size()] : set.kg();
-        for (var row : out) for (int c = 0; c < row.length; c++) row[c] *= f;
-        return out;
-    }
-
     private double[][] addTags(double[][] a, TagSet b) {
-        return b == null ? a : addTags(a, b.kg());
+        if (b != null) for (int g = 0; g < a.length; g++) for (int c = 0; c < a[g].length; c++) a[g][c] += b.get(g, c);
+        return a;
     }
 
     private static double[][] addTags(double[][] a, double[][] b) {
         for (int g = 0; g < a.length; g++) for (int c = 0; c < a[g].length; c++) a[g][c] += b[g][c];
         return a;
-    }
-
-    private double[][] sum(TagSet a, TagSet b, TagSet c) {
-        var out = new double[tags.tagCount()][axis.size()];
-        for (var s : new TagSet[]{a, b, c}) if (s != null) addTags(out, s.kg());
-        return out;
     }
 
     // ---------------- the jobs ----------------
@@ -862,8 +875,9 @@ public final class ReactorOperation {
             boolean loaded = loaded(against.zones(), unit.zones());
             var bedAxis = t.table().axis();
             var mass = bedAxis.molarMass();
-            var onFeed = onAxis(feed, t.world, bedAxis.tags().size());
-            var onHydrogen = onAxis(hydrogen, t.world, bedAxis.tags().size());
+            // the band reads moles only: the streams on the axis carry no tags here (review W2R-04)
+            var onFeed = onAxis(feed, t.world, 0);
+            var onHydrogen = onAxis(hydrogen, t.world, 0);
             double feedMass = onFeed.mass(mass);
             var shares = new double[mass.length];
             for (int k = 0; k < shares.length; k++) shares[k] = feedMass > 0 ? onFeed.moles()[k] * mass[k] / feedMass : 0;
