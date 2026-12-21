@@ -324,7 +324,7 @@ public final class BedSolve {
                 double t = phases.kelvin();
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
-                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES],
+                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1,
                         zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0));
                 continue;
             }
@@ -338,10 +338,8 @@ public final class BedSolve {
             conditions.add(done.condition);
             zoneActivity[z] = done.activity;
             zoneDrop[z] = done.drop;
-            double[] deposit = new double[BedTable.METAL_CLASSES];
-            for (int q = 0; q < deposit.length; q++) deposit[q] = feedMass > 0 ? done.removed[q] * done.cutMass / feedMass : 0;
             zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
-                    done.wellKelvin, done.drop, done.wetting, deposit, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0));
+                    done.wellKelvin, done.drop, done.wetting, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
         }
@@ -405,8 +403,7 @@ public final class BedSolve {
         Wear.Pass pass;
         Wear.Conditions condition;
         List<Wear.MetalClass> classes = List.of();
-        double[] removed = new double[BedTable.METAL_CLASSES];
-        double activity, inletKelvin, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled, cutMass;
+        double activity, inletKelvin, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled;
         double[] wellKelvin = new double[0];
         BedStream outlet;
     }
@@ -499,7 +496,6 @@ public final class BedSolve {
         double cokeReference = CokeLaw.level(pellet, reference, asphaltenesShare, 1, CokeLaw.REFERENCE_KELVIN).atReference();
         var activity = Activity.of(pellet, state, cokeReference);
         done.activity = activity.sites();
-        done.cutMass = cutMass;
 
         boolean wet = phases.holdsLiquid() && liquidMass > 0 && cutMass > 0 && standard > 0;
         if (!wet) {
@@ -743,7 +739,7 @@ public final class BedSolve {
         double oil = cutMass * in.stepHours() * SECONDS_PER_HOUR / catalyst;
         var c = new Wear.Conditions(mean, half.viscosity, done.wetting, residence, oil, in.stepHours(), level.level(), level.atReference(), vRate, nRate, aRate, cluster);
         var pass = Wear.pass(pellet, state, metalClasses, metal, c);
-        for (int q = 0; q < metal.length; q++) { metal[q] -= pass.removed()[q]; done.removed[q] = pass.removed()[q]; }
+        for (int q = 0; q < metal.length; q++) metal[q] -= pass.removed()[q];
         asphaltenesLeft *= pass.asphaltenesLeft();
         done.pass = pass;
         done.condition = c;

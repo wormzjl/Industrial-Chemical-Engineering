@@ -81,12 +81,11 @@ class BedMemoryTest {
             long[] k = count(zone);
             var e = zone.entries();
             // the zone's numbers: its 11 scalars (the quench's price left with W2: the quench enters at its own energy; its inlet's
-            // enthalpy, hydrogen, hydrogen's molar enthalpy and heat capacity per kg of feed came with review K3R-04), its wells and
-            // deposits, and its entries (the mask, the values, the solve temperature)
-            assertEquals(11 + zone.wellKelvin().length + zone.depositPerKilogram().length + e.mask().length + e.values().length + 1, k[0], "a zone keeps its scalars and its entries only");
+            // enthalpy, hydrogen, hydrogen's molar enthalpy and heat capacity per kg of feed came with review K3R-04), its wells, and
+            // its entries (the mask, the values, the solve temperature); no deposit (the cycle's, review K3R-03)
+            assertEquals(11 + zone.wellKelvin().length + e.mask().length + e.values().length + 1, k[0], "a zone keeps its scalars and its entries only");
             assertEquals(records.size() * words, e.mask().length, "a bit per record and component");
             assertTrue(e.values().length <= 2 * classes * cuts + saturations * cuts + 3 + cracking * cuts, "at most an entry per record and cut, got " + e.values().length);
-            assertEquals(BedTable.METAL_CLASSES, zone.depositPerKilogram().length);
             total += k[0]; arrays += k[1]; objects += k[2];
         }
         long[] reference = count(table.reference());
