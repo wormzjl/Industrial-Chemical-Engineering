@@ -135,12 +135,13 @@ public class EngineeringExport {
       String id = form.name() + "_PILOT_" + Math.round(d * 10);
       emit(id, EquipmentShape.unit(kind, d, 1, heading, design.minSupport(d, 1)));
       var low = java.util.List.of(.5);
-      emit(id + "_SHORTEST", EquipmentShape.unit(kind, d, 1, heading, TrickleBedReactorDesign.leastSupport(d, 1, low, EquipmentShape.ALL_QUENCH)).withZones(low));
+      emit(id + "_SHORTEST", EquipmentShape.unit(kind, d, 1, heading, design.minSupport(d, 1)).withStated(TrickleBedReactorDesign.leastSupport(d, 1, low, EquipmentShape.ALL_QUENCH), low, EquipmentShape.ALL_QUENCH));
       var tall = java.util.List.of(7., 7., 7., 7.);
-      emit(id + "_TALLEST", EquipmentShape.unit(kind, d, 4, heading, TrickleBedReactorDesign.leastSupport(d, 4, tall, EquipmentShape.ALL_QUENCH)).withZones(tall));
+      // Zones and skirt at once: the computed four beds may need a taller skirt than the stated zones (the one least-support rule).
+      emit(id + "_TALLEST", EquipmentShape.unit(kind, d, 4, heading, design.minSupport(d, 4)).withStated(TrickleBedReactorDesign.leastSupport(d, 4, tall, EquipmentShape.ALL_QUENCH), tall, EquipmentShape.ALL_QUENCH));
      }
      var close = java.util.List.of(.5, .5);
-     emit(form.name() + "_PILOT_CLOSE", EquipmentShape.unit(kind, .4, 2, heading, TrickleBedReactorDesign.leastSupport(.4, 2, close, EquipmentShape.ALL_QUENCH)).withZones(close));
+     emit(form.name() + "_PILOT_CLOSE", EquipmentShape.unit(kind, .4, 2, heading, design.minSupport(.4, 2)).withStated(TrickleBedReactorDesign.leastSupport(.4, 2, close, EquipmentShape.ALL_QUENCH), close, EquipmentShape.ALL_QUENCH));
      emit(form.name() + "_PILOT_8_FOUR_BEDS_MIRRORED", EquipmentShape.unit(kind, .8, 4, heading, design.minSupport(.8, 4), ProcessUnit.Bank.ONE, 1));
     }
    }
