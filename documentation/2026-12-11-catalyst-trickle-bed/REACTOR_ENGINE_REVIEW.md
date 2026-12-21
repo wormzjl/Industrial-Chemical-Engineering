@@ -170,6 +170,11 @@ the states move); a converting cycle allocates 273,968 B (from 269,488).
 
 ## Runs
 
+- W3.4 to W3.6 and the run index: the select picks since `d19f77522` at `bdf063c7b` (1,257 classes: test 1,022,
+  holdGates 63, equipmentGates 33, columnGates 139): 5,770 tests, 3 failed, the batch's three known (`SimulatorColumnsTest`
+  twice, `EquipmentInfoCoverageTest`).
+- GameTest batch `reactor`, by name, at `83930b6b5`: 2 of 2 passed.
+
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
 ## Open
