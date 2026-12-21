@@ -21,7 +21,7 @@ class CatalystBookkeepingTest {
     /** Standard formation enthalpies, J/mol (the test's own: the bookkeeping only sums them). */
     private static final Map<String, Double> FORMATION = Map.of("CarbonDioxide", -393.5e3, "CarbonMonoxide", -110.5e3, "Water", -241.8e3, "SulfurDioxide", -296.8e3,
             "Oxygen", 0.0, "Hydrogen", 0.0, "HydrogenSulfide", -20.6e3);
-    private static final Regeneration.SolidHeats SOLIDS = new Regeneration.SolidHeats(-255e3, -158e3);
+    private static final Regeneration.SolidHeats SOLIDS = Regeneration.solidHeats(CATALOG.designs().get("nickel_molybdenum_1994").design(), CATALOG);
 
     private static Pellet reference() {
         return Pellet.of(CATALOG.designs().get("nickel_molybdenum_1994").design(), CATALOG);
@@ -77,13 +77,28 @@ class CatalystBookkeepingTest {
             double cokeGone = (state.coke() - step.state().coke()) * kg;
             double sulfurGone = (held.total()) * (state.sulfided() - step.state().sulfided()) * kg;
             near(cokeGone * Regeneration.COKE_CARBON / C, e[0], "carbon, run " + run);
-            near(cokeGone * (1 - Regeneration.COKE_CARBON) / H, e[1], "hydrogen, run " + run);
-            near(sulfurGone / S, e[3], "sulfur, run " + run);
+            near(cokeGone * Regeneration.COKE_HYDROGEN / H, e[1], "hydrogen, run " + run);
+            near((sulfurGone + cokeGone * Regeneration.COKE_SULFUR) / S, e[3], "sulfur: the sulfide's and the coke's, run " + run);
             double base = held.base() * (state.sulfided() - step.state().sulfided()) * kg / S, promoter = held.promoter() * (state.sulfided() - step.state().sulfided()) * kg / S;
             near(1.5 * base + promoter, -e[2], "oxygen: the gases give the oxide its oxygen, run " + run);
             near(0, e[4] + step.conversion().solid(), "mass, run " + run);
             assertTrue(step.heat() > 0, "a burn gives heat");
         }
+    }
+
+    /** Coke's composition and the solid heats: H/C 1 and S/C 0.0347 atomic; about 37 MJ a kg of coke burnt; the reference's heats are molybdenum's and nickel's. */
+    @Test void cokesCompositionAndTheSolidHeats() {
+        near(1, Regeneration.COKE_CARBON + Regeneration.COKE_HYDROGEN + Regeneration.COKE_SULFUR, "coke's mass");
+        assertEquals(1, Regeneration.COKE_HYDROGEN / H / (Regeneration.COKE_CARBON / C), 1e-12);
+        assertEquals(.0347, Regeneration.COKE_SULFUR / S / (Regeneration.COKE_CARBON / C), 5e-4);
+        var fresh = new CatalystState(.2, 0, 0, 0, 0, 0, 0, 0);
+        double carbon = .2 * Regeneration.COKE_CARBON / C;
+        var step = Regeneration.burnStep(reference(), fresh, 1, carbon, 0, 723.15, 1, held(), FORMATION::get, SOLIDS);
+        assertEquals(37e6, step.heat() / .2, .5e6, "the heat of a kg of coke");
+        assertEquals(-255e3, SOLIDS.base(), 1e-6);
+        assertEquals(-158e3, SOLIDS.promoter(), 1e-6);
+        for (var phase : CATALOG.phases().values())
+            if (phase.role() != CatalystPhase.Role.NOBLE) assertTrue(Regeneration.SOLID_HEAT.containsKey(phase.id()), phase.id() + " has a solid heat");
     }
 
     @Test void aBurnToItsEndIsTheShopsBurn() {
