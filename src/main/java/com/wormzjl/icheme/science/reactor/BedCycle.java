@@ -14,7 +14,7 @@ import java.util.Set;
  * <li>the intake (feed, hydrogen and the quench taken) scaled by the effluent's room ({@code EFFLUENT_FULL});</li>
  * <li>each extent rescaled to the cycle's feed flow ({@code k τ} with 1 / flow) and inlet temperature (its Arrhenius factor on
  * the shift of the mixed inlet's enthalpy over the table's heat capacity), conversions {@code 1 - exp(-k τ)};</li>
- * <li>zone by zone, the quench mixed in at the table's prices, then the heteroatoms, metals, asphaltenes and saturation,
+ * <li>zone by zone, the quench mixed in with its own energy, then the heteroatoms, metals, asphaltenes and saturation,
  * then cracking, every conversion scaled by the share of the hydrogen needed that the zone holds ({@code HYDROGEN_SHORT});</li>
  * <li>the effluent: the worked stream (moles, tags), which the shortages keep at or above 0, and the energy taken plus the
  * heat; what was made is its difference from everything taken.</li>
@@ -170,13 +170,10 @@ public final class BedCycle {
             var zone = table.zones().get(z);
             if (z > 0 && take[z - 1] > 0 && quenchHeld > 0) {
                 var q = taken.quench().times(take[z - 1] / quenchHeld);
-                double energy;
-                if (!Double.isNaN(zone.quenchPrice())) {
-                    energy = 0;
-                    double price = zone.quenchPrice();
-                    for (int i = 0; i < mass.length; i++) energy += q.moles()[i] * price;
-                } else energy = q.enthalpy();
-                quench = quench.plus(new BedStream(q.moles(), q.tags(), energy));
+                // the quench enters with the energy its account gave (its share of what the account holds), so the account's
+                // debit and the effluent's credit are one amount (W2: the engine's books close to the joule)
+                double energy = q.enthalpy();
+                quench = quench.plus(q);
                 quenchEnergy += energy;
                 work.add(q);
             }

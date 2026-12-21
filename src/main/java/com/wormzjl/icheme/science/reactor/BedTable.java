@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * One bed solve's result (K3.8; plan 5.2 step 5): what {@link BedCycle} applies by arithmetic until the bands ask a new
  * solve. Per zone: each record's extent {@code k τ} on each carrier at the solved state with its temperature and activation
- * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the quench's price; the temperature
+ * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the temperature
  * profile (inlet, half-way, outlet, the mean) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
  * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference). SI.
  */
@@ -182,13 +182,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     }
 
     /**
-     * A zone's row: its conversions and cracks ({@link Entries}); the quench price of the distributor above it (J/mol, one
-     * for every component; NaN for the first zone or a closed valve); its inlet, half-way and outlet temperature (K, the
+     * A zone's row: its conversions and cracks ({@link Entries}); its inlet, half-way and outlet temperature (K, the
      * flashes); its mean temperature over the catalyst and the thermowells inside it (K: the march's own, each half scaled so
      * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and the metals the zone
      * lays per kg of feed, by class (kg/kg). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
      */
-    public record Zone(Entries entries, double quenchPrice, double inletKelvin, double halfKelvin, double outletKelvin,
+    public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,
                        double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
         public Zone {
             Objects.requireNonNull(entries);

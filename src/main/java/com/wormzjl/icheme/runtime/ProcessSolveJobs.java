@@ -19,12 +19,12 @@ public final class ProcessSolveJobs {
     private ProcessSolveJobs() {}
 
     /** Immutable worker envelope. Adding a job family extends this sealed protocol, never the executor count. */
-    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,PollutionCommand {
+    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,ReactorCommand,PollutionCommand {
         ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken);
     }
 
     /** Immutable worker result envelope routed only after main-thread completion draining. */
-    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,PollutionSolveResult {}
+    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,ReactorSolveResult,PollutionSolveResult {}
 
     /** Contains no live level, block entity, callback, or mutable server-owned collection. {@code reads}: each coupled
      * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2).
@@ -155,6 +155,19 @@ public final class ProcessSolveJobs {
     }
     public record DesalterSolveResult(com.wormzjl.icheme.science.fluid.network.DesalterTable.Outcome outcome) implements ProcessSolveResult {
         public DesalterSolveResult {Objects.requireNonNull(outcome);}
+    }
+    /**
+     * A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve}
+     * on the job's inputs and its compounds' own model, read on the server at admission.
+     */
+    public record ReactorCommand(com.wormzjl.icheme.science.reactor.BedSolve.Inputs inputs,FluidThermodynamics model) implements ProcessSolveCommand {
+        public ReactorCommand {Objects.requireNonNull(inputs);Objects.requireNonNull(model);}
+        @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
+            return new ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.solve(inputs,new com.wormzjl.icheme.science.reactor.EngineBedThermo(model),cancellationToken::throwIfCancellationRequested));
+        }
+    }
+    public record ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.Outcome outcome) implements ProcessSolveResult {
+        public ReactorSolveResult {Objects.requireNonNull(outcome);}
     }
     /**
      * One pass of a dimension's pollution field (batch 2026-11-15-pollution-system, WP3): the step over an immutable

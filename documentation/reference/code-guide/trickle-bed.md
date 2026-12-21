@@ -53,6 +53,30 @@ call); `BedBands` says when the table still stands against the account's inlet. 
 The three counters `bedSolves`, `bedFlashes` and `bedMarchSteps` are in `science/fluid/diagnostics/SolverDiagnostics`,
 recorded by `BedSolve`.
 
+## In the fluid engine (`runtime/fluid`)
+
+A reactor is a cut unit, as a desalter and a boiler are ([runtime-units.md](runtime-units.md)): its vessel is no island
+node; each of its four nozzles (`ReactorCut.Nozzle`: FEED, HYDROGEN, QUENCH on the bulk class, EFFLUENT on the liquid
+class) ends its line at a port node with an account behind it. The inlets are voids: the feed's and hydrogen's take what
+the line gives (the valve fully open while the account has room; the flow is set upstream), the quench's the sum of the
+injecting distributors' flow sets, each within its valve. The effluent is a generator at the outlet set.
+
+| Class | Role |
+|---|---|
+| [`ReactorCut`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorCut.java) | The line side on the `Ports` hook: port pressures from the facts (the outlet set; the inlets one step above it, `STEP` 0.2 bar with half a step's hysteresis), the plans, the bookings, the accounts' mass logs (`ReactorUnit.Entry`, the same objects the saved state holds), `ahead()` |
+| [`ReactorOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorOperation.java) | The cycle every 100 ticks: takes the inlets times the effluent's room, `BedCycle.step` on the table in force (a compound off its axis passes as it came), debits the inlets, credits the effluent, books what was made (`WorldTopologyLedger.converted`); the bands, a table applying 200 ticks after it was asked, the steps as registration revisions; `wear` is W3's seam |
+| [`ReactorUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorUnit.java) | The facts: four accounts, the zones (catalyst kg, one interned `CatalystDesign`, one `CatalystState`); the state: next cycle, the jobs of the tables in force and in flight, the logs |
+| [`ReactorFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorFacts.java) | The units' facts section, last in `FactsSection.ALL` inside schema 37 |
+| [`ShellReactors`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShellReactors.java) | A registration's `FluidDeviceSpec.Reactor` from the shape alone (no design: it passes its intake unconverted), from a sent design, or kept on a refresh |
+| [`CatalystDesigns`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/CatalystDesigns.java) | Interns a design by value: one instance a world |
+
+The tables are solved on the workers (`ProcessSolveJobs.ReactorCommand`); a refused table keeps the last and says so. With
+no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no design, no catalyst or no table yet it passes its
+intake unconverted and says why. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
+four-zone reactor keeps 24.6 kB (`ReactorMemoryTest`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
+on the port islands' bookings and the conversions, and the ledger moves by exactly what was made), `ReactorCutTest`
+(exact save, facts-only rebuild, beside a desalter), GameTest batch `reactor`.
+
 ## The laws, with their numbers
 
 - **Dissolved gases.** `C = p_i / H`, `H = 22.414e6 / (λ ρ_L)` Pa m³/mol, `λ` eq. 28 (hydrogen, on the temperature and

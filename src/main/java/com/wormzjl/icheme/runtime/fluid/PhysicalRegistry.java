@@ -145,6 +145,11 @@ public final class PhysicalRegistry {
         for(var r:records)if(BoilerCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
             for(var n:BoilerCut.Nozzle.values())if(n.declared())list.add(new PhysicalFluidTopology.OutletValve(n.port,n.index,FlowControl.ControlValve.port(),n.inlet,n.ordinal()));
             outlets.put(r.device().id(),List.copyOf(list));}
+        // A trickle-bed reactor's four (batch 2026-12-11-catalyst-trickle-bed, W2.2): feed, hydrogen and quench inward, the
+        // effluent outward, each on its nozzle's class and index (ReactorCut.Nozzle) at its slot.
+        for(var r:records)if(ReactorCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
+            for(var n:ReactorCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port,n.index,FlowControl.ControlValve.port(),n.inlet,n.ordinal()));
+            outlets.put(r.device().id(),List.copyOf(list));}
         for(var r:records)if(DesalterCut.cut(r))
             outlets.put(r.device().id(),List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_HC,FlowControl.ControlValve.port()),
                     new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_WATER,FlowControl.ControlValve.port()),
@@ -199,7 +204,7 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
-        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);
+        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);
         var devices=active.values().stream().map(WorldTopologyLedger.Registration::device).toList();
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var ambient=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
@@ -226,7 +231,7 @@ public final class PhysicalRegistry {
         // Every island the checkpoint restored holds a device: one that compiles to none would be saved again with nothing
         // to name it by (D32, the island of one a join left behind).
         for(var island:islands)if(!members.containsKey(island.id()))throw new IllegalStateException("Saved island "+island.id()+" holds no device");
-        var registered=new HashSet<Long>();for(var r:active.values())if(r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&!DesalterCut.cut(r)&&!BoilerCut.cut(r))registered.add(r.device().id());
+        var registered=new HashSet<Long>();for(var r:active.values())if(r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&!Placement.cutUnit(r))registered.add(r.device().id());
         var owned=new HashSet<Long>();for(var s:islands)for(var n:s.graph().reservoirs())if(n.kind()==PassiveNetwork.NodeKind.RESERVOIR)owned.add(n.id());
         if(!registered.equals(owned))throw new IllegalStateException("Physical registry would lose or duplicate saved reservoir ownership");
         for(var r:active.values())chunkAdd(r);
@@ -591,7 +596,7 @@ public final class PhysicalRegistry {
             } else {
                 changed.put(edit.id(),Optional.of(replacement));
                 // A desalter unit's vessel is no node: its contents are the unit's (DesalterUnit), whatever its edit.
-                if(DesalterCut.cut(replacement)||DesalterCut.cut(old)||BoilerCut.cut(replacement)||BoilerCut.cut(old))continue;
+                if(Placement.cutUnit(replacement)||Placement.cutUnit(old))continue;
                 boolean moved=old!=null&&!old.device().position().equals(replacement.device().position()),respecified=old==null||!old.spec().equals(replacement.spec());
                 if(old!=null&&old.device().kind()==com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.RESERVOIR) {
                     // A vessel rebuilt where it now stands or to another size (a layout refresh, batch
@@ -641,7 +646,7 @@ public final class PhysicalRegistry {
         var componentStock=new HashMap<Long,PassiveNetwork.Reservoir>();var componentCakes=new HashMap<Long,InlineFilter>();var origins=new HashMap<Long,IslandSets.Origin>();
         for(var record:component.values()) {
             long id=record.device().id();
-            if(record.device().boundary()&&!DesalterCut.cut(record)&&!BoilerCut.cut(record)) {
+            if(record.device().boundary()&&!Placement.cutUnit(record)) {
                 // A fixed boundary's state is the same in every island that holds it and nothing changes it: one met at the
                 // edge of the walk, whose islands the batch does not replace, is read from the registry's copy.
                 var state=stock.get(id);var on=models.get(id);if(state==null&&record.device().fixed()){state=fixedStates.get(id);on=fixedModels.get(id);}
@@ -658,7 +663,7 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
-        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);
+        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()),outlets(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());
