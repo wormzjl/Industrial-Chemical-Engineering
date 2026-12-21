@@ -46,6 +46,11 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   classes), no failure; 192 GameTests passed; campaign cold 16 of 18 clean, bundled 14 of 14, coking 30 of 36. The held
   seeds (cold 226, 514; coking 6, 246, 279, 431, 621, 908) hold alike in the five stored lanes of 2026-12-07 to 12-10,
   so none is new and none was replayed; the batch changes no step of a world whose drivers are not on a duty.
+- A parallel branch, `codex/turbine-duty` (Codex, 2026-12-13, gas turbine only, wire number `icheme-44` on its branch), built
+  the same Duty from this batch's first prototype. Its review found that the duty share credited a generator with more
+  than the fuel gave while the fuel followed a load step or a start. The owner chose to port its fix here and retire that
+  branch unmerged (2026-12-21): `2d17b2f72` caps the share at the smaller of the duty and the fuel-backed net shaft power
+  and has the governor ask the fuel for the whole request.
 
 ## Worked case
 
