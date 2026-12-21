@@ -1,5 +1,8 @@
 {
   "terms": {
+    "catalyst": "catalyst/shop",
+    "plugged": "catalyst/regenerate",
+    "spent": "catalyst/regenerate",
     "hydrocarbon": "crude/what",
     "gas": "crude/barrel",
     "naphtha": "crude/barrel",
@@ -192,6 +195,17 @@
         { "id": "setpoints", "media": "read" },
         { "id": "analyser", "media": "read" },
         { "id": "reserve", "media": "page:equipment_substation" }
+      ]
+    },
+    {
+      "id": "catalyst",
+      "steps": [
+        { "id": "shop", "media": "read" },
+        { "id": "design", "media": "read" },
+        { "id": "test", "media": "read" },
+        { "id": "make", "media": "read" },
+        { "id": "wear", "media": "read" },
+        { "id": "regenerate", "media": "read" }
       ]
     }
   ]

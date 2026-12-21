@@ -93,7 +93,23 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - In hot gas without hydrogen sulfide it falls with 1000 h.
   - The sulfur moved is `sulfurDemand` per share: two per base metal atom and one per promoter atom.
 - **`Regeneration.burn(pellet, state, T, hours)`.** Coke and the sulfided share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
-- **`Regeneration.spent`.** True when the pore mouth is closed (the mouth layer full) or no pore volume is open.
+- **Plugged and spent.** `Regeneration.freeCarrier(reactions)` is the free metal carriers' diameter: the smallest fixed size of the `demetallation` records (1.5 nm in the catalog), 0 where none has one.
+  - `plugged(pellet, state, freeCarrier)`: the state as it stands has its mouth pore at most `freeCarrier / PLUG_RATIO` (0.9, where the hindrance leaves the carriers 3.2e-4 of their diffusivity), or no pore volume open.
+  - `spent(pellet, state, freeCarrier)`: still `plugged` after the shop's burn (`SHOP_KELVIN` 723.15 K for `SHOP_HOURS` 12 h), so no burn can open it. The shop refuses to regenerate a spent catalyst, and the Test page's run (`CatalystTrial`) ends at the hour the zone is first `plugged`.
+- **Mixing.** `CatalystState.mean(states, masses)`: every deposit, the sintered and sulfided shares and the hours weighted by mass; the mouth share weighted over the parts where it is set. One part, or equal parts, give that state to the bit. A reactor zone's load uses it.
+
+## Bookkeeping for the reactor
+
+Package W3 (part A) gives `ReactorOperation` the masses and gases a zone's catalyst takes or gives, so the ledger closes:
+
+- **Sulfur held.** `Wear.sulfurByRole(design, catalog)` splits `sulfurDemand` into the base metal's (two per atom: MoS2, WS2) and the promoter's (one per atom), `SulfurHeld(base, promoter)`, kg per kg.
+- **Sulfiding.** `Wear.sulfiding(held, from, to, kg)` gives a `Conversion(made, solid)`: the gases made by compound id, signed, and the catalyst's own mass change, the two summing to 0.
+  - A rise: MoO3 + 2 H2S + H2 → MoS2 + 3 H2O on the base metal; NiO + H2S → NiS + H2O on the promoter.
+  - A fall in hot gas without hydrogen sulfide: S + H2 → H2S per atom, the metal left reduced.
+- **A zone's step.** `Wear.zoneStep(pellet, state, classes, pass, solved, hours, ...)` is one step of the unit's cadence: the metals and coke laid from the cycle's bed solve, scaled to the step's hours, then `sinter` and `sulfide` at the zone's temperature. It returns `ZoneStep(state, sulfiding)`.
+- **Coke's make-up.** `Regeneration.COKE_CARBON` 0.85 by mass, hydrogen at `COKE_HYDROGEN_PER_CARBON` 1 atom a carbon (`COKE_HYDROGEN`, 0.0713), the rest sulfur (`COKE_SULFUR`, 0.0787; Gualda 1996). Nitrogen is not carried.
+- **A burn's step.** `Regeneration.burnStep(pellet, state, kg, carbonDioxide, carbonMonoxide, kelvin, hours, ...)` burns the coke's carbon as the wall's surface steps give it, its hydrogen to water and its sulfur to sulfur dioxide in proportion, and the sulfide in the coke's proportion (all of it with the last coke). It returns `BurnStep(state, conversion, heat)`, the heat in J at 298.15 K, released above 0. A burn run to its end leaves the state `burn` gives.
+- **Solid heats.** `SOLID_HEAT` by phase id, J per mole of sulfur, sulfide to oxide, solids only: molybdenum −255 kJ, tungsten −317 kJ, nickel −158 kJ, cobalt −155 kJ (recalled standard values, to be sourced). `solidHeats(design, catalog)` weights each role's phases by the sulfur they hold, giving `SolidHeats(base, promoter)`.
 
 ## The item and the shop
 
@@ -106,7 +122,25 @@ Batch 2026-12-12-catalyst-item-shop (C1), outside `science/`:
 - **`network/CatalystShopNetwork`**: Save design, Delete design, Make, Regenerate and Answer, handled at once and answered on every path. `Designs`, the shop's list (at most 32, `writeEntries`/`readEntries`, bounded on both sides), follows every accepted Save and Delete to the players who have the shop open; the menu's opening data carries it too. The server checks a design again (`checked`, `CatalystCatalog.check`, `Pellet.of`). Regenerate is `Regeneration.burn` at `BURN_KELVIN` for `BURN_HOURS`; a spent catalyst is refused.
 - **`science/reactor/CatalystTrial`** (C1.6): a design on three standard feeds made of the catalog's cuts by boiling range (diesel 250 to 370 °C, vacuum gas oil 370 to 550 °C, atmospheric residue above 370 °C), each with pure hydrogen, through one 7 m zone 1 m across, held at the feed's temperature (`Held`: the engine's phases, no rise, as a pilot reactor); one `BedSolve` on the fresh sulfided catalyst and its `BedLife` over 20 000 h in 500 h steps, ended where `Regeneration.spent`. A design or solve refusal is a `Refused` with its reason.
 - **`client/gui/common/CatalystTestRunner`**: the Test page's thread, in `SimulatorRunner`'s form: one run at a time, outcomes published feed by feed, stopped by an edit (`cancel`), a new run or `close`. It reads and writes no process state and sends nothing.
+- **The Test page and the wire.** The Test page runs `CatalystTrial` on the client (no packet). The saved designs travel in the menu's opening data and in `Designs`; a design on the item travels by value in `CatalystDesignCodec`.
 - **`client/gui/common/CatalystShopColumn`, `CatalystShopDraft`, `PelletGlass`** (C2, option A): the four pages' rows, the frame's places (a compact screen, under 375 px, shows the door or the glass behind two keys), the draft's entries read exactly back into a design, and the glass: the pellet's section with the metals' reach, one pore to scale with three molecules, the properties and sites table, the Test page's stacked entries. `client/gui/screens/inventory/CatalystShopScreen` puts them on `KitDoor`; a press waits on the column's last row (or the display) until `menu.answer()` changes.
+
+## A reactor zone's catalyst
+
+Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk solid in the unit's facts (`ReactorUnit.Zone`: kg, design, one state), loaded and unloaded as whole items.
+
+- **`runtime/fluid/ReactorCatalyst`**, the authority's holder, over the facts:
+  - `capacity(reactor, zone, design)`: floor(π/4 · d² · zone height · the design's bulk density / 100 kg) items. It does not read the spec's `zoneCapacities`, which are 0 for a reactor built with no design.
+  - `load` takes whole items up to the capacity, into an empty zone or one holding the same design (the design interned). The zone's state becomes `CatalystState.mean` by mass.
+  - `unload` gives up to a stack at the zone's state; an emptied zone is `Zone.EMPTY`.
+  - `refusal(reactor)`: `RUNNING` when the last cycle's `Shown` took feed or hydrogen, `HOT` when a thermowell reads 333.15 K or more, `PRESSURE` when the outlet set is 2e5 Pa or more. It reads only the cycle's cached readings; a reactor with no cycle yet counts as stopped and cold. Every move checks it.
+  - `zone(reactor, zone)`: an `IItemHandler`, slot 0 insert only, slot 1 extract only. `takeAll` empties every zone into stacks for the removal drop.
+  - A reactor not yet booked reads an empty unit through `ReactorCut.unit`.
+- **`FluidWorldAuthority`**: `reactorCatalyst`, `reactorZones`, `reactorCatalystItems`, `reactorCatalystCapacity`, `reactorCatalystRefusal`, `takeReactorCatalyst`. Every load and unload marks the save and calls the hooks of `onReactorCatalyst(LongConsumer)`.
+- **`world/inventory/ReactorCatalystMenu`** (`icheme:reactor_catalyst`, opening data: origin, reach, unit): the selected zone's input and output slots and the player's 36, placed by `ReactorCatalystGeometry`. Items put in the input go to the zone at once; what it does not take stays and returns on close. A menu button selects the zone. Five data slots: zone, zone count, items, refusal, capacity.
+- **Opening.** `FluidNetwork.openReactorCatalyst(player, origin, reach, unit)` on the server. `reactor_catalyst_open` (a device page's container) is the page's request: the server finds the reactor from the page's own menu and tells a player out of reach to stand at it. Client: `ReactorCatalystScreen.request(container)`.
+- **`client/gui/common/ReactorCatalystLayout`, `client/gui/screens/inventory/ReactorCatalystScreen`**: the feeder's door size. Load and Unload groups, the Zone keys under them (two a row, up to the trickle bed's four beds), the Catalyst column (the design's name, items held, capacity), and the message display: ready, or the refusal in words with what to do in its hover.
+- **Removal.** `StructureRegistration.dropCatalyst` drops every zone's items, whole, when a trickle-bed reactor is removed.
 
 ## Tests
 
@@ -117,9 +151,11 @@ Batch 2026-12-12-catalyst-item-shop (C1), outside `science/`:
 | `WearTest` | 10 000 random steps keep the deposit and coke in the pores; a deposit the pores cannot take stays in the oil; a burn takes coke and sulfide, never metals; sulfiding and its loss |
 | `CatalystCatalogTest` | The records ([materials.md](materials.md)) |
 | `CatalystComponentCodecTest`, `CatalystShopTagsTest`, `CatalystShopNetworkCodecTest`, GameTest batch `catalyst` | The components' exact round trips; the shop's saved designs and corpus image `compat/catalyst-shop/`; the shop's wire; Make, Regenerate and a save on a world |
+| `CatalystBookkeepingTest` | Sulfiding and burn conversions close their mass; the solid heats; `mean` |
+| `ReactorCatalystTest`, `ReactorCatalystLayoutTest`, GameTest batch `reactor` (`ReactorCatalystGameTests`) | Capacity, one design a zone, the mean on a load, unload and reload to the bit, the three refusals; the loading screen's fit and lines; load and unload through the handler on a world and the removal drop |
 | `CatalystTrialTest`, `CatalystTestRunnerTest`, `CatalystShopColumnTest` | The feeds' cuts; the reference catalyst on the three feeds; a refused design solves nothing; the runner's order, cancel and close; the pages' English lines, fit, unmoved widgets, reader keys, compact panes, the draft's exact read-back and the glass inside its box |
 
 When the law check's fixture changes, run `node tools/catalyst-law/records.mjs` (the catalytic records' constants),
 copy the fixture here byte for byte, and rerun these tests.
 
-**Snapshot:** 2026-12-21 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2).
+**Snapshot:** 2026-12-22, commit e8d9785c8 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2; batch 2026-12-11-catalyst-trickle-bed, the spent rule, W3 part A and W3.1 to W3.3 with the loading screen).
