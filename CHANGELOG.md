@@ -15,6 +15,18 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.43.5] - 2026-12-12
+
+### Fixed
+
+- Stream template names: the catalog's own fluids (water, nitrogen, light, medium and heavy crude, oil sand dilbit, carbon dioxide, ethanol, the demo slurry) showed their data label in English in the simulator's Stream templates and the generator's template list; both now name them in the player's language through `ColumnTemplates.name` (key `gui.icheme.fluid_preset.<id>`, the data label where a language has no line, as for a data pack's own fluid), with zh_cn, fr_fr, es_es and ja_jp lines (`6d294d691`, `c74e8f081`; batch `2026-12-12-stream-template-names`).
+
+## [0.43.4] - 2026-12-12
+
+### Fixed
+
+- Wet/dry carry: a topology edit that keeps an island's lines carries its states onto the replacement, and the replacement now keeps that island's whole compound list, water included (`PhysicalRegistry.compounds`). A lone generator or void with nothing piped to it owns no other device, so editing it (a water generator, the placed default, edited to a fuel, or the reverse) crashed the server: "Water in a phase of a list without water" or "Island compound set: amounts hold ... of a compound the new list does not carry" (`ab852730a`; `2026-12-12-wet-dry-carry`).
+
 ## [0.43.3] - 2026-12-12
 
 ### Changed

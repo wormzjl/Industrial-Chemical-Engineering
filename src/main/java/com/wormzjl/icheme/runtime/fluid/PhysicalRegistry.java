@@ -557,11 +557,13 @@ public final class PhysicalRegistry {
         // What the affected islands hold - boundary stock and filter cakes - read once each, already aligned.
         // Each node is held on its island's model (V2: an island carries its own compound list); {@code models} says which.
         var stock=new HashMap<Long,PassiveNetwork.Reservoir>();var models=new HashMap<Long,FluidThermodynamics>();var cakes=new HashMap<Long,InlineFilter>();
+        // Each affected island's graph: a replacement on the same lines carries its states (TopologyChange), so it keeps its list.
+        var originalGraphs=new HashMap<Long,PassiveNetwork>();
         // A junction's buffer is not inventory (owner decision D46): the junctions of an island the batch replaces leave
         // with it and the recompile mints new ones, and the ledger books neither. A junction's composition therefore
         // resets at a topology edit.
         for(long island:affected) {
-            var graph=coordinator.snapshot(island).graph();var islandModel=coordinator.model(island);
+            var graph=coordinator.snapshot(island).graph();var islandModel=coordinator.model(island);originalGraphs.put(island,graph);
             for(var node:graph.reservoirs())if(!node.junction()&&node.id()>0){stock.put(node.id(),node);models.put(node.id(),islandModel);}
             for(var pipe:graph.pipes())if(pipe.filter()!=null)cakes.put(pipe.id()-Long.MIN_VALUE,pipe.filter());
         }
@@ -691,14 +693,16 @@ public final class PhysicalRegistry {
             }
             for(long device:island.physicalIds()){Long holder=owners.get(device);if(holder!=null&&!affected.contains(holder)&&!fixedDevice(device))
                 throw new IllegalStateException("Topology event reached device "+device+" outside the islands it fenced");}
+            var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
+            // The originals whose lines it keeps: TopologyChange carries their states onto it.
+            var kept=new HashSet<Long>();for(var original:originalGraphs.entrySet())if(PassiveNetwork.sameLines(original.getValue(),island.graph(),restatedHere))kept.add(original.getKey());
             // The island's own compound list (V2) and its graph on it; the recompile's junctions are minted there (start state,
             // decision D37, and buffer size, D25); nothing is booked (D46).
-            var compounds=compounds(island,affected,split,origins,id->current(changed,active,id));
+            var compounds=compounds(island,affected,split,kept,origins,id->current(changed,active,id));
             int carried=(int)compounds.stream().filter(c->!c.equals(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER)).count();
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
-            var restatedHere=new HashSet<Long>();if(!restated.isEmpty())for(var pipe:island.graph().pipes())if(restated.contains(pipe.id()))restatedHere.add(pipe.id());
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(desalterPortOwner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
@@ -744,11 +748,15 @@ public final class PhysicalRegistry {
      * ambient and the junction placeholder), every compound its stock holds (a vessel's or a boundary's amounts, a crystal's
      * compound, a filter cake's crystals), every compound a running column's port in it may deliver, and the whole list of
      * every island it takes a device from, unless the batch splits that island: a list only grows while its island lives.
+     * An island on the same lines as an original ({@code kept}) carries that original's states and result
+     * (TopologyChange), so it takes that original's whole list, water included, whatever owns its devices: an island of a
+     * lone generator or void owns none, and its edited spec would otherwise leave the old state on a list without it.
      * Water is on every list. In any order; the model puts it in the package's.
      */
-    private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Map<Long,IslandSets.Origin> origins,
+    private List<String> compounds(PhysicalFluidTopology.Island island,Set<Long> affected,Set<Long> split,Set<Long> kept,Map<Long,IslandSets.Origin> origins,
                                    java.util.function.LongFunction<WorldTopologyLedger.Registration> registration) {
         var set=IslandSets.held(island.graph(),model,origins);
+        for(long original:kept)keep(host.coordinator().model(original),set);
         // A cut desalter's generator delivers what its accounts hold (DesalterCut.compounds), as a column outlet does.
         // Its unit's kind is the registration this compile holds (batch review F1): the unit's own batch included.
         for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)set.addAll(host.portCompounds(node.id(),registration));
@@ -756,12 +764,14 @@ public final class PhysicalRegistry {
             // W3b option A: a column or still outlet names Water whatever its account holds now, so its island is wet.
             if(fixedDevice(device)){set.addAll(host.portCompounds(device,registration));continue;}
             Long holder=owners.get(device);
-            if(holder!=null&&affected.contains(holder)&&!split.contains(holder)) {
-                var own=host.coordinator().model(holder);set.addAll(own.compounds());
-                if(own.wet())set.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
-            }
+            if(holder!=null&&affected.contains(holder)&&!split.contains(holder))keep(host.coordinator().model(holder),set);
         }
         return new ArrayList<>(set);
+    }
+    /** An island's whole list into {@code set}: its compounds, and water where its model carries water. */
+    private static void keep(FluidThermodynamics island,Set<String> set) {
+        set.addAll(island.compounds());
+        if(island.wet())set.add(com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator.WATER);
     }
     /**
      * The owners of the applied devices reached from an event's touched devices (those of them in {@code within}, a union

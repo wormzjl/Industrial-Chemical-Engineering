@@ -896,15 +896,14 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     private List<Choice> mixtureChoices(){
         var data=menu.clientData();var list=new ArrayList<Choice>();
-        for(var preset:data.presets())list.add(new Choice(preset.name(),()->{
+        for(var preset:data.presets())list.add(new Choice(ColumnTemplates.name(preset),()->{
             var replacement=new RelativeComposition(data.components(),data.molecularWeights(),preset.moleFractions());
             if(mass)replacement.toggleBasis();loadMixture(replacement,preset.solids());contentsOf=preset.id();
         }));
         if(mixtureSnapshot!=null)for(var entry:mixtureSnapshot.entries()){
             var mixture=(V3ClientPresets.Mixture)entry.preset();
             if(!data.components().containsAll(mixture.amounts().keySet()))continue;
-            String name=mixture.translationKey().isBlank()?mixture.name():Component.translatable(mixture.translationKey()).getString();
-            list.add(new Choice(name+" · "+tr(entry.bundled()?"bundled":"custom"),()->{
+            list.add(new Choice(ColumnTemplates.name(mixture)+" · "+tr(entry.bundled()?"bundled":"custom"),()->{
                 var replacement=new RelativeComposition(data.components(),data.molecularWeights(),new double[data.components().size()]);
                 replacement.load(mixture.amounts(),mixture.mass());
                 // A template's conditions are the set point's draft, as its parts are; the flow here is by volume, which a mixture's kmol/h does not fix.

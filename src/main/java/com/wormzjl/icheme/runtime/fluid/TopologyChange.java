@@ -111,7 +111,8 @@ final class TopologyChange {
             // and the carried interval take its new pipe, and only it, before the junctions and the interval are carried.
             PassiveNetwork graph=replacement.graph();Optional<PassiveIntervalSolver.Result> carried=Optional.empty();
             var same=originals.stream().filter(old->old.lastResult.isPresent()&&PassiveNetwork.sameLines(old.graph,replacement.graph(),replacement.restated())).toList();
-            // The carry moves to the replacement's compound list by id (V2): its list holds the original's, so nothing is cut.
+            // The carry moves to the replacement's compound list by id (V2): a replacement on an original's lines takes that
+            // original's whole list, water included (PhysicalRegistry.compounds), so nothing is cut.
             if(same.size()==1) {
                 var old=same.get(0);
                 var from=PassiveNetwork.onPipes(IslandSets.graph(old.graph,old.model,own),replacement.graph(),replacement.restated());
