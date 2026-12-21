@@ -32,6 +32,16 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   and 25 words. Selected runs (`select --since 009e3d633`, then since each fix): the last, 2,693 tests at 59e6173f1, green
   but `LanguageFilesTest` (the translation commit); `holdGates` and `equipmentGates` green in every run.
 
+## Merge preparation (2026-12-21)
+
+- Version 0.43.6 (the owner's choice, a patch). Main 0.43.5 merged in at b719de6c5.
+- Protocol `icheme-45` (720a89f47): `icheme-43` and `icheme-44` are the catalyst work's, on its branch.
+- Code guide: rotating-machinery.md, shaft-trains.md and client-screens.md updated, snapshot `720a89f47`.
+- Tutorial: no change to the guide. No step teaches a driver's switch or set speed, and "duty" is no glossary term; the
+  prime mover tour has its two new stops.
+- Tooling: no probe, rig or script made; `main-reach.pl` lists no class of this batch. `tools/heat-gui-renders` keeps
+  its new gas and steam turbine sheets (in use). No tool folder removed.
+
 ## Worked case
 
 IND-5 gas turbine, rated 5.7 MW net at 3,000 rpm, η_r = (44.5 − 21.5 · 5.7^−0.34) / 100 = 32.6 %, Q_r = 17.5 MW, idle

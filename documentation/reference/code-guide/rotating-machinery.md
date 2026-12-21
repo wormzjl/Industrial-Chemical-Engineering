@@ -232,4 +232,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.machine.*'`.
 - `science/machine` may not import the equipment or the network: a law that needs a shape's number takes it as an
   argument (`science/plant/machine/MachineRatings` maps a shape to the law's inputs).
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `720a89f47`, 2026-12-21.

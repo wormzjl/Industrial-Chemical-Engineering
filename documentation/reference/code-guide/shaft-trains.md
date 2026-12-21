@@ -282,4 +282,4 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
   and a unit's machine page (`MachineNetwork.openUnit`). Readers that use the position only as an identity (`unitAt`,
   the console's Open page's lookup `ConsoleOpens.target`, the ShaftTrains index, the driver sounds, `Displays.rotationSpeed`) keep it.
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `720a89f47`, 2026-12-21.
