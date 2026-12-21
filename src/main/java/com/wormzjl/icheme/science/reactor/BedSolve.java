@@ -53,8 +53,6 @@ public final class BedSolve {
 
     /** The march's tolerance on the states: on {@code ln(1 + u)}, so a class's share left to a relative {@code 1e-4 (1 + u)}. */
     public static final double TOLERANCE = 1e-4;
-    /** A zone's march stops this far above its catalyst's limit temperature (K): the zone is marked {@code EXCURSION}. */
-    public static final double EXCURSION_KELVIN = 100;
     /** The coke law's reference hydrogen pressure, Pa (the law check's {@code COKE_REF.pH2}; its temperature is {@link CokeLaw#REFERENCE_KELVIN}). */
     public static final double COKE_REFERENCE_PASCAL = 12e6;
     /** The stated heat capacity estimate: hydrogen J/(mol K), every other component J/(kg K) (stated, no source; see {@link BedThermo#heatCapacity}). */
@@ -638,7 +636,9 @@ public final class BedSolve {
         // temperature between the two accepted steps that bracket its depth. The march gives the shape, the flashes the level:
         // a half's readings are scaled so that its ends meet the flashes (the flash carries the vaporisation the march leaves out).
         var pores = BedKinetics.pores(pellet, activity);
-        double halfMass = catalyst / 2, limit = pellet.limitKelvin() + EXCURSION_KELVIN;
+        // the march runs the whole zone (review K3R-09): a zone past its catalyst's limit is marked EXCURSION and the wear reads
+        // its temperature; a march that cannot complete refuses the solve, and the unit keeps its last table
+        double halfMass = catalyst / 2;
         var zoneWells = wells(design, z);
         int nw = zoneWells.size();
         double[] wellAt = new double[nw], wellRaw = new double[nw];
@@ -652,7 +652,6 @@ public final class BedSolve {
         done.hottest = phases.kelvin();
         done.halfKelvin = phases.kelvin();
         double endKelvin = phases.kelvin(), endHydrogen = 0;
-        boolean stopped = false;
         int steps = 0;
         for (int part = 0; part < 2; part++) {
             if (part == 1) {
@@ -692,12 +691,11 @@ public final class BedSolve {
                     double t = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st);
                     track.step(offset + x, t, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, st), t));
                 };
-                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, st -> kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st) > limit, observer);
+                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, null, observer);
                 steps += outcome.steps();
                 if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedMarchSteps.add(outcome.steps());
                 if (!outcome.complete()) return new RefusedZone("zone " + (z + 1) + "'s march did not complete in its " + (part == 0 ? "first" : "second") + " half (" + outcome.steps() + " steps)");
                 y = outcome.y();
-                if (outcome.stopped()) break;
                 if (quarters != null && piece == 0) {
                     // the probe's reference at the quarter: the extents so far by the cycle's arithmetic and a flash, as at half-way
                     var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, track.t, metalIn, metal, asphaltenesLeft,
@@ -715,7 +713,6 @@ public final class BedSolve {
             if (part == 0) { done.halfKelvin = flashEnd[0] = start[1] = marchEnd[1] = meanT[1] = endKelvin; meanH[1] = endHydrogen; }
             marched[part] = true;
             done.hottest = Math.max(done.hottest, track.hottest);
-            if (outcome.stopped()) { stopped = true; notices.add(BedTable.Notice.EXCURSION); break; }
         }
         for (int w = 0; w < nw; w++) if (Double.isNaN(wellRaw[w]) && !Double.isNaN(wellAt[w])) wellRaw[w] = wellAt[w] <= halfMass ? marchEnd[0] : marchEnd[1];
 
