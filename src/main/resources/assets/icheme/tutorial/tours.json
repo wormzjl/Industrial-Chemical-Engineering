@@ -346,6 +346,17 @@
       { "anchor": "inventory" }
     ]
   },
+  "reactor_catalyst.slots": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "load" },
+      { "anchor": "unload" },
+      { "anchor": "zones" },
+      { "anchor": "catalyst" },
+      { "anchor": "display" },
+      { "anchor": "inventory" }
+    ]
+  },
   "substation.overview": {
     "show": "control/reserve",
     "stops": [
