@@ -1233,8 +1233,13 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // A generator (W5) books its output since its last step and takes the load its store has room for.
         generators(run, state.speed(), now);
         for(var m:train.driven())if(createLoads.contains(m.id())){var u=topology.shaft(m.id());var input=u==null?null:create.get(u.position());run.power(m.id(),input==null?0:input.demand());}
-        // A prime mover on a duty (owner 2026-12-12): its generators take at most what the duty leaves, so it holds its speed.
-        dutyShare(run, d);
+        // A prime mover's supply is the net shaft power its last fired fuel gave; fuel arriving holds an unloaded set at speed.
+        boolean prime = d.kind().primeMover() && primeMovers != null;
+        boolean damagedInlet = prime && health != null && health.failed(d.fluid());
+        if (prime) run.available = damagedInlet ? 0 : primeMovers.available(d.id());
+        // A prime mover on a duty (owner 2026-12-12): its generators take at most what the duty and its fuel leave, so it
+        // holds its speed; the power the duty asks drives its governor (below).
+        double requested = prime ? dutyShare(run, d) : 0;
         double demand = 0;
         for (var m : train.driven()) demand += run.power(m.id()) / m.efficiency();
         Long valve = valveOfTurbine.get(d.id());
@@ -1283,10 +1288,6 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                     requestedRpm=share*casing.designSpeed()/member.ratio();}
             }
         }
-        // A prime mover's supply is the net shaft power its last fired fuel gave; fuel arriving holds an unloaded set at speed.
-        boolean prime = d.kind().primeMover() && primeMovers != null;
-        boolean damagedInlet = prime && health != null && health.failed(d.fluid());
-        if (prime) run.available = damagedInlet ? 0 : primeMovers.available(d.id());
         var measure = prime ? new ShaftTrain.Measure(demand, run.available, false, Double.NaN, Double.NaN, state.previousSpeed(), state.previousMeasured(), !damagedInlet && primeMovers.firing(d.id()))
                 : new ShaftTrain.Measure(demand, run.available, steamShort, trimmed ? Double.NaN : run.measured, run.target, state.previousSpeed(), state.previousMeasured(), run.available > 0 || idleSupply);
         // N7: the train's gearboxes limit the driver's power to their ratings (a gearbox rated 0, from an older save, limits nothing).
@@ -1305,6 +1306,11 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         var step = ShaftTrain.step(driver, state.speed(), measure);
         if(automatic!=null&&driver.running()&&driver.powered()&&step.trip()==ShaftTrain.Trip.NONE)
             step=new ShaftTrain.Step(Math.min(state.speed(),step.speed()),ShaftTrain.Trip.NONE,automatic+" / LAST SPEED",0,state.speed()>0?step.electricPower():0);
+        // A duty whose load waits for fuel (dutyShare): the governor asks the fuel for the whole request, up to the gearboxes'
+        // limit, while the generators take only what the fuel already gave; the set says LOW FUEL until the fuel arrives.
+        double asked = Math.min(requested, gear);
+        if (asked > step.governorPower() * (1 + 1e-9) && step.speed() > 0 && step.trip() == ShaftTrain.Trip.NONE)
+            step = new ShaftTrain.Step(step.speed(), step.trip(), "LOW FUEL", asked, step.electricPower());
         if(motor) {
             double actualDemand=0;for(var member:train.driven()) {
                 var unit=topology.shaft(member.id());var input=unit==null?null:create.get(unit.position());
@@ -1382,10 +1388,15 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
      * A set that merely capped its power below its generators' load would slow off their speed window and hunt; the cap
      * belongs at the load, as a grid-tied set's load set point is. Output and shaft power scale together: no energy is made.
      * The other machines are not cut: a load over the duty slows the train ({@code ShaftTrain}'s {@code DUTY LIMITED}).
+     * The cap is also the net shaft power the set's last fired fuel gave ({@code run.available}): a generator is never
+     * credited more than its fuel paid for while the fuel follows a load step or a start (review of codex/turbine-duty,
+     * 2026-12-21). A stopped or tripped set gives its generators nothing. Returns the shaft power the duty asks (the
+     * train's load at most the duty, before the cut), for the governor; 0 for a set not on a duty.
      */
-    private void dutyShare(Run run, ShaftUnit d) {
-        if (d.trainDrive() != ShaftTrain.Drive.FUEL || createDrivers.contains(d.id()) || settings(d).mode() != ShaftTrain.Mode.DUTY) return;
-        double duty = driver(d).limit(), generators = 0, others = 0;
+    private double dutyShare(Run run, ShaftUnit d) {
+        if (d.trainDrive() != ShaftTrain.Drive.FUEL || createDrivers.contains(d.id()) || settings(d).mode() != ShaftTrain.Mode.DUTY) return 0;
+        var driver = driver(d);
+        double duty = driver.running() && d.trip() == ShaftTrain.Trip.NONE ? driver.limit() : 0, generators = 0, others = 0;
         var members = new HashSet<Long>();
         for (var m : run.train.driven()) {
             var u = topology.shaft(m.id());
@@ -1394,23 +1405,28 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                 if (members.add(m.id())) generators += shaft;
             } else others += shaft;
         }
-        double share = dutyShare(duty, generators, others);
-        if (!(share < 1)) return;
-        for (long id : members) {
+        double share = dutyShare(Math.min(duty, Math.max(0, run.available)), generators, others);
+        if (share < 1) for (long id : members) {
             int slot = run.slot(id);
             run.output[slot] *= share;
             run.power[slot] *= share;
         }
+        return dutyRequest(duty, generators, others);
     }
 
     /**
      * The one share a duty leaves the generators of its train ({@link #dutyShare(Run, ShaftUnit)}): their shaft power
-     * {@code generators} W is cut so it and the other machines' {@code others} W are at most the duty {@code duty} W; 1 where
-     * it already is, 0 where the others alone take the duty or more.
+     * {@code generators} W is cut so it and the other machines' {@code others} W are at most {@code cap} W (the duty, or
+     * less, the power the set's fuel gave); 1 where it already is, 0 where the others alone take the cap or more.
      */
-    static double dutyShare(double duty, double generators, double others) {
-        double room = Math.max(0, duty - others);
+    static double dutyShare(double cap, double generators, double others) {
+        double room = Math.max(0, cap - others);
         return generators > room ? room / generators : 1;
+    }
+
+    /** The shaft power a duty {@code duty} W asks for its train's load (its generators' and the others', W, before a cut). */
+    static double dutyRequest(double duty, double generators, double others) {
+        return Math.min(duty, generators + others);
     }
 
     /**

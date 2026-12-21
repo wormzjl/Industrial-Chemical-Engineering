@@ -42,4 +42,27 @@ class ShaftTrainsDutyShareTest {
         assertEquals(1, ShaftTrains.dutyShare(DUTY, DUTY, 0), 0, "a load at the duty stays");
         assertEquals(1, ShaftTrains.dutyShare(DUTY, 0, 0), 0, "no generator load");
     }
+
+    @Test
+    void aGeneratorTakesNoMoreThanTheFuelGaveWhileTheFuelFollows() {
+        // The duty asks 3.42 MW, but the last fired fuel gave 1.71 MW of net shaft power (a load step, or a start): the cap is
+        // the smaller, so the generator is credited 1.71 MW × 0.97 = 1.66 MW, and never energy the fuel did not pay for.
+        double shaft = 5e6 / GENERATOR, available = 1.71e6;
+        double share = ShaftTrains.dutyShare(Math.min(DUTY, available), shaft, 0);
+        assertEquals(available, share * shaft, 1e-6, "its shaft power is what the fuel gave");
+        assertEquals(available * GENERATOR, share * 5e6, 1e-6, "its output is that over its efficiency");
+        assertEquals(DUTY, ShaftTrains.dutyRequest(DUTY, shaft, 0), 0, "the governor asks the fuel for the whole duty");
+        // A 1.2 MW pump first: the generator 0.51 MW; the request still the duty.
+        assertEquals(available - 1.2e6, ShaftTrains.dutyShare(Math.min(DUTY, available), shaft, 1.2e6) * shaft, 1e-6);
+        // Fuel at the duty (with its margin): the cap is the duty again, and the request no more than it.
+        assertEquals(DUTY, ShaftTrains.dutyShare(Math.min(DUTY, 1.01 * DUTY), shaft, 0) * shaft, 1e-6);
+    }
+
+    @Test
+    void theRequestIsTheLoadUpToTheDuty() {
+        assertEquals(1.2e6, ShaftTrains.dutyRequest(DUTY, 1.2e6, 0), 0, "a 1.2 MW load asks 1.2 MW, even with 3.42 MW to give");
+        assertEquals(DUTY, ShaftTrains.dutyRequest(DUTY, 4e6, 1e6), 0, "a load over the duty asks the duty");
+        assertEquals(0, ShaftTrains.dutyRequest(0, 4e6, 0), 0, "a stopped or tripped set asks nothing (its duty is 0)");
+        assertEquals(0, ShaftTrains.dutyShare(0, 4e6, 0), 0, "and its generators take nothing");
+    }
 }

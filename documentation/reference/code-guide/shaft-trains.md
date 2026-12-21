@@ -172,11 +172,16 @@ lights itself. The control valve source `ENGINE`; the heat unit `PRIME_MOVER` wi
 
 **Duty share** (`ShaftTrains.dutyShare`, a prime mover on `Mode.DUTY`). After `generators` decides each generator's load
 from its store's room, `dutyShare(run, driver)` cuts every generator of the train by one share,
-`dutyShare(duty, generators, others)` = `(duty − others) / generators` (at most 1, at least 0), where `generators` and
-`others` are the members' shaft power (booked power over member efficiency). A generator's output and shaft power scale
-together, so no energy is made; the other machines are not cut, and a load over the duty slows the train
-(`ShaftTrain`'s `DUTY LIMITED`, [rotating-machinery.md](rotating-machinery.md), "Drivers"). A set that capped its own power
-below its generators' load would slow off their speed window and hunt: the cap belongs at the load.
+`dutyShare(cap, generators, others)` = `(cap − others) / generators` (at most 1, at least 0), where `generators` and
+`others` are the members' shaft power (booked power over member efficiency) and `cap` is the smaller of the duty and the
+net shaft power the set's last fired fuel gave (`run.available`, set before the cut); a stopped or tripped set's duty is
+0. A generator's output and shaft power scale together and never pass what the fuel paid for, so no energy is made; the
+other machines are not cut, and a load over the duty slows the train (`ShaftTrain`'s `DUTY LIMITED`,
+[rotating-machinery.md](rotating-machinery.md), "Drivers"). A set that capped its own power below its generators' load
+would slow off their speed window and hunt: the cap belongs at the load. The call returns the duty's request,
+`dutyRequest(duty, generators, others)` = the load before the cut, at most the duty: where it passes the step's governor
+power (the fuel still follows a load step or a start), the step's governor asks it, at most the gearboxes' limit, and the
+set says `LOW FUEL` until the fuel arrives.
 
 **A machine that is its own driver: its device page.** A steam turbine, a gas turbine and a combustion engine open their
 device page on a right-click. Its Overview leads with the driver's own groups (`DriverDoor`): Control (a turbine's Trip and
