@@ -127,18 +127,18 @@ class ControlOutputsTest {
                 ControlOutput.Kind.COLUMN_STEAM, ControlOutput.Kind.COLUMN_DRAW, ControlOutput.Kind.COLUMN_PUMPAROUND);
         var others = List.of(ControlOutput.Kind.CONVERTER_RUN, ControlOutput.Kind.CONVERTER_RATE, ControlOutput.Kind.DESALTER_PRESSURE,
                 ControlOutput.Kind.DESALTER_INTERFACE, ControlOutput.Kind.DESALTER_FEED, ControlOutput.Kind.DESALTER_RATIO,
-                ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.TOWER_TDS);
+                ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.TOWER_TDS, ControlOutput.Kind.REACTOR_QUENCH);
         for (var kind : ControlOutput.Kind.values()) {
             assertEquals(column.contains(kind), kind.column(), kind.name());
             assertEquals(column.contains(kind) || others.contains(kind), kind.setpoint(), kind.name());
             assertEquals(kind == ControlOutput.Kind.COLUMN_STEAM || kind == ControlOutput.Kind.COLUMN_DRAW
-                    || kind == ControlOutput.Kind.COLUMN_PUMPAROUND, kind.indexed(), kind.name());
+                    || kind == ControlOutput.Kind.COLUMN_PUMPAROUND || kind == ControlOutput.Kind.REACTOR_QUENCH, kind.indexed(), kind.name());
             if (kind.setpoint()) assertFalse(kind.heat() || kind.mover() || kind.shaft(), kind.name());
         }
         assertEquals(List.of(Dimension.TEMPERATURE, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER, Dimension.NUMBER),
                 column.stream().map(ControlOutput.Kind::dimension).toList());
         assertEquals(List.of(Dimension.STATE, Dimension.VOLUME_FLOW, Dimension.PRESSURE, Dimension.LEVEL, Dimension.MASS_FLOW, Dimension.FRACTION,
-                        Dimension.PRESSURE, Dimension.FRACTION, Dimension.FRACTION),
+                        Dimension.PRESSURE, Dimension.FRACTION, Dimension.FRACTION, Dimension.MASS_FLOW),
                 others.stream().map(ControlOutput.Kind::dimension).toList());
     }
 
@@ -324,5 +324,39 @@ class ControlOutputsTest {
                 kinds(ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, true))));
         for (var kind : List.of(ControlOutput.Kind.BOILER_PRESSURE, ControlOutput.Kind.BOILER_TDS, ControlOutput.Kind.TOWER_TDS))
             assertTrue(kind.setpoint() && !kind.column(), kind + ": a plan over its saved fact, no band");
+    }
+
+    /**
+     * W4.1: a trickle-bed reactor offers one quench flow set for each distributor that injects, numbered by the distributor's
+     * place from the top (the pages' valve numbers); a reactor of one zone, or with no injecting distributor, offers none.
+     */
+    @Test
+    void aReactorOffersOneQuenchSetForEachInjectingDistributor() {
+        // Four zones, three distributors; the second does not inject (mask 0b101).
+        var reactor = reactor(4, 0b101);
+        var outputs = ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, reactor));
+        assertEquals(List.of(ControlOutput.of(HOST, ControlOutput.Kind.REACTOR_QUENCH, 1), ControlOutput.of(HOST, ControlOutput.Kind.REACTOR_QUENCH, 3)), outputs);
+        assertEquals(UUID.nameUUIDFromBytes("icheme:equipment-output:12:reactor_quench:3".getBytes(StandardCharsets.UTF_8)), outputs.get(1).id(),
+                "its identity names its distributor");
+        assertEquals(List.of(), ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, reactor(1, 0))),
+                "one zone: no distributor");
+        assertEquals(List.of(), ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, reactor(3, 0))),
+                "no distributor injects");
+        assertEquals(List.of(), ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false)),
+                "no reactor");
+        var kind = ControlOutput.Kind.REACTOR_QUENCH;
+        assertTrue(kind.setpoint() && kind.indexed() && !kind.column(), "a plan over its saved fact, keyed by its index, no band");
+        assertFalse(kind.heat() || kind.mover() || kind.shaft());
+        assertThrows(IllegalArgumentException.class, () -> ControlOutput.of(HOST, kind), "a quench handle is numbered");
+    }
+
+    /** A reactor's facts of {@code zones} zones of 2 m whose distributors inject where {@code mask} has a bit, valves of 5 kg/s. */
+    static com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor(int zones, int mask) {
+        var heights = new double[zones];
+        java.util.Arrays.fill(heights, 2);
+        var valves = new double[zones - 1];
+        java.util.Arrays.fill(valves, 5);
+        return new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor(2, heights, new double[zones], mask, valves, new int[0], new double[0],
+                true, 30e5, new double[zones - 1], 0, 0);
     }
 }

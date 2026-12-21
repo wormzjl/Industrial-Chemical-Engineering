@@ -325,9 +325,10 @@ final class ControlLaw implements ProgramRun.Plant {
                 var value = unit == 0 ? null : plans.setPlan(ControlPlans.columnKey(unit, output));
                 yield value == null ? null : new ProgramRun.Put(output, new HandleWrite.Setpoint(unit, value));
             }
-            // A converter's, a desalter's, a boiler's or a tower's set point (brief 17): its plan in force.
+            // A converter's, a desalter's, a boiler's, a tower's or a reactor's set point (brief 17; W4.1): its plan in force,
+            // a reactor's quench under its own index.
             case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS ->
+                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH ->
                     value(output, plans.setPlan(output));
             // An in-line mover's handles (brief 9): the write its order came from.
             case MOVER_RUN, MOVER_FLOW -> {
@@ -538,9 +539,10 @@ final class ControlLaw implements ProgramRun.Plant {
             // the page's most rate) are checked at their read (brief 17, 4.2).
             case CONVERTER_RUN -> new Decision("CONTROLLING", output, new HandleWrite.Value(value != 0 ? 1 : 0));
             // A boiler's drum set and a boiler's or a tower's blowdown target above 0 (steam generation,
-            // plan 3.9); their bounds on the unit (the least set, the stored set, the target's range) at their read.
+            // plan 3.9); their bounds on the unit (the least set, the stored set, the target's range) at their read. A
+            // reactor's quench flow set 0 or more (W4.1: 0 closes the valve); its valve's capacity bounds it at the read.
             case CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS -> {
+                 BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH -> {
                 if (!Double.isFinite(value)) throw new IllegalArgumentException("Invalid set point");
                 double held = switch (output.kind()) {
                     case DESALTER_RATIO -> Math.clamp(value, 0, 1);
