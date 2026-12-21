@@ -271,12 +271,13 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     TrickleBedReactorDesign() {
         // Computed in its overrides: minSupport.
         // Layout 2 kept (shape fields 21, W1): a shape with nothing stated lays the cells, box and nozzles it laid; a stated
-        // field is a new shape, none placed before it, and the pilot sizes are off.
+        // field is a new shape, none placed before it, and the pilot sizes are off. Layout 3 (W2): the registration's cell on
+        // the axis over the bottom tangent line is a shell cell (one interior cell fewer on the full-size look).
         super(new Sizes(1, 5, .5,
                 1, 4,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
-                2));
+                3));
     }
 
     /** The least support of a reactor of {@code length} beds with nothing stated: {@link #leastSupport}. */
