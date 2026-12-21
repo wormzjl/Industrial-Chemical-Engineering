@@ -86,6 +86,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private long nextWaterCheck;
     final Stills stills;
     private final StillFuelInventory stillFuel = new StillFuelInventory(this);
+    private final ReactorCatalyst reactorCatalyst = new ReactorCatalyst(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).reactors == null ? ((FluidWorldAuthority) this).topology.reactor(id) : ((FluidWorldAuthority) this).reactors.unit(id), id -> ((FluidWorldAuthority) this).reactors == null ? null : ((FluidWorldAuthority) this).reactors.operation().shown(id), this::reactorCatalystChanged);
     private final SavedChunkData chunkData = new SavedChunkData();
     private final SavedEquipment savedEquipment = new SavedEquipment();
     SavedEquipment savedEquipment(){return savedEquipment;}
@@ -1055,6 +1056,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Shared by hoppers, the still menu, dismantling and the engine's fire. */
     public net.neoforged.neoforge.items.IItemHandler stillFuel(long pot){owned();return stillFuel.slot(pot);}
+    /** Reactor {@code reactor}'s zone {@code zone}: its catalyst's input and output slots (W3.1); null for none. */
+    public net.neoforged.neoforge.items.IItemHandler reactorCatalyst(long reactor,int zone){owned();return reactorCatalyst.zone(reactor,zone);}
+    /** Reactor {@code reactor}'s zone count (0 for none), and why its catalyst cannot move now (a {@code ReactorCatalyst.Refusal} name), or null. */
+    public int reactorZones(long reactor){owned();return reactorCatalyst.zones(reactor);}
+    /** The items reactor {@code reactor}'s zone {@code zone} holds, 0 for none. */
+    public int reactorCatalystItems(long reactor,int zone){owned();return reactorCatalyst.items(reactor,zone);}
+    public String reactorCatalystRefusal(long reactor){owned();var r=reactorCatalyst.refusal(reactor);return r==null?null:r.name().toLowerCase(java.util.Locale.ROOT);}
+    /** A removed reactor's catalyst as items, its zones emptied (W3.3). */
+    public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
+    /** The hook a load or an unload calls with the reactor's identity (for the reactor's cycle: its {@code catalyst loaded} band). */
+    public void onReactorCatalyst(java.util.function.LongConsumer hook){owned();reactorCatalyst.changed(hook);}
     /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
     public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
@@ -1391,6 +1403,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public @org.jetbrains.annotations.Nullable String stillSettings(long pot,double firing,double reflux){owned();if(closed)return "the fluid world is closed";return stills.settings(pot,firing,reflux);}
     /** A solid still's slot changed: its pot's island reads the fire again at its next slice (a wake, no solve). */
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
+    /** A reactor zone's catalyst moved (W3.1): the facts are saved; the reactor's cycle reads them at its next job. */
+    void reactorCatalystChanged(long reactor){owned();data.setDirty();}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
     static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
     /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */
