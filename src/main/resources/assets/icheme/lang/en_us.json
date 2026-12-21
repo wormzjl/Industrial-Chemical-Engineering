@@ -7176,6 +7176,8 @@
   "gui.icheme.fluid.device_group.reactor_valve.hint": "A quench valve: the flow it is set to and the flow it passed at the last cycle.",
   "gui.icheme.fluid.reactor.flow_set": "Flow set",
   "gui.icheme.fluid.reactor.flow_set.hint": "The quench gas the valve is set to pass.",
+  "gui.icheme.fluid.reactor.set_pending": "Sent: the engine applies it at its next update.",
+  "gui.icheme.fluid.reactor_set": "Reactor set",
   "gui.icheme.fluid.reactor.flow": "Flow",
   "gui.icheme.fluid.reactor.flow.hint": "What the valve passed at the last cycle.",
   "gui.icheme.fluid.reactor.load": "Load catalyst",
