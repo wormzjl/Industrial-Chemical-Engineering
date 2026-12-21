@@ -49,6 +49,9 @@ class BedSolveAnchorsTest {
     }
 
     /** Solves {@code design} on {@code thermo} with the oil {@code feed} and {@code hydrogen} mol/s of hydrogen entering at {@code kelvin}. */
+    /** The probes the next {@link #solve} on this thread passes (null: none). */
+    private static final ThreadLocal<BedSolve.Probes> PROBES = new ThreadLocal<>();
+
     private static Run solve(BedThermo thermo, ReactorDesign design, List<Reaction> records, BedStream feed, double hydrogen, double kelvin) {
         var gas = BedStream.empty(AXIS.components().size(), AXIS.tags().size());
         gas.moles()[AXIS.hydrogen()] = hydrogen;
@@ -62,7 +65,7 @@ class BedSolveAnchorsTest {
         boolean enabled = SolverDiagnostics.ENABLED;
         SolverDiagnostics.ENABLED = true;
         long steps0 = SolverDiagnostics.bedMarchSteps.sum(), flashes0 = SolverDiagnostics.bedFlashes.sum();
-        var outcome = BedSolve.solve(inputs, thermo, () -> { });
+        var outcome = BedSolve.solve(inputs, thermo, () -> { }, PROBES.get());
         long steps = SolverDiagnostics.bedMarchSteps.sum() - steps0, flashes = SolverDiagnostics.bedFlashes.sum() - flashes0;
         SolverDiagnostics.ENABLED = enabled;
         if (outcome instanceof BedSolve.Refused r) fail("refused at " + kelvin + " K: " + r.reason());
@@ -191,12 +194,12 @@ class BedSolveAnchorsTest {
         // of the catalyst on the extents marched so far, as the half-way flash is made (the probe marches each half in two).
         for (double kelvin : new double[]{335 + 273.15, 355 + 273.15}) {
             var quarters = new ArrayList<double[]>();
-            BedSolve.QUARTERS.set(quarters);
+            PROBES.set(new BedSolve.Probes(null, quarters));
             Run run;
             try {
                 run = dieselWithWells(THERMO, kelvin, CATALYTIC, .25, .5, .75);
             } finally {
-                BedSolve.QUARTERS.remove();
+                PROBES.remove();
             }
             var zone = run.solved().table().zones().get(0);
             double[] flashAt = new double[3];
@@ -438,8 +441,8 @@ class BedSolveAnchorsTest {
     /** Runs {@code solve} with the probe on and returns its half-zone state. */
     private static BedSolve.HalfProbe probed(java.util.function.Supplier<Run> solve, Run[] run) {
         var seen = new BedSolve.HalfProbe[1];
-        BedSolve.PROBE.set(h -> { if (h.zone() == 0) seen[0] = h; });
-        try { run[0] = solve.get(); } finally { BedSolve.PROBE.remove(); }
+        PROBES.set(new BedSolve.Probes(h -> { if (h.zone() == 0) seen[0] = h; }, null));
+        try { run[0] = solve.get(); } finally { PROBES.remove(); }
         assertNotNull(seen[0], "the probe saw the half-zone state");
         return seen[0];
     }

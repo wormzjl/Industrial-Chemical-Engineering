@@ -194,8 +194,7 @@ public final class BedSolve {
     }
 
     /**
-     * A probe for the tests' factor split (K3 part 2; to leave {@code src/main} before the merge): a zone's state at its half-way
-     * flash, as the march reads it there. Never set in the game.
+     * The tests' factor split reads this: a zone's state at its half-way flash, as the march reads it there. Never made in the game.
      */
     record HalfProbe(int zone, double kelvin, double pascal, double hydrogenPascal, double hydrogen, double hydrogenSulfide, double viscosity, double wetting,
                      double liquidDensity, double liquidVolumeFlow, double liquidMass, Pellet pellet, BedKinetics.Pores pores, List<ProbeClass> classes) {
@@ -205,14 +204,13 @@ public final class BedSolve {
     record ProbeClass(int record, int carrier, double amount, BedKinetics.Row row, double diameter, double liquidShare, BedKinetics.Rate rate) {
     }
 
-    /** The tests' probe, per thread; null in the game. */
-    static final ThreadLocal<java.util.function.Consumer<HalfProbe>> PROBE = new ThreadLocal<>();
-
     /**
-     * The tests' quarter-point probe, per thread; null in the game. When set, each half of a zone's march runs as two quarters and
-     * the march's own temperature at each catalyst fraction is added as {zone, fraction, K} (0.25, 0.5, 0.75 and 1).
+     * The tests' observers, passed to the package-private {@link #solve(Inputs, BedThermo, Runnable, Probes)}; the game passes none.
+     * {@code half} sees each zone's state at its half-way flash. {@code quarters}, when not null, makes each half of a zone's march
+     * run as two quarters and receives the reference flash at each quarter as {zone, fraction, K}.
      */
-    static final ThreadLocal<List<double[]>> QUARTERS = new ThreadLocal<>();
+    record Probes(java.util.function.Consumer<HalfProbe> half, List<double[]> quarters) {
+    }
 
     private static HalfProbe probe(Inputs in, BedTable.Axis axis, int z, Pellet pellet, BedKinetics.Pores pores, List<Klass> klasses, List<Saturable> saturables,
                                    List<Crackable> crackables, double[] rateHydrogen, Half h, double[] y, double liquidMass, double wetting) {
@@ -251,6 +249,11 @@ public final class BedSolve {
 
     /** Solves the bed of {@code in} on {@code thermo}; {@code checkpoint} is called in every flash and march step. */
     public static Outcome solve(Inputs in, BedThermo thermo, Runnable checkpoint) {
+        return solve(in, thermo, checkpoint, null);
+    }
+
+    /** {@link #solve(Inputs, BedThermo, Runnable)} with the tests' {@code probes} (null: none). */
+    static Outcome solve(Inputs in, BedThermo thermo, Runnable checkpoint, Probes probes) {
         if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedSolves.increment();
         var axis = in.axis();
         if (!thermo.components().equals(axis.components())) throw new IllegalArgumentException("the thermo's components are not the bed's axis");
@@ -274,15 +277,11 @@ public final class BedSolve {
         double cumulativeDrop = 0;
         for (int z = 0; z < zones; z++) {
             var zone = design.zones().get(z);
-            double price = Double.NaN; // the quench priced uniformly per mole: its enthalpy over its moles
             if (z > 0 && z - 1 < in.quench().size()) {
                 var q = in.quench().get(z - 1);
                 double moles = 0;
                 for (double m : q.moles()) moles += m;
-                if (moles > 0) {
-                    price = q.enthalpy() / moles;
-                    stream = stream.plus(q);
-                }
+                if (moles > 0) stream = stream.plus(q);
             }
             var flash = flash(thermo, pascal, stream, guess, checkpoint);
             if (!(flash instanceof Phases phases)) return new Refused("zone " + (z + 1) + "'s inlet: " + ((BedThermo.Refused) flash).reason());
@@ -303,10 +302,10 @@ public final class BedSolve {
                 double t = phases.kelvin();
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
-                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), price, t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
+                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
                 continue;
             }
-            var solvedZone = zone(in, laws, thermo, checkpoint, z, pellet.get(), stream, phases, slope, notices);
+            var solvedZone = zone(in, laws, thermo, checkpoint, probes, z, pellet.get(), stream, phases, slope, notices);
             if (solvedZone instanceof RefusedZone refused) return new Refused(refused.reason());
             var done = (ZoneDone) solvedZone;
             slope = done.slope;
@@ -318,7 +317,7 @@ public final class BedSolve {
             zoneDrop[z] = done.drop;
             double[] deposit = new double[BedTable.METAL_CLASSES];
             for (int q = 0; q < deposit.length; q++) deposit[q] = feedMass > 0 ? done.removed[q] * done.cutMass / feedMass : 0;
-            zoneRows.add(new BedTable.Zone(done.entries, price, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
+            zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
                     done.wellKelvin, done.drop, done.wetting, deposit));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
@@ -442,7 +441,7 @@ public final class BedSolve {
     }
 
     /** One catalyst zone from its inlet {@code stream} flashed to {@code phases}. */
-    private static ZoneOutcome zone(Inputs in, BedCycle.Laws laws, BedThermo thermo, Runnable checkpoint, int z, Pellet pellet, BedStream stream, Phases phases,
+    private static ZoneOutcome zone(Inputs in, BedCycle.Laws laws, BedThermo thermo, Runnable checkpoint, Probes probes, int z, Pellet pellet, BedStream stream, Phases phases,
                                     double slope, Set<BedTable.Notice> notices) {
         var axis = in.axis();
         var cuts = in.cuts();
@@ -663,7 +662,7 @@ public final class BedSolve {
                 var derived = derive(axis, klasses, saturables, crackables, rateHydrogen, y);
                 half = half(axis, midPhases, thermo, newSlope, derived.heat, thermo.standardDensity(midPhases.liquidMoles()));
                 half.hydrogenAtStart = derived.hydrogen; half.sulfideAtStart = derived.sulfide; half.ammoniaAtStart = derived.ammonia;
-                if (PROBE.get() != null) PROBE.get().accept(probe(in, axis, z, pellet, pores, klasses, saturables, crackables, rateHydrogen, half, y, liquidMass, done.wetting));
+                if (probes != null && probes.half() != null) probes.half().accept(probe(in, axis, z, pellet, pores, klasses, saturables, crackables, rateHydrogen, half, y, liquidMass, done.wetting));
             }
             final var h = half;
             final double flowLiquid = liquidMass, flowCut = cutMass;
@@ -674,7 +673,7 @@ public final class BedSolve {
             };
             double t0 = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, y);
             var track = new Track(wellAt, wellRaw, part * halfMass, t0, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, y), t0));
-            var quarters = QUARTERS.get();
+            var quarters = probes != null ? probes.quarters() : null;
             int pieces = quarters != null ? 2 : 1;
             StiffMarch.Outcome outcome = null;
             for (int piece = 0; piece < pieces; piece++) {

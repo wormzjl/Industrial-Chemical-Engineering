@@ -145,8 +145,8 @@ class MachineColumnTest {
     @Test
     void eachKindHasItsSetPointsAndAReaderNone() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        var fields = Map.of(MachineColumn.Kind.MOTOR, List.of("speed", "powerLimit"), MachineColumn.Kind.STEAM_TURBINE, List.of("speed"), MachineColumn.Kind.GENERATOR, List.of("powerLimit"),
-                MachineColumn.Kind.GEARBOX, List.of("ratio"), MachineColumn.Kind.CREATIVE_MOTOR, List.of("speed", "powerLimit"), MachineColumn.Kind.CREATE_COUPLING, List.of(), MachineColumn.Kind.PRIME_MOVER, List.of("speed"));
+        var fields = Map.of(MachineColumn.Kind.MOTOR, List.of("speed", "powerLimit"), MachineColumn.Kind.STEAM_TURBINE, List.<String>of(), MachineColumn.Kind.GENERATOR, List.of("powerLimit"),
+                MachineColumn.Kind.GEARBOX, List.of("ratio"), MachineColumn.Kind.CREATIVE_MOTOR, List.of("speed", "powerLimit"), MachineColumn.Kind.CREATE_COUPLING, List.of(), MachineColumn.Kind.PRIME_MOVER, List.<String>of());
         for (var kind : MachineColumn.Kind.values()) {
             var editor = place(MachineColumnSamples.sample(kind, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
             assertEquals(fields.get(kind), keys(editor), kind.name());
@@ -170,12 +170,16 @@ class MachineColumnTest {
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.MOTOR, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("reset"));
         assertFalse(widgets(place(MachineColumnSamples.sample(MachineColumn.Kind.GEARBOX, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464)).containsKey("power:on"),
                 "a gearbox has no switch (A99)");
-        var turbine = place(MachineColumnSamples.sample(MachineColumn.Kind.STEAM_TURBINE, true, true, MachineColumn.Mode.SPEED, false, texts), texts, 464);
-        assertFalse(widgets(turbine).containsKey("regulate:head"));
-        var selector = turbine.rows().stream().map(Column.Placed::row)
-                .filter(Column.Selector.class::isInstance).map(Column.Selector.class::cast).findFirst().orElseThrow();
-        assertEquals(List.of("Trip", "Run"), List.of(selector.off().text(), selector.on().text()));
-        assertTrue(selector.on().latched() && selector.target().active(), "Run stands, Trip acts");
+        // A machine that is its own driver is switched and set on its device page (DriverDoor, owner 2026-12-12 and 2026-12-21):
+        // its page here reads only, a tripped turbine's included.
+        for (var kind : List.of(MachineColumn.Kind.STEAM_TURBINE, MachineColumn.Kind.PRIME_MOVER)) {
+            assertTrue(kind.ownDriver() && !kind.switched() && !kind.settable(), kind.name());
+            for (boolean tripped : new boolean[]{false, true})
+                assertEquals(Map.of(), widgets(place(MachineColumnSamples.sample(kind, true, true, MachineColumn.Mode.SPEED, tripped, texts), texts, 464)),
+                        kind + (tripped ? " tripped" : "") + ": no widget");
+        }
+        var turbine = MachineColumn.rows(MachineColumnSamples.sample(MachineColumn.Kind.STEAM_TURBINE, true, true, MachineColumn.Mode.SPEED, false, texts), texts);
+        assertTrue(turbine.stream().anyMatch(r -> r instanceof Column.Group g && g.title().equals(texts.get(MachineColumn.KEY + "governor"))), "the turbine keeps its Governor line");
     }
 
     /**

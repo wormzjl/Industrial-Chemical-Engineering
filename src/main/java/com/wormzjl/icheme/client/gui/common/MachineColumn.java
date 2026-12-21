@@ -13,9 +13,11 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A machine's own page (batch 2026-11-03-rotating-machinery, W7, owner decision D31: option A): the door column of a motor,
- * a steam turbine's drive, a generator, a gearbox or a creative motor, on the device page's frame. Rows with widgets come
- * first (Off and On, the drive, what it regulates and its set point, a limit or a ratio), then what the plant reads (the
- * shaft, the supply and the governor). Minecraft-free, so the gates and the render tool place the rows the screen draws.
+ * a steam turbine's drive, a generator, a gearbox, a creative motor, a Create coupling or a prime mover, on the device page's
+ * frame. Rows with widgets come first (Off and On, the drive, what it regulates and its set point, a limit or a ratio), then
+ * what the plant reads (the shaft, the supply and the governor). A machine that is its own driver (a steam turbine, a gas
+ * turbine, a combustion engine) is switched and set on the device page its right-click opens ({@link DriverDoor}); its page
+ * here reads only. Minecraft-free, so the gates and the render tool place the rows the screen draws.
  */
 public final class MachineColumn {
     /** The keys' prefix under {@code gui.icheme.}. */
@@ -26,10 +28,16 @@ public final class MachineColumn {
 
     /** The page's kinds: the shaft parts that have a page of their own. */
     public enum Kind {
-        MOTOR, STEAM_TURBINE, GENERATOR, GEARBOX, CREATIVE_MOTOR,
+        MOTOR,
+        /** A steam turbine: its readings only. Its Trip and Run, its mode and its set speed stand on its device page (owner 2026-12-21; {@link DriverDoor}). */
+        STEAM_TURBINE,
+        GENERATOR, GEARBOX, CREATIVE_MOTOR,
         /** The Create coupling (W6b, D41): no switch and no set point, Create drives it. */
         CREATE_COUPLING,
-        /** A combustion engine or a gas turbine (batch 2026-11-10-prime-movers): Off and On, a set speed up to its rated speed. */
+        /**
+         * A combustion engine or a gas turbine (batch 2026-11-10-prime-movers): its readings only. Its switch, Speed or Duty and
+         * its set point stand on its own device page, the one its right-click opens (owner 2026-12-12; {@link DriverDoor}).
+         */
         PRIME_MOVER;
 
         /** The page of shaft part {@code kind}, or null for a shaft block or a casing (the casing has its fluid page). */
@@ -46,14 +54,19 @@ public final class MachineColumn {
             };
         }
 
-        /** Whether it has a switch (a gearbox does not run on its own, reading A99; Create runs a coupling). */
+        /** Whether it has a switch (a gearbox does not run on its own, reading A99; Create runs a coupling; an own driver's is on its device page). */
         public boolean switched() {
-            return this != GEARBOX && this != CREATE_COUPLING;
+            return this != GEARBOX && this != CREATE_COUPLING && !ownDriver();
         }
 
-        /** Whether its page sends settings, so its footer has Apply: every kind but the coupling, which Create drives (W6b). */
+        /** Whether its page sends settings, so its footer has Apply: every kind but the coupling, which Create drives (W6b), and an own driver (its device page). */
         public boolean settable() {
-            return this != CREATE_COUPLING;
+            return this != CREATE_COUPLING && !ownDriver();
+        }
+
+        /** A machine that is its own driver, a steam turbine or a prime mover: switched and set on its device page ({@link DriverDoor}). */
+        public boolean ownDriver() {
+            return this == STEAM_TURBINE || this == PRIME_MOVER;
         }
 
         /** Whether it drives its train, so it sets a speed or regulates. */
@@ -73,7 +86,8 @@ public final class MachineColumn {
 
         public static Mode of(ShaftTrain.Mode mode) {
             return switch (mode) {
-                case SPEED -> SPEED;
+                // A prime mover's duty is set on its device page; its machine page sets nothing (owner 2026-12-12, DriverDoor).
+                case SPEED, DUTY -> SPEED;
                 case REGULATE_FLOW -> FLOW;
                 case REGULATE_PRESSURE -> PRESSURE;
                 case REGULATE_HEAD -> HEAD;
@@ -116,19 +130,14 @@ public final class MachineColumn {
         var rows = new ArrayList<Column.Row>();
         if (in.kind().switched()) {
             var control = new ArrayList<Column.Row>();
-            // A turbine's switch is its trip and run (plan section 3); the others' Off and On.
-            String off = in.kind() == Kind.STEAM_TURBINE ? "trip" : "off", on = in.kind() == Kind.STEAM_TURBINE ? "run" : "on";
             String title = t.get(KEY + "control");
-            control.add(new Column.Selector(title, position("power:off", t.get(KEY + off), t.get(KEY + off + ".hint"), !in.running(), in.canEdit()),
-                    position("power:on", t.get(KEY + on), t.get(KEY + on + ".hint"), in.running(), in.canEdit())));
+            control.add(new Column.Selector(title, position("power:off", t.get(KEY + "off"), t.get(KEY + "off.hint"), !in.running(), in.canEdit()),
+                    position("power:on", t.get(KEY + "on"), t.get(KEY + "on.hint"), in.running(), in.canEdit())));
             if (in.tripped() && in.canEdit())
                 control.add(new Column.Buttons(List.of(new Column.Button("reset", t.get(KEY + "reset"), true, t.get(KEY + "reset.hint")))));
-            // A prime mover holds its set speed alone (owner P11: no other duty, and never above its rated speed).
-            if (in.kind() == Kind.PRIME_MOVER && in.canEdit() && in.mode() == Mode.SPEED)
-                control.add(speedField(in, t));
             rows.add(new Column.Group(title, null, control));
         }
-        if (in.canEdit() && in.kind() != Kind.PRIME_MOVER) rows.addAll(settings(in, t));
+        if (in.canEdit() && in.kind().settable()) rows.addAll(settings(in, t));
         // From here the texts follow the plant: these groups hold no widget.
         if (!in.shaft().isEmpty()) rows.add(new Column.Group(t.get(KEY + "shaft"), null, meters(in.shaft(), t)));
         var supply = meters(in.supply(), t);
@@ -138,7 +147,7 @@ public final class MachineColumn {
         return rows;
     }
 
-    /** What an editor sets: a motor's drive and what it regulates, a turbine's or a creative motor's speed, a limit, a ratio. */
+    /** What an editor sets: a motor's drive and what it regulates, a creative motor's speed, a limit, a ratio. */
     static List<Column.Row> settings(Input in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         if (in.regulates()) {
@@ -169,11 +178,7 @@ public final class MachineColumn {
     }
 
     private static Column.Field speedField(Input in, HeatControlColumn.Texts t) {
-        String hint = switch (in.kind()) {
-            case MOTOR -> "motor";
-            case PRIME_MOVER -> "prime_mover";
-            default -> in.kind().speedUnit().replace("%", "share");
-        };
+        String hint = in.kind() == Kind.MOTOR ? "motor" : "rpm";
         return new Column.Field("speed", t.get(KEY + "speed"), in.kind().speedUnit(), t.get(KEY + "speed." + hint + ".hint"));
     }
 

@@ -398,7 +398,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      * slot ({@code UnitPorts}), so a slot port that is not a boiler's is a desalter's; a boiler's port is its own cut's
      * (steam generation batch, WP3).
      */
-    private Port mine(long node){var p=port(node);return p!=null&&!BoilerCut.boiler(topology,p.desalter)?p:null;}
+    private Port mine(long node){var p=port(node);return p!=null&&!BoilerCut.boiler(topology,p.desalter)&&!ReactorCut.reactor(topology,p.desalter)?p:null;}
     @Override public boolean ready(long island,PassiveNetwork graph,long start) {
         boolean ready=true;
         for(var node:graph.reservoirs()) {

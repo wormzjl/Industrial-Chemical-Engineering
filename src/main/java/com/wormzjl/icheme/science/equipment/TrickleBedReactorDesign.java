@@ -52,7 +52,7 @@ import static com.wormzjl.icheme.science.equipment.ProcessUnit.tangential;
  * no platform's part ring, ladder, thermowell or dump nozzle takes. A single bed has no quench zone: its riser trims the
  * inlet in the top zone.
  */
-final class TrickleBedReactorDesign extends UnitDesign {
+public final class TrickleBedReactorDesign extends UnitDesign {
     private static final double[] UP = {0, 1, 0};
 
     static double wall(double d) {
@@ -107,6 +107,32 @@ final class TrickleBedReactorDesign extends UnitDesign {
     @Override
     public List<Double> smallSizes() {
         return PILOT_SIZES;
+    }
+
+    /**
+     * What the fluid engine reads of a trickle-bed reactor's shape (batch 2026-12-11-catalyst-trickle-bed, W2.1): each zone's
+     * height, m, top first; whether the distributor under each zone but the last injects quench; each thermowell's zone (from
+     * 0, top first) and its depth below that zone's top, m. A thermowell above the top zone's catalyst reads its top (depth 0);
+     * one in a distributor's gap or below a zone's catalyst belongs to the zone above it, deeper than its height (it reads the
+     * zone's outlet). Pilot sizes alike: their look reads the same layout.
+     */
+    public record Layout(double[] zoneHeights, boolean[] injects, int[] wellZones, double[] wellDepths) {
+    }
+
+    /** {@code shape}'s {@link Layout}. */
+    public static Layout layout(EquipmentShape shape) {
+        var z = Zones.of(shape);
+        double top = z.tangent(), bottom = 0;
+        double[] wells = z.wells(top, bottom);
+        var zones = new int[wells.length];
+        var depths = new double[wells.length];
+        for (int w = 0; w < wells.length; w++) {
+            int b = 1;
+            while (b < z.beds() && wells[w] < z.zoneTop(top, b + 1)) b++;
+            zones[w] = b - 1;
+            depths[w] = Math.max(0, z.zoneTop(top, b) - wells[w]);
+        }
+        return new Layout(z.heights().clone(), z.injects().clone(), zones, depths);
     }
 
     /**
@@ -245,12 +271,13 @@ final class TrickleBedReactorDesign extends UnitDesign {
     TrickleBedReactorDesign() {
         // Computed in its overrides: minSupport.
         // Layout 2 kept (shape fields 21, W1): a shape with nothing stated lays the cells, box and nozzles it laid; a stated
-        // field is a new shape, none placed before it, and the pilot sizes are off.
+        // field is a new shape, none placed before it, and the pilot sizes are off. Layout 3 (W2): the registration's cell on
+        // the axis over the bottom tangent line is a shell cell (one interior cell fewer on the full-size look).
         super(new Sizes(1, 5, .5,
                 1, 4,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
-                2));
+                3));
     }
 
     /** The least support of a reactor of {@code length} beds with nothing stated: {@link #leastSupport}. */
@@ -440,8 +467,11 @@ final class TrickleBedReactorDesign extends UnitDesign {
     void build(ProcessUnit u) {
         var zones = Zones.of(u.shape);
         // A pilot size (plan T11) has its own look: flanged heads in an open steel frame.
+        // The registration's cell (batch 2026-12-11-catalyst-trickle-bed, W2): on the axis just over the bottom tangent line,
+        // inside the shell. The reactor is a cut unit, no island node: the cell names the vessel, and no head is read from it.
         if (pilot(u.shape.diameter())) {
             PilotReactorLook.build(u, zones);
+            u.fluidPoint = new double[]{PilotReactorLook.AXIS, u.shape.support() + .01, PilotReactorLook.AXIS};
             return;
         }
         var pipework = u.mesh.pipework();
@@ -452,6 +482,7 @@ final class TrickleBedReactorDesign extends UnitDesign {
         double outer = wall + Access.MIN_DECK, a = ProcessUnit.centre(outer + .1);
         double[] axis = {a, 0, a};
         var up = Frame.of(axis, 1, 1);
+        u.fluidPoint = new double[]{a, yB + .01, a};
 
         // ---- The clad shell over its top head, the cladding's end under it; the skirt as a column's (ShapeRasterizer):
         // on grade on its base ring, a slot one facet wide from 0.4 m to 2 m up at each quarter but the effluent's.

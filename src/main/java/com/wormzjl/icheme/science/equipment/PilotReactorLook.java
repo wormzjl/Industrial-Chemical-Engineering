@@ -50,7 +50,7 @@ final class PilotReactorLook {
     /** The frame's outline, m: its width across the front, its depth, and the reactor bay's depth at the front. */
     static final double WIDTH = 3, DEPTH = 5, BAY = 3;
     /** The vessel's axis: the centre of the reactor bay. */
-    private static final double AXIS = 1.5;
+    static final double AXIS = 1.5;
     /** Columns' square section, beams' depth and width, braces' section, m. */
     private static final double COLUMN = .15, BEAM = .2, FLANGE = .15, BRACE = .08;
     /** The trimmers' clear distance from the cladding, m: beyond the quench risers (0.2 m out at most). */

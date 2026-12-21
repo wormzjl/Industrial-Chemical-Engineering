@@ -1205,7 +1205,8 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     /** Whether a structure of {@code kind} registers with the fluid engine ({@link #fluidDevice()}): the kinds whose material of construction matters (shape fields 13). */
     public static boolean fluidDevice(Kind kind) {
-        return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null;
+        return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null
+                || kind == Kind.TRICKLE_BED_REACTOR;
     }
 
     /** A vessel's skirt; a designed shape's supports are its own parts. */
@@ -1348,7 +1349,9 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public double levelHeight() {
         if (kind.coolingTower()) return com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH;
-        if (kind == Kind.KETTLE) return fluidGeometry().height();
+        // A trickle-bed reactor's (batch 2026-12-11-catalyst-trickle-bed, W2) is its drum's: a designed unit's overall length is its
+        // footprint's, not its vessel's height.
+        if (kind == Kind.KETTLE || kind == Kind.TRICKLE_BED_REACTOR) return fluidGeometry().height();
         if (kind.converter()) return tangentLength;
         if (kind == Kind.TANK) return fillHeight();
         if (kind == Kind.SPHERE) return diameter;

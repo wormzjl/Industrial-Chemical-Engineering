@@ -234,8 +234,9 @@ class FluidCheckpointCodecTest {
         // WP2c): a spec's stated contents, a total's tag masses and the restated totals' removed tags, each an empty list (1 byte):
         // 9 bytes for the six specs, the two totals and the restated record; its hydrogen chloride (WP4b) is the 53rd entry of
         // the list (3 bytes): 2,103 at 53 entries. WP6 P2, in schema 37: a spec's grid plan area (8 bytes), 48 bytes for the
-        // six specs: 2,151.
-        assertTrue(perDevice<2_160,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
+        // six specs: 2,151. Batch 2026-12-11-catalyst-trickle-bed, W2.8 and W2.9: the reactor units' list on the facts' root
+        // record and on the topology's state, empty here (1 byte each): 2,161 with the sections added since.
+        assertTrue(perDevice<2_165,"the facts and events of five devices: "+bytes.length+" bytes with the basis, "+perDevice+" without the basis and the two full compositions, "+count+" entries");
         assertTrue(assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length+1),0,key->key.on(model))).getMessage().contains("trailing bytes"));
         assertThrows(IllegalArgumentException.class,()->FluidCheckpointCodec.decodeTopology(Arrays.copyOf(bytes,bytes.length/2),0,key->key.on(model)));
     }
