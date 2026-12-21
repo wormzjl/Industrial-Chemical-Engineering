@@ -141,6 +141,33 @@ tests, 3 failed, the batch's three known (`SimulatorColumnsTest` twice: S1's flo
 `EquipmentInfoCoverageTest`: `EquipmentInfo` lists the trickle bed as shape-only). The run index and the tests after it:
 `ReactorOperationTest` 8/8, `ReactorCutTest` 3/3, `ReactorWorldClosureTest` 3/3, by class; its picks fold into W3.4's.
 
+## W3.4 to W3.6: the catalyst in the engine
+
+Built on the K1 thread's part A (`Wear.zoneStep`, `Wear.sulfiding`, `Regeneration.burnStep`, `Regeneration.plugged`);
+commits `53404ba45` (W3.4, W3.6) and `bdf063c7b` (W3.5, `BedLife.zoneSpent`).
+
+| Step | What | Numbers (tests) |
+|---|---|---|
+| W3.4 | Each converting cycle steps every zone holding the table's catalyst by `Wear.zoneStep` on the table's pass and conditions (kept in force, `Wearing`), over the cycle's process hours times `8760 / catalyst.yearProcessHours` (new config key, default 500); the oil scaled by the feed taken over the reference feed (no feed: no step). One `CatalystState` per zone. Bands: a zone's activity (`Activity.sites`) moving 2 %; a load or unload (`onReactorCatalyst` sets a flag, no cycle runs from the item handler); a catalyst mass moving 2 % | 0.0243 process hours a cycle; the rig's coke 0.0029 to 0.0049 kg/kg over 20 cycles (`ReactorWearTest`) |
+| W3.6 | Sulfiding takes its H2S and H2 from the cycle's gas, zone by zone down the bed, never more than the gas holds; its gases and heat fold into the cycle's one booking; the catalyst's mass (sulfur in, oxygen out) is a fact. Heat on a rise from the records' formation enthalpies (`MaterialCatalog.formationEnthalpies`, new: H2S has no ideal-gas block) and `Regeneration.SOLID_HEAT`: 174 kJ per mol Mo | an oxide under 2 % H2S in its hydrogen: the top zone's share 0.0096 to 0.0174 in 20 cycles (the gas's rate; the kinetic rate would be 4.7 %), the lower zone waits; the unit closes to 1.2e-17 |
+| W3.5 | Oxygen with no fuel burns the zones' coke and sulfide down the bed with the oxygen left (`Regeneration.burnStep`); CO/CO2 by Arthur's ratio at the zone's inlet; a zone sinters at its inlet temperature plus its burn's heat over the gas's ideal-gas heat capacity (inlet temperature: each inlet port node's, as its island last planned it). Oxygen with a fuel (a flammability record or a cut): `OXYGEN_WITH_FUEL`, the intake passes. No table is asked on oxygen | 1 % O2 in N2 at 700 K: the top zone's coke 0.1197 to 0.1195 over 20 cycles, the lower waits; 1.54 MJ released; the unit closes to 3.3e-15 (`ReactorBurnTest`) |
+| plug | `CATALYST_PLUGGED` (appended to `BedCycle.Condition`, with `BURNING` and `OXYGEN_WITH_FUEL`): `Regeneration.plugged` on a zone's state with `Regeneration.freeCarrier(records)`; `BedLife.run` takes the free carrier and its rows' `zoneSpent` is the same rule | no BITS line reads `zoneSpent`; no test asserted it |
+
+Decisions taken here (the main thread may veto):
+
+- **Sulfiding is the gas's.** The catalyst's clock runs `8760 / 500` = 17.5 times the gas's, so a step can ask more H2S than
+  a cycle's gas holds; conservation caps it (the share moves as far as the gas allows, the top zone first). A fresh oxide
+  therefore sulfides only on H2S fed with it, as a plant spikes DMDS: it is inactive, so the bed makes none of its own.
+- **The burn is the oxygen's** (all of a zone's coke the oxygen reaches burns in the cycle; no surface kinetics): an in-place
+  regeneration is held to 0.5 to 1 % oxygen because the burn takes all of it. Arthur's CO/CO2 ratio (1951): 0.5 at 723 K.
+- **The burn's temperature** is the inlet gas's plus the adiabatic rise over the gas alone (the bed's own heat capacity is
+  not held): an upper bound on the sintering temperature (estimate, not measured here: about 100 to 150 K for each 1 % of oxygen, the regenerators' rule).
+- **Oxygen with hydrogen** is refused as oxygen with oil is (both are fuels); the plan named oil only.
+- **A sulfide's loss books no heat** (no sulfide's formation enthalpy on record; the loss's time constant is 1,000 h).
+
+Moved values: a loaded four-zone reactor keeps 31,248 B (from 26,952: the table's wear inputs; facts 6,248 from 5,888 as
+the states move); a converting cycle allocates 273,968 B (from 269,488).
+
 ## Runs
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
@@ -159,5 +186,10 @@ See the package's report to the main thread for each run's picks and result (the
 - **The wall after the feed stops** keeps the last converting cycle's rate: the wall is booked only on a cycle that
   converts, and `Integrity` re-rates a unit only on a newer booking. A cold, idle reactor reads its hot rate until it
   converts again (read, not run).
+- **Loading's HOT refusal after a run**: a cycle that does not convert shows no thermowells (W3.2 reads the cached
+  readings), and the bed's cooling is not held; a reactor just stopped from 350 °C reads as cold. K1's W3.2, read, not run.
+- **The burn's inlet temperature is not saved**: after a load a burn waits (`BURN WAITING`) until the islands plan once.
+- **The effluent's clamp as a component empties**: the burn's first cycles clamp 9.1e-12 mol (booked as a mint, exact);
+  the steady runs clamp none.
 - **A reactor's default metallurgy** is the rig's carbon steel: hydrogen attack at 35 mm a process year at 50 bar and
   350 °C. Real beds are Cr-Mo steel with a stainless overlay; the trickle bed's default and its choices are the owner's.
