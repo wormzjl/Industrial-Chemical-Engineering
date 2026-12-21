@@ -158,17 +158,9 @@ final class ReactorGlass {
         return new ReactorElevation.Profile(d, v);
     }
 
-    /** A chart's value range from {@code range}: rounded out to a step of 1, 2 or 5 times a power of ten, about three steps. */
+    /** A chart's value range from {@code range}: {@link ReactorElevation#nice}, shared with the built reactor's live profile. */
     static double[] nice(double[] range) {
-        double low = range[0], high = range[1];
-        if (!(high > low)) {
-            double pad = Math.max(1, Math.abs(low) * .02);
-            low -= pad;
-            high += pad;
-        }
-        double raw = (high - low) / 3, power = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / power;
-        double step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power;
-        return new double[]{Math.floor(low / step) * step, Math.ceil(high / step) * step, step};
+        return ReactorElevation.nice(range);
     }
 
     /** The curve faint behind the Reactor page's callouts. */

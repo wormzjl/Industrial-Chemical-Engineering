@@ -290,6 +290,23 @@ public final class ReactorElevation {
         return points;
     }
 
+    /**
+     * A chart's value range from {@code range} (its least and most value): rounded out to a step of 1, 2 or 5 times a power of ten,
+     * about three steps; {low, high, step}. A range of one value is widened by 2 % of it (at least 1) each way. The designer's
+     * profile (S2) and the built reactor's live profile (W4.6) scale their axis with it.
+     */
+    public static double[] nice(double[] range) {
+        double low = range[0], high = range[1];
+        if (!(high > low)) {
+            double pad = Math.max(1, Math.abs(low) * .02);
+            low -= pad;
+            high += pad;
+        }
+        double raw = (high - low) / 3, power = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / power;
+        double step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power;
+        return new double[]{Math.floor(low / step) * step, Math.ceil(high / step) * step, step};
+    }
+
     /** A line from ({@code x0}, {@code y0}) to ({@code x1}, {@code y1}), one px wide, with no gap where it is steep. */
     public static void line(Canvas c, int x0, int y0, int x1, int y1, int colour) {
         int dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;

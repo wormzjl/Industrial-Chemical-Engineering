@@ -228,6 +228,26 @@ public class DeviceTourTest {
                 var boiler = VesselOverview.alignedUnits(BoilerColumn.rows(BoilerColumnTest.page(heater, true, null), edit, BoilerColumnTest.UNITS, T));
                 out.add(new Sample("boiler " + heater + who, "overview", DeviceTour.Layout.BOILER, overview, edit, false, w -> device(boiler, w)));
             }
+            // A trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, W4.6): its Overview, Quench and Catalyst pages, for each
+            // layout of distributors, before and after its first cycle.
+            var reactorTabs = List.of("overview", "quench", "catalyst", "datasheet");
+            for (var injects : ReactorColumnTest.LAYOUTS)
+                for (boolean reading : new boolean[]{true, false}) {
+                    var in = ReactorColumnTest.input(injects, ReactorColumnTest.page(injects, reading, 6, List.of()), null);
+                    String name = "reactor " + injects.length + (reading ? "" : " waiting") + who;
+                    var pane = VesselOverview.alignedUnits(ReactorColumn.overview(in, ReactorColumnTest.UNITS, T));
+                    out.add(new Sample(name, "overview", DeviceTour.Layout.REACTOR, reactorTabs, edit, false, w -> {
+                        var places = ReactorColumn.layout(w, 254);
+                        return List.of(Column.place(pane, places.readings().x(), places.readings().y(), places.readings().w(), M, Column.Metrics.COMPACT));
+                    }));
+                    var quench = ReactorColumn.quench(in, edit, ReactorColumnTest.UNITS, T);
+                    var catalyst = ReactorColumn.catalyst(in, edit, null, ReactorColumnTest.UNITS, T);
+                    for (var page : List.of(Map.entry("quench", quench), Map.entry("catalyst", catalyst)))
+                        out.add(new Sample(name + " " + page.getKey(), page.getKey(), DeviceTour.Layout.REACTOR, reactorTabs, edit, false, w -> {
+                            var door = ReactorColumn.pages(w, 254).door();
+                            return List.of(Column.place(page.getValue(), door.x(), door.y(), door.w() - ScrollView.BAR - 4, M, Column.Metrics.COMPACT));
+                        }));
+                }
             for (var tab : List.of("outlets", "datasheet"))
                 out.add(new Sample("tank " + tab + who, tab, DeviceTour.Layout.VESSEL, tankTabs, edit, true, w -> List.of()));
             var generator = plain(Kind.GENERATOR, edit, true);
@@ -279,6 +299,7 @@ public class DeviceTourTest {
             case FURNACE -> FurnaceOverview.layout(width, height);
             case EXCHANGER -> ExchangerOverview.layout(width, height);
             case MOVER, PUMP_CURVE, PRIME_MOVER -> RotatingOverview.layout(width, height);
+            case REACTOR -> ReactorColumn.layout(width, height);
             case HEAT -> null;
             default -> VesselOverview.layout(width, height);
         };
