@@ -27,7 +27,7 @@ class RoadCardTest {
         }
         assertTrue(named.containsAll(Road.MODELLED));
         var expected = Map.of("well", Road.Mark.NOT_YET, "clean", Road.Mark.NOT_YET, "boil", Road.Mark.GUIDE, "vacuum", Road.Mark.RUNS, "break", Road.Mark.SHAPE,
-                "reshape", Road.Mark.NOT_YET, "sulfur", Road.Mark.SHAPE, "blend", Road.Mark.RUNS, "products", Road.Mark.RUNS);
+                "reshape", Road.Mark.NOT_YET, "sulfur", Road.Mark.RUNS, "blend", Road.Mark.RUNS, "products", Road.Mark.RUNS);
         assertEquals(9, Road.BOXES.size());
         for (var box : Road.BOXES) assertEquals(expected.get(box.id()), Road.mark(box), box.id());
     }

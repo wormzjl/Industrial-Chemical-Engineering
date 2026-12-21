@@ -82,9 +82,26 @@ public class SizingCoverageTest {
                 new com.wormzjl.icheme.science.equipment.TowerBank(2, 2)));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size(EquipmentShape.Kind.NATURAL_DRAFT_COOLING_TOWER, 60,
                 com.wormzjl.icheme.science.fluid.network.CoolingTower.naturalHeight(60), com.wormzjl.icheme.science.equipment.TowerBank.ONE));
+        // A trickle bed of two zones, a quench between them and a thermowell (batch 2026-12-11-catalyst-trickle-bed, S1.7).
+        out.add(reactor());
         // The Pump tile's plunger pump (batch 2026-11-15-supercritical-fluids, S8), last: ConstructorColumnTest reads the samples by index.
         out.add(new PumpSizing.Plunger(2));
         return out;
+    }
+
+    /** The sample trickle bed: 1.5 m across, two zones of the reference catalyst with a quench between, one thermowell, at 60 bar. */
+    public static com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size reactor() {
+        var catalyst = java.util.Optional.of(com.wormzjl.icheme.science.material.MaterialCatalog.bundled().catalysts().designs()
+                .get(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.REFERENCE_CATALYST).design());
+        var zone = new com.wormzjl.icheme.science.reactor.ReactorDesign.Zone(4, catalyst, 0);
+        return new com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size(new com.wormzjl.icheme.science.reactor.ReactorDesign(1.5, List.of(zone, zone),
+                List.of(new com.wormzjl.icheme.science.reactor.ReactorDesign.Distributor(true, 2)), List.of(new com.wormzjl.icheme.science.reactor.ReactorDesign.Thermowell(1, 2)),
+                new com.wormzjl.icheme.science.reactor.ReactorDesign.Sets(6e6, new double[]{1})));
+    }
+
+    /** The payload Send to block carries with {@code size}: a trickle bed's setup, none for any other. */
+    public static com.wormzjl.icheme.science.reactor.ReactorDesign payload(UnitSize size) {
+        return size instanceof com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size reactor ? reactor.design() : null;
     }
 
     @Test

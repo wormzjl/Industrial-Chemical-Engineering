@@ -371,7 +371,7 @@ class EquipmentNetworkCodecTest {
             var shape = size.shape();
             if (shape == null) continue;
             out.add(size instanceof ColumnSizing.Size c ? SentDesign.column("T-101", new ColumnDesign(c.layout(), c.diameter()))
-                    : new SentDesign("X-" + out.size(), out.size() % 2 == 0 ? "" : "pa 1 cooler", size.count(), shape, null));
+                    : new SentDesign("X-" + out.size(), out.size() % 2 == 0 ? "" : "pa 1 cooler", size.count(), shape, null, SizingCoverageTest.payload(size)));
         }
         return out;
     }
@@ -393,6 +393,8 @@ class EquipmentNetworkCodecTest {
             assertEquals(shape.kind(), built.kind(), what);
             assertEquals(shape.orientation(), built.orientation(), what);
             assertEquals(shape.diameter(), built.diameter(), 1e-9, what);
+            // A trickle bed lands with its setup, the sheet's reactor (batch 2026-12-11-catalyst-trickle-bed, S1.7).
+            if (sent.reactor() != null) assertEquals(sent.reactor(), landed.reactor(), what);
             if (sent.column() != null) {
                 assertEquals(sent.column(), landed.column(), what);
                 assertEquals(Math.max(DRAFT.support(), EquipmentShape.minimumSkirt(shape.diameter())), built.support(), what);

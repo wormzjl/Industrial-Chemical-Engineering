@@ -37,7 +37,9 @@ class SimulatorColumnsTest {
     private static Flowsheet sheet() {
         var names = List.of("pump", "valve", "exchanger", "fired_heater", "cooler", "drum", "mixer", "splitter", "filter", "storage_tank", "kettle", "compressor", "steam_turbine", "desalter",
                 // The steam generation batch's doors (WP9): the shell boiler and the induced tower's water treatment.
-                "shell_boiler", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED);
+                "shell_boiler", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED,
+                // The trickle bed's plain door (batch 2026-12-11-catalyst-trickle-bed, S1.7), its zone's catalyst in the library below.
+                com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
         var units = new ArrayList<Flowsheet.Unit>();
         int x = 40;
         for (var type : names) {
@@ -52,7 +54,7 @@ class SimulatorColumnsTest {
         streams.add(new Flowsheet.Stream("feed", "FEED", null, new Flowsheet.End("u-pump", "in"), SheetFixture.water(100), List.of(new Flowsheet.Point(10, 70)), new JsonObject()));
         streams.add(new Flowsheet.Stream("a", "A", new Flowsheet.End("u-pump", "out"), new Flowsheet.End("u-valve", "a"), null, List.of(), new JsonObject()));
         streams.add(new Flowsheet.Stream("b", "B", new Flowsheet.End("u-valve", "b"), null, null, List.of(new Flowsheet.Point(300, 300)), new JsonObject()));
-        return new Flowsheet(SheetFixture.basis(), units, streams, FlowsheetSolver.Settings.DEFAULT);
+        return SheetEditor.withReference(new Flowsheet(SheetFixture.basis(), units, streams, FlowsheetSolver.Settings.DEFAULT), com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
     }
 
     private static SheetContext context(SheetFixture.Texts texts, boolean solved) {
