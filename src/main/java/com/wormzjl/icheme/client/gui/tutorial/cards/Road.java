@@ -66,7 +66,7 @@ public final class Road implements Card {
     /** The box this guide builds. */
     public static final String GUIDE_BOX = "boil";
     /** The kinds the process simulator models (its catalog's MODELLED), of those the boxes name. */
-    public static final Set<String> MODELLED = Set.of("COLUMN", "BATCH_STILL", "EJECTOR", "LIQUID_RING_PUMP", "FLOATING_ROOF_TANK", "SPHERE");
+    public static final Set<String> MODELLED = Set.of("COLUMN", "BATCH_STILL", "EJECTOR", "LIQUID_RING_PUMP", "FLOATING_ROOF_TANK", "SPHERE", "TRICKLE_BED_REACTOR");
 
     /** A box's mark. */
     public static Mark mark(Box box) {

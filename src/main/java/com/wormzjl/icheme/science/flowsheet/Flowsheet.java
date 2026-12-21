@@ -20,8 +20,28 @@ import java.util.Objects;
  * @param streams  the lines between ports; an end with no port is a pill
  * @param settings the solver's numbers
  * @param sizing   what the player keeps of sizing: sizes, modes, types and entries, by item id (sizing plan section 3.9)
+ * @param catalysts the sheet's catalyst library (batch 2026-12-11-catalyst-trickle-bed, S1.3): designs by value under the names a
+ *                  trickle bed's zones give; empty in a file before the field
  */
-public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, FlowsheetSolver.Settings settings, SizingFacts sizing, JsonObject unknown) {
+public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, FlowsheetSolver.Settings settings, SizingFacts sizing, JsonObject unknown,
+                        List<Catalyst> catalysts) {
+    /**
+     * A catalyst of the sheet's library (S1.3): its name, which a trickle bed's zone names, and its design by value, as a
+     * catalyst item carries it. {@code unknown} holds what a later version put in the row.
+     */
+    public record Catalyst(String name, com.wormzjl.icheme.science.catalyst.CatalystDesign design, JsonObject unknown) {
+        public Catalyst {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(design, "design");
+            Objects.requireNonNull(unknown, "unknown");
+            if (name.isBlank()) throw new IllegalArgumentException("A catalyst's name is blank");
+        }
+
+        public Catalyst(String name, com.wormzjl.icheme.science.catalyst.CatalystDesign design) {
+            this(name, design, new JsonObject());
+        }
+    }
+
     /** The package, by its id, the identity of the data the sheet's compounds ran on when its file was written
      * ({@link RevisionNotice#stamped}; a file of an earlier version holds the package's declared revision), and the component
      * ids the sheet was drawn on. */
@@ -209,6 +229,14 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
         units = List.copyOf(units);
         streams = List.copyOf(streams);
         Objects.requireNonNull(unknown, "unknown");
+        catalysts = List.copyOf(catalysts);
+        var names = new java.util.HashSet<String>();
+        for (var catalyst : catalysts) if (!names.add(catalyst.name())) throw new IllegalArgumentException("Two catalysts named " + catalyst.name());
+    }
+
+    /** A sheet with no catalyst library. */
+    public Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, FlowsheetSolver.Settings settings, SizingFacts sizing, JsonObject unknown) {
+        this(basis, units, streams, settings, sizing, unknown, List.of());
     }
 
     public Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, FlowsheetSolver.Settings settings) {
@@ -217,19 +245,31 @@ public record Flowsheet(Basis basis, List<Unit> units, List<Stream> streams, Flo
 
     /** This sheet with its sizing facts at {@code sizing}. */
     public Flowsheet with(SizingFacts sizing) {
-        return new Flowsheet(basis, units, streams, settings, sizing, unknown);
+        return new Flowsheet(basis, units, streams, settings, sizing, unknown, catalysts);
     }
 
     /** This sheet on {@code basis}. */
     public Flowsheet with(Basis basis) {
-        return new Flowsheet(basis, units, streams, settings, sizing, unknown);
+        return new Flowsheet(basis, units, streams, settings, sizing, unknown, catalysts);
+    }
+
+    /** This sheet with its catalyst library at {@code catalysts}. */
+    public Flowsheet withCatalysts(List<Catalyst> catalysts) {
+        return new Flowsheet(basis, units, streams, settings, sizing, unknown, catalysts);
+    }
+
+    /** The library's catalyst named {@code name}, null where it holds none. */
+    public @Nullable Catalyst catalyst(String name) {
+        for (var catalyst : catalysts) if (catalyst.name().equals(name)) return catalyst;
+        return null;
     }
 
     /** A copy that shares nothing mutable: a {@link Params} and every {@code unknown} wrap a {@link JsonObject}. */
     public Flowsheet copy() {
         var units = this.units.stream().map(u -> new Unit(u.id(), u.type(), u.name(), u.x(), u.y(), new Params(u.params().json().deepCopy()), u.unknown().deepCopy())).toList();
         var streams = this.streams.stream().map(s -> new Stream(s.id(), s.name(), copy(s.from()), copy(s.to()), copy(s.feed()), s.route().stream().map(p -> new Point(p.x(), p.y(), p.unknown().deepCopy())).toList(), s.unknown().deepCopy())).toList();
-        return new Flowsheet(new Basis(basis.packageId(), basis.revision(), basis.components(), basis.unknown().deepCopy()), units, streams, settings, sizing.copy(), unknown.deepCopy());
+        var catalysts = this.catalysts.stream().map(c -> new Catalyst(c.name(), c.design(), c.unknown().deepCopy())).toList();
+        return new Flowsheet(new Basis(basis.packageId(), basis.revision(), basis.components(), basis.unknown().deepCopy()), units, streams, settings, sizing.copy(), unknown.deepCopy(), catalysts);
     }
 
     private static @Nullable End copy(@Nullable End end) {

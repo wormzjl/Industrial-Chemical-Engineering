@@ -35,6 +35,8 @@ public final class UnitTypes {
             Map.entry("storage_tank", new VesselUnit(true)),
             // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a).
             Map.entry("desalter", new com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit()),
+            // The trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, S1.1).
+            Map.entry(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, new com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit()),
             Map.entry("exchanger", new ExchangerUnit(false)),
             Map.entry("kettle", new ExchangerUnit(true)),
             // The shell boiler (batch 2026-12-04-steam-generation WP9); a kettle in steam service is the kettle's door.

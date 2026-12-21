@@ -67,7 +67,9 @@ public final class SizingCoverage {
             case COMBUSTION_ENGINE, GAS_TURBINE -> sized(PrimeMoverSizing.Size.class);
             // The cooling towers at their tile's own geometry.
             case INDUCED_DRAFT_COOLING_TOWER, NATURAL_DRAFT_COOLING_TOWER -> sized(CoolingTowerSizing.Size.class);
-            case STIRRED_REACTOR, ADSORBER, TRICKLE_BED_REACTOR, EBULLATED_BED_REACTOR, MOTOR, GENERATOR, GEARBOX, CYCLONE, FCC_CONVERTER, DELAYED_COKER,
+            // The trickle-bed reactor as its door sets it up (batch 2026-12-11-catalyst-trickle-bed, S1.5): rated, never sized.
+            case TRICKLE_BED_REACTOR -> sized(ReactorSizing.Size.class);
+            case STIRRED_REACTOR, ADSORBER, EBULLATED_BED_REACTOR, MOTOR, GENERATOR, GEARBOX, CYCLONE, FCC_CONVERTER, DELAYED_COKER,
                  FLUIDIZED_BED_BOILER, FLUIDIZED_BED_GASIFIER, GRATE_BOILER, FIXED_BED_GASIFIER, FLUID_CONVERTER, GAS_CONVERTER, SUBSTATION -> none(NO_MODEL);
         };
     }

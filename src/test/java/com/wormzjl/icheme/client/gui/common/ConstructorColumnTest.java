@@ -274,7 +274,8 @@ class ConstructorColumnTest {
                 var design = new ColumnDesign(c.layout(), c.diameter());
                 out.addFirst(SentDesign.column("", design));
                 out.add(SentDesign.column("T-101", design));
-            } else out.add(new SentDesign("U-10" + out.size(), out.size() % 2 == 0 ? "" : "pa " + out.size() + " cooler", size.count(), shape, null));
+            } else out.add(new SentDesign("U-10" + out.size(), out.size() % 2 == 0 ? "" : "pa " + out.size() + " cooler", size.count(), shape, null,
+                    com.wormzjl.icheme.client.gui.flowsheet.SizingCoverageTest.payload(size)));
         }
         out.add(new SentDesign("T-101", "condenser", 5, out.get(2).shape(), null));
         return out;
