@@ -61,6 +61,8 @@ The residue removes more of its sulfur and nitrogen (98.2 % and 93.1 %) than the
 
 - New: `CatalystTrialTest` (3), `CatalystTestRunnerTest` (2), `CatalystShopColumnTest` (6). All 11 pass.
 - `affected.mjs select --since 7065cd203`, run after the three commits, gave 627 `PICK` lines and no `FULL` line. Most come from `en_us.json`, which most text tests read. `LanguageFilesTest` and `UnitTextTest` were left out, as the batch rules say, which left 625 lines: 461 class filters and 100 method exclusions for `test`, 5 and 19 for `holdGates`, 19 and 21 for `equipmentGates`. One run with `--continue` gave 488 result classes and 3134 tests: 0 failures, 0 errors, 0 skipped.
+- After the review fixes (`17df09a50`), `select --since 81261b436` gave 51 `test` lines, no `FULL` line: 47 classes, 283 tests, all pass.
+- GameTest batch `catalyst` (`runFluidGameTestServer -PfluidGameTestBatches=catalyst -PfluidGameTestNamespaces=icheme_fluid_test -PfluidGameTestRunId=catalyst-screen`, a fresh world): all 3 required tests passed. The run covers the menu's slot classes and the network's burn constants.
 
 ## Renders
 
