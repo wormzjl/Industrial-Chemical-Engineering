@@ -1,5 +1,11 @@
 {
   "terms": {
+    "catalyst": "hydrotreating/shop",
+    "sulfiding": "hydrotreating/start",
+    "thermowell": "hydrotreating/watch",
+    "quench": "hydrotreating/watch",
+    "plugged": "hydrotreating/regenerate",
+    "spent": "hydrotreating/regenerate",
     "hydrocarbon": "crude/what",
     "gas": "crude/barrel",
     "naphtha": "crude/barrel",
@@ -192,6 +198,24 @@
         { "id": "setpoints", "media": "read" },
         { "id": "analyser", "media": "read" },
         { "id": "reserve", "media": "page:equipment_substation" }
+      ]
+    },
+    {
+      "id": "hydrotreating",
+      "photos": ["unit"],
+      "steps": [
+        { "id": "shop", "media": "read" },
+        { "id": "design", "media": "read" },
+        { "id": "test", "media": "read" },
+        { "id": "make", "media": "read" },
+        { "id": "simulate", "media": "read" },
+        { "id": "build", "media": "page:equipment_trickle_bed_reactor" },
+        { "id": "load", "media": "read" },
+        { "id": "start", "media": "read" },
+        { "id": "watch", "media": "read" },
+        { "id": "wear", "media": "read" },
+        { "id": "unload", "media": "read" },
+        { "id": "regenerate", "media": "read" }
       ]
     }
   ]

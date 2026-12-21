@@ -54,7 +54,18 @@ public final class GuidePage {
      * steps); P4b: the player's temperature format, for a step's {@code {<kelvin> K}}.
      */
     public record Input(Guide guide, Progress progress, String open, @Nullable String card, java.util.function.DoubleFunction<String> temperature, @Nullable Pages pages,
-                        @Nullable String page, @Nullable Photos photos, @Nullable String photo) {
+                        @Nullable String page, @Nullable Photos photos, @Nullable String photo, int doorFirst) {
+        /** The door's first chapter key where the door pages ({@link DoorScroll}); -1 keeps the open chapter's key in view. */
+        public Input(Guide guide, Progress progress, String open, @Nullable String card, java.util.function.DoubleFunction<String> temperature, @Nullable Pages pages,
+                     @Nullable String page, @Nullable Photos photos, @Nullable String photo) {
+            this(guide, progress, open, card, temperature, pages, page, photos, photo, -1);
+        }
+
+        /** The same with the door's first chapter key {@code first} where the door pages (-1: the open chapter's in view). */
+        public Input withDoorFirst(int first) {
+            return new Input(guide, progress, open, card, temperature, pages, page, photos, photo, first);
+        }
+
         /** With no photograph (batch 2026-11-18-tutorial-photos): no photo row, the steps as before. */
         public Input(Guide guide, Progress progress, String open, @Nullable String card, java.util.function.DoubleFunction<String> temperature, @Nullable Pages pages,
                      @Nullable String page) {
@@ -63,7 +74,7 @@ public final class GuidePage {
 
         /** The same with the chapters' photographs from {@code photos}, and the photo {@code photo} open in the viewer (null: none). */
         public Input withPhotos(Photos photos, @Nullable String photo) {
-            return new Input(guide, progress, open, card, temperature, pages, page, photos, photo);
+            return new Input(guide, progress, open, card, temperature, pages, page, photos, photo, doorFirst);
         }
 
         /** In °C: the render tool's and the tests' page. */
@@ -78,7 +89,7 @@ public final class GuidePage {
 
         /** P5: the same, with the equipment page {@code page} of {@code pages} open in the glass (null: none). */
         public Input withPage(Pages pages, @Nullable String page) {
-            return new Input(guide, progress, open, card, temperature, pages, page, photos, photo);
+            return new Input(guide, progress, open, card, temperature, pages, page, photos, photo, doorFirst);
         }
     }
 
@@ -224,9 +235,31 @@ public final class GuidePage {
                 new Key(ITEMS_TAB, itemsRect, items, null, itemsOpen));
     }
 
+    /** The door's chapter keys up and down: a press on its bar's track above or below the thumb. */
+    public static final String DOOR_UP = "door:up", DOOR_DOWN = "door:down";
+    /** The paged door's bar: narrow, in the 8 px between the door and the glass. */
+    public static final int DOOR_BAR = 4;
+
+    /**
+     * A door whose chapter keys do not all fit the panel's height (eleven chapters at 312 by 232): it shows {@code shown} of
+     * the {@code total} keys from key {@code first}, with a scroll bar on {@code track} right of them. The wheel over the
+     * door, or a press on the track, moves it by one key; the open chapter's key stands in view when the page is opened.
+     */
+    public record DoorScroll(int first, int shown, int total, Rect track) {
+        /** The largest first key. */
+        public int max() {
+            return total - shown;
+        }
+
+        /** The thumb on the track, the keys counted as rows. */
+        public Rect thumb() {
+            return ScrollView.thumb(track, track.h() * total / Math.max(1, shown), track.h() * first / Math.max(1, shown));
+        }
+    }
+
     /** The page as placed. */
     public record Page(int width, int height, String title, Navigation navigation, Rect help, Rect theme, String themeHint,
-                       Column door, Map<String, Key> chapters, Map<String, Boolean> finished, Rect well, Rect view, int content, boolean bar,
+                       Column door, @Nullable DoorScroll doorScroll, Map<String, Key> chapters, Map<String, Boolean> finished, Rect well, Rect view, int content, boolean bar,
                        List<Row> rows, @Nullable CardPlace card, @Nullable EquipmentPlace equipment, @Nullable PhotoRow photoRow, @Nullable PhotoPlace photo,
                        Function<String, String> tr) {
         public Page {
@@ -329,6 +362,10 @@ public final class GuidePage {
             var section = navigation.action(x, y);
             if (section != null) return section;
             if (!doorHidden()) for (var key : chapters.values()) if (!key.latched() && key.rect().contains(x, y)) return key.key();
+            if (!doorHidden() && doorScroll != null && doorScroll.track().contains(x, y)) {
+                var thumb = doorScroll.thumb();
+                return y < thumb.y() ? DOOR_UP : y >= thumb.bottom() ? DOOR_DOWN : null;
+            }
             if (card != null) {
                 for (var key : card.options()) if (key.rect().contains(x, y)) return key.key();
                 return card.back().rect().contains(x, y) ? card.back().key() : null;
@@ -381,6 +418,7 @@ public final class GuidePage {
             skin.iconKey(c, help, Skin.Icon.HELP, "help".equals(hover));
             skin.iconKey(c, theme, Skin.Icon.THEME, "theme".equals(hover));
             if (!doorHidden()) door.draw(c, 0, skin);
+            if (!doorHidden() && doorScroll != null) skin.scrollbar(c, doorScroll.track(), doorScroll.thumb(), false);
             if (!doorHidden()) for (var e : chapters.entrySet()) {
                 var key = e.getValue();
                 var press = key.latched() ? Skin.Press.CURRENT : Skin.Press.REST;
@@ -623,6 +661,25 @@ public final class GuidePage {
                     done ? tr.apply(KEY + "chapter_done") : null, open))));
         }
         var door = Column.place(List.of(new Column.Group(tr.apply(KEY + "chapters"), null, buttons)), 10, TOP, doorW, m, Column.Metrics.COMPACT);
+        // What does not fit scrolls in its door: as many keys as fit the panel, with a narrow bar in the gap between the door and
+        // the glass (the glass keeps its width: its cards and photos are laid out to it).
+        DoorScroll doorScroll = null;
+        if (door.bounds().bottom() > height - 8 && buttons.size() > 1) {
+            int keyW = doorW, shown = buttons.size() - 1;
+            while (shown > 1 && Column.place(List.of(new Column.Group(tr.apply(KEY + "chapters"), null, buttons.subList(0, shown))), 10, TOP, keyW, m,
+                    Column.Metrics.COMPACT).bounds().bottom() > height - 8) shown--;
+            int openAt = 0;
+            for (int i = 0; i < in.guide().chapters().size(); i++) if (in.guide().chapters().get(i).id().equals(in.open())) openAt = i;
+            int max = buttons.size() - shown;
+            int first = in.doorFirst() >= 0 ? Math.clamp(in.doorFirst(), 0, max) : Math.clamp(openAt - shown + 1, 0, max);
+            door = Column.place(List.of(new Column.Group(tr.apply(KEY + "chapters"), null, buttons.subList(first, first + shown))), 10, TOP, keyW, m, Column.Metrics.COMPACT);
+            Rect top = null, bottom = null;
+            for (var p : door.rows()) if (p.row() instanceof Column.Buttons) {
+                if (top == null) top = p.rect();
+                bottom = p.rect();
+            }
+            doorScroll = new DoorScroll(first, shown, buttons.size(), new Rect(10 + doorW + 2, top.y(), DOOR_BAR, bottom.bottom() - top.y()));
+        }
         var chapters = new LinkedHashMap<String, Key>();
         for (var p : door.rows())
             if (p.row() instanceof Column.Buttons b)
@@ -640,7 +697,7 @@ public final class GuidePage {
                 // A wide card (brief 19) takes the glass's whole width, the door beside it hidden.
                 var cardWell = card.wide() ? wideWell(width, height) : well;
                 var cardView = card.wide() ? FilmLayout.glass(PanelSkin.LIGHT, cardWell) : view;
-                return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, cardWell, cardView, 0, false, List.of(),
+                return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, doorScroll, chapters, finished, cardWell, cardView, 0, false, List.of(),
                         card(in.card(), card, cardView, m, tr), null, null, null, tr);
             }
         }
@@ -649,7 +706,7 @@ public final class GuidePage {
         if (page != null) {
             var e = equipment(in.pages(), page, view, m, tr, ScrollView.BAR);
             int content = textHeight(e.texts(), e.text());
-            return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, e.text(), content, content > e.text().h(),
+            return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, doorScroll, chapters, finished, well, e.text(), content, content > e.text().h(),
                     List.of(), null, e, null, null, tr);
         }
         // Batch 2026-11-18-tutorial-photos: the chapter's photos, as the manifest knows them.
@@ -662,7 +719,7 @@ public final class GuidePage {
         Photos.Photo shown = null;
         for (var p : photos) if (p.id().equals(in.photo())) shown = p;
         if (shown != null)
-            return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, 0, false, List.of(), null, null, null,
+            return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, doorScroll, chapters, finished, well, view, 0, false, List.of(), null, null, null,
                     viewer(shown, photos, view, m, tr), tr);
         var first = photos.isEmpty() ? null : photos.getFirst();
         var photoRow = first == null ? null : photoRow(first, view.x() + 2, view.w() - 4, view.y(), m, tr);
@@ -676,7 +733,7 @@ public final class GuidePage {
             rows = rows(in, chapter, current, view.x() + 2, view.w() - 6 - ScrollView.BAR, y0, m, tr);
             content = height(rows, view);
         }
-        return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, chapters, finished, well, view, content, bar, rows, null, null, photoRow,
+        return new Page(width, height, title, navigation, keys.get(1), keys.get(0), themeHint, door, doorScroll, chapters, finished, well, view, content, bar, rows, null, null, photoRow,
                 null, tr);
     }
 
