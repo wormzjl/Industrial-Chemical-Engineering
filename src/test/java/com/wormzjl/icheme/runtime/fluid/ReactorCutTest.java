@@ -132,10 +132,10 @@ class ReactorCutTest {
         var op = rig.cuts().operation();
         var steps = new java.util.ArrayList<Double>();
         double drop = 0;
-        // the cycles the bed ran (review K3R-06's counter): one a cycle period while the unit converts
+        // the cycles the bed ran (review K3R-06's counter), less the worker's wall steps on each new table (W2R-14): one a cycle period while the unit converts
         boolean enabled = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
         com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
-        long cycles0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum(), from = w.ledger.onlineTick();
+        long cycles0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.sum(), from = w.ledger.onlineTick();
         for (int k = 1; k <= 10; k++) {
             var r = w.registry.registrations().get(rig.feedValve());
             var v = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) r.device().control();
@@ -149,7 +149,7 @@ class ReactorCutTest {
             drop = shown.readings() == null ? drop : shown.readings().pressureDrop();
             System.out.println("REACTOR_RAMP feed=" + .5 * k + " flow=" + shown.feedKilogramsPerSecond() + " drop=" + drop + " step=" + step + " edits=" + op.stepEdits());
         }
-        long cycles = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - cycles0, periods = (w.ledger.onlineTick() - from) / ReactorOperation.CYCLE_TICKS;
+        long cycles = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.sum() - cycles0, periods = (w.ledger.onlineTick() - from) / ReactorOperation.CYCLE_TICKS;
         com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = enabled;
         System.out.println("REACTOR_RAMP steps=" + steps + " edits=" + op.stepEdits() + " bed cycles=" + cycles + " over " + periods + " cycle periods");
         assertTrue(cycles >= periods - 1 && cycles <= periods + 1, "one bed cycle a period: " + cycles + " over " + periods);

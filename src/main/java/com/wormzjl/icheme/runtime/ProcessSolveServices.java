@@ -451,11 +451,11 @@ public final class ProcessSolveServices {
         public ReactorTarget {Objects.requireNonNull(dimension);if(unit<=0)throw new IllegalArgumentException("Invalid reactor identity");}
     }
     /** Server-only delivery context of a reactor's table; the handler gets the outcome, null for a worker failure or a shutdown. */
-    public record ReactorRequest(long requestId,ReactorTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.science.reactor.BedSolve.Outcome> handler) implements ProcessSolveRequest {
+    public record ReactorRequest(long requestId,ReactorTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer> handler) implements ProcessSolveRequest {
         public ReactorRequest {Objects.requireNonNull(target);Objects.requireNonNull(handler);if(requestId<=0||inputRevision<0)throw new IllegalArgumentException("Invalid reactor request stamp");}
     }
     /** {@code outcome}: null where the worker did not finish the table. */
-    public record ReactorCompletion(ReactorRequest request,com.wormzjl.icheme.science.reactor.BedSolve.Outcome outcome) implements ProcessSolveCompletion {
+    public record ReactorCompletion(ReactorRequest request,com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer outcome) implements ProcessSolveCompletion {
         public ReactorCompletion {Objects.requireNonNull(request);}
     }
 

@@ -181,6 +181,8 @@ public final class SolverDiagnostics {
     public static final LongAdder bedSolves=new LongAdder(),bedFlashes=new LongAdder(),bedMarchSteps=new LongAdder();
     /** W2 of the same batch: the cycles a running bed applied its table on ({@code science/reactor.BedCycle.step}). */
     public static final LongAdder bedCycles=new LongAdder();
+    /** Of {@link #bedCycles}, the steps a worker ran on a new table's reference intake for the wall's state (review W2R-14), not a running bed's. */
+    public static final LongAdder bedWallSteps=new LongAdder();
     /**
      * The reactor units' cycles on the server thread ({@code runtime/fluid.ReactorOperation}), the bytes they allocated, and of
      * those the bytes inside the bed's arithmetic (the thread's allocated bytes, counted, not timed; 0 where the JVM does not
@@ -339,7 +341,7 @@ public final class SolverDiagnostics {
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
         map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
-        map.put("bedSolves",bedSolves);map.put("bedFlashes",bedFlashes);map.put("bedMarchSteps",bedMarchSteps);map.put("bedCycles",bedCycles);map.put("reactorCycles",reactorCycles);map.put("reactorCycleBytes",reactorCycleBytes);map.put("reactorBedBytes",reactorBedBytes);
+        map.put("bedSolves",bedSolves);map.put("bedFlashes",bedFlashes);map.put("bedMarchSteps",bedMarchSteps);map.put("bedCycles",bedCycles);map.put("bedWallSteps",bedWallSteps);map.put("reactorCycles",reactorCycles);map.put("reactorCycleBytes",reactorCycleBytes);map.put("reactorBedBytes",reactorBedBytes);
         return Collections.unmodifiableMap(map);
     }
 

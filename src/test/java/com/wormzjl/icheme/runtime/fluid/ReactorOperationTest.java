@@ -16,7 +16,7 @@ class ReactorOperationTest {
         int asked;
 
         @Override public boolean submit(long unit, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, com.wormzjl.icheme.science.reactor.BedSolve.Inputs inputs,
-                                        java.util.function.Consumer<com.wormzjl.icheme.science.reactor.BedSolve.Outcome> done) {
+                                        java.util.function.Consumer<ReactorOperation.Answer> done) {
             asked++;
             return ReactorOperation.INLINE.submit(unit, model, inputs, done);
         }
@@ -41,7 +41,8 @@ class ReactorOperationTest {
         // Every table the worker returns has its entries' values cut short of their mask: the bed's arithmetic cannot apply it.
         // (Entries that are not numbers convert nothing: the cycle reads no extent above 0 from them; the cycle's finite check
         // is the backstop behind the bounded shift.)
-        op.solves((unit, model, inputs, done) -> ReactorOperation.INLINE.submit(unit, model, inputs, outcome -> {
+        op.solves((unit, model, inputs, done) -> ReactorOperation.INLINE.submit(unit, model, inputs, answer -> {
+            var outcome = answer.outcome();
             if (outcome instanceof com.wormzjl.icheme.science.reactor.BedSolve.Solved s) {
                 var t = s.table();
                 var zones = new java.util.ArrayList<com.wormzjl.icheme.science.reactor.BedTable.Zone>();
@@ -52,7 +53,7 @@ class ReactorOperationTest {
                 var broken = new com.wormzjl.icheme.science.reactor.BedTable(t.axis(), t.records(), t.reference(), zones, t.notices(), t.laws());
                 outcome = new com.wormzjl.icheme.science.reactor.BedSolve.Solved(broken, s.passes(), s.conditions(), s.classes(), s.readings());
             }
-            done.accept(outcome);
+            done.accept(new ReactorOperation.Answer(outcome, answer.wall()));
         }));
         rig.w().runTo(3000);
         assertNotNull(op.table(rig.id()), "the first table is in force");
@@ -92,6 +93,26 @@ class ReactorOperationTest {
                 + " tags=" + w.model.tagModel().tagCount() + " log entries=" + rig.cuts().logs(rig.id()).size());
         assertTrue(cycles >= 19, "the cycles ran: " + cycles);
         assertTrue(rig.cuts().operation().shown(rig.id()).converting());
+    }
+
+    /**
+     * The wall reads the bed (W2.11, review W2R-14): the table in force carries the reference effluent's state at the last
+     * zone's outlet temperature and the outlet pressure set, holding the hydrogen sulfide the bed made.
+     */
+    @Test
+    void theTableCarriesTheWallsOutletState() {
+        var rig = rig(true, 150);
+        rig.w().runTo(3000);
+        var op = rig.cuts().operation();
+        var table = op.table(rig.id());
+        assertNotNull(table, "a table is in force");
+        var wall = op.wall(rig.id());
+        assertNotNull(wall, "its wall node");
+        var x = rig.w().registry.registrations().get(rig.id()).spec().reactor();
+        assertEquals(table.zones().get(table.zones().size() - 1).outletKelvin(), wall.state().temperature(), 1e-9);
+        assertEquals(x.outletSet(), wall.state().pressure(), 1e-6 * x.outletSet());
+        int h2s = table.axis().components().indexOf("HydrogenSulfide");
+        assertTrue(h2s >= 0 && wall.inventory().moles()[h2s] > 0, "the wall sees the hydrogen sulfide made");
     }
 
     @Test

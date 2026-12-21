@@ -56,12 +56,46 @@ public final class ReactorOperation {
     /** Where the tables are solved: on a worker, the outcome handed back on the server thread (null: the worker did not finish it). */
     public interface Solves {
         /** Submits {@code inputs} on {@code model} for unit {@code unit}; false where the service refuses it now. */
-        boolean submit(long unit, FluidThermodynamics model, BedSolve.Inputs inputs, Consumer<BedSolve.Outcome> done);
+        boolean submit(long unit, FluidThermodynamics model, BedSolve.Inputs inputs, Consumer<Answer> done);
+    }
+
+    /**
+     * A worker's answer: the table, and the bed's outlet state at the table's reference intake (the wall's contents, W2.11;
+     * null where the table was refused or that flash failed).
+     */
+    public record Answer(BedSolve.Outcome outcome, @org.jetbrains.annotations.Nullable FluidThermodynamics.State wall) {
+        public Answer {
+            Objects.requireNonNull(outcome);
+        }
+    }
+
+    /**
+     * A table on {@code model} and, where it is solved, its outlet state: the effluent of the reference intake (feed, hydrogen
+     * and every quench the job named, one second's) flashed at the last zone's outlet temperature and the outlet pressure set.
+     * The wall reads it (review W2R-14). Run off the server thread; a cancellation passes through.
+     */
+    public static Answer solve(FluidThermodynamics model, BedSolve.Inputs inputs, Runnable checkpoint) {
+        var outcome = BedSolve.solve(inputs, new EngineBedThermo(model), checkpoint, BedSolve.BUDGET);
+        return new Answer(outcome, outcome instanceof BedSolve.Solved s ? wall(s.table(), inputs, model, checkpoint) : null);
+    }
+
+    private static FluidThermodynamics.State wall(BedTable table, BedSolve.Inputs in, FluidThermodynamics model, Runnable checkpoint) {
+        var a = table.axis();
+        var quench = BedStream.empty(a.components().size(), a.tags().size());
+        for (var q : in.quench()) quench = quench.plus(q);
+        try {
+            if (com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED) com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.increment();
+            var result = BedCycle.step(table, new BedCycle.Taken(in.feed(), in.hydrogen(), quench, 1), Double.POSITIVE_INFINITY, in.design());
+            var zones = table.zones();
+            return model.equilibriumTP(zones.get(zones.size() - 1).outletKelvin(), in.design().sets().outletPascal(), result.effluent().moles(), checkpoint, null);
+        } catch (IllegalArgumentException | ArithmeticException | IndexOutOfBoundsException refused) {
+            return null;
+        }
     }
 
     /** Solves each table at once on the calling thread: a test world's, or a world with no worker service. */
     public static final Solves INLINE = (unit, model, inputs, done) -> {
-        done.accept(BedSolve.solve(inputs, new EngineBedThermo(model), () -> { }, BedSolve.BUDGET));
+        done.accept(solve(model, inputs, () -> { }));
         return true;
     };
 
@@ -101,6 +135,7 @@ public final class ReactorOperation {
         final FluidThermodynamics model;
         final FluidDeviceSpec.Reactor layout;
         BedSolve.Outcome outcome;
+        FluidThermodynamics.State wall;
         boolean submitted, retried, answered;
         long nextTry = Long.MIN_VALUE;
 
@@ -112,7 +147,8 @@ public final class ReactorOperation {
     }
 
     /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
-    record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world) {
+    record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world, FluidThermodynamics model,
+                   @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall) {
         /** Whether each of the world's {@code components} is on the table's axis. */
         boolean[] carried(int components) {
             var out = new boolean[components];
@@ -360,7 +396,7 @@ public final class ReactorOperation {
             r.pending.removeFirst();
             switch (p.outcome) {
                 case BedSolve.Solved solved when solved.table().zones().size() == p.layout.zones() -> {
-                    r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()));
+                    r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p));
                     r.notices = without(r.notices, TABLE_REFUSED);
                     stepped(r.unit, solved.table());
                 }
@@ -391,10 +427,10 @@ public final class ReactorOperation {
         try {
             inputs = inputs(p.job, p.model, p.layout);
         } catch (RuntimeException refused) {
-            answer(r, p, new BedSolve.Refused("its inputs: " + refused.getMessage()));
+            answer(r, p, new Answer(new BedSolve.Refused("its inputs: " + refused.getMessage()), null));
             return;
         }
-        p.submitted = solves.submit(r.unit, p.model, inputs, outcome -> done(r, p, outcome));
+        p.submitted = solves.submit(r.unit, p.model, inputs, answer -> done(r, p, answer));
         if (!p.submitted) {
             p.nextTry = coordinator.now() + RESEND_TICKS;
             unsent.add(r);
@@ -421,20 +457,40 @@ public final class ReactorOperation {
      * same on every machine (review W2R-07); a null comes only from a service that stopped or cancelled it, and is asked once
      * more, then refused.
      */
-    private void done(Run r, Pending p, BedSolve.Outcome outcome) {
+    /**
+     * The wall's node for an answered job (W2.11): its outlet state on the job's compounds, the inventory that state's moles
+     * and energy in the registered vessel, its tags the reference effluent's where the job's model carries the table's tags.
+     * Null with no state, or with the unit gone.
+     */
+    private com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall(long unit, Pending p) {
+        var reg = topology.active().get(unit);
+        if (p.wall == null || reg == null) return null;
+        var spec = reg.spec();
+        var geometry = spec.geometry();
+        var state = p.wall;
+        var moles = new double[state.componentCount()];
+        for (int i = 0; i < moles.length; i++) moles[i] = state.vaporAmountsView()[i] + state.liquidAmountsView()[i] + state.aqueousAmountsView()[i];
+        var inventory = new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Inventory(geometry.capacity(), moles, state.internalEnergy(), SolidInventory.EMPTY,
+                spec.levelHeight(), false, geometry, null, null, false);
+        return new com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir(unit, reg.device().position().y(), state,
+                com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind.RESERVOIR, inventory);
+    }
+
+    private void done(Run r, Pending p, Answer answer) {
         if (runs.get(r.unit) != r || p.answered) return;
-        if (outcome == null && !p.retried) {
+        if (answer == null && !p.retried) {
             p.retried = true;
             p.submitted = false;
             p.nextTry = coordinator.now();
             unsent.add(r);
             return;
         }
-        answer(r, p, outcome == null ? new BedSolve.Refused("the worker service stopped it") : outcome);
+        answer(r, p, answer == null ? new Answer(new BedSolve.Refused("the worker service stopped it"), null) : answer);
     }
 
-    private void answer(Run r, Pending p, BedSolve.Outcome outcome) {
-        p.outcome = outcome;
+    private void answer(Run r, Pending p, Answer answer) {
+        p.outcome = answer.outcome();
+        p.wall = answer.wall();
         p.answered = true;
         p.submitted = true;
         if (!cycling && r.nextCycle <= coordinator.now() && r.nextCycle >= p.job.applyAt()) due();
@@ -598,6 +654,9 @@ public final class ReactorOperation {
             cut.moved(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, true, outMoles, b.energy(), solids, b.tags() == null ? null : tags.set(b.tags()));
         if (b.made() != null) topology.converted(b.made(), b.heat(), b.consumed());
         if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), b.consumed(), minted);
+        // The wall reads the bed's outlet state as the table states it (W2.11, review W2R-14), on a cycle that took a feed: a
+        // value, never a solve (as the desalter's, option O-j (j1)).
+        if (integrity != null && r.table != null && r.table.wall() != null && b.made() != null) integrity.unitBooked(r.unit, r.table.wall(), r.table.model(), tick, 0);
         if (result != null) {
             wear(r.unit, result.deposits(), C);
             if (result.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) notices.add("HYDROGEN SHORT: the conversions are scaled to the hydrogen held");
@@ -954,6 +1013,12 @@ public final class ReactorOperation {
     }
 
     /** The table in force of unit {@code unit}, or null (the tests' read). */
+    /** The wall's node of unit {@code unit}'s table in force (W2.11), or null. */
+    com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall(long unit) {
+        var r = runs.get(unit);
+        return r == null || r.table == null ? null : r.table.wall();
+    }
+
     BedTable table(long unit) {
         var r = runs.get(unit);
         return r == null || r.table == null ? null : r.table.table();

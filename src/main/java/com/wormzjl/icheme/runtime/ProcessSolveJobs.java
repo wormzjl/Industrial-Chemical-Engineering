@@ -164,10 +164,10 @@ public final class ProcessSolveJobs {
     public record ReactorCommand(com.wormzjl.icheme.science.reactor.BedSolve.Inputs inputs,FluidThermodynamics model) implements ProcessSolveCommand {
         public ReactorCommand {Objects.requireNonNull(inputs);Objects.requireNonNull(model);}
         @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
-            return new ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.solve(inputs,new com.wormzjl.icheme.science.reactor.EngineBedThermo(model),cancellationToken::throwIfCancellationRequested,com.wormzjl.icheme.science.reactor.BedSolve.BUDGET));
+            return new ReactorSolveResult(com.wormzjl.icheme.runtime.fluid.ReactorOperation.solve(model,inputs,cancellationToken::throwIfCancellationRequested));
         }
     }
-    public record ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.Outcome outcome) implements ProcessSolveResult {
+    public record ReactorSolveResult(com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer outcome) implements ProcessSolveResult {
         public ReactorSolveResult {Objects.requireNonNull(outcome);}
     }
     /**
