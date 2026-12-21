@@ -27,11 +27,15 @@ The reference bed is one zone, 7 m high and 1 m across: 5.50 m³, full of the de
 
 The reference catalyst (`nickel_molybdenum_1994`), from `CatalystTrialTest`, with the bed held at each feed's temperature:
 
-| Feed | Sulfur removed | Nitrogen removed | Metals removed | Free metal effectiveness | Sulfur removed after 2000 h | Spent | Run time |
-|---|---|---|---|---|---|---|---|
-| Diesel | 95.5 % | 83.7 % | none in the feed | 0.91 | 90.5 % | not in 20 000 h | 2.3 s |
-| Vacuum gas oil | 91.8 % | 71.3 % | none in the feed | 0.76 | 86.4 % | not in 20 000 h | 5.1 s |
-| Atmospheric residue | 98.2 % | 93.1 % | 73.3 % | 0.67 | 94.3 % | not in 20 000 h (see open item 1) | 16.7 s |
+| Feed | Sulfur removed | Nitrogen removed | Metals removed | Free metal effectiveness | Sulfur removed after 2000 h | Spent |
+|---|---|---|---|---|---|---|
+| Diesel | 95.5 % | 83.7 % | none in the feed | 0.91 | 90.5 % | not in 20 000 h |
+| Vacuum gas oil | 91.8 % | 71.3 % | none in the feed | 0.76 | 86.4 % | not in 20 000 h |
+| Atmospheric residue | 98.2 % | 93.1 % | 73.3 % | 0.67 | 94.3 % | not in 20 000 h (see open item 1) |
+
+A test costs 41 bed solves a feed: the fresh bed, then one solve every 500 h to 20 000 h.
+
+The residue removes more of its sulfur and nitrogen (98.2 % and 93.1 %) than the diesel does (95.5 % and 83.7 %). Its space velocity is 0.3 /h against the diesel's 1.5 /h, so it spends five times as long in the bed (7.3e6 against 1.4e6 in `Wear.Conditions.residence`), at 380 °C against 340 °C. A first assertion that the diesel's sulfur goes more easily failed on this. It was replaced: the conditions differ, and physics forces no such order at them.
 
 ## Values taken here (open to veto)
 
@@ -39,11 +43,12 @@ The reference catalyst (`nickel_molybdenum_1994`), from `CatalystTrialTest`, wit
 2. **The bed is 7 m high, the largest zone.** The liquid's flux is space velocity × height × density, so the diameter cancels. A 2 m bed wetted the residue's pellets at 0.34. At 7 m the wetting is 0.96, 0.83 and 0.53.
 3. **"Effectiveness" is the free metal's** (the 1.5 nm class, `Wear.Pass.effectiveness()[0]`), labelled "Free metal effectiveness". The bed solve exposes no sulfur effectiveness. The plan's wording differs.
 4. **The screen's size:** the image is the window less 16 px, between 304 × 224 and 464 × 254.
-5. **Compact pane:** under 375 px of width, the Design and Test pages show the door or the glass, one at a time, behind the keys "Entries" and "Pellet" (or "Results"). This is the equipment Overviews' compact rule. At 304 px, a glass beside the 190 px column would be 79 px wide and could not hold the pellet and the pore.
+5. **Compact pane:** under 441 px of width, the Design and Test pages show the door or the glass, one at a time, behind the keys "Entries" and "Pellet" (or "Results"). This is the equipment Overviews' compact rule. A glass beside the 190 px column needs 216 px (`GLASS_LEAST`): the 62 px pellet, its gap, and the pore with its widest label, "Sulfur compound 0.8 nm" (about 130 px). At 304 px it would be 79 px.
 6. **Fixed slots:** a container slot keeps the place its menu gave it (`Slot.x`/`y` are final). The Input and Output groups and the inventory therefore stand at the left under the tabs on Make and Regenerate. The controls stand to their right.
 7. **"Metals reach" before a test:** the rim is not drawn, and the table's row "Metals reach" reads "Run a test". After a test, the rim's depth is the free metal's effectiveness in the atmospheric residue's test.
 8. **The count is a typed entry, "Items", 1 to 64.** At 304 px the Make column is 104 px wide. A stepped setting there lays its − key over its + key: the kit reserves a 23 px unit suffix on every row and refuses a narrower one, and `Column.labelled` clamps the − key to the row's left edge. A bad count is refused on the column's last row with the shop's own text.
 9. **A reader may run the test.** It touches nothing. Every other key that edits a value or asks the shop is inactive for a reader.
+10. **The door keeps its bar's room in every state** (`CatalystShopColumn.tallest`), so a press, a wait or an answer never narrows the column under its widgets. On Make and Regenerate the lines whose length varies (the design's name, the input in words) stand under the keys. A press or an answer scrolls the column to its last row. A tab press clears the last answer.
 
 ## Where the plan and the code differ
 
@@ -59,11 +64,11 @@ The reference catalyst (`nickel_molybdenum_1994`), from `CatalystTrialTest`, wit
 
 ## Renders
 
-Light and dark, scrolled to the column's end, in `tmp/shop-screen/renders/`. Each sheet is `catalyst-shop-built-<case>-<size>.png`. The cases are design, untested-glass, design-picking, test-running, test-done, make, make-waiting and regenerate, plus design-glass at 304 × 224. The sizes are 464x254 and 304x224.
+Light and dark, scrolled to the column's end, in `tmp/shop-screen/renders/`. Each sheet is `catalyst-shop-built-<case>-<size>.png`. The cases are design, untested-glass, design-picking, test-running, test-done, make, make-waiting and regenerate, plus design-glass at 304x224. The sizes are 464x254 (the design size), 441x240 (the narrowest screen that keeps the glass beside the column) and 304x224 (the 320 × 240 GUI window less its 8 px margins).
 
 ## Open items
 
-1. **The pore-mouth fill levels off below "closed".** On the residue, the reference catalyst's mouth fill rises to 0.946 by 12 000 h and stays there, while its sulfur removal falls to 24 %. `Regeneration.spent` (fill ≥ 1 − 1e-9) never fires. Two things follow: the Test page says "Not in 20 000 h", and the shop would regenerate this catalyst. The deposition law slows as the mouth narrows and never fills it. That law is K2's, so whether a nearly closed mouth counts as spent is for the main thread or the owner.
+1. **The pore-mouth fill levels off below "closed" (measured; the cause is a candidate).** On the residue held at 380 °C, the reference catalyst's mouth fill was 0.22 at 2000 h, 0.68 at 8000 h, 0.946 at 12 000 h, and still 0.946 at 20 000 h. Over the same span its sulfur removal fell from 98.2 % to 24 %. `Regeneration.spent` (fill ≥ 1 − 1e-9) therefore never fires: the Test page says "Not in 20 000 h", and the shop would regenerate this catalyst. The adiabatic first run (518 °C) did close the mouth: fill 1.0 by 4000 h. Candidate cause, read but not run alone: `Wear.java` lines 82 and 91 take the metals' effective diffusivity from `activity.mouthPore()`, so removal, and the deposit laid in the mouth, slow as the mouth narrows. Below some temperature they may approach the closure without reaching it. The law is K2's, so whether a nearly closed mouth counts as spent is for the main thread or the owner. No run shows the "Spent after" column filled, so its text "%s h" has no demonstrated case.
 2. The saved-designs list (see above).
 3. The item texture and the shop block's model are still placeholders.
 4. No in-game check.

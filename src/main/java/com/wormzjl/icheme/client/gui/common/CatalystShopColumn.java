@@ -31,8 +31,11 @@ public final class CatalystShopColumn {
     public static final int WIDTH = 464, HEIGHT = 254, LEAST_WIDTH = 304, LEAST_HEIGHT = 224;
     /** The door column's width on the Design and Test pages, and its top. */
     public static final int COLUMN = 190, TOP = FluidGuiLayout.DOOR_TOP;
-    /** The glass's least width beside the door column; a narrower screen shows the two in one pane, one at a time. */
-    public static final int GLASS_LEAST = 150, SHOW_KEYS = 18;
+    /**
+     * The glass's least width beside the door column: the pellet (62 px), its gap and the pore with its widest label,
+     * "Sulfur compound 0.8 nm" (about 130 px), inside the well and its bar. A narrower screen shows the two in one pane.
+     */
+    public static final int GLASS_LEAST = 216, SHOW_KEYS = 18;
     /** The column of the Make and Regenerate pages: from the slots' right, under the tabs. */
     public static final int CONTROLS_X = CatalystShopGeometry.INVENTORY_RIGHT + 10, CONTROLS_TOP = CatalystShopGeometry.TOP;
 
@@ -81,6 +84,21 @@ public final class CatalystShopColumn {
         if (compact(width)) return new Rect(10, TOP + SHOW_KEYS - 2, width - 20, height - 50 - TOP - SHOW_KEYS + 2);
         int x = 10 + COLUMN + 15;
         return new Rect(x, 72, width - x - 10, height - 50 - 72);
+    }
+
+    /**
+     * The rows the door lays its view for: {@code rows} and a gap as tall as the view, so the bar's room is kept in every
+     * state and a press, a wait or an answer never narrows the column under its widgets.
+     */
+    public static List<Column.Row> tallest(List<Column.Row> rows, Rect area) {
+        var out = new ArrayList<Column.Row>(rows);
+        out.add(new Column.Gap(area.h() + 1));
+        return out;
+    }
+
+    /** The width the door's rows are placed at in {@code area}: less the bar's room, which {@link #tallest} keeps. */
+    public static int width(Rect area) {
+        return area.w() - com.wormzjl.icheme.client.gui.common.kit.ScrollView.BAR - 4;
     }
 
     /** A compact screen's two keys over the pane: the door's entries, then the glass. */
@@ -235,17 +253,17 @@ public final class CatalystShopColumn {
                        boolean refused) {
     }
 
-    /** The Make page: the draft it makes, the count, the delivery and Make; the answer last. */
+    /** The Make page: the count, the delivery and Make, then the draft it makes (its length varies, so under the widgets); the answer last. */
     public static Shown make(Make in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         boolean presulfided = in.delivery() == CatalystDesign.Delivery.PRESULFIDED;
         rows.add(new Column.Group(t.get(KEY + "group.make"), t.get(KEY + "group.make.hint"), List.of(
-                new Column.Paragraph(in.design().isEmpty() ? t.get(KEY + "make.none") : in.design(), in.design().isEmpty() ? Palette.WARN : Palette.TEXT),
                 in.editable() ? new Column.Field("count", t.get(KEY + "count"), "", t.get(KEY + "count.hint"))
                         : new Column.Reading("count", t.get(KEY + "count"), in.count(), "", t.get(KEY + "count.hint")),
                 new Column.Selector(t.get(KEY + "delivery"), position("make_delivery:oxide", t.get(KEY + "delivery.oxide"), !presulfided, in.editable(), t.get(KEY + "delivery.oxide.hint")),
                         position("make_delivery:presulfided", t.get(KEY + "delivery.presulfided"), presulfided, in.editable(), t.get(KEY + "delivery.presulfided.hint"))),
-                new Column.Buttons(List.of(push("make", in.canMake() && !in.waiting(), t))))));
+                new Column.Buttons(List.of(push("make", in.canMake() && !in.waiting(), t))),
+                new Column.Paragraph(in.design().isEmpty() ? t.get(KEY + "make.none") : in.design(), in.design().isEmpty() ? Palette.WARN : Palette.TEXT))));
         rows.add(last(in.answer(), in.waiting() ? Palette.WARN : in.refused() ? Palette.WARN : Palette.ACCENT));
         return new Shown(rows, List.of(close(t)), null);
     }
@@ -254,14 +272,14 @@ public final class CatalystShopColumn {
     public record Regenerate(String input, boolean canRegenerate, String answer, boolean waiting, boolean refused) {
     }
 
-    /** The Regenerate page: the shop's fixed burn, the input and Regenerate; the answer last. */
+    /** The Regenerate page: the shop's fixed burn and Regenerate, then the input in words (under the key); the answer last. */
     public static Shown regenerate(Regenerate in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Group(t.get(KEY + "group.regenerate"), t.get(KEY + "group.regenerate.hint"), List.of(
                 new Column.Reading("burn_temperature", t.get(KEY + "burn.temperature"), celsius(com.wormzjl.icheme.science.catalyst.Regeneration.SHOP_KELVIN), "°C", t.get(KEY + "burn.hint")),
                 new Column.Reading("burn_hours", t.get(KEY + "burn.hours"), String.format(Locale.ROOT, "%.0f", com.wormzjl.icheme.science.catalyst.Regeneration.SHOP_HOURS), "h", t.get(KEY + "burn.hint")),
-                new Column.Paragraph(in.input(), Palette.TEXT),
-                new Column.Buttons(List.of(push("regenerate", in.canRegenerate() && !in.waiting(), t))))));
+                new Column.Buttons(List.of(push("regenerate", in.canRegenerate() && !in.waiting(), t))),
+                new Column.Paragraph(in.input(), Palette.TEXT))));
         rows.add(last(in.answer(), in.waiting() ? Palette.WARN : in.refused() ? Palette.WARN : Palette.ACCENT));
         return new Shown(rows, List.of(close(t)), null);
     }

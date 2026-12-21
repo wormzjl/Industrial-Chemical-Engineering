@@ -22,8 +22,8 @@ import java.util.Map;
 /**
  * The catalyst shop's screen as the game builds it (batch 2026-12-12-catalyst-item-shop, C2; option A of
  * CATALYST_SCREENS_PLAN.md 3.2): the shipped door columns ({@link CatalystShopColumn}), glass ({@link PelletGlass}) and slot
- * places ({@link CatalystShopGeometry}) of the four pages, at 464 by 254 and at the 320 by 240 window (304 by 224), light and
- * dark. The Test page's numbers are the reference catalyst's in {@code CatalystTrialTest}'s run; the items in the slots are
+ * places ({@link CatalystShopGeometry}) of the four pages, at 464 by 254, at 435 by 240 (the narrowest with the glass beside
+ * the column) and at the 320 by 240 window (304 by 224), light and dark. The Test page's numbers are the reference catalyst's in {@code CatalystTrialTest}'s run; the items in the slots are
  * the game's and are not drawn.
  */
 final class CatalystShopRender {
@@ -50,7 +50,9 @@ final class CatalystShopRender {
 
     static List<GuiPrototypes.Prototype> sheets() {
         var out = new ArrayList<GuiPrototypes.Prototype>();
-        for (int[] size : new int[][]{{CatalystShopColumn.WIDTH, CatalystShopColumn.HEIGHT}, {CatalystShopColumn.LEAST_WIDTH, CatalystShopColumn.LEAST_HEIGHT}})
+        // The design size, the narrowest screen with the glass beside the column, and the 320 by 240 window (304 by 224).
+        int beside = 10 + CatalystShopColumn.COLUMN + 15 + CatalystShopColumn.GLASS_LEAST + 10;
+        for (int[] size : new int[][]{{CatalystShopColumn.WIDTH, CatalystShopColumn.HEIGHT}, {beside, 240}, {CatalystShopColumn.LEAST_WIDTH, CatalystShopColumn.LEAST_HEIGHT}})
             for (var c : Case.values()) {
                 String name = PREFIX + c.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + "-" + size[0] + "x" + size[1];
                 if (c.glass && !CatalystShopColumn.compact(size[0]) && c != Case.TEST_DONE && c != Case.UNTESTED_GLASS) continue;

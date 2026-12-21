@@ -109,10 +109,7 @@ public final class CatalystShopDraft {
         if (ADDITIVES.contains(id) && !additives.contains(id)) additives.add(id);
     }
 
-    /**
-     * Picks the support {@code id} (empty: none). A support with a zeolite gets its block's entries where they are empty; a
-     * support without one leaves them unread.
-     */
+    /** Picks the support {@code id} (empty: none). The zeolite's entries are read only on a support that carries one. */
     public void support(Optional<String> id) {
         support = id;
     }

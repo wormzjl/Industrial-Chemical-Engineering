@@ -57,8 +57,8 @@ class CatalystShopColumnTest {
                     CatalystShopColumn.test(new CatalystShopColumn.Test(feed, true, "Test done", false), t)));
         for (var delivery : CatalystDesign.Delivery.values())
             out.add(List.of(CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", delivery, true, true, "", false, false), t),
-                    CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "64", delivery, true, true, "Waiting for the shop's answer", true, false), t),
-                    CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "12", delivery, true, true, "Take the items out of the output slot first", false, true), t)));
+                    CatalystShopColumn.make(new CatalystShopColumn.Make("", "64", delivery, true, true, "Waiting for the shop's answer", true, false), t),
+                    CatalystShopColumn.make(new CatalystShopColumn.Make("A design named at its whole length of sixty-four characters, long", "12", delivery, true, true, "Take the items out of the output slot first", false, true), t)));
         out.add(List.of(CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Put a used catalyst in the input slot", false, "", false, false), t),
                 CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Input: Nickel-molybdenum 1994", true, "Waiting for the shop's answer", true, false), t),
                 CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate("Input: Nickel-molybdenum 1994", true, "Spent: its pore mouths are closed with nickel and vanadium, a burn cannot open them", false, true), t)));
@@ -87,15 +87,25 @@ class CatalystShopColumnTest {
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
+    /** Every image size the screen takes, its width from the least to the design size, at the least and the design height. */
+    static List<int[]> sizes() {
+        var out = new ArrayList<int[]>();
+        for (int h : new int[]{CatalystShopColumn.LEAST_HEIGHT, CatalystShopColumn.HEIGHT})
+            for (int w = CatalystShopColumn.LEAST_WIDTH; w <= CatalystShopColumn.WIDTH; w++) out.add(new int[]{w, h});
+        return out;
+    }
+
     @Test
     void everyPageFitsAndKeepsItsWidgetsAtEverySize() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        for (int[] size : new int[][]{{CatalystShopColumn.WIDTH, CatalystShopColumn.HEIGHT}, {CatalystShopColumn.LEAST_WIDTH, CatalystShopColumn.LEAST_HEIGHT}})
-            for (var states : pages(t)) {
+        var all = pages(t);
+        for (int[] size : sizes())
+            for (var states : all) {
                 var page = pageOf(states.getFirst());
                 var area = CatalystShopColumn.area(page, size[0], size[1]);
                 assertTrue(area.w() > 60 && area.h() > 40, page + " at " + size[0] + ": " + area);
-                for (int width : new int[]{area.w(), area.w() - ScrollView.BAR}) {
+                // The width the screen places at: the bar's room kept in every state (CatalystShopColumn.tallest).
+                for (int width : new int[]{CatalystShopColumn.width(area)}) {
                     List<Column.Placed> first = null;
                     for (var shown : states) {
                         var column = Column.place(shown.rows(), 0, 0, width, M, Column.Metrics.COMPACT);
@@ -171,12 +181,12 @@ class CatalystShopColumnTest {
             }
         assertInstanceOf(Column.Paragraph.class, editor.rows().getLast(), "the refusal's row is the column's last");
         var make = CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", CatalystDesign.Delivery.OXIDE, true, true, "Waiting", true, false), t);
-        var makeKey = ((Column.Buttons) ((Column.Group) make.rows().getFirst()).rows().getLast()).buttons().getFirst();
+        var makeKey = ((Column.Buttons) ((Column.Group) make.rows().getFirst()).rows().get(2)).buttons().getFirst();
         assertFalse(makeKey.active(), "a press waiting for its answer is not pressed again");
         var readerMake = (Column.Group) CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", CatalystDesign.Delivery.OXIDE, false, false, "", false, false), t)
                 .rows().getFirst();
-        assertInstanceOf(Column.Reading.class, readerMake.rows().get(1), "a reader types no count");
-        var delivery = (Column.Selector) readerMake.rows().get(2);
+        assertInstanceOf(Column.Reading.class, readerMake.rows().get(0), "a reader types no count");
+        var delivery = (Column.Selector) readerMake.rows().get(1);
         assertFalse(delivery.on().active() || delivery.off().active(), "a reader turns no delivery");
     }
 
@@ -255,7 +265,7 @@ class CatalystShopColumnTest {
     void theGlassDrawsInsideItsBoxForEveryForm() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
         var d = reference();
-        for (int[] size : new int[][]{{CatalystShopColumn.WIDTH, CatalystShopColumn.HEIGHT}, {CatalystShopColumn.LEAST_WIDTH, CatalystShopColumn.LEAST_HEIGHT}})
+        for (int[] size : sizes())
             for (var form : CatalystDesign.Form.values())
                 for (double pore : new double[]{3e-9, 8e-9, 50e-9}) {
                     var design = new CatalystDesign(d.name(), form, d.sizeMetres(), d.lengthRatio(), d.support(), d.poreVolume(), pore, d.macroporeShare(),

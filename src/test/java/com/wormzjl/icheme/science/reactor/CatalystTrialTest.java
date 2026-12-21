@@ -57,16 +57,8 @@ class CatalystTrialTest {
             var bed = CatalystTrial.bed(CATALOG, PACKAGE);
             CatalystTrial.Tested diesel = null, residue = null;
             for (var feed : CatalystTrial.Feed.values()) {
-                long start = System.nanoTime();
-                var outcome = CatalystTrial.test(reference(), feed, bed, () -> {}, (hours, s) -> {
-                    if (hours % 2000 > 1e-9 && hours > 0) return;
-                    var z = s.table().zones().getFirst();
-                    var w = s.conditions().getFirst();
-                    System.out.printf(Locale.ROOT, "  %s %6.0f h: T in %.1f half %.1f out %.1f C, wet %.2f, residence %.3g, coke %.4f, activity %s, S %.6f%n", feed.key, hours,
-                            z.inletKelvin() - 273.15, z.halfKelvin() - 273.15, z.outletKelvin() - 273.15, w.wet(), w.residence(), w.cokeLevel(),
-                            s.passes().getFirst().activity(), s.readings().sulfur());
-                });
-                System.out.printf(Locale.ROOT, "%s: %s (%.1f s)%n", feed.key, outcome, (System.nanoTime() - start) / 1e9);
+                var outcome = CatalystTrial.test(reference(), feed, bed, () -> {});
+                System.out.printf(Locale.ROOT, "%s: %s%n", feed.key, outcome);
                 var tested = assertInstanceOf(CatalystTrial.Tested.class, outcome, feed.key);
                 for (double share : new double[]{tested.sulfur(), tested.nitrogen()}) assertTrue(share >= 0 && share <= 1, feed.key + ": " + share);
                 assertTrue(tested.effectiveness() > 0 && tested.effectiveness() <= 1, feed.key);

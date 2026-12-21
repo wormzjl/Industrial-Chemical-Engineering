@@ -172,11 +172,6 @@ public final class CatalystTrial {
 
     /** {@code design} tested on {@code feed} in {@code bed}; a refusal of the design or of the bed solve is a {@link Refused}. */
     public static Outcome test(CatalystDesign design, Feed feed, Bed bed, Runnable checkpoint) {
-        return test(design, feed, bed, checkpoint, (hours, solved) -> {});
-    }
-
-    /** {@link #test}, each step's solve shown to {@code watch} with its hour (the test's readings). */
-    public static Outcome test(CatalystDesign design, Feed feed, Bed bed, Runnable checkpoint, java.util.function.BiConsumer<Double, BedSolve.Solved> watch) {
         Pellet pellet;
         ReactorDesign reactor;
         try {
@@ -213,7 +208,6 @@ public final class CatalystTrial {
             if (outcome instanceof BedSolve.Refused r) throw new Refusal(hours, r.reason());
             var s = (BedSolve.Solved) outcome;
             if (first[0] == null) first[0] = s;
-            watch.accept(hours, s);
             if (Double.isNaN(after[0]) && hours >= READ_HOURS - 1e-9) after[0] = s.readings().sulfur();
             return new BedLife.Solved(s.passes(), s.conditions(), s.classes(), s.readings());
         };

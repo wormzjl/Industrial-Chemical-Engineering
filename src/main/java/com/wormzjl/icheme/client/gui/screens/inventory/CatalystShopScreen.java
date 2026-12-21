@@ -65,6 +65,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     private boolean pickingSupport, pickingMetal, pickingAdditive;
     /** On a compact screen: whether the pane shows the glass rather than the door's entries. */
     private boolean showGlass;
+    /** Whether the next layout scrolls the door to its end: a press or an answer on a page whose last row says it. */
+    private boolean toEnd;
     /** The shop has no help tour: nothing takes the input before the door. */
     private static final DoorInput.Overlay NO_TOUR = new DoorInput.Overlay() {
         @Override public boolean isOpen() {
@@ -212,7 +214,11 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         menu.showSlots(page.slots());
         var m = GuiCanvas.measure(font);
         var shown = shown();
-        door.layout(CatalystShopColumn.area(page, imageWidth, imageHeight), doorRows(shown), m);
+        var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
+        door.layout(area, CatalystShopColumn.tallest(doorRows(shown), area), m);
+        // A press or an answer on Make or Regenerate brings the column's last row, where it is said, into view.
+        if (toEnd) door.view().scrollTo(door.view().max());
+        toEnd = false;
         door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, CatalystShopScreen::skin)),
                 (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, CatalystShopScreen::skin, () -> false, this::act)));
         signature = signature(shown);
@@ -223,6 +229,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
             var slot = tabs.get(i);
             var tab = push(tr(CatalystShopColumn.KEY + "page." + p.key()), new Rect(slot.x(), 29, slot.width(), 18), () -> {
                 page = p;
+                answer = "";
+                refused = false;
                 pickingSupport = pickingMetal = pickingAdditive = false;
                 glassScroll.reset();
                 rebuildWidgets();
@@ -385,13 +393,14 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         seen = menu.answer();
         waiting = true;
         answer = "";
+        toEnd = page.slots();
         send.run();
     }
 
     private String signature(CatalystShopColumn.Shown shown) {
         var out = new StringBuilder().append(page).append(canEdit()).append(showGlass).append(imageWidth).append('x').append(imageHeight);
         var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
-        for (var p : Column.place(doorRows(shown), area.x(), area.y(), area.w(), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
+        for (var p : Column.place(doorRows(shown), area.x(), area.y(), CatalystShopColumn.width(area), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
             if (p.row() instanceof Column.Buttons b)
                 for (var spec : b.buttons()) out.append('|').append(spec.key()).append(spec.active()).append(spec.latched()).append(p.slots().get(spec.key()));
             if (p.row() instanceof Column.Selector s) out.append('|').append(s.key()).append(s.on().latched()).append(s.off().active()).append(p.slots().get(s.key()));
@@ -412,8 +421,9 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
             waiting = false;
             refused = !now.ok();
             answer = Component.translatable("message.icheme.catalyst_shop." + now.key(), now.detail()).getString();
+            toEnd = page.slots();
         }
-        if (!signature(shown()).equals(signature)) door.rebuildKeepingEntry(this, this::rebuildWidgets);
+        if (toEnd || !signature(shown()).equals(signature)) door.rebuildKeepingEntry(this, this::rebuildWidgets);
     }
 
     @Override
