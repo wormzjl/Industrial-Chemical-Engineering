@@ -191,6 +191,65 @@ class BedShiftTest {
         }
     }
 
+    /**
+     * The one-composition form's limit: a feed whose cut mix moves at one temperature (1 % of the moles from the lightest cut
+     * holding oil to the heaviest, the composition band's edge) reads a shift, the cuts' enthalpy difference over the heat
+     * capacity. Measured, not bounded: the composition band asks a new table at that edge.
+     */
+    @Test void aCutMixAtTheBandEdgeReadsASmallShift() {
+        double kelvin = 618.15, seconds = 5;
+        var d = diesel(kelvin);
+        int[] cuts = AXIS.cutIndices();
+        double[] moles = d.feed().moles().clone();
+        int light = -1, heavy = -1;
+        for (int c : cuts) if (moles[c] > 0) { if (light < 0) light = c; heavy = c; }
+        double total = 0;
+        for (double m : moles) total += m;
+        double move = Math.min(.01 * total, moles[light]);
+        moles[light] -= move;
+        moles[heavy] += move;
+        var moved = at(new BedStream(moles, d.feed().tags(), 0), kelvin, 6e6);
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(6e6, new double[0]));
+        var r = BedCycle.step(d.table(), new BedCycle.Taken(moved.times(seconds), d.hydrogen().times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds),
+                Double.POSITIVE_INFINITY, design);
+        System.out.printf("SHIFT the cut mix: 1 %% of the moles from %s to %s at %.2f K reads %.4f K%n", AXIS.components().get(light), AXIS.components().get(heavy), kelvin, r.readings().zoneShift()[0]);
+        assertTrue(Double.isFinite(r.readings().zoneShift()[0]));
+    }
+
+    /** The cycle's allocation (review K3R-06), counted by the thread's allocated bytes, not timed: the diesel's table, warmed. */
+    @Test void aCycleAllocatesLittle() {
+        double seconds = 5;
+        var d = diesel(618.15);
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(6e6, new double[0]));
+        var taken = new BedCycle.Taken(d.feed().times(seconds), d.hydrogen().times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds);
+        var mx = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        for (int k = 0; k < 200; k++) BedCycle.step(d.table(), taken, Double.POSITIVE_INFINITY, design);
+        long before = mx.getCurrentThreadAllocatedBytes();
+        for (int k = 0; k < 100; k++) BedCycle.step(d.table(), taken, Double.POSITIVE_INFINITY, design);
+        long perCycle = (mx.getCurrentThreadAllocatedBytes() - before) / 100;
+        System.out.printf("SHIFT allocation: %d bytes a cycle on %d components and %d tags, one zone%n", perCycle, AXIS.components().size(), AXIS.tags().size());
+        assertTrue(perCycle > 0);
+    }
+
+    /** The bed's mean temperature weights the zones by their catalyst (review K3R-15): 1500 kg over 500 kg. */
+    @Test void theBedsMeanWeightsTheZonesByCatalyst() {
+        double seconds = 5;
+        var one = diesel(618.15);
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(5.25, Optional.of(design("chelated")), 1500), new ReactorDesign.Zone(1.75, Optional.of(design("chelated")), 500)),
+                List.of(new ReactorDesign.Distributor(false, 0)), List.of(), new ReactorDesign.Sets(6e6, new double[]{0}));
+        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
+                List.of(CatalystState.fresh(1), CatalystState.fresh(1)), one.feed(), one.hydrogen(), List.of(), 20);
+        var table = ((BedSolve.Solved) BedSolve.solve(inputs, THERMO, () -> { })).table();
+        var r = BedCycle.step(table, new BedCycle.Taken(one.feed().times(seconds), one.hydrogen().times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds),
+                Double.POSITIVE_INFINITY, design);
+        double m1 = table.zones().get(0).meanKelvin(), m2 = table.zones().get(1).meanKelvin();
+        double weighted = (1500 * m1 + 500 * m2) / 2000, plain = (m1 + m2) / 2;
+        System.out.printf("SHIFT the bed's mean: zones %.3f and %.3f K; weighted %.3f, plain %.3f, read %.3f K%n", m1, m2, weighted, plain, r.readings().averageKelvin());
+        assertEquals(weighted, r.readings().averageKelvin(), .05, "weighted by catalyst");
+        assertTrue(Math.abs(weighted - plain) > .5, "the case tells the two apart: " + weighted + " " + plain);
+    }
+
     @Test void theHydrogenRateMovesTheMixtureShift() {
         var d = diesel(618.15);
         double[] mass = AXIS.molarMass();

@@ -27,8 +27,8 @@ temperature is the march's over the catalyst and a thermowell the march's at its
 flashes; the march runs the whole zone, and a zone past its catalyst's limit is marked `EXCURSION`). `BedCycle` applies
 that table to what the account took each cycle, with pure arithmetic (no property call): each zone's rates take the
 shift of the stream reaching it from the table zone's inlet, compared at one composition (hydrogen beyond the table's at
-pure hydrogen's enthalpy), bounded at 100 K for the rates (`SHIFT_BOUNDED` asks a new table); the quench enters at its
-account's energy; `BedBands` says when the table still stands against the account's inlet. `BedLife` loops the solve and K2's
+pure hydrogen's enthalpy), bounded at 100 K for the rates (`SHIFT_BOUNDED` asks a new table; a zone's pure-hydrogen
+enthalpy is a fourth, uncounted TP flash in the solve); the quench enters at its account's energy; `BedBands` says when the table still stands against the account's inlet. `BedLife` loops the solve and K2's
 `Wear` over a catalyst's life. Pellet, activity, coke and wear are K2's ([catalyst.md](catalyst.md)).
 
 ## Class map

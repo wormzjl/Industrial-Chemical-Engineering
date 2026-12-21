@@ -353,10 +353,11 @@ class BedSolveAnchorsTest {
      */
     /**
      * A runaway (review K3R-09): Mohanty's gas oil once through the silica-alumina bed, adiabatic on the engine with every
-     * catalytic record, at inlets up to 450 °C. The march runs the whole zone whatever its temperature (no stop above the
-     * catalyst's limit); a zone past the limit (773 K) is marked EXCURSION.
+     * catalytic record, at inlets up to 450 °C. No stop above the catalyst's limit any more; a zone past the limit (773 K) is
+     * marked EXCURSION. Here the half-way flash finds no liquid (DRY_ZONE), so the second half has no rates: the bed has no law
+     * for vapour-phase hydrotreating.
      */
-    @Test void aRunawayMarchesTheWholeZone() {
+    @Test void aRunawayRunsPastTheOldStop() {
         var silica = withSupport(design("reference"), "silica_alumina");
         double catalyst = 2000, fresh = .4 * catalyst / 3600;
         var design = oneZone(silica, catalyst, 1, 7, 15e6);
