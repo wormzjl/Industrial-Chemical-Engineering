@@ -12,6 +12,7 @@ import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -28,13 +29,13 @@ import static org.junit.jupiter.api.Assertions.*;
  * is {@link SimulatorColumnsTest}'s.
  */
 class TrickleBedDoorTest {
-    /** Three zones of the reference catalyst (2, 6, 8 m), a plain distributor and a quench under zone 2, three thermowells. */
+    /** Three zones of the reference catalyst (2, 5, 7 m) in a 2.5 m shell, a plain distributor and a quench under zone 2, three thermowells. */
     static Params threeZones() {
         String c = TrickleBedUnit.REFERENCE_CATALYST;
-        return new Params(JsonParser.parseString("{\"diameter\": 2.4, \"pressure\": 6e6, \"age_hours\": 0,"
-                + " \"zones\": [{\"height\": 2, \"catalyst\": \"" + c + "\"}, {\"height\": 6, \"catalyst\": \"" + c + "\"}, {\"height\": 8, \"catalyst\": \"" + c + "\"}],"
+        return new Params(JsonParser.parseString("{\"diameter\": 2.5, \"pressure\": 6e6, \"age_hours\": 0,"
+                + " \"zones\": [{\"height\": 2, \"catalyst\": \"" + c + "\"}, {\"height\": 5, \"catalyst\": \"" + c + "\"}, {\"height\": 7, \"catalyst\": \"" + c + "\"}],"
                 + " \"quench\": [{\"on\": \"off\"}, {\"on\": \"on\", \"flow\": 1.2, \"capacity\": 3}],"
-                + " \"thermowells\": [{\"zone\": 0, \"depth\": 1}, {\"zone\": 1, \"depth\": 4}, {\"zone\": 2, \"depth\": 7.5}]}").getAsJsonObject());
+                + " \"thermowells\": [{\"zone\": 0, \"depth\": 1}, {\"zone\": 1, \"depth\": 4}, {\"zone\": 2, \"depth\": 6.5}]}").getAsJsonObject());
     }
 
     /** A host holding {@code held} in the player's hands; a reader where {@code reader}. */
@@ -159,7 +160,7 @@ class TrickleBedDoorTest {
         assertEquals(List.of("height/0", "height/1", "height/2", "wells"), settings(editor).stream().map(Column.Setting::key).toList(), "a height a zone, then the points");
         assertTrue(settings(editor).stream().allMatch(Column.Setting::steps), "an editor's settings step");
         assertTrue(settings(reader).stream().noneMatch(Column.Setting::steps), "a reader's show their value in line, with no steppers");
-        assertEquals(List.of("2", "6", "8"), settings(editor).subList(0, 3).stream().map(Column.Setting::value).toList(), "the zones' heights, m");
+        assertEquals(List.of("2", "5", "7"), settings(editor).subList(0, 3).stream().map(Column.Setting::value).toList(), "the zones' heights, m");
         assertEquals(Set.of("name", "diameter", "pressure", "flow/1", "capacity/1", "well_depth"), editor.values().keySet(), "the entries: no target, no temperature");
         assertEquals("1.2", editor.values().get("flow/1"));
     }
@@ -170,7 +171,7 @@ class TrickleBedDoorTest {
         door(x, view).actions().button("add_zone");
         var s = TrickleBedDoor.setup(x.editor().unit("R").params());
         assertEquals(4, s.zones().size(), "a zone added");
-        assertEquals(8, s.zones().get(3).height(), "it takes the last zone's height");
+        assertEquals(7, s.zones().get(3).height(), "it takes the last zone's height");
         door(x, view).actions().button("quench/2/on");
         s = TrickleBedDoor.setup(x.editor().unit("R").params());
         assertTrue(s.quench(2).on(), "the new distributor quenches");
@@ -180,7 +181,7 @@ class TrickleBedDoorTest {
         assertEquals(3, s.zones().size());
         assertEquals(2, s.quench().size(), "the distributor above the zone taken away goes with it");
         door(x, view).actions().button("height/2-");
-        assertEquals(7.5, TrickleBedDoor.setup(x.editor().unit("R").params()).zones().get(2).height(), "a step of 0.5 m");
+        assertEquals(6.5, TrickleBedDoor.setup(x.editor().unit("R").params()).zones().get(2).height(), "a step of 0.5 m");
         for (int i = 0; i < 20; i++) door(x, view).actions().button("height/2-");
         s = TrickleBedDoor.setup(x.editor().unit("R").params());
         assertEquals(TrickleBedDoor.LEAST_HEIGHT, s.zones().get(2).height(), "a zone keeps its least height");
@@ -194,6 +195,36 @@ class TrickleBedDoorTest {
         // The setup still reads as the unit reads it.
         var library = x.editor().sheet().catalysts();
         assertDoesNotThrow(() -> TrickleBedUnit.design(x.editor().unit("R").params(), name -> library.stream().filter(c -> c.name().equals(name)).map(Flowsheet.Catalyst::design).findFirst().orElse(null)));
+    }
+
+    /**
+     * The door's limits are the reactor design's, so whatever it lets a player set can be checked, sent and built: no fifth zone
+     * past {@link ReactorDesign#MOST_ZONES}, no zone past {@link ReactorDesign#TALLEST_ZONE}, a typed diameter brought within
+     * the design's range onto a size the constructor builds, and the setup still a design {@link ReactorDesign#checked} takes.
+     */
+    @Test void theDoorsLimitsAreTheReactorDesigns() {
+        assertEquals(ReactorDesign.MOST_ZONES, TrickleBedDoor.MOST_ZONES);
+        assertEquals(ReactorDesign.MOST_THERMOWELLS, TrickleBedDoor.MOST_WELLS);
+        assertEquals(ReactorDesign.SHORTEST_ZONE, TrickleBedDoor.LEAST_HEIGHT);
+        assertEquals(ReactorDesign.TALLEST_ZONE, TrickleBedDoor.MOST_HEIGHT);
+        var x = context(new SheetFixture.Texts(), new Host(false, List.of()));
+        var view = new Door.View();
+        for (int i = 0; i < 10; i++) door(x, view).actions().button("add_zone");
+        var s = TrickleBedDoor.setup(x.editor().unit("R").params());
+        assertEquals(ReactorDesign.MOST_ZONES, s.zones().size(), "no zone past the design's most");
+        for (int i = 0; i < 10; i++) door(x, view).actions().button("height/0+");
+        assertEquals(ReactorDesign.TALLEST_ZONE, TrickleBedDoor.setup(x.editor().unit("R").params()).zones().get(0).height(), "no zone past the design's tallest");
+        door(x, view).actions().entry("diameter", "9");
+        assertEquals(ReactorDesign.WIDEST, TrickleBedDoor.setup(x.editor().unit("R").params()).diameter(), 1e-9, "a diameter past the widest is the widest");
+        door(x, view).actions().entry("diameter", "2.4");
+        double typed = TrickleBedDoor.setup(x.editor().unit("R").params()).diameter();
+        var unit = com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR);
+        assertEquals(unit.snap(typed), typed, 1e-9, "a typed diameter stands on a size the constructor builds");
+        door(x, view).actions().entry("diameter", "0.1");
+        assertEquals(ReactorDesign.NARROWEST, TrickleBedDoor.setup(x.editor().unit("R").params()).diameter(), 1e-9);
+        var library = x.editor().sheet().catalysts();
+        var design = TrickleBedUnit.design(x.editor().unit("R").params(), name -> library.stream().filter(c -> c.name().equals(name)).map(Flowsheet.Catalyst::design).findFirst().orElse(null));
+        assertDoesNotThrow(() -> ReactorDesign.checked(design), "the door's reactor is one the design takes");
     }
 
     @Test void aZonePicksAReferenceDesignAndTheLibraryTakesItInOneStep() {
