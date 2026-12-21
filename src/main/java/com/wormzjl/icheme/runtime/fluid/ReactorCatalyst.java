@@ -153,6 +153,52 @@ final class ReactorCatalyst {
         return out;
     }
 
+    /** Whether zone {@code zone} of {@code reactor} takes {@code design}: it is empty or holds that design. */
+    boolean accepts(long reactor, int zone, CatalystDesign design) {
+        var u = unit(reactor);
+        if (u == null || zone < 0 || zone >= u.zones().size() || design == null) return false;
+        var z = u.zones().get(zone);
+        return !z.holds() || z.design().equals(design);
+    }
+
+    /**
+     * Loads up to {@code count} items of {@code design} at {@code state} into zone {@code zone} of {@code reactor}: as many as it
+     * has room for ({@link #capacity}), while it {@link #accepts} the design and nothing refuses a move ({@link #refusal}).
+     * The zone's state becomes the mass-weighted mean of its own and the items' ({@link CatalystState#mean}); an empty zone
+     * takes the items' state as it is. The facts are written unless {@code simulate}. Returns the items taken.
+     */
+    int load(long reactor, int zone, CatalystDesign design, CatalystState state, int count, boolean simulate) {
+        if (count <= 0 || state == null || !accepts(reactor, zone, design) || refusal(reactor) != null) return 0;
+        var u = unit(reactor);
+        var z = u.zones().get(zone);
+        int n = Math.min(count, capacity(reactor, zone, design) - items(z));
+        if (n <= 0) return 0;
+        if (!simulate) {
+            double kg = n * CatalystItem.KILOGRAMS;
+            var mixed = z.holds() ? CatalystState.mean(List.of(z.state(), state), new double[]{z.catalystKilograms(), kg}) : state;
+            put(u, zone, new ReactorUnit.Zone(z.catalystKilograms() + kg, z.holds() ? z.design() : CatalystDesigns.intern(design), mixed));
+        }
+        return n;
+    }
+
+    /**
+     * Unloads up to {@code count} items from zone {@code zone} of {@code reactor}, at most a stack, while nothing refuses a move:
+     * the zone keeps its state, and an emptied zone is {@link ReactorUnit.Zone#EMPTY}. The facts are written unless
+     * {@code simulate}. Returns the items given (at the zone's design and state, read before the call).
+     */
+    int unload(long reactor, int zone, int count, boolean simulate) {
+        var u = unit(reactor);
+        if (count <= 0 || u == null || zone < 0 || zone >= u.zones().size() || refusal(reactor) != null) return 0;
+        var z = u.zones().get(zone);
+        if (!z.holds()) return 0;
+        int n = Math.min(Math.min(count, 64), items(z));
+        if (!simulate) {
+            double left = (items(z) - n) * CatalystItem.KILOGRAMS;
+            put(u, zone, left > 0 ? new ReactorUnit.Zone(left, z.design(), z.state()) : ReactorUnit.Zone.EMPTY);
+        }
+        return n;
+    }
+
     /** One zone's two slots over the facts: each call reads the facts afresh. */
     private final class Zone implements IItemHandler {
         private final long reactor;
@@ -183,40 +229,22 @@ final class ReactorCatalyst {
         }
 
         @Override public boolean isItemValid(int slot, ItemStack stack) {
-            if (slot != INPUT || !CatalystItem.whole(stack)) return false;
-            var z = held();
-            return z != null && (!z.holds() || z.design().equals(stack.get(ModItems.CATALYST_DESIGN.get())));
+            return slot == INPUT && CatalystItem.whole(stack) && accepts(reactor, zone, stack.get(ModItems.CATALYST_DESIGN.get()));
         }
 
-        /** Takes as many whole items as the zone has room for, while the reactor may be loaded; the rest is returned. */
+        /** Takes as many whole items as the zone has room for, while the reactor may be loaded ({@link #load}); the rest is returned. */
         @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (stack.isEmpty() || !isItemValid(slot, stack) || refusal(reactor) != null) return stack;
-            var u = unit(reactor);
-            var z = u.zones().get(zone);
-            var design = stack.get(ModItems.CATALYST_DESIGN.get());
-            int room = capacity(reactor, zone, design) - items(z);
-            int n = Math.min(room, stack.getCount());
-            if (n <= 0) return stack;
-            if (!simulate) {
-                var state = stack.get(ModItems.CATALYST_STATE.get());
-                double kg = n * CatalystItem.KILOGRAMS;
-                var mixed = z.holds() ? CatalystState.mean(List.of(z.state(), state), new double[]{z.catalystKilograms(), kg}) : state;
-                put(u, zone, new ReactorUnit.Zone(z.catalystKilograms() + kg, z.holds() ? z.design() : CatalystDesigns.intern(design), mixed));
-            }
-            return stack.getCount() == n ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - n);
+            if (stack.isEmpty() || !isItemValid(slot, stack)) return stack;
+            int n = load(reactor, zone, stack.get(ModItems.CATALYST_DESIGN.get()), stack.get(ModItems.CATALYST_STATE.get()), stack.getCount(), simulate);
+            return n == 0 ? stack : stack.getCount() == n ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - n);
         }
 
-        /** Gives up to {@code amount} items (at most a stack) at the zone's state, while the reactor may be unloaded. */
+        /** Gives up to {@code amount} items (at most a stack) at the zone's state, while the reactor may be unloaded ({@link #unload}). */
         @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
             var z = held();
-            if (slot != OUTPUT || amount <= 0 || z == null || !z.holds() || refusal(reactor) != null) return ItemStack.EMPTY;
-            int n = Math.min(Math.min(amount, 64), items(z));
-            var out = CatalystItem.stack(z.design(), z.state(), n);
-            if (!simulate) {
-                double left = (items(z) - n) * CatalystItem.KILOGRAMS;
-                put(unit(reactor), zone, left > 0 ? new ReactorUnit.Zone(left, z.design(), z.state()) : ReactorUnit.Zone.EMPTY);
-            }
-            return out;
+            if (slot != OUTPUT || z == null || !z.holds()) return ItemStack.EMPTY;
+            int n = unload(reactor, zone, amount, simulate);
+            return n == 0 ? ItemStack.EMPTY : CatalystItem.stack(z.design(), z.state(), n);
         }
     }
 }
