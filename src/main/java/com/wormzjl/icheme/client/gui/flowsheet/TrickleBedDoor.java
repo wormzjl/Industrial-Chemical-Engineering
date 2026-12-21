@@ -38,12 +38,12 @@ final class TrickleBedDoor {
 
     /** The hours the Catalyst life page shows at first, its step, and its most: the life's own span. */
     static final int SPAN = 8000, SPAN_STEP = 1000, MOST_SPAN = (int) TrickleBedUnit.LIFE_HOURS;
-    /** A zone height's step and its least and most, m. */
-    static final double HEIGHT_STEP = .5, LEAST_HEIGHT = .5, MOST_HEIGHT = 30;
+    /** A zone height's step, m; its least and most are the reactor design's ({@link ReactorDesign#SHORTEST_ZONE}, {@link ReactorDesign#TALLEST_ZONE}). */
+    static final double HEIGHT_STEP = .5, LEAST_HEIGHT = ReactorDesign.SHORTEST_ZONE, MOST_HEIGHT = ReactorDesign.TALLEST_ZONE;
     /** A new quench's flow set and its valve's capacity, kg/s: values to start from, which the player sets. */
     static final double QUENCH_FLOW = 1, QUENCH_CAPACITY = 2;
-    /** The most zones and thermowells a door adds. */
-    static final int MOST_ZONES = 8, MOST_WELLS = 16;
+    /** The most zones and thermowells a door adds: the reactor design's, so a door's reactor can be checked, sent and built. */
+    static final int MOST_ZONES = ReactorDesign.MOST_ZONES, MOST_WELLS = ReactorDesign.MOST_THERMOWELLS;
     /** The width a player's design name is cut to on a key; its hover holds it whole. */
     static final int NAME_WIDTH = 80;
 
@@ -526,7 +526,7 @@ final class TrickleBedDoor {
         var u = x.units();
         switch (key) {
             case "diameter" -> {
-                if (value > 0) x.editor().set(id, "diameter", value, step);
+                if (value > 0) x.editor().set(id, "diameter", diameter(value), step);
             }
             case "pressure" -> x.editor().set(id, "pressure", u.pressure().si(value), step);
             case "age_hours" -> {
@@ -549,6 +549,12 @@ final class TrickleBedDoor {
                 edit(x, id, step, json -> quenchRow(json, d).addProperty(parts[0], value));
             }
         }
+    }
+
+    /** A typed diameter, m, as the constructor builds it: within the reactor design's range and on one of the trickle bed's sizes. */
+    static double diameter(double typed) {
+        double within = Math.max(ReactorDesign.NARROWEST, Math.min(ReactorDesign.WIDEST, typed));
+        return com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).snap(within);
     }
 
     /** The thermowell at depth {@code depth} m from the bed's top: its zone and its depth in it. */
@@ -646,7 +652,7 @@ final class TrickleBedDoor {
                     var rows = array(json, "zones");
                     var row = new JsonObject();
                     var last = zones == 0 ? null : s.zones().getLast();
-                    row.addProperty("height", last != null && last.height() > 0 ? last.height() : TrickleBedUnit.ZONE_HEIGHT);
+                    row.addProperty("height", Math.min(MOST_HEIGHT, last != null && last.height() > 0 ? last.height() : TrickleBedUnit.ZONE_HEIGHT));
                     if (last != null && !last.catalyst().isBlank()) row.addProperty("catalyst", last.catalyst());
                     rows.add(row);
                 });
