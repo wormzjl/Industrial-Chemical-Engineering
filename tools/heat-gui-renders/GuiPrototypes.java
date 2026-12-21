@@ -94,6 +94,8 @@ public final class GuiPrototypes {
         else if (only.startsWith("cooling-overview-built")) all = framed(CoolingOverviewRender.sheets());
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
+        // The built trickle-bed reactor's pages (batch 2026-12-11-catalyst-trickle-bed, W4.5 and W4.6; option B).
+        else if (only.startsWith("reactor-overview-built")) all = framed(ReactorOverviewRender.sheets());
         // The catalyst batch's option sheets: three sets under their own names, so the prefix selects them and no further.
         // The shipped catalyst shop (batch 2026-12-12-catalyst-item-shop, C2), before the option sheets' prefix takes it.
         else if (only.startsWith("catalyst-shop-built")) all = framed(CatalystShopRender.sheets());
@@ -139,6 +141,7 @@ public final class GuiPrototypes {
         out.addAll(framed(CoolingOverviewRender.sheets()));
         out.addAll(framed(FurnaceOverviewRender.sheets()));
         out.addAll(framed(BoilerOverviewRender.sheets()));
+        out.addAll(framed(ReactorOverviewRender.sheets()));
         out.addAll(exchangerOverviews());
         out.addAll(OperationPrototypes.wall());
         out.add(titleStrip());

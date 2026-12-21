@@ -161,6 +161,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private BoilerOverviewData.Overview boilerModel;
     private com.wormzjl.icheme.client.gui.common.BoilerFigure.Layout boilerFigureLayout;
     private com.wormzjl.icheme.client.gui.common.BoilerFigure.Input drawnBoiler;
+    /**
+     * A trickle-bed reactor's Overview (batch 2026-12-11-catalyst-trickle-bed, W4.6, option B): the vessel's strip with the live
+     * profile on the schematic glass, the Bed page then the Composition cards on the right glass; its Quench and Catalyst pages.
+     */
+    private ReactorOverviewData reactorOverview;
+    private ReactorOverviewData.Overview reactorModel;
+    private com.wormzjl.icheme.client.gui.common.ReactorFigure.Layout reactorFigureLayout;
     private boolean hasPerformance;
     private HeatUnit.Control acceptedTrim;
     private boolean trimAutomatic;
@@ -184,7 +191,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private int overviewCardWidth;
     private boolean overviewShowReadings, jumpToSamplePending, revealSamplePhase;
 
-    private boolean hasEquipmentOverview() { return vesselOverview != null || boundaryKind != null || coolingOverview != null || furnaceOverview != null || exchanger() || processOverview != null; }
+    private boolean hasEquipmentOverview() { return vesselOverview != null || boundaryKind != null || coolingOverview != null || furnaceOverview != null || exchanger() || processOverview != null || reactor(); }
+    /** A trickle-bed reactor (W4.6): its own Overview, and its Quench and Catalyst pages. */
+    private boolean reactor() { return reactorOverview != null; }
+    /** The reactor's Quench or Catalyst page: its door column at the left, the vessel on the glass beside it. */
+    private boolean reactorPage() { return reactor() && (page == Page.QUENCH || page == Page.CATALYST); }
     private boolean equipmentOverviewPage() { return hasEquipmentOverview() && page == Page.OVERVIEW; }
     /** A page that is one glass across the screen, its tables and entries on it: every page but the Overview. */
     private boolean fullGlass() { return page != Page.OVERVIEW; }
@@ -197,6 +208,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (furnace()) return FurnaceOverview.layout(imageWidth, imageHeight);
         if (coolingOverview != null) return CoolingOverview.layout(imageWidth, imageHeight);
         if (processOverview != null && processOverview.isRotating()) return RotatingOverview.layout(imageWidth, imageHeight);
+        if (reactor()) return com.wormzjl.icheme.client.gui.common.ReactorColumn.layout(imageWidth, imageHeight);
         if (boilerFigure()) return VesselOverview.boiler(imageWidth, imageHeight);
         return boundaryKind == null ? VesselOverview.layout(imageWidth, imageHeight) : BoundaryOverview.layout(imageWidth, imageHeight);
     }
@@ -242,6 +254,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(boundaryKind!=null)return DeviceTour.Layout.BOUNDARY;
         // A boiler unit's page (WP8) leads, whatever equipment holds the drum (a kettle's exchanger too).
         if(boilerPage()!=null)return DeviceTour.Layout.BOILER;
+        if(reactor())return DeviceTour.Layout.REACTOR;
         if(airCooler())return DeviceTour.Layout.COOLER;
         if(furnace())return DeviceTour.Layout.FURNACE;
         if(exchanger())return DeviceTour.Layout.EXCHANGER;
@@ -265,6 +278,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** A tour's anchor on the screen (Tour): a frame place (DeviceTour.frame); the title; a door widget's or meter's slot or a group by its plate, scrolled into view where {@code reveal}. */
     private Rect anchor(String key,boolean reveal){
         int i=tabPages.indexOf(page);
+        if (reactorPage() && key.equals("glass")) return com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).glass().moved(leftPos, topPos);
         if (fullGlass() && page != Page.ANALYSER && key.equals("glass")) return pageWell().moved(leftPos, topPos);
         if (equipmentOverviewPage()) {
             var layout = overviewLayout();
@@ -333,6 +347,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (vessel != null) processOverview = ProcessOverviewData.of(vessel, position);
         if (vessel != null && BoilerOverviewData.supports(vessel.shape()))
             boilerOverview = new BoilerOverviewData(vessel.shape(), vessel.origin().getX(), vessel.origin().getY(), vessel.origin().getZ());
+        // A trickle-bed reactor (W4.6): its own figure and pages in place of a reservoir's (ProcessOverviewData.of gives it none).
+        else if (vessel != null && ReactorOverviewData.supports(vessel.shape())) {
+            reactorOverview = new ReactorOverviewData(vessel.shape(), vessel.origin().getX(), vessel.origin().getY(), vessel.origin().getZ());
+            processOverview = null;
+        }
         else if (block instanceof FluidDeviceBlock device) {
             var kind = FluidDeviceBlock.hasPump(state) ? TopologyCompiler.Kind.PUMP
                     : FluidDeviceBlock.hasCompressor(state) ? TopologyCompiler.Kind.COMPRESSOR
@@ -396,7 +415,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private Rect hoverChoice;private String hoverChoiceText;
     private boolean canEdit(){return !menu.debug()&&menu.clientData()!=null;}
     /** A tank with contents shows Copy in the footer. */
-    private boolean copies(){var data=menu.clientData();return vesselOverview==null&&processOverview==null&&data!=null&&tank()&&!tower()&&data.view().state()!=null;}
+    private boolean copies(){var data=menu.clientData();return vesselOverview==null&&processOverview==null&&!reactor()&&data!=null&&tank()&&!tower()&&data.view().state()!=null;}
     /** Whether the title strip holds the name's entry: an editor of a device that takes a name. Enter saves it, Apply sends it with the controls. */
     private boolean names(){return !menu.debug()&&nameable();}
     /** Save the name on Apply or Enter in the title entry. */
@@ -407,7 +426,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** Whether Apply sends the device's own controls (FluidNetwork.Controls) from the current page. */
     private boolean deviceControlsApply(){
         var data=menu.clientData();
-        if(data==null||fixed()||page==Page.PERFORMANCE)return false;
+        // A reactor's Quench and Catalyst pages send nothing with Apply (W4.4 brings the sets' edit as its own queued event).
+        if(data==null||fixed()||page==Page.PERFORMANCE||reactorPage())return false;
         if(processOverview!=null&&page==Page.DATASHEET)return false;
         if(furnace())return page==Page.OVERVIEW&&burners();
         if(valveOnly())return page==Page.OVERVIEW&&relief();
@@ -589,6 +609,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         PERFORMANCE,
         /** A composition sensor's channels and card (control system brief 12). */
         ANALYSER,
+        /** A trickle-bed reactor's outlet pressure set and quench valves' flow sets (W4.6; read-only until W4.4's edit). */
+        QUENCH,
+        /** A trickle-bed reactor's zones' catalyst: mass, design, state, and the key that opens the loading menu (W4.6). */
+        CATALYST,
     }
     private boolean blanket(){return tank()&&menu.clientData().controls().blanket()>0;}
     /** A drum's or a pipe's pressure safety valve. */
@@ -863,6 +887,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         exchangerModel = null;
         processModel = null;
         boilerModel = null;
+        reactorModel = null;
+        reactorFigureLayout = null;
         overviewCards = null;
         vesselFigureLayout = null;
         boundaryFigureLayout = null;
@@ -879,7 +905,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var tabs=new ArrayList<String>();var pages=new ArrayList<Page>();tabs.add("overview");pages.add(Page.OVERVIEW);
         if(generator()&&canEdit()){tabs.add("composition");pages.add(Page.COMPOSITION);tabs.add("solids");pages.add(Page.SOLIDS);}
         if(pipe()&&data.view().pipeInfo().connections().size()>1){tabs.add("connections");pages.add(Page.CONNECTIONS);}
-        if(tank()&&vesselOverview==null&&coolingOverview==null&&(processOverview==null||processOverview.isReservoir())){
+        // A trickle-bed reactor's sets and catalyst (W4.6), before its datasheet; its nozzles are on its Overview, so no Outlets.
+        if(reactor()){tabs.add("quench");pages.add(Page.QUENCH);tabs.add("catalyst");pages.add(Page.CATALYST);}
+        if(tank()&&vesselOverview==null&&coolingOverview==null&&!reactor()&&(processOverview==null||processOverview.isReservoir())){
             tabs.add("outlets");
             pages.add(Page.OUTLETS);
         }
@@ -941,12 +969,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(page==Page.ANALYSER)analyserApply(footer.get(1),by);else if(hasApply()){var apply=footer.get(1);var key=doorAction("apply",apply.x(),by,apply.width(),this::apply).primary(true);if(!controlsApply())key.setTooltip(Tooltip.create(Component.translatable("gui.icheme.fluid.apply_name.hint")));}
         if(data==null){
             if(equipmentOverviewPage())buildDevice();
+            if(reactorPage())buildReactorPage();
             configureScroll(page==Page.DATASHEET?datasheetGlass().lines().size():0);
             if(focused!=null&&editors.containsKey(focused)){setFocused(editors.get(focused));editors.get(focused).setCursorPosition(cursor);}
             return;
         }
         if(equipmentOverviewPage())buildDevice();
-        if(page==Page.ANALYSER){buildAnalyser();configureScroll(0);}else if(page==Page.OVERVIEW||page==Page.PERFORMANCE)configureScroll(0);else if(page==Page.COMPOSITION)buildComposition();else if(page==Page.SOLIDS)buildSolids();
+        if(page==Page.ANALYSER){buildAnalyser();configureScroll(0);}else if(reactorPage()){buildReactorPage();configureScroll(0);}else if(page==Page.OVERVIEW||page==Page.PERFORMANCE)configureScroll(0);else if(page==Page.COMPOSITION)buildComposition();else if(page==Page.SOLIDS)buildSolids();
         else if(page==Page.OUTLETS)configureScroll(data.view().outlets().size());else if(page==Page.DATASHEET)configureScroll(datasheetGlass().lines().size());
         // A tank's view has no pipe information: its Accessory page has nothing to scroll.
         else configureScroll(data.view().pipeInfo()==null?0:data.view().pipeInfo().connections().size());
@@ -1216,7 +1245,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             overviewFigureGlass = layout.compact() && overviewShowReadings ? null : skin.well(canvas, layout.figure());
             overviewTableGlass = skin.well(canvas, layout.composition());
         } else {
-            pageBox=skin.well(canvas,page==Page.ANALYSER?AnalyserColumns.layout(imageWidth,imageHeight).glass():pageWell());
+            pageBox=skin.well(canvas,page==Page.ANALYSER?AnalyserColumns.layout(imageWidth,imageHeight).glass()
+                    :reactorPage()?com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth,imageHeight).glass():pageWell());
         }
         skin.softKeys(canvas,FluidGuiLayout.softKeys(imageWidth,imageHeight));
         g.pose().popPose();
@@ -1243,6 +1273,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             doorStatus(canvas,skin,tr("waiting"),MUTED);
             if(equipmentOverviewPage()&&overviewReadingsShown())renderDevice(canvas,skin);
             if (equipmentOverviewPage()) renderEquipmentOverview(canvas, skin);
+            else if(reactorPage())renderReactorPage(canvas,skin);
             else if(page==Page.DATASHEET){renderDatasheet(canvas,hoverX,hoverY);drawTableScroll(g);}
             return;
         }
@@ -1272,6 +1303,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A fired or electric drum switched off says so (batch 2026-12-09-boiler-revision), the engine's line still on hover.
         var boilerOff = boilerPage() == null ? null : com.wormzjl.icheme.client.gui.common.BoilerColumn.status(boilerPage(), status, FluidDeviceScreen::tr);
         if (boilerOff != null) words = boilerOff;
+        // A reactor's conditions at its last cycle (hydrogen short, the effluent line full, a quench short) in words (W4.6).
+        var reactorWords = reactorPage() || equipmentOverviewPage() && reactor()
+                ? com.wormzjl.icheme.client.gui.common.ReactorColumn.status(view.reactor(), status, FluidDeviceScreen::tr) : null;
+        if (reactorWords != null) words = reactorWords;
         boolean trimWarning = false;
         if (equipmentOverviewPage() && exchanger()) {
             var fitted = exchangerOverview.fittedSide(heat());
@@ -1284,7 +1319,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             }
         }
         if(page==Page.ANALYSER){var card=analyser.card(data);if(card!=null)words=AnalyserColumns.status(card.label(),card.mount(),AnalyserPage.set(card),analyserPending(),FluidDeviceScreen::assemblyText);}
-        doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()||trimWarning?WARN:MUTED);
+        doorStatus(canvas,skin,words,noSignal||warning(status)||firing!=null&&firing.warning()||trimWarning||reactorWords!=null?WARN:MUTED);
         if(hoverX>=10&&hoverX<imageWidth-10&&hoverY>=55&&hoverY<69)hovered=noSignal?tr("valve_no_signal.hint")+"\n"+status:words.equals(status)?words:words+"\n"+status;
         if (equipmentOverviewPage()) {
             if (overviewReadingsShown()) renderDevice(canvas, skin);
@@ -1299,6 +1334,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(page==Page.OUTLETS)renderOutlets(canvas,mouseX-leftPos,mouseY-topPos);
         else if(page==Page.DATASHEET)renderDatasheet(canvas,mouseX-leftPos,mouseY-topPos);
         else if(page==Page.ANALYSER)renderAnalyser(canvas,skin);
+        else if(reactorPage())renderReactorPage(canvas,skin);
         else {
             int w=tableWidth();text(canvas,tr("solid_col.0"),tableX(),116,TEXT,w/2);
             text(canvas,tr("solid_col.1"),tableX()+w/2,116,TEXT,w/4);text(canvas,tr("solid_col.2"),tableX()+3*w/4,116,TEXT,w/4);
@@ -1355,6 +1391,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 updateSampleCards(furnaceModel.sources());
             }
             return furnaceModel.sources();
+        }
+        if (reactor()) {
+            if (reactorModel == null || newView) {
+                reactorModel = reactorModel(view);
+                updateSampleCards(reactorModel.sources());
+            }
+            return reactorModel.sources();
         }
         if (boilerFigure()) {
             if (boilerModel == null || newView) {
@@ -1481,6 +1524,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             renderCoolingFigure(canvas, source, measure);
         } else if (furnaceModel != null) {
             renderFurnaceFigure(canvas, source);
+        } else if (reactorModel != null) {
+            renderReactorFigure(canvas, overviewFigureGlass);
         } else if (boilerModel != null && boilerFigure()) {
             renderBoilerFigure(canvas, source);
         } else if (processModel != null) {
@@ -1519,9 +1564,22 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boolean compact = overviewLayout().compact();
         previousSample.active = nextSample.active = sources.size() > 1;
         previousSample.visible = nextSample.visible = boundaryKind == null && processOverview == null || sources.size() > 1;
-        String title = tr("overview.composition");
+        // A reactor's Bed page leads its right glass (option B); its Composition cards follow it on ‹ ›.
+        boolean bed = reactorModel != null && source != null && source.key().equals(ReactorOverviewData.BED);
+        String title = bed ? source.label() : tr("overview.composition");
         canvas.text(title, glass.x() + (glass.w() - measure.width(title)) / 2, glass.y() + 5, MUTED);
         var bounds = new Rect(glass.x() + 2, glass.y() + 20, glass.w() - 4, Math.max(0, glass.h() - 21));
+        if (bed) {
+            var table = new Rect(bounds.x(), bounds.y(), bounds.w() - ScrollView.BAR - 2, bounds.h());
+            var model = reactorModel.bed();
+            overviewScroll.layout(bounds, bounds.right() - ScrollView.BAR, com.wormzjl.icheme.client.gui.common.ReactorFigure.bedHeight(model, table.w(), measure));
+            jumpToSamplePending = revealSamplePhase = false;
+            canvas.clip(bounds);
+            com.wormzjl.icheme.client.gui.common.ReactorFigure.drawBed(canvas, table, model, overviewScroll.offset());
+            canvas.unclip();
+            overviewScroll.drawBar(canvas, skin);
+            return;
+        }
         if (source == null) {
             String missing = tr(menu.clientData() == null ? "overview.waiting" : "overview.no_boundary_connections");
             canvas.clip(bounds);
@@ -1540,7 +1598,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var units = new OperationColumn.Units(temperatureUnit, pressureUnit, flowRateUnit, mass);
             var order = CompositionTable.componentOrder(MaterialRuntime.active());
             boolean coolingTower = coolingKind != null && coolingKind.coolingTower();
-            var cards = sources.stream().map(option -> {
+            var cards = sources.stream().filter(option -> reactorModel == null || !option.key().equals(ReactorOverviewData.BED)).map(option -> {
                 var card = OperationReadouts.vesselCard(option.key(), option.label(), option.inventory(), sample(option),
                         overviewPhases.get(option.key()), units, FluidDeviceScreen::assemblyText,
                         this::overviewComponentName, order, compact);
@@ -1666,6 +1724,87 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if (!tip.isEmpty()) hovered = String.join("\n", tip);
     }
 
+    /** The reactor's strip and live profile in {@code glass} (W4.6, option B), its thermowell's or zone's hover under the pointer. */
+    private void renderReactorFigure(GuiCanvas canvas, @Nullable Rect glass) {
+        if (glass == null) {
+            reactorFigureLayout = null;
+            return;
+        }
+        var input = reactorModel.figure();
+        if (reactorFigureLayout == null || reactorFigureLayout.input() != input || !reactorFigureLayout.area().equals(glass))
+            reactorFigureLayout = com.wormzjl.icheme.client.gui.common.ReactorFigure.layout(glass, input, canvas.measure());
+        com.wormzjl.icheme.client.gui.common.ReactorFigure.draw(canvas, reactorFigureLayout);
+        var tip = reactorFigureLayout.tip(hoverX, hoverY);
+        if (!tip.isEmpty()) hovered = String.join("\n", tip);
+    }
+
+    /** The reactor's overview of {@code view} (null before the first delivery), in the player's units. */
+    private ReactorOverviewData.Overview reactorModel(@Nullable FluidView view) {
+        return reactorOverview.view(view, reactorUnits(), FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText);
+    }
+
+    /** The reactor's pages write their values in the player's units, as the boiler's do. */
+    private com.wormzjl.icheme.client.gui.common.ReactorColumn.Units reactorUnits() {
+        var units = boilerUnits();
+        return new com.wormzjl.icheme.client.gui.common.ReactorColumn.Units() {
+            public String pressure(double pascals) { return units.pressure(pascals); }
+            public String pressureSymbol() { return units.pressureSymbol(); }
+            public String temperature(double kelvin) { return units.temperature(kelvin); }
+            public String temperatureSymbol() { return units.temperatureSymbol(); }
+            public String number(double value) { return units.number(value); }
+            public String flow(double kgPerSecond) { return units.flow(kgPerSecond); }
+            public String flowSymbol() { return units.flowSymbol(); }
+            public double temperatureValue(double kelvin) { return temperatureUnit.display(kelvin); }
+        };
+    }
+
+    /**
+     * The reactor's Overview door: its Readings, Zones and Quench valves (ReactorColumn), then its wall's Corrosion; a fitted
+     * valve's group goes before the Corrosion ({@link #deviceRows}, as a drum's).
+     */
+    private List<Column.Row> reactorRows() {
+        var data = menu.clientData();
+        var rows = new ArrayList<Column.Row>(com.wormzjl.icheme.client.gui.common.ReactorColumn.overview(reactorModel(data == null ? null : data.view()).column(),
+                reactorUnits(), FluidDeviceScreen::tr));
+        var wall = data == null ? null : deviceMeters().wall(FluidDeviceScreen::assemblyText);
+        if (wall != null) rows.add(DeviceColumn.integrity(wall, FluidDeviceScreen::tr));
+        return VesselOverview.alignedUnits(rows);
+    }
+
+    /** The Quench or the Catalyst page's rows, from the last published page (W4.6). */
+    private List<Column.Row> reactorPageRows() {
+        var data = menu.clientData();
+        var in = reactorModel(data == null ? null : data.view()).column();
+        return page == Page.QUENCH ? com.wormzjl.icheme.client.gui.common.ReactorColumn.quench(in, canEdit(), reactorUnits(), FluidDeviceScreen::tr)
+                // The loading menu's refusal is not published yet (W3.2): the column's last row stays empty.
+                : com.wormzjl.icheme.client.gui.common.ReactorColumn.catalyst(in, canEdit(), null, reactorUnits(), FluidDeviceScreen::tr);
+    }
+
+    /** The data the reactor page's rows were last placed from: they are placed again for their texts when new data arrives. */
+    private FluidNetwork.MenuData reactorPageData;
+
+    /** The Quench or the Catalyst page's door column at the left of its glass, its widgets kept at their slots. */
+    private void buildReactorPage() {
+        door.layout(com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).door(), reactorPageRows(), GuiCanvas.measure(font));
+        reactorPageData = menu.clientData();
+        placedRows = null;
+        keepWidgets(this::deviceAction);
+    }
+
+    /** The Quench or the Catalyst page: its door (placed again when new data arrives), and the vessel's strip and profile on its glass. */
+    private void renderReactorPage(GuiCanvas canvas, Skin skin) {
+        var data = menu.clientData();
+        if (data != reactorPageData) {
+            reactorModel = null;
+            door.place(reactorPageRows(), GuiCanvas.measure(font));
+            reactorPageData = data;
+        }
+        drawDoor(canvas, skin);
+        if (pageBox == null) return;
+        if (reactorModel == null) reactorModel = reactorModel(data == null ? null : data.view());
+        renderReactorFigure(canvas, pageBox);
+    }
+
     private String overviewComponentName(String id) {
         return materialName(MaterialRuntime.active().name(id), InformationDetail.NORMAL);
     }
@@ -1706,6 +1845,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var connection = boilerFigureLayout == null ? null : boilerFigureLayout.hit(x, y);
             return connection != null && showConnection(overviewSources(), connection);
         }
+        // A reactor's strip and profile read on hover; its streams are stepped with ‹ › on the right glass.
+        if (reactorModel != null) return false;
         if (processModel != null) {
             var connection = processFigureLayout == null ? null : processFigureLayout.hit(x, y);
             return connection != null && showConnection(overviewSources(), connection);
@@ -2186,6 +2327,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     }
     /** The Overview's pane as its family builds it. */
     private List<Column.Row> paneRows(){
+        // A trickle-bed reactor's pane (W4.6) leads, before any process overview a first refresh may have given it.
+        if(page==Page.OVERVIEW&&reactor())return reactorRows();
         if(equipmentOverviewPage()&&processOverview!=null&&processOverview.isRotating()) {
             var data=menu.clientData();
             if(data==null)return RotatingOverview.waitingRows(processOverview.isMover(),pressureUnit,FluidDeviceScreen::tr);
@@ -2337,6 +2480,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A solid fire's Fuel group (D8): the feeder's own screen replaces the page; its slots move items at once.
         else if(action.equals(StillDoor.OPEN_FEEDER))com.wormzjl.icheme.network.FeederNetwork.open(menu.containerId);
         else if(action.equals(BoilerColumn.ON)||action.equals(BoilerColumn.OFF))boilerSwitch(action.equals(BoilerColumn.ON));
+        // A reactor's Catalyst page (W4.6): the loading menu's own screen replaces the page, as the feeder's does. Its screen
+        // and its opening packet are the K1 thread's (protocol icheme-47).
+        else if(action.equals(com.wormzjl.icheme.client.gui.common.ReactorColumn.OPEN_LOADING)){
+            ReactorCatalystScreen.request(menu.containerId);
+        }
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         // A driver's own switch and mode (DriverDoor): drafts until Apply.

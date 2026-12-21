@@ -155,7 +155,9 @@ public final class ReactorElevation {
     }
 
     /**
-     * The tags' tops: each tag level with its tick, a tag that would touch the one under it moved up, so tags stand a line apart.
+     * The tags' tops: each tag level with its tick, a tag that would touch the one under it moved up, so tags stand a line apart;
+     * a stack that would rise over the strip's top moves down again under it. Where the strip is too short for a line each, the
+     * tags share its height.
      */
     public static int[] tagTops(Layout l) {
         int[] at = new int[l.wells().length];
@@ -163,7 +165,10 @@ public final class ReactorElevation {
         for (int j = 0; j < at.length; j++) order[j] = j;
         Arrays.sort(order, (a, b) -> Integer.compare(l.wells()[a], l.wells()[b]));
         for (int j = 0; j < at.length; j++) at[j] = l.wells()[j] - 4;
-        for (int k = order.length - 1; k > 0; k--) at[order[k - 1]] = Math.min(at[order[k - 1]], at[order[k]] - 9);
+        int gap = at.length < 2 ? 9 : Math.max(1, Math.min(9, (l.strip().h() - 9) / (at.length - 1)));
+        for (int k = order.length - 1; k > 0; k--) at[order[k - 1]] = Math.min(at[order[k - 1]], at[order[k]] - gap);
+        if (order.length > 0) at[order[0]] = Math.max(at[order[0]], l.strip().y());
+        for (int k = 1; k < order.length; k++) at[order[k]] = Math.max(at[order[k]], at[order[k - 1]] + gap);
         return at;
     }
 
@@ -288,6 +293,23 @@ public final class ReactorElevation {
             points.add(new int[]{(int) Math.round(x0 + (v - low) / span * (x1 - x0)), l.y(profile.depth()[i])});
         }
         return points;
+    }
+
+    /**
+     * A chart's value range from {@code range} (its least and most value): rounded out to a step of 1, 2 or 5 times a power of ten,
+     * about three steps; {low, high, step}. A range of one value is widened by 2 % of it (at least 1) each way. The designer's
+     * profile (S2) and the built reactor's live profile (W4.6) scale their axis with it.
+     */
+    public static double[] nice(double[] range) {
+        double low = range[0], high = range[1];
+        if (!(high > low)) {
+            double pad = Math.max(1, Math.abs(low) * .02);
+            low -= pad;
+            high += pad;
+        }
+        double raw = (high - low) / 3, power = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / power;
+        double step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power;
+        return new double[]{Math.floor(low / step) * step, Math.ceil(high / step) * step, step};
     }
 
     /** A line from ({@code x0}, {@code y0}) to ({@code x1}, {@code y1}), one px wide, with no gap where it is steep. */
