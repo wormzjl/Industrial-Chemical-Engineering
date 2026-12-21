@@ -17,7 +17,7 @@ import java.util.Optional;
  * the residue away (outlets 464 and 518 °C, every design near full removal), so the test could not tell designs apart. Nothing is solved for: the conditions
  * are the test's, the bed only simulates (the owner, 2026-12-12). Per feed: one {@link BedSolve} on the fresh catalyst,
  * sulfided, and its life ({@link BedLife}) over {@link #SPAN_HOURS} in steps of {@link #STEP_HOURS}, ending early where the
- * bed is spent (its pore mouths closed). Pure, on the shop's own thread ({@code CatalystTestRunner}), never on the tick;
+ * bed's pore mouths plug ({@code Regeneration.plugged}). Pure, on the shop's own thread ({@code CatalystTestRunner}), never on the tick;
  * {@code checkpoint} is called in every flash and march step and may throw to stop.
  *
  * <p>The feeds are made from the catalog's cut components by boiling range ({@link Feed}), never from a named crude: each
@@ -83,11 +83,11 @@ public final class CatalystTrial {
     /**
      * A feed tested: the shares of its sulfur, nitrogen and metals the fresh bed removed ({@code metals} NaN where the feed
      * carries none); the free metal's effectiveness in the fresh pellet (the 1.5 nm class, {@link Wear.Pass#effectiveness});
-     * the sulfur removed after {@link #READ_HOURS} (NaN where the life ended before); the hours after which the bed was spent,
-     * its pore mouths closed (NaN where it was not); and where a later step's solve refused, its hours and reason (NaN and
+     * the sulfur removed after {@link #READ_HOURS} (NaN where the life ended before); the hours after which the bed's pore mouths
+     * plugged ({@code Regeneration.plugged}, NaN where they did not); and where a later step's solve refused, its hours and reason (NaN and
      * empty where none did).
      */
-    public record Tested(double sulfur, double nitrogen, double metals, double effectiveness, double sulfurAfter, double spentHours, double stoppedHours,
+    public record Tested(double sulfur, double nitrogen, double metals, double effectiveness, double sulfurAfter, double pluggedHours, double stoppedHours,
                          String stoppedWhy) implements Outcome {
     }
 
@@ -199,10 +199,11 @@ public final class CatalystTrial {
             int t = axis.tag(m);
             if (t >= 0 && stream.tag(t) > 0) metals = true;
         }
+        double carrier = com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(bed.records());
         var first = new BedSolve.Solved[1];
         double[] after = {Double.NaN};
         BedLife.Solve solve = (hours, states, mark) -> {
-            if (com.wormzjl.icheme.science.catalyst.Regeneration.spent(pellet, states.getFirst())) throw new Spent(hours);
+            if (com.wormzjl.icheme.science.catalyst.Regeneration.plugged(pellet, states.getFirst(), carrier)) throw new Plugged(hours);
             var inputs = new BedSolve.Inputs(reactor, catalysts, bed.records(), axis, bed.cuts(), states, inlet, hydrogen, List.of(), STEP_HOURS);
             var outcome = BedSolve.solve(inputs, held, checkpoint);
             if (outcome instanceof BedSolve.Refused r) throw new Refusal(hours, r.reason());
@@ -211,12 +212,12 @@ public final class CatalystTrial {
             if (Double.isNaN(after[0]) && hours >= READ_HOURS - 1e-9) after[0] = s.readings().sulfur();
             return new BedLife.Solved(s.passes(), s.conditions(), s.classes(), s.readings());
         };
-        double spent = Double.NaN, stopped = Double.NaN;
+        double plugged = Double.NaN, stopped = Double.NaN;
         String why = "";
         try {
             BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, SPAN_HOURS, STEP_HOURS, new double[0]);
-        } catch (Spent end) {
-            spent = end.hours;
+        } catch (Plugged end) {
+            plugged = end.hours;
         } catch (Refusal refused) {
             if (first[0] == null) return new Refused(refused.getMessage());
             // A step later in the life refused: the fresh bed stands, and the life is read to where it stopped.
@@ -227,7 +228,7 @@ public final class CatalystTrial {
         if (fresh == null) return new Refused("the bed solve gave nothing");
         var r = fresh.readings();
         double effectiveness = fresh.passes().isEmpty() ? Double.NaN : fresh.passes().getFirst().effectiveness()[0];
-        return new Tested(r.sulfur(), r.nitrogen(), metals ? r.metals() : Double.NaN, effectiveness, after[0], spent, stopped, why);
+        return new Tested(r.sulfur(), r.nitrogen(), metals ? r.metals() : Double.NaN, effectiveness, after[0], plugged, stopped, why);
     }
 
     /**
@@ -256,11 +257,11 @@ public final class CatalystTrial {
         }
     }
 
-    /** The bed spent before a step: the life ends there. */
-    private static final class Spent extends RuntimeException {
+    /** The bed's pore mouths plugged before a step: the life ends there. */
+    private static final class Plugged extends RuntimeException {
         final double hours;
 
-        Spent(double hours) {
+        Plugged(double hours) {
             super(null, null, false, false);
             this.hours = hours;
         }

@@ -127,7 +127,9 @@ class CatalystComponentCodecTest {
         var pellet = Pellet.of(record.design(), MaterialCatalog.bundled().catalysts());
         var back = through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, worn);
         assertEquals(Activity.of(pellet, worn, 1).mouthFill(), Activity.of(pellet, back, 1).mouthFill());
-        assertEquals(Regeneration.spent(pellet, worn), Regeneration.spent(pellet, back));
+        double carrier = Regeneration.freeCarrier(MaterialCatalog.bundled().reactions());
+        assertEquals(Regeneration.spent(pellet, worn, carrier), Regeneration.spent(pellet, back, carrier));
+        assertEquals(Regeneration.plugged(pellet, worn, carrier), Regeneration.plugged(pellet, back, carrier));
     }
 
     /** Equal states compare equal and encode equal; a state one bit apart in the mouth's share does not; -0.0 and 0.0 are one state. */

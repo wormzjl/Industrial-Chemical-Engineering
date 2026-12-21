@@ -15,8 +15,14 @@ public final class Regeneration {
      */
     public static final double SHOP_KELVIN = 723.15, SHOP_HOURS = 12;
 
-    /** The mouth fill at which a pellet's pore mouth is closed. */
-    public static final double CLOSED = 1 - 1e-9;
+    /**
+     * The ratio of the free metal carriers' diameter to the mouth pore at which a pore mouth counts as plugged, λ* (the main
+     * thread's choice, 2026-12-22, unsourced): there the hindrance (1 − λ)^3.5 leaves the free carriers 3.2e-4 of their
+     * diffusivity. The deposit alone never closes a mouth: it stops when the mouth meets the carriers' diameter, so the fill's
+     * ceiling is 1 − (d / core)². On the shop's residue test the plug's hour moves from 10 500 h at 0.7 to 11 000 h at 0.9
+     * (SPENT_RULE_REVIEW.md).
+     */
+    public static final double PLUG_RATIO = .9;
 
     /** The catalyst after a burn: its state, and its design (a chelated preparation is standard after a burn). */
     public record Burnt(CatalystDesign design, CatalystState state) {}
@@ -36,8 +42,33 @@ public final class Regeneration {
         return new Burnt(design, burnt);
     }
 
-    /** Whether {@code state} has closed the pore mouth of {@code pellet}: the mouth layer's mesopores are full of the metals' deposit, or no pore volume is open (to 1e-12 of it). */
-    public static boolean spent(Pellet pellet, CatalystState state) {
-        return Activity.of(pellet, state, 1).mouthFill() >= CLOSED || Wear.open(pellet, state) <= 1e-12 * pellet.poreVolume();
+    /**
+     * The free metal carriers' diameter, m: the smallest fixed size of the {@code demetallation} records in {@code reactions}
+     * (the records the bed solve hands to {@link Wear}); 0 where none has one, and then no mouth plugs by its metals.
+     */
+    public static double freeCarrier(java.util.List<com.wormzjl.icheme.science.reaction.Reaction> reactions) {
+        double least = Double.POSITIVE_INFINITY;
+        for (var r : reactions)
+            if (r.law() instanceof com.wormzjl.icheme.science.reaction.Reaction.Catalytic law
+                    && law.family() == com.wormzjl.icheme.science.reaction.Reaction.Catalytic.Family.DEMETALLATION && !law.size().ownMolecule())
+                least = Math.min(least, law.size().diameterMetres());
+        return Double.isFinite(least) ? least : 0;
+    }
+
+    /**
+     * Whether the pore mouth of {@code pellet} in {@code state}, as it stands (coke and deposit), is plugged to free metal carriers
+     * of {@code freeCarrier} metres: the mouth pore at most {@code freeCarrier / }{@link #PLUG_RATIO}, or no pore volume open (to
+     * 1e-12 of it). The state alone: no hours, no temperature.
+     */
+    public static boolean plugged(Pellet pellet, CatalystState state, double freeCarrier) {
+        return Activity.of(pellet, state, 1).mouthPore() <= freeCarrier / PLUG_RATIO || Wear.open(pellet, state) <= 1e-12 * pellet.poreVolume();
+    }
+
+    /**
+     * Whether {@code state} is spent: what the shop's burn ({@link #SHOP_KELVIN}, {@link #SHOP_HOURS}) leaves is still
+     * {@link #plugged}, so a burn cannot open it.
+     */
+    public static boolean spent(Pellet pellet, CatalystState state, double freeCarrier) {
+        return plugged(pellet, burn(pellet, state, SHOP_KELVIN, SHOP_HOURS).state(), freeCarrier);
     }
 }

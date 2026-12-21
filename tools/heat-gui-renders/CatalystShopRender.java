@@ -84,11 +84,11 @@ final class CatalystShopRender {
             new CatalystTrial.Tested(TrialNumbers.GAS_OIL[0], TrialNumbers.GAS_OIL[1], TrialNumbers.GAS_OIL[5], TrialNumbers.GAS_OIL[2], TrialNumbers.GAS_OIL[3], TrialNumbers.GAS_OIL[4], Double.NaN, ""),
             new CatalystTrial.Tested(TrialNumbers.RESIDUE[0], TrialNumbers.RESIDUE[1], TrialNumbers.RESIDUE[5], TrialNumbers.RESIDUE[2], TrialNumbers.RESIDUE[3], TrialNumbers.RESIDUE[4], Double.NaN, ""));
 
-    /** The numbers of the run: sulfur, nitrogen, free metal effectiveness, sulfur after 2000 h, spent hours, metals removed. */
+    /** The numbers of the run: sulfur, nitrogen, free metal effectiveness, sulfur after 2000 h, hours to the pore mouths' plug, metals removed. */
     static final class TrialNumbers {
         static final double[] DIESEL = {.95529, .83681, .90987, .90454, Double.NaN, Double.NaN};
         static final double[] GAS_OIL = {.91794, .71303, .75965, .86361, Double.NaN, Double.NaN};
-        static final double[] RESIDUE = {.98245, .93050, .67190, .94264, Double.NaN, .73349};
+        static final double[] RESIDUE = {.98245, .93050, .67190, .94264, 11000, .73349};
     }
 
     static void draw(GuiPrototypes.Door d, Case c) {
