@@ -446,6 +446,35 @@ class EquipmentShapeCompatTest {
         assertEquals(List.of("support 3 -> 5 (its zones' least)"), read.repairs());
     }
 
+    /**
+     * A saved trickle bed whose stated zones allow a lower skirt than its computed beds keeps that skirt: four 7 m zones in a
+     * 0.4 m pilot stand on 3 m, where its computed four beds need 5 m; a lower skirt still rises to the zones' least.
+     */
+    @Test
+    void aSavedReactorKeepsTheLowerSkirtItsZonesAllow() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var tall = List.of(7., 7., 7., 7.);
+        int computed = ProcessUnit.minSupport(kind, .4, 4), least = ProcessUnit.minSupport(kind, .4, 4, tall, EquipmentShape.ALL_QUENCH);
+        assertEquals(List.of(5, 3), List.of(computed, least));
+        var low = EquipmentShape.unit(kind, .4, 4, Heading.NORTH, computed).withStated(least, tall, EquipmentShape.ALL_QUENCH).withThermowells(List.of(1., 20.));
+        var read = EquipmentShellBlockEntity.readShape(saved(low));
+        assertEquals(List.of(), read.repairs());
+        assertEquals(low, read.shape());
+        var tag = saved(low);
+        tag.putInt("Support", 2);
+        read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(low, read.shape());
+        assertEquals(List.of("support 2 -> 3 (its zones' least)"), read.repairs());
+        // Zones it refuses are dropped, and the skirt read on the computed beds' least says it rose.
+        tag = saved(low);
+        var refused = new net.minecraft.nbt.ListTag();
+        for (double h : List.of(9., 7., 7., 7.)) refused.add(net.minecraft.nbt.DoubleTag.valueOf(h));
+        tag.put("ZoneHeights", refused);
+        read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(computed, read.shape().support());
+        assertTrue(read.repairs().contains("support 3 -> 5"), read.repairs().toString());
+    }
+
     /** A constructor's draft keeps its demister across a save and a load and a form switch, and builds it only on a drum. */
     @Test
     void aConstructorKeepsItsDemisterAcrossAReload() {

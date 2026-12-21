@@ -115,6 +115,30 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
      * not negative, 0 with the quench off. Never repairs a value.
      */
     public static ReactorDesign checked(ReactorDesign design, CatalystCatalog catalog) {
+        checked(design);
+        for (int i = 0; i < design.zones.size(); i++) {
+            var zone = design.zones.get(i);
+            if (zone.catalyst.isEmpty()) continue;
+            Pellet pellet;
+            try {
+                pellet = Pellet.of(zone.catalyst.get(), catalog);
+            } catch (IllegalArgumentException refused) {
+                throw new IllegalArgumentException("zones[" + i + "].catalyst." + refused.getMessage(), refused);
+            }
+            double capacity = capacityKilograms(zone.heightMetres, design.diameterMetres, pellet.bulkDensity());
+            if (zone.catalystKilograms > capacity * (1 + 1e-9))
+                throw new IllegalArgumentException("zones[" + i + "].catalyst_kilograms: at most the zone's " + capacity + " kg at the pellet's bulk density, got " + zone.catalystKilograms);
+        }
+        return design;
+    }
+
+    /**
+     * {@code design} if every value lies in its range, as {@link #checked(ReactorDesign, CatalystCatalog)} checks it, but for
+     * what needs the catalog: a catalyst's ids and the mass a zone holds at its pellet's bulk density. A design read from a
+     * block or a packet is checked so (S1.6): it travels by value, as a catalyst item's design does, and the reactor checks it
+     * against its own records.
+     */
+    public static ReactorDesign checked(ReactorDesign design) {
         range("diameter_metres", design.diameterMetres, NARROWEST, WIDEST);
         int n = design.zones.size();
         if (n < FEWEST_ZONES || n > MOST_ZONES) throw new IllegalArgumentException("zones: " + FEWEST_ZONES + " to " + MOST_ZONES + ", got " + n);
@@ -125,18 +149,12 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
             if (!(zone.catalystKilograms >= 0) || Double.isInfinite(zone.catalystKilograms))
                 throw new IllegalArgumentException(mass + ": not negative and finite, got " + zone.catalystKilograms);
             if (zone.catalyst.isEmpty() && zone.catalystKilograms != 0) throw new IllegalArgumentException(mass + ": 0 with no catalyst, got " + zone.catalystKilograms);
-            if (zone.catalyst.isPresent()) {
-                Pellet pellet;
+            if (zone.catalyst.isPresent())
                 try {
                     CatalystDesign.checked(zone.catalyst.get());
-                    pellet = Pellet.of(zone.catalyst.get(), catalog);
                 } catch (IllegalArgumentException refused) {
                     throw new IllegalArgumentException("zones[" + i + "].catalyst." + refused.getMessage(), refused);
                 }
-                double capacity = capacityKilograms(zone.heightMetres, design.diameterMetres, pellet.bulkDensity());
-                if (zone.catalystKilograms > capacity * (1 + 1e-9))
-                    throw new IllegalArgumentException(mass + ": at most the zone's " + capacity + " kg at the pellet's bulk density, got " + zone.catalystKilograms);
-            }
         }
         if (design.distributors.size() != n - 1) throw new IllegalArgumentException("distributors: one between each two zones, " + (n - 1) + ", got " + design.distributors.size());
         for (int i = 0; i < design.distributors.size(); i++) {

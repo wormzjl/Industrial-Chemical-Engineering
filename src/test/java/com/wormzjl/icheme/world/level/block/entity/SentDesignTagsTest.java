@@ -10,6 +10,10 @@ import com.wormzjl.icheme.science.equipment.ColumnTrays;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.UnitDesign;
 import com.wormzjl.icheme.science.equipment.SentDesign;
+import com.wormzjl.icheme.science.catalyst.CatalystDesign;
+import com.wormzjl.icheme.science.equipment.ReactorLayout;
+import com.wormzjl.icheme.science.reactor.ReactorDesign;
+import java.util.Optional;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
 import java.io.IOException;
@@ -45,6 +49,31 @@ class SentDesignTagsTest {
     /** A machine's duty (batch 2026-11-03-rotating-machinery W4): an image written before the shape's duty field reads back with
      * the default duty of its size, which its expected text does not show. */
     private static final java.util.regex.Pattern DUTY = java.util.regex.Pattern.compile(", duty=MachineDuty\\[[^\\]]*\\]");
+    /** The corpus image of the trickle beds' designs (batch 2026-12-11-catalyst-trickle-bed, S1.6): a reactor's design beside its shape. */
+    private static final String REACTOR_IMAGE = "designs-reactor.snbt";
+
+    private static final CatalystDesign CATALYST = new CatalystDesign("trilobe", CatalystDesign.Form.TRILOBE, 1.3e-3, 3, Optional.of("gamma_alumina"), .52e-3,
+            7.6e-9, 0, List.of(new CatalystDesign.Loading("molybdenum", .149), new CatalystDesign.Loading("nickel", .031)), CatalystDesign.Additives.NONE,
+            CatalystDesign.Preparation.STANDARD, Optional.empty(), CatalystDesign.Delivery.OXIDE);
+
+    /**
+     * Trickle beds as Send to block stores them, each zone's expected catalyst at 0 kg: a 2 m reactor of three zones whose second
+     * distributor does not inject, with four thermowells; and a 0.4 m pilot of four 7 m zones on the 3 m skirt they allow, where
+     * its computed beds need 5 m.
+     */
+    static List<SentDesign> reactorDesigns() {
+        var three = new ReactorDesign(2, List.of(new ReactorDesign.Zone(4, Optional.of(CATALYST), 0), new ReactorDesign.Zone(5, Optional.of(CATALYST), 0),
+                new ReactorDesign.Zone(1, Optional.empty(), 0)), List.of(new ReactorDesign.Distributor(true, 3), new ReactorDesign.Distributor(false, 0)),
+                List.of(new ReactorDesign.Thermowell(0, 0), new ReactorDesign.Thermowell(0, 2), new ReactorDesign.Thermowell(1, 5), new ReactorDesign.Thermowell(2, 1)),
+                new ReactorDesign.Sets(6e6, new double[]{1.5, 0}));
+        var zone = new ReactorDesign.Zone(7, Optional.of(CATALYST), 0);
+        var pilot = new ReactorDesign(.4, List.of(zone, zone, zone, zone), List.of(new ReactorDesign.Distributor(true, .05), new ReactorDesign.Distributor(true, .05),
+                new ReactorDesign.Distributor(true, .05)), List.of(new ReactorDesign.Thermowell(3, 6.5)), new ReactorDesign.Sets(4e6, new double[]{.01, .02, 0}));
+        var out = new ArrayList<SentDesign>();
+        for (var reactor : List.of(three, pilot))
+            out.add(new SentDesign("R-10" + out.size(), "", 1, ReactorLayout.shape(reactor, EquipmentShape.Heading.NORTH, ReactorLayout.leastSupport(reactor), 0), null, reactor));
+        return out;
+    }
 
     /** Every size the stage proposes, as Send to block stores it, members and counts among them; and an air-then-water column. */
     static List<SentDesign> designs() {
@@ -58,6 +87,7 @@ class SentDesignTagsTest {
         var trimmed = new ColumnComponents(ColumnComponents.Condenser.AIR_THEN_WATER, ColumnComponents.Pump.STANDARD, List.of(ColumnComponents.Pump.STANDARD), false, true,
                 new ColumnComponents.Units(2, 1, List.of(1), 3));
         out.add(SentDesign.column("T-102", new ColumnDesign(new ColumnTrays(20, 15, List.of(8), List.of(21), List.of(new ColumnTrays.Pumparound(8, 6)), trimmed), 3)));
+        out.addAll(reactorDesigns());
         return out;
     }
 
@@ -160,20 +190,23 @@ class SentDesignTagsTest {
      */
     @Test
     void everyCorpusImageReadsAsItWasSaved() throws IOException, com.mojang.brigadier.exceptions.CommandSyntaxException {
-        var current = CORPUS.resolve("designs-" + FIELDS + ".snbt");
-        if (!Files.exists(current)) {
-            var written = Path.of("build/compat/simulator/designs-" + FIELDS + ".snbt");
+        var missing = new ArrayList<String>();
+        for (var image : Map.of("designs-" + FIELDS + ".snbt", designs(), REACTOR_IMAGE, reactorDesigns()).entrySet()) {
+            var current = CORPUS.resolve(image.getKey());
+            if (Files.exists(current)) continue;
+            var written = Path.of("build/compat/simulator/" + image.getKey());
             Files.createDirectories(written.getParent());
             var lines = new ArrayList<String>();
-            for (var design : designs()) {
+            for (var design : image.getValue()) {
                 var entry = new CompoundTag();
                 entry.put("Saved", SentDesignTags.write(design));
-                entry.putString("Expected", design.toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));
+                entry.putString("Expected", expected(design));
                 lines.add(entry.toString());
             }
             Files.write(written, lines, StandardCharsets.UTF_8);
-            fail("No corpus image of designs fields " + FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
+            missing.add("copy " + written.toAbsolutePath() + " to " + current);
         }
+        if (!missing.isEmpty()) fail("No corpus image: " + missing);
         try (var files = Files.list(CORPUS)) {
             for (var file : files.sorted().toList())
                 for (var line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
@@ -186,8 +219,84 @@ class SentDesignTagsTest {
                     assertTrue(read.whole(), file + ": " + read.repairs());
                     // A desalter's operating pressure (shape fields 19) reads none here: the images name the shape before it.
                     // A shape without a steam service (shape fields 20) prints as it did before the field.
-                    assertEquals(entry.getString("Expected"), read.designs().getFirst().toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"), file.toString());
+                    assertEquals(entry.getString("Expected"), expected(read.designs().getFirst()), file.toString());
                 }
         }
+    }
+
+    /**
+     * A design as an image records it: the text of its fields, those a later field revision added at their defaults left out
+     * (a desalter's operating pressure, shape fields 19; a kettle's service, 20; a trickle bed's stated fields, 21; a design with
+     * no reactor's design, S1.6).
+     */
+    private static String expected(SentDesign design) {
+        return design.toString().replace(", reactor=null]", "]").replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]")
+                .replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
+    }
+
+    /**
+     * A trickle bed's design travels with its shape (S1.6): a shape without one, a design that does not build its shape and a
+     * damaged field each leave the entry unread, kept as saved and named; a reactor's design goes with a trickle bed only.
+     */
+    @Test
+    void aReactorsDesignTravelsWithItsShapeOrTheEntryIsKept() {
+        var designs = reactorDesigns();
+        var sent = designs.getFirst();
+        assertThrows(IllegalArgumentException.class, () -> new SentDesign("R-1", "", 1, sent.shape(), null, null));
+        var drum = designs().getFirst();
+        assertThrows(IllegalArgumentException.class, () -> new SentDesign("V-1", "", 1, drum.shape(), drum.column(), sent.reactor()));
+        assertThrows(IllegalArgumentException.class, () -> new SentDesign("R-1", "", 1, designs.getLast().shape(), null, sent.reactor()));
+
+        var none = SentDesignTags.write(sent);
+        none.remove("Reactor");
+        var other = SentDesignTags.write(sent);
+        other.put("Reactor", ReactorDesignTags.write(designs.getLast().reactor()));
+        var damaged = SentDesignTags.write(sent);
+        damaged.getCompound("Reactor").remove("OutletPressure");
+        var list = SentDesignTags.write(designs, List.of());
+        list.add(none);
+        list.add(other);
+        list.add(damaged);
+        var read = SentDesignTags.read(list);
+        assertEquals(designs, read.designs());
+        assertEquals(List.of(none, other, damaged), read.unread());
+        assertEquals(List.of("design 2: A reactor's design goes with a trickle bed's shape, and only with one", "design 3: The reactor's design does not build its shape",
+                "design 4: OutletPressure: missing"), read.repairs());
+        assertEquals(list, SentDesignTags.write(read.designs(), read.unread()), "written back as saved");
+    }
+
+    /**
+     * An imported trickle bed builds the shape it was sent with, to the bit, its skirt the one its zones allow; the draft keeps its
+     * design across a save and a load with no repair, and a skirt under the zones' least rises to it, named.
+     */
+    @Test
+    void anImportedReactorBuildsItsShapeAndTheDraftKeepsItsDesign() {
+        var fresh = EquipmentConstructorBlockEntity.Design.DEFAULT;
+        for (var sent : reactorDesigns()) {
+            var draft = fresh.landed(sent);
+            assertEquals(sent.reactor(), draft.reactor());
+            // A constructor facing south builds a structure heading north, as a sent design's shape heads.
+            assertEquals(sent.shape(), draft.shape(Direction.SOUTH));
+            var tag = new CompoundTag();
+            EquipmentConstructorBlockEntity.writeDesign(tag, draft);
+            var repairs = new ArrayList<String>();
+            assertEquals(draft, EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add));
+            assertEquals(List.of(), repairs);
+        }
+        var pilot = fresh.landed(reactorDesigns().getLast());
+        assertEquals(3, pilot.support(), "four 7 m zones keep the 0.4 m pilot on 3 m");
+        var tag = new CompoundTag();
+        EquipmentConstructorBlockEntity.writeDesign(tag, pilot);
+        tag.putInt("Support", 2);
+        var repairs = new ArrayList<String>();
+        assertEquals(pilot, EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add));
+        assertEquals(List.of("support 2 -> 3 (its zones' least)"), repairs);
+        // A design that does not read is dropped, named; the computed beds then take their own skirt.
+        tag.getCompound("Reactor").remove("Zones");
+        repairs.clear();
+        var dropped = EquipmentConstructorBlockEntity.readDesign(tag, fresh, repairs::add);
+        assertNull(dropped.reactor());
+        assertEquals(5, dropped.support());
+        assertEquals(List.of("reactor design (Zones: missing) -> none", "support 2 -> 5"), repairs);
     }
 }

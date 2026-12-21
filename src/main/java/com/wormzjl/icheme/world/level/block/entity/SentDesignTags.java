@@ -10,7 +10,9 @@ import net.minecraft.nbt.Tag;
 /**
  * The tags of the designs Send to block stores on a process simulator (batch 2026-11-02-process-simulator, {@code SIZING_PLAN.md} section
  * 3.7): one compound a design, its fields by name. They are equipment facts (AGENTS.md): append-only, a missing field at its default, the
- * shape read through the shape's own repair ({@link EquipmentShellBlockEntity#readShape}) and a column's design through {@link ColumnDesignTags}.
+ * shape read through the shape's own repair ({@link EquipmentShellBlockEntity#readShape}), a column's design through {@link ColumnDesignTags} and a
+ * trickle-bed reactor's through {@link ReactorDesignTags} (S1.6; a reactor's shape without one, or a design that does not build its shape, does
+ * not read).
  * An entry that does not read, a kind this build no longer has above all, is kept as saved and written back, so no change of code drops it.
  * The wire carries the same tags; the server takes an upload only when it reads whole, with no repair.
  */
@@ -49,6 +51,8 @@ public final class SentDesignTags {
         EquipmentShellBlockEntity.writeShape(shape, design.shape());
         tag.put("Shape", shape);
         if (design.column() != null) tag.put("Column", ColumnDesignTags.write(design.column()));
+        // A trickle-bed reactor's design (S1.6), its zones, distributors, thermowells and sets: only on a reactor.
+        if (design.reactor() != null) tag.put("Reactor", ReactorDesignTags.write(design.reactor()));
         return tag;
     }
 
@@ -95,8 +99,9 @@ public final class SentDesignTags {
                 int index = i;
                 var column = entry.contains("Column", Tag.TAG_COMPOUND)
                         ? ColumnDesignTags.read(entry.getCompound("Column"), repair -> repairs.add("design " + index + ": " + repair)) : null;
+                var reactor = entry.contains("Reactor", Tag.TAG_COMPOUND) ? ReactorDesignTags.read(entry.getCompound("Reactor")) : null;
                 int count = entry.contains("Count", Tag.TAG_INT) ? entry.getInt("Count") : 1;
-                designs.add(new SentDesign(entry.getString("Tag"), entry.getString("Member"), count, shape.shape(), column));
+                designs.add(new SentDesign(entry.getString("Tag"), entry.getString("Member"), count, shape.shape(), column, reactor));
             } catch (IllegalArgumentException invalid) {
                 unread.add(entry);
                 repairs.add("design " + i + ": " + invalid.getMessage());
