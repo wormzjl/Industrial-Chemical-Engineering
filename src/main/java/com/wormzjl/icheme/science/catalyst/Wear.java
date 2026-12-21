@@ -168,16 +168,90 @@ public final class Wear {
      * per promoter atom (stated, no source: NiS and CoS taken for Ni3S2 and Co9S8). Noble metals hold none.
      */
     public static double sulfurDemand(CatalystDesign design, CatalystCatalog catalog) {
-        double moles = 0;
+        return sulfurByRole(design, catalog).total();
+    }
+
+    /** The sulfur a fully sulfided catalyst holds, kg per kg, on its base metal ({@code base}) and on its promoter ({@code promoter}). */
+    public record SulfurHeld(double base, double promoter) {
+        public double total() { return base + promoter; }
+    }
+
+    /** {@link #sulfurDemand} by role: the base metal's sulfur and the promoter's. */
+    public static SulfurHeld sulfurByRole(CatalystDesign design, CatalystCatalog catalog) {
+        double base = 0, promoter = 0;
         for (var loading : design.loadings()) {
             var phase = catalog.phases().get(loading.phase());
             if (phase == null) throw new IllegalArgumentException("phases: unknown catalyst phase " + loading.phase());
-            moles += switch (phase.role()) {
-                case BASE -> 2 * loading.massShare() / phase.molarMass();
-                case PROMOTER -> loading.massShare() / phase.molarMass();
-                case NOBLE -> 0;
-            };
+            switch (phase.role()) {
+                case BASE -> base += 2 * loading.massShare() / phase.molarMass();
+                case PROMOTER -> promoter += loading.massShare() / phase.molarMass();
+                case NOBLE -> { }
+            }
         }
-        return moles * SULFUR;
+        return new SulfurHeld(base * SULFUR, promoter * SULFUR);
+    }
+
+    /** Hydrogen's, oxygen's and carbon's atomic masses, kg/mol: the bookkeeping's (sulfur's is {@link #SULFUR}). */
+    public static final double HYDROGEN_ATOM = .001008, OXYGEN_ATOM = .015999, CARBON_ATOM = .012011;
+
+    /**
+     * A conversion of a zone's catalyst for the ledger (W3.5, W3.6): {@code made} the gases made, mol by compound id, signed
+     * (consumed below 0); {@code solid} the change of the catalyst's own mass, kg (coke and sulfur leaving below 0, the oxide's
+     * oxygen arriving above 0), so the gases' mass made plus {@code solid} is 0.
+     */
+    public record Conversion(java.util.Map<String, Double> made, double solid) {
+        public Conversion { made = java.util.Map.copyOf(made); }
+    }
+
+    /**
+     * The gases of sulfiding a zone of {@code catalystKilograms} from the sulfided share {@code from} to {@code to}, its full
+     * sulfur {@code held}. A rise turns the oxides to sulfides: on the base metal MoO3 + 2 H2S + H2 → MoS2 + 3 H2O (per sulfur
+     * atom one hydrogen sulfide and half a hydrogen taken, one and a half water made, one and a half oxygen atoms leaving the
+     * solid); on the promoter NiO + H2S → NiS + H2O. A fall in hot gas without hydrogen sulfide gives the sulfur back as
+     * hydrogen sulfide on hydrogen (S + H2 → H2S per atom), the metal left reduced; the base and promoter fall alike.
+     */
+    public static Conversion sulfiding(SulfurHeld held, double from, double to, double catalystKilograms) {
+        double d = to - from;
+        var made = new java.util.TreeMap<String, Double>();
+        if (d == 0 || catalystKilograms == 0) return new Conversion(made, 0);
+        double base = held.base() * catalystKilograms * d / SULFUR, promoter = held.promoter() * catalystKilograms * d / SULFUR;
+        double solid;
+        if (d > 0) {
+            made.put("HydrogenSulfide", -(base + promoter));
+            made.put("Hydrogen", -.5 * base);
+            made.put("Water", 1.5 * base + promoter);
+            solid = (base + promoter) * SULFUR - (1.5 * base + promoter) * OXYGEN_ATOM;
+        } else {
+            double s = -(base + promoter);
+            made.put("Hydrogen", -s);
+            made.put("HydrogenSulfide", s);
+            solid = -s * SULFUR;
+        }
+        return new Conversion(made, solid);
+    }
+
+    /** A zone's step: its state after it, and the gases its sulfiding took or gave ({@link #sulfiding}). */
+    public record ZoneStep(CatalystState state, Conversion sulfiding) {}
+
+    /**
+     * One zone of {@code catalystKilograms}, one step of the unit's cadence (W3.4 to W3.6, for {@code ReactorOperation}):
+     * {@code pass} and {@code solved} are the zone's from the cycle's bed solve (its deposit rates, made for {@code solved.hours()});
+     * the step lasts {@code hours} process hours, the oil scaled to it. The metals and the coke laid ({@link #lay}), then
+     * sintering ({@link #sinter}) and sulfiding ({@link #sulfide}) at the zone's temperature {@code solved.kelvin()}, with
+     * {@code hydrogenSulfide} in the gas or not.
+     */
+    public static ZoneStep zoneStep(Pellet pellet, CatalystState state, List<MetalClass> classes, Pass pass, Conditions solved, double hours,
+                                    boolean hydrogenSulfide, SulfurHeld held, double catalystKilograms) {
+        if (!(hours >= 0) || !(solved.hours() > 0)) throw new IllegalArgumentException("zone step: hours at least 0 on a solve of hours above 0");
+        var c = solved;
+        if (hours != solved.hours()) {
+            double scale = hours / solved.hours();
+            c = new Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * scale, hours, c.cokeLevel(), c.cokeReference(), c.vanadium(), c.nickel(),
+                    c.asphaltenes(), c.clusterDiameter());
+        }
+        var laid = lay(pellet, state, classes, pass, c);
+        var sintered = sinter(pellet, laid, c.kelvin(), hours);
+        var sulfided = sulfide(sintered, held.total(), hydrogenSulfide, c.kelvin(), hours);
+        return new ZoneStep(sulfided.state(), sulfiding(held, sintered.sulfided(), sulfided.state().sulfided(), catalystKilograms));
     }
 }
