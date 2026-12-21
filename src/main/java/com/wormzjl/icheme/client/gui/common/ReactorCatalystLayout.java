@@ -42,8 +42,8 @@ public final class ReactorCatalystLayout {
     public static final Rect COLUMN = new Rect(UNLOAD_GROUP.right() + 6, TOP, WIDTH - 10 - UNLOAD_GROUP.right() - 6, WINDOW.y() - 2 - TOP);
     /** The units' place in the column: "items" whole in the tests' font. */
     public static final int UNIT_PLACE = 30;
-    /** The most zones a trickle bed has (1 to 4 beds, {@code TrickleBedReactorDesign}); the selector fits them. */
-    public static final int MOST_ZONES = 4;
+    /** The most zones a trickle bed has ({@code ReactorDesign.MOST_ZONES}); the selector fits them. */
+    public static final int MOST_ZONES = com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_ZONES;
 
     /** The well of the menu's slot {@code index} ({@link ReactorCatalystGeometry}). */
     public static Rect well(int index) {
