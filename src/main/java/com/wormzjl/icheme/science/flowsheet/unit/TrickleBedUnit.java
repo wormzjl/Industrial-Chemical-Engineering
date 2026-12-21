@@ -437,7 +437,7 @@ public final class TrickleBedUnit implements UnitModel {
         double stopped = Double.NaN;
         String why = "";
         try {
-            BedLife.run(pellets, worn, solve, LIFE_HOURS, LIFE_STEP_HOURS, new double[0]);
+            BedLife.run(pellets, worn, solve, LIFE_HOURS, LIFE_STEP_HOURS, new double[0], carrier);
         } catch (FlowsheetFailure refused) {
             stopped = steps.isEmpty() ? age : steps.getLast().hours() + LIFE_STEP_HOURS;
             why = refused.arguments().isEmpty() ? refused.key() : String.join(", ", refused.arguments());
