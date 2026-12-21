@@ -240,7 +240,7 @@ public final class EquipmentNetwork {
                     value(Field.STILL, still, stored.still()), value(Field.MATERIAL, material, stored.material()), value(Field.DEMISTER, demister, stored.demister()),
                     value(Field.BYPASS, exchangerBypass, stored.exchangerBypass()),
                     value(Field.PRESSURE, operatingPressure, stored.operatingPressure()),
-                    value(Field.SERVICE, service, stored.service()));
+                    value(Field.SERVICE, service, stored.service()), stored.reactor());
         }
 
         private <T> T value(Field field, T sent, T stored) {
@@ -828,7 +828,9 @@ public final class EquipmentNetwork {
             return;
         }
         try {
-            int placed = EquipmentStructure.place(player.serverLevel(), vessel.origin(), vessel.shape(), design.paint(), design.name(), Integer.MAX_VALUE, player);
+            // An imported trickle bed's design (S1.6) stays with what it built: its registration cell keeps it.
+            var reactor = vessel.shape().kind() == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR ? design.reactor() : null;
+            int placed = EquipmentStructure.place(player.serverLevel(), vessel.origin(), vessel.shape(), design.paint(), design.name(), Integer.MAX_VALUE, player, reactor);
             com.wormzjl.icheme.runtime.tutorial.TutorialTriggers.EQUIPMENT_BUILT.get().trigger(player, vessel.shape());
             var at = vessel.origin().toShortString();
             var kind = Component.translatable("gui.icheme.vessel.title." + vessel.shape().kind().name().toLowerCase(java.util.Locale.ROOT));

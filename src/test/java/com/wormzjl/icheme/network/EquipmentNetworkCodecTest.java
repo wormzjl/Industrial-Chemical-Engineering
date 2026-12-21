@@ -73,7 +73,8 @@ class EquipmentNetworkCodecTest {
         // icheme-42 (batch 2026-12-09-boiler-revision): D8's solid fire feeder menu and its payloads; a boiler's on/off switch
         // in its edit form's set points.
         // icheme-43 (batch 2026-12-12-catalyst-item-shop, C1.5): the catalyst shop's payloads.
-        assertEquals("icheme-43", NetworkProtocol.VERSION);
+        // icheme-44 (batch 2026-12-11-catalyst-trickle-bed, S1.6): a trickle bed's design in the sent designs and the draft.
+        assertEquals("icheme-44", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 
@@ -116,6 +117,35 @@ class EquipmentNetworkCodecTest {
             assertEquals(type, read.design(STORED).exchangerType());
             assertEquals(fitted, read.design(STORED).shape(net.minecraft.core.Direction.NORTH).exchangerBypass());
         }
+    }
+
+    /**
+     * A trickle bed's design (protocol icheme-44, S1.6) lands on the draft with its shape; the server's wire draft keeps the stored one,
+     * as it keeps an imported column, since the client never sends it; the answer's draft carries it; it goes with a trickle bed only.
+     */
+    @Test
+    void aReactorsDesignCrossesWithTheDraftAndNeverFromTheClient() {
+        var zone = new com.wormzjl.icheme.science.reactor.ReactorDesign.Zone(2, java.util.Optional.empty(), 0);
+        var reactor = new com.wormzjl.icheme.science.reactor.ReactorDesign(.6, List.of(zone, zone), List.of(new com.wormzjl.icheme.science.reactor.ReactorDesign.Distributor(false, 0)),
+                List.of(new com.wormzjl.icheme.science.reactor.ReactorDesign.Thermowell(1, 1.5)), new com.wormzjl.icheme.science.reactor.ReactorDesign.Sets(3e6, new double[]{0}));
+        var shape = com.wormzjl.icheme.science.equipment.ReactorLayout.shape(reactor, EquipmentShape.Heading.NORTH,
+                com.wormzjl.icheme.science.equipment.ReactorLayout.leastSupport(reactor), 0);
+        var sent = new SentDesign("R-1", "", 1, shape, null, reactor);
+        var stored = SentDesignTags.read(SentDesignTags.unwrap(SentDesignTags.wrap(List.of(sent))));
+        assertTrue(stored.whole(), stored.repairs().toString());
+        assertEquals(List.of(sent), stored.designs());
+        var draft = Design.DEFAULT.landed(sent);
+        assertEquals(reactor, draft.reactor());
+        assertEquals(shape, draft.shape(net.minecraft.core.Direction.SOUTH), "a constructor facing south builds a structure heading north");
+        var read = roundTrip(EquipmentNetwork.ConstructorPayload.STREAM_CODEC, EquipmentNetwork.ConstructorPayload.of(AT, draft, EquipmentNetwork.Action.KEEP));
+        assertEquals(reactor, read.design(draft).reactor(), "the server keeps its own");
+        assertNull(read.design(STORED).reactor(), "the client sends none");
+        var tag = new net.minecraft.nbt.CompoundTag();
+        com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.writeDesign(tag, draft);
+        var answered = com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.readDesign(tag, Design.DEFAULT, repair -> fail(repair));
+        assertEquals(reactor, answered.reactor());
+        var drum = EquipmentShape.drum(2, 4, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 2);
+        assertThrows(IllegalArgumentException.class, () -> new SentDesign("V-1", "", 1, drum, null, reactor));
     }
 
     /**

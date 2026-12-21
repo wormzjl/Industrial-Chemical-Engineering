@@ -128,6 +128,8 @@ public final class EquipmentConstructorScreen extends Screen {
     private ColumnTrays trays;
     /** The column design imported from a column calculator, the only one a column is built from (plan 2026-10-26, section 4.5); null before an import. */
     private @Nullable ColumnDesign column;
+    /** The imported trickle bed's design (S1.6): only an import sets it, and the screen states no zones by hand. */
+    private com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign reactor;
     /** A drum's side connections, fitted to the drum ({@link #fitConnections}), and the one the page edits. */
     private final List<EquipmentShape.Connection> connections = new ArrayList<>();
     /** The drum's diameter, length, support and orientation the connections were last fitted to. */
@@ -231,6 +233,7 @@ public final class EquipmentConstructorScreen extends Screen {
         name = design.name();
         form = design.form();
         column = design.column();
+        reactor = design.reactor();
         diameter = design.diameter();
         tangentLength = design.tangentLength();
         duty = design.duty();
@@ -269,7 +272,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The draft; always valid, because every stepper is clamped to the bounds of its parameter. */
     public Design design() {
         return new Design(diameter, tangentLength, form, support, new VesselPlacement(forward, right, up), trays, List.copyOf(connections), paint, bank, hasBoot(), outlet(),
-                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,service);
+                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,service,reactor);
     }
 
     private static Skin skin() {

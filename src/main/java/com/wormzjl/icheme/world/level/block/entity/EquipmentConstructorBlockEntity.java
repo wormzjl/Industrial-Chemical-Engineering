@@ -50,6 +50,11 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
      * placement and the paint stay the player's. Without one, the column form shows {@code trays} at {@code diameter} (a
      * design saved before imports were required) and builds nothing.
      *
+     * <p>{@code reactor}: a trickle-bed reactor's design an import landed (batch 2026-12-11-catalyst-trickle-bed, S1.6): the
+     * trickle bed form builds the shape it gives ({@link com.wormzjl.icheme.science.equipment.ReactorLayout}), whatever the
+     * sizes, and the built structure keeps it ({@link EquipmentShellBlockEntity#reactorDesign}). Kept across a form switch,
+     * as the imported column is; only an import sets it. The screen states no zones by hand.
+     *
      * <p>{@code turns}: the column's side nozzles the player turned (finding F3, owner decision 2026-10-27), applied to
      * whichever trays the column shows; every other side nozzle takes its side by itself. Kept across an import and a
      * form switch; a turn for a nozzle the column does not have changes nothing.
@@ -59,7 +64,18 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                          @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, com.wormzjl.icheme.science.equipment.TowerBank towerBank, String name,
                          MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
                          com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
-                         double operatingPressure, EquipmentShape.Service service) {
+                         double operatingPressure, EquipmentShape.Service service, @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.reactor.ReactorDesign reactor) {
+        /** A design with no reactor's design: every design but an imported trickle bed's (S1.6). */
+        public Design(double diameter, int tangentLength, VesselPlacement.Form form, int support, VesselPlacement placement, ColumnTrays trays,
+                      List<EquipmentShape.Connection> connections, Paint paint, ProcessUnit.Bank bank, boolean boot, int outlet,
+                      @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, com.wormzjl.icheme.science.equipment.TowerBank towerBank, String name,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType, com.wormzjl.icheme.science.equipment.BatchStillOptions still,
+                      com.wormzjl.icheme.science.integrity.Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
+                      double operatingPressure, EquipmentShape.Service service) {
+            this(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, turns, towerBank, name, duty,
+                    exchangerType, still, material, demister, exchangerBypass, operatingPressure, service, null);
+        }
+
         /** A design of a reboiler (shape fields 20): every design saved before a kettle's service. */
         public Design(double diameter, int tangentLength, VesselPlacement.Form form, int support, VesselPlacement placement, ColumnTrays trays,
                       List<EquipmentShape.Connection> connections, Paint paint, ProcessUnit.Bank bank, boolean boot, int outlet,
@@ -76,7 +92,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          */
         public Design withService(EquipmentShape.Service value) {
             return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
-                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, value);
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, value, reactor);
         }
         /**
          * A design with no operating pressure of its own (D0): a desalter drafted by hand builds at
@@ -97,7 +113,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          */
         public Design withOperatingPressure(double value) {
             return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
-                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, value, service);
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, value, service, reactor);
         }
 
         /** The operating pressure a desalter of this design builds at, Pa absolute: its own, else the start value. */
@@ -115,7 +131,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         public Design withExchangerBypass(ExchangerBypass value) {
             return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet,
-                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, value, operatingPressure, service);
+                    column, turns, towerBank, name, duty, exchangerType, still, material, demister, value, operatingPressure, service, reactor);
         }
 
         /** A design without a demister (shape fields 14): every design saved before the pad. */
@@ -163,10 +179,10 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         /** This design whose structure is built named {@code value} (cleaned; empty: unnamed). */
         public Design withName(String value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,value,duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,value,duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service, reactor);
         }
         public Design withExchangerType(com.wormzjl.icheme.science.equipment.ExchangerType value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,value,still,material,demister,exchangerBypass,operatingPressure, service);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,value,still,material,demister,exchangerBypass,operatingPressure, service, reactor);
         }
 
         /**
@@ -174,7 +190,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          * a form whose structure registers no fluid device builds carbon steel ({@link #shape}).
          */
         public Design withMaterial(com.wormzjl.icheme.science.integrity.Metallurgy value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure, service);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure, service, reactor);
         }
 
         /**
@@ -182,15 +198,15 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
          * form switch, as the boot is; a form that builds no drum builds without ({@link #shape}).
          */
         public Design withDemister(boolean value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure, service);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure, service, reactor);
         }
 
         /** This design with batch still options {@code value} (W6: the constructor's heater, condenser and stages). */
         public Design withStill(com.wormzjl.icheme.science.equipment.BatchStillOptions value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure, service);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,towerBank,name,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure, service, reactor);
         }
         public Design withTowerBank(com.wormzjl.icheme.science.equipment.TowerBank value) {
-            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,value,name,duty, exchangerType, still, material, demister, exchangerBypass,operatingPressure, service);
+            return new Design(diameter,tangentLength,form,support,placement,trays,connections,paint,bank,boot,outlet,column,turns,value,name,duty, exchangerType, still, material, demister, exchangerBypass,operatingPressure, service, reactor);
         }
         /** A new column's trays: twenty, fed in the middle. */
         public static final ColumnTrays TRAYS = ColumnTrays.simple(20, 10);
@@ -251,11 +267,11 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             UnitDesign.requireCatalogLength(form.kind(), diameter, tangentLength);
             // Validates the shape from the parameters (a compact constructor assigns the fields after its body); the
             // facing does not change what is valid.
-            shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, EquipmentShape.Heading.NORTH);
+            shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, reactor, EquipmentShape.Heading.NORTH);
         }
 
         private EquipmentShape layoutShape(Direction facing) {
-            return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT)
+            return shape(diameter, tangentLength, form, support, trays, connections, bank, boot, outlet, column, turns, duty, reactor, form.front(facing.getStepX(), facing.getStepZ())).withTowerBank(form.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER?towerBank:com.wormzjl.icheme.science.equipment.TowerBank.ONE).withExchangerType(form.kind()==EquipmentShape.Kind.EXCHANGER?exchangerType:com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD).withStill(form.kind()==EquipmentShape.Kind.BATCH_STILL?still:com.wormzjl.icheme.science.equipment.BatchStillOptions.DEFAULT)
                     // A shell boiler's heater is the draft's heater (steam generation batch, WP4: EquipmentShape.BoilerHeater.of).
                     .withBoilerHeater(form.kind()==EquipmentShape.Kind.SHELL_BOILER?EquipmentShape.BoilerHeater.of(still.heater()):EquipmentShape.BoilerHeater.SOLID)
                     // A kettle's service is part of its layout (batch 2026-12-09-boiler-revision: a steam generator's valves).
@@ -272,7 +288,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
 
         /** This design with the column's side nozzles turned as {@code next}. */
         public Design withTurns(List<ColumnTrays.Turn> next) {
-            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, next, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service);
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, next, towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service, reactor);
         }
 
         /** Whether this design builds: anything but a column without an imported design. */
@@ -287,7 +303,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         public Design imported(ColumnDesign imported) {
             double d = imported.diameter();
             return new Design(d, tangentLength, VesselPlacement.Form.COLUMN, Math.max(support, EquipmentShape.minimumSkirt(d)), placement, trays, connections, paint,
-                    bank, boot, 0, imported, turns,towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service);
+                    bank, boot, 0, imported, turns,towerBank, name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service, reactor);
         }
 
         /**
@@ -312,7 +328,8 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                     drum ? shape.boot() : boot, shape.outlet(), column, turns, kind == EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER ? shape.towerBank() : towerBank, name, shape.duty(), kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerType() : exchangerType, kind == EquipmentShape.Kind.BATCH_STILL ? shape.still() : kind == EquipmentShape.Kind.SHELL_BOILER ? still.withHeater(shape.boilerHeater().still()) : still, shape.material(), drum ? shape.demister() : demister,
                     kind == EquipmentShape.Kind.EXCHANGER ? shape.exchangerBypass() : exchangerBypass,
                     kind == EquipmentShape.Kind.DESALTER ? shape.operatingPressure() : operatingPressure,
-                    kind == EquipmentShape.Kind.KETTLE ? shape.service() : service);
+                    kind == EquipmentShape.Kind.KETTLE ? shape.service() : service,
+                    kind == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? sent.reactor() : reactor);
         }
 
         /** Preserves placement and paint when shape-dependent edits cannot be applied to a different form. */
@@ -320,7 +337,7 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             return new Design(result.diameter, result.tangentLength, result.form, result.support,
                     merge(placement, edited.placement, result.placement), result.trays, result.connections,
                     merge(paint, edited.paint, result.paint), result.bank, result.boot, result.outlet, result.column,
-                    result.turns, result.towerBank, result.name, result.duty, result.exchangerType, result.still, result.material, result.demister, result.exchangerBypass, result.operatingPressure, result.service);
+                    result.turns, result.towerBank, result.name, result.duty, result.exchangerType, result.still, result.material, result.demister, result.exchangerBypass, result.operatingPressure, result.service, result.reactor);
         }
 
         /** Applies edits made since this preview to the server's actual import result. */
@@ -346,23 +363,33 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
                     result.name, merge(duty, edited.duty, result.duty), merge(exchangerType, edited.exchangerType, result.exchangerType),
                     merge(still, edited.still, result.still), merge(material, edited.material, result.material),
                     merge(demister, edited.demister, result.demister), merge(exchangerBypass, edited.exchangerBypass, result.exchangerBypass),
-                    merge(operatingPressure, edited.operatingPressure, result.operatingPressure), merge(service, edited.service, result.service));
+                    merge(operatingPressure, edited.operatingPressure, result.operatingPressure), merge(service, edited.service, result.service), result.reactor);
         }
 
         private static <T> T merge(T before, T edited, T result) {
             return Objects.equals(before, edited) ? result : edited;
         }
 
-        /** {@code edited}, a design the player sent, with this design's imported column: only an import sets it. */
+        /** This design with the imported reactor's design {@code value} on a skirt {@code support} m high (S1.6: a draft read back). */
+        public Design withReactor(@org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.reactor.ReactorDesign value, int support) {
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, turns, towerBank, name, duty,
+                    exchangerType, still, material, demister, exchangerBypass, operatingPressure, service, value);
+        }
+
+        /** {@code edited}, a design the player sent, with this design's imported column and reactor: only an import sets them. */
         public Design keepingColumn(Design edited) {
             return new Design(edited.diameter, edited.tangentLength, edited.form, edited.support, edited.placement, edited.trays, edited.connections, edited.paint,
-                    edited.bank, edited.boot, edited.outlet, column, edited.turns,edited.towerBank, name, edited.duty, edited.exchangerType, edited.still, edited.material, edited.demister, edited.exchangerBypass, edited.operatingPressure, edited.service);
+                    edited.bank, edited.boot, edited.outlet, column, edited.turns,edited.towerBank, name, edited.duty, edited.exchangerType, edited.still, edited.material, edited.demister, edited.exchangerBypass, edited.operatingPressure, edited.service, reactor);
         }
 
         /** The shape; an outlet the form does not turn to is refused ({@link EquipmentShape#outlets}); a machine carries its design point. */
         private static EquipmentShape shape(double diameter, int tangentLength, VesselPlacement.Form form, int support, ColumnTrays trays,
                                             List<EquipmentShape.Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet,
-                                            @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, MachineDuty duty, EquipmentShape.Heading front) {
+                                            @org.jetbrains.annotations.Nullable ColumnDesign column, List<ColumnTrays.Turn> turns, MachineDuty duty,
+                                            @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.reactor.ReactorDesign reactor, EquipmentShape.Heading front) {
+            // An imported trickle bed (S1.6) is the one its design builds: its diameter, a bed a zone, its zones, quench and thermowells.
+            if (form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && reactor != null)
+                return com.wormzjl.icheme.science.equipment.ReactorLayout.shape(reactor, front, support, outlet);
             if (form.designed()) {
                 var shape = EquipmentShape.designed(form.kind(), diameter, tangentLength, front, support, form.kind() == EquipmentShape.Kind.AIR_COOLER ? bank : ProcessUnit.Bank.ONE, outlet);
                 return UnitDesign.of(form.kind()).hasDuty() ? shape.withDuty(duty) : shape;
@@ -566,9 +593,21 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         boolean drum = form.kind() == EquipmentShape.Kind.DRUM, lying = drum && form.orientation().horizontal(), boot = tag.getBoolean("Boot");
         int[] savedConnections = tag.getIntArray("Connections"), savedBank = tag.getIntArray("Bank");
         UnitDesign.requireCatalogLength(form.kind(), tag.getDouble("Diameter"), tag.getDouble("TangentLength"));
-        var read = ShapeRepair.read(new ShapeRepair.Saved(form.kind().name(), "north", form.orientation().name(), tag.getDouble("Diameter"), tag.getInt("TangentLength"),
+        // An imported trickle bed's design (S1.6), read first: its zones may allow a lower skirt than its computed beds, so a
+        // trickle bed that has one is read on the computed least and its zones then take the skirt as saved (reactorOn).
+        com.wormzjl.icheme.science.reactor.ReactorDesign reactor = null;
+        if (tag.contains("Reactor"))
+            try {
+                if (!tag.contains("Reactor", net.minecraft.nbt.Tag.TAG_COMPOUND)) throw new IllegalArgumentException("not a compound");
+                reactor = ReactorDesignTags.read(tag.getCompound("Reactor"));
+            } catch (IllegalArgumentException invalid) {
+                repairs.accept("reactor design (" + invalid.getMessage() + ") -> none");
+            }
+        boolean stated = reactor != null && form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR;
+        var saved = new ShapeRepair.Saved(form.kind().name(), "north", form.orientation().name(), tag.getDouble("Diameter"), tag.getInt("TangentLength"),
                 tag.getInt("Support"), trays.encode(), savedConnections, boot && lying, tag.getInt("Outlet"), savedBank, null, List.of(), null,
-                EquipmentShellBlockEntity.savedDuty(tag)));
+                EquipmentShellBlockEntity.savedDuty(tag));
+        var read = ShapeRepair.read(stated ? ShapeRepair.computedSkirt(saved) : saved);
         read.repairs().forEach(repairs);
         var shape = read.shape();
         // A column's own length follows its trays; the design keeps the drum length it was saved with for another form.
@@ -590,17 +629,39 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             }
         var design = new Design(shape.diameter(), length, form, shape.support(), placement, shape.trays() != null ? shape.trays() : trays, connections, paint,
                 bank, lying ? shape.boot() : boot, shape.outlet(), null, turns, com.wormzjl.icheme.science.equipment.TowerBank.ONE, shape.duty());
-        if (!tag.contains("Column")) return design;
         // The imported column (shape fields 2): its own checks, then the skirt at least its least.
+        if (tag.contains("Column"))
+            try {
+                if (!tag.contains("Column", net.minecraft.nbt.Tag.TAG_COMPOUND)) throw new IllegalArgumentException("not a compound");
+                var column = ColumnDesignTags.read(tag.getCompound("Column"), repairs);
+                int skirt = Math.max(design.support(), EquipmentShape.minimumSkirt(column.diameter()));
+                if (form.column() && skirt != design.support()) repairs.accept("support " + design.support() + " -> " + skirt);
+                design = new Design(design.diameter(), design.tangentLength(), form, form.column() ? skirt : design.support(), placement, design.trays(), design.connections(),
+                        paint, design.bank(), design.boot(), design.outlet(), column, turns, design.towerBank(), design.duty());
+            } catch (IllegalArgumentException invalid) {
+                repairs.accept("column design (" + invalid.getMessage() + ") -> none");
+            }
+        return reactor == null ? design : reactorOn(design, reactor, stated, tag.getInt("Support"), repairs);
+    }
+
+    /**
+     * {@code design} with the imported reactor's design {@code reactor} (S1.6). On a trickle bed ({@code stated}) the skirt is
+     * the one saved where its zones allow it, else their least, a repair; a design that does not build is dropped, a repair,
+     * and a skirt the computed beds raised says so.
+     */
+    private static Design reactorOn(Design design, com.wormzjl.icheme.science.reactor.ReactorDesign reactor, boolean stated, int savedSupport,
+                                    java.util.function.Consumer<String> repairs) {
+        int support = design.support();
+        if (stated) {
+            int saved = Math.min(savedSupport, design.support()), least = com.wormzjl.icheme.science.equipment.ReactorLayout.leastSupport(reactor);
+            support = Math.max(saved, least);
+            if (support != saved) repairs.accept("support " + saved + " -> " + support + " (its zones' least)");
+        }
         try {
-            if (!tag.contains("Column", net.minecraft.nbt.Tag.TAG_COMPOUND)) throw new IllegalArgumentException("not a compound");
-            var column = ColumnDesignTags.read(tag.getCompound("Column"), repairs);
-            int skirt = Math.max(design.support(), EquipmentShape.minimumSkirt(column.diameter()));
-            if (form.column() && skirt != design.support()) repairs.accept("support " + design.support() + " -> " + skirt);
-            return new Design(design.diameter(), design.tangentLength(), form, form.column() ? skirt : design.support(), placement, design.trays(), design.connections(),
-                    paint, design.bank(), design.boot(), design.outlet(), column, turns, design.towerBank(), design.duty());
+            return design.withReactor(reactor, support);
         } catch (IllegalArgumentException invalid) {
-            repairs.accept("column design (" + invalid.getMessage() + ") -> none");
+            repairs.accept("reactor design (" + invalid.getMessage() + ") -> none");
+            if (stated && design.support() > savedSupport) repairs.accept("support " + savedSupport + " -> " + design.support());
             return design;
         }
     }
@@ -632,6 +693,8 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
         tag.putBoolean("Boot", design.boot());
         tag.putInt("Outlet", design.outlet());
         if (design.column() != null) tag.put("Column", ColumnDesignTags.write(design.column()));
+        // An imported trickle bed's design (S1.6), as a sent design carries it: only when the draft has one.
+        if (design.reactor() != null) tag.put("Reactor", ReactorDesignTags.write(design.reactor()));
         if (!design.turns().isEmpty()) tag.put("Turns", ColumnDesignTags.writeTurns(design.turns()));
         DeviceNames.write(tag, design.name());
         if (!design.duty().equals(MachineDuty.NONE)) tag.put("Duty", EquipmentShellBlockEntity.writeDuty(design.duty()));
