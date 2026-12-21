@@ -351,6 +351,29 @@ class BedSolveAnchorsTest {
      * plant (diesel 50.5, jet fuel 29.4, naphtha 15.8, butanes 4.5 wt%), whose catalyst's kind is not printed; the
      * silica-alumina kernel is fitted to a distillate-selective catalyst. The code's numbers are pinned so a later move shows.
      */
+    /**
+     * A runaway (review K3R-09): Mohanty's gas oil once through the silica-alumina bed, adiabatic on the engine with every
+     * catalytic record, at inlets up to 450 °C. No stop above the catalyst's limit any more; a zone past the limit (773 K) is
+     * marked EXCURSION. Here the half-way flash finds no liquid (DRY_ZONE), so the second half has no rates: the bed has no law
+     * for vapour-phase hydrotreating.
+     */
+    @Test void aRunawayRunsPastTheOldStop() {
+        var silica = withSupport(design("reference"), "silica_alumina");
+        double catalyst = 2000, fresh = .4 * catalyst / 3600;
+        var design = oneZone(silica, catalyst, 1, 7, 15e6);
+        var oil = oil(mohantyGasOil(), fresh);
+        double hydrogen = .1 * oil.mass(AXIS.molarMass()) / AXIS.molarMass()[AXIS.hydrogen()];
+        for (double celsius : new double[]{400, 425, 450}) {
+            var run = solve(THERMO, design, CATALYTIC, oil, hydrogen, celsius + 273.15);
+            var zone = run.zone();
+            boolean excursion = run.solved().table().notices().contains(BedTable.Notice.EXCURSION);
+            System.out.printf("RUNAWAY silica-alumina at %.0f C: outlet %.2f K (rise %.2f K), mean %.2f K, steps %d, flashes %d, notices %s%n",
+                    celsius, zone.outletKelvin(), zone.outletKelvin() - zone.inletKelvin(), zone.meanKelvin(), run.steps(), run.flashes(), run.solved().table().notices());
+            assertTrue(Double.isFinite(zone.outletKelvin()) && Double.isFinite(zone.meanKelvin()));
+            if (zone.outletKelvin() > 773.15) assertTrue(excursion, "a zone past its catalyst's limit is marked");
+        }
+    }
+
     @Test void mohantysPlantLikeWithLike() {
         var feed = mohantyGasOil();
         var silica = withSupport(design("reference"), "silica_alumina");

@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -39,8 +40,9 @@ import java.util.function.Function;
  * saturation (its share of the capacity held) and each cut's mass cracked over the zone's cut flow (the products crack too); the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
  * the heat over the stream's heat capacity, the slope taken from the last flash: the zone above's for the first half (the
  * top zone: the thermo's heat capacity, or the stated estimate), the half-way {@code ph} flash's for the second;</li>
- * <li>the metals and asphaltenes by one {@link Wear#pass} at the zone's mean temperature, Simpson's on the march's three
- * states, {@code (inlet + 4 half + outlet) / 6}; a thermowell reads straight lines between the three;</li>
+ * <li>the metals and asphaltenes by one {@link Wear#pass} at the zone's mean temperature over the catalyst (each half's
+ * integral of the march's temperature, trapezoids between accepted steps, scaled so the half's ends meet its flashes); a
+ * thermowell reads the march's own temperature at its depth, scaled the same way;</li>
  * <li>the outlet by the cycle's own arithmetic ({@link BedCycle#apply}) at the zone's extents and a {@code ph} flash at the
  * inlet's enthalpy plus the heat, so the zone's energy closes exactly and the march's rise serves the kinetics only.</li>
  * </ol>
@@ -53,8 +55,6 @@ public final class BedSolve {
 
     /** The march's tolerance on the states: on {@code ln(1 + u)}, so a class's share left to a relative {@code 1e-4 (1 + u)}. */
     public static final double TOLERANCE = 1e-4;
-    /** A zone's march stops this far above its catalyst's limit temperature (K): the zone is marked {@code EXCURSION}. */
-    public static final double EXCURSION_KELVIN = 100;
     /** The coke law's reference hydrogen pressure, Pa (the law check's {@code COKE_REF.pH2}; its temperature is {@link CokeLaw#REFERENCE_KELVIN}). */
     public static final double COKE_REFERENCE_PASCAL = 12e6;
     /** The stated heat capacity estimate: hydrogen J/(mol K), every other component J/(kg K) (stated, no source; see {@link BedThermo#heatCapacity}). */
@@ -118,7 +118,11 @@ public final class BedSolve {
             Objects.requireNonNull(reference);
         }
 
-        /** {@code design}'s zones' catalysts from {@code catalog}. */
+        /**
+         * {@code design}'s zones' catalysts from {@code catalog}, and every catalog design's pellet resolved now into an immutable
+         * map the reference reads (review K3R-08: no catalog is kept); a design that does not resolve is left out, and a record
+         * naming it is refused by the solve.
+         */
         public static Catalysts of(ReactorDesign design, CatalystCatalog catalog) {
             var pellets = new ArrayList<Optional<Pellet>>();
             var kernels = new ArrayList<Optional<CatalystSupport.Kernel>>();
@@ -129,8 +133,15 @@ public final class BedSolve {
                 kernels.add(support.flatMap(CatalystSupport::kernel));
                 activities.add(support.isPresent() ? support.get().crackingActivity(zone.catalyst().get()) : 0.0);
             }
-            var cache = new java.util.HashMap<String, Pellet>();
-            return new Catalysts(pellets, kernels, activities, id -> cache.computeIfAbsent(id, k -> Pellet.of(Objects.requireNonNull(catalog.designs().get(k), "no catalyst design " + k).design(), catalog)));
+            var references = new java.util.HashMap<String, Pellet>();
+            for (var e : catalog.designs().entrySet()) {
+                try {
+                    references.put(e.getKey(), Pellet.of(e.getValue().design(), catalog));
+                } catch (IllegalArgumentException | NullPointerException unresolved) {
+                    // left out: a record naming it is refused
+                }
+            }
+            return new Catalysts(pellets, kernels, activities, Map.copyOf(references)::get);
         }
     }
 
@@ -169,7 +180,7 @@ public final class BedSolve {
     /** The stated estimate of a stream's heat capacity, J/K: {@link #HYDROGEN_HEAT_CAPACITY} per mole of hydrogen, {@link #OTHER_HEAT_CAPACITY} per kg of the rest. */
     public static double estimatedHeatCapacity(BedTable.Axis axis, double[] moles) {
         double c = 0;
-        for (int i = 0; i < moles.length; i++) c += i == axis.hydrogen() ? moles[i] * HYDROGEN_HEAT_CAPACITY : moles[i] * axis.molarMass()[i] * OTHER_HEAT_CAPACITY;
+        for (int i = 0; i < moles.length; i++) c += i == axis.hydrogen() ? moles[i] * HYDROGEN_HEAT_CAPACITY : moles[i] * axis.molarMass(i) * OTHER_HEAT_CAPACITY;
         return c;
     }
 
@@ -252,16 +263,47 @@ public final class BedSolve {
         return solve(in, thermo, checkpoint, null);
     }
 
+    /**
+     * The checkpoints a solve may pass before it is refused: its own bound, counted, the same on every machine (review W2R-07;
+     * no wall clock). About 20 times the most the anchors pass (the hottest runaway, 4 zones' worth).
+     */
+    public static final long BUDGET = 2_000_000;
+
+    /** Over its budget: thrown through the thermo and the march by the counting checkpoint, caught by the budgeted solve only. */
+    private static final class OverBudget extends RuntimeException {
+        OverBudget() {
+            super("over budget", null, false, false);
+        }
+    }
+
+    /** {@link #solve(Inputs, BedThermo, Runnable)} bounded at {@code budget} checkpoints: past it, refused with its reason. */
+    public static Outcome solve(Inputs in, BedThermo thermo, Runnable checkpoint, long budget) {
+        long[] count = {0};
+        try {
+            return solve(in, thermo, () -> {
+                checkpoint.run();
+                if (++count[0] > budget) throw new OverBudget();
+            }, null);
+        } catch (OverBudget over) {
+            return new Refused("the solve passed its budget of " + budget + " steps");
+        }
+    }
+
     /** {@link #solve(Inputs, BedThermo, Runnable)} with the tests' {@code probes} (null: none). */
     static Outcome solve(Inputs in, BedThermo thermo, Runnable checkpoint, Probes probes) {
         if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedSolves.increment();
         var axis = in.axis();
-        if (!thermo.components().equals(axis.components())) throw new IllegalArgumentException("the thermo's components are not the bed's axis");
+        if (!thermo.components().equals(axis.components())) return new Refused("the property package's components are not the bed's axis");
+        // the table's birth: a record that needs a compound or tag the axis lacks refuses the solve, so no cycle reads index -1
+        var laws = BedCycle.Laws.of(axis, in.records());
+        if (laws.refusal() != null) return new Refused(laws.refusal());
+        for (var r : in.records())
+            if (r.law() instanceof Reaction.Catalytic law && in.catalysts().reference().apply(law.referenceCatalyst()) == null)
+                return new Refused("record " + r.id() + "'s reference catalyst " + law.referenceCatalyst() + " is not in the catalog");
         var design = in.design();
         int zones = design.zones().size();
         double pascal = design.sets().outletPascal();
         double[] mass = axis.molarMass();
-        var laws = new BedCycle.Laws(axis, in.records());
         var notices = EnumSet.noneOf(BedTable.Notice.class);
         var zoneRows = new ArrayList<BedTable.Zone>();
         var passes = new ArrayList<Wear.Pass>();
@@ -297,12 +339,19 @@ public final class BedSolve {
             }
             var pellet = in.catalysts().pellets().get(z);
             int wellCount = wells(design, z).size();
+            // the zone's inlet as the cycle compares it, per kg of the bed's feed: its enthalpy and hydrogen, pure hydrogen's molar
+            // enthalpy at its temperature (a one-component flash, not counted with the bed's), and its heat capacity (its slope)
+            double perFeed = feedMass > 0 ? 1 / feedMass : 0, zoneEnthalpy = stream.enthalpy() * perFeed, zoneHydrogen = stream.moles()[axis.hydrogen()] * perFeed;
+            var unit = new double[mass.length];
+            unit[axis.hydrogen()] = 1;
+            double hydrogenEnthalpy = thermo.tp(phases.kelvin(), pascal, unit, checkpoint) instanceof Phases h ? h.enthalpy() : Double.NaN;
             if (pellet.isEmpty() || zone.catalystKilograms() == 0) {
                 zoneActivity[z] = 1;
                 double t = phases.kelvin();
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
-                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
+                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1,
+                        zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0));
                 continue;
             }
             var solvedZone = zone(in, laws, thermo, checkpoint, probes, z, pellet.get(), stream, phases, slope, notices);
@@ -315,10 +364,8 @@ public final class BedSolve {
             conditions.add(done.condition);
             zoneActivity[z] = done.activity;
             zoneDrop[z] = done.drop;
-            double[] deposit = new double[BedTable.METAL_CLASSES];
-            for (int q = 0; q < deposit.length; q++) deposit[q] = feedMass > 0 ? done.removed[q] * done.cutMass / feedMass : 0;
             zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
-                    done.wellKelvin, done.drop, done.wetting, deposit));
+                    done.wellKelvin, done.drop, done.wetting, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
         }
@@ -340,7 +387,7 @@ public final class BedSolve {
         double capacity = slope > 0 && inletMass > 0 ? 1 / slope / inletMass : 0;
         var reference = new BedTable.Reference(feedMass, in.hydrogen().moles()[axis.hydrogen()], inletKelvin0, inletMass > 0 ? inlet.enthalpy() / inletMass : 0, capacity,
                 hydrogenPascal0, shares, quenchFlows, zoneActivity, axis.components(), componentsIn);
-        var table = new BedTable(axis, in.records(), reference, zoneRows, notices);
+        var table = new BedTable(axis, in.records(), reference, zoneRows, notices, laws);
         var readings = new BedLife.Readings(removed(axis, "sulfur", inlet, stream), removed(axis, "nitrogen", inlet, stream),
                 metalsRemoved(axis, inlet, stream, "nickel", "vanadium"), metalsRemoved(axis, inlet, stream, "nickel"), metalsRemoved(axis, inlet, stream, "vanadium"),
                 removed(axis, "asphaltenes", inlet, stream), dropTotal);
@@ -382,8 +429,7 @@ public final class BedSolve {
         Wear.Pass pass;
         Wear.Conditions condition;
         List<Wear.MetalClass> classes = List.of();
-        double[] removed = new double[BedTable.METAL_CLASSES];
-        double activity, inletKelvin, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled, cutMass;
+        double activity, inletKelvin, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled;
         double[] wellKelvin = new double[0];
         BedStream outlet;
     }
@@ -461,7 +507,7 @@ public final class BedSolve {
         for (int i = 0; i < mass.length; i++) {
             liquidMass += phases.liquidMoles()[i] * mass[i];
             gasMass += phases.gasMoles()[i] * mass[i];
-            if (axis.cut()[i]) cutMass += phases.liquidMoles()[i] * mass[i];
+            if (axis.cut(i)) cutMass += phases.liquidMoles()[i] * mass[i];
         }
         var flow = BedHydraulics.of(liquidMass / area, gasMass / area, phases.liquidDensity(), phases.liquidViscosity(), phases.gasDensity(), phases.gasViscosity(),
                 BedHydraulics.SURFACE_TENSION, BedHydraulics.equivalentDiameter(pellet.length()), pellet.bedVoid());
@@ -469,13 +515,13 @@ public final class BedSolve {
         done.wetting = flow.wetting();
         double standard = thermo.standardDensity(phases.liquidMoles());
         var reference = referencePellet(in);
+        if (reference == null) return new RefusedZone("zone " + (z + 1) + " holds catalyst and the bed has no catalytic record");
         // the coke's reference level: the pellet's and the oil's asphaltenes (no temperature or hydrogen term), as the wear's passes count it
         int asphalteneTag = axis.tag("asphaltenes");
         double asphaltenesShare = asphalteneTag < 0 || cutMass <= 0 ? 0 : stream.tag(asphalteneTag) / cutMass;
         double cokeReference = CokeLaw.level(pellet, reference, asphaltenesShare, 1, CokeLaw.REFERENCE_KELVIN).atReference();
         var activity = Activity.of(pellet, state, cokeReference);
         done.activity = activity.sites();
-        done.cutMass = cutMass;
 
         boolean wet = phases.holdsLiquid() && liquidMass > 0 && cutMass > 0 && standard > 0;
         if (!wet) {
@@ -518,10 +564,10 @@ public final class BedSolve {
                     int product = law.makes().map(axis.components()::indexOf).orElse(-1);
                     if (parent < 0 || product < 0) continue;
                     for (int c = 0; c < mass.length; c++) {
-                        double amount = BedCycle.classAmount(laws, law, c, stream.tags());
+                        double amount = BedCycle.classAmount(laws, r, c, stream.tags());
                         if (!(amount > 0)) continue;
                         double d = BedKinetics.diameter(row, mass[c], cuts.standardDensity()[c] > 0 ? cuts.standardDensity()[c] : standard);
-                        klasses.add(new Klass(r, law, c, amount, row, d, product, axis.tagMolarMass()[parent]));
+                        klasses.add(new Klass(r, law, c, amount, row, d, product, axis.tagMolarMass(parent)));
                     }
                 }
                 case SATURATION -> {
@@ -554,7 +600,8 @@ public final class BedSolve {
                     for (int ck = 0; ck < nCuts; ck++) {
                         int c = cutIndex[ck];
                         double m = stream.moles()[c] * mass[c];
-                        if (!(cutMass > 0)) continue; // a cut absent at the inlet cracks what the heavier cuts make of it
+                        // a zone with no liquid cuts cracks nothing; a cut absent at the inlet (m 0) still cracks what the heavier cuts make of it
+                        if (!(cutMass > 0)) continue;
                         double rate = StangelandKernel.stangelandRate(k.a(), cuts.boilingKelvin()[c]);
                         if (!(rate > 0)) continue;
                         var row = kernelRows.row(ck);
@@ -598,7 +645,7 @@ public final class BedSolve {
         double nitrogenIn = nitrogenTag < 0 ? 0 : stream.tag(nitrogenTag);
         var half = half(axis, phases, thermo, slope, 0, standard);
         double ammoniaIn = axis.ammonia() >= 0 ? stream.moles()[axis.ammonia()] : 0;
-        double nitrogenAtom = nitrogenTag >= 0 ? axis.tagMolarMass()[nitrogenTag] : .014007;
+        double nitrogenAtom = nitrogenTag >= 0 ? axis.tagMolarMass(nitrogenTag) : .014007;
 
         // the metals' classes, whole oil
         double[] metalIn = new double[BedTable.METAL_CLASSES];
@@ -628,7 +675,9 @@ public final class BedSolve {
         // temperature between the two accepted steps that bracket its depth. The march gives the shape, the flashes the level:
         // a half's readings are scaled so that its ends meet the flashes (the flash carries the vaporisation the march leaves out).
         var pores = BedKinetics.pores(pellet, activity);
-        double halfMass = catalyst / 2, limit = pellet.limitKelvin() + EXCURSION_KELVIN;
+        // the march runs the whole zone (review K3R-09): a zone past its catalyst's limit is marked EXCURSION and the wear reads
+        // its temperature; a march that cannot complete refuses the solve, and the unit keeps its last table
+        double halfMass = catalyst / 2;
         var zoneWells = wells(design, z);
         int nw = zoneWells.size();
         double[] wellAt = new double[nw], wellRaw = new double[nw];
@@ -642,13 +691,12 @@ public final class BedSolve {
         done.hottest = phases.kelvin();
         done.halfKelvin = phases.kelvin();
         double endKelvin = phases.kelvin(), endHydrogen = 0;
-        boolean stopped = false;
         int steps = 0;
         for (int part = 0; part < 2; part++) {
             if (part == 1) {
                 // the half-way flash: the first half's extents by the cycle's arithmetic, at the inlet's enthalpy plus their heat
                 var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, meanT[0], metalIn, metal, asphaltenesLeft,
-                        vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows);
+                        vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass);
                 var applied = BedCycle.apply(laws, at, stream);
                 var mid = flash(thermo, design.sets().outletPascal(), applied.outlet(), half.startKelvin, checkpoint);
                 if (!(mid instanceof Phases midPhases)) return new RefusedZone("zone " + (z + 1) + " half-way: " + ((BedThermo.Refused) mid).reason());
@@ -682,16 +730,15 @@ public final class BedSolve {
                     double t = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st);
                     track.step(offset + x, t, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, st), t));
                 };
-                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, st -> kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st) > limit, observer);
+                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, null, observer);
                 steps += outcome.steps();
                 if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedMarchSteps.add(outcome.steps());
                 if (!outcome.complete()) return new RefusedZone("zone " + (z + 1) + "'s march did not complete in its " + (part == 0 ? "first" : "second") + " half (" + outcome.steps() + " steps)");
                 y = outcome.y();
-                if (outcome.stopped()) break;
                 if (quarters != null && piece == 0) {
                     // the probe's reference at the quarter: the extents so far by the cycle's arithmetic and a flash, as at half-way
                     var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, track.t, metalIn, metal, asphaltenesLeft,
-                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows);
+                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass);
                     var q = flash(thermo, design.sets().outletPascal(), BedCycle.apply(laws, at, stream).outlet(), track.t, checkpoint);
                     quarters.add(new double[]{z, part * .5 + .25, q instanceof Phases qp ? qp.kelvin() : Double.NaN});
                 }
@@ -705,7 +752,6 @@ public final class BedSolve {
             if (part == 0) { done.halfKelvin = flashEnd[0] = start[1] = marchEnd[1] = meanT[1] = endKelvin; meanH[1] = endHydrogen; }
             marched[part] = true;
             done.hottest = Math.max(done.hottest, track.hottest);
-            if (outcome.stopped()) { stopped = true; notices.add(BedTable.Notice.EXCURSION); break; }
         }
         for (int w = 0; w < nw; w++) if (Double.isNaN(wellRaw[w]) && !Double.isNaN(wellAt[w])) wellRaw[w] = wellAt[w] <= halfMass ? marchEnd[0] : marchEnd[1];
 
@@ -719,14 +765,14 @@ public final class BedSolve {
         double oil = cutMass * in.stepHours() * SECONDS_PER_HOUR / catalyst;
         var c = new Wear.Conditions(mean, half.viscosity, done.wetting, residence, oil, in.stepHours(), level.level(), level.atReference(), vRate, nRate, aRate, cluster);
         var pass = Wear.pass(pellet, state, metalClasses, metal, c);
-        for (int q = 0; q < metal.length; q++) { metal[q] -= pass.removed()[q]; done.removed[q] = pass.removed()[q]; }
+        for (int q = 0; q < metal.length; q++) metal[q] -= pass.removed()[q];
         asphaltenesLeft *= pass.asphaltenesLeft();
         done.pass = pass;
         done.condition = c;
 
         // the zone's extents, and the outlet by the cycle's arithmetic and a flash at the inlet's enthalpy plus the heat
         var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, mean, metalIn, metal, asphaltenesLeft, vanadiumRecord, nickelRecord,
-                asphalteneRecord, stream, standard, kernelRows);
+                asphalteneRecord, stream, standard, kernelRows, cutMass);
         done.entries = at;
         var applied = BedCycle.apply(laws, at, stream);
         var outlet = flash(thermo, design.sets().outletPascal(), applied.outlet(), endKelvin, checkpoint);
@@ -745,10 +791,10 @@ public final class BedSolve {
         return done;
     }
 
-    /** The reference catalyst the coke law counts against: the first catalytic record's. */
+    /** The reference catalyst the coke law counts against: the first catalytic record's; null with none. */
     private static Pellet referencePellet(Inputs in) {
         for (var r : in.records()) if (r.law() instanceof Reaction.Catalytic law) return in.catalysts().reference().apply(law.referenceCatalyst());
-        throw new IllegalArgumentException("a bed with no catalytic record");
+        return null;
     }
 
     /** A half's start: the flash's phases and the slope. */
@@ -765,7 +811,7 @@ public final class BedSolve {
         h.liquid = phases.liquidMoles().clone();
         h.hasGas = phases.holdsGas();
         double gas = 0, liquid = 0;
-        for (int i = 0; i < h.gas.length; i++) { gas += h.gas[i]; liquid += h.liquid[i] * axis.molarMass()[i]; }
+        for (int i = 0; i < h.gas.length; i++) { gas += h.gas[i]; liquid += h.liquid[i] * axis.molarMass(i); }
         h.gasTotal = gas;
         h.liquidVolume = liquid / h.liquidDensity;
         return h;
@@ -775,7 +821,7 @@ public final class BedSolve {
     private static Derived derive(BedTable.Axis axis, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, double[] y) {
         var d = new Derived();
         int nk = klasses.size(), ns = saturables.size();
-        double hydrogenMass = axis.molarMass()[axis.hydrogen()];
+        double hydrogenMass = axis.molarMass(axis.hydrogen());
         for (int k = 0; k < nk; k++) {
             var kl = klasses.get(k);
             double gone = -DeterministicMath.expm1(-DeterministicMath.expm1(y[k]));
@@ -883,13 +929,16 @@ public final class BedSolve {
         return sum;
     }
 
-    /** A zone's extents for the table. */
-    /** The table's conversions and cracks at a march state, solved at {@code kelvin}, in the columns' order ({@link BedTable.Entries}). */
+    /**
+     * The table's conversions and cracks at a march state, solved at {@code kelvin}, in the columns' order ({@link BedTable.Entries}).
+     * The metals' extents are on {@code cutMass}, the zone inlet's liquid cuts (kg/s), the basis the march carries them on (review
+     * K3R-03): the cycle then lays exactly the march's deposit.
+     */
     private static BedTable.Entries extents(Inputs in, BedCycle.Laws laws, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, double[] y,
                                    double kelvin, double[] metalIn, double[] metalLeft, double asphaltenesLeft, int vanadiumRecord, int nickelRecord,
-                                   int asphalteneRecord, BedStream stream, double standard, BedTable.KernelRows kernelRows) {
+                                   int asphalteneRecord, BedStream stream, double standard, BedTable.KernelRows kernelRows, double cutMass) {
         var axis = in.axis();
-        int n = axis.molarMass().length, words = BedTable.words(n);
+        int n = axis.components().size(), words = BedTable.words(n);
         long[] mask = new long[in.records().size() * words];
         int nk = klasses.size(), ns = saturables.size();
         double[] values = new double[2 * nk + ns + 3 + crackables.size()];
@@ -911,10 +960,8 @@ public final class BedSolve {
             BedTable.set(mask, s.record(), words, s.cut());
             values[at++] = (gained / x + held) / s.mass();
         }
-        // the metals: each class's extent over the whole oil, on every carrier that holds it
+        // the metals: each class's extent on the liquid cuts' basis, laid on every carrier that holds it
         double[] extent = new double[BedTable.METAL_CLASSES];
-        double cutMass = 0;
-        for (int i = 0; i < n; i++) if (axis.cut()[i]) cutMass += stream.moles()[i] * axis.molarMass()[i];
         for (int q = 0; q < extent.length; q++) {
             double in0 = cutMass > 0 ? metalIn[q] / cutMass : 0;
             extent[q] = in0 > 0 && metalLeft[q] < in0 ? -DeterministicMath.log(Math.max(Double.MIN_NORMAL, metalLeft[q] / in0)) : 0;
@@ -926,7 +973,7 @@ public final class BedSolve {
         for (int c = 0; c < n; c++) {
             for (int q = 0; q < metals.length; q++) {
                 if (metals[q] < 0 || !(metalExtent[q] > 0)) continue;
-                if (BedCycle.classAmount(laws, (Reaction.Catalytic) in.records().get(metals[q]).law(), c, stream.tags()) > 0) BedTable.set(mask, metals[q], words, c);
+                if (BedCycle.classAmount(laws, metals[q], c, stream.tags()) > 0) BedTable.set(mask, metals[q], words, c);
             }
         }
         for (int k = 0; k < crackables.size(); k++) {

@@ -167,6 +167,7 @@ class FluidFactsCompatTest {
         substation(world);
         gridSeamLanes(world);
         boilerUnit(world);
+        reactorUnit(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
     }
     /** A rack lane's position: a lane number that is not a running column's port ({@code PORT_LANE}), seam lanes 16 and 17 included. */
@@ -248,6 +249,53 @@ class FluidFactsCompatTest {
      * 2026-12-09-boiler-revision, D4): a safety valve on its top at its default set (11.22 bar), and 12.5 mol of steam in its
      * RELIEF account, the fifth; the image {@code schema-37-relief} holds it, every image before it a unit of four accounts.
      */
+    /**
+     * A trickle-bed reactor (facts schema 37 appended, batch 2026-12-11-catalyst-trickle-bed W2.8): its facts away from their
+     * defaults (two zones of other heights and loads, a quench valve and its set, two thermowells, the outlet set and both
+     * port steps), its two zones' catalyst (a used one and a fresh one), and its four accounts: the cut with its sulfur, the
+     * hydrogen, the quench and the effluent with its hydrogen sulfide. The image {@code schema-37-reactors} holds it.
+     */
+    private static void reactorUnit(EventPathWorld world) {
+        var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-130);
+        var faces=List.of(Direction.WEST,Direction.EAST,Direction.SOUTH,Direction.NORTH);
+        var ports=new ArrayList<PhysicalFluidTopology.Port>();
+        for(var n:ReactorCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        var x=new FluidDeviceSpec.Reactor(.6,new double[]{1.5,2},new double[]{150,200},1,new double[]{.02},new int[]{0,1},new double[]{.5,.75},true,60e5,new double[]{.015},2e4,4e4);
+        long id=world.placeReactor(node,ports,ReactorWorldClosureTest.SHELL,x);
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int h2=list.indexOf("Hydrogen"),h2s=list.indexOf("HydrogenSulfide"),cut=list.indexOf(ReactorWorldClosureTest.cut(world));
+        double[] feed=new double[list.size()],feedSulfur=new double[list.size()],gas=new double[list.size()],quench=new double[list.size()],out=new double[list.size()];
+        feed[cut]=12.5;feedSulfur[cut]=.04;gas[h2]=310;quench[h2]=45;out[cut]=3.25;out[h2]=120;out[h2s]=.6;
+        var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        var design=ReactorWorldClosureTest.design();
+        var unit=ReactorUnit.empty(id,list.size(),2)
+                .withZones(List.of(new ReactorUnit.Zone(150,design,new com.wormzjl.icheme.science.catalyst.CatalystState(.08,.002,.003,.001,.4,.05,.9,1200)),
+                        new ReactorUnit.Zone(200,design,com.wormzjl.icheme.science.catalyst.CatalystState.fresh(1))))
+                .with(ReactorCut.Nozzle.FEED,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,-4.2e6),none,new AccountTags(new TreeMap<>(Map.of("sulfur",feedSulfur)))))
+                .with(ReactorCut.Nozzle.HYDROGEN,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(gas,2.7e6),none,null))
+                .with(ReactorCut.Nozzle.QUENCH,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(quench,3.9e5),none,null))
+                .with(ReactorCut.Nozzle.EFFLUENT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(out,-1.1e6),none,null));
+        world.ledger.reactor(unit);
+    }
+    /**
+     * The trickle-bed reactors (facts schema 37 appended, W2.8): by unit, its facts (diameter, zone heights and loads, quench
+     * mask, valves, thermowells, designed, outlet set, quench sets, port steps), each zone's catalyst kilograms, whether it
+     * holds the bundled cobalt-molybdenum design, and its state, then each account in nozzle order, its moles, energy and tags.
+     */
+    private static String reactors(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();var bundled=ReactorWorldClosureTest.design();
+        for(var e:new TreeMap<>(world.reactors()).entrySet()) {
+            if(text.length()>0)text.append(';');
+            var r=world.active().get(e.getKey());var x=r==null?null:r.spec().reactor();
+            text.append(e.getKey()).append('=');
+            if(x!=null)text.append(x.diameter()).append(Arrays.toString(x.zoneHeights())).append(Arrays.toString(x.zoneCapacities())).append(x.quenchMask())
+                    .append(Arrays.toString(x.valveCapacities())).append(Arrays.toString(x.wellZones())).append(Arrays.toString(x.wellDepths())).append(x.designed())
+                    .append('@').append(x.outletSet()).append(Arrays.toString(x.quenchSets())).append(x.inletStep()).append(',').append(x.quenchStep());
+            for(var z:e.getValue().zones())text.append('|').append(z.catalystKilograms()).append(z.design()==null?"none":z.design().equals(bundled)?"bundled":"other").append(z.state());
+            for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+        }
+        return text.toString();
+    }
     private static void boilerUnit(EventPathWorld world) {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
         var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
@@ -1474,7 +1522,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (the solid fires' item slots and a vessel's internals, last). */
-    private static final String NEWEST="schema-37-relief";
+    private static final String NEWEST="schema-37-reactors";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1749,7 +1797,9 @@ class FluidFactsCompatTest {
      * {@code schema-37}, written before them, reads none; {@code schema-37-grid} holds a grid rack's seam lanes (registry
      * positions in the rack's lanes); {@code schema-37-internals} a shell boiler's drum with its internals (batch
      * 2026-12-09-boiler-revision, D3), every image before it none; {@code schema-37-relief} a boiler's safety valve and its RELIEF
-     * account (D4), every image before it a boiler unit of four accounts, read with RELIEF empty.
+     * account (D4), every image before it a boiler unit of four accounts, read with RELIEF empty; {@code schema-37-reactors} a
+     * trickle-bed reactor, its facts, its zones' catalyst and its four accounts (batch 2026-12-11-catalyst-trickle-bed, W2.8),
+     * every image before it none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1795,10 +1845,13 @@ class FluidFactsCompatTest {
                 // An image written before a vessel's internals (batch 2026-12-09-boiler-revision, D3) reads every vessel without them.
                 assertEquals(expected.getProperty("internals",""),internals(ledger),folder+": vessel internals");
                 assertEquals(expected.getProperty("desalters",""),desalters(ledger),folder+": desalter units");
+                // An image written before the reactors (batch 2026-12-11-catalyst-trickle-bed, W2.8) reads no reactor unit.
+                assertEquals(expected.getProperty("reactors",""),reactors(ledger),folder+": reactor units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
-                assertEquals(expected.getProperty("boilers",""),boilers(ledger),folder+": boiler units");
+                // An image written before the boiler's one pressure (0.43.2, S1) names the delivery setting the spec no longer has.
+                assertEquals(expected.getProperty("boilers","").replaceAll("delivery=[^,]*, ",""),boilers(ledger),folder+": boiler units");
                 // An image written before the towers' blowdown target (steam generation batch, WP7) reads the default, 550 mg/kg, on every tower.
                 // An image written before the tower units (steam generation batch, WP7) reads none.
                 assertEquals(expected.getProperty("towerUnits",""),towerUnits(ledger),folder+": tower units");
@@ -1843,6 +1896,7 @@ class FluidFactsCompatTest {
         props.setProperty("walls",walls(loaded.world().orElseThrow()));
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
+        props.setProperty("reactors",reactors(loaded.world().orElseThrow()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
         props.setProperty("internals",internals(loaded.world().orElseThrow()));

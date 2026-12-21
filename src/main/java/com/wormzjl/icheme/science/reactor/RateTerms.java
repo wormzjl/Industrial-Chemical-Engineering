@@ -52,12 +52,13 @@ public final class RateTerms {
 
     /**
      * Saturation's equilibrium share of the capacity at {@code kelvin} and a hydrogen fugacity of {@code fugacityPascal}:
-     * {@code y / (1 - y) = K f^n}, {@code K f^n = exp(n dH/R (1/T - 1/T_half)) (f/f_half)^n} (K0.6).
+     * {@code y / (1 - y) = K f^n}, {@code K f^n = exp(n dH/R (1/T - 1/T_half)) (f/f_half)^n} (K0.6); 1 where {@code K f^n}
+     * overflows (review K3R-11).
      */
     public static double saturationShare(Reaction.Catalytic.Saturation law, double kelvin, double fugacityPascal) {
         double n = law.power();
         double k = DeterministicMath.exp(n * law.heatJoulePerMoleHydrogen() / GAS_CONSTANT * (1 / kelvin - 1 / law.halfKelvin()))
                 * DeterministicMath.pow(fugacityPascal / law.halfFugacityPascal(), n);
-        return k / (1 + k);
+        return k == Double.POSITIVE_INFINITY ? 1 : k / (1 + k);
     }
 }

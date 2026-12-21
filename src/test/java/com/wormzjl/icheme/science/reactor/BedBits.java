@@ -20,7 +20,6 @@ final class BedBits {
         for (var z : solved.table().zones()) {
             h = 31 * h + Arrays.hashCode(new double[]{z.inletKelvin(), z.halfKelvin(), z.outletKelvin(), z.meanKelvin(), z.heatPerKilogram(), z.pressureDrop(), z.wetting()});
             h = 31 * h + Arrays.hashCode(z.wellKelvin());
-            h = 31 * h + Arrays.hashCode(z.depositPerKilogram());
         }
         for (var p : solved.passes()) h = 31 * h + Arrays.hashCode(p.removed());
         return h;

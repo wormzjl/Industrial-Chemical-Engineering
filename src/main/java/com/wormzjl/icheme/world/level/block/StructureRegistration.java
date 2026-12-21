@@ -442,7 +442,15 @@ final class StructureRegistration {
             }
             ports.add(new PhysicalFluidTopology.Port(at.apply(cell), face, phase, role));
         }
-        if (shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) return List.copyOf(reactorPorts.values());
+        if (shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
+            // The engine reads a reactor's nozzles by their class and order (ReactorCut.Nozzle): with one role missing a later
+            // port would take its place, so a drawing without all four registers none (review W2R-13).
+            if (reactorPorts.size() != 4) {
+                com.wormzjl.icheme.IChemE.LOGGER.error("reactor status=NOZZLE_MISSING roles={}: a trickle bed needs FEED, HYDROGEN, QUENCH and EFFLUENT; it registers no ports", reactorPorts.keySet());
+                return List.of();
+            }
+            return List.copyOf(reactorPorts.values());
+        }
         return ports;
     }
 

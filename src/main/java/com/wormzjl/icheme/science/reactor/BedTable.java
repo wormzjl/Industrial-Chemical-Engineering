@@ -10,15 +10,28 @@ import java.util.Set;
  * solve. Per zone: each record's extent {@code k τ} on each carrier at the solved state with its temperature and activation
  * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the temperature
  * profile (inlet, half-way, outlet, the mean) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
- * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference). SI.
+ * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference), and the laws its cycle reads
+ * ({@link BedCycle.Laws}: shared by every table on the same axis and records). SI.
  */
-public record BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices) {
+public record BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices, BedCycle.Laws laws) {
     public BedTable {
         Objects.requireNonNull(axis);
-        records = List.copyOf(records);
+        Objects.requireNonNull(laws);
+        if (laws.axis() != axis || !laws.records().equals(records)) throw new IllegalArgumentException("a table's laws are its own axis's and records'");
+        records = laws.records();
         Objects.requireNonNull(reference);
         zones = List.copyOf(zones);
-        notices = Set.copyOf(notices);
+        notices = enums(notices, Notice.class);
+    }
+
+    /** {@code set} as an unmodifiable copy in its enum's order (review K3R-12: {@code Set.copyOf}'s order is salted per JVM). */
+    public static <E extends Enum<E>> Set<E> enums(Set<E> set, Class<E> type) {
+        return java.util.Collections.unmodifiableSet(set.isEmpty() ? java.util.EnumSet.noneOf(type) : java.util.EnumSet.copyOf(set));
+    }
+
+    /** A table on {@code axis} and {@code records}, with their shared laws ({@link BedCycle.Laws#of}). */
+    public BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices) {
+        this(axis, records, reference, zones, notices, BedCycle.Laws.of(axis, records));
     }
 
     /**
@@ -35,6 +48,9 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * The bed's axis: its components with their molar masses (kg/mol), which are cuts, its tags, and the indices of hydrogen,
      * hydrogen sulfide, ammonia, the butanes and the pentanes the kernel makes (-1 where the axis has none); each tag's molar
      * mass (kg/mol: the atom's, for an element tag) and the index of the tag it is a part of (-1: none).
+     *
+     * <p>Every reactor and thread shares one axis ({@link BedShared}): it keeps its own copies of the arrays it is given, an
+     * array accessor returns a copy, and the hot paths read by index ({@link #molarMass(int)}) or through {@link BedCycle.Laws}.
      */
     public record Axis(List<String> components, double[] molarMass, boolean[] cut, List<String> tags, double[] tagMolarMass, int[] partOf,
                        int hydrogen, int hydrogenSulfide, int ammonia, int butanes, int pentanes) {
@@ -43,6 +59,54 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
             tags = List.copyOf(tags);
             if (molarMass.length != components.size() || cut.length != components.size()) throw new IllegalArgumentException("axis: one molar mass and one cut flag per component");
             if (tagMolarMass.length != tags.size() || partOf.length != tags.size()) throw new IllegalArgumentException("axis: one molar mass and one parent per tag");
+            molarMass = molarMass.clone();
+            cut = cut.clone();
+            tagMolarMass = tagMolarMass.clone();
+            partOf = partOf.clone();
+        }
+
+        /** The molar masses, kg/mol: a copy. */
+        @Override
+        public double[] molarMass() {
+            return molarMass.clone();
+        }
+
+        /** Which components are cuts: a copy. */
+        @Override
+        public boolean[] cut() {
+            return cut.clone();
+        }
+
+        /** The tags' molar masses, kg/mol: a copy. */
+        @Override
+        public double[] tagMolarMass() {
+            return tagMolarMass.clone();
+        }
+
+        /** Each tag's parent tag (-1: none): a copy. */
+        @Override
+        public int[] partOf() {
+            return partOf.clone();
+        }
+
+        /** Component {@code i}'s molar mass, kg/mol. */
+        public double molarMass(int i) {
+            return molarMass[i];
+        }
+
+        /** Whether component {@code i} is a cut. */
+        public boolean cut(int i) {
+            return cut[i];
+        }
+
+        /** Tag {@code t}'s molar mass, kg/mol. */
+        public double tagMolarMass(int t) {
+            return tagMolarMass[t];
+        }
+
+        /** Tag {@code t}'s parent tag, -1 for none. */
+        public int partOf(int t) {
+            return partOf[t];
         }
 
         /**
@@ -184,11 +248,16 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     /**
      * A zone's row: its conversions and cracks ({@link Entries}); its inlet, half-way and outlet temperature (K, the
      * flashes); its mean temperature over the catalyst and the thermowells inside it (K: the march's own, each half scaled so
-     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and the metals the zone
-     * lays per kg of feed, by class (kg/kg). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
+     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and its inlet as the cycle compares it (reviews K3R-04 and K3R-05), each per kg of
+     * the bed's feed: the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
+     * its hydrogen (mol/kg), pure hydrogen's molar enthalpy at the zone's inlet temperature and the bed's pressure (J/mol; NaN
+     * where the thermo refused it), and its heat capacity (J/(K kg): the zone's own rise over its heat; 0 where unknown, and the
+     * cycle then shifts the zone by the bed's inlet). A zone's catalyst is one bulk with one state (the owner, 2026-12-12). The
+     * metals a zone lays are the cycle's ({@link BedCycle.CycleResult#deposits}, review K3R-03), so a zone keeps no deposit.
      */
     public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,
-                       double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
+                       double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting,
+                       double inletEnthalpyPerFeed, double inletHydrogenPerFeed, double hydrogenMolarEnthalpy, double inletCapacityPerFeed) {
         public Zone {
             Objects.requireNonNull(entries);
         }

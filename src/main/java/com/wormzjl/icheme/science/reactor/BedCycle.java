@@ -1,9 +1,12 @@
 package com.wormzjl.icheme.science.reactor;
 
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.reaction.Reaction;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -12,8 +15,14 @@ import java.util.Set;
  * <li>each distributor's quench at its valve's flow set, bounded by the valve's capacity and by what the quench account holds
  * (top first; {@code QUENCH_SHORT}): the cycle never looks for a flow that meets a temperature (the owner, 2026-12-12);</li>
  * <li>the intake (feed, hydrogen and the quench taken) scaled by the effluent's room ({@code EFFLUENT_FULL});</li>
- * <li>each extent rescaled to the cycle's feed flow ({@code k τ} with 1 / flow) and inlet temperature (its Arrhenius factor on
- * the shift of the mixed inlet's enthalpy over the table's heat capacity), conversions {@code 1 - exp(-k τ)};</li>
+ * <li>each extent rescaled to the cycle's feed flow ({@code k τ} with 1 / flow) and each zone's inlet temperature (its
+ * Arrhenius factor on the zone's shift, reviews K3R-04 and K3R-05: the energy of the stream reaching it, the quench in at the
+ * energy its account gave, against what the table zone's inlet would hold for this cycle's feed at the table's temperature,
+ * its hydrogen that differs from the table's counted at pure hydrogen's molar enthalpy there, over the zone's heat capacity;
+ * so more or less hydrogen at one temperature moves no rate, and a quench that differs warms or cools the zones below by its
+ * own heat), conversions {@code 1 - exp(-k τ)}. The shift that
+ * enters the Arrhenius term is bounded at {@link #SHIFT_BOUND} ({@code SHIFT_BOUNDED}: a new table is asked); the energy and
+ * the readings take the shift as it is;</li>
  * <li>zone by zone, the quench mixed in with its own energy, then the heteroatoms, metals, asphaltenes and saturation,
  * then cracking, every conversion scaled by the share of the hydrogen needed that the zone holds ({@code HYDROGEN_SHORT});</li>
  * <li>the effluent: the worked stream (moles, tags), which the shortages keep at or above 0, and the energy taken plus the
@@ -31,8 +40,14 @@ public final class BedCycle {
     private BedCycle() {
     }
 
-    /** A cycle's conditions. */
-    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT }
+    /**
+     * A cycle's conditions; {@code SHIFT_BOUNDED}: a zone's inlet left the table's by more than {@link #SHIFT_BOUND}, and its rates
+     * took the bound.
+     */
+    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED }
+
+    /** The largest shift of a zone's inlet temperature its rates take from the table's, K (the main thread's, review K3R-05). */
+    public static final double SHIFT_BOUND = 100;
 
     /** What the three inlet accounts hold this cycle, and the cycle's process seconds. */
     public record Taken(BedStream feed, BedStream hydrogen, BedStream quench, double seconds) {
@@ -48,11 +63,11 @@ public final class BedCycle {
 
     /**
      * What the cycle shows: the thermowells' temperatures (K, zone by zone), each zone's rise (K), the bed's mean temperature
-     * (K, its zones' means), the pressure drop (Pa), each quench valve's flow (kg/s), and the shares of the sulfur and nitrogen
-     * removed.
+     * (K, its zones' means weighted by their catalyst), the pressure drop (Pa), each quench valve's flow (kg/s), the shares of
+     * the sulfur and nitrogen removed, and each zone's inlet shift from the table's (K, before the bound its rates take).
      */
     public record Readings(double[] wellKelvin, double[] zoneRise, double averageKelvin, double pressureDrop, double[] quenchKilogramsPerSecond,
-                           double sulfurRemoved, double nitrogenRemoved) {
+                           double sulfurRemoved, double nitrogenRemoved, double[] zoneShift) {
     }
 
     /**
@@ -74,8 +89,163 @@ public final class BedCycle {
         };
     }
 
-    /** The bed's axis and its catalytic records: what a zone's arithmetic reads. */
-    record Laws(BedTable.Axis axis, List<Reaction> records) {
+    /**
+     * What a zone's arithmetic reads, found once for an axis and its records and shared by every table on them
+     * ({@link BedShared#laws}): the axis's arrays (its own copies) and every index the cycle reads by name (the tags it names,
+     * each record's tags and compound, the parts of each tag, each cut's kernel index), so a cycle compares no string. Built
+     * where the table is born ({@link BedSolve}): {@link #refusal} names what a record needs that the axis lacks (a compound it
+     * makes, a tag it consumes, keeps a part of, becomes or takes hydrogen into, a metal that is neither vanadium nor nickel,
+     * the butanes and pentanes a crack makes, the hydrogen itself), and a solve on such laws is refused instead of a cycle
+     * reading index -1. Read only.
+     */
+    public static final class Laws {
+        final BedTable.Axis axis;
+        final List<Reaction> records;
+        final double[] mass, tagMass;
+        final boolean[] cut;
+        final int[] partOf, kernelIndex, cutIndices;
+        /** Each tag's parts, rising. */
+        final int[][] parts;
+        final int sulfur, nitrogen, given, taken;
+        /** Each record's catalytic law (null: none) and its tag and compound indices (-1: none). */
+        final Reaction.Catalytic[] law;
+        final int[] consumes, part, becomes, makes, saturationTaken, demetallationClass;
+        /** The first bound record on each record's consumed tag (-1: none), its holders' tags, each carried tag and its deposit class. */
+        final int[] bound;
+        final int[][] holders, carried, carriedClass;
+        /** The vanadium, nickel and asphaltene records ({@link BedTable#metalRecords}). */
+        final int[] metals;
+        private final String refusal;
+
+        private Laws(BedTable.Axis axis, List<Reaction> records) {
+            this.axis = axis;
+            this.records = List.copyOf(records);
+            mass = axis.molarMass();
+            tagMass = axis.tagMolarMass();
+            cut = axis.cut();
+            partOf = axis.partOf();
+            int n = mass.length, nt = tagMass.length, nr = this.records.size();
+            kernelIndex = new int[n];
+            for (int i = 0; i < n; i++) kernelIndex[i] = axis.kernelIndex(i);
+            cutIndices = axis.cutIndices();
+            parts = new int[nt][];
+            for (int t = 0; t < nt; t++) {
+                int count = 0;
+                for (int u = 0; u < nt; u++) if (partOf[u] == t) count++;
+                parts[t] = new int[count];
+                for (int u = 0, k = 0; u < nt; u++) if (partOf[u] == t) parts[t][k++] = u;
+            }
+            sulfur = axis.tag("sulfur");
+            nitrogen = axis.tag("nitrogen");
+            given = axis.tag("hydrogen_given");
+            taken = axis.tag("hydrogen_taken");
+            law = new Reaction.Catalytic[nr];
+            consumes = new int[nr];
+            part = new int[nr];
+            becomes = new int[nr];
+            makes = new int[nr];
+            saturationTaken = new int[nr];
+            demetallationClass = new int[nr];
+            bound = new int[nr];
+            holders = new int[nr][];
+            carried = new int[nr][];
+            carriedClass = new int[nr][];
+            var missing = new ArrayList<String>();
+            if (axis.hydrogen() < 0) missing.add("the axis has no Hydrogen");
+            for (int r = 0; r < nr; r++) {
+                consumes[r] = part[r] = becomes[r] = makes[r] = saturationTaken[r] = demetallationClass[r] = bound[r] = -1;
+                holders[r] = carried[r] = carriedClass[r] = new int[0];
+                if (!(this.records.get(r).law() instanceof Reaction.Catalytic c)) continue;
+                law[r] = c;
+                String id = this.records.get(r).id();
+                consumes[r] = c.consumes().map(axis::tag).orElse(-1);
+                part[r] = c.part().map(axis::tag).orElse(-1);
+                becomes[r] = c.becomes().map(axis::tag).orElse(-1);
+                makes[r] = c.makes().map(axis.components()::indexOf).orElse(-1);
+                saturationTaken[r] = c.saturation().map(s -> axis.tag(s.taken())).orElse(-1);
+                switch (c.family()) {
+                    case DESULFURISATION, DENITROGENATION -> {
+                        need(missing, id, "tag", c.consumes(), consumes[r]);
+                        need(missing, id, "tag", c.part(), part[r]);
+                        need(missing, id, "compound", c.makes(), makes[r]);
+                        c.makes().ifPresent(m -> {
+                            if (!m.equals("HydrogenSulfide") && !m.equals("Ammonia")) missing.add(id + " makes " + m + ": only HydrogenSulfide and Ammonia");
+                        });
+                    }
+                    case SATURATION -> need(missing, id, "tag", c.saturation().map(Reaction.Catalytic.Saturation::taken), saturationTaken[r]);
+                    case DEMETALLATION -> {
+                        String metal = c.consumes().orElse("");
+                        if (!metal.equals("vanadium") && !metal.equals("nickel")) missing.add(id + " lays " + metal + ": only vanadium and nickel");
+                        else demetallationClass[r] = metalClass(metal, false);
+                    }
+                    case ASPHALTENE_CONVERSION -> {
+                        need(missing, id, "tag", c.becomes(), becomes[r]);
+                        var tags = new ArrayList<Integer>();
+                        var classes = new ArrayList<Integer>();
+                        for (String t : c.carried()) {
+                            int k = axis.tag(t);
+                            if (k < 0) continue;
+                            String metal = partOf[k] >= 0 ? axis.tags().get(partOf[k]) : t;
+                            if (!metal.equals("vanadium") && !metal.equals("nickel")) {
+                                missing.add(id + " carries " + t + " of " + metal + ": only vanadium and nickel");
+                                continue;
+                            }
+                            tags.add(k);
+                            classes.add(metalClass(metal, true));
+                        }
+                        carried[r] = tags.stream().mapToInt(Integer::intValue).toArray();
+                        carriedClass[r] = classes.stream().mapToInt(Integer::intValue).toArray();
+                    }
+                    case HYDROCRACKING -> {
+                        if (axis.butanes() < 0) missing.add(id + " cracks to N-butane, which the axis lacks");
+                        if (axis.pentanes() < 0) missing.add(id + " cracks to N-pentane, which the axis lacks");
+                    }
+                }
+            }
+            for (int r = 0; r < nr; r++) {
+                if (law[r] == null) continue;
+                for (int o = 0; o < nr; o++) {
+                    if (law[o] != null && law[o].bound().isPresent() && law[o].consumes().equals(law[r].consumes())) {
+                        bound[r] = o;
+                        break;
+                    }
+                }
+                if (law[r].bound().isPresent()) {
+                    var held = new ArrayList<Integer>();
+                    for (String h : law[r].bound().get().holders()) {
+                        int t = axis.tag(h);
+                        if (t >= 0) held.add(t);
+                    }
+                    holders[r] = held.stream().mapToInt(Integer::intValue).toArray();
+                }
+            }
+            metals = BedTable.metalRecords(this.records);
+            refusal = missing.isEmpty() ? null : String.join("; ", missing);
+        }
+
+        private static void need(List<String> missing, String id, String what, java.util.Optional<String> name, int index) {
+            if (name.isPresent() && index < 0) missing.add(id + " needs " + what + " " + name.get() + ", which the axis lacks");
+        }
+
+        /** The shared laws of {@code axis} and {@code records}. */
+        public static Laws of(BedTable.Axis axis, List<Reaction> records) {
+            return BedShared.laws(axis, records, () -> new Laws(axis, records));
+        }
+
+        /** The axis. */
+        public BedTable.Axis axis() {
+            return axis;
+        }
+
+        /** The records, in the table's order. */
+        public List<Reaction> records() {
+            return records;
+        }
+
+        /** What a record needs that the axis lacks; null when nothing. */
+        public String refusal() {
+            return refusal;
+        }
     }
 
     /** A zone's arithmetic on a stream: the stream after it (its energy the stream's plus the heat), the heat (J), the metals removed by class (kg) and the hydrogen consumed (mol). */
@@ -122,11 +292,13 @@ public final class BedCycle {
 
     /**
      * One cycle of {@code table} on {@code taken}, with {@code room} kg of room in the effluent account and the valves and sets
-     * of {@code design}.
+     * of {@code design}. A table whose laws are refused ({@link Laws#refusal}) is not applied: the solve that made it was refused.
      */
     public static CycleResult step(BedTable table, Taken taken, double room, ReactorDesign design) {
-        var axis = table.axis();
-        double[] mass = axis.molarMass();
+        var laws = table.laws();
+        if (laws.refusal() != null) throw new IllegalArgumentException("a table on refused laws: " + laws.refusal());
+        if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedCycles.increment();
+        double[] mass = laws.mass;
         var conditions = EnumSet.noneOf(Condition.class);
         int distributors = design.distributors().size();
         double seconds = taken.seconds();
@@ -154,18 +326,17 @@ public final class BedCycle {
 
         // 3. the cycle's flow and inlet temperature against the table's
         var ref = table.reference();
-        double feedFlow = taken.feed().mass(mass) * scale / seconds;
+        double feedMass = taken.feed().mass(mass) * scale, feedFlow = feedMass / seconds;
         double flowRatio = feedFlow > 0 && ref.feedKilogramsPerSecond() > 0 ? ref.feedKilogramsPerSecond() / feedFlow : 1;
         double intakeMass = intake.mass(mass);
         double shift = intakeMass > 0 && ref.inletHeatCapacity() > 0 ? (intake.enthalpy() / intakeMass - ref.inletEnthalpyPerKilogram()) / ref.inletHeatCapacity() : 0;
 
         var work = new Work(intake);
-        var laws = new Laws(table.axis(), table.records());
-        var quench = BedStream.empty(mass.length, axis.tags().size());
+        var quench = BedStream.empty(mass.length, tagMass(laws));
         double quenchEnergy = 0;
         int zones = table.zones().size();
         double[][] deposits = new double[zones][];
-        double[] zoneHeat = new double[zones];
+        double[] zoneHeat = new double[zones], zoneShift = new double[zones];
         for (int z = 0; z < zones; z++) {
             var zone = table.zones().get(z);
             if (z > 0 && take[z - 1] > 0 && quenchHeld > 0) {
@@ -177,15 +348,26 @@ public final class BedCycle {
                 quenchEnergy += energy;
                 work.add(q);
             }
+            // the zone's own shift: the stream reaching it against the table zone's inlet scaled to this cycle's feed, its
+            // hydrogen beyond the table's at pure hydrogen's molar enthalpy at the zone's temperature (the bed's inlet shift where
+            // the table holds no zone inlet)
+            double s = shift;
+            if (zone.inletCapacityPerFeed() > 0 && feedMass > 0) {
+                double expected = feedMass * zone.inletEnthalpyPerFeed();
+                if (Double.isFinite(zone.hydrogenMolarEnthalpy())) expected += (work.moles[laws.axis.hydrogen()] - feedMass * zone.inletHydrogenPerFeed()) * zone.hydrogenMolarEnthalpy();
+                s = (intake.enthalpy() + quenchEnergy + work.heat - expected) / (feedMass * zone.inletCapacityPerFeed());
+            }
+            zoneShift[z] = s;
+            double rated = Math.max(-SHIFT_BOUND, Math.min(SHIFT_BOUND, s));
+            if (rated != s) conditions.add(Condition.SHIFT_BOUNDED);
             double heatBefore = work.heat;
-            double[] removed = zone(laws, zone.entries(), work, flowRatio, shift, conditions);
+            deposits[z] = zone(laws, zone.entries(), work, flowRatio, rated, conditions);
             zoneHeat[z] = work.heat - heatBefore;
-            deposits[z] = removed.clone();
         }
 
         // 5. the effluent: the worked stream itself (the shortages bound it, so nothing in it is below 0), and what was made its
         // difference from everything taken, in one fixed order
-        int n = mass.length, tags = axis.tags().size();
+        int n = mass.length, tags = tagMass(laws);
         var moles = work.moles.clone();
         var made = new double[n];
         for (int i = 0; i < n; i++) made[i] = moles[i] - intake.moles()[i] - quench.moles()[i];
@@ -197,43 +379,46 @@ public final class BedCycle {
         }
         var effluent = new BedStream(moles, tagged, intake.enthalpy() + quenchEnergy + work.heat);
 
-        var readings = readings(table, take, seconds, feedFlow, shift, zoneHeat, intake, quench, effluent);
+        var readings = readings(table, laws, design, take, seconds, feedFlow, shift, zoneShift, zoneHeat, intake, quench, effluent);
         var hydrogen = new Hydrogen(work.consumed, work.inProducts, work.takenGained, work.givenRepaid, work.cracked);
         return new CycleResult(scale, intake, quench, made, tagsMade, hydrogen, work.heat, effluent, deposits, readings, conditions, table.notices());
     }
 
-    /** A conversion's extent at the cycle's flow and inlet shift. */
+    private static int tagMass(Laws laws) {
+        return laws.tagMass.length;
+    }
+
+    /** A conversion's extent at the cycle's flow and inlet shift; an extent of 0 stays 0 (no Arrhenius factor read). */
     private static double extent(double extent, double kelvin, double activation, double flowRatio, double shift) {
+        if (extent == 0) return 0;
         return extent * flowRatio * RateTerms.arrhenius(activation, kelvin, kelvin + shift);
     }
 
     /**
-     * One planned conversion: its carrier, the moles of hydrogen a mole of the atom takes (the table's), its law, the amount it
-     * removes at the full share (kg of its tag, or kg of hydrogen for saturation) and the hydrogen it takes (mol).
-     */
-    private record Plan(int carrier, double perAtom, Reaction.Catalytic law, double amount, double hydrogen) {
-    }
-
-    /**
      * Zone {@code zone} on the working stream: the heteroatoms, metals, asphaltenes and saturation from the zone's inlet, then
-     * cracking on what they leave, all scaled to the hydrogen held. Returns the metals removed by class (kg).
+     * cracking on what they leave, all scaled to the hydrogen held. Returns the metals removed by class (kg). The planned
+     * conversions are kept in primitive columns, at most one a value (a record on a carrier).
      */
-    private static double[] zone(Laws table, BedTable.Entries entries, Work work, double flowRatio, double shift, Set<Condition> conditions) {
-        var axis = table.axis();
-        double[] mass = axis.molarMass();
-        double hydrogenMass = mass[axis.hydrogen()];
-        var records = table.records();
+    private static double[] zone(Laws laws, BedTable.Entries entries, Work work, double flowRatio, double shift, Set<Condition> conditions) {
+        double[] mass = laws.mass;
+        int H = laws.axis.hydrogen();
+        double hydrogenMass = mass[H];
+        var records = laws.records;
         int nr = records.size(), n = mass.length, words = BedTable.words(n);
         long[] mask = entries.mask();
         double[] values = entries.values();
         double kelvin = entries.kelvin();
-        var plans = new java.util.ArrayList<Plan>();
+        int capacity = values.length + n * laws.metals.length;
+        int[] planCarrier = new int[capacity], planRecord = new int[capacity];
+        double[] planPerAtom = new double[capacity], planAmount = new double[capacity];
+        int plans = 0;
         double needA = 0;
         int at = 0;
         // the heteroatoms' classes, then saturation, then the metals and asphaltenes carrier by carrier (the table's order)
         for (int pass = 0; pass < 2; pass++) {
             for (int r = 0; r < nr; r++) {
-                if (!(records.get(r).law() instanceof Reaction.Catalytic law)) continue;
+                var law = laws.law[r];
+                if (law == null) continue;
                 var family = law.family();
                 boolean classes = family == Reaction.Catalytic.Family.DESULFURISATION || family == Reaction.Catalytic.Family.DENITROGENATION;
                 if (pass == 0 ? !classes : family != Reaction.Catalytic.Family.SATURATION) continue;
@@ -243,33 +428,36 @@ public final class BedCycle {
                     double x = -DeterministicMath.expm1(-extent(extent, kelvin, law.activationJoulePerMole(), flowRatio, shift));
                     double amount, hydrogen = 0;
                     if (pass == 1) {
-                        int taken = axis.tag(law.saturation().orElseThrow().taken()), given = axis.tag(law.consumes().orElseThrow());
+                        int taken = laws.saturationTaken[r], given = laws.consumes[r];
                         double held = (taken < 0 ? 0 : work.tags[taken][c]) - (given < 0 ? 0 : work.tags[given][c]);
                         double cut = work.moles[c] * mass[c];
                         amount = Math.max(0, target * cut - held) * x;
                         hydrogen = amount / hydrogenMass;
                     } else {
-                        amount = classAmount(table, law, c, work.tags) * x;
-                        if (law.makes().isPresent()) hydrogen = amount / axis.tagMolarMass()[axis.tag(law.consumes().orElseThrow())] * perAtom;
+                        amount = classAmount(laws, r, c, work.tags) * x;
+                        if (laws.makes[r] >= 0) hydrogen = amount / laws.tagMass[laws.consumes[r]] * perAtom;
                     }
-                    plans.add(new Plan(c, perAtom, law, amount, hydrogen));
+                    planCarrier[plans] = c;
+                    planRecord[plans] = r;
+                    planPerAtom[plans] = perAtom;
+                    planAmount[plans++] = amount;
                     needA += hydrogen;
                 }
             }
         }
-        int[] metals = BedTable.metalRecords(records);
+        int[] metals = laws.metals;
         double[] metalExtent = new double[metals.length];
         for (int q = 0; q < metals.length; q++) if (metals[q] >= 0) metalExtent[q] = values[at++];
         for (int c = 0; c < n; c++) {
             for (int q = 0; q < metals.length; q++) {
                 int r = metals[q];
                 if (r < 0 || !BedTable.bit(mask, r, words, c)) continue;
-                var law = (Reaction.Catalytic) records.get(r).law();
-                double x = -DeterministicMath.expm1(-extent(metalExtent[q], kelvin, law.activationJoulePerMole(), flowRatio, shift));
-                double amount = classAmount(table, law, c, work.tags) * x, hydrogen = 0;
-                if (law.makes().isPresent()) hydrogen = amount / axis.tagMolarMass()[axis.tag(law.consumes().orElseThrow())] * 0;
-                plans.add(new Plan(c, 0, law, amount, hydrogen));
-                needA += hydrogen;
+                double x = -DeterministicMath.expm1(-extent(metalExtent[q], kelvin, laws.law[r].activationJoulePerMole(), flowRatio, shift));
+                planCarrier[plans] = c;
+                planRecord[plans] = r;
+                planPerAtom[plans] = 0;
+                planAmount[plans++] = classAmount(laws, r, c, work.tags) * x;
+                // demetallation and the asphaltenes' conversion take no hydrogen
             }
         }
         // the cracks, record by record and cut by cut
@@ -278,7 +466,7 @@ public final class BedCycle {
         var crackExtent = new double[crackRecord.length];
         int nc = 0;
         for (int r = 0; r < nr; r++) {
-            if (!(records.get(r).law() instanceof Reaction.Catalytic law) || law.family() != Reaction.Catalytic.Family.HYDROCRACKING) continue;
+            if (laws.law[r] == null || laws.law[r].family() != Reaction.Catalytic.Family.HYDROCRACKING) continue;
             for (int c = 0; c < n; c++) {
                 if (!BedTable.bit(mask, r, words, c)) continue;
                 crackRecord[nc] = r;
@@ -288,33 +476,41 @@ public final class BedCycle {
         }
         if (at != values.length) throw new IllegalStateException("a zone's entries read " + at + " of " + values.length + " values");
         var rows = entries.kernel();
+        int[] kernelIndex = laws.kernelIndex;
         // cracking's need at the full share, on the stream the heteroatoms would leave: an estimate for the common share
         double needB = 0;
         for (int k = 0; k < nc; k++) {
-            var law = (Reaction.Catalytic) records.get(crackRecord[k]).law();
+            var law = laws.law[crackRecord[k]];
             double x = -DeterministicMath.expm1(-extent(crackExtent[k], kelvin, law.activationJoulePerMole(), flowRatio, shift));
-            needB += work.moles[crackCut[k]] * mass[crackCut[k]] * x * rows.hydrogenPerKilogram(axis.kernelIndex(crackCut[k])) / hydrogenMass;
+            needB += work.moles[crackCut[k]] * mass[crackCut[k]] * x * rows.hydrogenPerKilogram(kernelIndex[crackCut[k]]) / hydrogenMass;
         }
-        double held = Math.max(0, work.moles[axis.hydrogen()]);
+        double held = Math.max(0, work.moles[H]);
         double share = 1;
         if (needA + needB > held) {
             share = held / (needA + needB) * (1 - 1e-12);
             conditions.add(Condition.HYDROGEN_SHORT);
         }
         double[] removed = new double[BedTable.METAL_CLASSES];
-        for (var p : plans) apply(table, p, share, work, removed);
+        for (int p = 0; p < plans; p++) apply(laws, planCarrier[p], planRecord[p], planPerAtom[p], planAmount[p], share, work, removed);
         // cracking on what the heteroatoms left, at the common share or what hydrogen is left
         // the heaviest cut first: a lighter cut's extent acts on what reached it, its own and what the heavier cuts made of it
         // (series cracking, as the solve marches it). The hydrogen needed is counted on a dry run of the same order.
-        double left = Math.max(0, work.moles[axis.hydrogen()]), need = 0;
-        Integer[] order = new Integer[nc];
-        for (int k = 0; k < nc; k++) order[k] = k;
-        java.util.Arrays.sort(order, (p, q) -> Integer.compare(axis.kernelIndex(crackCut[q]), axis.kernelIndex(crackCut[p])));
+        double left = Math.max(0, work.moles[H]), need = 0;
+        // the cracks by kernel index falling, ties in their order (a stable insertion sort)
+        int[] order = new int[nc];
+        for (int k = 0; k < nc; k++) {
+            int o = k;
+            while (o > 0 && kernelIndex[crackCut[order[o - 1]]] < kernelIndex[crackCut[k]]) {
+                order[o] = order[o - 1];
+                o--;
+            }
+            order[o] = k;
+        }
         double[] x = new double[nc], extra = new double[mass.length];
-        int[] cuts = axis.cutIndices();
+        int[] cuts = laws.cutIndices;
         for (int o = 0; o < nc; o++) {
-            int k = order[o], j = crackCut[k], own = axis.kernelIndex(j);
-            var law = (Reaction.Catalytic) records.get(crackRecord[k]).law();
+            int k = order[o], j = crackCut[k], own = kernelIndex[j];
+            var law = laws.law[crackRecord[k]];
             double g = rows.hydrogenPerKilogram(own);
             x[k] = -DeterministicMath.expm1(-extent(crackExtent[k], kelvin, law.activationJoulePerMole(), flowRatio, shift)) * share;
             double cracked = (Math.max(0, work.moles[j] * mass[j]) + extra[j]) * x[k];
@@ -330,105 +526,96 @@ public final class BedCycle {
             conditions.add(Condition.HYDROGEN_SHORT);
         }
         for (int o = 0; o < nc; o++) {
-            int k = order[o], j = crackCut[k], own = axis.kernelIndex(j);
-            crack(table, crackRecord[k], j, rows.row(own), rows.hydrogenPerKilogram(own), Math.max(0, work.moles[j] * mass[j]) * x[k] * cut, work);
+            int k = order[o], j = crackCut[k], own = kernelIndex[j];
+            crack(laws, crackRecord[k], j, rows.row(own), rows.hydrogenPerKilogram(own), Math.max(0, work.moles[j] * mass[j]) * x[k] * cut, work);
         }
         return removed;
     }
 
     /**
-     * The kilograms of {@code law}'s class on {@code carrier}: a part tag's share (parts scaled down to their parent where they
-     * exceed it, K1's decision); the bound class, {@code capacity × holders}, at most what the parts leave; the free class, what
-     * the parts and the bound class leave; the asphaltenes.
+     * The kilograms of record {@code record}'s class on {@code carrier}: a part tag's share (parts scaled down to their parent
+     * where they exceed it, K1's decision); the bound class, {@code capacity × holders}, at most what the parts leave; the free
+     * class, what the parts and the bound class leave; the asphaltenes.
      */
-    static double classAmount(Laws table, Reaction.Catalytic law, int carrier, double[][] tags) {
-        var axis = table.axis();
-        int parent = axis.tag(law.consumes().orElseThrow());
+    static double classAmount(Laws laws, int record, int carrier, double[][] tags) {
+        var law = laws.law[record];
+        int parent = laws.consumes[record];
         if (parent < 0) return 0;
         double whole = Math.max(0, tags[parent][carrier]);
         if (law.family() == Reaction.Catalytic.Family.ASPHALTENE_CONVERSION) return whole;
         double parts = 0;
-        for (int t = 0; t < axis.tags().size(); t++) if (axis.partOf()[t] == parent) parts += Math.max(0, tags[t][carrier]);
+        for (int t : laws.parts[parent]) parts += Math.max(0, tags[t][carrier]);
         double partScale = parts > whole ? whole / parts : 1;
         if (law.part().isPresent()) {
-            int part = axis.tag(law.part().get());
+            int part = laws.part[record];
             return part < 0 ? 0 : Math.max(0, tags[part][carrier]) * partScale;
         }
         double free = Math.max(0, whole - parts * partScale);
         double bound = 0;
-        for (var r : table.records()) {
-            if (r.law() instanceof Reaction.Catalytic other && other.bound().isPresent() && other.consumes().equals(law.consumes())) {
-                double holders = 0;
-                for (String h : other.bound().get().holders()) {
-                    int t = axis.tag(h);
-                    if (t >= 0) holders += Math.max(0, tags[t][carrier]);
-                }
-                bound = Math.min(free, other.bound().get().capacity() * holders);
-                break;
-            }
+        int b = laws.bound[record];
+        if (b >= 0) {
+            double holders = 0;
+            for (int t : laws.holders[b]) holders += Math.max(0, tags[t][carrier]);
+            bound = Math.min(free, laws.law[b].bound().get().capacity() * holders);
         }
         return law.bound().isPresent() ? bound : free - bound;
     }
 
-    /** Applies one planned conversion at {@code share}. */
-    private static void apply(Laws table, Plan p, double share, Work work, double[] removed) {
-        var axis = table.axis();
-        double[] mass = axis.molarMass();
-        int c = p.carrier();
-        double amount = p.amount() * share;
+    /** Applies one planned conversion, record {@code r} on carrier {@code c} of {@code planned} at the full share, at {@code share}. */
+    private static void apply(Laws laws, int c, int r, double perAtom, double planned, double share, Work work, double[] removed) {
+        double[] mass = laws.mass;
+        int H = laws.axis.hydrogen();
+        double amount = planned * share;
         if (!(amount > 0)) return;
-        var law = p.law();
+        var law = laws.law[r];
         switch (law.family()) {
             case DESULFURISATION, DENITROGENATION -> {
-                int parent = axis.tag(law.consumes().orElseThrow());
+                int parent = laws.consumes[r];
                 work.tag(parent, c, -amount);
                 if (law.part().isPresent()) {
-                    int part = axis.tag(law.part().get());
+                    int part = laws.part[r];
                     work.tag(part, c, -Math.min(amount, Math.max(0, work.tags[part][c])));
                 }
-                int product = axis.components().indexOf(law.makes().orElseThrow());
-                double atoms = amount / axis.tagMolarMass()[parent], kept = productHydrogen(law.makes().get());
-                double hydrogen = atoms * p.perAtom();
-                double stays = (hydrogen - atoms * kept) * mass[axis.hydrogen()];
+                int product = laws.makes[r];
+                double atoms = amount / laws.tagMass[parent], kept = productHydrogen(law.makes().get());
+                double hydrogen = atoms * perAtom;
+                double stays = (hydrogen - atoms * kept) * mass[H];
                 work.mole(product, atoms);
-                work.mole(axis.hydrogen(), -hydrogen);
+                work.mole(H, -hydrogen);
                 work.inProducts += atoms * kept;
                 work.consumed += hydrogen;
-                double cutChange = -(atoms * mass[product] - atoms * kept * mass[axis.hydrogen()]) + stays;
+                double cutChange = -(atoms * mass[product] - atoms * kept * mass[H]) + stays;
                 work.mole(c, cutChange / mass[c]);
-                hold(axis, work, c, stays);
+                hold(laws, work, c, stays);
                 work.heat += hydrogen * law.heatJoulePerMoleHydrogen();
             }
             case DEMETALLATION -> {
-                int parent = axis.tag(law.consumes().orElseThrow());
+                int parent = laws.consumes[r];
                 work.tag(parent, c, -amount);
                 work.mole(c, -amount / mass[c]);
-                removed[metalClass(law.consumes().get(), false)] += amount;
+                removed[laws.demetallationClass[r]] += amount;
             }
             case ASPHALTENE_CONVERSION -> {
-                int asphaltenes = axis.tag(law.consumes().orElseThrow());
+                int asphaltenes = laws.consumes[r];
                 double x = amount / Math.max(Double.MIN_NORMAL, work.tags[asphaltenes][c]);
                 work.tag(asphaltenes, c, -amount);
-                law.becomes().ifPresent(b -> {
-                    int t = axis.tag(b);
-                    if (t >= 0) work.tag(t, c, amount);
-                });
-                for (String carried : law.carried()) {
-                    int part = axis.tag(carried);
-                    if (part < 0) continue;
+                if (laws.becomes[r] >= 0) work.tag(laws.becomes[r], c, amount);
+                int[] carried = laws.carried[r];
+                for (int k = 0; k < carried.length; k++) {
+                    int part = carried[k];
                     double metal = Math.max(0, work.tags[part][c]) * Math.min(1, x);
                     work.tag(part, c, -metal);
-                    if (axis.partOf()[part] >= 0) work.tag(axis.partOf()[part], c, -metal);
+                    if (laws.partOf[part] >= 0) work.tag(laws.partOf[part], c, -metal);
                     work.mole(c, -metal / mass[c]);
-                    removed[metalClass(axis.partOf()[part] >= 0 ? axis.tags().get(axis.partOf()[part]) : carried, true)] += metal;
+                    removed[laws.carriedClass[r][k]] += metal;
                 }
             }
             case SATURATION -> {
-                double moles = amount / mass[axis.hydrogen()];
-                work.mole(axis.hydrogen(), -moles);
+                double moles = amount / mass[H];
+                work.mole(H, -moles);
                 work.consumed += moles;
                 work.mole(c, amount / mass[c]);
-                hold(axis, work, c, amount);
+                hold(laws, work, c, amount);
                 work.heat += moles * law.heatJoulePerMoleHydrogen();
             }
             case HYDROCRACKING -> throw new IllegalStateException("hydrocracking is a crack, not a conversion");
@@ -436,8 +623,8 @@ public final class BedCycle {
     }
 
     /** The hydrogen {@code kilograms} that stays on carrier {@code c}: {@code hydrogen_given} repaid first, then {@code hydrogen_taken}. */
-    private static void hold(BedTable.Axis axis, Work work, int c, double kilograms) {
-        int given = axis.tag("hydrogen_given"), taken = axis.tag("hydrogen_taken");
+    private static void hold(Laws laws, Work work, int c, double kilograms) {
+        int given = laws.given, taken = laws.taken;
         double repaid = given < 0 ? 0 : Math.min(kilograms, Math.max(0, work.tags[given][c]));
         if (repaid > 0) work.tag(given, c, -repaid);
         if (taken >= 0) work.tag(taken, c, kilograms - repaid);
@@ -456,12 +643,13 @@ public final class BedCycle {
     }
 
     /** Cracks {@code cracked} kg of a cut: products by the kernel row over its cracked share, the hydrogen they take, the tags following the product cuts by mass. */
-    private static void crack(Laws table, int record, int j, StangelandKernel.Row row, double hydrogenPerKilogram, double cracked, Work work) {
+    private static void crack(Laws laws, int record, int j, StangelandKernel.Row row, double hydrogenPerKilogram, double cracked, Work work) {
         if (!(cracked > 0)) return;
-        var axis = table.axis();
-        double[] mass = axis.molarMass();
-        int own = axis.kernelIndex(j) + 2;
-        int[] cuts = axis.cutIndices();
+        var axis = laws.axis;
+        double[] mass = laws.mass;
+        int H = axis.hydrogen();
+        int own = laws.kernelIndex[j] + 2;
+        int[] cuts = laws.cutIndices;
         double cutMass = work.moles[j] * mass[j];
         double hydrogen = cracked * hydrogenPerKilogram, products = cracked + hydrogen, share = 1 - row.kept();
         int entries = row.entries(), keptEntry = entries - 1, largest = -1;
@@ -482,16 +670,16 @@ public final class BedCycle {
             if (k >= 2) toCuts += made[k];
         }
         work.mole(j, -cracked / mass[j]);
-        double moles = hydrogen / mass[axis.hydrogen()];
-        work.mole(axis.hydrogen(), -moles);
+        double moles = hydrogen / mass[H];
+        work.mole(H, -moles);
         work.consumed += moles;
         work.cracked += hydrogen;
-        work.heat += moles * ((Reaction.Catalytic) table.records().get(record).law()).heatJoulePerMoleHydrogen();
+        work.heat += moles * laws.law[record].heatJoulePerMoleHydrogen();
         if (!(toCuts > 0) || !(cutMass > 0)) return;
         double moved = Math.min(1, cracked / cutMass);
         int lastCut = -1;
         for (int k = 2; k < keptEntry; k++) if (made[k] > 0) lastCut = k;
-        for (int t = 0; t < axis.tags().size(); t++) {
+        for (int t = 0; t < work.tags.length; t++) {
             double carried = work.tags[t][j] * moved;
             if (carried == 0) continue;
             work.tag(t, j, -carried);
@@ -505,33 +693,38 @@ public final class BedCycle {
         }
     }
 
-    private static Readings readings(BedTable table, double[] take, double seconds, double feedFlow, double shift, double[] zoneHeat,
-                                     BedStream intake, BedStream quench, BedStream effluent) {
+    /**
+     * The readings: each zone's wells and mean on its own shift, its rise by its heat against the table's; the bed's mean the
+     * zones' means weighted by each zone's catalyst (review K3R-15; by zone where the design holds none).
+     */
+    private static Readings readings(BedTable table, Laws laws, ReactorDesign design, double[] take, double seconds, double feedFlow, double shift,
+                                     double[] zoneShift, double[] zoneHeat, BedStream intake, BedStream quench, BedStream effluent) {
         int zones = table.zones().size();
         var rise = new double[zones];
-        var wells = new java.util.ArrayList<Double>();
-        double sum = 0;
         int count = 0;
-        double inlet = table.reference().inletKelvin() + shift, drop = 0;
+        for (var zone : table.zones()) count += zone.wellKelvin().length;
+        var wells = new double[count];
+        int w = 0;
+        double sum = 0, weights = 0, plain = 0;
+        double drop = 0;
         for (int z = 0; z < zones; z++) {
             var zone = table.zones().get(z);
             double tableRise = zone.outletKelvin() - zone.inletKelvin();
             double perKg = feedFlow > 0 ? zoneHeat[z] / (feedFlow * seconds) : 0;
             double ratio = zone.heatPerKilogram() > 0 ? perKg / zone.heatPerKilogram() : 1;
             rise[z] = tableRise * ratio;
-            double zoneShift = z == 0 ? shift : inlet - zone.inletKelvin();
-            for (double w : zone.wellKelvin()) wells.add(zone.inletKelvin() + zoneShift + (w - zone.inletKelvin()) * ratio);
-            sum += zone.inletKelvin() + zoneShift + (zone.meanKelvin() - zone.inletKelvin()) * ratio;
-            count++;
+            for (double well : zone.wellKelvin()) wells[w++] = zone.inletKelvin() + zoneShift[z] + (well - zone.inletKelvin()) * ratio;
+            double mean = zone.inletKelvin() + zoneShift[z] + (zone.meanKelvin() - zone.inletKelvin()) * ratio;
+            double kg = z < design.zones().size() ? Math.max(0, design.zones().get(z).catalystKilograms()) : 0;
+            sum += kg * mean;
+            weights += kg;
+            plain += mean;
             drop += zone.pressureDrop();
-            if (z + 1 < zones) inlet = table.zones().get(z + 1).inletKelvin() + shift;
         }
         var flows = new double[take.length];
         for (int d = 0; d < take.length; d++) flows[d] = take[d] / seconds;
-        var axis = table.axis();
-        int sulfur = axis.tag("sulfur"), nitrogen = axis.tag("nitrogen");
-        double[] wellArray = wells.stream().mapToDouble(Double::doubleValue).toArray();
-        return new Readings(wellArray, rise, count > 0 ? sum / count : inlet, drop, flows, removed(sulfur, intake, quench, effluent), removed(nitrogen, intake, quench, effluent));
+        double average = weights > 0 ? sum / weights : zones > 0 ? plain / zones : table.reference().inletKelvin() + shift;
+        return new Readings(wells, rise, average, drop, flows, removed(laws.sulfur, intake, quench, effluent), removed(laws.nitrogen, intake, quench, effluent), zoneShift);
     }
 
     private static double removed(int tag, BedStream intake, BedStream quench, BedStream effluent) {

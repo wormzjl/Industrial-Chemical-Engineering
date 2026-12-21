@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class ReactorMemoryTest {
     /** Classes every reactor shares, or that only point back at the engine. */
-    private static final List<Class<?>> SHARED = List.of(CatalystDesign.class, BedTable.Axis.class, FluidThermodynamics.class, TagModel.class, String.class,
+    private static final List<Class<?>> SHARED = List.of(CatalystDesign.class, BedTable.Axis.class, com.wormzjl.icheme.science.reactor.BedCycle.Laws.class, FluidThermodynamics.class, TagModel.class, String.class,
             Enum.class, Class.class, com.wormzjl.icheme.science.reaction.Reaction.class, ReactorCut.class, ReactorOperation.class, WorldTopologyLedger.class, IslandCoordinator.class);
     /** Fields that reference what every reactor's table shares (BedMemoryTest's). */
     private static final Set<String> SHARED_FIELDS = Set.of("kernel", "names");

@@ -68,7 +68,8 @@ longer reads it, so a reactor registers with no outlet set until the payload or 
 ## Numbers
 
 - **Memory** (`ReactorMemoryTest`, four zones of 75 kg, three quench valves, 53 components, 38 tags): 24.6 kB a loaded
-  reactor (facts 5.9, state 14.4 of which the logs are shared with the cut's, run 5.9 with the table 2.4, logs 11.6): about
+  reactor, 24,632 B after the K3 review's fixes (facts 5.9, state 14.4 of which the logs are shared with the cut's, run 5.9
+  with the table 2.3, logs 11.6): about
   25 MB for 1,000 loaded reactors. The gate is 32 kB.
 - **Closure** (`ReactorWorldClosureTest`, the 0.6 m pilot, 0.2 kg/s of one heavy cut with 1 % sulfur and 0.2 % nitrogen,
   4 g/s of hydrogen, 2 g/s of quench): components 1.7e-16, energy 8.3e-17, tags 2.4e-16 of the gross flows over 30 cycles;
@@ -94,17 +95,58 @@ longer reads it, so a reactor registers with no outlet set until the payload or 
 - **The four hold-gate captures** were at state format 57: read once with this build's reader let to take 57 (scratch, not
   committed) and written again at 58; every island's state is the same, each core 30 to 45 bytes longer.
 
+## After the build
+
+- **W2.1's payload** (`05f19c6cc`, after the batch branch's `d773e021f`): `StructureRegistration` reads
+  `EquipmentShellBlockEntity.reactorDesign()` on the shell at the shape's fluid cell; empty (built by hand, the test
+  world, another cell, a design that does not read) registers from the shape. Once registered, the design follows the
+  unit's facts (a moved cell keeps it).
+- **The K3 code review** (K3R-01 to K3R-15) was fixed on this branch, on top of W2:
+  [BED_SOLVER_CODE_REVIEW.md](../2026-12-12-catalyst-bed-solver/BED_SOLVER_CODE_REVIEW.md). What W2 gained from it:
+  - `CYCLE FAILED: <reason>`: a cycle that throws stops the unit's cycle (no booking, the table kept), not the tick.
+  - `INLET SHIFT BOUNDED`: asks a new table at once.
+  - The band check reads the cycle's own top-zone shift.
+  - The quench is debited by `CycleResult.quench`; the wear is laid from `CycleResult.deposits` only.
+  - The shown sets are in enum order.
+
+## The W2 code review (W2R), outcomes
+
+The review (W2R-01 to W2R-16) was read against the code first; the main thread's decisions are applied as given.
+
+| id | outcome | commit | what changed |
+|---|---|---|---|
+| W2R-01 | fixed | `19029b5e1` | The cycle computes its whole booking (the takes on the axis, `BedCycle.step`, the conversions) and checks it finite before any debit; a throw or a non-finite value counts in `failed`, notices `CYCLE FAILED: <reason>; the intake passes unconverted`, and books the intake unconverted, exactly. `nextCycle` always advances. Test: `ReactorOperationTest.aResultThatIsNotFinitePassesTheIntakeUnconverted` (entries cut short of their mask: the bed cannot apply them) |
+| W2R-02 | fixed | `19029b5e1` | The effluent's negative components (a hydrogen consumed to the last mole) are set to 0 and booked through `topology.minted`, as `ReactorCut.moved` books its own; the observer reads the minted moles |
+| W2R-03 | fixed | `19029b5e1` | (a) A saved job whose zone count or quench set differs from the registration is dropped at `restore` and asked again (`pending` catches `RuntimeException`). (b) A layout change (diameter, heights, capacities, quench mask, valves, wells) is an urgent band reason. (c) A table on another zone count than its layout is refused before `BedCycle` (`TABLE REFUSED`), and a cycle on a layout of another zone count converts nothing (`WAITING`). Tests: `aLayoutEditAsksOneTable`, `aTableOnAnotherZoneCountNeverReachesTheBed` |
+| W2R-04 | fixed | `02e5ca04e` | A converting cycle allocates 269,488 B, from 1,002,707 B (the thread's allocated bytes over 20 cycles of the closure rig, 53 compounds, 38 tags; `SolverDiagnostics.reactorCycleBytes`, counted, not timed). The bookings update the accounts' sparse tag rows in place of dense round trips (1,003 to 454 kB); the off-axis parts are summed into two reused engine-thread rows and tag sets are read by index (to 281 kB); the band check reads moles only (to 269 kB). Of the rest, the bed's own arithmetic is 63 kB. Test: `aCycleAllocatesItsWorkOnly` (prints `REACTOR_ALLOC`) |
+| W2R-05 | partly | `19029b5e1`, `8797c5f9f` | `decide` runs the resend list and, after a booking, the due runs only: the runs are indexed by next cycle (`byCycle`); the due pass visits the runs due at the tick, not every run, and the schedule reads the index's head. `cycled` prunes the unit's four logs; `retire` runs once a cycle period. Left: a cycle still rebuilds the unit's saved state with its logs (299 entries in the rig; `save` allocates 10.7 kB a cycle, measured by the section counts behind W2R-04), since nothing calls a save hook before the world writes; moving it to save time is a change to the checkpoint's writer |
+| W2R-06 | fixed | `19029b5e1` | The deterministic wait after a load is kept. A pending job holds its compact form; its `Inputs` are built at handoff, and a build failure is its refusal. A `QUEUE_FULL` or busy refusal is asked again 20 ticks later, from a list of the unsent runs only |
+| W2R-07 | fixed | `19029b5e1` | No wall deadline: `BedSolve.solve(in, thermo, checkpoint, budget)` counts the checkpoints (`BUDGET` 2,000,000; the diesel passes 28,212); over budget is `Refused`. The service starts a reactor job with no deadline. "Null twice" stays only for a stopped service. Test: `BedShiftTest.theSolveIsBoundedByItsOwnSteps` |
+| W2R-08 | fixed | `19029b5e1` | The urgent reasons are read against the newest pending job (or the job in force) and its layout |
+| W2R-09 | fixed | `19029b5e1` | Designs are compared by `Objects.equals` |
+| W2R-10 | verified, tests only | `801a5a374`, `8797c5f9f` | The finding's scenario is free water carried in the feed from a desalter. At 50 to 60 bar water boils at about 270 °C, so at a bed's 350 °C it is vapour at any load: no code change. Tests: `BedShiftTest.aBedCarriesWaterVapour` (1 % water vapour in the hydrogen at 350 °C and 60 bar solves and passes the water; water at ten times the gas at 350 K is refused naming the aqueous phase), and on the engine path `ReactorOperationTest.aFeedCarryingWaterConverts` (the rig's feed source at 5 mol % water converts, no table refused, water on the table's axis). A cold bed below the water's boiling point is still refused, by name |
+| W2R-11 | left | | K1's `dropCatalyst` covers it (the main thread's decision) |
+| W2R-12 | done before | `05f19c6cc` | The design payload read at registration |
+| W2R-13 | fixed | `8d30d1920`, `8797c5f9f` | A trickle bed whose drawing lacks one of its four nozzle roles registers no ports (logged `NOZZLE_MISSING`), so no later port takes a missing one's place. Tests: `ReactorPortsTest` (every layout of 0.6, 1.5 and 3 m, one to four zones, registers FEED, HYDROGEN, QUENCH, EFFLUENT in the engine's order); `ReactorOperationTest.aReactorWithNoPortsStandsIdle` (no ports: no table, nothing thrown over 19 cycle periods) |
+| W2R-14 | fixed | `6d745f85b` | W2.11 wired, option (a): the worker that solves a table also flashes its reference effluent (feed, hydrogen and every quench of the job, one second's) at the last zone's outlet temperature and the outlet set; the answer carries the state, and each converting cycle hands it to `Integrity.unitBooked` as the vessel's contents, a value, never a solve. One more kept object a reactor (the outlet state: 24,632 to 26,952 B a loaded four-zone reactor, `ReactorMemoryTest`). Tests: `theTableCarriesTheWallsOutletState` (the node at the outlet T and set P, holding the H2S made); `theWallRatesOnTheReactorsContents` (an `Integrity` as the world installs it finds the shell a vessel and rates it: `HYDROGEN_ATTACK`, 35.4 mm a process year on the rig's default carbon steel at 50 bar) |
+| W2R-15 | fixed | `19029b5e1` | The test-only totals left the operation (an `Observer`; the closure tests install one); `booked` deleted; `asked` pruned of gone islands; the notice says "no table yet, the intake passes unconverted" with no table; `REACTOR_CYCLE` is last in `IslandScheduler.Kind` |
+| W2R-16 | fixed | `d19f77522` | The corpus image `schema-37-reactors`: a reactor with its facts away from their defaults, two zones' catalyst (one used) and its four accounts. `FluidFactsCompatTest` 39/39. Before this the test failed on this branch (measured) at `schema-37-boiler-slot`, and on main by the same code and files (read, not run): the older images name the boiler's delivery setting that 0.43.2's S1 removed; they are now read without it (a one-line change to a shared test, for the main thread to carry to main) |
+
+Moved values: none of K3's references. A loaded four-zone reactor keeps 26,952 B, from 24,632 (the wall's outlet state,
+W2R-14; bound: the memory test's own print). The ramp test's one-step-a-cycle count now subtracts the worker's wall steps
+(`SolverDiagnostics.bedWallSteps`): 100 over 100 periods.
+
+Runs: the select picks since `b7f16f8ff` at `d19f77522` (1,062 classes: test 997, holdGates 63, equipmentGates 2): 5,086
+tests, 3 failed, the batch's three known (`SimulatorColumnsTest` twice: S1's flowsheet doors have no zh_cn keys;
+`EquipmentInfoCoverageTest`: `EquipmentInfo` lists the trickle bed as shape-only). The run index and the tests after it:
+`ReactorOperationTest` 8/8, `ReactorCutTest` 3/3, `ReactorWorldClosureTest` 3/3, by class; its picks fold into W3.4's.
+
 ## Runs
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
 ## Open
 
-- **W2.1's payload** (`SentDesign.reactor`, S1) is on hold until its commit: `ShellReactors.reactor(shape, sent, catalog)`
-  is built and tested through `ReactorDesign`s made in tests; `StructureRegistration` reads no payload yet.
-- **W2.11, the wall.** `Integrity.unitBooked` needs a fluid state for the bed; the cycle runs no flash. Options for the
-  main thread: (a) the worker's table carries its effluent's outlet state (one more kept object a reactor); (b) the wall
-  reads the effluent line's island state at the nozzle; (c) leave the reactor's wall to W3.
 - **The registered vessel's size is the bed count's.** A trickle bed's `tangentLength` is its number of beds, and its
   `fluidGeometry()` reads it as metres: the pilot registers a 0.6 m by 1 m drum, 0.339 m³, against a real tangent of
   `Zones.tangent()`. Nothing in the engine reads it (an account's room is from its rates; the vessel is no island node);
@@ -113,4 +155,9 @@ See the package's report to the main thread for each run's picks and result (the
   `TrickleBedReactorDesign` (public, `layout`, the fluid point, layout revision 3), `PilotReactorLook.AXIS` (package
   visible), `compat/layouts/layouts.txt`, `FluidDeviceSpec` (the `Reactor` record, `equals`, `hashCode`),
   `StructureRegistration`, `PlantSources`, `DesalterCut`, `ViewBuilder`, `FluidView`, `PhysicalRegistry`, `Placement`.
-- **The facts corpus image** for the reactor section is not added (a new unnamed test resource sends `select` to FULL).
+- **The wall's node carries no tags**: the wall reads the H2S as a compound; the oil's sulfur by tag is not on the node.
+- **The wall after the feed stops** keeps the last converting cycle's rate: the wall is booked only on a cycle that
+  converts, and `Integrity` re-rates a unit only on a newer booking. A cold, idle reactor reads its hot rate until it
+  converts again (read, not run).
+- **A reactor's default metallurgy** is the rig's carbon steel: hydrogen attack at 35 mm a process year at 50 bar and
+  350 °C. Real beds are Cr-Mo steel with a stainless overlay; the trickle bed's default and its choices are the owner's.

@@ -69,7 +69,18 @@ public final class BedLife {
      * step at or after each of {@code marks} (hours, rising).
      */
     public static Life run(List<Pellet> pellets, List<CatalystState> start, Solve solve, double hours, double stepHours, double[] marks) {
+        var equal = new double[start.size()];
+        java.util.Arrays.fill(equal, 1);
+        return run(pellets, start, solve, hours, stepHours, marks, equal);
+    }
+
+    /**
+     * {@link #run(List, List, Solve, double, double, double[])} with each zone's catalyst ({@code kilograms}, one a zone holding
+     * catalyst): a row's means over the zones (sites, metal, coke) are weighted by it (review K3R-15).
+     */
+    public static Life run(List<Pellet> pellets, List<CatalystState> start, Solve solve, double hours, double stepHours, double[] marks, double[] kilograms) {
         int n = start.size();
+        if (kilograms.length != n) throw new IllegalArgumentException("one catalyst mass per zone, got " + kilograms.length + " for " + n);
         if (pellets.size() != n) throw new IllegalArgumentException("one pellet per zone, got " + pellets.size() + " for " + n);
         if (!(stepHours > 0)) throw new IllegalArgumentException("step hours above 0, got " + stepHours);
         var states = new ArrayList<>(start);
@@ -80,7 +91,7 @@ public final class BedLife {
             var solved = solve.at(t, List.copyOf(states), mark);
             if (solved.passes().size() != n) throw new IllegalStateException("the solve passed " + solved.passes().size() + " zones of " + n);
             if (mark) {
-                rows.add(row(t, solved, states, pellets));
+                rows.add(row(t, solved, states, pellets, kilograms));
                 while (next < marks.length && t >= marks[next] - 1e-9) next++;
             }
             for (int z = 0; z < n; z++)
@@ -89,18 +100,26 @@ public final class BedLife {
         return new Life(rows, List.copyOf(states));
     }
 
-    private static Row row(double t, Solved solved, List<CatalystState> states, List<Pellet> pellets) {
+    private static Row row(double t, Solved solved, List<CatalystState> states, List<Pellet> pellets, double[] kilograms) {
         int n = states.size();
-        double sites = 0, metal = 0, coke = 0;
+        double sites = 0, metal = 0, coke = 0, total = 0;
+        boolean equal = true;
+        for (double kg : kilograms) {
+            total += Math.max(0, kg);
+            equal &= kg == kilograms[0];
+        }
         double[] zoneActivity = new double[n];
         boolean[] zoneSpent = new boolean[n];
         for (int z = 0; z < n; z++) {
             zoneActivity[z] = solved.passes().get(z).activity().sites();
             zoneSpent[z] = !(Wear.open(pellets.get(z), states.get(z)) > 0);
-            sites += zoneActivity[z];
-            metal += states.get(z).metal();
-            coke += states.get(z).coke();
+            // equal zones: the plain mean, as before the weights
+            double w = equal || !(total > 0) ? 1 : Math.max(0, kilograms[z]) / total;
+            sites += w * zoneActivity[z];
+            metal += w * states.get(z).metal();
+            coke += w * states.get(z).coke();
         }
-        return new Row(t, solved.readings(), sites / n, metal / n, states.get(0).metal(), coke / n, solved.passes().get(0).activity().mouthPore(), zoneActivity, zoneSpent);
+        double over = equal || !(total > 0) ? n : 1;
+        return new Row(t, solved.readings(), sites / over, metal / over, states.get(0).metal(), coke / over, solved.passes().get(0).activity().mouthPore(), zoneActivity, zoneSpent);
     }
 }

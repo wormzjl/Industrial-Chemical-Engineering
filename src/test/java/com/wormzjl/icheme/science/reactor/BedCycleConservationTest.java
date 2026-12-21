@@ -114,7 +114,7 @@ class BedCycleConservationTest {
             // the draw that priced a quench before the quench entered with its own energy: kept, so the stream of draws is unchanged
             if (z > 0) random.nextDouble();
             zones.add(new BedTable.Zone(entries, 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
-                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, new double[BedTable.METAL_CLASSES]));
+                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, Double.NaN, Double.NaN, Double.NaN, 0));
         }
         long[] all = new long[words];
         for (int i = 0; i < n; i++) BedTable.set(all, 0, words, i);
@@ -213,6 +213,10 @@ class BedCycleConservationTest {
             double room = cycle % 11 == 5 ? 4 : 1e9;
             var r = BedCycle.step(table, taken, room, design(.2 + .2 * random.nextDouble()));
             closes(axis, r, "cycle " + cycle);
+            // the quench's energy is the account's own share of what it holds (review K3R-02), not a price of the table's
+            double[] m = axis.molarMass();
+            double held = taken.quench().mass(m), share = held > 0 ? r.quench().mass(m) / held : 0;
+            close(taken.quench().enthalpy() * share, r.quench().enthalpy(), Math.abs(taken.quench().enthalpy()), "cycle " + cycle + ": the quench's energy is the account's share");
             if (r.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) shortCycles++;
             if (r.conditions().contains(BedCycle.Condition.EFFLUENT_FULL)) fullCycles++;
         }

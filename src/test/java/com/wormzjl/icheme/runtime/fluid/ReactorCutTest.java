@@ -132,6 +132,10 @@ class ReactorCutTest {
         var op = rig.cuts().operation();
         var steps = new java.util.ArrayList<Double>();
         double drop = 0;
+        // the cycles the bed ran (review K3R-06's counter), less the worker's wall steps on each new table (W2R-14): one a cycle period while the unit converts
+        boolean enabled = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
+        long cycles0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.sum(), from = w.ledger.onlineTick();
         for (int k = 1; k <= 10; k++) {
             var r = w.registry.registrations().get(rig.feedValve());
             var v = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) r.device().control();
@@ -145,7 +149,10 @@ class ReactorCutTest {
             drop = shown.readings() == null ? drop : shown.readings().pressureDrop();
             System.out.println("REACTOR_RAMP feed=" + .5 * k + " flow=" + shown.feedKilogramsPerSecond() + " drop=" + drop + " step=" + step + " edits=" + op.stepEdits());
         }
-        System.out.println("REACTOR_RAMP steps=" + steps + " edits=" + op.stepEdits());
+        long cycles = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.sum() - cycles0, periods = (w.ledger.onlineTick() - from) / ReactorOperation.CYCLE_TICKS;
+        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = enabled;
+        System.out.println("REACTOR_RAMP steps=" + steps + " edits=" + op.stepEdits() + " bed cycles=" + cycles + " over " + periods + " cycle periods");
+        assertTrue(cycles >= periods - 1 && cycles <= periods + 1, "one bed cycle a period: " + cycles + " over " + periods);
         assertTrue(steps.size() >= 2, "the ramp crosses a step: " + steps);
         for (int i = 1; i < steps.size(); i++) assertTrue(steps.get(i) > steps.get(i - 1), "the step only rises on a rising ramp: " + steps);
         assertEquals(steps.size() - 1, op.stepEdits(), "one edit a step: " + steps);
