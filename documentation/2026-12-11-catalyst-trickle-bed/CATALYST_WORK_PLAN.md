@@ -68,6 +68,8 @@ Checked on `main` at `95de8d5ef`: none of these is taken or reserved.
 | Fluid checkpoint state format | 57 | 58 | W2 |
 | Fluid facts schema | 37 | stays 37: `ReactorFacts` is a section appended inside it | W2, W3 |
 | Network protocol | `icheme-42` | one new number for each batch that changes a payload, in merge order: B (the import list carries a reactor payload), C (the shop's packets), D2 (the reactor's views and edits) | S1, C1, W2 |
+
+**Taken (2026-12-21):** C1 `icheme-43` (merged); S1 `icheme-44` and W2 `icheme-45`, each on its own branch (the main thread resolves `NetworkProtocol.VERSION` at the merges); W2 state format 58. `main` read at 0.43.5 on 2026-12-21: `icheme-42`, 57, 37, shape fields 20.
 | Process simulator sheet file | 2 | stays 2: new optional keys | S1 |
 
 **Decided (the owner, 2026-12-12: "Take them on the branch").** No reservation commit goes to `main`: `COLLABORATION.md`'s reservation rule is set aside for this work on the owner's word. A package takes the next free number on the batch branch, with its `FORMATS.md` row in the commit that changes the format. Before each package that takes a number, and before the final merge, the main thread merges `main` into the batch branch and reads the counters: a number another batch has taken in the meantime moves this work to the next one, with its corpus image and goldens.

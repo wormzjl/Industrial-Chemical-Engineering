@@ -46,6 +46,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: "Also, keep a bed section as bulk when doing simulation, don't make it too complex". Taken as: one catalyst state per zone, no slices of wear; the rates still integrated down the zone.
 - 2026-12-12, on memory: "try minimize the reactor ram footprint, there will be a lot of reactors in a single world". Plan row T17; K3 counts what one reactor holds before it changes code.
 - 2026-12-12, on the pilot look's renders (the one-bed reactor at each pilot size, four beds, the tallest, the shortest, two short zones): "Yes, record it". The golden layout lines are recorded by the W1 thread after its test run.
+- 2026-12-21, asked whether to finish the round (the pilot branch's cut-off run, its merge, the handoff): "finish the work, no need to handoff now". Taken as: the whole batch goes on; no handoff document is committed (`HANDOFF.md` stays an untracked draft).
 
 ## History
 
@@ -102,6 +103,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-12: K3 counted a reactor's memory (49 kB today, about 7 kB as one array a zone, no result moved; plan T17); the column form released to K3. The pilot look rendered without Gradle and shown to the owner (work plan, section 6); the large reactors' exports unchanged.
 - 2026-12-12: K3's 1258-class run green but two reactor tests: the three-point thermowell reading 11.7 K low at a quarter of a steep zone, and coke 2.3 % high (read at the outlet's hydrogen). Decided: wells read the march scaled to the flashes, means accumulated along the march (plan T16); then the column form.
 - 2026-12-12: the K1 thread's one state per bed merged into the batch branch (`dc71be76b`; its run 9 green). The owner approved the pilot look; the W1 thread tests it and records its golden lines. C1's session was found archived: its untested part 1 goes to the K1 thread on a new branch `claude/catalyst-item-shop-run` from C1's head `6e83a63d6`.
+- 2026-12-21: the work had stopped on 2026-12-12 at 15:01 (the app closed; the W1 thread's run 17 cut by an `InterruptedException`, 691 of 1,025 `test` picks run, none failed). The pilot goldens branch merged (`89ca74a56`), then `main` 0.43.5 (`7065cd203`; the index keeps every row; counters on `main`: `icheme-42`, state 57, schema 37, shape fields 20, so none of ours is taken). Four idle threads briefed in full: the W1 thread reruns run 17's rest and the drawing export, then builds S1 (`claude/catalyst-sim-trickle-bed`, `icheme-44`, S1.6 first: W2 reads its payload); the K3 thread builds W2 (`claude/catalyst-reactor-engine`, state 58, `icheme-45`; first the rigs `PROBE` and `QUARTERS` leave `BedSolve`); the K1 thread builds C1.6 and C2 (`claude/catalyst-shop-screen`); the heap thread reviews `science/reactor` read-only at `7065cd203`. Then: S2 on the W1 thread, W3 on the K1 thread, W4.
 
 ## K0 running record
 
