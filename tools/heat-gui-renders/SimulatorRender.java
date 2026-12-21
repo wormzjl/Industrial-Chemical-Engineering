@@ -1078,6 +1078,106 @@ public final class SimulatorRender {
         sheet(out, "desalter-sizing", W, H, List.of("Size all: Auto proposes the desalter"), List.of(sized(host, s -> s.sizing.unit = "V-101")));
     }
 
+    /** A host on a block after a steady run: its rating and its trickle beds' catalyst lives (S2), which hold for that run. */
+    private record Designer(SimulatorHost.Finished finished, SimulatorRunner.Rated rated, SimulatorRunner.Lives lives) implements SimulatorHost {
+        @Override public SimulatorHost.Finished last() {
+            return finished;
+        }
+
+        @Override public SimulatorRunner.Rated rated() {
+            return rated;
+        }
+
+        @Override public SimulatorRunner.Lives lives() {
+            return lives;
+        }
+
+        @Override public boolean canRun() {
+            return true;
+        }
+    }
+
+    /**
+     * The reactor designer (batch 2026-12-11-catalyst-trickle-bed, S2; {@code -Donly=reactor-designer}): the trickle bed's door
+     * from shipped code on a real run. 1 kg/s of diesel (the network's cuts boiling from 200 to 370 °C, the default crude's
+     * contents) at 335 °C and 65 bar with 15 mol/s of hydrogen, and a cold hydrogen quench; the reactor 1.2 m across, zones of 1,
+     * 1.5 and 2 m of the reference catalyst, a plain distributor under zone 1 and a quench under zone 2, three thermowells. Its
+     * rating and its catalyst life are worked out as the runner does after a run. Every page (Profiles with each curve, Catalyst
+     * also with Copy from item's refusal), both themes, at the screen's door in a 464 by 254 and a 320 by 240 window, opened and
+     * with its column scrolled to its end. Prints the run, the life's ends and each zone's spent hour.
+     */
+    private static void reactorDesigner(Path out) throws Exception {
+        var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
+        var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
+        });
+        var ids = model.components();
+        var axis = new com.wormzjl.icheme.science.reactor.EngineBedThermo(model).axis(model.tagModel().tags());
+        var cuts = com.wormzjl.icheme.science.reactor.BedSolve.Cuts.of(CATALOG, NETWORK, axis);
+        var picked = new ArrayList<Integer>();
+        for (int i = 0; i < ids.size(); i++)
+            if (axis.cut()[i] && CATALOG.name(ids.get(i)).kind().equals("petroleum_fraction") && cuts.boilingKelvin()[i] >= 473.15 && cuts.boilingKelvin()[i] <= 643.15) picked.add(i);
+        var amounts = new LinkedHashMap<String, Double>();
+        for (int i : picked) amounts.put(ids.get(i), 1. / picked.size() / axis.molarMass()[i]);
+        var diesel = new Flowsheet.Feed(608.15, 65e5, amounts, List.of(), new JsonObject(), new Flowsheet.Crude("diesel", Map.of(), new JsonObject(), Map.of()));
+        var reference = com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.REFERENCE_CATALYST;
+        String c = "\"catalyst\": \"" + reference + "\"";
+        var door = "{\"diameter\": 1.2, \"pressure\": 6e6, \"age_hours\": 0, \"zones\": [{\"height\": 1, " + c + "}, {\"height\": 1.5, " + c + "}, {\"height\": 2, " + c + "}],"
+                + " \"quench\": [{\"on\": \"off\"}, {\"on\": \"on\", \"flow\": 0.02, \"capacity\": 0.05}],"
+                + " \"thermowells\": [{\"zone\": 0, \"depth\": 0.5}, {\"zone\": 1, \"depth\": 1}, {\"zone\": 2, \"depth\": 1.5}]}";
+        var sheet = new Sheet().unit("R-201", com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, 220, 90, door)
+                .feed("DIESEL", "R-201", "feed", diesel, 100, 70).feed("HYDROGEN", "R-201", "hydrogen", new Flowsheet.Feed(608.15, 65e5, Map.of("Hydrogen", 15.), List.of()), 100, 110)
+                .feed("QUENCH", "R-201", "quench", new Flowsheet.Feed(323.15, 65e5, Map.of("Hydrogen", 10.), List.of()), 100, 150).product("EFFLUENT", "R-201", "effluent", 360, 100).build()
+                .withCatalysts(List.of(new Flowsheet.Catalyst(reference, CATALOG.catalysts().designs().get(reference).design())));
+        var run = FlowsheetEngine.run(sheet, CATALOG, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        var report = run.reports().get("R-201");
+        System.out.printf("reactor designer: run %s, readings %s, notes %s%n", run.status(), report == null ? "none" : report.readings(), com.wormzjl.icheme.client.gui.flowsheet.NoteText.all(run));
+        var finished = new SimulatorHost.Finished(sheet, run, 2.4);
+        var sized = MaterialRuntime.with(CATALOG, NETWORK, () -> SheetSizing.rate(sheet, run, thermo));
+        var units = MaterialRuntime.with(CATALOG, NETWORK, () -> SimulatorRunner.Lives.of(sheet, run, thermo));
+        var life = units.lives().get("R-201");
+        if (life == null) System.out.printf("reactor designer: no life, %s%n", units.refused());
+        else System.out.printf("reactor designer: life %d steps, sulfur %.1f to %.1f mg/kg, drop %.0f to %.0f Pa, spent %s, stopped %.0f h %s%n", life.steps().size(),
+                life.steps().isEmpty() ? Double.NaN : life.steps().getFirst().sulfur() * 1e6, life.steps().isEmpty() ? Double.NaN : life.steps().getLast().sulfur() * 1e6,
+                life.steps().isEmpty() ? Double.NaN : life.steps().getFirst().pressureDrop(), life.steps().isEmpty() ? Double.NaN : life.steps().getLast().pressureDrop(),
+                java.util.Arrays.toString(life.spentHours()), life.stoppedHours(), life.stoppedWhy());
+        var host = new Designer(finished, new SimulatorRunner.Rated(sheet, finished, sized, false), new SimulatorRunner.Lives(finished, units));
+        String[] names = {"Reactor", "Catalyst", "Profiles", "Catalyst life", "Equipment"};
+        for (int[] window : new int[][]{{464, 254}, {320, 240}}) {
+            int w = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.imageWidth(window[0]), h = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.imageHeight(window[1]);
+            for (var skin : SKINS) {
+                var pages = new ArrayList<BufferedImage>();
+                var titles = new ArrayList<String>();
+                // Each page; Profiles once a curve; Catalyst again with Copy from item's refusal on its last row.
+                var views = new ArrayList<Door.View>();
+                var labels = new ArrayList<String>();
+                for (int page = 0; page < names.length; page++)
+                    for (int curve = 0; curve < (page == 2 ? 2 : 1); curve++) {
+                        var view = new Door.View();
+                        view.tab = page;
+                        view.zone = 1;
+                        view.well = 1;
+                        view.curve = curve;
+                        views.add(view);
+                        labels.add(names[page] + (page == 2 ? curve == 0 ? ", temperature" : ", pressure" : ""));
+                    }
+                var refused = new Door.View();
+                refused.tab = 1;
+                refused.zone = 1;
+                refused.refusal = "door.reactor.no_item";
+                views.add(refused);
+                labels.add("Catalyst, Copy from item with no catalyst in hand");
+                for (int i = 0; i < views.size(); i++)
+                    for (boolean end : new boolean[]{false, true}) {
+                        var shown = UnitDoors.door(new Scene(sheet, run, 2.4, host).context(), "R-201", views.get(i));
+                        pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("reactor-designer", w, h, (dd, s) -> dd.c.batch(() -> door(dd, shown, true)), true), skin, end));
+                        titles.add(labels.get(i) + (end ? ", scrolled to its end" : ", opened") + " at " + window[0] + " by " + window[1] + (skin == PanelSkin.LIGHT ? " (light door)" : " (dark door)"));
+                    }
+                SimulatorPrototypes.stack(out.resolve("reactor-designer-" + window[0] + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), titles, pages, List.of());
+            }
+        }
+    }
+
     private static void plunger(Path out) throws Exception {
         var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
         var thermo = new FlowThermo(model, CATALOG, NETWORK, () -> {
@@ -1739,6 +1839,11 @@ public final class SimulatorRender {
         Files.createDirectories(out);
         var jar = Path.of(args.length > 2 ? args[2] : "build/moddev/artifacts/neoforge-21.1.219-client-extra-aka-minecraft-resources.jar");
         HeatDiagramRender.font = Files.exists(jar) ? HeatDiagramRender.GameFont.load(jar) : null;
+        // -Donly=reactor-designer: the trickle bed's door, every page (batch 2026-12-11-catalyst-trickle-bed, S2).
+        if ("reactor-designer".equals(System.getProperty("only"))) {
+            reactorDesigner(out);
+            return;
+        }
         if ("bundled-furnaces".equals(System.getProperty("only"))) {
             bundledFurnaces(out);
             return;

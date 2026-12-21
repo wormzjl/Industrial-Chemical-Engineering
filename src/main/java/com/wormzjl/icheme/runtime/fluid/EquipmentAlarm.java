@@ -27,7 +27,11 @@ public enum EquipmentAlarm {
     // the blowdown line taking nothing, the drum above P_high.
     HIGH_TDS("HIGH DISSOLVED SOLIDS"), BLOWDOWN_HELD("BLOWDOWN HELD"), DRUM_PRESSURE_HIGH("DRUM PRESSURE HIGH"),
     // A solid fire's (batch 2026-12-09-boiler-revision, D7): its ash pit cannot take the next item's ash, so the fire takes none.
-    ASH_FULL("ASH FULL");
+    ASH_FULL("ASH FULL"),
+    // A trickle-bed reactor's (batch 2026-12-11-catalyst-trickle-bed, W4.3): its table's EXCURSION and PRESSURE_DROP_HIGH, its
+    // cycle's HYDROGEN_SHORT, a zone's catalyst plugged in service, a zone's catalyst not sulfided.
+    EXCURSION("TEMPERATURE EXCURSION"), PRESSURE_DROP_HIGH("PRESSURE DROP HIGH"), HYDROGEN_SHORT("HYDROGEN SHORT"),
+    CATALYST_PLUGGED("CATALYST PLUGGED"), NOT_SULFIDED("CATALYST NOT SULFIDED");
 
     public final String text;
 
@@ -56,6 +60,11 @@ public enum EquipmentAlarm {
      * NOT_COMBUSTIBLE is the fired heater's, for the same state (fuel arrives and gives no heat).
      */
     public static final List<EquipmentAlarm> BOILER = List.of(HIGH_TDS, BLOWDOWN_HELD, DRUM_PRESSURE_HIGH, LEVEL_LOW, BOIL_DRY, NO_FUEL, NO_POWER, NOT_COMBUSTIBLE, ASH_FULL, LOW_FUEL);
+    /**
+     * A trickle-bed reactor unit's alarms (W4.3), each raised while its page's conditions or its table's notices name it
+     * ({@code FluidView.Reactor}).
+     */
+    public static final List<EquipmentAlarm> REACTOR = List.of(EXCURSION, PRESSURE_DROP_HIGH, HYDROGEN_SHORT, CATALYST_PLUGGED, NOT_SULFIDED);
     /** The charge, a share of its capacity, under which a substation raises LEVEL LOW. */
     public static final double LOW_CHARGE = .2;
 

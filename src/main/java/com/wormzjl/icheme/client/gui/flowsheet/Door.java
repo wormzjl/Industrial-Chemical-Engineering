@@ -108,12 +108,20 @@ public record Door(String title, List<Column.Button> tabs, int tab, String statu
         final FeedMixture mixture = new FeedMixture();
         /** What a key just did, which the door's status says until its next change of tab. */
         public @Nullable String said;
+        /**
+         * The trickle bed's door (batch 2026-12-11-catalyst-trickle-bed, S2): the zone and the thermowell selected (both marked on
+         * the glass), the curve the Profiles page draws, the hours the Catalyst life page shows, and the refusal its Catalyst page
+         * says on its column's last row until the next change of tab.
+         */
+        public int zone, well, curve, span = TrickleBedDoor.SPAN;
+        public @Nullable String refusal;
 
         /** Takes a door's own view keys, {@code tab/<i>} and {@code phase/<i>}: whether {@code key} was one. */
         public boolean press(String key) {
             if (key.startsWith("tab/")) {
                 tab = Integer.parseInt(key.substring(4));
                 glass.reset();
+                refusal = null;
             } else if (key.startsWith("phase/")) {
                 phase = Integer.parseInt(key.substring(6));
                 phasePicked = true;

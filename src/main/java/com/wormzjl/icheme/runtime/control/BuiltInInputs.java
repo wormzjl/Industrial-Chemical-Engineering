@@ -365,6 +365,7 @@ final class BuiltInInputs {
                 && !input.role().startsWith(POWER)
                 && !input.role().startsWith(BOILER)
                 && !input.role().startsWith(TOWER)
+                && !input.role().startsWith(REACTOR)
                 && !input.role().equals(BUFFER_CHARGE);
     }
 
@@ -454,6 +455,64 @@ final class BuiltInInputs {
         return ControlInput.builtIn(host, basin, "tds", Sensor.Kind.COMPOSITION, TOWER_TDS);
     }
 
+    /** The roles of a trickle-bed reactor's channels start with this (batch 2026-12-11-catalyst-trickle-bed, W4.2). */
+    static final String REACTOR = "REACTOR:";
+
+    /**
+     * Group {@code REACTOR}: the channels of trickle-bed reactor unit {@code vessel}, hosted by {@code host} (its vessel, or the
+     * equipment whose vessel it is), from its facts {@code facts} (W4.2, W4.3): the bed's inlet and outlet temperatures, its mean
+     * temperature and its pressure drop; each thermowell's temperature,
+     * {@code thermowell_<n>}, as many as the facts' thermowell list holds (the count {@link #reactorReading} checks); one
+     * {@code alarm_<name>} per {@link EquipmentAlarm#REACTOR} (role {@code ALARM:<name>}, as every unit's). Roles
+     * {@code REACTOR:<NAME>[:n]}, n from 1; an identity derives from the host and the channel's name, so it stands while the
+     * reactor keeps its zones and points.
+     */
+    static List<ControlInput> reactor(long host, long vessel, FluidDeviceSpec.Reactor facts) {
+        var out = new ArrayList<ControlInput>();
+        out.add(ControlInput.builtIn(host, vessel, "inlet_temperature", Sensor.Kind.TEMPERATURE, REACTOR + "INLET_TEMPERATURE"));
+        out.add(ControlInput.builtIn(host, vessel, "outlet_temperature", Sensor.Kind.TEMPERATURE, REACTOR + "OUTLET_TEMPERATURE"));
+        out.add(ControlInput.builtIn(host, vessel, "average_temperature", Sensor.Kind.TEMPERATURE, REACTOR + "AVERAGE_TEMPERATURE"));
+        out.add(ControlInput.builtIn(host, vessel, "pressure_drop", Sensor.Kind.PRESSURE, REACTOR + "PRESSURE_DROP"));
+        // No zone_<n>_rise: a rise is a difference, and a temperature channel shown in °C would take 273.15 from it (no sensor
+        // kind carries a temperature difference). A zone's temperatures are its thermowells'.
+        for (int n = 1; n <= facts.wellZones().length; n++)
+            out.add(ControlInput.builtIn(host, vessel, "thermowell_" + n, Sensor.Kind.TEMPERATURE, REACTOR + "THERMOWELL:" + n));
+        for (var alarm : EquipmentAlarm.REACTOR)
+            out.add(ControlInput.builtIn(host, vessel, "alarm_" + alarm.name().toLowerCase(Locale.ROOT), Sensor.Kind.ALARM, "ALARM:" + alarm.name()));
+        return List.copyOf(out);
+    }
+
+    /**
+     * A reactor channel's reading from its vessel's published page {@code page} (null before its view exists) and its facts
+     * {@code facts} (null: none), at online tick {@code tick}: the last cycle's values. A thermowell or a zone past the facts'
+     * count, a value the cycle has not given (the page's arrays are empty before the first cycle, and hold 0 where a value was
+     * not finite), or no page reads 0 and unavailable. The inlet and outlet temperatures have no value on the page yet: they
+     * read unavailable. An alarm reads 1 while the page's conditions or its table's notices name it, else 0.
+     */
+    static Sensor.Reading reactorReading(ControlInput input, FluidView.Reactor page, FluidDeviceSpec.Reactor facts, long tick) {
+        Double value = null;
+        if (page != null) {
+            String role = input.role().startsWith(REACTOR) ? input.role().substring(REACTOR.length()) : input.role();
+            if (role.startsWith("ALARM:")) {
+                String name = role.substring(6);
+                value = page.conditions().contains(name) || page.tableNotices().contains(name) ? 1.0 : 0.0;
+            } else if (role.startsWith("THERMOWELL:")) {
+                int n = Integer.parseInt(role.substring(11));
+                // A temperature of 0 K is the page's mark of a value that was not finite.
+                if (facts != null && n <= facts.wellZones().length && n <= page.wellKelvin().length && page.wellKelvin()[n - 1] > 0)
+                    value = page.wellKelvin()[n - 1];
+            } else value = switch (role) {
+                case "AVERAGE_TEMPERATURE" -> page.averageKelvin();
+                case "PRESSURE_DROP" -> page.pressureDrop();
+                // No inlet or outlet temperature on the page (FluidView.Reactor): unavailable.
+                default -> null;
+            };
+        }
+        boolean known = value != null && Double.isFinite(value);
+        return new Sensor.Reading(input.instance(), input.kind(), input.channel(), known ? value : 0, 0, 0, Math.max(0, tick),
+                known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
+    }
+
     /** A tower channel's reading: {@code tds} the basin's dissolved solids, kg/kg (NaN: not known, unavailable). */
     static Sensor.Reading towerReading(ControlInput input, double tds, long tick) {
         boolean known = Double.isFinite(tds) && tds >= 0;
@@ -499,8 +558,9 @@ final class BuiltInInputs {
         double value = 0, secondary = 0, span = 0;
         var quality = Instrument.Availability.UNAVAILABLE;
         if (input.role().startsWith("ALARM:")) {
-            // A boiler's alarms (WP8): its drum's last publication.
+            // A boiler's alarms (WP8): its drum's last publication; a reactor's (W4.3): its vessel's.
             if (view != null && view.boiler() != null) return boilerReading(input, view.boiler(), world.onlineTick());
+            if (view != null && view.reactor() != null) return reactorReading(input, view.reactor(), reactorFacts(world, input.source()), world.onlineTick());
             value = raised(input, world, binding) ? 1 : 0;
             tick = world.onlineTick();
             quality = Instrument.Availability.AVAILABLE;
@@ -618,6 +678,8 @@ final class BuiltInInputs {
             }
         } else if (input.role().startsWith(BOILER)) {
             return boilerReading(input, view == null ? null : view.boiler(), world.onlineTick());
+        } else if (input.role().startsWith(REACTOR)) {
+            return reactorReading(input, view == null ? null : view.reactor(), reactorFacts(world, input.source()), world.onlineTick());
         } else if (input.role().startsWith(TOWER)) {
             var water = view == null || view.tower() == null ? null : view.tower().water();
             return towerReading(input, water == null || water.tds() == null ? Double.NaN : water.tds(), world.onlineTick());
@@ -726,6 +788,12 @@ final class BuiltInInputs {
                 span,
                 tick,
                 quality);
+    }
+
+    /** The reactor facts of unit {@code vessel}'s registration, null where it is no reactor unit (W4.2). */
+    private static FluidDeviceSpec.Reactor reactorFacts(FluidWorldAuthority world, long vessel) {
+        var record = world.registrations().get(vessel);
+        return ReactorCut.cut(record) ? record.spec().reactor() : null;
     }
 
     /** The shaft part a speed or power channel reads: its host's shaft unit, else its source device's; null for none. */

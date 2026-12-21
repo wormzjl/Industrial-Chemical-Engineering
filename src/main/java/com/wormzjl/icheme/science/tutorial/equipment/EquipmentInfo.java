@@ -32,7 +32,7 @@ public final class EquipmentInfo {
      * world builds their shape, but no fluid, heat or reaction passes through them yet.
      */
     public static final Set<EquipmentShape.Kind> SHAPE_ONLY = Set.copyOf(EnumSet.of(EquipmentShape.Kind.STIRRED_REACTOR, EquipmentShape.Kind.ADSORBER,
-            EquipmentShape.Kind.TRICKLE_BED_REACTOR, EquipmentShape.Kind.EBULLATED_BED_REACTOR, EquipmentShape.Kind.CYCLONE, EquipmentShape.Kind.FCC_CONVERTER,
+            EquipmentShape.Kind.EBULLATED_BED_REACTOR, EquipmentShape.Kind.CYCLONE, EquipmentShape.Kind.FCC_CONVERTER,
             EquipmentShape.Kind.DELAYED_COKER, EquipmentShape.Kind.FLUIDIZED_BED_BOILER, EquipmentShape.Kind.FLUIDIZED_BED_GASIFIER, EquipmentShape.Kind.GRATE_BOILER,
             EquipmentShape.Kind.FIXED_BED_GASIFIER));
 

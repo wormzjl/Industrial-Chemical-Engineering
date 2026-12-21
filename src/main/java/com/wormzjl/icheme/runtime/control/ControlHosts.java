@@ -688,7 +688,8 @@ final class ControlHosts {
 
     /**
      * The unit channels host {@code host} offers for its equipment's {@code nodes} (WP8): the BOILER group read at the drum a boiler unit runs, and a cooling
-     * tower's dissolved solids read at its basin, each the first of the nodes that is one ({@link #unitNode}).
+     * tower's dissolved solids read at its basin, and a trickle-bed reactor's REACTOR group at its vessel (W4.2), each the first of the nodes that is one
+     * ({@link #unitNode}).
      */
     static List<ControlInput> unitChannels(long host, List<Long> nodes, LongFunction<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> registrations) {
         var out = new ArrayList<ControlInput>();
@@ -696,6 +697,9 @@ final class ControlHosts {
         if (drum > 0) out.addAll(BuiltInInputs.boiler(host, drum, registrations.apply(drum).spec().boiler().heater()));
         long basin = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.TowerCut::tower);
         if (basin > 0) out.add(BuiltInInputs.towerTds(host, basin));
+        // A trickle-bed reactor's group (W4.2, W4.3): read at its vessel, its thermowells and zones counted from its facts.
+        long reactor = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.ReactorCut::cut);
+        if (reactor > 0) out.addAll(BuiltInInputs.reactor(host, reactor, registrations.apply(reactor).spec().reactor()));
         return out;
     }
 
@@ -709,7 +713,8 @@ final class ControlHosts {
     }
 
     private static boolean cutUnit(com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration r) {
-        return com.wormzjl.icheme.runtime.fluid.BoilerCut.cut(r) || com.wormzjl.icheme.runtime.fluid.TowerCut.tower(r);
+        return com.wormzjl.icheme.runtime.fluid.BoilerCut.cut(r) || com.wormzjl.icheme.runtime.fluid.TowerCut.tower(r)
+                || com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(r);
     }
 
 

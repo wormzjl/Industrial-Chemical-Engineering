@@ -24,7 +24,8 @@ import java.util.Map;
 
 /**
  * The option sheets of the catalyst and trickle-bed reactor screens (batch 2026-12-11-catalyst-trickle-bed,
- * {@code CATALYST_SCREENS_PLAN.md}): the reactor designer in the simulator's unit door (set 1, options A and B), the catalyst
+ * {@code CATALYST_SCREENS_PLAN.md}): the reactor designer in the simulator's unit door (set 1, option B; the owner's pick, built by S2 as
+ * {@code TrickleBedDoor}, whose shipped pages {@code SimulatorRender -Donly=reactor-designer} draws; option A left the tool), the catalyst
  * shop (set 2, A and B) and the built reactor's Overview (set 3, A and B). Prototypes on illustrative data, drawn with the
  * kit's rows and the shipped frames ({@link DoorFrame} for set 1, {@link VesselOverview#boiler} for set 3); the drawings on
  * the glass are this file's. They leave the tool after the owner's pick. Run with {@code -Donly=catalyst-}.
@@ -38,8 +39,6 @@ final class CatalystScreenOptions {
 
     static List<GuiPrototypes.Prototype> all() {
         return List.of(
-                designer("reactor-designer-a-reactor", 0, Glass.A_REACTOR),
-                designer("reactor-designer-a-profiles", 2, Glass.A_PROFILES),
                 designer("reactor-designer-b-reactor", 0, Glass.B_REACTOR),
                 designer("reactor-designer-b-profiles", 2, Glass.B_PROFILES),
                 designer("reactor-designer-catalyst-life", 3, Glass.LIFE),
@@ -91,7 +90,7 @@ final class CatalystScreenOptions {
 
     // ---- Set 1: the reactor designer ----
 
-    enum Glass { A_REACTOR, A_PROFILES, B_REACTOR, B_PROFILES, LIFE }
+    enum Glass { B_REACTOR, B_PROFILES, LIFE }
 
     static final String[] DESIGNER_TABS = {"Reactor", "Catalyst", "Profiles", "Catalyst life", "Streams", "Sizing"};
 
@@ -171,8 +170,6 @@ final class CatalystScreenOptions {
 
     static void designerGlass(Canvas c, Rect box, Glass glass) {
         switch (glass) {
-            case A_REACTOR -> reactorA(c, box);
-            case A_PROFILES -> profileAcross(c, box);
             case B_REACTOR, B_PROFILES -> {
                 var e = strip(c, box, true);
                 var chart = new Rect(box.x() + 72, box.y(), box.w() - 74, box.h());
@@ -303,30 +300,6 @@ final class CatalystScreenOptions {
         c.fill(x + 3, y - 5, x + 4, y, Palette.TEXT);
     }
 
-    // ---- Set 1, option A ----
-
-    static void reactorA(Canvas c, Rect box) {
-        var m = c.measure();
-        String[] callouts = {"Zone 1  2.0 m  NiMo ring", "Zone 2  6.0 m  NiMo trilobe", "FV-1  quench  5200 Nm³/h", "Zone 3  8.0 m  NiMo trilobe"};
-        int text = 0;
-        for (var t : callouts) text = Math.max(text, m.width(t));
-        var probe = fit(0, box.y() + 2, box.h() - 4);
-        int vesselW = probe.right() - probe.left(), group = 30 + vesselW + 26 + text;
-        int left = box.x() + Math.max(2, (box.w() - group) / 2) + 30;
-        var e = fit(left + vesselW / 2, box.y() + 2, box.h() - 4);
-        vessel(c, e, null, true, false);
-        int tx = e.right() + 26;
-        double[] at = {1.0, 5.0, QUENCH, 12.0};
-        for (int i = 0; i < callouts.length; i++) {
-            int y = e.y(at[i]);
-            int from = i == 2 ? e.right() + 15 : e.right() + 2;
-            boolean chosen = i == 1;
-            int colour = chosen ? 0xFFFFFFFF : Palette.MUTED;
-            c.fill(from, y, tx - 3, y + 1, colour);
-            c.text(callouts[i], tx, y - 4, chosen ? 0xFFFFFFFF : Palette.TEXT);
-        }
-    }
-
     /** A line from (x0, y0) to (x1, y1), one px wide, with no gap where it is steep. */
     static void line(Canvas c, int x0, int y0, int x1, int y1, int colour) {
         int dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
@@ -349,51 +322,6 @@ final class CatalystScreenOptions {
 
     static void dot(Canvas c, int x, int y, int colour) {
         c.fill(x - 1, y - 1, x + 2, y + 2, colour);
-    }
-
-    /** Option A's Profiles: bed height across (0 to 16 m), temperature up (340 to 370 °C), the zones as faint bands, the quench's step, the thermowells as dots. */
-    static void profileAcross(Canvas c, Rect box) {
-        var m = c.measure();
-        int px0 = box.x() + 22, px1 = box.right() - 8, py0 = box.y() + 12, py1 = box.bottom() - 22;
-        double t0 = 340, t1 = 370;
-        java.util.function.DoubleUnaryOperator xOf = z -> px0 + z / BED * (px1 - px0), yOf = t -> py1 - (t - t0) / (t1 - t0) * (py1 - py0);
-        for (int i = 0; i < 3; i++) {
-            int x0 = (int) Math.round(xOf.applyAsDouble(Z[i])), x1 = (int) Math.round(xOf.applyAsDouble(Z[i + 1]));
-            c.fill(x0, py0, x1, py1, alpha(stroke(ZONE_CATALYST[i]), i % 2 == 0 ? 0x22 : 0x16));
-            String number = String.valueOf(i + 1);
-            c.text(number, (x0 + x1 - m.width(number)) / 2, py0 + 2, Palette.MUTED);
-        }
-        axes(c, px0, py0, px1, py1);
-        for (int t = 340; t <= 370; t += 10) {
-            int y = (int) Math.round(yOf.applyAsDouble(t));
-            c.fill(px0 - 3, y, px0, y + 1, Palette.LINE);
-            if (t > 340 && t < 370) dashedH(c, px0, px1, y, alpha(Palette.LINE, 0x60));
-            c.text(String.valueOf(t), px0 - 4 - m.width(String.valueOf(t)), y - 4, Palette.MUTED);
-        }
-        for (int z = 0; z <= 16; z += 4) {
-            int x = (int) Math.round(xOf.applyAsDouble(z));
-            c.fill(x, py1, x + 1, py1 + 3, Palette.LINE);
-            String s = String.valueOf(z);
-            c.text(s, x - m.width(s) / 2, py1 + 4, Palette.MUTED);
-        }
-        c.text("Temperature, °C", px0 + 2, box.y() + 2, Palette.MUTED);
-        String axis = "Bed height from the top, m";
-        c.text(axis, px1 - m.width(axis), box.bottom() - 10, Palette.MUTED);
-        // The curve at 1 px steps; the quench's step a vertical drop at 8.0 m.
-        int lastX = -1, lastY = -1;
-        for (int x = px0; x <= px1; x++) {
-            double z = (x - px0) / (double) (px1 - px0) * BED;
-            int y = (int) Math.round(yOf.applyAsDouble(temperature(Math.min(z, BED - 1e-9))));
-            if (lastX >= 0) line(c, lastX, lastY, x, y, Palette.ACCENT);
-            lastX = x;
-            lastY = y;
-        }
-        for (int j = 0; j < WELLS.length; j++) {
-            int x = (int) Math.round(xOf.applyAsDouble(WELLS[j])), y = (int) Math.round(yOf.applyAsDouble(temperature(WELLS[j])));
-            dot(c, x, y, 0xFFFFFFFF);
-            String tag = "TI-" + (j + 1);
-            c.text(tag, Math.min(x + 2, box.right() - 2 - m.width(tag)), y + 3, Palette.TEXT);
-        }
     }
 
     static void axes(Canvas c, int x0, int y0, int x1, int y1) {
@@ -453,7 +381,7 @@ final class CatalystScreenOptions {
         }
     }
 
-    /** Option B's Reactor tab: the callouts of option A, each at its zone's height, over the faint curve. */
+    /** Option B's Reactor tab: a callout each zone and the quench, at its height, over the faint curve. */
     static void calloutsBeside(Canvas c, Rect chart, Elevation e) {
         String[] texts = {"2.0 m  NiMo ring", "6.0 m  NiMo trilobe", "FV-1  quench  5200 Nm³/h", "8.0 m  NiMo trilobe"};
         double[] at = {1.0, 5.0, QUENCH, 12.0};

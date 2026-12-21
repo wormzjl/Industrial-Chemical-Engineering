@@ -346,6 +346,17 @@
       { "anchor": "inventory" }
     ]
   },
+  "reactor_catalyst.slots": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "load" },
+      { "anchor": "unload" },
+      { "anchor": "zones" },
+      { "anchor": "catalyst" },
+      { "anchor": "display" },
+      { "anchor": "inventory" }
+    ]
+  },
   "substation.overview": {
     "show": "control/reserve",
     "stops": [
@@ -601,6 +612,33 @@
       { "anchor": "overview:readings" },
       { "anchor": "group:device_group.boiler_controls" },
       { "anchor": "group:device_group.boiler_water" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.reactor": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:device_group.reactor_zones" },
+      { "anchor": "group:device_group.reactor_quench" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.quench": {
+    "stops": [
+      { "anchor": "group:device_group.reactor_outlet" },
+      { "anchor": "group:2" },
+      { "anchor": "glass" },
+      { "anchor": "tab:overview" }
+    ]
+  },
+  "fluid_device.catalyst": {
+    "stops": [
+      { "anchor": "reactor_catalyst_open" },
+      { "anchor": "group:1" },
+      { "anchor": "glass" },
       { "anchor": "status" }
     ]
   },

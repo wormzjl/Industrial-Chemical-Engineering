@@ -157,6 +157,13 @@ final class ReactorCatalyst {
         return out;
     }
 
+    /** Zone {@code zone}'s capacity in items at the design it holds; 0 for an empty zone or none. */
+    int capacity(long reactor, int zone) {
+        var u = unit(reactor);
+        if (u == null || zone < 0 || zone >= u.zones().size() || !u.zones().get(zone).holds()) return 0;
+        return capacity(reactor, zone, u.zones().get(zone).design());
+    }
+
     /** Whether zone {@code zone} of {@code reactor} takes {@code design}: it is empty or holds that design. */
     boolean accepts(long reactor, int zone, CatalystDesign design) {
         var u = unit(reactor);

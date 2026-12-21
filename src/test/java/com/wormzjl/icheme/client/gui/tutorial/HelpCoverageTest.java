@@ -50,7 +50,7 @@ class HelpCoverageTest {
             Map.entry("PipelineToolScreen", java.util.Arrays.stream(PipelineToolMode.values()).map(ScreenTours::pipelineTool)
                     .collect(java.util.stream.Collectors.toSet())), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
             Map.entry("MachineScreen", Set.of(ScreenTours.MACHINE)), Map.entry("SubstationScreen", Set.of(ScreenTours.SUBSTATION)),
-            Map.entry("FeederScreen", Set.of(ScreenTours.FEEDER)),
+            Map.entry("FeederScreen", Set.of(ScreenTours.FEEDER)), Map.entry("ReactorCatalystScreen", Set.of(ScreenTours.REACTOR_CATALYST)),
             Map.entry("AlarmBeaconScreen", Set.of(ScreenTours.ALARM_BEACON)),
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))
                     .collect(java.util.stream.Collectors.toSet())),

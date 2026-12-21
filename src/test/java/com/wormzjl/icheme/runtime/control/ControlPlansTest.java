@@ -305,6 +305,32 @@ class ControlPlansTest {
         assertThrows(IllegalArgumentException.class, () -> write(tower, Double.NaN));
     }
 
+    /**
+     * W4.1: a reactor's quench flow sets are plans by distributor: each index its own key, no band, a plan of 0 kept (the valve
+     * closed), a change naming the host, and every plan gone with its holder; a write below 0 holds 0, one not finite is refused.
+     */
+    @Test
+    void aReactorsQuenchSetsArePlansByDistributor() {
+        long[] tick = {1000};
+        var plans = columnPlans(tick);
+        var first = ControlOutput.of(52, ControlOutput.Kind.REACTOR_QUENCH, 1);
+        var third = ControlOutput.of(52, ControlOutput.Kind.REACTOR_QUENCH, 3);
+        plans.scanned(A, Map.of(first, new HandleWrite.Value(1.2), third, new HandleWrite.Value(0)));
+        assertEquals(Set.of(52L), plans.commit());
+        assertEquals(1.2, plans.setPlan(first));
+        assertEquals(0.0, plans.setPlan(third), "a plan of 0 stands");
+        assertNull(plans.setPlan(ControlOutput.of(52, ControlOutput.Kind.REACTOR_QUENCH, 2)), "a distributor no one writes has none");
+        plans.scanned(A, Map.of(first, new HandleWrite.Value(1.21), third, new HandleWrite.Value(0)));
+        assertEquals(Set.of(52L), plans.commit(), "no band: any change takes at once");
+        assertEquals(1.21, plans.setPlan(first));
+        plans.retain(Set.of());
+        assertEquals(Set.of(52L), plans.commit());
+        assertNull(plans.setPlan(first));
+        assertNull(plans.setPlan(third));
+        assertEquals(0.0, ((HandleWrite.Value) write(first, -.5)).value(), "a set below 0 holds 0");
+        assertThrows(IllegalArgumentException.class, () -> write(first, Double.NaN));
+    }
+
     private static HandleWrite write(ControlOutput output, double value) {
         return ControlLaw.write(output, value, output.dimension(), null, new UUID(0, 9), 1, 0).write();
     }

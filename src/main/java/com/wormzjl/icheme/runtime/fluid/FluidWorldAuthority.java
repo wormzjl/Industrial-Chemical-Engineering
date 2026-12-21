@@ -1065,6 +1065,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public int reactorZones(long reactor){owned();return reactorCatalyst.zones(reactor);}
     /** The items reactor {@code reactor}'s zone {@code zone} holds, 0 for none. */
     public int reactorCatalystItems(long reactor,int zone){owned();return reactorCatalyst.items(reactor,zone);}
+    /** Reactor {@code reactor}'s zone {@code zone}'s capacity in items at the design it holds, 0 for an empty zone. */
+    public int reactorCatalystCapacity(long reactor,int zone){owned();return reactorCatalyst.capacity(reactor,zone);}
     public String reactorCatalystRefusal(long reactor){owned();var r=reactorCatalyst.refusal(reactor);return r==null?null:r.name().toLowerCase(java.util.Locale.ROOT);}
     /** A removed reactor's catalyst as items, its zones emptied (W3.3). */
     public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
