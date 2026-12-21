@@ -659,10 +659,10 @@ public final class GuidePage {
                     done ? tr.apply(KEY + "chapter_done") : null, open))));
         }
         var door = Column.place(List.of(new Column.Group(tr.apply(KEY + "chapters"), null, buttons)), 10, TOP, doorW, m, Column.Metrics.COMPACT);
-        // What does not fit scrolls in its door: as many keys as fit the panel, narrowed for a bar right of them.
+        // What does not fit scrolls in its door: as many keys as fit the panel, with a bar right of the door, before the glass.
         DoorScroll doorScroll = null;
         if (door.bounds().bottom() > height - 8 && buttons.size() > 1) {
-            int keyW = doorW - ScrollView.BAR - 3, shown = buttons.size() - 1;
+            int keyW = doorW, shown = buttons.size() - 1;
             while (shown > 1 && Column.place(List.of(new Column.Group(tr.apply(KEY + "chapters"), null, buttons.subList(0, shown))), 10, TOP, keyW, m,
                     Column.Metrics.COMPACT).bounds().bottom() > height - 8) shown--;
             int openAt = 0;
@@ -675,14 +675,14 @@ public final class GuidePage {
                 if (top == null) top = p.rect();
                 bottom = p.rect();
             }
-            doorScroll = new DoorScroll(first, shown, buttons.size(), new Rect(10 + doorW - ScrollView.BAR, top.y(), ScrollView.BAR, bottom.bottom() - top.y()));
+            doorScroll = new DoorScroll(first, shown, buttons.size(), new Rect(10 + doorW + 3, top.y(), ScrollView.BAR, bottom.bottom() - top.y()));
         }
         var chapters = new LinkedHashMap<String, Key>();
         for (var p : door.rows())
             if (p.row() instanceof Column.Buttons b)
                 for (var button : b.buttons()) chapters.put(button.key(), new Key(button.key(), p.slots().get(button.key()), button.text(), button.hint(), button.latched()));
         // The glass right of the door, down to the foot.
-        int glassX = 10 + doorW + 8;
+        int glassX = 10 + doorW + 8 + (doorScroll == null ? 0 : ScrollView.BAR + 3);
         var well = new Rect(glassX, TOP, width - 10 - glassX, height - 8 - TOP);
         var view = FilmLayout.glass(PanelSkin.LIGHT, well);
         var chapter = in.guide().chapter(in.open());

@@ -1,0 +1,54 @@
+import com.wormzjl.icheme.client.gui.common.kit.PanelSkin;
+import com.wormzjl.icheme.client.gui.tutorial.GuidePage;
+import com.wormzjl.icheme.client.gui.tutorial.cards.Card;
+import com.wormzjl.icheme.science.tutorial.guide.GuideFile;
+import com.wormzjl.icheme.science.tutorial.guide.Progress;
+
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The hydrotreating chapter (batch 2026-12-11-catalyst-trickle-bed) and the guide's door with eleven chapter keys:
+ * {@code -PtutorialGuideOnly=hydrotreating}. Both themes at 464 by 254 and in the 320 by 240 window: the chapter open,
+ * new and scrolled to its end; the door paged to its top with Welcome open, and to its end.
+ */
+final class HydrotreatingRender {
+    private HydrotreatingRender() {
+    }
+
+    static GuidePage.Page page(com.wormzjl.icheme.client.gui.common.kit.Canvas c, Progress progress, int w, int h, String open, int doorFirst) {
+        return GuidePage.place(new GuidePage.Input(GuideFile.load(), progress, open, null).withDoorFirst(doorFirst), w, h, c.measure(), GuideRender.tr,
+                GuideRender.tr.apply("gui.icheme.fluid.theme.light"));
+    }
+
+    static void render(Path out) throws Exception {
+        for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {
+            String theme = skin == PanelSkin.LIGHT ? "Light" : "Dark";
+            var pages = new ArrayList<BufferedImage>();
+            var titles = new ArrayList<String>();
+            for (int[] size : new int[][]{{GuidePage.DESIGN_WIDTH, GuidePage.DESIGN_HEIGHT}, {312, 232}}) {
+                String at = size[0] == 312 ? "320 by 240 window" : "464 by 254";
+                pages.add(GuideRender.image(size[0], size[1], c -> {
+                    var p = page(c, Progress.NONE, size[0], size[1], "hydrotreating", -1);
+                    p.draw(c, skin, 0, null, Card.State.of(0, 0));
+                }));
+                titles.add(theme + ", " + at + ": Hydrotreating open, new");
+                pages.add(GuideRender.image(size[0], size[1], c -> {
+                    var p = page(c, Progress.NONE, size[0], size[1], "hydrotreating", -1);
+                    p.draw(c, skin, p.maxOffset(), null, Card.State.of(0, 0));
+                }));
+                titles.add(theme + ", " + at + ": its steps to the end");
+                pages.add(GuideRender.image(size[0], size[1], c -> {
+                    var p = page(c, Progress.NONE, size[0], size[1], "welcome", -1);
+                    p.draw(c, skin, 0, null, Card.State.of(0, 0));
+                    var s = p.doorScroll();
+                    if (skin == PanelSkin.LIGHT) System.out.println("door " + size[0] + "x" + size[1] + ": " + (s == null ? "all keys" : s.shown() + " of " + s.total() + " keys from " + s.first()));
+                }));
+                titles.add(theme + ", " + at + ": Welcome open, the door at its top");
+            }
+            HeatDiagramRender.grid(out.resolve("hydrotreating-" + theme.toLowerCase() + ".png"), titles, pages);
+        }
+    }
+}
