@@ -5342,7 +5342,7 @@
   "tutorial.icheme.guide.hydrotreating.design": "On Design, choose the pellet's form, size, support, metals and preparation, then press Save design. The glass shows the pellet and one pore.",
   "tutorial.icheme.guide.hydrotreating.test": "On Test, press Run test: the design runs on diesel, vacuum gas oil and residue in a reference bed until its pores close.",
   "tutorial.icheme.guide.hydrotreating.make": "On Make, pick a saved design and a count, then take the items from the output slot. Each item is 100 kg of fresh catalyst.",
-  "tutorial.icheme.guide.hydrotreating.simulate": "In the process simulator, place a trickle-bed reactor and give each zone its catalyst. Its Profiles and Catalyst life pages show how it runs and wears.",
+  "tutorial.icheme.guide.hydrotreating.simulate": "In the process simulator, place a trickle-bed reactor and give each zone its catalyst. Its Profiles and Catalyst life pages show its run.",
   "tutorial.icheme.guide.hydrotreating.build": "Send it to an equipment constructor and build it with a Chrome steel wall: hot hydrogen at high pressure attacks carbon steel.",
   "tutorial.icheme.guide.hydrotreating.load": "Stop the reactor and let it cool, then load each zone on its Catalyst page: whole items in Load, one design a zone.",
   "tutorial.icheme.guide.hydrotreating.start": "Start the feed and the hydrogen. A presulfided catalyst, or a feed that carries sulfur, does the {sulfiding:sulfiding} that makes the catalyst work.",
