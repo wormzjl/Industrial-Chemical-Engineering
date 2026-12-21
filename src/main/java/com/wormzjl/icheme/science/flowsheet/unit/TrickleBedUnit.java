@@ -381,7 +381,7 @@ public final class TrickleBedUnit implements UnitModel {
      * The life of the bed {@code params} set up, on the solved inlets {@code feed}, {@code gas} and {@code quench} as they
      * stand: from the catalyst's age ({@code age_hours}) over {@link #LIFE_HOURS} in steps of {@link #LIFE_STEP_HOURS}, each
      * step a bed solve ({@link BedLife#run}) on its own thermo and catalysts. Nothing is searched: the setup is held as it
-     * stands (the owner, 2026-12-12). A zone is spent where {@link Regeneration#spent} says so ({@link #spentAt}). Pure; on the
+     * stands (the owner, 2026-12-12). A zone's hour is the one its pore mouth plugs in service, where {@link Regeneration#plugged} says so ({@link #pluggedAt}); whether a burn opens it again is the shop's ({@link Regeneration#spent}). Pure; on the
      * simulator's run thread after a run, never on the tick or the render thread; {@code thermo}'s checkpoint may throw to stop.
      * A setup that does not read throws {@link FlowsheetFailure}; a refused step ends the life there.
      */
@@ -420,8 +420,9 @@ public final class TrickleBedUnit implements UnitModel {
         var steps = new ArrayList<LifeStep>();
         double[] held = new double[holding.size()];
         java.util.Arrays.fill(held, Double.NaN);
+        double carrier = Regeneration.freeCarrier(bed.records());
         BedLife.Solve solve = (hours, states, mark) -> {
-            spentAt(age + hours, pellets, states, held);
+            pluggedAt(age + hours, pellets, states, carrier, held);
             var all = new ArrayList<>(start);
             for (int k = 0; k < holding.size(); k++) all.set(holding.get(k), states.get(k));
             var outcome = BedSolve.solve(bed.inputs(all, LIFE_STEP_HOURS), new EngineBedThermo(thermo.model()), thermo.checkpoint());
@@ -446,12 +447,13 @@ public final class TrickleBedUnit implements UnitModel {
     }
 
     /**
-     * Marks in {@code spent} (one entry per state, NaN until marked) {@code hours} for each state that {@link Regeneration#spent}
-     * finds spent and that no earlier call marked: the catalyst's end is the catalyst's own rule, read here and nowhere else.
+     * Marks in {@code plugged} (one entry per state, NaN until marked) {@code hours} for each state whose pore mouth
+     * {@link Regeneration#plugged} finds plugged to free carriers of {@code freeCarrier} m, and that no earlier call marked: the
+     * catalyst's end in service is the catalyst's own rule, read here and nowhere else.
      */
-    public static void spentAt(double hours, List<Pellet> pellets, List<CatalystState> states, double[] spent) {
+    public static void pluggedAt(double hours, List<Pellet> pellets, List<CatalystState> states, double freeCarrier, double[] plugged) {
         for (int k = 0; k < states.size(); k++)
-            if (Double.isNaN(spent[k]) && Regeneration.spent(pellets.get(k), states.get(k))) spent[k] = hours;
+            if (Double.isNaN(plugged[k]) && Regeneration.plugged(pellets.get(k), states.get(k), freeCarrier)) plugged[k] = hours;
     }
 
     /** What every solve of one calculation works on but the states: the run's design, the records, the axis and the streams. */

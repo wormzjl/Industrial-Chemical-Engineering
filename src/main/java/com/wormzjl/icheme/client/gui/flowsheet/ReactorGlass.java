@@ -357,7 +357,7 @@ final class ReactorGlass {
         for (int z = 0; z < life.spentHours().length; z++) {
             double hours = life.spentHours()[z];
             if (!(hours >= h0 && hours <= h1)) continue;
-            String mark = x.text("door.reactor.spent_mark", z + 1);
+            String mark = x.text("door.reactor.plugged_mark", z + 1);
             int sx = (int) Math.round(xOf.applyAsDouble(hours));
             c.text(mark, Math.max(px0 + 2, Math.min(sx + 2, px1 - m.width(mark))), py0 + 1 + 10 * (z % 3), Palette.WARN);
         }

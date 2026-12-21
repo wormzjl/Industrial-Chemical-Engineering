@@ -451,10 +451,10 @@ final class TrickleBedDoor {
         var lines = new ArrayList<Column.Row>();
         double end = first.hours() + view.span;
         for (int z = 0; z < life.spentHours().length; z++)
-            if (life.spentHours()[z] <= end) lines.add(new Column.Line(x.text("door.reactor.spent", z + 1, hours(life.spentHours()[z])), Palette.WARN));
-        if (lines.isEmpty()) lines.add(new Column.Line(x.text("door.reactor.not_spent", hours(view.span)), Palette.TEXT));
+            if (life.spentHours()[z] <= end) lines.add(new Column.Line(x.text("door.reactor.plugged", z + 1, hours(life.spentHours()[z])), Palette.WARN));
+        if (lines.isEmpty()) lines.add(new Column.Line(x.text("door.reactor.not_plugged", hours(view.span)), Palette.TEXT));
         if (life.stoppedHours() <= end) lines.add(new Column.Paragraph(x.text("door.reactor.stopped", hours(life.stoppedHours())), Palette.WARN, life.stoppedWhy()));
-        r.rows.add(Door.group(x.text("door.reactor.spent_group"), lines.toArray(Column.Row[]::new)));
+        r.rows.add(Door.group(x.text("door.reactor.plugged_group"), lines.toArray(Column.Row[]::new)));
     }
 
     /** The last step at or before {@code hours}. */
