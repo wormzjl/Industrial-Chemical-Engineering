@@ -15,6 +15,13 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.43.7] - 2026-12-22
+
+### Fixed
+
+- Steam turbine regulation through a data cable (batch `2026-12-12-turbine-duty-mode`, audit row 4, owner 2026-12-21): a steam turbine on Flow or Pressure regulates the one pump or compressor its data cable reaches on its shaft, on the motor's path (`ShaftNetwork.Kind.regulatesOverDataLink`; its cables are read on its structure's data socket, whose host is its fluid device: the casing's curve gives the speed, the trim, `NO DATA LINK`, `MULTIPLE DUTIES`, `NO DUTY TARGET`), where it read its train's first casing through the shaft; with a word it holds its last speed on its steam (the step's governor keeps asking for it), and the first-casing booking in `ShaftTrains.booked` is gone. A motor's `LAST SPEED` now holds that speed too: it had been stepped by the secant on its train's first casing and could slow. Its Flow and Pressure keys hover the drive's own lines; no save or wire format changed. Translations for the changed hovers and the tour line (commits 25dd29823, c13a47f5d, ca7fdff6b, cffbcb75d, and the version commit).
+- Steam turbine governor (found by the data-link regulation test): while a step brings the speed up, the governor asks at least the steam it has (`ShaftTrain.turbine`). From a pump standing below its static head, the cube law from its shut-off power asked too little (1,125 W against the 2,748 W the pump took once it flowed, in the test), so the turbine fell back steam-limited at its next step and the pump alternated between its set flow and none, one step each (commit cffbcb75d).
+
 ## [0.43.6] - 2026-12-21
 
 ### Added

@@ -528,6 +528,78 @@ class ShaftCouplingTest {
     }
 
     /**
+     * A steam turbine in flow regulation regulates as a motor does, over its data cable (owner 2026-12-21, audit row 4 of the
+     * turbine duty batch): a 55 kW turbine built at 2950 rpm, on 40 bar 400 °C steam exhausting at 4 bar, drives the pump of
+     * {@link #aRegulatingMotorRunsItsPumpAtTheSetFlow} on one shaft; linked to the pump's casing, it turns the pump to its set
+     * flow, 0.006 m³/s at suction (about 3 kW of shaft power, well within the turbine's steam). With its cable cut it says
+     * {@code NO DATA LINK / LAST SPEED} and holds the speed it had, its governor still asking the steam that speed needs.
+     */
+    @Test
+    void aRegulatingSteamTurbineRunsItsPumpAtTheSetFlowOverItsDataLink() {
+        var rig = new Rig();
+        var ledger = new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty(EventPathWorld.CATALOG));
+        long first = ledger.reserve(3);
+        var trip = com.wormzjl.icheme.science.machine.ShaftTrain.Trip.NONE;
+        // The turbine's fluid device is node 3, the steam island's inlet; the pump's is node 1, as in the motor's case.
+        ledger.shaft(new ShaftUnit(first, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE, cell(0), 0, List.of(new ShaftUnit.End(cell(0), 1, 0, 0, true)), 3,
+                55e3, 2950, 0, com.wormzjl.icheme.science.equipment.MachineDuty.Drive.FIXED,
+                new ShaftUnit.Settings(true, com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW, 0, 0, 0), trip, null));
+        ledger.shaft(ShaftUnit.shaft(first + 1, cell(1), 0));
+        ledger.shaft(new ShaftUnit(first + 2, com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.CASING, cell(2), 0, List.of(new ShaftUnit.End(cell(2), -1, 0, 0, false)), 1,
+                0, 2950, 0, com.wormzjl.icheme.science.equipment.MachineDuty.Drive.FIXED, ShaftUnit.Settings.DEFAULT, trip, null));
+        var trains = new ShaftTrains(ledger, device -> device == 1 ? Long.valueOf(1) : device == 3 ? Long.valueOf(2) : null, rig.coordinator);
+        rig.coordinator.shafts(trains);
+        boolean[] link = {true};
+        trains.host(new ShaftTrains.Host() {
+            public void edit(long device, FlowControl.ControlValve control) {
+            }
+
+            public UUID speedSensor(long turbine) {
+                return null;
+            }
+
+            public void resize(PhysicalFluidTopology.Position shaft, int pixels) {
+            }
+
+            // The turbine's data socket stands on its structure, whose host is its fluid device (node 3), not its shaft unit.
+            public Set<Long> linked(long host) {
+                return link[0] && host == 3 ? Set.of(1L) : Set.of();
+            }
+        });
+        double setFlow = .006;
+        var base = line();
+        var line = new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withControl(new FlowControl.Machine(PUMP, 0, true, setFlow, 0))));
+        rig.coordinator.register(new IslandCoordinator.Snapshot(1, 0, line, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
+        var steam = new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(3, 0, water(673.15, 4e6), PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(4, 0, water(473.15, 4e5), PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(20, 0, 1, FAT, new FlowControl.Turbine(com.wormzjl.icheme.science.machine.SteamTurbine.rated(55e3)))));
+        rig.coordinator.register(new IslandCoordinator.Snapshot(2, 0, steam, new IslandClock.Snapshot(0, 0, 0, 100), Optional.empty(), "READY"), model);
+        rig.run(180);
+        var status = trains.view(first).status();
+        for (var word : List.of("NO DATA LINK", "MULTIPLE DUTIES", "NO DUTY TARGET", "LAST SPEED")) assertFalse(status.contains(word), status);
+        var supply = water(101325);
+        double target = setFlow * supply.mass() / supply.volume(), flow = rig.coordinator.observe(1).lastResult().orElseThrow().endpointFlows()[0];
+        assertEquals(target, flow, .05 * target, "the turbine holds the set flow: " + status);
+        double held = trains.view(first).speed();
+        assertTrue(held > 0 && held <= 2950, "it turns, at most at its design speed: " + held);
+        // The cable cut: no casing to read, so it holds its last speed on its steam.
+        link[0] = false;
+        trains.fresh(first);
+        rig.run(60);
+        status = trains.view(first).status();
+        assertTrue(status.startsWith("NO DATA LINK / LAST SPEED"), status);
+        assertEquals(held, trains.view(first).speed(), .01 * held, "it holds its last speed: " + status);
+    }
+
+    /** {@link #water(double)} at {@code temperature} K: steam above its saturation temperature. */
+    private FluidThermodynamics.State water(double temperature, double pressure) {
+        var n = new double[model.componentCount()];
+        n[n.length - 1] = 1;
+        return model.flashTP(temperature, pressure, n, () -> {
+        });
+    }
+
+    /**
      * A creative motor draws the shaft of the machine it drives (batch 2026-11-28-engine-equipment-tweaks): its power limit (1 MW
      * by default, 4 px at 2950 rpm) is a test setting, so its shaft block and its own stub take the pump's drawn 3 px; through a
      * 3:1 gearbox the pump's side keeps 3 px and the motor's slow side three times the torque, 4 px. With no pump on its train

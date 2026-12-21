@@ -35,6 +35,14 @@ public final class ShaftNetwork {
             return this == MOTOR || this == STEAM_TURBINE || this == CREATIVE_MOTOR || this == CREATE_COUPLING || primeMover();
         }
 
+        /**
+         * Whether, in a flow, pressure or head mode, it regulates the one driven machine its data cables reach (a motor, a
+         * creative motor, a steam turbine): it reads that machine's booked duty, never a measure through its shaft.
+         */
+        public boolean regulatesOverDataLink() {
+            return this == MOTOR || this == CREATIVE_MOTOR || this == STEAM_TURBINE;
+        }
+
         /** A fuelled prime mover: a combustion engine or a gas turbine. */
         public boolean primeMover() {
             return this == COMBUSTION_ENGINE || this == GAS_TURBINE;
