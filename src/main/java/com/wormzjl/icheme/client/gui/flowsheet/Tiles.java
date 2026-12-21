@@ -63,7 +63,7 @@ public final class Tiles {
             new Category("vacuum", List.of(new Tile("ejector", Symbol.EJECTOR, true), new Tile("vacuum_pump", Symbol.COMPRESSOR, true))),
             // The power category (batch 2026-11-10-prime-movers, owner P3 A): the steam turbine moved in, the combustion engine on the compressor's symbol and the gas turbine on the turbine's.
             new Category("power", List.of(new Tile("steam_turbine", Symbol.TURBINE, true), new Tile("combustion_engine", Symbol.COMPRESSOR, true), new Tile("gas_turbine", Symbol.TURBINE, true))),
-            new Category("reactors", List.of(new Tile("stirred_reactor", Symbol.REACTOR, false), new Tile("trickle_bed", Symbol.TRICKLE, false), new Tile("ebullated_bed", Symbol.EBULLATED, false), new Tile("fcc_converter", Symbol.FCC, false), new Tile("delayed_coker", Symbol.COKER, false))),
+            new Category("reactors", List.of(new Tile("stirred_reactor", Symbol.REACTOR, false), new Tile("trickle_bed", Symbol.TRICKLE, true), new Tile("ebullated_bed", Symbol.EBULLATED, false), new Tile("fcc_converter", Symbol.FCC, false), new Tile("delayed_coker", Symbol.COKER, false))),
             new Category("solid_fuel", List.of(new Tile("cfb_boiler", Symbol.CFB, false), new Tile("fluid_bed_gasifier", Symbol.FLUID_GAS, false), new Tile("grate_boiler", Symbol.GRATE, false), new Tile("fixed_bed_gasifier", Symbol.FIXED_GAS, false))));
 
     private Tiles() {
@@ -154,6 +154,8 @@ public final class Tiles {
             case "column" -> "T";
             case "drum" -> "D";
             case "desalter" -> "V";
+            // The trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, S1.4).
+            case "trickle_bed" -> "R";
             case "storage_tank" -> "TK";
             case "exchanger", "kettle", "cooler" -> "E";
             case "shell_boiler" -> "B";

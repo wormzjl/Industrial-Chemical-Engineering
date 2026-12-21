@@ -81,10 +81,14 @@ package com.wormzjl.icheme.network;
  * {@code icheme-44} (batch 2026-12-11-catalyst-trickle-bed S1.6, on the catalyst batch's branch): a trickle bed's design travels
  * with its shape: a simulator's sent designs ({@code SentDesignTags}, key {@code Reactor}) and the constructor's draft in its
  * answers ({@code EquipmentConstructorBlockEntity.writeDesign}).
+ * {@code icheme-45} (batch 2026-12-12-turbine-duty-mode; {@code icheme-43} and {@code icheme-44} are the catalyst batch's, taken
+ * on its branch): a driver's settings append the mode {@code DUTY} ({@code machine_edit}, {@code machine_state}), sent from a
+ * turbine's or engine's fluid device page too, and the fluid live data's drive carries the driver's own {@code control}.
+ * {@code icheme-46} (the catalyst batch's merge of main 0.43.6, 2026-12-22): {@code icheme-43}, {@code icheme-44} and {@code icheme-45} together.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-44";
+    public static final String VERSION = "icheme-46";
 
     private NetworkProtocol() {
     }

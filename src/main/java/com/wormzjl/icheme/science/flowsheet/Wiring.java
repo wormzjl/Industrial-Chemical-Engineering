@@ -118,7 +118,7 @@ public final class Wiring {
         if (wiring.ends.isEmpty()) return sheet;
         var streams = new ArrayList<Flowsheet.Stream>(sheet.streams().size());
         for (var s : sheet.streams()) streams.add(new Flowsheet.Stream(s.id(), s.name(), wiring.read(s.from(), false), wiring.read(s.to(), true), s.feed(), s.route(), s.unknown()));
-        return new Flowsheet(sheet.basis(), sheet.units(), streams, sheet.settings(), sheet.sizing(), sheet.unknown());
+        return new Flowsheet(sheet.basis(), sheet.units(), streams, sheet.settings(), sheet.sizing(), sheet.unknown(), sheet.catalysts());
     }
 
     private Flowsheet.@Nullable End read(Flowsheet.@Nullable End end, boolean inlet) {

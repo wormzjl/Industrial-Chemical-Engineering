@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.wormzjl.icheme.science.catalyst.CatalystJson;
 import com.wormzjl.icheme.science.fluid.state.ParticleSize;
 import org.jetbrains.annotations.Nullable;
 
@@ -87,7 +88,29 @@ public final class FlowsheetFile {
             if (!ids.add(stream.id())) throw JsonFields.damaged(row.path);
             streams.add(stream);
         }
-        return new Flowsheet(basis, units, streams, settings(root.optionalObject("settings")), SizingFactsFile.read(root.optionalObject("sizing")), root.rest);
+        var sizing = SizingFactsFile.read(root.optionalObject("sizing"));
+        var catalysts = new ArrayList<Flowsheet.Catalyst>();
+        var names = new HashSet<String>();
+        for (var row : root.optionalRows("catalysts")) {
+            var catalyst = catalyst(row);
+            if (!names.add(catalyst.name())) throw JsonFields.damaged(row.path);
+            catalysts.add(catalyst);
+        }
+        return new Flowsheet(basis, units, streams, settings(root.optionalObject("settings")), sizing, root.rest, catalysts);
+    }
+
+    /**
+     * A catalyst of the sheet's library (batch 2026-12-11-catalyst-trickle-bed, S1.3): its name and its design, read as a catalyst
+     * item's ({@link CatalystJson#design}, no record keys); a design its reader refuses is damage. What else the row holds stays.
+     */
+    private static Flowsheet.Catalyst catalyst(JsonFields fields) {
+        String name = fields.id("name");
+        var design = fields.object("design");
+        try {
+            return new Flowsheet.Catalyst(name, CatalystJson.design(design.rest, false), fields.rest);
+        } catch (IllegalArgumentException invalid) {
+            throw JsonFields.damaged(design.path);
+        }
     }
 
     /** Text that may be any JSON: damage shows as bad bytes or a syntax error here, and as a missing or ill-kinded field after. */
@@ -190,6 +213,16 @@ public final class FlowsheetFile {
         for (var stream : sheet.streams()) streams.add(stream(stream));
         root.add("streams", streams);
         if (sheet.sizing().any()) root.add("sizing", SizingFactsFile.write(sheet.sizing()));
+        if (!sheet.catalysts().isEmpty()) {
+            var catalysts = new JsonArray();
+            for (var catalyst : sheet.catalysts()) {
+                var row = new JsonObject();
+                row.addProperty("name", catalyst.name());
+                row.add("design", CatalystJson.write(catalyst.design()));
+                catalysts.add(JsonFields.beside(row, catalyst.unknown()));
+            }
+            root.add("catalysts", catalysts);
+        }
         root.add("settings", settings(sheet.settings()));
         return JSON.toJson(JsonFields.beside(root, sheet.unknown())).getBytes(StandardCharsets.UTF_8);
     }

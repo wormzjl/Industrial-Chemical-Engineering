@@ -34,7 +34,7 @@ class CatalystShopNetworkCodecTest {
 
     @Test
     void everyPayloadRoundTrips() {
-        assertEquals("icheme-44", NetworkProtocol.VERSION);
+        assertEquals("icheme-46", NetworkProtocol.VERSION);
         var save = new CatalystShopNetwork.SaveDesign(7, "Residue, second bed", DESIGN);
         assertEquals(save, roundTrip(CatalystShopNetwork.SaveDesign.STREAM_CODEC, save));
         var delete = new CatalystShopNetwork.DeleteDesign(7, "Residue, second bed");

@@ -907,7 +907,7 @@ public final class CrudeUnitPlant {
                 streams.add(stream);
             }
         }
-        return new Flowsheet(sizingSheet.basis(), units, streams, sizingSheet.settings(), sizingSheet.sizing(), sizingSheet.unknown());
+        return new Flowsheet(sizingSheet.basis(), units, streams, sizingSheet.settings(), sizingSheet.sizing(), sizingSheet.unknown(), sizingSheet.catalysts());
     }
 
     private static boolean isCduHeater(String unit) {

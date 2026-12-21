@@ -25,6 +25,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -142,7 +143,7 @@ public final class UnitDoors {
             case PRESSURE -> u.pressure().symbol();
             case TEMPERATURE -> u.temperature().symbol();
             case MEGAWATT -> "MW";
-            case PLAIN -> field.equals("area") ? "m²" : field.equals("tip") ? "m" : "";
+            case PLAIN -> field.equals("area") ? "m²" : field.equals("tip") ? "m" : field.equals("age_hours") ? "h" : "";
             case LENGTH -> "m";
             case LITRES -> "L";
             case HOURS -> "h";
@@ -186,6 +187,50 @@ public final class UnitDoors {
         r.readings(meters.toArray(Column.Row[]::new));
     }
 
+
+    /**
+     * A trickle bed's rows (batch 2026-12-11-catalyst-trickle-bed, S1.4), a plain door until S2's designer: the vessel's diameter,
+     * its outlet's set and its catalyst's age as entries, its zones top first, then what the run read.
+     */
+    private static void trickleBed(Rows r, SheetContext x, String id) {
+        var u = x.units();
+        r.group("vessel", r.entry("diameter", x.text("door.diameter"), Quantity.LENGTH), r.entry("pressure", x.text("door.outlet_pressure"), Quantity.PRESSURE),
+                r.entry("age_hours", x.text("door.catalyst_age"), Quantity.PLAIN, 0));
+        List<Params> zones;
+        try {
+            zones = r.unit.params().rows("zones");
+        } catch (FlowsheetFailure wrongKind) {
+            zones = List.of();
+        }
+        var lines = new ArrayList<Column.Row>();
+        for (int z = 0; z < zones.size(); z++) {
+            double height;
+            String catalyst;
+            try {
+                height = zones.get(z).number("height", Double.NaN);
+                catalyst = zones.get(z).text("catalyst", "");
+            } catch (FlowsheetFailure wrongKind) {
+                height = Double.NaN;
+                catalyst = "";
+            }
+            lines.add(new Column.Line(x.text("door.zone", z + 1, Double.isNaN(height) ? "" : trim(height), catalyst.isBlank() ? x.text("door.no_catalyst") : catalyst), Palette.TEXT));
+        }
+        if (!lines.isEmpty()) r.group("zones", lines.toArray(Column.Row[]::new));
+        var meters = new ArrayList<Column.Row>(List.of(
+                Door.meter(x.text("door.sulfur_out"), r.reading(TrickleBedUnit.SULFUR_OUT, 1e-6, 1), "mg/kg"),
+                Door.meter(x.text("door.nitrogen_out"), r.reading(TrickleBedUnit.NITROGEN_OUT, 1e-6, 1), "mg/kg"),
+                Door.meter(x.text("door.conversion"), r.reading(TrickleBedUnit.CONVERSION, .01, 1), "%"),
+                Door.meter(x.text("door.hydrogen_consumed"), r.reading(TrickleBedUnit.HYDROGEN_CONSUMED, 1, 3), "kg/s"),
+                Door.meter(x.text("door.bed_drop"), r.reading(TrickleBedUnit.PRESSURE_DROP, 1e3, 1), "kPa"),
+                Door.meter(x.text("door.least_wetting"), r.reading(TrickleBedUnit.LEAST_WETTING, .01, 0), "%"),
+                Door.meter(x.text("door.inlet_temperature"), Reader.of(x, id).temperature(u, TrickleBedUnit.INLET_TEMPERATURE), u.temperature().symbol()),
+                Door.meter(x.text("door.outlet_temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol())));
+        for (int z = 0; z < zones.size(); z++) {
+            meters.add(Door.meter("zone_rise/" + z, x.text("door.zone_rise", z + 1), r.reading(TrickleBedUnit.zone(z, TrickleBedUnit.RISE), 1, 1), "K"));
+            meters.add(Door.meter("zone_average/" + z, x.text("door.zone_average", z + 1), Reader.of(x, id).temperature(u, TrickleBedUnit.zone(z, TrickleBedUnit.AVERAGE)), u.temperature().symbol()));
+        }
+        r.readings(meters.toArray(Column.Row[]::new));
+    }
 
     private static String trim(double value) {
         return value == Math.rint(value) ? Long.toString((long) value) : SheetUnits.number(2, value);
@@ -296,6 +341,7 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "desalter" -> DesalterDoor.design(r, x, id);
+            case TrickleBedUnit.TYPE -> trickleBed(r, x, id);
             // The shell boiler (batch 2026-12-04-steam-generation WP9): the steam its feed is set to, then the drum.
             case "shell_boiler" -> {
                 r.group("set_point", r.entry("steam", x.text("door.steam_target"), Quantity.MASS_FLOW, com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT));

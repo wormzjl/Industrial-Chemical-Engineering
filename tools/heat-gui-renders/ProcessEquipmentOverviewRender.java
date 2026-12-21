@@ -1,6 +1,7 @@
 import com.wormzjl.icheme.client.gui.common.CompositionCard;
 import com.wormzjl.icheme.client.gui.common.ConverterDoor;
 import com.wormzjl.icheme.client.gui.common.DeviceColumn;
+import com.wormzjl.icheme.client.gui.common.DriverDoor;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.MachineColumn;
 import com.wormzjl.icheme.client.gui.common.MachineColumnSamples;
@@ -17,6 +18,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.machine.ShaftTrain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +35,11 @@ final class ProcessEquipmentOverviewRender {
             int w = compact ? FluidGuiLayout.imageWidth(320) : 464;
             int h = compact ? FluidGuiLayout.imageHeight(240) : 254;
             String suffix = compact ? "-compact" : "";
-            out.add(new GuiPrototypes.Prototype(PREFIX + "converter" + suffix, w, h, (d, s) -> device(d, true), true));
-            out.add(new GuiPrototypes.Prototype(PREFIX + "pump" + suffix, w, h, (d, s) -> device(d, false), true));
+            out.add(new GuiPrototypes.Prototype(PREFIX + "converter" + suffix, w, h, (d, s) -> device(d, true, null), true));
+            out.add(new GuiPrototypes.Prototype(PREFIX + "pump" + suffix, w, h, (d, s) -> device(d, false, null), true));
+            // A machine that is its own driver (owner 2026-12-12 and 2026-12-21): its DriverDoor groups lead its Overview.
+            for (var driver : DRIVERS)
+                out.add(new GuiPrototypes.Prototype(PREFIX + driver.id() + suffix, w, h, (d, s) -> device(d, false, driver), true));
             out.add(new GuiPrototypes.Prototype(PREFIX + "shaft" + suffix, w, h, (d, s) -> machine(d), true));
             for (var example : remaining()) {
                 out.add(new GuiPrototypes.Prototype(PREFIX + "remaining-" + example.id() + suffix, w, h,
@@ -198,16 +203,47 @@ final class ProcessEquipmentOverviewRender {
         return cards;
     }
 
-    private static void device(GuiPrototypes.Door d, boolean converter) {
+    /**
+     * A machine that is its own driver: its sheet's name, title and tag, its kind and drafted mode, and its Drive group's
+     * line (its kind and rating), speed (rpm) and shaft power (W).
+     */
+    private record Driver(String id, String title, String tag, DriverDoor.Kind kind, ShaftTrain.Mode mode, String driver, double rated, double rpm, double power) {}
+
+    /** An IND-5 gas turbine (5.7 MW at 3,000 rpm) on Speed and on a 60 % duty, and a 2.5 MW steam turbine at 4,200 rpm on Speed. */
+    private static final List<Driver> DRIVERS = List.of(
+            new Driver("gas-turbine-speed", "Gas turbine", "GT-101", DriverDoor.Kind.PRIME_MOVER, ShaftTrain.Mode.SPEED, "GAS_TURBINE", 5.7e6, 3000, 4.1e6),
+            new Driver("gas-turbine-duty", "Gas turbine", "GT-101", DriverDoor.Kind.PRIME_MOVER, ShaftTrain.Mode.DUTY, "GAS_TURBINE", 5.7e6, 3000, 3.42e6),
+            new Driver("steam-turbine", "Steam turbine", "KT-101", DriverDoor.Kind.STEAM_TURBINE, ShaftTrain.Mode.SPEED, "STEAM_TURBINE", 2.5e6, 4200, 1.98e6));
+
+    /** A driver's Overview rows: its DriverDoor groups, then the Overview's own (RotatingOverview), as FluidDeviceScreen builds them. */
+    private static List<Column.Row> driverRows(Driver driver, boolean compact) {
+        var t = GuiPrototypes.TEXTS;
+        boolean steam = driver.kind() == DriverDoor.Kind.STEAM_TURBINE;
+        var door = steam ? new DriverDoor.Input(driver.kind(), true, true, driver.mode(), null, null, null, null)
+                : new DriverDoor.Input(driver.kind(), true, true, driver.mode(), "3000", "2837", "kPa", "28.4");
+        var view = new FluidView(10, 1, 5, 5, "FLOWING", null, 27.7, List.of())
+                .withDrive(new FluidView.Drive(driver.driver(), driver.rated(), 0, "RUNNING", driver.rpm(), false, 1, driver.power()));
+        var drive = new DeviceColumn.Drive(t.get("drive_line", t.get(steam ? "driver.steam_turbine" : "driver.gas_turbine"), String.format(java.util.Locale.ROOT, "%,.0f", driver.rated() / 1000)),
+                t.get("drive_state", "RUNNING", String.format(java.util.Locale.ROOT, "%.0f", driver.rpm())), true, false);
+        var in = new DeviceColumn.Input(com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.TURBINE, true, false, true, "bar", "°C", "/h",
+                DeviceColumn.Valve.NONE, null, false, null, null, List.of(), null,
+                List.of(GuiPrototypes.meter("temperature", steam ? "450.0" : "25.0", "°C"), GuiPrototypes.meter("throughput", steam ? "10.4" : "0.29", "kg/s")),
+                drive, null, null);
+        var rows = new ArrayList<Column.Row>(DriverDoor.rows(door, GuiPrototypes.DIALOG));
+        rows.addAll(RotatingOverview.rows(in, view, OperationPrototypes.UNITS.pressure(), driver.rpm(), compact, t));
+        return VesselOverview.alignedUnits(rows);
+    }
+
+    private static void device(GuiPrototypes.Door d, boolean converter, Driver driver) {
         var t = GuiPrototypes.TEXTS;
         var places = converter ? VesselOverview.layout(d.w, d.h) : RotatingOverview.layout(d.w, d.h);
         var units = OperationPrototypes.UNITS;
         var ports = List.of(
                 new ProcessEquipmentFigure.Port("in", t.get("overview.process.inlet"), "Inlet", true, true, "Flowing"),
                 new ProcessEquipmentFigure.Port("out", t.get("overview.process.outlet"), "Outlet", false, false, t.get("overview.waiting")));
-        d.title(converter ? "Fluid converter" : "Centrifugal pump");
-        d.name(converter ? "FC-101" : "P-101", true);
-        if (converter) d.tabs(0, t.get("overview"), t.get("datasheet"));
+        d.title(converter ? "Fluid converter" : driver != null ? driver.title() : "Centrifugal pump");
+        d.name(converter ? "FC-101" : driver != null ? driver.tag() : "P-101", true);
+        if (converter || driver != null) d.tabs(0, t.get("overview"), t.get("datasheet"));
         else d.tabs(0, t.get("overview"), t.get("performance"), t.get("datasheet"));
         d.status(converter ? "Converting to Forge" : t.get("flowing"), Palette.MUTED);
         boolean showReadings = places.compact() && (converter ? d.end : !d.end);
@@ -217,10 +253,11 @@ final class ProcessEquipmentOverviewRender {
         }
         var forge = new ConverterDoor.Tank(.41, "41", "644 of 1,571 mB");
         var process = new ConverterDoor.Tank(.52, "52", "817 L");
-        var kind = converter ? ProcessEquipmentFigure.Kind.CONVERTER : ProcessEquipmentFigure.Kind.PUMP;
+        var kind = converter ? ProcessEquipmentFigure.Kind.CONVERTER : driver == null ? ProcessEquipmentFigure.Kind.PUMP
+                : driver.kind() == DriverDoor.Kind.STEAM_TURBINE ? ProcessEquipmentFigure.Kind.EXPANDER : ProcessEquipmentFigure.Kind.ENGINE;
         var figure = new ProcessEquipmentFigure.Input(kind, ports,
                 converter ? tank("forge", forge) : null, converter ? tank("process", process) : null,
-                converter ? -1 : 0, converter ? null : "2950 rpm");
+                converter ? -1 : 0, converter ? null : driver != null ? String.format(java.util.Locale.ROOT, "%.0f rpm", driver.rpm()) : "2950 rpm");
         if (!showReadings) ProcessEquipmentFigure.draw(d.c,
                 ProcessEquipmentFigure.layout(d.well(places.figure()), figure), null);
         if (!places.compact() || showReadings) {
@@ -234,6 +271,10 @@ final class ProcessEquipmentOverviewRender {
                         GuiPrototypes.meter("top_pressure", "101.3", "kPa"));
                 GuiPrototypes.doorColumn(d, ConverterDoor.overview(input, meters, t), places.readings(),
                         Map.of("converterRate", "48", "converterIchemeHigh", "90", "converterForgeHigh", "95"), "converter");
+            } else if (driver != null) {
+                // -Dfocus=Regulate shows the door's own groups on the scrolled frames.
+                GuiPrototypes.doorColumn(d, driverRows(driver, places.compact()), places.readings(),
+                        Map.of(DriverDoor.SPEED, String.format(java.util.Locale.ROOT, "%.0f", driver.rpm()), DriverDoor.DUTY, "60.0"), driver.id());
             } else {
                 var pump = new FluidView(10, 1, 5, 5, "FLOWING", null, 27.7, List.of())
                         .withPipeInfo(FluidView.PipeInfo.empty(1).withReading(new FluidView.Reading(298.15, 904_000, true)))
@@ -293,6 +334,7 @@ final class ProcessEquipmentOverviewRender {
         if (d.end) scroll.scrollTo(scroll.max());
         MachineOverview.draw(d.c, layout, scroll.offset(), view.kind(), view, text);
         scroll.drawBar(d.c, d.skin);
-        GuiPrototypes.pushFooter(d, 2, "Close", "Datasheet", "Apply");
+        // A prime mover's page here reads only: its switch and set point stand on its device page (DriverDoor).
+        GuiPrototypes.pushFooter(d, -1, "Close", "Datasheet");
     }
 }

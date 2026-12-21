@@ -49,8 +49,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 | `world/level/block/ShaftBlock`, `ShaftParts`, `ShaftCommand`, `CreativeMotorBlock` | The `shaft` block (drawn size from the train's torque, `ProcessUnit.shaftPixels`; before its train draws it `ProcessUnit.SHAFT_DEFAULT_SIZE`; no block entity; a creative motor's train draws the torque its machines take at their drawn ends, `ShaftTrains.usersTorque` with `ProcessUnit.drawnTorque`, and its stub the same, `CreativeMotorBlock.SIZE` set by `ShaftHost.resize`); the queued part events; `/icheme shaft` (operators: list, settings, start, stop, reset, ratio); the `creative_motor` block | 81, 166, 101, 88 |
 | `world/level/block/entity/TerminalEnergy` | The FE capability on a structure's terminal cell, every face; consumers receive, a generator extracts | 68 |
 | `world/item/RepairKitItem` | `repair_kit`: queues `MachineHealth.Repair` on an in-line pump's, compressor's or control valve's pipe block; refused and kept on constructed equipment; consumed only when accepted | 104 |
-| [`network/MachineNetwork`](../../../src/main/java/com/wormzjl/icheme/network/MachineNetwork.java), `world/inventory/MachineMenu` | `machine_state`, `machine_edit` (checked at receipt, queued as a shaft event), `machine_open_driver` (a casing's or turbine's page opens its driver's), `machine_datasheet`; a head-regulation edit on a steam turbine is refused | 486, 137 |
-| `client/gui/screens/inventory/MachineScreen`, `client/gui/common/MachineColumn`, `PumpCurve`, `MotorCurve` | The machine page and its door; the pump's curve (H(Q), NPSH3(Q), 4 × NPSH3 dashed, NPSHA); the motor's curve | 454, 298, 201, 72 |
+| [`network/MachineNetwork`](../../../src/main/java/com/wormzjl/icheme/network/MachineNetwork.java), `world/inventory/MachineMenu` | `machine_state`, `machine_edit` (checked at receipt by `checked`, queued as a shaft event; also sent by the device page of a machine that is its own driver, below), `machine_open_driver` (a casing's or turbine's page opens its driver's), `machine_datasheet`; a head-regulation edit on a steam turbine is refused, Duty on all but a prime mover | 486, 137 |
+| `client/gui/screens/inventory/MachineScreen`, `client/gui/common/MachineColumn`, `DriverDoor`, `PumpCurve`, `MotorCurve` | The machine page and its door (a steam turbine's and a prime mover's: readings only); an own driver's groups on its device page; the pump's curve (H(Q), NPSH3(Q), 4 × NPSH3 dashed, NPSHA); the motor's curve | 454, 298, 201, 72 |
 | `client/DriverSounds`, `client/MoverSounds` | The drivers' and movers' loops on their watches, handed to the one sound budget ([effects.md](effects.md)); the plunger pump has its own loop (`MoverSounds.casingLoop`) | 135, 142 |
 | `compat/create/*` (`CreateCompat`, `CreateCouplingBlock`, `CreateCouplingBlockEntity`, `CreateCouplingRenderer`, `CreateCompatClient`, `CreateShaftBlock`, `CreateShaftBlockEntity`, `CreateBridgeBlockEntity`) | The only package that names a Create, Ponder, Flywheel or Catnip type; `IChemE` calls `CreateCompat.register` only when `create` is loaded. The coupling is a stress consumer; `CreateShaftBlock` is the industrial shaft with a native Create endpoint (`CreateBridgeBlockEntity`): kinetic callbacks queue observations, engine decisions publish a finite shaft capacity | 56 to 188 |
 
@@ -170,6 +170,36 @@ rpm; loops `pump_cavitation`, `pump_gas` over the casing loop; drivers play `mot
 lights itself. The control valve source `ENGINE`; the heat unit `PRIME_MOVER` with side `EXHAUST`
 ([heat-exchangers.md](heat-exchangers.md)).
 
+**Duty share** (`ShaftTrains.dutyShare`, a prime mover on `Mode.DUTY`). After `generators` decides each generator's load
+from its store's room, `dutyShare(run, driver)` cuts every generator of the train by one share,
+`dutyShare(cap, generators, others)` = `(cap − others) / generators` (at most 1, at least 0), where `generators` and
+`others` are the members' shaft power (booked power over member efficiency) and `cap` is the smaller of the duty and the
+net shaft power the set's last fired fuel gave (`run.available`, set before the cut); a stopped or tripped set's duty is
+0. A generator's output and shaft power scale together and never pass what the fuel paid for, so no energy is made; the
+other machines are not cut, and a load over the duty slows the train (`ShaftTrain`'s `DUTY LIMITED`,
+[rotating-machinery.md](rotating-machinery.md), "Drivers"). A set that capped its own power below its generators' load
+would slow off their speed window and hunt: the cap belongs at the load. The call returns the duty's request,
+`dutyRequest(duty, generators, others)` = the load before the cut, at most the duty: where it passes the step's governor
+power (the fuel still follows a load step or a start), the step's governor asks it, at most the gearboxes' limit, and the
+set says `LOW FUEL` until the fuel arrives.
+
+**A machine that is its own driver: its device page.** A steam turbine, a gas turbine and a combustion engine open their
+device page on a right-click. Its Overview leads with the driver's own groups (`DriverDoor`): Control (a turbine's Trip and
+Run, a prime mover's Off and On), Regulate (a turbine's Speed, Flow or Pressure; a prime mover's Speed or Duty; the set
+speed in rpm, or the duty in % of the rated net shaft power) and a prime mover's Supply (the fuel's pressure at its inlet,
+the supply full fuel needs). `ViewBuilder.drive` carries the unit's own settings as `FluidView.Drive.control`
+(`DriverControl`: run, mode by name, speed share, duty W, rated speed, and for a fuelled set its supply and required supply;
+null for any other device). Apply on that Overview sends `MachineNetwork.edit` with the menu's command as the sequence;
+`MachineNetwork.receive` hands it to `FluidNetwork.shaftEdit`, which checks the fluid menu (`allowed`), takes the unit of
+the menu's device (a steam turbine or a prime mover, else "this device sets no shaft"), checks the edit with
+`MachineNetwork.checked` against the unit's projected settings and queues a `ShaftTrains.Configure`; its outcome is the
+menu's reply. `checked` is the one edit check of both pages: a motor's and a turbine's speed between `Motor.LOWEST_SPEED`
+and the motor's `MAXIMUM_RPM` or the turbine's `MAXIMUM_SHARE` of its rated speed, refused in rpm; a prime mover's speed
+share between `PrimeMover.LOWEST_SPEED` and 1, its duty above 0 and at most its rated net power, each keeping the other's
+value. The machine page of these three reads only (`MachineColumn.Kind.ownDriver`): nameplate, shaft, steam or fuel, and the
+turbine's Governor line. A steam turbine on Flow or Pressure follows its first casing's booked flow or pressure through the
+shaft, with no data cable (`Measure.measured`), unlike a motor.
+
 **A running column's members** (only under `energy.machinesNeedPower`). A running column holds its pumps and air-cooler
 fan sides, so no island commit books them; the column books them at each cycle ([column-run.md](column-run.md)):
 `ShaftTrains.held(device, shaftPower, volumeFlow)` stands for a held casing's island booking and steps its train at once, at most
@@ -235,7 +265,9 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
 | Head regulation on a held column pump | `ShaftTrains.step`, `Duty.columnPump` | `DriveOrderTest.aHeldPumpStartsAndItsMotorHoldsRatedHeadAsFlowChanges` |
 | Create coupling | `compat/create/*` | GameTest `CreateCouplingGameTests` (with and without Create) |
 | Saved shaft units, stores, health | `FluidFacts`, `WorldTopologyLedger` | `FluidFactsCompatTest`, `FluidCheckpointCodecTest` |
-| Page and group data | `MachineView`, `MachinePresentation`, `MachineNetwork`, `MachineColumn`, `PumpCurve` | `MachineColumnTest`, `PumpCurveTest`, `DeviceColumnTest`, `FluidPacketCodecTest` |
+| Page and group data | `MachineView`, `MachinePresentation`, `MachineNetwork`, `MachineColumn`, `DriverDoor`, `PumpCurve` | `MachineColumnTest`, `DriverDoorTest`, `PumpCurveTest`, `DeviceColumnTest`, `FluidPacketCodecTest` |
+| The edit check of both pages | `MachineNetwork.checked` | `MachineNetworkCheckedTest` |
+| A duty's cut of the generators' load | `ShaftTrains.dutyShare` | `ShaftTrainsDutyShareTest` |
 
 ## Traps
 
@@ -255,4 +287,4 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
   and a unit's machine page (`MachineNetwork.openUnit`). Readers that use the position only as an identity (`unitAt`,
   the console's Open page's lookup `ConsoleOpens.target`, the ShaftTrains index, the driver sounds, `Displays.rotationSpeed`) keep it.
 
-**Snapshot:** `940246337`, 2026-12-06.
+**Snapshot:** `720a89f47`, 2026-12-21.

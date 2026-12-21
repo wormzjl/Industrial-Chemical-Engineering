@@ -609,6 +609,34 @@ public final class FluidNetwork {
         return false;
     }
 
+    /**
+     * A machine that is its own driver edits its shaft settings from its own device page (owner 2026-12-12: a gas turbine's or
+     * a combustion engine's run switch, Speed or Duty and set point stand on the page its right-click opens; 2026-12-21: a
+     * steam turbine's Trip and Run, Speed, Flow or Pressure and set speed too) through the machine pages' edit,
+     * {@code machine_edit}: the page in container {@code container} is this player's fluid menu, its command {@code command}
+     * (the edit's sequence). Checked as the fluid page's edits are ({@link #allowed}), then as the machine page's
+     * ({@code MachineNetwork.checked}), queued as a {@link com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure}; its outcome
+     * is the menu's reply on its next bucket. False when the player's open menu is no fluid menu in that container (the
+     * machine page's route then).
+     */
+    public static boolean shaftEdit(ServerPlayer player,int container,long command,
+                                    java.util.function.Function<com.wormzjl.icheme.runtime.fluid.ShaftUnit,com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings> next){
+        if(!(player.containerMenu instanceof FluidDeviceMenu menu)||menu.containerId!=container)return false;
+        if(!menu.acceptsCommand(command))return true;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,command))return;
+            String refusal;
+            try{
+                var unit=world.shafts().unitOfDevice(menu.identity());
+                if(unit==null||!(unit.kind().primeMover()||unit.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE))refusal="this device sets no shaft";
+                else refusal=world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(unit.id(),next.apply(unit)),
+                        result->world.input(menu,command,null,result,null))?null:"the shaft queue is full";
+            }catch(RuntimeException rejected){refusal=reason(rejected);}
+            if(refusal!=null)world.input(menu,command,null,refusal,null);
+        });
+        return true;
+    }
+
     public static void recoverSolids(FluidDeviceMenu menu,long revision,long command){
         PacketDistributor.sendToServer(new RecoverPayload(menu.containerId,menu.position(),menu.identity(),revision,command));
     }

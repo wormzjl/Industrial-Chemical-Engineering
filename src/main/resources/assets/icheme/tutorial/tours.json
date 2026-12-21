@@ -520,11 +520,12 @@
   "fluid_device.prime_mover": {
     "stops": [
       { "anchor": "title" },
+      { "anchor": "driver:on" },
+      { "anchor": "driver_mode:speed" },
       { "anchor": "group:device_group.readings" },
       { "anchor": "figure" },
       { "anchor": "glass" },
-      { "anchor": "tab:datasheet" },
-      { "anchor": "status" }
+      { "anchor": "tab:datasheet" }
     ]
   },
   "fluid_device.diverter": {

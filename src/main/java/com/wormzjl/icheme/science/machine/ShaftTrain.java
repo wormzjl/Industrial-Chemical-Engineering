@@ -29,9 +29,13 @@ public final class ShaftTrain {
         FUEL
     }
 
-    /** A driver can hold its speed, the connected machine's flow or discharge pressure, or a centrifugal pump's head. Saved by name. */
+    /**
+     * A driver can hold its speed, the connected machine's flow or discharge pressure, or a centrifugal pump's head; a fuelled
+     * prime mover can hold a duty instead (owner 2026-12-12): its rated speed, and at most its power limit (the duty, W) as its
+     * net shaft power, as a grid-tied set on a load set point. Saved by name.
+     */
     public enum Mode {
-        SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD
+        SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD, DUTY
     }
 
     /**
@@ -77,14 +81,16 @@ public final class ShaftTrain {
         public Driver atSpeed(double rpm){return new Driver(drive,ratedPower,designSpeed,poles,running,Mode.SPEED,drive==Drive.CREATIVE||drive==Drive.CREATE?rpm:rpm/designSpeed,powerLimit,trip,powered);}
         public double setSpeed() {
             if (drive == Drive.CREATE) return setPoint;
-            if (drive == Drive.FUEL) return Math.min(1, setPoint > 0 ? setPoint : 1) * designSpeed;
+            // A prime mover on a duty holds its rated speed; its speed share stays for Speed mode.
+            if (drive == Drive.FUEL) return mode == Mode.DUTY ? designSpeed : Math.min(1, setPoint > 0 ? setPoint : 1) * designSpeed;
             double target=drive == Drive.CREATIVE ? setPoint > 0 ? setPoint : CREATIVE_SPEED : (setPoint > 0 ? setPoint : 1) * designSpeed;
             return drive==Drive.VARIABLE_MOTOR?Math.min(Motor.MAXIMUM_RPM,target):target;
         }
 
-        /** The power the driver can give, W: its rating, or a creative motor's limit. */
+        /** The power the driver can give, W: its rating, or a creative motor's limit; a prime mover's duty in Duty mode (0: its rating). */
         public double limit() {
             if (drive == Drive.CREATE) return powerLimit;
+            if (drive == Drive.FUEL) return mode == Mode.DUTY && powerLimit > 0 ? Math.min(ratedPower, powerLimit) : ratedPower;
             return drive == Drive.CREATIVE ? powerLimit > 0 ? powerLimit : CREATIVE_LIMIT : powerLimit>0?Math.min(ratedPower,powerLimit):ratedPower;
         }
     }
@@ -179,13 +185,30 @@ public final class ShaftTrain {
      * gave ({@code available}), so its speed never passes its set speed and a load lost lowers the fuel in the same step
      * (owner P11). Short of fuel it slows and says {@code LOW FUEL}; the engine names the cause (low fuel pressure, wrong fuel).
      * {@code admissionAvailable}: fuel arrives, so a set at no load holds its speed on its idle fuel.
+     *
+     * <p>On a duty ({@link Mode#DUTY}, owner 2026-12-12) the set holds its rated speed ({@code set}) and gives at most the duty
+     * ({@link Driver#limit}): its fuel is judged against the demand the duty lets through, a load over the duty slows the train
+     * by the power-limited step to where it takes the duty ({@code DUTY LIMITED}, never above the rated speed), and the
+     * governor's feed-forward, so the fuel target, is never more than the duty. Its generators take at most the duty at the
+     * load ({@code ShaftTrains.dutyShare}), so a generator train holds its rated speed.</p>
      */
     private static Step fuel(Driver driver, double speed, Measure measure, double demand, double set) {
         var governed = new Driver(driver.drive(), driver.ratedPower(), driver.designSpeed(), driver.poles(), driver.running(), Mode.SPEED, driver.setPoint(), driver.powerLimit(),
                 Trip.NONE, driver.powered());
-        var step = turbine(governed, speed, measure, demand, set);
-        double next = Math.min(set, step.speed());
-        return new Step(next, Trip.NONE, step.status().equals("STEAM LIMITED") ? "LOW FUEL" : step.status(), step.governorPower(), 0);
+        boolean duty = driver.mode() == Mode.DUTY;
+        double cap = duty ? driver.limit() : Double.POSITIVE_INFINITY;
+        var step = turbine(governed, speed, measure, Math.min(demand, cap), set);
+        double next = Math.min(set, step.speed()), governor = step.governorPower();
+        String status = step.status().equals("STEAM LIMITED") ? "LOW FUEL" : step.status();
+        if (duty) {
+            double held = limited(speed, cap, demand, set);
+            if (held < next) {
+                next = held;
+                if (held < set * (1 - 1e-9)) status = "DUTY LIMITED";
+            }
+            governor = Math.min(governor, cap);
+        }
+        return new Step(next, Trip.NONE, status, governor, 0);
     }
 
     /**
