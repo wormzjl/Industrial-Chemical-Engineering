@@ -156,8 +156,8 @@ final class TrickleBedUnitTest {
         var units = List.of(new Flowsheet.Unit("H", "fired_heater", "H-101", 0, 0, heater),
                 new Flowsheet.Unit("R", TrickleBedUnit.TYPE, "R-101", 100, 0, new Params(JsonParser.parseString(door(0)).getAsJsonObject())),
                 new Flowsheet.Unit("D", "drum", "V-101", 200, 0, Params.none()));
-        var streams = List.of(new Flowsheet.Stream("F", "diesel", null, new Flowsheet.End("H", "in"), diesel(523.15)),
-                new Flowsheet.Stream("FH", "hot diesel", new Flowsheet.End("H", "out"), new Flowsheet.End("R", TrickleBedUnit.FEED), null),
+        var streams = List.of(new Flowsheet.Stream("F", "diesel", null, new Flowsheet.End("H", "a"), diesel(523.15)),
+                new Flowsheet.Stream("FH", "hot diesel", new Flowsheet.End("H", "b"), new Flowsheet.End("R", TrickleBedUnit.FEED), null),
                 new Flowsheet.Stream("G", "hydrogen", null, new Flowsheet.End("R", TrickleBedUnit.HYDROGEN), hydrogen()),
                 new Flowsheet.Stream("P", "effluent", new Flowsheet.End("R", TrickleBedUnit.EFFLUENT), new Flowsheet.End("D", "in"), null),
                 new Flowsheet.Stream("V", "gas", new Flowsheet.End("D", "gas"), null, null),

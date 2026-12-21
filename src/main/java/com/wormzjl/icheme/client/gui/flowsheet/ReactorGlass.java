@@ -207,7 +207,8 @@ final class ReactorGlass {
         // The ticks' values, where they do not touch the one before.
         int right = Integer.MIN_VALUE;
         for (double t = range[0]; t <= range[1] + range[2] * 1e-6; t += range[2]) {
-            String text = SheetUnits.number(range[2] < 1 ? 1 : 0, t);
+            // As many decimals as the step has, so no two ticks read alike (a 0.05 bar step reads 60.05, 60.10).
+            String text = SheetUnits.number(Math.max(0, (int) Math.ceil(-Math.log10(range[2]) - 1e-9)), t);
             int tx = (int) Math.round(x0 + (t - range[0]) / (range[1] - range[0]) * (x1 - x0)) - m.width(text) / 2;
             tx = Math.max(chart.x(), Math.min(tx, chart.right() - m.width(text)));
             if (tx <= right + 3 || axis + 3 + 9 > chart.bottom()) continue;

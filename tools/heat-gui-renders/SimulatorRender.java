@@ -1122,7 +1122,7 @@ public final class SimulatorRender {
         var reference = com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.REFERENCE_CATALYST;
         String c = "\"catalyst\": \"" + reference + "\"";
         var door = "{\"diameter\": 1.2, \"pressure\": 6e6, \"age_hours\": 0, \"zones\": [{\"height\": 1, " + c + "}, {\"height\": 1.5, " + c + "}, {\"height\": 2, " + c + "}],"
-                + " \"quench\": [{\"on\": \"off\"}, {\"on\": \"on\", \"flow\": 0.01, \"capacity\": 0.02}],"
+                + " \"quench\": [{\"on\": \"off\"}, {\"on\": \"on\", \"flow\": 0.02, \"capacity\": 0.05}],"
                 + " \"thermowells\": [{\"zone\": 0, \"depth\": 0.5}, {\"zone\": 1, \"depth\": 1}, {\"zone\": 2, \"depth\": 1.5}]}";
         var sheet = new Sheet().unit("R-201", com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, 220, 90, door)
                 .feed("DIESEL", "R-201", "feed", diesel, 100, 70).feed("HYDROGEN", "R-201", "hydrogen", new Flowsheet.Feed(608.15, 65e5, Map.of("Hydrogen", 15.), List.of()), 100, 110)

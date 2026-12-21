@@ -7038,7 +7038,7 @@
   "gui.icheme.flowsheet.door.reactor.plugged_mark": "Zone %s",
   "gui.icheme.flowsheet.door.reactor.bed_height": "Bed height",
   "gui.icheme.flowsheet.door.reactor.bed_volume": "Bed volume",
-  "gui.icheme.flowsheet.door.reactor.loads": "Catalyst to load",
+  "gui.icheme.flowsheet.door.reactor.loads": "Catalyst mass",
   "gui.icheme.flowsheet.door.reactor.zone_load": "Zone %s",
   "gui.icheme.flowsheet.door.reactor.rate": "Run the sheet: the reactor is rated against its limits after a steady run.",
   "gui.icheme.flowsheet.door.reactor.callout_zone": "Zone %s  %s m",
