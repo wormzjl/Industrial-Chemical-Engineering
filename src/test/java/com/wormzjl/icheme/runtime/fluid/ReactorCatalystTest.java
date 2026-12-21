@@ -42,10 +42,9 @@ class ReactorCatalystTest {
         var x = facts(outletSet);
         long id = w.placeReactor(node, ports, ReactorWorldClosureTest.SHELL, x);
         w.runTo(w.ledger.onlineTick() + 20);
-        if (w.ledger.reactor(id) == null) w.ledger.reactor(ReactorUnit.empty(id, w.model.components().size(), x.zones()));
         var shown = new HashMap<Long, ReactorOperation.Shown>();
         var saved = new ArrayList<Long>();
-        return new Rig(w, id, new ReactorCatalyst(() -> w.ledger, shown::get, saved::add), shown, saved);
+        return new Rig(w, id, new ReactorCatalyst(() -> w.ledger, w.reactors::unit, shown::get, saved::add), shown, saved);
     }
 
     static CatalystDesign design(String id) {

@@ -86,7 +86,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private long nextWaterCheck;
     final Stills stills;
     private final StillFuelInventory stillFuel = new StillFuelInventory(this);
-    private final ReactorCatalyst reactorCatalyst = new ReactorCatalyst(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).reactors == null ? null : ((FluidWorldAuthority) this).reactors.operation().shown(id), this::reactorCatalystChanged);
+    private final ReactorCatalyst reactorCatalyst = new ReactorCatalyst(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).reactors == null ? ((FluidWorldAuthority) this).topology.reactor(id) : ((FluidWorldAuthority) this).reactors.unit(id), id -> ((FluidWorldAuthority) this).reactors == null ? null : ((FluidWorldAuthority) this).reactors.operation().shown(id), this::reactorCatalystChanged);
     private final SavedChunkData chunkData = new SavedChunkData();
     private final SavedEquipment savedEquipment = new SavedEquipment();
     SavedEquipment savedEquipment(){return savedEquipment;}

@@ -38,15 +38,19 @@ final class ReactorCatalyst {
 
     private final java.util.function.Supplier<WorldTopologyLedger> topology;
     private final java.util.function.LongFunction<ReactorOperation.Shown> shown;
+    private final java.util.function.LongFunction<ReactorUnit> units;
     private final LongConsumer saved;
     private LongConsumer changed = unit -> { };
 
     /**
-     * Over the facts of {@code topology}, the cycles' last readings {@code shown} (null for a reactor with none), and
-     * {@code saved}, called with the reactor after each write (the authority marks its save dirty).
+     * Over the facts of {@code topology}, read through {@code units} (a reactor's unit, an empty one where none is booked yet:
+     * {@code ReactorCut#unit}), the cycles' last readings {@code shown} (null for a reactor with none), and {@code saved},
+     * called with the reactor after each write (the authority marks its save dirty).
      */
-    ReactorCatalyst(java.util.function.Supplier<WorldTopologyLedger> topology, java.util.function.LongFunction<ReactorOperation.Shown> shown, LongConsumer saved) {
+    ReactorCatalyst(java.util.function.Supplier<WorldTopologyLedger> topology, java.util.function.LongFunction<ReactorUnit> units,
+                    java.util.function.LongFunction<ReactorOperation.Shown> shown, LongConsumer saved) {
         this.topology = topology;
+        this.units = units;
         this.shown = shown;
         this.saved = saved;
     }
@@ -60,7 +64,7 @@ final class ReactorCatalyst {
     }
 
     private @Nullable ReactorUnit unit(long reactor) {
-        return topology.get().reactor(reactor);
+        return spec(reactor) == null ? null : units.apply(reactor);
     }
 
     private FluidDeviceSpec.@Nullable Reactor spec(long reactor) {

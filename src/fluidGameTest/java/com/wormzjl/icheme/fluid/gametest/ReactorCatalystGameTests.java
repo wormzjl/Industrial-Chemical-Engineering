@@ -92,7 +92,7 @@ public final class ReactorCatalystGameTests {
                     plant.release();
                     if (failure[0] != null) {helper.fail(failure[0]);return;}
                     int dropped = 0;
-                    var box = new AABB(node[0]).inflate(4);
+                    var box = new AABB(node[0]).inflate(16); // a drop thrown clear of the cells being removed
                     for (var e : helper.getLevel().getEntitiesOfClass(ItemEntity.class, box)) {
                         ItemStack s = e.getItem();
                         if (CatalystItem.whole(s) && design.equals(s.get(ModItems.CATALYST_DESIGN.get()))) dropped += s.getCount();
