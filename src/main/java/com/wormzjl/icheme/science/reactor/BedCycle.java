@@ -15,8 +15,14 @@ import java.util.Set;
  * <li>each distributor's quench at its valve's flow set, bounded by the valve's capacity and by what the quench account holds
  * (top first; {@code QUENCH_SHORT}): the cycle never looks for a flow that meets a temperature (the owner, 2026-12-12);</li>
  * <li>the intake (feed, hydrogen and the quench taken) scaled by the effluent's room ({@code EFFLUENT_FULL});</li>
- * <li>each extent rescaled to the cycle's feed flow ({@code k τ} with 1 / flow) and inlet temperature (its Arrhenius factor on
- * the shift of the mixed inlet's enthalpy over the table's heat capacity), conversions {@code 1 - exp(-k τ)};</li>
+ * <li>each extent rescaled to the cycle's feed flow ({@code k τ} with 1 / flow) and each zone's inlet temperature (its
+ * Arrhenius factor on the zone's shift, reviews K3R-04 and K3R-05: the energy of the stream reaching it, the quench in at the
+ * energy its account gave, against what the table zone's inlet would hold for this cycle's feed at the table's temperature,
+ * its hydrogen that differs from the table's counted at pure hydrogen's molar enthalpy there, over the zone's heat capacity;
+ * so more or less hydrogen at one temperature moves no rate, and a quench that differs warms or cools the zones below by its
+ * own heat), conversions {@code 1 - exp(-k τ)}. The shift that
+ * enters the Arrhenius term is bounded at {@link #SHIFT_BOUND} ({@code SHIFT_BOUNDED}: a new table is asked); the energy and
+ * the readings take the shift as it is;</li>
  * <li>zone by zone, the quench mixed in with its own energy, then the heteroatoms, metals, asphaltenes and saturation,
  * then cracking, every conversion scaled by the share of the hydrogen needed that the zone holds ({@code HYDROGEN_SHORT});</li>
  * <li>the effluent: the worked stream (moles, tags), which the shortages keep at or above 0, and the energy taken plus the
@@ -34,8 +40,14 @@ public final class BedCycle {
     private BedCycle() {
     }
 
-    /** A cycle's conditions. */
-    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT }
+    /**
+     * A cycle's conditions; {@code SHIFT_BOUNDED}: a zone's inlet left the table's by more than {@link #SHIFT_BOUND}, and its rates
+     * took the bound.
+     */
+    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED }
+
+    /** The largest shift of a zone's inlet temperature its rates take from the table's, K (the main thread's, review K3R-05). */
+    public static final double SHIFT_BOUND = 100;
 
     /** What the three inlet accounts hold this cycle, and the cycle's process seconds. */
     public record Taken(BedStream feed, BedStream hydrogen, BedStream quench, double seconds) {
@@ -51,11 +63,11 @@ public final class BedCycle {
 
     /**
      * What the cycle shows: the thermowells' temperatures (K, zone by zone), each zone's rise (K), the bed's mean temperature
-     * (K, its zones' means), the pressure drop (Pa), each quench valve's flow (kg/s), and the shares of the sulfur and nitrogen
-     * removed.
+     * (K, its zones' means weighted by their catalyst), the pressure drop (Pa), each quench valve's flow (kg/s), the shares of
+     * the sulfur and nitrogen removed, and each zone's inlet shift from the table's (K, before the bound its rates take).
      */
     public record Readings(double[] wellKelvin, double[] zoneRise, double averageKelvin, double pressureDrop, double[] quenchKilogramsPerSecond,
-                           double sulfurRemoved, double nitrogenRemoved) {
+                           double sulfurRemoved, double nitrogenRemoved, double[] zoneShift) {
     }
 
     /**
@@ -314,7 +326,7 @@ public final class BedCycle {
 
         // 3. the cycle's flow and inlet temperature against the table's
         var ref = table.reference();
-        double feedFlow = taken.feed().mass(mass) * scale / seconds;
+        double feedMass = taken.feed().mass(mass) * scale, feedFlow = feedMass / seconds;
         double flowRatio = feedFlow > 0 && ref.feedKilogramsPerSecond() > 0 ? ref.feedKilogramsPerSecond() / feedFlow : 1;
         double intakeMass = intake.mass(mass);
         double shift = intakeMass > 0 && ref.inletHeatCapacity() > 0 ? (intake.enthalpy() / intakeMass - ref.inletEnthalpyPerKilogram()) / ref.inletHeatCapacity() : 0;
@@ -324,7 +336,7 @@ public final class BedCycle {
         double quenchEnergy = 0;
         int zones = table.zones().size();
         double[][] deposits = new double[zones][];
-        double[] zoneHeat = new double[zones];
+        double[] zoneHeat = new double[zones], zoneShift = new double[zones];
         for (int z = 0; z < zones; z++) {
             var zone = table.zones().get(z);
             if (z > 0 && take[z - 1] > 0 && quenchHeld > 0) {
@@ -336,8 +348,20 @@ public final class BedCycle {
                 quenchEnergy += energy;
                 work.add(q);
             }
+            // the zone's own shift: the stream reaching it against the table zone's inlet scaled to this cycle's feed, its
+            // hydrogen beyond the table's at pure hydrogen's molar enthalpy at the zone's temperature (the bed's inlet shift where
+            // the table holds no zone inlet)
+            double s = shift;
+            if (zone.inletCapacityPerFeed() > 0 && feedMass > 0) {
+                double expected = feedMass * zone.inletEnthalpyPerFeed();
+                if (Double.isFinite(zone.hydrogenMolarEnthalpy())) expected += (work.moles[laws.axis.hydrogen()] - feedMass * zone.inletHydrogenPerFeed()) * zone.hydrogenMolarEnthalpy();
+                s = (intake.enthalpy() + quenchEnergy + work.heat - expected) / (feedMass * zone.inletCapacityPerFeed());
+            }
+            zoneShift[z] = s;
+            double rated = Math.max(-SHIFT_BOUND, Math.min(SHIFT_BOUND, s));
+            if (rated != s) conditions.add(Condition.SHIFT_BOUNDED);
             double heatBefore = work.heat;
-            deposits[z] = zone(laws, zone.entries(), work, flowRatio, shift, conditions);
+            deposits[z] = zone(laws, zone.entries(), work, flowRatio, rated, conditions);
             zoneHeat[z] = work.heat - heatBefore;
         }
 
@@ -355,7 +379,7 @@ public final class BedCycle {
         }
         var effluent = new BedStream(moles, tagged, intake.enthalpy() + quenchEnergy + work.heat);
 
-        var readings = readings(table, laws, take, seconds, feedFlow, shift, zoneHeat, intake, quench, effluent);
+        var readings = readings(table, laws, design, take, seconds, feedFlow, shift, zoneShift, zoneHeat, intake, quench, effluent);
         var hydrogen = new Hydrogen(work.consumed, work.inProducts, work.takenGained, work.givenRepaid, work.cracked);
         return new CycleResult(scale, intake, quench, made, tagsMade, hydrogen, work.heat, effluent, deposits, readings, conditions, table.notices());
     }
@@ -364,8 +388,9 @@ public final class BedCycle {
         return laws.tagMass.length;
     }
 
-    /** A conversion's extent at the cycle's flow and inlet shift. */
+    /** A conversion's extent at the cycle's flow and inlet shift; an extent of 0 stays 0 (no Arrhenius factor read). */
     private static double extent(double extent, double kelvin, double activation, double flowRatio, double shift) {
+        if (extent == 0) return 0;
         return extent * flowRatio * RateTerms.arrhenius(activation, kelvin, kelvin + shift);
     }
 
@@ -668,15 +693,19 @@ public final class BedCycle {
         }
     }
 
-    private static Readings readings(BedTable table, Laws laws, double[] take, double seconds, double feedFlow, double shift, double[] zoneHeat,
-                                     BedStream intake, BedStream quench, BedStream effluent) {
+    /**
+     * The readings: each zone's wells and mean on its own shift, its rise by its heat against the table's; the bed's mean the
+     * zones' means weighted by each zone's catalyst (review K3R-15; by zone where the design holds none).
+     */
+    private static Readings readings(BedTable table, Laws laws, ReactorDesign design, double[] take, double seconds, double feedFlow, double shift,
+                                     double[] zoneShift, double[] zoneHeat, BedStream intake, BedStream quench, BedStream effluent) {
         int zones = table.zones().size();
         var rise = new double[zones];
         int count = 0;
         for (var zone : table.zones()) count += zone.wellKelvin().length;
         var wells = new double[count];
         int w = 0;
-        double sum = 0;
+        double sum = 0, weights = 0, plain = 0;
         double drop = 0;
         for (int z = 0; z < zones; z++) {
             var zone = table.zones().get(z);
@@ -684,15 +713,18 @@ public final class BedCycle {
             double perKg = feedFlow > 0 ? zoneHeat[z] / (feedFlow * seconds) : 0;
             double ratio = zone.heatPerKilogram() > 0 ? perKg / zone.heatPerKilogram() : 1;
             rise[z] = tableRise * ratio;
-            double zoneShift = z == 0 ? shift : zone.inletKelvin() + shift - zone.inletKelvin();
-            for (double well : zone.wellKelvin()) wells[w++] = zone.inletKelvin() + zoneShift + (well - zone.inletKelvin()) * ratio;
-            sum += zone.inletKelvin() + zoneShift + (zone.meanKelvin() - zone.inletKelvin()) * ratio;
+            for (double well : zone.wellKelvin()) wells[w++] = zone.inletKelvin() + zoneShift[z] + (well - zone.inletKelvin()) * ratio;
+            double mean = zone.inletKelvin() + zoneShift[z] + (zone.meanKelvin() - zone.inletKelvin()) * ratio;
+            double kg = z < design.zones().size() ? Math.max(0, design.zones().get(z).catalystKilograms()) : 0;
+            sum += kg * mean;
+            weights += kg;
+            plain += mean;
             drop += zone.pressureDrop();
         }
         var flows = new double[take.length];
         for (int d = 0; d < take.length; d++) flows[d] = take[d] / seconds;
-        double average = zones > 0 ? sum / zones : table.reference().inletKelvin() + shift;
-        return new Readings(wells, rise, average, drop, flows, removed(laws.sulfur, intake, quench, effluent), removed(laws.nitrogen, intake, quench, effluent));
+        double average = weights > 0 ? sum / weights : zones > 0 ? plain / zones : table.reference().inletKelvin() + shift;
+        return new Readings(wells, rise, average, drop, flows, removed(laws.sulfur, intake, quench, effluent), removed(laws.nitrogen, intake, quench, effluent), zoneShift);
     }
 
     private static double removed(int tag, BedStream intake, BedStream quench, BedStream effluent) {

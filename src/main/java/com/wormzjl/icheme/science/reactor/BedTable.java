@@ -243,11 +243,16 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     /**
      * A zone's row: its conversions and cracks ({@link Entries}); its inlet, half-way and outlet temperature (K, the
      * flashes); its mean temperature over the catalyst and the thermowells inside it (K: the march's own, each half scaled so
-     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and the metals the zone
-     * lays per kg of feed, by class (kg/kg). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
+     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; the metals the zone
+     * lays per kg of feed, by class (kg/kg); and its inlet as the cycle compares it (reviews K3R-04 and K3R-05), each per kg of
+     * the bed's feed: the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
+     * its hydrogen (mol/kg), pure hydrogen's molar enthalpy at the zone's inlet temperature and the bed's pressure (J/mol; NaN
+     * where the thermo refused it), and its heat capacity (J/(K kg): the zone's own rise over its heat; 0 where unknown, and the
+     * cycle then shifts the zone by the bed's inlet). A zone's catalyst is one bulk with one state (the owner, 2026-12-12).
      */
     public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,
-                       double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram) {
+                       double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting, double[] depositPerKilogram,
+                       double inletEnthalpyPerFeed, double inletHydrogenPerFeed, double hydrogenMolarEnthalpy, double inletCapacityPerFeed) {
         public Zone {
             Objects.requireNonNull(entries);
         }

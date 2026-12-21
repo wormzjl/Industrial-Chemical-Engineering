@@ -1,0 +1,182 @@
+package com.wormzjl.icheme.science.reactor;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.catalyst.CatalystState;
+import com.wormzjl.icheme.science.reaction.Reaction;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import static com.wormzjl.icheme.science.reactor.FixedPlug.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The cycle's inlet shift on the engine's thermo (review K3R-05): the table's own feed with its hydrogen moved by ±5 % (the
+ * bands' edge) and ±20 % reads no temperature change in a real plant, so the shift the mixture's enthalpy per kg gives there is
+ * spurious. Measured on the diesel's bed at 335 °C and 6 MPa; printed as {@code SHIFT} lines.
+ */
+class BedShiftTest {
+    private static final EngineBedThermo THERMO = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).on(BedSolvePlugTest.AXIS.components(), false));
+    private static final BedTable.Axis AXIS = THERMO.axis(CATALOG.tags());
+
+    /** A stream on the plug test's axis moved onto the engine's, by component and tag name. */
+    private static BedStream onEngine(BedStream s) {
+        var from = BedSolvePlugTest.AXIS;
+        var out = BedStream.empty(AXIS.components().size(), AXIS.tags().size());
+        for (int i = 0; i < from.components().size(); i++) {
+            int j = AXIS.components().indexOf(from.components().get(i));
+            out.moles()[j] = s.moles()[i];
+            for (int t = 0; t < from.tags().size(); t++) out.tags()[AXIS.tag(from.tags().get(t))][j] = s.tags()[t][i];
+        }
+        return new BedStream(out.moles(), out.tags(), s.enthalpy());
+    }
+
+    /** {@code s} with the engine's enthalpy at {@code kelvin} and {@code pascal}. */
+    private static BedStream at(BedStream s, double kelvin, double pascal) {
+        var flash = THERMO.tp(kelvin, pascal, s.moles(), () -> { });
+        if (flash instanceof BedThermo.Refused r) fail("the stream at " + kelvin + " K: " + r.reason());
+        return new BedStream(s.moles(), s.tags(), ((Phases) flash).enthalpy());
+    }
+
+    /** The diesel's oil and hydrogen at {@code kelvin}, each with its own enthalpy, and its solved one-zone table. */
+    record Diesel(BedStream feed, BedStream hydrogen, BedTable table) {
+    }
+
+    static Diesel diesel(double kelvin) {
+        var c = CASES.getAsJsonObject("sulfurPlug");
+        var op = Op.of(c.getAsJsonObject("op"));
+        var properties = Properties.of(c.getAsJsonObject("properties"));
+        var p = pellet("chelated");
+        double kilograms = op.lhsv() * 999 * properties.gravity() * (2000 / p.bulkDensity()) / 3600;
+        double hydrogenMoles = op.gasToOil() / NORMAL_CUBIC_METRE / (999 * properties.gravity()) * kilograms;
+        var plug = BedSolvePlugTest.streams(Feed.of(c.getAsJsonObject("feed")), new Op(600, 1e6, 1e6, 1, 0, "three", 1), properties, kilograms, null);
+        var feed = at(onEngine(plug[0]), kelvin, op.pascal());
+        var gas = BedStream.empty(AXIS.components().size(), AXIS.tags().size());
+        gas.moles()[AXIS.hydrogen()] = hydrogenMoles;
+        var hydrogen = at(gas, kelvin, op.pascal());
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(),
+                new ReactorDesign.Sets(op.pascal(), new double[0]));
+        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
+                List.of(CatalystState.fresh(1)), feed, hydrogen, List.of(), 20);
+        var outcome = BedSolve.solve(inputs, THERMO, () -> { });
+        if (outcome instanceof BedSolve.Refused r) fail("refused: " + r.reason());
+        return new Diesel(feed, hydrogen, ((BedSolve.Solved) outcome).table());
+    }
+
+    /** The cycle's inlet shift (K) on {@code feed} and {@code hydrogen} against {@code table}'s reference: the mixture's form. */
+    static double mixtureShift(BedTable table, BedStream feed, BedStream hydrogen) {
+        double[] mass = AXIS.molarMass();
+        var in = feed.plus(hydrogen);
+        var ref = table.reference();
+        return (in.enthalpy() / in.mass(mass) - ref.inletEnthalpyPerKilogram()) / ref.inletHeatCapacity();
+    }
+
+    /**
+     * The diesel in two zones of 1000 kg, a hydrogen quench at 50 °C set to {@code quench} kg/s above the second, a thermowell at
+     * the second zone's middle; the quench stream at its set (each with its own enthalpy) and the solved table.
+     */
+    record Quenched(BedStream feed, BedStream hydrogen, BedStream quench, BedTable table, ReactorDesign design) {
+    }
+
+    static Quenched quenched(double kelvin, double quench) {
+        var one = diesel(kelvin);
+        var c = CASES.getAsJsonObject("sulfurPlug");
+        var op = Op.of(c.getAsJsonObject("op"));
+        double[] mass = AXIS.molarMass();
+        var gas = BedStream.empty(AXIS.components().size(), AXIS.tags().size());
+        gas.moles()[AXIS.hydrogen()] = quench / mass[AXIS.hydrogen()];
+        var cold = at(gas, 323.15, op.pascal());
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(3.5, Optional.of(design("chelated")), 1000), new ReactorDesign.Zone(3.5, Optional.of(design("chelated")), 1000)),
+                List.of(new ReactorDesign.Distributor(true, 2 * quench)), List.of(new ReactorDesign.Thermowell(1, 1)), new ReactorDesign.Sets(op.pascal(), new double[]{quench}));
+        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
+                List.of(CatalystState.fresh(1), CatalystState.fresh(1)), one.feed(), one.hydrogen(), List.of(cold), 20);
+        var outcome = BedSolve.solve(inputs, THERMO, () -> { });
+        if (outcome instanceof BedSolve.Refused r) fail("refused: " + r.reason());
+        return new Quenched(one.feed(), one.hydrogen(), cold, ((BedSolve.Solved) outcome).table(), design);
+    }
+
+    private static ReactorDesign withQuench(ReactorDesign d, double set) {
+        return new ReactorDesign(d.diameterMetres(), d.zones(), d.distributors(), d.thermowells(), new ReactorDesign.Sets(d.sets().outletPascal(), new double[]{set}));
+    }
+
+    @Test void halfTheQuenchWarmsTheLowerZone() {
+        double q = .05, seconds = 5;
+        var p = quenched(618.15, q);
+        double[] mass = AXIS.molarMass();
+        // the account holds what the full set takes
+        var taken = new BedCycle.Taken(p.feed().times(seconds), p.hydrogen().times(seconds), p.quench().times(seconds), seconds);
+        var full = BedCycle.step(p.table(), taken, Double.POSITIVE_INFINITY, p.design());
+        var half = BedCycle.step(p.table(), taken, Double.POSITIVE_INFINITY, withQuench(p.design(), q / 2));
+        double moved = half.readings().wellKelvin()[0] - full.readings().wellKelvin()[0];
+        // the cold quench missing, by its own heat: half the quench from 50 °C to the second zone's inlet over the stream's capacity there
+        var zone = p.table().zones().get(1);
+        double t2 = zone.inletKelvin();
+        double gained = (at(p.quench(), t2, p.design().sets().outletPascal()).enthalpy() - p.quench().enthalpy()) / 2;
+        double streamMass = full.intake().mass(mass) / seconds + full.quench().mass(mass) / seconds / 2;
+        double expected = gained / (p.feed().mass(mass) * zone.inletCapacityPerFeed());
+        System.out.printf("SHIFT quench %.3f kg/s at 323.15 K into zone 2 at %.2f K: the zone-2 well %.3f K at the set, %.3f K at half (moved %.3f K; the quench's own heat gives %.3f K); cp %.1f J/(kg K)%n",
+                q, t2, full.readings().wellKelvin()[0], half.readings().wellKelvin()[0], moved, expected, zone.inletCapacityPerFeed() * p.feed().mass(mass) / streamMass);
+        assertEquals(zone.wellKelvin()[0], full.readings().wellKelvin()[0], .05, "at the table's own quench the well reads the table's");
+        assertTrue(moved > 0, "half the cold quench warms the lower zone");
+        assertEquals(expected, moved, .25 * expected, "by about the heat the quench no longer takes");
+        double[] quenchShare = {half.quench().mass(mass) / p.quench().times(seconds).mass(mass)};
+        assertEquals(p.quench().times(seconds).enthalpy() * quenchShare[0], half.quench().enthalpy(), 1e-9 * Math.abs(p.quench().times(seconds).enthalpy()),
+                "the bed takes the quench at the energy its account gives");
+    }
+
+    @Test void aQuenchAccountWarmerThanTheTablesClosesOnTheAccount() {
+        double q = .05, seconds = 5;
+        var p = quenched(618.15, q);
+        double[] mass = AXIS.molarMass();
+        // the table priced the quench at 50 °C; the account holds it at 150 °C
+        var warm = at(p.quench(), 423.15, p.design().sets().outletPascal()).times(seconds);
+        var r = BedCycle.step(p.table(), new BedCycle.Taken(p.feed().times(seconds), p.hydrogen().times(seconds), warm, seconds), Double.POSITIVE_INFINITY, p.design());
+        BedCycleConservationTest.closes(AXIS, r, "a warm quench account");
+        double share = r.quench().mass(mass) / warm.mass(mass);
+        assertEquals(warm.enthalpy() * share, r.quench().enthalpy(), 1e-12 * Math.abs(warm.enthalpy()), "the quench enters at its account's energy");
+        var cold = BedCycle.step(p.table(), new BedCycle.Taken(p.feed().times(seconds), p.hydrogen().times(seconds), p.quench().times(seconds), seconds), Double.POSITIVE_INFINITY, p.design());
+        assertTrue(r.readings().wellKelvin()[0] > cold.readings().wellKelvin()[0], "a warmer quench cools the lower zone less");
+    }
+
+    @Test void aShiftPastTheBoundGivesNoNaN() {
+        var d = diesel(618.15);
+        double seconds = 5;
+        var zone = d.table().zones().get(0);
+        double feedKg = d.feed().mass(AXIS.molarMass()) * seconds;
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(6e6, new double[0]));
+        for (double kelvin : new double[]{-2000, 2000}) {
+            var feed = d.feed().times(seconds);
+            var cold = new BedStream(feed.moles(), feed.tags(), feed.enthalpy() + kelvin * feedKg * zone.inletCapacityPerFeed());
+            var r = BedCycle.step(d.table(), new BedCycle.Taken(cold, d.hydrogen().times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds),
+                    Double.POSITIVE_INFINITY, design);
+            assertEquals(kelvin, r.readings().zoneShift()[0], 1e-6 * Math.abs(kelvin), "the reading takes the shift as it is");
+            assertTrue(r.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED));
+            for (double n : r.effluent().moles()) assertTrue(Double.isFinite(n), "no NaN at a shift of " + kelvin + " K");
+            assertTrue(Double.isFinite(r.effluent().enthalpy()) && Double.isFinite(r.heat()));
+        }
+    }
+
+    @Test void theHydrogenRateMovesTheMixtureShift() {
+        var d = diesel(618.15);
+        double[] mass = AXIS.molarMass();
+        System.out.printf("SHIFT diesel at 618.15 K: oil %.4f kg/s, hydrogen %.5f kg/s, inlet h %.1f J/kg, cp %.1f J/(kg K); hydrogen alone %.1f J/kg, oil alone %.1f J/kg%n",
+                d.feed().mass(mass), d.hydrogen().mass(mass), d.table().reference().inletEnthalpyPerKilogram(), d.table().reference().inletHeatCapacity(),
+                d.hydrogen().enthalpy() / d.hydrogen().mass(mass), d.feed().enthalpy() / d.feed().mass(mass));
+        assertEquals(0, mixtureShift(d.table(), d.feed(), d.hydrogen()), 1e-9, "the table's own inlet reads no shift");
+        double seconds = 5;
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(),
+                new ReactorDesign.Sets(6e6, new double[0]));
+        var own = BedCycle.step(d.table(), new BedCycle.Taken(d.feed().times(seconds), d.hydrogen().times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds),
+                Double.POSITIVE_INFINITY, design);
+        assertEquals(0, own.readings().zoneShift()[0], 1e-6, "the table's own inlet: no shift");
+        for (double f : new double[]{.8, .95, 1.05, 1.2}) {
+            double mixture = mixtureShift(d.table(), d.feed(), d.hydrogen().times(f));
+            var r = BedCycle.step(d.table(), new BedCycle.Taken(d.feed().times(seconds), d.hydrogen().times(f * seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds),
+                    Double.POSITIVE_INFINITY, design);
+            double shift = r.readings().zoneShift()[0];
+            System.out.printf("SHIFT hydrogen x %.2f: the cycle's shift %.4f K (the mixture's form %.4f K)%n", f, shift, mixture);
+            assertTrue(Math.abs(shift) < .5, "more or less hydrogen at one temperature is no temperature change: " + shift + " K");
+        }
+    }
+}

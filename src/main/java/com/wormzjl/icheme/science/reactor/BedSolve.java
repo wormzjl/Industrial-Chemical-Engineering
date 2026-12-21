@@ -299,12 +299,19 @@ public final class BedSolve {
             }
             var pellet = in.catalysts().pellets().get(z);
             int wellCount = wells(design, z).size();
+            // the zone's inlet as the cycle compares it, per kg of the bed's feed: its enthalpy and hydrogen, pure hydrogen's molar
+            // enthalpy at its temperature (a one-component flash, not counted with the bed's), and its heat capacity (its slope)
+            double perFeed = feedMass > 0 ? 1 / feedMass : 0, zoneEnthalpy = stream.enthalpy() * perFeed, zoneHydrogen = stream.moles()[axis.hydrogen()] * perFeed;
+            var unit = new double[mass.length];
+            unit[axis.hydrogen()] = 1;
+            double hydrogenEnthalpy = thermo.tp(phases.kelvin(), pascal, unit, checkpoint) instanceof Phases h ? h.enthalpy() : Double.NaN;
             if (pellet.isEmpty() || zone.catalystKilograms() == 0) {
                 zoneActivity[z] = 1;
                 double t = phases.kelvin();
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
-                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
+                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES],
+                        zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, slope > 0 ? perFeed / slope : 0));
                 continue;
             }
             var solvedZone = zone(in, laws, thermo, checkpoint, probes, z, pellet.get(), stream, phases, slope, notices);
@@ -320,7 +327,7 @@ public final class BedSolve {
             double[] deposit = new double[BedTable.METAL_CLASSES];
             for (int q = 0; q < deposit.length; q++) deposit[q] = feedMass > 0 ? done.removed[q] * done.cutMass / feedMass : 0;
             zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
-                    done.wellKelvin, done.drop, done.wetting, deposit));
+                    done.wellKelvin, done.drop, done.wetting, deposit, zoneEnthalpy, zoneHydrogen, hydrogenEnthalpy, done.slope > 0 ? perFeed / done.slope : 0));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
         }

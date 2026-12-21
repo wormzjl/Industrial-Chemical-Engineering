@@ -515,6 +515,8 @@ public final class ReactorOperation {
             wear(r.unit, result.deposits(), C);
             if (result.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) notices.add("HYDROGEN SHORT: the conversions are scaled to the hydrogen held");
             if (result.conditions().contains(BedCycle.Condition.QUENCH_SHORT)) notices.add("QUENCH SHORT: a quench valve passes less than its set");
+            if (result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED))
+                notices.add("INLET SHIFT BOUNDED: a zone's inlet is more than " + (int) BedCycle.SHIFT_BOUND + " K off its table; its rates take the bound until a new table");
         }
 
         // The inlet accounts debited by what the cycle took; the effluent credited with what left the bed.
@@ -547,7 +549,7 @@ public final class ReactorOperation {
                 result == null ? Set.of() : Set.copyOf(result.notices()), r.notices, feedFlow, hydrogenFlow, converts);
 
         // The next table, when a band moved (plan 5.4), on what the cycle took.
-        if (x.designed() && catalyst && feedFlow + hydrogenFlow > 0) request(r, tick, x, unit, feed, hydrogen, quench, valves, C);
+        if (x.designed() && catalyst && feedFlow + hydrogenFlow > 0) request(r, tick, x, unit, feed, hydrogen, quench, valves, C, result);
     }
 
     /** The quench each injecting distributor took, kg/s: {@code total} shared by each one's set within its valve. */
@@ -738,7 +740,8 @@ public final class ReactorOperation {
     }
 
     /** Asks the next table where none is in force, or where a band moved (plan 5.4): urgent reasons at once, the others 600 ticks apart, one pending. */
-    private void request(Run r, long tick, FluidDeviceSpec.Reactor x, ReactorUnit unit, Take feed, Take hydrogen, Take quench, double[] valves, double C) {
+    private void request(Run r, long tick, FluidDeviceSpec.Reactor x, ReactorUnit unit, Take feed, Take hydrogen, Take quench, double[] valves, double C,
+                         BedCycle.CycleResult result) {
         String reason;
         boolean urgent;
         if (r.table == null) {
@@ -761,9 +764,9 @@ public final class ReactorOperation {
             for (int k = 0; k < shares.length; k++) shares[k] = feedMass > 0 ? onFeed.moles()[k] * mass[k] / feedMass : 0;
             var present = new TreeSet<String>();
             for (int i = 0; i < axis.size(); i++) if (feed.moles()[i] + hydrogen.moles()[i] + quench.moles()[i] > 0) present.add(axis.get(i));
-            var inlet = onFeed.plus(onHydrogen);
-            double inletMass = inlet.mass(mass);
-            double kelvin = ref.inletKelvin() + (inletMass > 0 && ref.inletHeatCapacity() > 0 ? (inlet.enthalpy() / inletMass - ref.inletEnthalpyPerKilogram()) / ref.inletHeatCapacity() : 0);
+            // The inlet's temperature as the cycle read it (its top zone's shift, at one composition: review K3R-05).
+            var shifts = result == null ? null : result.readings().zoneShift();
+            double kelvin = ref.inletKelvin() + (shifts == null || shifts.length == 0 ? 0 : shifts[0]);
             // The hydrogen's partial pressure moves with the outlet set and the hydrogen fed per kg of oil (the cycle runs no flash).
             double perKgNow = feedMass > 0 && bedAxis.hydrogen() >= 0 ? onHydrogen.moles()[bedAxis.hydrogen()] / feedMass : 0;
             double perKgRef = ref.feedKilogramsPerSecond() > 0 ? ref.hydrogenMolesPerSecond() / ref.feedKilogramsPerSecond() : 0;
@@ -772,9 +775,10 @@ public final class ReactorOperation {
             for (double v : valves) quenchFlows.add(v);
             var now = new BedBands.Now(present, shares, pascal, kelvin, feedMass / C, quenchFlows, ref.zoneActivity(), setChanged, loaded);
             var moved = BedBands.check(ref, now);
-            if (moved.isEmpty()) return;
-            reason = moved.get();
-            urgent = setChanged || loaded || reason.startsWith("a new component");
+            boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
+            if (moved.isEmpty() && !bounded) return;
+            reason = moved.orElse("a zone's inlet left the table's by more than " + (int) BedCycle.SHIFT_BOUND + " K");
+            urgent = setChanged || loaded || bounded || reason.startsWith("a new component");
             if (urgent ? r.pending.size() >= 2 : !r.pending.isEmpty() || tick - r.lastAsked < SPACING_TICKS) return;
         }
         var compounds = compounds(feed, hydrogen, quench);
