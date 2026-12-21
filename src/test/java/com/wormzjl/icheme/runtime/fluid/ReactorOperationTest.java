@@ -213,4 +213,29 @@ class ReactorOperationTest {
         op.forget(rig.id());
         assertDoesNotThrow(() -> op.cycledThrough(rig.id(), w.ledger.onlineTick()));
     }
+
+    /**
+     * A control loop's planned quench set (W4.3, {@link ReactorCut#controlPlans}) replaces the stored set: the quench valve
+     * passes the plan, the facts keep the stored set, and a plan of NaN hands the valve back to it.
+     */
+    @Test
+    void aQuenchPlanDrivesTheValve() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        double stored = op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0];
+        double[] plan = {2 * QUENCH_SET};
+        rig.cuts().controlPlans((id, k) -> k == 0 ? plan[0] : Double.NaN);
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        double planned = op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0];
+        System.out.println("REACTOR_QUENCH_PLAN stored " + stored + " planned " + planned + " kg/s");
+        assertEquals(QUENCH_SET, stored, .1 * QUENCH_SET, "the stored set");
+        assertEquals(2 * QUENCH_SET, planned, .1 * QUENCH_SET, "the plan in force");
+        assertEquals(QUENCH_SET, w.registry.registrations().get(rig.id()).spec().reactor().quenchSets()[0], 0, "the facts keep the stored set");
+        plan[0] = Double.NaN;
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(QUENCH_SET, op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0], .1 * QUENCH_SET, "no plan: the stored set again");
+        sound(rig, "quench plan");
+    }
 }
