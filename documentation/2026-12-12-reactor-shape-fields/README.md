@@ -45,6 +45,7 @@ Class (`COLLABORATION.md` section 4): FORMAT (shape fields 21). Lanes touched:
 - 2026-12-12, part 2: the compile fix `feb4d55c5`; the recorded corpus image, layout line, pipe-reflection rows and `SentDesignTagsTest`'s strip (`0b97322b7`). Every picked class passes (review, section 8).
 - 2026-12-12, the main thread's three items: the effluent's sides from the stated zones' platforms (`9728dfb17`), the stated reactors walked, one deck for close injections (rule A).
 - 2026-12-12, after the runs: the free-block check on the trickle beds alone found the 1 m four-zone reactor's effluent block under the 2 m deck's bracket (measured); a stated reactor's least support now keeps its lowest valve deck 3.3 m up (review, section 1).
+- 2026-12-12, the pilot round: the batch branch's pilot look merged; one least-support rule for every trickle bed, pilot or large (0.4 m of 2 to 4 beds on 5 m); the three pilot sizes' golden lines and pipe-reflection rows recorded after the main thread's hole fix (review, section 8).
 
 ## Open items
 
