@@ -85,4 +85,36 @@ class BedLawsTest {
             assertEquals(first, r.entry(2), "a kernel row hands out a copy of its shares");
         });
     }
+
+    /** A record whose reference catalyst the catalog lacks is refused by the solve, not thrown (review K3R-08). */
+    @Test void aMissingReferenceCatalystIsRefused() {
+        var axis = BedCycleConservationTest.axis();
+        var design = BedCycleConservationTest.design(0);
+        var full = BedSolve.Catalysts.of(design, BedCycleConservationTest.CATALOG.catalysts());
+        var empty = new BedSolve.Catalysts(full.pellets(), full.kernels(), full.crackingActivity(), id -> null);
+        int n = axis.components().size(), tags = axis.tags().size();
+        var thermo = new IsothermalBedThermo(axis, 600, 800, 1e-3, 30, 1.6e-5, new double[axis.cutIndices().length]);
+        var inputs = new BedSolve.Inputs(design, empty, BedCycleConservationTest.records(), axis,
+                BedSolve.Cuts.of(BedCycleConservationTest.CATALOG, BedCycleConservationTest.PACKAGE, axis),
+                Collections.nCopies(design.zones().size(), CatalystState.fresh(1)), BedStream.empty(n, tags), BedStream.empty(n, tags), List.of(), 1);
+        var refused = assertInstanceOf(BedSolve.Refused.class, assertDoesNotThrow(() -> BedSolve.solve(inputs, thermo, () -> { })));
+        assertTrue(refused.reason().contains("reference catalyst"), refused.reason());
+        for (var name : BedCycleConservationTest.CATALOG.catalysts().designs().keySet()) assertNotNull(full.reference().apply(name), "every catalog design resolves: " + name);
+    }
+
+    /** Saturation's share is 1, not NaN, where its equilibrium constant overflows (review K3R-11). */
+    @Test void saturationAtAnOverflowingConstantIsWhole() {
+        var law = BedCycleConservationTest.records().stream().map(r -> r.law()).filter(l -> l instanceof com.wormzjl.icheme.science.reaction.Reaction.Catalytic c && c.saturation().isPresent())
+                .map(l -> ((com.wormzjl.icheme.science.reaction.Reaction.Catalytic) l).saturation().orElseThrow()).findFirst().orElseThrow();
+        assertEquals(1, RateTerms.saturationShare(law, 600, Double.MAX_VALUE));
+        double share = RateTerms.saturationShare(law, 600, law.halfFugacityPascal());
+        assertTrue(share > 0 && share < 1, "an ordinary share stays below 1: " + share);
+    }
+
+    /** A table's notices iterate in their enum's order, whatever order they came in (review K3R-12). */
+    @Test void noticesIterateInTheirOrder() {
+        var set = new java.util.LinkedHashSet<BedTable.Notice>(List.of(BedTable.Notice.DRY_ZONE, BedTable.Notice.SOLUBILITY_EXTRAPOLATED, BedTable.Notice.EXCURSION));
+        assertEquals(List.of(BedTable.Notice.SOLUBILITY_EXTRAPOLATED, BedTable.Notice.EXCURSION, BedTable.Notice.DRY_ZONE), List.copyOf(BedTable.enums(set, BedTable.Notice.class)));
+        assertTrue(BedTable.enums(java.util.Set.<BedTable.Notice>of(), BedTable.Notice.class).isEmpty());
+    }
 }

@@ -21,7 +21,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
         records = laws.records();
         Objects.requireNonNull(reference);
         zones = List.copyOf(zones);
-        notices = Set.copyOf(notices);
+        notices = enums(notices, Notice.class);
+    }
+
+    /** {@code set} as an unmodifiable copy in its enum's order (review K3R-12: {@code Set.copyOf}'s order is salted per JVM). */
+    public static <E extends Enum<E>> Set<E> enums(Set<E> set, Class<E> type) {
+        return java.util.Collections.unmodifiableSet(set.isEmpty() ? java.util.EnumSet.noneOf(type) : java.util.EnumSet.copyOf(set));
     }
 
     /** A table on {@code axis} and {@code records}, with their shared laws ({@link BedCycle.Laws#of}). */

@@ -15,6 +15,7 @@ import com.wormzjl.icheme.science.reaction.Reaction;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -39,8 +40,9 @@ import java.util.function.Function;
  * saturation (its share of the capacity held) and each cut's mass cracked over the zone's cut flow (the products crack too); the gas's hydrogen, hydrogen sulfide and ammonia and the temperature's rise follow from them. The rise is
  * the heat over the stream's heat capacity, the slope taken from the last flash: the zone above's for the first half (the
  * top zone: the thermo's heat capacity, or the stated estimate), the half-way {@code ph} flash's for the second;</li>
- * <li>the metals and asphaltenes by one {@link Wear#pass} at the zone's mean temperature, Simpson's on the march's three
- * states, {@code (inlet + 4 half + outlet) / 6}; a thermowell reads straight lines between the three;</li>
+ * <li>the metals and asphaltenes by one {@link Wear#pass} at the zone's mean temperature over the catalyst (each half's
+ * integral of the march's temperature, trapezoids between accepted steps, scaled so the half's ends meet its flashes); a
+ * thermowell reads the march's own temperature at its depth, scaled the same way;</li>
  * <li>the outlet by the cycle's own arithmetic ({@link BedCycle#apply}) at the zone's extents and a {@code ph} flash at the
  * inlet's enthalpy plus the heat, so the zone's energy closes exactly and the march's rise serves the kinetics only.</li>
  * </ol>
@@ -116,7 +118,11 @@ public final class BedSolve {
             Objects.requireNonNull(reference);
         }
 
-        /** {@code design}'s zones' catalysts from {@code catalog}. */
+        /**
+         * {@code design}'s zones' catalysts from {@code catalog}, and every catalog design's pellet resolved now into an immutable
+         * map the reference reads (review K3R-08: no catalog is kept); a design that does not resolve is left out, and a record
+         * naming it is refused by the solve.
+         */
         public static Catalysts of(ReactorDesign design, CatalystCatalog catalog) {
             var pellets = new ArrayList<Optional<Pellet>>();
             var kernels = new ArrayList<Optional<CatalystSupport.Kernel>>();
@@ -127,8 +133,15 @@ public final class BedSolve {
                 kernels.add(support.flatMap(CatalystSupport::kernel));
                 activities.add(support.isPresent() ? support.get().crackingActivity(zone.catalyst().get()) : 0.0);
             }
-            var cache = new java.util.HashMap<String, Pellet>();
-            return new Catalysts(pellets, kernels, activities, id -> cache.computeIfAbsent(id, k -> Pellet.of(Objects.requireNonNull(catalog.designs().get(k), "no catalyst design " + k).design(), catalog)));
+            var references = new java.util.HashMap<String, Pellet>();
+            for (var e : catalog.designs().entrySet()) {
+                try {
+                    references.put(e.getKey(), Pellet.of(e.getValue().design(), catalog));
+                } catch (IllegalArgumentException | NullPointerException unresolved) {
+                    // left out: a record naming it is refused
+                }
+            }
+            return new Catalysts(pellets, kernels, activities, Map.copyOf(references)::get);
         }
     }
 
@@ -258,6 +271,9 @@ public final class BedSolve {
         // the table's birth: a record that needs a compound or tag the axis lacks refuses the solve, so no cycle reads index -1
         var laws = BedCycle.Laws.of(axis, in.records());
         if (laws.refusal() != null) return new Refused(laws.refusal());
+        for (var r : in.records())
+            if (r.law() instanceof Reaction.Catalytic law && in.catalysts().reference().apply(law.referenceCatalyst()) == null)
+                return new Refused("record " + r.id() + "'s reference catalyst " + law.referenceCatalyst() + " is not in the catalog");
         var design = in.design();
         int zones = design.zones().size();
         double pascal = design.sets().outletPascal();
@@ -562,7 +578,8 @@ public final class BedSolve {
                     for (int ck = 0; ck < nCuts; ck++) {
                         int c = cutIndex[ck];
                         double m = stream.moles()[c] * mass[c];
-                        if (!(cutMass > 0)) continue; // a cut absent at the inlet cracks what the heavier cuts make of it
+                        // a zone with no liquid cuts cracks nothing; a cut absent at the inlet (m 0) still cracks what the heavier cuts make of it
+                        if (!(cutMass > 0)) continue;
                         double rate = StangelandKernel.stangelandRate(k.a(), cuts.boilingKelvin()[c]);
                         if (!(rate > 0)) continue;
                         var row = kernelRows.row(ck);

@@ -545,8 +545,8 @@ public final class ReactorOperation {
         var conditions = EnumSet.noneOf(BedCycle.Condition.class);
         if (result != null) conditions.addAll(result.conditions());
         if (share < 1) conditions.add(BedCycle.Condition.EFFLUENT_FULL);
-        r.shown = new Shown(tick, result == null ? null : result.readings(), Set.copyOf(conditions),
-                result == null ? Set.of() : Set.copyOf(result.notices()), r.notices, feedFlow, hydrogenFlow, converts);
+        r.shown = new Shown(tick, result == null ? null : result.readings(), BedTable.enums(conditions, BedCycle.Condition.class),
+                result == null ? Set.of() : BedTable.enums(result.notices(), BedTable.Notice.class), r.notices, feedFlow, hydrogenFlow, converts);
 
         // The next table, when a band moved (plan 5.4), on what the cycle took.
         if (x.designed() && catalyst && feedFlow + hydrogenFlow > 0) request(r, tick, x, unit, feed, hydrogen, quench, valves, C, result);
