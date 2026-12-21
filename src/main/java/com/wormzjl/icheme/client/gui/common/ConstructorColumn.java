@@ -216,6 +216,11 @@ public final class ConstructorColumn {
         return new Column.Setting(key, t.get(KEY + label), value, unit, t.get(KEY + label + ".hint"), false);
     }
 
+    /** A set point shown, set by an import, with its own hint {@code hint} (an imported trickle bed's diameter and beds). */
+    private static Column.Setting shown(String key, String label, String value, String unit, String hint, HeatControlColumn.Texts t) {
+        return new Column.Setting(key, t.get(KEY + label), value, unit, t.get(KEY + hint), false);
+    }
+
     private static Column.Button push(String key, String hint, HeatControlColumn.Texts t) {
         return new Column.Button(key, t.get(KEY + key), true, hint == null ? null : t.get(KEY + hint));
     }
@@ -522,8 +527,15 @@ public final class ConstructorColumn {
                 var design = UnitDesign.of(form.kind());
                 if (design.hasDuty()) break;
                 var service = service(form.kind(), in.service());
-                size.add(step("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), t));
-                if (design.lengthRow(service) != null) size.add(step("length", design.lengthRow(service), length, design.lengthInMetres() ? "m" : "", t));
+                // An imported trickle bed (S1.6) builds its design's diameter and a bed a zone: shown, not edited, as a column's import.
+                boolean stated = form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && !in.zones().isEmpty();
+                if (stated) {
+                    size.add(shown("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), "trickle_bed_reactor.diameter.imported.hint", t));
+                    size.add(shown("length", design.lengthRow(service), Integer.toString(in.zones().size()), "", "trickle_bed_reactor.beds.imported.hint", t));
+                } else {
+                    size.add(step("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), t));
+                    if (design.lengthRow(service) != null) size.add(step("length", design.lengthRow(service), length, design.lengthInMetres() ? "m" : "", t));
+                }
                 // A desalter's operating pressure, absolute (batch 2026-11-24-test-world-desalter, D0): its pressure control's default.
                 if (form.kind() == EquipmentShape.Kind.DESALTER)
                     size.add(step("pressure", "desalter.pressure", Long.toString(Math.round(in.operatingPressure() / 1e3)), "kPa", t));

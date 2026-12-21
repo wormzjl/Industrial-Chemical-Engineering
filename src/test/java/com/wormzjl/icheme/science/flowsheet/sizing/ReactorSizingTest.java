@@ -36,6 +36,7 @@ final class ReactorSizingTest {
             r.put(TrickleBedUnit.zone(z, TrickleBedUnit.DROP), 1e4);
             r.put(TrickleBedUnit.zone(z, TrickleBedUnit.RISE), 15.);
             r.put(TrickleBedUnit.zone(z, TrickleBedUnit.OUTLET), PELLET.limitKelvin() - 50);
+            r.put(TrickleBedUnit.zone(z, TrickleBedUnit.WETTING), .9);
         }
         r.put(TrickleBedUnit.PRESSURE_DROP, 2e4);
         r.put(TrickleBedUnit.LEAST_WETTING, .9);
@@ -59,7 +60,7 @@ final class ReactorSizingTest {
     }
 
     private static final List<Limit> ROWS = List.of(Limit.REACTOR_CRUSH, Limit.REACTOR_LIMIT, Limit.REACTOR_TRICKLE, Limit.REACTOR_WETTING, Limit.REACTOR_RISE,
-            Limit.REACTOR_WALL, Limit.REACTOR_QUENCH, Limit.REACTOR_HYDROGEN);
+            Limit.REACTOR_QUENCH);
 
     /** Only {@code tripped} is off green, with {@code lamp}. */
     private static void only(Rating rating, Limit tripped, Lamp lamp) {
@@ -71,7 +72,6 @@ final class ReactorSizingTest {
         });
         for (var limit : ROWS) assertEquals(Lamp.GREEN, row(rating, limit).lamp(), limit.name());
         assertEquals(Lamp.GREEN, row(rating, Limit.UNIT_SHAPE).lamp(), "1.5 m is a size the constructor builds");
-        assertEquals(1.5 / PELLET.design().sizeMetres(), row(rating, Limit.REACTOR_WALL).value(), 1e-9);
     }
 
     @Test void eachRowTripsPastItsBound() {
@@ -88,6 +88,9 @@ final class ReactorSizingTest {
         }), Limit.REACTOR_CRUSH, Lamp.RED);
         only(rate(r -> r.put(TrickleBedUnit.zone(1, TrickleBedUnit.OUTLET), PELLET.limitKelvin() + 1)), Limit.REACTOR_LIMIT, Lamp.RED);
         only(rate(r -> r.put(TrickleBedUnit.GAS_FLUX, 0.)), Limit.REACTOR_TRICKLE, Lamp.RED);
+        // A zone the liquid does not reach, or no gas left at the outlet: not a liquid and a gas in every zone.
+        only(rate(r -> r.put(TrickleBedUnit.zone(1, TrickleBedUnit.WETTING), 0.)), Limit.REACTOR_TRICKLE, Lamp.RED);
+        only(rate(r -> r.remove(TrickleBedUnit.HYDROGEN_OUTLET)), Limit.REACTOR_TRICKLE, Lamp.RED);
         only(rate(r -> r.put(TrickleBedUnit.LEAST_WETTING, .79)), Limit.REACTOR_WETTING, Lamp.YELLOW);
         assertTrue(row(rate(r -> r.put(TrickleBedUnit.LEAST_WETTING, .8)), Limit.REACTOR_WETTING).met(), "0.8 meets");
         // The reference catalyst's alumina has no cracking kernel: 30 K a zone.
@@ -95,7 +98,6 @@ final class ReactorSizingTest {
         only(rate(r -> r.put(TrickleBedUnit.zone(0, TrickleBedUnit.RISE), 31.)), Limit.REACTOR_RISE, Lamp.YELLOW);
         only(rate(r -> r.put(TrickleBedUnit.quenchFlow(0), 2.1)), Limit.REACTOR_QUENCH, Lamp.YELLOW);
         assertTrue(row(rate(r -> r.put(TrickleBedUnit.quenchFlow(0), 2.)), Limit.REACTOR_QUENCH).met(), "the valve's capacity meets");
-        only(rate(r -> r.put(TrickleBedUnit.HYDROGEN_OUTLET, .69 * 5e6)), Limit.REACTOR_HYDROGEN, Lamp.YELLOW);
     }
 
     @Test void theSizeIsTheDoorsNeverAFactAndBuildsItsReactor() {

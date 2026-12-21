@@ -50,6 +50,8 @@ class SimulatorColumnsTest {
         var steam = SheetEditor.defaults("kettle", SheetFixture::column).json().deepCopy();
         steam.addProperty("service", "steam");
         units.add(new Flowsheet.Unit("u-kettle-steam", "kettle", "KETTLE-STEAM", x, 60, new com.wormzjl.icheme.science.flowsheet.Params(steam)));
+        // The reactor designer's every row (S2): three zones, a plain distributor and a quench, three thermowells.
+        units.add(new Flowsheet.Unit("u-trickle-full", com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, "TRICKLE-FULL", x + 100, 60, TrickleBedDoorTest.threeZones()));
         var streams = new ArrayList<Flowsheet.Stream>();
         streams.add(new Flowsheet.Stream("feed", "FEED", null, new Flowsheet.End("u-pump", "in"), SheetFixture.water(100), List.of(new Flowsheet.Point(10, 70)), new JsonObject()));
         streams.add(new Flowsheet.Stream("a", "A", new Flowsheet.End("u-pump", "out"), new Flowsheet.End("u-valve", "a"), null, List.of(), new JsonObject()));
@@ -64,12 +66,23 @@ class SimulatorColumnsTest {
 
     private static List<Door> doors(SheetContext x) {
         var doors = new ArrayList<Door>();
-        for (var unit : x.editor().sheet().units())
-            for (int tab = 0; tab < 2; tab++) {
+        for (var unit : x.editor().sheet().units()) {
+            // The trickle bed's designer has five pages (S2), its Catalyst page also with Copy from item's refusal on its last row.
+            boolean reactor = unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
+            for (int tab = 0; tab < (reactor ? TrickleBedDoor.Page.values().length : 2); tab++) {
                 var view = new Door.View();
                 view.tab = tab;
+                view.zone = 1;
+                view.well = 1;
                 doors.add(UnitDoors.door(x, unit.id(), view));
             }
+            if (reactor) {
+                var view = new Door.View();
+                view.tab = TrickleBedDoor.Page.CATALYST.ordinal();
+                view.refusal = "door.reactor.name_taken";
+                doors.add(UnitDoors.door(x, unit.id(), view));
+            }
+        }
         for (var id : List.of("feed", "a", "b"))
             for (int tab = 0; tab < 3; tab++) {
                 var view = new Door.View();

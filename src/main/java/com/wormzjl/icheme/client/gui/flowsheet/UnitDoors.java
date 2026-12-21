@@ -188,50 +188,6 @@ public final class UnitDoors {
     }
 
 
-    /**
-     * A trickle bed's rows (batch 2026-12-11-catalyst-trickle-bed, S1.4), a plain door until S2's designer: the vessel's diameter,
-     * its outlet's set and its catalyst's age as entries, its zones top first, then what the run read.
-     */
-    private static void trickleBed(Rows r, SheetContext x, String id) {
-        var u = x.units();
-        r.group("vessel", r.entry("diameter", x.text("door.diameter"), Quantity.LENGTH), r.entry("pressure", x.text("door.outlet_pressure"), Quantity.PRESSURE),
-                r.entry("age_hours", x.text("door.catalyst_age"), Quantity.PLAIN, 0));
-        List<Params> zones;
-        try {
-            zones = r.unit.params().rows("zones");
-        } catch (FlowsheetFailure wrongKind) {
-            zones = List.of();
-        }
-        var lines = new ArrayList<Column.Row>();
-        for (int z = 0; z < zones.size(); z++) {
-            double height;
-            String catalyst;
-            try {
-                height = zones.get(z).number("height", Double.NaN);
-                catalyst = zones.get(z).text("catalyst", "");
-            } catch (FlowsheetFailure wrongKind) {
-                height = Double.NaN;
-                catalyst = "";
-            }
-            lines.add(new Column.Line(x.text("door.zone", z + 1, Double.isNaN(height) ? "" : trim(height), catalyst.isBlank() ? x.text("door.no_catalyst") : catalyst), Palette.TEXT));
-        }
-        if (!lines.isEmpty()) r.group("zones", lines.toArray(Column.Row[]::new));
-        var meters = new ArrayList<Column.Row>(List.of(
-                Door.meter(x.text("door.sulfur_out"), r.reading(TrickleBedUnit.SULFUR_OUT, 1e-6, 1), "mg/kg"),
-                Door.meter(x.text("door.nitrogen_out"), r.reading(TrickleBedUnit.NITROGEN_OUT, 1e-6, 1), "mg/kg"),
-                Door.meter(x.text("door.conversion"), r.reading(TrickleBedUnit.CONVERSION, .01, 1), "%"),
-                Door.meter(x.text("door.hydrogen_consumed"), r.reading(TrickleBedUnit.HYDROGEN_CONSUMED, 1, 3), "kg/s"),
-                Door.meter(x.text("door.bed_drop"), r.reading(TrickleBedUnit.PRESSURE_DROP, 1e3, 1), "kPa"),
-                Door.meter(x.text("door.least_wetting"), r.reading(TrickleBedUnit.LEAST_WETTING, .01, 0), "%"),
-                Door.meter(x.text("door.inlet_temperature"), Reader.of(x, id).temperature(u, TrickleBedUnit.INLET_TEMPERATURE), u.temperature().symbol()),
-                Door.meter(x.text("door.outlet_temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol())));
-        for (int z = 0; z < zones.size(); z++) {
-            meters.add(Door.meter("zone_rise/" + z, x.text("door.zone_rise", z + 1), r.reading(TrickleBedUnit.zone(z, TrickleBedUnit.RISE), 1, 1), "K"));
-            meters.add(Door.meter("zone_average/" + z, x.text("door.zone_average", z + 1), Reader.of(x, id).temperature(u, TrickleBedUnit.zone(z, TrickleBedUnit.AVERAGE)), u.temperature().symbol()));
-        }
-        r.readings(meters.toArray(Column.Row[]::new));
-    }
-
     private static String trim(double value) {
         return value == Math.rint(value) ? Long.toString((long) value) : SheetUnits.number(2, value);
     }
@@ -294,6 +250,8 @@ public final class UnitDoors {
     /** The door of {@code id}, whose type has a door here: every lit unit but the column, which {@link ColumnDoors} builds. */
     public static Door door(SheetContext x, String id, Door.View view) {
         var unit = x.editor().unit(id);
+        // The trickle bed's designer (batch 2026-12-11-catalyst-trickle-bed, S2): pages of its own.
+        if (unit.type().equals(TrickleBedUnit.TYPE)) return TrickleBedDoor.door(x, id, view);
         var r = new Rows(x, unit);
         var u = x.units();
         Door.Glass glass = null;
@@ -341,7 +299,6 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "desalter" -> DesalterDoor.design(r, x, id);
-            case TrickleBedUnit.TYPE -> trickleBed(r, x, id);
             // The shell boiler (batch 2026-12-04-steam-generation WP9): the steam its feed is set to, then the drum.
             case "shell_boiler" -> {
                 r.group("set_point", r.entry("steam", x.text("door.steam_target"), Quantity.MASS_FLOW, com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT));

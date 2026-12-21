@@ -39,6 +39,11 @@ final class TrickleBedUnitTest {
 
     /** 1 kg/s of diesel, equal masses of each cut in its range, with the default crude's contents. */
     private static Flowsheet.Feed diesel() {
+        return diesel(HOT);
+    }
+
+    /** {@link #diesel()} at {@code kelvin}. */
+    private static Flowsheet.Feed diesel(double kelvin) {
         var axis = new EngineBedThermo(MODEL).axis(TAGS.tags());
         var cuts = BedSolve.Cuts.of(CATALOG, NETWORK, axis);
         var picked = new ArrayList<Integer>();
@@ -48,7 +53,7 @@ final class TrickleBedUnitTest {
         assertTrue(!picked.isEmpty(), "the network holds diesel cuts");
         var amounts = new LinkedHashMap<String, Double>();
         for (int i : picked) amounts.put(AXIS.get(i), 1. / picked.size() / axis.molarMass()[i]);
-        return new Flowsheet.Feed(HOT, INLET, amounts, List.of(), new JsonObject(), new Flowsheet.Crude("diesel", Map.of(), new JsonObject(), Map.of()));
+        return new Flowsheet.Feed(kelvin, INLET, amounts, List.of(), new JsonObject(), new Flowsheet.Crude("diesel", Map.of(), new JsonObject(), Map.of()));
     }
 
     /** About 300 normal m³ of hydrogen a m³ of the diesel. */
@@ -139,6 +144,61 @@ final class TrickleBedUnitTest {
                 .filter(d -> d.shape().kind() == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).toList();
         assertEquals(1, sent.size(), () -> "sent " + sent);
         assertEquals(size.design(), sent.getFirst().reactor(), "Send to block carries the setup");
+    }
+
+    /**
+     * The package's done criterion (S1): a fired heater brings the diesel from 250 to 335 °C, the trickle bed treats it with its
+     * hydrogen and a drum parts the effluent's gas from its oil. The sheet solves and sizes, and Send to block lands the reactor's
+     * design on a constructor's draft, which builds the shape it was sent with.
+     */
+    @Test void aHeaterBedAndDrumSheetSolvesSizesAndLandsItsReactor() {
+        var heater = new Params(JsonParser.parseString("{\"temperature\": " + HOT + "}").getAsJsonObject());
+        var units = List.of(new Flowsheet.Unit("H", "fired_heater", "H-101", 0, 0, heater),
+                new Flowsheet.Unit("R", TrickleBedUnit.TYPE, "R-101", 100, 0, new Params(JsonParser.parseString(door(0)).getAsJsonObject())),
+                new Flowsheet.Unit("D", "drum", "V-101", 200, 0, Params.none()));
+        var streams = List.of(new Flowsheet.Stream("F", "diesel", null, new Flowsheet.End("H", "a"), diesel(523.15)),
+                new Flowsheet.Stream("FH", "hot diesel", new Flowsheet.End("H", "b"), new Flowsheet.End("R", TrickleBedUnit.FEED), null),
+                new Flowsheet.Stream("G", "hydrogen", null, new Flowsheet.End("R", TrickleBedUnit.HYDROGEN), hydrogen()),
+                new Flowsheet.Stream("P", "effluent", new Flowsheet.End("R", TrickleBedUnit.EFFLUENT), new Flowsheet.End("D", "in"), null),
+                new Flowsheet.Stream("V", "gas", new Flowsheet.End("D", "gas"), null, null),
+                new Flowsheet.Stream("L", "oil", new Flowsheet.End("D", "oil"), null, null),
+                new Flowsheet.Stream("W", "water", new Flowsheet.End("D", "water"), null, null));
+        var record = CATALOG.catalysts().designs().get(TrickleBedUnit.REFERENCE_CATALYST);
+        var sheet = new Flowsheet(new Flowsheet.Basis(NETWORK, "test", AXIS), units, streams, FlowsheetSolver.Settings.DEFAULT,
+                com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts.NONE, new JsonObject(), List.of(new Flowsheet.Catalyst(TrickleBedUnit.REFERENCE_CATALYST, record.design())));
+        var run = run(sheet);
+        assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+        var r = run.reports().get("R").readings();
+        var feed = run.streams().get("F");
+        double sulfurIn = sulfur(feed) / feed.mass(), sulfurOut = r.get(TrickleBedUnit.SULFUR_OUT);
+        var outlets = new ArrayList<String>();
+        for (int z = 0; r.containsKey(TrickleBedUnit.zone(z, TrickleBedUnit.OUTLET)); z++)
+            outlets.add(String.format(Locale.ROOT, "%.1f", r.get(TrickleBedUnit.zone(z, TrickleBedUnit.OUTLET))));
+        System.out.printf(Locale.ROOT, "BAND trickle bed sheet (heater, bed, drum): heater outlet %.1f K, sulfur %.1f -> %.1f mg/kg, zone outlets %s K, drum gas %.4f kg/s, oil %.4f kg/s%n",
+                run.streams().get("FH").temperature(), sulfurIn * 1e6, sulfurOut * 1e6, String.join(", ", outlets), run.streams().get("V").mass(), run.streams().get("L").mass());
+        assertTrue(run.streams().get("FH").temperature() > feed.temperature(), "the heater brings the diesel towards the bed's inlet");
+        assertTrue(run.reports().get("H").duty() > 0, "by firing");
+        assertTrue(sulfurOut < sulfurIn, "the bed removes sulfur");
+        assertTrue(!outlets.isEmpty(), () -> "zone outlets in " + r.keySet());
+        assertTrue(run.streams().get("V").mass() > 0 && run.streams().get("L").mass() > 0, "the drum parts gas from oil");
+        // Sizes: every unit has a size.
+        var thermo = new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
+        });
+        var all = com.wormzjl.icheme.science.material.MaterialRuntime.with(CATALOG, NETWORK, () -> FlowsheetRuns.sizeAll(sheet, run, thermo));
+        for (var id : List.of("H", "R", "D"))
+            assertTrue(all.sized().units().get(id) != null && all.sized().units().get(id).size() != null, () -> id + " sized: " + all.sized().units().get(id));
+        // Send to block: the reactor's design lands on a constructor's draft, which builds the sent shape.
+        var sent = com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.designs(all.sheet(), all.sized()).stream()
+                .filter(d -> d.shape().kind() == com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).toList();
+        assertEquals(1, sent.size(), () -> "sent " + sent);
+        var reactor = sent.getFirst();
+        assertTrue(reactor.reactor() != null, "the sent trickle bed carries its design");
+        var draft = com.wormzjl.icheme.world.level.block.entity.EquipmentConstructorBlockEntity.Design.DEFAULT.landed(reactor);
+        assertEquals(reactor.reactor(), draft.reactor());
+        // A constructor facing south builds a structure heading north, as a sent design's shape heads.
+        var built = draft.shape(net.minecraft.core.Direction.SOUTH);
+        assertEquals(reactor.shape(), built);
+        assertTrue(com.wormzjl.icheme.science.equipment.ReactorLayout.builds(reactor.reactor(), built), "the draft builds the reactor's design");
     }
 
     @Test void anAgedCatalystLeavesMoreSulfur() {

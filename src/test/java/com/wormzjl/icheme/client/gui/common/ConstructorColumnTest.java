@@ -171,6 +171,40 @@ class ConstructorColumnTest {
             assertTrue(Column.place(widest.rows(), 0, 0, width, M, Column.Metrics.COMPACT).bounds().w() <= width, "at " + width);
     }
 
+    /** Every setting of {@code rows} by its key, inside their groups too. */
+    private static Map<String, Column.Setting> settings(List<Column.Row> rows) {
+        var out = new LinkedHashMap<String, Column.Setting>();
+        for (var row : rows) {
+            if (row instanceof Column.Setting s) out.put(s.key(), s);
+            if (row instanceof Column.Group g) out.putAll(settings(g.rows()));
+        }
+        return out;
+    }
+
+    /**
+     * An imported trickle bed (S1.6) builds its design's diameter and a bed a zone, whatever the draft's sizes: like a column's
+     * imported diameter and trays, its Diameter and Beds are shown without steppers, each with its own hover, the beds the
+     * zones' count. Its skirt stays stepped; a manual draft steps all three.
+     */
+    @Test void anImportedTrickleBedShowsItsDiameterAndBedsWithoutSteppers() {
+        var t = new HeatControlColumnTest.Recording("gui.icheme.");
+        var manual = design(Form.TRICKLE_BED_REACTOR, 3, 3, 5, 1, 0, 0);
+        var plain = settings(ConstructorColumn.design(manual, t).rows());
+        for (var key : List.of("size", "length", "support")) assertTrue(plain.get(key).steps(), key + " stepped on a manual draft");
+        var imported = settings(ConstructorColumn.design(zoned(manual, List.of(new ConstructorColumn.Zone(3.5, 24.74), new ConstructorColumn.Zone(4.5, 31.81))), t).rows());
+        var size = imported.get("size");
+        var beds = imported.get("length");
+        assertFalse(size.steps(), "the imported diameter is shown, not stepped");
+        assertFalse(beds.steps(), "the imported beds are shown, not stepped");
+        assertTrue(imported.get("support").steps(), "the skirt stays the player's");
+        assertEquals(plain.get("size").label(), size.label());
+        assertEquals(plain.get("length").label(), beds.label());
+        assertEquals("2", beds.value(), "a bed a stated zone");
+        assertEquals(t.get(ConstructorColumn.KEY + "trickle_bed_reactor.diameter.imported.hint"), size.hint());
+        assertEquals(t.get(ConstructorColumn.KEY + "trickle_bed_reactor.beds.imported.hint"), beds.hint());
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
     /** {@code d} with a kettle's service {@code service}. */
     static ConstructorColumn.Design serviced(ConstructorColumn.Design d, EquipmentShape.Service service) {
         return new ConstructorColumn.Design(d.form(), d.diameter(), d.length(), d.support(), d.forward(), d.right(), d.up(), d.bank(), d.column(), d.outlet(), d.reach(),
