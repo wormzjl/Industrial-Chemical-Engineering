@@ -93,10 +93,8 @@ public final class DriverDoor {
         if (in.canEdit()) {
             var regulate = new ArrayList<Column.Row>();
             var keys = new ArrayList<Column.Button>();
-            // A turbine's Flow and Pressure follow the casing on its shaft, not a casing over a data cable as a motor's do.
             for (var mode : in.kind().modes())
-                keys.add(position(modeKey(mode), t.get(KEY + "regulate." + word(mode)),
-                        t.get(KEY + "regulate." + word(mode) + (turbine && mode != ShaftTrain.Mode.SPEED ? ".steam_turbine" : "") + ".hint"), in.mode() == mode, true));
+                keys.add(position(modeKey(mode), t.get(KEY + "regulate." + word(mode)), t.get(KEY + "regulate." + word(mode) + ".hint"), in.mode() == mode, true));
             regulate.add(new Column.Buttons(keys));
             if (in.mode() == ShaftTrain.Mode.DUTY) regulate.add(new Column.Field(DUTY, t.get(KEY + "duty"), "%", t.get(KEY + "duty.hint")));
             // The machine page's hint for each kind's speed (MachineColumn.speedField): rpm for a turbine, at most rated for a prime mover.

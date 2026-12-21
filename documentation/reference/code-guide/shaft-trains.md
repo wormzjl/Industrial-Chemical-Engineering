@@ -79,7 +79,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 (`DriveOrder`: run, a mode and its target), a slice input from `ControlPlans` read through `Host.order` and never saved.
 `settings(u)` gives the settings in force, the order over the unit's own (`DriveOrder.over`: a generator's power target
 is its power limit, 0 or less stops it). Every reader of a unit's settings at a step or a dispatch goes through it:
-`step` (the motor branch's mode), `driver(d, powered)`, `generators`, the steam turbine's governor `open` and the prime
+`step` (the linked-casing path's mode), `driver(d, powered)`, `generators`, the steam turbine's governor `open` and the prime
 mover's fuel `open` at dispatch, and the view's STOPPED word. The Configure edits and the page's settings stay the
 player's own. In `step` an order's target replaces the set point (SPEED: rpm, clamped below by the lowest speed and above
 by `MAXIMUM_RPM` for a variable motor, the design speed for a turbine or a prime mover, else the set speed); a flow or
@@ -197,8 +197,24 @@ menu's reply. `checked` is the one edit check of both pages: a motor's and a tur
 and the motor's `MAXIMUM_RPM` or the turbine's `MAXIMUM_SHARE` of its rated speed, refused in rpm; a prime mover's speed
 share between `PrimeMover.LOWEST_SPEED` and 1, its duty above 0 and at most its rated net power, each keeping the other's
 value. The machine page of these three reads only (`MachineColumn.Kind.ownDriver`): nameplate, shaft, steam or fuel, and the
-turbine's Governor line. A steam turbine on Flow or Pressure follows its first casing's booked flow or pressure through the
-shaft, with no data cable (`Measure.measured`), unlike a motor.
+turbine's Governor line. A steam turbine on Flow or Pressure regulates as a motor does, over its data cable (below).
+
+**The linked casing** (`step`, for every kind whose `ShaftNetwork.Kind.regulatesOverDataLink` holds: a motor, a creative
+motor, a steam turbine; in any mode but Speed). The driver regulates the one driven casing whose fluid device its data
+cables reach (`regulated`, through `host.linked` on its data socket's host: a turbine's fluid device, whose structure carries
+the socket, else the unit): none says
+`NO DATA LINK`, several `MULTIPLE DUTIES`. It reads that casing's duty sample, booked at the casing's own commit
+(`booked`: `Run.duty`), and turns the target (the casing's set flow or set pressure, or a controller's order) into a
+speed on the casing's curve (`Duty.flowSpeed`, `pressureSpeed`; Head below), or the shut series valve's trim; no target
+says `NO DUTY TARGET`. The speed goes in as `requestedRpm` and the driver is stepped at it (`Driver.atSpeed`, Mode
+SPEED), clamped between `Motor.LOWEST_SPEED` of its design speed and its top (a motor's `MAXIMUM_RPM`, a turbine's design
+speed, a creative motor's set speed), so a turbine's governor asks the steam that speed needs and says `STEAM LIMITED`
+when short. A word holds the last speed: the driver is stepped at it and its status reads `<word> / LAST SPEED`; at rest
+it stays at rest. Each step measures afresh (`run.measured`, `run.target`, NaN under a word); no casing is read through
+the shaft. Where the casing's curve gives no speed (a dry suction, a held column casing under an order) the step keeps the
+driver's mode and `ShaftTrain.regulated` runs the secant on the measure. `ShaftUnit.State.previousMeasured` is the last
+step's `run.measured`, saved; only that secant reads it. The DCS orders a turbine only by speed (`ControlOutputs.drive`),
+and `machine(driver)` (a controller's view of the regulated casing) serves motors and creative motors.
 
 **A running column's members** (only under `energy.machinesNeedPower`). A running column holds its pumps and air-cooler
 fan sides, so no island commit books them; the column books them at each cycle ([column-run.md](column-run.md)):
@@ -287,4 +303,4 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
   and a unit's machine page (`MachineNetwork.openUnit`). Readers that use the position only as an identity (`unitAt`,
   the console's Open page's lookup `ConsoleOpens.target`, the ShaftTrains index, the driver sounds, `Displays.rotationSpeed`) keep it.
 
-**Snapshot:** `720a89f47`, 2026-12-21.
+**Snapshot:** `25dd29823`, 2026-12-21.

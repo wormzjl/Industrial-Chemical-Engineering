@@ -109,6 +109,27 @@ class DriverDoorTest {
         assertTrue(hints.get(DriverDoor.Kind.STEAM_TURBINE).contains("pump or compressor"), hints.toString());
     }
 
+    /**
+     * A turbine regulates over its data cable as a motor does (owner 2026-12-21): its Flow and Pressure keys hover the drive's
+     * own lines, which name the data cable, and its Regulate hover says so too.
+     */
+    @Test
+    void aTurbinesFlowAndPressureFollowTheCasingItsDataCableReaches() {
+        var texts = new HeatControlColumnTest.Recording("gui.icheme.");
+        var hints = new LinkedHashMap<String, String>();
+        String regulate = null;
+        for (var row : DriverDoor.rows(input(DriverDoor.Kind.STEAM_TURBINE, true, true, Mode.REGULATE_FLOW), texts))
+            if (row instanceof Column.Group g && g.title().equals(texts.get(MachineColumn.KEY + "regulate"))) {
+                regulate = g.hint();
+                for (var r : g.rows()) if (r instanceof Column.Buttons b) for (var k : b.buttons()) hints.put(k.key(), k.hint());
+            }
+        assertEquals(texts.get(MachineColumn.KEY + "regulate.flow.hint"), hints.get("driver_mode:flow"), hints.toString());
+        assertEquals(texts.get(MachineColumn.KEY + "regulate.pressure.hint"), hints.get("driver_mode:pressure"), hints.toString());
+        for (var hint : java.util.Arrays.asList(hints.get("driver_mode:flow"), hints.get("driver_mode:pressure"), regulate))
+            assertTrue(hint != null && hint.contains("data cable"), hint);
+        assertEquals(Set.of(), texts.missing);
+    }
+
     @Test
     void aReaderSetsNothing() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
