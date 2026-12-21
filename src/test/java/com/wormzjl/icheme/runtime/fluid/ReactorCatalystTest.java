@@ -52,7 +52,7 @@ class ReactorCatalystTest {
     }
 
     static ReactorOperation.Shown shown(double feed, double hydrogen, double... wells) {
-        var readings = new BedCycle.Readings(wells, new double[2], 600, 0, new double[0], 0, 0);
+        var readings = new BedCycle.Readings(wells, new double[2], 600, 0, new double[0], 0, 0, new double[2]);
         return new ReactorOperation.Shown(0, readings, Set.of(), Set.of(), List.of(), feed, hydrogen, false);
     }
 

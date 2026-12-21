@@ -174,7 +174,10 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     private final Map<Key, ArrayDeque<ReactorUnit.Entry>> logs = new HashMap<>();
     private final Map<Key, Long> checked = new HashMap<>();
-    private final Map<Long, Long> booked = new HashMap<>(), asked = new HashMap<>();
+    /** Each island's latest slice start that read a reactor port: the floor its logs keep. */
+    private final Map<Long, Long> asked = new HashMap<>();
+    /** The tick the next look for retired reactors is due: once a cycle period, not at every decision (review W2R-05). */
+    private long nextRetire = Long.MIN_VALUE;
     private final Set<Long> growth = new LinkedHashSet<>();
     private long overdrawn, returned, ahead;
     private final Map<Key, Double> clamped = new LinkedHashMap<>();
@@ -225,6 +228,40 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     private boolean tagged() {
         return tags.tagCount() > 0;
+    }
+
+    /**
+     * Account {@code h}'s tags after {@code tag} arrived into it or was given from it: only the rows the move touches are
+     * computed, on the account's own sparse rows (review W2R-04), with the dense arithmetic's rule (a gift clamps a row that is
+     * no account at 0; a row of all zeros leaves). An untagged account takes its defaults first, as the dense path did.
+     */
+    private AccountTags movedTags(DesalterUnit.Held h, TagSet tag, boolean arrival) {
+        if (h.tags() == null) {
+            var kept = tagsOf(h);
+            if (tag != null) kept = arrival ? kept.plus(tag) : less(kept, tag);
+            return AccountTags.of(kept, null, tags);
+        }
+        if (tag == null) return h.tags();
+        var rows = h.tags().byId();
+        var accounts = tags.accounts();
+        int n = tag.carriers();
+        for (int q = 0; q < tag.tags(); q++) {
+            boolean any = false;
+            for (int c = 0; c < n && !any; c++) any = tag.get(q, c) != 0;
+            if (!any) continue;
+            String id = tags.tags().get(q).id();
+            var row = rows.get(id);
+            if (row == null) row = new double[n];
+            boolean zero = true;
+            for (int c = 0; c < n; c++) {
+                double d = arrival ? row[c] + tag.get(q, c) : row[c] - tag.get(q, c);
+                row[c] = arrival || accounts[q] ? d : Math.max(0, d);
+                zero &= row[c] == 0;
+            }
+            if (zero) rows.remove(id);
+            else rows.put(id, row);
+        }
+        return new AccountTags(rows);
     }
 
     private TagSet less(TagSet a, TagSet b) {
@@ -355,7 +392,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         var held = h.account().moles().clone();
         double heldEnergy = h.account().energy();
         var stock = h.solids();
-        var kept = tagged() ? tagsOf(h) : null;
         double sign = arrival ? 1 : -1;
         var minted = new double[held.length];
         for (int i = 0; i < held.length; i++) {
@@ -373,8 +409,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         topology.minted(minted);
         heldEnergy += sign * energy;
         stock = arrival ? stock.plus(solids) : stock.less(solids);
-        if (kept != null && tag != null) kept = arrival ? kept.plus(tag) : less(kept, tag);
-        topology.reactor(u.with(nozzle, new DesalterUnit.Held(new Account(held, heldEnergy), stock, kept == null ? null : AccountTags.of(kept, h.tags(), tags))));
+        topology.reactor(u.with(nozzle, new DesalterUnit.Held(new Account(held, heldEnergy), stock, tagged() ? movedTags(h, tag, arrival) : null)));
         logs.computeIfAbsent(key, k -> new ArrayDeque<>()).addLast(entry(key, tick, tick, arrival, mass(moles)));
         woken(key, mass(held), tick, 0);
     }
@@ -634,7 +669,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
                 break;
             }
         if (!holds) return;
-        booked.merge(island, end, Math::max);
         Map<Long, double[]> moles = null;
         Map<Long, Double> energy = null;
         Map<Long, SolidInventory[]> solids = null;
@@ -713,23 +747,25 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         woken(key, mass(held), end, island);
     }
 
-    /** At each effluent account's cycle tick, its readers compared with the account as the cycle left it (as {@link DesalterCut}'s). */
-    private void cycled() {
-        for (var key : List.copyOf(logs.keySet())) {
-            if (key.nozzle.inlet) continue;
-            long next = operation.nextCycle(key.reactor);
-            if (next == Long.MAX_VALUE) continue;
+    /**
+     * After unit {@code reactor}'s cycle: its effluent account's readers compared with the account as the cycle left it (as
+     * {@link DesalterCut}'s), and its logs pruned. Called once a cycle for that unit only, so a decision scans no unit (review
+     * W2R-05).
+     */
+    void cycled(long reactor) {
+        var key = new Key(reactor, Nozzle.EFFLUENT);
+        long next = operation.nextCycle(reactor);
+        if (next != Long.MAX_VALUE) {
             long last = next - ReactorOperation.CYCLE_TICKS;
             Long was = checked.put(key, last);
-            if (was != null && last > was) woken(key, massAsOf(key.reactor, key.nozzle, last), last, 0);
+            if (was == null || last > was) woken(key, massAsOf(reactor, Nozzle.EFFLUENT, last), last, 0);
         }
+        for (var n : Nozzle.values()) prune(new Key(reactor, n));
     }
 
     @Override public void decide() {
         operation.decide();
-        cycled();
         flushWakes();
-        prune();
         retire();
     }
 
@@ -738,26 +774,31 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         coordinator.flushPortWakes();
     }
 
-    /** Drops each log's entries no reader can ask for again (as {@link DesalterCut}'s). */
-    private void prune() {
-        for (var e : logs.entrySet()) {
-            var key = e.getKey();
-            long floor = operation.nextCycle(key.reactor);
-            boolean known = true;
-            Long island = owner.apply(identity(key.reactor, key.nozzle, true));
-            if (island != null) {
-                Long a = asked.get(island);
-                if (a == null) known = false;
-                else floor = Math.min(floor, a);
-            }
-            var log = e.getValue();
-            if (known && floor != Long.MAX_VALUE) PortAccounts.keep(log, ReactorUnit.Entry::end, floor - RATE_TICKS - ReactorOperation.CYCLE_TICKS);
-            while (log.size() > 4096) log.removeFirst();
+    /** Drops the entries of {@code key}'s log no reader can ask for again (as {@link DesalterCut}'s). */
+    private void prune(Key key) {
+        var log = logs.get(key);
+        if (log == null) return;
+        long floor = operation.nextCycle(key.reactor);
+        boolean known = true;
+        Long island = owner.apply(identity(key.reactor, key.nozzle, true));
+        if (island != null) {
+            Long a = asked.get(island);
+            if (a == null) known = false;
+            else floor = Math.min(floor, a);
         }
+        if (known && floor != Long.MAX_VALUE) PortAccounts.keep(log, ReactorUnit.Entry::end, floor - RATE_TICKS - ReactorOperation.CYCLE_TICKS);
+        while (log.size() > 4096) log.removeFirst();
     }
 
-    /** A reactor no longer registered as a unit leaves with its accounts, booked as destroyed. */
+    /**
+     * A reactor no longer registered as a unit leaves with its accounts, booked as destroyed; looked for once a cycle period
+     * (a removed unit has no registration, so it neither cycles nor plans meanwhile). The islands gone leave the slice floors.
+     */
     private void retire() {
+        long now = coordinator.now();
+        if (now < nextRetire) return;
+        nextRetire = now + ReactorOperation.CYCLE_TICKS;
+        asked.keySet().removeIf(island -> !coordinator.islands.containsKey(island));
         if (topology.reactors().isEmpty()) return;
         for (long id : List.copyOf(topology.reactors().keySet()))
             if (!cut(topology.active().get(id))) {

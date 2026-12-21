@@ -60,6 +60,16 @@ public final class StangelandKernel {
      * entry written as 1 less the others, in {@link #total}'s order: 0 butanes, 1 pentanes, 2 + i cut {@code i}, 2 + n kept.
      */
     public record Row(double butanes, double pentanes, double[] cuts, double kept, int largest) {
+        public Row {
+            cuts = cuts.clone();
+        }
+
+        /** The cuts' shares: a copy (a row is shared by every reactor with its kernel; {@link #entry} reads by index). */
+        @Override
+        public double[] cuts() {
+            return cuts.clone();
+        }
+
         /** The entry at index {@code k} of {@link #total}'s order. */
         public double entry(int k) {
             return k == 0 ? butanes : k == 1 ? pentanes : k - 2 < cuts.length ? cuts[k - 2] : kept;
@@ -137,7 +147,7 @@ public final class StangelandKernel {
      */
     public static double hydrogenPerKilogram(Row row, double feed, double[] cuts, double butanes, double pentanes) {
         double cracked = 1 - row.kept(), h = row.butanes() * butanes + row.pentanes() * pentanes;
-        for (int i = 0; i < cuts.length; i++) h += row.cuts()[i] * cuts[i];
+        for (int i = 0; i < cuts.length; i++) h += row.entry(2 + i) * cuts[i];
         double products = h / cracked;
         return (1 - feed) / (1 - products) - 1;
     }

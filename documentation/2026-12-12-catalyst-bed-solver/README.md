@@ -7,6 +7,7 @@ Status: part 1 built 2026-12-12 on branch `claude/catalyst-bed-solver-7bd3b1` fr
 ## Documents
 
 - [CATALYST_BED_SOLVER_REVIEW.md](CATALYST_BED_SOLVER_REVIEW.md): expected behaviour, what the code does by step with its commits, results that moved, tests, the values taken here, open items.
+- [BED_SOLVER_CODE_REVIEW.md](BED_SOLVER_CODE_REVIEW.md): the K3 code review's 15 findings (K3R-01 to K3R-15) with each outcome (a commit, or why it is no defect) and the results that moved.
 
 ## Code areas
 
@@ -19,6 +20,7 @@ The new `science/reactor` (`ReactorDesign`, `BedThermo`, `Phases`, `EngineBedThe
 - 2026-12-12, K3 part 2 (sub-thread, Opus high): K3.5, K3.7 to K3.10, K3.12 (`403d4bce8` to `a8e3ca319`); the plug harness at 1e-9; `BedSolve` against the plug, the life and the engine's anchors at stated bands; picked classes green at `712db2a06`, the last test-only commit's class green; documents.
 - 2026-12-12, K3, one state per zone and the reactor's memory (`47a02ca9d` to the branch head): a zone's catalyst one bulk with one state (the owner); the records branch's fixture merged; thermowells, the zone's mean temperature and the coke's hydrogen from the march, scaled to the flashes (the three-point reading missed by 11.7 K; now within 0.27 K of a flash at the well); the kept table in columns, the axis and kernel rows shared (about 2.4 kB a four-zone reactor on the plug's axis, from about 49 kB counted on the refinery package), bit-equal by the `BITS` hashes; `BedMemoryTest`; runs green at `3199a3da4` (baseline, 132 classes), `241a448df` (168 classes, one fixed by `ReactorDesign.Sets`' equality) and the rerun (40 classes).
 - 2026-12-12, K3 part 2, the main thread's rulings (`7b072fff4`): reactions on the liquid share; series cracking (a defect found by Mohanty's case: products did not crack in their zone); the support's cracking activity (zeolite r2); a zone's catalyst by mass; the anchors on the extent with the factor split; Mohanty like with like.
+- 2026-12-22, the K3 code review fixed on the W2 branch `claude/catalyst-reactor-engine` (W2 sub-thread, Opus high; `e0c5b5323`, `1f868be99`, `f70c8929c`, `635a79fd1`, `791e4d58d`, `d92a3f30a`, `3c215e4b0`): shared laws checked where a table is born; each zone shifts on its own inlet at one composition, bounded at 100 K for the rates; the march runs the whole zone (option A); one metal basis and no zone deposit; eager reference pellets; [BED_SOLVER_CODE_REVIEW.md](BED_SOLVER_CODE_REVIEW.md).
 
 ## Open items
 
