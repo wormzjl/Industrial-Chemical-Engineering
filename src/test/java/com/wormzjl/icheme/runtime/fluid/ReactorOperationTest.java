@@ -115,6 +115,70 @@ class ReactorOperationTest {
         assertTrue(h2s >= 0 && wall.inventory().moles()[h2s] > 0, "the wall sees the hydrogen sulfide made");
     }
 
+    /**
+     * The wall reads the reactor (W2.11): an {@link Integrity} as the world installs it finds the reactor's shell a vessel and,
+     * at its cadence, rates its wall on the outlet state the cycles hand it. Printed as REACTOR_WALL.
+     */
+    @Test
+    void theWallRatesOnTheReactorsContents() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var health = new MachineHealth(w.ledger, w.registry::owner, w.coordinator, id -> false, id -> null, () -> new com.wormzjl.icheme.science.machine.Wear.Settings(true, 1, 1));
+        var standards = FluidWorldAuthority.corrosionStandards(EventPathWorld.CATALOG, w.model);
+        var integrity = new Integrity(w.ledger, w.registry::owner, w.coordinator, health, () -> Integrity.Settings.DEFAULT, new Integrity.Host() {
+            public boolean close(long id) { return true; }
+            public boolean open(long id) { return true; }
+            public void release(long id) {}
+            public double corrosiveAir(PhysicalFluidTopology.Position p) { return 0; }
+            public com.wormzjl.icheme.science.integrity.CorrosionStandard standard(List<String> compounds) { return standards.apply(compounds); }
+        });
+        rig.cuts().operation().integrity(integrity);
+        for (long t = 200; t <= 3000; t += ReactorOperation.CYCLE_TICKS) {
+            w.runTo(t);
+            integrity.cadence();
+        }
+        assertEquals(Integrity.Kind.VESSEL, integrity.kindOf(rig.id()), "the reactor's shell is a vessel");
+        var wall = integrity.wall(rig.id());
+        assertNotNull(wall, "its wall");
+        System.out.println("REACTOR_WALL mechanism=" + wall.mechanism() + " rate=" + wall.rate() + " mm/y");
+        assertTrue(wall.rate() > 0, "the wall corrodes on the bed's hot hydrogen sulfide: " + wall);
+    }
+
+    /**
+     * Free water carried in the feed (review W2R-10, a desalter's): at the bed's 350 °C and 50 to 60 bar water boils at about
+     * 270 °C, so it is vapour at any load. The feed source carries 5 mol % water; the bed converts, carries the water and
+     * refuses no table.
+     */
+    @Test
+    void aFeedCarryingWaterConverts() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var r = w.registry.registrations().get(rig.feedSource());
+        var wet = r.spec().composition().clone();
+        int water = w.model.components().indexOf("Water");
+        for (int i = 0; i < wet.length; i++) wet[i] *= .95;
+        wet[water] += .05;
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.feedSource(), new WorldTopologyLedger.Registration(r.device(),
+                r.spec().withCharge(r.spec().temperature(), r.spec().pressure(), wet), r.revision() + 1))), w.ledger.nextIdentity(), null);
+        w.runTo(4000);
+        var op = rig.cuts().operation();
+        var shown = op.shown(rig.id());
+        assertTrue(shown.converting(), "the wet feed converts: " + shown.notices());
+        assertTrue(shown.notices().stream().noneMatch(n -> n.startsWith(ReactorOperation.TABLE_REFUSED)), "no table refused: " + shown.notices());
+        assertTrue(op.table(rig.id()).axis().components().contains("Water"), "the water came in and is on the table's axis");
+    }
+
+    /** A drawing without its nozzles (review W2R-13): the reactor registers no ports and its unit never cycles or throws. */
+    @Test
+    void aReactorWithNoPortsStandsIdle() {
+        var w = new EventPathWorld();
+        w.reactors();
+        w.runTo(100);
+        long id = w.placeReactor(at(0, Y, 0), List.of(), SHELL, facts(true, 150));
+        assertDoesNotThrow(() -> w.runTo(2000));
+        assertNull(w.reactors.operation().table(id), "no table: it takes nothing");
+    }
+
     @Test
     void aLayoutEditAsksOneTable() {
         var rig = rig(true, 150);

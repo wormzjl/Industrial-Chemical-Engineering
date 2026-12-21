@@ -178,6 +178,11 @@ public final class ReactorOperation {
     }
 
     private final Map<Long, Run> runs = new TreeMap<>();
+    /**
+     * The runs by their next cycle, then unit (review W2R-05): the due pass and the schedule read its head, not every run. A
+     * run's {@code nextCycle} changes only while it is out of this set.
+     */
+    private final TreeSet<Run> byCycle = new TreeSet<>(Comparator.<Run>comparingLong(r -> r.nextCycle).thenComparingLong(r -> r.unit));
     /** The cycle's dense tag rows, reused by every unit's cycle on the engine thread (review W2R-04): the effluent's and the quench's. */
     private double[][] outWork, quenchWork;
     /** The runs holding a table not yet accepted by the worker: the only ones a decision resends (review W2R-05). */
@@ -232,6 +237,7 @@ public final class ReactorOperation {
         if (r != null) return r;
         r = restore(reactor);
         runs.put(reactor, r);
+        byCycle.add(r);
         schedule();
         return r;
     }
@@ -256,7 +262,10 @@ public final class ReactorOperation {
 
     void forget(long reactor) {
         var r = runs.remove(reactor);
-        if (r != null) unsent.remove(r);
+        if (r != null) {
+            unsent.remove(r);
+            byCycle.remove(r);
+        }
         steps.remove(reactor);
     }
 
@@ -333,7 +342,13 @@ public final class ReactorOperation {
 
     private void schedule() {
         long now = coordinator.now(), next = Long.MAX_VALUE;
-        for (var r : runs.values()) next = Math.min(next, r.nextCycle > now ? r.nextCycle : now + CYCLE_TICKS);
+        // A run that is due and waits (its ports, its table) is asked again a cycle from now; the earliest later one at its own.
+        if (!byCycle.isEmpty() && byCycle.first().nextCycle <= now) next = now + CYCLE_TICKS;
+        for (var r : byCycle) {
+            if (r.nextCycle <= now) continue;
+            next = Math.min(next, r.nextCycle);
+            break;
+        }
         coordinator.schedule(IslandScheduler.Kind.REACTOR_CYCLE, next, this::due);
     }
 
@@ -355,7 +370,14 @@ public final class ReactorOperation {
         cycling = true;
         try {
             long now = coordinator.now();
-            for (var r : List.copyOf(runs.values())) {
+            // The due runs, in unit order as before the index.
+            var due = new ArrayList<Run>();
+            for (var r : byCycle) {
+                if (r.nextCycle > now) break;
+                due.add(r);
+            }
+            due.sort(Comparator.comparingLong(r -> r.unit));
+            for (var r : due) {
                 if (runs.get(r.unit) != r) continue;
                 while (r.nextCycle <= now && portsThrough(r, r.nextCycle) && applied(r, r.nextCycle)) {
                     boolean counting = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
@@ -365,7 +387,11 @@ public final class ReactorOperation {
                         com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycles.increment();
                         com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycleBytes.add(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() - bytes);
                     }
+                    byCycle.remove(r);
                     r.nextCycle += CYCLE_TICKS;
+                    // a run the cycle forgot (its unit gone) stays out of the index
+                    if (runs.get(r.unit) != r) break;
+                    byCycle.add(r);
                     save(r);
                     cut.cycled(r.unit);
                     cut.flushWakes();

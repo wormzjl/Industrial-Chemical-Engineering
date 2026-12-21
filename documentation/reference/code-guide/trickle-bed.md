@@ -74,10 +74,15 @@ injecting distributors' flow sets, each within its valve. The effluent is a gene
 | [`ShellReactors`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShellReactors.java) | A registration's `FluidDeviceSpec.Reactor` from the shape alone (no design: it passes its intake unconverted), from a sent design, or kept on a refresh |
 | [`CatalystDesigns`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/CatalystDesigns.java) | Interns a design by value: one instance a world |
 
-The tables are solved on the workers (`ProcessSolveJobs.ReactorCommand`); a refused table keeps the last and says so. With
+The tables are solved on the workers (`ProcessSolveJobs.ReactorCommand`, `ReactorOperation.solve`), bounded by their own
+step count (`BedSolve.BUDGET` checkpoints), not a wall deadline; a refused table keeps the last and says so. The same worker
+flashes the table's reference effluent at the outlet, and each converting cycle hands that state to the wall
+(`Integrity.unitBooked`). A table applies only to the layout it was solved on: an edit to the layout asks a new one. With
 no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no design, no catalyst or no table yet it passes its
 intake unconverted and says why. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
-four-zone reactor keeps 24.6 kB (`ReactorMemoryTest`). A cycle that throws stops the unit's cycle (`CYCLE FAILED`), not the tick;
+four-zone reactor keeps 27.0 kB (`ReactorMemoryTest`); a converting cycle allocates about 270 kB on the server thread
+(`SolverDiagnostics.reactorCycleBytes`). A cycle is computed whole and checked finite before it books: one that throws or
+is not finite passes the intake unconverted (`CYCLE FAILED`), never the tick;
 a zone's inlet more than 100 K off its table asks a new one (`INLET SHIFT BOUNDED`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
 on the port islands' bookings and the conversions, and the ledger moves by exactly what was made), `ReactorCutTest`
 (exact save, facts-only rebuild, beside a desalter), GameTest batch `reactor`.
