@@ -673,6 +673,18 @@ public final class SheetEditor {
         return apply(new Flowsheet(sheet.basis(), sheet.units(), sheet.streams(), settings, sheet.sizing(), sheet.unknown(), sheet.catalysts()), key);
     }
 
+    // ---- The catalyst library (batch 2026-12-11-catalyst-trickle-bed, S2.2) ----
+
+    /** Sets the sheet's catalyst library. */
+    public boolean catalysts(List<Flowsheet.Catalyst> catalysts, @Nullable String key) {
+        return apply(sheet.withCatalysts(catalysts), key);
+    }
+
+    /** Sets the catalyst library and {@code unit}'s settings, which the caller has copied, in one step: a zone that picks a design the library takes in. */
+    public boolean catalysts(List<Flowsheet.Catalyst> catalysts, String unit, Params params, @Nullable String key) {
+        return apply(withUnit(unit, u -> new Flowsheet.Unit(u.id(), u.type(), u.name(), u.x(), u.y(), params, u.unknown())).withCatalysts(catalysts), key);
+    }
+
     // ---- Sizing ----
 
     /** Takes Size all's sheet, which the caller has copied, as one step: Undo takes it back whole. A sheet holding the same facts adds no step. */

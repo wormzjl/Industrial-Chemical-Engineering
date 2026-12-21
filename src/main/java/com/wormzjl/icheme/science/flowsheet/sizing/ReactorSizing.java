@@ -21,10 +21,11 @@ import java.util.Optional;
  * size is its door's ({@link Size#fact} false, as a column's), so Auto proposes nothing and Size all leaves it as it is.
  *
  * <p>Must: the pressure drop at each zone's bottom under its catalyst's crush strength; each zone's outlet under its catalyst's
- * limit temperature; the trickle regime, a liquid and a gas at the top zone's inlet. Should: the least wetting at least 0.8; each
- * zone's rise at most {@link #RISE} K ({@link #RISE_ACID} K on an acid catalyst, which cracks and runs away); the vessel at
- * least {@link #WALL} pellets across; each quench valve's flow within its capacity; the hydrogen's partial pressure at the outlet
- * at least {@link Limit#REACTOR_HYDROGEN}'s share of the inlet's.
+ * limit temperature; a liquid and a gas in every zone that holds catalyst (the top zone's inlet holds both, each such zone is
+ * wetted, and the effluent still holds a gas). Should: the least wetting at least 0.8; each zone's rise at most {@link #RISE} K
+ * ({@link #RISE_ACID} K on an acid catalyst, which cracks and runs away); each quench valve's flow within its capacity. Left out
+ * for want of a law read (the main thread, 2026-12-21): Mears' bed-length criterion, a trickle-to-pulse boundary, the pellets
+ * across the vessel and a bound on the outlet's hydrogen pressure; the hydrogen's partial pressures stay readings on the door.
  */
 public final class ReactorSizing {
     private ReactorSizing() {
@@ -32,8 +33,6 @@ public final class ReactorSizing {
 
     /** The most rise of a zone, K: 30, and 20 on an acid catalyst (CATALYST_REACTOR_PLAN.md section 7 item 3). */
     public static final double RISE = 30, RISE_ACID = 20;
-    /** The fewest pellets across the vessel (CATALYST_REACTOR_REVIEW.md: bed over particle diameter above 20 to 25). */
-    public static final double WALL = 20;
 
     /**
      * The reactor as its door sets it up, each zone's catalyst at 0 kg: what Send to block carries ({@code SentDesign}'s reactor
@@ -109,7 +108,7 @@ public final class ReactorSizing {
 
         // The pressure drop at each zone's bottom against its catalyst's crush strength: the zone nearest its limit.
         double drop = 0, worstShare = -1, worstDrop = 0, worstCrush = 0;
-        double hottest = Double.NEGATIVE_INFINITY, outletAt = 0, limitAt = 0, riseShare = -1, riseAt = 0, riseLimit = RISE, wall = Double.POSITIVE_INFINITY;
+        double hottest = Double.NEGATIVE_INFINITY, outletAt = 0, limitAt = 0, riseShare = -1, riseAt = 0, riseLimit = RISE;
         for (int z = 0; z < zones; z++) {
             drop += load.read(TrickleBedUnit.zone(z, TrickleBedUnit.DROP));
             var pellet = load.pellets().get(z);
@@ -132,18 +131,21 @@ public final class ReactorSizing {
                 riseAt = rise;
                 riseLimit = most;
             }
-            wall = Math.min(wall, filled.diameterMetres() / pellet.get().design().sizeMetres());
         }
         if (worstShare >= 0) {
             readings.add(Limit.REACTOR_CRUSH.against(worstDrop / 1e3, worstCrush / 1e3));
             readings.add(Limit.REACTOR_LIMIT.against(outletAt - 273.15, limitAt - 273.15));
         }
+        // A liquid and a gas in every zone that holds catalyst: both at the top zone's inlet, each such zone wetted (a zone the
+        // liquid does not reach is dry), and a gas still in the effluent (the gas is only consumed down the bed, never made back).
         double liquid = load.read(TrickleBedUnit.LIQUID_FLUX), gas = load.read(TrickleBedUnit.GAS_FLUX);
-        readings.add(Limit.REACTOR_TRICKLE.read(liquid > 0 && gas > 0 ? 1 : 0));
+        boolean both = liquid > 0 && gas > 0 && !Double.isNaN(load.read(TrickleBedUnit.HYDROGEN_OUTLET));
+        for (int z = 0; z < zones; z++)
+            if (load.pellets().get(z).isPresent() && filled.zones().get(z).catalystKilograms() > 0 && !(load.read(TrickleBedUnit.zone(z, TrickleBedUnit.WETTING)) > 0)) both = false;
+        readings.add(Limit.REACTOR_TRICKLE.read(both ? 1 : 0));
         double wetting = load.read(TrickleBedUnit.LEAST_WETTING);
         if (!Double.isNaN(wetting)) readings.add(Limit.REACTOR_WETTING.read(wetting));
         if (riseShare >= 0) readings.add(Limit.REACTOR_RISE.against(riseAt, riseLimit));
-        if (wall < Double.POSITIVE_INFINITY) readings.add(Limit.REACTOR_WALL.read(wall));
         // Each injecting valve's flow taken against its capacity: the valve nearest its limit.
         double flowShare = -1, flowAt = 0, capacityAt = 0;
         for (int d = 0; d < filled.distributors().size(); d++) {
@@ -158,8 +160,6 @@ public final class ReactorSizing {
             }
         }
         if (flowShare >= 0) readings.add(Limit.REACTOR_QUENCH.against(flowAt, capacityAt));
-        double hydrogenIn = load.read(TrickleBedUnit.HYDROGEN_INLET), hydrogenOut = load.read(TrickleBedUnit.HYDROGEN_OUTLET);
-        if (hydrogenIn > 0 && !Double.isNaN(hydrogenOut)) readings.add(Limit.REACTOR_HYDROGEN.read(100 * hydrogenOut / hydrogenIn));
         return new Rating(readings);
     }
 }
