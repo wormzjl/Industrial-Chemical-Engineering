@@ -31,7 +31,25 @@ final class ViewBuilder {
         if(driver==null)return new FluidView.Drive("",0,0,"NO DRIVER",0,false,0,power);
         var v=authority.shafts.view(driver.id());String status=v==null?"":v.status();if(status.length()>256)status=status.substring(0,256);
         return new FluidView.Drive(authority.shafts.kindOf(driver.id()).name(),driver.ratedPower(),driver.poles(),status,v==null?0:v.speed(),
-                false,share,power);
+                false,share,power,driver==own?control(own):null);
+    }
+    /**
+     * A steam turbine's, a gas turbine's or a combustion engine's own settings for its device page (owner 2026-12-12 and
+     * 2026-12-21: its switch, its mode and its set point stand on the page its right-click opens), or null for another part:
+     * the unit's own settings and, for a fuelled set, its last fired supply and the supply full fuel needs, as the machine page
+     * reads them (a read of cached data).
+     */
+    private FluidView.DriverControl control(ShaftUnit u){
+        boolean turbine=u.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE;
+        if(!(turbine||u.kind().primeMover())||!(u.designSpeed()>0))return null;
+        var s=u.settings();
+        if(turbine)return new FluidView.DriverControl(s.running(),s.mode().name(),s.setPoint(),s.powerLimit(),u.designSpeed(),null,null);
+        var movers=authority.shafts.primeMovers();var fuel=movers==null?null:movers.view(u.id());
+        double required=fuel!=null?fuel.required():Double.NaN;
+        if(!(required>0)){var model=u.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.GAS_TURBINE?com.wormzjl.icheme.science.machine.PrimeMover.Family.GAS_TURBINE:com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE;
+            var m=com.wormzjl.icheme.science.machine.PrimeMover.ofRating(model,u.ratedPower());if(m==null)return null;required=m.required();}
+        Double supply=fuel!=null&&Double.isFinite(fuel.supply())&&fuel.supply()>=0?fuel.supply():null;
+        return new FluidView.DriverControl(s.running(),s.mode().name(),s.setPoint(),s.powerLimit(),u.designSpeed(),supply,required);
     }
     /**
      * A pump's readings (W10d, owner decision D37): its suction as its last committed slice read it and its health (W10b),

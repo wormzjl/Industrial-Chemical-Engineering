@@ -329,12 +329,36 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * poles, its status word and speed (rpm), whether it runs at a fixed speed (a fixed motor: the flow follows the line), the
      * casing's speed share and the shaft power it takes (W). Null for a device that is not a casing.
      */
-    public record Drive(String driver,double ratedPower,int poles,String status,double speed,boolean fixed,double share,double shaftPower) {
+    public record Drive(String driver,double ratedPower,int poles,String status,double speed,boolean fixed,double share,double shaftPower,
+                        @org.jetbrains.annotations.Nullable DriverControl control) {
         public Drive {
             Objects.requireNonNull(driver);Objects.requireNonNull(status);
             if(driver.length()>32||status.length()>256||!(ratedPower>=0)||!(speed>=0)||!(share>=0)||!Double.isFinite(ratedPower+speed+share+shaftPower)||poles<0)
                 throw new IllegalArgumentException("Invalid drive presentation");
         }
+        /** A casing's drive, or a device's own driver shown without its settings. */
+        public Drive(String driver,double ratedPower,int poles,String status,double speed,boolean fixed,double share,double shaftPower){
+            this(driver,ratedPower,poles,status,speed,fixed,share,shaftPower,null);
+        }
+    }
+    /**
+     * A driver's own settings as the device page its right-click opens shows and edits them (owner 2026-12-12: the switch,
+     * the mode and the set point stand on that page; 2026-12-21: the steam turbine's too), display data: whether it is set to
+     * run, its mode by name ({@code SPEED}, {@code DUTY}, {@code REGULATE_FLOW}, {@code REGULATE_PRESSURE}), its speed share
+     * (0: its rated speed) and its duty (W, 0: none set), its rated speed (rpm); for a gas turbine or a combustion engine the
+     * fuel's pressure at its inlet (Pa absolute; null: none read yet) and the supply full fuel needs (Pa absolute), both null
+     * for a steam turbine. The unit's own settings, not a controller's order over them.
+     */
+    public record DriverControl(boolean running,String mode,double setPoint,double duty,double designSpeed,
+                                @org.jetbrains.annotations.Nullable Double supply,@org.jetbrains.annotations.Nullable Double required) {
+        public DriverControl {
+            Objects.requireNonNull(mode);
+            if(mode.length()>32||!(setPoint>=0)||!(duty>=0)||!(designSpeed>0)||!Double.isFinite(setPoint+duty+designSpeed)
+                    ||supply!=null&&!Double.isFinite(supply)||required!=null&&!(required>0&&Double.isFinite(required))||supply!=null&&required==null)
+                throw new IllegalArgumentException("Invalid driver presentation");
+        }
+        /** Whether it burns fuel: a gas turbine or a combustion engine, whose page reads its fuel supply. */
+        public boolean fuelled(){return required!=null;}
     }
     /**
      * A fan unit's power (W5, reading A68; W7, reading A86): its electric draw (W) and FE per tick, its store's share full

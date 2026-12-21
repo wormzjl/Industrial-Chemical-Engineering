@@ -8,6 +8,7 @@ import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
 import com.wormzjl.icheme.runtime.fluid.ShaftTrains;
 import com.wormzjl.icheme.runtime.fluid.ShaftUnit;
 import com.wormzjl.icheme.science.machine.Motor;
+import com.wormzjl.icheme.science.machine.PrimeMover;
 import com.wormzjl.icheme.science.machine.ShaftNetwork;
 import com.wormzjl.icheme.science.machine.ShaftTrain;
 import com.wormzjl.icheme.world.inventory.FluidDeviceMenu;
@@ -354,6 +355,10 @@ public final class MachineNetwork {
 
     /** An edit as {@code player} sent it: the page open in its container, still valid, a player who may build; then queued. */
     public static void receive(ServerPlayer player, EditPayload payload) {
+        // A machine that is its own driver sends its shaft settings from its own device page too (owner 2026-12-12: a gas
+        // turbine or a combustion engine; 2026-12-21: a steam turbine), its sequence its command.
+        if (payload.action() == Action.APPLY && payload.sequence() > 0 && FluidNetwork.shaftEdit(player, payload.container(), payload.sequence(),
+                unit -> checked(unit, unitSettings(player, unit), payload.settings()))) return;
         var menu = player.containerMenu instanceof MachineMenu m && m.containerId == payload.container() && m.stillValid(player) ? m : null;
         if (menu == null) return;
         if (!player.mayBuild() || player.isSpectator()) return;
@@ -378,15 +383,37 @@ public final class MachineNetwork {
         var asked = mergeSettings(now, menu.settingsBaseline(u.settings()), payload.settings());
         ShaftUnit.Settings next;
         try {
-            next = switch (u.kind()) {
+            next = checked(u, now, asked);
+        } catch (IllegalArgumentException invalid) {
+            return invalid.getMessage();
+        }
+        if (!trains.queue(new ShaftTrains.Configure(unit, next), done)) return "the shaft queue is full";
+        menu.submittedSettings(payload.sequence(), payload.settings());
+        return null;
+    }
+
+    /**
+     * The settings part {@code u} takes from {@code asked} over its settings {@code now}, or a refusal (an
+     * {@link IllegalArgumentException} with its reason). Only what the part's page sets moves: a motor's run, mode, speed
+     * share and power limit; a turbine's run, mode and speed share; a creative motor's run, mode, rpm and power limit; a
+     * generator's run and output limit; a gearbox's ratio; a prime mover's run and, in Speed mode, its speed share
+     * ({@link PrimeMover#LOWEST_SPEED} to 1), in Duty mode its duty, W, above 0 and at most its rated net shaft power. Duty is a
+     * prime mover's alone, and a prime mover regulates nothing else. A motor's and a turbine's speed refusals state the range
+     * in rpm, the unit of their entries. Used by the machine page and by the device page of a machine that is its own driver
+     * (a steam turbine, a gas turbine, a combustion engine; {@link #receive}).
+     */
+    static ShaftUnit.Settings checked(ShaftUnit u, ShaftUnit.Settings now, ShaftUnit.Settings asked) {
+        if (asked.mode() == ShaftTrain.Mode.DUTY && !u.kind().primeMover()) return refuse("only a gas turbine or a combustion engine holds a duty");
+        return switch (u.kind()) {
                 case MOTOR, STEAM_TURBINE -> {
                     if (asked.mode() == ShaftTrain.Mode.REGULATE_HEAD && u.kind() != ShaftNetwork.Kind.MOTOR)
                         yield refuse("pump head regulation needs a motor");
                     if(asked.mode()==ShaftTrain.Mode.SPEED) {
                         if(u.kind()==ShaftNetwork.Kind.MOTOR&&(asked.setPoint()<Motor.LOWEST_SPEED||asked.setPoint()*u.designSpeed()>Motor.MAXIMUM_RPM))
                             yield refuse(String.format(java.util.Locale.ROOT,"the speed lies between %.0f and %.0f rpm",Motor.LOWEST_SPEED*u.designSpeed(),Motor.MAXIMUM_RPM));
+                        // A turbine's entry is in rpm, as its refusal: its governor's range is a share of its rated speed.
                         if(u.kind()!=ShaftNetwork.Kind.MOTOR&&(asked.setPoint()<Motor.LOWEST_SPEED||asked.setPoint()>MAXIMUM_SHARE))
-                            yield refuse(String.format(java.util.Locale.ROOT,"the speed lies between %.0f %% and %.0f %%",100*Motor.LOWEST_SPEED,100*MAXIMUM_SHARE));
+                            yield refuse(String.format(java.util.Locale.ROOT,"the speed lies between %.0f and %.0f rpm",Motor.LOWEST_SPEED*u.designSpeed(),MAXIMUM_SHARE*u.designSpeed()));
                     }
                     yield new ShaftUnit.Settings(asked.running(), asked.mode(), asked.mode() == ShaftTrain.Mode.SPEED ? asked.setPoint() : now.setPoint(), u.kind()==ShaftNetwork.Kind.MOTOR?Math.min(MAXIMUM_LIMIT,asked.powerLimit()):now.powerLimit(), now.ratio());
                 }
@@ -400,14 +427,28 @@ public final class MachineNetwork {
                     yield new ShaftUnit.Settings(asked.running(), now.mode(), now.setPoint(), asked.powerLimit(), now.ratio());
                 }
                 case GEARBOX -> new ShaftUnit.Settings(now.running(), now.mode(), now.setPoint(), now.powerLimit(), asked.ratio());
+                case COMBUSTION_ENGINE, GAS_TURBINE -> {
+                    // A prime mover holds a set speed up to its rated speed (owner P11) or a duty (owner 2026-12-12); each keeps the
+                    // other's value for when the player switches back.
+                    if (asked.mode() == ShaftTrain.Mode.SPEED) {
+                        if (asked.setPoint() != 0 && !(asked.setPoint() >= PrimeMover.LOWEST_SPEED - 1e-9 && asked.setPoint() <= 1 + 1e-9))
+                            yield refuse(String.format(java.util.Locale.ROOT, "the speed lies between %.0f and %.0f rpm", PrimeMover.LOWEST_SPEED * u.designSpeed(), u.designSpeed()));
+                        yield new ShaftUnit.Settings(asked.running(), ShaftTrain.Mode.SPEED, Math.min(1, asked.setPoint()), now.powerLimit(), now.ratio());
+                    }
+                    if (asked.mode() == ShaftTrain.Mode.DUTY) {
+                        if (!(asked.powerLimit() > 0 && asked.powerLimit() <= u.ratedPower() * (1 + 1e-9)))
+                            yield refuse("the duty lies above 0 % and at most 100 %");
+                        yield new ShaftUnit.Settings(asked.running(), ShaftTrain.Mode.DUTY, now.setPoint(), Math.min(u.ratedPower(), asked.powerLimit()), now.ratio());
+                    }
+                    yield refuse("a gas turbine or a combustion engine holds a speed or a duty");
+                }
                 default -> refuse("this part has no settings");
             };
-        } catch (IllegalArgumentException invalid) {
-            return invalid.getMessage();
-        }
-        if (!trains.queue(new ShaftTrains.Configure(unit, next), done)) return "the shaft queue is full";
-        menu.submittedSettings(payload.sequence(), payload.settings());
-        return null;
+    }
+
+    /** Unit {@code unit}'s settings after the edits already queued for it. */
+    private static ShaftUnit.Settings unitSettings(ServerPlayer player, ShaftUnit unit) {
+        return FluidWorldAuthority.find(player.server).map(world -> world.shafts().projectedSettings(unit.id())).orElse(unit.settings());
     }
 
     static ShaftUnit.Settings mergeSettings(ShaftUnit.Settings current, ShaftUnit.Settings baseline, ShaftUnit.Settings asked) {

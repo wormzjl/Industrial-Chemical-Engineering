@@ -21,4 +21,36 @@ public record CatalystState(double coke, double nickel, double vanadium, double 
 
     /** Nickel and vanadium together, kg per kg. */
     public double metal() { return nickel + vanadium; }
+
+    /**
+     * The state of {@code states} mixed by {@code masses} (kg of fresh catalyst, at least 0, not all 0): each deposit, the
+     * sintered and sulfided shares and the hours on stream weighted by mass; the mouth share weighted by mass over the parts
+     * where it is set (above 0), 0 where none is. A part of mass 0 changes nothing; one part, or parts all equal, give that
+     * state to the bit (W3.1, a zone's load).
+     */
+    public static CatalystState mean(java.util.List<CatalystState> states, double[] masses) {
+        if (states.isEmpty() || states.size() != masses.length) throw new IllegalArgumentException("catalyst mean: one mass per state");
+        double total = 0, set = 0;
+        for (int i = 0; i < masses.length; i++) {
+            if (!(masses[i] >= 0) || Double.isInfinite(masses[i])) throw new IllegalArgumentException("catalyst mean: a mass below 0 or not finite");
+            total += masses[i];
+            if (states.get(i).mouthShare > 0) set += masses[i];
+        }
+        if (!(total > 0)) throw new IllegalArgumentException("catalyst mean: no mass");
+        double[] sum = new double[8];
+        CatalystState only = null;
+        boolean same = true;
+        for (int i = 0; i < masses.length; i++) {
+            if (masses[i] == 0) continue;
+            var s = states.get(i);
+            if (only == null) only = s; else same &= only.equals(s);
+            double w = masses[i];
+            sum[0] += w * s.coke; sum[1] += w * s.nickel; sum[2] += w * s.vanadium; sum[3] += w * s.mouthMetal;
+            if (s.mouthShare > 0) sum[4] += w * s.mouthShare;
+            sum[5] += w * s.sintered; sum[6] += w * s.sulfided; sum[7] += w * s.processHours;
+        }
+        if (same) return only;
+        return new CatalystState(sum[0] / total, sum[1] / total, sum[2] / total, sum[3] / total, set > 0 ? Math.min(1, sum[4] / set) : 0,
+                Math.min(1, sum[5] / total), Math.min(1, sum[6] / total), sum[7] / total);
+    }
 }

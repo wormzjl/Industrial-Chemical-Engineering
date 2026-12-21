@@ -129,6 +129,31 @@ final class FlowsheetFileTest {
     }
 
     /**
+     * The sheet's catalyst library (batch 2026-12-11-catalyst-trickle-bed, S1.3): its rows read as a catalyst item's design and
+     * write back whole, a later field of a row with them; a file before the field holds none and writes none; a design its
+     * reader refuses, or a name twice, is damage. The library's names are what a trickle bed's zones give.
+     */
+    @Test void aSheetKeepsItsCatalysts() throws IOException {
+        byte[] bytes = Files.readAllBytes(CORPUS.resolve("format-2-catalysts.json"));
+        var sheet = FlowsheetFile.read(bytes);
+        assertEquals(List.of("nickel_molybdenum_1994", "my own"), sheet.catalysts().stream().map(Flowsheet.Catalyst::name).toList());
+        assertEquals(CATALOG.catalysts().designs().get("nickel_molybdenum_1994").design(), sheet.catalyst("nickel_molybdenum_1994").design(), "a record's design by value");
+        assertTrue(sheet.catalyst("my own").unknown().has("later"), "a later field of a row stays");
+        assertEquals(tree(bytes), tree(FlowsheetFile.write(sheet)));
+        assertEquals(sheet, sheet.copy(), "a copy keeps the library");
+        assertEquals(sheet.catalysts(), Wiring.roles(sheet).catalysts(), "the run's roles keep the library");
+        var before = FlowsheetFile.read(imageBytes());
+        assertTrue(before.catalysts().isEmpty(), "a file before the field holds no catalyst");
+        assertEquals(0, count(FlowsheetFile.write(before), "\"catalysts\""), "and writes none back");
+        var json = tree(bytes);
+        json.getAsJsonArray("catalysts").get(1).getAsJsonObject().getAsJsonObject("design").addProperty("size_metres", 1);
+        assertThrows(FlowsheetFailure.class, () -> FlowsheetFile.read(bytes(json)), "a design out of its range is damage");
+        var twice = tree(bytes);
+        twice.getAsJsonArray("catalysts").get(1).getAsJsonObject().addProperty("name", "nickel_molybdenum_1994");
+        assertThrows(FlowsheetFailure.class, () -> FlowsheetFile.read(bytes(twice)), "a name twice is damage");
+    }
+
+    /**
      * WP8a of batch 2026-11-16-solute-reaction-system (D13): a feed's crude, its label and its factors, reads and writes back with
      * what a later version put in it; a file without the field reads no crude and writes none back; a negative factor is damage.
      */

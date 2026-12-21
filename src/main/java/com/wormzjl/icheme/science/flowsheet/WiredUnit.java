@@ -25,13 +25,26 @@ public record WiredUnit(String id, Params params, Map<String, String> wires, Flo
      * ({@code COOLER_MODEL_PLAN.md} section 8): the run gives them no source of their own. A pumparound's return is its draw less
      * {@code pumparoundFall} (K), the sheet's design basis, as sizing reads it: the column model has no circulation.
      * {@code waterHardness} (kg per kg) is the basis's too: the hardness of a water stream that states no contents (batch
-     * 2026-12-04-steam-generation WP9), which a steam generator's scale reads.
+     * 2026-12-04-steam-generation WP9), which a steam generator's scale reads. {@code catalysts} is the sheet's catalyst
+     * library (batch 2026-12-11-catalyst-trickle-bed, S1.3), whose names a trickle bed's zones give.
      */
-    public record Utilities(Map<String, Flowsheet.Feed> feeds, double pumparoundFall, double waterHardness) {
+    public record Utilities(Map<String, Flowsheet.Feed> feeds, double pumparoundFall, double waterHardness, List<Flowsheet.Catalyst> catalysts) {
         public static final Utilities NONE = new Utilities(Map.of(), com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis.DEFAULT.paFall());
 
         public Utilities {
             feeds = Map.copyOf(feeds);
+            catalysts = List.copyOf(catalysts);
+        }
+
+        /** With no catalyst library. */
+        public Utilities(Map<String, Flowsheet.Feed> feeds, double pumparoundFall, double waterHardness) {
+            this(feeds, pumparoundFall, waterHardness, List.of());
+        }
+
+        /** The library's catalyst named {@code name}, null where it holds none. */
+        public Flowsheet.@Nullable Catalyst catalyst(String name) {
+            for (var catalyst : catalysts) if (catalyst.name().equals(name)) return catalyst;
+            return null;
         }
 
         /** On the intake's water hardness. */

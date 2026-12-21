@@ -240,7 +240,9 @@ public final class SheetSizing {
                 column = new ColumnDesign(c.layout().withDesignSpecs(specs), c.diameter());
                 shape = EquipmentShape.column(column.diameter(), column.trays(), shape.front(), shape.support()).withMaterial(shape.material());
             }
-            out.add(new SentDesign(source == null ? block : source.name(), member, size.count(), shape, column));
+            // A trickle bed goes with its setup, each zone's catalyst at 0 kg (batch 2026-12-11-catalyst-trickle-bed, S1.5, S1.6).
+            var reactor = size instanceof ReactorSizing.Size r ? r.design() : null;
+            out.add(new SentDesign(source == null ? block : source.name(), member, size.count(), shape, column, reactor));
             if (out.size() == SentDesign.MAX) break;
         }
         return out;
@@ -445,6 +447,7 @@ public final class SheetSizing {
                 case "drum" -> drum(id, entry);
                 case "storage_tank" -> tank(id, entry);
                 case "desalter" -> desalter(id, entry, unit.params());
+                case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> reactor(id, unit.params());
                 case "ejector" -> ejector(id, entry, unit.params().number("motive", EjectorUnit.MOTIVE_PRESSURE));
                 case "vacuum_pump" -> vacuumPump(id, entry, unit.params());
                 case "combustion_engine" -> primeMover(id, entry, com.wormzjl.icheme.science.machine.PrimeMover.Family.ENGINE);
@@ -646,6 +649,26 @@ public final class SheetSizing {
                 if (!in.empty() && in.mass() > 0) rating = rating.with(DesalterSizing.FEED_RATE, in.mass() / (1 + ratio)).with(DesalterSizing.WASH_RATIO, ratio);
             }
             return rating == sized.rating() ? sized : new SizedUnit(sized.size(), rating);
+        }
+
+        /**
+         * A trickle bed at its door's setup, rated on what its run read (batch 2026-12-11-catalyst-trickle-bed, S1.5). The sheet never
+         * sizes a reactor: its size is its door's, whatever the entry holds. A door the run refused sizes nothing.
+         */
+        @Nullable SizedUnit reactor(String id, com.wormzjl.icheme.science.flowsheet.Params params) {
+            com.wormzjl.icheme.science.reactor.ReactorDesign door, filled;
+            try {
+                door = com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.design(params, name -> {
+                    var held = sheet.catalyst(name);
+                    return held == null ? null : held.design();
+                });
+                filled = com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.filled(door, thermo.catalog().catalysts());
+            } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+                return null;
+            }
+            var size = new ReactorSizing.Size(door);
+            var load = ReactorSizing.Load.of(filled, thermo.catalog().catalysts(), readings(id));
+            return new SizedUnit(size, ReactorSizing.rate(load, size));
         }
 
         SizedUnit tank(String id, UnitEntry entry) {

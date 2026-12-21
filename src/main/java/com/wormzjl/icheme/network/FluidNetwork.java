@@ -487,6 +487,20 @@ public final class FluidNetwork {
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
 
+    /**
+     * Opens reactor {@code unit}'s catalyst menu (W3.2), its structure at {@code origin}, for a player who may build there
+     * and stands within {@code reach}; false where the reactor has no zones. The page's opening request (W4.6) calls it.
+     */
+    public static boolean openReactorCatalyst(ServerPlayer player, net.minecraft.core.BlockPos origin, double reach, long unit) {
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        if (world == null || world.reactorZones(unit) <= 0 || player instanceof net.neoforged.neoforge.common.util.FakePlayer) return false;
+        if (!player.mayBuild() || player.isSpectator() || !player.level().mayInteract(player, origin)) return false;
+        if (!com.wormzjl.icheme.world.inventory.FluidDeviceMenu.atEquipment(reach, Math.sqrt(player.distanceToSqr(origin.getCenter())))) return false;
+        player.openMenu(new net.minecraft.world.SimpleMenuProvider((container, inventory, p) -> com.wormzjl.icheme.world.inventory.ReactorCatalystMenu.of(container, inventory, origin, reach, unit, world),
+                net.minecraft.network.chat.Component.translatable("gui.icheme.reactor_catalyst.title")), buffer -> com.wormzjl.icheme.world.inventory.ReactorCatalystMenu.write(buffer, origin, reach, unit));
+        return true;
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         registrar.playToServer(EditPayload.TYPE,EditPayload.STREAM_CODEC,FluidNetwork::edit);
@@ -607,6 +621,34 @@ public final class FluidNetwork {
         if(allowed(player,menu))return true;
         world.input(menu,command,null,"You cannot operate this device",null);
         return false;
+    }
+
+    /**
+     * A machine that is its own driver edits its shaft settings from its own device page (owner 2026-12-12: a gas turbine's or
+     * a combustion engine's run switch, Speed or Duty and set point stand on the page its right-click opens; 2026-12-21: a
+     * steam turbine's Trip and Run, Speed, Flow or Pressure and set speed too) through the machine pages' edit,
+     * {@code machine_edit}: the page in container {@code container} is this player's fluid menu, its command {@code command}
+     * (the edit's sequence). Checked as the fluid page's edits are ({@link #allowed}), then as the machine page's
+     * ({@code MachineNetwork.checked}), queued as a {@link com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure}; its outcome
+     * is the menu's reply on its next bucket. False when the player's open menu is no fluid menu in that container (the
+     * machine page's route then).
+     */
+    public static boolean shaftEdit(ServerPlayer player,int container,long command,
+                                    java.util.function.Function<com.wormzjl.icheme.runtime.fluid.ShaftUnit,com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings> next){
+        if(!(player.containerMenu instanceof FluidDeviceMenu menu)||menu.containerId!=container)return false;
+        if(!menu.acceptsCommand(command))return true;
+        FluidWorldAuthority.find(player.server).ifPresent(world->{
+            if(!allowed(world,player,menu,command))return;
+            String refusal;
+            try{
+                var unit=world.shafts().unitOfDevice(menu.identity());
+                if(unit==null||!(unit.kind().primeMover()||unit.kind()==com.wormzjl.icheme.science.machine.ShaftNetwork.Kind.STEAM_TURBINE))refusal="this device sets no shaft";
+                else refusal=world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(unit.id(),next.apply(unit)),
+                        result->world.input(menu,command,null,result,null))?null:"the shaft queue is full";
+            }catch(RuntimeException rejected){refusal=reason(rejected);}
+            if(refusal!=null)world.input(menu,command,null,refusal,null);
+        });
+        return true;
     }
 
     public static void recoverSolids(FluidDeviceMenu menu,long revision,long command){

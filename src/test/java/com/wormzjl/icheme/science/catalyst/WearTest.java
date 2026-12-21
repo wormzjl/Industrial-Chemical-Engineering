@@ -63,7 +63,40 @@ class WearTest {
         assertTrue(laid < carried, "the rest stays in the oil");
         var after = Wear.lay(pellet, state, CLASSES, pass, c);
         assertEquals(0, Wear.open(pellet, after), 1e-12 * pellet.poreVolume());
-        assertTrue(Regeneration.spent(pellet, after), "no open pore volume: spent");
+        double carrier = Regeneration.freeCarrier(MaterialCatalog.bundled().reactions());
+        assertTrue(Regeneration.plugged(pellet, after, carrier), "no open pore volume: plugged");
+        assertTrue(Regeneration.spent(pellet, after, carrier), "no open pore volume and no coke to burn: spent");
+    }
+
+    /**
+     * The plug rule (SPENT_RULE_REVIEW.md): the free carriers' diameter is the demetallation records' 1.5 nm; a mouth plugs at
+     * that over {@link Regeneration#PLUG_RATIO} and not above it; a mouth plugged by its coke and deposit together is
+     * plugged in service but not spent, since the shop's burn reopens it; a mouth the deposit alone narrows is spent.
+     */
+    @Test void aMouthPlugsAtTheCarriersOverTheRatioAndIsSpentOnlyWhereABurnCannotOpenIt() {
+        double carrier = Regeneration.freeCarrier(MaterialCatalog.bundled().reactions());
+        assertEquals(1.5e-9, carrier, 1e-21, "the demetallation records' carriers");
+        assertEquals(0, Regeneration.freeCarrier(List.of()), "no record: no carrier, no plug by metals");
+        var pellet = Pellet.of(CATALOG.designs().get("nickel_molybdenum_1994").design(), CATALOG);
+        double meso = pellet.poreVolume() * (1 - pellet.macroporeShare()), share = .1, limit = carrier / Regeneration.PLUG_RATIO;
+        // No coke: the deposit alone sets the mouth, at 1 % above and below the limit.
+        for (double factor : new double[] {1.01, .99}) {
+            double d = limit * factor, fill = 1 - (d / pellet.poreDiameter()) * (d / pellet.poreDiameter());
+            double mouth = fill * share * meso / Wear.SULFIDE_VOLUME;
+            var state = new CatalystState(0, 0, mouth, mouth, share, 0, 1, 1000);
+            assertEquals(d, Activity.of(pellet, state, 1).mouthPore(), 1e-6 * d);
+            assertEquals(factor < 1, Regeneration.plugged(pellet, state, carrier), "deposit only, mouth " + d);
+            assertEquals(factor < 1, Regeneration.spent(pellet, state, carrier), "deposit only: a burn opens nothing, mouth " + d);
+        }
+        // Coke takes half the mesopores and the deposit narrows the coked mouth to 1.5 nm: plugged, and the burn reopens it.
+        double coke = meso / 2 * Wear.COKE_DENSITY, core = pellet.poreDiameter() * Math.sqrt(.5), fill = 1 - (carrier / core) * (carrier / core);
+        double mouth = fill * share * (meso / 2) / Wear.SULFIDE_VOLUME;
+        var coked = new CatalystState(coke, 0, mouth, mouth, share, 0, 1, 1000);
+        assertEquals(carrier, Activity.of(pellet, coked, 1).mouthPore(), 1e-6 * carrier);
+        assertTrue(Regeneration.plugged(pellet, coked, carrier), "plugged in service");
+        assertFalse(Regeneration.spent(pellet, coked, carrier), "the burn takes the coke and reopens the mouth");
+        var burnt = Regeneration.burn(pellet, coked, Regeneration.SHOP_KELVIN, Regeneration.SHOP_HOURS).state();
+        assertTrue(Activity.of(pellet, burnt, 1).mouthPore() > 3 * limit, "the burnt mouth " + Activity.of(pellet, burnt, 1).mouthPore());
     }
 
     @Test void aBurnTakesCokeAndSulfideNeverMetals() {

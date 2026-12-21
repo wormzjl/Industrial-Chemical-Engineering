@@ -110,7 +110,7 @@ public final class PlantOverlay {
             var p = moved.get(u.id());
             units.add(p == null ? u : new Flowsheet.Unit(u.id(), u.type(), u.name(), p[0], p[1], u.params(), u.unknown()));
         }
-        return new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown());
+        return new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown(), sheet.catalysts());
     }
 
     private static Rect box(int x, int y, int @Nullable [] s) {

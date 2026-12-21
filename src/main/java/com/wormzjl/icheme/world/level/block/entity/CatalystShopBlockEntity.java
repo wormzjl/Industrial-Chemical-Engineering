@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  * on it ({@link CatalystShopTags}, at most {@link CatalystShopTags#MOST}) and its two slots, {@link #INPUT} (a catalyst to
  * regenerate) and {@link #OUTPUT} (what the shop made or burnt, taken only). Facts, saved in {@code saveAdditional}; no update
  * tag, as the process simulator's block has none: the menu's slots reach the client through the game's container sync, and
- * the designs are C2's to send. It solves nothing and touches no process state.
+ * the designs in the menu's opening data and {@code CatalystShopNetwork.Designs}. It solves nothing and touches no process state.
  */
 public class CatalystShopBlockEntity extends BlockEntity implements MenuProvider {
     /** The slots' indices. */

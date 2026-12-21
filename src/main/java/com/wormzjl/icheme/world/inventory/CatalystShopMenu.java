@@ -4,6 +4,8 @@ import com.wormzjl.icheme.network.CatalystShopNetwork.Answer;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.world.level.block.entity.CatalystShopBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.CatalystShopTags;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -31,6 +33,31 @@ public final class CatalystShopMenu extends AbstractContainerMenu {
     public CatalystShopMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, ContainerLevelAccess.NULL, buffer.readBlockPos(), new CatalystShopSlots(() -> {
         }));
+        designs = com.wormzjl.icheme.network.CatalystShopNetwork.readEntries(buffer);
+    }
+
+    /** Writes the menu's opening data: the shop's position and its designs. */
+    public static void open(net.minecraft.network.FriendlyByteBuf buffer, BlockPos position, List<CatalystShopTags.Entry> designs) {
+        buffer.writeBlockPos(position);
+        com.wormzjl.icheme.network.CatalystShopNetwork.writeEntries(buffer, designs);
+    }
+
+    /** Client: the shop's designs, from the opening data and each {@code Designs} since, with a count of the lists received. */
+    private List<CatalystShopTags.Entry> designs = List.of();
+    private int designsReceived;
+
+    public List<CatalystShopTags.Entry> designs() {
+        return designs;
+    }
+
+    /** How many lists reached the menu since it opened: a screen sees a new list by it. */
+    public int designsReceived() {
+        return designsReceived;
+    }
+
+    public void designs(List<CatalystShopTags.Entry> value) {
+        designs = List.copyOf(value);
+        designsReceived++;
     }
 
     /** The menu of the shop at {@code position} over its {@code slots}. */
@@ -38,12 +65,37 @@ public final class CatalystShopMenu extends AbstractContainerMenu {
         super(ModMenus.CATALYST_SHOP.get(), id);
         this.access = access;
         this.position = position.immutable();
-        addSlot(new ShopSlot(slots, CatalystShopSlots.INPUT));
-        addSlot(new ShopSlot(slots, CatalystShopSlots.OUTPUT));
+        addSlot(new ShopSlot(this, slots, CatalystShopSlots.INPUT));
+        addSlot(new ShopSlot(this, slots, CatalystShopSlots.OUTPUT));
         for (int i = 0; i < 27; i++)
-            addSlot(new Slot(inventory, 9 + i, CatalystShopGeometry.x(SHOP_SLOTS + i) + 1, CatalystShopGeometry.y(SHOP_SLOTS + i) + 1));
+            addSlot(new PageSlot(this, inventory, 9 + i, CatalystShopGeometry.x(SHOP_SLOTS + i) + 1, CatalystShopGeometry.y(SHOP_SLOTS + i) + 1));
         for (int i = 0; i < 9; i++)
-            addSlot(new Slot(inventory, i, CatalystShopGeometry.x(SHOP_SLOTS + 27 + i) + 1, CatalystShopGeometry.y(SHOP_SLOTS + 27 + i) + 1));
+            addSlot(new PageSlot(this, inventory, i, CatalystShopGeometry.x(SHOP_SLOTS + 27 + i) + 1, CatalystShopGeometry.y(SHOP_SLOTS + 27 + i) + 1));
+    }
+
+    /**
+     * Client: whether the screen's page shows the slots (Make and Regenerate, C2.4). A slot the page does not show is not
+     * active, so it is neither drawn nor clicked; the server's slots are always active.
+     */
+    private boolean slotsShown = true;
+
+    public void showSlots(boolean shown) {
+        slotsShown = shown;
+    }
+
+    /** A player's slot shown only on the pages with slots. */
+    private static final class PageSlot extends Slot {
+        private final CatalystShopMenu menu;
+
+        PageSlot(CatalystShopMenu menu, net.minecraft.world.Container container, int index, int x, int y) {
+            super(container, index, x, y);
+            this.menu = menu;
+        }
+
+        @Override
+        public boolean isActive() {
+            return menu.slotsShown;
+        }
     }
 
     /**
@@ -51,11 +103,18 @@ public final class CatalystShopMenu extends AbstractContainerMenu {
      * place of the stack marks the shop changed, so the save keeps it.
      */
     private static final class ShopSlot extends SlotItemHandler {
+        private final CatalystShopMenu menu;
         private final CatalystShopSlots slots;
 
-        ShopSlot(CatalystShopSlots slots, int index) {
+        ShopSlot(CatalystShopMenu menu, CatalystShopSlots slots, int index) {
             super(slots, index, CatalystShopGeometry.x(index) + 1, CatalystShopGeometry.y(index) + 1);
+            this.menu = menu;
             this.slots = slots;
+        }
+
+        @Override
+        public boolean isActive() {
+            return menu.slotsShown;
         }
 
         @Override

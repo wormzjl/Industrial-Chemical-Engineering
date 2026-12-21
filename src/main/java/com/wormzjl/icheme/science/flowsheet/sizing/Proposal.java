@@ -70,7 +70,7 @@ public final class Proposal {
             var held = facts.line(entry.getKey());
             if (held.mode() == SizingFacts.Mode.AUTO) facts = facts.with(entry.getKey(), held.with(entry.getValue().size()));
         }
-        return new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), pruned(sheet, facts), sheet.unknown());
+        return new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), pruned(sheet, facts), sheet.unknown(), sheet.catalysts());
     }
 
     /**
@@ -169,7 +169,7 @@ public final class Proposal {
             units.add(new Flowsheet.Unit(unit.id(), unit.type(), unit.name(), unit.x(), unit.y(), new Params(json), unit.unknown().deepCopy()));
             moved = true;
         }
-        return moved ? new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown()) : sheet;
+        return moved ? new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), sheet.sizing(), sheet.unknown(), sheet.catalysts()) : sheet;
     }
 
     /** The item an id belongs to: a member's block. */
