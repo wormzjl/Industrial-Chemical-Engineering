@@ -1349,7 +1349,9 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public double levelHeight() {
         if (kind.coolingTower()) return com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH;
-        if (kind == Kind.KETTLE) return fluidGeometry().height();
+        // A trickle-bed reactor's (batch 2026-12-11-catalyst-trickle-bed, W2) is its drum's: a designed unit's overall length is its
+        // footprint's, not its vessel's height.
+        if (kind == Kind.KETTLE || kind == Kind.TRICKLE_BED_REACTOR) return fluidGeometry().height();
         if (kind.converter()) return tangentLength;
         if (kind == Kind.TANK) return fillHeight();
         if (kind == Kind.SPHERE) return diameter;

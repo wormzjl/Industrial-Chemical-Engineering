@@ -466,8 +466,11 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     void build(ProcessUnit u) {
         var zones = Zones.of(u.shape);
         // A pilot size (plan T11) has its own look: flanged heads in an open steel frame.
+        // The registration's cell (batch 2026-12-11-catalyst-trickle-bed, W2): on the axis just over the bottom tangent line,
+        // inside the shell. The reactor is a cut unit, no island node: the cell names the vessel, and no head is read from it.
         if (pilot(u.shape.diameter())) {
             PilotReactorLook.build(u, zones);
+            u.fluidPoint = new double[]{PilotReactorLook.AXIS, u.shape.support() + .01, PilotReactorLook.AXIS};
             return;
         }
         var pipework = u.mesh.pipework();
@@ -478,6 +481,7 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         double outer = wall + Access.MIN_DECK, a = ProcessUnit.centre(outer + .1);
         double[] axis = {a, 0, a};
         var up = Frame.of(axis, 1, 1);
+        u.fluidPoint = new double[]{a, yB + .01, a};
 
         // ---- The clad shell over its top head, the cladding's end under it; the skirt as a column's (ShapeRasterizer):
         // on grade on its base ring, a slot one facet wide from 0.4 m to 2 m up at each quarter but the effluent's.

@@ -11,8 +11,9 @@ import com.wormzjl.icheme.science.reactor.ReactorDesign;
  * ({@link ReactorCut}, {@link ReactorOperation}). The layout is the shape's (shape fields 21): zones, distributors and
  * thermowells. What the player designed in the simulator (the payload sent with the shape) adds the catalyst each zone was
  * designed for, the quench valves' capacities and the sets. A reactor built with none registers from its shape alone: no
- * valve capacity (its quench takes nothing), its outlet set its shape's operating pressure (0: none, the vessel takes
- * nothing), and its cycle passes its intake unconverted until a design is sent ({@code designed} false).
+ * valve capacity (its quench takes nothing), no outlet set (the vessel takes nothing until a set is edited in), and its cycle
+ * passes its intake unconverted until a design is sent ({@code designed} false). The shape's operating pressure is a
+ * desalter's field (work plan W1.3) and is not read.
  */
 public final class ShellReactors {
     private ShellReactors() {
@@ -37,7 +38,7 @@ public final class ShellReactors {
         var sets = new double[zones - 1];
         int mask = 0;
         for (int k = 0; k < zones - 1; k++) if (layout.injects()[k]) mask |= 1 << k;
-        double outlet = Math.max(0, shape.operatingPressure());
+        double outlet = 0;
         boolean designed = sent != null && sent.zones().size() == zones && sent.distributors().size() == zones - 1;
         if (designed) {
             for (int z = 0; z < zones; z++) {

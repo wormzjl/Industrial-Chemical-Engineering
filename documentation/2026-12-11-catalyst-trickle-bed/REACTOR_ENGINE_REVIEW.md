@@ -24,6 +24,25 @@ The registry, the facts rebuild and the host route every cut-unit check through 
 and `PlantSources.unitPort` know a reactor's port from a desalter's. The view's JSON gained a field; no protocol number
 moved (a display-only payload, the owner's rule).
 
+## Defects the world test found
+
+GameTest batch `reactor` (`ReactorGameTests`) places the 0.6 m pilot as a structure, pipes its four lines and runs it. Its
+first runs found three defects the unit tests could not, since they register the reactor through the facts directly:
+
+1. **No reactor could be placed.** `TrickleBedReactorDesign` (W1) set no fluid point, so `StructureRegistration` had no
+   node cell. The registration cell is now on the axis just over the bottom tangent line, inside the shell (pilot and full
+   look alike); a cut unit reads no head from it.
+2. **A reactor's level height was its footprint.** A designed unit's `overallLength()` is its footprint's length, and the
+   spec refuses a level height that is not the geometry's. `EquipmentShape.levelHeight()` now gives a trickle bed its
+   drum's height, as a kettle's.
+3. **A set edit did nothing.** `FluidDeviceSpec.equals` and `hashCode` left out the reactor facts, so
+   `Placement.edit` took a set change for no change. Both now include them.
+
+And one plan reading corrected: the shape's operating pressure is a desalter's field (work plan W1.3); `ShellReactors` no
+longer reads it, so a reactor registers with no outlet set until the payload or W4.4's edit brings one. The GameTest edits
+30 bar in through `FluidWorldAuthority.edit`; the reactor then takes 0.023 kg/s of feed and 0.003 kg/s of hydrogen, says
+`NO DESIGN RECEIVED`, and 0.57 mol reach the effluent line's void, with no account overdrawn and no read ahead.
+
 ## Decisions taken here (the main thread may veto)
 
 1. **The sets and the steps live in the registration's facts** (`FluidDeviceSpec.Reactor`), not in the unit's state
@@ -38,7 +57,7 @@ moved (a display-only payload, the owner's rule).
    read that found a booking after its tick; every test asserts 0. The desalter's dense tag log would cost about 2 MB a
    reactor.
 4. **A reactor with no design sent** registers, takes what its lines give and passes it unconverted, saying
-   `NO DESIGN RECEIVED`; with no outlet set (the shape's operating pressure 0) it takes nothing and says `NO SET PRESSURE`.
+   `NO DESIGN RECEIVED`; with no outlet set it takes nothing and says `NO SET PRESSURE`.
 5. **A job's compounds** are those the intake holds, the bed's products where the world's list has them (hydrogen, hydrogen
    sulfide, ammonia, n-butane, n-pentane) and every cut of the list; water only where held. A compound that arrives after
    the job passes the bed as it came (moles, tags and energy straight to the effluent) until a table with it applies (the
