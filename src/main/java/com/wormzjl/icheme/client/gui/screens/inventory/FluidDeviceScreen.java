@@ -2481,9 +2481,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(action.equals(StillDoor.OPEN_FEEDER))com.wormzjl.icheme.network.FeederNetwork.open(menu.containerId);
         else if(action.equals(BoilerColumn.ON)||action.equals(BoilerColumn.OFF))boilerSwitch(action.equals(BoilerColumn.ON));
         // A reactor's Catalyst page (W4.6): the loading menu's own screen replaces the page, as the feeder's does. Its screen
-        // and its opening packet come with the K1 merge (protocol icheme-47).
+        // and its opening packet are the K1 thread's (protocol icheme-47).
         else if(action.equals(com.wormzjl.icheme.client.gui.common.ReactorColumn.OPEN_LOADING)){
-            // K1: ReactorCatalystScreen.request(menu.containerId);
+            ReactorCatalystScreen.request(menu.containerId);
         }
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
