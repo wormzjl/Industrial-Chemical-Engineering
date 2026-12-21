@@ -123,8 +123,6 @@ public final class ReactorColumn {
                 new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"), valves));
     }
 
-    /** A step of the outlet pressure set, Pa (Shift: five), as the constructor steps a desalter's operating pressure. */
-    public static final double OUTLET_STEP = 5e4;
     /** A step of a quench valve's flow set, kg/s (Shift: five). */
     public static final double FLOW_STEP = .1;
 
@@ -142,9 +140,9 @@ public final class ReactorColumn {
 
     /**
      * The sets after a press of stepper {@code action} (a Quench page setting's key with its {@code -} or {@code +}) on
-     * {@code from}, {@code valves} the distributors' tags' numbers ({@link Input#valves}); five steps with {@code shift}. The
-     * outlet set stays between one step and {@code EquipmentShape.MAX_OPERATING_PRESSURE}, a flow set at 0 or more (the engine
-     * cuts it to its valve's capacity). Null where {@code action} is no stepper of this page.
+     * {@code from}, {@code valves} the distributors' tags' numbers ({@link Input#valves}); five steps with {@code shift}. A flow
+     * set stays at 0 or more (the engine cuts it to its valve's capacity). The outlet set is typed, not stepped ({@link #quench}).
+     * Null where {@code action} is no stepper of this page.
      */
     public static @Nullable Sets step(String action, Sets from, int[] valves, boolean shift) {
         if (action.length() < 2) return null;
@@ -153,10 +151,6 @@ public final class ReactorColumn {
         String key = action.substring(0, action.length() - 1);
         int steps = (sign == '+' ? 1 : -1) * (shift ? 5 : 1);
         double[] quench = from.quench();
-        if (key.equals(OUTLET_SET)) {
-            double next = Math.round((from.outlet() + steps * OUTLET_STEP) / 1e3) * 1e3;
-            return new Sets(Math.max(OUTLET_STEP, Math.min(com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE, next)), quench);
-        }
         if (!key.startsWith(VALVE_SET)) return null;
         int tag;
         try {
@@ -178,8 +172,9 @@ public final class ReactorColumn {
     }
 
     /**
-     * The Quench page's rows: the outlet pressure set, then each valve's flow set with its flow over the last cycle, as
-     * {@link Column.Setting} rows on the door's LCDs. Where the player may edit ({@code canEdit}) each setting steps: its − and +
+     * The Quench page's rows: the outlet pressure set, typed (a {@link Column.Field} keyed {@link #OUTLET_SET}, its draft the
+     * screen's, sent on Apply or Enter) where the player may edit and a meter where not; then each valve's flow set with its flow
+     * over the last cycle, as {@link Column.Setting} rows on the door's LCDs. Where the player may edit each flow set steps: its − and +
      * keys ({@code key + "-"}, {@code key + "+"}) send a queued engine event (W4.4), and {@code pending} (null: none) the sets the
      * latest queued edit asks, shown on the LCDs, the hover saying it waits, until the engine's reply. A reader sees the same rows,
      * in line, with no steppers. The rows and their slots depend only on the facts and {@code canEdit}.
@@ -189,8 +184,10 @@ public final class ReactorColumn {
         var rows = new ArrayList<Column.Row>();
         String waits = pending == null ? null : t.get("reactor.set_pending");
         Double outlet = pending != null ? Double.valueOf(pending.outlet()) : page == null ? null : page.outletSet();
-        rows.add(new Column.Group(t.get("device_group.reactor_outlet"), null, List.of(new Column.Setting(OUTLET_SET, t.get("reactor.outlet_set"),
-                outlet == null ? "—" : u.pressure(outlet), u.pressureSymbol(), hint(t.get("reactor.outlet_set.hint"), waits), canEdit))));
+        String outletHint = hint(t.get("reactor.outlet_set.hint"), waits);
+        rows.add(new Column.Group(t.get("device_group.reactor_outlet"), null, List.of(canEdit
+                ? new Column.Field(OUTLET_SET, t.get("reactor.outlet_set"), u.pressureSymbol(), outletHint)
+                : new Column.Reading("meter:" + OUTLET_SET, t.get("reactor.outlet_set"), outlet == null ? "—" : u.pressure(outlet), u.pressureSymbol(), outletHint))));
         int[] tags = in.valves();
         boolean any = false;
         for (int k = 0; k < tags.length; k++) {

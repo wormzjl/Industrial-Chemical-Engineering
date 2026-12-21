@@ -770,6 +770,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put("wash_ratio",new NumericDraft(100*c.desalter().washRatio()));
         }
         // A boiler's set points (steam generation batch, WP8): each entry prefilled with the set its facts hold.
+        // A trickle bed's outlet pressure set: typed, prefilled with the set its facts hold (its quench flow sets step).
+        if(c.reactor()!=null)fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET,new NumericDraft(c.reactor().outlet(),pressureUnit));
         if(c.boiler()!=null){
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
@@ -876,7 +878,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate")){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
     }
     private void togglePressure(){
-        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",BoilerColumn.SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
+        var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",BoilerColumn.SET,com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
     }
     private void rebuild(){
         rebuildNext=false;String focused=editors.entrySet().stream().filter(e->e.getValue()==getFocused()).map(Map.Entry::getKey).findFirst().orElse(null);
@@ -1092,6 +1094,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boolean driver=driverApply();
         if(!deviceControlsApply()||driver&&generalDraft.version==generalDraft.saved){saveName();return;}
         if(!canEdit())return;
+        // A trickle bed's Quench page sends its typed outlet set as its own edit (W4.4), the flow sets as they stand.
+        if(page==Page.QUENCH&&menu.clientData().controls().reactor()!=null){reactorOutlet();return;}
         // An exchanger's Overview sends its trim and its side's control, each where drafted.
         if (exchanger() && page == Page.OVERVIEW) {
             boolean control = controllable() && generalDraft.version != generalDraft.saved;
@@ -1820,6 +1824,34 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             reactorStepCommand = command;
         });
         reactorStepped = next;
+        rebuild();
+    }
+
+    /**
+     * The Quench page's typed outlet pressure set, sent on Apply or Enter (W4.4) with the flow sets the page shows: the same
+     * queued edit as a flow step, pending until the engine's reply, a refusal on the message line.
+     */
+    private void reactorOutlet() {
+        var data = menu.clientData();
+        var accepted = data == null ? null : data.controls();
+        if (accepted == null || accepted.reactor() == null) return;
+        double outlet;
+        try {
+            outlet = fields.get(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET).si();
+        } catch (IllegalArgumentException e) {
+            message = tr("invalid_input");
+            return;
+        }
+        var published = accepted.reactor();
+        var shown = reactorAsked();
+        var next = new com.wormzjl.icheme.client.gui.common.ReactorColumn.Sets(outlet, shown != null ? shown.quench() : published.quench());
+        var form = accepted.withReactor(new FluidNetwork.ReactorSets(next.outlet(), next.quench()));
+        submit(REACTOR_SET, generalDraft, command -> {
+            FluidNetwork.sendEdit(menu, revision, command, form);
+            reactorStepCommand = command;
+        });
+        reactorStepped = next;
+        saveName();
         rebuild();
     }
 
