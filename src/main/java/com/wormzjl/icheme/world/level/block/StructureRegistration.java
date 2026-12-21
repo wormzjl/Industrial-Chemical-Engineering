@@ -142,9 +142,14 @@ final class StructureRegistration {
             var tower = shape.kind().coolingTower() ? shape.coolingTower() : null;
             // A shell boiler's drum registers with its boiler facts (steam generation batch, WP4): a boiler unit off every island.
             // A trickle-bed reactor registers with its reactor facts (batch 2026-12-11-catalyst-trickle-bed, W2.1): a reactor
-            // unit off every island, from its shape (a design sent with it adds its catalysts, valves and sets).
+            // unit off every island, from its shape (a design sent with it adds its catalysts, valves and sets). The design is
+            // the registration cell's (S1.6); once registered it lives in the unit's facts, which a refresh keeps wherever the
+            // cell then stands: the block entity's copy is the registration's input only.
+            var sent = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && level.getBlockEntity(node) instanceof EquipmentShellBlockEntity shell
+                    ? shell.reactorDesign().orElse(null) : null;
             var record = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR
-                    ? world.placeReactor(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(shape))
+                    ? world.placeReactor(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(),
+                    com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(shape, sent, com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts()))
                     : shape.kind() == EquipmentShape.Kind.SHELL_BOILER
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
