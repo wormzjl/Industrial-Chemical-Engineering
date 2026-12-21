@@ -5,7 +5,8 @@ its rated speed, as a grid-tied set is run. Its run switch, its mode and its set
 by "Open driver") to the device page its right-click opens. The steam turbine gets the same fix: its Trip and Run, Speed,
 Flow or Pressure and its set speed stand on its own device page too, through the same door and the same edit path.
 
-Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (base main `009e3d633`), uncommitted.
+Status: merged as 0.43.6 (2026-12-21); audit row 4 (a steam turbine regulates through its data cable) merged as 0.43.7
+(2026-12-22, branch `claude/turbine-data-link`).
 
 ## Owner decisions
 
@@ -14,6 +15,8 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
 - 2026-12-12: "The switch/control needs to be in the main GUI, not in the secondary GUI; check other rotating equipment for
   unreasonable controls as well."
 - 2026-12-21: "Also fix steam turbine": the steam turbine's controls move to its device page as the prime mover's did.
+- 2026-12-21: audit row 4: a steam turbine on Flow or Pressure regulates "through a data cable", as a motor does.
+- 2026-12-22: "merge as 0.43.7".
 
 ## History
 
@@ -42,7 +45,14 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   gone (the drive's lines name the data cable); one tour line reworded. New test
   `ShaftCouplingTest.aRegulatingSteamTurbineRunsItsPumpAtTheSetFlowOverItsDataLink`, `DriverDoorTest` case. No save or
   wire format changed. A motor under a word also holds its speed now (it had been stepped by the secant on its first
-  casing). The test world drives no pump by a steam turbine: nothing to wire. Not run yet.
+  casing). The test world drives no pump by a steam turbine: nothing to wire.
+- 2026-12-22, row 4's first selected run (`select --since 48b0150d3`, 630 classes, 3,841 tests): the new turbine test
+  failed, the pump at no flow. A trace of each step showed a two-step cycle: from 0.665 of its speed (the pump at
+  shut-off, 720 W, below its 312 kPa static head) the turbine rose to 0.772 on 2,749 W of steam but asked only 1,125 W
+  (the cube law from the shut-off power); at 0.772 the pump flowed at its set flow and took 2,748 W, so the next step fell
+  back steam-limited to 0.665, and the pump's solves alternated. The same governor serves Speed mode (read, not run). A
+  Speed-mode control at 0.88, started from rest, flowed 12.4 kg/s and was certified steady. Fix `cffbcb75d`: while a step
+  brings the speed up, the governor asks at least the steam it has; `ShaftTrainTest.aGovernorBringingItsSpeedUpKeepsTheSteamItHas`.
 
 ## Merge preparation (2026-12-21)
 
@@ -65,6 +75,21 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   and has the governor ask the fuel for the whole request.
 - Second lane at `8ce5bacc3` (`LANE_SINCE=2193f198b`, `LANE_OUT=tmp/turbine-duty/lane2`): 115 tests (7 classes), no failure;
   192 GameTests passed; campaign cold 16 of 18, bundled 14 of 14, coking 30 of 36, the same held seeds as the first lane.
+
+## Merge preparation, row 4 (2026-12-22)
+
+- Version 0.43.7 (the owner's choice, a patch). Main unmoved at `48b0150d3`.
+- Protocol: no change (no payload changed; `FluidView` is as it was).
+- Code guide: rotating-machinery.md (snapshot `cffbcb75d`) and shaft-trains.md (snapshot `25dd29823`).
+- Tutorial: the prime mover tour's third stop reworded; no guide step teaches a turbine's regulation, no new term.
+- Tooling: no probe, rig or script made; no tool folder touched.
+- Translation commit `ca7fdff6b`: the drive's Flow and Pressure hovers, the turbine's Regulate hover and the tour line in
+  zh_cn, fr_fr, es_es and ja_jp; the two turbine-only hovers removed. `check.js` OK, 6,705 keys each.
+- Selected runs: the first (`select --since 48b0150d3`, 630 classes, 3,841 tests at `25dd29823`) failed the new turbine test
+  (the governor cycle above) and `LanguageFilesTest` (run before the translation commit); the second (`select --since
+  25dd29823`, 586 classes, 3,885 tests at `cffbcb75d`, `LanguageFilesTest` and `UnitTextTest` among them) passed.
+- GameTest batch `drive-control-generator` (a turbine's governor following its generator) at `cffbcb75d`: 1 of 1 passed.
+- Final lane: not run (a fix patch on green selected runs, as 0.40.1).
 
 ## Worked case
 
