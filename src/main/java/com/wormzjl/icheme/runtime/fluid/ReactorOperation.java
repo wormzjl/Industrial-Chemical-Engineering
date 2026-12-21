@@ -54,7 +54,8 @@ public final class ReactorOperation {
     public static final int SPACING_TICKS = 600;
     /** The notices a unit's status names. */
     public static final String NO_SET = "NO SET PRESSURE", NO_DESIGN = "NO DESIGN RECEIVED", NO_CATALYST = "NO CATALYST", WAITING = "WAITING FOR TABLE",
-            TABLE_REFUSED = "TABLE REFUSED", EFFLUENT_FULL = "EFFLUENT FULL", CYCLE_FAILED = "CYCLE FAILED";
+            TABLE_REFUSED = "TABLE REFUSED", EFFLUENT_FULL = "EFFLUENT FULL", CYCLE_FAILED = "CYCLE FAILED", OXYGEN_WITH_FUEL = "OXYGEN WITH FUEL",
+            BURNING = "BURNING", BURN_WAITING = "BURN WAITING";
     /** The compounds a bed makes or consumes whatever it is fed, where the world's list has them. */
     static final List<String> PRODUCTS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
 
@@ -651,6 +652,22 @@ public final class ReactorOperation {
             notices.add(WAITING + ": the layout changed; a table on it is being solved and the intake passes unconverted");
         }
 
+        // Oxygen in the intake (W3.5): with anything that burns it is refused, the intake passing unconverted; alone, it burns
+        // the catalyst's coke and sulfide. Neither runs the bed's table.
+        int oxygen = axis.indexOf("Oxygen");
+        boolean oxidizing = oxygen >= 0 && (feed.moles()[oxygen] + hydrogen.moles()[oxygen] + quenchHeld.moles()[oxygen]) * weights[oxygen] > ReactorCut.TRACE_KG;
+        boolean burning = false;
+        var extra = EnumSet.noneOf(BedCycle.Condition.class);
+        if (oxidizing) {
+            notices.removeIf(n -> n.startsWith(WAITING) || n.startsWith(NO_CATALYST));
+            converts = false;
+            String fuel = fuel(feed.moles(), hydrogen.moles(), quenchHeld.moles());
+            if (fuel != null) {
+                notices.add(OXYGEN_WITH_FUEL + ": oxygen meets " + fuel + " in the intake; the reactor passes it unconverted");
+                extra.add(BedCycle.Condition.OXYGEN_WITH_FUEL);
+            } else burning = catalyst;
+        }
+
         // The whole cycle is computed first; the accounts are booked only after every number is checked finite (review W2R-01).
         Booking b = null;
         BedCycle.CycleResult result = null;
@@ -690,6 +707,29 @@ public final class ReactorOperation {
             }
         }
         if (b == null) b = passed(reg, x, feed, hydrogen, quenchHeld, C);
+        if (burning) {
+            // the burn in the gas the cycle passes: what it makes, its heat and the zones after it fold into the one booking
+            double kelvin = inletKelvin(r.unit, feed, hydrogen, b.quench());
+            if (!Double.isFinite(kelvin)) notices.add(BURN_WAITING + ": the inlet's temperature is not read yet; the gas passes unconverted");
+            else {
+                try {
+                    worn = burn(unit, b.moles(), kelvin, C);
+                    if (worn != null) {
+                        var burnt = b.worn(worn);
+                        String bad = burnt.notFinite();
+                        if (bad == null) bad = worn.notFinite();
+                        if (bad != null) throw new IllegalArgumentException(bad + " not finite");
+                        b = burnt;
+                        extra.add(BedCycle.Condition.BURNING);
+                        notices.add(BURNING + ": the catalyst's coke and sulfide burn in the oxygen fed");
+                    }
+                } catch (RuntimeException e) {
+                    failed++;
+                    worn = null;
+                    notices.add(CYCLE_FAILED + ": the burn: " + e + "; the gas passes unconverted");
+                }
+            }
+        }
 
         // The inlet accounts debited by what the cycle took; the effluent credited with what left the bed; what the bed made booked.
         var solids = feed.solids().plus(hydrogen.solids()).plus(b.quench().solids());
@@ -735,11 +775,13 @@ public final class ReactorOperation {
         if (result != null) conditions.addAll(result.conditions());
         if (share < 1) conditions.add(BedCycle.Condition.EFFLUENT_FULL);
         if (plug) conditions.add(BedCycle.Condition.CATALYST_PLUGGED);
+        conditions.addAll(extra);
         r.shown = new Shown(tick, result == null ? null : result.readings(), BedTable.enums(conditions, BedCycle.Condition.class),
                 result == null ? Set.of() : BedTable.enums(result.notices(), BedTable.Notice.class), r.notices, feedFlow, hydrogenFlow, converts);
 
         // The next table, when a band moved (plan 5.4), on what the cycle took.
-        if (x.designed() && catalyst && feedFlow + hydrogenFlow > 0) request(r, tick, x, unit, feed, hydrogen, quench, valves, C, result);
+        // (none on oxygen: the table is the oil's)
+        if (x.designed() && catalyst && !oxidizing && feedFlow + hydrogenFlow > 0) request(r, tick, x, unit, feed, hydrogen, quench, valves, C, result);
     }
 
     /** The quench each injecting distributor took, kg/s: {@code total} shared by each one's set within its valve. */
@@ -1004,6 +1046,112 @@ public final class ReactorOperation {
 
     /** The network package's formation enthalpies by compound, read once. */
     private Map<String, Double> formations;
+
+    // ---------------- the burn (W3.5) ----------------
+
+    /**
+     * The ratio of carbon monoxide to carbon dioxide leaving burning carbon at {@code kelvin}: {@code 2512 exp(-51843 / (R T))}
+     * (Arthur, 1951; the ratio regenerator models of coked catalysts use): 0.5 at 723 K, 0.2 at 650 K.
+     */
+    static double monoxideRatio(double kelvin) {
+        return 2512 * com.wormzjl.icheme.science.math.DeterministicMath.exp(-51843 / (com.wormzjl.icheme.science.material.IdealGasThermo.R * kelvin));
+    }
+
+    /** The first compound of the intakes that burns with oxygen (a flammability record or a petroleum cut) and is above a trace, or null. */
+    private String fuel(double[]... intakes) {
+        var catalog = world.catalog();
+        String pack = world.domain().packageId();
+        for (int i = 0; i < axis.size(); i++) {
+            double n = 0;
+            for (var m : intakes) n += m[i];
+            if (!(n * weights[i] > ReactorCut.TRACE_KG)) continue;
+            String id = axis.get(i);
+            if (catalog.flammability(pack, id).isPresent() || "petroleum_fraction".equals(catalog.name(id).kind())) return id;
+        }
+        return null;
+    }
+
+    /** The intake's temperature, K: the inlets' as their islands last planned them, weighted by the moles each brings; NaN where one that brings any is not read yet. */
+    private double inletKelvin(long reactor, Take feed, Take hydrogen, Take quench) {
+        double sum = 0, moles = 0;
+        var takes = Map.of(ReactorCut.Nozzle.FEED, feed, ReactorCut.Nozzle.HYDROGEN, hydrogen, ReactorCut.Nozzle.QUENCH, quench);
+        for (var n : List.of(ReactorCut.Nozzle.FEED, ReactorCut.Nozzle.HYDROGEN, ReactorCut.Nozzle.QUENCH)) {
+            double m = 0;
+            for (double v : takes.get(n).moles()) m += v;
+            if (!(m > 0)) continue;
+            double k = cut.inletKelvin(reactor, n);
+            if (!Double.isFinite(k)) return Double.NaN;
+            sum += m * k;
+            moles += m;
+        }
+        return moles > 0 ? sum / moles : Double.NaN;
+    }
+
+    /** The heat capacity of {@code moles} as ideal gases at {@code kelvin}, J/K; a compound with no ideal-gas record (a trace in a burn's gas) counts none. */
+    private double heatCapacity(double[] moles, double kelvin) {
+        var catalog = world.catalog();
+        double sum = 0;
+        for (int i = 0; i < moles.length; i++) {
+            if (!(moles[i] > 0)) continue;
+            var thermo = catalog.idealGasThermo(axis.get(i));
+            if (thermo.isEmpty() || thermo.get().outside(kelvin)) continue;
+            sum += moles[i] * thermo.get().cp(kelvin);
+        }
+        return sum;
+    }
+
+    /**
+     * The burn of the cycle's gas {@code gas} (W3.5), zone by zone down the bed from {@code kelvin}, the gas's temperature.
+     * Each zone that holds coke or sulfide burns with the oxygen the gas still holds: its coke's carbon to carbon dioxide and
+     * monoxide in {@link #monoxideRatio} at the zone's inlet, its hydrogen to water, its sulfur and the sulfide's to sulfur
+     * dioxide ({@link Regeneration#burnStep}); where the oxygen is short of all of it, the share the oxygen reaches burns (the
+     * burn is the oxygen's: a front that moves down the bed). The zone's temperature is its inlet's plus what its burn
+     * released over the gas's heat capacity; the zone sinters at it over the cycle's catalyst hours, and the next zone's inlet
+     * is it. A compound the burn makes that the world's list lacks fails the burn, by name. Null with nothing to burn.
+     */
+    private Worn burn(ReactorUnit unit, double[] gas, double kelvin, double C) {
+        int oxygen = axis.indexOf("Oxygen");
+        double left = gas[oxygen];
+        double hours = C / 3600 * 8760 / yearHours.getAsDouble();
+        double capacity = heatCapacity(gas, kelvin);
+        var catalog = world.catalog().catalysts();
+        var made = new double[axis.size()];
+        double heat = 0;
+        var zones = new ArrayList<>(unit.zones());
+        boolean any = false;
+        for (int z = 0; z < zones.size() && left > 0; z++) {
+            var zone = zones.get(z);
+            var s = zone.state();
+            if (!zone.holds() || zone.design() == null || !(s.coke() > 0 || s.sulfided() > 0)) continue;
+            var pellet = Pellet.of(zone.design(), catalog);
+            var held = Wear.sulfurByRole(zone.design(), catalog);
+            var solids = Regeneration.solidHeats(zone.design(), catalog);
+            double kg = zone.catalystKilograms();
+            double carbon = s.coke() * kg * Regeneration.COKE_CARBON / Wear.CARBON_ATOM, ratio = monoxideRatio(kelvin);
+            var step = Regeneration.burnStep(pellet, s, kg, carbon / (1 + ratio), carbon * ratio / (1 + ratio), kelvin, hours, held, this::formation, solids);
+            double need = -step.conversion().made().getOrDefault("Oxygen", 0.0), share = 1;
+            if (need > left) {
+                // a sulfide with no coke burns whole or waits for the oxygen
+                if (!(carbon > 0)) break;
+                share = left / need;
+                step = Regeneration.burnStep(pellet, s, kg, share * carbon / (1 + ratio), share * carbon * ratio / (1 + ratio), kelvin, hours, held, this::formation, solids);
+            }
+            double hot = kelvin + (capacity > 0 ? step.heat() / capacity : 0);
+            // the zone sinters at its own temperature; what burns and the heat do not depend on it
+            step = Regeneration.burnStep(pellet, s, kg, share * carbon / (1 + ratio), share * carbon * ratio / (1 + ratio), hot, hours, held, this::formation, solids);
+            for (var e : step.conversion().made().entrySet()) {
+                int i = axis.indexOf(e.getKey());
+                if (i < 0) throw new IllegalArgumentException(e.getKey() + " is not on the world's list");
+                made[i] += e.getValue();
+            }
+            left = gas[oxygen] + made[oxygen];
+            heat += step.heat();
+            kelvin = hot;
+            zones.set(z, new ReactorUnit.Zone(kg + step.conversion().solid(), zone.design(), step.state()));
+            any = true;
+        }
+        return any ? new Worn(zones, made, heat) : null;
+    }
 
     /** Whether a zone of {@code t}'s is plugged to the free metal carriers ({@link Regeneration#plugged}) as its state now stands. */
     private static boolean plugged(InForce t, ReactorUnit unit) {

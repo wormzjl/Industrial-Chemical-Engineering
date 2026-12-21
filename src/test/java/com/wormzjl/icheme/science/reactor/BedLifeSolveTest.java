@@ -60,7 +60,7 @@ class BedLifeSolveTest {
         pellets.add(pellet);
         start.add(new CatalystState(CokeLaw.start(level.level()), 0, 0, 0, 0, 0, 1, 0));
         assertEquals(1, slices, "the harness's bed is one state, as the solve's zone");
-        var life = BedLife.run(pellets, start, solve, MARKS[MARKS.length - 1], stepHours, MARKS);
+        var life = BedLife.run(pellets, start, solve, MARKS[MARKS.length - 1], stepHours, MARKS, com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(records));
         var harness = FixedPlug.life(feed, pellet, op.with(op.mode(), wetting[0]), properties, cokeReference, metals, slices, stepHours, MARKS[MARKS.length - 1], MARKS);
         assertEquals(MARKS.length, life.rows().size());
         for (var row : life.rows()) System.out.printf("BITS life row at %s h: %08x%n", row.hours(), BedBits.of(row));

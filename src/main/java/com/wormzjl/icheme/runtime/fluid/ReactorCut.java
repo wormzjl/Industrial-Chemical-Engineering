@@ -174,6 +174,11 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     private final Map<Key, ArrayDeque<ReactorUnit.Entry>> logs = new HashMap<>();
     private final Map<Key, Long> checked = new HashMap<>();
+    /**
+     * Each inlet port's temperature as its island last planned it, K (its node's state: the fluid arriving), read by a burn
+     * (W3.5), which runs no flash. Not saved: a load reads none until the islands plan again.
+     */
+    private final Map<Key, Double> inletKelvin = new HashMap<>();
     /** Each island's latest slice start that read a reactor port: the floor its logs keep. */
     private final Map<Long, Long> asked = new HashMap<>();
     /** The tick the next look for retired reactors is due: once a cycle period, not at every decision (review W2R-05). */
@@ -470,6 +475,12 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return out;
     }
 
+    /** Inlet {@code nozzle}'s temperature as its island last planned it, K; NaN for none yet. */
+    double inletKelvin(long reactor, Nozzle nozzle) {
+        Double k = inletKelvin.get(new Key(reactor, nozzle));
+        return k == null ? Double.NaN : k;
+    }
+
     /** Restores {@code reactor}'s logs from saved state. */
     void restore(long reactor, List<ReactorUnit.Entry> saved) {
         for (var n : Nozzle.values()) logs.remove(new Key(reactor, n));
@@ -557,6 +568,8 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         double dt = slice.seconds(time);
         operation.unit(d);
         if (!p.generator()) {
+            double kelvin = node.state().temperature();
+            if (Double.isFinite(kelvin)) inletKelvin.put(new Key(d, p.nozzle), kelvin);
             double target = 0;
             if (cut(r) && r.spec().reactor().outletSet() > 0) {
                 var key = new Key(d, p.nozzle);
@@ -805,6 +818,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
                 topology.removeReactor(id);
                 logs.keySet().removeIf(k -> k.reactor == id);
                 checked.keySet().removeIf(k -> k.reactor == id);
+                inletKelvin.keySet().removeIf(k -> k.reactor == id);
                 operation.forget(id);
             }
     }
