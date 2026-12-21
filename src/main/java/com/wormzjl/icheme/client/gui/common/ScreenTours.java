@@ -31,6 +31,8 @@ public final class ScreenTours {
     public static final String SUBSTATION = "substation.overview";
     /** A solid fire's feeder (batch 2026-12-09-boiler-revision D8): its slots, its readings and the inventory. */
     public static final String FEEDER = "feeder.slots";
+    /** A trickle-bed reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.2's screen): its slots, zones, catalyst, display and inventory. */
+    public static final String REACTOR_CATALYST = "reactor_catalyst.slots";
     /** The alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9). */
     public static final String ALARM_BEACON = "alarm_beacon.settings";
 

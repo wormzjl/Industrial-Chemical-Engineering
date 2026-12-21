@@ -34,12 +34,13 @@ import org.jetbrains.annotations.Nullable;
 public final class ReactorCatalystMenu extends AbstractContainerMenu {
     /** The menu's slots: the zone's input and output, then the player's 36. */
     public static final int INPUT = 0, OUTPUT = 1, UNIT_SLOTS = 2, PLAYER_SLOTS = 36;
-    /** The data slots: the selected zone, the zone count, the selected zone's items, the refusal (0 none, else 1 running, 2 hot, 3 pressure). */
-    public static final int DATA_ZONE = 0, DATA_ZONES = 1, DATA_ITEMS = 2, DATA_REFUSAL = 3, DATA = 4;
+    /**
+     * The data slots: the selected zone, the zone count, the selected zone's items, the refusal (0 none, else 1 running, 2
+     * hot, 3 pressure), and the selected zone's capacity in items at the design it holds (0 for an empty zone).
+     */
+    public static final int DATA_ZONE = 0, DATA_ZONES = 1, DATA_ITEMS = 2, DATA_REFUSAL = 3, DATA_CAPACITY = 4, DATA = 5;
     /** The refusals in the data slot's order (after 0, none): the names {@code FluidWorldAuthority#reactorCatalystRefusal} gives. */
     public static final String[] REFUSALS = {"running", "hot", "pressure"};
-    /** Where the slots stand: input and output, then the player's inventory and hotbar. */
-    public static final int INPUT_X = 44, OUTPUT_X = 116, UNIT_Y = 20, INVENTORY_X = 8, INVENTORY_Y = 51, HOTBAR_Y = 109;
 
     private final BlockPos origin;
     private final double reach;
@@ -65,10 +66,11 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         this.data = data;
         serverPlayer = inventory.player instanceof ServerPlayer p ? p : null;
         selected = new Selected();
-        addSlot(new InputSlot(INPUT_X, UNIT_Y));
-        addSlot(new OutputSlot(selected, OUTPUT_X, UNIT_Y));
-        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, 9 + i, INVENTORY_X + i % 9 * 18, INVENTORY_Y + i / 9 * 18));
-        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, INVENTORY_X + i * 18, HOTBAR_Y));
+        // Each slot's item 1 px inside its well ({@link ReactorCatalystGeometry}).
+        addSlot(new InputSlot(ReactorCatalystGeometry.x(INPUT) + 1, ReactorCatalystGeometry.y(INPUT) + 1));
+        addSlot(new OutputSlot(selected, ReactorCatalystGeometry.x(OUTPUT) + 1, ReactorCatalystGeometry.y(OUTPUT) + 1));
+        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, 9 + i, ReactorCatalystGeometry.x(UNIT_SLOTS + i) + 1, ReactorCatalystGeometry.y(UNIT_SLOTS + i) + 1));
+        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, ReactorCatalystGeometry.x(UNIT_SLOTS + 27 + i) + 1, ReactorCatalystGeometry.y(UNIT_SLOTS + 27 + i) + 1));
         addDataSlots(data);
     }
 
@@ -84,6 +86,7 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
                     case DATA_ZONE -> zone[0];
                     case DATA_ZONES -> world.reactorZones(unit);
                     case DATA_ITEMS -> world.reactorCatalystItems(unit, zone[0]);
+                    case DATA_CAPACITY -> world.reactorCatalystCapacity(unit, zone[0]);
                     case DATA_REFUSAL -> {
                         String r = world.reactorCatalystRefusal(unit);
                         int code = 0;
@@ -213,6 +216,11 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
 
     public int items() {
         return data.get(DATA_ITEMS);
+    }
+
+    /** The selected zone's capacity in items at the design it holds; 0 for an empty zone (its capacity follows the first design loaded). */
+    public int capacity() {
+        return data.get(DATA_CAPACITY);
     }
 
     public @Nullable String refusal() {

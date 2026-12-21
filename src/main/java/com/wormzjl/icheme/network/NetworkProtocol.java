@@ -85,10 +85,12 @@ package com.wormzjl.icheme.network;
  * on its branch): a driver's settings append the mode {@code DUTY} ({@code machine_edit}, {@code machine_state}), sent from a
  * turbine's or engine's fluid device page too, and the fluid live data's drive carries the driver's own {@code control}.
  * {@code icheme-46} (the catalyst batch's merge of main 0.43.6, 2026-12-22): {@code icheme-43}, {@code icheme-44} and {@code icheme-45} together.
+ * {@code icheme-47} (batch 2026-12-11-catalyst-trickle-bed W3.2): a trickle-bed reactor's catalyst menu ({@code icheme:reactor_catalyst},
+ * opening data: origin, reach, unit) and {@code reactor_catalyst_open} (a device page asks for its reactor's catalyst menu).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-46";
+    public static final String VERSION = "icheme-47";
 
     private NetworkProtocol() {
     }
