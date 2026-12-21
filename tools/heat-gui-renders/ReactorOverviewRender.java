@@ -58,7 +58,7 @@ final class ReactorOverviewRender {
 
     static List<GuiPrototypes.Prototype> sheets() {
         var out = new ArrayList<GuiPrototypes.Prototype>();
-        // R-201: three zones of 2, 6 and 7 m in a 2.4 m shell, the upper distributor redistributing, the lower quenching; three
+        // R-201: three zones of 2, 6 and 7 m in a 2.5 m shell, the upper distributor redistributing, the lower quenching; three
         // thermowells a zone. A one-zone pilot; four zones with twelve thermowells, every distributor quenching.
         List<Double> r201 = List.of(2.0, 6.0, 7.0), none = List.of();
         var twelve = new ArrayList<Double>();
@@ -66,14 +66,14 @@ final class ReactorOverviewRender {
         var cases = new ArrayList<Case>();
         for (var page : Page.values()) {
             String p = page.name().toLowerCase(Locale.ROOT);
-            cases.add(new Case(p, 2.4, 3, r201, 0b110, none, State.RUNNING, true, page, false));
-            cases.add(new Case(p + "-waiting", 2.4, 3, r201, 0b110, none, State.WAITING, true, page, false));
-            cases.add(new Case(p + "-reader", 2.4, 3, r201, 0b110, none, State.RUNNING, false, page, false));
+            cases.add(new Case(p, 2.5, 3, r201, 0b110, none, State.RUNNING, true, page, false));
+            cases.add(new Case(p + "-waiting", 2.5, 3, r201, 0b110, none, State.WAITING, true, page, false));
+            cases.add(new Case(p + "-reader", 2.5, 3, r201, 0b110, none, State.RUNNING, false, page, false));
             cases.add(new Case(p + "-one-zone", 1.5, 1, none, EquipmentShape.ALL_QUENCH, none, State.RUNNING, true, page, false));
-            cases.add(new Case(p + "-four-zones", 2.4, 4, none, EquipmentShape.ALL_QUENCH, twelve, State.RUNNING, true, page, false));
+            cases.add(new Case(p + "-four-zones", 2.5, 4, none, EquipmentShape.ALL_QUENCH, twelve, State.RUNNING, true, page, false));
         }
-        cases.add(new Case("overview-short", 2.4, 3, r201, 0b110, none, State.SHORT, true, Page.OVERVIEW, false));
-        cases.add(new Case("overview-streams", 2.4, 3, r201, 0b110, none, State.RUNNING, true, Page.OVERVIEW, true));
+        cases.add(new Case("overview-short", 2.5, 3, r201, 0b110, none, State.SHORT, true, Page.OVERVIEW, false));
+        cases.add(new Case("overview-streams", 2.5, 3, r201, 0b110, none, State.RUNNING, true, Page.OVERVIEW, true));
         for (var c : cases) {
             out.add(new GuiPrototypes.Prototype(PREFIX + c.name(), 464, 254, (d, s) -> draw(d, c), true));
             out.add(new GuiPrototypes.Prototype(PREFIX + c.name() + "-minimum", 304, 224, (d, s) -> draw(d, c), true));

@@ -155,7 +155,9 @@ public final class ReactorElevation {
     }
 
     /**
-     * The tags' tops: each tag level with its tick, a tag that would touch the one under it moved up, so tags stand a line apart.
+     * The tags' tops: each tag level with its tick, a tag that would touch the one under it moved up, so tags stand a line apart;
+     * a stack that would rise over the strip's top moves down again under it. Where the strip is too short for a line each, the
+     * tags share its height.
      */
     public static int[] tagTops(Layout l) {
         int[] at = new int[l.wells().length];
@@ -163,7 +165,10 @@ public final class ReactorElevation {
         for (int j = 0; j < at.length; j++) order[j] = j;
         Arrays.sort(order, (a, b) -> Integer.compare(l.wells()[a], l.wells()[b]));
         for (int j = 0; j < at.length; j++) at[j] = l.wells()[j] - 4;
-        for (int k = order.length - 1; k > 0; k--) at[order[k - 1]] = Math.min(at[order[k - 1]], at[order[k]] - 9);
+        int gap = at.length < 2 ? 9 : Math.max(1, Math.min(9, (l.strip().h() - 9) / (at.length - 1)));
+        for (int k = order.length - 1; k > 0; k--) at[order[k - 1]] = Math.min(at[order[k - 1]], at[order[k]] - gap);
+        if (order.length > 0) at[order[0]] = Math.max(at[order[0]], l.strip().y());
+        for (int k = 1; k < order.length; k++) at[order[k]] = Math.max(at[order[k]], at[order[k - 1]] + gap);
         return at;
     }
 

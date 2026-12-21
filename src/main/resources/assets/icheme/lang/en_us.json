@@ -7118,7 +7118,7 @@
   "gui.icheme.fluid.reactor.flow": "Flow",
   "gui.icheme.fluid.reactor.flow.hint": "What the valve passed at the last cycle.",
   "gui.icheme.fluid.reactor.load": "Load catalyst",
-  "gui.icheme.fluid.reactor.load.hint": "Opens the zones' loading menu: catalyst items go in and come out while the reactor is stopped, cold and under 2 bar.",
+  "gui.icheme.fluid.reactor.load.hint": "Opens the zones' loading menu: catalyst items go in and come out while the reactor is stopped, cooled and depressured.",
   "gui.icheme.fluid.device_group.reactor_zone": "Zone %s",
   "gui.icheme.fluid.reactor.catalyst_mass": "Catalyst mass",
   "gui.icheme.fluid.reactor.catalyst_mass.hint": "The catalyst the zone holds, 100 kg an item.",
@@ -7154,7 +7154,7 @@
   "tutorial.icheme.tour.fluid_device.quench.2": "Each quench valve's flow set, and the flow it passed at the last cycle.",
   "tutorial.icheme.tour.fluid_device.quench.3": "The vessel and its live temperature profile stand on the glass.",
   "tutorial.icheme.tour.fluid_device.quench.4": "Overview returns to the readings.",
-  "tutorial.icheme.tour.fluid_device.catalyst.1": "Load catalyst opens the loading menu: it takes and gives items only while the reactor is stopped, cold and under 2 bar.",
+  "tutorial.icheme.tour.fluid_device.catalyst.1": "Load catalyst opens the loading menu: it takes and gives items only while the reactor is stopped, cooled and depressured.",
   "tutorial.icheme.tour.fluid_device.catalyst.2": "Each zone shows its catalyst's mass, its design and its state as bars.",
   "tutorial.icheme.tour.fluid_device.catalyst.3": "The vessel shows each zone's catalyst in its colour.",
   "tutorial.icheme.tour.fluid_device.catalyst.4": "Status shows the last published state."
