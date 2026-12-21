@@ -41,6 +41,11 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   prime mover tour has its two new stops.
 - Tooling: no probe, rig or script made; `main-reach.pl` lists no class of this batch. `tools/heat-gui-renders` keeps
   its new gas and steam turbine sheets (in use). No tool folder removed.
+- Translation commit `53f7b2bd8` (Duty as a load: 负荷, Charge, Carga, 負荷); CHANGELOG under 0.43.6 (`2193f198b`).
+- Final lane at `2193f198b` (`LANE_OUT=tmp/turbine-duty/lane`): 1,780 tests (test 225, holdGates 4, equipmentGates 5
+  classes), no failure; 192 GameTests passed; campaign cold 16 of 18 clean, bundled 14 of 14, coking 30 of 36. The held
+  seeds (cold 226, 514; coking 6, 246, 279, 431, 621, 908) hold alike in the five stored lanes of 2026-12-07 to 12-10,
+  so none is new and none was replayed; the batch changes no step of a world whose drivers are not on a duty.
 
 ## Worked case
 
