@@ -34,11 +34,18 @@ class ReactorBurnTest {
     }
 
     private static Rig coked(double coke) {
+        return coked(coke, coke);
+    }
+
+    /** The rig with its top zone at {@code top} coke and the others at {@code below}, every zone sulfided. */
+    private static Rig coked(double top, double below) {
         var rig = rig(true, 150);
         var w = rig.w();
         var u = w.ledger.reactor(rig.id());
-        var zone = new ReactorUnit.Zone(150, design(), new CatalystState(coke, 0, 0, 0, 0, 0, 1, 2000));
-        w.ledger.reactor(u.withZones(Collections.nCopies(u.zones().size(), zone)));
+        var zones = new java.util.ArrayList<ReactorUnit.Zone>();
+        for (int z = 0; z < u.zones().size(); z++)
+            zones.add(new ReactorUnit.Zone(150, design(), new CatalystState(z == 0 ? top : below, 0, 0, 0, 0, 0, 1, 2000)));
+        w.ledger.reactor(u.withZones(zones));
         return rig;
     }
 
@@ -52,6 +59,9 @@ class ReactorBurnTest {
         var op = rig.cuts().operation();
         var shown = op.shown(rig.id());
         assertTrue(shown.conditions().contains(BedCycle.Condition.BURNING), "the bed burns: " + shown.notices());
+        // the burn's temperature is the gas arriving, as the inlet islands planned it
+        assertEquals(700, rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.FEED), 5, "the feed nozzle's gas");
+        assertEquals(700, rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.HYDROGEN), 5, "the hydrogen nozzle's gas");
         var before = w.ledger.reactor(rig.id()).zones();
         close(rig, 20, "burn");
         var after = w.ledger.reactor(rig.id()).zones();
@@ -60,7 +70,10 @@ class ReactorBurnTest {
                     + " sulfided " + before.get(z).state().sulfided() + " -> " + after.get(z).state().sulfided() + " kg " + before.get(z).catalystKilograms() + " -> "
                     + after.get(z).catalystKilograms() + " sintered " + after.get(z).state().sintered());
         assertTrue(after.get(0).state().coke() < before.get(0).state().coke(), "the top zone's coke burns");
-        assertTrue(after.get(0).catalystKilograms() < before.get(0).catalystKilograms(), "its mass falls by the coke and sulfur less the oxygen");
+        // the coke is the state's (laid with no mass): the mass moves by the sulfide's sulfur less the oxide's oxygen alone
+        var held = com.wormzjl.icheme.science.catalyst.Wear.sulfurByRole(design(), EventPathWorld.CATALOG.catalysts());
+        double lost = before.get(0).catalystKilograms() - after.get(0).catalystKilograms(), burnt = before.get(0).state().sulfided() - after.get(0).state().sulfided();
+        assertTrue(lost > 0 && lost < held.total() * 150 * burnt * (1 + 1e-9), "its mass falls by less than the sulfur burnt: " + lost);
         assertTrue(after.get(1).state().coke() >= after.get(0).state().coke() - 1e-15, "the front moves down: the lower zone holds at least as much coke");
         int co2 = w.model.components().indexOf("CarbonDioxide"), so2 = w.model.components().indexOf("SulfurDioxide");
         assertTrue(totals(op).made()[co2] > 0, "carbon dioxide made");
@@ -72,6 +85,42 @@ class ReactorBurnTest {
         assertEquals(0, rig.cuts().overdrawn(), "no account overdrawn");
         assertEquals(0, rig.cuts().ahead(), "no composition read ahead of a booking");
         assertTrue(rig.cuts().clamped() <= 1e-9 * rig.booked().grossMoles, "the clamp is rounding: " + rig.cuts().clamped() + " mol of " + rig.booked().grossMoles);
+    }
+
+    /** A cold bed does not light off: at 450 K the carbon's surface steps are 1e-13 of their rate at 700 K, and the coke stays. */
+    @Test
+    void aColdBedDoesNotLightOff() {
+        var rig = coked(.12);
+        var w = rig.w();
+        regenerationGas(rig, 450, .01, 0);
+        w.runTo(2000);
+        long from = w.ledger.onlineTick();
+        w.runTo(from + 10L * ReactorOperation.CYCLE_TICKS);
+        var zones = w.ledger.reactor(rig.id()).zones();
+        // the surface steps' tail: 4.6e-18 of their prefactor at 450 K, a few micromoles of carbon of the zone's 1,275 mol
+        for (var z : zones) assertEquals(.12, z.state().coke(), 1e-7, "no coke burns cold");
+        assertFalse(rig.cuts().operation().shown(rig.id()).conditions().contains(BedCycle.Condition.BURNING), "nothing burns");
+    }
+
+    /**
+     * A sulfided zone holding no coke above a coked one: its sulfide takes the oxygen first (a sulfide burns at once, as
+     * spent sulfided catalyst self-heats in air), the share the oxygen reaches, and the zone below waits for what is left.
+     */
+    @Test
+    void aSulfideWithNoCokeTakesTheOxygenFirst() {
+        var rig = coked(0, .12);
+        var w = rig.w();
+        regenerationGas(rig, 700, .01, 0);
+        w.runTo(2000);
+        var before = w.ledger.reactor(rig.id()).zones();
+        close(rig, 10, "sulfide burn");
+        var after = w.ledger.reactor(rig.id()).zones();
+        System.out.println("REACTOR_BURN sulfide top " + before.get(0).state().sulfided() + " -> " + after.get(0).state().sulfided()
+                + " below coke " + before.get(1).state().coke() + " -> " + after.get(1).state().coke());
+        assertTrue(after.get(0).state().sulfided() < before.get(0).state().sulfided(), "the top zone's sulfide burns");
+        assertTrue(after.get(0).state().sulfided() > 0 || after.get(1).state().coke() <= before.get(1).state().coke(), "the zone below gets what is left");
+        int so2 = w.model.components().indexOf("SulfurDioxide");
+        assertTrue(totals(rig.cuts().operation()).made()[so2] > 0, "sulfur dioxide made");
     }
 
     /** Oxygen with hydrogen in the intake is refused: the intake passes unconverted and the coke stays. */

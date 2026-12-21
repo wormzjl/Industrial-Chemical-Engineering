@@ -694,6 +694,10 @@ public final class ReactorOperation {
                 if (bad != null) failure = bad + " not finite";
             } catch (RuntimeException e) {
                 failure = e.toString();
+                // the server log gets the trace once, as the failure starts
+                var last = shown(r.unit);
+                if (last == null || last.notices().stream().noneMatch(n -> n.startsWith(CYCLE_FAILED)))
+                    com.wormzjl.icheme.IChemE.LOGGER.warn("reactor status=CYCLE_FAILED unit={}", r.unit, e);
             }
             if (failure != null) {
                 // A cycle the bed cannot convert passes its intake unconverted, exactly, and says why; its next cycle comes as
@@ -713,15 +717,19 @@ public final class ReactorOperation {
             if (!Double.isFinite(kelvin)) notices.add(BURN_WAITING + ": the inlet's temperature is not read yet; the gas passes unconverted");
             else {
                 try {
-                    worn = burn(unit, b.moles(), kelvin, C);
+                    worn = burn(unit, b.moles(), kelvin, x.outletSet(), C);
                     if (worn != null) {
+                        double taken = -worn.made()[oxygen] * weights[oxygen];
                         var burnt = b.worn(worn);
                         String bad = burnt.notFinite();
                         if (bad == null) bad = worn.notFinite();
                         if (bad != null) throw new IllegalArgumentException(bad + " not finite");
                         b = burnt;
-                        extra.add(BedCycle.Condition.BURNING);
-                        notices.add(BURNING + ": the catalyst's coke and sulfide burn in the oxygen fed");
+                        // a bed below its light-off takes a trace: booked, but not called burning
+                        if (taken > ReactorCut.TRACE_KG) {
+                            extra.add(BedCycle.Condition.BURNING);
+                            notices.add(BURNING + ": the catalyst's coke and sulfide burn in the oxygen fed");
+                        }
                     }
                 } catch (RuntimeException e) {
                     failed++;
@@ -954,7 +962,8 @@ public final class ReactorOperation {
     /**
      * Each zone's wear over the cycle (W3.4, W3.6), on the table's passes: {@link Wear#zoneStep} for the cycle's process
      * hours times {@code 8760 / yearProcessHours} (plan T6), the oil scaled by the feed taken over the table's reference
-     * feed, so a cycle at half the feed lays half the metals and a cycle with no feed lays none and runs no step. Sulfiding
+     * feed, so a cycle at half the feed lays half the metals; a cycle with no feed lays no metal and no coke (the coke's level
+     * is the zone's own, as the bed solve takes it with no oil), and its gas still sulfides the bed or strips it. Sulfiding
      * takes its hydrogen sulfide and hydrogen from the gas the cycle holds ({@code out}, the effluent's moles), zone by zone
      * down the bed: where the gas holds less than the step asks, the share moves only as far as the gas allows (conservation:
      * the catalyst's clock runs faster than the gas flows). A compound of the sulfiding's missing from the world's list holds
@@ -963,8 +972,7 @@ public final class ReactorOperation {
     private Worn wear(InForce t, ReactorUnit unit, double feedKilograms, double C, double[] out) {
         var w = t.wearing();
         var ref = t.table().reference();
-        double flow = ref.feedKilogramsPerSecond() > 0 ? feedKilograms / (ref.feedKilogramsPerSecond() * C) : 0;
-        if (!(flow > 0)) return null;
+        double flow = ref.feedKilogramsPerSecond() > 0 ? Math.max(0, feedKilograms) / (ref.feedKilogramsPerSecond() * C) : 0;
         double hours = C / 3600 * 8760 / yearHours.getAsDouble();
         int sulfide = axis.indexOf("HydrogenSulfide");
         boolean sour = sulfide >= 0 && out[sulfide] > 0;
@@ -978,7 +986,8 @@ public final class ReactorOperation {
             var pass = w.passes().get(z);
             if (pass == null || !zone.holds() || !Objects.equals(zone.design(), w.designs().get(z))) continue;
             var c = w.conditions().get(z);
-            var scaled = new Wear.Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * flow, c.hours(), c.cokeLevel(), c.cokeReference(),
+            var scaled = new Wear.Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * flow, c.hours(),
+                    flow > 0 ? c.cokeLevel() : zone.state().coke(), c.cokeReference(),
                     c.vanadium(), c.nickel(), c.asphaltenes(), c.clusterDiameter());
             double kg = zone.catalystKilograms();
             var held = w.held().get(z);
@@ -1049,14 +1058,6 @@ public final class ReactorOperation {
 
     // ---------------- the burn (W3.5) ----------------
 
-    /**
-     * The ratio of carbon monoxide to carbon dioxide leaving burning carbon at {@code kelvin}: {@code 2512 exp(-51843 / (R T))}
-     * (Arthur, 1951; the ratio regenerator models of coked catalysts use): 0.5 at 723 K, 0.2 at 650 K.
-     */
-    static double monoxideRatio(double kelvin) {
-        return 2512 * com.wormzjl.icheme.science.math.DeterministicMath.exp(-51843 / (com.wormzjl.icheme.science.material.IdealGasThermo.R * kelvin));
-    }
-
     /** The first compound of the intakes that burns with oxygen (a flammability record or a petroleum cut) and is above a trace, or null. */
     private String fuel(double[]... intakes) {
         var catalog = world.catalog();
@@ -1101,25 +1102,27 @@ public final class ReactorOperation {
     }
 
     /**
-     * The burn of the cycle's gas {@code gas} (W3.5), zone by zone down the bed from {@code kelvin}, the gas's temperature.
-     * Each zone that holds coke or sulfide burns with the oxygen the gas still holds: its coke's carbon to carbon dioxide and
-     * monoxide in {@link #monoxideRatio} at the zone's inlet, its hydrogen to water, its sulfur and the sulfide's to sulfur
-     * dioxide ({@link Regeneration#burnStep}); where the oxygen is short of all of it, the share the oxygen reaches burns (the
-     * burn is the oxygen's: a front that moves down the bed). The zone's temperature is its inlet's plus what its burn
-     * released over the gas's heat capacity; the zone sinters at it over the cycle's catalyst hours, and the next zone's inlet
-     * is it. A compound the burn makes that the world's list lacks fails the burn, by name. Null with nothing to burn.
+     * The burn of the cycle's gas {@code gas} (W3.5), zone by zone down the bed from {@code kelvin}, the gas's temperature, at
+     * {@code pascal}. Each zone that holds coke or sulfide burns in the gas it receives: its coke's carbon at the rate of the
+     * combustion mechanism's carbon oxidation surface steps (the {@code carbon_oxidation} record, as {@code Decoke} runs them
+     * on a wall: first order in the oxygen's pressure on the pellets' outer surface, the CO/CO2 split its branch ratio) over
+     * the cycle's catalyst hours, so a cold bed does not light off; its hydrogen to water, its sulfur and the sulfide's to
+     * sulfur dioxide ({@link Regeneration#burnStep}; a sulfide with no coke burns at once). Never more than the oxygen the gas
+     * still holds: short of it, the share it reaches burns, so the burn moves down the bed as a front. The zone's temperature
+     * is its inlet's plus what its burn released over the gas's heat capacity; the zone sinters at it, and the next zone's
+     * inlet is it. The catalyst's mass loses the sulfur and gains the oxygen; the coke is the state's and leaves no mass (it
+     * was laid with none). A compound the burn makes that the world's list lacks fails the burn, by name. Null with nothing burnt.
      */
-    private Worn burn(ReactorUnit unit, double[] gas, double kelvin, double C) {
+    private Worn burn(ReactorUnit unit, double[] gas, double kelvin, double pascal, double C) {
         int oxygen = axis.indexOf("Oxygen");
-        double left = gas[oxygen];
         double hours = C / 3600 * 8760 / yearHours.getAsDouble();
-        double capacity = heatCapacity(gas, kelvin);
         var catalog = world.catalog().catalysts();
         var made = new double[axis.size()];
+        var left = gas.clone();
         double heat = 0;
         var zones = new ArrayList<>(unit.zones());
         boolean any = false;
-        for (int z = 0; z < zones.size() && left > 0; z++) {
+        for (int z = 0; z < zones.size() && left[oxygen] > 0; z++) {
             var zone = zones.get(z);
             var s = zone.state();
             if (!zone.holds() || zone.design() == null || !(s.coke() > 0 || s.sulfided() > 0)) continue;
@@ -1127,30 +1130,76 @@ public final class ReactorOperation {
             var held = Wear.sulfurByRole(zone.design(), catalog);
             var solids = Regeneration.solidHeats(zone.design(), catalog);
             double kg = zone.catalystKilograms();
-            double carbon = s.coke() * kg * Regeneration.COKE_CARBON / Wear.CARBON_ATOM, ratio = monoxideRatio(kelvin);
-            var step = Regeneration.burnStep(pellet, s, kg, carbon / (1 + ratio), carbon * ratio / (1 + ratio), kelvin, hours, held, this::formation, solids);
-            double need = -step.conversion().made().getOrDefault("Oxygen", 0.0), share = 1;
-            if (need > left) {
-                // a sulfide with no coke burns whole or waits for the oxygen
-                if (!(carbon > 0)) break;
-                share = left / need;
-                step = Regeneration.burnStep(pellet, s, kg, share * carbon / (1 + ratio), share * carbon * ratio / (1 + ratio), kelvin, hours, held, this::formation, solids);
+            double[] carbon = carbonBurn(left, kelvin, pascal, kg / (pellet.pelletDensity() * pellet.length()), hours * 3600);
+            var step = Regeneration.burnStep(pellet, s, kg, carbon[1], carbon[0], kelvin, hours, held, this::formation, solids);
+            double need = -step.conversion().made().getOrDefault("Oxygen", 0.0);
+            if (!(need > 0)) continue;
+            double share = Math.min(1, left[oxygen] / need);
+            // the oxygen's share: the carbon's (exact while the zone holds coke: the sulfide burns in the coke's proportion),
+            // else the sulfide's
+            CatalystState from = s;
+            double scale = share;
+            if (share < 1 && !(s.coke() > 0)) {
+                from = new CatalystState(s.coke(), s.nickel(), s.vanadium(), s.mouthMetal(), s.mouthShare(), s.sintered(), s.sulfided() * share, s.processHours());
+                scale = 1;
             }
+            step = Regeneration.burnStep(pellet, from, kg, scale * carbon[1], scale * carbon[0], kelvin, hours, held, this::formation, solids);
+            var capacity = heatCapacity(left, kelvin);
             double hot = kelvin + (capacity > 0 ? step.heat() / capacity : 0);
             // the zone sinters at its own temperature; what burns and the heat do not depend on it
-            step = Regeneration.burnStep(pellet, s, kg, share * carbon / (1 + ratio), share * carbon * ratio / (1 + ratio), hot, hours, held, this::formation, solids);
+            step = Regeneration.burnStep(pellet, from, kg, scale * carbon[1], scale * carbon[0], hot, hours, held, this::formation, solids);
+            var next = step.state();
+            if (from != s)
+                next = new CatalystState(next.coke(), next.nickel(), next.vanadium(), next.mouthMetal(), next.mouthShare(), next.sintered(), s.sulfided() * (1 - share), next.processHours());
             for (var e : step.conversion().made().entrySet()) {
                 int i = axis.indexOf(e.getKey());
                 if (i < 0) throw new IllegalArgumentException(e.getKey() + " is not on the world's list");
                 made[i] += e.getValue();
+                left[i] += e.getValue();
             }
-            left = gas[oxygen] + made[oxygen];
+            left[oxygen] = Math.max(0, left[oxygen]);
             heat += step.heat();
             kelvin = hot;
-            zones.set(z, new ReactorUnit.Zone(kg + step.conversion().solid(), zone.design(), step.state()));
+            double cokeBurnt = (s.coke() - next.coke()) * kg;
+            zones.set(z, new ReactorUnit.Zone(kg + step.conversion().solid() + cokeBurnt, zone.design(), next));
             any = true;
         }
         return any ? new Worn(zones, made, heat) : null;
+    }
+
+    /** The combustion mechanism, read once: the carbon oxidation surface steps the burn runs. */
+    private com.wormzjl.icheme.science.combustion.Mechanism combustion;
+
+    /**
+     * The carbon the oxidation surface steps burn over {@code seconds} in gas {@code gas} (moles on the world's list) at
+     * {@code kelvin} and {@code pascal} on {@code surface} m² of coked outer surface: {@code [monoxide, dioxide]}, mol. Only
+     * the steps that take oxygen (the gasification steps by carbon dioxide, steam and hydrogen are left out: their products
+     * are not the burn's, and at a burn's temperature they are slow).
+     */
+    private double[] carbonBurn(double[] gas, double kelvin, double pascal, double surface, double seconds) {
+        if (combustion == null) combustion = com.wormzjl.icheme.science.combustion.Mechanism.of(world.catalog());
+        var m = combustion;
+        var species = m.species();
+        var amounts = new double[species.size()];
+        double total = 0, inside = 0;
+        for (double v : gas) total += Math.max(0, v);
+        for (int k = 0; k < species.size(); k++) {
+            int i = axis.indexOf(species.get(k));
+            amounts[k] = i < 0 ? 0 : Math.max(0, gas[i]);
+            inside += amounts[k];
+        }
+        int o2 = m.index("Oxygen"), co = m.index("CarbonMonoxide"), co2 = m.index("CarbonDioxide");
+        var out = new double[m.steps().size()];
+        m.rates(amounts, Math.max(0, total - inside), kelvin, pascal, 1, surface, out, new com.wormzjl.icheme.science.combustion.Mechanism.Tally());
+        double monoxide = 0, dioxide = 0;
+        for (int j = 0; j < out.length; j++) {
+            var step = m.steps().get(j);
+            var nu = step.coefficients();
+            if (!step.surface() || o2 < 0 || !(nu[o2] < 0) || !(out[j] > 0)) continue;
+            if (co >= 0 && nu[co] > 0) monoxide += out[j] * seconds;
+            else if (co2 >= 0 && nu[co2] > 0) dioxide += out[j] * seconds;
+        }
+        return new double[]{monoxide, dioxide};
     }
 
     /** Whether a zone of {@code t}'s is plugged to the free metal carriers ({@link Regeneration#plugged}) as its state now stands. */

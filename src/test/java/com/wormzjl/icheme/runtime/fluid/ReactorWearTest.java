@@ -92,5 +92,24 @@ class ReactorWearTest {
         assertTrue(after.get(1).state().sulfided() <= after.get(0).state().sulfided(), "the share falls down the bed");
         double kinetic = 1 - Math.exp(-20 * cycleHours(w) / Wear.SULFIDING_HOURS);
         assertTrue(s1 - s0 < kinetic, "the gas, not the kinetics, sets the rate: " + (s1 - s0) + " < " + kinetic);
+
+        // The feed shut: the hydrogen and its sulfide alone go on sulfiding the bed (a plant's gas-phase sulfiding).
+        var r = w.registry.registrations().get(rig.feedValve());
+        var v = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) r.device().control();
+        var shut = new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW,
+                v.targetPressure(), 0, v.volumeTarget(), v.sensor(), v.revision() + 1);
+        w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(rig.feedValve(), new WorldTopologyLedger.Registration(r.device().withControl(shut), r.spec(), r.revision() + 1))),
+                w.ledger.nextIdentity(), null);
+        w.runTo(w.ledger.onlineTick() + 10L * ReactorOperation.CYCLE_TICKS);
+        var dry = w.ledger.reactor(rig.id()).zones();
+        close(rig, 20, "gas sulfiding");
+        var wet = w.ledger.reactor(rig.id()).zones();
+        System.out.println("REACTOR_SULFIDING gas only: zone 1 share " + dry.get(0).state().sulfided() + " -> " + wet.get(0).state().sulfided()
+                + " coke " + dry.get(0).state().coke() + " -> " + wet.get(0).state().coke() + " feed " + op.shown(rig.id()).feedKilogramsPerSecond());
+        assertEquals(0, op.shown(rig.id()).feedKilogramsPerSecond(), 1e-9, "the feed is shut");
+        var seen = op.shown(rig.id());
+        assertTrue(wet.get(0).state().sulfided() > dry.get(0).state().sulfided(), "the gas alone sulfides: converting " + seen.converting() + ", hydrogen "
+                + seen.hydrogenKilogramsPerSecond() + " kg/s, " + seen.notices() + " " + seen.conditions());
+        assertEquals(dry.get(0).state().coke(), wet.get(0).state().coke(), 1e-15, "no oil: no coke laid");
     }
 }

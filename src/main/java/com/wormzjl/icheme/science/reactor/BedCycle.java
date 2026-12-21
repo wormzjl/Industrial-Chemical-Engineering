@@ -407,6 +407,8 @@ public final class BedCycle {
         int nr = records.size(), n = mass.length, words = BedTable.words(n);
         long[] mask = entries.mask();
         double[] values = entries.values();
+        // no entry (a table solved with no oil, a zone with no catalyst: BedTable.Entries.none): the zone converts nothing
+        if (values.length == 0) return new double[BedTable.METAL_CLASSES];
         double kelvin = entries.kelvin();
         int capacity = values.length + n * laws.metals.length;
         int[] planCarrier = new int[capacity], planRecord = new int[capacity];

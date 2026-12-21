@@ -568,8 +568,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         double dt = slice.seconds(time);
         operation.unit(d);
         if (!p.generator()) {
-            double kelvin = node.state().temperature();
-            if (Double.isFinite(kelvin)) inletKelvin.put(new Key(d, p.nozzle), kelvin);
             double target = 0;
             if (cut(r) && r.spec().reactor().outletSet() > 0) {
                 var key = new Key(d, p.nozzle);
@@ -700,9 +698,31 @@ public final class ReactorCut implements IslandCoordinator.Ports {
             PortAccounts.solids(solids, b);
         }
         if (moles == null) return;
+        arriving(graph, moles.keySet());
         Map<Long, TagSet[]> moved = tagged() ? PortAccounts.tagsMoved(island, own, axis, tags, result, moles) : Map.of();
         for (var e : moles.entrySet()) credit(island, mine(e.getKey()), e.getValue(), energy.get(e.getKey()), solids.get(e.getKey()), moved.get(e.getKey()), start, end);
         operation.booked();
+    }
+
+    /**
+     * Each inlet port's arriving temperature, read where the island's interval left it: the state of the node at the far end
+     * of the pipe that reaches the port (the port node's own state is a stand-in). A port with no such node keeps its last.
+     */
+    private void arriving(PassiveNetwork graph, java.util.Set<Long> booked) {
+        var nodes = graph.reservoirs();
+        for (int k = 0; k < nodes.size(); k++) {
+            var port = nodes.get(k);
+            if (!booked.contains(port.id())) continue;
+            var p = mine(port.id());
+            if (p == null || p.generator()) continue;
+            for (var pipe : graph.pipes()) {
+                int far = pipe.first() == k ? pipe.second() : pipe.second() == k ? pipe.first() : -1;
+                if (far < 0) continue;
+                double kelvin = nodes.get(far).state().temperature();
+                if (Double.isFinite(kelvin) && kelvin > 0) inletKelvin.put(new Key(p.reactor, p.nozzle), kelvin);
+                break;
+            }
+        }
     }
 
     /** Books one node's transfer into its nozzle's account, logs its mass, and dates a wake for each reader whose plan it moves. */
