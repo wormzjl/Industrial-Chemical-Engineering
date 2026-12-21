@@ -269,6 +269,53 @@ class BedShiftTest {
         assertTrue(refused.reason().contains("budget"), refused.reason());
     }
 
+    /**
+     * Water on the bed's axis (review W2R-10): the diesel's bed with water vapour in its hydrogen at 350 °C and 60 bar (1 % of
+     * the gas's moles, below water's dew point there) solves, the water carried as vapour; only a free aqueous phase in the
+     * bed is refused, with its reason.
+     */
+    @Test void aBedCarriesWaterVapour() {
+        var wet = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).on(BedSolvePlugTest.AXIS.components(), true));
+        var axis = wet.axis(CATALOG.tags());
+        int water = axis.components().indexOf("Water");
+        assertTrue(water >= 0, "water is on the wet axis: " + axis.components());
+        var c = CASES.getAsJsonObject("sulfurPlug");
+        var op = Op.of(c.getAsJsonObject("op"));
+        var properties = Properties.of(c.getAsJsonObject("properties"));
+        double kilograms = op.lhsv() * 999 * properties.gravity() * (2000 / pellet("chelated").bulkDensity()) / 3600;
+        double hydrogenMoles = op.gasToOil() / NORMAL_CUBIC_METRE / (999 * properties.gravity()) * kilograms;
+        var plug = BedSolvePlugTest.streams(Feed.of(c.getAsJsonObject("feed")), new Op(600, 1e6, 1e6, 1, 0, "three", 1), properties, kilograms, null)[0];
+        var oil = BedStream.empty(axis.components().size(), axis.tags().size());
+        for (int i = 0; i < BedSolvePlugTest.AXIS.components().size(); i++) {
+            int j = axis.components().indexOf(BedSolvePlugTest.AXIS.components().get(i));
+            oil.moles()[j] = plug.moles()[i];
+            for (int t = 0; t < BedSolvePlugTest.AXIS.tags().size(); t++) oil.tags()[axis.tag(BedSolvePlugTest.AXIS.tags().get(t))][j] = plug.tags()[t][i];
+        }
+        var gas = BedStream.empty(axis.components().size(), axis.tags().size());
+        gas.moles()[axis.hydrogen()] = hydrogenMoles;
+        gas.moles()[water] = .01 * hydrogenMoles;
+        double kelvin = 623.15, pascal = 6e6;
+        var inletFlash = wet.tp(kelvin, pascal, oil.plus(gas).moles(), () -> { });
+        assertInstanceOf(Phases.class, inletFlash, () -> "the wet inlet flashes: " + inletFlash);
+        var feed = new BedStream(oil.moles(), oil.tags(), ((Phases) wet.tp(kelvin, pascal, oil.moles(), () -> { })).enthalpy());
+        var hydrogen = new BedStream(gas.moles(), gas.tags(), ((Phases) wet.tp(kelvin, pascal, gas.moles(), () -> { })).enthalpy());
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(pascal, new double[0]));
+        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, axis, BedSolve.Cuts.of(CATALOG, PACKAGE, axis),
+                List.of(CatalystState.fresh(1)), feed, hydrogen, List.of(), 20);
+        var outcome = BedSolve.solve(inputs, wet, () -> { });
+        assertInstanceOf(BedSolve.Solved.class, outcome, () -> "the wet bed solves: " + outcome);
+        var r = BedCycle.step(((BedSolve.Solved) outcome).table(), new BedCycle.Taken(feed.times(5), hydrogen.times(5), BedStream.empty(axis.components().size(), axis.tags().size()), 5),
+                Double.POSITIVE_INFINITY, design);
+        assertEquals(gas.moles()[water] * 5, r.effluent().moles()[water], 1e-12 * gas.moles()[water] * 5, "the water passes the bed as it came");
+        // a free aqueous phase: water at 10 times the gas's moles at 350 K is refused, with its reason
+        var flooded = oil.plus(gas).moles().clone();
+        flooded[water] = 10 * hydrogenMoles;
+        var free = wet.tp(350, pascal, flooded, () -> { });
+        assertInstanceOf(BedThermo.Refused.class, free, () -> "liquid water is refused: " + free);
+        assertTrue(((BedThermo.Refused) free).reason().contains("aqueous"), ((BedThermo.Refused) free).reason());
+    }
+
     @Test void theHydrogenRateMovesTheMixtureShift() {
         var d = diesel(618.15);
         double[] mass = AXIS.molarMass();
