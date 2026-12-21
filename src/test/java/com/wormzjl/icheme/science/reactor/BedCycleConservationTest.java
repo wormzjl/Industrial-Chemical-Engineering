@@ -50,7 +50,7 @@ class BedCycleConservationTest {
     }
 
     /**
-     * A table drawn from {@code random}: every record on every cut in two zones, cracking on the heavier cuts, a priced quench
+     * A table drawn from {@code random}: every record on every cut in two zones, cracking on the heavier cuts, a quench
      * above the second zone; each zone at one solve temperature and one kernel, the metals at one extent a record, as the solve
      * writes them (the columns of 2026-12-12).
      */
@@ -111,7 +111,9 @@ class BedCycleConservationTest {
                 }
             }
             var entries = new BedTable.Entries(mask, values.stream().mapToDouble(Double::doubleValue).toArray(), kelvin, new BedTable.KernelRows(rows, g));
-            zones.add(new BedTable.Zone(entries, z == 0 ? Double.NaN : -2e4 + 4e4 * random.nextDouble(), 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
+            // the draw that priced a quench before the quench entered with its own energy: kept, so the stream of draws is unchanged
+            if (z > 0) random.nextDouble();
+            zones.add(new BedTable.Zone(entries, 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
                     5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, new double[BedTable.METAL_CLASSES]));
         }
         long[] all = new long[words];

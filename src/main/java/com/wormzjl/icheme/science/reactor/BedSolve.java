@@ -277,15 +277,11 @@ public final class BedSolve {
         double cumulativeDrop = 0;
         for (int z = 0; z < zones; z++) {
             var zone = design.zones().get(z);
-            double price = Double.NaN; // the quench priced uniformly per mole: its enthalpy over its moles
             if (z > 0 && z - 1 < in.quench().size()) {
                 var q = in.quench().get(z - 1);
                 double moles = 0;
                 for (double m : q.moles()) moles += m;
-                if (moles > 0) {
-                    price = q.enthalpy() / moles;
-                    stream = stream.plus(q);
-                }
+                if (moles > 0) stream = stream.plus(q);
             }
             var flash = flash(thermo, pascal, stream, guess, checkpoint);
             if (!(flash instanceof Phases phases)) return new Refused("zone " + (z + 1) + "'s inlet: " + ((BedThermo.Refused) flash).reason());
@@ -306,7 +302,7 @@ public final class BedSolve {
                 double t = phases.kelvin();
                 double[] wellKelvin = new double[wellCount];
                 java.util.Arrays.fill(wellKelvin, t);
-                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), price, t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
+                zoneRows.add(new BedTable.Zone(BedTable.Entries.none(in.records().size(), mass.length), t, t, t, t, 0, wellKelvin, 0, 1, new double[BedTable.METAL_CLASSES]));
                 continue;
             }
             var solvedZone = zone(in, laws, thermo, checkpoint, probes, z, pellet.get(), stream, phases, slope, notices);
@@ -321,7 +317,7 @@ public final class BedSolve {
             zoneDrop[z] = done.drop;
             double[] deposit = new double[BedTable.METAL_CLASSES];
             for (int q = 0; q < deposit.length; q++) deposit[q] = feedMass > 0 ? done.removed[q] * done.cutMass / feedMass : 0;
-            zoneRows.add(new BedTable.Zone(done.entries, price, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
+            zoneRows.add(new BedTable.Zone(done.entries, phases.kelvin(), done.halfKelvin, done.outletKelvin, done.meanKelvin, feedMass > 0 ? done.heat / feedMass : 0,
                     done.wellKelvin, done.drop, done.wetting, deposit));
             if (done.pellet.limitKelvin() < done.hottest) notices.add(BedTable.Notice.EXCURSION);
             stream = done.outlet;
