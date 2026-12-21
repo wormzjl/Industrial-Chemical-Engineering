@@ -816,20 +816,25 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      * the default with no repair; a field that is damaged, out of range or on a structure that is no trickle-bed reactor is
      * dropped, a named repair.
      */
-    private static ShapeRepair.Read reactorFields(CompoundTag tag, ShapeRepair.Read read) {
+    private static ShapeRepair.Read reactorFields(CompoundTag tag, ShapeRepair.Read read, int savedSupport) {
         var shape = read.shape();
         var repairs = new java.util.ArrayList<>(read.repairs());
         String kind = shape.kind().name().toLowerCase(Locale.ROOT);
         boolean reactor = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR;
-        // The skirt first: one under the saved zones' least support is raised, so they are kept (ShapeRepair.reactorSupport).
+        // The skirt first: the saved one where the saved zones allow it, one under their least raised to it, so they are kept
+        // (ShapeRepair.reactorSupport). A skirt the read itself repaired (past the largest) is taken as repaired.
         var saved = tag.contains("ZoneHeights") ? doubles(tag, "ZoneHeights") : null;
         int savedMask = tag.contains("QuenchMask") ? tag.getInt("QuenchMask") : EquipmentShape.ALL_QUENCH;
-        if (reactor && saved != null) shape = ShapeRepair.reactorSupport(shape, saved, savedMask, repairs);
+        int support = reactor && saved != null ? ShapeRepair.reactorSupport(shape, Math.min(savedSupport, shape.support()), saved, savedMask, repairs) : shape.support();
         if (tag.contains("ZoneHeights")) {
             // Zones and mask together, so neither is checked against the other's default; the mask alone where it is refused.
-            int mask = reactor && saved != null && stated(shape, saved, List.of(), savedMask) ? savedMask : EquipmentShape.ALL_QUENCH;
-            if (reactor && saved != null && stated(shape, saved, List.of(), mask)) shape = shape.withStated(shape.support(), saved, mask);
-            else repairs.add("zone heights " + (saved == null ? "damaged" : saved) + " on a " + kind + " -> computed");
+            int mask = reactor && saved != null && stated(shape, support, saved, List.of(), savedMask) ? savedMask : EquipmentShape.ALL_QUENCH;
+            if (reactor && saved != null && stated(shape, support, saved, List.of(), mask)) shape = shape.withStated(support, saved, mask);
+            else {
+                repairs.add("zone heights " + (saved == null ? "damaged" : saved) + " on a " + kind + " -> computed");
+                // Read on the computed beds' least (readShape): a lower saved skirt rose with the zones dropped.
+                if (reactor && shape.support() > savedSupport) repairs.add("support " + savedSupport + " -> " + shape.support());
+            }
         }
         if (tag.contains("QuenchMask") && shape.quenchMask() != savedMask) {
             if (reactor && stated(shape, shape.zoneHeights(), List.of(), savedMask)) shape = shape.withQuench(savedMask);
@@ -845,8 +850,13 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
 
     /** Whether a trickle-bed reactor {@code shape} may state these fields (they are checked before the shape is made). */
     private static boolean stated(EquipmentShape shape, List<Double> zones, List<Double> wells, int mask) {
+        return stated(shape, shape.support(), zones, wells, mask);
+    }
+
+    /** {@link #stated(EquipmentShape, List, List, int)} on a skirt {@code support} m high. */
+    private static boolean stated(EquipmentShape shape, int support, List<Double> zones, List<Double> wells, int mask) {
         try {
-            com.wormzjl.icheme.science.equipment.ShapeRepair.checkReactor(shape, zones, wells, mask);
+            com.wormzjl.icheme.science.equipment.ShapeRepair.checkReactor(shape, support, zones, wells, mask);
             return true;
         } catch (IllegalArgumentException refused) {
             return false;
@@ -868,7 +878,11 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
                 throw new IllegalArgumentException("Obsolete gas turbine shape");
         }
         ShapeRepair.kind(fields.kind()).ifPresent(kind -> UnitDesign.requireCatalogLength(kind, fields.diameter(), fields.length()));
-        var read = ShapeRepair.read(fields);
+        // A trickle bed's stated zones may allow a lower skirt than its computed beds (shape fields 21): its shape is read on
+        // the computed least, and the zones then take the skirt as saved (reactorFields).
+        int savedSupport = fields.support();
+        boolean stated = tag.contains("ZoneHeights") && EquipmentShape.Kind.TRICKLE_BED_REACTOR.name().equalsIgnoreCase(fields.kind());
+        var read = ShapeRepair.read(stated ? ShapeRepair.computedSkirt(fields) : fields);
         if (read.shape() != null && read.shape().column()) {
             var shape = read.shape();
             var trays = shape.trays().withDesignSpecs(ColumnDesignTags.readSpecs(tag));
@@ -939,7 +953,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             }
         }
         if (read.shape() != null && (tag.contains("ZoneHeights") || tag.contains("Thermowells") || tag.contains("QuenchMask")))
-            read = reactorFields(tag, read);
+            read = reactorFields(tag, read, stated ? savedSupport : read.shape().support());
         if(read.shape()!=null && read.shape().kind()==EquipmentShape.Kind.EXCHANGER) {
             // An exchanger's type by name: a name this build does not have reads standard, a repair.
             var repairs = new java.util.ArrayList<>(read.repairs());
