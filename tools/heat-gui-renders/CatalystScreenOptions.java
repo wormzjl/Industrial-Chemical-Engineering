@@ -44,9 +44,8 @@ final class CatalystScreenOptions {
                 designer("reactor-designer-b-profiles", 2, Glass.B_PROFILES),
                 designer("reactor-designer-catalyst-life", 3, Glass.LIFE),
                 designer("reactor-designer-catalyst", 1, Glass.B_REACTOR),
-                shop("catalyst-shop-a-design", true, false),
-                shop("catalyst-shop-b-design", false, false),
-                shop("catalyst-shop-test", true, true),
+                shop("catalyst-shop-a-design", false),
+                shop("catalyst-shop-test", true),
                 overview("reactor-overview-a", false),
                 overview("reactor-overview-b", true));
     }
@@ -562,7 +561,7 @@ final class CatalystScreenOptions {
     static final Map<String, String> SHOP_VALUES = Map.of("size", "1.3", "ratio", "3.0", "volume", "0.55", "pore", "9.0", "macro", "0",
             "mo", "20.0", "ni", "4.5", "p", "1.5");
 
-    static GuiPrototypes.Prototype shop(String file, boolean optionA, boolean test) {
+    static GuiPrototypes.Prototype shop(String file, boolean test) {
         return new GuiPrototypes.Prototype(file, 464, HEIGHT, (d, s) -> {
             d.skin.page(d.c, new Rect(0, 0, d.w, d.h));
             d.title("Catalyst shop");
@@ -573,8 +572,7 @@ final class CatalystScreenOptions {
             d.skin.vDivider(d.c, side + 13, top, bottom);
             var box = d.well(new Rect(side + 15, 72, d.w - side - 20, d.h - 50 - 72));
             if (test) testTable(d, box);
-            else if (optionA) shopA(d, box);
-            else shopB(d, box);
+            else shopA(d, box);
             // The footer: Close at the left, then (on Design) Copy from item and Save design, the confirm one.
             d.skin.hDivider(d.c, 8, d.w - 8, d.h - 35);
             String[] texts = test ? new String[]{"Close"} : new String[]{"Close", "Copy from item", "Save design"};
@@ -787,13 +785,6 @@ final class CatalystScreenOptions {
         pore(d.c, new Rect(box.x() + 68, box.y() + 1, box.w() - 70, topH - 1), 13, false);
         d.c.fill(box.x() + 2, box.y() + topH + 1, box.right() - 2, box.y() + topH + 2, alpha(Palette.LINE, 0x90));
         scrolledTable(d, new Rect(box.x() + 1, box.y() + topH + 4, box.w() - 2, box.h() - topH - 5));
-    }
-
-    static void shopB(GuiPrototypes.Door d, Rect box) {
-        int part = box.w() * 3 / 5;
-        pore(d.c, new Rect(box.x() + 1, box.y() + 1, part - 3, box.h() - 2), 56, true);
-        d.c.fill(box.x() + part, box.y() + 2, box.x() + part + 1, box.bottom() - 2, alpha(Palette.LINE, 0x90));
-        scrolledTable(d, new Rect(box.x() + part + 2, box.y() + 1, box.w() - part - 3, box.h() - 2));
     }
 
     /**

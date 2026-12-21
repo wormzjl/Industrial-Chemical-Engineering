@@ -1,76 +1,570 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.ClientConfig;
+import com.wormzjl.icheme.client.gui.common.CatalystShopColumn;
+import com.wormzjl.icheme.client.gui.common.CatalystShopDraft;
+import com.wormzjl.icheme.client.gui.common.CatalystTestRunner;
+import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
+import com.wormzjl.icheme.client.gui.common.PelletGlass;
+import com.wormzjl.icheme.client.gui.common.ProcessUi;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
+import com.wormzjl.icheme.client.gui.common.kit.Column;
+import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
+import com.wormzjl.icheme.client.gui.common.kit.KitDoor;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.client.gui.common.kit.RotarySwitchWidget;
+import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
+import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
+import com.wormzjl.icheme.client.gui.common.kit.SkinField;
+import com.wormzjl.icheme.network.CatalystShopNetwork;
+import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.science.catalyst.CatalystCatalog;
+import com.wormzjl.icheme.science.catalyst.CatalystDesign;
+import com.wormzjl.icheme.science.catalyst.Pellet;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.reactor.CatalystTrial;
 import com.wormzjl.icheme.world.inventory.CatalystShopGeometry;
 import com.wormzjl.icheme.world.inventory.CatalystShopMenu;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * The catalyst shop's plain screen (batch 2026-12-12-catalyst-item-shop, C1.4): the kit's door in the client's theme with the
- * Input and Output groups, their slots' wells and the player's inventory; the game draws the items. No design controls: the
- * shop's real screen is package C2's.
+ * The catalyst shop's screen (batch 2026-12-12-catalyst-item-shop, C2; CATALYST_SCREENS_PLAN.md 3, option A): the title strip,
+ * the tabs Design, Test, Make and Regenerate, and each page's door column from {@link CatalystShopColumn}. Design edits a
+ * draft ({@link CatalystShopDraft}) beside the pellet's glass ({@link PelletGlass}); Test runs the draft on the three standard
+ * feeds on its own thread ({@link CatalystTestRunner}), any edit stopping the run; Make and Regenerate show the shop's two
+ * slots and the player's inventory, and send C1.5's packets. A press waits, shown on the column's last row (or the message
+ * display), until the shop's answer reaches the menu.
  */
 public final class CatalystShopScreen extends AbstractContainerScreen<CatalystShopMenu> {
-    private static final Rect INPUT_GROUP = new Rect(CatalystShopGeometry.INPUT_X, CatalystShopGeometry.TOP, CatalystShopGeometry.GROUP_WIDTH, CatalystShopGeometry.GROUP_HEIGHT),
-            OUTPUT_GROUP = new Rect(CatalystShopGeometry.OUTPUT_X, CatalystShopGeometry.TOP, CatalystShopGeometry.GROUP_WIDTH, CatalystShopGeometry.GROUP_HEIGHT);
+    /** The design a new screen's draft starts from: the catalog's reference nickel-molybdenum. */
+    public static final String START = "nickel_molybdenum_1994";
+    /** The reference the sites' bars stand against. */
+    public static final String REFERENCE = "nickel_molybdenum_1994";
+    /** The count of items made, at most. */
+    public static final int MOST = 64;
+
+    private CatalystShopColumn.Page page = CatalystShopColumn.Page.DESIGN;
+    private final KitDoor door = new KitDoor();
+    private final ScrollView glassScroll = new ScrollView();
+    private final CatalystShopDraft draft;
+    private final CatalystTestRunner runner = new CatalystTestRunner(MaterialRuntime::active);
+    private CatalystTrial.Feed feed = CatalystTrial.Feed.DIESEL;
+    private boolean pickingSupport, pickingMetal, pickingAdditive;
+    /** On a compact screen: whether the pane shows the glass rather than the door's entries. */
+    private boolean showGlass;
+    /** Whether the next layout scrolls the door to its end: a press or an answer on a page whose last row says it. */
+    private boolean toEnd;
+    /** The shop has no help tour: nothing takes the input before the door. */
+    private static final DoorInput.Overlay NO_TOUR = new DoorInput.Overlay() {
+        @Override public boolean isOpen() {
+            return false;
+        }
+
+        @Override public boolean mouseClicked(net.minecraft.client.gui.Font font, int width, int height, double x, double y) {
+            return false;
+        }
+
+        @Override public void render(GuiGraphics g, net.minecraft.client.gui.Font font, int width, int height, int mouseX, int mouseY) {
+        }
+    };
+    private String count = "1";
+    private CatalystDesign.Delivery makeDelivery = CatalystDesign.Delivery.OXIDE;
+    /** The draft read and checked, or its refusal; the last valid design's pellet for the glass. */
+    private @Nullable CatalystDesign valid;
+    private String refusal = "";
+    private @Nullable Pellet pellet;
+    /** A press waiting for its answer: the answer the menu held at the press; the answer's line once it came. */
+    private boolean waiting;
+    private @Nullable CatalystShopNetwork.Answer seen;
+    private String answer = "";
+    private boolean refused;
+    private @Nullable String hovered;
+    private String signature = "";
 
     public CatalystShopScreen(CatalystShopMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = CatalystShopGeometry.WIDTH;
-        imageHeight = CatalystShopGeometry.HEIGHT;
+        var designs = catalog().designs();
+        var start = designs.get(START) != null ? designs.get(START) : designs.values().iterator().next();
+        draft = CatalystShopDraft.of(start.design());
+        seen = menu.answer();
+        check();
     }
 
-    private static String tr(String key) {
-        return Component.translatable("gui.icheme.catalyst_shop." + key).getString();
+    private static CatalystCatalog catalog() {
+        return MaterialRuntime.active().catalysts();
+    }
+
+    private static Skin skin() {
+        return ClientConfig.skin();
+    }
+
+    private static String tr(String key, Object... args) {
+        return Component.translatable("gui.icheme." + key, args).getString();
+    }
+
+    private boolean canEdit() {
+        return minecraft != null && minecraft.player != null && minecraft.player.mayBuild();
+    }
+
+    /** Reads the draft: the design or its refusal; the glass keeps the last valid pellet. */
+    private void check() {
+        try {
+            valid = draft.design(catalog());
+            refusal = "";
+            pellet = Pellet.of(valid, catalog());
+        } catch (CatalystShopDraft.Refusal r) {
+            valid = null;
+            refusal = r.text(CatalystShopScreen::tr);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            valid = null;
+            refusal = tr(CatalystShopColumn.KEY + "refusal", String.valueOf(e.getMessage()));
+        }
+    }
+
+    private List<CatalystShopColumn.Entry> entries(java.util.Collection<String> ids, String prefix) {
+        var out = new ArrayList<CatalystShopColumn.Entry>();
+        for (String id : ids) out.add(new CatalystShopColumn.Entry(id, tr(CatalystShopColumn.KEY + prefix + id)));
+        return out;
+    }
+
+    private CatalystShopColumn.Shown shown() {
+        var t = (com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts) CatalystShopScreen::tr;
+        var c = catalog();
+        return switch (page) {
+            case DESIGN -> {
+                var addableMetals = new ArrayList<String>(c.phases().keySet());
+                addableMetals.removeAll(draft.metals);
+                var addableAdditives = new ArrayList<>(CatalystShopDraft.ADDITIVES);
+                addableAdditives.removeAll(draft.additives);
+                String support = draft.support.map(s -> tr(CatalystShopColumn.KEY + "support." + s)).orElse(tr(CatalystShopColumn.KEY + "support.none"));
+                boolean zeolite = draft.support.map(s -> c.supports().get(s)).map(s -> s.zeolite()).orElse(false);
+                var supports = new ArrayList<CatalystShopColumn.Entry>();
+                supports.add(new CatalystShopColumn.Entry("none", tr(CatalystShopColumn.KEY + "support.none")));
+                supports.addAll(entries(c.supports().keySet(), "support."));
+                yield CatalystShopColumn.design(new CatalystShopColumn.Design(draft.form, support, pickingSupport, supports, zeolite,
+                        draft.texture == CatalystDesign.Texture.FINISHED, entries(draft.metals, "phase."), pickingMetal, entries(addableMetals, "phase."),
+                        entries(draft.additives, "additive."), pickingAdditive, entries(addableAdditives, "additive."), draft.preparation, draft.delivery, refusal,
+                        canEdit(), draft.text("name").trim()), menu.designs().stream().map(d -> d.name()).toList(), t);
+            }
+            case TEST -> {
+                var r = runner.results();
+                String state;
+                boolean wait = false;
+                if (valid == null) state = refusal;
+                else if (r == null || !r.design().equals(valid)) state = tr(CatalystShopColumn.KEY + "test.none");
+                else if (r.running()) {
+                    int done = (int) r.outcomes().stream().filter(o -> o != null).count();
+                    state = tr(CatalystShopColumn.KEY + "test.running", done + 1, CatalystTrial.Feed.values().length);
+                    wait = true;
+                } else state = r.broken().isEmpty() ? tr(CatalystShopColumn.KEY + "test.done") : tr(CatalystShopColumn.KEY + "test.broken", r.broken());
+                yield CatalystShopColumn.test(new CatalystShopColumn.Test(feed, valid != null && !runner.running(), state, wait), t);
+            }
+            case MAKE -> CatalystShopColumn.make(new CatalystShopColumn.Make(valid == null ? "" : valid.name(), count, makeDelivery,
+                    canEdit(), canEdit() && valid != null, waiting ? tr(CatalystShopColumn.KEY + "waiting") : answer, waiting, refused), t);
+            case REGENERATE -> {
+                var stack = menu.getSlot(0).getItem();
+                var design = stack.get(ModItems.CATALYST_DESIGN.get());
+                String input = stack.isEmpty() ? tr(CatalystShopColumn.KEY + "regenerate.empty")
+                        : design == null ? tr(CatalystShopColumn.KEY + "regenerate.blank") : tr(CatalystShopColumn.KEY + "regenerate.input", design.name());
+                yield CatalystShopColumn.regenerate(new CatalystShopColumn.Regenerate(input, canEdit() && design != null,
+                        waiting ? tr(CatalystShopColumn.KEY + "waiting") : answer, waiting, refused), t);
+            }
+        };
+    }
+
+    /** Whether the door shows its rows: always, but on a compact screen's Design and Test pages only while the glass is not shown. */
+    private boolean doorShown() {
+        return page.slots() || !CatalystShopColumn.compact(imageWidth) || !showGlass;
+    }
+
+    /** Whether the glass shows: beside the door, or in its place on a compact screen while chosen. */
+    private boolean glassShown() {
+        return !page.slots() && (!CatalystShopColumn.compact(imageWidth) || showGlass);
+    }
+
+    /** The door's rows as drawn: none while a compact screen shows the glass. */
+    private List<Column.Row> doorRows(CatalystShopColumn.Shown shown) {
+        return doorShown() ? shown.rows() : List.of();
+    }
+
+    private TitleStrip.Strip strip() {
+        return TitleStrip.placeKeys(imageWidth, 1, title.getString(), GuiCanvas.measure(font));
     }
 
     @Override
     protected void init() {
+        imageWidth = CatalystShopColumn.imageWidth(width);
+        imageHeight = CatalystShopColumn.imageHeight(height);
         super.init();
         titleLabelY = -1000;
         inventoryLabelY = -1000;
+        menu.showSlots(page.slots());
+        var m = GuiCanvas.measure(font);
+        var shown = shown();
+        var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
+        door.layout(area, CatalystShopColumn.tallest(doorRows(shown), area), m);
+        // A press or an answer on Make or Regenerate brings the column's last row, where it is said, into view.
+        if (toEnd) door.view().scrollTo(door.view().max());
+        toEnd = false;
+        door.keep(this::box, (spec, slot) -> addRenderableWidget(SkinButton.of(spec, slot, this::act, CatalystShopScreen::skin)),
+                (spec, slot) -> addRenderableWidget(RotarySwitchWidget.of(spec, slot, CatalystShopScreen::skin, () -> false, this::act)));
+        signature = signature(shown);
+        var pages = CatalystShopColumn.Page.values();
+        var tabs = FluidGuiLayout.tabs(imageWidth, pages.length);
+        for (int i = 0; i < pages.length; i++) {
+            var p = pages[i];
+            var slot = tabs.get(i);
+            var tab = push(tr(CatalystShopColumn.KEY + "page." + p.key()), new Rect(slot.x(), 29, slot.width(), 18), () -> {
+                page = p;
+                answer = "";
+                refused = false;
+                pickingSupport = pickingMetal = pickingAdditive = false;
+                glassScroll.reset();
+                rebuildWidgets();
+            }).latched(p == page);
+            tab.active = p != page;
+            tab.setTooltip(Tooltip.create(Component.translatable("gui.icheme." + CatalystShopColumn.KEY + "page." + p.key() + ".hint")));
+        }
+        if (!page.slots() && CatalystShopColumn.compact(imageWidth)) {
+            var keys = CatalystShopColumn.showKeys(imageWidth);
+            String glassKey = page == CatalystShopColumn.Page.DESIGN ? "show.pellet" : "show.results";
+            for (int i = 0; i < 2; i++) {
+                boolean glass = i == 1;
+                String k = glass ? glassKey : "show.entries";
+                var key = push(tr(CatalystShopColumn.KEY + k), keys.get(i), () -> {
+                    showGlass = glass;
+                    rebuildWidgets();
+                }).latched(showGlass == glass);
+                key.active = showGlass != glass;
+                key.setTooltip(Tooltip.create(Component.translatable("gui.icheme." + CatalystShopColumn.KEY + k + ".hint")));
+            }
+        }
+        String theme = tr(ClientConfig.theme() == ClientConfig.Theme.DARK ? "fluid.theme.dark" : "fluid.theme.light");
+        var keys = FluidGuiLayout.titleKeys(imageWidth, false);
+        push(theme, keys.get(0), () -> {
+            ClientConfig.toggleTheme();
+            rebuildWidgets();
+        }).icon(Skin.Icon.THEME).setTooltip(Tooltip.create(Component.literal(theme + "\n").append(Component.translatable("gui.icheme.fluid.theme.hint"))));
+        int x = 10, by = imageHeight - 27;
+        for (var spec : shown.footer()) {
+            int w = Math.max(50, font.width(spec.text()) + 14);
+            var b = push(spec.text(), new Rect(x, by, w, 18), () -> act(spec.key()));
+            b.active = spec.active();
+            if (spec.key().equals(shown.primary())) b.primary(true);
+            if (spec.hint() != null) b.setTooltip(Tooltip.create(Component.literal(spec.hint())));
+            x += w + 6;
+        }
+        door.place(leftPos, topPos);
+    }
+
+    private SkinButton push(String text, Rect at, Runnable run) {
+        return addRenderableWidget(new SkinButton(leftPos + at.x(), topPos + at.y(), at.w(), at.h(), Component.literal(text), b -> run.run(), CatalystShopScreen::skin));
+    }
+
+    /** An entry: the draft's text, its edits read at once (the run in hand stops). */
+    private AbstractWidget box(Column.Field f, Rect slot) {
+        var box = new SkinField(font, slot.x(), slot.y(), slot.w(), slot.h(), Component.literal(f.label()), CatalystShopScreen::skin);
+        box.setMaxLength(f.key().equals("name") ? CatalystDesign.LONGEST_NAME : 12);
+        boolean counting = f.key().equals("count");
+        box.setValue(counting ? count : draft.text(f.key()));
+        box.setEditable(canEdit());
+        box.setResponder(text -> {
+            if (counting) {
+                count = text;
+                return;
+            }
+            if (text.equals(draft.text(f.key()))) return;
+            draft.set(f.key(), text);
+            edited();
+        });
+        String label = f.label().isEmpty() ? tr(CatalystShopColumn.KEY + "name") : f.label();
+        box.setTooltip(Tooltip.create(Component.literal(f.hint() == null ? label : label + "\n" + f.hint())));
+        return addRenderableWidget(box);
+    }
+
+    /** The draft changed: the run in hand stops, and the page is read again. */
+    private void edited() {
+        runner.cancel();
+        check();
+        if (!signature(shown()).equals(signature)) door.rebuildKeepingEntry(this, this::rebuildWidgets);
+    }
+
+    private void act(String key) {
+        // A reader may look and run the test (it touches nothing); every other key edits or asks the shop.
+        if (!canEdit() && !key.equals("close") && !key.startsWith("feed:") && !key.equals("run")) return;
+        boolean edit = true;
+        if (key.equals("close")) {
+            onClose();
+            return;
+        } else if (key.startsWith("form:")) draft.form = CatalystDesign.Form.valueOf(key.substring(5).toUpperCase(Locale.ROOT));
+        else if (key.equals("supports")) {
+            pickingSupport = !pickingSupport;
+            edit = false;
+        } else if (key.startsWith("support:")) {
+            String id = key.substring(8);
+            draft.support(id.equals("none") ? Optional.empty() : Optional.of(id));
+            pickingSupport = false;
+        } else if (key.equals("add_metal")) {
+            pickingMetal = !pickingMetal;
+            edit = false;
+        } else if (key.startsWith("phase:")) {
+            draft.addMetal(key.substring(6));
+            pickingMetal = false;
+        } else if (key.equals("add_additive")) {
+            pickingAdditive = !pickingAdditive;
+            edit = false;
+        } else if (key.startsWith("additive:")) {
+            draft.addAdditive(key.substring(9));
+            pickingAdditive = false;
+        } else if (key.startsWith("prep:")) draft.preparation = CatalystDesign.Preparation.valueOf(key.substring(5).toUpperCase(Locale.ROOT));
+        else if (key.startsWith("delivery:")) draft.delivery = CatalystDesign.Delivery.valueOf(key.substring(9).toUpperCase(Locale.ROOT));
+        else if (key.startsWith("load:")) {
+            // A saved design into the draft: the shop's list as the menu last received it.
+            int i = Integer.parseInt(key.substring(5));
+            var saved = menu.designs();
+            if (i < 0 || i >= saved.size()) return;
+            draft.load(saved.get(i).design());
+            draft.set("name", saved.get(i).name());
+        }
+        else {
+            edit = false;
+            switch (key) {
+                case "copy" -> copy();
+                case "save" -> {
+                    if (valid != null) press(() -> CatalystShopNetwork.sendSave(menu.containerId, valid.name(), valid));
+                }
+                case "run" -> {
+                    if (valid != null) runner.run(valid);
+                }
+                case "make" -> {
+                    int items = items();
+                    if (items < 1) {
+                        answer = Component.translatable("message.icheme.catalyst_shop.count", count.trim()).getString();
+                        refused = true;
+                    } else if (valid != null) press(() -> CatalystShopNetwork.sendMake(menu.containerId, valid, items, makeDelivery));
+                }
+                case "regenerate" -> press(() -> CatalystShopNetwork.sendRegenerate(menu.containerId));
+                case "delete" -> {
+                    String name = draft.text("name").trim();
+                    if (menu.designs().stream().anyMatch(d -> d.name().equals(name))) press(() -> CatalystShopNetwork.sendDelete(menu.containerId, name));
+                }
+                default -> {
+                    if (key.startsWith("feed:")) for (var f : CatalystTrial.Feed.values())
+                        if (key.equals("feed:" + f.key)) feed = f;
+                    if (key.startsWith("make_delivery:"))
+                        makeDelivery = CatalystDesign.Delivery.valueOf(key.substring(14).toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        if (edit) {
+            runner.cancel();
+            check();
+        }
+        rebuildWidgets();
+    }
+
+    /** The count typed on Make, 1 to {@link #MOST}; 0 where it is not such a whole number (the shop's own refusal text says so). */
+    private int items() {
+        try {
+            int n = Integer.parseInt(count.trim());
+            return n >= 1 && n <= MOST ? n : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Copy from item: the input slot's catalyst's design into the draft. */
+    private void copy() {
+        var design = menu.getSlot(0).getItem().get(ModItems.CATALYST_DESIGN.get());
+        if (design == null) {
+            answer = tr(CatalystShopColumn.KEY + "copy.none");
+            refused = true;
+            return;
+        }
+        draft.load(design);
+        answer = "";
+        runner.cancel();
+        check();
+    }
+
+    /** A press sent: the page waits until the shop's answer reaches the menu. */
+    private void press(Runnable send) {
+        seen = menu.answer();
+        waiting = true;
+        answer = "";
+        toEnd = page.slots();
+        send.run();
+    }
+
+    private String signature(CatalystShopColumn.Shown shown) {
+        var out = new StringBuilder().append(page).append(canEdit()).append(showGlass).append(menu.designsReceived()).append(imageWidth).append('x').append(imageHeight);
+        var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
+        for (var p : Column.place(doorRows(shown), area.x(), area.y(), CatalystShopColumn.width(area), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
+            if (p.row() instanceof Column.Buttons b)
+                for (var spec : b.buttons()) out.append('|').append(spec.key()).append(spec.active()).append(spec.latched()).append(p.slots().get(spec.key()));
+            if (p.row() instanceof Column.Selector s) out.append('|').append(s.key()).append(s.on().latched()).append(s.off().active()).append(p.slots().get(s.key()));
+            if (p.row() instanceof Column.Field f) out.append('|').append(f.key()).append(p.slots().get(f.key()));
+            if (p.row() instanceof Column.Wide w) out.append('|').append(w.key()).append(p.slots().get(w.key()));
+            if (p.row() instanceof Column.Setting s) out.append('|').append(s.key()).append(p.slots().get(s.key()));
+        }
+        for (var spec : shown.footer()) out.append('#').append(spec.key()).append(spec.active());
+        return out.toString();
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        var now = menu.answer();
+        if (now != null && now != seen) {
+            seen = now;
+            waiting = false;
+            refused = !now.ok();
+            answer = Component.translatable("message.icheme.catalyst_shop." + now.key(), now.detail()).getString();
+            toEnd = page.slots();
+        }
+        if (toEnd || !signature(shown()).equals(signature)) door.rebuildKeepingEntry(this, this::rebuildWidgets);
+    }
+
+    @Override
+    public void removed() {
+        runner.close();
+        super.removed();
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
+        door.place(leftPos, topPos);
+        hovered = null;
+        GuiCanvas.of(g, font).batch(() -> super.render(g, mouseX, mouseY, partialTick));
         renderTooltip(g, mouseX, mouseY);
+        DoorInput.overlay(this, g, font, NO_TOUR, hovered, mouseX, mouseY);
     }
 
-    /** The door, the groups' frames and every slot's well, under the items the game draws. */
     @Override
     protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
-        Skin skin = ClientConfig.skin();
+        var skin = skin();
         var canvas = new GuiCanvas(g, font, leftPos, topPos);
         g.pose().pushPose();
         g.pose().translate(leftPos, topPos, 0);
-        canvas.batch(() -> {
-            skin.plainPage(canvas, new Rect(0, 0, imageWidth, imageHeight));
-            skin.group(canvas, INPUT_GROUP, List.of(tr("input")));
-            skin.group(canvas, OUTPUT_GROUP, List.of(tr("output")));
+        skin.page(canvas, new Rect(0, 0, imageWidth, imageHeight));
+        if (page.slots()) {
+            skin.group(canvas, new Rect(CatalystShopGeometry.INPUT_X, CatalystShopGeometry.TOP, CatalystShopGeometry.GROUP_WIDTH, CatalystShopGeometry.GROUP_HEIGHT),
+                    List.of(tr(CatalystShopColumn.KEY + "input")));
+            skin.group(canvas, new Rect(CatalystShopGeometry.OUTPUT_X, CatalystShopGeometry.TOP, CatalystShopGeometry.GROUP_WIDTH, CatalystShopGeometry.GROUP_HEIGHT),
+                    List.of(tr(CatalystShopColumn.KEY + "output")));
             for (int i = 0; i < CatalystShopMenu.SHOP_SLOTS + CatalystShopMenu.PLAYER_SLOTS; i++)
                 skin.slot(canvas, new Rect(CatalystShopGeometry.x(i), CatalystShopGeometry.y(i), CatalystShopGeometry.SLOT, CatalystShopGeometry.SLOT));
-        });
+        } else if (glassShown()) skin.well(canvas, CatalystShopColumn.glass(imageWidth, imageHeight));
         g.pose().popPose();
     }
 
-    /** The title and the inventory's label, over the items. */
     @Override
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
-        Skin skin = ClientConfig.skin();
+        var skin = skin();
         var canvas = new GuiCanvas(g, font, leftPos, topPos);
+        int hx = mouseX - leftPos, hy = mouseY - topPos;
+        skin.title(canvas, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, strip().kind());
+        if (page.slots()) {
+            skin.text(canvas, tr(CatalystShopColumn.KEY + "inventory"), CatalystShopGeometry.INPUT_X + 2, CatalystShopGeometry.INVENTORY, Palette.MUTED);
+            skin.vDivider(canvas, CatalystShopColumn.CONTROLS_X - 5, CatalystShopGeometry.TOP, imageHeight - 40);
+        } else {
+            // The message display: a save's wait and answer.
+            var display = CatalystShopColumn.display(imageWidth);
+            String status = waiting ? tr(CatalystShopColumn.KEY + "waiting") : answer;
+            String shown = font.plainSubstrByWidth(status, display.w());
+            skin.status(canvas, display, shown, waiting || refused ? Palette.WARN : Palette.MUTED);
+            if (display.contains(hx, hy) && shown.length() < status.length()) hovered = status;
+            var glass = CatalystShopColumn.glass(imageWidth, imageHeight);
+            if (!CatalystShopColumn.compact(imageWidth)) skin.vDivider(canvas, glass.x() - 2, FluidGuiLayout.DOOR_TOP, imageHeight - FluidGuiLayout.DOOR_FOOT);
+            if (glassShown()) drawGlass(canvas, glass);
+        }
+        skin.hDivider(canvas, 8, imageWidth - 8, imageHeight - 35);
+        door.place(doorRows(shown()), GuiCanvas.measure(font));
+        String hint = door.draw(canvas, skin, hx, hy);
+        if (hint != null) hovered = hint;
+    }
+
+    /** The glass: the pellet, its pore and its table on Design; the feeds' entries on Test; the table scrolls under the bar. */
+    private void drawGlass(GuiCanvas canvas, Rect glass) {
+        var t = (com.wormzjl.icheme.client.gui.common.HeatControlColumn.Texts) CatalystShopScreen::tr;
+        var inside = new Rect(glass.x() + 1, glass.y() + 1, glass.w() - 2 - ScrollView.BAR, glass.h() - 2);
         canvas.batch(() -> {
-            skin.title(canvas, TitleStrip.TITLE_X, TitleStrip.TITLE_Y, title.getString());
-            skin.text(canvas, tr("inventory"), CatalystShopGeometry.INPUT_X + 2, com.wormzjl.icheme.world.inventory.FeederGeometry.INVENTORY, Palette.MUTED);
+            if (page == CatalystShopColumn.Page.DESIGN) {
+                if (pellet == null) return;
+                var reference = catalog().designs().get(REFERENCE);
+                var results = runner.results();
+                double reach = Double.NaN;
+                if (results != null && results.design().equals(pellet.design())
+                        && results.outcomes().get(CatalystTrial.Feed.ATMOSPHERIC_RESIDUE.ordinal()) instanceof CatalystTrial.Tested d)
+                    reach = d.effectiveness();
+                var in = PelletGlass.of(pellet, reference == null ? null : Pellet.of(reference.design(), catalog()), reach, t);
+                PelletGlass.drawings(canvas, PelletGlass.drawings(inside), in);
+                var table = PelletGlass.table(inside);
+                int h = PelletGlass.table(canvas, table, in, 0, false);
+                glassScroll.layout(table, glass.right() - ScrollView.BAR - 1, h);
+                canvas.clip(table);
+                PelletGlass.table(canvas, table, in, glassScroll.offset(), true);
+                canvas.unclip();
+            } else {
+                var results = runner.results();
+                var outcomes = results != null && valid != null && results.design().equals(valid) ? results.outcomes() : null;
+                var entries = PelletGlass.entries(outcomes, outcomes != null && results.running(), outcomes == null ? "" : results.broken(), t);
+                int h = PelletGlass.test(canvas, inside, entries, 0, false);
+                glassScroll.layout(inside, glass.right() - ScrollView.BAR - 1, h);
+                canvas.clip(inside);
+                PelletGlass.test(canvas, inside, entries, glassScroll.offset(), true);
+                canvas.unclip();
+            }
+            glassScroll.drawBar(canvas, skin());
         });
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        if (DoorInput.press(this, font, NO_TOUR, door, x, y, leftPos, topPos, button)) return true;
+        if (glassShown() && glassScroll.press(x - leftPos, y - topPos, button)) return true;
+        var action = door.action(x - leftPos, y - topPos);
+        if (action != null) {
+            act(action);
+            return true;
+        }
+        return super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        return door.drag(y - topPos) || glassScroll.drag(y - topPos) || super.mouseDragged(x, y, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double x, double y, int button) {
+        door.release();
+        glassScroll.release();
+        return super.mouseReleased(x, y, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        return DoorInput.wheel(NO_TOUR, door, x, y, leftPos, topPos, vertical) || glassShown() && glassScroll.wheel(x - leftPos, y - topPos, vertical)
+                || super.mouseScrolled(x, y, horizontal, vertical);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        if (ProcessUi.textKeyPressed(this, key, scan, modifiers)) return true;
+        return super.keyPressed(key, scan, modifiers);
     }
 }

@@ -72,7 +72,7 @@ class EquipmentNetworkCodecTest {
         // icheme-41 (batch 2026-12-04-steam-generation, plan 3.10): the constructor's design carries a kettle's service.
         // icheme-42 (batch 2026-12-09-boiler-revision): D8's solid fire feeder menu and its payloads; a boiler's on/off switch
         // in its edit form's set points.
-        // icheme-43 (batch 2026-12-12-catalyst-item-shop, C1.5): the catalyst shop's payloads.
+        // icheme-43 (batch 2026-12-12-catalyst-item-shop, C1.5 and C2's design list): the catalyst shop's payloads.
         // icheme-44 (batch 2026-12-11-catalyst-trickle-bed, S1.6): a trickle bed's design in the sent designs and the draft.
         assertEquals("icheme-44", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));

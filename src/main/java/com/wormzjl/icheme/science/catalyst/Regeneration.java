@@ -8,6 +8,13 @@ package com.wormzjl.icheme.science.catalyst;
 public final class Regeneration {
     private Regeneration() {}
 
+    /**
+     * The catalyst shop's burn (CATALYST_REACTOR_PLAN.md 3.4: "fixed, safe conditions"), one condition for every item, K and h
+     * (the main thread, 2026-12-12; batch 2026-12-12-catalyst-item-shop, C1.5): 50 K under the three supports' limit (773.15 K),
+     * so no current support sinters; a record with a lower limit sinters by {@link Wear#sinter} as anywhere else.
+     */
+    public static final double SHOP_KELVIN = 723.15, SHOP_HOURS = 12;
+
     /** The mouth fill at which a pellet's pore mouth is closed. */
     public static final double CLOSED = 1 - 1e-9;
 

@@ -95,6 +95,8 @@ public final class GuiPrototypes {
         else if (only.startsWith("furnace-overview-built")) all = framed(FurnaceOverviewRender.sheets());
         else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
         // The catalyst batch's option sheets: three sets under their own names, so the prefix selects them and no further.
+        // The shipped catalyst shop (batch 2026-12-12-catalyst-item-shop, C2), before the option sheets' prefix takes it.
+        else if (only.startsWith("catalyst-shop-built")) all = framed(CatalystShopRender.sheets());
         else if (only.startsWith("catalyst-")) { all = framed(CatalystScreenOptions.all()); only = ""; }
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
