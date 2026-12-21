@@ -38,12 +38,8 @@ public final class CatalystShopNetwork {
     private static final int MAX_KEY = 64, MAX_DETAIL = 256;
     /** The most items one Make makes: one stack. */
     public static final int MOST_MADE = 64;
-    /**
-     * The shop's burn (CATALYST_REACTOR_PLAN.md 3.4: "fixed, safe conditions"), one condition for every item, K and h (the main
-     * thread, 2026-12-12): 50 K under the three supports' limit (773.15 K), so no current support sinters; a record with a lower
-     * limit sinters by {@code Wear.sinter} as anywhere else.
-     */
-    public static final double BURN_KELVIN = 723.15, BURN_HOURS = 12;
+    /** The shop's burn, K and h: {@link Regeneration#SHOP_KELVIN} and {@link Regeneration#SHOP_HOURS}. */
+    public static final double BURN_KELVIN = Regeneration.SHOP_KELVIN, BURN_HOURS = Regeneration.SHOP_HOURS;
     /** Answer keys, under {@code message.icheme.catalyst_shop.}. */
     public static final String SAVED = "saved", DELETED = "deleted", MADE = "made", REGENERATED = "regenerated", NOT_OPEN = "not_open", REFUSED = "refused",
             FULL = "full", NO_DESIGN = "no_design", COUNT = "count", OUTPUT_TAKEN = "output_taken", INPUT_EMPTY = "input_empty", SPENT = "spent";
