@@ -23,8 +23,12 @@ relative 1e-9 by `BedFixtureTest`. SI inside; the papers' units are converted at
 The flow: `BedSolve` makes a `BedTable` from the design, each zone's one catalyst state (a zone is one bulk) and a
 reference inlet, zone by zone (an inlet PH flash, the hydraulics, a march of the classes' extents from the zone's top to
 its bottom in two halves around a half-way PH flash, an outlet PH flash: three flashes a zone; the zone's mean
-temperature is Simpson's on the three, a thermowell reads straight lines between them). `BedCycle` applies that table to what the account took each cycle, with pure arithmetic (no property
-call); `BedBands` says when the table still stands against the account's inlet. `BedLife` loops the solve and K2's
+temperature is the march's over the catalyst and a thermowell the march's at its depth, each half scaled to meet its
+flashes; the march runs the whole zone, and a zone past its catalyst's limit is marked `EXCURSION`). `BedCycle` applies
+that table to what the account took each cycle, with pure arithmetic (no property call): each zone's rates take the
+shift of the stream reaching it from the table zone's inlet, compared at one composition (hydrogen beyond the table's at
+pure hydrogen's enthalpy), bounded at 100 K for the rates (`SHIFT_BOUNDED` asks a new table); the quench enters at its
+account's energy; `BedBands` says when the table still stands against the account's inlet. `BedLife` loops the solve and K2's
 `Wear` over a catalyst's life. Pellet, activity, coke and wear are K2's ([catalyst.md](catalyst.md)).
 
 ## Class map
@@ -35,9 +39,9 @@ call); `BedBands` says when the table still stands against the account's inlet. 
 |---|---|---|
 | [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 804 |
 | [`BedKinetics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedKinetics.java) | A class's first-order rate on `Activity` and `PoreDiffusion`: intrinsic constant, effectiveness, hydrogen term; `Row.of` a catalytic record | 109 |
-| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the quench price, the temperatures (inlet, half-way, outlet, mean, wells), notices, the reference inlet (primitives and a component mask) | 134 |
+| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the temperatures (inlet, half-way, outlet, mean, wells), each zone's inlet per kg of feed (enthalpy, hydrogen, hydrogen's molar enthalpy, heat capacity), notices in enum order, the shared `BedCycle.Laws`, the reference inlet (primitives and a component mask) | 134 |
 | [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `KernelRows` per catalyst kernel and package cuts; bounded maps of 64, least recently used out | 104 |
-| [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, deposits, readings; exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 490 |
+| [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: `Laws` (the indices and refusals, built once a table's axis and records and shared), classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, each zone's own shift, deposits (the only ones the wear reads), readings (the bed's mean weighted by catalyst); exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 490 |
 | [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the account's inlet | 58 |
 | [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 118 |
 | [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 55 |
@@ -73,7 +77,8 @@ injecting distributors' flow sets, each within its valve. The effluent is a gene
 The tables are solved on the workers (`ProcessSolveJobs.ReactorCommand`); a refused table keeps the last and says so. With
 no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no design, no catalyst or no table yet it passes its
 intake unconverted and says why. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
-four-zone reactor keeps 24.6 kB (`ReactorMemoryTest`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
+four-zone reactor keeps 24.6 kB (`ReactorMemoryTest`). A cycle that throws stops the unit's cycle (`CYCLE FAILED`), not the tick;
+a zone's inlet more than 100 K off its table asks a new one (`INLET SHIFT BOUNDED`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
 on the port islands' bookings and the conversions, and the ledger moves by exactly what was made), `ReactorCutTest`
 (exact save, facts-only rebuild, beside a desalter), GameTest batch `reactor`.
 

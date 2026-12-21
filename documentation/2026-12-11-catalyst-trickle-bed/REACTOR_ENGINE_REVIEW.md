@@ -68,7 +68,8 @@ longer reads it, so a reactor registers with no outlet set until the payload or 
 ## Numbers
 
 - **Memory** (`ReactorMemoryTest`, four zones of 75 kg, three quench valves, 53 components, 38 tags): 24.6 kB a loaded
-  reactor (facts 5.9, state 14.4 of which the logs are shared with the cut's, run 5.9 with the table 2.4, logs 11.6): about
+  reactor, 24,632 B after the K3 review's fixes (facts 5.9, state 14.4 of which the logs are shared with the cut's, run 5.9
+  with the table 2.3, logs 11.6): about
   25 MB for 1,000 loaded reactors. The gate is 32 kB.
 - **Closure** (`ReactorWorldClosureTest`, the 0.6 m pilot, 0.2 kg/s of one heavy cut with 1 % sulfur and 0.2 % nitrogen,
   4 g/s of hydrogen, 2 g/s of quench): components 1.7e-16, energy 8.3e-17, tags 2.4e-16 of the gross flows over 30 cycles;
@@ -94,14 +95,26 @@ longer reads it, so a reactor registers with no outlet set until the payload or 
 - **The four hold-gate captures** were at state format 57: read once with this build's reader let to take 57 (scratch, not
   committed) and written again at 58; every island's state is the same, each core 30 to 45 bytes longer.
 
+## After the build
+
+- **W2.1's payload** (`05f19c6cc`, after the batch branch's `d773e021f`): `StructureRegistration` reads
+  `EquipmentShellBlockEntity.reactorDesign()` on the shell at the shape's fluid cell; empty (built by hand, the test
+  world, another cell, a design that does not read) registers from the shape. Once registered, the design follows the
+  unit's facts (a moved cell keeps it).
+- **The K3 code review** (K3R-01 to K3R-15) was fixed on this branch, on top of W2:
+  [BED_SOLVER_CODE_REVIEW.md](../2026-12-12-catalyst-bed-solver/BED_SOLVER_CODE_REVIEW.md). What W2 gained from it:
+  - `CYCLE FAILED: <reason>`: a cycle that throws stops the unit's cycle (no booking, the table kept), not the tick.
+  - `INLET SHIFT BOUNDED`: asks a new table at once.
+  - The band check reads the cycle's own top-zone shift.
+  - The quench is debited by `CycleResult.quench`; the wear is laid from `CycleResult.deposits` only.
+  - The shown sets are in enum order.
+
 ## Runs
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
 ## Open
 
-- **W2.1's payload** (`SentDesign.reactor`, S1) is on hold until its commit: `ShellReactors.reactor(shape, sent, catalog)`
-  is built and tested through `ReactorDesign`s made in tests; `StructureRegistration` reads no payload yet.
 - **W2.11, the wall.** `Integrity.unitBooked` needs a fluid state for the bed; the cycle runs no flash. Options for the
   main thread: (a) the worker's table carries its effluent's outlet state (one more kept object a reactor); (b) the wall
   reads the effluent line's island state at the nozzle; (c) leave the reactor's wall to W3.
