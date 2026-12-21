@@ -31,13 +31,38 @@ class ColumnTemplatesTest {
         var json = V3ClientPresets.streamJson("My feed", java.util.Map.of("Water", 2.0), 350, 4, 90);
         library.save(V3ClientPresets.Kind.MIXTURE, "My feed", json);
         library.save(V3ClientPresets.Kind.MIXTURE, "Elsewhere", V3ClientPresets.streamJson("Elsewhere", java.util.Map.of("Unobtainium", 2.0), 350, 4, 90));
-        var listed = ColumnTemplates.streams(java.util.List.of(), library.refresh(V3ClientPresets.Kind.MIXTURE), fluids, V3ClientPresets.Preset::name);
+        var listed = ColumnTemplates.streams(java.util.List.of(), library.refresh(V3ClientPresets.Kind.MIXTURE), fluids, com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.Preset::name, V3ClientPresets.Preset::name);
         var mine = listed.stream().filter(s -> s.name().equals("My feed")).findFirst().orElseThrow();
         org.junit.jupiter.api.Assertions.assertEquals(350, mine.temperature());
         org.junit.jupiter.api.Assertions.assertEquals(4e5, mine.pressure(), 1e-9);
         org.junit.jupiter.api.Assertions.assertEquals(25, mine.flow(), 1e-9);
         org.junit.jupiter.api.Assertions.assertTrue(listed.stream().noneMatch(s -> s.name().equals("Elsewhere")));
         org.junit.jupiter.api.Assertions.assertTrue(listed.stream().anyMatch(s -> Double.isNaN(s.temperature())), "a bundled mixture with no conditions lists all the same");
+    }
+
+    /**
+     * The catalog's own mixtures are named in the player's language: each row takes its name from the names function, and every
+     * catalog preset of the bundled catalog, the demo slurry too, has its English line under its key.
+     */
+    @Test
+    void theCatalogsStreamTemplatesAreLocalized() throws Exception {
+        var catalog = MaterialCatalog.bundled();
+        var network = catalog.presets().network().packageId();
+        var fluids = new com.wormzjl.icheme.client.gui.flowsheet.StreamProps.Fluids(com.wormzjl.icheme.science.material.MaterialRuntime.with(catalog, network, () -> com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, network)), catalog.requirePackage(network), id -> id, network);
+        var presets = com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.resolve(catalog);
+        var listed = ColumnTemplates.streams(presets, library().refresh(V3ClientPresets.Kind.MIXTURE), fluids, p -> "named " + ColumnTemplates.key(p), V3ClientPresets.Preset::name);
+        for (int i = 0; i < presets.size(); i++) assertEquals("named " + ColumnTemplates.key(presets.get(i)), listed.get(i).name());
+
+        com.google.gson.JsonObject english;
+        try (var in = getClass().getResourceAsStream("/assets/icheme/lang/en_us.json")) {
+            english = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(java.util.Objects.requireNonNull(in), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        }
+        var all = new java.util.ArrayList<>(presets);
+        all.add(new com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.Preset("icheme:demo_slurry", "Water slurry", new double[]{1}));
+        for (var preset : all) assertTrue(english.has(ColumnTemplates.key(preset)), preset.id() + " has no line " + ColumnTemplates.key(preset));
+        assertEquals("gui.icheme.fluid_preset.light_crude", ColumnTemplates.key(new com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.Preset("icheme:light_crude", "Light crude", new double[]{1})));
+        assertEquals("gui.icheme.fluid_preset.water", ColumnTemplates.key(new com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.Preset("water", "Water", new double[]{1})));
+        assertEquals("gui.icheme.fluid_preset.pack.brine", ColumnTemplates.key(new com.wormzjl.icheme.runtime.fluid.FluidPresetCatalog.Preset("pack:brine", "Brine", new double[]{1})));
     }
 
     /** Delete takes a player's own file and can reach nothing else. */
