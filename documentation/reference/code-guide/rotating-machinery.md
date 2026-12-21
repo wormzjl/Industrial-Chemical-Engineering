@@ -49,7 +49,7 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/science/machine/`.
 | [`PrimeMover`](../../../src/main/java/com/wormzjl/icheme/science/machine/PrimeMover.java) | Combustion engines and gas turbines: `MODELS`; `Family.ratedEfficiency(power)`, the rated efficiency rising with size (`Model.efficiency()`; `ofRating` an exact match); fuel on a Willans line, exhaust (`EXHAUST_CP` from `AIR`), an engine's radiator fans (`FAN_PER_COOLING`), `LOSS`; `supplyShare` under the required fuel pressure | 242 |
 | [`SpeedControl`](../../../src/main/java/com/wormzjl/icheme/science/machine/SpeedControl.java) | Once per slice, never in a Newton: `regulate` (secant or affinity guess, `LARGEST_STEP`), `powerLimited`, `balance`; `requiredSpeed` (a speed line inverted at a duty) and `requiredHeadSpeed` (a centrifugal pump's speed for a head at a flow), one bisection (`speedFor`); `VALVE_TRIM_MARGIN`, `REGULATED_TOP` | 96 |
 | [`ShaftNetwork`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftNetwork.java) | `Kind` (SHAFT, MOTOR, GENERATOR, GEARBOX, STEAM_TURBINE, CASING, CREATIVE_MOTOR, CREATE_COUPLING, COMBUSTION_ENGINE, GAS_TURBINE; `driver()`, `primeMover()`); `Part`, `End`, `Cell`; `compile(parts)` → `Train` (key, driver, `Driven` ratio and efficiency, `Fault` NONE, NO_DRIVER, TWO_DRIVERS, GEAR_LOOP, speed shares, ratios, `Gear`s); `gearLimit(train, rating, power)`; `GEAR_EFFICIENCY`, `MAXIMUM_RATIO`, `CREATE_RATIO` | 360 |
-| [`ShaftTrain`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftTrain.java) | `Drive` VARIABLE_MOTOR, TURBINE, CREATIVE, CREATE, FUEL (never saved); `Mode` SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD (saved by name); `Trip` NONE, OVERLOAD, OVERSPEED, NO_POWER (`latched`); `Driver`, `Measure` (with `gearLimit`), `step` → `Step` (speed, trip, status, governor feed-forward, electric draw); `CREATIVE_SPEED`, `CREATIVE_LIMIT`, `SPEED_DEADBAND` | 250 |
+| [`ShaftTrain`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftTrain.java) | `Drive` VARIABLE_MOTOR, TURBINE, CREATIVE, CREATE, FUEL (never saved); `Mode` SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD, DUTY (saved by name); `Trip` NONE, OVERLOAD, OVERSPEED, NO_POWER (`latched`); `Driver`, `Measure` (with `gearLimit`), `step` → `Step` (speed, trip, status, governor feed-forward, electric draw); `CREATIVE_SPEED`, `CREATIVE_LIMIT`, `SPEED_DEADBAND` | 250 |
 | [`ElectricStore`](../../../src/main/java/com/wormzjl/icheme/science/machine/ElectricStore.java) | A store's arithmetic: `Facts(joules, metered)` (`EMPTY`, `UNMETERED`); windows `SLICE_TICKS`, `PERIOD_TICKS` with `BUFFER_SLICES`, `RESTART_SLICES`, `MOTOR_BUFFER_PERIODS`, `MOTOR_RESTART_PERIODS`, `RATE`; `capacity`, `motorCapacity`, `perTick`, `restart`, `motorRestart` (each given its window's process seconds); `draw`, `accepted`, `generatorLoad`, `onSpeed` (`SPEED_WINDOW`), `motorDraw`, `fanEfficiency` (`FAN_POLES`) | 160 |
 | [`Wear`](../../../src/main/java/com/wormzjl/icheme/science/machine/Wear.java) | The fault table and the rate rule: `Fault` CAVITATION, DRY, LOW_FLOW, WET_GAS, LIQUID, WET_EXHAUST, SOLIDS (a stream's solid share, `ErosionLaw.solidsIntensity`), each with its `FaultClass` (EROSION, SEIZURE) and `intensity(q)`; `INCEPTION`, `lowFlow`, `wetGas`, `wetExhaust`, `wetOnset`, `wetExcess`; `rate(erosion, seizure, Settings)`, `rate(σ, dry, Settings)`; `CAVITATION_PROCESS_HOURS`, `DRY_PROCESS_MINUTES`; `Settings` (config `machines.wear.*`) | 214 |
 | [`CreateCoupling`](../../../src/main/java/com/wormzjl/icheme/science/machine/CreateCoupling.java) | Create stress to watts: `STRESS_PER_FE`, `wattsPerStress`, `impact`, deadbands (`moved`, `impactMoved`), `SPARE_SHARE`, `DESIGN_SPEED` | 60 |
@@ -157,6 +157,15 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
   with none the train stands.
 - A fuelled prime mover (`Drive.FUEL`) is always governed on the net shaft power its fuel gave, its set speed at most its
   rated speed, no overspeed and no trip; a lost load cuts the fuel in the same step.
+- **Duty** (`Mode.DUTY`, a prime mover's alone): a load set point, as a grid-tied set's. The set holds its rated speed
+  (`Driver.setSpeed`; the speed share stays for Speed mode) and gives at most its duty (`Driver.limit`: `powerLimit`, W,
+  at most the rating; 0 reads as the rating). `fuel` steps the governed turbine on the demand capped at the duty, caps the
+  governor's feed-forward (so the fuel target) at the duty, and where the whole demand exceeds the duty takes the damped
+  `powerLimited` step to it (`DUTY LIMITED`, never above the rated speed). Its generators are cut at the load before the
+  step ([shaft-trains.md](shaft-trains.md), "Duty share"), so a generator train holds its rated speed; a pump or a
+  compressor on the shaft is not cut and slows the train instead. Worked case, the IND-5 gas turbine (5.7 MW net,
+  η_r 32.6 %, Q_r 17.5 MW, idle share 0.28) on 60 %: at most 3.42 MW at 3,000 rpm on about
+  Q_r (0.28 + 0.72 × 0.6) = 12.4 MW of fuel heat, times `Burners.MARGIN` on the fuel target.
 - A Create coupling (`Drive.CREATE`): set speed = Create's |rpm|, limit = `wattsPerStress` × spare stress ×
   `SPARE_SHARE`; Create at rest gives `NO ROTATION`; its design speed is `DESIGN_SPEED`, which an auto gearbox behind it
   matches up to `CREATE_RATIO`.
@@ -203,6 +212,7 @@ saved.
 | Head, power, NPSH3, gas share, turbine work, motor rating, speed regulation | `science/machine/*` | `CentrifugalPumpTest`, `CentrifugalCompressorTest`, `PositiveDisplacementTest`, `NpshTest`, `GasEntrainmentTest`, `SteamTurbineTest`, `MotorTest`, `SpeedControlTest` |
 | Parts join, a fault, a ratio | `ShaftNetwork.compile` | `ShaftNetworkTest` |
 | A driver's speed, trip, status, gear limit | `ShaftTrain.step` | `ShaftTrainTest` |
+| A prime mover's governor, its Duty (rated speed, `DUTY LIMITED`, the feed-forward at most the duty) | `ShaftTrain.fuel` | `ShaftTrainFuelTest` |
 | The wear rate over the fault table, bit for bit | `Wear` | `WearTest` |
 | A vacuum pump's capacity, power and wear | `VacuumPump` | `VacuumPumpTest` |
 | A plunger pump's delivery, slip, clearance, relief and power; its inverse and slope | `PlungerPump` | `PlungerPumpTest` |

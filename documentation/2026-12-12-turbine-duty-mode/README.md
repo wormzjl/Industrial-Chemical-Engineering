@@ -1,0 +1,69 @@
+# 2026-12-12 turbine duty mode: a driver's controls on the page its right-click opens
+
+A gas turbine or a combustion engine gets a Duty mode: a load set point, as a share of its rated net shaft power, held at
+its rated speed, as a grid-tied set is run. Its run switch, its mode and its set point move from the machine page (reached
+by "Open driver") to the device page its right-click opens. The steam turbine gets the same fix: its Trip and Run, Speed,
+Flow or Pressure and its set speed stand on its own device page too, through the same door and the same edit path.
+
+Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (base main `009e3d633`), uncommitted.
+
+## Owner decisions
+
+- 2026-12-12: Duty is a load set point as a % of the set's rated net shaft power (the grid-tied form), chosen over a
+  power cap on a speed set point.
+- 2026-12-12: "The switch/control needs to be in the main GUI, not in the secondary GUI; check other rotating equipment for
+  unreasonable controls as well."
+- 2026-12-21: "Also fix steam turbine": the steam turbine's controls move to its device page as the prime mover's did.
+
+## History
+
+- 2026-12-12: Duty built: `ShaftTrain.Mode.DUTY` (rated speed, at most the duty, `DUTY LIMITED`), `ShaftTrains.dutyShare`
+  (the generators' load cut at the load), `MachineNetwork.checked` (one edit check for both pages),
+  `FluidNetwork.shaftEdit` (the device page's edit path), the prime mover's door on its device page.
+- 2026-12-12: read-only review of every rotating machine's controls and readings:
+  [ROTATING_CONTROLS_REVIEW.md](ROTATING_CONTROLS_REVIEW.md).
+- 2026-12-21: steam turbine (review rows 1 and 13): the door generalised as `DriverDoor` (`FluidView.DriverControl`), the
+  turbine's Trip and Run, Speed, Flow and Pressure and speed entry on its device page, its machine page read only, its
+  speed refusal in rpm; the regulate hover per kind; the prime mover tour's two new stops; tests `ShaftTrainFuelTest`
+  (Duty), `ShaftTrainsDutyShareTest`, `MachineNetworkCheckedTest`, `DriverDoorTest`, `MachineColumnTest` and
+  `DeviceTourTest` updated; render sheets `process-equipment-overview-gas-turbine-*` and `-steam-turbine`.
+
+## Worked case
+
+IND-5 gas turbine, rated 5.7 MW net at 3,000 rpm, η_r = (44.5 − 21.5 · 5.7^−0.34) / 100 = 32.6 %, Q_r = 17.5 MW, idle
+share 0.28. On a 60 % duty: at most 3.42 MW of shaft power at 3,000 rpm, on Q_r (0.28 + 0.72 · 0.6) = 12.4 MW of fuel heat
+(12.6 MW on the fuel target with `Burners.MARGIN` 1.01). A generator whose store has room for 5 MW takes 3.42 MW at its
+shaft and 3.42 × η_gen at its terminal; a 5 MW pump on the same shaft slows the train to 3,000 · (3.42/5)^(1/6) ≈ 2,816 rpm
+on the first step (`DUTY LIMITED`).
+
+## Documents
+
+- [ROTATING_CONTROLS_REVIEW.md](ROTATING_CONTROLS_REVIEW.md): every rotating machine's controls and readings, with
+  findings 1 to 21.
+
+## Code areas
+
+- `science/machine/ShaftTrain` (`Mode.DUTY`, `Driver.setSpeed`, `Driver.limit`, `fuel`).
+- `runtime/fluid/ShaftTrains` (`dutyShare`), `ViewBuilder` (`control`), `FluidView` (`Drive.control`, `DriverControl`).
+- `network/MachineNetwork` (`receive`, `checked`), `network/FluidNetwork` (`shaftEdit`).
+- `client/gui/common/DriverDoor` (new), `MachineColumn` (own drivers read only), `screens/inventory/FluidDeviceScreen`
+  (`driver*`), `ProcessOverviewData.ownDriver`.
+- `lang/en_us.json`, `tutorial/tours.json` (`fluid_device.prime_mover`).
+
+## Open items
+
+From the review, for the owner; row 4 first:
+
+- Row 4: a steam turbine on Flow or Pressure regulates its first casing through the shaft with no data cable, against
+  "control links are physical"; give it the motor's linked-casing path, or remove Flow and Pressure from the turbine.
+- Row 2: a driven pump's or compressor's Off closes the casing while its driver turns; the real start and stop is the
+  driver's. Options: the casing's switch acts on the driver, or only through a data cable.
+- Row 3: a driven casing's regulation mode is on the driver's page and its target on the casing's; both entries always
+  show. Proposed: one Regulate group on the casing with the active target only and a Measured reading.
+- Row 5: an in-line pump or compressor has no Off and no controller of its own.
+- Row 6: a gearbox's ratio changes while the train turns; 0 is automatic sizing; an out-of-range ratio is refused with an
+  engine message.
+- Row 7: a fan-assisted cooling tower's fans have no Off.
+- Row 18: the turbine's hand Trip acts only after Apply; a real hand trip acts at once.
+- No Reset on a device page: no step sets a latched trip (row 21); the motor's Reset stays on its page.
+- Not run: no Gradle run of any of this. The tests and renders to run are in the hand-back of 2026-12-21.

@@ -1233,6 +1233,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         // A generator (W5) books its output since its last step and takes the load its store has room for.
         generators(run, state.speed(), now);
         for(var m:train.driven())if(createLoads.contains(m.id())){var u=topology.shaft(m.id());var input=u==null?null:create.get(u.position());run.power(m.id(),input==null?0:input.demand());}
+        // A prime mover on a duty (owner 2026-12-12): its generators take at most what the duty leaves, so it holds its speed.
+        dutyShare(run, d);
         double demand = 0;
         for (var m : train.driven()) demand += run.power(m.id()) / m.efficiency();
         Long valve = valveOfTurbine.get(d.id());
@@ -1371,6 +1373,44 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             run.output[slot] = load;
             run.power[slot] = load / com.wormzjl.icheme.science.machine.ElectricStore.generatorEfficiency(g.ratedPower(), g.poles());
         }
+    }
+
+    /**
+     * A fuelled prime mover {@code d} on a duty ({@link ShaftTrain.Mode#DUTY} in its settings in force, owner 2026-12-12):
+     * the load its generators decided ({@link #generators}) is cut, in one proportion for all of them, so their shaft power
+     * with the train's other machines' (each over its member efficiency, as the step's demand sums it) is at most the duty.
+     * A set that merely capped its power below its generators' load would slow off their speed window and hunt; the cap
+     * belongs at the load, as a grid-tied set's load set point is. Output and shaft power scale together: no energy is made.
+     * The other machines are not cut: a load over the duty slows the train ({@code ShaftTrain}'s {@code DUTY LIMITED}).
+     */
+    private void dutyShare(Run run, ShaftUnit d) {
+        if (d.trainDrive() != ShaftTrain.Drive.FUEL || createDrivers.contains(d.id()) || settings(d).mode() != ShaftTrain.Mode.DUTY) return;
+        double duty = driver(d).limit(), generators = 0, others = 0;
+        var members = new HashSet<Long>();
+        for (var m : run.train.driven()) {
+            var u = topology.shaft(m.id());
+            double shaft = run.power(m.id()) / m.efficiency();
+            if (u != null && u.kind() == ShaftNetwork.Kind.GENERATOR) {
+                if (members.add(m.id())) generators += shaft;
+            } else others += shaft;
+        }
+        double share = dutyShare(duty, generators, others);
+        if (!(share < 1)) return;
+        for (long id : members) {
+            int slot = run.slot(id);
+            run.output[slot] *= share;
+            run.power[slot] *= share;
+        }
+    }
+
+    /**
+     * The one share a duty leaves the generators of its train ({@link #dutyShare(Run, ShaftUnit)}): their shaft power
+     * {@code generators} W is cut so it and the other machines' {@code others} W are at most the duty {@code duty} W; 1 where
+     * it already is, 0 where the others alone take the duty or more.
+     */
+    static double dutyShare(double duty, double generators, double others) {
+        double room = Math.max(0, duty - others);
+        return generators > room ? room / generators : 1;
     }
 
     /**

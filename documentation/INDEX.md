@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-12-turbine-duty-mode/](2026-12-12-turbine-duty-mode/README.md) | A gas turbine's or engine's Duty mode (a load set point in % of rated net power); a steam turbine's, gas turbine's and engine's switch, mode and set point on the device page their right-click opens; a review of every rotating machine's controls | In progress since 2026-12-12 |
 | [2026-12-12-wet-dry-carry/](2026-12-12-wet-dry-carry/README.md) | A lone generator edited in its screen (water to a fuel, or back) crashed the server: a replacement on an island's lines now keeps that island's whole compound list; wet and dry islands joined and parted checked | Merged as 0.43.4 2026-12-12 (selected classes passed; final lane not run) |
 | [2026-12-11-catalyst-trickle-bed/](2026-12-11-catalyst-trickle-bed/README.md) | Designed catalysts (an item with its design and wear) and the trickle-bed reactor for hydrotreating and hydrocracking | In progress since 2026-12-12 (the laws' reference run closed; no code yet) |
 | [2026-12-12-boiler-finish/](2026-12-12-boiler-finish/README.md) | The shell boiler's burner redrawn as a monoblock burner: a rounded red housing, a round air inlet, sign plates kept off the inlet and motor | Merged as 0.43.3 2026-12-12 (final lane at `373423754`; one GameTest's drop check fixed at `8be822cf0`) |

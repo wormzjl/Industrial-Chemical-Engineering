@@ -147,6 +147,11 @@ final class ProcessOverviewData {
         return kind == Kind.PUMP || kind == Kind.COMPRESSOR;
     }
 
+    /** A machine that is its own driver, a steam turbine, a gas turbine or a combustion engine: its controls lead its Overview (DriverDoor). */
+    boolean ownDriver() {
+        return kind == Kind.EXPANDER || kind == Kind.ENGINE;
+    }
+
     boolean isRotating() {
         return rotating(kind);
     }

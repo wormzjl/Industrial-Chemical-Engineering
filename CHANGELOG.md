@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Added
+
+- Turbine duty mode: a gas turbine or a combustion engine can hold a Duty, a load set point in % of its rated net shaft power, at its rated speed, as a grid-tied set: its governor never asks more than the duty, its generators take no more (`ShaftTrains.dutyShare`), and a pump or compressor that would take more slows the train (`DUTY LIMITED`). Its Off and On, Speed or Duty and set point stand on the device page its right-click opens; a steam turbine's Trip and Run, Speed, Flow or Pressure and set speed move there too (`DriverDoor`), and both machine pages read only. A steam turbine's speed refusal states its range in rpm. One edit check serves both pages (`MachineNetwork.checked`). Also a read-only review of every rotating machine's controls (`2026-12-12-turbine-duty-mode`).
+
 ## [0.43.4] - 2026-12-12
 
 ### Fixed

@@ -72,7 +72,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private PhaseRatioBasis phaseBasis=preferredPhaseBasis;
     private String[][] particles=new String[64][3];
     private long revision=Long.MIN_VALUE,loadedRevision=Long.MIN_VALUE;
-    private final Draft generalDraft=new Draft(),converterDraft=new Draft(),exchangerDraft=new Draft();
+    private final Draft generalDraft=new Draft(),converterDraft=new Draft(),exchangerDraft=new Draft(),driverDraft=new Draft();
     private record Pending(String action,Draft draft,long version) {}
     private final Map<Long,Pending> pending=new LinkedHashMap<>();
     private List<String> outcomes=List.of();
@@ -106,6 +106,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                 draft.saved=request.version();
                 if(draft==generalDraft){loadedRevision=Long.MIN_VALUE;stillDrafts.shown=null;}
                 else if(draft==converterDraft)converterDrafts.shown=null;
+                else if(draft==driverDraft)driverShown=null;
             }
             String detail=reply.detail();
             if(detail.startsWith("message.icheme."))detail=Component.translatable(detail).getString();
@@ -401,8 +402,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** Save the name on Apply or Enter in the title entry. */
     private void saveName(){if(names())nameEntry.apply(menu.position());}
     private boolean hasApply(){return (canEdit()&&controlsApply())||(names()&&!copies());}
-    /** Whether Apply sends controls from the current page. */
-    private boolean controlsApply(){
+    /** Whether Apply sends controls from the current page: the device's, or its own driver's shaft settings on its Overview. */
+    private boolean controlsApply(){return deviceControlsApply()||driverControl()!=null&&page==Page.OVERVIEW;}
+    /** Whether Apply sends the device's own controls (FluidNetwork.Controls) from the current page. */
+    private boolean deviceControlsApply(){
         var data=menu.clientData();
         if(data==null||fixed()||page==Page.PERFORMANCE)return false;
         if(processOverview!=null&&page==Page.DATASHEET)return false;
@@ -474,6 +477,76 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private com.wormzjl.icheme.runtime.fluid.FluidView.Still still(){var data=menu.clientData();return data==null?null:data.view().still();}
     /** The still's Firing switch and Reflux valve and the settings they follow (StillDrafts); the firing and the ratio are drafts in {@link #fields}. */
     private final StillDrafts stillDrafts=new StillDrafts();
+    /**
+     * A machine that is its own driver (DriverDoor: a steam turbine, a gas turbine, a combustion engine): its switch at Run or
+     * On and its mode, as drafted; its set speed (rpm) and duty (%) are drafts in {@link #fields}.
+     */
+    private boolean driverRunning=true;
+    private com.wormzjl.icheme.science.machine.ShaftTrain.Mode driverMode=com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED;
+    /** What the driver's drafts last followed: its published settings; forgotten when its Apply is answered. */
+    private String driverShown;
+    /** The device's own driver's settings as last published (owner 2026-12-12, 2026-12-21), or null for another device. */
+    private FluidView.@Nullable DriverControl driverControl(){
+        var data=menu.clientData();var drive=data==null?null:data.view().drive();
+        return drive==null||processOverview==null||!processOverview.ownDriver()||DriverDoor.Kind.of(drive.driver())==null?null:drive.control();
+    }
+    /** The device's own driver's kind, or null for another device. */
+    private DriverDoor.@Nullable Kind driverKind(){
+        var data=menu.clientData();
+        return driverControl()==null?null:DriverDoor.Kind.of(data.view().drive().driver());
+    }
+    /** The drafts follow the published settings while no edit of them is drafted or waits for its answer. */
+    private void driverRefresh(FluidNetwork.MenuData data){
+        var p=driverControl();var kind=driverKind();
+        if(p==null||kind==null||!driverDraft.follows(pending))return;
+        String shown=p.running()+"/"+p.mode()+"/"+p.setPoint()+"/"+p.duty();
+        if(shown.equals(driverShown))return;
+        driverShown=shown;
+        driverRunning=p.running();driverMode=published(kind,p);
+        double rated=data.view().drive().ratedPower(),share=p.setPoint()>0?p.setPoint():1;
+        // A prime mover never runs above its rated speed (owner P11); a turbine's governor takes up to 110 % (MachineNetwork.checked).
+        fields.put(DriverDoor.SPEED,new NumericDraft(Math.round((kind==DriverDoor.Kind.PRIME_MOVER?Math.min(1,share):share)*p.designSpeed())));
+        fields.put(DriverDoor.DUTY,new NumericDraft(p.duty()>0&&rated>0?Math.round(1000*Math.min(1,p.duty()/rated))/10.0:100));
+        rebuildNext=true;
+    }
+    /** The published mode where the door offers it; Speed otherwise. */
+    private static com.wormzjl.icheme.science.machine.ShaftTrain.Mode published(DriverDoor.Kind kind,FluidView.DriverControl p){
+        for(var mode:kind.modes())if(mode.name().equals(p.mode()))return mode;
+        return com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED;
+    }
+    /** The driver's groups' input, or null for another device. */
+    private DriverDoor.@Nullable Input driverInput(){
+        var p=driverControl();var kind=driverKind();if(p==null||kind==null)return null;
+        fields.putIfAbsent(DriverDoor.SPEED,new NumericDraft(p.designSpeed()));fields.putIfAbsent(DriverDoor.DUTY,new NumericDraft(100));
+        var mode=kind.modes().contains(driverMode)?driverMode:com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED;
+        if(!p.fuelled())return new DriverDoor.Input(kind,canEdit(),driverRunning,mode,null,null,null,null);
+        double required=p.required();
+        String supply=p.supply()==null?"—":pressureUnit.number(p.supply());
+        return new DriverDoor.Input(kind,canEdit(),driverRunning,mode,supply,pressureUnit.number(required),pressureUnit.symbol(),
+                com.wormzjl.icheme.client.gui.common.kit.Format.number(required/1e5));
+    }
+    /**
+     * Apply on the Overview of a machine that is its own driver: its drafted switch, mode and set point as its shaft unit's
+     * settings, through the machine pages' edit with this menu's command as its sequence (MachineNetwork.receive), checked
+     * there as the machine page's (MachineNetwork.checked); pending until the engine's answer. In Speed mode the set speed's
+     * share of the rated speed (MachineColumn.setPoint: a prime mover's at most 1, a turbine's as typed), in Duty mode the
+     * duty's share of the rated net shaft power, W; in Flow or Pressure mode the published set speed stays. False when
+     * nothing of it is drafted.
+     */
+    private boolean driverApply(){
+        var p=driverControl();var kind=driverKind();
+        if(p==null||kind==null||!canEdit()||page!=Page.OVERVIEW||driverDraft.version==driverDraft.saved)return false;
+        try{
+            double rated=menu.clientData().view().drive().ratedPower();
+            var mode=kind.modes().contains(driverMode)?driverMode:com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED;
+            double setPoint=mode==com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED
+                    ?com.wormzjl.icheme.client.gui.common.MachineColumn.setPoint(kind.machine(),fields.get(DriverDoor.SPEED).value(),p.designSpeed()):p.setPoint();
+            double duty=mode==com.wormzjl.icheme.science.machine.ShaftTrain.Mode.DUTY?fields.get(DriverDoor.DUTY).value()/100*rated:p.duty();
+            var settings=new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(driverRunning,mode,setPoint,duty,0);
+            submit("apply",driverDraft,command->com.wormzjl.icheme.network.MachineNetwork.edit(menu.containerId,(int)command,com.wormzjl.icheme.network.MachineNetwork.Action.APPLY,settings));
+        }catch(IllegalArgumentException invalid){message=tr("invalid_input");}
+        return true;
+    }
     /** The still's groups' input (StillDoor): its heater, the drafts, what a controller holds, a solid still's slot. */
     private StillDoor.Input stillInput(){
         var s=still();var heater=StillDoor.Heater.valueOf(s.heater());
@@ -636,6 +709,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boolean follow=generalDraft.follows(pending);
         stillDrafts.refresh(data.view().still(),fields,follow,()->rebuildNext=true);
         converterDrafts.refresh(data.view().converter(),fields,flowRateUnit,converterDraft.follows(pending),()->rebuildNext=true);
+        driverRefresh(data);
         // A controller's hold on a desalter's set point coming or going (brief 17) adds or takes a line under its entry.
         var desalterHold=desalterHeld();String held=desalterHold==null?"":(desalterHold.pressure()!=null)+"/"+(desalterHold.interfaceHeight()!=null)+"/"+(desalterHold.feedRate()!=null)+"/"+(desalterHold.washRatio()!=null);
         if(!held.equals(desalterHeldShown)){desalterHeldShown=held;rebuildNext=true;}
@@ -984,7 +1058,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return new SlurryFeed(fields.get("solidFraction").value()/100,grades);
     }
     private void apply(){
-        if(!controlsApply()){saveName();return;}
+        // A driver's own switch, mode and set point go as its shaft settings; the device's own controls only where drafted.
+        boolean driver=driverApply();
+        if(!deviceControlsApply()||driver&&generalDraft.version==generalDraft.saved){saveName();return;}
         if(!canEdit())return;
         // An exchanger's Overview sends its trim and its side's control, each where drafted.
         if (exchanger() && page == Page.OVERVIEW) {
@@ -2115,6 +2191,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var data=menu.clientData();
             if(data==null)return RotatingOverview.waitingRows(processOverview.isMover(),pressureUnit,FluidDeviceScreen::tr);
             var rows=RotatingOverview.rows(deviceInput(),data.view(),pressureUnit,processOverview.designSpeed(),overviewLayout().compact(),FluidDeviceScreen::tr);
+            // A driver's own controls lead (owner 2026-12-12 and 2026-12-21: on the page its right-click opens).
+            var driver=driverInput();
+            if(driver!=null){var all=new ArrayList<Column.Row>(DriverDoor.rows(driver,FluidDeviceScreen::assemblyText));all.addAll(rows);rows=VesselOverview.alignedUnits(all);}
             return heatControls()?HeatControlColumn.overview(rows,controlInput(),FluidDeviceScreen::tr):rows;
         }
         if(menu.clientData()==null)return BoundaryOverview.waitingRows(boundaryKind,temperatureUnit,pressureUnit,flowRateUnit,FluidDeviceScreen::tr);
@@ -2246,7 +2325,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** General Apply sends the switches with the device settings. */
     private boolean settingsPending(){
         if (exchanger() && page == Page.OVERVIEW && pending.containsKey(exchangerDraft.latest)) return true;
-        return pending.values().stream().anyMatch(request -> request.draft() == generalDraft);
+        return pending.values().stream().anyMatch(request -> request.draft() == generalDraft || request.draft() == driverDraft);
     }
     /**
      * A device's page's action (DeviceColumn's keys): the other side's screen; the solids' recovery, sent at once; the
@@ -2261,6 +2340,13 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(action.equals(BoilerColumn.ON)||action.equals(BoilerColumn.OFF))boilerSwitch(action.equals(BoilerColumn.ON));
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
+        // A driver's own switch and mode (DriverDoor): drafts until Apply.
+        else if(action.equals(DriverDoor.OFF)||action.equals(DriverDoor.ON)||DriverDoor.mode(action)!=null){
+            driverDraft.change();
+            if(DriverDoor.mode(action)!=null)driverMode=DriverDoor.mode(action);
+            else driverRunning=action.equals(DriverDoor.ON);
+            rebuild();
+        }
         else{
             if(action.startsWith("converter_mode:"))converterDraft.change();
             else if(!action.equals("phase_basis"))generalDraft.change();
@@ -2300,7 +2386,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var box=new SkinField(font,leftPos+slot.x(),topPos+slot.y(),slot.w(),slot.h(),Component.literal(f.label()),FluidDeviceScreen::skin);
         box.setMaxLength(48);box.setValue(fields.get(f.key()).text());box.setResponder(v->{
             fields.get(f.key()).text(v);
-            (f.key().startsWith("trim") ? exchangerDraft : f.key().startsWith("converter") ? converterDraft : generalDraft).change();
+            (f.key().startsWith("trim") ? exchangerDraft : f.key().startsWith("converter") ? converterDraft : f.key().startsWith("driver") ? driverDraft : generalDraft).change();
         });box.setEditable(canEdit());
         box.setTooltip(Tooltip.create(Component.literal(f.hint()==null?f.label():f.label()+"\n"+f.hint())));
         if(f.key().equals("lowLimit"))box.setHint(Component.literal(tr("heat_field.off")));
