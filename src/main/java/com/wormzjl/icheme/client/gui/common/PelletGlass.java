@@ -23,8 +23,13 @@ public final class PelletGlass {
     private PelletGlass() {
     }
 
-    /** The molecules drawn to the pore's scale, m: a sulfur compound, a free metal (the metals' free class) and an asphaltene cluster. */
-    public static final double SULFUR_COMPOUND = .8e-9, FREE_METAL = 1.5e-9, ASPHALTENE = 5e-9;
+    /** The molecules drawn to the pore's scale, m: a sulfur compound and an asphaltene cluster; the free metal is {@link #freeMetal}. */
+    public static final double SULFUR_COMPOUND = .8e-9, ASPHALTENE = 5e-9;
+
+    /** The free metal carriers' diameter, m: the demetallation records' ({@link com.wormzjl.icheme.science.catalyst.Regeneration#freeCarrier}), as the plug rule reads it. */
+    public static double freeMetal() {
+        return com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(com.wormzjl.icheme.science.material.MaterialRuntime.active().reactions());
+    }
     /** The drawings' band at the glass's top, px. */
     public static final int DRAWINGS = 51, PELLET = 62;
     /** The pellet's colours: its body, and the shell the free metals reach. */
@@ -80,7 +85,7 @@ public final class PelletGlass {
         var d = pellet.design();
         return new Design(d.form(), String.format(Locale.ROOT, "%.1f mm", d.sizeMetres() * 1000), pellet.poreDiameter(),
                 String.format(Locale.ROOT, "%.1f nm", pellet.poreDiameter() * 1e9), reach, Double.isNaN(reach) ? "" : t.get(k + "reach"),
-                t.get(k + "molecule.sulfur", nm(SULFUR_COMPOUND)), t.get(k + "molecule.metal", nm(FREE_METAL)), t.get(k + "molecule.asphaltene", nm(ASPHALTENE)),
+                t.get(k + "molecule.sulfur", nm(SULFUR_COMPOUND)), t.get(k + "molecule.metal", nm(freeMetal())), t.get(k + "molecule.asphaltene", nm(ASPHALTENE)),
                 properties, t.get(k + "sites"), sites);
     }
 
@@ -218,7 +223,7 @@ public final class PelletGlass {
         c.fill(x0 + 2, bottom - 1, x0 + 7, bottom, Palette.TEXT);
         c.text(in.pore(), x0 + 9, cy - 4, Palette.TEXT);
         int from = x0 + 9 + m.width(in.pore()) + 4, span = Math.max(8, x1 - from);
-        double sr = Math.max(1.2, SULFUR_COMPOUND * 1e9 / 2 * px), mr = Math.max(1.2, FREE_METAL * 1e9 / 2 * px), ar = Math.min(area.h() / 2.0 - 1, ASPHALTENE * 1e9 / 2 * px);
+        double sr = Math.max(1.2, SULFUR_COMPOUND * 1e9 / 2 * px), mr = Math.max(1.2, freeMetal() * 1e9 / 2 * px), ar = Math.min(area.h() / 2.0 - 1, ASPHALTENE * 1e9 / 2 * px);
         double sx = from + sr + 6, mx = from + span * .32, ax = x1 - ar - 4;
         double sy = cy - channel * .2, my = cy + channel * .12;
         disc(c, sx, sy, sr, Palette.WARN);
@@ -354,10 +359,10 @@ public final class PelletGlass {
                 cells.add(new Property(t.get(k + "effectiveness"), Double.isNaN(d.effectiveness()) ? "-" : String.format(Locale.ROOT, "%.2f", d.effectiveness())));
                 cells.add(new Property(t.get(k + "sulfur_after", String.format(Locale.ROOT, "%.0f", CatalystTrial.READ_HOURS)),
                         Double.isNaN(d.sulfurAfter()) ? "-" : percent(d.sulfurAfter())));
-                String spent = !Double.isNaN(d.spentHours()) ? t.get(k + "spent_at", String.format(Locale.ROOT, "%.0f", d.spentHours()))
+                String plug = !Double.isNaN(d.pluggedHours()) ? t.get(k + "plugged_at", String.format(Locale.ROOT, "%.0f", d.pluggedHours()))
                         : !Double.isNaN(d.stoppedHours()) ? t.get(k + "stopped_at", String.format(Locale.ROOT, "%.0f", d.stoppedHours()))
-                        : t.get(k + "not_spent", String.format(Locale.ROOT, "%.0f", CatalystTrial.SPAN_HOURS));
-                cells.add(new Property(t.get(k + "spent"), spent));
+                        : t.get(k + "not_plugged", String.format(Locale.ROOT, "%.0f", CatalystTrial.SPAN_HOURS));
+                cells.add(new Property(t.get(k + "plugged"), plug));
                 out.add(new Entry(name, cells, d.stoppedWhy().isEmpty() ? "" : t.get(k + "stopped_why", d.stoppedWhy()), Palette.WARN));
             }
         }

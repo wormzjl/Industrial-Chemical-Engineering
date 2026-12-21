@@ -326,7 +326,7 @@ public final class CatalystShopNetwork {
             var design = checked(input.get(com.wormzjl.icheme.registry.ModItems.CATALYST_DESIGN.get()), catalog);
             var state = input.get(com.wormzjl.icheme.registry.ModItems.CATALYST_STATE.get());
             var pellet = Pellet.of(design, catalog);
-            if (Regeneration.spent(pellet, state)) {
+            if (Regeneration.spent(pellet, state, Regeneration.freeCarrier(MaterialRuntime.active().reactions()))) {
                 reply(player, Answer.refused(regenerate.container, SPENT, ""));
                 return;
             }
