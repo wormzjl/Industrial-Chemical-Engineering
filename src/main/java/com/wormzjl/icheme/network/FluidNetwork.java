@@ -501,6 +501,39 @@ public final class FluidNetwork {
         return true;
     }
 
+    /** A trickle-bed reactor's page asks for its catalyst menu (W3.2's screen): the open device page's container. */
+    public record ReactorCatalystOpen(int container) implements CustomPacketPayload {
+        public static final Type<ReactorCatalystOpen> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "reactor_catalyst_open"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ReactorCatalystOpen> STREAM_CODEC = StreamCodec.of((b, p) -> b.writeVarInt(p.container),
+                b -> new ReactorCatalystOpen(b.readVarInt()));
+
+        @Override public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * The open device page's reactor opens its catalyst menu in place of the page: the page's own menu, still valid, on a
+     * trickle-bed reactor's structure; the unit is the structure's, never the client's word. A player away from the reactor
+     * is told to stand at it.
+     */
+    private static void openReactorCatalyst(ReactorCatalystOpen payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player) || !(player.containerMenu instanceof FluidDeviceMenu menu) || menu.containerId != payload.container()
+                || !menu.stillValid(player)) return;
+        var vessel = com.wormzjl.icheme.world.level.block.EquipmentStructure.find(player.serverLevel(), menu.position());
+        if (vessel == null || vessel.shape().kind() != com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR) return;
+        var cell = com.wormzjl.icheme.science.equipment.ShapeRasterizer.fluidCell(vessel.shape());
+        if (cell == null) return;
+        var node = vessel.origin().offset(cell.x(), cell.y(), cell.z());
+        if (!(player.serverLevel().getBlockEntity(node) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity entity) || entity.fluidIdentity() == 0) return;
+        double reach = FeederNetwork.reach(vessel);
+        if (!FluidDeviceMenu.atEquipment(reach, Math.sqrt(player.distanceToSqr(vessel.origin().getCenter())))) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.icheme.reactor_catalyst.at_equipment"), true);
+            return;
+        }
+        openReactorCatalyst(player, vessel.origin(), reach, entity.fluidIdentity());
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         registrar.playToServer(EditPayload.TYPE,EditPayload.STREAM_CODEC,FluidNetwork::edit);
@@ -511,6 +544,7 @@ public final class FluidNetwork {
         registrar.playToServer(ConverterEditPayload.TYPE,ConverterEditPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)converterEdit(payload,player);});
         registrar.playToServer(PartnerPayload.TYPE,PartnerPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)openPartner(payload,player);});
         registrar.playToServer(LinesPayload.TYPE,LinesPayload.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)checkLines(payload,player);});
+        registrar.playToServer(ReactorCatalystOpen.TYPE,ReactorCatalystOpen.STREAM_CODEC,FluidNetwork::openReactorCatalyst);
         registrar.playToServer(SensorChannels.TYPE,SensorChannels.STREAM_CODEC,(payload,context)->{if(context.player() instanceof ServerPlayer player)sensorChannels(payload,player);});
         registerDisplays(event,registrar);
         registrar.playToClient(StaticPayload.TYPE,StaticPayload.STREAM_CODEC,(payload,context)->{
