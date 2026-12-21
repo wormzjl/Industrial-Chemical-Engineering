@@ -238,7 +238,12 @@ public final class ShaftTrain {
         return new Step(next, Trip.NONE, next < set * (1 - 1e-9) ? "STEAM LIMITED" : "RUNNING", governor, 0);
     }
 
-    /** A variable-speed driver's set speed, rpm: its set point, or its regulation of its first machine (reading A31). */
+    /**
+     * A variable-speed driver's set speed, rpm: its set point, or the secant on the measure of the machine it regulates. The
+     * engine asks for the speed itself where the data-linked casing's curve gives one ({@code ShaftTrains.step}, a driver
+     * stepped in {@link Mode#SPEED}); the secant serves where that curve gives none (a dry suction, a held column casing
+     * under a controller's order).
+     */
     private static double regulated(Driver driver, double speed, Measure measure) {
         double base = driver.setSpeed();
         if (driver.mode() == Mode.SPEED || !Double.isFinite(measure.measured()) || !(measure.target() > 0)) return base;
