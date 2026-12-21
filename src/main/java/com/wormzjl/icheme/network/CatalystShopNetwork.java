@@ -26,12 +26,13 @@ import net.neoforged.neoforge.network.registration.HandlerThread;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Between a catalyst shop and the player at it (batch 2026-12-12-catalyst-item-shop, C1.5; the design route of the
- * {@code gui-creation} skill's server actions): Save design, Delete design, Make and Regenerate, each handled at once on the
+ * Between a catalyst shop and the player at it (batch 2026-12-12-catalyst-item-shop, C1.5, and C2's design list; the design
+ * route of the {@code gui-creation} skill's server actions): Save design, Delete design, Make and Regenerate, each handled at once on the
  * main thread, since the shop touches no process state, and answered on every path with one {@link Answer}. Each handler
  * finds the player's open shop menu on that container, still valid, and a player who may build; it builds the result on the
  * server from what the client sent ({@link CatalystDesign#checked}, the catalog's records, {@link Pellet#of}) and answers a
- * refusal with its reason. Wire format: no compatibility work.
+ * refusal with its reason. An accepted Save or Delete is followed by {@link Designs}, the shop's list, to every player who
+ * has the shop open; the menu's opening data carries the list too. Wire format: no compatibility work.
  */
 public final class CatalystShopNetwork {
     /** The longest answer detail and the longest key on the wire. */
@@ -54,6 +55,7 @@ public final class CatalystShopNetwork {
         registrar.playToServer(Make.TYPE, Make.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
         registrar.playToServer(Regenerate.TYPE, Regenerate.STREAM_CODEC, (p, c) -> { if (c.player() instanceof ServerPlayer s) receive(s, p); });
         registrar.playToClient(Answer.TYPE, Answer.STREAM_CODEC, CatalystShopNetwork::answer);
+        registrar.playToClient(Designs.TYPE, Designs.STREAM_CODEC, CatalystShopNetwork::designs);
     }
 
     private static ResourceLocation id(String path) {
@@ -69,6 +71,59 @@ public final class CatalystShopNetwork {
             return CatalystDesignCodec.STREAM_CODEC.decode(b);
         } catch (RuntimeException invalid) {
             throw new DecoderException(invalid.getMessage(), invalid);
+        }
+    }
+
+    /**
+     * The shop's designs on the wire, in the menu's opening data and in {@link Designs}: at most {@link CatalystShopTags#MOST}
+     * entries, each a name and a design {@link CatalystDesign#checked} takes. A longer list or a refused entry fails the
+     * write and the read alike.
+     */
+    public static void writeEntries(FriendlyByteBuf b, java.util.List<CatalystShopTags.Entry> entries) {
+        if (entries.size() > CatalystShopTags.MOST) throw new io.netty.handler.codec.EncoderException("designs: at most " + CatalystShopTags.MOST + ", got " + entries.size());
+        b.writeVarInt(entries.size());
+        for (var e : entries) {
+            try {
+                CatalystDesign.checked(e.design());
+            } catch (IllegalArgumentException refused) {
+                throw new io.netty.handler.codec.EncoderException("designs: " + e.name() + ": " + refused.getMessage(), refused);
+            }
+            b.writeUtf(e.name(), CatalystDesign.LONGEST_NAME);
+            CatalystDesignCodec.STREAM_CODEC.encode(b, e.design());
+        }
+    }
+
+    /** The designs {@link #writeEntries} wrote; a list over the most or a refused entry is a decode error. */
+    public static java.util.List<CatalystShopTags.Entry> readEntries(FriendlyByteBuf b) {
+        int n = b.readVarInt();
+        if (n < 0 || n > CatalystShopTags.MOST) throw new DecoderException("designs: at most " + CatalystShopTags.MOST + ", got " + n);
+        var out = new java.util.ArrayList<CatalystShopTags.Entry>(n);
+        for (int i = 0; i < n; i++) {
+            String name = readName(b);
+            var design = readDesign(b);
+            try {
+                out.add(new CatalystShopTags.Entry(name, CatalystDesign.checked(design)));
+            } catch (IllegalArgumentException refused) {
+                throw new DecoderException("designs: " + name + ": " + refused.getMessage(), refused);
+            }
+        }
+        return java.util.List.copyOf(out);
+    }
+
+    /** The designs of the shop open on {@code container}: after every accepted Save and Delete, to each player who has it open. */
+    public record Designs(int container, java.util.List<CatalystShopTags.Entry> entries) implements CustomPacketPayload {
+        public static final Type<Designs> TYPE = new Type<>(id("catalyst_shop_designs"));
+        public static final StreamCodec<FriendlyByteBuf, Designs> STREAM_CODEC = StreamCodec.of(
+                (b, p) -> { b.writeVarInt(p.container); writeEntries(b, p.entries); },
+                b -> new Designs(b.readVarInt(), readEntries(b)));
+
+        public Designs {
+            entries = java.util.List.copyOf(entries);
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
         }
     }
 
@@ -173,7 +228,9 @@ public final class CatalystShopNetwork {
         if (shop == null) return;
         try {
             var entry = new CatalystShopTags.Entry(save.name, checked(save.design, MaterialRuntime.active().catalysts()));
-            reply(player, shop.saveDesign(entry) ? Answer.done(save.container, SAVED) : Answer.refused(save.container, FULL, Integer.toString(CatalystShopTags.MOST)));
+            boolean saved = shop.saveDesign(entry);
+            reply(player, saved ? Answer.done(save.container, SAVED) : Answer.refused(save.container, FULL, Integer.toString(CatalystShopTags.MOST)));
+            if (saved) designs(player, shop);
         } catch (IllegalArgumentException refused) {
             reply(player, Answer.refused(save.container, REFUSED, refused.getMessage()));
         }
@@ -183,7 +240,30 @@ public final class CatalystShopNetwork {
     public static void receive(ServerPlayer player, DeleteDesign delete) {
         var shop = shop(player, delete.container);
         if (shop == null) return;
-        reply(player, shop.deleteDesign(delete.name) ? Answer.done(delete.container, DELETED) : Answer.refused(delete.container, NO_DESIGN, delete.name));
+        boolean deleted = shop.deleteDesign(delete.name);
+        reply(player, deleted ? Answer.done(delete.container, DELETED) : Answer.refused(delete.container, NO_DESIGN, delete.name));
+        if (deleted) designs(player, shop);
+    }
+
+    /** The shop's designs to every player whose open menu is this shop's ({@link #followers}). */
+    private static void designs(ServerPlayer from, CatalystShopBlockEntity shop) {
+        for (var follower : followers(from, shop)) PacketDistributor.sendToPlayer(follower.getKey(), follower.getValue());
+    }
+
+    /**
+     * What an accepted Save or Delete sends: to {@code from} and every other player whose open menu is this shop's, the shop's
+     * list on that player's own container. The GameTest reads it, since a test's fake player drops what is sent to it.
+     */
+    public static java.util.List<java.util.Map.Entry<ServerPlayer, Designs>> followers(ServerPlayer from, CatalystShopBlockEntity shop) {
+        var players = new java.util.LinkedHashSet<ServerPlayer>();
+        players.add(from);
+        var server = from.getServer();
+        if (server != null) players.addAll(server.getPlayerList().getPlayers());
+        var out = new java.util.ArrayList<java.util.Map.Entry<ServerPlayer, Designs>>();
+        for (var player : players)
+            if (player.level() == shop.getLevel() && player.containerMenu instanceof CatalystShopMenu menu && menu.position().equals(shop.getBlockPos()))
+                out.add(java.util.Map.entry(player, new Designs(menu.containerId, shop.designs())));
+        return out;
     }
 
     /** Make from {@code player}: the server checks the design and makes the items; the output slot must be empty. */
@@ -253,6 +333,11 @@ public final class CatalystShopNetwork {
     private static void answer(Answer answer, IPayloadContext context) {
         if (context.player().containerMenu instanceof CatalystShopMenu menu && menu.containerId == answer.container) menu.answered(answer);
         else if (!answer.ok) context.player().displayClientMessage(Component.translatable("message.icheme.catalyst_shop." + answer.key, answer.detail), false);
+    }
+
+    /** The shop's designs to its open menu; a list for a menu that closed meanwhile is dropped. */
+    private static void designs(Designs designs, IPayloadContext context) {
+        if (context.player().containerMenu instanceof CatalystShopMenu menu && menu.containerId == designs.container) menu.designs(designs.entries);
     }
 
     public static void sendSave(int container, String name, CatalystDesign design) {

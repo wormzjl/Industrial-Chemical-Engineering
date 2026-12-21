@@ -114,7 +114,7 @@ public final class CatalystShopBlock extends BaseEntityBlock {
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer && level.getBlockEntity(pos) instanceof CatalystShopBlockEntity shop)
-            serverPlayer.openMenu(shop, buffer -> buffer.writeBlockPos(pos));
+            serverPlayer.openMenu(shop, buffer -> com.wormzjl.icheme.world.inventory.CatalystShopMenu.open(buffer, pos, shop.designs()));
         return InteractionResult.sidedSuccess(level.isClientSide());
     }
 

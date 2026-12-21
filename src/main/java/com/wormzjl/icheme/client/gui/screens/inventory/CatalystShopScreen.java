@@ -157,7 +157,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
                 yield CatalystShopColumn.design(new CatalystShopColumn.Design(draft.form, support, pickingSupport, supports, zeolite,
                         draft.texture == CatalystDesign.Texture.FINISHED, entries(draft.metals, "phase."), pickingMetal, entries(addableMetals, "phase."),
                         entries(draft.additives, "additive."), pickingAdditive, entries(addableAdditives, "additive."), draft.preparation, draft.delivery, refusal,
-                        canEdit()), t);
+                        canEdit(), draft.text("name").trim()), menu.designs().stream().map(d -> d.name()).toList(), t);
             }
             case TEST -> {
                 var r = runner.results();
@@ -331,6 +331,14 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
             pickingAdditive = false;
         } else if (key.startsWith("prep:")) draft.preparation = CatalystDesign.Preparation.valueOf(key.substring(5).toUpperCase(Locale.ROOT));
         else if (key.startsWith("delivery:")) draft.delivery = CatalystDesign.Delivery.valueOf(key.substring(9).toUpperCase(Locale.ROOT));
+        else if (key.startsWith("load:")) {
+            // A saved design into the draft: the shop's list as the menu last received it.
+            int i = Integer.parseInt(key.substring(5));
+            var saved = menu.designs();
+            if (i < 0 || i >= saved.size()) return;
+            draft.load(saved.get(i).design());
+            draft.set("name", saved.get(i).name());
+        }
         else {
             edit = false;
             switch (key) {
@@ -349,6 +357,10 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
                     } else if (valid != null) press(() -> CatalystShopNetwork.sendMake(menu.containerId, valid, items, makeDelivery));
                 }
                 case "regenerate" -> press(() -> CatalystShopNetwork.sendRegenerate(menu.containerId));
+                case "delete" -> {
+                    String name = draft.text("name").trim();
+                    if (menu.designs().stream().anyMatch(d -> d.name().equals(name))) press(() -> CatalystShopNetwork.sendDelete(menu.containerId, name));
+                }
                 default -> {
                     if (key.startsWith("feed:")) for (var f : CatalystTrial.Feed.values())
                         if (key.equals("feed:" + f.key)) feed = f;
@@ -398,7 +410,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     }
 
     private String signature(CatalystShopColumn.Shown shown) {
-        var out = new StringBuilder().append(page).append(canEdit()).append(showGlass).append(imageWidth).append('x').append(imageHeight);
+        var out = new StringBuilder().append(page).append(canEdit()).append(showGlass).append(menu.designsReceived()).append(imageWidth).append('x').append(imageHeight);
         var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
         for (var p : Column.place(doorRows(shown), area.x(), area.y(), CatalystShopColumn.width(area), GuiCanvas.measure(font), Column.Metrics.COMPACT).rows()) {
             if (p.row() instanceof Column.Buttons b)

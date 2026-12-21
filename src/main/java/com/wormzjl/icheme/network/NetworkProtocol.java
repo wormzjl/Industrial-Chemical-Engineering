@@ -76,7 +76,8 @@ package com.wormzjl.icheme.network;
  * {@code icheme-42} (batch 2026-12-09-boiler-revision, on its branch): a boiler's set points on the edit form
  * ({@code FluidNetwork.BoilerSets}) carry its on/off switch in place of the firing limit.
  * {@code icheme-43} (batch 2026-12-12-catalyst-item-shop C1.5, taken on the catalyst batch's branch) adds the catalyst shop's
- * menu ({@code icheme:catalyst_shop}, opening data: its position) and its payloads ({@code CatalystShopNetwork}).
+ * menu ({@code icheme:catalyst_shop}, opening data: its position and its saved designs) and its payloads
+ * ({@code CatalystShopNetwork}, with C2's {@code Designs} list kept within the number: it had not left the batch branch).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */

@@ -125,7 +125,16 @@ public final class CatalystShopColumn {
      */
     public record Design(CatalystDesign.Form form, String support, boolean pickingSupport, List<Entry> supports, boolean zeolite, boolean finished,
                          List<Entry> metals, boolean pickingMetal, List<Entry> addableMetals, List<Entry> additives, boolean pickingAdditive,
-                         List<Entry> addableAdditives, CatalystDesign.Preparation preparation, CatalystDesign.Delivery delivery, String refusal, boolean editable) {
+                         List<Entry> addableAdditives, CatalystDesign.Preparation preparation, CatalystDesign.Delivery delivery, String refusal, boolean editable,
+                         String name) {
+        /** A draft with no name read (the gates' and the renders' pages). */
+        public Design(CatalystDesign.Form form, String support, boolean pickingSupport, List<Entry> supports, boolean zeolite, boolean finished,
+                      List<Entry> metals, boolean pickingMetal, List<Entry> addableMetals, List<Entry> additives, boolean pickingAdditive,
+                      List<Entry> addableAdditives, CatalystDesign.Preparation preparation, CatalystDesign.Delivery delivery, String refusal, boolean editable) {
+            this(form, support, pickingSupport, supports, zeolite, finished, metals, pickingMetal, addableMetals, additives, pickingAdditive, addableAdditives,
+                    preparation, delivery, refusal, editable, "");
+        }
+
         public Design {
             supports = List.copyOf(supports);
             metals = List.copyOf(metals);
@@ -160,8 +169,17 @@ public final class CatalystShopColumn {
         return new Column.Button("close", t.get(KEY + "close"), true, null);
     }
 
-    /** The Design page: the draft's name, form, support, texture, metals, additives and preparation; the refusal last. */
+    /** The Design page with no saved design. */
     public static Shown design(Design in, HeatControlColumn.Texts t) {
+        return design(in, List.of(), t);
+    }
+
+    /**
+     * The Design page: the draft's name, form, support, texture, metals, additives and preparation; then the shop's saved
+     * designs ({@code saved}, their names in order: a press loads one into the draft, Delete removes the one the draft is
+     * named as), under the widgets since the list's length varies; the refusal last.
+     */
+    public static Shown design(Design in, List<String> saved, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         boolean e = in.editable();
         rows.add(new Column.Group(t.get(KEY + "group.name"), t.get(KEY + "group.name.hint"), List.of(new Column.Wide("name", t.get(KEY + "name.hint")))));
@@ -199,6 +217,13 @@ public final class CatalystShopColumn {
                         position("prep:chelated", t.get(KEY + "prep.chelated"), chelated, e, t.get(KEY + "prep.chelated.hint"))),
                 new Column.Selector(t.get(KEY + "delivery"), position("delivery:oxide", t.get(KEY + "delivery.oxide"), !presulfided, e, t.get(KEY + "delivery.oxide.hint")),
                         position("delivery:presulfided", t.get(KEY + "delivery.presulfided"), presulfided, e, t.get(KEY + "delivery.presulfided.hint"))))));
+        String draftName = in.name();
+        var list = new ArrayList<Column.Row>();
+        list.add(new Column.Buttons(List.of(push("delete", e && saved.contains(draftName), t))));
+        if (saved.isEmpty()) list.add(new Column.Line(t.get(KEY + "saved.none"), Palette.MUTED));
+        for (int i = 0; i < saved.size(); i++)
+            list.add(new Column.Choice(saved.get(i), t.get(KEY + "saved.load.hint"), saved.get(i).equals(draftName), e ? "load:" + i : null));
+        rows.add(new Column.Group(t.get(KEY + "group.saved"), t.get(KEY + "group.saved.hint", com.wormzjl.icheme.world.level.block.entity.CatalystShopTags.MOST), list));
         rows.add(last(in.refusal()));
         var footer = List.of(close(t), push("copy", e, t), push("save", e && in.refusal().isEmpty(), t));
         return new Shown(rows, footer, "save");

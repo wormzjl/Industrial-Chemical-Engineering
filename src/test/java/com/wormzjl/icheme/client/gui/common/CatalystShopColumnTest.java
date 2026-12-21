@@ -50,7 +50,9 @@ class CatalystShopColumnTest {
             for (boolean zeolite : new boolean[]{false, true})
                 for (boolean picking : new boolean[]{false, true})
                     out.add(List.of(CatalystShopColumn.design(design("", edit, zeolite, picking), t),
-                            CatalystShopColumn.design(design("Refused: pore_diameter_metres: 3 to 50 nm, the value given is far too large for a pellet", edit, zeolite, picking), t)));
+                            CatalystShopColumn.design(design("Pore diameter: 3 to 50 nm, not 800, a value far too large for any pellet", edit, zeolite, picking), t),
+                            CatalystShopColumn.design(design("", edit, zeolite, picking), List.of("Nickel-molybdenum, 1994", "Residue, second bed",
+                                    "A design named at its whole length of sixty-four characters, long"), t)));
         for (var feed : CatalystTrial.Feed.values())
             out.add(List.of(CatalystShopColumn.test(new CatalystShopColumn.Test(feed, true, "", false), t),
                     CatalystShopColumn.test(new CatalystShopColumn.Test(feed, false, "Testing feed 2 of 3", true), t),
@@ -125,16 +127,26 @@ class CatalystShopColumnTest {
                             }
                         }
                         inLine(shown.rows(), width, what);
+                        // Every row above the ones whose length varies (the saved designs' list, then the last row) keeps its slots.
                         if (first == null) first = column.rows();
                         else {
-                            assertEquals(first.size(), column.rows().size(), what);
-                            for (int i = 0; i < first.size() - 1; i++)
+                            int fixed = fixedRows(first, t), here = fixedRows(column.rows(), t);
+                            assertEquals(fixed, here, what);
+                            for (int i = 0; i < fixed; i++)
                                 assertEquals(first.get(i).slots(), column.rows().get(i).slots(), what + ": a widget moved, row " + i);
                         }
                     }
                 }
             }
         assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    /** The placed rows before the saved designs' group, else before the last row. */
+    private static int fixedRows(List<Column.Placed> rows, HeatControlColumn.Texts t) {
+        String saved = t.get(CatalystShopColumn.KEY + "group.saved");
+        for (int i = 0; i < rows.size(); i++)
+            if (rows.get(i).row() instanceof Column.Group g && g.title().equals(saved)) return i;
+        return rows.size() - 1;
     }
 
     private static CatalystShopColumn.Page pageOf(CatalystShopColumn.Shown shown) {

@@ -80,6 +80,11 @@ public final class CatalystShopGameTests {
 
             // Save design: two kept, one deleted.
             CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER, "Reference", design));
+            // A Save is followed by the shop's list, to the saver on its own container (C2's design list).
+            var followers = CatalystShopNetwork.followers(player, shop);
+            helper.assertTrue(followers.size() == 1 && followers.getFirst().getKey() == player
+                    && followers.getFirst().getValue().equals(new CatalystShopNetwork.Designs(CONTAINER, List.of(new CatalystShopTags.Entry("Reference", design)))),
+                    "A Save sends " + followers);
             CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER, "Spare", design));
             CatalystShopNetwork.receive(player, new CatalystShopNetwork.DeleteDesign(CONTAINER, "Spare"));
             helper.assertTrue(shop.designs().equals(List.of(new CatalystShopTags.Entry("Reference", design))), "The shop keeps " + shop.designs());

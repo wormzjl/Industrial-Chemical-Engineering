@@ -119,7 +119,8 @@ final class CatalystShopRender {
         var shown = switch (page) {
             case DESIGN -> CatalystShopColumn.design(new CatalystShopColumn.Design(draft.form, T.get(CatalystShopColumn.KEY + "support.gamma_alumina"), false,
                     List.of(), false, false, entries(draft.metals, "phase."), picking, entries(List.of("cobalt", "palladium", "platinum", "tungsten"), "phase."),
-                    entries(draft.additives, "additive."), false, entries(List.of("boron", "fluorine"), "additive."), draft.preparation, draft.delivery, refusal, true), T);
+                    entries(draft.additives, "additive."), false, entries(List.of("boron", "fluorine"), "additive."), draft.preparation, draft.delivery, refusal, true,
+                    draft.text("name")), List.of(draft.text("name"), "Residue, second bed"), T);
             case TEST -> CatalystShopColumn.test(new CatalystShopColumn.Test(CatalystTrial.Feed.DIESEL, c == Case.TEST_DONE,
                     c == Case.TEST_DONE ? T.get(CatalystShopColumn.KEY + "test.done") : T.get(CatalystShopColumn.KEY + "test.running", 2, 3), c == Case.TEST_RUNNING), T);
             case MAKE -> CatalystShopColumn.make(new CatalystShopColumn.Make(reference().name(), "16", CatalystDesign.Delivery.PRESULFIDED, true, true,

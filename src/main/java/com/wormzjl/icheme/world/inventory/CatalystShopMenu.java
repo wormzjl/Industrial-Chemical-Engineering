@@ -4,6 +4,8 @@ import com.wormzjl.icheme.network.CatalystShopNetwork.Answer;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModMenus;
 import com.wormzjl.icheme.world.level.block.entity.CatalystShopBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.CatalystShopTags;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -31,6 +33,31 @@ public final class CatalystShopMenu extends AbstractContainerMenu {
     public CatalystShopMenu(int id, Inventory inventory, RegistryFriendlyByteBuf buffer) {
         this(id, inventory, ContainerLevelAccess.NULL, buffer.readBlockPos(), new CatalystShopSlots(() -> {
         }));
+        designs = com.wormzjl.icheme.network.CatalystShopNetwork.readEntries(buffer);
+    }
+
+    /** Writes the menu's opening data: the shop's position and its designs. */
+    public static void open(net.minecraft.network.FriendlyByteBuf buffer, BlockPos position, List<CatalystShopTags.Entry> designs) {
+        buffer.writeBlockPos(position);
+        com.wormzjl.icheme.network.CatalystShopNetwork.writeEntries(buffer, designs);
+    }
+
+    /** Client: the shop's designs, from the opening data and each {@code Designs} since, with a count of the lists received. */
+    private List<CatalystShopTags.Entry> designs = List.of();
+    private int designsReceived;
+
+    public List<CatalystShopTags.Entry> designs() {
+        return designs;
+    }
+
+    /** How many lists reached the menu since it opened: a screen sees a new list by it. */
+    public int designsReceived() {
+        return designsReceived;
+    }
+
+    public void designs(List<CatalystShopTags.Entry> value) {
+        designs = List.copyOf(value);
+        designsReceived++;
     }
 
     /** The menu of the shop at {@code position} over its {@code slots}. */

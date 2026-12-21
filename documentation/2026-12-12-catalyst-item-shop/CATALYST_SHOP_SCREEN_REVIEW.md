@@ -1,6 +1,6 @@
 # Catalyst shop screen review (C1.6 and C2)
 
-Branch `claude/catalyst-shop-screen`, from the batch head `7065cd203`, 2026-12-21. C1.6 is the shop's Test run. C2 is the shop's screen, option A of `CATALYST_SCREENS_PLAN.md` 3.2. This package adds no format and no protocol number: C2 sends only C1.5's packets.
+Branch `claude/catalyst-shop-screen`, from the batch head `7065cd203`, 2026-12-21. C1.6 is the shop's Test run. C2 is the shop's screen, option A of `CATALYST_SCREENS_PLAN.md` 3.2. This package takes no protocol number. Its one wire change, the shop's design list, joined `icheme-43` by the main thread's word (see "The saved designs").
 
 ## What was built
 
@@ -55,13 +55,23 @@ The residue removes more of its sulfur and nitrogen (98.2 % and 93.1 %) than the
 - The plan's "Effectiveness" column is item 3 above.
 - The plan's Make page has a name entry (CATALYST_REACTOR_PLAN 9.1). The design's name is edited on Design, and Make shows it.
 - C2.4's "a press sets a waiting flag": the screen compares `menu.answer()` by identity, because C1.5's `Answer` carries no sequence.
-- The plan names no saved-designs list on the screen. No packet carries the shop's designs to the client. The question was sent to the main thread (options A, B and C) and has no answer yet, so C2 shows no list and has no Delete key.
+- The plan names no saved-designs list on the screen, and no C1.5 packet carried the shop's designs to the client. The main thread chose option A on 2026-12-21; see the next section.
+
+## The saved designs (the main thread's option A, 2026-12-21)
+
+- The menu's opening data carries the shop's designs after its position: at most 32 names and designs, each design through `CatalystDesignCodec`.
+- `CatalystShopNetwork.Designs` (S→C) carries the list again after every accepted Save and Delete. It goes to each player whose open menu is that shop's, on that player's own container. The block entity still has no update tag.
+- A list over 32 entries, or an entry `CatalystDesign.checked` refuses, fails `writeEntries` and `readEntries` alike (`CatalystShopNetworkCodecTest`).
+- The number stays `icheme-43`, which has not left the batch branch; S1 holds `icheme-44` and W2 `icheme-45` on their branches. The pins keep their value; their comments, the `NetworkProtocol` javadoc and the FORMATS rows say so.
+- On the Design page, the group "Saved designs" stands under the widgets, since its length varies. A press on a name loads that design into the draft. "Delete design" removes the saved design that has the draft's name.
+- The GameTest asserts that a Save is followed by the list, through `CatalystShopNetwork.followers`, the list of players and payloads that `receive` sends. A test's fake player drops every packet sent to it, so the packet itself cannot be caught there.
 
 ## Tests and runs
 
 - New: `CatalystTrialTest` (3), `CatalystTestRunnerTest` (2), `CatalystShopColumnTest` (6). All 11 pass.
 - `affected.mjs select --since 7065cd203`, run after the three commits, gave 627 `PICK` lines and no `FULL` line. Most come from `en_us.json`, which most text tests read. `LanguageFilesTest` and `UnitTextTest` were left out, as the batch rules say, which left 625 lines: 461 class filters and 100 method exclusions for `test`, 5 and 19 for `holdGates`, 19 and 21 for `equipmentGates`. One run with `--continue` gave 488 result classes and 3134 tests: 0 failures, 0 errors, 0 skipped.
 - After the review fixes (`17df09a50`), `select --since 81261b436` gave 51 `test` lines, no `FULL` line: 47 classes, 283 tests, all pass.
+- After the design list: `CatalystShopColumnTest` and `CatalystShopNetworkCodecTest` pass (10 tests); GameTest batch `catalyst` with the Save-then-list assertion (run id `catalyst-designs`): 3 of 3 passed.
 - GameTest batch `catalyst` (`runFluidGameTestServer -PfluidGameTestBatches=catalyst -PfluidGameTestNamespaces=icheme_fluid_test -PfluidGameTestRunId=catalyst-screen`, a fresh world): all 3 required tests passed. The run covers the menu's slot classes and the network's burn constants.
 
 ## Renders
@@ -71,7 +81,6 @@ Light and dark, scrolled to the column's end, in `tmp/shop-screen/renders/`. Eac
 ## Open items
 
 1. **The pore-mouth fill levels off below "closed" (measured; the cause is a candidate).** On the residue held at 380 °C, the reference catalyst's mouth fill was 0.22 at 2000 h, 0.68 at 8000 h, 0.946 at 12 000 h, and still 0.946 at 20 000 h. Over the same span its sulfur removal fell from 98.2 % to 24 %. `Regeneration.spent` (fill ≥ 1 − 1e-9) therefore never fires: the Test page says "Not in 20 000 h", and the shop would regenerate this catalyst. The adiabatic first run (518 °C) did close the mouth: fill 1.0 by 4000 h. Candidate cause, read but not run alone: `Wear.java` lines 82 and 91 take the metals' effective diffusivity from `activity.mouthPore()`, so removal, and the deposit laid in the mouth, slow as the mouth narrows. Below some temperature they may approach the closure without reaching it. The law is K2's, so whether a nearly closed mouth counts as spent is for the main thread or the owner. No run shows the "Spent after" column filled, so its text "%s h" has no demonstrated case.
-2. The saved-designs list (see above).
-3. The item texture and the shop block's model are still placeholders.
-4. No in-game check.
-5. A follow-up in the shared kit: `Column.labelled` places a setting's − key at `max(x, box.x − STEPPERS)`, so on a row narrower than about 105 px the two keys overlap. Nothing else in the repository uses a setting that narrow today.
+2. The item texture and the shop block's model are still placeholders.
+3. No in-game check.
+4. A follow-up in the shared kit: `Column.labelled` places a setting's − key at `max(x, box.x − STEPPERS)`, so on a row narrower than about 105 px the two keys overlap. Nothing else in the repository uses a setting that narrow today.
