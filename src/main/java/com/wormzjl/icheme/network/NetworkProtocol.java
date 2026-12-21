@@ -75,10 +75,13 @@ package com.wormzjl.icheme.network;
  * readings), and removes the device page's {@code still_fuel} (Load and Take out).
  * {@code icheme-42} (batch 2026-12-09-boiler-revision, on its branch): a boiler's set points on the edit form
  * ({@code FluidNetwork.BoilerSets}) carry its on/off switch in place of the firing limit.
+ * {@code icheme-45} (batch 2026-12-12-turbine-duty-mode; {@code icheme-43} and {@code icheme-44} are the catalyst batch's, taken
+ * on its branch): a driver's settings append the mode {@code DUTY} ({@code machine_edit}, {@code machine_state}), sent from a
+ * turbine's or engine's fluid device page too, and the fluid live data's drive carries the driver's own {@code control}.
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-42";
+    public static final String VERSION = "icheme-45";
 
     private NetworkProtocol() {
     }

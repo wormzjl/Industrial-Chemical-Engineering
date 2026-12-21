@@ -79,13 +79,24 @@ public class DeviceTourTest {
     /** As above, with a heat side's controls ({@code heat}, null for none) under its readings, as its Overview places them. */
     private static Sample overview(String name, DeviceTour.Layout layout, List<String> tabs, boolean edit, boolean copy, DeviceColumn.Input in,
                                    HeatControlColumn.Input heat) {
+        return overview(name, layout, tabs, edit, copy, in, heat, List.of());
+    }
+
+    /** As above, with {@code lead} rows before the device's (a driver's own groups, DriverDoor), as its Overview places them. */
+    private static Sample overview(String name, DeviceTour.Layout layout, List<String> tabs, boolean edit, boolean copy, DeviceColumn.Input in,
+                                   HeatControlColumn.Input heat, List<Column.Row> lead) {
         return new Sample(name, "overview", layout, tabs, edit, copy, w -> {
             var places = overview(layout, w, 254);
-            var rows = switch (layout) {
+            List<Column.Row> rows = switch (layout) {
                 case MOVER, PUMP_CURVE, PRIME_MOVER -> RotatingOverview.rows(in,
                         new FluidView(1, 0, 0, 0, "", null, 0, List.of()), PressureUnit.BAR, 3000, places.compact(), T);
                 default -> DeviceColumn.rows(in, T);
             };
+            if (!lead.isEmpty()) {
+                var all = new ArrayList<Column.Row>(lead);
+                all.addAll(rows);
+                rows = all;
+            }
             if (heat != null) rows = HeatControlColumn.overview(rows, heat, T);
             return places == null ? device(rows, w) : List.of(Column.place(VesselOverview.alignedUnits(rows),
                     places.readings().x(), places.readings().y(), places.readings().w(), M, Column.Metrics.COMPACT));
@@ -170,8 +181,14 @@ public class DeviceTourTest {
                     w -> List.of()));
             out.add(overview("pump no driver" + who, DeviceTour.Layout.MOVER, List.of("overview", "datasheet"), edit, false, input(Kind.PUMP, edit, true, DeviceColumn.Valve.NONE, null, false,
                     null, null, List.of(), phases(), meters("suction_pressure", "throughput"), new DeviceColumn.Drive("NO DRIVER", null, false, false), suction)));
+            // A steam turbine's and a gas turbine's own groups lead their Overview (DriverDoor, owner 2026-12-12 and 2026-12-21).
+            var machineTexts = new HeatControlColumnTest.Recording("gui.icheme.");
             out.add(overview("prime mover" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,
-                    plain(Kind.TURBINE, edit, false)));
+                    plain(Kind.TURBINE, edit, false), null, DriverDoor.rows(new DriverDoor.Input(DriverDoor.Kind.PRIME_MOVER, edit, true,
+                            com.wormzjl.icheme.science.machine.ShaftTrain.Mode.SPEED, "30.0", "28.4", "bar", "28.4"), machineTexts)));
+            out.add(overview("steam turbine" + who, DeviceTour.Layout.PRIME_MOVER, List.of("overview", "datasheet"), edit, false,
+                    plain(Kind.TURBINE, edit, false), null, DriverDoor.rows(new DriverDoor.Input(DriverDoor.Kind.STEAM_TURBINE, edit, true,
+                            com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW, null, null, null, null), machineTexts)));
             var kettle = new HeatControlColumn.Input(HeatControlColumnTest.heat("KETTLE", "TUBE", true, "bypass", 0.2, null, List.of()),
                     new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, 393.15, 0, .25), edit, true, HeatUnit.Mode.OUTLET_TEMPERATURE, true, TemperatureUnit.CELSIUS);
             out.add(overview("kettle" + who, DeviceTour.Layout.KETTLE, List.of("overview", "datasheet"), edit, false, input(Kind.HEAT_SIDE, edit, false, DeviceColumn.Valve.NONE, null, false,
