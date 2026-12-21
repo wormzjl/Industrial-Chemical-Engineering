@@ -44,7 +44,7 @@ public final class BedCycle {
      * A cycle's conditions; {@code SHIFT_BOUNDED}: a zone's inlet left the table's by more than {@link #SHIFT_BOUND}, and its rates
      * took the bound.
      */
-    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED, CATALYST_PLUGGED, BURNING, OXYGEN_WITH_FUEL }
+    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED, CATALYST_PLUGGED, BURNING, OXYGEN_WITH_FUEL, NOT_SULFIDED }
 
     /** The largest shift of a zone's inlet temperature its rates take from the table's, K (the main thread's, review K3R-05). */
     public static final double SHIFT_BOUND = 100;

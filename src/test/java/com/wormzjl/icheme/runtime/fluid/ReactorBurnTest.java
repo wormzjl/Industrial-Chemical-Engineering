@@ -123,6 +123,34 @@ class ReactorBurnTest {
         assertTrue(totals(rig.cuts().operation()).made()[so2] > 0, "sulfur dioxide made");
     }
 
+    /**
+     * A top zone burnt to its end (a trace of coke and sulfide) over a coked one: the top zone reaches coke 0 and sulfided 0
+     * and is the burnt catalyst (a standard preparation); the oxygen it leaves burns the zone below; no effluent component is
+     * clamped (the cycle that ends a zone's coke takes no more oxygen than the gas holds).
+     */
+    @Test
+    void aZoneBurnsToItsEnd() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var u = w.ledger.reactor(rig.id());
+        var zones = new java.util.ArrayList<ReactorUnit.Zone>();
+        for (int z = 0; z < u.zones().size(); z++)
+            zones.add(new ReactorUnit.Zone(150, design(), z == 0 ? new CatalystState(5e-5, 0, 0, 0, 0, 0, 1e-3, 2000) : new CatalystState(.12, 0, 0, 0, 0, 0, 1, 2000)));
+        w.ledger.reactor(u.withZones(zones));
+        regenerationGas(rig, 700, .01, 0);
+        w.runTo(2000);
+        var before = w.ledger.reactor(rig.id()).zones();
+        close(rig, 20, "to its end");
+        var after = w.ledger.reactor(rig.id()).zones();
+        System.out.println("REACTOR_BURN end top coke " + after.get(0).state().coke() + " sulfided " + after.get(0).state().sulfided() + " preparation "
+                + after.get(0).design().preparation() + " below coke " + before.get(1).state().coke() + " -> " + after.get(1).state().coke());
+        assertEquals(0, after.get(0).state().coke(), "the top zone's coke is gone");
+        assertEquals(0, after.get(0).state().sulfided(), "its sulfide is gone");
+        assertEquals(com.wormzjl.icheme.science.catalyst.CatalystDesign.Preparation.STANDARD, after.get(0).design().preparation(), "the burnt catalyst is standard");
+        assertTrue(after.get(1).state().coke() < before.get(1).state().coke(), "the oxygen left burns the zone below");
+        assertEquals(0, totals(rig.cuts().operation()).negative(), "no effluent component clamped at 0");
+    }
+
     /** Oxygen with hydrogen in the intake is refused: the intake passes unconverted and the coke stays. */
     @Test
     void oxygenWithHydrogenIsRefused() {

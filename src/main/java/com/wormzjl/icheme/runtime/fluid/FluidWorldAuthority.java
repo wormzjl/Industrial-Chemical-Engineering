@@ -314,6 +314,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A boiler's planned drum set and blowdown target (steam generation batch, WP8): read at its cycle.
         // A cooling tower's planned blowdown target (WP8 after WP7): read at its cycle.
         towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
+        // A reactor's planned quench sets (W4.3): the handle's index is the distributor's place from the top, from 1.
+        reactors.controlPlans((id,k)->controls==null?Double.NaN:controls.unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1));
         boilers.controlPlans(new BoilerCut.Plans(){
             public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
             public double tds(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}

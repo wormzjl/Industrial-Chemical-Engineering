@@ -165,8 +165,17 @@ public final class ReactorOperation {
 
     /** What the page and the channels read of a unit's last cycle (W2.12): its readings, conditions and notices; the intake's mass flow. */
     public record Shown(long tick, BedCycle.Readings readings, Set<BedCycle.Condition> conditions, Set<BedTable.Notice> table, List<String> notices,
-                        double feedKilogramsPerSecond, double hydrogenKilogramsPerSecond, boolean converting) {
+                        double feedKilogramsPerSecond, double hydrogenKilogramsPerSecond, boolean converting, double[] zoneActivity, double[] zoneMouthFill,
+                        double hydrogenPerFeed) {
+        /** No zone readings and no hydrogen use. */
+        public Shown(long tick, BedCycle.Readings readings, Set<BedCycle.Condition> conditions, Set<BedTable.Notice> table, List<String> notices,
+                     double feedKilogramsPerSecond, double hydrogenKilogramsPerSecond, boolean converting) {
+            this(tick, readings, conditions, table, notices, feedKilogramsPerSecond, hydrogenKilogramsPerSecond, converting, new double[0], new double[0], Double.NaN);
+        }
     }
+
+    /** A zone's sulfided share below which the bed raises {@code NOT_SULFIDED}: the share its activity scales with. */
+    public static final double SULFIDED_LEVEL = .9;
 
     /** One unit's run (state). */
     static final class Run {
@@ -624,7 +633,9 @@ public final class ReactorOperation {
     private void cycle(Run r, long tick) {
         var reg = topology.active().get(r.unit);
         if (!ReactorCut.cut(reg)) return;
-        var x = reg.spec().reactor();
+        // the control loops' planned quench sets replace the stored ones for the cycle and the tables it asks (W4.3)
+        var x = cut.planned(r.unit, reg.spec().reactor());
+        cut.replanned(r.unit, tick);
         double C = time().seconds(CYCLE_TICKS);
         var notices = new ArrayList<String>();
         for (var n : r.notices) if (n.startsWith(TABLE_REFUSED)) notices.add(n);
@@ -768,6 +779,9 @@ public final class ReactorOperation {
         if (worn != null) topology.reactor(cut.unit(r.unit).withZones(worn.zones()));
         boolean plug = r.table != null && catalyst && plugged(r.table, cut.unit(r.unit));
         if (plug) notices.add("CATALYST PLUGGED: a zone's pore mouths are closed to the oil's metal carriers; burn it or change it");
+        boolean unsulfided = false;
+        for (var zone : cut.unit(r.unit).zones()) unsulfided |= zone.holds() && zone.state().sulfided() < SULFIDED_LEVEL;
+        if (unsulfided) notices.add("CATALYST NOT SULFIDED: a zone's sulfided share is under " + (int) (SULFIDED_LEVEL * 100) + " %; sulfide it on hydrogen with hydrogen sulfide");
         if (result != null) {
             if (result.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) notices.add("HYDROGEN SHORT: the conversions are scaled to the hydrogen held");
             if (result.conditions().contains(BedCycle.Condition.QUENCH_SHORT)) notices.add("QUENCH SHORT: a quench valve passes less than its set");
@@ -783,9 +797,13 @@ public final class ReactorOperation {
         if (result != null) conditions.addAll(result.conditions());
         if (share < 1) conditions.add(BedCycle.Condition.EFFLUENT_FULL);
         if (plug) conditions.add(BedCycle.Condition.CATALYST_PLUGGED);
+        if (unsulfided) conditions.add(BedCycle.Condition.NOT_SULFIDED);
         conditions.addAll(extra);
+        double[][] zoneRead = r.table == null ? new double[][]{new double[0], new double[0]} : zoneReadings(r.table, cut.unit(r.unit));
+        double perFeed = result != null && feedFlow > 0 ? result.hydrogen().consumed() / (feedFlow * C) : Double.NaN;
         r.shown = new Shown(tick, result == null ? null : result.readings(), BedTable.enums(conditions, BedCycle.Condition.class),
-                result == null ? Set.of() : BedTable.enums(result.notices(), BedTable.Notice.class), r.notices, feedFlow, hydrogenFlow, converts);
+                result == null ? Set.of() : BedTable.enums(result.notices(), BedTable.Notice.class), r.notices, feedFlow, hydrogenFlow, converts,
+                zoneRead[0], zoneRead[1], perFeed);
 
         // The next table, when a band moved (plan 5.4), on what the cycle took.
         // (none on oxygen: the table is the oil's)
@@ -840,7 +858,7 @@ public final class ReactorOperation {
     }
 
     private Booking passed(WorldTopologyLedger.Registration reg, FluidDeviceSpec.Reactor x, Take feed, Take hydrogen, Take quenchHeld, double C) {
-        double want = ReactorCut.quenchPlan(reg) * C, held = PortAccounts.mass(weights, quenchHeld.moles());
+        double want = ReactorCut.quenchPlan(x) * C, held = PortAccounts.mass(weights, quenchHeld.moles());
         double f = held > 0 ? Math.min(1, want / held) : 0;
         var quench = quenchHeld.times(f, tags);
         var valves = quenchTakes(x, PortAccounts.mass(weights, quench.moles()) / C);
@@ -1160,11 +1178,17 @@ public final class ReactorOperation {
                 made[i] += e.getValue();
                 left[i] += e.getValue();
             }
-            left[oxygen] = Math.max(0, left[oxygen]);
+            // the oxygen's share takes the gas's oxygen exactly: the rounding of the share's arithmetic is not left as a debit
+            if (share < 1) {
+                made[oxygen] -= left[oxygen];
+                left[oxygen] = 0;
+            }
             heat += step.heat();
             kelvin = hot;
             double cokeBurnt = (s.coke() - next.coke()) * kg;
-            zones.set(z, new ReactorUnit.Zone(kg + step.conversion().solid() + cokeBurnt, zone.design(), next));
+            // a zone burnt to its end is the burnt catalyst (Regeneration.burn): a chelated preparation is standard again
+            var design = next.coke() == 0 && next.sulfided() == 0 ? Regeneration.burn(pellet, next, hot, 0).design() : zone.design();
+            zones.set(z, new ReactorUnit.Zone(kg + step.conversion().solid() + cokeBurnt, design, next));
             any = true;
         }
         return any ? new Worn(zones, made, heat) : null;
@@ -1361,7 +1385,9 @@ public final class ReactorOperation {
             var newest = r.pending.isEmpty() ? null : r.pending.peekLast();
             var against = newest == null ? job : newest.job;
             var layout = newest == null ? t.layout : newest.layout;
-            boolean setChanged = against.outletSet() != x.outletSet() || !Arrays.equals(against.quenchSets(), x.quenchSets()) || !sameLayout(layout, x);
+            // a quench set (stored or planned) moves the quench flows, which the bands read; it asks no table at once, so a loop
+            // moving its plan each cadence does not ask a table each cycle
+            boolean setChanged = against.outletSet() != x.outletSet() || !sameLayout(layout, x);
             boolean loaded = loaded(against.zones(), unit.zones()) || r.catalystMoved;
             r.catalystMoved = false;
             var bedAxis = t.table().axis();
@@ -1435,6 +1461,27 @@ public final class ReactorOperation {
      * Each zone's activity now (the activity band, W3.4): its sites ({@link Activity#sites}) at its state, on the table's pellet
      * and coke reference, as the solve counts them; the table's own where the zone's catalyst is not the table's.
      */
+    /**
+     * Each zone's activity ({@link Activity#sites}) and its pore mouths' fill by metals ({@link Activity#mouthFill}) as its state
+     * now stands, on the table's pellets; NaN for a zone that holds none of the table's catalyst. Per-zone scalars for the page.
+     */
+    private static double[][] zoneReadings(InForce t, ReactorUnit unit) {
+        int n = unit.zones().size();
+        var sites = new double[n];
+        var fill = new double[n];
+        Arrays.fill(sites, Double.NaN);
+        Arrays.fill(fill, Double.NaN);
+        var w = t.wearing();
+        for (int z = 0; z < n && z < w.pellets().size(); z++) {
+            var zone = unit.zones().get(z);
+            if (w.pellets().get(z) == null || !zone.holds() || !Objects.equals(zone.design(), w.designs().get(z))) continue;
+            var a = Activity.of(w.pellets().get(z), zone.state(), w.conditions().get(z).cokeReference());
+            sites[z] = a.sites();
+            fill[z] = a.mouthFill();
+        }
+        return new double[][]{sites, fill};
+    }
+
     private static double[] activity(InForce t, ReactorUnit unit) {
         var out = t.table().reference().zoneActivity().clone();
         var w = t.wearing();

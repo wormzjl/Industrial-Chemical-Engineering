@@ -142,6 +142,7 @@ class ReactorOperationTest {
         assertNotNull(wall, "its wall");
         System.out.println("REACTOR_WALL mechanism=" + wall.mechanism() + " rate=" + wall.rate() + " mm/y");
         assertTrue(wall.rate() > 0, "the wall corrodes on the bed's hot hydrogen sulfide: " + wall);
+        assertNotEquals(com.wormzjl.icheme.science.integrity.Mechanism.HYDROGEN_ATTACK, wall.mechanism(), "a chrome steel wall stands the bed's hydrogen");
     }
 
     /**

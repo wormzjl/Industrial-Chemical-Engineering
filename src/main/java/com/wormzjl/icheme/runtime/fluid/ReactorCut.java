@@ -445,11 +445,39 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return identity(reactor, nozzle, true) ^ (1L << 62);
     }
 
-    /** A cycle's new quench plan (its valves' sets moved): each island whose plan read another set solves against the new one. */
+    /** A control loop's planned quench set (W4.3): distributor {@code k}'s (from the top, from 0) flow, kg/s; NaN for none. */
+    public interface Plans { double quench(long id, int k); }
+
+    private static final Plans NO_PLANS = (id, k) -> Double.NaN;
+    private Plans controlPlans = NO_PLANS;
+
+    /** The control service's planned quench sets, read at each plan and cycle (as the desalter's). */
+    public void controlPlans(Plans plans) { controlPlans = plans == null ? NO_PLANS : plans; }
+
+    /**
+     * {@code x} of reactor {@code id} with the control plans in force: a plan replaces its valve's stored set (a plan of 0 is a
+     * plan; NaN is none). The facts keep the stored sets.
+     */
+    FluidDeviceSpec.Reactor planned(long id, FluidDeviceSpec.Reactor x) {
+        double[] sets = x.quenchSets();
+        boolean moved = false;
+        for (int k = 0; k < sets.length; k++) {
+            double p = controlPlans.quench(id, k);
+            if (Double.isNaN(p) || Double.isInfinite(p)) continue;
+            p = Math.max(0, p);
+            if (p != sets[k]) {
+                sets[k] = p;
+                moved = true;
+            }
+        }
+        return moved ? x.withSets(x.outletSet(), sets) : x;
+    }
+
+    /** A cycle's quench plan (its valves' sets or their control plans moved): each island whose plan read another set solves against the new one. */
     void replanned(long reactor, long tick) {
         var r = topology.active().get(reactor);
         if (r == null) return;
-        double set = quenchPlan(r);
+        double set = quenchPlan(reactor, r);
         for (var read : coordinator.portReaders(setKey(reactor, Nozzle.QUENCH)).entrySet())
             if (Math.abs(set - read.getValue()) > DEADBAND * Math.max(Math.abs(set), Math.abs(read.getValue()))) coordinator.portWake(read.getKey(), tick);
     }
@@ -550,10 +578,13 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return plans == null ? Map.of() : plans;
     }
 
+    /** Reactor {@code id}'s quench port's set, kg/s, its control plans in force ({@link #quenchPlan(FluidDeviceSpec.Reactor)}). */
+    double quenchPlan(long id, WorldTopologyLedger.Registration r) {
+        return cut(r) ? quenchPlan(planned(id, r.spec().reactor())) : 0;
+    }
+
     /** The quench port's set, kg/s: the sum of each injecting distributor's flow set within its valve's capacity; 0 with no outlet set. */
-    static double quenchPlan(WorldTopologyLedger.Registration r) {
-        if (!cut(r)) return 0;
-        var x = r.spec().reactor();
+    static double quenchPlan(FluidDeviceSpec.Reactor x) {
         if (!(x.outletSet() > 0)) return 0;
         double sum = 0;
         var sets = x.quenchSets();
@@ -573,7 +604,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
                 var key = new Key(d, p.nozzle);
                 double room = room(island, key, s, dt);
                 if (p.nozzle == Nozzle.QUENCH) {
-                    double set = quenchPlan(r);
+                    double set = quenchPlan(d, r);
                     coordinator.portRead(island, setKey(d, Nozzle.QUENCH), set);
                     target = set * room;
                 } else target = room >= 1 ? MOST_INTAKE : room * rate(key, s, true);
