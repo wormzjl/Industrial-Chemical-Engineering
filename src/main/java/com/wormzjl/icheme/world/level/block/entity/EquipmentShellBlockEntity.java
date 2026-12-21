@@ -96,6 +96,14 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     private @Nullable String retired;
     /** A retired cell's data as it was saved, written back unchanged until the cell is removed. */
     private @Nullable CompoundTag retiredData;
+    /**
+     * A built trickle bed's design (batch 2026-12-11-catalyst-trickle-bed, S1.6), kept on its registration cell
+     * ({@link com.wormzjl.icheme.science.equipment.ShapeRasterizer#fluidCell}) beside its shape; null on every other cell and
+     * on a reactor built with none. Saved under {@code Reactor} ({@link ReactorDesignTags}), never sent to a client.
+     */
+    private com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign reactor;
+    /** A saved {@code Reactor} this build does not read: kept as saved and written back, so no change of code drops it. */
+    private @Nullable CompoundTag reactorUnread;
     private @Nullable FluidView lastView;
     /**
      * Server: the devices at this cell whose walls weep (batch 2026-11-16-fouling-corrosion, WP4), as the walls' cadence
@@ -639,12 +647,40 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         super.saveAdditional(tag, registries);instruments.write(tag);
         write(tag);
         if (identity != 0) tag.putLong("FluidIdentity", identity);
+        if (reactor != null) tag.put("Reactor", ReactorDesignTags.write(reactor));
+        else if (reactorUnread != null) tag.put("Reactor", reactorUnread.copy());
+    }
+
+    /**
+     * The design of the trickle bed this cell registers (S1.6): what the player imported and built, its zones' catalysts, distributors,
+     * thermowells and sets. Empty on every other cell, on a reactor built by hand or by the test world, and where the saved design does
+     * not read (kept as saved).
+     */
+    public java.util.Optional<com.wormzjl.icheme.science.reactor.ReactorDesign> reactorDesign() {
+        return java.util.Optional.ofNullable(reactor);
+    }
+
+    /** Keeps {@code design} as the design of the trickle bed this cell registers (S1.6; null: none). */
+    public void keepReactor(com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design) {
+        reactor = design;
+        reactorUnread = null;
+        setChanged();
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);instruments.read(tag);
         weeping = tag.getBoolean("Weeping");
+        reactor = null;
+        reactorUnread = null;
+        if (tag.contains("Reactor"))
+            try {
+                if (!tag.contains("Reactor", net.minecraft.nbt.Tag.TAG_COMPOUND)) throw new IllegalArgumentException("not a compound");
+                reactor = ReactorDesignTags.read(tag.getCompound("Reactor"));
+            } catch (IllegalArgumentException invalid) {
+                reactorUnread = tag.get("Reactor") instanceof CompoundTag saved ? saved.copy() : null;
+                IChemE.LOGGER.warn("equipment_compat at={} reactor design kept unread: {}", worldPosition.toShortString(), invalid.getMessage());
+            }
         shape = null;
         key = null;
         paint = Paint.DEFAULT;

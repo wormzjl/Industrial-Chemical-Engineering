@@ -77,10 +77,13 @@ package com.wormzjl.icheme.network;
  * ({@code FluidNetwork.BoilerSets}) carry its on/off switch in place of the firing limit.
  * {@code icheme-43} (batch 2026-12-12-catalyst-item-shop C1.5, taken on the catalyst batch's branch) adds the catalyst shop's
  * menu ({@code icheme:catalyst_shop}, opening data: its position) and its payloads ({@code CatalystShopNetwork}).
+ * {@code icheme-44} (batch 2026-12-11-catalyst-trickle-bed S1.6, on the catalyst batch's branch): a trickle bed's design travels
+ * with its shape: a simulator's sent designs ({@code SentDesignTags}, key {@code Reactor}) and the constructor's draft in its
+ * answers ({@code EquipmentConstructorBlockEntity.writeDesign}).
  */
 public final class NetworkProtocol {
     /** The version every registrar of the mod carries. */
-    public static final String VERSION = "icheme-43";
+    public static final String VERSION = "icheme-44";
 
     private NetworkProtocol() {
     }

@@ -173,6 +173,17 @@ public final class EquipmentStructure {
     /** Player builds reserve and budget the whole footprint before placing any cells. */
     public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows,
                             @Nullable ServerPlayer player) {
+        return place(level, origin, shape, paint, name, rows, player, null);
+    }
+
+    /**
+     * {@link #place(ServerLevel, BlockPos, EquipmentShape, Paint, String, int, ServerPlayer)}, a trickle bed's registration cell
+     * keeping {@code reactor}, the design it was imported with (S1.6), before it registers; null: none, and none on any other kind.
+     */
+    public static int place(ServerLevel level, BlockPos origin, EquipmentShape shape, Paint paint, String name, int rows,
+                            @Nullable ServerPlayer player, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign reactor) {
+        if (reactor != null && shape.kind() != EquipmentShape.Kind.TRICKLE_BED_REACTOR) throw new IllegalArgumentException("Only a trickle bed keeps a reactor's design");
+        var node = ShapeRasterizer.fluidCell(shape);
         UnitDesign.requireCatalogLength(shape.kind(), shape.diameter(), shape.tangentLength());
         var layout = ShapeRasterizer.layout(shape);
         for (var list : java.util.List.of(layout.shell(), layout.interior()))
@@ -193,7 +204,10 @@ public final class EquipmentStructure {
             if (cell.y() >= rows) continue;
             var position = origin.offset(cell.x(), cell.y(), cell.z());
             setCell(level, position, ModBlocks.EQUIPMENT_SHELL.get().defaultBlockState(), flags);
-            if (level.getBlockEntity(position) instanceof EquipmentShellBlockEntity entity) entity.bind(shape, cell, paint, name);
+            if (level.getBlockEntity(position) instanceof EquipmentShellBlockEntity entity) {
+                entity.bind(shape, cell, paint, name);
+                if (reactor != null && node != null && cell.x() == node.x() && cell.y() == node.y() && cell.z() == node.z()) entity.keepReactor(reactor);
+            }
             placed++;
         }
         for (var cell : layout.interior()) {
