@@ -31,6 +31,7 @@ final class BedShared {
 
     private static final Map<AxisKey, BedTable.Axis> AXES = lru();
     private static final Map<KernelKey, BedTable.KernelRows> KERNELS = lru();
+    private static final Map<LawsKey, BedCycle.Laws> LAWS = lru();
 
     /** The shared axis equal in content to {@code axis} (it, the first time). */
     static BedTable.Axis axis(BedTable.Axis axis) {
@@ -51,6 +52,22 @@ final class BedShared {
                 KERNELS.put(key, rows);
             }
             return rows;
+        }
+    }
+
+    /**
+     * The shared laws of {@code axis} (by identity: a table's axis is the shared one, {@link #axis}) and {@code records} (by
+     * content); {@code make} builds them the first time.
+     */
+    static BedCycle.Laws laws(BedTable.Axis axis, List<com.wormzjl.icheme.science.reaction.Reaction> records, Supplier<BedCycle.Laws> make) {
+        var key = new LawsKey(axis, List.copyOf(records));
+        synchronized (LAWS) {
+            var laws = LAWS.get(key);
+            if (laws == null) {
+                laws = make.get();
+                LAWS.put(key, laws);
+            }
+            return laws;
         }
     }
 
@@ -76,6 +93,18 @@ final class BedShared {
         @Override
         public int hashCode() {
             return Objects.hash(a.components(), Arrays.hashCode(a.molarMass()), a.tags(), Arrays.hashCode(a.tagMolarMass()));
+        }
+    }
+
+    private record LawsKey(BedTable.Axis axis, List<com.wormzjl.icheme.science.reaction.Reaction> records) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof LawsKey k && axis == k.axis && records.equals(k.records);
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(axis) * 31 + records.hashCode();
         }
     }
 

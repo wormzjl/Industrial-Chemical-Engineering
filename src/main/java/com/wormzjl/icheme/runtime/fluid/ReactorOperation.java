@@ -49,7 +49,7 @@ public final class ReactorOperation {
     public static final int SPACING_TICKS = 600;
     /** The notices a unit's status names. */
     public static final String NO_SET = "NO SET PRESSURE", NO_DESIGN = "NO DESIGN RECEIVED", NO_CATALYST = "NO CATALYST", WAITING = "WAITING FOR TABLE",
-            TABLE_REFUSED = "TABLE REFUSED", EFFLUENT_FULL = "EFFLUENT FULL";
+            TABLE_REFUSED = "TABLE REFUSED", EFFLUENT_FULL = "EFFLUENT FULL", CYCLE_FAILED = "CYCLE FAILED";
     /** The compounds a bed makes or consumes whatever it is fed, where the world's list has them. */
     static final List<String> PRODUCTS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
 
@@ -81,6 +81,8 @@ public final class ReactorOperation {
     private long stepEdits;
     /** The moles an effluent's clamp at 0 dropped (a cycle's rounding): 0 in a sound run. */
     private double negative;
+    /** The cycles a table could not be applied on ({@link #CYCLE_FAILED}). */
+    private long failed;
     /** What every unit's cycles booked as converted ({@link WorldTopologyLedger#converted}): moles on the world list, J, tag kg by id; the tests' closure. */
     private final double[] madeTotal;
     private double heatTotal;
@@ -477,7 +479,18 @@ public final class ReactorOperation {
             var onFeed = onAxis(feed, t.world, tagCount);
             var onHydrogen = onAxis(hydrogen, t.world, tagCount);
             var onQuench = onAxis(quenchHeld, t.world, tagCount);
-            result = BedCycle.step(table, new BedCycle.Taken(onFeed, onHydrogen, onQuench, C), Double.POSITIVE_INFINITY, design(x, unit, null));
+            try {
+                result = BedCycle.step(table, new BedCycle.Taken(onFeed, onHydrogen, onQuench, C), Double.POSITIVE_INFINITY, design(x, unit, null));
+            } catch (RuntimeException e) {
+                // A table the cycle cannot apply stops the unit, not the tick: nothing is taken or booked this cycle, the inlets
+                // fill and their lines stop, and the status says why. A table is checked where it is born (the solve refuses
+                // what its records need and the axis lacks), so this is a backstop; the unit stays stopped on that table.
+                failed++;
+                notices.add(CYCLE_FAILED + ": " + e + "; the reactor takes nothing");
+                r.notices = List.copyOf(notices);
+                r.shown = new Shown(tick, null, EnumSet.noneOf(BedCycle.Condition.class), Set.of(), r.notices, 0, 0, false);
+                return;
+            }
             // The quench taken: the bed's share of what was available, on the axis and off it alike.
             double availableMass = onQuench.mass(table.axis().molarMass());
             double f = availableMass > 0 ? result.quench().mass(table.axis().molarMass()) / availableMass : 0;
@@ -807,6 +820,11 @@ public final class ReactorOperation {
     // ---------------- reads ----------------
 
     /** The moles the effluent's clamp at 0 dropped: 0 in a sound run. */
+    /** The cycles a table could not be applied on. */
+    long failed() {
+        return failed;
+    }
+
     double negative() {
         return negative;
     }

@@ -10,15 +10,23 @@ import java.util.Set;
  * solve. Per zone: each record's extent {@code k τ} on each carrier at the solved state with its temperature and activation
  * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the temperature
  * profile (inlet, half-way, outlet, the mean) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
- * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference). SI.
+ * notices and the inputs it was solved at ({@link Reference}, {@link BedBands}' reference), and the laws its cycle reads
+ * ({@link BedCycle.Laws}: shared by every table on the same axis and records). SI.
  */
-public record BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices) {
+public record BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices, BedCycle.Laws laws) {
     public BedTable {
         Objects.requireNonNull(axis);
-        records = List.copyOf(records);
+        Objects.requireNonNull(laws);
+        if (laws.axis() != axis || !laws.records().equals(records)) throw new IllegalArgumentException("a table's laws are its own axis's and records'");
+        records = laws.records();
         Objects.requireNonNull(reference);
         zones = List.copyOf(zones);
         notices = Set.copyOf(notices);
+    }
+
+    /** A table on {@code axis} and {@code records}, with their shared laws ({@link BedCycle.Laws#of}). */
+    public BedTable(Axis axis, List<Reaction> records, Reference reference, List<Zone> zones, Set<Notice> notices) {
+        this(axis, records, reference, zones, notices, BedCycle.Laws.of(axis, records));
     }
 
     /**
@@ -35,6 +43,9 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * The bed's axis: its components with their molar masses (kg/mol), which are cuts, its tags, and the indices of hydrogen,
      * hydrogen sulfide, ammonia, the butanes and the pentanes the kernel makes (-1 where the axis has none); each tag's molar
      * mass (kg/mol: the atom's, for an element tag) and the index of the tag it is a part of (-1: none).
+     *
+     * <p>Every reactor and thread shares one axis ({@link BedShared}): it keeps its own copies of the arrays it is given, an
+     * array accessor returns a copy, and the hot paths read by index ({@link #molarMass(int)}) or through {@link BedCycle.Laws}.
      */
     public record Axis(List<String> components, double[] molarMass, boolean[] cut, List<String> tags, double[] tagMolarMass, int[] partOf,
                        int hydrogen, int hydrogenSulfide, int ammonia, int butanes, int pentanes) {
@@ -43,6 +54,54 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
             tags = List.copyOf(tags);
             if (molarMass.length != components.size() || cut.length != components.size()) throw new IllegalArgumentException("axis: one molar mass and one cut flag per component");
             if (tagMolarMass.length != tags.size() || partOf.length != tags.size()) throw new IllegalArgumentException("axis: one molar mass and one parent per tag");
+            molarMass = molarMass.clone();
+            cut = cut.clone();
+            tagMolarMass = tagMolarMass.clone();
+            partOf = partOf.clone();
+        }
+
+        /** The molar masses, kg/mol: a copy. */
+        @Override
+        public double[] molarMass() {
+            return molarMass.clone();
+        }
+
+        /** Which components are cuts: a copy. */
+        @Override
+        public boolean[] cut() {
+            return cut.clone();
+        }
+
+        /** The tags' molar masses, kg/mol: a copy. */
+        @Override
+        public double[] tagMolarMass() {
+            return tagMolarMass.clone();
+        }
+
+        /** Each tag's parent tag (-1: none): a copy. */
+        @Override
+        public int[] partOf() {
+            return partOf.clone();
+        }
+
+        /** Component {@code i}'s molar mass, kg/mol. */
+        public double molarMass(int i) {
+            return molarMass[i];
+        }
+
+        /** Whether component {@code i} is a cut. */
+        public boolean cut(int i) {
+            return cut[i];
+        }
+
+        /** Tag {@code t}'s molar mass, kg/mol. */
+        public double tagMolarMass(int t) {
+            return tagMolarMass[t];
+        }
+
+        /** Tag {@code t}'s parent tag, -1 for none. */
+        public int partOf(int t) {
+            return partOf[t];
         }
 
         /**

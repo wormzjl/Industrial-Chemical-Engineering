@@ -179,6 +179,8 @@ public final class SolverDiagnostics {
     /** K3 of batch 2026-12-11-catalyst-trickle-bed: trickle-bed solves ({@code science/reactor.BedSolve}), the flashes they
      * asked of {@code BedThermo} (three a zone), and the steps their marches tried (under 400 a zone on the anchors). */
     public static final LongAdder bedSolves=new LongAdder(),bedFlashes=new LongAdder(),bedMarchSteps=new LongAdder();
+    /** W2 of the same batch: the cycles a running bed applied its table on ({@code science/reactor.BedCycle.step}). */
+    public static final LongAdder bedCycles=new LongAdder();
     /** States whose trace phases were folded ({@code FluidThermodynamics.folded}, decision D34), and the active-set passes
      * solved again because the reconstruction folded a phase the pass had solved. */
     public static final LongAdder traceFolds=new LongAdder();
@@ -328,7 +330,7 @@ public final class SolverDiagnostics {
         map.put("tagPasses",tagPasses);map.put("tagFactorizations",tagFactorizations);map.put("tagSolves",tagSolves);
         map.put("reactionEvaluations",reactionEvaluations);map.put("reactionRates",reactionRates);map.put("reactionPlans",reactionPlans);map.put("saltPostings",saltPostings);map.put("saltWashes",saltWashes);map.put("decokeBurns",decokeBurns);map.put("decokeScreens",decokeScreens);map.put("decokeEvaluations",decokeEvaluations);map.put("particleFactors",particleFactors);
         map.put("speciations",speciations);map.put("speciationExchanges",speciationExchanges);map.put("solidExchanges",solidExchanges);map.put("saltExchanges",saltExchanges);map.put("accountExchanges",accountExchanges);map.put("crackingExchanges",crackingExchanges);map.put("crackingGrowths",crackingGrowths);map.put("crackingPassageTerms",crackingPassageTerms);map.put("crackingPlugs",crackingPlugs);map.put("crackingPlugSteps",crackingPlugSteps);map.put("crackingPlugEvaluations",crackingPlugEvaluations);map.put("saltEntryTerms",saltEntryTerms);map.put("columnFeedFlashes",columnFeedFlashes);map.put("columnFeedFlashFailures",columnFeedFlashFailures);map.put("saltPendingPhases",saltPendingPhases);
-        map.put("bedSolves",bedSolves);map.put("bedFlashes",bedFlashes);map.put("bedMarchSteps",bedMarchSteps);
+        map.put("bedSolves",bedSolves);map.put("bedFlashes",bedFlashes);map.put("bedMarchSteps",bedMarchSteps);map.put("bedCycles",bedCycles);
         return Collections.unmodifiableMap(map);
     }
 
