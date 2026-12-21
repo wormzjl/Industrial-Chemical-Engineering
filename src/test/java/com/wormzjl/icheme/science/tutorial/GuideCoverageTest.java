@@ -146,7 +146,9 @@ class GuideCoverageTest {
             parent = "icheme:tutorial/" + id;
             files.add(ADVANCEMENTS.resolve(id + ".json"));
         }
-        assertEquals("icheme:tutorial/control/reserve", parent);
+        // The hydrotreating chapter (batch 2026-12-11-catalyst-trickle-bed) follows the control chapter, and its last step ends the guide.
+        assertEquals("icheme:tutorial/hydrotreating/regenerate", parent);
+        assertEquals("icheme:tutorial/control/reserve", read(ADVANCEMENTS.resolve("hydrotreating/shop.json")).get("parent").getAsString(), "the hydrotreating chapter after the control chapter");
         assertEquals("icheme:tutorial/steam/condensate", read(ADVANCEMENTS.resolve("control/loop.json")).get("parent").getAsString(), "the control chapter after the steam chapter");
         assertEquals("icheme:tutorial/start/end", read(ADVANCEMENTS.resolve("steam/water.json")).get("parent").getAsString(), "the steam chapter after the start-up chapter");
         assertEquals("icheme:tutorial/unit/next", read(ADVANCEMENTS.resolve("building/site.json")).get("parent").getAsString(), "chapter 6 after chapter 5");
