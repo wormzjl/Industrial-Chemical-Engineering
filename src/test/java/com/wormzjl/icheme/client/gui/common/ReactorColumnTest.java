@@ -178,31 +178,34 @@ public class ReactorColumnTest {
         var injects = new boolean[]{false, true};
         var in = input(injects, page(injects, true, 6, List.of()), null);
         for (boolean edit : new boolean[]{true, false}) {
-            var settings = settings(ReactorColumn.quench(in, edit, UNITS, t));
-            assertEquals(List.of(ReactorColumn.OUTLET_SET, ReactorColumn.VALVE_SET + 1), settings.stream().map(Column.Setting::key).toList());
-            assertTrue(settings.stream().allMatch(s -> s.steps() == edit), edit ? "an editor steps every set" : "a reader's sets are read-only");
-            assertEquals("60.0", settings.getFirst().value(), "the outlet set as stored, bar");
-            assertEquals(UNITS.flow(1.2), settings.get(1).value(), "the valve's set as stored");
+            var rows = ReactorColumn.quench(in, edit, UNITS, t);
+            var settings = settings(rows);
+            assertEquals(List.of(ReactorColumn.VALVE_SET + 1), settings.stream().map(Column.Setting::key).toList(), "the flow sets step");
+            assertTrue(settings.stream().allMatch(s -> s.steps() == edit), edit ? "an editor steps every flow set" : "a reader's sets are read-only");
+            assertEquals(UNITS.flow(1.2), settings.getFirst().value(), "the valve's set as stored");
+            var outlet = ((Column.Group) rows.getFirst()).rows().getFirst();
+            if (edit) assertEquals(ReactorColumn.OUTLET_SET, assertInstanceOf(Column.Field.class, outlet).key(), "an editor types the outlet set");
+            else assertEquals("60.0", assertInstanceOf(Column.Reading.class, outlet).value(), "a reader sees the outlet set as stored, bar");
         }
         assertEquals(t.get("device_group.reactor_valve", "FV-1", 2), ((Column.Group) ReactorColumn.quench(in, true, UNITS, t).get(1)).title(), "FV-1 is under zone 2");
-        var queued = settings(ReactorColumn.quench(in, true, new ReactorColumn.Sets(62e5, new double[]{0, 1.6}), UNITS, t));
-        assertEquals("62.0", queued.getFirst().value(), "the queued outlet set shown");
-        assertEquals(UNITS.flow(1.6), queued.get(1).value(), "the queued valve set shown");
+        var queuedRows = ReactorColumn.quench(in, true, new ReactorColumn.Sets(62e5, new double[]{0, 1.6}), UNITS, t);
+        var queued = settings(queuedRows);
+        assertEquals(UNITS.flow(1.6), queued.getFirst().value(), "the queued valve set shown");
         assertTrue(queued.getFirst().hint().endsWith(t.get("reactor.set_pending")), "its hover says it waits");
+        var typed = (Column.Field) ((Column.Group) queuedRows.getFirst()).rows().getFirst();
+        assertTrue(typed.hint().endsWith(t.get("reactor.set_pending")), "the typed outlet set's hover says it waits");
+        var read = (Column.Reading) ((Column.Group) ReactorColumn.quench(in, false, new ReactorColumn.Sets(62e5, new double[]{0, 1.6}), UNITS, t).getFirst()).rows().getFirst();
+        assertEquals("62.0", read.value(), "the queued outlet set shown to a reader");
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
-    /** A stepper's press: the outlet set by 0.5 bar (Shift: 2.5 bar), never under one step; a valve's by 0.1 kg/s, never under 0. */
+    /** A stepper's press: a valve's set by 0.1 kg/s, never under 0; the outlet set is typed, never stepped. */
     @Test
     void aStepMovesOnlyItsOwnSet() {
         var from = new ReactorColumn.Sets(60e5, new double[]{0, 1.2, 0.05});
         int[] valves = {0, 1, 2};
-        var up = ReactorColumn.step(ReactorColumn.OUTLET_SET + "+", from, valves, false);
-        assertEquals(60.5e5, up.outlet());
-        assertArrayEquals(from.quench(), up.quench(), "the valves stay");
-        assertEquals(57.5e5, ReactorColumn.step(ReactorColumn.OUTLET_SET + "-", from, valves, true).outlet(), "Shift steps five");
-        assertEquals(ReactorColumn.OUTLET_STEP, ReactorColumn.step(ReactorColumn.OUTLET_SET + "-", new ReactorColumn.Sets(0, new double[0]), new int[0], false).outlet(),
-                "never under one step");
+        assertNull(ReactorColumn.step(ReactorColumn.OUTLET_SET + "+", from, valves, false), "the outlet set has no stepper");
+        assertArrayEquals(new double[]{0, 1.7, 0.05}, ReactorColumn.step(ReactorColumn.VALVE_SET + 1 + "+", from, valves, true).quench(), 1e-12, "Shift steps five");
         var valve = ReactorColumn.step(ReactorColumn.VALVE_SET + 1 + "+", from, valves, false);
         assertArrayEquals(new double[]{0, 1.3, 0.05}, valve.quench(), 1e-12);
         assertEquals(60e5, valve.outlet(), "the outlet stays");
@@ -215,7 +218,6 @@ public class ReactorColumnTest {
         var settings = new ArrayList<Column.Setting>();
         for (var row : rows)
             for (var inner : ((Column.Group) row).rows()) {
-                assertFalse(inner instanceof Column.Field, "no entry: the sets step");
                 if (inner instanceof Column.Setting s) settings.add(s);
             }
         return settings;
