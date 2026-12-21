@@ -32,18 +32,20 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The catalyst shop's block (batch 2026-12-12-catalyst-item-shop, C1.3; CATALYST_REACTOR_PLAN.md 3.5): it keeps its designs
- * and its two slots and opens the shop's menu. It solves nothing and touches no process state. Its look is a placeholder, the
- * process simulator's cabinet and collision (the main thread builds the shop's own look).
+ * and its two slots and opens the shop's menu. It solves nothing and touches no process state. Its look is a bench with a screw
+ * extruder and a muffle furnace, authored by {@code tools/pump-sprites/CatalystShopAssets.java}.
  */
 public final class CatalystShopBlock extends BaseEntityBlock {
     public static final MapCodec<CatalystShopBlock> CODEC = simpleCodec(CatalystShopBlock::new);
     /** The front's outward direction; a new shop faces the player placing it. */
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
-    /** The placeholder cabinet's boxes, facing north: the process simulator's. */
+    /**
+     * The bench's boxes, facing north: the plinth, the cabinet, the worktop, the furnace, the extruder, the tray and the
+     * crucibles. They repeat {@code CatalystShopAssets.COLLISION}, whose check holds every drawn box inside them.
+     */
     private static final Map<Direction, VoxelShape> SHAPES = HorizontalShapes.byFacing(List.of(new double[][]{
-            {.75, 0, .75, 15.25, 2, 15.25}, {1, 2, 2.5, 15.1, 7, 15.2}, {1, 7, 0, 15, 8.015, 15.2},
-            {1, 8, 8, 15, 16, 15.2}, {1.75, 8.85, 7.64, 14.25, 15.6, 8},
-            {1, 15.6, 7.25, 15, 16, 8.05}, {2.5, 8, 1, 11.5, 8.25, 5.5}, {12, 8, 1.5, 14, 8.5, 4.5}
+            {.75, 0, .75, 15.25, 2, 15.25}, {1, 2, 2.5, 15.1, 7, 15.1}, {1, 7, 0, 15, 8.015, 15},
+            {7.5, 8, 4.6, 14.6, 16, 14.5}, {1.5, 8, 3.5, 6.5, 15, 14.5}, {1.6, 8, .8, 6.4, 8.9, 3.3}, {9, 8, 1.3, 14.2, 8.9, 2.9}
     }));
 
     public CatalystShopBlock(BlockBehaviour.Properties properties) {

@@ -487,6 +487,20 @@ public final class FluidNetwork {
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
 
+    /**
+     * Opens reactor {@code unit}'s catalyst menu (W3.2), its structure at {@code origin}, for a player who may build there
+     * and stands within {@code reach}; false where the reactor has no zones. The page's opening request (W4.6) calls it.
+     */
+    public static boolean openReactorCatalyst(ServerPlayer player, net.minecraft.core.BlockPos origin, double reach, long unit) {
+        var world = FluidWorldAuthority.find(player.server).orElse(null);
+        if (world == null || world.reactorZones(unit) <= 0 || player instanceof net.neoforged.neoforge.common.util.FakePlayer) return false;
+        if (!player.mayBuild() || player.isSpectator() || !player.level().mayInteract(player, origin)) return false;
+        if (!com.wormzjl.icheme.world.inventory.FluidDeviceMenu.atEquipment(reach, Math.sqrt(player.distanceToSqr(origin.getCenter())))) return false;
+        player.openMenu(new net.minecraft.world.SimpleMenuProvider((container, inventory, p) -> com.wormzjl.icheme.world.inventory.ReactorCatalystMenu.of(container, inventory, origin, reach, unit, world),
+                net.minecraft.network.chat.Component.translatable("gui.icheme.reactor_catalyst.title")), buffer -> com.wormzjl.icheme.world.inventory.ReactorCatalystMenu.write(buffer, origin, reach, unit));
+        return true;
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar=event.registrar(NetworkProtocol.VERSION).executesOn(HandlerThread.MAIN);
         registrar.playToServer(EditPayload.TYPE,EditPayload.STREAM_CODEC,FluidNetwork::edit);

@@ -473,6 +473,8 @@ final class StructureRegistration {
                     EquipmentStructure.unitRecords(world, EquipmentStructure.heldAtNodes(world, level, vessel)).values().stream().map(r -> r.device().id()).toList()));
             return;
         }
+        // A reactor's zones drop their catalyst as items at each zone's state (W3.3).
+        if (vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) dropCatalyst(level, vessel);
         // A solid shell boiler's slot (WP4) drops its items, as a still's.
         if (vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER) dropStillFuel(level, vessel);
         var position = Positions.of(level, node(vessel));
@@ -733,6 +735,15 @@ final class StructureRegistration {
                 if (!stack.isEmpty()) net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
             }
         });
+    }
+
+    /** A removed reactor's catalyst (W3.3): each zone's items, in stacks of 64 at its state, at the vessel's node. */
+    private static void dropCatalyst(ServerLevel level, Vessel vessel) {
+        var at = node(vessel);
+        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> EquipmentStructure.heldAt(world, Positions.of(level, at)).ifPresent(record -> {
+            for (var stack : world.takeReactorCatalyst(record.device().id()))
+                net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
+        }));
     }
 
     /**
