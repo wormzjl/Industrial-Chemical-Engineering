@@ -43,7 +43,7 @@ class GuidePageTest {
         }
     }
 
-    static final List<String> CHAPTERS = List.of("welcome", "crude", "still", "tower", "simulator", "unit", "building", "start", "steam", "control");
+    static final List<String> CHAPTERS = List.of("welcome", "crude", "still", "tower", "simulator", "unit", "building", "start", "steam", "control", "hydrotreating");
 
     /** The three states the renders show: new, step 3 current, every step done. */
     static List<Progress> states() {
@@ -72,10 +72,27 @@ class GuidePageTest {
                 assertTrue(p.well().inside(panel) && p.view().inside(p.well()), at + ": the glass in the panel");
                 assertTrue(p.strip().plate().right() + TitleStrip.GAP <= p.help().x() && p.help().right() < p.theme().x(), at + ": the title, then help, then theme");
                 assertEquals(new Rect(size[0] - 28, 5, 18, 18), p.theme(), at + ": the theme key where every screen has it");
-                assertEquals(CHAPTERS.stream().map(c -> "chapter:" + c).toList(), List.copyOf(p.chapters().keySet()), at + ": every chapter on the door");
+                var keys = CHAPTERS.stream().map(c -> "chapter:" + c).toList();
+                var scroll = p.doorScroll();
+                if (scroll == null) assertEquals(keys, List.copyOf(p.chapters().keySet()), at + ": every chapter on the door");
+                else {
+                    // What does not fit scrolls in its door: a run of the keys, the open one in view, the bar beside them.
+                    assertEquals(keys.size(), scroll.total(), at + ": the door pages every chapter");
+                    assertEquals(keys.subList(scroll.first(), scroll.first() + scroll.shown()), List.copyOf(p.chapters().keySet()), at + ": a run of the keys");
+                    assertTrue(p.chapters().containsKey("chapter:" + open), at + ": the open chapter's key in view");
+                    assertTrue(scroll.track().x() >= 10 && scroll.track().right() <= 10 + GuidePage.doorWidth(size[0]) && scroll.track().bottom() <= size[1] - 8, at + ": the bar in the door");
+                    for (var key : p.chapters().values()) assertFalse(key.rect().overlaps(scroll.track()), at + ": a key off the bar");
+                    // Paging to the end shows the last chapter; every first key keeps the door inside the panel.
+                    for (int first = 0; first <= scroll.max(); first++) {
+                        var moved = GuidePage.place(new GuidePage.Input(GuideFile.load(), progress, open, null).withDoorFirst(first), size[0], size[1], M, english(), "Light panel");
+                        assertEquals(first, moved.doorScroll().first(), at + ": first key " + first);
+                        assertTrue(moved.door().bounds().bottom() <= size[1] - 8, at + ": the paged door inside the panel at " + first);
+                        if (first == scroll.max()) assertTrue(moved.chapters().containsKey(keys.getLast()), at + ": the last chapter at the end");
+                    }
+                }
                 Rect previous = null;
                 for (var key : p.chapters().values()) {
-                    assertTrue(key.rect().inside(new Rect(10, GuidePage.TOP, GuidePage.doorWidth(size[0]), size[1])), at + ": a chapter key in the door");
+                    assertTrue(key.rect().inside(new Rect(10, GuidePage.TOP, GuidePage.doorWidth(size[0]), size[1] - 8 - GuidePage.TOP)), at + ": a chapter key in the door");
                     assertTrue(M.width(key.text()) <= key.rect().w() - 6, at + ": the chapter's word whole: " + key.text());
                     if (previous != null) assertFalse(key.rect().overlaps(previous), at + ": chapter keys apart");
                     previous = key.rect();
