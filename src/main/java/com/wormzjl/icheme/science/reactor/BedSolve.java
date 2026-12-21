@@ -657,7 +657,7 @@ public final class BedSolve {
             if (part == 1) {
                 // the half-way flash: the first half's extents by the cycle's arithmetic, at the inlet's enthalpy plus their heat
                 var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, meanT[0], metalIn, metal, asphaltenesLeft,
-                        vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows);
+                        vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass);
                 var applied = BedCycle.apply(laws, at, stream);
                 var mid = flash(thermo, design.sets().outletPascal(), applied.outlet(), half.startKelvin, checkpoint);
                 if (!(mid instanceof Phases midPhases)) return new RefusedZone("zone " + (z + 1) + " half-way: " + ((BedThermo.Refused) mid).reason());
@@ -699,7 +699,7 @@ public final class BedSolve {
                 if (quarters != null && piece == 0) {
                     // the probe's reference at the quarter: the extents so far by the cycle's arithmetic and a flash, as at half-way
                     var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, track.t, metalIn, metal, asphaltenesLeft,
-                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows);
+                            vanadiumRecord, nickelRecord, asphalteneRecord, stream, standard, kernelRows, cutMass);
                     var q = flash(thermo, design.sets().outletPascal(), BedCycle.apply(laws, at, stream).outlet(), track.t, checkpoint);
                     quarters.add(new double[]{z, part * .5 + .25, q instanceof Phases qp ? qp.kelvin() : Double.NaN});
                 }
@@ -733,7 +733,7 @@ public final class BedSolve {
 
         // the zone's extents, and the outlet by the cycle's arithmetic and a flash at the inlet's enthalpy plus the heat
         var at = extents(in, laws, klasses, saturables, crackables, rateHydrogen, y, mean, metalIn, metal, asphaltenesLeft, vanadiumRecord, nickelRecord,
-                asphalteneRecord, stream, standard, kernelRows);
+                asphalteneRecord, stream, standard, kernelRows, cutMass);
         done.entries = at;
         var applied = BedCycle.apply(laws, at, stream);
         var outlet = flash(thermo, design.sets().outletPascal(), applied.outlet(), endKelvin, checkpoint);
@@ -890,11 +890,14 @@ public final class BedSolve {
         return sum;
     }
 
-    /** A zone's extents for the table. */
-    /** The table's conversions and cracks at a march state, solved at {@code kelvin}, in the columns' order ({@link BedTable.Entries}). */
+    /**
+     * The table's conversions and cracks at a march state, solved at {@code kelvin}, in the columns' order ({@link BedTable.Entries}).
+     * The metals' extents are on {@code cutMass}, the zone inlet's liquid cuts (kg/s), the basis the march carries them on (review
+     * K3R-03): the cycle then lays exactly the march's deposit.
+     */
     private static BedTable.Entries extents(Inputs in, BedCycle.Laws laws, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, double[] y,
                                    double kelvin, double[] metalIn, double[] metalLeft, double asphaltenesLeft, int vanadiumRecord, int nickelRecord,
-                                   int asphalteneRecord, BedStream stream, double standard, BedTable.KernelRows kernelRows) {
+                                   int asphalteneRecord, BedStream stream, double standard, BedTable.KernelRows kernelRows, double cutMass) {
         var axis = in.axis();
         int n = axis.components().size(), words = BedTable.words(n);
         long[] mask = new long[in.records().size() * words];
@@ -918,10 +921,8 @@ public final class BedSolve {
             BedTable.set(mask, s.record(), words, s.cut());
             values[at++] = (gained / x + held) / s.mass();
         }
-        // the metals: each class's extent over the whole oil, on every carrier that holds it
+        // the metals: each class's extent on the liquid cuts' basis, laid on every carrier that holds it
         double[] extent = new double[BedTable.METAL_CLASSES];
-        double cutMass = 0;
-        for (int i = 0; i < n; i++) if (axis.cut(i)) cutMass += stream.moles()[i] * axis.molarMass(i);
         for (int q = 0; q < extent.length; q++) {
             double in0 = cutMass > 0 ? metalIn[q] / cutMass : 0;
             extent[q] = in0 > 0 && metalLeft[q] < in0 ? -DeterministicMath.log(Math.max(Double.MIN_NORMAL, metalLeft[q] / in0)) : 0;

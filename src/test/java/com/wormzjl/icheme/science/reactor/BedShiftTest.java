@@ -38,17 +38,22 @@ class BedShiftTest {
     }
 
     /** The diesel's oil and hydrogen at {@code kelvin}, each with its own enthalpy, and its solved one-zone table. */
-    record Diesel(BedStream feed, BedStream hydrogen, BedTable table) {
+    record Diesel(BedStream feed, BedStream hydrogen, BedTable table, double[] removed) {
     }
 
     static Diesel diesel(double kelvin) {
+        return diesel(kelvin, Feed.of(CASES.getAsJsonObject("sulfurPlug").getAsJsonObject("feed")));
+    }
+
+    /** {@link #diesel(double)} with the oil {@code oil} at the diesel's rate. */
+    static Diesel diesel(double kelvin, Feed oil) {
         var c = CASES.getAsJsonObject("sulfurPlug");
         var op = Op.of(c.getAsJsonObject("op"));
         var properties = Properties.of(c.getAsJsonObject("properties"));
         var p = pellet("chelated");
         double kilograms = op.lhsv() * 999 * properties.gravity() * (2000 / p.bulkDensity()) / 3600;
         double hydrogenMoles = op.gasToOil() / NORMAL_CUBIC_METRE / (999 * properties.gravity()) * kilograms;
-        var plug = BedSolvePlugTest.streams(Feed.of(c.getAsJsonObject("feed")), new Op(600, 1e6, 1e6, 1, 0, "three", 1), properties, kilograms, null);
+        var plug = BedSolvePlugTest.streams(oil, new Op(600, 1e6, 1e6, 1, 0, "three", 1), properties, kilograms, null);
         var feed = at(onEngine(plug[0]), kelvin, op.pascal());
         var gas = BedStream.empty(AXIS.components().size(), AXIS.tags().size());
         gas.moles()[AXIS.hydrogen()] = hydrogenMoles;
@@ -60,7 +65,8 @@ class BedShiftTest {
                 List.of(CatalystState.fresh(1)), feed, hydrogen, List.of(), 20);
         var outcome = BedSolve.solve(inputs, THERMO, () -> { });
         if (outcome instanceof BedSolve.Refused r) fail("refused: " + r.reason());
-        return new Diesel(feed, hydrogen, ((BedSolve.Solved) outcome).table());
+        var solved = (BedSolve.Solved) outcome;
+        return new Diesel(feed, hydrogen, solved.table(), solved.passes().get(0).removed());
     }
 
     /** The cycle's inlet shift (K) on {@code feed} and {@code hydrogen} against {@code table}'s reference: the mixture's form. */
@@ -137,6 +143,34 @@ class BedShiftTest {
         assertEquals(warm.enthalpy() * share, r.quench().enthalpy(), 1e-12 * Math.abs(warm.enthalpy()), "the quench enters at its account's energy");
         var cold = BedCycle.step(p.table(), new BedCycle.Taken(p.feed().times(seconds), p.hydrogen().times(seconds), p.quench().times(seconds), seconds), Double.POSITIVE_INFINITY, p.design());
         assertTrue(r.readings().wellKelvin()[0] > cold.readings().wellKelvin()[0], "a warmer quench cools the lower zone less");
+    }
+
+    /**
+     * One basis for the metals (review K3R-03): on the table's own feed the cycle lays what the march took, each class's share
+     * taken of the zone inlet's liquid cuts (the solve's pass) times those cuts.
+     */
+    @Test void theCycleLaysTheMarchsMetals() {
+        double kelvin = 618.15, seconds = 5;
+        var d = diesel(kelvin, Feed.of(CASES.getAsJsonObject("bedCut").getAsJsonObject("feed")));
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(6e6, new double[0]));
+        var r = BedCycle.step(d.table(), new BedCycle.Taken(d.feed().times(seconds), d.hydrogen().times(seconds), BedStream.empty(AXIS.components().size(), AXIS.tags().size()), seconds),
+                Double.POSITIVE_INFINITY, design);
+        var phases = (Phases) THERMO.tp(kelvin, 6e6, d.feed().plus(d.hydrogen()).moles(), () -> { });
+        double vapourCuts = 0;
+        for (int i : AXIS.cutIndices()) vapourCuts += phases.gasMoles()[i] * AXIS.molarMass()[i];
+        double liquidCuts = 0;
+        for (int i : AXIS.cutIndices()) liquidCuts += phases.liquidMoles()[i] * AXIS.molarMass()[i];
+        double[] removed = d.removed();
+        double total = 0;
+        for (int q = 0; q < BedTable.METAL_CLASSES; q++) {
+            double march = removed[q] * liquidCuts * seconds;
+            System.out.printf("SHIFT metal class %d: the march %.6e kg, the cycle %.6e kg%n", q, march, r.deposits()[0][q]);
+            // the liquid cuts here from a TP flash at the inlet's temperature, the solve's from its PH flash: 1e-5 covers that
+            assertEquals(march, r.deposits()[0][q], 1e-5 * Math.max(march, 1e-12), "class " + q);
+            total += march;
+        }
+        assertTrue(total > 0, "the residue's metals deposit");
+        System.out.printf("SHIFT metal: the cuts' share in the vapour at the inlet %.5f%n", vapourCuts / (vapourCuts + liquidCuts));
     }
 
     @Test void aShiftPastTheBoundGivesNoNaN() {
