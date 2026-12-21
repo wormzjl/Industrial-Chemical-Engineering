@@ -250,6 +250,25 @@ class BedShiftTest {
         assertTrue(Math.abs(weighted - plain) > .5, "the case tells the two apart: " + weighted + " " + plain);
     }
 
+    /**
+     * The solve's step budget (review W2R-07): counted checkpoints, no wall clock. The diesel and the quenched two-zone bed
+     * pass well under {@link BedSolve#BUDGET}; a budget of 50 refuses the solve with its reason.
+     */
+    @Test void theSolveIsBoundedByItsOwnSteps() {
+        var c = CASES.getAsJsonObject("sulfurPlug");
+        var one = diesel(618.15);
+        var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(6e6, new double[0]));
+        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
+                List.of(CatalystState.fresh(1)), one.feed(), one.hydrogen(), List.of(), 20);
+        long[] count = {0};
+        assertInstanceOf(BedSolve.Solved.class, BedSolve.solve(inputs, THERMO, () -> count[0]++, BedSolve.BUDGET));
+        System.out.printf("SHIFT budget: the diesel's solve passed %d checkpoints of %d%n", count[0], BedSolve.BUDGET);
+        assertTrue(20 * count[0] < BedSolve.BUDGET, "a twentieth of the budget: " + count[0]);
+        var refused = assertInstanceOf(BedSolve.Refused.class, BedSolve.solve(inputs, THERMO, () -> { }, 50));
+        assertTrue(refused.reason().contains("budget"), refused.reason());
+    }
+
     @Test void theHydrogenRateMovesTheMixtureShift() {
         var d = diesel(618.15);
         double[] mass = AXIS.molarMass();

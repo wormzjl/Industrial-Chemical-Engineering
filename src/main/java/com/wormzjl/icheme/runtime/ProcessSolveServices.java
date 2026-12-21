@@ -113,7 +113,10 @@ public final class ProcessSolveServices {
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
 
-    /** A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve} under the solve deadline. */
+    /**
+     * A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve}
+     * with no wall deadline; the solve bounds itself by its step budget, the same on every machine (review W2R-07).
+     */
     public static AdmissionResult submitReactor(MinecraftServer server,ReactorRequest request,ReactorCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
@@ -213,6 +216,8 @@ public final class ProcessSolveServices {
         // An island's wall budget is its own (it starts on the worker); a plant job's solve deadline starts when a worker
         // starts it, so time spent waiting behind islands never times it out (code base review R6, option A).
         boolean island=request instanceof FluidIslandRequest;
+        // A reactor's table has no wall deadline: its solve counts its own steps (review W2R-07).
+        boolean counted=request instanceof ReactorRequest;
         var stamp = new BoundedCpuSolveService.JobStamp<SolveTarget>(
                 state.service.serverEpoch(),
                 request.requestId(),
@@ -221,7 +226,7 @@ public final class ProcessSolveServices {
                 datasetRevision,
                 BoundedCpuSolveService.NO_DEADLINE);
         BoundedCpuSolveService.Admission serviceAdmission = state.service.trySubmit(
-                stamp, command, ProcessSolveServices::solveCommand, island, island?0L:state.config.solveDeadline().toNanos());
+                stamp, command, ProcessSolveServices::solveCommand, island, island||counted?0L:state.config.solveDeadline().toNanos());
         BoundedCpuSolveService.Diagnostics serviceDiagnostics = state.service.diagnostics();
         Diagnostics diagnostics = Diagnostics.from(serviceDiagnostics);
         Admission admission = Admission.from(serviceAdmission);

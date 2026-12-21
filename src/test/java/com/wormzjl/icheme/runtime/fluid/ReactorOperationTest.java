@@ -1,0 +1,102 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static com.wormzjl.icheme.runtime.fluid.ReactorWorldClosureTest.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * The reactor unit's cycle on its failure paths (the W2 code review): a result that is not finite passes the intake unconverted
+ * and books nothing else (W2R-01); a layout edit asks one table, and a table on another zone count never reaches the bed
+ * (W2R-03, W2R-08); a saved job on a layout that changed is dropped, not thrown (W2R-03).
+ */
+class ReactorOperationTest {
+    /** Counts the tables asked, solving each at once. */
+    static final class Counting implements ReactorOperation.Solves {
+        int asked;
+
+        @Override public boolean submit(long unit, com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics model, com.wormzjl.icheme.science.reactor.BedSolve.Inputs inputs,
+                                        java.util.function.Consumer<com.wormzjl.icheme.science.reactor.BedSolve.Outcome> done) {
+            asked++;
+            return ReactorOperation.INLINE.submit(unit, model, inputs, done);
+        }
+    }
+
+    private static void edit(Rig rig, FluidDeviceSpec.Reactor moved) {
+        var w = rig.w();
+        var r = w.registry.registrations().get(rig.id());
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id(), new WorldTopologyLedger.Registration(r.device(), r.spec().withReactor(moved), r.revision() + 1))),
+                w.ledger.nextIdentity(), null);
+    }
+
+    private static FluidDeviceSpec.Reactor withHeights(FluidDeviceSpec.Reactor x, double[] heights, double[] capacities, double[] valves, double[] sets, int[] wellZones, double[] wellDepths) {
+        return new FluidDeviceSpec.Reactor(x.diameter(), heights, capacities, heights.length > 1 ? x.quenchMask() : 0, valves, wellZones, wellDepths, x.designed(), x.outletSet(),
+                sets, x.inletStep(), x.quenchStep());
+    }
+
+    @Test
+    void aResultThatIsNotFinitePassesTheIntakeUnconverted() {
+        var rig = rig(true, 150);
+        var op = rig.cuts().operation();
+        // Every table the worker returns has its entries' values cut short of their mask: the bed's arithmetic cannot apply it.
+        // (Entries that are not numbers convert nothing: the cycle reads no extent above 0 from them; the cycle's finite check
+        // is the backstop behind the bounded shift.)
+        op.solves((unit, model, inputs, done) -> ReactorOperation.INLINE.submit(unit, model, inputs, outcome -> {
+            if (outcome instanceof com.wormzjl.icheme.science.reactor.BedSolve.Solved s) {
+                var t = s.table();
+                var zones = new java.util.ArrayList<com.wormzjl.icheme.science.reactor.BedTable.Zone>();
+                for (var z : t.zones())
+                    zones.add(new com.wormzjl.icheme.science.reactor.BedTable.Zone(new com.wormzjl.icheme.science.reactor.BedTable.Entries(z.entries().mask(), new double[0],
+                            z.entries().kelvin(), z.entries().kernel()), z.inletKelvin(), z.halfKelvin(), z.outletKelvin(), z.meanKelvin(), z.heatPerKilogram(), z.wellKelvin(),
+                            z.pressureDrop(), z.wetting(), z.inletEnthalpyPerFeed(), z.inletHydrogenPerFeed(), z.hydrogenMolarEnthalpy(), z.inletCapacityPerFeed()));
+                var broken = new com.wormzjl.icheme.science.reactor.BedTable(t.axis(), t.records(), t.reference(), zones, t.notices(), t.laws());
+                outcome = new com.wormzjl.icheme.science.reactor.BedSolve.Solved(broken, s.passes(), s.conditions(), s.classes(), s.readings());
+            }
+            done.accept(outcome);
+        }));
+        rig.w().runTo(3000);
+        assertNotNull(op.table(rig.id()), "the first table is in force");
+        long failed = op.failed(), next = op.nextCycle(rig.id());
+        assertDoesNotThrow(() -> close(rig, 10, "not finite"));
+        assertTrue(op.failed() > failed, "the cycles that could not convert are counted: " + failed + " then " + op.failed() + "; " + op.shown(rig.id()));
+        assertTrue(op.nextCycle(rig.id()) > next, "the cycles go on");
+        var shown = op.shown(rig.id());
+        assertFalse(shown.converting(), "the intake passes unconverted: " + shown);
+        assertTrue(shown.notices().stream().anyMatch(n -> n.startsWith(ReactorOperation.CYCLE_FAILED)), shown.notices().toString());
+        sound(rig, "not finite");
+    }
+
+    @Test
+    void aLayoutEditAsksOneTable() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        var counting = new Counting();
+        op.solves(counting);
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, withHeights(x, new double[]{1.2, 1}, x.zoneCapacities(), x.valveCapacities(), x.quenchSets(), x.wellZones(), x.wellDepths()));
+        w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(1, counting.asked, "one table for one layout edit");
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts on the new table");
+        sound(rig, "layout edit");
+    }
+
+    @Test
+    void aTableOnAnotherZoneCountNeverReachesTheBed() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, withHeights(x, new double[]{2}, new double[]{x.zoneCapacities()[0]}, new double[0], new double[0], new int[]{0}, new double[]{.5}));
+        w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS + 10);
+        var shown = op.shown(rig.id());
+        assertNotNull(shown);
+        assertEquals(0, op.failed(), "no cycle failed: the old table is not applied");
+        sound(rig, "zone count");
+        // A saved job on the old layout, restored on the new one, is dropped and nothing escapes.
+        op.forget(rig.id());
+        assertDoesNotThrow(() -> op.cycledThrough(rig.id(), w.ledger.onlineTick()));
+    }
+}

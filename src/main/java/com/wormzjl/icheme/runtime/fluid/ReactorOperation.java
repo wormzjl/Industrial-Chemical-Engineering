@@ -61,7 +61,7 @@ public final class ReactorOperation {
 
     /** Solves each table at once on the calling thread: a test world's, or a world with no worker service. */
     public static final Solves INLINE = (unit, model, inputs, done) -> {
-        done.accept(BedSolve.solve(inputs, new EngineBedThermo(model), () -> { }));
+        done.accept(BedSolve.solve(inputs, new EngineBedThermo(model), () -> { }, BedSolve.BUDGET));
         return true;
     };
 
@@ -79,32 +79,40 @@ public final class ReactorOperation {
     /** The port pressure steps a table asked, by unit: {inlet, quench}, Pa, to be submitted ({@link ReactorCut#grow}). */
     private final Map<Long, double[]> steps = new LinkedHashMap<>();
     private long stepEdits;
-    /** The moles an effluent's clamp at 0 dropped (a cycle's rounding): 0 in a sound run. */
-    private double negative;
-    /** The cycles a table could not be applied on ({@link #CYCLE_FAILED}). */
+    /** The cycles that could not convert ({@link #CYCLE_FAILED}): a table the cycle could not apply, or a result not finite. */
     private long failed;
-    /** What every unit's cycles booked as converted ({@link WorldTopologyLedger#converted}): moles on the world list, J, tag kg by id; the tests' closure. */
-    private final double[] madeTotal;
-    private double heatTotal;
-    private final Map<String, Double> consumedTotal = new TreeMap<>();
+    /** What each cycle booked, told as it is booked (the tests' closure; none in a world). */
+    private Observer observer;
+    /** A refused submit is asked again this many ticks later, not at every decision (review W2R-06). */
+    static final int RESEND_TICKS = 20;
 
-    /** A table asked at {@code tick}, applying at {@code applyAt}: its job, and its inputs until the worker answered. */
+    /** What a cycle booked: what it made (moles on the world list), the heat (J), the tags consumed (kg by id), and the moles its effluent's clamp at 0 minted. */
+    interface Observer {
+        void booked(long unit, double[] made, double heat, Map<String, Double> consumed, double[] minted);
+    }
+
+    /**
+     * A table asked at {@code tick}, applying at {@code applyAt}: its job, the model and the layout it is solved on (the
+     * registration's when it was asked, or when restored). Its solve inputs are built when it is handed to the worker, not
+     * held while it waits (review W2R-06).
+     */
     static final class Pending {
         final ReactorUnit.Job job;
         final FluidThermodynamics model;
-        BedSolve.Inputs inputs;
+        final FluidDeviceSpec.Reactor layout;
         BedSolve.Outcome outcome;
         boolean submitted, retried, answered;
+        long nextTry = Long.MIN_VALUE;
 
-        Pending(ReactorUnit.Job job, FluidThermodynamics model, BedSolve.Inputs inputs) {
+        Pending(ReactorUnit.Job job, FluidThermodynamics model, FluidDeviceSpec.Reactor layout) {
             this.job = job;
             this.model = model;
-            this.inputs = inputs;
+            this.layout = layout;
         }
     }
 
-    /** The table in force: its job, the table, and each of its components' index on the world list. */
-    record InForce(ReactorUnit.Job job, BedTable table, int[] world) {
+    /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
+    record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world) {
     }
 
     /** What the page and the channels read of a unit's last cycle (W2.12): its readings, conditions and notices; the intake's mass flow. */
@@ -128,6 +136,8 @@ public final class ReactorOperation {
     }
 
     private final Map<Long, Run> runs = new TreeMap<>();
+    /** The runs holding a table not yet accepted by the worker: the only ones a decision resends (review W2R-05). */
+    private final Set<Run> unsent = new LinkedHashSet<>();
     private boolean booked, cycling;
 
     ReactorOperation(ReactorCut cut, WorldTopologyLedger topology, IslandCoordinator coordinator, LongFunction<Long> owner, FluidThermodynamics world) {
@@ -139,13 +149,17 @@ public final class ReactorOperation {
         axis = List.copyOf(world.components());
         weights = world.molecularWeights();
         tags = world.tagModel();
-        madeTotal = new double[axis.size()];
         records = world.catalog().reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
     }
 
     /** Where this world's tables are solved (by default at once, on the calling thread). */
     public void solves(Solves value) {
         solves = Objects.requireNonNull(value);
+    }
+
+    /** What each cycle books is told to {@code value} (the tests' closure); null: to nothing. */
+    void observe(Observer value) {
+        observer = value;
     }
 
     /** Where the units' walls wear; null: they do not. */
@@ -197,7 +211,8 @@ public final class ReactorOperation {
     }
 
     void forget(long reactor) {
-        runs.remove(reactor);
+        var r = runs.remove(reactor);
+        if (r != null) unsent.remove(r);
         steps.remove(reactor);
     }
 
@@ -229,19 +244,33 @@ public final class ReactorOperation {
                 var p = pending(job, reg);
                 if (p != null) r.pending.addLast(p);
             }
+            if (!r.pending.isEmpty()) unsent.add(r);
         }
         return r;
     }
 
-    /** A job's pending table on this world, or null where its compounds are no longer this world's. */
+    /**
+     * A job's pending table on this world, solved on the registration's layout; null where its compounds are no longer this
+     * world's or its zones and distributors are not the registration's (a layout changed while the world was away: the job is
+     * dropped and the next cycle asks a table from the current facts). Nothing escapes it (review W2R-03).
+     */
     private Pending pending(ReactorUnit.Job job, WorldTopologyLedger.Registration reg) {
         try {
+            var x = reg.spec().reactor();
+            if (job.zones().size() != x.zones() || job.quenchSets().length != x.zones() - 1) return null;
             var model = model(job.compounds());
             if (!model.components().equals(job.compounds())) return null;
-            return new Pending(job, model, inputs(job, model, reg.spec().reactor()));
-        } catch (IllegalArgumentException refused) {
+            return new Pending(job, model, x);
+        } catch (RuntimeException refused) {
             return null;
         }
+    }
+
+    /** Whether two registrations hold one layout: diameter, zones and their heights and capacities, distributors and valves, thermowells. */
+    static boolean sameLayout(FluidDeviceSpec.Reactor a, FluidDeviceSpec.Reactor b) {
+        return a.diameter() == b.diameter() && Arrays.equals(a.zoneHeights(), b.zoneHeights()) && Arrays.equals(a.zoneCapacities(), b.zoneCapacities())
+                && a.quenchMask() == b.quenchMask() && Arrays.equals(a.valveCapacities(), b.valveCapacities()) && Arrays.equals(a.wellZones(), b.wellZones())
+                && Arrays.equals(a.wellDepths(), b.wellDepths());
     }
 
     private FluidThermodynamics model(List<String> compounds) {
@@ -288,6 +317,7 @@ public final class ReactorOperation {
                     cycle(r, r.nextCycle);
                     r.nextCycle += CYCLE_TICKS;
                     save(r);
+                    cut.cycled(r.unit);
                     cut.flushWakes();
                     cut.growOutlets(r.unit);
                     cut.reweigh(r.unit);
@@ -315,12 +345,13 @@ public final class ReactorOperation {
             if (!p.answered) return false;
             r.pending.removeFirst();
             switch (p.outcome) {
-                case BedSolve.Solved solved -> {
-                    r.table = new InForce(p.job, solved.table(), worldIndex(solved.table().axis().components()));
+                case BedSolve.Solved solved when solved.table().zones().size() == p.layout.zones() -> {
+                    r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()));
                     r.notices = without(r.notices, TABLE_REFUSED);
                     stepped(r.unit, solved.table());
                 }
-                case BedSolve.Refused refused -> r.notices = with(r.notices, TABLE_REFUSED, TABLE_REFUSED + ": " + refused.reason() + "; the last table kept");
+                case BedSolve.Solved solved -> refused(r, "the table has " + solved.table().zones().size() + " zones and its layout " + p.layout.zones());
+                case BedSolve.Refused refused -> refused(r, refused.reason());
             }
         }
         return true;
@@ -332,25 +363,66 @@ public final class ReactorOperation {
         return out;
     }
 
+    /** A refused table: the last kept with its reason, or, with none yet, the intake passes unconverted. */
+    private void refused(Run r, String reason) {
+        r.notices = with(r.notices, TABLE_REFUSED, TABLE_REFUSED + ": " + reason + (r.table == null ? "; no table yet, the intake passes unconverted" : "; the last table kept"));
+    }
+
+    /**
+     * Hands {@code p} to the worker, its inputs built now (review W2R-06); a refusal (the queue full, the unit's job busy) is
+     * asked again {@link #RESEND_TICKS} later. Inputs that cannot be built are the job's refusal.
+     */
     private void submit(Run r, Pending p) {
-        p.submitted = solves.submit(r.unit, p.model, p.inputs, outcome -> done(r, p, outcome));
+        BedSolve.Inputs inputs;
+        try {
+            inputs = inputs(p.job, p.model, p.layout);
+        } catch (RuntimeException refused) {
+            answer(r, p, new BedSolve.Refused("its inputs: " + refused.getMessage()));
+            return;
+        }
+        p.submitted = solves.submit(r.unit, p.model, inputs, outcome -> done(r, p, outcome));
+        if (!p.submitted) {
+            p.nextTry = coordinator.now() + RESEND_TICKS;
+            unsent.add(r);
+        }
     }
 
+    /** Each run holding a table the worker has not accepted, asked again where its spacing has passed. */
     private void resend() {
-        for (var r : List.copyOf(runs.values())) for (var p : List.copyOf(r.pending)) if (!p.submitted) submit(r, p);
+        if (unsent.isEmpty()) return;
+        long now = coordinator.now();
+        for (var r : List.copyOf(unsent)) {
+            boolean waiting = false;
+            if (runs.get(r.unit) == r) for (var p : List.copyOf(r.pending))
+                if (!p.submitted && !p.answered) {
+                    if (p.nextTry <= now) submit(r, p);
+                    waiting |= !p.submitted;
+                }
+            if (!waiting) unsent.remove(r);
+        }
     }
 
-    /** A table's outcome, on the server thread: one the worker did not finish is asked once more; a second is a refusal. */
+    /**
+     * A table's outcome, on the server thread. The solve is bounded by its own step budget ({@link BedSolve#BUDGET}), the
+     * same on every machine (review W2R-07); a null comes only from a service that stopped or cancelled it, and is asked once
+     * more, then refused.
+     */
     private void done(Run r, Pending p, BedSolve.Outcome outcome) {
         if (runs.get(r.unit) != r || p.answered) return;
         if (outcome == null && !p.retried) {
             p.retried = true;
             p.submitted = false;
+            p.nextTry = coordinator.now();
+            unsent.add(r);
             return;
         }
-        p.outcome = outcome == null ? new BedSolve.Refused("worker did not finish") : outcome;
+        answer(r, p, outcome == null ? new BedSolve.Refused("the worker service stopped it") : outcome);
+    }
+
+    private void answer(Run r, Pending p, BedSolve.Outcome outcome) {
+        p.outcome = outcome;
         p.answered = true;
-        p.inputs = null;
+        p.submitted = true;
         if (!cycling && r.nextCycle <= coordinator.now() && r.nextCycle >= p.job.applyAt()) due();
     }
 
@@ -452,93 +524,72 @@ public final class ReactorOperation {
         if (!x.designed()) notices.add(NO_DESIGN + ": no design came with the reactor; it passes its intake unconverted");
         else if (!catalyst) notices.add(NO_CATALYST + ": no zone holds catalyst; the reactor passes its intake unconverted");
         else if (r.table == null) notices.add(WAITING + ": the first table is being solved; the intake passes unconverted");
+        else if (r.table.table().zones().size() != x.zones()) {
+            // a table on another zone count than the registration's never reaches the bed's arithmetic (review W2R-03)
+            converts = false;
+            notices.add(WAITING + ": the layout changed; a table on it is being solved and the intake passes unconverted");
+        }
 
-        Take quench;
-        double[] valves;
+        // The whole cycle is computed first; the accounts are booked only after every number is checked finite (review W2R-01).
+        Booking b = null;
         BedCycle.CycleResult result = null;
-        double[] made = null;
-        double heat = 0;
-        Map<String, Double> consumed = Map.of();
-        double[] outMoles;
-        double outEnergy;
-        double[][] outTags = null;
-        if (!converts) {
-            // The intake passes as it came; each injecting distributor's quench at its set, within its valve and the account.
-            double want = ReactorCut.quenchPlan(reg) * C, held = PortAccounts.mass(weights, quenchHeld.moles());
-            double f = held > 0 ? Math.min(1, want / held) : 0;
-            quench = quenchHeld.times(f, tags);
-            valves = quenchTakes(x, PortAccounts.mass(weights, quench.moles()) / C);
-            outMoles = new double[axis.size()];
-            for (int i = 0; i < outMoles.length; i++) outMoles[i] = feed.moles()[i] + hydrogen.moles()[i] + quench.moles()[i];
-            outEnergy = feed.energy() + hydrogen.energy() + quench.energy();
-            if (tagged()) outTags = sum(feed.tags(), hydrogen.tags(), quench.tags());
-        } else {
-            var t = r.table;
-            var table = t.table();
-            int n = table.axis().components().size(), tagCount = table.axis().tags().size();
-            var onFeed = onAxis(feed, t.world, tagCount);
-            var onHydrogen = onAxis(hydrogen, t.world, tagCount);
-            var onQuench = onAxis(quenchHeld, t.world, tagCount);
+        if (converts) {
+            String failure = null;
             try {
-                result = BedCycle.step(table, new BedCycle.Taken(onFeed, onHydrogen, onQuench, C), Double.POSITIVE_INFINITY, design(x, unit, null));
+                var t = r.table;
+                int tagCount = t.table().axis().tags().size();
+                var onFeed = onAxis(feed, t.world, tagCount);
+                var onHydrogen = onAxis(hydrogen, t.world, tagCount);
+                var onQuench = onAxis(quenchHeld, t.world, tagCount);
+                result = BedCycle.step(t.table(), new BedCycle.Taken(onFeed, onHydrogen, onQuench, C), Double.POSITIVE_INFINITY, design(x, unit, null));
+                b = converted(t, result, feed, hydrogen, quenchHeld, onFeed, onHydrogen, onQuench);
+                if (!b.finite()) failure = "a result that is not finite";
             } catch (RuntimeException e) {
-                // A table the cycle cannot apply stops the unit, not the tick: nothing is taken or booked this cycle, the inlets
-                // fill and their lines stop, and the status says why. A table is checked where it is born (the solve refuses
-                // what its records need and the axis lacks), so this is a backstop; the unit stays stopped on that table.
+                failure = e.toString();
+            }
+            if (failure != null) {
+                // A cycle the bed cannot convert passes its intake unconverted, exactly, and says why; its next cycle comes as
+                // any other's, and nothing throws on the server thread.
                 failed++;
-                notices.add(CYCLE_FAILED + ": " + e + "; the reactor takes nothing");
-                r.notices = List.copyOf(notices);
-                r.shown = new Shown(tick, null, EnumSet.noneOf(BedCycle.Condition.class), Set.of(), r.notices, 0, 0, false);
-                return;
+                notices.add(CYCLE_FAILED + ": " + failure + "; the intake passes unconverted");
+                result = null;
+                b = null;
+                converts = false;
             }
-            // The quench taken: the bed's share of what was available, on the axis and off it alike.
-            double availableMass = onQuench.mass(table.axis().molarMass());
-            double f = availableMass > 0 ? result.quench().mass(table.axis().molarMass()) / availableMass : 0;
-            var offQuench = offAxis(quenchHeld, onQuench, t.world);
-            quench = new Take(plus(onWorld(result.quench().moles(), t.world), scaled(offQuench.moles(), f)), result.quench().enthalpy() + offQuench.energy() * f,
-                    quenchHeld.solids().scale(f), tagged() ? tags.set(addTags(onWorldTags(result.quench().tags(), t.world), scaledTags(offQuench.tags(), f))) : null);
-            valves = result.readings().quenchKilogramsPerSecond();
-            var offFeed = offAxis(feed, onFeed, t.world);
-            var offHydrogen = offAxis(hydrogen, onHydrogen, t.world);
-            outMoles = plus(plus(onWorld(result.effluent().moles(), t.world), offFeed.moles()), plus(offHydrogen.moles(), scaled(offQuench.moles(), f)));
-            outEnergy = result.effluent().enthalpy() + offFeed.energy() + offHydrogen.energy() + offQuench.energy() * f;
-            if (tagged()) outTags = addTags(addTags(onWorldTags(result.effluent().tags(), t.world), offFeed.tags()), addTags(scaledTags(offQuench.tags(), f), offHydrogen.tags()));
-            made = onWorld(result.made(), t.world);
-            heat = result.heat();
-            var spent = new TreeMap<String, Double>();
-            for (int g = 0; g < tagCount; g++) {
-                double sum = 0;
-                for (int k = 0; k < n; k++) sum += result.tagsMade()[g][k];
-                if (sum != 0) spent.merge(table.axis().tags().get(g), -sum, Double::sum);
+        }
+        if (b == null) b = passed(reg, x, feed, hydrogen, quenchHeld, C);
+
+        // The inlet accounts debited by what the cycle took; the effluent credited with what left the bed; what the bed made booked.
+        var solids = feed.solids().plus(hydrogen.solids()).plus(b.quench().solids());
+        for (var take : List.of(Map.entry(ReactorCut.Nozzle.FEED, feed), Map.entry(ReactorCut.Nozzle.HYDROGEN, hydrogen), Map.entry(ReactorCut.Nozzle.QUENCH, b.quench()))) {
+            var v = take.getValue();
+            if (!(PortAccounts.mass(weights, v.moles()) > 0) && v.solids().empty()) continue;
+            cut.moved(r.unit, take.getKey(), tick, false, v.moles(), v.energy(), v.solids(), v.tags());
+        }
+        // A component the bed's rounding leaves below 0 in the effluent is raised to 0, and those moles are booked as minted
+        // (as ReactorCut.moved books its own clamp), so the totals stay exact (review W2R-02).
+        double[] outMoles = b.moles(), minted = new double[outMoles.length];
+        boolean mint = false;
+        for (int i = 0; i < outMoles.length; i++)
+            if (outMoles[i] < 0) {
+                minted[i] = -outMoles[i];
+                outMoles[i] = 0;
+                mint = true;
             }
-            consumed = spent;
+        if (mint) topology.minted(minted);
+        if (PortAccounts.mass(weights, outMoles) > 0 || !solids.empty())
+            cut.moved(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, true, outMoles, b.energy(), solids, b.tags() == null ? null : tags.set(b.tags()));
+        if (b.made() != null) topology.converted(b.made(), b.heat(), b.consumed());
+        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), b.consumed(), minted);
+        if (result != null) {
             wear(r.unit, result.deposits(), C);
             if (result.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) notices.add("HYDROGEN SHORT: the conversions are scaled to the hydrogen held");
             if (result.conditions().contains(BedCycle.Condition.QUENCH_SHORT)) notices.add("QUENCH SHORT: a quench valve passes less than its set");
             if (result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED))
                 notices.add("INLET SHIFT BOUNDED: a zone's inlet is more than " + (int) BedCycle.SHIFT_BOUND + " K off its table; its rates take the bound until a new table");
         }
-
-        // The inlet accounts debited by what the cycle took; the effluent credited with what left the bed.
-        var solids = feed.solids().plus(hydrogen.solids()).plus(quench.solids());
-        for (var take : List.of(Map.entry(ReactorCut.Nozzle.FEED, feed), Map.entry(ReactorCut.Nozzle.HYDROGEN, hydrogen), Map.entry(ReactorCut.Nozzle.QUENCH, quench))) {
-            var v = take.getValue();
-            if (!(PortAccounts.mass(weights, v.moles()) > 0) && v.solids().empty()) continue;
-            cut.moved(r.unit, take.getKey(), tick, false, v.moles(), v.energy(), v.solids(), v.tags());
-        }
-        for (int i = 0; i < outMoles.length; i++)
-            if (outMoles[i] < 0) {
-                negative += -outMoles[i];
-                outMoles[i] = 0;
-            }
-        if (PortAccounts.mass(weights, outMoles) > 0 || !solids.empty())
-            cut.moved(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, true, outMoles, outEnergy, solids, outTags == null ? null : tags.set(outTags));
-        if (made != null) {
-            topology.converted(made, heat, consumed);
-            for (int i = 0; i < made.length; i++) madeTotal[i] += made[i];
-            heatTotal += heat;
-            consumed.forEach((tag, kg) -> consumedTotal.merge(tag, kg, Double::sum));
-        }
+        var quench = b.quench();
+        var valves = b.valves();
 
         double feedFlow = PortAccounts.mass(weights, feed.moles()) / C, hydrogenFlow = PortAccounts.mass(weights, hydrogen.moles()) / C;
         r.notices = List.copyOf(notices);
@@ -561,6 +612,56 @@ public final class ReactorOperation {
         for (int k = 0; k < out.length; k++) if (x.injects(k)) sum += Math.min(sets[k], valves[k]);
         for (int k = 0; k < out.length; k++) if (x.injects(k) && sum > 0) out[k] = total * Math.min(sets[k], valves[k]) / sum;
         return out;
+    }
+
+    /** A cycle's bookings, computed before any is made: the quench taken, each valve's take (kg/s), the effluent's moles, energy and tags, and what the bed made (null: nothing converted). */
+    private record Booking(Take quench, double[] valves, double[] moles, double energy, double[][] tags, double[] made, double heat, Map<String, Double> consumed) {
+        boolean finite() {
+            if (!Double.isFinite(energy) || !Double.isFinite(heat) || !Double.isFinite(quench.energy())) return false;
+            for (double v : moles) if (!Double.isFinite(v)) return false;
+            for (double v : quench.moles()) if (!Double.isFinite(v)) return false;
+            for (double v : valves) if (!Double.isFinite(v)) return false;
+            if (made != null) for (double v : made) if (!Double.isFinite(v)) return false;
+            if (tags != null) for (var row : tags) for (double v : row) if (!Double.isFinite(v)) return false;
+            for (double v : consumed.values()) if (!Double.isFinite(v)) return false;
+            return true;
+        }
+    }
+
+    /** The intake passing as it came; each injecting distributor's quench at its set, within its valve and the account. */
+    private Booking passed(WorldTopologyLedger.Registration reg, FluidDeviceSpec.Reactor x, Take feed, Take hydrogen, Take quenchHeld, double C) {
+        double want = ReactorCut.quenchPlan(reg) * C, held = PortAccounts.mass(weights, quenchHeld.moles());
+        double f = held > 0 ? Math.min(1, want / held) : 0;
+        var quench = quenchHeld.times(f, tags);
+        var valves = quenchTakes(x, PortAccounts.mass(weights, quench.moles()) / C);
+        var out = new double[axis.size()];
+        for (int i = 0; i < out.length; i++) out[i] = feed.moles()[i] + hydrogen.moles()[i] + quench.moles()[i];
+        return new Booking(quench, valves, out, feed.energy() + hydrogen.energy() + quench.energy(), tagged() ? sum(feed.tags(), hydrogen.tags(), quench.tags()) : null,
+                null, 0, Map.of());
+    }
+
+    /** The bed's cycle on the world's list: what it converted on the table's axis, and what is off the axis passing as it came. */
+    private Booking converted(InForce t, BedCycle.CycleResult result, Take feed, Take hydrogen, Take quenchHeld, BedStream onFeed, BedStream onHydrogen, BedStream onQuench) {
+        var table = t.table();
+        int n = table.axis().components().size(), tagCount = table.axis().tags().size();
+        // The quench taken: the bed's share of what was available, on the axis and off it alike.
+        double availableMass = onQuench.mass(table.axis().molarMass());
+        double f = availableMass > 0 ? result.quench().mass(table.axis().molarMass()) / availableMass : 0;
+        var offQuench = offAxis(quenchHeld, onQuench, t.world);
+        var quench = new Take(plus(onWorld(result.quench().moles(), t.world), scaled(offQuench.moles(), f)), result.quench().enthalpy() + offQuench.energy() * f,
+                quenchHeld.solids().scale(f), tagged() ? tags.set(addTags(onWorldTags(result.quench().tags(), t.world), scaledTags(offQuench.tags(), f))) : null);
+        var offFeed = offAxis(feed, onFeed, t.world);
+        var offHydrogen = offAxis(hydrogen, onHydrogen, t.world);
+        var out = plus(plus(onWorld(result.effluent().moles(), t.world), offFeed.moles()), plus(offHydrogen.moles(), scaled(offQuench.moles(), f)));
+        double energy = result.effluent().enthalpy() + offFeed.energy() + offHydrogen.energy() + offQuench.energy() * f;
+        double[][] outTags = tagged() ? addTags(addTags(onWorldTags(result.effluent().tags(), t.world), offFeed.tags()), addTags(scaledTags(offQuench.tags(), f), offHydrogen.tags())) : null;
+        var spent = new TreeMap<String, Double>();
+        for (int g = 0; g < tagCount; g++) {
+            double sum = 0;
+            for (int k = 0; k < n; k++) sum += result.tagsMade()[g][k];
+            if (sum != 0) spent.merge(table.axis().tags().get(g), -sum, Double::sum);
+        }
+        return new Booking(quench, result.readings().quenchKilogramsPerSecond(), out, energy, outTags, onWorld(result.made(), t.world), result.heat(), spent);
     }
 
     /**
@@ -753,8 +854,12 @@ public final class ReactorOperation {
             var t = r.table;
             var ref = t.table().reference();
             var job = t.job;
-            boolean setChanged = job.outletSet() != x.outletSet() || !Arrays.equals(job.quenchSets(), x.quenchSets());
-            boolean loaded = loaded(job.zones(), unit.zones());
+            // An urgent reason is read against the newest table asked, pending or in force, so one edit asks one table (review W2R-08).
+            var newest = r.pending.isEmpty() ? null : r.pending.peekLast();
+            var against = newest == null ? job : newest.job;
+            var layout = newest == null ? t.layout : newest.layout;
+            boolean setChanged = against.outletSet() != x.outletSet() || !Arrays.equals(against.quenchSets(), x.quenchSets()) || !sameLayout(layout, x);
+            boolean loaded = loaded(against.zones(), unit.zones());
             var bedAxis = t.table().axis();
             var mass = bedAxis.molarMass();
             var onFeed = onAxis(feed, t.world, bedAxis.tags().size());
@@ -786,7 +891,7 @@ public final class ReactorOperation {
         try {
             model = model(compounds);
         } catch (IllegalArgumentException refused) {
-            r.notices = with(r.notices, TABLE_REFUSED, TABLE_REFUSED + ": " + refused.getMessage() + "; the last table kept");
+            refused(r, refused.getMessage());
             return;
         }
         var quenchFlows = new ArrayList<ReactorUnit.Flow>();
@@ -798,13 +903,13 @@ public final class ReactorOperation {
         }
         try {
             var job = new ReactorUnit.Job(tick, tick + APPLY_TICKS, compounds, flow(feed, compounds, C), flow(hydrogen, compounds, C), quenchFlows, unit.zones(), x.outletSet(), x.quenchSets(), C / 3600);
-            var p = new Pending(job, model, inputs(job, model, x));
+            var p = new Pending(job, model, x);
             r.pending.addLast(p);
             r.lastAsked = tick;
             submit(r, p);
         } catch (IllegalArgumentException refused) {
             r.lastAsked = tick;
-            r.notices = with(r.notices, TABLE_REFUSED, TABLE_REFUSED + ": " + refused.getMessage() + "; the last table kept");
+            refused(r, refused.getMessage());
         }
     }
 
@@ -812,7 +917,7 @@ public final class ReactorOperation {
     private static boolean loaded(List<ReactorUnit.Zone> was, List<ReactorUnit.Zone> now) {
         if (was.size() != now.size()) return true;
         for (int z = 0; z < was.size(); z++)
-            if (was.get(z).catalystKilograms() != now.get(z).catalystKilograms() || was.get(z).design() != now.get(z).design()) return true;
+            if (was.get(z).catalystKilograms() != now.get(z).catalystKilograms() || !Objects.equals(was.get(z).design(), now.get(z).design())) return true;
         return false;
     }
 
@@ -823,29 +928,9 @@ public final class ReactorOperation {
 
     // ---------------- reads ----------------
 
-    /** The moles the effluent's clamp at 0 dropped: 0 in a sound run. */
-    /** The cycles a table could not be applied on. */
+    /** The cycles that could not convert. */
     long failed() {
         return failed;
-    }
-
-    double negative() {
-        return negative;
-    }
-
-    /** The moles every cycle booked as made, on the world list (the tests' closure). */
-    double[] made() {
-        return madeTotal.clone();
-    }
-
-    /** The heat every cycle booked, J. */
-    double heat() {
-        return heatTotal;
-    }
-
-    /** The tag kilograms every cycle booked as consumed, by id. */
-    Map<String, Double> consumed() {
-        return Map.copyOf(consumedTotal);
     }
 
     /** Unit {@code unit}'s last cycle as the page reads it, or null for a unit with no run. */

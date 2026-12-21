@@ -158,12 +158,13 @@ public final class ProcessSolveJobs {
     }
     /**
      * A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve}
-     * on the job's inputs and its compounds' own model, read on the server at admission.
+     * on the job's inputs and its compounds' own model, read on the server at admission; bounded by its own step budget
+     * ({@link com.wormzjl.icheme.science.reactor.BedSolve#BUDGET}), not by a wall deadline (review W2R-07).
      */
     public record ReactorCommand(com.wormzjl.icheme.science.reactor.BedSolve.Inputs inputs,FluidThermodynamics model) implements ProcessSolveCommand {
         public ReactorCommand {Objects.requireNonNull(inputs);Objects.requireNonNull(model);}
         @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
-            return new ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.solve(inputs,new com.wormzjl.icheme.science.reactor.EngineBedThermo(model),cancellationToken::throwIfCancellationRequested));
+            return new ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.solve(inputs,new com.wormzjl.icheme.science.reactor.EngineBedThermo(model),cancellationToken::throwIfCancellationRequested,com.wormzjl.icheme.science.reactor.BedSolve.BUDGET));
         }
     }
     public record ReactorSolveResult(com.wormzjl.icheme.science.reactor.BedSolve.Outcome outcome) implements ProcessSolveResult {

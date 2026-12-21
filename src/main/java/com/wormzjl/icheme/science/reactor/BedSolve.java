@@ -263,6 +263,32 @@ public final class BedSolve {
         return solve(in, thermo, checkpoint, null);
     }
 
+    /**
+     * The checkpoints a solve may pass before it is refused: its own bound, counted, the same on every machine (review W2R-07;
+     * no wall clock). About 20 times the most the anchors pass (the hottest runaway, 4 zones' worth).
+     */
+    public static final long BUDGET = 2_000_000;
+
+    /** Over its budget: thrown through the thermo and the march by the counting checkpoint, caught by the budgeted solve only. */
+    private static final class OverBudget extends RuntimeException {
+        OverBudget() {
+            super("over budget", null, false, false);
+        }
+    }
+
+    /** {@link #solve(Inputs, BedThermo, Runnable)} bounded at {@code budget} checkpoints: past it, refused with its reason. */
+    public static Outcome solve(Inputs in, BedThermo thermo, Runnable checkpoint, long budget) {
+        long[] count = {0};
+        try {
+            return solve(in, thermo, () -> {
+                checkpoint.run();
+                if (++count[0] > budget) throw new OverBudget();
+            }, null);
+        } catch (OverBudget over) {
+            return new Refused("the solve passed its budget of " + budget + " steps");
+        }
+    }
+
     /** {@link #solve(Inputs, BedThermo, Runnable)} with the tests' {@code probes} (null: none). */
     static Outcome solve(Inputs in, BedThermo thermo, Runnable checkpoint, Probes probes) {
         if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedSolves.increment();

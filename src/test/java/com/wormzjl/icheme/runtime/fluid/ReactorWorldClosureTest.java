@@ -130,6 +130,37 @@ class ReactorWorldClosureTest {
         }
     }
 
+    /** What every cycle of a world's reactors booked (the operation's observer): made moles on the world list, J, tag kg consumed, moles minted at the effluent's clamp. */
+    static final class Totals implements ReactorOperation.Observer {
+        private final double[] made;
+        private double heat, negative;
+
+        Totals(int components) {
+            made = new double[components];
+        }
+        private final java.util.TreeMap<String, Double> consumed = new java.util.TreeMap<>();
+
+        @Override public void booked(long unit, double[] m, double h, Map<String, Double> c, double[] minted) {
+            for (int i = 0; i < m.length; i++) made[i] += m[i];
+            heat += h;
+            c.forEach((tag, kg) -> consumed.merge(tag, kg, Double::sum));
+            for (double v : minted) negative += v;
+        }
+
+        double[] made() { return made.clone(); }
+        double heat() { return heat; }
+        Map<String, Double> consumed() { return Map.copyOf(consumed); }
+        double negative() { return negative; }
+    }
+
+    private static final Map<ReactorOperation, Totals> TOTALS = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+    static Totals totals(ReactorOperation op) {
+        var t = TOTALS.get(op);
+        if (t == null) throw new IllegalStateException("no totals: the rig installs them");
+        return t;
+    }
+
     static Rig rig(boolean designed, double kg) {
         return rig(facts(designed, kg), kg);
     }
@@ -152,6 +183,9 @@ class ReactorWorldClosureTest {
             var zone = new ReactorUnit.Zone(kg, design(), CatalystState.fresh(1));
             w.ledger.reactor(u.withZones(Collections.nCopies(x.zones(), zone)));
         }
+        var totals = new Totals(w.model.components().size());
+        w.reactors.operation().observe(totals);
+        TOTALS.put(w.reactors.operation(), totals);
         var booked = new Booked(w, id);
         w.coordinator.ports(IslandCoordinator.Ports.both(IslandCoordinator.Ports.both(w.cut, w.reactors), booked));
         String cut = cut(w);
@@ -203,7 +237,7 @@ class ReactorWorldClosureTest {
         assertEquals(0, rig.cuts().overdrawn(), label + ": no account overdrawn");
         assertEquals(0, rig.cuts().clamped(), label + ": no account's clamp made moles");
         assertEquals(0, rig.cuts().ahead(), label + ": no composition read found a booking after its tick");
-        assertEquals(0, rig.cuts().operation().negative(), label + ": no effluent component clamped at 0");
+        assertEquals(0, totals(rig.cuts().operation()).negative(), label + ": no effluent component clamped at 0");
     }
 
     /**
@@ -216,9 +250,9 @@ class ReactorWorldClosureTest {
         var op = rig.cuts().operation();
         var tm = w.model.tagModel();
         int n = w.model.components().size(), q = tm.tagCount();
-        double[] start = held(rig), made0 = op.made();
-        double heat0 = op.heat();
-        var consumed0 = op.consumed();
+        double[] start = held(rig), made0 = totals(op).made();
+        double heat0 = totals(op).heat();
+        var consumed0 = totals(op).consumed();
         var b = rig.booked();
         Arrays.fill(b.moles, 0);
         b.energy = b.gross = b.grossMoles = 0;
@@ -234,9 +268,9 @@ class ReactorWorldClosureTest {
             }
         }
         var ledger1 = w.ledger.snapshot();
-        double[] end = held(rig), made = op.made();
-        double heat = op.heat() - heat0;
-        var consumed = op.consumed();
+        double[] end = held(rig), made = totals(op).made();
+        double heat = totals(op).heat() - heat0;
+        var consumed = totals(op).consumed();
         double scale = b.grossMoles, worst = 0, booked = 0;
         for (int i = 0; i < n; i++) {
             double residue = end[i] - start[i] - b.moles[i] - (made[i] - made0[i]);
@@ -286,8 +320,8 @@ class ReactorWorldClosureTest {
         var shown = op.shown(rig.id());
         assertTrue(shown.converting(), "the bed converts: " + shown);
         int h2s = rig.w().model.components().indexOf("HydrogenSulfide");
-        assertTrue(op.made()[h2s] > 0, "hydrogen sulfide made");
-        assertTrue(op.heat() > 0, "the hydrotreating releases heat");
+        assertTrue(totals(op).made()[h2s] > 0, "hydrogen sulfide made");
+        assertTrue(totals(op).heat() > 0, "the hydrotreating releases heat");
         assertTrue(shown.feedKilogramsPerSecond() > .5 * FEED_KG && shown.feedKilogramsPerSecond() < 1.5 * FEED_KG, "the feed passes at its valve's flow: " + shown.feedKilogramsPerSecond());
         sound(rig, "steady");
     }
@@ -319,7 +353,7 @@ class ReactorWorldClosureTest {
         Long island = w.registry.portOwner(ReactorCut.identity(rig.id(), ReactorCut.Nozzle.EFFLUENT, true));
         assertTrue(effluent[toluene] > 0 || island != null && w.coordinator.model(island).components().contains("Toluene"), "toluene reached the effluent");
         assertTrue(op.table(rig.id()).axis().components().contains("Toluene"), "a table solved with toluene is in force");
-        assertEquals(0, op.made()[toluene], "the bed made or took no toluene while no table carried it, nor after (no record acts on it)");
+        assertEquals(0, totals(op).made()[toluene], "the bed made or took no toluene while no table carried it, nor after (no record acts on it)");
         sound(rig, "late compound");
     }
 
@@ -336,7 +370,7 @@ class ReactorWorldClosureTest {
         var shown = op.shown(rig.id());
         assertFalse(shown.converting(), "nothing converts");
         assertTrue(shown.notices().stream().anyMatch(s -> s.startsWith(ReactorOperation.NO_DESIGN)), "it says no design came: " + shown.notices());
-        assertEquals(0, op.heat(), "no heat");
+        assertEquals(0, totals(op).heat(), "no heat");
         assertNull(op.table(rig.id()), "no table");
         assertEquals(0, op.pending(rig.id()), "no table asked");
         sound(rig, "no design");
