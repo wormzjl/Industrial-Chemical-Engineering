@@ -27,6 +27,10 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   speed refusal in rpm; the regulate hover per kind; the prime mover tour's two new stops; tests `ShaftTrainFuelTest`
   (Duty), `ShaftTrainsDutyShareTest`, `MachineNetworkCheckedTest`, `DriverDoorTest`, `MachineColumnTest` and
   `DeviceTourTest` updated; render sheets `process-equipment-overview-gas-turbine-*` and `-steam-turbine`.
+- 2026-12-21: the turbine's Flow and Pressure hovers say what a turbine follows (the casing on its shaft), not a motor's
+  data cable; the prime mover tour back to seven stops (the status stop left it) and two tour texts within one sentence
+  and 25 words. Selected runs (`select --since 009e3d633`, then since each fix): the last, 2,693 tests at 59e6173f1, green
+  but `LanguageFilesTest` (the translation commit); `holdGates` and `equipmentGates` green in every run.
 
 ## Worked case
 
@@ -39,7 +43,7 @@ on the first step (`DUTY LIMITED`).
 ## Documents
 
 - [ROTATING_CONTROLS_REVIEW.md](ROTATING_CONTROLS_REVIEW.md): every rotating machine's controls and readings, with
-  findings 1 to 21.
+  findings 1 to 22.
 
 ## Code areas
 
@@ -51,6 +55,13 @@ on the first step (`DUTY LIMITED`).
 - `lang/en_us.json`, `tutorial/tours.json` (`fluid_device.prime_mover`).
 
 ## Open items
+
+Before the merge:
+
+- A protocol number: `machine_edit` takes the new `DUTY` ordinal and the live data the `control` field; `icheme-43` and
+  `icheme-44` are the catalyst batch's, so this batch reserves the next free one on `main`.
+- The translation commit, which retranslates the prime mover tour's shifted lines `.4` to `.7`.
+- Not seen in a running world: a generator on a duty staying in its speed window (only the share's arithmetic is tested).
 
 From the review, for the owner; row 4 first:
 
