@@ -98,9 +98,11 @@ load or unload (`onReactorCatalyst`), or a catalyst mass moving 2 % asks a table
 `Regeneration.plugged` on a zone's state. Tests: `ReactorWearTest`.
 
 **The burn (W3.5).** Oxygen in the intake with nothing that burns (no flammability record, no petroleum cut) burns the
-zones' coke and sulfide down the bed with the oxygen the gas still holds (`Regeneration.burnStep`, carbon to CO2 and CO in
-Arthur's ratio `2512 exp(-51843/RT)`); a zone sinters at its inlet temperature (each inlet port's, as its island last
-planned it) plus its burn's heat over the gas's ideal-gas heat capacity. Oxygen with a fuel is refused
+zones' coke and sulfide down the bed (`Regeneration.burnStep`): the carbon at the `carbon_oxidation` surface steps' rate on
+the pellets' outer surface over the catalyst hours, never more than the oxygen the gas still holds, so a cold bed does not
+light off and the burn moves down the bed as a front. A zone sinters at its inlet temperature (the node beyond each inlet
+port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. The coke has
+no mass in the catalyst's mass fact. A cycle with no feed still wears (gas-phase sulfiding). Oxygen with a fuel is refused
 (`OXYGEN_WITH_FUEL`), the intake passing unconverted. Tests: `ReactorBurnTest`.
 
 ## The laws, with their numbers
