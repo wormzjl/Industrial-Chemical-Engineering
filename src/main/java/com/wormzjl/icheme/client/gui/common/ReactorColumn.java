@@ -202,7 +202,9 @@ public final class ReactorColumn {
         }
         if (!any) rows.add(new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"),
                 List.of(new Column.Line(t.get("reactor.no_quench"), Palette.MUTED))));
-        return VesselOverview.alignedUnits(rows);
+        // The standard unit width in every group: a stepping group and the typed outlet's clamp it alike at every width, so
+        // their boxes stand in one line.
+        return rows;
     }
 
     private static String hint(String hint, @Nullable String waits) {
