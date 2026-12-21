@@ -48,8 +48,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/science/machine/`.
 | [`InlineMachines`](../../../src/main/java/com/wormzjl/icheme/science/machine/InlineMachines.java) | An in-line pump's or compressor's FE demand (`electricPower`), line-size design values (`inletFlow`, `law`), `SET_FLOW_PUMP_EFFICIENCY` | 47 |
 | [`PrimeMover`](../../../src/main/java/com/wormzjl/icheme/science/machine/PrimeMover.java) | Combustion engines and gas turbines: `MODELS`; `Family.ratedEfficiency(power)`, the rated efficiency rising with size (`Model.efficiency()`; `ofRating` an exact match); fuel on a Willans line, exhaust (`EXHAUST_CP` from `AIR`), an engine's radiator fans (`FAN_PER_COOLING`), `LOSS`; `supplyShare` under the required fuel pressure | 242 |
 | [`SpeedControl`](../../../src/main/java/com/wormzjl/icheme/science/machine/SpeedControl.java) | Once per slice, never in a Newton: `regulate` (secant or affinity guess, `LARGEST_STEP`), `powerLimited`, `balance`; `requiredSpeed` (a speed line inverted at a duty) and `requiredHeadSpeed` (a centrifugal pump's speed for a head at a flow), one bisection (`speedFor`); `VALVE_TRIM_MARGIN`, `REGULATED_TOP` | 96 |
-| [`ShaftNetwork`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftNetwork.java) | `Kind` (SHAFT, MOTOR, GENERATOR, GEARBOX, STEAM_TURBINE, CASING, CREATIVE_MOTOR, CREATE_COUPLING, COMBUSTION_ENGINE, GAS_TURBINE; `driver()`, `primeMover()`); `Part`, `End`, `Cell`; `compile(parts)` → `Train` (key, driver, `Driven` ratio and efficiency, `Fault` NONE, NO_DRIVER, TWO_DRIVERS, GEAR_LOOP, speed shares, ratios, `Gear`s); `gearLimit(train, rating, power)`; `GEAR_EFFICIENCY`, `MAXIMUM_RATIO`, `CREATE_RATIO` | 360 |
-| [`ShaftTrain`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftTrain.java) | `Drive` VARIABLE_MOTOR, TURBINE, CREATIVE, CREATE, FUEL (never saved); `Mode` SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD, DUTY (saved by name); `Trip` NONE, OVERLOAD, OVERSPEED, NO_POWER (`latched`); `Driver`, `Measure` (with `gearLimit`), `step` → `Step` (speed, trip, status, governor feed-forward, electric draw); `CREATIVE_SPEED`, `CREATIVE_LIMIT`, `SPEED_DEADBAND` | 250 |
+| [`ShaftNetwork`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftNetwork.java) | `Kind` (SHAFT, MOTOR, GENERATOR, GEARBOX, STEAM_TURBINE, CASING, CREATIVE_MOTOR, CREATE_COUPLING, COMBUSTION_ENGINE, GAS_TURBINE; `driver()`, `primeMover()`); `Part`, `End`, `Cell`; `compile(parts)` → `Train` (key, driver, `Driven` ratio and efficiency, `Fault` NONE, NO_DRIVER, TWO_DRIVERS, GEAR_LOOP, speed shares, ratios, `Gear`s); `gearLimit(train, rating, power)`; `GEAR_EFFICIENCY`, `MAXIMUM_RATIO`, `CREATE_RATIO` | 368 |
+| [`ShaftTrain`](../../../src/main/java/com/wormzjl/icheme/science/machine/ShaftTrain.java) | `Drive` VARIABLE_MOTOR, TURBINE, CREATIVE, CREATE, FUEL (never saved); `Mode` SPEED, REGULATE_FLOW, REGULATE_PRESSURE, REGULATE_HEAD, DUTY (saved by name); `Trip` NONE, OVERLOAD, OVERSPEED, NO_POWER (`latched`); `Driver`, `Measure` (with `gearLimit`), `step` → `Step` (speed, trip, status, governor feed-forward, electric draw); `CREATIVE_SPEED`, `CREATIVE_LIMIT`, `SPEED_DEADBAND` | 278 |
 | [`ElectricStore`](../../../src/main/java/com/wormzjl/icheme/science/machine/ElectricStore.java) | A store's arithmetic: `Facts(joules, metered)` (`EMPTY`, `UNMETERED`); windows `SLICE_TICKS`, `PERIOD_TICKS` with `BUFFER_SLICES`, `RESTART_SLICES`, `MOTOR_BUFFER_PERIODS`, `MOTOR_RESTART_PERIODS`, `RATE`; `capacity`, `motorCapacity`, `perTick`, `restart`, `motorRestart` (each given its window's process seconds); `draw`, `accepted`, `generatorLoad`, `onSpeed` (`SPEED_WINDOW`), `motorDraw`, `fanEfficiency` (`FAN_POLES`) | 160 |
 | [`Wear`](../../../src/main/java/com/wormzjl/icheme/science/machine/Wear.java) | The fault table and the rate rule: `Fault` CAVITATION, DRY, LOW_FLOW, WET_GAS, LIQUID, WET_EXHAUST, SOLIDS (a stream's solid share, `ErosionLaw.solidsIntensity`), each with its `FaultClass` (EROSION, SEIZURE) and `intensity(q)`; `INCEPTION`, `lowFlow`, `wetGas`, `wetExhaust`, `wetOnset`, `wetExcess`; `rate(erosion, seizure, Settings)`, `rate(σ, dry, Settings)`; `CAVITATION_PROCESS_HOURS`, `DRY_PROCESS_MINUTES`; `Settings` (config `machines.wear.*`) | 214 |
 | [`CreateCoupling`](../../../src/main/java/com/wormzjl/icheme/science/machine/CreateCoupling.java) | Create stress to watts: `STRESS_PER_FE`, `wattsPerStress`, `impact`, deadbands (`moved`, `impactMoved`), `SPARE_SHARE`, `DESIGN_SPEED` | 60 |
@@ -125,9 +125,13 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
 
 **Drivers** (`ShaftTrain.step`).
 
-- A motor and the creative motor hold their set speed (a share of design, or rpm for the creative motor), or regulate
-  the train's first machine's flow (`REGULATE_FLOW`, exponent 1) or discharge pressure (`REGULATE_PRESSURE`, exponent 2)
-  through `SpeedControl.regulate`; over the power limit they slow by `powerLimited` (`CURRENT LIMITED`, `POWER LIMITED`).
+- A motor, the creative motor and a steam turbine hold their set speed (a share of design, or rpm for the creative
+  motor), or regulate the flow (`REGULATE_FLOW`) or discharge pressure (`REGULATE_PRESSURE`) of the one driven machine
+  their data cables reach (`ShaftNetwork.Kind.regulatesOverDataLink`; below). The engine asks the speed at which that
+  machine's curve gives the target on its booked duty (`Duty.flowSpeed`, `pressureSpeed`) and steps the driver at it;
+  where that curve gives no speed (a dry suction, a held column casing under a controller's order) the secant
+  `SpeedControl.regulate` (exponent 1 for a flow, 2 for a pressure) steps on the measure. Over the power limit a motor
+  slows by `powerLimited` (`CURRENT LIMITED`, `POWER LIMITED`); a turbine short of steam says `STEAM LIMITED`.
   A motor or the creative motor (never a steam turbine) may instead hold its centrifugal pump's rated head (`REGULATE_HEAD`): the speed at
   which the pump's curve gives that head at the last suction volume flow (`SpeedControl.requiredHeadSpeed`), from
   `Motor.LOWEST_SPEED` to `REGULATED_TOP` ([shaft-trains.md](shaft-trains.md), "Head regulation").
@@ -138,13 +142,14 @@ The relief rise is `MAXIMUM_DISCHARGE` less the suction (`reliefRise`). The ejec
   (`ShaftTrains.Duty.trimSpeed`, `seriesValveDrop`). The request goes in as `requestedRpm` with the flow secant skipped
   for that decision (`Measure.measured` NaN; `previousMeasured` stays the flow); at most `LARGEST_STEP` down, never up,
   a move inside `SPEED_DEADBAND` held (`ShaftTrains.trimmed`). The set flow is then an upper limit: with no regulating
-  series valve the secant holds it as before. A flow valve in the series shut on its own target of no flow (a player's 0,
+  series valve the speed from the curve holds it as before. A flow valve in the series shut on its own target of no flow (a player's 0,
   an automated shutoff valve shut; not one closed by a reverse drive, which a faster pump opens) passes nothing at any
   speed: `seriesValveDrop` gives `SHUT` and the trim asks `Motor.LOWEST_SPEED`, by the same steps; the measure stays the
   flow, so the valve's opening hands the speed back to the trim or the secant. Zero flow alone still raises the speed (a
-  pump below its static head). A motor and a creative motor regulate only a driven machine their data cables reach
-  (`host.linked`; `NO DATA LINK`, `MULTIPLE DUTIES`, `NO DUTY TARGET`, then the last speed held), on one path with the
-  trim; a creative motor's top there is its set speed. `flowSpeed` and `pressureSpeed` ask at most
+  pump below its static head). A motor, a creative motor and a steam turbine regulate only a driven machine their data
+  cables reach (`host.linked`; `NO DATA LINK`, `MULTIPLE DUTIES`, `NO DUTY TARGET`, then the last speed held: the driver
+  is stepped at it, so a turbine's governor still asks the steam that speed needs; at rest it stays at rest), on one
+  path with the trim; a creative motor's top there is its set speed, a turbine's its design speed. `flowSpeed` and `pressureSpeed` ask at most
   `SpeedControl.REGULATED_TOP` (1.0) of the machine's design speed: at that bound the drive stands and says `RUNNING`.
   While it idles on a shut valve its status ends `ShaftTrains.VALVE_SHUT` (" / VALVE SHUT"). `REGULATE_PRESSURE` inverts
   the curve at the booked flow, so against a shut valve it stands at `s = √(Δp / (1.21 ρ g H_r))`, at most 1.0: a defined
@@ -232,4 +237,4 @@ All under `test`: `--tests 'com.wormzjl.icheme.science.machine.*'`.
 - `science/machine` may not import the equipment or the network: a law that needs a shape's number takes it as an
   argument (`science/plant/machine/MachineRatings` maps a shape to the law's inputs).
 
-**Snapshot:** `720a89f47`, 2026-12-21.
+**Snapshot:** `25dd29823`, 2026-12-21.

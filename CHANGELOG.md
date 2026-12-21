@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Fixed
+
+- Steam turbine regulation through a data cable (batch `2026-12-12-turbine-duty-mode`, audit row 4, owner 2026-12-21): a steam turbine on Flow or Pressure regulates the one pump or compressor its data cable reaches on its shaft, on the motor's path (`ShaftNetwork.Kind.regulatesOverDataLink`; its cables are read on its structure's data socket, whose host is its fluid device: the casing's curve gives the speed, the trim, `NO DATA LINK`, `MULTIPLE DUTIES`, `NO DUTY TARGET`), where it read its train's first casing through the shaft; with a word it holds its last speed on its steam (the step's governor keeps asking for it), and the first-casing booking in `ShaftTrains.booked` is gone. A motor's `LAST SPEED` now holds that speed too: it had been stepped by the secant on its train's first casing and could slow. Its Flow and Pressure keys hover the drive's own lines; no save or wire format changed.
+
 ## [0.43.6] - 2026-12-21
 
 ### Added

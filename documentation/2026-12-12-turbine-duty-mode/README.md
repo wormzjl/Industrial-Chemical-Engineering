@@ -31,6 +31,18 @@ Status: in progress since 2026-12-12, on branch `claude/musing-poitras-2667b5` (
   data cable; the prime mover tour back to seven stops (the status stop left it) and two tour texts within one sentence
   and 25 words. Selected runs (`select --since 009e3d633`, then since each fix): the last, 2,693 tests at 59e6173f1, green
   but `LanguageFilesTest` (the translation commit); `holdGates` and `equipmentGates` green in every run.
+- 2026-12-21, row 4 (owner: "through a data cable"; branch `claude/turbine-data-link` from main `48b0150d3`): a steam
+  turbine on Flow or Pressure takes the motor's linked-casing path in `ShaftTrains.step`
+  (`ShaftNetwork.Kind.regulatesOverDataLink`): the one casing its data cable reaches (read on its structure's socket,
+  whose host is its fluid device, not its shaft unit, which no socket is keyed by), its target by the mode picked, the
+  speed from that casing's curve, the trim, the words `NO DATA LINK`, `MULTIPLE DUTIES`, `NO DUTY TARGET`. The first-casing
+  booking in `ShaftTrains.booked` (`first`) is removed. A word now steps the drive at its last speed, so a turbine's
+  governor keeps its steam (it had asked none, which would have stopped it). `ShaftTrain.regulated` (the secant) stays: the
+  linked path falls back on it where the casing's curve gives no speed. The turbine's own Flow and Pressure hovers are
+  gone (the drive's lines name the data cable); one tour line reworded. New test
+  `ShaftCouplingTest.aRegulatingSteamTurbineRunsItsPumpAtTheSetFlowOverItsDataLink`, `DriverDoorTest` case. No save or
+  wire format changed. A motor under a word also holds its speed now (it had been stepped by the secant on its first
+  casing). The test world drives no pump by a steam turbine: nothing to wire. Not run yet.
 
 ## Merge preparation (2026-12-21)
 
@@ -87,8 +99,8 @@ Before the merge:
 
 From the review, for the owner; row 4 first:
 
-- Row 4: a steam turbine on Flow or Pressure regulates its first casing through the shaft with no data cable, against
-  "control links are physical"; give it the motor's linked-casing path, or remove Flow and Pressure from the turbine.
+- Row 4: decided (owner 2026-12-21: through a data cable) and built on `claude/turbine-data-link`: the turbine takes the
+  motor's linked-casing path (history line of 2026-12-21, row 4).
 - Row 2: a driven pump's or compressor's Off closes the casing while its driver turns; the real start and stop is the
   driver's. Options: the casing's switch acts on the driver, or only through a data cable.
 - Row 3: a driven casing's regulation mode is on the driver's page and its target on the casing's; both entries always
