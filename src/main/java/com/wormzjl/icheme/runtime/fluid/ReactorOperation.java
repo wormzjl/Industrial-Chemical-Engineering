@@ -1122,7 +1122,7 @@ public final class ReactorOperation {
         double heat = 0;
         var zones = new ArrayList<>(unit.zones());
         boolean any = false;
-        for (int z = 0; z < zones.size() && left[oxygen] > 0; z++) {
+        for (int z = 0; z < zones.size() && left[oxygen] * weights[oxygen] > ReactorCut.TRACE_KG; z++) {
             var zone = zones.get(z);
             var s = zone.state();
             if (!zone.holds() || zone.design() == null || !(s.coke() > 0 || s.sulfided() > 0)) continue;
@@ -1131,6 +1131,9 @@ public final class ReactorOperation {
             var solids = Regeneration.solidHeats(zone.design(), catalog);
             double kg = zone.catalystKilograms();
             double[] carbon = carbonBurn(left, kelvin, pascal, kg / (pellet.pelletDensity() * pellet.length()), hours * 3600);
+            // never more carbon than the zone holds: the oxygen's share below then scales what burns, not what the rate asked
+            double held0 = s.coke() * kg * Regeneration.COKE_CARBON / Wear.CARBON_ATOM, asked = carbon[0] + carbon[1];
+            if (asked > held0) { carbon[0] *= held0 / asked; carbon[1] *= held0 / asked; }
             var step = Regeneration.burnStep(pellet, s, kg, carbon[1], carbon[0], kelvin, hours, held, this::formation, solids);
             double need = -step.conversion().made().getOrDefault("Oxygen", 0.0);
             if (!(need > 0)) continue;
