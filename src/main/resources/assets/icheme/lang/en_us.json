@@ -6931,7 +6931,7 @@
   "gui.icheme.flowsheet.port.effluent": "Effluent",
   "gui.icheme.flowsheet.unit.solve": "The bed solve refused: %s",
   "gui.icheme.flowsheet.trickle_bed.compound": "The sheet's package has no %s, which the bed takes or makes.",
-  "gui.icheme.flowsheet.trickle_bed.quench_capacity": "Quench valve %s passes more than its capacity: the bed takes the whole quench.",
+  "gui.icheme.flowsheet.trickle_bed.quench_capacity": "Quench valve %s is too small for its share of the quench.",
   "gui.icheme.flowsheet.trickle_bed.held_back": "The bed did not take everything that entered.",
   "gui.icheme.flowsheet.trickle_bed.inlet_pressure": "The %s inlet arrives below the outlet's set and the bed's pressure drop below it.",
   "gui.icheme.flowsheet.trickle_bed.solubility_extrapolated": "The hydrogen's solubility is read outside its measured range: extrapolated.",

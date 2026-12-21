@@ -287,6 +287,8 @@ public final class TrickleBedUnit implements UnitModel {
         for (int d = 0; d < distributors; d++) {
             var valve = filled.distributors().get(d);
             if (shares[d] > valve.valveCapacityKilogramsPerSecond()) report.note(Note.warning(u.id(), "trickle_bed.quench_capacity", Integer.toString(d + 1)));
+            // Inside this run only, so the cycle takes the whole wired quench and mass closes on the sheet: the door's capacity is
+            // what the sizing rates (REACTOR_QUENCH over its limit) and what Send to block carries, as the player set it.
             valves.add(valve.quench() ? new ReactorDesign.Distributor(true, Math.max(valve.valveCapacityKilogramsPerSecond(), shares[d])) : valve);
         }
         // The design the solve and the cycle run: the door's, each valve's set at its share and its capacity holding it.
