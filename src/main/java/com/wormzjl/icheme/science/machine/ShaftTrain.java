@@ -233,8 +233,12 @@ public final class ShaftTrain {
             double next = Math.min(set, balance);
             return new Step(next, Trip.NONE, next < set * (1 - 1e-9) ? "STEAM LIMITED" : "RUNNING", governor, 0);
         }
-        // Steam suffices: the governor holds the set speed, or brings the speed back up to it.
+        // Steam suffices: the governor holds the set speed, or brings the speed back up to it. While it brings the speed up
+        // its valve stays at least as open as the steam it has: the cube law from the demand at a lower speed misjudges a
+        // pump below its static head (shut-off power there, its full rise on top above it), and a governor that shut in
+        // while it sped up would fall back steam-limited at its next step, and up again, one step on, one step off.
         double next = speed >= set * (1 - 1e-9) ? set : Math.min(set, Math.max(speed, balance));
+        if (next > speed) governor = Math.max(governor, available);
         return new Step(next, Trip.NONE, next < set * (1 - 1e-9) ? "STEAM LIMITED" : "RUNNING", governor, 0);
     }
 

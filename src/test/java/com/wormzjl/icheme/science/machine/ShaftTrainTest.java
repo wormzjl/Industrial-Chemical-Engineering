@@ -99,6 +99,26 @@ class ShaftTrainTest {
     }
 
     /**
+     * A governor bringing a pump below its static head up to its set speed (2026-12-22): at 0.9 of its speed the pump stands
+     * at shut-off, 20 % of rated, and the 80 % of steam the turbine has brings it to its set speed. The cube law from the
+     * shut-off power asks only 27 %, yet at the set speed the pump clears its head and takes 75 %. The governor keeps the
+     * steam it has, so the next step holds the set speed; asking 27 % it would fall back steam-limited, and up again.
+     */
+    @Test
+    void aGovernorBringingItsSpeedUpKeepsTheSteamItHas() {
+        double shutOff = .2 * RATED, available = .8 * RATED;
+        var up = ShaftTrain.step(turbine(), 5400, new Measure(shutOff, available, false, Double.NaN, Double.NaN, Double.NaN, Double.NaN));
+        assertEquals(6000, up.speed());
+        assertEquals("RUNNING", up.status());
+        assertEquals(.27435, shutOff * cube(6000 / 5400.) / RATED, 1e-4, "the cube law's ask");
+        assertEquals(available, up.governorPower(), 1e-9 * RATED, "the steam it has, not the cube law's ask");
+        var held = ShaftTrain.step(turbine(), up.speed(), new Measure(.75 * RATED, up.governorPower(), false, Double.NaN, Double.NaN, Double.NaN, Double.NaN));
+        assertEquals(6000, held.speed());
+        assertEquals("RUNNING", held.status());
+        assertEquals(.75 * RATED, held.governorPower(), 1e-9 * RATED, "at its set speed it asks its demand");
+    }
+
+    /**
      * No steam work cannot turn an unloaded turbine; booked steam work starts it at its set speed, and its governor holds it
      * there on any surplus, unloaded too (M-03: every turbine is governed, the ungoverned overspeed is gone).
      */
