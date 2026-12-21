@@ -29,8 +29,6 @@ public final class ItemGuideLinks {
             case "display_panel" -> "control/wall";
             case "alarm_beacon" -> "control/alarm";
             case "composition_sensor" -> "control/analyser";
-            case "catalyst_shop" -> "catalyst/shop";
-            case "catalyst" -> "catalyst/wear";
             default -> null;
         };
     }
