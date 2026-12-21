@@ -1,0 +1,84 @@
+# W2: the trickle-bed reactor in the fluid engine, review
+
+Package W2 of `CATALYST_WORK_PLAN.md` (9.1 to 9.3), on branch `claude/catalyst-reactor-engine` from the batch branch at
+`7065cd203`. The reactor's laws are K3's (`science/reactor`, [trickle-bed.md](../reference/code-guide/trickle-bed.md));
+this package puts them on the engine as a cut unit, in the desalter's and the boiler's pattern.
+
+## What was built
+
+| Step | Where | What |
+|---|---|---|
+| 0 | `BedSolve`, `BedSolveAnchorsTest` | The test probes leave `src/main`: `PROBE` and `QUARTERS` become a package-private `Probes` argument; the 26 distinct `BITS` lines equal the baseline's |
+| quench | `BedCycle`, `BedTable`, `BedSolve` | The quench enters a zone with its own account's energy; the table's `quenchPrice` is gone (it credited the effluent at a price the account did not pay). No `BITS` line moved |
+| W2.1 | `FluidDeviceSpec.Reactor`, `ShellReactors`, `StructureRegistration`, `Placement`, `TrickleBedReactorDesign.layout` | A trickle bed registers as a vessel with reactor facts: diameter, zone heights and capacities, the injecting distributors, valve capacities, the wells, whether a design came, the outlet set, the quench sets and the two port steps. With no design it registers from its shape alone |
+| W2.2 to W2.4 | `ReactorCut` | Four port nodes, four accounts; the plans; the bookings; mass-only logs |
+| W2.5 | `ReactorOperation` | The cycle, the bands, the tables' order, the steps, the W3 seam `wear(reactor, deposits, seconds)` (empty) |
+| W2.6 | `ProcessSolveJobs`, `ProcessSolveServices`, `ProcessSolveCoordinator`, `FluidWorldAuthority` | `ReactorCommand`, `ReactorTarget`, `ReactorRequest`, `ReactorCompletion`; a failed job is asked once more, then refused |
+| W2.7 | `IslandScheduler.Kind.REACTOR_CYCLE`, `IslandCoordinator` | The external deadline kind (saved by name) |
+| W2.8 | `ReactorUnit`, `ReactorFacts`, `CatalystDesigns`, `FluidFacts`, `WorldTopologyLedger` | The facts section, last in `FactsSection.ALL` inside schema 37; the ledger's reactor units; a design is interned by value |
+| W2.9 | `FluidCheckpointCodec.VERSION` 58, `FluidFacts.topologyState` | The cycle state after the towers' |
+| W2.10 | `ReactorOperation.cycle` | `WorldTopologyLedger.converted(made, heat, consumed tags)` |
+| W2.12 | `FluidView.Reactor`, `ViewBuilder.reactorView` | The page: sets, catalyst, flows, wells, each zone's rise and mean, the bed's mean, the pressure drop, each valve's take, sulfur and nitrogen removed, conditions, notices |
+
+The registry, the facts rebuild and the host route every cut-unit check through `Placement.cutUnit`; `DesalterCut.mine`
+and `PlantSources.unitPort` know a reactor's port from a desalter's. The view's JSON gained a field; no protocol number
+moved (a display-only payload, the owner's rule).
+
+## Decisions taken here (the main thread may veto)
+
+1. **The sets and the steps live in the registration's facts** (`FluidDeviceSpec.Reactor`), not in the unit's state
+   (plan W2.8/W2.9 put them on the unit). The port nodes' pressures are then a function of the registration, read by the
+   static `boundaries` of the compile and of the facts-only rebuild; a step change is a registration revision, as a boiler's
+   set change is, and W4.4's edit path is the same.
+2. **The quench port's plan is from the sets**: the sum over the injecting distributors of `min(set, valve capacity)` times
+   the account's room. The plan's "the last cycle's takes" can never start from 0.
+3. **The account logs keep masses only** (`ReactorUnit.Entry`: nozzle, start, end, arrival, kg). A composition is read from
+   the account itself: no island books past its unit's next cycle (`ready`, `inputThrough`), so at a cycle every port island
+   stands at the cycle's tick and an outlet plans on what only its own island and the cycles before wrote. `ahead()` counts a
+   read that found a booking after its tick; every test asserts 0. The desalter's dense tag log would cost about 2 MB a
+   reactor.
+4. **A reactor with no design sent** registers, takes what its lines give and passes it unconverted, saying
+   `NO DESIGN RECEIVED`; with no outlet set (the shape's operating pressure 0) it takes nothing and says `NO SET PRESSURE`.
+5. **A job's compounds** are those the intake holds, the bed's products where the world's list has them (hydrogen, hydrogen
+   sulfide, ammonia, n-butane, n-pentane) and every cut of the list; water only where held. A compound that arrives after
+   the job passes the bed as it came (moles, tags and energy straight to the effluent) until a table with it applies (the
+   band "a new component" asks one at once).
+6. **Inlet targets.** The feed's and hydrogen's void asks `MAX_FEED_RATE` (1e4 kg/s) while its account has room, so the
+   valve is open and the line's own flow passes.
+
+## Numbers
+
+- **Memory** (`ReactorMemoryTest`, four zones of 75 kg, three quench valves, 53 components, 38 tags): 24.6 kB a loaded
+  reactor (facts 5.9, state 14.4 of which the logs are shared with the cut's, run 5.9 with the table 2.4, logs 11.6): about
+  25 MB for 1,000 loaded reactors. The gate is 32 kB.
+- **Closure** (`ReactorWorldClosureTest`, the 0.6 m pilot, 0.2 kg/s of one heavy cut with 1 % sulfur and 0.2 % nitrogen,
+  4 g/s of hydrogen, 2 g/s of quench): components 1.7e-16, energy 8.3e-17, tags 2.4e-16 of the gross flows over 30 cycles;
+  the ledger moved by exactly what the cycles made (0.0). The bed's mean 640.2 K, its drop 5.8 kPa, sulfur removed 0.90,
+  nitrogen 0.26 (shares of the inlet's).
+- **Save.** The facts and the state round trip bit for bit. Loaded exactly, every later cycle's take and credit equals the
+  saved run's to 1e-12 (measured: the saved run's inlet islands stood certified at the save and replay their certificate,
+  the loaded ones solve their first slice, and those slices' bookings differ in the last bit; the reactor adds no
+  difference of its own). Loaded from the facts alone, the reactor's four lines get their islands and it converts again.
+- **Steps** (`ReactorCutTest.thePortsStepOnARampWithoutChattering`): the pilot's feed valve raised from 0.5 to 5 kg/s by
+  0.5 kg/s every ten cycles; the bed's drop grows from 8.9 to 24.4 kPa. The inlet ports move once, to 0.2 bar, when the
+  drop passes 21.3 kPa (3.5 kg/s): one registration revision, one recompile of the four lines, on the whole ramp. At the
+  closure test's 0.2 kg/s the drop is 5.8 kPa and the ports never move.
+- **Results that moved.** No `BITS` line (the 26 of `BedSolveAnchorsTest`, `BedLifeSolveTest`, `BedSolvePlugTest` equal
+  the K3 baseline after the quench change). `BedMemoryTest`'s zone scalar count 8 to 7 (the quench price left).
+  `FluidCheckpointCodecTest`'s five-device facts 2,151 to 2,161 bytes (the reactor units' empty list on the facts and the
+  state, and the sections added since the bound's last note); the bound 2,160 to 2,165.
+- **The four hold-gate captures** were at state format 57: read once with this build's reader let to take 57 (scratch, not
+  committed) and written again at 58; every island's state is the same, each core 30 to 45 bytes longer.
+
+## Runs
+
+See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
+
+## Open
+
+- **W2.1's payload** (`SentDesign.reactor`, S1) is on hold until its commit: `ShellReactors.reactor(shape, sent, catalog)`
+  is built and tested through `ReactorDesign`s made in tests; `StructureRegistration` reads no payload yet.
+- **W2.11, the wall.** `Integrity.unitBooked` needs a fluid state for the bed; the cycle runs no flash. Options for the
+  main thread: (a) the worker's table carries its effluent's outlet state (one more kept object a reactor); (b) the wall
+  reads the effluent line's island state at the nozzle; (c) leave the reactor's wall to W3.
+- **The facts corpus image** for the reactor section is not added (a new unnamed test resource sends `select` to FULL).

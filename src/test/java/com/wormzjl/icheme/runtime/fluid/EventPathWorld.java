@@ -95,6 +95,7 @@ class EventPathWorld {
                     var unit=registration.apply(UnitPorts.owner(port));
                     if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                     if(DesalterCut.cut(unit))return cut==null?Set.of():cut.compoundsOf(port);
+                    if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
                     return Set.of();
                 }
                 var column=columns==null?Set.<String>of():columns.compounds(port);var converter=converters==null?Set.<String>of():converters.compounds(port);
@@ -117,6 +118,22 @@ class EventPathWorld {
         boilers=new BoilerCut(ledger,coordinator,registry::portOwner,model);
         coordinator.ports(IslandCoordinator.Ports.both(cut,boilers));
         return boilers;
+    }
+    /** The trickle-bed reactor units, where a test runs them ({@link #reactors()}; batch 2026-12-11-catalyst-trickle-bed, W2). */
+    ReactorCut reactors;
+    /** Runs the reactor units beside the desalters (and the boilers, where a test runs them), as FluidWorldAuthority wires them; tables solved at once. */
+    ReactorCut reactors() {
+        reactors=new ReactorCut(ledger,coordinator,registry::portOwner,model);
+        coordinator.ports(boilers==null?IslandCoordinator.Ports.both(cut,reactors):IslandCoordinator.Ports.both(cut,IslandCoordinator.Ports.both(boilers,reactors)));
+        return reactors;
+    }
+    /** A trickle-bed reactor as a structure registers it (W2.1): an empty reservoir of {@code geometry} with its ports and its reactor facts. */
+    long placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor) {
+        long id=ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withReactor(reactor);
+        registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
+        return id;
     }
     /** A boiler as a structure registers it (WP3): an empty reservoir of {@code geometry} with its ports and its boiler facts. */
     long placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler) {
@@ -239,6 +256,7 @@ class EventPathWorld {
         // A cut desalter's generator whose account holds a compound its island lacks grows it (as FluidWorldAuthority.tick does).
         if(cut!=null)cut.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(boilers!=null)boilers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
+        if(reactors!=null){reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));reactors.operation().submitSteps(edits->registry.submit(edits,ledger.nextIdentity(),null));}
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}

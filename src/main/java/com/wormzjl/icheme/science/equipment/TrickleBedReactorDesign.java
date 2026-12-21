@@ -52,7 +52,7 @@ import static com.wormzjl.icheme.science.equipment.ProcessUnit.tangential;
  * no platform's part ring, ladder, thermowell or dump nozzle takes. A single bed has no quench zone: its riser trims the
  * inlet in the top zone.
  */
-final class TrickleBedReactorDesign extends UnitDesign {
+public final class TrickleBedReactorDesign extends UnitDesign {
     private static final double[] UP = {0, 1, 0};
 
     static double wall(double d) {
@@ -107,6 +107,32 @@ final class TrickleBedReactorDesign extends UnitDesign {
     @Override
     public List<Double> smallSizes() {
         return PILOT_SIZES;
+    }
+
+    /**
+     * What the fluid engine reads of a trickle-bed reactor's shape (batch 2026-12-11-catalyst-trickle-bed, W2.1): each zone's
+     * height, m, top first; whether the distributor under each zone but the last injects quench; each thermowell's zone (from
+     * 0, top first) and its depth below that zone's top, m. A thermowell above the top zone's catalyst reads its top (depth 0);
+     * one in a distributor's gap or below a zone's catalyst belongs to the zone above it, deeper than its height (it reads the
+     * zone's outlet). Pilot sizes alike: their look reads the same layout.
+     */
+    public record Layout(double[] zoneHeights, boolean[] injects, int[] wellZones, double[] wellDepths) {
+    }
+
+    /** {@code shape}'s {@link Layout}. */
+    public static Layout layout(EquipmentShape shape) {
+        var z = Zones.of(shape);
+        double top = z.tangent(), bottom = 0;
+        double[] wells = z.wells(top, bottom);
+        var zones = new int[wells.length];
+        var depths = new double[wells.length];
+        for (int w = 0; w < wells.length; w++) {
+            int b = 1;
+            while (b < z.beds() && wells[w] < z.zoneTop(top, b + 1)) b++;
+            zones[w] = b - 1;
+            depths[w] = Math.max(0, z.zoneTop(top, b) - wells[w]);
+        }
+        return new Layout(z.heights().clone(), z.injects().clone(), zones, depths);
     }
 
     /**

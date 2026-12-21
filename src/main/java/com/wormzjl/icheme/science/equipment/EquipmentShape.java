@@ -1205,7 +1205,8 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     /** Whether a structure of {@code kind} registers with the fluid engine ({@link #fluidDevice()}): the kinds whose material of construction matters (shape fields 13). */
     public static boolean fluidDevice(Kind kind) {
-        return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null;
+        return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null
+                || kind == Kind.TRICKLE_BED_REACTOR;
     }
 
     /** A vessel's skirt; a designed shape's supports are its own parts. */
