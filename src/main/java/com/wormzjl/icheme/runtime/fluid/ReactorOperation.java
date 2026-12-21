@@ -1,6 +1,11 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.catalyst.Activity;
+import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
+import com.wormzjl.icheme.science.catalyst.Pellet;
+import com.wormzjl.icheme.science.catalyst.Regeneration;
+import com.wormzjl.icheme.science.catalyst.Wear;
 import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -148,7 +153,7 @@ public final class ReactorOperation {
 
     /** The table in force: its job, the layout it was solved on, the table, and each of its components' index on the world list. */
     record InForce(ReactorUnit.Job job, FluidDeviceSpec.Reactor layout, BedTable table, int[] world, FluidThermodynamics model,
-                   @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall) {
+                   @org.jetbrains.annotations.Nullable com.wormzjl.icheme.science.fluid.network.PassiveNetwork.Reservoir wall, Wearing wearing) {
         /** Whether each of the world's {@code components} is on the table's axis. */
         boolean[] carried(int components) {
             var out = new boolean[components];
@@ -170,6 +175,8 @@ public final class ReactorOperation {
         final ArrayDeque<Pending> pending = new ArrayDeque<>();
         List<String> notices = List.of();
         Shown shown;
+        /** A load or an unload since the last cycle (the world's {@code onReactorCatalyst} hook): the {@code catalyst loaded} band. */
+        boolean catalystMoved;
 
         Run(long unit, long nextCycle) {
             this.unit = unit;
@@ -207,6 +214,23 @@ public final class ReactorOperation {
     }
 
     /** What each cycle books is told to {@code value} (the tests' closure); null: to nothing. */
+    /**
+     * Process hours in one catalyst year (plan T6): a zone ages {@code 8760 / }this many process hours in each process hour,
+     * as a wall does in a corrosion year. The world sets it from {@code catalyst.yearProcessHours}.
+     */
+    public static final double YEAR_PROCESS_HOURS = 500;
+    private java.util.function.DoubleSupplier yearHours = () -> YEAR_PROCESS_HOURS;
+
+    void catalystYear(java.util.function.DoubleSupplier value) {
+        yearHours = Objects.requireNonNull(value);
+    }
+
+    /** A zone of {@code reactor} was loaded or unloaded (the world's {@code onReactorCatalyst} hook): its next cycle asks a table. Runs no cycle. */
+    void catalystMoved(long reactor) {
+        var r = runs.get(reactor);
+        if (r != null) r.catalystMoved = true;
+    }
+
     void observe(Observer value) {
         observer = value;
     }
@@ -422,7 +446,8 @@ public final class ReactorOperation {
             r.pending.removeFirst();
             switch (p.outcome) {
                 case BedSolve.Solved solved when solved.table().zones().size() == p.layout.zones() -> {
-                    r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p));
+                    r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p),
+                            wearing(p, solved));
                     r.notices = without(r.notices, TABLE_REFUSED);
                     stepped(r.unit, solved.table());
                 }
@@ -629,6 +654,7 @@ public final class ReactorOperation {
         // The whole cycle is computed first; the accounts are booked only after every number is checked finite (review W2R-01).
         Booking b = null;
         BedCycle.CycleResult result = null;
+        Worn worn = null;
         if (converts) {
             String failure = null;
             try {
@@ -642,7 +668,13 @@ public final class ReactorOperation {
                 if (com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED)
                     com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorBedBytes.add(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() - bed);
                 b = converted(t, result, feed, hydrogen, quenchHeld, onFeed, onHydrogen, onQuench);
-                if (!b.finite()) failure = "a result that is not finite";
+                // the catalyst's wear over the cycle, its sulfiding's gases folded into the one booking (W3.4, W3.6)
+                worn = wear(t, unit, onFeed.mass(t.table().axis().molarMass()), C, b.moles());
+                if (worn != null) b = b.worn(worn);
+                String bad = b.notFinite();
+                if (bad == null && worn != null) bad = worn.notFinite();
+                else if (bad != null && worn != null && worn.notFinite() != null) bad = worn.notFinite();
+                if (bad != null) failure = bad + " not finite";
             } catch (RuntimeException e) {
                 failure = e.toString();
             }
@@ -653,6 +685,7 @@ public final class ReactorOperation {
                 notices.add(CYCLE_FAILED + ": " + failure + "; the intake passes unconverted");
                 result = null;
                 b = null;
+                worn = null;
                 converts = false;
             }
         }
@@ -683,8 +716,11 @@ public final class ReactorOperation {
         // The wall reads the bed's outlet state as the table states it (W2.11, review W2R-14), on a cycle that took a feed: a
         // value, never a solve (as the desalter's, option O-j (j1)).
         if (integrity != null && r.table != null && r.table.wall() != null && b.made() != null) integrity.unitBooked(r.unit, r.table.wall(), r.table.model(), tick, 0);
+        // The zones' wear: their states and the catalyst's own mass (the sulfur taken less the oxygen given) are facts.
+        if (worn != null) topology.reactor(cut.unit(r.unit).withZones(worn.zones()));
+        boolean plug = r.table != null && catalyst && plugged(r.table, cut.unit(r.unit));
+        if (plug) notices.add("CATALYST PLUGGED: a zone's pore mouths are closed to the oil's metal carriers; burn it or change it");
         if (result != null) {
-            wear(r.unit, result.deposits(), C);
             if (result.conditions().contains(BedCycle.Condition.HYDROGEN_SHORT)) notices.add("HYDROGEN SHORT: the conversions are scaled to the hydrogen held");
             if (result.conditions().contains(BedCycle.Condition.QUENCH_SHORT)) notices.add("QUENCH SHORT: a quench valve passes less than its set");
             if (result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED))
@@ -698,6 +734,7 @@ public final class ReactorOperation {
         var conditions = EnumSet.noneOf(BedCycle.Condition.class);
         if (result != null) conditions.addAll(result.conditions());
         if (share < 1) conditions.add(BedCycle.Condition.EFFLUENT_FULL);
+        if (plug) conditions.add(BedCycle.Condition.CATALYST_PLUGGED);
         r.shown = new Shown(tick, result == null ? null : result.readings(), BedTable.enums(conditions, BedCycle.Condition.class),
                 result == null ? Set.of() : BedTable.enums(result.notices(), BedTable.Notice.class), r.notices, feedFlow, hydrogenFlow, converts);
 
@@ -718,15 +755,29 @@ public final class ReactorOperation {
 
     /** A cycle's bookings, computed before any is made: the quench taken, each valve's take (kg/s), the effluent's moles, energy and tags, and what the bed made (null: nothing converted). */
     private record Booking(Take quench, double[] valves, double[] moles, double energy, double[][] tags, double[] made, double heat, Map<String, Double> consumed) {
-        boolean finite() {
-            if (!Double.isFinite(energy) || !Double.isFinite(heat) || !Double.isFinite(quench.energy())) return false;
-            for (double v : moles) if (!Double.isFinite(v)) return false;
-            for (double v : quench.moles()) if (!Double.isFinite(v)) return false;
-            for (double v : valves) if (!Double.isFinite(v)) return false;
-            if (made != null) for (double v : made) if (!Double.isFinite(v)) return false;
-            if (tags != null) for (var row : tags) for (double v : row) if (!Double.isFinite(v)) return false;
-            for (double v : consumed.values()) if (!Double.isFinite(v)) return false;
-            return true;
+        /** This booking with a cycle's wear: the sulfiding's gases in the effluent and in what was made, its heat in the effluent's energy and the heat booked. */
+        Booking worn(Worn w) {
+            var m = moles.clone();
+            var d = made == null ? new double[m.length] : made.clone();
+            for (int i = 0; i < m.length; i++) {
+                m[i] += w.made()[i];
+                d[i] += w.made()[i];
+            }
+            return new Booking(quench, valves, m, energy + w.heat(), tags, d, heat + w.heat(), consumed);
+        }
+
+        /** The first booked value that is not finite, by name; null where all are. */
+        String notFinite() {
+            if (!Double.isFinite(energy)) return "the effluent's energy";
+            if (!Double.isFinite(heat)) return "the heat released";
+            if (!Double.isFinite(quench.energy())) return "the quench's energy";
+            for (double v : moles) if (!Double.isFinite(v)) return "the effluent's moles";
+            for (double v : quench.moles()) if (!Double.isFinite(v)) return "the quench's moles";
+            for (double v : valves) if (!Double.isFinite(v)) return "a quench valve's take";
+            if (made != null) for (double v : made) if (!Double.isFinite(v)) return "the moles made";
+            if (tags != null) for (var row : tags) for (double v : row) if (!Double.isFinite(v)) return "the effluent's tags";
+            for (double v : consumed.values()) if (!Double.isFinite(v)) return "a tag consumed";
+            return null;
         }
     }
 
@@ -808,7 +859,161 @@ public final class ReactorOperation {
      * W3's seam: the metals each zone laid this cycle ({@code deposits[zone][class]}, kg) over {@code seconds} of process time.
      * The wear's pace, the coke and the sulfiding are W3's; nothing to do yet.
      */
-    void wear(long reactor, double[][] deposits, double seconds) {
+    // ---------------- the catalyst's wear (W3.4, W3.6) ----------------
+
+    /**
+     * What a table's solve hands the wear, by zone (null where the zone held no catalyst when it was solved): the design, its
+     * pellet, the zone's deposit pass and its conditions (made for the solve's step hours), the sulfur a fully sulfided catalyst
+     * holds by role, and its solids' heats; the metal classes; the free metal carriers' diameter (the plug's).
+     */
+    record Wearing(List<CatalystDesign> designs, List<Pellet> pellets, List<Wear.Pass> passes, List<Wear.Conditions> conditions,
+                   List<Wear.SulfurHeld> held, List<Regeneration.SolidHeats> solids, List<Wear.MetalClass> classes, double freeCarrier) {
+    }
+
+    /** {@code solved}'s wear inputs on the job's design: its zones that held catalyst, in order, take the solve's passes in order (as {@code BedSolve} made them). */
+    private Wearing wearing(Pending p, BedSolve.Solved solved) {
+        var design = design(p.layout, null, p.job);
+        var catalog = world.catalog().catalysts();
+        int n = design.zones().size();
+        var designs = new ArrayList<CatalystDesign>(n);
+        var pellets = new ArrayList<Pellet>(n);
+        var passes = new ArrayList<Wear.Pass>(n);
+        var conditions = new ArrayList<Wear.Conditions>(n);
+        var held = new ArrayList<Wear.SulfurHeld>(n);
+        var solids = new ArrayList<Regeneration.SolidHeats>(n);
+        int k = 0;
+        for (var zone : design.zones()) {
+            var d = zone.catalyst().orElse(null);
+            boolean solvedZone = d != null && zone.catalystKilograms() != 0 && k < solved.passes().size();
+            designs.add(solvedZone ? d : null);
+            pellets.add(solvedZone ? Pellet.of(d, catalog) : null);
+            passes.add(solvedZone ? solved.passes().get(k) : null);
+            conditions.add(solvedZone ? solved.conditions().get(k) : null);
+            held.add(solvedZone ? Wear.sulfurByRole(d, catalog) : null);
+            solids.add(solvedZone ? Regeneration.solidHeats(d, catalog) : null);
+            if (solvedZone) k++;
+        }
+        return new Wearing(Collections.unmodifiableList(designs), Collections.unmodifiableList(pellets), Collections.unmodifiableList(passes),
+                Collections.unmodifiableList(conditions), Collections.unmodifiableList(held), Collections.unmodifiableList(solids), solved.classes(),
+                Regeneration.freeCarrier(records));
+    }
+
+    /** A cycle's wear: each zone after it (its catalyst kg and state), the sulfiding's gases on the world list (mol, signed), and its heat, J (released above 0). */
+    private record Worn(List<ReactorUnit.Zone> zones, double[] made, double heat) {
+        /** The first of the wear's values that is not finite, by name; null where all are. */
+        String notFinite() {
+            if (!Double.isFinite(heat)) return "the sulfiding's heat";
+            for (double v : made) if (!Double.isFinite(v)) return "the sulfiding's gases";
+            for (var z : zones) if (!Double.isFinite(z.catalystKilograms())) return "a zone's catalyst mass";
+            return null;
+        }
+    }
+
+    /**
+     * Each zone's wear over the cycle (W3.4, W3.6), on the table's passes: {@link Wear#zoneStep} for the cycle's process
+     * hours times {@code 8760 / yearProcessHours} (plan T6), the oil scaled by the feed taken over the table's reference
+     * feed, so a cycle at half the feed lays half the metals and a cycle with no feed lays none and runs no step. Sulfiding
+     * takes its hydrogen sulfide and hydrogen from the gas the cycle holds ({@code out}, the effluent's moles), zone by zone
+     * down the bed: where the gas holds less than the step asks, the share moves only as far as the gas allows (conservation:
+     * the catalyst's clock runs faster than the gas flows). A compound of the sulfiding's missing from the world's list holds
+     * the share. Null with nothing to wear.
+     */
+    private Worn wear(InForce t, ReactorUnit unit, double feedKilograms, double C, double[] out) {
+        var w = t.wearing();
+        var ref = t.table().reference();
+        double flow = ref.feedKilogramsPerSecond() > 0 ? feedKilograms / (ref.feedKilogramsPerSecond() * C) : 0;
+        if (!(flow > 0)) return null;
+        double hours = C / 3600 * 8760 / yearHours.getAsDouble();
+        int sulfide = axis.indexOf("HydrogenSulfide");
+        boolean sour = sulfide >= 0 && out[sulfide] > 0;
+        var left = out.clone();
+        var made = new double[axis.size()];
+        double heat = 0;
+        var zones = new ArrayList<>(unit.zones());
+        boolean any = false;
+        for (int z = 0; z < zones.size() && z < w.passes().size(); z++) {
+            var zone = zones.get(z);
+            var pass = w.passes().get(z);
+            if (pass == null || !zone.holds() || !Objects.equals(zone.design(), w.designs().get(z))) continue;
+            var c = w.conditions().get(z);
+            var scaled = new Wear.Conditions(c.kelvin(), c.viscosity(), c.wet(), c.residence(), c.oil() * flow, c.hours(), c.cokeLevel(), c.cokeReference(),
+                    c.vanadium(), c.nickel(), c.asphaltenes(), c.clusterDiameter());
+            double kg = zone.catalystKilograms();
+            var held = w.held().get(z);
+            var step = Wear.zoneStep(w.pellets().get(z), zone.state(), w.classes(), pass, scaled, hours, sour, held, kg);
+            var state = step.state();
+            var conversion = step.sulfiding();
+            double from = zone.state().sulfided(), to = state.sulfided();
+            double allowed = 1;
+            for (var e : conversion.made().entrySet()) {
+                int i = axis.indexOf(e.getKey());
+                if (i < 0) allowed = 0;
+                else if (e.getValue() < 0) allowed = Math.min(allowed, Math.max(0, left[i]) / -e.getValue());
+            }
+            if (allowed < 1) {
+                to = from + (to - from) * allowed;
+                state = new CatalystState(state.coke(), state.nickel(), state.vanadium(), state.mouthMetal(), state.mouthShare(), state.sintered(), to, state.processHours());
+                conversion = Wear.sulfiding(held, from, to, kg);
+            }
+            for (var e : conversion.made().entrySet()) {
+                int i = axis.indexOf(e.getKey());
+                left[i] += e.getValue();
+                made[i] += e.getValue();
+            }
+            heat += sulfidingHeat(conversion, held, w.solids().get(z), from, to, kg);
+            zones.set(z, new ReactorUnit.Zone(kg + conversion.solid(), zone.design(), state));
+            any = true;
+        }
+        return any ? new Worn(zones, made, heat) : null;
+    }
+
+    /**
+     * The heat a sulfiding released, J: on a rise, the oxides to sulfides (MoO3 + 2 H2S + H2 → MoS2 + 3 H2O, NiO + H2S → NiS +
+     * H2O) at 298.15 K, the gases' formation enthalpies (the catalog's) and the solid's ({@link Regeneration#SOLID_HEAT}, the
+     * oxide's less the sulfide's per sulfur atom): about 174 kJ per mole of molybdenum. A loss books none (no sulfide's
+     * formation enthalpy is on record; the loss is slow: {@link Wear#UNSULFIDING_HOURS}).
+     */
+    private double sulfidingHeat(Wear.Conversion conversion, Wear.SulfurHeld held, Regeneration.SolidHeats solids, double from, double to, double kg) {
+        if (!(to > from)) return 0;
+        double base = held.base() * kg * (to - from) / Wear.SULFUR, promoter = held.promoter() * kg * (to - from) / Wear.SULFUR;
+        double heat = solids.base() * base + solids.promoter() * promoter;
+        if (!Double.isFinite(heat)) throw new IllegalArgumentException("the catalyst's solid heats are not finite: " + solids);
+        for (var e : conversion.made().entrySet()) heat -= e.getValue() * formation(e.getKey());
+        return heat;
+    }
+
+    /**
+     * Compound {@code id}'s formation enthalpy at 298.15 K, J/mol: its record's in the network package ({@code thermochemistry}),
+     * else the catalog's ideal-gas record. Neither: the cycle fails, naming the compound.
+     */
+    private double formation(String id) {
+        if (formations == null) {
+            var catalog = world.catalog();
+            String pack = world.domain().packageId();
+            var names = catalog.conservedComponents(pack);
+            var values = catalog.formationEnthalpies(pack);
+            var map = new HashMap<String, Double>();
+            for (int k = 0; k < names.size(); k++) if (Double.isFinite(values[k])) map.put(names.get(k), values[k]);
+            formations = Map.copyOf(map);
+        }
+        Double value = formations.get(id);
+        if (value == null) value = world.catalog().idealGasThermo(id).map(com.wormzjl.icheme.science.material.IdealGasThermo::formationEnthalpy).orElse(null);
+        if (value == null || !Double.isFinite(value)) throw new IllegalArgumentException("no formation enthalpy for " + id);
+        return value;
+    }
+
+    /** The network package's formation enthalpies by compound, read once. */
+    private Map<String, Double> formations;
+
+    /** Whether a zone of {@code t}'s is plugged to the free metal carriers ({@link Regeneration#plugged}) as its state now stands. */
+    private static boolean plugged(InForce t, ReactorUnit unit) {
+        var w = t.wearing();
+        for (int z = 0; z < unit.zones().size() && z < w.pellets().size(); z++) {
+            var zone = unit.zones().get(z);
+            if (w.pellets().get(z) != null && zone.holds() && Objects.equals(zone.design(), w.designs().get(z))
+                    && Regeneration.plugged(w.pellets().get(z), zone.state(), w.freeCarrier())) return true;
+        }
+        return false;
     }
 
     // ---------------- the table's axis ----------------
@@ -957,7 +1162,8 @@ public final class ReactorOperation {
             var against = newest == null ? job : newest.job;
             var layout = newest == null ? t.layout : newest.layout;
             boolean setChanged = against.outletSet() != x.outletSet() || !Arrays.equals(against.quenchSets(), x.quenchSets()) || !sameLayout(layout, x);
-            boolean loaded = loaded(against.zones(), unit.zones());
+            boolean loaded = loaded(against.zones(), unit.zones()) || r.catalystMoved;
+            r.catalystMoved = false;
             var bedAxis = t.table().axis();
             var mass = bedAxis.molarMass();
             // the band reads moles only: the streams on the axis carry no tags here (review W2R-04)
@@ -977,7 +1183,7 @@ public final class ReactorOperation {
             double pascal = perKgRef > 0 ? ref.hydrogenPascal() * (x.outletSet() / job.outletSet()) * (perKgNow / perKgRef) : ref.hydrogenPascal();
             var quenchFlows = new ArrayList<Double>();
             for (double v : valves) quenchFlows.add(v);
-            var now = new BedBands.Now(present, shares, pascal, kelvin, feedMass / C, quenchFlows, ref.zoneActivity(), setChanged, loaded);
+            var now = new BedBands.Now(present, shares, pascal, kelvin, feedMass / C, quenchFlows, activity(t, unit), setChanged, loaded);
             var moved = BedBands.check(ref, now);
             boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
             if (moved.isEmpty() && !bounded) return;
@@ -1015,9 +1221,29 @@ public final class ReactorOperation {
     /** Whether a zone's catalyst was loaded or taken out since {@code was}: its mass or its design moved (its state is the activity band's). */
     private static boolean loaded(List<ReactorUnit.Zone> was, List<ReactorUnit.Zone> now) {
         if (was.size() != now.size()) return true;
-        for (int z = 0; z < was.size(); z++)
-            if (was.get(z).catalystKilograms() != now.get(z).catalystKilograms() || !Objects.equals(was.get(z).design(), now.get(z).design())) return true;
+        for (int z = 0; z < was.size(); z++) {
+            var a = was.get(z);
+            var b = now.get(z);
+            // the catalyst's own mass moves a little as it sulfides (W3.6): a move above the activity band's 2 % is a load
+            if (a.holds() != b.holds() || !Objects.equals(a.design(), b.design())
+                    || Math.abs(a.catalystKilograms() - b.catalystKilograms()) > BedBands.ACTIVITY * Math.max(a.catalystKilograms(), b.catalystKilograms())) return true;
+        }
         return false;
+    }
+
+    /**
+     * Each zone's activity now (the activity band, W3.4): its sites ({@link Activity#sites}) at its state, on the table's pellet
+     * and coke reference, as the solve counts them; the table's own where the zone's catalyst is not the table's.
+     */
+    private static double[] activity(InForce t, ReactorUnit unit) {
+        var out = t.table().reference().zoneActivity().clone();
+        var w = t.wearing();
+        for (int z = 0; z < out.length && z < unit.zones().size() && z < w.pellets().size(); z++) {
+            var zone = unit.zones().get(z);
+            if (w.pellets().get(z) != null && zone.holds() && Objects.equals(zone.design(), w.designs().get(z)))
+                out[z] = Activity.of(w.pellets().get(z), zone.state(), w.conditions().get(z).cokeReference()).sites();
+        }
+        return out;
     }
 
     private double sliceSeconds(long island) {

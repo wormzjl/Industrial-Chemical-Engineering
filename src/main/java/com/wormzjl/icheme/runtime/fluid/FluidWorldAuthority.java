@@ -261,6 +261,9 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The trickle-bed reactor units (batch 2026-12-11-catalyst-trickle-bed, W2): their port nodes share the port hooks.
         reactors=new ReactorCut(topology,runtime.coordinator(),registry::portOwner,model);
         // Their tables on the workers (W2.6): the server thread runs no flash.
+        // The catalyst's wear (W3.4): its year from the config; a load or an unload asks the next cycle's table (no cycle runs from the item handler).
+        reactors.operation().catalystYear(IChemE::catalystYearHours);
+        reactorCatalyst.changed(reactors.operation()::catalystMoved);
         reactors.operation().solves((unit,unitModel,inputs,done)->{
             var at=registrations().get(unit);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
