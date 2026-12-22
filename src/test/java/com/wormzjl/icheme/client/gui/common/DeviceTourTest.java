@@ -241,7 +241,7 @@ public class DeviceTourTest {
                         return List.of(Column.place(pane, places.readings().x(), places.readings().y(), places.readings().w(), M, Column.Metrics.COMPACT));
                     }));
                     var quench = ReactorColumn.quench(in, edit, ReactorColumnTest.UNITS, T);
-                    var catalyst = ReactorColumn.catalyst(in, edit, null, ReactorColumnTest.UNITS, T);
+                    var catalyst = ReactorColumn.catalyst(in, edit, ReactorColumnTest.UNITS, T);
                     for (var page : List.of(Map.entry("quench", quench), Map.entry("catalyst", catalyst)))
                         out.add(new Sample(name + " " + page.getKey(), page.getKey(), DeviceTour.Layout.REACTOR, reactorTabs, edit, false, w -> {
                             var door = ReactorColumn.pages(w, 254).door();

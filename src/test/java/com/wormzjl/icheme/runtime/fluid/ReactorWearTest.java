@@ -166,6 +166,46 @@ class ReactorWearTest {
     }
 
     /**
+     * A sulfided bed stripped in hot hydrogen and sulfided back (review FR-15): the strip leaves the metal reduced with no oxygen, so
+     * the rise makes no water, and what the strip absorbed the rise releases: over the round the heat sums to 0. The unit and the
+     * ledger close through both.
+     */
+    @Test
+    void aStripAndARiseBackMakeNoWaterAndNoHeat() {
+        // no quench: with no oil through the bed it would chill the lower zone below the sulfiding temperature
+        var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        op.catalystYear(() -> 5);
+        shut(rig, -2);
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(0, op.shown(rig.id()).feedKilogramsPerSecond(), 1e-9, "the feed is shut");
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(1)))));
+        int water = w.model.components().indexOf("Water"), h2s = w.model.components().indexOf("HydrogenSulfide");
+        var made0 = totals(op).made();
+        double heat0 = totals(op).heat();
+        close(rig, 45, "strip");
+        var stripped = w.ledger.reactor(rig.id()).zones().get(0).state();
+        var made1 = totals(op).made();
+        double absorbed = totals(op).heat() - heat0;
+        assertEquals(.9, stripped.sulfided(), .02, "stripped by a tenth: " + stripped);
+        assertEquals(1, stripped.sulfided() + stripped.reduced(), 1e-12, "the metal it left is reduced");
+        assertTrue(made1[h2s] > made0[h2s] && absorbed < 0, "sulfur given as hydrogen sulfide, heat absorbed: " + absorbed);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .8, "HydrogenSulfide", .2));
+        close(rig, 100, "rise");
+        var back = w.ledger.reactor(rig.id()).zones().get(1).state();
+        var made2 = totals(op).made();
+        double net = totals(op).heat() - heat0;
+        System.out.println("REACTOR_STRIP to " + stripped.sulfided() + ", back to " + back.sulfided() + "; hydrogen sulfide " + (made1[h2s] - made0[h2s]) + " mol given, net "
+                + (made2[h2s] - made0[h2s]) + ", water " + (made2[water] - made0[water]) + " mol, heat " + absorbed + " J, net " + net);
+        assertEquals(1, back.sulfided(), 1e-9, "sulfided back");
+        assertEquals(0, made2[water] - made0[water], 1e-9 * (made1[h2s] - made0[h2s]), "no water on the rise");
+        assertEquals(0, made2[h2s] - made0[h2s], 1e-9 * (made1[h2s] - made0[h2s]), "the sulfur taken back is the sulfur given");
+        assertEquals(0, net, 1e-9 * -absorbed, "the round's heat sums to 0");
+    }
+
+    /**
      * Metals on the engine path (the main thread's decision 2): a feed carrying nickel and vanadium. The oil loses its metals
      * at the cycle's rate (consumed tags, booked); the zones lay them at the catalyst clock ({@code 8760 / 500} = 17.5 times
      * the gas's hours), so the catalyst gains more than the oil lost: the plan's catalyst year, not a balance.

@@ -234,6 +234,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private String desalterHeldShown="";
     /** Whether a boiler's page and which of its set points a controller held at the last rebuild (WP8). */
     private String boilerHeldShown="";
+    /** Which of a reactor's quench valves a controller held at the last rebuild (W4.3). */
+    private String reactorHeldShown="";
     /** The key of a heat side's or an in-line mover's disabled controller door hover, or null. */
     private String hostOff;
     /**
@@ -739,6 +741,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A controller's hold on a desalter's set point coming or going (brief 17) adds or takes a line under its entry.
         var desalterHold=desalterHeld();String held=desalterHold==null?"":(desalterHold.pressure()!=null)+"/"+(desalterHold.interfaceHeight()!=null)+"/"+(desalterHold.feedRate()!=null)+"/"+(desalterHold.washRatio()!=null);
         if(!held.equals(desalterHeldShown)){desalterHeldShown=held;rebuildNext=true;}
+        // A controller's hold on a reactor's quench valve coming or going (W4.3) takes or gives back the valve's steppers.
+        var reactorView=data.view().reactor();var quenchHold=new StringBuilder();
+        if(reactorView!=null)for(int k=0;k<reactorView.quenchHeld().length;k++)quenchHold.append(reactorView.held(k)==null?'-':'x');
+        if(!quenchHold.toString().equals(reactorHeldShown)){reactorHeldShown=quenchHold.toString();rebuildNext=true;}
         // A boiler's page arriving, a controller's hold on one of its set points coming or going (WP8), or the item in a solid
         // boiler's slot changing, adds, takes or renames rows.
         var boiler=boilerPage();var boilerHold=boiler==null?null:boiler.held();
@@ -1746,7 +1752,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
 
     /** The reactor's overview of {@code view} (null before the first delivery), in the player's units. */
     private ReactorOverviewData.Overview reactorModel(@Nullable FluidView view) {
-        return reactorOverview.view(view, reactorUnits(), FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText);
+        var data = menu.clientData();
+        return reactorOverview.view(view, reactorUnits(), FluidDeviceScreen::tr, FluidDeviceScreen::assemblyText,
+                port -> data == null ? null : ReactorOverviewData.oilVolume(port.phaseMoles(), data.components(), data.molecularWeights(), MaterialRuntime.active()));
     }
 
     /** The reactor's pages write their values in the player's units, as the boiler's do. */
@@ -1782,8 +1790,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var data = menu.clientData();
         var in = reactorModel(data == null ? null : data.view()).column();
         return page == Page.QUENCH ? com.wormzjl.icheme.client.gui.common.ReactorColumn.quench(in, canEdit(), reactorAsked(), reactorUnits(), FluidDeviceScreen::tr)
-                // The loading menu's refusal is not published yet (W3.2): the column's last row stays empty.
-                : com.wormzjl.icheme.client.gui.common.ReactorColumn.catalyst(in, canEdit(), null, reactorUnits(), FluidDeviceScreen::tr);
+                : com.wormzjl.icheme.client.gui.common.ReactorColumn.catalyst(in, canEdit(), reactorUnits(), FluidDeviceScreen::tr);
     }
 
     /** The pending action of a reactor's set step (W4.4): its outcome's name on the message line. */
@@ -1816,7 +1823,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var published = accepted.reactor();
         var shown = reactorAsked();
         var from = shown != null ? shown : new com.wormzjl.icheme.client.gui.common.ReactorColumn.Sets(published.outlet(), published.quench());
-        var next = com.wormzjl.icheme.client.gui.common.ReactorColumn.step(action, from, reactorModel(data.view()).column().valves(), hasShiftDown());
+        var next = com.wormzjl.icheme.client.gui.common.ReactorColumn.step(action, from, reactorModel(data.view()).column().steppable(), hasShiftDown());
         if (next == null) return;
         var form = accepted.withReactor(new FluidNetwork.ReactorSets(next.outlet(), next.quench()));
         submit(REACTOR_SET, null, command -> {

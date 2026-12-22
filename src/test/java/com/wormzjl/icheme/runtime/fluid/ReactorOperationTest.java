@@ -245,6 +245,40 @@ class ReactorOperationTest {
     }
 
     /**
+     * Loading against the outlet set: under the loading pressure a reactor still refuses while its cycles take feed or hydrogen;
+     * with a set of 0 its cycle takes nothing from its accounts, so it is stopped at once and loads.
+     */
+    @Test
+    void aReactorThatTakesIntakeRefusesLoadingAtAnyOutletSet() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
+        w.runTo(3000);
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, x.withSets(1.5e5, x.quenchSets()));
+        int taking = 0;
+        for (int k = 0; k < 6; k++) {
+            w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+            var shown = op.shown(rig.id());
+            if (shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond() <= 0) continue;
+            taking++;
+            assertEquals(ReactorCatalyst.Refusal.RUNNING, catalyst.refusal(rig.id()), "it takes intake at 1.5 bar");
+        }
+        assertTrue(taking > 0, "the reactor takes intake at 1.5 bar");
+        edit(rig, x.withSets(0, x.quenchSets()));
+        w.runTo(w.ledger.onlineTick() + 2L * ReactorOperation.CYCLE_TICKS);
+        double[] made = totals(op).made();
+        var before = w.ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles();
+        w.runTo(w.ledger.onlineTick() + 5L * ReactorOperation.CYCLE_TICKS);
+        assertFalse(op.shown(rig.id()).intake(), "no outlet set: the cycle takes nothing");
+        assertArrayEquals(made, totals(op).made(), "and makes nothing");
+        var after = w.ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles();
+        for (int i = 0; i < after.length; i++) assertTrue(after[i] <= before[i], "and gives the effluent nothing");
+        assertNull(catalyst.refusal(rig.id()), "a stopped reactor loads");
+    }
+
+    /**
      * A rebuilt reactor's zones follow its drawing (review FR-04). Two zones to three: an empty third zone. Three to two, the top
      * one shorter: the lost zone's catalyst and what the shortened one has no room for leave as whole items, once they can be
      * dropped. One table is asked for each layout, and a load asks the saved one again.

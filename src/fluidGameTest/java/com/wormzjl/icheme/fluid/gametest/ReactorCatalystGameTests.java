@@ -31,6 +31,131 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class ReactorCatalystGameTests {
     private ReactorCatalystGameTests() {}
 
+    /** The heaviest petroleum cut of the network's list below 600 g/mol, pure: the feed's carrier ({@code index} its place). */
+    private static double[] oil(int[] index) {
+        var catalog = MaterialRuntime.current();
+        var list = catalog.requirePackage(com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog));
+        var ids = list.components();
+        double weight = 0;
+        for (int i = 0; i < ids.size(); i++) {
+            double m = list.properties().get(i).molecularWeight();
+            if ("petroleum_fraction".equals(catalog.name(ids.get(i)).kind()) && m < .6 && m > weight) {
+                weight = m;
+                index[0] = i;
+            }
+        }
+        var n = new double[ReactorGameTests.pure("Hydrogen").length];
+        n[index[0]] = 1;
+        return n;
+    }
+
+    /**
+     * Load, run, unload (W3.3's step, owed since the wear of W3.4 to W3.6): the pilot's zones loaded with presulfided catalyst
+     * through the handler, the reactor set to 50 bar on a sour cut and hydrogen at 350 °C until its cycles have laid coke, then
+     * its outlet set taken off; every item comes out, and each carries its zone's coke, sulfided share and hours.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40000, batch = "reactor")
+    public static void aBedThatRanUnloadsItemsThatCarryItsWear(GameTestHelper helper) {
+        // Clear of the batch's other plants: they stand side by side, 6 blocks apart, and this one's lines are as long as theirs.
+        var plant = AssemblyGameTests.plant(helper, helper.absolutePos(new BlockPos(8, 4, 90)), new BlockPos(-8, -3, -18), new BlockPos(32, 22, 14));
+        var world = plant.world;
+        int beds = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultLength(.6);
+        var shape = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .6, beds, EquipmentShape.Heading.NORTH,
+                com.wormzjl.icheme.science.equipment.ProcessUnit.defaultSupport(Kind.TRICKLE_BED_REACTOR, .6, beds));
+        String[] failure = {null};
+        Vessel[] reactor = {null};
+        long[] id = {0};
+        int[] loaded = {0};
+        var design = MaterialRuntime.active().catalysts().designs().get("cobalt_molybdenum_1994").design();
+        java.util.function.IntFunction<CatalystState> state = z -> {
+            var shown = world.reactorCatalyst(id[0], z).getStackInSlot(1);
+            return shown.isEmpty() ? null : shown.get(ModItems.CATALYST_STATE.get());
+        };
+        try {
+            plant.hold();
+            reactor[0] = plant.place(shape, 0, 3, 0);
+            var v = reactor[0];
+            var generator = com.wormzjl.icheme.registry.ModBlocks.FLUID_GENERATOR.get().defaultBlockState();
+            var feed = KettleSteamGameTests.line(plant, v, EquipmentShape.Role.FEED, generator);
+            var gas = KettleSteamGameTests.line(plant, v, EquipmentShape.Role.HYDROGEN, generator);
+            var quench = KettleSteamGameTests.line(plant, v, EquipmentShape.Role.QUENCH, generator);
+            var effluent = KettleSteamGameTests.line(plant, v, EquipmentShape.Role.EFFLUENT, com.wormzjl.icheme.registry.ModBlocks.FLUID_VOID.get().defaultBlockState());
+            var hydrogen = ReactorGameTests.pure("Hydrogen");
+            int[] cut = {0};
+            var oil = oil(cut);
+            var catalog = MaterialRuntime.current();
+            String carrier = catalog.requirePackage(com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog)).components().get(cut[0]);
+            TankCharge.run(world, KettleSteamGameTests.id(plant, feed), new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec(1, 623.15, 51e5, oil)
+                    .withContents(java.util.Map.of("sulfur", java.util.Map.of(carrier, .01), "nitrogen", java.util.Map.of(carrier, .002))));
+            KettleSteamGameTests.generator(plant, gas, 623.15, 51e5, hydrogen);
+            KettleSteamGameTests.generator(plant, quench, 323.15, 52e5, hydrogen);
+            KettleSteamGameTests.sink(plant, effluent, 49e5, hydrogen);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("reactor build failed", e);
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var cell = ShapeRasterizer.fluidCell(reactor[0].shape());
+                    var held = world.at(plant.position(reactor[0].origin().offset(cell.x(), cell.y(), cell.z()))).orElse(null);
+                    helper.assertTrue(held != null && held.spec().reactor() != null && world.reactorZones(held.device().id()) > 0, "Waiting for the reactor's unit");
+                    id[0] = held.device().id();
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    for (int z = 0; z < world.reactorZones(id[0]); z++)
+                        loaded[0] += 64 - world.reactorCatalyst(id[0], z).insertItem(0, CatalystItem.stack(design, CatalystState.fresh(1), 64), false).getCount();
+                    if (loaded[0] <= 0) {failure[0] = "the zones took nothing";return;}
+                    // The set and the design, as a sent design and the page's set give them.
+                    var r = world.registrations().get(id[0]);
+                    var x = r.spec().reactor();
+                    var kilograms = new double[x.zones()];
+                    for (int z = 0; z < kilograms.length; z++) kilograms[z] = world.reactorCatalystItems(id[0], z) * CatalystItem.KILOGRAMS;
+                    world.edit(id[0], r.revision(), r.device(), r.spec().withReactor(new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor(x.diameter(), x.zoneHeights(), kilograms,
+                            x.quenchMask(), x.valveCapacities(), x.wellZones(), x.wellDepths(), true, 50e5, x.quenchSets(), x.inletStep(), x.quenchStep())));
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var shown = world.reactors().operation().shown(id[0]);
+                    var s = state.apply(0);
+                    helper.assertTrue(shown != null && shown.converting() && s != null && s.coke() > 0 && s.processHours() > 2, "Waiting for the bed's wear: " + shown + ", zone 1 " + s);
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    if (!"running".equals(world.reactorCatalystRefusal(id[0]))) {failure[0] = "a running reactor's refusal: " + world.reactorCatalystRefusal(id[0]);return;}
+                    if (!world.reactorCatalyst(id[0], 0).extractItem(1, 64, false).isEmpty()) {failure[0] = "a running reactor gave an item";return;}
+                    var r = world.registrations().get(id[0]);
+                    world.edit(id[0], r.revision(), r.device(), r.spec().withReactor(r.spec().reactor().withSets(0, r.spec().reactor().quenchSets())));
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    helper.assertTrue(world.reactorCatalystRefusal(id[0]) == null, "Waiting for the reactor to stop: " + world.reactorCatalystRefusal(id[0]));
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    int out = 0;
+                    for (int z = 0; z < world.reactorZones(id[0]); z++) {
+                        var worn = state.apply(z);
+                        IChemE.LOGGER.info("reactor wear: zone {} {} items at {}", z + 1, world.reactorCatalystItems(id[0], z), worn);
+                        for (var stack = world.reactorCatalyst(id[0], z).extractItem(1, 64, false); !stack.isEmpty(); stack = world.reactorCatalyst(id[0], z).extractItem(1, 64, false)) {
+                            out += stack.getCount();
+                            var carried = stack.get(ModItems.CATALYST_STATE.get());
+                            if (worn == null || !worn.equals(carried)) failure[0] = "zone " + (z + 1) + " wore to " + worn + ", its item carries " + carried;
+                            else if (!(carried.coke() > 0) || !(carried.sulfided() > .99) || !(carried.processHours() > 0)) failure[0] = "zone " + (z + 1) + "'s item carries no wear: " + carried;
+                        }
+                    }
+                    if (failure[0] == null && out != loaded[0]) failure[0] = out + " items out of " + loaded[0] + " in";
+                })
+                .thenExecute(plant::remove)
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the reactor and its lines to leave"))
+                .thenExecute(() -> {
+                    plant.release();
+                    if (failure[0] != null) helper.fail(failure[0]);
+                })
+                .thenSucceed();
+    }
+
     /**
      * Every click type on the Unload slot of the menu (final review FR-01): the items in the player's hands and the zone's are
      * {@code held} after each, but a creative clone's. Null where that holds.

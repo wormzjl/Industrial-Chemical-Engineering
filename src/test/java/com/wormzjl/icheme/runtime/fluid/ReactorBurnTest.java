@@ -203,6 +203,29 @@ class ReactorBurnTest {
     }
 
     /**
+     * A bed whose metals stand reduced (a strip's), with no coke and no sulfide, in burn gas (review FR-15): it takes the oxygen its
+     * oxides hold (Mo + 1.5 O2, Co + 0.5 O2) and nothing else is made.
+     */
+    @Test
+    void aReducedZoneTakesItsOxygen() {
+        var rig = rig(facts(true, 2), 2);
+        var w = rig.w();
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(0).withMetals(0, 1)))));
+        regenerationGas(rig, 700, .01, 0);
+        close(rig, 60, "reduced burn");
+        var op = rig.cuts().operation();
+        for (var zone : w.ledger.reactor(rig.id()).zones()) assertEquals(0, zone.state().reduced(), 0, "the oxide again: " + op.shown(rig.id()).notices());
+        var held = com.wormzjl.icheme.science.catalyst.Wear.sulfurByRole(design(), EventPathWorld.CATALOG.catalysts());
+        double oxygen = 4 * (.75 * held.base() + .5 * held.promoter()) / com.wormzjl.icheme.science.catalyst.Wear.SULFUR;
+        var made = totals(op).made();
+        int o2 = w.model.components().indexOf("Oxygen"), so2 = w.model.components().indexOf("SulfurDioxide");
+        System.out.println("REACTOR_BURN reduced: oxygen taken " + -made[o2] + " mol of " + oxygen + ", heat " + totals(op).heat() + " J");
+        assertEquals(oxygen, -made[o2], 1e-9 * oxygen, "the oxides' oxygen");
+        assertEquals(0, made[so2], 0, "no sulfur");
+        assertTrue(totals(op).heat() > 0, "heat released");
+    }
+
+    /**
      * The shares from which oxygen and fuel count (review FR-19): a trace of oxygen in the hydrogen (under 1e-4 of the intake by
      * mass) passes unconverted while the bed converts; carbon monoxide in a recycled burn gas is no fuel.
      */
