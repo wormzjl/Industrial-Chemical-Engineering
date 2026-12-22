@@ -56,9 +56,25 @@ public class ReactorColumnTest {
         double[] well = new double[wells];
         for (int j = 0; j < wells; j++) well[j] = 618 + 2.5 * j;
         return reading
-                ? new FluidView.Reactor(60e5, sets, true, kg, 2.5, .3, well, rise, mean, 625.0, 1.9e5, takes, .97, .78, conditions, List.of(), List.of(), true)
+                ? new FluidView.Reactor(60e5, sets, true, kg, 2.5, .3, well, rise, mean, 625.0, 1.9e5, takes, .97, .78, conditions, List.of(), List.of(), true,
+                java.util.Collections.nCopies(zones, "NiMo trilobe"), filled(zones, .9), filled(zones, .98), filled(zones, .12), filled(zones, .02), filled(zones, .05),
+                filled(zones, 15000), filled(zones - 1, .55), filled(zones, 619), 618.0, 639.0, 6e5, 2.6, "running", filled(zones - 1, -1))
                 : new FluidView.Reactor(60e5, sets, true, kg, null, null, new double[0], new double[0], new double[0], null, null, new double[0], null, null,
                 List.of(), List.of(), List.of(), false);
+    }
+
+    private static double[] filled(int n, double value) {
+        double[] out = new double[n];
+        java.util.Arrays.fill(out, value);
+        return out;
+    }
+
+    /** {@code page} with a controller holding its valves at {@code held}, kg/s by distributor (-1: none), and no loading refusal. */
+    public static FluidView.Reactor held(FluidView.Reactor p, double... held) {
+        return new FluidView.Reactor(p.outletSet(), p.quenchSets(), p.designed(), p.catalystKilograms(), p.feed(), p.hydrogen(), p.wellKelvin(), p.zoneRise(), p.zoneMean(),
+                p.averageKelvin(), p.pressureDrop(), p.quenchTakes(), p.sulfurRemoved(), p.nitrogenRemoved(), p.conditions(), p.tableNotices(), p.notices(), p.converting(),
+                p.zoneDesigns(), p.zoneActivity(), p.zoneSulfided(), p.zoneMouthFill(), p.zoneSintered(), p.zoneCoke(), p.zoneCapacityKilograms(), p.quenchOpenings(),
+                p.zoneInletKelvin(), p.inletKelvin(), p.outletKelvin(), p.allowedPressureDrop(), p.hydrogenPerFeed(), null, held);
     }
 
     /** The input of {@code page} for a reactor whose distributors inject as {@code injects}; {@code state} each filled zone's (null: unknown). */
@@ -66,9 +82,9 @@ public class ReactorColumnTest {
         var zones = new ArrayList<ReactorColumn.Zone>();
         for (int z = 0; z <= injects.length; z++) {
             double kg = page == null ? 0 : page.catalystKilograms()[z];
-            zones.add(new ReactorColumn.Zone(kg, state == null ? null : "NiMo trilobe", state, kg > 0 ? 0 : -1));
+            zones.add(new ReactorColumn.Zone(kg, state == null ? 0 : 15000, state == null ? null : "NiMo trilobe", state, kg > 0 ? 0 : -1));
         }
-        return new ReactorColumn.Input(page, injects, zones);
+        return new ReactorColumn.Input(page, injects, zones, page == null || page.feed() == null ? null : 1 / 850.0);
     }
 
     /** The reactors the gates draw: one zone; three zones with the upper distributor only redistributing; four zones all quenched. */
@@ -81,7 +97,7 @@ public class ReactorColumnTest {
         return new ReactorColumn.Sets(182.5e5, quench);
     };
 
-    private static final ReactorColumn.State WORN = new ReactorColumn.State(.91, .98, .12, .02);
+    private static final ReactorColumn.State WORN = new ReactorColumn.State(.91, .98, .12, .02, .05);
 
     @Test
     void everyTextTheColumnNamesHasItsEnglishLine() {
@@ -91,7 +107,7 @@ public class ReactorColumnTest {
                 var in = input(injects, page(injects, reading, 6, List.of("HYDROGEN_SHORT", "EFFLUENT_FULL", "QUENCH_SHORT")), reading ? WORN : null);
                 ReactorColumn.overview(in, UNITS, t);
                 ReactorColumn.quench(in, true, UNITS, t);
-                ReactorColumn.catalyst(in, true, "Refused", UNITS, t);
+                ReactorColumn.catalyst(in, true, UNITS, t);
                 ReactorColumn.status(in.page(), "RUNNING", t);
             }
         assertTrue(t.missing.isEmpty(), t.missing.toString());
@@ -110,13 +126,70 @@ public class ReactorColumnTest {
         assertEquals(UNITS.number(9), ((Column.Reading) zones.get(2)).value(), "zone 2's rise as published, K");
         assertEquals("K", ((Column.Reading) zones.get(2)).unit(), "a rise is a difference: kelvin in every unit");
         var valves = ((Column.Group) rows.get(2)).rows();
-        assertEquals(2, valves.size(), "one valve, the lower distributor's: its set and its flow");
+        assertEquals(4, valves.size(), "one valve, the lower distributor's: its set, its flow, its opening and the temperature under it");
+        assertEquals(UNITS.number(55), ((Column.Reading) valves.get(2)).value(), "the opening, %");
+        assertEquals(UNITS.temperature(619), ((Column.Reading) valves.get(3)).value(), "the zone below's inlet");
         assertEquals(t.get("reactor.valve_set", "FV-2"), ((Column.Reading) valves.getFirst()).label(), "the valve under zone 2 is FV-2, its place from the top");
         assertArrayEquals(new int[]{0, 2}, input(injects, null, null).valves(), "a distributor that does not inject has no valve; its number is skipped");
         assertArrayEquals(new int[]{1, 2, 3}, input(new boolean[]{true, true, true}, null, null).valves());
         // No distributor injecting: the group says so in a line.
         var plain = ReactorColumn.overview(input(new boolean[]{false}, page(new boolean[]{false}, true, 2, List.of()), null), UNITS, t);
         assertInstanceOf(Column.Line.class, ((Column.Group) plain.get(2)).rows().getFirst());
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    /** The Overview's readings of the bed: its ends, what its catalysts allow, the hydrogen a volume of oil takes; none shown where the page gives none. */
+    @Test
+    void theBedsReadingsAreThePagesInTheirUnits() {
+        var t = new HeatControlColumnTest.Recording();
+        var injects = new boolean[]{true};
+        var page = page(injects, true, 4, List.of());
+        java.util.function.BiFunction<ReactorColumn.Input, String, String> read = (in, key) -> ((Column.Group) ReactorColumn.overview(in, UNITS, t).getFirst()).rows().stream()
+                .map(Column.Reading.class::cast).filter(r -> r.key().equals("reactor:" + key)).findFirst().orElseThrow().value();
+        var in = input(injects, page, WORN);
+        assertEquals(UNITS.temperature(618), read.apply(in, "inlet_temperature"));
+        assertEquals(UNITS.temperature(639), read.apply(in, "outlet_temperature"));
+        assertEquals("6.0", read.apply(in, "allowed_drop"));
+        // 2.6 mol/kg on an oil of 850 kg/m³ at 0.022414 Nm³/mol: 49.5 Nm³ a m³ of oil.
+        assertEquals(UNITS.number(2.6 * .022414 * 850), read.apply(in, "hydrogen_use"));
+        assertEquals("—", read.apply(new ReactorColumn.Input(page, injects, in.zones(), null), "hydrogen_use"), "no oil sampled: no volume to read it by");
+        // A page with no catalyst has no bound; a temperature of 0 K is the page's mark of none, never -273 °C.
+        var bare = new FluidView.Reactor(60e5, new double[]{1.2}, true, new double[2], 0.0, 0.0, new double[4], new double[2], new double[2], 0.0, null, new double[1], null, null,
+                List.of(), List.of(), List.of(), false, List.of("", ""), new double[2], new double[2], new double[2], new double[2], new double[2], new double[2], new double[1],
+                new double[2], Double.NaN, 0.0, null, null, null, new double[]{-1});
+        var none = new ReactorColumn.Input(bare, injects, List.of(new ReactorColumn.Zone(0, 0, null, null, -1), new ReactorColumn.Zone(0, 0, null, null, -1)), null);
+        assertEquals(t.get("reactor.no_bound"), read.apply(none, "allowed_drop"));
+        for (var key : List.of("inlet_temperature", "outlet_temperature", "average")) assertEquals("—", read.apply(none, key), key);
+        for (var group : ReactorColumn.overview(none, UNITS, t))
+            for (var row : ((Column.Group) group).rows()) if (row instanceof Column.Reading r) assertFalse(r.value().contains("273"), r.label() + " " + r.value());
+        assertTrue(t.missing.isEmpty(), t.missing.toString());
+    }
+
+    /** A valve a controller holds shows the controller's set, on both pages, says who holds it, and steps for nobody; the others step. */
+    @Test
+    void aValveAControllerHoldsIsReadOnly() {
+        var t = new HeatControlColumnTest.Recording();
+        var injects = new boolean[]{true, true};
+        var in = input(injects, held(page(injects, true, 6, List.of()), -1, 2.5), WORN);
+        assertNull(in.held(0));
+        assertEquals(2.5, in.held(1));
+        assertArrayEquals(new int[]{1, 2}, in.valves(), "a held valve keeps its number");
+        assertArrayEquals(new int[]{1, 0}, in.steppable());
+        var sets = settings(ReactorColumn.quench(in, true, new ReactorColumn.Sets(60e5, new double[]{1.4, 1.4}), UNITS, t));
+        assertTrue(sets.getFirst().steps());
+        assertEquals(UNITS.flow(1.4), sets.getFirst().value(), "the queued set of the free valve");
+        assertFalse(sets.get(1).steps(), "the held valve has no steppers");
+        assertEquals(UNITS.flow(2.5), sets.get(1).value(), "the controller's set, not the stored or queued one");
+        assertTrue(sets.get(1).hint().endsWith(t.get("reactor.held")), "its hover says a controller holds it");
+        assertNull(ReactorColumn.step(ReactorColumn.VALVE_SET + 2 + "+", new ReactorColumn.Sets(60e5, new double[]{1.4, 1.4}), in.steppable(), false), "a press that raced the hold steps nothing");
+        var overview = ((Column.Group) ReactorColumn.overview(in, UNITS, t).get(2)).rows();
+        assertEquals(UNITS.flow(2.5), ((Column.Reading) overview.get(4)).value());
+        assertTrue(((Column.Reading) overview.get(4)).hint().endsWith(t.get("reactor.held")));
+        // A plan of 0 holds the valve shut.
+        assertEquals(0.0, input(injects, held(page(injects, true, 6, List.of()), 0, -1), WORN).held(0));
+        // The held and the free valves' boxes stand in one line at every width.
+        for (int width = 300; width <= 790; width += 7)
+            DeviceColumnTest.assertInLine(Column.place(ReactorColumn.quench(in, true, UNITS, t), 0, 0, ReactorColumn.pages(width, 254).door().w(), M, Column.Metrics.COMPACT), "held at " + width);
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
@@ -138,14 +211,14 @@ public class ReactorColumnTest {
         for (var injects : LAYOUTS)
             for (boolean edit : new boolean[]{true, false}) {
                 var running = input(injects, page(injects, true, 12, List.of()), WORN);
-                var other = input(injects, page(injects, true, 12, List.of("HYDROGEN_SHORT")), new ReactorColumn.State(.2, .5, .7, .4));
+                var other = input(injects, page(injects, true, 12, List.of("HYDROGEN_SHORT")), new ReactorColumn.State(.2, .5, .7, .4, .3));
                 var waiting = input(injects, page(injects, false, 12, List.of()), null);
                 var none = input(injects, null, null);
                 record Page(String name, IntFunction<Rect> pane, java.util.function.Function<ReactorColumn.Input, List<Column.Row>> rows) {}
                 var pages = List.of(
                         new Page("overview", w -> ReactorColumn.layout(w, 254).readings(), in -> VesselOverview.alignedUnits(ReactorColumn.overview(in, UNITS, t))),
                         new Page("quench", w -> ReactorColumn.pages(w, 254).door(), in -> ReactorColumn.quench(in, edit, in == none ? QUEUED.apply(injects) : null, UNITS, t)),
-                        new Page("catalyst", w -> ReactorColumn.pages(w, 254).door(), in -> ReactorColumn.catalyst(in, edit, null, UNITS, t)));
+                        new Page("catalyst", w -> ReactorColumn.pages(w, 254).door(), in -> ReactorColumn.catalyst(in, edit, UNITS, t)));
                 for (var p : pages)
                     for (int width = 300; width <= 790; width += 7)
                         for (int bar : new int[]{0, ScrollView.BAR + 4}) {
@@ -228,30 +301,31 @@ public class ReactorColumnTest {
     void theCatalystPageLeadsWithItsLoadingKeyAndShowsOneBarSetAZone() {
         var t = new HeatControlColumnTest.Recording();
         var injects = new boolean[]{true, true};
-        var worn = ReactorColumn.catalyst(input(injects, page(injects, true, 6, List.of()), WORN), true, "Refused: the reactor is hot", UNITS, t);
+        var worn = ReactorColumn.catalyst(input(injects, page(injects, true, 6, List.of()), WORN), true, UNITS, t);
         var key = ((Column.Buttons) worn.getFirst()).buttons().getFirst();
         assertEquals(ReactorColumn.OPEN_LOADING, key.key());
         assertTrue(key.active(), "an editor may open the loading menu");
-        assertFalse(((Column.Buttons) ReactorColumn.catalyst(input(injects, null, null), false, null, UNITS, t).getFirst()).buttons().getFirst().active(), "a reader may not");
+        assertFalse(((Column.Buttons) ReactorColumn.catalyst(input(injects, null, null), false, UNITS, t).getFirst()).buttons().getFirst().active(), "a reader may not");
         assertEquals(1 + 3 + 1, worn.size(), "the key, a group a zone, the refusal last");
-        assertInstanceOf(Column.Paragraph.class, worn.getLast(), "the refusal is the column's last row");
+        assertEquals(t.get("reactor_refusal.running"), ((Column.Paragraph) worn.getLast()).text(), "why the menu would refuse is the column's last row");
+        for (var refusal : List.of("running", "hot", "pressure")) t.get("reactor_refusal." + refusal);
         var zone = ((Column.Group) worn.get(1)).rows();
         assertEquals(t.get("device_group.reactor_zone", 1), ((Column.Group) worn.get(1)).title());
-        assertEquals(1, zone.stream().filter(Column.Reading.class::isInstance).count(), "the mass");
-        assertEquals("NiMo trilobe", ((Column.Paragraph) zone.get(1)).text());
+        assertEquals(List.of("reactor:catalyst_1", "reactor:capacity_1", "reactor:coke_1"), zone.stream().filter(Column.Reading.class::isInstance).map(r -> ((Column.Reading) r).key()).toList());
+        assertEquals("NiMo trilobe", ((Column.Paragraph) zone.get(2)).text());
         var gauges = zone.stream().filter(Column.Gauge.class::isInstance).map(Column.Gauge.class::cast).toList();
         assertEquals(4, gauges.size(), "one bar set a zone: activity, sulfided, metals, sintered");
         assertEquals(.91, gauges.getFirst().share(), 1e-12);
-        // Unknown state (the view carries none yet): dashes on empty bars; an empty zone says so.
-        var unknown = ReactorColumn.catalyst(input(injects, page(injects, true, 6, List.of()), null), true, null, UNITS, t);
+        // Unknown state (a view that carries none): dashes on empty bars; an empty zone says so.
+        var unknown = ReactorColumn.catalyst(input(injects, page(injects, true, 6, List.of()), null), true, UNITS, t);
         for (var g : ((Column.Group) unknown.get(1)).rows())
             if (g instanceof Column.Gauge gauge) {
                 assertEquals("—", gauge.value());
                 assertEquals(0.0, gauge.share());
             }
-        assertEquals("—", ((Column.Paragraph) ((Column.Group) unknown.get(1)).rows().get(1)).text(), "a design the view does not name");
-        var empty = ReactorColumn.catalyst(input(injects, null, null), true, null, UNITS, t);
-        assertEquals(t.get("reactor.empty"), ((Column.Paragraph) ((Column.Group) empty.get(1)).rows().get(1)).text());
+        assertEquals("—", ((Column.Paragraph) ((Column.Group) unknown.get(1)).rows().get(2)).text(), "a design the view does not name");
+        var empty = ReactorColumn.catalyst(input(injects, null, null), true, UNITS, t);
+        assertEquals(t.get("reactor.empty"), ((Column.Paragraph) ((Column.Group) empty.get(1)).rows().get(2)).text());
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
@@ -265,6 +339,9 @@ public class ReactorColumnTest {
         assertNull(ReactorColumn.status(short_, "HELD: the island waits", t), "a hold first");
         assertNull(ReactorColumn.status(page(injects, false, 2, List.of()), "WAITING: the unit's first cycle", t));
         assertNull(ReactorColumn.status(null, "RUNNING", t));
+        // Every condition a cycle can raise has its words.
+        for (var condition : com.wormzjl.icheme.science.reactor.BedCycle.Condition.values())
+            assertNotNull(ReactorColumn.status(page(injects, true, 2, List.of(condition.name())), "RUNNING", t));
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 

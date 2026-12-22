@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.client.gui.screens.inventory;
 
 import com.wormzjl.icheme.client.gui.common.HeatControlColumn;
+import com.wormzjl.icheme.client.gui.common.ReactorColumn;
 import com.wormzjl.icheme.client.gui.common.ReactorColumnTest;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -58,6 +59,48 @@ class ReactorOverviewDataTest {
                 .withThermowells(List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5));
     }
 
+    /** A cycle with no intake gives no thermowell: the profile has no dot and the hover says so, whether the page gives none or its 0 K mark (FR-09). */
+    @Test
+    void aThermowellWithNoReadingIsNeverAbsoluteZero() {
+        var data = new ReactorOverviewData(reactor(), 0, 0, 0);
+        var injects = new boolean[]{false, true};
+        for (int wells : new int[]{0, 7}) {
+            var page = new FluidView.Reactor(60e5, new double[2], true, new double[]{3000, 3000, 3000}, 0.0, 0.0, new double[wells], new double[0], new double[0], null, null,
+                    new double[0], null, null, List.of(), List.of(), List.of(), false);
+            var overview = data.view(new FluidView(1, 0, 0, 0, "RUNNING", null, 0, List.of()).withReactor(page), ReactorColumnTest.UNITS, TEXTS, NAMES, port -> null);
+            assertFalse(overview.figure().read(), wells + " published");
+            for (var tip : overview.figure().wellTips()) assertEquals(TEXTS.get("reactor_figure.no_reading"), tip.getLast());
+        }
+    }
+
+    /** An activity of 0 beside a sulfided catalyst with open mouths is the page's mark of a value it does not know: no reading, not a dead catalyst. */
+    @Test
+    void anActivityThePageDoesNotKnowIsNotZero() {
+        var data = new ReactorOverviewData(reactor(), 0, 0, 0);
+        double[] none = new double[3], sulfided = {1, 0, 1}, fill = {0, 0, 1};
+        var page = new FluidView.Reactor(60e5, new double[2], true, new double[]{3000, 3000, 3000}, 1.0, 1.0, new double[0], new double[0], new double[0], null, null, new double[2], null,
+                null, List.of(), List.of(), List.of(), false, List.of("A", "A", "B"), none, sulfided, fill, none, none, none, new double[2], none, null, null, null, null, null, null);
+        var zones = data.view(new FluidView(1, 0, 0, 0, "RUNNING", null, 0, List.of()).withReactor(page), ReactorColumnTest.UNITS, TEXTS, NAMES, port -> null).column().zones();
+        assertNull(zones.get(0).state().activity(), "sulfided with open mouths: not known yet");
+        assertEquals(0.0, zones.get(1).state().activity(), "an oxide catalyst has no activity");
+        assertEquals(0.0, zones.get(2).state().activity(), "a plugged one neither");
+        assertEquals(List.of(0, 0, 1), zones.stream().map(ReactorColumn.Zone::colour).toList(), "a colour a design");
+    }
+
+    /** The feed's oil as a standard volume a kg: each cut at its own standard density, the rest of the stream weighed but taking none. */
+    @Test
+    void theOilsVolumeCountsItsCuts() {
+        var catalog = com.wormzjl.icheme.science.material.MaterialCatalog.bundled();
+        var pack = catalog.requirePackage(com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog.networkPackage(catalog));
+        String cut = pack.components().stream().filter(id -> catalog.name(id).kind().equals("petroleum_fraction")).findFirst().orElseThrow();
+        double density = pack.properties().get(pack.components().indexOf(cut)).density();
+        var ids = List.of("Methane", cut);
+        var weights = List.of(.016, .2);
+        assertEquals(1 / density, ReactorOverviewData.oilVolume(new double[][]{{0, 0}, {0, 5}, {0, 0}}, ids, weights, catalog), 1e-12);
+        assertEquals(.5 / density, ReactorOverviewData.oilVolume(new double[][]{{0, 0}, {0, 5}, {62.5, 0}}, ids, weights, catalog), 1e-12, "half the mass is gas");
+        assertNull(ReactorOverviewData.oilVolume(new double[][]{{0, 0}, {0, 0}, {1, 0}}, ids, weights, catalog), "no oil");
+    }
+
     @Test
     void onlyATrickleBedDrawsTheReactorsOverview() {
         assertTrue(ReactorOverviewData.supports(reactor()));
@@ -99,7 +142,7 @@ class ReactorOverviewDataTest {
     void beforeTheFirstViewEveryRowStandsFromTheShape() {
         MISSING.clear();
         var data = new ReactorOverviewData(reactor(), 0, 0, 0);
-        var overview = data.view(null, ReactorColumnTest.UNITS, TEXTS, NAMES);
+        var overview = data.view(null, ReactorColumnTest.UNITS, TEXTS, NAMES, port -> null);
         assertEquals(ReactorOverviewData.BED, overview.sources().getFirst().key(), "the Bed page leads the right glass");
         assertFalse(overview.sources().getFirst().sampled());
         assertEquals(3, overview.column().zones().size());
@@ -120,17 +163,21 @@ class ReactorOverviewDataTest {
         var data = new ReactorOverviewData(reactor(), 0, 0, 0);
         var page = ReactorColumnTest.page(new boolean[]{false, true}, true, 7, List.of());
         var view = new FluidView(1, 0, 0, 0, "RUNNING", null, 0, List.of()).withReactor(page);
-        var overview = data.view(view, ReactorColumnTest.UNITS, TEXTS, NAMES);
+        var overview = data.view(view, ReactorColumnTest.UNITS, TEXTS, NAMES, port -> null);
         assertTrue(overview.figure().read());
         for (int j = 0; j < 7; j++)
             assertEquals(page.wellKelvin()[data.reading(j)] - 273.15, overview.figure().wells()[j], 1e-9, "well " + j + " shows its own reading");
         assertSame(page, overview.column().page());
         for (int z = 0; z < 3; z++) {
             assertEquals(page.catalystKilograms()[z], overview.column().zones().get(z).kilograms());
-            assertEquals(0, overview.column().zones().get(z).colour(), "a filled zone whose design the view does not name: the first colour");
+            assertEquals(0, overview.column().zones().get(z).colour(), "one design, one colour");
+            assertEquals("NiMo trilobe", overview.bed().zones().get(z).catalyst(), "the zone's design as published");
+            assertEquals(.9, overview.bed().zones().get(z).activity());
+            assertEquals(15000, overview.column().zones().get(z).capacity());
+            assertEquals(new ReactorColumn.State(.9, .98, .12, .02, .05), overview.column().zones().get(z).state());
             assertEquals(ReactorColumnTest.UNITS.number(page.zoneRise()[z]) + " K", overview.bed().zones().get(z).rise());
-            assertEquals("—", overview.bed().zones().get(z).catalyst(), "the view names no design yet");
         }
+        assertNull(overview.column().oilVolume(), "no feed sampled");
         // The streams in the stream's order after the Bed page: feed, hydrogen, quench, effluent.
         var order = List.of(NAMES.get("vessel.role.feed"), NAMES.get("vessel.role.hydrogen"), NAMES.get("vessel.role.quench"), NAMES.get("vessel.role.effluent"));
         var seen = new ArrayList<Integer>();

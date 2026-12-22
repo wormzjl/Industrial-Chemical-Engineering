@@ -34,15 +34,15 @@ import java.util.Map;
  * light and dark. {@code -Donly=reactor-overview-built}.
  *
  * <p>The page is illustrative (CATALYST_SCREENS_PLAN.md section 1's diesel hydrotreater): a sheet shows a layout, not a result.
- * The view carries no zone's design or state yet, so the shipped pages show a dash and empty bars there.
+ * In the {@code held} sheets a controller holds the lower quench valve; in {@code idle} the last cycle took no intake.
  */
 final class ReactorOverviewRender {
     private static final String PREFIX = "reactor-overview-built-";
     private static final List<String> COMPONENTS = List.of("Methane", "Propane", "N-butane", "Water", "crude_pc02", "crude_pc04", "crude_pc06", "crude_pc11");
     private static final List<Double> WEIGHTS = List.of(.01604, .04410, .05812, .01802, .112, .189, .288, .52);
 
-    /** What the sheet shows of the reactor: running, before its first cycle, or short of hydrogen and quench. */
-    enum State { RUNNING, WAITING, SHORT }
+    /** What the sheet shows of the reactor: running, before its first cycle, short of hydrogen and quench, its valve held by a controller, or stopped with no intake. */
+    enum State { RUNNING, WAITING, SHORT, HELD, IDLE }
 
     /** The page drawn. */
     enum Page { OVERVIEW, QUENCH, CATALYST }
@@ -72,6 +72,9 @@ final class ReactorOverviewRender {
             cases.add(new Case(p + "-one-zone", 1.5, 1, none, EquipmentShape.ALL_QUENCH, none, State.RUNNING, true, page, false));
             cases.add(new Case(p + "-four-zones", 2.5, 4, none, EquipmentShape.ALL_QUENCH, twelve, State.RUNNING, true, page, false));
         }
+        for (var page : Page.values())
+            for (var state : List.of(State.HELD, State.IDLE))
+                cases.add(new Case(page.name().toLowerCase(Locale.ROOT) + "-" + state.name().toLowerCase(Locale.ROOT), 2.5, 3, r201, 0b110, none, state, true, page, false));
         cases.add(new Case("overview-short", 2.5, 3, r201, 0b110, none, State.SHORT, true, Page.OVERVIEW, false));
         cases.add(new Case("overview-streams", 2.5, 3, r201, 0b110, none, State.RUNNING, true, Page.OVERVIEW, true));
         for (var c : cases) {
@@ -146,7 +149,29 @@ final class ReactorOverviewRender {
         double average = 0;
         for (int z = 0; z < zones; z++) average += mean[z] * spec.zones()[z] / spec.bed();
         var conditions = c.state() == State.SHORT ? List.of("HYDROGEN_SHORT", "QUENCH_SHORT") : List.<String>of();
-        return new FluidView.Reactor(60e5, sets, true, kg, 49.1, 1.21, well, rise, mean, average, 1.9e5, takes, .99, .78, conditions, List.of(), List.of(), true);
+        // The zones' designs and states, each valve's opening, the temperatures at each zone's inlet and what a controller holds.
+        var designs = new ArrayList<String>();
+        double[] activity = new double[zones], sulfided = new double[zones], fill = new double[zones], sintered = new double[zones], coke = new double[zones],
+                capacity = new double[zones], openings = new double[zones - 1], inlets = new double[zones], held = new double[zones - 1];
+        for (int z = 0; z < zones; z++) {
+            designs.add(z == 0 ? "Nickel-molybdenum guard ring" : "NiMo trilobe");
+            activity[z] = .71 + .08 * z;
+            sulfided[z] = .98;
+            fill[z] = .34 / (z + 1);
+            sintered[z] = .02;
+            coke[z] = .06 - .01 * z;
+            capacity[z] = kg[z] + (z == 0 ? 600 : 0);
+            inlets[z] = kelvin(data, spec.top(z) + 1e-9);
+        }
+        for (int k = 0; k < openings.length; k++) {
+            openings[k] = takes[k] / 2.8;
+            held[k] = c.state() == State.HELD && k == openings.length - 1 ? 1.75 : -1;
+        }
+        if (c.state() == State.IDLE)
+            return new FluidView.Reactor(60e5, sets, true, kg, 0.0, 0.0, new double[0], new double[0], new double[0], null, null, new double[zones - 1], null, null, List.of(),
+                    List.of(), List.of(), false, designs, activity, sulfided, fill, sintered, coke, capacity, new double[zones - 1], new double[0], null, null, 6e5, null, "hot", held);
+        return new FluidView.Reactor(60e5, sets, true, kg, 49.1, 1.21, well, rise, mean, average, 1.9e5, takes, .99, .78, conditions, List.of(), List.of(), true,
+                designs, activity, sulfided, fill, sintered, coke, capacity, openings, inlets, inlets[0], inlets[zones - 1] + rise[zones - 1], 6e5, 3.7, "running", held);
     }
 
     static void draw(GuiPrototypes.Door d, Case c) {
@@ -156,7 +181,10 @@ final class ReactorOverviewRender {
         var page = page(c, data);
         // Before the first cycle the game publishes the reactor's page with its masses and sets and no reading.
         var view = new FluidView(1, 0, 0, 0, c.state() == State.WAITING ? "WAITING" : "RUNNING", null, 0, List.of()).withReactor(page);
-        var overview = data.view(view, UNITS, t, GuiPrototypes.DIALOG);
+        var read = data.view(view, UNITS, t, GuiPrototypes.DIALOG, port -> null);
+        // The sheet's view has no nozzle sampled: the oil's volume as an 850 kg/m³ diesel's.
+        var column = new ReactorColumn.Input(page, read.column().injects(), read.column().zones(), 1 / 850.0);
+        var overview = new ReactorOverviewData.Overview(read.figure(), read.bed(), column, read.sources());
         d.title("Trickle-bed reactor");
         d.name("R-201", false);
         d.tabs(c.page().ordinal(), "Overview", "Quench", "Catalyst", "Datasheet");
@@ -169,7 +197,7 @@ final class ReactorOverviewRender {
         if (c.page() != Page.OVERVIEW) {
             var places = ReactorColumn.pages(d.w, d.h);
             var in = overview.column();
-            var rows = c.page() == Page.QUENCH ? ReactorColumn.quench(in, c.canEdit(), UNITS, t) : ReactorColumn.catalyst(in, c.canEdit(), null, UNITS, t);
+            var rows = c.page() == Page.QUENCH ? ReactorColumn.quench(in, c.canEdit(), UNITS, t) : ReactorColumn.catalyst(in, c.canEdit(), UNITS, t);
             VesselOverviewRender.drawColumn(d, rows, places.door(), Map.of(), "", false);
             var glass = d.well(places.glass());
             ReactorFigure.draw(d.c, ReactorFigure.layout(glass, overview.figure(), d.m));
