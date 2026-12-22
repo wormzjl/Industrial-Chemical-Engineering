@@ -73,6 +73,31 @@ public class TowerSprites {
         return out;
     }
 
+    /** A fan blade's grey gelcoat: soft mottle two octaves deep, tiling by the metre, no line that a blade's edge would cut. */
+    static double[][] fan() {
+        var out = new double[SMALL][SMALL];
+        for (int y = 0; y < SMALL; y++) for (int x = 0; x < SMALL; x++) out[y][x] = .66 + .012 * noise(x, y, 4) + .012 * noise(x, y, 16);
+        return out;
+    }
+
+    /** Value noise from -1 to 1 on a lattice of {@code cells} a tile that wraps at its edges. */
+    static double noise(int x, int y, int cells) {
+        double u = (double) x * cells / SMALL, v = (double) y * cells / SMALL;
+        int i = (int) u, j = (int) v, i1 = (i + 1) % cells, j1 = (j + 1) % cells;
+        u -= i;
+        v -= j;
+        u = u * u * (3 - 2 * u);
+        v = v * v * (3 - 2 * v);
+        double upper = (1 - u) * hash(i, j, cells) + u * hash(i1, j, cells), lower = (1 - u) * hash(i, j1, cells) + u * hash(i1, j1, cells);
+        return 2 * ((1 - v) * upper + v * lower) - 1;
+    }
+
+    static double hash(int x, int y, int seed) {
+        int h = x * 73856093 ^ y * 19349663 ^ seed * 83492791;
+        h = (h ^ h >>> 13) * 0x5bd1e995;
+        return ((h ^ h >>> 15) & 0xffff) / 65535.0;
+    }
+
     /** A deck's plain steel: a whole panel stretches it, so it holds no lines. */
     static double[][] deck() {
         var out = new double[SMALL][SMALL];
@@ -148,6 +173,7 @@ public class TowerSprites {
         write(folder, "tower_stack", stack());
         write(folder, "tower_deck", deck());
         write(folder, "tower_drift", drift());
+        write(folder, "tower_fan", fan());
         write(folder, "tower_concrete", concrete());
         write(folder, "tower_fill", fill());
         write(folder, "tower_floor", floor());

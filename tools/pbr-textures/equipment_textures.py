@@ -354,6 +354,9 @@ PLAIN = {
     "still_stainless": STEEL, "still_carbon_steel": STEEL, "equipment_grating": GALVANISED,
     "still_copper_line": COPPER, "still_carbon_steel_line": STEEL, "still_stainless_line": STEEL,
 }
+# The unpainted pump flange: a painted sprite at the steel flange's mean, its relief in proportion. The rim, a reflective
+# face, also takes the flange's maps.
+STEEL_TONED = {"pump_flange_rim": "pump_joint", "pump_flange_disc": "pump_disc", "pump_flange_cover": "pump_cover"}
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "main", "resources", "assets", "icheme", "textures", "block")
 
 PIPE_SIZE = 32
@@ -441,6 +444,14 @@ def main():
         pixels = read_png(os.path.join(SOURCE, name + ".png"))
         write_flat(out, name, pixels, finish)
     print("wrote the plain %s (_flat, _flat_n, _flat_s) to %s" % (", ".join(PLAIN), out))
+    steel = mean(read_png(os.path.join(SOURCE, "equipment_flange.png")))
+    for name, source in STEEL_TONED.items():
+        pixels = read_png(os.path.join(SOURCE, source + ".png"))
+        tone = [s / m for s, m in zip(steel, mean(pixels))]
+        pixels = to_bytes([[tuple(c * k for c, k in zip(p, tone)) for p in row] for row in pixels])
+        png(os.path.join(out, name + ".png"), pixels, False)
+        if name == "pump_flange_rim": write_flat(out, name, pixels, PIPE_HARDWARE)
+    print("wrote the steel-toned %s to %s" % (", ".join(STEEL_TONED), out))
     grain = pipe_grain()
     for name, (target, contrast, finish) in PIPE_FINISHES.items():
         albedo = [[tuple(c + contrast * value for c in target) for value in row] for row in grain]

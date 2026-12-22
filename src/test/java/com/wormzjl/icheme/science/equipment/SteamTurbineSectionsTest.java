@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.wormzjl.icheme.science.equipment.SteamTurbineDesign.Section;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * A steam turbine's sections, one rule for every size (batch 2026-11-15-equipment-visual-design; owner: "HP turbine should
@@ -111,6 +113,41 @@ class SteamTurbineSectionsTest {
                 assertEquals(1, ports.get(0).dy());
                 assertEquals(1, ports.get(1).dy(), "both up");
             }
+    }
+
+    /**
+     * The crossover between the casings is closed: from the underside of its runs up, every edge of its steel is shared by
+     * two facets, so no leg shows an open end and each bend meets its run.
+     */
+    @ParameterizedTest
+    @EnumSource(RenderDetail.class)
+    void theCrossoverIsClosedAtEveryCorner(RenderDetail detail) {
+        for (var duty : List.of(MachineDuty.turbine(63000, MachineDuty.Steam.HP, 10), MachineDuty.turbine(300000, MachineDuty.Steam.HP, 10),
+                MachineDuty.turbine(150000, MachineDuty.Steam.MP, 20), MachineDuty.turbine(150000, MachineDuty.Steam.HP, 1000))) {
+            var shape = EquipmentShape.unit(EquipmentShape.Kind.STEAM_TURBINE, 3, 1, EquipmentShape.Heading.NORTH, 0).withDuty(duty);
+            var pipe = ProcessUnit.of(shape).mesh(detail).facets().stream().filter(f -> f.run() && f.material() == Mesh.Material.PIPE).toList();
+            // The runs over the casings: the steel longer than a metre along the shaft within one pipe of the highest.
+            var along = pipe.stream().filter(f -> f.max()[2] - f.min()[2] > 1).toList();
+            double high = along.stream().mapToDouble(f -> f.max()[1]).max().orElseThrow();
+            var runs = along.stream().filter(f -> f.min()[1] > high - PipeSizes.MAX_OUTSIDE - .01).toList();
+            double low = runs.stream().mapToDouble(f -> f.min()[1]).min().orElseThrow();
+            // The bends reach one pipe past the last run; the exhaust neck stands behind them.
+            double back = runs.stream().mapToDouble(f -> f.max()[2]).max().orElseThrow() + PipeSizes.MAX_OUTSIDE + .06;
+            var edges = new java.util.HashMap<String, Integer>();
+            for (var f : pipe)
+                for (int i = 0, n = f.positions().size(); i < n; i++) {
+                    double[] a = f.positions().get(i), b = f.positions().get((i + 1) % n);
+                    if (Math.min(a[1], b[1]) < low || Math.max(a[2], b[2]) > back) continue;
+                    String s = at(a), e = at(b);
+                    edges.merge(s.compareTo(e) < 0 ? s + e : e + s, 1, Integer::sum);
+                }
+            assertFalse(edges.isEmpty());
+            edges.forEach((edge, count) -> assertEquals(2, count, duty + " " + detail + ": an open edge at " + edge));
+        }
+    }
+
+    private static String at(double[] p) {
+        return String.format(java.util.Locale.ROOT, "(%.4f %.4f %.4f)", p[0] + 0.0, p[1] + 0.0, p[2] + 0.0);
     }
 
     @Test void theRangeRunsTo300MegawattsAndKeepsTheCasingAt3Metres() {

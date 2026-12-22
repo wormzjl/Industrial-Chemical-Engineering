@@ -15,6 +15,10 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Fixed
+
+- Five faults of the equipment's look (batch `2026-12-22-model-texture-review`). A large steam turbine's crossover pipes turn in closed bends; they were open at every corner. The flange where a pump meets its line is steel grey, not white. A cooling tower's fan has grey plastic blades and a steel hub. The brick chimney is brick, under its concrete cap. Every equipment icon shows the model as it is today. No port or service case moves; a large steam turbine can drop one empty cell at a crossover corner, and placed ones refresh on load (steam turbine layout revision 6).
+
 ## [0.44.0] - 2026-12-22
 
 ### Added

@@ -215,6 +215,7 @@ public final class EquipmentServices {
                     Material.STEELWORK,
                     Material.FAN_GUARD,
                     Material.CONCRETE,
+                    Material.CHIMNEY_BRICK,
                     Material.SHELL,
                     Material.HEAD,
                     Material.TOWER_PANEL);
@@ -359,7 +360,7 @@ public final class EquipmentServices {
             }
             case STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK -> {
                 // On the foot's side: a steel stack's and a flare's plinth, a brick chimney's shell.
-                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CONCRETE : Material.SUPPORT);
+                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CHIMNEY_BRICK : Material.SUPPORT);
                 var foot = surface.bounds(body);
                 double z = (foot[2] + foot[5]) / 2;
                 carrier = body;

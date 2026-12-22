@@ -32,6 +32,16 @@ Proposed order: F1 to F5; S1 and P1; S2; W1; then the live effects and the bare 
 | F5 | 40 of the 44 equipment item icons date from 2026-11-12. The generator, motor, gas turbine and combustion engine were rebuilt since; the shell boiler's (2026-12-09) and desalter's (2026-11-18) icons lack the burner, stack and transformer. | seen, read | Run `renderTutorialIcons` once. |
 | T1 | `tools/equipment-drawings/textured.py` skips a facet whose first three corners are in line, so renders show holes the mesh does not have (heater stack, converter dome, drum saddles). The game's tiling keeps the full area. | measured | Sum the normal over all corners: one line. |
 
+### Built (owner, 2026-12-22: "Fix the five faults")
+
+| Id | What changed | Checked |
+|---|---|---|
+| F1 | `SteamTurbineDesign.crossover`: each leg turns in bends of radius rc + 0.05 m, the most the exhaust flange under it leaves room for. The collision rods are as before. **One thing the finding above did not foresee:** a bend rounds off the square corner, so some tandem turbines drop one empty shell cell there (165 of 646 duty and heading cases swept above 45 MW; none gains a cell, no port moves). Layout revision 6: placed turbines refresh on load. | 80 MW 4,242 to 4,376 polygons, 300 MW 5,348 to 5,630. `SteamTurbineSectionsTest.theCrossoverIsClosedAtEveryCorner` finds every edge shared by two facets. References moved: `layouts.txt`, 80 MW on MP steam 371 to 370 shell cells and revision 5 to 6 on every steam turbine row; `pipe-reflections.csv`, STEAM_TURBINE pipe polygons 3,471 to 4,141 (the nine recorded turbines together). |
+| F2 | `pump_flange_rim`, `_disc`, `_cover`: the painted sprites at the steel flange's mean (135, 136, 136). The rim reflects as steel and has no painted sheen, like the flange beside it. | `ReflectionClassTest.anUnpaintedMaterialDrawsNoSpriteMadeForPainting`. |
+| F3 | `TOWER_FAN`: grey plastic blades, a steel hub. The gear drive under the hub keeps the blue `MOTOR` sprite. | Polygons unchanged (3,244). |
+| F4 | `CHIMNEY_BRICK`: a brick shaft, the cap still concrete. The still's own brick tiles by the metre and took the 40 m chimney from 4,913 to 7,016 polygons, so the shaft has the same brick over 2 m. | Polygons unchanged (4,913); the service case, its cable and the ports unmoved in the export. |
+| F5 | All 44 equipment icons rendered again from today's models. | Old and new side by side. |
+
 ## Finish: sprites and paint, no polygons
 
 | Id | Suggestion | Why | Cost and risk |

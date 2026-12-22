@@ -3129,7 +3129,7 @@
   "gui.icheme.equipment_constructor.equipment.steel_stack.hint": "A self-supporting steel chimney on a concrete plinth: it releases the gas piped to its inlet, and the solids it carries, to the atmosphere at its top. Ladders and a platform near the top.",
   "gui.icheme.equipment_constructor.equipment.brick_chimney": "Brick chimney",
   "gui.icheme.equipment_constructor.equipment.brick_chimney.short": "Brick chimney",
-  "gui.icheme.equipment_constructor.equipment.brick_chimney.hint": "A tapered brick or concrete chimney with a steel liner, wider at the foot: tall, for hot and large flows. It releases the gas piped to its inlet, and its solids, to the atmosphere.",
+  "gui.icheme.equipment_constructor.equipment.brick_chimney.hint": "A tapered brick chimney with a concrete cap and a steel liner, wider at the foot: tall, for hot and large flows. It releases the gas piped to its inlet, and its solids, to the atmosphere.",
   "gui.icheme.equipment_constructor.chimney_diameter": "Mouth",
   "gui.icheme.equipment_constructor.chimney_diameter.hint": "The exit diameter. Size it for the gas at an exit velocity of 20 m/s (steel) or 12 m/s (brick) with a 20 % spare; the process simulator's Auto does.",
   "gui.icheme.equipment_constructor.chimney_height": "Height",

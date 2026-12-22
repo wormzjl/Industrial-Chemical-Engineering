@@ -53,11 +53,13 @@ final class SteamTurbineDesign extends UnitDesign {
         // LP takes the crossover at its middle, one shell cell more at 300 MW; no nozzle moved.
         // Layout 3: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
+        // Layout 6: the crossover turns in bends, so a tandem turbine drops the shell cells only its square corners reached
+        // (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(.3, 3, .1,
                 1, 1,
                 0, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "steam_turbine.casing", null, "steam_turbine.table", true,
-                5));
+                6));
     }
 
     @Override
@@ -350,14 +352,12 @@ final class SteamTurbineDesign extends UnitDesign {
         // middle); the exhaust up from the last casing's back end.
         double rc = oe / 2, yo = top + rc + .05, th = Math.max(.05, .1 * d);
         int no = ProcessUnit.sides(oe);
-        pipework.prism(up, rc, top, yo + rc, no, Material.PIPE);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zE}, 1, top, yo + rc, rc, 0));
-        var along = Frame.of(new double[]{a, yo, 0}, 2, 1);
         var axis = Frame.of(new double[]{a, shaft, 0}, 2, 1);
-        double from = zE;
+        double from = zE, foot = top;
         for (int k = 0; k < sections.size(); k++) {
             var section = sections.get(k);
-            double z1 = start[k], z2 = z1 + section.length() * d, casingTop = shaft + section.top() * d;
+            double z1 = start[k], z2 = z1 + section.length() * d, casingTop = shaft + section.top() * d, rise = 0;
             double zin = section == Section.LP_DOUBLE ? (z1 + z2) / 2 : z1 + section.length() * d / 3, inletTop = casingTop;
             if (section.lp()) SteamTurbineTrain.hood(u, a, base, shaft, z1, z2, section.width() * d / 2, section == Section.LP_DOUBLE, d);
             else {
@@ -375,20 +375,20 @@ final class SteamTurbineDesign extends UnitDesign {
                 inletTop = shaft + r0 + (r - r0) * (zin - z1) / (z2 - z1);
                 if (k < sections.size() - 1) {
                     // Its exhaust up at its back end into the next leg.
-                    double zr = z2 - .25 * d, rTop = shaft + r0 + (r - r0) * (zr - z1) / (z2 - z1);
-                    var riser = Frame.of(new double[]{a, 0, zr}, 1, 1);
-                    pipework.prism(riser, rc, rTop - .02, yo, no, Material.PIPE);
-                    u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zr}, 1, rTop - .02, yo, rc, 0));
+                    double zr = z2 - .25 * d;
+                    rise = shaft + r0 + (r - r0) * (zr - z1) / (z2 - z1) - .02;
+                    u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zr}, 1, rise, yo, rc, 0));
                 }
             }
             SteamTurbineTrain.pedestal(u, a, base, shaft, z2 + .08 * d + .03, z2 + .33 * d + .08, d);
             // The leg into its inlet: along the top from where the steam rose, down into its inlet.
-            var drop = Frame.of(new double[]{a, 0, zin}, 1, 1);
-            pipework.prism(drop, rc, inletTop - .02, yo, no, Material.PIPE);
+            crossover(pipework, a, yo, rc, no, from, foot, zin, inletTop - .02);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zin}, 1, Math.min(inletTop, casingTop) - .05, yo, rc, 0));
-            pipework.prism(along, rc, from - rc, zin + rc, no, Material.PIPE);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, yo, 0}, 2, from - rc, zin + rc, rc, 0));
-            if (k < sections.size() - 1 && !section.lp()) from = z2 - .25 * d;
+            if (k < sections.size() - 1 && !section.lp()) {
+                from = z2 - .25 * d;
+                foot = rise;
+            }
         }
         // The exhaust up from the last casing's back end, on a cell centre.
         var end = sections.getLast();
@@ -404,5 +404,20 @@ final class SteamTurbineDesign extends UnitDesign {
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, 0, zx}, 1, yx - .1, xTop, rx, 0));
         u.nozzles.add(new Nozzle(Role.EXHAUST, new double[]{a, xTop - .01, zx}, 1, 1, Math.ceil(xTop + ProcessUnit.NECK) - xTop + .01, oe, 0));
         u.nozzleRoots.put(u.nozzles.size() - 1, new ProcessUnit.NozzleRoot(oe / 2, .4, .03, Material.PIPE));
+    }
+
+    /**
+     * One leg of the crossover, radius {@code rc}: up from height {@code y0} at station {@code z0}, along at {@code yo}, down
+     * to {@code y1} at {@code z1}. Each corner is a bend as wide as the exhaust flange under the run leaves room for, its
+     * inside 0.05 m clear; its end rings meet the straight pipes' vertex to vertex, so the leg is open nowhere.
+     */
+    private static void crossover(Mesh pipework, double a, double yo, double rc, int n, double z0, double y0, double z1, double y1) {
+        double bend = Math.min(rc + .05, (z1 - z0) / 2), low = yo - bend;
+        if (low - y0 > 1e-6) pipework.prism(Frame.of(new double[]{a, 0, z0}, 1, 1), rc, y0, low, n, Material.PIPE);
+        if (low - y1 > 1e-6) pipework.prism(Frame.of(new double[]{a, 0, z1}, 1, 1), rc, y1, low, n, Material.PIPE);
+        pipework.prism(Frame.of(new double[]{a, yo, 0}, 2, 1), rc, z0 + bend, z1 - bend, n, Material.PIPE);
+        double[] across = {1, 0, 0};
+        pipework.torus(new Frame(new double[]{a, low, z0 + bend}, across, new double[]{0, 0, -1}), bend, rc, 0, Math.PI / 2, 3, n, Material.PIPE);
+        pipework.torus(new Frame(new double[]{a, low, z1 - bend}, across, new double[]{0, 1, 0}), bend, rc, 0, Math.PI / 2, 3, n, Material.PIPE);
     }
 }

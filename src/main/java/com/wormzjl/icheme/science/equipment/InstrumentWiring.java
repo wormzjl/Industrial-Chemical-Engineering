@@ -122,6 +122,7 @@ public final class InstrumentWiring {
                     Material.STEELWORK,
                     Material.FAN_GUARD,
                     Material.CONCRETE,
+                    Material.CHIMNEY_BRICK,
                     Material.GRATING,
                     Material.SERVICE_CASE,
                     Material.STACK_SAMPLING_CASE);
@@ -132,7 +133,8 @@ public final class InstrumentWiring {
                     Material.HEAD,
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,
-                    Material.CONCRETE);
+                    Material.CONCRETE,
+                    Material.CHIMNEY_BRICK);
 
     /** A boiler drum's body, where its baseline runs (D4): its shell, heads and cladding, never the parts standing on it. */
     private static final Set<Material> DRUM_BODY = Set.of(Material.SHELL, Material.HEAD, Material.CLADDING);
@@ -571,7 +573,7 @@ public final class InstrumentWiring {
             var path = joints[0].route(a, b);
             for (var edge : path) {
                 boolean concealed =
-                        Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE)
+                        Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE, Material.CHIMNEY_BRICK)
                                 .contains(edge.material());
                 if (concealed) {
                     add(runs, "concealed:" + source, List.of(edge.a(), edge.b()), width, cables);

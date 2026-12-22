@@ -98,6 +98,13 @@ The shell model JSON names each as `<material>_flat`, so a shader pack (with `pb
 `VesselTextures.java` writes their albedos. Regenerate the three flat companions after copying each revised base sprite
 into the texture directory. The unpainted fallback sprites `vessel_shell` and `vessel_head` have no flat variant.
 
+### The unpainted pump flange
+
+`STEEL_TONED` writes `pump_flange_rim`, `pump_flange_disc` and `pump_flange_cover`: `pump_joint`, `pump_disc` and
+`pump_cover` scaled to the mean of `equipment_flange` (135, 136, 136). The painted sprites have a mean of 214 to 223 for
+their tint, so an unpainted flange that drew them was near white. The rim also gets the flange's flat maps.
+`ReflectionClassTest.anUnpaintedMaterialDrawsNoSpriteMadeForPainting` keeps the two sets apart.
+
 ### Placed pipe finishes
 
 The generator also writes two seamless 32 × 32 albedos. `pipe_mill_steel` keeps the revised mill-finish grain over

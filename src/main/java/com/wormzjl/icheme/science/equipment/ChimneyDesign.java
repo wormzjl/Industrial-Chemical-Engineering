@@ -121,7 +121,7 @@ final class ChimneyDesign extends UnitDesign {
     }
 
     /**
-     * A tapered brick or concrete chimney with a steel liner (batch 2026-11-10-chimney): its liner {@code diameter} across
+     * A tapered brick chimney with a concrete cap and a steel liner (batch 2026-11-10-chimney): its liner {@code diameter} across
      * inside, standing 1 m proud of the shell's cap at {@code tangentLength}; the shell {@link #CHIMNEY_WALL} beyond the liner
      * at the top and {@link #CHIMNEY_TAPER} times as wide at the foot; a railed gallery 3 m under the cap (climbed inside),
      * an access door at the back, lightning rods on the rim, the gas inlet at the front through the foot, its centre
@@ -133,7 +133,7 @@ final class ChimneyDesign extends UnitDesign {
         double a = ProcessUnit.centre(Math.max(rf, rg + Access.MIN_DECK) + .1);
         int n = ProcessUnit.sides(2 * rf);
         var up = Frame.of(new double[]{a, 0, a}, 1, 1);
-        u.mesh.frustum(up, rf, rt, 0, top, n, Material.CONCRETE);
+        u.mesh.frustum(up, rf, rt, 0, top, n, Material.CHIMNEY_BRICK);
         u.mesh.annulus(up, liner, rt, top, n, 1, Material.CONCRETE);
         u.solids.add(Solid.cone(new double[]{a, 0, a}, 1, 0, top, rf, rt, 0));
         // The liner's head over the cap.
