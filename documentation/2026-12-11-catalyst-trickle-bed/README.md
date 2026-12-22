@@ -2,7 +2,7 @@
 
 Purpose: a catalyst the player designs (particle size and form, support, pore size, metal and additive loading) and a trickle-bed reactor of zones, each loaded with its own catalyst, with quench distributors and thermowells, designed in the process simulator and built in the world. The batch's goal is a working hydrotreating and hydrocracking reactor.
 
-Status: **In progress since 2026-12-12**. The laws' reference run (K0) is closed. The pressure limit (P0) is built and on the batch branch. The records and tags (K1) are being built by a thread. The packages meet on the batch branch `claude/happy-cori-ebbcfb`; nothing more merges into `main` before the whole work is done (the owner, 2026-12-12).
+Status: **Merged into `main` as 0.44.0 (2026-12-22)**. Every package is built: the laws and records (K0 to K3), the pressure limit (P0), the reactor's shape and looks (W1), the catalyst item and shop (C1, C2), the simulator's unit and designer (S1, S2), the reactor in the fluid engine with its catalyst, wear and burn (W2, W3), its pages and control (W4), the tutorial. The final code review's fixes are in. What is left is under "Open items".
 
 Class (`COLLABORATION.md` section 4): PHYSICS. Lanes when built: flowsheet and control (the sheet unit), equipment (the kind's shape), runtime (the cut unit; hot files `FluidWorldAuthority`, `IslandCoordinator`, `FluidFacts`, `FluidCheckpointCodec`), fluid laws (`science/reaction`, new `science/catalyst` and `science/reactor`), thermo (`MaterialCatalog` for the new records), client.
 
@@ -143,6 +143,7 @@ Tool: [`tools/catalyst-law/`](../../tools/catalyst-law/README.md) (the law check
 - 2026-12-22: on the W2 branch, the two owed tests (`b5517b206`; [REACTOR_ENGINE_REVIEW.md](REACTOR_ENGINE_REVIEW.md)): a thermowell loop on a quench valve (`ControlSystemTest`) and a rebuilt reactor's items (GameTest `reactor`). They found and fixed three defects: the page failed for a reactor with an empty zone; the re-alignment never restated a reactor; a reactor with no line never fitted its zones.
 - 2026-12-22: the last two thread branches merged. The K3 thread's (`445ce3fc2`; its `b5517b206`, `5d25e49e9`): `ControlSystemTest.aThermowellLoopWorksTheQuenchValveAndNeverTheSavedSet` (the plan is the next cycle's quench, the facts keep the stored set, the stored set acts again after release; it links the plan itself, so `ControlService`, its cables and the wiring line in `FluidWorldAuthority` are not under it) and the GameTest `aRebuiltReactorDropsALostZonesCatalystAndLoadsANewOne`, with three defects they found, fixed: the reactor's page failed for any reactor with an empty zone, so for every newly built one (`ViewBuilder`, since `da4b0cf68`; no earlier GameTest read the page); a rebuilt reactor kept its old zones in a world (the registry's re-alignment skipped reactors: one condition in `StructureRegistration.restoreBinding`); a reactor with no lines never updated its zones (`ReactorCut`'s pass over the units does it). Its picks: 945 classes, 4,676 tests, only the two Chinese fit checks; GameTest batch `reactor` 4 of 4; the memory gate 31,184 B, 32,512 B with two metal classes, against 32,768 B. The W1 thread's (`c896adce7`; `claude/catalyst-code-guide-3`: `ec7bc1204`, `eacec9e1b`): `ReactorColumn.status` reads the table's notices as well as the cycle's conditions in one order `GRAVEST` (excursion and pressure drop high showed nowhere on the page before); the reactor in `simulator-sizing.md`, `process-simulator.md` and `client-screens.md`. Its picks: 3,980 test, 56 holdGates, 342 equipmentGates, none failed. Every thread's work is on the batch branch; what is left is the main thread's: the translation top-up and commit, the GameTest batches, the final lane, the version and the merge. No test run on the merges.
 - 2026-12-22: the translation commit (`61a89b818`): zh_cn, fr_fr, es_es and ja_jp at en_us's 7,333 keys. Two passes by four Sonnet subagents, one a language: 513 lines in the night, then a top-up of 140 lines (116 new, 24 whose English changed) after the last keys; laid into the files by `tmp/translation-merge/lay-back.mjs` and `tmp/translation-topup/apply.mjs` (en_us order, each file's indent and line ends, arguments and line breaks checked). `check.js` OK 7333 keys a language; `stale-translations.js`: missing 0, stale 0 (the `english_changed` counts 44, 7, 1, 17 are main's own, the same on `main`). After it, by name: `LanguageFilesTest` 2 of 2 and `SimulatorColumnsTest` 11 of 11 pass (the two Chinese fit checks that waited); `UnitTextTest` failed on three vessel lines over 411 px (es_es the pilot's kind line at 534 and the zones line at 437, fr_fr the zones line at 421), shortened in the same commit (the Spanish pilot line no longer says hemispherical) and passes. For a reader of each language later: zh "失效" for spent; ja 使用済み for both used and spent (one regenerate line says 寿命の尽きた触媒); es "Taller de catalizadores", "quema en el sitio"; fr "Atelier de catalyseurs", "doigt de gant", "du haut" in the zones line. The English inlet pressure warning was reworded first (`e669f96be`): three translators had read it three ways.
+- 2026-12-22: the final lane, once, at `59dd4c0a3` (`bash tools/merge-lane/lane.sh head`; output in `tmp/merge-lane/`). Selection since `main` (`8446f0da9`, 439 files changed): test 687 of 859 classes, holdGates 12 of 12, columnGates 74 of 88, equipmentGates 41 of 49, `fluidSolverRegression`; 345 tests left out by `left-out.txt`. Result: 5,257 tests, 0 failures, 0 errors; chain-100 against its reference exact (every deviation 0); the fluid GameTests, 199 required tests passed; the campaign's watch seeds: cold 16 clean of 18, bundled 14 of 14, coking 30 of 36. Against the newest stored lane (`funny-hypatia-51a9b2/tmp/merge-lane/head`, 2026-12-10; the turbine batch's lane folder the selection names is gone): cold and bundled with no new hold and the same solve counters (68,768 and 12,922 Newton solves), coking's six held seeds the same (6, 246, 279, 431, 621, 908), the 33 junction lines identical with their floats, `MIXED_GAS_COST` 310 solves in both. The printed lines differ in 40 classes against that baseline, which is older than five merged batches of `main`; they are not attributed here. Before the lane, by name after the translation commit: `LanguageFilesTest`, `SimulatorColumnsTest`, `UnitTextTest` pass. Then the version step: `mod_version` 0.44.0, the CHANGELOG heading, the index rows, "Open items" rewritten for the merge.
 
 ## K0 running record
 
@@ -188,7 +189,42 @@ One line per step of the work plan's section 2, written as the step closes; the 
 
 ## Open items
 
-- (settled 2026-12-12) The option sheets: designer B, shop A, Overview B.
-- Package P0b, after K1 is merged into the batch branch.
-- The property records the pressure-limit test does not carry keep a 2 MPa span (listed in the pressure-limit README): a later item, outside this work.
+At the merge into `main` as 0.44.0 (2026-12-22). The owner's word for it: "do the merge with a minor version when done, any manual intervention later".
+
+For the owner's hand or eye:
+
+- Nothing of the batch was seen in a client: the shop, the designer, a built reactor's pages, loading and unloading, a run, a burn in place, a rebuilt reactor, the tours, the pore card. Judged by the gates, the GameTests (199 passed in the lane) and the software renders.
+- A controller's cable path to a quench valve: `ControlSystemTest`'s case links the plan itself, so `ControlService`, its cables and the wiring line in `FluidWorldAuthority` are only under an in-game check.
+- A photograph for the hydrotreating chapter (it shows the photo `unit`): a download needs the owner's yes.
+- A native reader for the four languages' new lines (the terms are listed in the 2026-12-22 history line of the translation commit).
+- Not pushed.
+
+Decided by the main thread without the owner's word, open to veto:
+
+1. The spent rule: plugged when the coked pore mouth is at most the smallest metal carrier over 0.9 (1.667 nm for 1.5 nm), spent when plugged after the shop's burn; the 0.9 is unsourced. A plugged load is not refused by the reactor.
+2. Coke is 85 % carbon, 7.13 % hydrogen, 7.87 % sulfur (Gualda). It has no mass on the catalyst; the burn's coke elements are one `MINT` record a burn cycle. The other form, the oil charged for the coke it lays, is not built.
+3. A zone's catalyst mass is on the oxide basis in whole items of 100 kg; the sulfur and oxygen the solid holds are the state's; `CatalystState.reduced` appended (FR-15).
+4. Metals reach the catalyst on its clock, 8760/500 = 17.5 times what the oil loses in a cycle (the plan's catalyst year).
+5. A stopped bed publishes no temperature, so the HOT refusal cannot hold on its own: a bed can be unloaded one cycle after it ran hot. A cooling time needs a heat holdup the design does not have.
+6. A rebuilt reactor's zones follow the drawing; catalyst of a lost zone drops as items.
+7. Oxygen and a fuel count from a share of 1e-4 of the cycle's intake by mass; carbon monoxide is no fuel for that test; oxygen with a fuel is refused; a burn books no wall wear.
+8. The designer's quench set is a share of the wired quench; the page shows the flow taken beside it. A built reactor's set is a flow in kg/s.
+9. Item moves through the loading menu's slots are applied at the click, as the feeder's (`engine-schedule.md` names no such exception).
+10. A reactor's outlet set is not checked against its safety valve (with the design pressure package).
+11. The protocol stays `icheme-47` with the item component's ninth value; no build on `main` carried 47 before this merge.
+12. A quench valve and its handle are numbered by the distributor's place from the top; `thermowell_<n>` is the page's TI-n, top down.
+13. Hydrogen use is shown in Nm³ per m³ of oil.
+14. The reactor's default wall is carbon steel and suffers hydrogen attack; the tutorial tells the player to pick chrome steel.
+15. The engine's review decisions W2R-01 to W2R-16 ([REACTOR_ENGINE_REVIEW.md](REACTOR_ENGINE_REVIEW.md)): a cycle computed whole and checked finite before booking; after a load the lines wait for the re-asked table; reactor jobs have no wall deadline, the step budget refuses.
+16. The look of the Catalyst Shop block and the catalyst item (`tools/pump-sprites/CatalystShopAssets.java`); the pilot reactor's look and its departures (work plan, section 6); the shop's fixed burn at 723.15 K for 12 h.
+17. The designer: five tabs, Profiles with temperature and pressure only, the life run after a steady run (20,000 h in 500 h steps), no "Copy from shop".
+
+Values recalled and not yet read from their papers (flagged RECALLED in the records): the solid heats of `Regeneration.SOLID_HEAT`, K2's listed values, the `carbon_oxidation` record's constants, gamma alumina's 400 m²/g.
+
+Known limits:
+
+- The memory gate of a loaded four-zone reactor: 32,512 B with two metal classes against 32,768 B. The next per-zone field may break it.
+- The pore card's recording (shipped NiMo on the residue feed) plugs at 11,000 h and never becomes spent within 20,000 h, so its spent verdict does not show.
+- The property records the pressure-limit test does not carry keep a 2 MPa span (the pressure-limit README): outside this work.
 - The named misses the build inherits from K0 (work plan, section 2.1).
+- The final review did not read `ReactorCatalystScreen`, `ReactorCatalystLayout`, `ReactorFigure` or the constructor screens' diffs.
