@@ -126,4 +126,4 @@ The shell cell's NBT holds `Kind`, `Diameter`, `TangentLength`, `Orientation`, `
 - Columns and the units that are neither movers, heat units nor the other registered kinds are drawing only. A mover's auxiliary nozzles and a heat unit's nozzles that are not a side's inlet or outlet do not join the network.
 - The constructor bench's model faces the placing player, while `FACING` still names the build direction.
 
-**Snapshot:** `969ede73b`, 2026-12-11.
+**Snapshot:** `0554a274b`, 2026-12-23.

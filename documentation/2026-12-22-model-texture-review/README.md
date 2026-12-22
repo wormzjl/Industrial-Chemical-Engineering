@@ -3,7 +3,7 @@
 The owner: "Review all 3D models & textures, and suggest how could you add missing features, make them more realistic and
 interesting".
 
-Status: in progress since 2026-12-22. The review is done. Built on `claude/youthful-wing-08fd19`, not merged: its five
+Status: merged into local `main` as 0.44.2 on 2026-12-23, from `claude/youthful-wing-08fd19`. Not pushed. Built: the review's five
 faults (F1 to F5), the structure sprites (S1), the default paint by family (P1), the LP hood, and the repairs of a critical
 pass over every machine. The owner picks what is built next.
 
@@ -36,16 +36,15 @@ paint: `Paint`, `IChemE.defaultPaint`, `ClientConfig`, `EquipmentPaints`, the co
   new fault search, 90 left and none a hole. Layout revisions raised on 24 kinds and the column. The first run of the picked
   classes (726 of `test`, 15 of `holdGates`, 48 of `equipmentGates`) found seven faults of the repairs, the 35 geometry
   tests the lane leaves out four more; all fixed, checked by those tests, a layout sweep and a drawn-surface sweep of every
-  kind. The final lane is the last run.
+  kind.
+- 2026-12-23: `main` (0.44.1) merged in, the translation commit (two texts), version 0.44.2 (owner: "merge this job when
+  done"). Tutorial: no change. LANELINE
 
 ## Open items
 
 - The structural faults left for the owner: the table at the end of the review's second "Built" section.
 - Two left-out geometry tests fail on `main` too: the review, "Geometry tests the lane leaves out".
 - Not seen in a client. The fixes are judged on software renders with the game's sprites.
-- The GameTests are due before the merge (`select` says so); not run.
-- Two texts changed in `en_us.json`, the brick chimney's hint ("brick or concrete" is now "brick") and the Paint page's
-  Default hint: the other languages follow in the translation commit. `LanguageFilesTest` and `UnitTextTest` wait for it.
 - A player who ever used the Paint page keeps that colour for every family until they press Default.
 - The owner's picks. Older open looks it repeats: jacketed lines and the column jacket (2026-12-10), R2 and R5
   (`2026-12-01-equipment-visual-refinements`).

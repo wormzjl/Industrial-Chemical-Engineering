@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.2] - 2026-12-23
+
 ### Changed
 
 - New equipment starts in its family's colour (batch `2026-12-22-model-texture-review`): pumps, compressors, vacuum pumps, motors and gearboxes in blue, generators in green, tanks and spheres in white, everything else in white aluminium as before. A colour set in the config is every design's, a colour chosen on the constructor's Paint page stays the player's until its Default button, and placed equipment keeps its paint.
