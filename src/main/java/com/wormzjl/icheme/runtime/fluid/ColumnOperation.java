@@ -17,6 +17,7 @@ import com.wormzjl.icheme.science.plant.column.SplitTable;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInspection;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
@@ -232,6 +233,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         List<OperationView.Composition> pumparoundCompositions=List.of();
         /** Organic suction densities from the accepted table, reflux first, then the pumparound draws. */
         double[] pumpDensities = new double[0];
+        /** The same for each product pump of a column under vacuum, in the members' order. */
+        double[] productDensities = new double[0];
         /** The draw curves in force with the table at {@code tick}. */
         List<com.wormzjl.icheme.science.fluid.network.HeatCurve> curvesAt(long tick){return before!=null&&tick<applied?curvesBefore:curves;}
         /**
@@ -995,7 +998,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var p:table.products())if(u.station(p.port(),p.index())==null)throw new IllegalArgumentException("Product "+p.port()+" "+p.index()+" has no station");
         boolean first=r.table==null;
         r.table=table;r.enthalpy=ColumnSolve.copy(enthalpy);publish(r,List.of(),null);
-        if(first)firstTable(r,u,table);
+        if(first)firstTable(r,u,table,null);
     }
     /** A port is moved where its stage pressure stands more than this off its registration's, Pa. */
     static final double MOVE_PASCAL=1;
@@ -1003,9 +1006,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * The run's first table {@code table} (WP8 of batch 2026-11-27-port-lines-and-desalter-unit; the owner's "from the
      * start"): each port of {@code u} is to stand at its stage pressure, the table's drop at its own feed shared over the
      * trays ({@link PortConditions#pressure}); a port more than {@link #MOVE_PASCAL} off it waits in {@link Run#moves}.
-     * Nothing where the table has no hydraulics, the unit no design or one tray: the ports keep the start's estimate.
+     * Nothing where the table has no hydraulics, the unit no design or one tray: the ports keep the start's estimate. A product
+     * a column under vacuum pumps out stands behind its pump, on the liquid {@code inspection} solved ({@link ProductDelivery}).
      */
-    private void firstTable(Run r,ColumnUnit u,SplitTable table) {
+    private void firstTable(Run r,ColumnUnit u,SplitTable table,@Nullable V3ColumnInspection inspection) {
         var design=solves.design(u);var flood=table.flood();
         if(design==null||!flood.known()||design.stageCount()<2)return;
         double interval=flood.drop(1)/(design.stageCount()-1);
@@ -1014,9 +1018,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(s.device()==0)continue;
             var registration=topology.latest().get(s.device());if(registration==null)continue;
             double target=PortConditions.pressure(design,interval,s.port(),s.index());
+            var lifting=u.members().lifting(s.port(),s.index());
+            if(!lifting.isEmpty())target=ProductDelivery.pressure(target,mover(lifting.getFirst()),productDensity(inspection,s.port(),s.index()));
             if(target>0&&Double.isFinite(target)&&Math.abs(target-registration.spec().pressure())>MOVE_PASCAL)r.moves.put(s.device(),target);
         }
     }
+    /** The mover registered as {@code id}, or null. */
+    private @Nullable FlowControl.Mover mover(long id){var r=topology.latest().get(id);return r!=null&&r.device().control() instanceof FlowControl.Mover m?m:null;}
     /**
      * Submits, through {@code submit}, the edit of each port a run's first table moved ({@link #firstTable}): its
      * registration at its next revision at its stage pressure, which initialises its boundary again and recompiles its island
@@ -1262,10 +1270,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             r.before=r.table;r.table=s.table();r.curvesBefore=r.curves;r.curves=s.drawCurves();r.enthalpy=s.enthalpy();r.seed=s.seed();r.probes=probes(s.inspection(),s.table());r.rebuildProbes=false;r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=s.solvedCondenser();r.solvedBy=p.trigger;r.warm=s.route().contains("warm");
             r.pumparoundCompositions=pumparoundCompositions(s.inspection());
             r.pumpDensities = u.members().none() ? new double[0] : pumpDensities(s.inspection());
+            r.productDensities = u.members().products().stream().mapToDouble(x -> productDensity(s.inspection(), x.port(), x.index())).toArray();
             r.routed=s.note().isEmpty()?null:new Condition.Active(Condition.FEED_WATER_ROUTED,s.note());
             r.advisories=s.advisories().stream().map(a->new Condition.Active(Condition.ADVISORY,a)).toList();
             r.refused=null;r.retried=false;r.frozen=null;
-            if(first)firstTable(r,u,s.table());
+            if(first)firstTable(r,u,s.table(),s.inspection());
             // The requested set points are in force: no refusal of them stands.
             if(p.trigger==DriftBands.Trigger.SETPOINT||p.trigger==DriftBands.Trigger.START){r.refusedSetpoints=null;r.setpointRefusal=null;}
             // Only a solve of the short steam itself lifts rule A: one at A's own state says nothing of B's.
@@ -1486,9 +1495,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             double flow = share <= 0 ? 0 : modeled == null ? Double.NaN : modeled.massFlow() / density;
             if (!pumps(power, u.members().pumparound(j), share, flow, density, tick)) stopped.add(ColumnUnit.Members.pumparoundPump(j));
         }
+        // Under vacuum, the pumps the products leave through: without one of them the column cannot hold its vacuum or empties nowhere.
+        for (int k = 0; k < u.members().products().size(); k++) {
+            var product = u.members().products().get(k);
+            double density = k < r.productDensities.length ? r.productDensities[k] : Double.NaN;
+            if (!pumps(power, product.movers(), share, productVolumeFlow(r, product, density), density, tick)) stopped.add(u.members().productPump(k));
+        }
         double natural=Math.min(u.airSurface(),surface(u,unpowered));
         if(!(natural>0)&&stopped.isEmpty())return rooms;
         return rooms.withPower(natural>0?t.airFeed(u.airSurface()-natural,natural):rooms.airFeed(),natural>0,stopped.stream().mapToInt(Integer::intValue).toArray());
+    }
+    /** The volume flow of the product {@code pump} lifted over the last cycle, m³/s; NaN with no density of it, 0 where the cycle made none. */
+    private double productVolumeFlow(Run run, ColumnUnit.ProductPump pump, double density) {
+        if (run.last == null || run.last.tripped() || !(run.last.feedMoles() > 0) || run.lastTable == null) return 0;
+        int row = run.lastTable.product(pump.port(), pump.index());
+        return row < 0 ? 0 : mass(run.last.products().get(row).moles()) / (run.lastSeconds * density);
     }
     /** The pump is upstream of the distillate tee, so it handles both condensate returned and product withdrawn. */
     private double refluxVolumeFlow(Run run) {
@@ -1507,19 +1528,29 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private double[] pumpDensities(@Nullable V3ColumnInspection inspection) {
         if (thermo == null || inspection == null) return new double[0];
         var input = inspection.input();
-        var basis = input.componentBasis();
         var densities = new double[1 + input.pumparounds().size()];
-        for (int i = 0; i < densities.length; i++) {
-            var node = inspection.nodes().get(i == 0 ? 0 : input.pumparounds().get(i - 1).drawTray());
-            densities[i] = Double.NaN;
-            var oil = organicLiquid(node, basis);
-            if (Arrays.stream(oil).sum() > 0) {
-                var empty = new double[oil.length];
-                var liquid = thermo.state(node.temperatureKelvin(), node.pressurePascal(), empty, oil, empty);
-                densities[i] = thermo.liquidPhaseDensity(liquid, FluidThermodynamics.State.LIQUID);
-            }
-        }
+        for (int i = 0; i < densities.length; i++) densities[i] = organicDensity(inspection, i == 0 ? 0 : input.pumparounds().get(i - 1).drawTray());
         return densities;
+    }
+    /** The density of the organic liquid at node {@code node}, kg/m³, or NaN where it has none. */
+    private double organicDensity(V3ColumnInspection inspection, int node) {
+        var at = inspection.nodes().get(node);
+        var oil = organicLiquid(at, inspection.input().componentBasis());
+        if (!(Arrays.stream(oil).sum() > 0)) return Double.NaN;
+        var empty = new double[oil.length];
+        var liquid = thermo.state(at.temperatureKelvin(), at.pressurePascal(), empty, oil, empty);
+        return thermo.liquidPhaseDensity(liquid, FluidThermodynamics.State.LIQUID);
+    }
+    /** The density of the liquid product {@code port} number {@code index} as {@code inspection} solved it, kg/m³; NaN for water, a gas, or with no inspection: the design liquid stands for it. */
+    private double productDensity(@Nullable V3ColumnInspection inspection, Port port, int index) {
+        if (thermo == null || inspection == null) return Double.NaN;
+        var draws = inspection.input().sideDraws();
+        return switch (port) {
+            case DISTILLATE -> organicDensity(inspection, 0);
+            case DRAW -> index < draws.size() ? organicDensity(inspection, draws.get(index).trayNumber()) : Double.NaN;
+            case BOTTOMS -> organicDensity(inspection, inspection.nodes().size() - 1);
+            default -> Double.NaN;
+        };
     }
 
     /**

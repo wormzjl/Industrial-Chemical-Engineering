@@ -98,10 +98,15 @@ public final class AssemblyDiagram {
             d.part(pumparoundCooler(i), t("part.pa_cooler", i), t("where.pa_cooler", i), t(kettle ? "wanted.pa_kettle" : "wanted.pa_cooler"));
         }
         // The side draws out, then the feed and the steam in, each through its valve; the kettle on the bottoms.
-        for (int j = 1; j <= trays.draws().size(); j++) d.valve(drawValve(j));
+        for (int j = 1; j <= trays.draws().size(); j++) {
+            // Under a vacuum pump, a pump lifts each side draw, and the bottoms, to its valve.
+            if (c.vacuumPump()) d.pump(drawPump(j), c.refluxPump(), t("part.draw_pump", j), t("where.draw_pump"));
+            d.valve(drawValve(j));
+        }
         d.valve(FEED_VALVE);
         for (int i = 1; i <= trays.steam().size(); i++) d.valve(steamValve(i));
         if (ket) d.part(REBOILER, t("part.reboiler"), t("where.reboiler"), t("wanted.reboiler"));
+        if (c.vacuumPump()) d.pump(BOTTOMS_PUMP, c.refluxPump(), t("part.bottoms_pump"), t("where.bottoms_pump"));
         d.valve(BOTTOMS_VALVE);
         d.ports(trays, c, vac, ket, air, trim, standard);
         return d;
@@ -130,7 +135,7 @@ public final class AssemblyDiagram {
             port(REFLUX_PUMP, Role.DISCHARGE, 0, REFLUX_TEE);
         }
         port(COLUMN, Role.REFLUX, 0, REFLUX_VALVE);
-        for (int j = 1; j <= trays.draws().size(); j++) port(COLUMN, Role.DRAW, j - 1, drawValve(j));
+        for (int j = 1; j <= trays.draws().size(); j++) port(COLUMN, Role.DRAW, j - 1, pumped ? drawPump(j) : drawValve(j));
         port(COLUMN, Role.FEED, 0, FEED_VALVE);
         for (int i = 1; i <= trays.steam().size(); i++) port(COLUMN, Role.STEAM, i - 1, steamValve(i));
         for (int i = 1; i <= trays.pumparounds().size(); i++) {
@@ -149,15 +154,21 @@ public final class AssemblyDiagram {
             port(REBOILER, Role.FEED, 0, COLUMN);
             port(REBOILER, Role.VAPOUR_OUTLET, 0, COLUMN);
             port(COLUMN, Role.VAPOUR_RETURN, 0, REBOILER);
-            port(REBOILER, Role.LIQUID_OUTLET, 0, BOTTOMS_VALVE);
-        } else port(COLUMN, Role.BOTTOMS, 0, BOTTOMS_VALVE);
-        // The vacuum pump and the water pump last, so the ports before them keep their colours.
+            port(REBOILER, Role.LIQUID_OUTLET, 0, pumped ? BOTTOMS_PUMP : BOTTOMS_VALVE);
+        } else port(COLUMN, Role.BOTTOMS, 0, pumped ? BOTTOMS_PUMP : BOTTOMS_VALVE);
+        // The vacuum pump and the product pumps last, so the ports before them keep their colours.
         if (pumped) {
             port(VACUUM_PUMP, Role.SUCTION, 0, RECEIVER);
             port(VACUUM_PUMP, Role.DISCHARGE, 0, OFFGAS_VALVE);
             if (standard) {
                 port(WATER_PUMP, Role.SUCTION, 0, RECEIVER);
                 port(WATER_PUMP, Role.DISCHARGE, 0, WATER_VALVE);
+                for (int j = 1; j <= trays.draws().size(); j++) {
+                    port(drawPump(j), Role.SUCTION, 0, COLUMN);
+                    port(drawPump(j), Role.DISCHARGE, 0, drawValve(j));
+                }
+                port(BOTTOMS_PUMP, Role.SUCTION, 0, ket ? REBOILER : COLUMN);
+                port(BOTTOMS_PUMP, Role.DISCHARGE, 0, BOTTOMS_VALVE);
             }
         }
     }

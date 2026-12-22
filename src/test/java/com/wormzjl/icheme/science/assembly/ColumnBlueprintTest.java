@@ -54,7 +54,7 @@ class ColumnBlueprintTest {
             var c = new ColumnComponents(Condenser.AIR_COOLER, Pump.IN_LINE, List.of(), true, true).withVacuum(vacuum);
             var blueprint = ColumnBlueprint.of(trays(c, List.of(), List.of(), List.of()));
             assertEquals(List.of(COLUMN, CONDENSER, RECEIVER, VACUUM_PUMP, OFFGAS_VALVE, WATER_PUMP, WATER_VALVE, REFLUX_PUMP, REFLUX_TEE, REFLUX_VALVE, DISTILLATE_VALVE,
-                    FEED_VALVE, REBOILER, BOTTOMS_VALVE), blueprint.slots(), vacuum::name);
+                    FEED_VALVE, REBOILER, BOTTOMS_PUMP, BOTTOMS_VALVE), blueprint.slots(), vacuum::name);
             assertEquals(List.of(CONDENSER), link(blueprint, "overhead").steps().stream().map(Step::slot).toList(), "no ejector");
             var offgas = link(blueprint, "offgas");
             assertEquals(List.of(VACUUM_PUMP, OFFGAS_VALVE), offgas.steps().stream().map(Step::slot).toList());

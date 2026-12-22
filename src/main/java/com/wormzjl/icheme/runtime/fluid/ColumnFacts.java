@@ -51,7 +51,9 @@ final class ColumnFacts implements FactsSection {
                 // Schema 21 (W4): the utility sides of the reboiler and of each pumparound's cooler.
                 .record(q->q.list(u.utilities().reboiler(),(p,side)->p.count(side)).list(u.utilities().pumparounds(),(p,sides)->p.list(sides,(e,side)->e.count(side))))
                 // Schema 21 (W5): the powered members, the fan sides, the reflux pump's movers and each pumparound pump's.
-                .record(q->q.list(u.members().fans(),(p,m)->p.count(m)).list(u.members().reflux(),(p,m)->p.count(m)).list(u.members().pumparounds(),(p,ms)->p.list(ms,(e,m)->e.count(m))))
+                .record(q->{q.list(u.members().fans(),(p,m)->p.count(m)).list(u.members().reflux(),(p,m)->p.count(m)).list(u.members().pumparounds(),(p,ms)->p.list(ms,(e,m)->e.count(m)));
+                    // Appended (batch 2026-12-22-test-world-vacuum-unit): the pumps a column under vacuum lifts its products with, written only where it has some.
+                    if(!u.members().products().isEmpty())q.list(u.members().products(),(p,pump)->p.name(pump.port()).count(pump.index()).list(pump.movers(),(e,m)->e.count(m)));})
                 // Schema 29 (WP8): the trays' fouling (0 to 1), the wall lost (mm) and the material of construction, by name.
                 .f64(u.trayFouling()).f64(u.wallLoss()).name(u.material());
     }
@@ -75,7 +77,10 @@ final class ColumnFacts implements FactsSection {
         var utilities=f.record(ColumnUnit.Utilities.NONE,q->{var reboiler=q.list(List.<Long>of(),p->p.count(0));var pumparounds=q.list(List.<List<Long>>of(),p->p.list(List.<Long>of(),s->s.count(0)));
             return valid(q,"column utilities",()->new ColumnUnit.Utilities(reboiler,pumparounds));});
         var members=f.record(ColumnUnit.Members.NONE,q->{var fans=q.list(List.<Long>of(),p->p.count(0));var reflux=q.list(List.<Long>of(),p->p.count(0));var pumparounds=q.list(List.<List<Long>>of(),p->p.list(List.<Long>of(),s->s.count(0)));
-            return valid(q,"column members",()->new ColumnUnit.Members(fans,reflux,pumparounds));});
+            var products=q.optional().list(List.<ColumnUnit.ProductPump>of(),p->{var port=p.name(com.wormzjl.icheme.science.plant.column.Port.class,null);long index=p.count(0);var movers=p.list(List.<Long>of(),s->s.count(0));required(port,p,"product pump port");
+                if(index>=ColumnUnit.MAXIMUM_STATIONS)throw p.invalid("product pump index "+index);
+                return valid(p,"column product pump",()->new ColumnUnit.ProductPump(port,(int)index,movers));});
+            return valid(q,"column members",()->new ColumnUnit.Members(fans,reflux,pumparounds,products));});
         // A saved material is read through the material's own aliases (Metallurgy.byName); a name it does not know refuses
         // the world, as a device spec's does.
         double fouling=f.f64(0),loss=f.f64(0);String named=required(f.text(null),f,"column material");var material=com.wormzjl.icheme.science.integrity.Metallurgy.byName(named);

@@ -188,7 +188,7 @@ class ColumnRunTest {
             edits.add(new WorldTopologyLedger.Edit(fanSide,new WorldTopologyLedger.Registration(heatSide(fanSide,28,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.AIR_COOLER,com.wormzjl.icheme.science.equipment.HeatSides.Side.PROCESS,airSurface,0).withFans(4)).withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));}
         // The reflux pump as a powered member (W5): a held casing on 10 L/s at 50 m, driven by an 11 kW motor through one shaft.
         long pump=0,motor=0;
-        if(pumpMember){pump=last+1;last=pump;members=new ColumnUnit.Members(members.fans(),List.of(pump),List.of());
+        if(pumpMember){pump=last+1;last=pump;members=liftedPort==null?new ColumnUnit.Members(members.fans(),List.of(pump),List.of()):new ColumnUnit.Members(members.fans(),List.of(),List.of(),List.of(new ColumnUnit.ProductPump(liftedPort,0,List.of(pump))));
             var in=new PhysicalFluidTopology.Position(EventPathWorld.DIM,2,64,32);var out=new PhysicalFluidTopology.Position(EventPathWorld.DIM,4,64,32);
             var ports=List.of(new PhysicalFluidTopology.Port(in,Direction.WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.SUCTION),new PhysicalFluidTopology.Port(out,Direction.EAST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.DISCHARGE));
             var casing=PhysicalFluidTopology.Device.builder(pump,in,Kind.PUMP,Direction.EAST,com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(.5,3),new FlowControl.Machine(REFLUX_PUMP,1,true)).ports(ports).build();
@@ -263,6 +263,8 @@ class ColumnRunTest {
     private double airSurface=0;private double[] airArea=new double[0];
     /** Whether the rig's air condenser bank and its reflux pump are powered members (W5), and the config's {@code machinesNeedPower}. */
     private boolean fanMember,pumpMember;private boolean needPower=true;
+    /** The product the rig's pump member lifts out of a column under vacuum (batch 2026-12-22-test-world-vacuum-unit), or null: it is the reflux pump. */
+    private Port liftedPort;
     /** The rig's reflux pump's law (W5): 10 L/s at 50 m and 70 %, about 7 kW of shaft power at its rating. */
     private static final com.wormzjl.icheme.science.machine.CentrifugalPump REFLUX_PUMP=new com.wormzjl.icheme.science.machine.CentrifugalPump(.01,50,.7);
     /** The bore of the rig's product line and of its feed line and valves, m. */
@@ -1931,6 +1933,53 @@ class ColumnRunTest {
         var free=rig(0);powered(free,3000,false);
         status=free.ops().status(free.unit());
         assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),"with machinesNeedPower off nothing changes: "+status);
+    }
+    /**
+     * A product of a column under vacuum leaves through a pump the column holds (batch 2026-12-22-test-world-vacuum-unit), so
+     * the network meets it behind that pump: the bottoms on 254.00 kPa (the case of
+     * {@link #theRunsFirstTableMovesEachPortToItsStageOnce}) behind a pump of 50 m stand at 254,000 + 1000 x 9.80665 x 50 =
+     * 744,333 Pa, on the design liquid as the Fake's solves bring no inspection. The feed, which no pump of the column moves,
+     * goes to its stage as before.
+     */
+    @Test void aProductPumpedOutStandsAtItsPumpsDelivery() {
+        productPort=Port.BOTTOMS;pumpMember=true;liftedPort=Port.BOTTOMS;needPower=false;
+        var f=new Fake(0);f.port=Port.BOTTOMS;f.flood=j->new SplitTable.Flood(1,12,true,1000,3000);var r=rig(0,f);f.world=r.world();
+        f.runTo(1500);
+        var run=r.ops().run(r.unit());assertNotNull(run.table,r.ops().status(r.unit()));
+        var design=Fake.DESIGN;double interval=4000.0/(design.stageCount()-1);
+        assertEquals(design.topPressurePascal()+(design.feedStageNumber()-1)*interval,run.moves.get(r.feed()),1e-6,"the feed at its stage");
+        assertEquals(744_332.5,run.moves.get(r.product()),.1,"the bottoms at their pump's delivery");
+    }
+    /**
+     * A product pump without power stops the feed as the reflux pump does, named by its own index after the pumparounds' pumps;
+     * power back resumes it. The bottoms of a column under vacuum have no other way out.
+     */
+    @Test void aProductPumpWithoutPowerStopsTheFeedAndPowerBackResumes() {
+        productPort=Port.BOTTOMS;pumpMember=true;liftedPort=Port.BOTTOMS;
+        var r=rig(0);powered(r,3000,false);
+        String status=r.ops().status(r.unit());
+        assertTrue(status.startsWith("LIMITED: power, 0 %"),status);
+        var c=Condition.find(r.ops().conditions(r.unit()),Condition.NO_POWER);
+        assertNotNull(c,"NO POWER is raised");assertEquals(2,c.index(),"the first product pump, after the fans and the reflux pump of a column with no pumparound");
+        assertEquals(0,r.ops().last(r.unit()).feedMoles(),"the feed stops");
+        powered(r,6000,true);
+        status=r.ops().status(r.unit());
+        assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),status);
+        assertTrue(r.ops().last(r.unit()).feedMoles()>0,"the feed resumes");
+        double rated=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(new FlowControl.Machine(REFLUX_PUMP,1,true),Double.NaN);
+        assertEquals(rated*r.ops().last(r.unit()).alpha(),r.shafts().view(r.motor()).demand(),1e-6*rated,"its rated shaft power at the share");
+    }
+    /**
+     * A product's delivery: a pump of head H lifts a liquid of density rho by rho g H over its stage; the vacuum pump gives its
+     * largest discharge whatever it draws from; without a pump the product stands at its stage.
+     */
+    @Test void aProductsDeliveryIsItsStagePlusItsPumpsRatedHead() {
+        var pump=new FlowControl.Machine(REFLUX_PUMP,1,true);
+        assertEquals(12_000,ProductDelivery.pressure(12_000,null,800),0);
+        assertEquals(12_000+800*9.80665*50,ProductDelivery.pressure(12_000,pump,800),1e-6);
+        assertEquals(ProductDelivery.pressure(12_000,pump,1000),ProductDelivery.pressure(12_000,pump,Double.NaN),0,"no density: the design liquid");
+        var vacuum=new FlowControl.Machine(new com.wormzjl.icheme.science.machine.VacuumPump(com.wormzjl.icheme.science.machine.VacuumPump.Type.LIQUID_RING_ONE_STAGE,.5,1450),1,true);
+        assertEquals(com.wormzjl.icheme.science.machine.VacuumPump.MAXIMUM_DISCHARGE,ProductDelivery.pressure(10_000,vacuum,Double.NaN),0);
     }
     /**
      * D6 A of the Codex GUI/runtime review: n casings in parallel on one loop each book 1/n of the loop's modeled flow, so

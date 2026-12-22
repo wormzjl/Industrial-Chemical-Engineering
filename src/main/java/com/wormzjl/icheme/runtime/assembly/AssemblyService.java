@@ -549,11 +549,11 @@ public final class AssemblyService {
 
     private static Setpoints editableSetpoints(FluidWorldAuthority world, PhysicalFluidTopology.Position master) {
         var unit = world.column(master);
-        // A column that never ran takes set points on its design's (W7), unless it cannot run: a vacuum column (owner Q11).
+        // A column that never ran takes set points on its design's (W7), unless it cannot run: a column on a steam ejector.
         if (unit != null) return unit.setpoints();
         var trays = designTrays(world, master);
         if (trays == null || trays.operating() == null) throw new IllegalArgumentException("the column has no operating point");
-        if (vacuum(trays)) throw new IllegalArgumentException(com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text());
+        if (ejected(trays)) throw new IllegalArgumentException(com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text());
         return Setpoints.of(trays.operating());
     }
 
@@ -567,7 +567,7 @@ public final class AssemblyService {
 
     /**
      * The Operation tab's snapshot of the column at {@code origin} (C7): its unit's, a read of the engine's last cycle; where
-     * it never ran, stopped on its design's set points, or not ready where it cannot run (a vacuum column, owner Q11) or its
+     * it never ran, stopped on its design's set points, or not ready where it cannot run (a column on a steam ejector) or its
      * last Start was refused ({@code refusal}). Null where its design has no operating point.
      */
     public static @Nullable OperationView operation(ServerLevel level, BlockPos origin, @Nullable String refusal) {
@@ -583,7 +583,7 @@ public final class AssemblyService {
         if (setpoints == null) return null;
         var phase = OperationView.Phase.STOPPED;
         String engine = "STOPPED";
-        if (vacuum(trays)) {
+        if (ejected(trays)) {
             phase = OperationView.Phase.NOT_READY;
             engine = com.wormzjl.icheme.science.plant.column.Refusal.VACUUM.text();
         } else if (refusal != null) {
@@ -591,7 +591,7 @@ public final class AssemblyService {
             engine = refusal;
         }
         var hydraulics = view != null ? view.trays() : OperationView.Trays.design(point == null ? null : point.hydraulicsAt(shape.diameter()));
-        var idle = new OperationView(phase, List.of(), 0, null, engine, false, !vacuum(trays), setpoints, null,
+        var idle = new OperationView(phase, List.of(), 0, null, engine, false, !ejected(trays), setpoints, null,
                 List.of(), List.of(), null, hydraulics, view == null ? null : view.wear());
         return readouts(level, world, origin, trays, idle);
     }
@@ -672,9 +672,9 @@ public final class AssemblyService {
         return shape == null ? null : shape.trays();
     }
 
-    /** Whether a column with {@code trays} cannot run: a vacuum column (owner Q11). */
-    private static boolean vacuum(@Nullable ColumnTrays trays) {
-        return trays != null && trays.components() != null && trays.components().ejector();
+    /** Whether a column with {@code trays} cannot run: a vacuum top held by a steam ejector, whose motive steam has no port of the column. */
+    private static boolean ejected(@Nullable ColumnTrays trays) {
+        return trays != null && trays.components() != null && trays.components().ejector() && !trays.components().vacuumPump();
     }
 
     private static com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position position(ServerLevel level, long at) {

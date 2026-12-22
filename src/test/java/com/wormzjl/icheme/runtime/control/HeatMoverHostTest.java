@@ -65,6 +65,9 @@ class HeatMoverHostTest {
         assertTrue(members.reserves(6), "the reflux pump");
         assertTrue(members.reserves(7), "a pumparound's pump");
         assertFalse(members.reserves(8), "another device");
+        var vacuum = new com.wormzjl.icheme.runtime.fluid.ColumnUnit.Members(java.util.List.of(), java.util.List.of(6L), java.util.List.of(),
+                java.util.List.of(new com.wormzjl.icheme.runtime.fluid.ColumnUnit.ProductPump(com.wormzjl.icheme.science.plant.column.Port.BOTTOMS, 0, java.util.List.of(9L))));
+        assertTrue(vacuum.reserves(9), "a pump a column under vacuum lifts its bottoms with");
         assertFalse(com.wormzjl.icheme.runtime.fluid.ColumnUnit.Members.NONE.reserves(5), "a column with no members");
     }
 

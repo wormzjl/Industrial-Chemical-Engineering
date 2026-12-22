@@ -17,8 +17,9 @@ import java.util.Set;
  * pipe paths its saved component design asks for. One blueprint with conditional slots covers every design: the ejector
  * with the ejector flag, the kettle with the kettle flag, a valve per side draw and steam stage, a pump and a cooler per
  * pumparound. The reflux line is in every one (owner answer Q2). A vacuum top held by a vacuum pump (batch 2026-11-10-vacuum-pump,
- * owner V5) has no ejector: the pump stands on the receiver's vapour outlet before the offgas valve, and a pump lifts the free
- * water out of the receiver's boot to its valve. Minecraft-free.
+ * owner V5) has no ejector: the pump stands on the receiver's vapour outlet before the offgas valve, and every liquid leaves
+ * the vacuum through a pump before its valve (batch 2026-12-22-test-world-vacuum-unit): the receiver's boot water, each side
+ * draw and the bottoms, as the reflux pump does for the distillate. Minecraft-free.
  */
 public final class ColumnBlueprint {
     public static final Slot COLUMN = new Slot("column", 0), EJECTOR = new Slot("ejector", 0), CONDENSER = new Slot("condenser", 0),
@@ -29,7 +30,9 @@ public final class ColumnBlueprint {
             // An air-then-water condenser's water exchanger, after its air cooler (COOLER_MODEL_PLAN.md section 6).
             TRIM_CONDENSER = new Slot("trim_condenser", 0),
             // A vacuum pump on the receiver's vapour outlet, and the pump on its boot's water (batch 2026-11-10-vacuum-pump).
-            VACUUM_PUMP = new Slot("vacuum_pump", 0), WATER_PUMP = new Slot("water_pump", 0);
+            VACUUM_PUMP = new Slot("vacuum_pump", 0), WATER_PUMP = new Slot("water_pump", 0),
+            // Under a vacuum pump, the pump on the bottoms before their valve (batch 2026-12-22-test-world-vacuum-unit).
+            BOTTOMS_PUMP = new Slot("bottoms_pump", 0);
 
     private static final Form VALVE = new FittingForm(Fitting.CONTROL_VALVE), INLINE_PUMP = new FittingForm(Fitting.INLINE_PUMP),
             PUMP = new UnitForm(Kind.PUMP, false, Role.SUCTION, Role.DISCHARGE, Set.of()),
@@ -59,6 +62,11 @@ public final class ColumnBlueprint {
 
     public static Slot drawValve(int i) {
         return new Slot("draw_valve", i);
+    }
+
+    /** The pump that lifts side draw {@code i} out of a column under a vacuum pump, before its valve. */
+    public static Slot drawPump(int i) {
+        return new Slot("draw_pump", i);
     }
 
     public static Slot pumparoundPump(int i) {
@@ -123,8 +131,9 @@ public final class ColumnBlueprint {
             links.add(new Link("steam", Start.at(COLUMN, Role.STEAM, i - 1), List.of(Step.of(steamValve(i), VALVE)), new Outside(), true, steamValve(i)));
         }
         for (int i = 1; i <= trays.draws().size(); i++) {
+            if (pumped) slots.add(drawPump(i));
             slots.add(drawValve(i));
-            links.add(new Link("draw", Start.at(COLUMN, Role.DRAW, i - 1), List.of(Step.of(drawValve(i), VALVE)), new Outside(), false, drawValve(i)));
+            links.add(new Link("draw", Start.at(COLUMN, Role.DRAW, i - 1), product(pumped, drawPump(i), c, drawValve(i)), new Outside(), false, drawValve(i)));
         }
         for (int i = 1; i <= trays.pumparounds().size(); i++) {
             slots.add(pumparoundPump(i));
@@ -139,11 +148,12 @@ public final class ColumnBlueprint {
             links.add(new Link("reboiler", Start.at(COLUMN, Role.BOTTOMS, 0), List.of(Step.of(REBOILER, KETTLE).withCount(c.units().kettle())), new AtUnit(), false, REBOILER));
             links.add(new Link("vapour_return", Start.at(REBOILER, Role.VAPOUR_OUTLET, 0), List.of(), new ToPort(new PortSpec(COLUMN, Role.VAPOUR_RETURN, 0)),
                     false, REBOILER));
-            links.add(new Link("bottoms", Start.at(REBOILER, Role.LIQUID_OUTLET, 0), List.of(Step.of(BOTTOMS_VALVE, VALVE)), new Outside(), false, BOTTOMS_VALVE));
+            links.add(new Link("bottoms", Start.at(REBOILER, Role.LIQUID_OUTLET, 0), product(pumped, BOTTOMS_PUMP, c, BOTTOMS_VALVE), new Outside(), false, BOTTOMS_VALVE));
         } else {
             // Without a kettle the column has no vapour return (owner answer Q9 (a)): sump steam strips its bottom.
-            links.add(new Link("bottoms", Start.at(COLUMN, Role.BOTTOMS, 0), List.of(Step.of(BOTTOMS_VALVE, VALVE)), new Outside(), false, BOTTOMS_VALVE));
+            links.add(new Link("bottoms", Start.at(COLUMN, Role.BOTTOMS, 0), product(pumped, BOTTOMS_PUMP, c, BOTTOMS_VALVE), new Outside(), false, BOTTOMS_VALVE));
         }
+        if (pumped) slots.add(BOTTOMS_PUMP);
         slots.add(BOTTOMS_VALVE);
         return new Blueprint(COLUMN, slots, links);
     }
@@ -168,6 +178,11 @@ public final class ColumnBlueprint {
     private static Step cooler(int i, ColumnComponents c) {
         var exchanger = ((UnitForm) PA_COOLER).withExchangerType(c.exchangers().cooler(i - 1));
         return c.coolerKind(i - 1) == ColumnComponents.CoolerKind.KETTLE ? Step.of(pumparoundCooler(i), PA_KETTLE, exchanger) : Step.of(pumparoundCooler(i), exchanger);
+    }
+
+    /** A liquid product's steps out of the column: its valve, behind a pump of the reflux pump's kind where a vacuum pump holds the top. */
+    private static List<Step> product(boolean pumped, Slot pump, ColumnComponents c, Slot valve) {
+        return pumped ? List.of(pump(pump, c.refluxPump()), Step.of(valve, VALVE)) : List.of(Step.of(valve, VALVE));
     }
 
     /** A pump step of the designed kind; the other kind fills it as the wrong kind. */
