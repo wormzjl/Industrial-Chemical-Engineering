@@ -69,6 +69,11 @@ class CatalystShopColumnTest {
         return out;
     }
 
+    /** {@code page} in each of its states: what the tour gate and the render draw. */
+    public static List<CatalystShopColumn.Shown> states(CatalystShopColumn.Page page, HeatControlColumn.Texts t) {
+        return pages(t).stream().filter(states -> pageOf(states.getFirst()) == page).flatMap(List::stream).toList();
+    }
+
     @Test
     void everyTextHasItsEnglishLine() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");

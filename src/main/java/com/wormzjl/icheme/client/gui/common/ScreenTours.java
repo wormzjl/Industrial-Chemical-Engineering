@@ -33,6 +33,32 @@ public final class ScreenTours {
     public static final String FEEDER = "feeder.slots";
     /** A trickle-bed reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.2's screen): its slots, zones, catalyst, display and inventory. */
     public static final String REACTOR_CATALYST = "reactor_catalyst.slots";
+    /** The catalyst shop's four pages (batch 2026-12-11-catalyst-trickle-bed): {@code catalyst_shop.design}, {@code .test}, {@code .make}, {@code .regenerate}. */
+    public static String catalystShop(CatalystShopColumn.Page page) {
+        return "catalyst_shop." + page.key();
+    }
+
+    /**
+     * The catalyst shop's frame on {@code page}, {@code width} by {@code height}: its title plate, the page's tab, the glass
+     * of Design and Test (a compact screen shows it in the door's place) or the slot groups and the inventory of Make and
+     * Regenerate, and the footer's keys. The entries are the door's rows.
+     */
+    public static Map<String, Rect> catalystShop(CatalystShopColumn.Page page, int width, int height, Rect plate, CatalystShopColumn.Shown shown, Measure m) {
+        var out = new LinkedHashMap<String, Rect>();
+        out.put("title", plate);
+        var tab = FluidGuiLayout.tabs(width, CatalystShopColumn.Page.values().length).get(page.ordinal());
+        out.put("tab:" + page.key(), new Rect(tab.x(), 29, tab.width(), 18));
+        if (page.slots()) {
+            out.put("input", new Rect(com.wormzjl.icheme.world.inventory.CatalystShopGeometry.INPUT_X, com.wormzjl.icheme.world.inventory.CatalystShopGeometry.TOP,
+                    com.wormzjl.icheme.world.inventory.CatalystShopGeometry.GROUP_WIDTH, com.wormzjl.icheme.world.inventory.CatalystShopGeometry.GROUP_HEIGHT));
+            out.put("output", new Rect(com.wormzjl.icheme.world.inventory.CatalystShopGeometry.OUTPUT_X, com.wormzjl.icheme.world.inventory.CatalystShopGeometry.TOP,
+                    com.wormzjl.icheme.world.inventory.CatalystShopGeometry.GROUP_WIDTH, com.wormzjl.icheme.world.inventory.CatalystShopGeometry.GROUP_HEIGHT));
+        } else out.put("glass", CatalystShopColumn.glass(width, height));
+        var footer = CatalystShopColumn.footer(shown, height, m);
+        for (int i = 0; i < footer.size(); i++) out.put(shown.footer().get(i).key(), footer.get(i));
+        return out;
+    }
+
     /** The alarm beacon's settings (batch 2026-11-15-fluid-interfaces, W9). */
     public static final String ALARM_BEACON = "alarm_beacon.settings";
 
