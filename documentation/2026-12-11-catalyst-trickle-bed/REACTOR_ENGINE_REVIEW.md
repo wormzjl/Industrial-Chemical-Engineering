@@ -217,8 +217,9 @@ the states move); a converting cycle allocates 274,336 B (from 269,488; 273,968 
 | FR-03 | fixed | No feed and no hydrogen: `Shown.readings` is null, the page and the channels read no temperature, rise or drop, and the bed does not wear. The quench taken is shown apart. `ReactorOperationTest.aStoppedBedReadsNoTemperature` |
 | FR-04 | fixed | `ReactorOperation.fit` at the first cycle on a changed layout: new zones empty; a lost zone and the whole items over a shortened zone's room dropped at the vessel's node once its chunk is loaded (until then they stay facts); tables on another zone count dropped once. A refresh keeps the design, outlet set and sets by place (it reset them all on a new zone count). `aRebuiltReactorsZonesFollowItsDrawing`, `aRefreshKeepsTheSetsByTheirPlace` |
 | FR-06, FR-07, FR-08, FR-16, FR-20 | already built | `da4b0cf68` (plans, `NOT_SULFIDED`, inlet and outlet temperature), `1eace1602` (the MINT, no wall wear in a burn) |
-| FR-10 | contract given to K1 | `Shown.intake()` (feed, hydrogen or quench); `ReactorCatalyst.refusal` is K1's file |
+| FR-10 | built by K1 (`c4156c898`) | A loaded reactor counts as running until its first cycle. `Shown.intake()` (feed, hydrogen or quench) is there for `refusal`, which reads feed and hydrogen only |
 | FR-11 | fixed | The hook is wired since `da4b0cf68`; the unused `onReactorCatalyst` is removed |
+| FR-15 | the engine's side of K1's `CatalystState.reduced` | `ReactorWearTest.aStripAndARiseBackMakeNoWaterAndNoHeat` (stripped to 0.896 and back: 1.10 mol of H2S given and taken back to 4e-11, no water, heat -98.4 kJ and back to 4e-6 J); `ReactorBurnTest.aReducedZoneTakesItsOxygen` (7.385 mol, the oxides' oxygen) |
 | FR-13 | fixed | `reactor status=REMOVED unit= catalyst_kg=` in the log |
 | FR-17 | fixed | The burn passes the carbon its rate asks, not a rescaled one; `burnStep` ends the zone. Short of oxygen, the share of the zone it reaches burns and is mixed with the rest (`CatalystState.mean`) |
 | FR-18 | fixed | Oxygen and fuel are read on what the cycle takes. `ReactorBurnTest.whatTheQuenchAccountKeepsIsNoIntake` (both cases) |
@@ -232,6 +233,10 @@ the states move); a converting cycle allocates 274,336 B (from 269,488; 273,968 
 
 Read by no account or closure check: the mass fact as the solid's side of the sulfiding. `Wear.Conversion.solid` has no
 reader in the engine now.
+
+Loading against the outlet set (K1's question): at 1.5 bar, under the loading pressure, a reactor that takes feed or hydrogen
+refuses `RUNNING`; at a set of 0 its cycle takes nothing from its accounts, so it is stopped, not hidden
+(`ReactorOperationTest.aReactorThatTakesIntakeRefusesLoadingAtAnyOutletSet`).
 
 Consequence for loading: every cycle with readings took intake, so `HOT` never answers alone once `refusal` reads
 `Shown.intake()`.
@@ -258,6 +263,8 @@ Consequence for loading: every cycle with readings took intake, so `HOT` never a
   failed: `SimulatorColumnsTest` twice (known). They cover the MINT, metals and merge commits too, whose own run was cut off.
   GameTest batch `reactor`: 2 of 2 passed. A loaded four-zone reactor keeps 31,192 B (from 31,368), 32,520 B on a feed with
   nickel and vanadium (gate 32,768 B); a converting cycle allocates 275,960 B (from 275,120).
+- On batch head `d2ddb9bfe` with the strip, reduced-burn and outlet-set tests: the picks since `690309e0d` at `70144d85e` (862
+  classes): 4,297 tests, 2 failed, the same two. GameTest batch `reactor`: 3 of 3 passed.
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
