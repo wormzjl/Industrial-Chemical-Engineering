@@ -350,6 +350,20 @@ class ControlOutputsTest {
         assertThrows(IllegalArgumentException.class, () -> ControlOutput.of(HOST, kind), "a quench handle is numbered");
     }
 
+    /**
+     * One number for a quench valve everywhere: its distributor's place from the top. Three zones, the first distributor not
+     * injecting and the second injecting: the page's valve number, its tag and its handle's index are all 2.
+     */
+    @Test
+    void aQuenchValveIsNumberedByItsDistributorsPlaceEverywhere() {
+        var injects = new boolean[]{false, true};
+        var in = com.wormzjl.icheme.client.gui.common.ReactorColumnTest.input(injects, null, null);
+        assertArrayEquals(new int[]{0, 2}, in.valves(), "the page's valve number");
+        assertEquals("FV-2", com.wormzjl.icheme.client.gui.common.ReactorColumn.tag(in.valves()[1]), "its tag");
+        var outputs = ControlOutputs.channels(HOST, null, false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, reactor(3, 0b10)));
+        assertEquals(List.of(ControlOutput.of(HOST, ControlOutput.Kind.REACTOR_QUENCH, 2)), outputs, "its handle's index");
+    }
+
     /** A reactor's facts of {@code zones} zones of 2 m whose distributors inject where {@code mask} has a bit, valves of 5 kg/s. */
     static com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor(int zones, int mask) {
         var heights = new double[zones];

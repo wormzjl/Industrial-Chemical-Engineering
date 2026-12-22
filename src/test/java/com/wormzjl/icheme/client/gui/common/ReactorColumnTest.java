@@ -111,8 +111,8 @@ public class ReactorColumnTest {
         assertEquals("K", ((Column.Reading) zones.get(2)).unit(), "a rise is a difference: kelvin in every unit");
         var valves = ((Column.Group) rows.get(2)).rows();
         assertEquals(2, valves.size(), "one valve, the lower distributor's: its set and its flow");
-        assertEquals(t.get("reactor.valve_set", "FV-1"), ((Column.Reading) valves.getFirst()).label(), "the first valve that injects is FV-1");
-        assertArrayEquals(new int[]{0, 1}, input(injects, null, null).valves());
+        assertEquals(t.get("reactor.valve_set", "FV-2"), ((Column.Reading) valves.getFirst()).label(), "the valve under zone 2 is FV-2, its place from the top");
+        assertArrayEquals(new int[]{0, 2}, input(injects, null, null).valves(), "a distributor that does not inject has no valve; its number is skipped");
         assertArrayEquals(new int[]{1, 2, 3}, input(new boolean[]{true, true, true}, null, null).valves());
         // No distributor injecting: the group says so in a line.
         var plain = ReactorColumn.overview(input(new boolean[]{false}, page(new boolean[]{false}, true, 2, List.of()), null), UNITS, t);
@@ -180,14 +180,14 @@ public class ReactorColumnTest {
         for (boolean edit : new boolean[]{true, false}) {
             var rows = ReactorColumn.quench(in, edit, UNITS, t);
             var settings = settings(rows);
-            assertEquals(List.of(ReactorColumn.VALVE_SET + 1), settings.stream().map(Column.Setting::key).toList(), "the flow sets step");
+            assertEquals(List.of(ReactorColumn.VALVE_SET + 2), settings.stream().map(Column.Setting::key).toList(), "the flow sets step");
             assertTrue(settings.stream().allMatch(s -> s.steps() == edit), edit ? "an editor steps every flow set" : "a reader's sets are read-only");
             assertEquals(UNITS.flow(1.2), settings.getFirst().value(), "the valve's set as stored");
             var outlet = ((Column.Group) rows.getFirst()).rows().getFirst();
             if (edit) assertEquals(ReactorColumn.OUTLET_SET, assertInstanceOf(Column.Field.class, outlet).key(), "an editor types the outlet set");
             else assertEquals("60.0", assertInstanceOf(Column.Reading.class, outlet).value(), "a reader sees the outlet set as stored, bar");
         }
-        assertEquals(t.get("device_group.reactor_valve", "FV-1", 2), ((Column.Group) ReactorColumn.quench(in, true, UNITS, t).get(1)).title(), "FV-1 is under zone 2");
+        assertEquals(t.get("device_group.reactor_valve", "FV-2", 2), ((Column.Group) ReactorColumn.quench(in, true, UNITS, t).get(1)).title(), "FV-2 is under zone 2");
         var queuedRows = ReactorColumn.quench(in, true, new ReactorColumn.Sets(62e5, new double[]{0, 1.6}), UNITS, t);
         var queued = settings(queuedRows);
         assertEquals(UNITS.flow(1.6), queued.getFirst().value(), "the queued valve set shown");

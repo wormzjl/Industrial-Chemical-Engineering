@@ -11,7 +11,6 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.TrickleBedReactorDesign;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.jetbrains.annotations.Nullable;
@@ -67,19 +66,10 @@ public final class ReactorOverviewData {
         double[] depth = new double[zoneOf.length];
         for (int j = 0; j < depth.length; j++) depth[j] = probe.top(zoneOf[j]) + Math.min(below[j], heights[zoneOf[j]]);
         spec = new ReactorElevation.Spec(shape.diameter(), heights, injects, depth);
-        // The bed's solve lists its thermowells zone by zone, each zone's in the shape's order (BedSolve.wells).
-        Integer[] order = new Integer[zoneOf.length];
-        for (int j = 0; j < order.length; j++) order[j] = j;
-        Arrays.sort(order, (a, b) -> Integer.compare(zoneOf[a], zoneOf[b]));
-        reading = new int[order.length];
-        for (int i = 0; i < order.length; i++) reading[order[i]] = i;
-        // The tags count from the bed's top down (TI-1 the highest point), whatever order the shape lists its thermowells in
-        // (it lists them by height over the bottom tangent line).
-        Integer[] down = new Integer[depth.length];
-        for (int j = 0; j < down.length; j++) down[j] = j;
-        Arrays.sort(down, (a, b) -> Double.compare(depth[a], depth[b]));
-        number = new int[down.length];
-        for (int i = 0; i < down.length; i++) number[down[i]] = i + 1;
+        // The bed's solve lists its thermowells zone by zone, each zone's in the shape's order (BedSolve.wells); the tags count
+        // from the bed's top down (TI-1 the highest point). One numbering with the control channels' (WellNumbers).
+        reading = com.wormzjl.icheme.science.reactor.WellNumbers.readings(zoneOf);
+        number = com.wormzjl.icheme.science.reactor.WellNumbers.numbers(heights, zoneOf, below);
         var nozzles = shape.nozzles();
         var taps = new ArrayList<Tap>();
         for (var port : ShapeRasterizer.ports(shape)) {
