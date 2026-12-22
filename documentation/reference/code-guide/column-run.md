@@ -32,7 +32,7 @@ condenser's cooling water, the reboiler's heating and each pumparound cooler's c
 exchanger's heat in transit; the column sets a water valve's flow where the water side's flow station is complete; an
 air condenser's fans run at the least speed that holds the duty; the members' fans and pumps draw power.
 
-If the asked pumparound duty fails, `ColumnSolve` tries the set points' duty where the asked one is lower (cut for a colder feed, or relaxed toward a short cooler), then 50%, 65%, 25% and 10% of the set points' duty (`PUMPAROUND_SHARES`). The pumparound cooler is limited to 90% of condenser duty.
+If the asked pumparound duty fails, `ColumnSolve` tries the job's `fallbacks` (the engine's half-way step, the set points' duty, the duty of the table in force; [column-operation.md](column-operation.md)), the set points' duty, then 50%, 65%, 25% and 10% of the set points' duty (`PUMPAROUND_SHARES`). The pumparound cooler is limited to 90% of condenser duty.
 
 ## Class map
 

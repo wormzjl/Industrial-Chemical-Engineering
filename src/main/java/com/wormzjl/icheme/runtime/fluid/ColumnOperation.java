@@ -111,6 +111,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** A state whose solve was refused (W2): no solve is asked again while the state taken stays inside its bands. */
     record Refused(DriftBands.Trigger trigger,SplitTable.Reference state,boolean[] held,Condition.Active notice) {}
+    /** A state whose PUMPAROUND solve found no duties but those the table in force had ({@link Run#settled}). */
+    record Settled(SplitTable.Reference state,boolean[] held) {}
 
     /** Heat put in transit to each condenser shell's water at {@code tick}, J (one shell's share): by a cycle, or {@code booked} by an outlet's island, whose job decides when it lands. */
     record Owed(long tick,double joule,boolean booked) {}
@@ -176,6 +178,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         long waitUntil=Long.MIN_VALUE/2;boolean retried;
         /** The state whose solve was refused, or null; the requested set points whose solve was refused and why, or null (W2, memory only). */
         Refused refused;com.wormzjl.icheme.science.plant.column.Setpoints refusedSetpoints;Condition.Active setpointRefusal;
+        /**
+         * The state at which the last PUMPAROUND solve came back to the duties the table already had, or null: the duties stand
+         * at the last the column solves there, and no other PUMPAROUND solve is asked while the state taken stays inside its
+         * bands (batch 2026-12-22-test-world-vacuum-unit). Memory only: a reload asks once more.
+         */
+        Settled settled;
         /** The design had no operating point at the last request while no table stands: NOT READY, or null. */
         Condition.Active missing;
         /**
@@ -1288,6 +1296,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         String refused=p.outcome instanceof ColumnSolve.Solved s?missingStation(u,s.table()):null;
         if(p.outcome instanceof ColumnSolve.Solved s&&refused==null) {
             boolean first=r.table==null;
+            r.settled=p.trigger==DriftBands.Trigger.PUMPAROUND&&!first&&Arrays.equals(r.table.reference().pumparounds(),s.table().reference().pumparounds())?new Settled(p.state,p.held):null;
             r.before=r.table;r.table=s.table();r.curvesBefore=r.curves;r.curves=s.drawCurves();r.enthalpy=s.enthalpy();r.seed=s.seed();r.probes=probes(s.inspection(),s.table());r.rebuildProbes=false;r.tableTick=p.tick;r.applied=tick;r.solvedCondenser=s.solvedCondenser();r.solvedBy=p.trigger;r.warm=s.route().contains("warm");
             r.pumparoundCompositions=pumparoundCompositions(s.inspection());
             r.pumpDensities = u.members().none() ? new double[0] : pumpDensities(s.inspection());
@@ -1350,15 +1359,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var setpoints=urgent?setpoints(u):running(u,r.table);
         double designDemand=time().seconds(u.setpoints().designFeedRate()*CYCLE_TICKS);
         boolean[] held;if(read!=null)held=read;else if(r.table!=null)held=r.table.held();else{held=new boolean[weights.length];Arrays.fill(held,true);}
-        if(trigger!=DriftBands.Trigger.SETPOINT&&r.refused!=null&&inside(r.refused,setpoints,state,designDemand))return;
+        if(trigger!=DriftBands.Trigger.SETPOINT&&r.refused!=null&&inside(r.refused.state(),r.refused.held(),setpoints,state,designDemand))return;
+        if(trigger==DriftBands.Trigger.PUMPAROUND&&r.settled!=null&&inside(r.settled.state(),r.settled.held(),setpoints,state,designDemand))return;
         var pending=new Pending(trigger,tick,setpoints,DriftBands.reference(state,designDemand,setpoints,r.table==null?0:r.table.reference().enthalpySlope()),held);
-        double[] duties=urgent||r.table==null?setpoints.pumparoundsPerFeed():relaxed(r.table,setpoints,state);
-        // A pumparound band left where the relaxed duties are the table's own (each at its floor or its set point): a solve
-        // would give the same table, so none is asked.
-        if(trigger==DriftBands.Trigger.PUMPAROUND&&Arrays.equals(duties,r.table.reference().pumparounds()))return;
+        double[] duties=setpoints.pumparoundsPerFeed();var fallbacks=List.<double[]>of();
+        if(!urgent&&r.table!=null) {
+            double[] step=relaxed(r.table,setpoints,state),standing=r.table.reference().pumparounds();
+            // A pumparound band left where the relaxed duties are the table's own (each at its floor or its set point): a
+            // solve would give the same table, so none is asked.
+            if(trigger==DriftBands.Trigger.PUMPAROUND&&Arrays.equals(step,standing))return;
+            fallbacks=standing.length==duties.length?List.of(step,duties,standing):List.of(step,duties);
+            duties=reached(step,setpoints,state);
+        }
         double feedPressure=ColumnSolve.Job.stagePressure(design,design.feedStageNumber());double[] steamPressures=ColumnSolve.Job.steamPressures(design);
         if(!start){feedPressure=registered(u,Port.FEED,0,feedPressure);for(int j=0;j<steamPressures.length;j++)steamPressures[j]=registered(u,Port.STEAM,j,steamPressures[j]);}
-        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures);
+        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures,fallbacks);
         // In flight before the submission: a solver may answer at once. A solve the service refuses (at capacity, a machine's
         // load) is not dropped: it is held and asked again at each decision point until it is taken (resend), and the cycle it
         // applies at waits for its outcome (applied), so the table applied is the one this cycle asked on a quiet machine
@@ -1394,6 +1409,24 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         return out;
     }
+    /**
+     * The duties to ask first for a solve of {@code state} whose relaxed ones are {@code step} (batch
+     * 2026-12-22-test-world-vacuum-unit): where the state booked a pumparound inside {@link DriftBands#PUMPAROUND} of its
+     * step, the booked duty itself, else the step. A relaxation ended on its last step stood inside the band for good, up to
+     * 5 % off what the cooler takes; the step is the solve's first fallback where the booked duty does not solve.
+     */
+    static double[] reached(double[] step,Setpoints setpoints,ColumnCycle.Step state) {
+        double[] set=setpoints.pumparoundsPerFeed(),out=step.clone(),booked=state.pumparounds();double fed=state.feedMoles();
+        for(int j=0;j<out.length&&j<booked.length&&fed>0;j++) {
+            // The booked duty as a share of its set point, on it within rounding; a set point of no duty has none.
+            double share=set[j]==0?Double.NaN:booked[j]/fed/set[j],at=step[j]/set[j];
+            if(!(Math.abs(share-at)<=DriftBands.PUMPAROUND*Math.max(share,at))||Math.abs(share-at)<=ROUNDING)continue;
+            out[j]=share>=1-ROUNDING?set[j]:Math.max(PUMPAROUND_FLOOR,share)*set[j];
+        }
+        return out;
+    }
+    /** Two pumparound duties closer than this share of the set point are the same duty. */
+    private static final double ROUNDING=1e-9;
     /** The units whose solve in flight the service refused ({@link Run#heldJob}), in unit order. */
     private final Set<Long> refusedSolves=new TreeSet<>();
     /**
@@ -1412,12 +1445,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
     }
     /**
-     * Whether {@code state}, at set points {@code setpoints}, stands inside the bands of the refused state {@code refused}:
-     * the same intensive set points, and no band of {@link DriftBands#check} left (a compound the refused solve did not hold
-     * now fed, the composition, the steam ratios, the throughput).
+     * Whether {@code state}, at set points {@code setpoints}, stands inside the bands of the state {@code asked} a solve was
+     * asked for, holding {@code held}: the same intensive set points, and no band of {@link DriftBands#check} left (a compound
+     * that solve did not hold now fed, the composition, the steam ratios, the pumparounds' duties, the throughput).
      */
-    private static boolean inside(Refused refused,Setpoints setpoints,ColumnCycle.Step state,double designDemand) {
-        return !refused.state().setpoints().intensivelyDiffers(setpoints)&&DriftBands.check(refused.state(),refused.held(),state,designDemand).isEmpty();
+    private static boolean inside(SplitTable.Reference asked,boolean[] held,Setpoints setpoints,ColumnCycle.Step state,double designDemand) {
+        return !asked.setpoints().intensivelyDiffers(setpoints)&&DriftBands.check(asked,held,state,designDemand).isEmpty();
     }
     /**
      * Which compounds of the world list the feed port's island carries, or null where the port is in no island yet (the
@@ -1665,7 +1698,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double seconds=cycleSeconds();
         var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
-        if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
+        if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused.state(),r.refused.held(),set,b,designDemand)))r.ruleA=false;
         var step=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,true):b);
         r.last=step;
         r.lastTable=t;

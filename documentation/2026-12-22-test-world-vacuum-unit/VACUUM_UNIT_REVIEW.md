@@ -51,7 +51,7 @@ the crude unit's start has ended. A second Process Simulator beside the first ho
 
 All **measured** in review server worlds on this branch, no client.
 
-**The unit alone on its ejector** (`review-vacuum`, run 19, in a world loaded again with the earlier units standing in it): built,
+**The unit alone on its ejector** (`review-vacuum`, run 23, in a world loaded again with the earlier units standing in it): built,
 every nozzle joined, checked complete, started, heater lit, fed; no island held. Reports every 600 ticks: RUNNING on a solved
 table from the sixth on. The last report:
 
@@ -60,13 +60,13 @@ table from the sixth on. The last report:
 | Feed | 546.8 | 382.1 |
 | Stripping steam | 127.8 | 144 |
 | Motive steam | 11.1 | 200 at its source |
-| Slop oil | 35.0 | 40 |
-| Light vacuum gas oil | 153.1 | 222 |
-| Heavy vacuum gas oil | 164.0 | 281 |
-| Vacuum residue | 194.6 | 330 |
+| Slop oil | 23.8 | 40 |
+| Light vacuum gas oil | 153.1 | 219 |
+| Heavy vacuum gas oil | 164.0 | 278 |
+| Vacuum residue | 205.9 | 323 |
 | Sour water | 138.9 | 40 |
 
-In 685.7 kmol/h, out 685.7. Pumparounds 10.0 and 13.4 MW, condenser 2.76 MW booked (3.73 solved, section 9), charge pump
+In 685.7 kmol/h, out 685.7. Pumparounds 10.0 and 13.4 MW, condenser 3.13 MW booked (3.07 solved), charge pump
 63.5 kg/s at 399.6 kPa of its 400.
 
 **Worked as a player works it** (`review-vacuum-use`, run 20). Each upset stood for 1,200 ticks; no island was held in any, and
@@ -202,18 +202,36 @@ lane's own steps (the solver regression, the campaigns, the full lists) have not
   no air, since no air leaks in. The process simulator's sheet still shows the receiver at the column's top pressure and sizes the
   motive steam on the vent alone, none here.
 
-## 9. Open items
+## 9. A pumparound duty that stopped short of its set point (fixed)
 
-- **A column started cold keeps its pumparounds about 4 % under their set point for good** (**measured**, then read). A duty cut for
-  the cold feed climbs back by halves: 65, 82.5, 91.3, 95.6 %. The last is inside the 5 % band that asks for no new solve, so it
-  stays. The coolers take the full 23.4 MW and the condenser gives up the 1.0 MW between: 2.76 MW where the solve has 3.73. Mass and
-  energy close. The products settle on the shifted solve: 35 kmol/h of slop oil and 195 of residue, where the set duties solve to
-  25 and 205. Any column with pumparounds does this after a cold start; it is older than this batch. Options:
+- **Expected.** A duty cut for a cold feed returns to its set point once the feed is hot. On a feed that stays too cold for it, it
+  rests at the most the column solves.
+- **What the code did (measured, run 19, and the real solve replayed at steady feeds).** The duty climbed by halves, 65, 82.5, 91.3,
+  95.6 %, and stopped: the last is inside the 5 % band that asks for no new solve. The coolers took the full 23.4 MW and the
+  condenser gave up the 1.0 MW between. The products depended on the start: 35 kmol/h of slop oil and 195 of residue, where the
+  set duties give 25 and 205. On a feed that stayed under 641 K the climb ended on a duty that does not solve, fell to 65 %
+  (50 % at 600 K) and began again, without end. Both are older than this batch, and any column with pumparounds had them.
+- **Fix.** The engine asks for what the coolers take as soon as the half-way step is within 5 % of it
+  (`ColumnOperation.reached`). Where that does not solve, `ColumnSolve` tries the half-way step, the set points, then the duties
+  of the table in force, and only then the lower shares. A climb that comes back to the table's own duties asks nothing more
+  until the feed changes. It raises no alarm; the status says at what share the pumparounds run.
 
-  | Option | Gives | Costs |
+  | Steady feed | Before | Now |
   |---|---|---|
-  | A. Leave it | nothing changes | the products depend on how the column was started |
-  | B. Take the set point once the climb comes within 5 % of it, and try 95 % before the lower shares where that fails | the design's products | one more failed solve on each cold feed; cold-feed references may move |
+  | 600 K | 50 to 58 %, without end | rests at 58 % |
+  | 620 K | 65 to 78 %, without end | rests at 78 % |
+  | 640 K | 65 to 94 %, without end | rests at 94 % |
+  | 642 K | rests at 95 % | rests at 95 % |
+  | 644 K and over | 100 %, or 96 % after a colder start | 100 % |
+
+  The rests at 600 and 620 K are read off the replay's last solved step; 640, 642 and 650 K are tested on the real solve.
+- **Cost.** One or two failed solves where a climb ends under the set point, none after them while the feed stays.
+- **Tests.** `ColumnRunTest.aDutyCutAtAColdStartClimbsToTheLastTheColumnSolves`, `VacuumUnitPlantTest.aClimbingDutyEndsAtTheLastTheColumnSolves`,
+  every selected class (290 of `test`, 12 of `holdGates`, `StillRuntimeTest` alone). In the world (run 23): the unit built, started cold and
+  held at the set duties, its products those of the set duties (section 4). The six upsets and both units together passed on the same run, with no
+  island held.
+
+## 10. Open items
 
 - Until its feed is hot the column passes all of it to the bottoms, whose line is sized for a third of it: the feed is held back for
   one or two reports ("LIMITED: outlet"), then the column goes on by itself.

@@ -24,7 +24,7 @@ translation commit, no version, no CHANGELOG entry yet. Not seen in a client.
 - Fluid step solver, a line that opens behind its flow valve (review, section 5): `science/fluid/network/`
   (`PassiveStepSolver.solve`'s second start, `DeviceModes`, the new `LineCapacity`, `StartSeeds`, `BalanceStart`, `StepEquations`).
 - Two more defects older than this batch: `FluidCheckpointCodec`'s plan count (section 6) and `ColumnSolve`'s pumparound duties
-  on a warming feed (section 7).
+  on a warming feed (sections 7 and 9, with `ColumnOperation.reached` and `Run.settled`).
 - Plant: `testworld/VacuumUnitPlant` (sheet, sizes, layout), `CrudeUnitPlant.Options.vacuum` and its rig,
   `ColumnTestWorld.buildVacuum` and `start`, `SizingCache.vacuum`.
 - Tests: `ColumnRunTest`, `ColumnCycleTest`, `SteamEjectorTest`, `HeatMoverHostTest`, `ColumnBlueprintTest`, `AssemblyMatcherTest`,
@@ -64,5 +64,7 @@ translation commit, no version, no CHANGELOG entry yet. Not seen in a client.
 - 2026-12-22, on the owner's word "try use the steam ejector": a column on a steam ejector runs, and the test world's unit stands on
   one (section 8). Committed as `8d0fb6ad4` (the line behind a flow valve), `d22a4bec3` (the saved plan's count), `166f312ab` (the
   pumparound duties), `475f2b087` (the ejector) and the commit that adds this folder (the plant and its review worlds). Every selected
-  test and every review world passed on the final code (section 4). One finding waits for the owner: a column started cold keeps its
-  pumparounds about 4 % under their set point (section 9).
+  test and every review world passed on the final code (section 4). One finding went to the owner: a column started cold kept its
+  pumparounds about 4 % under their set point.
+- 2026-12-22, on the owner's "Fix it": a cut pumparound duty climbs to its set point, or rests at the most the column solves
+  (section 9).

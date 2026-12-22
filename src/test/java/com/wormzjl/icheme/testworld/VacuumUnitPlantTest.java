@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -101,7 +102,36 @@ final class VacuumUnitPlantTest {
         assertEquals("", warm.note());
     }
 
+    /**
+     * The last step of a cut duty's climb, asked at the set point with the half-way step and the duties of the table in force
+     * behind it: at 650 K the set point solves; at 642 K it does not and the step does; at 640 K neither does, and the solve
+     * comes back to the table's duties, where it fell to 65 % before and climbed again for good.
+     */
+    @Test
+    void aClimbingDutyEndsAtTheLastTheColumnSolves() {
+        double[] set = Setpoints.of(ColumnOperatingPoint.of(sized.input())).pumparoundsPerFeed();
+        double[][] cases = {{650, .9125, 1}, {642, .901, .9505}, {640, .943, .943}};
+        java.util.stream.IntStream.range(0, cases.length).parallel().forEach(i -> {
+            double at = cases[i][1], ends = cases[i][2];
+            String where = cases[i][0] + " K from " + at;
+            var table = assertInstanceOf(ColumnSolve.Solved.class, solve(cases[i][0], 1, times(set, at), null), where + ", the table in force");
+            double[] standing = table.table().reference().pumparounds();
+            assertArrayEquals(times(set, at), standing, where);
+            var solved = assertInstanceOf(ColumnSolve.Solved.class, solve(cases[i][0], 1, set, table.seed(), List.of(times(set, (1 + at) / 2), set, standing)), where);
+            assertArrayEquals(ends == 1 ? set : ends == at ? standing : times(set, (1 + at) / 2), solved.table().reference().pumparounds(), where);
+            assertEquals(ends == 1 ? "" : String.format(java.util.Locale.ROOT, "pumparounds at %.0f %% of their duty: the column's heat", 100 * ends), solved.note(), where);
+        });
+    }
+
+    private static double[] times(double[] duties, double share) {
+        return java.util.Arrays.stream(duties).map(q -> q * share).toArray();
+    }
+
     private static ColumnSolve.Outcome solve(double temperature, double share, double[] pumparounds, V3NeuralSeed seed) {
+        return solve(temperature, share, pumparounds, seed, List.of());
+    }
+
+    private static ColumnSolve.Outcome solve(double temperature, double share, double[] pumparounds, V3NeuralSeed seed, List<double[]> fallbacks) {
         var design = sized.input();
         var catalog = MaterialCatalog.bundled();
         var basis = design.componentBasis();
@@ -119,6 +149,6 @@ final class VacuumUnitPlantTest {
         double enthalpy = model.whole().flashTP(temperature, ColumnSolve.Job.stagePressure(design, design.feedStageNumber()), feed.clone(), () -> {}).enthalpy() / total;
         var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(share * s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
         return ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.ENTHALPY, design, Setpoints.of(ColumnOperatingPoint.of(design)), new ColumnSolve.Taken(feed, enthalpy, steam), seed,
-                ColumnComponents.Condenser.EXCHANGER, pumparounds), model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
+                ColumnComponents.Condenser.EXCHANGER, pumparounds, ColumnSolve.Job.stagePressure(design, design.feedStageNumber()), ColumnSolve.Job.steamPressures(design), fallbacks), model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {});
     }
 }

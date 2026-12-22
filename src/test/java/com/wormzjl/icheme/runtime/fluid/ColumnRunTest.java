@@ -2342,6 +2342,39 @@ class ColumnRunTest {
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
     }
     /**
+     * A duty cut to half at a cold start climbs by halves to its set point, which its cooler takes in full (batch
+     * 2026-12-22-test-world-vacuum-unit). Where the column solves every duty it ends on the set point, not inside the 5 % band
+     * under it. Where it solves none over 90 %, it ends at the last that solves, 87.5 %, and asks no other solve.
+     */
+    @Test void aDutyCutAtAColdStartClimbsToTheLastTheColumnSolves() {
+        for(double most:new double[]{1,.9}) {
+            utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;utilityArea=1;
+            double set=-pumparoundPerFeed;
+            var f=new Fake(0);
+            f.atDuties=(job,t)->{
+                double[] d={.5*set};
+                if(job.trigger()!=DriftBands.Trigger.START){var ladder=new ArrayList<double[]>(List.of(job.pumparounds()));ladder.addAll(job.fallbacks());d=ladder.stream().filter(q->q[0]/set<=most).findFirst().orElseThrow();}
+                var ref=t.reference();
+                var reference=new SplitTable.Reference(ref.feedFractions(),ref.feedEnthalpy(),ref.enthalpySlope(),ref.steamRatios(),ref.alpha(),ref.setpoints(),ref.feedTemperature(),ref.steamTemperatures(),d);
+                return new SplitTable(t.axis(),t.products(),0,d,t.condenserPerFeed()-d[0],reference,t.held()).withPumparoundDraw(new double[]{400});};
+            var oil=com.wormzjl.icheme.science.fluid.network.HeatCurve.of(List.of(new double[]{0,280,.4},new double[]{2000*140,420,.4}));
+            f.curves=job->List.of(oil);
+            var r=rig(0,f);f.world=r.world();
+            f.runTo(15000);
+            var table=r.ops().run(r.unit()).table;var last=r.ops().last(r.unit());int solves=f.jobs.size();
+            double at=table.reference().pumparounds()[0]/set,booked=last.pumparounds()[0]/last.feedMoles()/set;
+            for(var j:f.jobs)System.out.printf(Locale.ROOT,"CLIMB_JOB most=%.2f %s asks %.4f of the set point%n",most,j.trigger(),j.pumparounds()[0]/set);
+            assertEquals(1,booked,.02,"the cooler takes its duty");
+            assertEquals(most==1?1:.875,at,most==1?0:.01,"the table's duty: "+r.ops().status(r.unit()));
+            assertTrue(f.asked(DriftBands.Trigger.PUMPAROUND).size()<=5,"few solves: "+f.asked(DriftBands.Trigger.PUMPAROUND));
+            assertFalse(EquipmentAlarm.column(r.ops().conditions(r.unit())).contains(EquipmentAlarm.OFF_TABLE),"no alarm: "+r.ops().conditions(r.unit()));
+            f.runTo(30000);
+            assertEquals(solves,f.jobs.size(),"no other solve on the same feed");
+            assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+            closesWithDuties(r);
+        }
+    }
+    /**
      * L5 of batch 2026-11-17-column-cold-feed: a pumparound cooler's water takes heat from the pumparound's own stream through
      * its wall. The draw liquid (2000 J/kgK, film 0.4 W/m²K, the fake's) leaves its tray at 400 K at the design circulation
      * (D3): the set 200 W (400 J/mol at 0.5 mol/s) over a 60 K fall, 1/600 kg/s, 3.3 W/K. On the rig's 56 m² (UA about

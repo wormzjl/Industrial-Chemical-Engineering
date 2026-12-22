@@ -143,7 +143,10 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
   so a planned set point outside the drift bands solves once, and the saved ones return when the plan goes.
 - **Pumparound duty.** The cycle asks each pumparound its set point; its cooler decides what it takes. Booked off the
   table's duty by more than `PUMPAROUND`, the engine solves at the duty relaxed half way from the table's to the booked
-  one (`ColumnOperation.relaxed`, `PUMPAROUND_RELAXATION`, at most the set point, at least `PUMPAROUND_FLOOR` of it): a
+  one (`ColumnOperation.relaxed`, `PUMPAROUND_RELAXATION`, at most the set point, at least `PUMPAROUND_FLOOR` of it), and
+  at the booked duty itself once the half-way one is within `PUMPAROUND` of it (`reached`). Where a duty does not solve, the
+  job's `fallbacks` follow: the half-way step, the set points, the table's own. A solve that comes back to the table's own
+  duties is not asked again until the state taken leaves its bands (`Run.settled`). So a
   short cooler settles its table in a few solves, its draw trays hotter and the condenser larger.
 
 ## Laws and constants
