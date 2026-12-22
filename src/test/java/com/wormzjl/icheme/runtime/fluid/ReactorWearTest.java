@@ -112,4 +112,34 @@ class ReactorWearTest {
                 + seen.hydrogenKilogramsPerSecond() + " kg/s, " + seen.notices() + " " + seen.conditions());
         assertEquals(dry.get(0).state().coke(), wet.get(0).state().coke(), 1e-15, "no oil: no coke laid");
     }
+
+    /**
+     * Metals on the engine path (the main thread's decision 2): a feed carrying nickel and vanadium. The oil loses its metals
+     * at the cycle's rate (consumed tags, booked); the zones lay them at the catalyst clock ({@code 8760 / 500} = 17.5 times
+     * the gas's hours), so the catalyst gains more than the oil lost: the plan's catalyst year, not a balance.
+     */
+    @Test
+    void aFeedsMetalsAreLaidAtTheCatalystClock() {
+        var rig = rig(facts(true, 150), 150, 20e-6, 60e-6);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts: " + op.shown(rig.id()).notices());
+        var before = w.ledger.reactor(rig.id()).zones();
+        var consumed0 = totals(op).consumed();
+        close(rig, 20, "metals");
+        var after = w.ledger.reactor(rig.id()).zones();
+        var consumed1 = totals(op).consumed();
+        double lost = 0, laid = 0;
+        for (String m : java.util.List.of("nickel", "vanadium")) lost += consumed1.getOrDefault(m, 0.0) - consumed0.getOrDefault(m, 0.0);
+        for (int z = 0; z < after.size(); z++) {
+            var a = before.get(z);
+            var b = after.get(z);
+            laid += (b.state().nickel() + b.state().vanadium() - a.state().nickel() - a.state().vanadium()) * a.catalystKilograms();
+        }
+        System.out.println("REACTOR_METALS the oil lost " + lost + " kg, the zones laid " + laid + " kg, ratio " + laid / lost + " (the clock 8760/500 = "
+                + 8760.0 / ReactorOperation.YEAR_PROCESS_HOURS + ")");
+        assertTrue(lost > 0, "the oil loses its metals at the cycle's rate");
+        assertTrue(laid > lost, "the zones lay them at the catalyst clock: " + laid + " kg against " + lost);
+    }
 }

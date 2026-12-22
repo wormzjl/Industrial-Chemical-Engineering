@@ -173,6 +173,11 @@ class ReactorWorldClosureTest {
 
     /** The rig on reactor facts {@code x}, each zone holding {@code kg} of the bundled design (0: none). */
     static Rig rig(FluidDeviceSpec.Reactor x, double kg) {
+        return rig(x, kg, 0, 0);
+    }
+
+    /** {@link #rig(FluidDeviceSpec.Reactor, double)} with the feed carrying {@code nickel} and {@code vanadium}, kg per kg of oil. */
+    static Rig rig(FluidDeviceSpec.Reactor x, double kg, double nickel, double vanadium) {
         var w = new EventPathWorld();
         w.reactors();
         w.runTo(100);
@@ -204,7 +209,9 @@ class ReactorWorldClosureTest {
         long valve = w.place(-2, Y, 0, Kind.VALVE, PhysicalFluidTopology.Direction.EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, FEED_KG, FEED_SENSOR, 1), null, .05);
         w.place(-3, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.EAST, .05);
         long source = w.place(-4, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.EAST, new FluidDeviceSpec(1, 623.15, 60e5, oil)
-                .withContents(Map.of("sulfur", Map.of(cut, SULFUR), "nitrogen", Map.of(cut, NITROGEN))), .05);
+                .withContents(nickel + vanadium > 0
+                        ? Map.of("sulfur", Map.of(cut, SULFUR), "nitrogen", Map.of(cut, NITROGEN), "nickel", Map.of(cut, nickel), "vanadium", Map.of(cut, vanadium))
+                        : Map.of("sulfur", Map.of(cut, SULFUR), "nitrogen", Map.of(cut, NITROGEN))), .05);
         // The hydrogen: at 623 K and 60 bar through a valve at HYDROGEN_KG.
         w.place(1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.WEST, .05);
         w.place(2, Y, 0, Kind.VALVE, PhysicalFluidTopology.Direction.WEST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, HYDROGEN_KG, HYDROGEN_SENSOR, 1), null, .05);
