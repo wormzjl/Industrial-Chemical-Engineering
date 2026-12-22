@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-22-test-world-vacuum-unit/](2026-12-22-test-world-vacuum-unit/README.md) | Columns under vacuum run in the world, on a steam ejector or a vacuum pump, and the column test world gets a vacuum distillation unit beside the crude unit | Built 2026-12-22, not merged |
+| [2026-12-22-test-world-vacuum-unit/](2026-12-22-test-world-vacuum-unit/README.md) | Columns under vacuum run in the world, on a steam ejector or a vacuum pump, and the column test world gets a vacuum distillation unit beside the crude unit | Merged into `main` as 0.44.4 (2026-12-23) |
 | [2026-12-22-model-texture-review/](2026-12-22-model-texture-review/README.md) | A review of every 3D model and texture: faults, finish, live state on the equipment, models still bare | Implemented 2026-12-23 (0.44.3: five faults, structure sprites, default paint by family, a critical pass over every machine), not pushed; the owner picks what is built next |
 | [2026-12-22-slow-tests/](2026-12-22-slow-tests/README.md) | No test case of the final lane over 30 s by itself: the pump suction search, the step's readings, the column solver and the equipment geometry made faster with the same results | Implemented 2026-12-22 (0.44.2), not pushed |
 | [2026-12-22-catalyst-reactor-cleanup/](2026-12-22-catalyst-reactor-cleanup/README.md) | Review of the 0.44.0 merge: unreasonable designs and interactions of the catalyst shop, the loading menu, the reactor's pages, its designer and its engine fixed; duplicate and unused code removed; one port-account class for the cut units; oxygen burns in the reactor | Implemented 2026-12-22 (0.44.1), not pushed |

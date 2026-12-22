@@ -95,8 +95,7 @@ loaded again, held its feed lines for good (section 5) and showed the refused st
 
 **Unit tests**: on the final code every selected class passed (810 of `test`, 16 of `holdGates`, 21 of `equipmentGates`, 5,369
 tests, one of them after a missing status word was added to `en_us.json`; `StillRuntimeTest` in a run of its own, since it can crash
-the Java compiler, with or without this batch). No stored reference moved. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit. The final
-lane's own steps (the solver regression, the campaigns, the full lists) have not run.
+the Java compiler, with or without this batch). No stored reference moved. The final lane: section 11.
 
 ## 5. The feed line that held where its valve opened (fixed in the solver)
 
@@ -238,4 +237,21 @@ lane's own steps (the solver regression, the campaigns, the full lists) have not
 - The two pumparound coolers' water sides read "LINES NOT COMPLETE: 2 parts not in place": their water runs from a generator
   through no valve. The water flows and the coolers hold their duty.
 - Neither the ejector's nor the vacuum pump's curve moves the column's top pressure: the column solves at its design pressure.
-- Not done: the translation commit, a tutorial page, a look in a client.
+- Not seen in a client.
+
+## 11. The merge
+
+**The final lane** ran once, at `966e52b20` (this batch on main 0.44.1): 3,575 tests in 486 classes, none failed; chain-100 exact (every
+deviation 0); 199 GameTests passed; the campaign's watch seeds 16 of 18, 14 of 14 and 30 of 36 clean, the seeds that hold (226, 514;
+6, 246, 279, 431, 621, 908) the same as on main.
+
+**Main moved during the lane** to 0.44.3: the slow tests batch (`PassiveStepSolver`, `DeviceModes`, the pump suction search, the column
+solver, all "same results") and the model and texture batch. Conflicts stood in documents and the version only. In the two solver
+files both changes stand side by side: main reads a pump's suction floor when it is first needed, and nothing of this batch reads
+it. No second lane was run. On the joined tree (`f2a06efc4`) every test class the two sides reach passed
+(3,326 tests in 459 classes, `StillRuntimeTest` alone), and both units ran in the world, steady with no island held (run 24). The campaign and the GameTests did not run on the joined tree.
+
+- Code guide: seven chapters updated, their snapshots at `43cffbebb`. Tutorial: the ejector's page says its steam has a pipe and
+  valve of its own; no guide step names a vacuum column, and "motive steam" was on screens before this batch, so no new step or term.
+- Tools: none written, none left in `src/main` (`main-reach.pl`: the same six classes as before). No `tools/` folder of this batch.
+- Saved formats: the facts schema stays 37 and the reader takes older images; both batches' notes stand in `FORMATS.md`.

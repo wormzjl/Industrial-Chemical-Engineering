@@ -4,9 +4,9 @@ Purpose: the column test world gets a vacuum distillation unit, and it runs. Vac
 this batch, so the engine part comes first: a column runs on a steam ejector or on a vacuum pump, with a pump on every liquid
 that leaves the vacuum. The test world's unit stands on the ejector.
 
-Status: built 2026-12-22 on `claude/trusting-euler-189bec` (main 0.44.0, `0e44254e8`), on the owner's request
-("Add vacuum distillation column to the test world gen, and test its operation"). Not merged. No final lane, no
-translation commit, no version, no CHANGELOG entry yet. Not seen in a client.
+Status: merged into local `main` as 0.44.4 on 2026-12-23, from `claude/trusting-euler-189bec` (built 2026-12-22 on main 0.44.0,
+`0e44254e8`), on the owner's request ("Add vacuum distillation column to the test world gen, and test its operation") and word
+("merge when done"). Not pushed. Not seen in a client.
 
 ## Documents
 
@@ -67,4 +67,8 @@ translation commit, no version, no CHANGELOG entry yet. Not seen in a client.
   test and every review world passed on the final code (section 4). One finding went to the owner: a column started cold kept its
   pumparounds about 4 % under their set point.
 - 2026-12-22, on the owner's "Fix it": a cut pumparound duty climbs to its set point, or rests at the most the column solves
-  (section 9).
+  (section 9), committed as `43cffbebb`.
+- 2026-12-23, on the owner's "merge when done": main 0.44.1 merged in (`65536d08c`), the translation commit, the final lane;
+  main then moved to 0.44.3 and was merged in again (`f2a06efc4`), the tests it reaches run on the joined tree (review, section 11);
+  version 0.44.4, merged into local `main`. The version is my choice:
+  the patch, as the owner chose for most batches; 0.45.0 is the other reading.
