@@ -1125,7 +1125,7 @@ public final class ReactorOperation {
             var step = Wear.zoneStep(w.pellets().get(z), zone.state(), w.classes(), pass, at, hours, sour, held, kg);
             var state = step.state();
             var conversion = step.sulfiding();
-            double released = sulfidingHeat(conversion, held, w.solids().get(z), zone.state().sulfided(), state.sulfided(), kg), allowed = 1;
+            double released = Regeneration.sulfidingHeat(held, zone.state(), state.sulfided(), kg, this::formation, w.solids().get(z)), allowed = 1;
             for (var e : conversion.made().entrySet()) {
                 int i = axis.indexOf(e.getKey());
                 if (i < 0) allowed = 0;
@@ -1151,21 +1151,6 @@ public final class ReactorOperation {
     /** The catalyst's hours in {@code C} seconds of process (plan T6): {@code 8760 / yearProcessHours} times the gas's. */
     private double hours(double C) {
         return C / 3600 * 8760 / yearHours.getAsDouble();
-    }
-
-    /**
-     * The heat a sulfiding released, J: on a rise, the oxides to sulfides (MoO3 + 2 H2S + H2 → MoS2 + 3 H2O, NiO + H2S → NiS +
-     * H2O) at 298.15 K, the gases' formation enthalpies (the catalog's) and the solid's ({@link Regeneration#SOLID_HEAT}, the
-     * oxide's less the sulfide's per sulfur atom): about 174 kJ per mole of molybdenum. A loss books none (no sulfide's
-     * formation enthalpy is on record; the loss is slow: {@link Wear#UNSULFIDING_HOURS}).
-     */
-    private double sulfidingHeat(Wear.Conversion conversion, Wear.SulfurHeld held, Regeneration.SolidHeats solids, double from, double to, double kg) {
-        if (!(to > from)) return 0;
-        double base = held.base() * kg * (to - from) / Wear.SULFUR, promoter = held.promoter() * kg * (to - from) / Wear.SULFUR;
-        double heat = solids.base() * base + solids.promoter() * promoter;
-        if (!Double.isFinite(heat)) throw new IllegalArgumentException("the catalyst's solid heats are not finite: " + solids);
-        for (var e : conversion.made().entrySet()) heat -= e.getValue() * formation(e.getKey());
-        return heat;
     }
 
     /**
@@ -1250,11 +1235,11 @@ public final class ReactorOperation {
 
     /**
      * The burn of the cycle's gas {@code gas} (W3.5), zone by zone down the bed from {@code kelvin}, the gas's temperature, at
-     * {@code pascal}. Each zone that holds coke or sulfide burns in the gas it receives: its coke's carbon at the rate of the
+     * {@code pascal}. Each zone that holds coke, sulfide or reduced metal burns in the gas it receives: its coke's carbon at the rate of the
      * combustion mechanism's carbon oxidation surface steps (the {@code carbon_oxidation} record, as {@code Decoke} runs them
      * on a wall: first order in the oxygen's pressure on the pellets' outer surface, the CO/CO2 split its branch ratio) over
      * the cycle's catalyst hours, so a cold bed does not light off; its hydrogen to water, its sulfur and the sulfide's to
-     * sulfur dioxide ({@link Regeneration#burnStep}; a sulfide with no coke burns at once). Never more than the oxygen the gas
+     * sulfur dioxide ({@link Regeneration#burnStep}; a sulfide or a reduced metal with no coke burns at once). Never more than the oxygen the gas
      * still holds: short of it, the share of the zone it reaches burns and the rest keeps its coke and sulfide, so the burn
      * moves down the bed as a front. The zone's temperature
      * is its inlet's plus what its burn released over the gas's heat capacity; the zone sinters at it, and the next zone's
@@ -1276,7 +1261,7 @@ public final class ReactorOperation {
         for (int z = 0; z < zones.size() && left[oxygen] * weights[oxygen] > ReactorCut.TRACE_KG; z++) {
             var zone = zones.get(z);
             var s = zone.state();
-            if (!zone.holds() || zone.design() == null || !(s.coke() > 0 || s.sulfided() > 0)) continue;
+            if (!zone.holds() || zone.design() == null || !(s.coke() > 0 || s.sulfided() > 0 || s.reduced() > 0)) continue;
             var pellet = Pellet.of(zone.design(), catalog);
             var held = Wear.sulfurByRole(zone.design(), catalog);
             var solids = Regeneration.solidHeats(zone.design(), catalog);
@@ -1313,7 +1298,7 @@ public final class ReactorOperation {
             }
             heat += step.heat();
             kelvin = hot;
-            var design = next.coke() == 0 && next.sulfided() == 0 ? CatalystDesigns.intern(Regeneration.burn(pellet, next, hot, 0).design()) : zone.design();
+            var design = next.coke() == 0 && next.sulfided() == 0 && next.reduced() == 0 ? CatalystDesigns.intern(Regeneration.burn(pellet, next, hot, 0).design()) : zone.design();
             zones.set(z, new ReactorUnit.Zone(kg, design, next));
             any = true;
         }
