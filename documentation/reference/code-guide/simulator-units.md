@@ -222,7 +222,7 @@ The column block, the one unit with more than one calculation:
   (`BedLife`, steps of at least `AGE_STEP_HOURS` 100 h, at most `MOST_AGE_STEPS` 40), then one steady cycle, `BedCycle.step`
   on that table over one second with no limit on the outlet, so everything taken leaves. The quench's whole flow is shared
   by the injecting distributors' flow sets (a quench with none injecting fails `unit.setting quench`; a distributor's share
-  above its valve's capacity warns `trickle_bed.quench_capacity`, and the run still takes the whole wired quench). The effluent stands at the outlet set whatever the inlets bring; an
+  above its valve's capacity warns `trickle_bed.quench_capacity`, and the run still takes the whole wired quench; a set above 0 with no stream on `quench` warns `trickle_bed.quench_unwired`). The effluent stands at the outlet set whatever the inlets bring; an
   inlet below the set plus the bed's drop warns `trickle_bed.inlet_pressure`. Mass and each component close by the cycle's
   balance; the reactions' heat is booked as entering the sheet (`Report.enters`, reading `reaction_heat`), the duty 0. The
   table's notices and the cycle's conditions but `QUENCH_SHORT` warn as `trickle_bed.<name>`; a refused solve
@@ -238,9 +238,10 @@ The column block, the one unit with more than one calculation:
     [simulator-screen.md](simulator-screen.md)), never on the tick or render thread: from `age_hours` over `LIFE_HOURS`
     20 000 h in `LIFE_STEP_HOURS` 500 h steps, one `BedSolve` a step on the run's inlets as they stand (`BedLife.run`). A
     step gives the product's sulfur, the bed's drop and the mean working share of sites. A zone's end hour is the first step
-    at which its pore mouth is plugged in service (`pluggedAt`, on `Regeneration.plugged`; the record names it
-    `spentHours`); whether a burn opens it again is the shop's (`Regeneration.spent`, [catalyst.md](catalyst.md)). A refused
-    step ends the life there with its hour and reason.
+    at which its pore mouth is plugged in service (`pluggedAt`, on `Regeneration.plugged`; the record's
+    `pluggedHours`); whether a burn opens it again is the shop's (`Regeneration.spent`, [catalyst.md](catalyst.md)). A refused
+    step ends the life there with its hour and reason; a bed with no catalyst or no feed has no steps and says which
+    (`Life.none`).
   - **Sizing** (`sizing/ReactorSizing`, [simulator-sizing.md](simulator-sizing.md)) rates the reactor as its door sets it and
     never sizes it: Auto proposes nothing and Size all leaves it. Must rows: the drop at each zone's bottom under its
     catalyst's crush strength, each zone's outlet under its limit temperature, a liquid and a gas in every zone with
