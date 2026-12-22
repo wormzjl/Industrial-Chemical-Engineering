@@ -163,4 +163,4 @@ Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk soli
 When the law check's fixture changes, run `node tools/catalyst-law/records.mjs` (the catalytic records' constants),
 copy the fixture here byte for byte, and rerun these tests.
 
-**Snapshot:** 2026-12-22, commit e8d9785c8 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2; batch 2026-12-11-catalyst-trickle-bed, the spent rule, W3 part A and W3.1 to W3.3 with the loading screen).
+**Snapshot:** 2026-12-22, commit 777c55ce8 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2; batch 2026-12-11-catalyst-trickle-bed, the spent rule, W3 part A and W3.1 to W3.3 with the loading screen, the final review's fixes).
