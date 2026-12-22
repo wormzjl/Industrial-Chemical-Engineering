@@ -93,12 +93,16 @@ final class DelayedCokerDrums {
         u.mesh.annulus(up, p.r, p.jacket, p.ySkirt, n, -1, Material.CLADDING);
         u.prism(up, p.jacket, p.ySkirt, p.yTangent, n, Material.CLADDING);
         u.mesh.head(up, p.jacket, p.yTangent, p.jacket / 2, n, Material.CLADDING);
-        // The skirt's access opening at the front, where it is tall enough: a corner of the skirt's polygon faces -z, its faces
-        // recede 0.35 tan 7.5° = 0.046 m at the opening's sides, so the opening stands from 0.02 m in front of the corner to
-        // just in front of the faces there.
-        if (p.ySkirt - p.yTable > 1.6)
-            u.mesh.block(new double[]{x, p.yTable + .85, z - p.r + .01}, new double[]{.35, 0, 0}, new double[]{0, .6, 0}, new double[]{0, 0, .03},
-                    Material.OPENING);
+        // The skirt's access door at the front, where it is tall enough: its frame, its leaf, two hinges and a handle. A corner
+        // of the skirt's polygon faces -z and its faces recede 0.42 tan 7.5° = 0.055 m at the frame's sides, which reaches in there.
+        if (p.ySkirt - p.yTable > 1.6) {
+            double front = z - p.r - .05, middle = p.yTable + .8;
+            u.mesh.box(new double[]{x - .42, middle - .67, front}, new double[]{x + .42, middle + .67, z - p.r + .06}, ALL_FACES & ~32, Material.SUPPORT);
+            u.mesh.box(new double[]{x - .35, middle - .6, front - .025}, new double[]{x + .35, middle + .6, front}, ALL_FACES & ~32, Material.MACHINE);
+            for (double hinge : new double[]{middle - .4, middle + .4})
+                u.mesh.cylinder(Frame.of(new double[]{x - .37, 0, front - .02}, 1, 1), .025, hinge - .08, hinge + .08, 8, Material.STEELWORK);
+            u.mesh.box(new double[]{x + .26, middle - .12, front - .06}, new double[]{x + .29, middle + .12, front - .025}, ALL_FACES & ~32, Material.STEELWORK);
+        }
         double[] axis = {x, 0, z};
         u.solids.add(ProcessUnit.Solid.cone(axis, 1, s, yc, BOTTOM + .15, rc, 0));
         u.solids.add(ProcessUnit.Solid.rod(axis, 1, p.yTable, p.yTangent, p.jacket, p.jacket / 2));
@@ -144,7 +148,7 @@ final class DelayedCokerDrums {
         // The telescoping chute: three sections, each 0.1 m narrower, a 30° cone to the 1 m toe.
         double top = v0, toe = 1.6, coneTop = toe + .7, sectionLength = (top - .1 - coneTop) / 3;
         u.mesh.prism(up, 1.2, top - .1, top, ProcessUnit.sides(2.4), Material.FLANGE);
-        u.mesh.annulus(up, 1.1, 1.2, top - .1, ProcessUnit.sides(2.4), -1, Material.FLANGE);
+        u.mesh.annulus(up, 1.05, 1.2, top - .1, ProcessUnit.sides(2.4), -1, Material.FLANGE);
         double[] radii = {1.1, 1, .9};
         double upper = top - .1;
         for (int k = 0; k < 3; k++) {
@@ -154,13 +158,17 @@ final class DelayedCokerDrums {
                 // The step to the next section with the collar round its foot.
                 u.mesh.annulus(up, radii[k + 1], radii[k] + .05, lower, ProcessUnit.sides(2 * radii[k]), -1, Material.MACHINE);
                 u.mesh.prism(up, radii[k] + .05, lower, lower + .12, ProcessUnit.sides(2 * radii[k]), Material.MACHINE);
+                u.mesh.annulus(up, radii[k], radii[k] + .05, lower + .12, ProcessUnit.sides(2 * radii[k]), 1, Material.MACHINE);
             }
             upper = lower;
         }
         u.mesh.frustum(up, .9, .5, coneTop, toe, ProcessUnit.sides(1.8), Material.MACHINE);
         if (i > 0) {
-            u.mesh.ring(up, .45, .6, toe - .08, toe, 16, 1, Material.FLANGE);
-            u.mesh.annulus(up, 0, .5, toe + .02, 16, -1, Material.OPENING);
+            u.mesh.ring(up, .45, .6, toe - .08, toe, 16, 3, Material.FLANGE);
+            u.mesh.annulus(up, 0, .5, toe - .01, 16, -1, Material.OPENING);
+        } else {
+            // The solids nozzle's neck leaves through the toe's end plate, as wide as the connected pipe.
+            u.mesh.annulus(up, 0, .5, toe, ProcessUnit.sides(1.8), -1, Material.MACHINE);
         }
         u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, toe, top, 1.2, 0));
         u.volumes.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, coneTop, top - .15, .82, 0));

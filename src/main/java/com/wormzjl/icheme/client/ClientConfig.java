@@ -10,6 +10,8 @@ import com.wormzjl.icheme.science.display.DisplayUnit.TemperatureUnit;
 import com.wormzjl.icheme.science.equipment.Paint;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -86,7 +88,7 @@ public final class ClientConfig {
         LOW_POLYGON_MODE = builder.comment("Drawing only: textured flange bolts and fewer round-surface facets. Placement, collision and process calculations keep their normal geometry. Reload resources (F3+T) after changing.").define("low_polygon_mode", false);
         LOD_SCALE = builder.comment("Drawing only: how soon gauges, sensors, cables and sight glasses lose detail with distance. 1 follows what a pixel shows; 2 drops detail at half the distance, 0.5 at twice it. Each still stops at its own largest range.")
                 .defineInRange("lod_scale", 1.0, RenderLod.LEAST_SCALE, RenderLod.MOST_SCALE);
-        EQUIPMENT_PAINTS = builder.comment("Constructor body and structure colours by player account: UUID:#RRGGBB:#RRGGBB. Remembered when the Paint page is edited.")
+        EQUIPMENT_PAINTS = builder.comment("Constructor body and structure colours by player account: UUID:#RRGGBB:#RRGGBB. Remembered when the Paint page is edited; its Default button removes the entry.")
                 .defineListAllowEmpty("paint_schemes", List.<String>of(),
                         () -> new UUID(0, 0) + ":" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.body())
                                 + ":" + Paint.hex(Paint.CONSTRUCTION_DEFAULT.structure()),
@@ -266,12 +268,18 @@ public final class ClientConfig {
         return get(DH_SILHOUETTES, true);
     }
 
-    public static Paint equipmentPaint(UUID player, Paint fallback) {
+    /** The colours {@code player} chose on the Paint page, {@code fallback} if none. */
+    public static @Nullable Paint equipmentPaint(UUID player, @Nullable Paint fallback) {
         return EquipmentPaints.find(get(EQUIPMENT_PAINTS, List.of()), player, fallback);
     }
 
     public static void rememberEquipmentPaint(UUID player, Paint paint) {
         set(EQUIPMENT_PAINTS, EquipmentPaints.remember(get(EQUIPMENT_PAINTS, List.of()), player, paint));
+    }
+
+    /** Back to the default colours, each family's own. */
+    public static void forgetEquipmentPaint(UUID player) {
+        set(EQUIPMENT_PAINTS, EquipmentPaints.forget(get(EQUIPMENT_PAINTS, List.of()), player));
     }
 
     /** The value set, {@code fallback} before the config has loaded. */

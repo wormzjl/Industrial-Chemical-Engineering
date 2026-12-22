@@ -18,7 +18,7 @@ import java.util.*;
  * its line delivers, {@link #zoneEdge(InletPhase.Drawn,Runnable)}), the vapour locks ({@link #vapourLocks}), the
  * readings of each mover's suction supply ({@link #readSuctions}: the head share, the wet share, the NPSH design and the
  * liquid's density), the suction limit the rows and the mode tests read ({@link #suctionLimit},
- * {@link #cavitationMargin}) and the density a mover's rise limit reads ({@link #riseDensity}). The readings live in the
+ * {@link #starved}) and the density a mover's rise limit reads ({@link #riseDensity}). The readings live in the
  * solve's constants ({@link SolveConstants}), which the solve and the mint build; this writes their arrays. One per
  * solver ({@code PassiveStepSolver.suctions}), built with it; it reads the solve constants through {@code solver} and
  * holds no state of its own beyond the two static caches of floors and zone edges (S-01, batch
@@ -31,15 +31,65 @@ final class MoverSuction {
     private final FluidThermodynamics model;
     MoverSuction(PassiveStepSolver solver,FluidThermodynamics model){this.solver=solver;this.model=model;}
     /**
-     * Owner decisions D59 (4) and D14: how far the suction end of connection {@code edge} stands above the pressure its
-     * suction limit holds it at ({@link #suctionLimit}), read on {@code states} at suction volume flow {@code volumeFlow}
-     * (m3/s) (Pa), so the mode test and the limit's row read one value; positive infinity where the connection is not a
-     * liquid pump or its suction has no vapour pressure to stand at.
+     * Owner decisions D59 (4) and D14: whether the suction end of connection {@code edge} stands more than {@code band} (Pa)
+     * under the pressure its suction limit holds it at ({@link #suctionLimit}), read on {@code states} at suction volume flow
+     * {@code volumeFlow} (m3/s), so the mode test and the limit's row read one limit ({@link #margin}); false where the
+     * connection is not a liquid pump or its suction has no vapour pressure to stand at.
      */
-    double cavitationMargin(StepEquations equations,int edge,List<FluidThermodynamics.State> states,double volumeFlow) {
+    boolean starved(StepEquations equations,int edge,List<FluidThermodynamics.State> states,double volumeFlow,double band) {
         var pipe=equations.graph.pipes().get(edge);int a=pipe.first();
-        double limit=suctionLimit(equations,edge,volumeFlow);
-        return limit<Double.POSITIVE_INFINITY?PortStreams.endPressure(model,equations.graph.reservoirs().get(a),pipe.firstPort(),states.get(a))-limit:Double.POSITIVE_INFINITY;
+        return margin(equations.graph,edge,PortStreams.endPressure(model,equations.graph.reservoirs().get(a),pipe.firstPort(),states.get(a)),breakdown(equations.graph,edge,volumeFlow),-band)<-band;
+    }
+    /**
+     * How far {@code pressure} stands above the suction limit of the pump on connection {@code edge} with {@code breakdown}
+     * of breakdown NPSH ({@link #suctionLimitPressure}) (Pa), for a test against {@code enough}: the margin itself where it
+     * is not above {@code enough}, and where it is, a value that is not under {@code enough} either. Positive infinity where
+     * the pump has no limit. A pump clear of its limit needs neither p_v nor E: a liquid that passes at one pressure passes at
+     * every higher one, so a trial or two under {@code pressure} ({@link #clear}) put both below it, where each search takes
+     * about ten (batch 2026-12-22-slow-tests).
+     */
+    private double margin(PassiveNetwork graph,int edge,double pressure,double breakdown,double enough) {
+        if(!drawsLiquid(graph,edge))return Double.POSITIVE_INFINITY;
+        var c=solver.constants;double boil=pressure-breakdown;
+        double vapour=clear(edge,c.suctionFloors,c.clearFloors,boil,enough,at->floorShare(c.floorSuppliers[edge],at,c.suctionCheckpoint)<=0);
+        if(Double.isNaN(vapour)) {
+            double pv=vapourPressure(c,edge);
+            vapour=pv<Double.POSITIVE_INFINITY?pressure-(pv+breakdown):Double.POSITIVE_INFINITY;
+            if(vapour<enough)return vapour;
+        }
+        double zone=clear(edge,c.zoneEdges,c.clearZones,pressure,enough,at->zoneClear(c.drawnStreams[edge],at,c.suctionCheckpoint));
+        if(Double.isNaN(zone)) {
+            double e=zoneEdge(edge);
+            zone=e<Double.POSITIVE_INFINITY?pressure-e:Double.POSITIVE_INFINITY;
+        }
+        return Math.min(vapour,zone);
+    }
+    /** Where under a tested pressure the first trial of {@link #clear} stands, as a share of it; the second stands at the
+     * pressure itself, less what the search's own width can put its answer above the edge. */
+    private static final double CLEAR_SHARE=.75,CLEAR_WIDTH=4*MoverSuction.BUBBLE_WIDTH;
+    /**
+     * A lower bound above {@code enough} of {@code pressure} less the pressure {@code exact[edge]} holds or will hold, from the
+     * lowest pressure known to pass ({@code known[edge]}: NaN before the first trial), asking {@code passes} at most twice; NaN
+     * where the exact one must be read: it is known already, or the liquid does not pass where it would have to.
+     */
+    private static double clear(int edge,double[] exact,double[] known,double pressure,double enough,java.util.function.DoublePredicate passes) {
+        if(edge>=exact.length||!Double.isNaN(exact[edge]))return Double.NaN;
+        double highest=(pressure-enough)*(1-CLEAR_WIDTH);
+        for(double share:known[edge]<=highest?NO_TRIAL:TRIALS) {
+            double at=share*highest;
+            if(!(at>NumericalBox.MINIMUM_PRESSURE)||!passes.test(at))continue;
+            known[edge]=at;break;
+        }
+        double above=pressure-known[edge]*(1+CLEAR_WIDTH/2);
+        return known[edge]<=highest&&above>enough?above:Double.NaN;
+    }
+    private static final double[] TRIALS={CLEAR_SHARE,1},NO_TRIAL={};
+    /** Whether stream {@code drawn} holds at most the clean share of vapour at {@code at} (Pa), for {@link #clear}: its edge is
+     * never above its supplier's pressure; false where the edge is known or takes no search
+     * ({@link #zoneEdge(InletPhase.Drawn,Runnable)}). */
+    private boolean zoneClear(InletPhase.Drawn drawn,double at,Runnable checkpoint) {
+        return at>=drawn.state().pressure()||searched(drawn)&&knownEdge(drawn)==null
+                &&releaseShare(drawn.state(),drawn.amounts(),drawn.enthalpy(),at,checkpoint)<=com.wormzjl.icheme.science.machine.GasEntrainment.cleanShare(at);
     }
     /**
      * The pressure the suction end of pump connection {@code edge} stands at on its suction limit, at its suction volume flow
@@ -49,7 +99,7 @@ final class MoverSuction {
      * while the suction line's pressure falls with it, so they cross once; the bubble floor is its {@code NPSH3 = 0} end. A
      * supplier that cannot hold the suction at the limit even at no flow (D17, bundled random 896's flashing tee) is the row's
      * zero-flow branch ({@link StepEquations}, option D of START_HOLD_REVIEW.md), not a lesser-of with the supplier here: that
-     * clip made the row flat above the supplier, and the mode test reads this same value ({@link #cavitationMargin}). The
+     * clip made the row flat above the supplier, and the mode test reads this same limit ({@link #starved}). The
      * row reads it on its own flow column, which the sparsity declares ({@link StepEquations#buildSparsity}). Positive infinity
      * where the pump has no floor.
      */
@@ -73,16 +123,17 @@ final class MoverSuction {
      * the zone edge ({@link #suctionLimitPressure}). Positive infinity where the suction has none (no pump, a VAPOR port, a supplier with no
      * liquid, a liquid that stays one liquid down to the numerical box's floor). The water saturation curve of owner
      * decision D59 (4) was lifted by the owner on 2026-11-11 (W3B_NETWORK_PLAN.md section 17): water is one more liquid.
-     * {@code suction} is the trial state of the pump's first node, which the floor does not read.
+     * Read off the solve constants {@code c}, worked out when first read: most solves only compare with it ({@link #margin}).
      */
-    double vapourPressure(StepEquations equations,int edge,FluidThermodynamics.State suction) {
-        return vapourPressure(equations.graph,edge);
+    double vapourPressure(SolveConstants c,int edge) {
+        if(edge>=c.suctionFloors.length)return Double.POSITIVE_INFINITY;
+        if(Double.isNaN(c.suctionFloors[edge]))c.suctionFloors[edge]=release(c.floorSuppliers[edge],c.suctionCheckpoint);
+        return c.suctionFloors[edge];
     }
-    /** {@link #vapourPressure} on {@code graph}. */
-    private double vapourPressure(PassiveNetwork graph,int edge) {
+    /** Whether connection {@code edge} of {@code graph} is a liquid pump that does not draw from a VAPOR port. */
+    static boolean drawsLiquid(PassiveNetwork graph,int edge) {
         var pipe=graph.pipes().get(edge);
-        if(!(pipe.control() instanceof FlowControl.Mover liquid&&liquid.liquid())||pipe.firstPort()==PassiveNetwork.PhasePort.VAPOR)return Double.POSITIVE_INFINITY;
-        return edge<solver.constants.suctionFloors.length?solver.constants.suctionFloors[edge]:Double.POSITIVE_INFINITY;
+        return pipe.control() instanceof FlowControl.Mover liquid&&liquid.liquid()&&pipe.firstPort()!=PassiveNetwork.PhasePort.VAPOR;
     }
     /**
      * W3B_NETWORK_PLAN.md section 17: the pressure the suction of the pump on connection {@code edge} of {@code graph} is
@@ -91,7 +142,7 @@ final class MoverSuction {
      * breakdown at the pump's flow; the vapour lock, and every test of whether a pump has a limit, with none.
      */
     double suctionLimitPressure(PassiveNetwork graph,int edge,double breakdown) {
-        return ReleasePressure.limit(vapourPressure(graph,edge),zoneEdge(edge),breakdown);
+        return ReleasePressure.limit(drawsLiquid(graph,edge)?vapourPressure(solver.constants,edge):Double.POSITIVE_INFINITY,zoneEdge(edge),breakdown);
     }
     /**
      * The clean zone's edge E of what the suction line of the pump on connection {@code edge} delivers in this solve
@@ -131,33 +182,32 @@ final class MoverSuction {
         for(int edge=0;edge<locked.length;edge++) {
             var pipe=graph.pipes().get(edge);
             if(!(pipe.control() instanceof FlowControl.Mover pump&&pump.liquid())||pump.targetVolumeFlow()==0)continue;
-            var a=states.get(pipe.first());double head;
-            try{head=suctionHead(graph,edge,suctionLimitPressure(graph,edge,0),states);}catch(IllegalArgumentException outsideData){continue;}
-            locked[edge]=!(head>shutoffBand(Math.max(a.pressure(),states.get(pipe.second()).pressure()),NEWTON_TOLERANCE));
+            double band=shutoffBand(Math.max(states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure()),NEWTON_TOLERANCE),head;
+            try{head=suctionHead(graph,edge,states,band);}catch(IllegalArgumentException outsideData){continue;}
+            locked[edge]=!(head>band);
         }
     }
     /** Whether the pump on connection {@code edge} is vapour-locked in this solve ({@link #vapourLocks}). */
     boolean vapourLocked(int edge){return edge<solver.constants.vapourLocked.length&&solver.constants.vapourLocked[edge];}
     /**
-     * Owner decision D15: the suction head the line of liquid pump connection {@code edge} has at no flow over the floor
-     * {@code floor} of the liquid it draws, on the node {@code states} (Pa), the step's start states ({@link #vapourLocks}):
-     * the end pressure of the supplier its suction walk ends at ({@link InletPhase#walk}), less the floor and the static
-     * column of the supplier's stream up to the pump's first node. Positive infinity where the pump has no floor
-     * ({@code floor} infinite) or no suction walk (it draws straight from its first node: its line has no length over which
-     * to lose its head at no flow).
+     * Owner decision D15: the suction head the line of liquid pump connection {@code edge} has at no flow over the limit
+     * of the liquid it draws with no breakdown NPSH, on the node {@code states} (Pa), the step's start states
+     * ({@link #vapourLocks}), as a test against {@code enough} reads it ({@link #margin}): the end pressure of the supplier
+     * its suction walk ends at ({@link InletPhase#walk}), less the limit and the static column of the supplier's stream up to
+     * the pump's first node. Positive infinity where the pump has no limit or no suction walk (it draws straight from its
+     * first node: its line has no length over which to lose its head at no flow).
      */
-    private double suctionHead(PassiveNetwork graph,int edge,double floor,List<FluidThermodynamics.State> states) {
-        if(!(floor<Double.POSITIVE_INFINITY))return Double.POSITIVE_INFINITY;
+    private double suctionHead(PassiveNetwork graph,int edge,List<FluidThermodynamics.State> states,double enough) {
         var walk=InletPhase.walk(graph,edge);if(walk.via()<0)return Double.POSITIVE_INFINITY;
         var s=states.get(walk.node());var link=graph.pipes().get(walk.via());var supplier=graph.reservoirs().get(walk.node());
-        return suctionSupply(graph,edge,walk.node(),walk.via(),PortStreams.endPressure(model,supplier,link.portAt(walk.node()),s),s)-floor;
+        return margin(graph,edge,suctionSupply(graph,edge,walk.node(),walk.via(),PortStreams.endPressure(model,supplier,link.portAt(walk.node()),s),s),0,enough);
     }
     /**
      * Owner decision D14 (reading A13; K6 of the t38 plan widened), as W3B_NETWORK_PLAN.md section 17 restates it: a pump's
      * suction limit reads the liquid it draws, at that liquid's own enthalpy ({@link #release}), whatever the liquid. Per
      * pump connection, for the whole solve, on the step's start states: the floor of the liquid of the supplier its suction
-     * walk ends at ({@link InletPhase#walk}), or of its own first node where it draws straight from it; the clean zone's edge
-     * is read when first needed ({@link #zoneEdge}), and only for a pump that draws a liquid here. Positive infinity where there is none, and where the
+     * walk ends at ({@link InletPhase#walk}), or of its own first node where it draws straight from it; the floor and the clean
+     * zone's edge are read when first needed ({@link #vapourPressure}, {@link #zoneEdge}), and only for a pump that draws a liquid here. Positive infinity where there is none, and where the
      * thermodynamics refuses the evaluation (no floor, never a hold). An LNG tank at 112 K and 222 kPa feeding a pump
      * through its line drew the junction below the bubble point, where the liquid flashed and the step stalled; with water at
      * that temperature the limit was nothing. A subcooled light crude at 310 K and 390 kPa, drawn by a 0.01 m3/s pump
@@ -166,11 +216,11 @@ final class MoverSuction {
      * start at positive infinity), on its checkpoint.
      */
     void suctionFloors(PassiveNetwork graph,List<FluidThermodynamics.State> states,SolveConstants c) {
-        double[] floors=c.suctionFloors,zoneEdges=c.zoneEdges;Runnable checkpoint=c.suctionCheckpoint;
+        double[] floors=c.suctionFloors,zoneEdges=c.zoneEdges;
         // NaN: worked out when first read; infinite: the pump draws no liquid, so no edge.
         for(int edge=0;edge<floors.length;edge++) {
             var pipe=graph.pipes().get(edge);
-            if(!(pipe.control() instanceof FlowControl.Mover liquid&&liquid.liquid())||pipe.firstPort()==PassiveNetwork.PhasePort.VAPOR)continue;
+            if(!drawsLiquid(graph,edge))continue;
             // Section 17 (owner, 2026-11-11): a pump drawing straight from its tank reads its own first node, as one drawing
             // through a suction walk reads the walk's end. The old rule ("a tank's own closure holds its bubble pressure")
             // left it with no NPSH, no cavitation and no wear.
@@ -180,7 +230,7 @@ final class MoverSuction {
             // One dense fluid is drawn as a liquid while it is liquid-like at all, in either slot (S4 of batch
             // 2026-11-15-supercritical-fluids): its E is read, which stands only at a real flash; it has no p_v (S4b).
             if(label<0&&!(s.dense()&&FluidThermodynamics.liquidLikeWeight(s)>0))continue;
-            floors[edge]=release(s,checkpoint);zoneEdges[edge]=Double.NaN;
+            c.floorSuppliers[edge]=s;floors[edge]=Double.NaN;zoneEdges[edge]=Double.NaN;
         }
     }
     /** The liquid label (OIL or AQUEOUS) a pump draws from supplier state {@code s} through its end {@code port}: the port's
@@ -221,16 +271,25 @@ final class MoverSuction {
     double zoneEdge(InletPhase.Drawn drawn,Runnable checkpoint) {
         // A phase port drawing gas now draws no liquid: no edge (the dry-suction refusal owns that case).
         if(!drawn.condensed())return Double.POSITIVE_INFINITY;
-        var s=drawn.state();double p=s.pressure();boolean dense=s.dense();
-        if(!dense&&drawn.supply().vapourVolumeShare()>=com.wormzjl.icheme.science.machine.GasEntrainment.cleanShare(p))return p;
-        var key=new DrawKey(drawn.amounts(),drawn.enthalpy());
-        var known=ZONE_EDGE_CACHE.computeIfAbsent(s,k->Collections.synchronizedMap(new HashMap<>()));
-        var e=known.get(key);if(e!=null)return e;
-        double edge=!(PhaseLayout.sum(drawn.amounts())>0)?Double.POSITIVE_INFINITY
-                :dense?ReleasePressure.lowestHeld(q->releaseShare(s,drawn.amounts(),drawn.enthalpy(),q,checkpoint),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,NumericalBox.MINIMUM_PRESSURE,p,BUBBLE_WIDTH)
+        var s=drawn.state();
+        if(!searched(drawn))return PhaseLayout.sum(drawn.amounts())>0?s.pressure():Double.POSITIVE_INFINITY;
+        var e=knownEdge(drawn);if(e!=null)return e;
+        double p=s.pressure();
+        double edge=s.dense()?ReleasePressure.lowestHeld(q->releaseShare(s,drawn.amounts(),drawn.enthalpy(),q,checkpoint),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,NumericalBox.MINIMUM_PRESSURE,p,BUBBLE_WIDTH)
                 :releasePressure(s,drawn.amounts(),drawn.enthalpy(),com.wormzjl.icheme.science.machine.GasEntrainment::cleanShare,checkpoint);
-        known.put(key,edge);
+        ZONE_EDGE_CACHE.computeIfAbsent(s,k->Collections.synchronizedMap(new HashMap<>())).put(new DrawKey(drawn.amounts(),drawn.enthalpy()),edge);
         return edge;
+    }
+    /** Whether the edge of stream {@code drawn} takes a search: it holds a liquid and something at all, and at its supplier's
+     * pressure less vapour than the clean share, or is one dense fluid ({@link #zoneEdge(InletPhase.Drawn,Runnable)}). */
+    private static boolean searched(InletPhase.Drawn drawn) {
+        return drawn.condensed()&&PhaseLayout.sum(drawn.amounts())>0
+                &&(drawn.state().dense()||!(drawn.supply().vapourVolumeShare()>=com.wormzjl.icheme.science.machine.GasEntrainment.cleanShare(drawn.state().pressure())));
+    }
+    /** The edge {@link #ZONE_EDGE_CACHE} holds for stream {@code drawn}, null for none. */
+    private static Double knownEdge(InletPhase.Drawn drawn) {
+        var known=ZONE_EDGE_CACHE.get(drawn.state());
+        return known==null?null:known.get(new DrawKey(drawn.amounts(),drawn.enthalpy()));
     }
     /** {@link #release} worked out, keyed by the supplier state (a generator keeps its state across solves). */
     private static final Map<FluidThermodynamics.State,Double> RELEASE_CACHE=Collections.synchronizedMap(new WeakHashMap<>());
@@ -246,20 +305,32 @@ final class MoverSuction {
      */
     double release(FluidThermodynamics.State s,Runnable checkpoint) {
         var known=RELEASE_CACHE.get(s);if(known!=null)return known;
-        double r=Double.POSITIVE_INFINITY;
-        if(!s.dense()&&FluidThermodynamics.holdsLiquid(s)) {
-            // W3b: the supplier's liquids together, water among their components: two liquids at equilibrium share one bubble
-            // pressure, and a pump drawing either draws the same floor.
-            double[] x=liquidMoles(s);double h=liquidEnthalpy(s),t=s.temperature();
-            double[] c=x.clone();int kept=ReleasePressure.leaveOutGases(model,t,c);boolean removed=(kept&ReleasePressure.REMOVED)!=0;
-            if((kept&ReleasePressure.LEFT)!=0) {
-                double hc=h;
-                if(removed)try{hc=model.flashTP(t,s.pressure(),c.clone(),checkpoint).enthalpy();}catch(IllegalArgumentException refused){hc=Double.NaN;}
-                if(Double.isFinite(hc))r=releasePressure(s,c,hc,p->0,checkpoint);
-            }
-        }
+        var liquid=condensable(s,checkpoint);
+        double r=liquid==null?Double.POSITIVE_INFINITY:releasePressure(s,liquid.amounts(),liquid.enthalpy(),p->0,checkpoint);
         RELEASE_CACHE.put(s,r);
         return r;
+    }
+    /** What {@link #release} searches: amounts and their enthalpy (J). */
+    private record Condensable(double[] amounts,double enthalpy) {}
+    /** Supplier state {@code s}'s liquids without the compounds above their critical temperature, at their own enthalpy;
+     * null where there are none, for one dense fluid, and where the thermodynamics refuses what is left. */
+    private Condensable condensable(FluidThermodynamics.State s,Runnable checkpoint) {
+        if(s.dense()||!FluidThermodynamics.holdsLiquid(s))return null;
+        // W3b: the supplier's liquids together, water among their components: two liquids at equilibrium share one bubble
+        // pressure, and a pump drawing either draws the same floor.
+        double[] x=liquidMoles(s);int kept=ReleasePressure.leaveOutGases(model,s.temperature(),x);
+        if((kept&ReleasePressure.LEFT)==0)return null;
+        if((kept&ReleasePressure.REMOVED)==0)return new Condensable(x,liquidEnthalpy(s));
+        try{double h=model.flashTP(s.temperature(),s.pressure(),x.clone(),checkpoint).enthalpy();return Double.isFinite(h)?new Condensable(x,h):null;}
+        catch(IllegalArgumentException refused){return null;}
+    }
+    /** The vapour volume share of supplier {@code s}'s condensable liquids at {@code at} (Pa), for {@link #clear}: none at the
+     * supplier's pressure and above, which p_v never passes; NaN, which does not pass, where p_v is known or takes no search. */
+    private double floorShare(FluidThermodynamics.State s,double at,Runnable checkpoint) {
+        if(at>=s.pressure())return 0;
+        if(RELEASE_CACHE.containsKey(s))return Double.NaN;
+        var liquid=condensable(s,checkpoint);
+        return liquid==null?Double.NaN:releaseShare(s,liquid.amounts(),liquid.enthalpy(),at,checkpoint);
     }
     /** The relative width in pressure to which {@link #releasePressure} brackets its pressure. The floor is read from one
      * evaluation for a whole solve, so its rows and mode tests all read the same value; the width only places it against

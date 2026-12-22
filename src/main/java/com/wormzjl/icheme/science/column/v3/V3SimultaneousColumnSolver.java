@@ -321,10 +321,11 @@ final class V3SimultaneousColumnSolver {
                 return new Attempt.Converged(state, new Evidence(iteration, maximumResidual, merit, 0.0, 0.0,
                         "residual and final-step tolerances", lastConvergenceEvidence));
             }
+            FineSystem[] verifiedAt = new FineSystem[1];
             if (maximumResidual <= scaledTolerance) {
                 VerifiedFinalNewton verified = verifyFinalNewtonCorrection(
                         evaluator, coordinates, state, residual, merit, workspaceFactory, layout, control,
-                        scaledTolerance, budget, linearWorkspace);
+                        scaledTolerance, budget, linearWorkspace, verifiedAt);
                 if (verified != null) {
                     return new Attempt.Converged(verified.state(), new Evidence(iteration,
                             verified.maximumScaledResidual(), verified.merit(), verified.step(),
@@ -417,8 +418,12 @@ final class V3SimultaneousColumnSolver {
             }
             boolean usesFrozenFineJacobian = differenceScale == V3FiniteDifferenceJacobian.DifferenceScale.FINE
                     && cachedFineJacobian != null && frozenFineJacobianSteps < maximumFrozenFineJacobianSteps;
+            // A certificate refused at this state left the same fine Jacobian and direct solve this step takes.
+            FineSystem verifiedSystem = differenceScale == V3FiniteDifferenceJacobian.DifferenceScale.FINE
+                    && !usesFrozenFineJacobian ? verifiedAt[0] : null;
             V3FiniteDifferenceJacobian.Jacobian jacobian = usesFrozenFineJacobian
                     ? cachedFineJacobian
+                    : verifiedSystem != null ? verifiedSystem.jacobian()
                     : V3FiniteDifferenceJacobian.evaluateCompact(
                             evaluator, coordinates, state, residual, workspaceFactory, differenceScale, control);
             trace.finiteDifferenceJacobian(iteration, usesFrozenFineJacobian);
@@ -428,9 +433,12 @@ final class V3SimultaneousColumnSolver {
             }
             V3BandedPivotedSolver.Result linearResult;
             try {
-                V3SolveScratch.factorized(V3SolveScratch.Factorization.NEWTON);
-                linearResult = V3BandedPivotedSolver.solve(
-                        toBandedMatrix(jacobian, layout, linearWorkspace), negativeScaledResidual(residual), linearWorkspace);
+                if (verifiedSystem != null) linearResult = verifiedSystem.linear();
+                else {
+                    V3SolveScratch.factorized(V3SolveScratch.Factorization.NEWTON);
+                    linearResult = V3BandedPivotedSolver.solve(
+                            toBandedMatrix(jacobian, layout, linearWorkspace), negativeScaledResidual(residual), linearWorkspace);
+                }
             } catch (IllegalStateException unavailable) {
                 if (usesFrozenFineJacobian) {
                     cachedFineJacobian = null;
@@ -551,6 +559,9 @@ final class V3SimultaneousColumnSolver {
      * so its budget may set {@code verificationDampingSteps} to zero: the direct fine correction is still tried,
      * and when it fails the gates the ordinary iteration simply continues, exactly as it does today whenever the
      * whole cascade fails.</p>
+     *
+     * <p>{@code system[0]} takes the fine Jacobian and its direct solve: an iteration that goes on from this state at
+     * the fine scale needs both again.</p>
      */
     private static VerifiedFinalNewton verifyFinalNewtonCorrection(
             V3MeshResidualEvaluator evaluator,
@@ -562,7 +573,7 @@ final class V3SimultaneousColumnSolver {
             V3StageBlockLayout layout,
             V3SolveControl control,
             double scaledTolerance,
-            RungBudget budget, V3BandedPivotedSolver.Workspace linearWorkspace) {
+            RungBudget budget, V3BandedPivotedSolver.Workspace linearWorkspace, FineSystem[] system) {
         try {
             control.checkpoint();
             V3FiniteDifferenceJacobian.Jacobian jacobian = V3FiniteDifferenceJacobian.evaluateCompact(
@@ -570,6 +581,7 @@ final class V3SimultaneousColumnSolver {
             V3SolveScratch.factorized(V3SolveScratch.Factorization.VERIFY_DIRECT);
             V3BandedPivotedSolver.Result linear = V3BandedPivotedSolver.solve(
                     toBandedMatrix(jacobian, layout, linearWorkspace), negativeScaledResidual(residual), linearWorkspace);
+            system[0] = new FineSystem(jacobian, linear);
             if (linear instanceof V3BandedPivotedSolver.Result.Success success) {
                 VerifiedFinalNewton direct = verifiedCandidate(evaluator, coordinates, state, workspaceFactory,
                         scaledTolerance, residual.maximumAbsoluteScaledResidual(), true,
@@ -597,6 +609,9 @@ final class V3SimultaneousColumnSolver {
             return null;
         }
     }
+
+    /** One state's fine-scale Jacobian and the solve of its Newton equations. */
+    private record FineSystem(V3FiniteDifferenceJacobian.Jacobian jacobian, V3BandedPivotedSolver.Result linear) {}
 
     private static VerifiedFinalNewton verifiedCandidate(
             V3MeshResidualEvaluator evaluator,

@@ -55,11 +55,12 @@ public final class ShellBoilerDesign extends UnitDesign {
         // Layout revision 3 (batch 2026-12-09-boiler-revision): the port valves, the moved blowdown and fuel, the feeder.
         // Layout revision 4 (batch 2026-12-10-test-world-utilities, D12): the fuel flange at the boiler's -x face, its pipe
         // block out of the boiler's cells at every size (3.0 to 3.8 m move one cell to -x).
+        // Layout 5: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(1.2, 3.8, .2,
                 Sizes.COMPUTED, 10,
                 0, 0,
                 Orientation.HORIZONTAL, "shell_boiler.diameter", null, null, false,
-                4));
+                5));
     }
 
     @Override
@@ -424,6 +425,7 @@ public final class ShellBoilerDesign extends UnitDesign {
             var bell = Frame.of(new double[]{x, 0, zLine}, 1, 1);
             u.mesh.cylinder(bell, rl + .02, REACH - rl - .02, REACH + rl + .02, 8, Material.VALVE_BODY);
             u.mesh.frustum(bell, rl + .02, .07, REACH + rl + .02, REACH + rl + .12, 10, Material.ACTUATOR);
+            u.mesh.annulus(bell, 0, .07, REACH + rl + .12, 10, 1, Material.ACTUATOR);
         }
         u.solids.add(ProcessUnit.span(new double[]{plane + .12, REACH - rl - .03, zLine - .06}, new double[]{side, REACH + rl + .12, zLine + .06}));
     }
@@ -450,12 +452,15 @@ public final class ShellBoilerDesign extends UnitDesign {
         double rm = .06 + .02 * d;
         u.motor(new Frame(new double[]{a, ys, zh - .3}, new double[]{0, 0, -1}, new double[]{0, 1, 0}), rm, 0, .2, 0, ys - rm, ProcessUnit.MotorDetail.PLAIN);
         // The coal hopper: a square frustum from the screw up to its open top at the next block face, 0.4 m from its centre
-        // each way; nothing of the boiler stands over it.
+        // each way, its foot astride the screw down to its axis; nothing of the boiler stands over it.
         double h0 = ys + rs, mouth = Math.ceil(h0 + .45), hop = .4, corner = hop * Math.sqrt(2), s = Math.sqrt(.5);
         // The frame's reference at 45 degrees: the four-sided frustum's faces stand square to x and z.
         var up = new Frame(new double[]{a, 0, zh}, new double[]{0, 1, 0}, new double[]{s, 0, s});
-        u.mesh.frustum(up, (rs + .04) * Math.sqrt(2), corner, h0, mouth, 4, Material.STEELWORK);
+        double foot = (rs + .005) * Math.sqrt(2);
+        u.mesh.prism(up, foot, ys, h0, 4, Material.STEELWORK);
+        u.mesh.frustum(up, foot, corner, h0, mouth, 4, Material.STEELWORK);
         u.mesh.annulus(up, .9 * corner, corner, mouth, 4, 1, Material.STEELWORK);
+        u.mesh.bore(up, .9 * corner, mouth - .06, mouth, 4, Material.STEELWORK);
         u.mesh.annulus(up, 0, .9 * corner, mouth - .06, 4, 1, Material.OPENING);
         u.solids.add(ProcessUnit.span(new double[]{a - hop, h0, zh - hop}, new double[]{a + hop, mouth, zh + hop}));
         u.itemInlet = new double[]{a, mouth, zh, 0, 1, 0};
@@ -516,7 +521,7 @@ public final class ShellBoilerDesign extends UnitDesign {
         u.mesh.cylinder(up, rs + .02, crown - .15, collar, ns, Material.STEELWORK);
         u.mesh.ring(up, 0, rs + .09, collar, collar + .04, ns, 3, Material.FLANGE);
         u.mesh.ring(up, 0, rs + .09, collar + .04, collar + .08, ns, 3, Material.FLANGE);
-        u.mesh.bolts(up, 2 * (rs + .09), rs + .03, rs + .085, collar + .08, 1, Material.BOLT);
+        u.mesh.bolts(up, 2 * (rs + .09), rs + .023, rs + .087, collar + .08, 1, Material.BOLT);
         u.solids.add(Solid.rod(new double[]{a, 0, zs}, 1, crown - .15, collar + .08, rs + .09, 0));
         double stackTop = top + 2 + 1.2 * d;
         u.stack(a, zs, od, ns, collar + .08, stackTop, Material.STEELWORK, null, true);
@@ -524,13 +529,13 @@ public final class ShellBoilerDesign extends UnitDesign {
         u.mouth("stack_top_0", a, zs, .92 * rs, stackTop);
     }
 
-    /** L3: the manway on the shell's top on its axis at {@code z}: its neck, its bolted cover. */
+    /** L3: the manway on the shell's top on its axis at {@code z}: its neck, its bolted cover as wide as its nuts need ({@link Mesh#boltLand}). */
     private static void manway(ProcessUnit u, double a, double y, double r, double z) {
-        double rm = Math.min(.25, .12 + .05 * r * 2), lip = y + r + .12;
+        double rm = Math.min(.25, .12 + .05 * r * 2), cover = rm + Mesh.boltLand(2 * rm), lip = y + r + .12;
         var up = Frame.of(new double[]{a, 0, z}, 1, 1);
         u.mesh.cylinder(up, rm, y + r - .1, lip, ProcessUnit.sides(2 * rm), Material.SHELL);
-        u.mesh.ring(up, 0, rm + .05, lip, lip + .05, ProcessUnit.sides(2 * rm), 3, Material.HEAD);
-        u.mesh.bolts(up, 2 * rm, rm + .005, rm + .05, lip + .05, 1, Material.BOLT);
-        u.solids.add(Solid.rod(new double[]{a, 0, z}, 1, y + r - .1, lip + .05, rm + .05, 0));
+        u.mesh.ring(up, 0, cover, lip, lip + .05, ProcessUnit.sides(2 * rm), 3, Material.HEAD);
+        u.mesh.bolts(up, 2 * rm, rm, cover, lip + .05, 1, Material.BOLT);
+        u.solids.add(Solid.rod(new double[]{a, 0, z}, 1, y + r - .1, lip + .05, cover, 0));
     }
 }

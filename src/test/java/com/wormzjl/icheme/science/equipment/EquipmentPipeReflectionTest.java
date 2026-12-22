@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvFileSource;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -148,13 +149,14 @@ class EquipmentPipeReflectionTest {
         double od = VacuumPumpDesign.nozzle(model);
         int dischargeSides = detail.sides(ProcessUnit.sides(2 * Math.max(.04, .4 * od)));
         int separatorNeckSides = detail.sides(ProcessUnit.sides(od + .06));
-        // Four closed cylinders, each with one polygon per side and two cap polygons.
-        long paintedPipeFacets = facets.stream().filter(f -> f.run() && f.material() == Material.MACHINE).count();
-        assertEquals(8L + 8 + 2 * dischargeSides + separatorNeckSides, paintedPipeFacets);
+        // The separator's gas neck in the machine's paint, a closed cylinder: one polygon per side and two caps.
+        assertEquals(2L + separatorNeckSides, facets.stream().filter(f -> f.run() && f.material() == Material.MACHINE).count());
+        // The seal line, closed, and the discharge between its flanges, steel.
+        assertEquals(2L + 8 + dischargeSides, facets.stream().filter(f -> f.run() && f.material() == Material.PIPE).count());
         assertEquals(Paint.BODY, Material.MACHINE.channel());
         double sealFlangeFace = .5 - (.7 * model.width() + .1) - .22;
-        assertTrue(facets.stream().anyMatch(f -> f.run() && f.material() == Material.PUMP_JOINT
-                && Math.abs(f.min()[0] - sealFlangeFace) < 1e-9 && Math.abs(f.max()[0] - sealFlangeFace) < 1e-9));
+        assertTrue(facets.stream().anyMatch(f -> f.run() && Set.of(Material.PUMP_FLANGE_DISC, Material.PUMP_FLANGE_COVER).contains(f.material())
+                && Math.abs(f.min()[0] - sealFlangeFace) < .005 && Math.abs(f.max()[0] - sealFlangeFace) < .005), "the seal line's flange pair");
 
         var reflections = checkReflectiveBody(shape, detail);
         assertTrue(reflections.stream().anyMatch(p -> p.material() == Material.PUMP_CASTING));

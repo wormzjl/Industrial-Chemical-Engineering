@@ -220,10 +220,9 @@ public class StillSprites {
     /**
      * Common brick in running bond: courses of 4 px (3 brick, 1 bed joint), bricks of 16 px (15 brick, 1 head joint),
      * every other course set over by half a brick. Each brick takes its own fired tone (most red, some dark, some orange);
-     * its top row lit, its bottom row and the joint under it in shade; the mortar a grey with grit.
+     * its top row lit, its bottom row and the joint under it in shade; the mortar a grey with grit. {@code n} px a tile.
      */
-    static int[][] brick() {
-        int n = 64;
+    static int[][] brick(int n) {
         var out = new int[n][n];
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
             int course = y / 4, inCourse = y % 4, shifted = Math.floorMod(x + (course % 2) * 8, n), brickNo = shifted / 16, inBrick = shifted % 16;
@@ -280,7 +279,8 @@ public class StillSprites {
         write(folder, "still_copper_line", copperLine());
         write(folder, "still_carbon_steel_line", carbonSteelLine());
         write(folder, "still_stainless_line", stainlessLine());
-        write(folder, "still_brick", brick());
+        write(folder, "still_brick", brick(64));
+        write(folder, "chimney_brick", brick(128));
         write(folder, "still_iron", iron());
     }
 }

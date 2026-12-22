@@ -25,11 +25,12 @@ final class GearboxDesign extends UnitDesign {
     GearboxDesign() {
         // sizeStep: A notional step; the sizes are the IEC list ({@link #sizes()}).
         // moves: The couplings' hubs turn.
+        // Layout 3: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(MachineDuty.MOTOR_POWERS.getFirst(), MachineDuty.MOTOR_POWERS.getLast(), .05,
                 1, 1,
                 0, 8,
                 Orientation.HORIZONTAL, "gearbox.power", null, "machine_table", true,
-                2));
+                3));
     }
 
     @Override
@@ -127,8 +128,8 @@ final class GearboxDesign extends UnitDesign {
                 new double[]{x0 + chamfer, top}, new double[]{x0, top - chamfer}), z0, z1, Material.GEARBOX_CASING);
         u.solids.add(ProcessUnit.Solid.box(new double[]{x0, bottom, z0}, new double[]{x1, top, z1}));
         u.volumes.add(ProcessUnit.Solid.box(new double[]{x0 + .05, bottom + .05, z0 + .05}, new double[]{x1 - .05, top - .05, z1 - .05}));
-        splitFlange(u, new double[]{x0 - .03, y - sp, z0 - .02}, new double[]{x1 + .03, y + sp, z1 + .02});
-        // The bolted inspection cover and the breather on top, the feet along both sides.
+        u.splitFlange(new double[]{x0 - .03, y - sp, z0 - .02}, new double[]{x1 + .03, y + sp, z1 + .02}, Material.GEARBOX_CASING);
+        // The bolted inspection cover and the breather on top, the feet along both sides with their hold-down nuts.
         double xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
         u.mesh.box(new double[]{xm - .25 * (x1 - x0), top, zm - .25 * length}, new double[]{xm + .25 * (x1 - x0), top + .03, zm + .25 * length}, Mesh.ALL_FACES,
                 Material.GEARBOX_CASING, 3, Material.GEARBOX_COVER);
@@ -139,6 +140,9 @@ final class GearboxDesign extends UnitDesign {
         for (int side = -1; side <= 1; side += 2) {
             double xf0 = side < 0 ? x0 : x1, xf1 = xf0 + side * (.05 + .05 * hh);
             u.box(new double[]{Math.min(xf0, xf1), deck, z0 + .03}, new double[]{Math.max(xf0, xf1), deck + .08 + .05 * hh, z1 - .03}, Material.GEARBOX_CASING, false);
+            double nut = .012 + .012 * hh, seat = deck + .08 + .05 * hh;
+            for (double z : new double[]{z0 + .1 + .05 * length, z1 - .1 - .05 * length})
+                u.mesh.flangeNut(Mesh.Frame.of(new double[]{(xf0 + xf1) / 2 + side * .005, 0, z}, 1, 1), nut, seat, seat + 1.1 * nut, 6, Material.BOLT);
         }
         // The bearing caps where the shafts leave, and the shaft ends: the input at the back, the output at the front.
         for (double[] cap : new double[][]{{a, z1, 1, rsSlow}, {b, z0, -1, rsFast}}) {
@@ -157,26 +161,11 @@ final class GearboxDesign extends UnitDesign {
         u.driverBase(x0 - .25, x1 + .25, p0 - .1, p1 + .1, PLINTH, h);
     }
 
-    /**
-     * The split flange from {@code lo} to {@code hi}: its outer edges carry the joint line and a cast bolt boss every
-     * 250 mm ({@link Material#GEARBOX_FLANGE}, tiled along the edge, stretched over its depth).
-     */
-    private static void splitFlange(ProcessUnit u, double[] lo, double[] hi) {
-        double depth = hi[1] - lo[1];
-        u.mesh.box(lo, hi, 4 | 8, Material.GEARBOX_CASING);
-        var down = new Mesh.Uv(new double[]{0, lo[1], 0}, new double[]{0, 1, 0}, 0, depth);
-        for (int side = 0; side < 2; side++) {
-            double x = side == 0 ? lo[0] : hi[0], z = side == 0 ? lo[2] : hi[2];
-            u.mesh.flat(List.of(new double[]{x, lo[1], lo[2]}, new double[]{x, lo[1], hi[2]}, new double[]{x, hi[1], hi[2]}, new double[]{x, hi[1], lo[2]}),
-                    new double[]{side == 0 ? -1 : 1, 0, 0}, Material.GEARBOX_FLANGE, new Mesh.Uv(new double[3], new double[]{0, 0, 1}, 0, 1), down);
-            u.mesh.flat(List.of(new double[]{lo[0], lo[1], z}, new double[]{hi[0], lo[1], z}, new double[]{hi[0], hi[1], z}, new double[]{lo[0], hi[1], z}),
-                    new double[]{0, 0, side == 0 ? -1 : 1}, Material.GEARBOX_FLANGE, new Mesh.Uv(new double[3], new double[]{1, 0, 0}, 0, 1), down);
-        }
-    }
-
     /** A fixed, untinted role plate on the housing, clear of the bearing and coupling guard. */
     private static void portPlate(ProcessUnit u, double x, double y, double z, int sign, Material marking) {
-        double width = .4, height = .16;
+        double width = .4, height = .16, room = EquipmentSigns.BRACKET + EquipmentSigns.THICK;
+        // No safety sign over it.
+        u.signClear.add(new double[]{x - width / 2, y - height / 2, Math.min(z, z + sign * room), x + width / 2, y + height / 2, Math.max(z, z + sign * room)});
         var across = new Mesh.Uv(new double[]{x - sign * width / 2, y + height / 2, z}, new double[]{sign, 0, 0}, 0, width);
         var up = new Mesh.Uv(new double[]{x, y - height / 2, z}, new double[]{0, 1, 0}, 0, height);
         u.mesh.add(List.of(new double[]{x - width / 2, y - height / 2, z}, new double[]{x + width / 2, y - height / 2, z},

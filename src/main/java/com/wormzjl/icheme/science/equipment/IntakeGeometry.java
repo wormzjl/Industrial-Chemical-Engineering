@@ -14,7 +14,7 @@ import static com.wormzjl.icheme.science.equipment.Mesh.Polygon;
  */
 public final class IntakeGeometry {
     /** The house's half width, its bottom and top, and the hood's half width at its eaves and at its crown, and their heights (block units). */
-    static final double HALF = .34, BOTTOM = .22, TOP = .78, EAVES = .40, CROWN = .28, EAVES_Y = .80, CROWN_Y = .90;
+    static final double HALF = .34, BOTTOM = .22, TOP = .80, EAVES = .40, CROWN = .28, EAVES_Y = .80, CROWN_Y = .90;
 
     private IntakeGeometry() {}
 
@@ -25,7 +25,7 @@ public final class IntakeGeometry {
 
     static Mesh mesh(LineGeometry.Key key, RenderDetail detail) {
         var m = new Mesh(detail);
-        // The house: four louvred sides and its floor; the hood covers its roof.
+        // The house: four louvred sides and its floor, up to the hood, which covers its roof.
         m.box(new double[]{.5 - HALF, BOTTOM, .5 - HALF}, new double[]{.5 + HALF, TOP, .5 + HALF}, 0b110011, Material.MOTOR_LOUVRE);
         m.box(new double[]{.5 - HALF, BOTTOM, .5 - HALF}, new double[]{.5 + HALF, TOP, .5 + HALF}, 0b000100, Material.DUCT);
         // The rain hood: a flat crown, four slopes down to the eaves, and its underside.

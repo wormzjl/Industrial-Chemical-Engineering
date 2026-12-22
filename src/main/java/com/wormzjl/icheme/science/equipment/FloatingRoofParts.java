@@ -173,7 +173,9 @@ final class FloatingRoofParts {
             }
             double side = DeterministicMath.cos(p.access) > 0 ? 1 : -1;
             var climb = new Access.Climb(p.x + side * p.r + side * Access.STANDOFF, p.z, side, 0, p.base, p.rim() + Access.LANDING, p.rim());
-            Access.ladder(u.mesh, climb, Access.roundLadderBack(p.r, p.n), false);
+            // Drawn from the ringwall it stands on.
+            var drawn = p.ringwall() ? new Access.Climb(climb.x(), climb.z(), side, 0, RINGWALL, climb.top(), climb.rungTop()) : climb;
+            Access.ladder(u.mesh, drawn, Access.roundLadderBack(p.r, p.n), false);
             u.ladders.add(climb);
         } else {
             // The straight climb steps directly onto the landing, facing the rolling ladder across its centre.
@@ -195,8 +197,9 @@ final class FloatingRoofParts {
         double top = p.rim() + Access.DECK, inner = p.r - .06;
         var axis = new double[]{p.x, 0, p.z};
         var up = Frame.of(axis, 1, 1);
-        u.mesh.hoop(up, inner, p.r, p.rim(), top, p.n, Material.STEELWORK);
-        u.mesh.bore(up, inner, p.rim(), top, p.n, Material.STEELWORK);
+        // The rim bar lies under both.
+        u.mesh.hoop(up, inner, p.r, p.rim(), top - .01, p.n, Material.STEELWORK);
+        u.mesh.bore(up, inner, p.rim(), top - .01, p.n, Material.STEELWORK);
         // A bare-metal welded grid, 20 mm bars on 400 mm centres: about 90% open so the roof remains visible. The cross-bars
         // sit just below the longitudinal bars, avoiding coplanar visible faces at their intersections.
         // Recess the grid 5 mm below the rim landing so its bars cannot flicker through the landing's floor.
@@ -317,12 +320,12 @@ final class FloatingRoofParts {
             u.solids.add(ProcessUnit.Solid.block(centre, Mesh.scale(radial, length / 2), new double[]{0, Access.FENCE / 2, 0}, Mesh.scale(back, inward)));
             for (double over : new double[]{Access.RAIL, Access.MID_RAIL}) {
                 var a = p.at(inner + .12, open, deck + over);
-                var b = p.at(limit - .03, open, deck + over);
+                var b = p.at(limit - .03 + (over == Access.RAIL ? Access.BAR / 2 : 0), open, deck + over);
                 for (var q : new double[][]{a, b}) {
                     q[0] += .03 * back[0];
                     q[2] += .03 * back[2];
                 }
-                u.mesh.bar(a, b, Access.BAR, UP, Mesh.NO_ENDS, Material.HANDRAIL);
+                u.mesh.bar(a, b, Access.BAR, UP, Mesh.START, Material.HANDRAIL);
             }
             var post = p.at(limit - .03, open, deck - .04);
             post[0] += .03 * back[0];
@@ -403,7 +406,7 @@ final class FloatingRoofParts {
                 u.ladder.bar(foot, new double[]{foot[0] + length * along[0], foot[1], foot[2] + length * along[2]}, .08, UP, Material.STEELWORK);
             }
             for (double s = .15; s < length - .1; s += .3) {
-                double[] c = {pivot[0] + s * along[0], pivot[1] - .025, pivot[2] + s * along[2]};
+                double[] c = {pivot[0] + s * along[0], pivot[1] - .03, pivot[2] + s * along[2]};
                 u.ladder.bar(new double[]{c[0] - .3 * axis[0], c[1], c[2] - .3 * axis[2]}, new double[]{c[0] + .3 * axis[0], c[1], c[2] + .3 * axis[2]}, .05, UP,
                         Mesh.NO_ENDS, Material.HANDRAIL);
             }

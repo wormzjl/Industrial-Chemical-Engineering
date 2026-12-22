@@ -101,8 +101,8 @@ final class PilotReactorLook {
 
         // ---- The vessel: the clad shell, both heads hemispherical under cladding, a bare flange pair at each tangent line.
         u.mesh.prism(up, wall, yB, yT, n, Material.CLADDING);
-        u.mesh.head(up, wall, yT, wall, n, Material.CLADDING);
-        u.mesh.head(Frame.of(axis, 1, -1), wall, -yB, wall, n, Material.CLADDING);
+        u.mesh.head(up, wall, yT, wall, n, Material.HEAD);
+        u.mesh.head(Frame.of(axis, 1, -1), wall, -yB, wall, n, Material.HEAD);
         u.solids.add(Solid.rod(axis, 1, yB, yT, wall, wall, wall));
         u.volumes.add(Solid.rod(axis, 1, yB, yT, .94 * wall, .94 * wall, .94 * wall));
         u.round(a, a, yB, yT, wall, 1);
@@ -147,13 +147,15 @@ final class PilotReactorLook {
             double edge = left ? HOLE : WIDTH - HOLE;
             u.climb(new Access.Line(new double[]{edge, 0, LADDER - .5}, Z, left ? BACK_X : X, 1), k == 0 ? 0 : floors.get(k - 1) + Access.DECK, level + Access.DECK, .5);
         }
-        // Each lug bears on a beam across a corner of the trimmers, its middle as far from the axis as theirs.
+        // Each lug bears through the grating, on a stool, on a beam across a corner of the trimmers, its middle as far from
+        // the axis as theirs.
         double seat = top + Access.DECK + .06, rho = trimmer + FLANGE / 2, far = Math.sqrt(2) * rho - trimmer, under = top - BEAM / 2;
         for (int q = 0; q < 4; q++) {
             double t = Math.PI / 4 + q * Math.PI / 2;
             int sx = q == 0 || q == 3 ? 1 : -1, sz = q < 2 ? 1 : -1;
-            u.bar(new double[]{a + sx * trimmer, under, a + sz * far}, new double[]{a + sx * far, under, a + sz * trimmer}, FLANGE, UP, NO_ENDS, Material.STEELWORK, false);
+            u.bar(new double[]{a + sx * trimmer, under, a + sz * far}, new double[]{a + sx * far, under, a + sz * trimmer}, FLANGE, UP, BOTH_ENDS, Material.STEELWORK, false);
             u.bar(around(a, a, wall - .03, t, seat), around(a, a, rho + .03, t, seat), .12, UP, BOTH_ENDS, Material.SUPPORT, true);
+            u.mesh.bar(around(a, a, rho - .05, t, under + FLANGE / 2), around(a, a, rho - .05, t, seat - .06), .1, ProcessUnit.outward(t), NO_ENDS, Material.SUPPORT);
         }
 
         // ---- The bottom ports: the effluent down from the bottom head to the port row and out its side; the quench at
@@ -171,9 +173,9 @@ final class PilotReactorLook {
         double header = Math.max(PORT_ROW + .3, Math.min(plan.trim() ? PORT_ROW + 1.4 : TrickleBedReactorDesign.header(s, floors, top), lowest - .25));
         var fittings = new ArrayList<double[]>();
         TrickleBedReactorDesign.quenchRisers(u, pipework, a, wall, line, plan, header, fittings);
-        // The catalyst dump nozzle, 45° down from the bottom head at the front right.
+        // The catalyst dump nozzle, 45° down from the bottom head at the front right, its neck from 0.1 m inside the head.
         double dump = Math.max(.06, .04 * d), out = .6 * wall;
-        TrickleBedReactorDesign.dumpNozzle(u, a, out + .05, -3 * Math.PI / 4, yB - Math.sqrt(wall * wall - out * out) - .05, dump, .3 + 2 * dump);
+        TrickleBedReactorDesign.dumpNozzle(u, a, out - .02, -3 * Math.PI / 4, yB - Math.sqrt(wall * wall - out * out) + .02, dump, .4 + 2 * dump);
 
         // ---- The top: the run's tee, the feed to the front face and the hydrogen to the left one.
         int teeSides = ProcessUnit.sides(p);
@@ -223,8 +225,9 @@ final class PilotReactorLook {
         u.beam(new double[]{a + trimmer, y0, a - trimmer}, new double[]{a + trimmer + w, level, a + trimmer});
         for (double z : new double[]{w / 2, DEPTH - w / 2})
             for (int sx = -1; sx <= 1; sx += 2) {
-                double x = sx < 0 ? COLUMN : WIDTH - COLUMN;
-                u.bar(new double[]{x, y0 - .45, z}, new double[]{x - sx * .45, y0, z}, BRACE, Z, NO_ENDS, Material.STEELWORK, false);
+                // Its square ends stand inside the column and the beam.
+                double x = sx < 0 ? COLUMN : WIDTH - COLUMN, in = .36 * BRACE;
+                u.bar(new double[]{x + sx * in, y0 - .45 - in, z}, new double[]{x - sx * (.45 + in), y0 + in, z}, BRACE, Z, NO_ENDS, Material.STEELWORK, false);
             }
         // Grating (each run starts a gap behind its line, as the kit's square deck's): the front strip, the pieces beside
         // the opening, the back strip up to the ladder's row, the row beside the hole, the strip behind it.
@@ -233,10 +236,12 @@ final class PilotReactorLook {
         u.platform(new Access.Line(new double[]{front + g, 0, front}, Z, BACK_X, 2 * opening), level, front + g, Access.RAILED, false, false);
         u.platform(new Access.Line(new double[]{back - g, 0, front}, Z, X, 2 * opening), level, WIDTH - back + g, Access.RAILED, false, false);
         u.platform(new Access.Line(new double[]{0, 0, back - g}, X, Z, WIDTH), level, h0 - back + g, 0, true, true);
-        u.platform(new Access.Line(new double[]{0, 0, h1 - g}, X, Z, WIDTH), level, DEPTH - h1 + g, Access.RAILED, true, true);
+        u.platform(new Access.Line(new double[]{0, 0, h1 - g}, X, Z, WIDTH), level, DEPTH - h1 + g, Access.RAILED | Access.WALL_EDGE, true, true);
         double edge = left ? HOLE : WIDTH - HOLE, outer = left ? 0 : WIDTH, from = Math.min(edge, outer);
-        u.platform(new Access.Line(new double[]{edge + (left ? -g : g), 0, h0}, Z, left ? X : BACK_X, 2 * HOLE_HALF), level, WIDTH - HOLE + g, Access.RAILED, false, false);
-        u.fill(a, a, opening, body, 24, level);
+        u.platform(new Access.Line(new double[]{edge + (left ? -g : g), 0, h0}, Z, left ? X : BACK_X, 2 * HOLE_HALF), level, WIDTH - HOLE + g, Access.RAILED | Access.WALL_EDGE, false, false);
+        u.fill(a, a, opening, body, 24, level, true);
+        // The outline's beam crosses the hole: its top shows there.
+        u.mesh.box(new double[]{left ? 0 : WIDTH - w, y0, h0}, new double[]{left ? w : WIDTH, level, h1}, 8, Material.STEELWORK);
         // The hole's two rails face the hole from the decks beside it: a rail's band a player meets lies behind it, on
         // those decks, so the hole keeps its 0.9 m for the climber (W1 thread's measure, 2026-12-12: facing out of the
         // hole each band stood 0.2 m inside it and the climb stopped under the landing).

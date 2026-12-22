@@ -24,11 +24,12 @@ final class CabinHeaterDesign extends UnitDesign {
         // 4: the narrow convection walkway and its gable landing on posts behind the back end; 5: the front galleries;
         // 6: the back galleries; 7: no walkway between the hearth's and the eaves'; 8: the service case may turn toward the
         // heater's middle again (2026-12-04); 9: the smoothed header elbows (c5dd69268, batch 2026-12-04-test-world-pump-control).
+        // Layout 10: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(4, 12, 1,
                 Sizes.COMPUTED, 2 * ProcessUnit.MAX_CABIN_CELL,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "radiant_width", null, "heater_floor", false,
-                9));
+                10));
     }
 
     @Override
@@ -216,7 +217,9 @@ final class CabinHeaterDesign extends UnitDesign {
         // an outlet manifold between their outer ones, both across the front of the aisle.
         double feed = ColumnStructure.size(.1 + .02 * w * Math.sqrt(cells), process), zIn = zs - ProcessUnit.HEADER_BOX + .03, yIn = Math.floor(y1 - 1.2) + .5, yOut = floor + .5;
         double yConvIn = Math.floor(y2 - .7) + .5;
-        u.nozzles.add(ProcessUnit.front(Role.CONVECTION_INLET, a, yConvIn, zIn, feed));
+        // The convection inlet's row can stand over its header box's top: a fixed neck runs back into the casing.
+        u.mesh.pipework().prism(Mesh.Frame.of(new double[]{a, yConvIn, 0}, 2, 1), feed / 2, zIn, zs + .03, ProcessUnit.sides(feed), Material.PIPE);
+        u.rootedNozzle(ProcessUnit.front(Role.CONVECTION_INLET, a, yConvIn, zIn, feed), feed / 2, Material.PIPE);
         u.nozzles.add(ProcessUnit.front(Role.CONVECTION_OUTLET, a, yConvection, zIn, feed));
         if (cells == 1) {
             u.nozzles.add(ProcessUnit.front(Role.RADIANT_INLET, a + out, yIn, zIn, feed));
@@ -318,12 +321,14 @@ final class CabinHeaterDesign extends UnitDesign {
             // The wall's end the first side-step ladder stands at (the back's on the left, the front's on the right), the
             // grade ladder's at the other, and the way along z from the first to the other.
             double first = side < 0 ? zs : ze, last = side < 0 ? ze : zs, in = side < 0 ? 1 : -1;
-            double zGrade = last - in * .6, zMid = first + in * .5, start = zs - .3;
+            double zGrade = last - in * .6, zMid = first + in * .5, start = zs - .305;
             var ahead = forward.get((side + 1) / 2);
-            u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .6), floor, walk, !ahead.contains(floor), false,
+            u.platform(new Access.Line(new double[]{wallX, 0, start}, along, outward, length + .605), floor, walk, !ahead.contains(floor), false,
                     zGrade - Access.WALK_THROUGH - start, zGrade + Access.WALK_THROUGH - start);
-            if (ahead.contains(floor)) toFront(u, wallX, side, walk, false, floor, zBack, start);
-            toFront(u, wallX, side, walk, false, floor, start + length + .6, zRing);
+            // From the front gallery's own edge to the back one's, a gap short of their lines: a slit was left between the decks.
+            double zDeck = zBack - Access.GAP, zRear = zRing + Access.GAP;
+            if (ahead.contains(floor)) toFront(u, wallX, side, walk, false, floor, zDeck, start);
+            toFront(u, wallX, side, walk, false, floor, start + length + .605, zRear);
             // The climb from grade up the walkway's outer edge.
             double zRest = Math.min(zGrade, zGrade - in * 1.2) - .6;
             u.climb(new Access.Line(new double[]{wallX + side * walk, 0, zRest}, along, outward, 2.4), 0, floor + Access.DECK, zGrade - zRest);
@@ -339,10 +344,10 @@ final class CabinHeaterDesign extends UnitDesign {
                 boolean front = ahead.contains(walkways.get(i)), ring = i == count - 1;
                 u.platform(new Access.Line(new double[]{wallX, 0, from}, along, outward, to - from), walkways.get(i), walk, from == closed && !front,
                         to == closed && !ring);
-                if (ring) toFront(u, wallX, side, walk, false, walkways.get(i), to == closed ? to : zl + .55, zRing);
+                if (ring) toFront(u, wallX, side, walk, false, walkways.get(i), to == closed ? to : zl + .55, zRear);
                 // On to the front gallery: from its closed front end, or from beside its ladder at the front (the climber
                 // steps off either way).
-                if (front) toFront(u, wallX, side, walk, false, walkways.get(i), zBack, from == closed ? from : zl - .55);
+                if (front) toFront(u, wallX, side, walk, false, walkways.get(i), zDeck, from == closed ? from : zl - .55);
                 u.ladder(wallX + side * Access.STANDOFF, zl, outward, Access.STANDOFF, top + Access.DECK, walkways.get(i) + Access.DECK + Access.LANDING, false);
                 top = walkways.get(i);
             }
@@ -378,7 +383,8 @@ final class CabinHeaterDesign extends UnitDesign {
         // The back galleries (owner 2026-12-01: "platform should cover the back as well"; none at a walkway between): at
         // the hearth's and the highest side walkway's level a deck MIN_DECK deep across the back behind the radiant
         // crossover, joined by both side walkways, so those levels run round; the highest carries the convection walkway's
-        // ladder. On 0.2 m posts from grade inside the side walls' lines, every 3 m or less, with a beam under each deck there.
+        // ladder. On 0.2 m posts from grade inside the side walls' lines, every 3 m or less, with a beam under each deck there;
+        // the posts pass inside the lower deck's rails.
         var rings = new ArrayList<Integer>(List.of(floor));
         if (count > 0) rings.add(walkways.getLast());
         double ringLadder = (gable < 0 ? c0 : c1) - gable * .6, ringFrom = leftX - walk, ringTo = rightX + walk, zOut = zRing + Access.MIN_DECK, ringPost = .2;
@@ -395,7 +401,7 @@ final class CabinHeaterDesign extends UnitDesign {
         int ringSpans = Math.max(1, (int) Math.ceil((rightX - leftX - .3) / 3));
         for (int j = 0; j <= ringSpans; j++) {
             double x = leftX + .15 + (rightX - leftX - .3) * j / ringSpans;
-            for (double z : new double[]{zRing + Access.GAP + ringPost / 2, zOut - ringPost / 2}) u.post(x, z, 0, rings.getLast() - ringPost, ringPost, true);
+            for (double z : new double[]{zRing + Access.GAP + ringPost / 2 + .07, zOut - ringPost / 2 - .04}) u.post(x, z, 0, rings.getLast() - ringPost, ringPost, true);
             for (int level : rings) u.beam(new double[]{x - ringPost / 2, level - ringPost, zRing + Access.GAP}, new double[]{x + ringPost / 2, level, zOut});
         }
         // The galleries in pieces between the pipe columns, railed round but where the walkways come forward onto them (or a
@@ -464,10 +470,10 @@ final class CabinHeaterDesign extends UnitDesign {
             last = x;
             int high = station.getValue();
             for (var p : posts.subMap(x, true, x + .6, false).values()) high = Math.max(high, p);
-            for (double z : new double[]{zFront + post / 2 + .05, zBack - post / 2 - .05}) u.post(x, z, 0, high - beam, post, true);
+            for (double z : new double[]{zFront + post / 2 + .05, zBack - post / 2 - .05 - Access.FLUSH}) u.post(x, z, 0, high - beam, post, true);
             for (var g : galleries.values())
                 if (!g.conv() && g.level() <= high && x > g.lo() && x < g.hi())
-                    u.beam(new double[]{x - post / 2, g.level() - beam, zFront}, new double[]{x + post / 2, g.level(), zBack - Access.GAP});
+                    u.beam(new double[]{x - post / 2, g.level() - beam, zFront}, new double[]{x + post / 2, g.level(), zBack - Access.GAP - Access.FLUSH});
         }
     }
 

@@ -902,12 +902,12 @@ public final class EquipmentNetwork {
 
     /** The same landing operation projects the client draft and applies the checked server design. */
     public static EquipmentConstructorBlockEntity.Design importDesign(EquipmentConstructorBlockEntity.Design draft, SentDesign sent, String name) {
-        return draft.landed(sent).withName(sent.tag().isEmpty() ? com.wormzjl.icheme.science.equipment.DeviceName.NONE : name);
+        return draft.landed(sent).withName(sent.tag().isEmpty() ? com.wormzjl.icheme.science.equipment.DeviceName.NONE : name).repaintedFrom(draft.form());
     }
 
     /** Constructs a column template on both the client draft and the server's own design. */
     public static EquipmentConstructorBlockEntity.Design templateDesign(EquipmentConstructorBlockEntity.Design draft, V3ColumnInput input) {
-        return draft.imported(ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT.fit(input.pumparounds().size())));
+        return draft.imported(ColumnDesign.of(input, ColumnComponents.Choices.DEFAULT.fit(input.pumparounds().size()))).repaintedFrom(draft.form());
     }
 
     /** What an import says: a column as the calculator counts it (its trays with the condenser and reboiler), a unit by its name, its kind and how many to build. */

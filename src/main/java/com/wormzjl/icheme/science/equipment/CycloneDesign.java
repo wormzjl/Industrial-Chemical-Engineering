@@ -218,7 +218,7 @@ final class CycloneDesign extends UnitDesign {
             if (d >= 1 - 1e-9) u.door(x, az, r, -.75 * Math.PI, yJoint + .4 * CYLINDER * d, .08 + .06 * d, .1 + .08 * d);
             if (d >= .8 - 1e-9) {
                 double vx = x - .55 * r, vz = az + .5 * r, vh = .15 * r;
-                u.box(new double[]{vx - vh, yRoof, vz - vh}, new double[]{vx + vh, yRoof + .05, vz + vh}, ALL_FACES & ~4, Material.MOTOR, false);
+                u.box(new double[]{vx - vh, yRoof, vz - vh}, new double[]{vx + vh, yRoof + .05, vz + vh}, ALL_FACES & ~4, Material.MACHINE, false);
             }
             lugs(u, x, az, r, b, bw, yBeam, d);
             // Under the dust outlet: a dipleg widening into the airlock's flange, or from 1 m a hopper; the airlock.

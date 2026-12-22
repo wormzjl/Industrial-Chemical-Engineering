@@ -97,7 +97,7 @@ final class DeviceModes {
             if(pump.targetVolumeFlow()==0||solver.suctions.vapourLocked(i))next=FlowControl.Mode.CLOSED;
             else if(mode==FlowControl.Mode.MOVER_LAW&&flow<-1e-10)next=FlowControl.Mode.CLOSED;
             else if(mode==FlowControl.Mode.CLOSED&&solver.riseLimit(graph,i,solver.suctions.riseDensity(i,rho),states.get(pipe.first()).pressure())-demand(graph,pipe,states,rho)>band)next=FlowControl.Mode.MOVER_LAW;
-            else if(mode==FlowControl.Mode.MOVER_LAW&&pump.liquid()&&solver.suctions.cavitationMargin(equations,i,states,flow/rho)<-band)next=FlowControl.Mode.PUMP_SUCTION_LIMIT;
+            else if(mode==FlowControl.Mode.MOVER_LAW&&pump.liquid()&&solver.suctions.starved(equations,i,states,flow/rho,band))next=FlowControl.Mode.PUMP_SUCTION_LIMIT;
             else if(mode==FlowControl.Mode.PUMP_SUCTION_LIMIT&&flow<-1e-10)next=FlowControl.Mode.CLOSED;
             else if(mode==FlowControl.Mode.PUMP_SUCTION_LIMIT&&solver.lawResidual(graph,i,flow/rho,head,solver.suctions.riseDensity(i,rho),states.get(pipe.first()).pressure())>band)next=FlowControl.Mode.MOVER_LAW;
         }else if(pipe.control() instanceof FlowControl.Valve valve) {
@@ -139,7 +139,7 @@ final class DeviceModes {
     }
     /**
      * Owner decision D59 (4) on a failed Newton: the first pump on its law whose suction the last iterate
-     * holds below the vapour pressure ({@link MoverSuction#cavitationMargin}, by more than {@link #shutoffBand}) is put on its suction
+     * holds below the vapour pressure ({@link MoverSuction#starved}, by more than {@link #shutoffBand}) is put on its suction
      * limit; true if one was. The mode is part of the cycle key, so the sequence stays finite. Owner decision D16 A: the
      * iterate is never read for vapour lock, a point the pump's own law drained (575's and 181's failed iterates pulled the
      * supplier below its floor and closed a pump the closed point then reopened); a vapour-locked pump ({@link MoverSuction#vapourLocks})
@@ -153,7 +153,7 @@ final class DeviceModes {
             if(states==null)try{states=equations.states(last);}catch(IllegalArgumentException outsideDomain){return false;}
             // The iterate's own suction volume flow, as the row reads it (owner decision D20 Q11 A, {@link MoverSuction#suctionLimit}).
             int a=equations.graph.pipes().get(i).first();double flow=equations.flow(i,last[equations.edgeOffset+i],equations.cachedTransport);
-            if(solver.suctions.cavitationMargin(equations,i,states,flow/equations.drawn(i,0,equations.cachedTransport[a],flow).density())<-shutoffBand(equations.pressureScales[i],tolerance))
+            if(solver.suctions.starved(equations,i,states,flow/equations.drawn(i,0,equations.cachedTransport[a],flow).density(),shutoffBand(equations.pressureScales[i],tolerance)))
                 {modes.set(i,FlowControl.Mode.PUMP_SUCTION_LIMIT);return true;}
         }
         return false;

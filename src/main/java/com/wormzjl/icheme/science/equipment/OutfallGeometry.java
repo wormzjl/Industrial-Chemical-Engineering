@@ -72,6 +72,7 @@ public final class OutfallGeometry {
         m.annulus(down, 0, r, -r, SIDES, -1, Material.PIPE);
         m.hoop(down, r, r + .025, .5 - mouth - .03, .5 - mouth, SIDES, Material.FLANGE);
         m.bore(down, r * .9, .5 - mouth - .08, .5 - mouth, SIDES, Material.PIPE);
+        m.annulus(down, r * .9, r, .5 - mouth, SIDES, 1, Material.PIPE);
         m.disc(down, r * .9, .5 - mouth - .08, SIDES, 1, Material.OPENING);
         if (option == APRON) m.box(new double[]{.04, 0, .04}, new double[]{.96, APRON_T, .96}, 0b111110, Material.CONCRETE);
         for (int face = 1; face < 6; face++) if (key.connected(face)) arm(m, key, face, 0);

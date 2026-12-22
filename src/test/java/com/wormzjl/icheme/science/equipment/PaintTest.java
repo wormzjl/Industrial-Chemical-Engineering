@@ -53,6 +53,18 @@ class PaintTest {
     }
 
     @Test
+    void everyKindStartsInAPaletteColourOnLightSteel() {
+        for (var kind : EquipmentShape.Kind.values()) {
+            var paint = Paint.construction(kind);
+            assertNotNull(Paint.swatch(paint.body()), kind.name());
+            assertEquals(Paint.CONSTRUCTION_DEFAULT.structure(), paint.structure(), kind.name());
+        }
+        assertEquals(Paint.construction(EquipmentShape.Kind.PUMP), Paint.construction(EquipmentShape.Kind.MOTOR));
+        assertNotEquals(Paint.construction(EquipmentShape.Kind.MOTOR), Paint.construction(EquipmentShape.Kind.GENERATOR));
+        assertEquals(Paint.CONSTRUCTION_DEFAULT, Paint.construction(EquipmentShape.Kind.DRUM));
+    }
+
+    @Test
     void bodyAndStructureMaterialsArePaintedTheRestKeepTheirColours() {
         var body = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE, Mesh.Material.CLADDING,
                 Mesh.Material.MACHINE, Mesh.Material.AC_RING,
@@ -61,7 +73,7 @@ class PaintTest {
                 Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.PUMP_DISC, Mesh.Material.PUMP_COVER,
                 Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_SHIELD, Mesh.Material.MOTOR_PANEL, Mesh.Material.GENERATOR_PANEL, Mesh.Material.MOTOR_PLAIN,
                 Mesh.Material.STACK_SAMPLING_COVER, Mesh.Material.STACK_SAMPLING_CASE,
-                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING,
+                Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.TURBINE_HOOD, Mesh.Material.RELIEF_DISC,
                 // Motor louvres, cooler housing and terminal cover match the motors they sit on.
                 Mesh.Material.MOTOR_LOUVRE, Mesh.Material.MOTOR_COOLER_TOP, Mesh.Material.MOTOR_COOLER_CASE, Mesh.Material.MOTOR_TERMINAL_COVER,
                 // The families split from the machine and cladding sprites (batch 2026-12-01-equipment-visual-refinements,

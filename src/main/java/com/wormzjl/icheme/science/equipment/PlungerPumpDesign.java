@@ -139,14 +139,18 @@ final class PlungerPumpDesign extends UnitDesign {
                 at(XC - .55 * k, YC + .25 * k, 0)), z0, z1, Material.PUMP_CASTING);
         u.solids.add(Solid.box(at(XC - .55 * k, b, z0), at(nose, YC + .5 * k, z1)));
         u.solids.add(Solid.box(at(nose, YC - .2 * k, d.zA()), at(xg, YC + .2 * k, d.zB())));
-        u.box(at(XC - .26 * k, YC + .5 * k, z0 + .12 * k), at(XC + .2 * k, YC + .53 * k, z1 - .12 * k), Material.PUMP_JOINT, false);
+        u.box(at(XC - .26 * k, YC + .5 * k, z0 + .12 * k), at(XC + .2 * k, YC + .53 * k, z1 - .12 * k), Material.PUMP_CASTING, false);
         for (double z : new double[]{z0 + (z1 - z0) / 3, z1 - (z1 - z0) / 3})
             u.box(at(XC - .58 * k, b + .08 * k, z - .03 * k), at(XC - .55 * k, YC + .22 * k, z + .03 * k), Material.PUMP_CASTING, false);
         u.mesh.cylinder(Frame.of(at(XC - .38 * k, YC - .2 * k, 0), 2, 1), .05 * k, z0 - .03 * k, z0, 8, Material.GLASS);
         u.mesh.cylinder(Frame.of(at(XC - .1 * k, 0, z0 + .3 * k), 1, 1), .045 * k, YC + .53 * k, YC + .68 * k, 8, Material.PUMP_CASTING);
         bearings(u, k, z0, z1);
-        for (double z : new double[]{z0 + .08 * k, z1 - .08 * k})
+        // Two feet across under the case, a hold-down nut on each of their ends.
+        for (double z : new double[]{z0 + .08 * k, z1 - .08 * k}) {
             u.box(at(XC - .62 * k, b, z - .08 * k), at(nose + .06 * k, b + .08 * k, z + .08 * k), Material.PUMP_CASTING, false);
+            for (double x : new double[]{XC - .585 * k, nose + .03 * k})
+                u.mesh.flangeNut(Frame.of(at(x, 0, z), 1, 1), .028 * k, b + .08 * k, b + .11 * k, 6, Material.BOLT);
+        }
         for (double z : d.zs()) {
             var f = Frame.of(at(0, YC, z), 0, 1);
             u.mesh.cylinder(f, .17 * k, nose, xg, 12, Material.PUMP_CASTING);
@@ -175,8 +179,9 @@ final class PlungerPumpDesign extends UnitDesign {
             u.mesh.part(-1);
             u.motions.add(new Motion(at((xg + xf) / 2, YC, zs[i]), at(1, 0, 0), ProcessUnit.CRANK_SPEED, i / 3.0, .06 * k, .3 * k));
         }
+        // The stay rods, from the power end's nose to the liquid end.
         for (double z : new double[]{zA + .06 * k, zB - .06 * k, (zs[0] + zs[1]) / 2, (zs[1] + zs[2]) / 2})
-            u.mesh.cylinder(Frame.of(at(0, YC + .25 * k, z), 0, 1), .022 * k, xg - .03 * k, xf, 8, Material.BOLT);
+            u.mesh.cylinder(Frame.of(at(0, YC + .25 * k, z), 0, 1), .022 * k, XC + .43 * k, xf, 8, Material.BOLT);
     }
 
     /** A pulsation dampener: a neck up from (x, y, z) and a bladder sphere on it. */
@@ -195,7 +200,7 @@ final class PlungerPumpDesign extends UnitDesign {
         double want = z + s * (clear + bend), zn = s > 0 ? Math.ceil(want - .5) + .5 : Math.floor(want - .5) + .5;
         double out = .05 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT, face = Math.ceil(y + bend + r + .05 + out - 1e-9), from = face - out;
         u.pipe(r, Material.MACHINE, true, at(x, y, z), at(x, y, zn), at(x, from, zn));
-        u.pumpNozzle(role, at(x, 0, zn), 1, 1, from, face, od, od / 2);
+        u.pumpNozzle(role, at(x, 0, zn), 1, 1, from, face, od, r);
         return zn;
     }
 

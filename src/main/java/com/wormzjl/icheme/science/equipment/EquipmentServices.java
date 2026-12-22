@@ -215,6 +215,7 @@ public final class EquipmentServices {
                     Material.STEELWORK,
                     Material.FAN_GUARD,
                     Material.CONCRETE,
+                    Material.CHIMNEY_BRICK,
                     Material.SHELL,
                     Material.HEAD,
                     Material.TOWER_PANEL);
@@ -259,7 +260,7 @@ public final class EquipmentServices {
             case MOTOR, GENERATOR, DESALTER -> Material.SERVICE_CONDUIT;
             default -> Material.PIPE;
         };
-        feeds(mesh, north, unit, place, feed);
+        feeds(mesh, surface, north, unit, place, feed);
         // The instruments' cable enters the case's back low on its data side (the wiring's no-top-entry rule).
         var entry = place.at(-CASE_DEPTH / 2, ds * .09, -CASE_HEIGHT / 2 + .07);
         var body = place.box(-CASE_DEPTH / 2, CASE_DEPTH / 2, -CASE_WIDTH / 2, CASE_WIDTH / 2, -CASE_HEIGHT / 2, CASE_HEIGHT / 2);
@@ -359,7 +360,7 @@ public final class EquipmentServices {
             }
             case STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK -> {
                 // On the foot's side: a steel stack's and a flare's plinth, a brick chimney's shell.
-                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CONCRETE : Material.SUPPORT);
+                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CHIMNEY_BRICK : Material.SUPPORT);
                 var foot = surface.bounds(body);
                 double z = (foot[2] + foot[5]) / 2;
                 carrier = body;
@@ -651,8 +652,8 @@ public final class EquipmentServices {
         /** Whether a place must clear the equipment's polygons; false only for the last resort. */
         boolean strict = true;
         /** The native polygons low enough to meet a case or its glands' leads, each with its box {x0, y0, z0, x1, y1, z1}. */
-        final List<Polygon> low = new ArrayList<>();
-        final List<double[]> boxes = new ArrayList<>();
+        private final double[][] low;
+        private final BoxIndex boxes;
 
         Fit(EquipmentShape north, ServiceSurface surface, List<double[]> zones, List<double[]> necks, boolean fe, double ground) {
             this.north = north;
@@ -663,12 +664,18 @@ public final class EquipmentServices {
             this.ground = ground;
             // Up to the top of the cell row the case and its glands' leads stand in.
             double top = Math.floor(ground + CASE_CENTRE) + 1 + .05;
-            for (var polygon : surface.polygons) {
-                var b = bounds(polygon.positions());
-                if (b[1] > top) continue;
-                low.add(polygon);
-                boxes.add(b);
+            low = surface.polygons.stream().map(Polygon::positions).filter(p -> !(bounds(p)[1] > top)).toArray(double[][]::new);
+            boxes = new BoxIndex(Arrays.stream(low).map(EquipmentServices::bounds).toList());
+        }
+
+        /** Whether one of the {@link #low} polygons cuts into {@code box}. */
+        private boolean meets(double[] box) {
+            boxes.find(new double[] {box[0], box[1], box[2]}, new double[] {box[3], box[4], box[5]}, 0);
+            for (int i = 0; i < boxes.count; i++) {
+                var polygon = low[boxes.found[i]];
+                if (overlap(bounds(polygon), box) && touches(polygon, box)) return true;
             }
+            return false;
         }
 
         /** On a support at {@code anchor}: standing off it as far as a curved carrier needs, then slid along it. */
@@ -733,8 +740,7 @@ public final class EquipmentServices {
             int first = (int) Math.ceil(gland - .075), y = (int) Math.floor(ground + CASE_CENTRE);
             for (int row = first; row < (int) Math.round(end); row++) {
                 double[] cell = {col + 1e-4, y + 1e-4, row + 1e-4, col + 1 - 1e-4, y + 1 - 1e-4, row + 1 - 1e-4};
-                for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell)) return false;
+                if (meets(cell)) return false;
             }
             return true;
         }
@@ -763,9 +769,7 @@ public final class EquipmentServices {
                 if (!p.end()) parts.add(p.box(-CASE_DEPTH / 2 - p.postBack() - PLATE, -CASE_DEPTH / 2 - p.postBack() + PLATE, -PLATE, PLATE, .001 - y, PLATE_THICK - y));
             }
             if (!strict) return true;
-            for (int q = 0; q < parts.size(); q++)
-                for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), parts.get(q)) && touches(low.get(i).positions(), parts.get(q))) return false;
+            for (var part : parts) if (meets(part)) return false;
             parts.clear();
             // A cable's lead runs from each gland out through the structure's own cells to the first free one
             // (DataPorts.create): nothing of the equipment on that line either.
@@ -787,9 +791,7 @@ public final class EquipmentServices {
                         away += (at + .5 - socket[a]) * (at + .5 - socket[a]);
                     }
                     // A cell of the structure: one the equipment's polygons or the case itself reach.
-                    boolean own = overlap(whole, cell);
-                    for (int i = 0; i < low.size() && !own; i++) own = overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell);
-                    if (!own) {
+                    if (!overlap(whole, cell) && !meets(cell)) {
                         reached = away <= LEAD_REACH * LEAD_REACH;
                         break;
                     }
@@ -801,9 +803,7 @@ public final class EquipmentServices {
                 // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
                 if (!reached) return false;
             }
-            for (var part : parts)
-                for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
+            for (var part : parts) if (meets(part)) return false;
             return true;
         }
     }
@@ -898,6 +898,9 @@ public final class EquipmentServices {
         return min >= r - 1e-6 || max <= -r + 1e-6;
     }
 
+    /** How far outside a face's box a ray may still count as meeting the face, m: more than the face test's own tolerance (1e-8 of an edge). */
+    private static final double BOX_MARGIN = 1e-5;
+
     /**
      * The point where the ray from {@code from} along {@code direction} (a unit axis) first meets a face of
      * {@code materials} within {@code reach}; null where it meets none.
@@ -906,10 +909,16 @@ public final class EquipmentServices {
         int axis = Math.abs(direction[0]) > .5 ? 0 : Math.abs(direction[1]) > .5 ? 1 : 2, sign = direction[axis] > 0 ? 1 : -1;
         int u = (axis + 1) % 3, v = (axis + 2) % 3;
         double best = Double.POSITIVE_INFINITY;
-        for (var polygon : surface.polygons) {
-            if (!materials.contains(polygon.material())) continue;
-            var p = polygon.positions();
-            for (int i = 1; i + 1 < polygon.size(); i++) {
+        var faces = surface.of(materials);
+        // Only a face whose box the ray crosses within its reach can be met.
+        double[] lo = from.clone(), hi = from.clone();
+        if (sign > 0) hi[axis] += reach;
+        else lo[axis] -= reach;
+        var near = faces.boxes();
+        near.find(lo, hi, BOX_MARGIN);
+        for (int f = 0; f < near.count; f++) {
+            var p = faces.positions()[near.found[f]];
+            for (int i = 1; 3 * (i + 1) < p.length; i++) {
                 int a = 3 * i, b = 3 * (i + 1);
                 double x = p[a + u] - p[u], y = p[a + v] - p[v], X = p[b + u] - p[u], Y = p[b + v] - p[v], det = x * Y - y * X;
                 if (Math.abs(det) < 1e-11) continue;
@@ -960,7 +969,7 @@ public final class EquipmentServices {
             // A post on a machine's base is bolted to it; one on the ground stands on its base plate.
             if (!p.end()) {
                 var plate = p.box(-d - p.postBack() - PLATE, -d - p.postBack() + PLATE, -PLATE, PLATE, -y, PLATE_THICK - y);
-                mesh.box(lo(plate), hi(plate), ALL_FACES & ~(1 << 2), Material.STEELWORK);
+                mesh.box(lo(plate), hi(plate), ALL_FACES, Material.STEELWORK);
             }
         }
     }
@@ -1011,7 +1020,7 @@ public final class EquipmentServices {
      * housing, a still's terminal box, a converter's cabinet; a desalter's transformers, through the case's top at the back
      * and over the shell ({@link DesalterDesign#feed}). The feed is drawn in {@code feed}.
      */
-    private static void feeds(Mesh mesh, EquipmentShape north, ProcessUnit unit, Place p, Material feed) {
+    private static void feeds(Mesh mesh, ServiceSurface surface, EquipmentShape north, ProcessUnit unit, Place p, Material feed) {
         if (unit == null) return;
         var t = north.transform();
         switch (north.kind()) {
@@ -1028,11 +1037,25 @@ public final class EquipmentServices {
                     desalterFeedSupports(mesh, north, line, start[2], caseEnd, transformerEnd);
                 }
             }
-            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow, feed);
+            case MOTOR, GENERATOR -> {
+                var box = t.point(unit.terminalBox);
+                double dx = box[0] - p.centre()[0], dz = box[2] - p.centre()[2];
+                // Clear of the line on which a cable leaves the case's gland.
+                if (unit.terminalFromBelow && Math.abs(dx) < LEAD_CLEAR) {
+                    box[0] = p.at(-LEAD_CLEAR, 0, 0)[0];
+                    dx = box[0] - p.centre()[0];
+                }
+                // A long feed goes through the base: past the machine it would cross an end enclosure.
+                if (!unit.terminalFromBelow || dx * dx + dz * dz < LONG_FEED * LONG_FEED || !throughBase(mesh, surface, p, box, feed))
+                    run(mesh, p, box, unit.terminalFromBelow, feed);
+            }
             // A substation's feed into its kiosk's end wall.
             case SUBSTATION -> run(mesh, p, t.point(unit.terminalBox), false, feed);
             case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
                 var b = unit.serviceHousing;
+                // A turbine's governor sits at the far end of the train: through the base, and up the front standard's face.
+                if (north.kind() == EquipmentShape.Kind.STEAM_TURBINE
+                        && throughBase(mesh, surface, p, t.point(new double[] {(b[0] + b[3]) / 2, b[1], b[5] - FEED - .004}), feed)) return;
                 var lo = t.point(Arrays.copyOfRange(b, 0, 3));
                 var hi = t.point(Arrays.copyOfRange(b, 3, 6));
                 run(mesh, p, new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, false, feed);
@@ -1110,6 +1133,30 @@ public final class EquipmentServices {
         points.addAll(chosen);
         tube(mesh, points, true, true, material);
     }
+
+    /** How far a conduit up into a terminal box stands inboard of the line of the case's glands, m. */
+    private static final double LEAD_CLEAR = .2;
+    /** A feed of this length or more, m, along the machine goes through its base. */
+    private static final double LONG_FEED = 2;
+
+    /**
+     * A conduit through the machine's base: from the case's back down into the deck, and out of it again under {@code target}
+     * and up to it, a gland at each entry. False, with nothing drawn, where no base lies under both.
+     */
+    private static boolean throughBase(Mesh mesh, ServiceSurface surface, Place p, double[] target, Material material) {
+        double fs = -p.dataSide(), back = -CASE_DEPTH / 2 - FEED_OUT;
+        double[] down = {0, -1, 0}, out = p.at(back, fs * .09, .1), under = {target[0], target[1] - .01, target[2]};
+        var in = nearest(surface, out, down, MACHINE_MOUNT, BASE_REACH);
+        var up = nearest(surface, under, down, MACHINE_MOUNT, BASE_REACH);
+        if (in == null || up == null) return false;
+        tube(mesh, List.of(p.at(-CASE_DEPTH / 2, fs * .09, .1), out, in), true, true, material);
+        tube(mesh, List.of(up, target), true, true, material);
+        for (var entry : List.of(in, up)) mesh.cylinder(Frame.of(new double[] {entry[0], 0, entry[2]}, 1, 1), 2 * FEED, entry[1], entry[1] + .03, 8, Material.BARE_STEELWORK);
+        return true;
+    }
+
+    /** How far under a feed's end its machine's base may lie, m: a large turbine's shaft stands 3 m over its frame. */
+    private static final double BASE_REACH = 6;
 
     /** Whether the segment from {@code a} to {@code b} passes through the box {x0, y0, z0, x1, y1, z1}. */
     private static boolean crosses(double[] a, double[] b, double[] box) {

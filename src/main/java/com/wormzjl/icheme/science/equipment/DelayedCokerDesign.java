@@ -19,11 +19,12 @@ final class DelayedCokerDesign extends UnitDesign {
     DelayedCokerDesign() {
         // minSupport: The bottom flanges 8 m up at least: the unheading valves, the switch deck and the chutes hang
         // under the table.
+        // Layout 2: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(4, 10, .5,
                 1, 2,
                 8, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "delayed_coker.drum", "delayed_coker.pairs", "delayed_coker.flange", true,
-                1));
+                2));
     }
 
     @Override

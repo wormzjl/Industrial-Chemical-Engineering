@@ -423,7 +423,7 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
     private static final Set<Mesh.Material> SHEEN = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE,
             Mesh.Material.CLADDING, Mesh.Material.SUPPORT,
             Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR, Mesh.Material.AC_HEADER, Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE,
-            Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
+            Mesh.Material.PUMP_FINS, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
             // The terminal lid, painted like the motor box it sits on.
             Mesh.Material.MOTOR_TERMINAL_COVER,
             Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING,
@@ -438,7 +438,9 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             // The substation's doors (SUBSTATION_LOOK_REVIEW.md).
             Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL,
             // A burner's enamelled fan housing (batch 2026-12-12-boiler-finish).
-            Mesh.Material.BURNER_CASING);
+            Mesh.Material.BURNER_CASING,
+            // An LP hood's smooth plate and its relief diaphragm (batch 2026-12-22-model-texture-review).
+            Mesh.Material.TURBINE_HOOD, Mesh.Material.RELIEF_DISC);
 
     /**
      * A fixed highlight over the shade of a round body's vertex with normal (nx, nz): {@code k |nz|^8} and half as much

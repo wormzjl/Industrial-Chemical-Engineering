@@ -42,7 +42,7 @@ snapshot.
 | **State and equations** | | |
 | `V3DryMeshState` (pp) | Internal state: component liquid and vapour flows, temperatures, free water; never leaves the solver | 187 |
 | `V3DryMeshCoordinateMap` (pp) | Log-flow and kelvin Newton coordinates in ledger order | 151 |
-| `V3MeshResidualEvaluator`, `V3MeshResidual` (pp) | MESH residual assembly; the scaled vector held flat (`size`, `equation(i)`, `scaledValue(i)`; `rows()` for tests) | 672, 104 |
+| `V3MeshResidualEvaluator`, `V3MeshResidual` (pp) | MESH residual assembly; the scaled vector held flat (`size`, `equation(i)`, `scaledValue(i)`; `rows()` for tests); `Reference`: a state's stage properties, equilibrium terms and phase energies, which an evaluation of a state beside it takes for every phase left as it was | 759, 104 |
 | `V3StageEquilibriumRatios` (pp) | Per-node K = exp(ln φ_L − ln φ_V) of a candidate, for deciding and auditing an absent phase | 136 |
 | `V3WetTraySet`, `V3FreeWaterContinuation` (pp) | The trays with free water, frozen for one solve; the parametric free-water search | 303, 461 |
 | [`V3CondenserPhaseBranch`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3CondenserPhaseBranch.java), `V3CondenserComponentPhases`, `V3CondenserPhaseTransition` (pp) | The hydrocarbon condenser branch (`TWO_PHASE`, `LIQUID_ONLY`, `VAPOR_ONLY`); its component rule; the request-local condenser flash projection | 8, 42, 119 |
@@ -50,12 +50,12 @@ snapshot.
 | `V3FloorLift` (pp) | Before an attempt derives its support (`liftFloorSupport`): restores a removed point its neighbours deliver to (`deliveredInflow`, `reinsertRemovedPoint`), a one-phase point's absent phase (`liftAbsentPhase`), caps a retained point far above its inflow (`capOversizedPoint`, `OVERSIZED_SEED_FACTOR`); `componentFloor` | 247 |
 | **Jacobian and Newton** | | |
 | `V3BlockJacobianAssembler`, `V3BlockJacobian` (pp) | The stage tri-block Jacobian: exact material rows and local thermo probes (`assembleLocal`); an off-band guard | 699, 146 |
-| `V3FiniteDifferenceJacobian` (pp) | The whole-system FD Jacobian (`evaluateCompact`, `evaluate`), for the coarse-FD recovery | 382 |
-| `V3SimultaneousColumnSolver` (pp) | Damped Newton, Armijo search, fallbacks, the final-step certificate (`verifyFinalNewtonCorrection`); `solve`, `RungBudget`, `Attempt`; nested `NewtonTrace` | 1146 |
+| `V3FiniteDifferenceJacobian` (pp) | The whole-system FD Jacobian (`evaluateCompact`, `evaluate`), for the coarse-FD recovery; every probe reads the base point's `Reference` | 399 |
+| `V3SimultaneousColumnSolver` (pp) | Damped Newton, Armijo search, fallbacks, the final-step certificate (`verifyFinalNewtonCorrection`); `solve`, `RungBudget`, `Attempt`; nested `NewtonTrace`; a refused certificate leaves its fine Jacobian and direct solve to the step from the same state (`FineSystem`) | 1161 |
 | `V3NormalEquations` (pp) | Attempt-local normal products for the regularized correction's damping trials | 169 |
 | `V3SolveScratch` (pp) | The banded solver's workspace and the local Jacobian's blocks, one set per calculation (`within`); counts band factorizations by call site (`Factorization`); keeps the untruncated feed flash (`FEED_FLASHES`) | 183 |
 | [`V3BandedMatrix`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/linalg/V3BandedMatrix.java) (`linalg/`) | Band storage | 85 |
-| [`V3BandedPivotedSolver`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/linalg/V3BandedPivotedSolver.java) | Row-equilibrated LU with partial pivoting inside the band (dgbtrf layout); `solve`; `holdsNegativeZero`; the pooled `Workspace` counts entries updated, full-width entries and full-width solves | 479 |
+| [`V3BandedPivotedSolver`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/linalg/V3BandedPivotedSolver.java) | Row-equilibrated LU with partial pivoting inside the band (dgbtrf layout, an array per row, a column in one slot for the rows of a block of 64); `solve`; `holdsNegativeZero`; the pooled `Workspace` counts entries updated, full-width entries and full-width solves | 484 |
 | **Thermo (`v3/thermo`)** | | |
 | [`V3ThermoModel`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/thermo/V3ThermoModel.java), [`V3ThermoDerivatives`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/thermo/V3ThermoDerivatives.java) | The hydrocarbon property boundary (fugacity, enthalpy, TP flash; the phase argument `PengRobinsonKernel.Root`); its optional derivatives | 22, 29 |
 | [`V3PengRobinsonThermo`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/thermo/V3PengRobinsonThermo.java) | The PR78 façade on a registered package: `fromRegisteredPackage`, `flashTP`, `columnIdentity` | 309 |
@@ -148,8 +148,9 @@ One rung, inside `V3AttemptLoop.solveSingleProblem` ([column-v3.md](column-v3.md
   coarse recovery); damped Gauss-Newton and normalised-gradient fallbacks limited to 0.25 log-flow and 10 K per step.
 - **Band LU** (`V3BandedPivotedSolver`): the swap and update stop at the pivot rows' extent
   ju = max(ju, min(pivotRow + ku, n − 1)); a band holding a −0.0 after row scaling takes the full width
-  (`holdsNegativeZero`), so the bits are a full-width elimination's; the update loop runs alone, then the growth maximum
-  in its own pass.
+  (`holdsNegativeZero`), so the bits are a full-width elimination's; the update (`subtract`) runs as vector
+  arithmetic on two arrays at one index; the growth maximum reads a row in its own pass, and only where the row's bound
+  (its own plus the multiplier times the pivot row's) passes the maximum so far.
 - **Factorization counts** (`V3SolveScratch.Factorization`): an accepted solve's last solver event reads
   `band factorizations: newton n, local block n, verify direct n, verify damped n, damped fallback n, total n`.
 - **Energy shift** (`V3EnergyShiftPredictor`, [column-v3.md](column-v3.md)): at most 40 K per tray.
@@ -188,4 +189,4 @@ Column tests run on the game's medium crude preset (`V3TestInputs.mediumCrudeInp
   network together (both gate groups list the module in `build.gradle`).
 - The Rust column library (a band LU through JNI, default off) was archived on 2026-11-17: `tools/rust-column-archive/`.
 
-**Snapshot:** `410c37fcb`, 2026-11-16.
+**Snapshot:** `7df9f690b`, 2026-12-22 (residual, FD Jacobian, Newton loop and band LU; the rest `410c37fcb`, 2026-11-16).

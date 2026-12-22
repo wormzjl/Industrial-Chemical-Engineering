@@ -42,11 +42,12 @@ final class TankDesign extends UnitDesign {
         // minLength: The shell's height: 4 to 24 m (photo survey: large crude tanks stand 15 to 22 m).
         // minSupport: At grade on its ringwall.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(4, 40, 1,
                 4, 24,
                 0, 0,
                 Orientation.VERTICAL, "tank.diameter", "tank.shell", null, false,
-                3));
+                4));
     }
 
     /** A new tank's shell: 0.6 D (the concept sheet's 20 m tank on a 12 m shell), within its range. */
@@ -77,10 +78,24 @@ final class TankDesign extends UnitDesign {
         floatingRoofTank(u, p, true, new double[]{gauge.x(), gauge.z()}, gaugeLow(), p.fill(), gauge.out());
         u.nozzles.add(nozzle(Role.BOTTOM, p, -1, .5));
         u.nozzles.add(nozzle(Role.BOTTOM, p, 1, .5));
-        u.nozzles.add(nozzle(Role.OVERFLOW, p, -1, p.shell() - .5));
+        overflow(u, p);
         u.fluidPoint = new double[]{p.a(), .01, p.a() - p.r() + .02};
     }
 
+
+    /** The overflow and its mouth, seen in the open tank: a pipe of its own size there, the neck rooted in it at every connected size. */
+    private static void overflow(ProcessUnit u, Plan p) {
+        var nozzle = nozzle(Role.OVERFLOW, p, -1, p.shell() - .5);
+        double r = p.defaultOd() / 2, bore = .86 * r;
+        u.rootedNozzle(nozzle, r, Mesh.Material.PIPE, 0);
+        int sides = PipeSizes.sides(2 * r);
+        var in = new Mesh.Frame(nozzle.base(), new double[]{0, 0, 1}, new double[]{1, 0, 0});
+        var pipework = u.mesh.pipework(Role.OVERFLOW);
+        pipework.annulus(in, bore, r, 0, sides, 1, Mesh.Material.PIPE);
+        // The neck starts just inside the plate's inner face, which the mouth's dark stands clear of.
+        pipework.bore(in, bore, -.008, 0, sides, Mesh.Material.PIPE);
+        pipework.disc(in, bore, -.008, sides, 1, Mesh.Material.OPENING);
+    }
 
     /** The level gauge's chamber bottom over grade, m: where its bands start. */
     static double gaugeLow() {

@@ -163,7 +163,9 @@ public final class IChemE {
         builder.push("equipment");
         EQUIPMENT_PRIMARY_COLOUR = builder
                 .comment("Primary colour of new equipment designs as #RRGGBB: shell, heads, cladding and unit casings.",
-                        "Built-in: RAL 9006 white aluminium. The constructor's Paint page changes it per design.")
+                        "Built-in (#A1A1A0, RAL 9006 white aluminium): pumps, compressors, motors and gearboxes start in blue,",
+                        "generators in green, tanks and spheres in white, everything else in white aluminium.",
+                        "Any other colour here is every design's. The constructor's Paint page changes it per design.")
                 .define("primaryColour", Paint.hex(Paint.CONSTRUCTION_DEFAULT.body()), Paint::isHex);
         EQUIPMENT_SECONDARY_COLOUR = builder
                 .comment("Secondary colour of new equipment designs as #RRGGBB: skirts, saddles and steelwork.",
@@ -493,9 +495,13 @@ public final class IChemE {
         return EQUIPMENT_SHEEN.get().floatValue();
     }
 
-    /** The paint of a new equipment design: the config's primary and secondary colours. */
-    public static Paint defaultPaint() {
-        return new Paint(Paint.parseHex(EQUIPMENT_PRIMARY_COLOUR.get()), Paint.parseHex(EQUIPMENT_SECONDARY_COLOUR.get()));
+    /**
+     * The paint of a new design of {@code kind}: the config's primary and secondary colours, its family's own body colour
+     * ({@link Paint#construction}) while the primary is the built-in one.
+     */
+    public static Paint defaultPaint(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind kind) {
+        int primary = Paint.parseHex(EQUIPMENT_PRIMARY_COLOUR.get());
+        return new Paint(primary == Paint.CONSTRUCTION_DEFAULT.body() ? Paint.construction(kind).body() : primary, Paint.parseHex(EQUIPMENT_SECONDARY_COLOUR.get()));
     }
 
     public static boolean calculationLoggingEnabled() {

@@ -286,9 +286,9 @@ final class BatchStillDesign extends UnitDesign {
      */
     private static void solidFeed(ProcessUnit u, StillPlan p, double x0, double z0, double g, double wd) {
         double z = StillPlan.POT_Z, x = StillPlan.POT_X, yi = Math.max(.25, g), half = .16, top = yi + .22;
-        // The intake box, its open mouth dark on the x = 0 face.
+        // The intake box, its open mouth on the x = 0 face.
         u.box(new double[]{0, yi - .2, z - half}, new double[]{.3, top, z + half}, Mesh.ALL_FACES & ~1, Material.STEELWORK, true);
-        u.box(new double[]{0, yi - .17, z - half + .03}, new double[]{.002, top - .03, z + half - .03}, 1, Material.OPENING, false);
+        mouth(u, 0, new double[]{0, yi - .2, z - half}, new double[]{0, top, z + half});
         u.mark("item_inlet", new double[]{0, yi - .17, z - half + .03}, new double[]{.05, top - .03, z + half - .03});
         u.itemInlet = new double[]{0, yi, z, -1, 0, 0};
         // The screw's trough into the setting, its flange on the wall; the gear motor on the box.
@@ -300,8 +300,33 @@ final class BatchStillDesign extends UnitDesign {
         // The ash pit's discharge chute: from under the firing door forward to the front face, open there.
         double cw = Math.min(.36, .8 * wd), lo = .02, hi = Math.min(.3, g - .06);
         u.box(new double[]{x - cw / 2, lo, 0}, new double[]{x + cw / 2, hi, z0}, Mesh.ALL_FACES & ~16, Material.STEELWORK, true);
-        u.box(new double[]{x - cw / 2 + .03, lo + .03, 0}, new double[]{x + cw / 2 - .03, hi - .03, .002}, 16, Material.OPENING, false);
+        mouth(u, 2, new double[]{x - cw / 2, lo, 0}, new double[]{x + cw / 2, hi, 0});
         u.ashOutlet = new double[]{x, (lo + hi) / 2, 0, 0, 0, -1};
+    }
+
+    /** A steel box's open mouth on its low face across frame axis {@code axis} (0 x, 2 z): a rim 0.03 m wide, dark 0.05 m in. */
+    private static void mouth(ProcessUnit u, int axis, double[] lo, double[] hi) {
+        double rim = .03, depth = .05;
+        int side = 2 - axis, front = axis == 0 ? 1 : 16, low = axis == 0 ? 32 : 2, high = axis == 0 ? 16 : 1;
+        double[] p = lo.clone(), q = hi.clone();
+        q[axis] = lo[axis] + depth;
+        q[1] = lo[1] + rim;
+        u.mesh.box(p.clone(), q.clone(), front | 8, Material.STEELWORK);
+        p[1] = hi[1] - rim;
+        q[1] = hi[1];
+        u.mesh.box(p.clone(), q.clone(), front | 4, Material.STEELWORK);
+        p[1] = lo[1] + rim;
+        q[1] = hi[1] - rim;
+        q[side] = lo[side] + rim;
+        u.mesh.box(p.clone(), q.clone(), front | low, Material.STEELWORK);
+        p[side] = hi[side] - rim;
+        q[side] = hi[side];
+        u.mesh.box(p.clone(), q.clone(), front | high, Material.STEELWORK);
+        p[side] = lo[side] + rim;
+        q[side] = hi[side] - rim;
+        p[axis] = q[axis];
+        q[axis] += .002;
+        u.mesh.box(p, q, front, Material.OPENING);
     }
 
     /**
@@ -376,7 +401,7 @@ final class BatchStillDesign extends UnitDesign {
         u.mesh.hoop(up, rh, rh + .02, y0, y0 + .04, n, p.finish());
         u.mesh.prism(up, rh, y0, y1, n, p.finish());
         u.mesh.head(up, rh, y1, rh / 2, n, p.finish());
-        u.mesh.disc(new Frame(new double[]{x, (y0 + y1) / 2, z - rh - .004}, new double[]{0, 0, -1}, new double[]{1, 0, 0}), .4 * rh, 0, 12, 1, Material.GLASS);
+        porthole(u, x, (y0 + y1) / 2, z, rh, .4 * rh, .5 * rh, p.finish());
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y0, y1, rh, rh / 2));
         u.round(x, z, y0, y1, rh, 1);
     }
@@ -411,9 +436,9 @@ final class BatchStillDesign extends UnitDesign {
         u.roundedTube(ra, 12, p.line(), arm);
         u.pipeSolid(ra, arm);
         // Cooling water in at the cold front end, from under its channel a row under the condenser (a free block from the
-        // vent's flange a row over it), out at the back end.
+        // vent's flange a row over it), out at the back end. It starts on the channel's axis, its end inside.
         double wr = .03 + .01 * d, yw = yk - 1;
-        u.roundedPipe(wr, Material.PIPE, Role.WATER_INLET, new double[]{cx, yk - .9 * rk, .5},
+        u.roundedPipe(wr, Material.PIPE, Role.WATER_INLET, new double[]{cx, yk, .5},
                 new double[]{cx, yw, .5}, new double[]{cx, yw, .3});
         u.rootedNozzle(ProcessUnit.end(Role.WATER_INLET, new double[]{cx, yw, .3}, 2, -1, 2 * wr), wr, Material.PIPE);
         u.pipe(wr, Material.PIPE, true, Role.WATER_OUTLET, new double[]{cx, yk, ch1}, new double[]{cx, yk, 2.7});
@@ -480,6 +505,8 @@ final class BatchStillDesign extends UnitDesign {
         u.roundedTube(ra, 12, p.line(), arm);
         u.pipeSolid(ra, arm);
         u.post(StillPlan.SPOUT_X, z, 0, yv - ra - .01, .06, true);
+        // The saddle on the post's top, the neck lying in it.
+        u.box(new double[]{StillPlan.SPOUT_X - .04, yv - ra - .01, z - ra - .015}, new double[]{StillPlan.SPOUT_X + .04, yv - .2 * ra, z + ra + .015}, Material.STEELWORK, false);
         u.rootedNozzle(ProcessUnit.end(Role.VAPOUR_OUTLET, outlet, 0, 1, 2 * ra), ra, p.line());
     }
 
@@ -494,12 +521,22 @@ final class BatchStillDesign extends UnitDesign {
         for (int k = 0; k < p.options().stages(); k++) {
             double yk = y0 + .25 + .3 * k;
             u.mesh.hoop(up, rc, rc + .02, yk - .14, yk - .11, n, p.finish());
-            var face = new Frame(new double[]{x, yk, z - rc - .006}, new double[]{0, 0, -1}, new double[]{1, 0, 0});
-            u.mesh.ring(face, .5 * rc, .62 * rc, -.006, .004, 12, 2, p.finish());
-            u.mesh.disc(face, .5 * rc, 0, 12, 1, Material.GLASS);
+            porthole(u, x, yk, z, rc, .5 * rc, .62 * rc, p.finish());
         }
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y0, yt, rc + .02, rc / 2));
         u.round(x, z, y0, yt, rc, 1);
+    }
+
+    /**
+     * A porthole at height {@code y} on the front of a round wall of radius {@code r} about the vertical axis at (x, z): a
+     * barrel of radius {@code rim} from inside the wall, which falls away behind it, to 1 cm out, the glass set back in it.
+     */
+    private static void porthole(ProcessUnit u, double x, double y, double z, double r, double glass, double rim, Material finish) {
+        var face = new Frame(new double[]{x, y, z - r - .006}, new double[]{0, 0, -1}, new double[]{1, 0, 0});
+        u.mesh.prism(face, rim, Math.sqrt(r * r - rim * rim) - r - .03, .004, 12, finish);
+        u.mesh.annulus(face, glass, rim, .004, 12, 1, finish);
+        u.mesh.bore(face, glass, 0, .004, 12, finish);
+        u.mesh.disc(face, glass, 0, 12, 1, Material.GLASS);
     }
 
     /** A sight glass on a line: a glass barrel of radius {@code r} from {@code start} along the unit {@code dir} for {@code length}, a {@code collar} at each end. */

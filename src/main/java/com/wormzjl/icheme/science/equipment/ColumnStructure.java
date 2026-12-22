@@ -42,6 +42,8 @@ final class ColumnStructure {
      * their landings; every other kind climbs in one, {@link Access#climbs}).
      */
     static final int MIN_PITCH = 3, MAX_CLIMB = 9;
+    /** The opening of a slim column whose ladders leave no room for a larger cover, m. */
+    private static final double SMALLEST_MANWAY = .45;
     /** The two ladder positions (back-right and back-left diagonals) and the manways' (the back). */
     static final double LADDER_A = 3 * Math.PI / 4, LADDER_B = Math.PI / 4, BACK = Math.PI / 2;
 
@@ -670,7 +672,9 @@ final class ColumnStructure {
             Access.handrail(mesh, run, p.level(), plan.deckRadius() - outer, p.closedFrom(), p.closedTo());
         }
         for (var manway : manways) manway.draw(mesh);
-        for (var climb : climbs) Access.ladder(ladders, climb, STANDOFF);
+        // The skirt is bare, narrower than the clad shell: the ladder's brackets reach it.
+        double bare = shape.radius(), skirtBack = outer - bare + Access.roundLadderBack(bare, n);
+        for (var climb : climbs) Access.ladder(ladders, climb, STANDOFF, Access.caged(climb.base(), climb.top()), skirtBack, shape.bottomTangent());
         davit(mesh);
     }
 
@@ -694,15 +698,24 @@ final class ColumnStructure {
 
     private void flashing(Mesh m, List<EquipmentShape.Nozzle> nozzles) {
         double r = outer + FLASHING;
-        for (double y : flashingHeights())
+        for (double y : flashingHeights()) {
+            var open = new boolean[n];
+            for (int i = 0; i < n; i++) open[i] = crossed(Math.PI * (2 * i + 1) / n, y + FLASHING / 2, nozzles);
             for (int i = 0; i < n; i++) {
                 double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
-                if (crossed((a0 + a1) / 2, y + FLASHING / 2, nozzles)) continue;
+                if (open[i]) continue;
                 var outward = radial((a0 + a1) / 2);
                 m.flat(List.of(at(r, a0, y), at(r, a1, y), at(r, a1, y + FLASHING), at(r, a0, y + FLASHING)), outward, Material.CLADDING);
                 m.flat(List.of(at(outer, a0, y + FLASHING), at(outer, a1, y + FLASHING), at(r, a1, y + FLASHING), at(r, a0, y + FLASHING)), UP, Material.CLADDING);
                 m.flat(List.of(at(outer, a0, y), at(outer, a1, y), at(r, a1, y), at(r, a0, y)), DOWN, Material.CLADDING);
+                // Its cut ends beside a nozzle or a manway.
+                for (int s = -1; s <= 1; s += 2) {
+                    if (!open[Math.floorMod(i + s, n)]) continue;
+                    double a = s < 0 ? a0 : a1;
+                    m.flat(List.of(at(outer, a, y), at(r, a, y), at(r, a, y + FLASHING), at(outer, a, y + FLASHING)), radial(a + s * Math.PI / 2), Material.CLADDING);
+                }
             }
+        }
     }
 
     /** Whether a side nozzle or a manway passes through the cladding at angle {@code angle} and height {@code y}: the ring stops there. */
@@ -731,6 +744,16 @@ final class ColumnStructure {
         for (var nozzle : shape.nozzles())
             if (nozzle.axis() == 2 && nozzle.sign() > 0 && Math.abs(nozzle.base()[1] - y) < cover + PipeSizes.flange(PipeSizes.MAX_OUTSIDE) / 2 + .05) room = false;
         if (!room) size = MANWAY;
+        // On a slim column the ladders at the back diagonals stand in the cover's way: the largest opening whose cover passes between them.
+        double free = Double.POSITIVE_INFINITY;
+        for (var l : plan.ladders()) {
+            if (y + cover < l.base() || y - cover > l.top()) continue;
+            boolean cage = l.caged() && y + cover > l.base() + Access.CAGE_START;
+            double off = apart(l.angle(), BACK);
+            free = Math.min(free, rung * DeterministicMath.sin(off) - (cage ? Access.CAGE_HALF : LADDER_HALF) * DeterministicMath.cos(off) - .01);
+        }
+        for (double smaller : new double[]{MANWAY, Manway.SMALL, SMALLEST_MANWAY})
+            if (Manway.COVER_RATIO * size / 2 > free) size = Math.min(size, smaller);
         double r = size / 2;
         return new Manway(new double[]{axis, y, axis}, new double[]{0, 0, 1}, UP, size, Math.sqrt(apothem * apothem - r * r) - .03, outer, outer + MANWAY_REACH);
     }

@@ -46,11 +46,12 @@ import static com.wormzjl.icheme.science.equipment.ProcessUnit.clamp;
 final class FixedBedGasifierDesign extends UnitDesign {
     FixedBedGasifierDesign() {
         // minSupport: The ash lock's bottom valve 3 m up at least: the chute and the sluice or conveyor under it.
+        // Layout 2: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(2, 5, .25,
                 1, 1,
                 3, 5,
                 Orientation.VERTICAL, "fixed_bed_gasifier.diameter", null, "fixed_bed_gasifier.ash_lock", true,
-                1));
+                2));
     }
 
     @Override
@@ -182,10 +183,19 @@ final class FixedBedGasifierDesign extends UnitDesign {
             return up >= 1 ? 0 : r * Math.sqrt(1 - up * up);
         }
 
-        /** The widest round part from just under a floor's beams to half a metre over its deck. */
+        /** The widest round part from just under a floor's beams to half a metre over its deck: what stands on the floor keeps clear of it. */
         double opening(int level) {
+            return widest(level, .5);
+        }
+
+        /** The widest round part through a floor, from just under its beams to 0.15 m over its deck: its grating is cut round it. */
+        double hole(int level) {
+            return widest(level, Access.DECK + .15);
+        }
+
+        private double widest(int level, double over) {
             double widest = 0;
-            for (double y = level - BEAM; y <= level + .5 + 1e-9; y += .05) widest = Math.max(widest, radius(y));
+            for (double y = level - BEAM; y <= level + over + 1e-9; y += .05) widest = Math.max(widest, radius(y));
             return widest;
         }
     }
@@ -264,13 +274,13 @@ final class FixedBedGasifierDesign extends UnitDesign {
                     u.brace(new double[]{xb, front > back ? z0 + .2 : open[1] + .2}, new double[]{xb, front > back ? open[0] - .2 : z1 - .2}, lo, hi);
             }
             // The wash cooler's bay: two columns, beams out to them at the cooler's support, beams along it carrying the
-            // cooler's lugs.
+            // cooler's lugs; no deck lies on them, so their tops show.
             double ys = washTop() - .3, rw = washRadius();
             for (double z : new double[]{z0, z1}) {
-                u.post(xe, z, 0, ys, COLUMN, false);
-                u.beam(new double[]{x1, ys - BEAM, z - .1}, new double[]{xe, ys, z + .1});
+                u.post(xe, z, 0, ys, COLUMN, true);
+                u.box(new double[]{x1, ys - BEAM, z - .1}, new double[]{xe - COLUMN / 2, ys, z + .1}, Material.STEELWORK, true);
             }
-            for (double x : new double[]{xw - rw - .3, xw + rw + .1}) u.beam(new double[]{x, ys - BEAM, z0 + .1}, new double[]{x + .2, ys, z1 - .1});
+            for (double x : new double[]{xw - rw - .3, xw + rw + .1}) u.box(new double[]{x, ys - BEAM, z0 + .1}, new double[]{x + .2, ys, z1 - .1}, Material.STEELWORK, true);
             // The hoist beam on two posts over the roof, along x over the coal lock, reaching out over the wash cooler's
             // bay; its trolley parked east of the bunker.
             double roofWalk = st.roof + Access.DECK, yh = roofWalk + 3, xt = (a + st.rBunker + x1) / 2;
@@ -284,12 +294,12 @@ final class FixedBedGasifierDesign extends UnitDesign {
         /**
          * A house floor at {@code level} ({@link ProcessUnit#squareDeck}, on beams: no brackets): grating from the stair
          * tower's edge {@code west} to the east face and from the front face to the back round a square opening for the
-         * stack's widest part there ({@link Stack#opening}), filled round it; railed at the house's edges but over the
+         * stack's widest part there ({@link Stack#opening}), filled in to the stack at the deck ({@link Stack#hole}); railed at the house's edges but over the
          * tower's {@code landing} ({lo, hi} along z) on the west edge. Beams under the house's edges and round the opening.
          */
         void floor(int level, double west, double[] landing) {
-            double rh = st.opening(level) + Access.GAP, h = rh + Access.GAP, y0 = level - BEAM;
-            u.squareDeck(west, x1, z0, z1, level, 2, a, h, new double[]{c}, rh, rh < 1.5 ? 16 : 24, Access.RAILED, new double[][]{null, null, null, landing}, null);
+            double rh = st.hole(level) + Access.GAP, h = st.opening(level) + 2 * Access.GAP, y0 = level - BEAM;
+            u.squareDeck(west, x1, z0, z1, level, 2, a, h, new double[]{c}, rh, rh < 1.5 ? 16 : 24, Access.RAILED | Access.WALL_EDGE, new double[][]{null, null, null, landing}, null);
             u.beam(new double[]{x0, y0, z0}, new double[]{x1, level, z0 + FLANGE});
             u.beam(new double[]{x0, y0, z1 - FLANGE}, new double[]{x1, level, z1});
             u.beam(new double[]{x0, y0, z0 + FLANGE}, new double[]{x0 + FLANGE, level, z1 - FLANGE});

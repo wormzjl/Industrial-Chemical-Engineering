@@ -31,6 +31,11 @@ public final class PortMarkings {
     private PortMarkings() {
     }
 
+    /** The straight neck the shortest band takes before the face's flange plate, m. */
+    static double band() {
+        return SHORTEST + MARGIN + FLANGE_CLEARANCE;
+    }
+
     /** A nozzle's stream direction. */
     public enum Flow {
         IN, OUT, NONE

@@ -94,6 +94,8 @@ final class DelayedCokerDerrick {
         for (var c : corners) {
             double cx = x + c[0] * h, cz = z + c[1] * h;
             u.box(new double[]{cx - LEG / 2, y0, cz - LEG / 2}, new double[]{cx + LEG / 2, top, cz + LEG / 2}, ALL_FACES & ~(4 | 8), Material.STEELWORK, true);
+            double foot = LEG / 2 + .06;
+            u.box(new double[]{cx - foot, y0, cz - foot}, new double[]{cx + foot, y0 + ProcessUnit.BASE_PLATE, cz + foot}, ALL_FACES & ~4, Material.STEELWORK, false);
         }
         // Struts at each story, one diagonal a face a story, alternating; the front face's lowest story open.
         for (int k = 0; k < stories; k++) {

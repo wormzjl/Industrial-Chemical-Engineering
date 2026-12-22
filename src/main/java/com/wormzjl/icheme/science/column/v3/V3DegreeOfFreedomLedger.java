@@ -408,7 +408,8 @@ public final class V3DegreeOfFreedomLedger {
     /**
      * Kuhn's maximum matching of equations to unknowns: equations in ledger order, each visiting its references in
      * {@link UnknownId} order. The references arrive as unknown indexes in that order (P3 of batch
-     * 2026-11-13-codebase-review), so the augmenting order and the matching are those the records gave.
+     * 2026-11-13-codebase-review). An equation first looks for a free unknown among its own, then for one it can free: the
+     * matching found may be another one, its size, which is all that is read, is the same.
      */
     private static int maximumBipartiteMatching(int[][] references, int unknownCount) {
         int[] equationForUnknown = new int[unknownCount];
@@ -424,10 +425,15 @@ public final class V3DegreeOfFreedomLedger {
     private static boolean augment(
             int equation, int[][] references, int[] equationForUnknown, int[] visitedAt, int search) {
         for (int unknown : references[equation]) {
+            if (equationForUnknown[unknown] == -1) {
+                equationForUnknown[unknown] = equation;
+                return true;
+            }
+        }
+        for (int unknown : references[equation]) {
             if (visitedAt[unknown] == search) continue;
             visitedAt[unknown] = search;
-            if (equationForUnknown[unknown] == -1
-                    || augment(equationForUnknown[unknown], references, equationForUnknown, visitedAt, search)) {
+            if (augment(equationForUnknown[unknown], references, equationForUnknown, visitedAt, search)) {
                 equationForUnknown[unknown] = equation;
                 return true;
             }

@@ -158,14 +158,14 @@ final class SubstationDesign extends UnitDesign {
         for (int s : new int[]{-1, 1})
             u.box(new double[]{x - hl - .05, pit, z + s * .6 * hw - .06 * q}, new double[]{x + hl + .05, skid, z + s * .6 * hw + .06 * q}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
         u.box(new double[]{x - hl, skid, z - hw}, new double[]{x + hl, top, z + hw}, Mesh.ALL_FACES & ~8, Material.TRANSFORMER, false);
-        u.box(new double[]{x - hl - rim, top, z - hw - rim}, new double[]{x + hl + rim, lid, z + hw + rim}, Material.TRANSFORMER, false);
+        u.box(new double[]{x - hl - rim, top, z - hw - rim}, new double[]{x + hl + rim, lid, z + hw + rim}, Material.CABINET, false);
         u.solids.add(ProcessUnit.Solid.box(new double[]{x - hl - rim, pit, z - hw - rim}, new double[]{x + hl + rim, lid, z + hw + rim}));
         // The front wall's stiffeners and its belt.
         int ribs = Math.clamp((int) Math.round(length / .55), 2, 7);
         double rib = .04 + .015 * q, proud = .03 + .02 * q;
         for (int k = 0; k < ribs; k++) {
             double xr = x - hl + (k + .5) * length / ribs;
-            u.box(new double[]{xr - rib, skid + .05, z - hw - proud}, new double[]{xr + rib, top - .02, z - hw}, Mesh.ALL_FACES & ~(8 | 32), Material.TRANSFORMER, false);
+            u.box(new double[]{xr - rib, skid + .05, z - hw - proud}, new double[]{xr + rib, top - .02, z - hw}, Mesh.ALL_FACES & ~32, Material.TRANSFORMER, false);
         }
         // The cable box on the front wall's middle, its duct down into the trench.
         double bw = .15 * q + .12, bh = .25 * q + .2, bd = .1 * q + .08, by = skid + .3 * height;
@@ -181,16 +181,16 @@ final class SubstationDesign extends UnitDesign {
             u.box(new double[]{xp - panel, low, r0}, new double[]{xp + panel, high, r1}, Material.TRANSFORMER, false);
         }
         for (double y : new double[]{low + 1.5 * header, high - 1.5 * header}) {
-            u.mesh.cylinder(new Frame(new double[]{0, y, (r0 + r1) / 2}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), header, first - pitch / 2, first + (panels - .5) * pitch, 8, Material.TRANSFORMER);
+            u.mesh.cylinder(new Frame(new double[]{0, y, (r0 + r1) / 2}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), header, first - pitch / 2, first + (panels - .5) * pitch, 8, Material.CABINET);
             for (int s : new int[]{-1, 1})
-                u.mesh.cylinder(new Frame(new double[]{x + s * .3 * length + pitch / 2 * (panels % 2 == 0 ? 0 : 1), y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), .8 * header, z + hw, (r0 + r1) / 2, 8, Material.TRANSFORMER);
+                u.mesh.cylinder(new Frame(new double[]{x + s * .3 * length + pitch / 2 * (panels % 2 == 0 ? 0 : 1), y, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}), .8 * header, z + hw, (r0 + r1) / 2, 8, Material.CABINET);
         }
         u.solids.add(ProcessUnit.Solid.box(new double[]{first - pitch / 2, low, z + hw}, new double[]{first + (panels - .5) * pitch, high, r1}));
         // The conservator over the cover's back half on two legs, its relay pipe with the gas relay's box, its breather
         // down the +x end wall: a silica-gel cylinder (orange) at a hand's height.
         double rc = .1 * q + .1, yc = lid + .15 * q + .1 + rc, zc = z + .3 * hw, lc = .35 * length;
         var along = new Frame(new double[]{0, yc, zc}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
-        u.mesh.cylinder(along, rc, x - lc, x + lc, ProcessUnit.sides(2 * rc), Material.TRANSFORMER);
+        u.mesh.cylinder(along, rc, x - lc, x + lc, ProcessUnit.sides(2 * rc), Material.CABINET);
         for (int s : new int[]{-1, 1})
             u.box(new double[]{x + s * .7 * lc - .03 * q - .02, lid, zc - .6 * rc}, new double[]{x + s * .7 * lc + .03 * q + .02, yc - .7 * rc, zc + .6 * rc}, Mesh.ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
         double relay = .015 + .01 * q;
@@ -216,11 +216,13 @@ final class SubstationDesign extends UnitDesign {
     /** A bushing standing at (x, y, z): a turret, the porcelain's tapered column with four sheds, a cap. */
     private static void bushing(ProcessUnit u, double x, double y, double z, double r, double turret, double porcelain) {
         var up = Frame.of(new double[]{x, 0, z}, 1, 1);
-        u.mesh.cylinder(up, 1.8 * r, y, y + turret, 8, Material.TRANSFORMER);
+        u.mesh.cylinder(up, 1.8 * r, y, y + turret, 8, Material.CABINET);
         u.mesh.frustum(up, r, .65 * r, y + turret, y + turret + porcelain, 8, Material.PORCELAIN);
+        u.mesh.annulus(up, .5 * r, .65 * r, y + turret + porcelain, 8, 1, Material.PORCELAIN);
         for (int k = 0; k < 4; k++) {
-            double ys = y + turret + (k + .6) * porcelain / 4.4, rs = (1.9 - .2 * k) * r;
-            u.mesh.frustum(up, rs, .8 * r, ys, ys + .07 * porcelain, 8, Material.PORCELAIN);
+            // A shed closes on the column, which narrows by 0.35 r over its height.
+            double rise = (k + .6) / 4.4, ys = y + turret + rise * porcelain, rs = (1.9 - .2 * k) * r;
+            u.mesh.frustum(up, rs, (.98 - .35 * (rise + .07)) * r, ys, ys + .07 * porcelain, 8, Material.PORCELAIN);
             u.mesh.disc(up, rs, ys, 8, -1, Material.PORCELAIN);
         }
         u.mesh.cylinder(up, .5 * r, y + turret + porcelain, y + turret + porcelain + .5 * r, 8, Material.PIPE);
@@ -231,7 +233,15 @@ final class SubstationDesign extends UnitDesign {
         double r = .012 + .006 * q;
         for (int k = 0; k < 3; k++) {
             double xa = from[0] + k * from[1], xb = to[0] + k * to[1], stub = .08 + .03 * q;
-            u.line(r, 6, Material.COPPER, new double[]{xa, from[2], from[3]}, new double[]{xa, from[2] + stub, from[3]}, new double[]{xb, to[2] + .1, to[3]}, new double[]{xb, to[2], to[3]});
+            double[][] run = {{xa, from[2], from[3]}, {xa, from[2] + stub, from[3]}, {xb, to[2] + .1, to[3]}, {xb, to[2], to[3]}};
+            u.line(r, 6, Material.COPPER, run);
+            // The turns are sharp: the legs' ends show beside the ball there, so they are closed.
+            for (int leg = 0; leg < 3; leg++) {
+                double[] along = Mesh.sub(run[leg + 1], run[leg]), dir = Mesh.unit(along);
+                var f = new Frame(run[leg], dir, Mesh.unit(Mesh.cross(dir, Math.abs(dir[1]) < .9 ? new double[]{0, 1, 0} : new double[]{1, 0, 0})));
+                if (leg > 0) u.mesh.pipework().disc(f, r, 0, 6, -1, Material.COPPER);
+                if (leg < 2) u.mesh.pipework().disc(f, r, Math.sqrt(Mesh.dot(along, along)), 6, 1, Material.COPPER);
+            }
         }
     }
 
@@ -258,8 +268,10 @@ final class SubstationDesign extends UnitDesign {
             u.mesh.box(new double[]{xa, base + (power ? .75 : .1), z0 - .02}, new double[]{xb, top - .1, z0}, Mesh.ALL_FACES & ~32, Material.CABINET, 4,
                     power ? Material.SWITCHGEAR_PANEL : Material.CABINET_DOOR);
             u.mesh.box(new double[]{xa, base + .1, z1}, new double[]{xb, top - .1, z1 + .02}, Mesh.ALL_FACES & ~16, Material.CABINET, 5, Material.CABINET_DOOR);
-            if (power)
-                u.box(new double[]{xa + .08, base + .08, z0 - .012}, new double[]{xb - .08, base + .65, z0}, Mesh.ALL_FACES & ~32, Material.STEELWORK, false);
+            if (!power) continue;
+            u.box(new double[]{xa + .08, base + .08, z0 - .012}, new double[]{xb - .08, base + .65, z0}, Mesh.ALL_FACES & ~32, Material.STEELWORK, false);
+            // No safety sign over the breaker door's meters and handles.
+            u.signClear.add(new double[]{xa, base + .7, z0 - .02 - EquipmentSigns.BRACKET - EquipmentSigns.THICK, xb, top - .1, z0 - .02});
         }
         for (int side = 0; side < 2; side++) {
             double xl = side == 0 ? x0 : x1, out = side == 0 ? -1 : 1;
@@ -289,7 +301,7 @@ final class SubstationDesign extends UnitDesign {
 
     /**
      * Battery cabinets from (x, z): rows of up to eight under one roof on a skid, a door each on the row's front, a thermal
-     * unit with its louvre on each cabinet's roof, corner posts with lifting castings.
+     * unit with its louvre on each cabinet's roof, lifting castings on the row's top corners, in the cabinets' paint.
      */
     private static void battery(ProcessUnit u, double x, double z, int modules) {
         int rows = (modules + ROW - 1) / ROW, per = (modules + rows - 1) / rows;
@@ -297,7 +309,7 @@ final class SubstationDesign extends UnitDesign {
             double x0 = x + .15, x1 = x0 + per * CABINET_WIDTH, z0 = z + .1 + row * (CABINET_DEPTH + AISLE), z1 = z0 + CABINET_DEPTH;
             double base = SLAB + BASE, top = base + CABINET_HEIGHT;
             u.box(new double[]{x0 + .03, SLAB, z0 + .03}, new double[]{x1 - .03, base, z1 - .03}, Mesh.ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
-            u.box(new double[]{x0, base, z0}, new double[]{x1, top, z1}, Mesh.ALL_FACES & ~4, Material.CABINET, false);
+            u.box(new double[]{x0, base, z0}, new double[]{x1, top, z1}, Material.CABINET, false);
             u.solids.add(ProcessUnit.Solid.box(new double[]{x0, SLAB, z0}, new double[]{x1, top + .3, z1}));
             for (int k = 0; k < per; k++) {
                 double xa = x0 + k * CABINET_WIDTH;
@@ -308,7 +320,7 @@ final class SubstationDesign extends UnitDesign {
             }
             for (double xc : new double[]{x0, x1})
                 for (double zc : new double[]{z0, z1})
-                    u.box(new double[]{xc - .06, top - .12, zc - .06}, new double[]{xc + .06, top + .04, zc + .06}, Material.STEELWORK, false);
+                    u.box(new double[]{xc - .06, top - .12, zc - .06}, new double[]{xc + .06, top + .04, zc + .06}, Material.CABINET, false);
         }
     }
 

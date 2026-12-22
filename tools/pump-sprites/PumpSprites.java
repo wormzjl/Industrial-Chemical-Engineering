@@ -145,8 +145,8 @@ public class PumpSprites {
 
     /**
      * A drain-rim baseplate's deck, stretched over it (built for a deck about 1.7 times as long as it is wide): the
-     * mounting ledge with its anchor nuts at each side, the raised rim, the deck falling to its drain at the front end
-     * (the sprite's foot), two grout holes on its centre line.
+     * mounting ledge at each side, the raised rim, the plain deck. Bolts and holes are no part of it: stretched over a
+     * deck of another shape they became black blocks that read as holes (owner, 2026-12-22).
      */
     static double[][] base() {
         int n = 64;
@@ -160,17 +160,6 @@ public class PumpSprites {
             if (side == 6 && end >= 1) v = BODY * .7;
             if (side >= 6 && end == 0) v = BODY * 1.06;
             if (side >= 7 && end == 1) v = BODY * .72;
-            // Anchor nuts on the ledges.
-            for (int row : new int[]{6, 31, 57})
-                if (side >= 1 && side <= 2 && (y == row || y == row + 1)) v = y == row ? .6 : .42;
-            // The drain at the front end and the grout holes.
-            double dr = Math.hypot(x + .5 - 32, (y + .5 - 58) * 1.7);
-            if (dr < 2.2) v = .22;
-            else if (dr < 3.2) v = BODY * .62;
-            for (int row : new int[]{20, 41}) {
-                double g = Math.hypot(x + .5 - 32, (y + .5 - row) * 1.7);
-                if (g < 3.4) v = BODY * (g < 2.2 ? .66 : y < row ? 1.05 : .8);
-            }
             out[y][x] = v;
         }
         return out;
@@ -188,13 +177,13 @@ public class PumpSprites {
             int end = Math.min(x, n - 1 - x);
             boolean web = y >= 5 && y <= 25;
             if (y == 0) v *= 1.05;
-            if (y == 4) v *= end <= 1 ? .9 : .5;
+            if (y == 4) v *= end <= 1 ? .92 : .74;
             if (web) {
                 if (end <= 1) v *= .95;
-                else if (end == 2) v *= .6;
+                else if (end == 2) v *= .8;
                 else if (x == 10 || x == 20) v *= 1.0;
-                else if (x == 11 || x == 21) v *= .6;
-                else v *= .76 + .02 * (y - 5) / 20.0;
+                else if (x == 11 || x == 21) v *= .8;
+                else v *= .86 + .02 * (y - 5) / 20.0;
             }
             if (y == 26) v *= end <= 1 ? .9 : 1.04;
             if (y == 31) v *= .72;
@@ -204,36 +193,40 @@ public class PumpSprites {
     }
 
     /** The guard's safety yellow, as equipment_guard.png has it. */
-    static final int[] YELLOW = {226, 182, 42}, OPENING = {52, 44, 26};
+    static final int[] YELLOW = {226, 182, 42}, OPENING = {92, 78, 42};
 
     /**
      * One framed expanded-metal panel of a coupling guard, unpainted (its own yellow): a seam at the panel's edge, a
      * rolled frame lit on its upper and left side, a plain band (what the end plates sample), and the
-     * mesh: diamonds 8 texels wide and 5 high, their strands lit on one diagonal and shaded on the other, the dark coupling
-     * showing through the openings.
+     * mesh: diamonds 8 texels wide and 7 high, their strands lit on one diagonal and shaded on the other, the shaded
+     * coupling behind the openings. Each texel is the mean of sixteen points: single points broke the strands into steps.
      */
     static int[][] guard() {
         int n = 64;
         var out = new int[n][n];
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
             int edge = Math.min(Math.min(x, n - 1 - x), Math.min(y, n - 1 - y));
-            double shade;
-            int[] colour = YELLOW;
-            if (edge == 0) shade = .72;
-            else if (edge == 1) shade = x == 1 || y == 1 ? 1.08 : .88;
-            else if (edge <= 3) shade = 1.0;
-            else {
-                double a = (x - 4) / 8.0 + (y - 4) / 5.0, b = (x - 4) / 8.0 - (y - 4) / 5.0;
-                double fa = a - Math.floor(a), fb = b - Math.floor(b);
-                if (fa < .22) shade = .98 + .3 * (.22 - fa);
-                else if (fb < .22) shade = .8;
+            var sum = new double[3];
+            for (int s = 0; s < 16; s++) {
+                double shade;
+                int[] colour = YELLOW;
+                if (edge == 0) shade = .72;
+                else if (edge == 1) shade = x == 1 || y == 1 ? 1.08 : .88;
+                else if (edge <= 3) shade = 1.0;
                 else {
-                    colour = OPENING;
-                    shade = 1 + .15 * (grain(x, y, 10) - .5);
+                    double u = (x - 4 + (s % 4 + .5) / 4) / 8, v = (y - 4 + (s / 4 + .5) / 4) / 7;
+                    double fa = u + v - Math.floor(u + v), fb = u - v - Math.floor(u - v);
+                    if (fa < .24) shade = 1.04;
+                    else if (fb < .24) shade = .84;
+                    else {
+                        colour = OPENING;
+                        shade = 1;
+                    }
                 }
+                for (int k = 0; k < 3; k++) sum[k] += colour[k] * shade / 16;
             }
-            shade *= 1 + .03 * (grain(x, y, 11) - .5);
-            int r = (int) Math.round(Math.min(255, colour[0] * shade)), g = (int) Math.round(Math.min(255, colour[1] * shade)), b = (int) Math.round(Math.min(255, colour[2] * shade));
+            double grain = 1 + .03 * (grain(x, y, 11) - .5);
+            int r = (int) Math.round(Math.min(255, sum[0] * grain)), g = (int) Math.round(Math.min(255, sum[1] * grain)), b = (int) Math.round(Math.min(255, sum[2] * grain));
             out[y][x] = r << 16 | g << 8 | b;
         }
         return out;
@@ -300,39 +293,47 @@ public class PumpSprites {
 
     /**
      * A motor's end shield seen square on, stretched across it: the spigot rim, eight bolts on a circle at 0.86, six cast
-     * ribs lit on one flank, the bearing cap's boss with its four screws and grease nipple, the shaft's opening.
+     * ribs lit on one flank, the bearing cap with its four screws, closed (the drive end's shaft stands in front of it).
+     * Each texel is the mean of sixteen points, so slanted ribs stay straight.
      */
     static int[][] motorShield() {
         int n = 64;
         double c = n / 2.0;
         var out = new int[n][n];
         for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
-            double px = x + .5 - c, py = y + .5 - c, r = Math.hypot(px, py) / c, t = Math.atan2(py, px);
-            double shade = 1;
-            if (r > .95) shade = .7;
-            else if (r > .9) shade = py < 0 ? 1.12 : .82;
-            else if (r > .36) {
-                for (int k = 0; k < 6; k++) {
-                    double rib = t - (2 * Math.PI * k / 6 + Math.PI / 6), across = r * c * Math.sin(rib), along = Math.cos(rib);
-                    if (along > 0 && r < .84 && Math.abs(across) < 1.6) shade = across < 0 ? 1.18 : .72;
-                }
-            } else if (r > .33) shade = .7;
-            else if (r > .12) shade = 1.06;
-            else shade = .3;
-            for (int k = 0; k < 8; k++) {
-                double bt = 2 * Math.PI * (k + .5) / 8, dx = px - c * .86 * Math.cos(bt), dy = py - c * .86 * Math.sin(bt);
-                double hex = 0;
-                for (int s = 0; s < 3; s++) hex = Math.max(hex, Math.abs(dx * Math.cos(Math.PI * s / 3) + dy * Math.sin(Math.PI * s / 3)));
-                if (hex < 2) shade = dy < -.7 ? .85 : dy > .7 ? .45 : .62;
-            }
-            for (int k = 0; k < 4; k++) {
-                double bt = Math.PI / 2 * k + Math.PI / 4;
-                if (Math.hypot(px - c * .24 * Math.cos(bt), py - c * .24 * Math.sin(bt)) < 1.3) shade = .5;
-            }
-            if (Math.hypot(px, py + c * .29) < 1.3) shade = 1.4;
-            out[y][x] = tone(GREY, shade);
+            double mean = 0;
+            for (int s = 0; s < 16; s++) mean += shieldShade(x + (s % 4 + .5) / 4 - c, y + (s / 4 + .5) / 4 - c, c) / 16;
+            out[y][x] = tone(GREY, mean);
         }
         return out;
+    }
+
+    /** The end shield's shade at (px, py) from its middle, {@code c} its half width in texels. */
+    static double shieldShade(double px, double py, double c) {
+        double r = Math.hypot(px, py) / c, t = Math.atan2(py, px);
+        double shade = 1;
+        if (r > .95) shade = .7;
+        else if (r > .9) shade = py < 0 ? 1.12 : .82;
+        else if (r > .36) {
+            for (int k = 0; k < 6; k++) {
+                double rib = t - (2 * Math.PI * k / 6 + Math.PI / 6), across = r * c * Math.sin(rib), along = Math.cos(rib);
+                if (along > 0 && r < .84 && Math.abs(across) < 1.6) shade = across < 0 ? 1.18 : .72;
+            }
+        } else if (r > .33) shade = .7;
+        else if (r > .16) shade = 1.06;
+        else if (r > .13) shade = .84;
+        else shade = 1.02;
+        for (int k = 0; k < 8; k++) {
+            double bt = 2 * Math.PI * (k + .5) / 8, dx = px - c * .86 * Math.cos(bt), dy = py - c * .86 * Math.sin(bt);
+            double hex = 0;
+            for (int s = 0; s < 3; s++) hex = Math.max(hex, Math.abs(dx * Math.cos(Math.PI * s / 3) + dy * Math.sin(Math.PI * s / 3)));
+            if (hex < 2) shade = dy < -.7 ? .9 : dy > .7 ? .6 : .74;
+        }
+        for (int k = 0; k < 4; k++) {
+            double bt = Math.PI / 2 * k + Math.PI / 4;
+            if (Math.hypot(px - c * .24 * Math.cos(bt), py - c * .24 * Math.sin(bt)) < 1.3) shade = .68;
+        }
+        return shade;
     }
 
     /** A metre of a large motor's fabricated frame, neutral for its paint, tiled by the metre: a bolted seam round the panel, a stiffener down its middle. */

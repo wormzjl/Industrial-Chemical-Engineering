@@ -27,7 +27,7 @@ final class Part {
     private static final Map<String, Part> READ = new ConcurrentHashMap<>();
     /** How far, in metres of the part file, texture fraction or normal, a merged corner may stray from its own value. */
     static final double EXACT = 1e-4;
-    /** Per face: its corners (3 or 4, counter-clockwise from outside), and its reference triangle's corners, texture coordinates (v down) and normals. */
+    /** Per face: its corners (3 or 4, counter-clockwise from outside), and its reference triangle's corners, texture coordinates (v up) and normals. */
     private final List<Face> faces;
     private final int triangles;
 
@@ -102,8 +102,8 @@ final class Part {
                 var w = line.trim().split("\\s+");
                 switch (w[0]) {
                     case "v" -> v.add(new double[]{Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3])});
-                    // OBJ puts v = 0 at the bottom of the image, a sprite at its top.
-                    case "vt" -> vt.add(new double[]{Double.parseDouble(w[1]), 1 - Double.parseDouble(w[2])});
+                    // OBJ puts v = 0 at the bottom of the image, as Mesh.imported takes it.
+                    case "vt" -> vt.add(new double[]{Double.parseDouble(w[1]), Double.parseDouble(w[2])});
                     case "vn" -> vn.add(new double[]{Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3])});
                     case "f" -> {
                         if (w.length != 4) throw new IllegalStateException("Part " + name + " has a face that is not a triangle");

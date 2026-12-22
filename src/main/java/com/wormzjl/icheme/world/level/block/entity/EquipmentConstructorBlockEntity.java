@@ -232,14 +232,24 @@ public final class EquipmentConstructorBlockEntity extends BlockEntity {
             this(diameter, tangentLength, form, support, placement, trays, connections, paint, bank, boot, outlet, column, List.of(), com.wormzjl.icheme.science.equipment.TowerBank.ONE);
         }
 
-        /** A new constructor starts inside the size ranges, in the config's primary and secondary colours. */
+        /** A new constructor starts inside the size ranges, in its form's default colours. */
         public static Design fresh() {
             var d = DEFAULT;
             var sizes = com.wormzjl.icheme.science.equipment.ConstructorDefaults.sizes(d.form);
             int support = EquipmentShape.defaultSupport(sizes.diameter(), d.form.orientation());
             return new Design(sizes.diameter(), sizes.length(), d.form, support, d.placement, d.trays,
                     EquipmentShape.defaultConnections(sizes.diameter(), sizes.length(), d.form.orientation(), support, d.boot),
-                    IChemE.defaultPaint(), d.bank, d.boot, d.outlet);
+                    IChemE.defaultPaint(d.form.kind()), d.bank, d.boot, d.outlet);
+        }
+
+        /**
+         * This design, made from one of the form {@code before}, in its own form's default paint if it still wears the
+         * default of the form it came from; any other paint is the player's and stays.
+         */
+        public Design repaintedFrom(VesselPlacement.Form before) {
+            if (before.kind() == form.kind() || !paint.equals(IChemE.defaultPaint(before.kind()))) return this;
+            return new Design(diameter, tangentLength, form, support, placement, trays, connections, IChemE.defaultPaint(form.kind()), bank, boot, outlet, column, turns, towerBank,
+                    name, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, service, reactor);
         }
 
         public Design {

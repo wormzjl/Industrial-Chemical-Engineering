@@ -67,7 +67,7 @@ public class EngineeringExport {
     emit("PUMP_OH2_80",EquipmentShape.unit(kind,.08,1,heading,0));
     emit("PUMP_OH2_125",EquipmentShape.unit(kind,.125,1,heading,0));
     emit("PUMP_OH2_65_LOW_HEAD",EquipmentShape.unit(kind,.065,1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(.065),5,2)));
-    emit("PUMP_BB2",EquipmentShape.unit(kind,.4,1,heading,0));
+    emit("PUMP_BB2",EquipmentShape.unit(kind,.5,1,heading,0));
     for(double[] at:new double[][]{{.05,600},{.25,2411},{.6,3000}})
      emit(at[0]==.05?"PUMP_BB5_SMALLEST":at[0]==.25?"PUMP_BB5_HYDROTREATER":"PUMP_BB5_LARGEST",
        EquipmentShape.unit(kind,at[0],1,heading,0).withDuty(MachineDuty.pump(UnitRatings.pumpFlow(at[0]),at[1],2)));

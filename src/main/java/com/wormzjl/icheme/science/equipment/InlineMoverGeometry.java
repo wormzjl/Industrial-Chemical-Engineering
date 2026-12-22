@@ -75,7 +75,7 @@ public final class InlineMoverGeometry {
         }
         double rm=motor.radius,height=motor.height;
         motor(body,up,rm,motorBase,height,along,n);
-        for(boolean power:new boolean[]{false,true}){var socket=socket(key,compressor,power);var normal=LineGeometry.step(socket.face());var f=new Frame(new double[]{socket.x(),socket.y(),socket.z()},normal,UP);body.frustum(f,Math.min(.14,rm*.94),.095,-.12,-.04,16,Material.MOTOR);}
+        for(boolean power:new boolean[]{false,true}){var socket=socket(key,compressor,power);var normal=LineGeometry.step(socket.face());var f=new Frame(new double[]{socket.x(),socket.y(),socket.z()},normal,UP);body.frustum(f,Math.min(.14,rm*.94),.095,-.12,-.04,16,Material.MOTOR);body.cylinder(f,.095,-.04,-.004,16,Material.MOTOR);}
         var result=new ArrayList<>(LineGeometry.overhanging(body));result.addAll(LineGeometry.overhanging(pads));result.addAll(arrows);return List.copyOf(result);
     }
     /** A compact pair of mating flanges belongs to the machine, followed by the host pipe's straight tails. */
@@ -97,8 +97,9 @@ public final class InlineMoverGeometry {
         ellipticalBand(m,up,.66*axial,.68*r,low+.15*r,-.10*r,1,1,sides,Material.MACHINE);
         ellipticalCap(m,up,.66*axial*.64,.68*r*.64,0,low,-1,sides,Material.MACHINE);
         ellipticalBand(m,up,axial,.83*r,.05*r,lid-.02,1,.98,sides,Material.MACHINE);
+        ellipticalCap(m,up,1.04*axial,1.04*r,.78,lid-.022,-1,sides,Material.MACHINE);
         ellipticalBand(m,up,axial,r,lid-.022,lid-.003,1.04,1.04,sides,Material.MACHINE);
-        ellipticalBand(m,up,axial,r,lid-.003,lid+.001,1.025,1.025,sides,Material.OPENING);
+        ellipticalBand(m,up,axial,r,lid-.003,lid+.001,1.04,1.04,sides,Material.OPENING);
         ellipticalBand(m,up,axial,r,lid+.001,lid+.015,1.04,1.04,sides,Material.MACHINE);
         ellipticalCap(m,up,1.04*axial,1.04*r,0,lid+.015,1,sides,Material.MACHINE);
         for(int i=0;i<8;i++){

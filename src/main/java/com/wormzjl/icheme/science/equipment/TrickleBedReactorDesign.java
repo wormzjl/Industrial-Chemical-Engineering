@@ -273,11 +273,12 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         // Layout 2 kept (shape fields 21, W1): a shape with nothing stated lays the cells, box and nozzles it laid; a stated
         // field is a new shape, none placed before it, and the pilot sizes are off. Layout 3: the registration's cell on
         // the axis over the bottom tangent line is a shell cell (one interior cell fewer on the full-size look).
+        // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(1, EquipmentShape.MAX_REACTOR_DIAMETER, .5,
                 1, EquipmentShape.MAX_ZONES,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
-                3));
+                4));
     }
 
     /** The least support of a reactor of {@code length} beds with nothing stated: {@link #leastSupport}. */
@@ -505,6 +506,8 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         effluent[side[0]] = a + side[1] * inside;
         double face = side[1] > 0 ? Math.ceil(a + corner + .1) : Math.floor(a - corner - .1);
         u.nozzles.add(new Nozzle(Role.EFFLUENT, effluent, side[0], side[1], Math.abs(face - effluent[side[0]]), PipeSizes.od(.15 * d, .1, eff), 0));
+        // Its inner end, seen through the skirt's slots.
+        u.mesh.pipework().annulus(Frame.of(effluent, side[0], side[1]), 0, eff / 2, 0, 12, -1, Material.PIPE);
         // Its sleeve through the skirt at the pipe's size (owner decision 2026-10-21: the skirt hole takes the pipe's size, up to 1 m).
         u.sleeves.put(u.nozzles.size() - 1, new ProcessUnit.Sleeve(inside, skirt, skirt * DeterministicMath.cos(Math.PI / n)));
         var line = quenchPort(u, a, d, wall, u.shape.outlet() == 1, corner, 0);
@@ -619,6 +622,8 @@ public final class TrickleBedReactorDesign extends UnitDesign {
             u.solids.add(Solid.ring(a, a, y - riserRadius, y + riserRadius, wall - .05, rr + riserRadius, t - riserRadius / wall, t + riserRadius / wall));
             fittings.add(new double[]{y - .2, y + .2});
             double[] start = foot;
+            // One riser alone is the trunk drawn on, thinner: a reducer between them.
+            if (risers == 1) u.reducer(foot, UP, q / 2, riserRadius, Math.min(.15, .5 * (y - yh)), ProcessUnit.tubeSides(q / 2), Material.PIPE, false);
             if (!plan.trim()) {
                 double flangeTop = u.valve(foot[0], plan.valves()[k - 1] + Access.DECK + .8, foot[2], riserRadius, outward(t));
                 start = new double[]{foot[0], flangeTop, foot[2]};
@@ -641,8 +646,10 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         double[] o = outward(t), dir = {c * o[0], -c, c * o[2]};
         var f = new Frame(around(a, a, r - .05, t, y + .05), dir, tangential(t));
         double fr = PipeSizes.flange(od) / 2;
-        pipework.prism(f, od / 2, 0, length, ProcessUnit.sides(od), Material.PIPE);
-        pipework.cylinder(f, od / 2 + .04, .02, .1, 12, Material.SUPPORT);
+        int n = ProcessUnit.sides(od);
+        pipework.prism(f, od / 2, -.12, length, n, Material.PIPE);
+        pipework.annulus(f, 0, od / 2, -.12, n, -1, Material.PIPE);
+        pipework.cylinder(f, od / 2 + .04, -.05, .1, 12, Material.SUPPORT);
         pipework.cylinder(f, fr, length, length + .04, 12, Material.FLANGE);
         pipework.cylinder(f, fr, length + .04, length + .1, 12, Material.FLANGE);
         var end = f.along(length + .05);
