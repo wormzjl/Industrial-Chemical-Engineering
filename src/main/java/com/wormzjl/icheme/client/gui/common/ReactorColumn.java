@@ -68,16 +68,19 @@ public final class ReactorColumn {
 
         @Override public boolean[] injects() { return injects.clone(); }
 
-        /** The valves' tags' numbers, by distributor: FV-1 the first that injects; 0 for one that does not. */
+        /**
+         * The valves' tags' numbers, by distributor: the distributor's place from the top (the one under zone k is k), the
+         * number its REACTOR_QUENCH handle and its sets' index carry; 0 for one that does not inject (it has no valve, and its
+         * number is skipped).
+         */
         public int[] valves() {
             int[] out = new int[injects.length];
-            int n = 0;
-            for (int k = 0; k < injects.length; k++) out[k] = injects[k] ? ++n : 0;
+            for (int k = 0; k < injects.length; k++) out[k] = injects[k] ? k + 1 : 0;
             return out;
         }
     }
 
-    /** A valve's tag: FV- and its number (W4.1's handle index). */
+    /** A valve's tag: FV- and its number, its distributor's place from the top (W4.1's handle index). */
     public static String tag(int valve) {
         return "FV-" + valve;
     }
