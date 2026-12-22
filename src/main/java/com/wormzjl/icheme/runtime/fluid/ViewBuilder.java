@@ -651,7 +651,8 @@ final class ViewBuilder {
         if(unit!=null)for(int z=0;z<zones&&z<unit.zones().size();z++)catalyst[z]=unit.zones().get(z).catalystKilograms();
         var sets=x.quenchSets();for(int k=0;k<sets.length;k++)if(!x.injects(k))sets[k]=0;
         var readings=shown==null?null:shown.readings();
-        var mean=new double[table==null?0:table.zones().size()];
+        // no zone temperature either without readings: the table's own are not a stopped bed's (review FR-03)
+        var mean=new double[table==null||readings==null?0:table.zones().size()];
         for(int z=0;z<mean.length;z++)mean[z]=table.zones().get(z).meanKelvin();
         // The zone rows (W3, for the pages W4.5 and W4.6): per zone its catalyst's design name ("" for none), its activity and
         // its pore mouths' fill by metals (the last cycle's, on the table's pellets), its sulfided and sintered shares and its
@@ -674,7 +675,7 @@ final class ViewBuilder {
                     if(!(allowed<=crush))allowed=crush;}catch(IllegalArgumentException refused){}
             }
         }
-        var takes=readings==null?new double[0]:readings.quenchKilogramsPerSecond();var valveCaps=x.valveCapacities();
+        var takes=shown==null?new double[0]:shown.quenchKilogramsPerSecond();var valveCaps=x.valveCapacities();
         var openings=new double[valveCaps.length];
         for(int k=0;k<openings.length;k++)openings[k]=k<takes.length&&valveCaps[k]>0?takes[k]/valveCaps[k]:0;
         var shift=readings==null?new double[0]:readings.zoneShift();var rise=readings==null?new double[0]:readings.zoneRise();
@@ -691,7 +692,7 @@ final class ViewBuilder {
         // The page travels as JSON (no non-finite number): a value that is not finite reads null, or 0 in an array.
         var page=new FluidView.Reactor(x.outletSet(),sets,x.designed(),catalyst,finite(shown==null?null:shown.feedKilogramsPerSecond()),finite(shown==null?null:shown.hydrogenKilogramsPerSecond()),
                 finite(readings==null?new double[0]:readings.wellKelvin()),finite(readings==null?new double[0]:readings.zoneRise()),finite(mean),finite(readings==null?null:readings.averageKelvin()),
-                finite(readings==null?null:readings.pressureDrop()),finite(readings==null?new double[0]:readings.quenchKilogramsPerSecond()),finite(readings==null?null:readings.sulfurRemoved()),
+                finite(readings==null?null:readings.pressureDrop()),finite(takes),finite(readings==null?null:readings.sulfurRemoved()),
                 finite(readings==null?null:readings.nitrogenRemoved()),shown==null?List.of():shown.conditions().stream().map(Enum::name).sorted().toList(),
                 shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),shown==null?List.of():shown.notices(),shown!=null&&shown.converting(),
                 designNames,finite(shown==null?new double[0]:shown.zoneActivity()),sulfided,finite(shown==null?new double[0]:shown.zoneMouthFill()),sintered,coke,capacity,

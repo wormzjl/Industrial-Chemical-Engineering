@@ -226,6 +226,36 @@ class ReactorWorldClosureTest {
         return new Rig(w, id, cut, booked, source, valve);
     }
 
+    /** Shuts the flow-controlled valve at {@code x} on the reactor's axis (the feed's at -2, the hydrogen's at 2). */
+    static void shut(Rig rig, int x) {
+        var w = rig.w();
+        for (var e : java.util.List.copyOf(w.registry.registrations().entrySet())) {
+            var r = e.getValue();
+            if (!(r.device().control() instanceof FlowControl.ControlValve v) || r.device().position().x() != x) continue;
+            var shut = new FlowControl.ControlValve(v.source(), v.targetPressure(), 0, v.volumeTarget(), v.sensor(), v.revision() + 1);
+            w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device().withControl(shut), r.spec(), r.revision() + 1))),
+                    w.ledger.nextIdentity(), null);
+        }
+    }
+
+    /** Recharges the supply at ({@code x}, {@code z}) with {@code shares} (mole shares by compound, the rest nitrogen) at {@code kelvin}, no tags. */
+    static void supply(Rig rig, int x, int z, double kelvin, Map<String, Double> shares) {
+        var w = rig.w();
+        for (var e : java.util.List.copyOf(w.registry.registrations().entrySet())) {
+            var r = e.getValue();
+            if (r.device().kind() != Kind.GENERATOR || r.device().position().x() != x || r.device().position().z() != z) continue;
+            var gas = new double[w.model.components().size()];
+            double rest = 1;
+            for (var s : shares.entrySet()) {
+                gas[w.model.components().indexOf(s.getKey())] = s.getValue();
+                rest -= s.getValue();
+            }
+            gas[w.model.components().indexOf("Nitrogen")] += Math.max(0, rest);
+            w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device(),
+                    r.spec().withCharge(kelvin, r.spec().pressure(), gas).withContents(Map.of()), r.revision() + 1))), w.ledger.nextIdentity(), null);
+        }
+    }
+
     /** The unit's holdings summed: moles on the world list, energy (J), tags (kg by tag and carrier). */
     static double[] held(Rig rig) {
         var w = rig.w();

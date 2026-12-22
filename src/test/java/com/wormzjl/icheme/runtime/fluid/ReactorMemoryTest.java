@@ -84,7 +84,13 @@ class ReactorMemoryTest {
     void aLoadedFourZoneReactorKeepsItsFactsItsStateAndOneTable() {
         var x = new FluidDeviceSpec.Reactor(.6, new double[]{.5, .5, .5, .5}, new double[]{75, 75, 75, 75}, 0b111, new double[]{.02, .02, .02},
                 new int[]{0, 1, 2, 3}, new double[]{.25, .25, .25, .25}, true, ReactorWorldClosureTest.SET, new double[]{.001, .001, .001}, 0, 0);
-        var rig = ReactorWorldClosureTest.rig(x, 75);
+        long clean = kept(ReactorWorldClosureTest.rig(x, 75), "no metals"), metals = kept(ReactorWorldClosureTest.rig(x, 75, 20e-6, 60e-6), "nickel and vanadium");
+        assertTrue(clean <= 32 * 1024, "a loaded four-zone reactor within 32 kB, got " + clean);
+        assertTrue(metals <= 32 * 1024, "a loaded four-zone reactor on a feed with two metals within 32 kB (review FR-26), got " + metals);
+    }
+
+    /** What {@code rig}'s reactor keeps between two cycles once its table is in force, printed by part. */
+    private static long kept(ReactorWorldClosureTest.Rig rig, String label) {
         rig.w().runTo(3000);
         var op = rig.cuts().operation();
         assertNotNull(op.table(rig.id()), "the table is in force: " + op.shown(rig.id()));
@@ -94,8 +100,8 @@ class ReactorMemoryTest {
         long table = bytes(op.table(rig.id()));
         var seen = Collections.newSetFromMap(new IdentityHashMap<>());
         long all = walk(unit, seen) + walk(op.kept(rig.id()), seen) + walk(rig.cuts().kept(rig.id()), seen);
-        System.out.println("REACTOR_MEMORY facts=" + facts + " state=" + state + " run=" + run + " (table " + table + ") logs=" + logs + " all=" + all
+        System.out.println("REACTOR_MEMORY " + label + " facts=" + facts + " state=" + state + " run=" + run + " (table " + table + ") logs=" + logs + " all=" + all
                 + " components=" + rig.w().model.components().size() + " tags=" + rig.w().model.tagModel().tagCount());
-        assertTrue(all <= 32 * 1024, "a loaded four-zone reactor within 32 kB, got " + all);
+        return all;
     }
 }

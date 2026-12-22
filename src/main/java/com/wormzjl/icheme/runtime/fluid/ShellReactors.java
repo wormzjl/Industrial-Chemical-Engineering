@@ -56,17 +56,19 @@ public final class ShellReactors {
     }
 
     /**
-     * The facts of a refreshed reactor of {@code shape}: {@code held}'s design, sets and steps kept where its layout still has
-     * as many zones; the shape's layout (heights, mask, thermowells) the drawing's. {@link #reactor(EquipmentShape)} where it
-     * held none or its zone count changed.
+     * The facts of a refreshed reactor of {@code shape}: the shape's layout (heights, mask, thermowells) is the drawing's;
+     * {@code held}'s design, outlet set and steps are kept, and each zone's capacity and each distributor's valve and set by its
+     * place from the top. A zone or distributor the drawing adds has none, and what one it lost had goes with it (the zone's
+     * catalyst leaves as items: {@link ReactorOperation}). {@link #reactor(EquipmentShape)} where it held none.
      */
     public static FluidDeviceSpec.Reactor reactor(FluidDeviceSpec.Reactor held, EquipmentShape shape) {
         var drawn = reactor(shape);
-        if (held == null || held.zones() != drawn.zones()) return drawn;
-        var valves = held.valveCapacities();
-        var sets = held.quenchSets();
+        if (held == null) return drawn;
+        var capacities = java.util.Arrays.copyOf(held.zoneCapacities(), drawn.zones());
+        var valves = java.util.Arrays.copyOf(held.valveCapacities(), drawn.zones() - 1);
+        var sets = java.util.Arrays.copyOf(held.quenchSets(), drawn.zones() - 1);
         for (int k = 0; k < drawn.zones() - 1; k++) if (!drawn.injects(k)) { valves[k] = 0; sets[k] = 0; }
-        return new FluidDeviceSpec.Reactor(drawn.diameter(), drawn.zoneHeights(), held.zoneCapacities(), drawn.quenchMask(), valves, drawn.wellZones(), drawn.wellDepths(),
+        return new FluidDeviceSpec.Reactor(drawn.diameter(), drawn.zoneHeights(), capacities, drawn.quenchMask(), valves, drawn.wellZones(), drawn.wellDepths(),
                 held.designed(), held.outletSet(), sets, held.inletStep(), held.quenchStep());
     }
 }

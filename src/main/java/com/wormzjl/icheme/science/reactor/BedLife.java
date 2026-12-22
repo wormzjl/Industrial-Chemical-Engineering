@@ -16,8 +16,8 @@ import java.util.Objects;
  *
  * <p>The states are the zones holding catalyst, top to bottom, each with its pellet. A row reads the states the step met,
  * before that step's deposit: the process hours, the solve's readings, the mean share of the sites working over the zones, the
- * metals and coke taken up, the top zone's mouth pore, and by zone the sites working and whether the zone is spent (no open
- * pore volume left).
+ * metals and coke taken up, the top zone's mouth pore, and by zone the sites working and whether the zone is plugged
+ * ({@code Regeneration#plugged}: by metals, which a burn does not open, or by coke, which it does).
  */
 public final class BedLife {
     private BedLife() {
@@ -53,7 +53,7 @@ public final class BedLife {
     /**
      * A mark's row: the process hours; the readings; the mean share of the sites working over the zones; the metals taken up,
      * mean and the top zone's (kg per kg of catalyst); the mean coke (kg/kg); the top zone's mouth pore (m); by zone, the share
-     * of the sites working and whether the zone is spent.
+     * of the sites working and whether the zone is plugged.
      */
     public record Row(double hours, Readings readings, double meanSiteActivity, double metalAverage, double metalTopZone, double cokeAverage,
                       double mouthPoreTopZone, double[] zoneActivity, boolean[] zoneSpent) {

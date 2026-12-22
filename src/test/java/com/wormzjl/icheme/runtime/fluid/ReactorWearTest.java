@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The catalyst's wear at the cycle's cadence (batch 2026-12-11-catalyst-trickle-bed, W3.4 and W3.6): each converting cycle
  * steps every zone that holds the table's catalyst by {@link Wear#zoneStep} over its process hours times
- * {@code 8760 / yearProcessHours}; an oxide sulfides on the bed's own hydrogen sulfide, its gases booked with the cycle and
- * its mass a fact, and the unit's totals close.
+ * {@code 8760 / yearProcessHours}; an oxide sulfides on the bed's own hydrogen sulfide, its gases booked with the cycle, and
+ * the unit's totals close. A zone's mass is the oxide's: no wear and no burn moves it (review FR-02, FR-14).
  */
 class ReactorWearTest {
     private static double cycleHours(EventPathWorld w) {
@@ -44,13 +44,13 @@ class ReactorWearTest {
             assertTrue(b.processHours() - a.processHours() <= 21 * cycleHours(w) * (1 + 1e-12), "at most one step a cycle");
             assertTrue(b.coke() >= a.coke() && b.coke() > 0, "coke laid: " + b);
             assertEquals(1, b.sulfided(), 1e-12, "a presulfided bed on sour gas stays sulfided");
+            assertEquals(150, after.get(z).catalystKilograms(), 0, "its mass does not move");
         }
     }
 
     /**
      * An oxide catalyst (sulfided share 0) sulfides on hydrogen sulfide spiked into its hydrogen, as a plant sulfides a fresh
-     * bed (an oxide is inactive, so the bed makes none of its own): its share rises, its mass rises by the sulfur taken less the
-     * oxygen given, the gases (hydrogen sulfide and hydrogen taken, water made) are booked with the cycle, and the unit's
+     * bed (an oxide is inactive, so the bed makes none of its own): its share rises, its mass stays the oxide's, the gases (hydrogen sulfide and hydrogen taken, water made) are booked with the cycle, and the unit's
      * components, energy and tags close to rounding. The 2 % spike is used up in the top zone: the share rises at the rate the
      * gas brings its sulfur, below the kinetic rate, and the zone below waits (a sulfiding front).
      */
@@ -79,7 +79,6 @@ class ReactorWearTest {
         var mid = w.ledger.reactor(rig.id()).zones();
         close(rig, 20, "sulfiding");
         var after = w.ledger.reactor(rig.id()).zones();
-        var held = Wear.sulfurByRole(design(), EventPathWorld.CATALOG.catalysts());
         for (int z = 0; z < after.size(); z++)
             System.out.println("REACTOR_SULFIDING zone " + (z + 1) + " share " + mid.get(z).state().sulfided() + " -> " + after.get(z).state().sulfided()
                     + " kg " + mid.get(z).catalystKilograms() + " -> " + after.get(z).catalystKilograms());
@@ -87,19 +86,13 @@ class ReactorWearTest {
         double s0 = mid.get(0).state().sulfided(), s1 = after.get(0).state().sulfided();
         double kg0 = mid.get(0).catalystKilograms(), kg1 = after.get(0).catalystKilograms();
         assertTrue(s1 > s0, "the top zone sulfides");
-        assertTrue(kg1 > kg0, "its mass rises by the sulfur less the oxygen");
-        assertTrue(kg1 - kg0 < held.total() * kg0 * (s1 - s0) * (1 + 1e-9), "by less than the sulfur alone");
+        assertEquals(kg0, kg1, 0, "its mass stays the oxide's");
         assertTrue(after.get(1).state().sulfided() <= after.get(0).state().sulfided(), "the share falls down the bed");
         double kinetic = 1 - Math.exp(-20 * cycleHours(w) / Wear.SULFIDING_HOURS);
         assertTrue(s1 - s0 < kinetic, "the gas, not the kinetics, sets the rate: " + (s1 - s0) + " < " + kinetic);
 
         // The feed shut: the hydrogen and its sulfide alone go on sulfiding the bed (a plant's gas-phase sulfiding).
-        var r = w.registry.registrations().get(rig.feedValve());
-        var v = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) r.device().control();
-        var shut = new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW,
-                v.targetPressure(), 0, v.volumeTarget(), v.sensor(), v.revision() + 1);
-        w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(rig.feedValve(), new WorldTopologyLedger.Registration(r.device().withControl(shut), r.spec(), r.revision() + 1))),
-                w.ledger.nextIdentity(), null);
+        shut(rig, -2);
         w.runTo(w.ledger.onlineTick() + 10L * ReactorOperation.CYCLE_TICKS);
         var dry = w.ledger.reactor(rig.id()).zones();
         close(rig, 20, "gas sulfiding");
@@ -111,6 +104,105 @@ class ReactorWearTest {
         assertTrue(wet.get(0).state().sulfided() > dry.get(0).state().sulfided(), "the gas alone sulfides: converting " + seen.converting() + ", hydrogen "
                 + seen.hydrogenKilogramsPerSecond() + " kg/s, " + seen.notices() + " " + seen.conditions());
         assertEquals(dry.get(0).state().coke(), wet.get(0).state().coke(), 1e-15, "no oil: no coke laid");
+    }
+
+    /**
+     * The review's case (FR-14): 15,000 kg of nickel-molybdenum catalyst sulfided from 0 to 1 in 10,000 steps and burnt back to 0
+     * gives back the sulfur it took, on its one mass (before, 14.2 kg more: the mass had grown with the sulfur).
+     */
+    @Test
+    void aSulfideAndABurnBalanceTheirSulfurOnOneMass() {
+        var catalog = EventPathWorld.CATALOG.catalysts();
+        var design = catalog.designs().get("nickel_molybdenum_1994").design();
+        var pellet = com.wormzjl.icheme.science.catalyst.Pellet.of(design, catalog);
+        var held = Wear.sulfurByRole(design, catalog);
+        double kg = 15000, taken = 0;
+        int steps = 10000;
+        for (int k = 0; k < steps; k++) taken -= Wear.sulfiding(held, k / (double) steps, (k + 1) / (double) steps, kg).made().get("HydrogenSulfide") * Wear.SULFUR;
+        var burnt = com.wormzjl.icheme.science.catalyst.Regeneration.burnStep(pellet, CatalystState.fresh(1), kg, 0, 0, 723.15, 1, held, id -> 0,
+                com.wormzjl.icheme.science.catalyst.Regeneration.solidHeats(design, catalog));
+        double given = burnt.conversion().made().get("SulfurDioxide") * Wear.SULFUR;
+        System.out.println("REACTOR_SULFUR taken " + taken + " kg, given " + given + " kg on " + kg + " kg");
+        assertEquals(taken, given, 1e-9 * taken, "the sulfur given is the sulfur taken");
+        assertEquals(0, burnt.state().sulfided(), "burnt back to the oxide");
+    }
+
+    /**
+     * The same round on the engine path: an oxide bed sulfides on the gas alone, then burns to its end; over the round the cycles
+     * made no sulfur (what the bed took as hydrogen sulfide it gave as sulfur dioxide), and its mass fact never moved. The
+     * catalyst's year is short here, so the gas and not the clock sets the pace.
+     */
+    @Test
+    void aBedSulfidedAndBurntGivesBackItsSulfur() {
+        var rig = rig(facts(true, 2), 2);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        op.catalystYear(() -> 5);
+        shut(rig, -2);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .8, "HydrogenSulfide", .2));
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(0, op.shown(rig.id()).feedKilogramsPerSecond(), 1e-9, "the feed is shut");
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(0)))));
+        int h2s = w.model.components().indexOf("HydrogenSulfide"), so2 = w.model.components().indexOf("SulfurDioxide");
+        double[] made0 = totals(op).made();
+        w.runTo(w.ledger.onlineTick() + 100L * ReactorOperation.CYCLE_TICKS);
+        double reached = w.ledger.reactor(rig.id()).zones().get(0).state().sulfided(), taken = made0[h2s] - totals(op).made()[h2s];
+        assertTrue(reached > .9 && taken > 0, "the bed sulfides: " + reached + ", " + taken + " mol");
+        for (var zone : w.ledger.reactor(rig.id()).zones()) assertEquals(2, zone.catalystKilograms(), 0, "its mass stays the oxide's");
+        for (int[] at : new int[][]{{-4, 0}, {4, 0}, {0, 2}}) supply(rig, at[0], at[1], 700, java.util.Map.of("Oxygen", .1));
+        w.runTo(w.ledger.onlineTick() + 300L * ReactorOperation.CYCLE_TICKS);
+        double[] made1 = totals(op).made();
+        double left = 0;
+        for (var zone : w.ledger.reactor(rig.id()).zones()) {
+            assertEquals(2, zone.catalystKilograms(), 0, "its mass stays the oxide's");
+            left += zone.state().sulfided();
+        }
+        double given = made1[so2] - made0[so2], net = made1[h2s] - made0[h2s] + given;
+        System.out.println("REACTOR_SULFUR engine: took " + taken + " mol, gave " + given + " mol as sulfur dioxide, net " + net + ", sulfided left " + left
+                + " " + op.shown(rig.id()).notices());
+        assertEquals(0, left, 0, "burnt to the oxide");
+        assertEquals(0, net, 1e-9 * given, "the round makes no sulfur");
+    }
+
+    /**
+     * A sulfided bed stripped in hot hydrogen and sulfided back (review FR-15): the strip leaves the metal reduced with no oxygen, so
+     * the rise makes no water, and what the strip absorbed the rise releases: over the round the heat sums to 0. The unit and the
+     * ledger close through both.
+     */
+    @Test
+    void aStripAndARiseBackMakeNoWaterAndNoHeat() {
+        // no quench: with no oil through the bed it would chill the lower zone below the sulfiding temperature
+        var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        op.catalystYear(() -> 5);
+        shut(rig, -2);
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(0, op.shown(rig.id()).feedKilogramsPerSecond(), 1e-9, "the feed is shut");
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(1)))));
+        int water = w.model.components().indexOf("Water"), h2s = w.model.components().indexOf("HydrogenSulfide");
+        var made0 = totals(op).made();
+        double heat0 = totals(op).heat();
+        close(rig, 45, "strip");
+        var stripped = w.ledger.reactor(rig.id()).zones().get(0).state();
+        var made1 = totals(op).made();
+        double absorbed = totals(op).heat() - heat0;
+        assertEquals(.9, stripped.sulfided(), .02, "stripped by a tenth: " + stripped);
+        assertEquals(1, stripped.sulfided() + stripped.reduced(), 1e-12, "the metal it left is reduced");
+        assertTrue(made1[h2s] > made0[h2s] && absorbed < 0, "sulfur given as hydrogen sulfide, heat absorbed: " + absorbed);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .8, "HydrogenSulfide", .2));
+        close(rig, 100, "rise");
+        var back = w.ledger.reactor(rig.id()).zones().get(1).state();
+        var made2 = totals(op).made();
+        double net = totals(op).heat() - heat0;
+        System.out.println("REACTOR_STRIP to " + stripped.sulfided() + ", back to " + back.sulfided() + "; hydrogen sulfide " + (made1[h2s] - made0[h2s]) + " mol given, net "
+                + (made2[h2s] - made0[h2s]) + ", water " + (made2[water] - made0[water]) + " mol, heat " + absorbed + " J, net " + net);
+        assertEquals(1, back.sulfided(), 1e-9, "sulfided back");
+        assertEquals(0, made2[water] - made0[water], 1e-9 * (made1[h2s] - made0[h2s]), "no water on the rise");
+        assertEquals(0, made2[h2s] - made0[h2s], 1e-9 * (made1[h2s] - made0[h2s]), "the sulfur taken back is the sulfur given");
+        assertEquals(0, net, 1e-9 * -absorbed, "the round's heat sums to 0");
     }
 
     /**

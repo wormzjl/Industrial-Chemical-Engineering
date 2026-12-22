@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.reactor.BedCycle;
@@ -78,10 +79,8 @@ class ReactorBurnTest {
                     + " sulfided " + before.get(z).state().sulfided() + " -> " + after.get(z).state().sulfided() + " kg " + before.get(z).catalystKilograms() + " -> "
                     + after.get(z).catalystKilograms() + " sintered " + after.get(z).state().sintered());
         assertTrue(after.get(0).state().coke() < before.get(0).state().coke(), "the top zone's coke burns");
-        // the coke is the state's (laid with no mass): the mass moves by the sulfide's sulfur less the oxide's oxygen alone
-        var held = com.wormzjl.icheme.science.catalyst.Wear.sulfurByRole(design(), EventPathWorld.CATALOG.catalysts());
-        double lost = before.get(0).catalystKilograms() - after.get(0).catalystKilograms(), burnt = before.get(0).state().sulfided() - after.get(0).state().sulfided();
-        assertTrue(lost > 0 && lost < held.total() * 150 * burnt * (1 + 1e-9), "its mass falls by less than the sulfur burnt: " + lost);
+        // the mass is the oxide's: the coke, the sulfur and the oxygen are the state's
+        assertEquals(150, after.get(0).catalystKilograms(), 0, "its mass does not move");
         assertTrue(after.get(1).state().coke() >= after.get(0).state().coke() - 1e-15, "the front moves down: the lower zone holds at least as much coke");
         int co2 = w.model.components().indexOf("CarbonDioxide"), so2 = w.model.components().indexOf("SulfurDioxide");
         assertEquals(0, totals(op).made()[co2], 0, "the coke's carbon dioxide is minted, not made");
@@ -133,8 +132,8 @@ class ReactorBurnTest {
 
     /**
      * A top zone burnt to its end (a trace of coke and sulfide) over a coked one: the top zone reaches coke 0 and sulfided 0
-     * and is the burnt catalyst (a standard preparation); the oxygen it leaves burns the zone below; no effluent component is
-     * clamped (the cycle that ends a zone's coke takes no more oxygen than the gas holds).
+     * and is the burnt catalyst (its chelated preparation standard again, review FR-21), the interned design; the oxygen it
+     * leaves burns the zone below; no effluent component is clamped (the cycle that ends a zone's coke takes no more oxygen than the gas holds).
      */
     @Test
     void aZoneBurnsToItsEnd() {
@@ -142,8 +141,11 @@ class ReactorBurnTest {
         var w = rig.w();
         var u = w.ledger.reactor(rig.id());
         var zones = new java.util.ArrayList<ReactorUnit.Zone>();
+        var d = design();
+        var chelated = CatalystDesigns.intern(new CatalystDesign(d.name(), d.form(), d.sizeMetres(), d.lengthRatio(), d.support(), d.poreVolume(), d.poreDiameterMetres(),
+                d.macroporeShare(), d.loadings(), d.additives(), CatalystDesign.Preparation.CHELATED, d.zeolite(), d.delivery(), d.texture()));
         for (int z = 0; z < u.zones().size(); z++)
-            zones.add(new ReactorUnit.Zone(150, design(), z == 0 ? new CatalystState(5e-5, 0, 0, 0, 0, 0, 1e-3, 2000) : new CatalystState(.12, 0, 0, 0, 0, 0, 1, 2000)));
+            zones.add(new ReactorUnit.Zone(150, z == 0 ? chelated : design(), z == 0 ? new CatalystState(5e-5, 0, 0, 0, 0, 0, 1e-3, 2000) : new CatalystState(.12, 0, 0, 0, 0, 0, 1, 2000)));
         w.ledger.reactor(u.withZones(zones));
         regenerationGas(rig, 700, .01, 0);
         w.runTo(2000);
@@ -155,8 +157,94 @@ class ReactorBurnTest {
         assertEquals(0, after.get(0).state().coke(), "the top zone's coke is gone");
         assertEquals(0, after.get(0).state().sulfided(), "its sulfide is gone");
         assertEquals(com.wormzjl.icheme.science.catalyst.CatalystDesign.Preparation.STANDARD, after.get(0).design().preparation(), "the burnt catalyst is standard");
+        assertSame(CatalystDesigns.intern(after.get(0).design()), after.get(0).design(), "the shared design");
         assertTrue(after.get(1).state().coke() < before.get(1).state().coke(), "the oxygen left burns the zone below");
         assertEquals(0, totals(rig.cuts().operation()).negative(), "no effluent component clamped at 0");
+    }
+
+    /** {@code kg} of compound {@code id} added to the quench account, whose distributor takes nothing (its set 0). */
+    private static void inQuenchAccount(Rig rig, String id, double kg) {
+        var w = rig.w();
+        var u = w.ledger.reactor(rig.id());
+        var h = u.held(ReactorCut.Nozzle.QUENCH);
+        var moles = h.account().moles();
+        int i = w.model.components().indexOf(id);
+        moles[i] += kg / w.model.molecularWeights()[i];
+        w.ledger.reactor(u.with(ReactorCut.Nozzle.QUENCH, new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles, h.account().energy()), h.solids(), h.tags())));
+    }
+
+    /** The rig's facts with the quench set at 0. */
+    private static FluidDeviceSpec.Reactor noQuench() {
+        var x = facts(true, 150);
+        return x.withSets(x.outletSet(), new double[]{0});
+    }
+
+    /**
+     * What stays in the quench account with its sets at 0 is not in the intake (review FR-18): hydrogen left there does not refuse
+     * a burn, and oxygen left there does not stop the conversion.
+     */
+    @Test
+    void whatTheQuenchAccountKeepsIsNoIntake() {
+        var burn = rig(noQuench(), 150);
+        var w = burn.w();
+        w.ledger.reactor(w.ledger.reactor(burn.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(150, design(), new CatalystState(.12, 0, 0, 0, 0, 0, 1, 2000)))));
+        inQuenchAccount(burn, "Hydrogen", .01);
+        regenerationGas(burn, 700, .01, 0);
+        w.runTo(2000);
+        var shown = burn.cuts().operation().shown(burn.id());
+        assertTrue(shown.conditions().contains(BedCycle.Condition.BURNING), "the bed burns beside hydrogen that stays in the quench account: " + shown.notices());
+
+        var oil = rig(noQuench(), 150);
+        inQuenchAccount(oil, "Oxygen", .01);
+        oil.w().runTo(3000);
+        shown = oil.cuts().operation().shown(oil.id());
+        assertTrue(shown.converting(), "the bed converts beside oxygen that stays in the quench account: " + shown.notices());
+        assertEquals(0, shown.quenchKilogramsPerSecond()[0], 0, "the quench is shut");
+    }
+
+    /**
+     * A bed whose metals stand reduced (a strip's), with no coke and no sulfide, in burn gas (review FR-15): it takes the oxygen its
+     * oxides hold (Mo + 1.5 O2, Co + 0.5 O2) and nothing else is made.
+     */
+    @Test
+    void aReducedZoneTakesItsOxygen() {
+        var rig = rig(facts(true, 2), 2);
+        var w = rig.w();
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(0).withMetals(0, 1)))));
+        regenerationGas(rig, 700, .01, 0);
+        close(rig, 60, "reduced burn");
+        var op = rig.cuts().operation();
+        for (var zone : w.ledger.reactor(rig.id()).zones()) assertEquals(0, zone.state().reduced(), 0, "the oxide again: " + op.shown(rig.id()).notices());
+        var held = com.wormzjl.icheme.science.catalyst.Wear.sulfurByRole(design(), EventPathWorld.CATALOG.catalysts());
+        double oxygen = 4 * (.75 * held.base() + .5 * held.promoter()) / com.wormzjl.icheme.science.catalyst.Wear.SULFUR;
+        var made = totals(op).made();
+        int o2 = w.model.components().indexOf("Oxygen"), so2 = w.model.components().indexOf("SulfurDioxide");
+        System.out.println("REACTOR_BURN reduced: oxygen taken " + -made[o2] + " mol of " + oxygen + ", heat " + totals(op).heat() + " J");
+        assertEquals(oxygen, -made[o2], 1e-9 * oxygen, "the oxides' oxygen");
+        assertEquals(0, made[so2], 0, "no sulfur");
+        assertTrue(totals(op).heat() > 0, "heat released");
+    }
+
+    /**
+     * The shares from which oxygen and fuel count (review FR-19): a trace of oxygen in the hydrogen (under 1e-4 of the intake by
+     * mass) passes unconverted while the bed converts; carbon monoxide in a recycled burn gas is no fuel.
+     */
+    @Test
+    void aTraceOfOxygenPassesAndCarbonMonoxideIsNoFuel() {
+        var oil = rig(true, 150);
+        supply(oil, 4, 0, 623.15, java.util.Map.of("Hydrogen", 1 - 1.5e-4, "Oxygen", 1.5e-4));
+        oil.w().runTo(3000);
+        var op = oil.cuts().operation();
+        int o2 = oil.w().model.components().indexOf("Oxygen");
+        assertTrue(op.shown(oil.id()).converting(), "the bed converts: " + op.shown(oil.id()).notices());
+        assertTrue(oil.w().ledger.reactor(oil.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles()[o2] > 0, "the oxygen passes");
+        assertEquals(0, totals(op).made()[o2], 1e-15, "no reaction takes it");
+
+        var burn = coked(.12);
+        for (int[] at : new int[][]{{-4, 0}, {4, 0}, {0, 2}}) supply(burn, at[0], at[1], 700, java.util.Map.of("Oxygen", .01, "CarbonMonoxide", .01));
+        burn.w().runTo(2000);
+        var shown = burn.cuts().operation().shown(burn.id());
+        assertTrue(shown.conditions().contains(BedCycle.Condition.BURNING), "the bed burns in a gas that carries carbon monoxide: " + shown.notices());
     }
 
     /** Oxygen with hydrogen in the intake is refused: the intake passes unconverted and the coke stays. */

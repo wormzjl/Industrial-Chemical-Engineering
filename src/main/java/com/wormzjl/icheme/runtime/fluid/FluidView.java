@@ -21,7 +21,8 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
      * inject); whether a design came with it; each zone's catalyst, kg. From the last cycle, null before the first: the feed's
      * and the hydrogen's mass flows, kg/s; each thermowell's temperature, K; each zone's rise, K, and its mean at the table
      * in force, K; the bed's mean, K; its pressure drop, Pa; each distributor's quench take, kg/s; the shares of the sulfur and
-     * nitrogen removed; the conditions by name ({@code HYDROGEN_SHORT}, {@code EFFLUENT_FULL}, {@code QUENCH_SHORT}) and the
+     * nitrogen removed (a cycle that took no feed and no hydrogen reads no temperature, rise, drop or share: null, or an
+     * empty array); the conditions by name ({@code HYDROGEN_SHORT}, {@code EFFLUENT_FULL}, {@code QUENCH_SHORT}) and the
      * table's notices by name; the unit's notices, in words; whether the bed converted.
      */
     public record Reactor(double outletSet,double[] quenchSets,boolean designed,double[] catalystKilograms,Double feed,Double hydrogen,double[] wellKelvin,

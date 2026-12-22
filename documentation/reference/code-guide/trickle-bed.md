@@ -93,18 +93,24 @@ times `8760 / catalyst.yearProcessHours` (config, default 500 h a catalyst year)
 table's reference feed. Sulfiding takes its hydrogen sulfide and hydrogen from the cycle's gas, zone by zone down the bed,
 never more than the gas holds (a sulfiding front; an oxide makes no H2S of its own, so a plant spikes it); its gases and
 its heat (from the records' formation enthalpies, `MaterialCatalog.formationEnthalpies`, and `Regeneration.SOLID_HEAT`)
-fold into the cycle's one booking, and the catalyst's mass is a fact. A zone's activity (`Activity.sites`) moving 2 %, a
-load or unload (`onReactorCatalyst`), or a catalyst mass moving 2 % asks a table. `CATALYST_PLUGGED`:
+fold into the cycle's one booking. A zone's mass is a fact on the oxide's basis and no wear or burn moves it: the sulfur and
+oxygen it holds are the state's. A zone's activity (`Activity.sites`) moving 2 %, or a load or unload, asks a table. `CATALYST_PLUGGED`:
 `Regeneration.plugged` on a zone's state. Tests: `ReactorWearTest`.
 
-**The burn (W3.5).** Oxygen in the intake with nothing that burns (no flammability record, no petroleum cut) burns the
+**The burn (W3.5).** Oxygen in the cycle's take (`OXYGEN_SHARE` of it by mass or more) with no fuel (under `FUEL_SHARE` of
+compounds with a flammability record and petroleum cuts; carbon monoxide is none) burns the
 zones' coke and sulfide down the bed (`Regeneration.burnStep`): the carbon at the `carbon_oxidation` surface steps' rate on
 the pellets' outer surface over the catalyst hours, never more than the oxygen the gas still holds, so a cold bed does not
 light off and the burn moves down the bed as a front. A zone sinters at its inlet temperature (the node beyond each inlet
 port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. The coke has
-no mass in the catalyst's mass fact. A cycle with no feed still wears (gas-phase sulfiding). Oxygen with a fuel is refused
+no mass in the zone's mass, so its products are one MINT record a burn cycle; a burn cycle books no wall wear. Where the
+oxygen is short, the share of the zone it reaches burns and is mixed with the rest. A cycle with no feed still wears (gas-phase sulfiding). Oxygen with a fuel is refused
 (`OXYGEN_WITH_FUEL`), the intake passing unconverted. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
 chelated preparation standard again). Tests: `ReactorBurnTest`.
+
+**Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat.
+A changed layout is taken at the next cycle (`ReactorOperation.fit`): new zones empty, a lost zone's catalyst and what a
+shortened one has no room for dropped as items, tables on another zone count dropped once.
 
 **Control and the page.** A control loop's quench plan (`ReactorCut.controlPlans`, `REACTOR_QUENCH` handle k+1) replaces
 its valve's stored set for the cycle and its tables (`ReactorCut.planned`); the facts keep the stored set. The alarms read

@@ -215,6 +215,158 @@ class ReactorOperationTest {
     }
 
     /**
+     * Feed and hydrogen shut (review FR-03): the first cycle that takes neither reads no thermowell and no bed temperature, so the
+     * stopped bed is cold and its loading waits on the outlet set alone.
+     */
+    @Test
+    void aStoppedBedReadsNoTemperature() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        assertTrue(op.shown(rig.id()).readings().wellKelvin()[0] > 600, "the bed runs hot");
+        shut(rig, -2);
+        shut(rig, 2);
+        int cycles = 0;
+        while (op.shown(rig.id()).feedKilogramsPerSecond() + op.shown(rig.id()).hydrogenKilogramsPerSecond() > 0 && cycles++ < 100)
+            w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+        var shown = op.shown(rig.id());
+        System.out.println("REACTOR_STOP cycles " + cycles + " quench " + shown.quenchKilogramsPerSecond()[0] + " " + shown.notices());
+        assertEquals(0, shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond(), "nothing enters the bed's top");
+        assertNull(shown.readings(), "a bed with nothing through it reads no temperature");
+        assertTrue(shown.quenchKilogramsPerSecond()[0] > 0 && shown.intake(), "the quench left open still runs, and is shown");
+        var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
+        assertNotEquals(ReactorCatalyst.Refusal.HOT, catalyst.refusal(rig.id()), "no thermowell keeps it hot");
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, x.withSets(1.5e5, new double[]{0}));
+        w.runTo(w.ledger.onlineTick() + 2L * ReactorOperation.CYCLE_TICKS);
+        assertFalse(op.shown(rig.id()).intake(), "the quench is shut too");
+        assertNull(catalyst.refusal(rig.id()), "a stopped reactor at low pressure loads");
+    }
+
+    /**
+     * Loading against the outlet set: under the loading pressure a reactor still refuses while its cycles take feed or hydrogen;
+     * with a set of 0 its cycle takes nothing from its accounts, so it is stopped at once and loads.
+     */
+    @Test
+    void aReactorThatTakesIntakeRefusesLoadingAtAnyOutletSet() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
+        w.runTo(3000);
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, x.withSets(1.5e5, x.quenchSets()));
+        int taking = 0;
+        for (int k = 0; k < 6; k++) {
+            w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+            var shown = op.shown(rig.id());
+            if (shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond() <= 0) continue;
+            taking++;
+            assertEquals(ReactorCatalyst.Refusal.RUNNING, catalyst.refusal(rig.id()), "it takes intake at 1.5 bar");
+        }
+        assertTrue(taking > 0, "the reactor takes intake at 1.5 bar");
+        edit(rig, x.withSets(0, x.quenchSets()));
+        w.runTo(w.ledger.onlineTick() + 2L * ReactorOperation.CYCLE_TICKS);
+        double[] made = totals(op).made();
+        var before = w.ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles();
+        w.runTo(w.ledger.onlineTick() + 5L * ReactorOperation.CYCLE_TICKS);
+        assertFalse(op.shown(rig.id()).intake(), "no outlet set: the cycle takes nothing");
+        assertArrayEquals(made, totals(op).made(), "and makes nothing");
+        var after = w.ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles();
+        for (int i = 0; i < after.length; i++) assertTrue(after[i] <= before[i], "and gives the effluent nothing");
+        assertNull(catalyst.refusal(rig.id()), "a stopped reactor loads");
+    }
+
+    /**
+     * A rebuilt reactor's zones follow its drawing (review FR-04). Two zones to three: an empty third zone. Three to two, the top
+     * one shorter: the lost zone's catalyst and what the shortened one has no room for leave as whole items, once they can be
+     * dropped. One table is asked for each layout, and a load asks the saved one again.
+     */
+    @Test
+    void aRebuiltReactorsZonesFollowItsDrawing() {
+        var f = facts(true, 400);
+        var rig = rig(new FluidDeviceSpec.Reactor(.9, f.zoneHeights(), f.zoneCapacities(), f.quenchMask(), f.valveCapacities(), f.wellZones(), f.wellDepths(), true, f.outletSet(),
+                f.quenchSets(), 0, 0), 400);
+        var w = rig.w();
+        w.runTo(3000);
+        var op = rig.cuts().operation();
+        var dropped = new java.util.ArrayList<ReactorUnit.Zone>();
+        boolean[] loaded = {false};
+        op.catalystDrop((id, zones) -> loaded[0] && dropped.addAll(zones));
+        var counting = new Counting();
+        op.solves(counting);
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{1, 1, 1}, new double[]{400, 400, 0}, 1, new double[]{.02, 0}, new int[]{0, 1, 2}, new double[]{.5, .5, .5},
+                true, x.outletSet(), new double[]{QUENCH_SET, 0}, x.inletStep(), x.quenchStep()));
+        w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
+        var zones = w.ledger.reactor(rig.id()).zones();
+        assertEquals(3, zones.size(), "the drawing's third zone");
+        assertFalse(zones.get(2).holds(), "empty");
+        assertEquals(1, counting.asked, "one table for the layout");
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts on it: " + op.shown(rig.id()).notices());
+
+        var full = new ReactorUnit.Zone(400, design(), zones.get(0).state());
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(List.of(zones.get(0), zones.get(1), full)));
+        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{.5, 1}, new double[]{200, 400}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.25, .5},
+                true, x.outletSet(), new double[]{QUENCH_SET}, x.inletStep(), x.quenchStep()));
+        w.runTo(w.ledger.onlineTick() + 3L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(3, w.ledger.reactor(rig.id()).zones().size(), "the catalyst stays while it cannot be dropped");
+        loaded[0] = true;
+        int asked = counting.asked;
+        w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
+        zones = w.ledger.reactor(rig.id()).zones();
+        assertEquals(2, zones.size(), "the lost zone is gone");
+        int kept = ReactorCatalyst.capacity(w.registry.registrations().get(rig.id()).spec().reactor(), 0, design());
+        assertEquals(kept * 100.0, zones.get(0).catalystKilograms(), "the shortened zone holds what it has room for");
+        assertTrue(kept > 0 && kept < 4, "the shortened zone's room: " + kept);
+        assertEquals(400, zones.get(1).catalystKilograms(), "the other keeps its own");
+        assertEquals(1200, zones.stream().mapToDouble(ReactorUnit.Zone::catalystKilograms).sum() + dropped.stream().mapToDouble(ReactorUnit.Zone::catalystKilograms).sum(), 0, "no catalyst is lost");
+        for (var zone : dropped) assertEquals(0, zone.catalystKilograms() % 100, "whole items");
+        assertTrue(counting.asked - asked <= 1, "at most one table for what was dropped: " + (counting.asked - asked));
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts on the new layout: " + op.shown(rig.id()).notices());
+        op.forget(rig.id());
+        op.cycledThrough(rig.id(), w.ledger.onlineTick());
+        assertEquals(1, op.pending(rig.id()), "a load asks the saved table again, not a new one");
+        sound(rig, "zones");
+    }
+
+    /** A refresh onto another zone count keeps the design, the outlet set and what each distributor and zone had by its place. */
+    @Test
+    void aRefreshKeepsTheSetsByTheirPlace() {
+        var shape = com.wormzjl.icheme.science.equipment.EquipmentShape.unit(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR, 3, 3,
+                com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,
+                com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3)).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b111);
+        var held = new FluidDeviceSpec.Reactor(3, new double[]{4, 4}, new double[]{20000, 21000}, 1, new double[]{2}, new int[]{0}, new double[]{1}, true, 50e5, new double[]{1.5}, 1e5, 2e5);
+        var x = ShellReactors.reactor(held, shape);
+        assertEquals(3, x.zones());
+        assertTrue(x.designed());
+        assertEquals(50e5, x.outletSet());
+        assertArrayEquals(new double[]{20000, 21000, 0}, x.zoneCapacities());
+        assertArrayEquals(new double[]{2, 0}, x.valveCapacities());
+        assertArrayEquals(new double[]{1.5, 0}, x.quenchSets());
+    }
+
+    /** A plugged zone's notice (review FR-24): coke in the pores, "burn it or change it"; metals, which a burn does not open, "change it". */
+    @Test
+    void aPluggedZoneSaysWhetherABurnOpensIt() {
+        var pellet = com.wormzjl.icheme.science.catalyst.Pellet.of(design(), EventPathWorld.CATALOG.catalysts());
+        double metal = pellet.poreVolume() / com.wormzjl.icheme.science.catalyst.Wear.SULFIDE_VOLUME, coke = pellet.poreVolume() * com.wormzjl.icheme.science.catalyst.Wear.COKE_DENSITY;
+        var rig = rig(true, 150);
+        var w = rig.w();
+        w.runTo(3000);
+        for (boolean metals : new boolean[]{false, true}) {
+            var u = w.ledger.reactor(rig.id());
+            var plugged = new ReactorUnit.Zone(150, design(), new com.wormzjl.icheme.science.catalyst.CatalystState(metals ? 0 : coke, 0, metals ? metal : 0, 0, 0, 0, 1, 2000));
+            w.ledger.reactor(u.withZones(List.of(plugged, u.zones().get(1))));
+            w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+            var notices = rig.cuts().operation().shown(rig.id()).notices();
+            var plug = notices.stream().filter(n -> n.startsWith("CATALYST PLUGGED")).findFirst().orElse("");
+            assertTrue(metals ? plug.endsWith("does not open them: change it") : plug.endsWith("burn it or change it"), (metals ? "metals: " : "coke: ") + notices);
+        }
+    }
+
+    /**
      * A control loop's planned quench set (W4.3, {@link ReactorCut#controlPlans}) replaces the stored set: the quench valve
      * passes the plan, the facts keep the stored set, and a plan of NaN hands the valve back to it.
      */
