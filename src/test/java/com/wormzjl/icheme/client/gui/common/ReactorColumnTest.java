@@ -397,6 +397,34 @@ public class ReactorColumnTest {
         java.util.Arrays.fill(none, Double.NaN);
         var waiting = ReactorFigure.layout(area, new ReactorFigure.Input(spec, new int[]{0, 1, 1}, tags, none, "°C", tips, zoneTips, "Waiting"), M);
         assertTrue(waiting.dots().isEmpty() && waiting.labels().isEmpty(), "no reading, no dot");
+        // What stands in place of the profile stays inside the glass, however long and however small the glass.
+        for (var glass : List.of(area, new Rect(10, 10, ReactorElevation.STRIP + 45, 75)))
+            for (var words : List.of("No data", "The thermowells read while the reactor takes in feed.")) {
+                var texts = new java.util.ArrayList<Rect>();
+                ReactorFigure.draw(new com.wormzjl.icheme.client.gui.common.kit.Canvas() {
+                    @Override public com.wormzjl.icheme.client.gui.common.kit.Measure measure() {
+                        return M;
+                    }
+
+                    @Override public void fill(int x0, int y0, int x1, int y1, int argb) {
+                    }
+
+                    @Override public void text(String text, int x, int at, int argb) {
+                        texts.add(new Rect(x, at, M.width(text), 9));
+                    }
+
+                    @Override public void text(String text, float x, float at, float scale, int argb) {
+                    }
+
+                    @Override public void clip(Rect box) {
+                    }
+
+                    @Override public void unclip() {
+                    }
+                }, ReactorFigure.layout(glass, new ReactorFigure.Input(spec, new int[]{0, 1, 1}, tags, none, "°C", tips, zoneTips, words), M));
+                assertFalse(texts.isEmpty());
+                for (var place : texts) assertTrue(place.bottom() <= glass.bottom(), words + " " + place + " past " + glass);
+            }
         int y = (waiting.strip().bounds()[1] + waiting.strip().bounds()[2]) / 2;
         assertEquals(List.of("Zone 2"), waiting.tip(waiting.strip().cx(), y), "a zone's hover on the strip");
     }
