@@ -42,6 +42,70 @@ Proposed order: F1 to F5; S1 and P1; S2; W1; then the live effects and the bare 
 | F4 | `CHIMNEY_BRICK`: a brick shaft, the cap still concrete. The still's own brick tiles by the metre and took the 40 m chimney from 4,913 to 7,016 polygons, so the shaft has the same brick over 2 m. | Polygons unchanged (4,913); the service case, its cable and the ports unmoved in the export. |
 | F5 | All 44 equipment icons rendered again from today's models. | Old and new side by side. |
 
+### Built (owner, 2026-12-22: "Paint and concrete", then "analyze all the results with critic")
+
+**S1, structure sprites.** Concrete, steelwork, supports, grating and handrails have 64 texels a metre
+(`tools/pbr-textures/structure_textures.py`). The concrete keeps its old colour: the owner took the 32 px sprite over a
+64 px mock-up on 2026-10-30. No polygon changed.
+
+**P1, default paint.** A new pump, compressor, vacuum pump, motor or gearbox starts in blue, a generator in green, a tank or
+sphere in white, everything else in white aluminium (`Paint.construction`). A colour set in the config is every design's; a
+colour chosen on the Paint page stays the player's until its Default button. Placed equipment keeps its paint. The test
+world, the item icons and the tutorial films keep white aluminium.
+
+**The LP hood** of a tandem steam turbine was redrawn (owner: "doesn't look really good"): round shoulders, ribs, a relief
+disc, a neck that rises from the crown.
+
+**Critical pass.** The owner found eight faults on two machines ("these mistakes are so dumb"). Four critics then looked at
+every drawing scene close up and listed 166; a new search, `tools/equipment-drawings/faults.py`, looks in 231 scenes for
+faces seen from behind, two materials in one plane and parts that touch nothing.
+
+| Search over 231 scenes | Findings |
+|---|---|
+| Before | 1,933 |
+| After | 90: 53 are hairlines at pipe bends and edges, under three pixels wide; 37 are no fault (undersides on the ground, line ends the player's pipe covers, models not in the game) |
+
+What the faults were: posts, beams, brackets and duct ends without an end or an underside; walkway
+brackets and struts that stopped short of the wall; feet, pedestals and drains standing on nothing; machine flanges missing
+or without bolts; signs over meters and door handles. Imported parts (the
+air cooler's fan, ring and motor) carried their texture upside down.
+
+**Cells.** 24 kinds and the column gain or lose shell cells at some size, so their layout revision rises and placed ones
+refresh on load. A sweep of 5,716 layouts (every kind; sizes, lengths, supports, turbine duties) against `0e44254e8`: no
+nozzle, shaft end, power terminal or box moved. The most cells one layout gains and loses: `STEAM_TURBINE` 23, `CABIN_HEATER` 16,
+`FLUIDIZED_BED_BOILER` 15.
+The sweep, the gates and the geometry tests the lane leaves out caught the repairs' own faults before they were kept: a
+desalter's power terminal one block over; plunger pumps that took a 350 mm pipe at most (800 mm before); signs lost on the
+smallest motor and pump, or read from where nobody stands; a generator's conduit across its cable's lead; flow
+arrows gone from 14 short necks; necks and stair feet that ran out of their cells and were not drawn.
+
+**Geometry tests the lane leaves out.** 35 methods, never run by a lane; 32 pass here. Three fail on `0e44254e8` too:
+
+- `ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed`: a liquid converter's ladder starts on its slab. The test now
+  accepts that, and passes.
+- `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe`: empty rows in the boxes of motors, generators and engines (below),
+  and inside cells open to the outside on converters from 6 m and generators from 50 MW (28 sizes).
+- `PortMarkingsTest.everyArrowShowsOnItsNeckAndPointsWithTheStream`: 580 of 594 necks carry a flow arrow; the 14 without are
+  on the 0.5 m and 15 m columns, the desalter, the shell boiler and the kettle.
+
+**References moved:** `layouts.txt` (30 shapes' cells, 75 only their revision) and `pipe-reflections.csv` (40 rows; for
+example the steam turbine's bare pipe 4,141 to 2,875 polygons because its crossover is jacketed, the pumps' fittings 1,440 to
+2,140 because their flanges are bolted pairs).
+
+**Left for the owner**, each adds or removes structure or moves a port:
+
+| Where | What is wrong |
+|---|---|
+| Fluidized-bed gasifier | The feed hoppers' lugs end in the air 2 m from the nearest beam; the syngas cooler's two beams end in the air; the ash lock stands on four thin legs without foot plates or a ring beam. |
+| Fluid and gas converter | The catwalk ends against the bare dome; the tank's roof has no rail or ladder. |
+| Combustion engine | The fuel line ends on the bare crankcase wall, with no valve or fitting. |
+| Storage sphere | The wound stair has no bracket to a leg between grade and the top landing. |
+| Grate boiler | The flue duct's wall is set forward of the duct. |
+| Tandem condensing steam turbine | The exhaust port stands behind the casing's end. |
+| Outfall headwall and apron, intake bell | Drawn, but not in the game. |
+| Motors from 1,400 kW, generators, combustion engines | Their boxes keep empty rows of cells on one side, a 7 MW engine four. `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe`, which the lane leaves out, fails on them on `main` too. Taking the rows away moves ports. |
+| Air cooler, 5 m tubes | It carries no safety sign, on `main` neither. |
+
 ## Finish: sprites and paint, no polygons
 
 | Id | Suggestion | Why | Cost and risk |

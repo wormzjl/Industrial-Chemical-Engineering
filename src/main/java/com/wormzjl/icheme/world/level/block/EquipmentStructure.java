@@ -153,7 +153,7 @@ public final class EquipmentStructure {
         if (!shells.contains(clicked)) return false;
 
         // Bare gives back the finish a new machine is built with.
-        var fresh = IChemE.defaultPaint();
+        var fresh = IChemE.defaultPaint(shape.kind());
         var paint = new Paint(primary == Paint.BARE ? fresh.body() : primary,
                 secondary == Paint.BARE ? fresh.structure() : secondary);
         if (!paint.equals(held.paint())) world.structure(at, held.withPaint(paint));
@@ -760,7 +760,7 @@ public final class EquipmentStructure {
         var source = context.getSource();
         var origin = BlockPosArgument.getLoadedBlockPos(context, "position").offset(-shape.sizeX() / 2, 0, -shape.sizeZ() / 2);
         try {
-            int placed = place(source.getLevel(), origin, shape, IChemE.defaultPaint(), rows);
+            int placed = place(source.getLevel(), origin, shape, IChemE.defaultPaint(shape.kind()), rows);
             source.sendSuccess(() -> Component.literal("Placed " + placed + " cells of a " + name + " at " + origin.toShortString()), true);
             return placed;
         } catch (IllegalStateException | IllegalArgumentException blocked) {

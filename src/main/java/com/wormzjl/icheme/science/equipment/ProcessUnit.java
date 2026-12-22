@@ -749,6 +749,45 @@ public final class ProcessUnit {
         }
     }
 
+    /**
+     * The base ring round a stack's round foot of radius {@code r} and {@code n} sides on a cell's centre, with an anchor nut
+     * on every other corner: 0.08 m proud, or as far as the cells the foot stands well inside leave room, none under 0.03 m.
+     */
+    void stackRing(Frame up, double r, int n) {
+        double lip = .08;
+        for (double x = .5; x < r + 1; x++) {
+            if (x > r - 1e-6) lip = Math.min(lip, x - r - .005);
+            for (double z = .5; z <= x; z++) {
+                double corner = Math.sqrt(x * x + z * z);
+                if (corner > r - .1) lip = Math.min(lip, corner - r - .005);
+            }
+        }
+        if (lip < .03) return;
+        double top = .04, nut = Math.min(.024, .4 * lip);
+        mesh.prism(up, r + lip, 0, top, n, Material.SUPPORT);
+        mesh.annulus(up, r, r + lip, top, n, 1, Material.SUPPORT);
+        for (int k = 0; k < n / 2; k++)
+            mesh.flangeNut(new Frame(up.at(4 * Math.PI * k / n, r + lip / 2, top), up.axis(), up.ref()), nut, 0, .024, 6, Material.BOLT);
+    }
+
+    /**
+     * The split flange from {@code lo} to {@code hi}: its outer edges carry the joint line and a cast bolt boss every
+     * 250 mm ({@link Material#GEARBOX_FLANGE}, tiled along the edge, stretched over its depth). Its top and underside take
+     * {@code casing}. A gearbox's and a steam turbine's LP hood's.
+     */
+    void splitFlange(double[] lo, double[] hi, Material casing) {
+        double depth = hi[1] - lo[1];
+        mesh.box(lo, hi, 4 | 8, casing);
+        var down = new Mesh.Uv(new double[]{0, lo[1], 0}, new double[]{0, 1, 0}, 0, depth);
+        for (int side = 0; side < 2; side++) {
+            double x = side == 0 ? lo[0] : hi[0], z = side == 0 ? lo[2] : hi[2];
+            mesh.flat(List.of(new double[]{x, lo[1], lo[2]}, new double[]{x, lo[1], hi[2]}, new double[]{x, hi[1], hi[2]}, new double[]{x, hi[1], lo[2]}),
+                    new double[]{side == 0 ? -1 : 1, 0, 0}, Material.GEARBOX_FLANGE, new Mesh.Uv(new double[3], new double[]{0, 0, 1}, 0, 1), down);
+            mesh.flat(List.of(new double[]{lo[0], lo[1], z}, new double[]{hi[0], lo[1], z}, new double[]{hi[0], hi[1], z}, new double[]{lo[0], hi[1], z}),
+                    new double[]{0, 0, side == 0 ? -1 : 1}, Material.GEARBOX_FLANGE, new Mesh.Uv(new double[3], new double[]{1, 0, 0}, 0, 1), down);
+        }
+    }
+
     /** Join a fixed equipment pipe to the connected size, with the root overlapping the fixed pipe. */
     void rootedNozzle(Nozzle nozzle, double rootRadius, Material material) {
         rootedNozzle(nozzle, rootRadius, material, -.02);
@@ -1012,7 +1051,8 @@ public final class ProcessUnit {
             double angle = 2 * Math.PI * (i % n) / n;
             circle[i] = point(axis, to, cp + radius * DeterministicMath.cos(angle), cq + radius * DeterministicMath.sin(angle));
         }
-        var centre = point(axis, (at + to) / 2, cp, cq);
+        // Between the two ends' middles: a circle's own axis lies outside the sheet where the duct is off centre (a cyclone's inlet).
+        var centre = point(axis, (at + to) / 2, ((p0 + p1) / 2 + cp) / 2, ((q0 + q1) / 2 + cq) / 2);
         for (int q = 0; q < 4; q++) {
             sheet(List.of(corners[(q + 3) % 4], corners[q], circle[q * quarter]), centre, material, inside);
             for (int i = q * quarter; i < (q + 1) * quarter; i++) sheet(List.of(corners[q], circle[i], circle[i + 1]), centre, material, inside);
@@ -1047,42 +1087,61 @@ public final class ProcessUnit {
 
     // ---- Centrifugal pump -------------------------------------------------------------------------------------------
 
-    /** The least run of line, m, from a pump's casting to its connection face for which the pump's own flange is drawn at the casting. */
-    static final double PAIR_RUN = .6;
+    /** The straight pipe a pump's line keeps before the flange at its connection face, m. */
+    static final double PAIR_HUB = .03;
+
+    /**
+     * The least run of line, m, from a pump's casting to its connection face that holds the pump's own flange pair, the 0.09 m
+     * its reducer shows beyond it, a flow arrow's band ({@link PortMarkings#band}) and the face's flange: 0.36 m up to 24", 0.45 m
+     * above.
+     */
+    static double pairRun(double bore) {
+        return 3 * PipeSizes.flangeThickness(bore) + .09 + PortMarkings.band();
+    }
 
     /**
      * A pump's casting nozzle along box axis {@code axis} towards {@code sign} through {@code centre} (its {@code axis}
      * coordinate unused), from its casting's end at station {@code from} to its connection face at {@code face}, of bore
-     * {@code bore}. Where the line runs {@link #PAIR_RUN} or more, the pump's own flange is bolted to the line's on a gasket
+     * {@code bore}. Where the line runs {@link #pairRun} or more, the pump's own flange is bolted to the line's on a gasket
      * at the casting (a flange pair with its own finish) and the line goes on from
-     * there at its connected size, reduced at the pair; otherwise the neck blends from the casting's {@code root} into the
+     * there at its connected size and in its finish, reduced at the pair (owner 2026-12-22, on the band of the pump's paint
+     * beyond its flange); otherwise the neck blends from the casting's {@code root} into the
      * line, whose flange at the face is the pump's. The casting's end is closed and {@code root} lies inside it, so the neck rises from it
      * with no seam whatever its facets.
      */
     void pumpNozzle(Role role, double[] centre, int axis, int sign, double from, double face, double bore, double root) {
         var at = centre.clone();
-        if (sign * (face - from) >= PAIR_RUN) {
-            double tp = 2 * PipeSizes.flangeThickness(bore), r = PipeSizes.flange(bore) / 2, to = from + sign * tp;
+        boolean pair = sign * (face - from) >= pairRun(bore) - 1e-9;
+        if (pair) {
+            double to = from + sign * 2 * PipeSizes.flangeThickness(bore);
             var axisLine = centre.clone();
             axisLine[axis] = 0;
-            var f = Frame.of(axisLine, axis, 1);
-            int n = sides(2 * r);
-            var flangeMesh = mesh.pipework();
-            flangeMesh.band(f, r, r, Math.min(from, to), Math.max(from, to), n, Material.PUMP_FLANGE_RIM);
-            flangeMesh.disc(f, r, from, n, -sign, Material.PUMP_FLANGE_DISC, Material.FLANGE);
-            flangeMesh.disc(f, r, to, n, sign, Material.PUMP_FLANGE_DISC, Material.FLANGE);
-            solids.add(Solid.rod(axisLine, axis, Math.min(from, to), Math.max(from, to), r, 0));
+            flangePair(axisLine, axis, Math.min(from, to), bore);
+            // The casting's end and the line both reach the flanges' recessed faces.
+            double recess = mesh.pumpCoverInset(PipeSizes.flange(bore) / 2) + .002;
+            mesh.prism(Frame.of(axisLine, axis, 1), root, Math.min(from - sign * .002, from + sign * recess), Math.max(from - sign * .002, from + sign * recess), sides(2 * root), Material.PUMP_CASTING);
+            solids.add(Solid.rod(axisLine, axis, Math.min(from, to), Math.max(from, to), PipeSizes.flange(bore) / 2, 0));
             at[axis] = to - sign * .01;
-            root = bore / 2;
         } else at[axis] = from - sign * .01;
         nozzles.add(new Nozzle(role, at, axis, sign, sign * (face - at[axis]), bore, 0));
-        nozzleRoots.put(nozzles.size() - 1, new NozzleRoot(root));
+        nozzleRoots.put(nozzles.size() - 1, pair ? new NozzleRoot(bore / 2, .12, PAIR_HUB, Material.PIPE, false, -.02, false) : new NozzleRoot(root));
+    }
+
+    /** A bolted flange pair of a line of bore {@code bore} along box axis {@code axis} through {@code line} (its {@code axis} coordinate 0), from station {@code from} up, in the line's finish; drawn only. */
+    void flangePair(double[] line, int axis, double from, double bore) {
+        double to = from + 2 * PipeSizes.flangeThickness(bore), r = PipeSizes.flange(bore) / 2;
+        var f = Frame.of(line, axis, 1);
+        int n = sides(2 * r);
+        var pipework = mesh.pipework();
+        pipework.band(f, r, r, from, to, n, Material.PUMP_FLANGE_RIM);
+        pipework.disc(f, r, from, n, -1, Material.PUMP_FLANGE_DISC, Material.FLANGE);
+        pipework.disc(f, r, to, n, 1, Material.PUMP_FLANGE_DISC, Material.FLANGE);
     }
 
     /**
      * A pump's fabricated baseplate from x0 to x1, y0 to y1 and z0 to z1, its underside on the grout: its top the drain-rim
      * deck ({@code PUMP_BASE}), its sides channel ({@code PUMP_CHANNEL}), each sprite stretched once over its face so its
-     * rims and end plates sit at the face's edges.
+     * rims and end plates sit at the face's edges; its underside plain, seen where it stands over its grout or on a shelf.
      */
     void baseplate(double x0, double x1, double y0, double y1, double z0, double z1) {
         double[] lo = {x0, y0, z0}, inside = {(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2}, alongX = {1, 0, 0}, alongZ = {0, 0, 1};
@@ -1097,25 +1156,40 @@ public final class ProcessUnit {
         for (double z : new double[]{z0, z1})
             mesh.add(List.of(new double[]{x0, y0, z}, new double[]{x1, y0, z}, new double[]{x1, y1, z}, new double[]{x0, y1, z}), inside, FLAT, Material.PUMP_CHANNEL, acrossX,
                     height);
+        mesh.box(lo, new double[]{x1, y1, z1}, 4, Material.STEELWORK);
         solids.add(Solid.box(new double[]{x0, y0, z0}, new double[]{x1, y1, z1}));
     }
 
-    /** A fan's or blower's scroll as {@link #scroll(double, double, double, double, double, double, double, double, Material, Material)} draws it, all of {@link Material#FAN_HOUSING}. */
+    /**
+     * The base plate under a bearing pedestal or a casing's foot on a baseplate's deck {@code deck}: 0.04 m thick, 0.07 m
+     * wider than the foot's half width {@code half} each side of {@code x}, from {@code z0} to {@code z1} along the shaft
+     * and 12 mm beyond, two hold-down nuts on each side.
+     */
+    void pedestalPlate(double x, double half, double deck, double z0, double z1) {
+        double top = deck + .04;
+        box(new double[]{x - half - .07, deck, z0 - .012}, new double[]{x + half + .07, top, z1 + .012}, ALL_FACES & ~4, Material.STEELWORK, false);
+        for (int side = -1; side <= 1; side += 2)
+            for (double z : new double[]{z0 + .2 * (z1 - z0), z1 - .2 * (z1 - z0)})
+                mesh.flangeNut(Frame.of(new double[]{x + side * (half + .037), 0, z}, 1, 1), .022, top, top + .022, 6, Material.BOLT);
+    }
+
+    /** A fan's or blower's scroll as {@link #scroll(double, double, double, double, double, double, double, double, double, double, Material, Material)} draws it, all of {@link Material#FAN_HOUSING}. */
     void scroll(double x, double y, double z0, double z1, double zh, double rh, double r0, double r1) {
-        scroll(x, y, z0, z1, zh, rh, r0, r1, Material.FAN_HOUSING, Material.FAN_HOUSING);
+        scroll(x, y, z0, z1, zh, rh, r0, r1, .45, .1, Material.FAN_HOUSING, Material.FAN_HOUSING);
     }
 
     /**
      * A pump's volute round its shaft (along z at (x, y)) from {@code z0} to {@code z1}: a scroll from just past the top
-     * (the cutwater) round to the throat at the top, its outer wall growing from {@code r0} to {@code r1} over a hub of
-     * radius {@code rh} whose front is recessed to {@code zh}; its section a rectangle with chamfered outer corners. The
+     * (the cutwater, {@code start} radians past it) round to the throat at the top ({@code stop} radians short of it), its
+     * outer wall growing from {@code r0} to {@code r1} over a hub of
+     * radius {@code rh} whose front is recessed to {@code zh} ({@code z0}: flush); its section a rectangle with chamfered outer corners. The
      * outer wall is lit as round, the rest flat; a chamfer, twisted between stations, is drawn as two triangles. Its walls
      * are of {@code wall}; its crown and chamfers of {@code crown}, which, where it differs, takes a sprite stretched across
      * the casing's width and tiled along the scroll by half metres (the pump's ribbed crown).
      */
-    void scroll(double x, double y, double z0, double z1, double zh, double rh, double r0, double r1, Material wall, Material crown) {
+    void scroll(double x, double y, double z0, double z1, double zh, double rh, double r0, double r1, double start, double stop, Material wall, Material crown) {
         int steps = 20;
-        double t0 = .45, t1 = 2 * Math.PI - .1, c = .3 * (r0 - rh), zm = (z0 + z1) / 2, arc = 0;
+        double t0 = start, t1 = 2 * Math.PI - stop, c = .3 * (r0 - rh), zm = (z0 + z1) / 2, arc = 0;
         var round = new Radial(new double[]{x, y, 0}, new double[]{0, 0, 1});
         var across = crown == wall ? null : new Uv(new double[]{x, y, z0}, new double[]{0, 0, 1}, 0, z1 - z0);
         double[][][] sections = new double[steps + 1][][];
@@ -1144,7 +1218,7 @@ public final class ProcessUnit {
             mesh.add(List.of(p[3], p[4], q[4]), inside, FLAT, crown, along, across);
             mesh.add(List.of(p[3], q[4], q[3]), inside, FLAT, crown, along, across);
             // The inner wall shows only in front of the hub.
-            mesh.add(List.of(p[0], p[6], q[6], q[0]), new double[]{x + (rh + .1) * DeterministicMath.sin(t), y + (rh + .1) * DeterministicMath.cos(t), (z0 + zh) / 2}, FLAT,
+            if (zh > z0 + 1e-6) mesh.add(List.of(p[0], p[6], q[6], q[0]), new double[]{x + (rh + .1) * DeterministicMath.sin(t), y + (rh + .1) * DeterministicMath.cos(t), (z0 + zh) / 2}, FLAT,
                     wall, null, null);
         }
         for (int end = 0; end < 2; end++) {
@@ -1261,7 +1335,7 @@ public final class ProcessUnit {
      * stubs on +x) from {@link #COOLER_FROM}, when the terminal box goes low on the -x flank ({@link #terminalBox}); above
      * {@link #TOP_COOLER_FOUR_POLE} the coolers are in the frame, their headers on its flank;</li>
      * <li>the drive end: the adaptor louvred all round to t 0.6, then a plain ring; its bolted flange and bearing cap; from
-     * t 0.5 a sleeve bearing with its oil drain down and along the +x flank;</li>
+     * t 0.5 a sleeve bearing with its oil drain along the +x flank and down;</li>
      * <li>the non-drive end: the bell with its round louvred grille and bearing cap to t 0.4, then an end shield with cast
      * ribs (six to ten) and the brushless exciter's round housing, its air hood from t 0.5;</li>
      * <li>louvred inlet patches by the non-drive end to t 0.6;</li>
@@ -1356,7 +1430,7 @@ public final class ProcessUnit {
                 for (double ys : new double[]{yh + .3 * (tt - yh), yh + .72 * (tt - yh)}) {
                     var out = new Frame(new double[]{x + tw + .04, ys, zc}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
                     mesh.prism(out, stub, 0, 1.6 * stub, 10, Material.PIPE);
-                    mesh.ring(out, 0, 1.6 * stub, 1.6 * stub, 1.6 * stub + .03, 10, 2, Material.FLANGE);
+                    mesh.ring(out, 0, 1.6 * stub, 1.6 * stub, 1.6 * stub + .03, 10, 3, Material.FLANGE);
                     mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.6 * stub + .03, 1, 4, Material.BOLT);
                 }
             }
@@ -1379,12 +1453,11 @@ public final class ProcessUnit {
             terminalBox = new double[]{tx + .08, y - .4 * r - .06, tz};
             terminalFromBelow = true;
         }
-        // The sleeve bearing's oil drain from the drive end, down and along the +x flank.
+        // The sleeve bearing's oil drain: down from the bearing and out of the drive-end adaptor's +x flank, along the frame clear of the base frame's
+        // beam, and down into the baseplate by the non-drive end.
         if (sleeve) {
-            double po = Math.max(.025, .02 * r), zo = (f1 + zD) / 2, yo = y - .62 * r, xo = x + .84 * r;
-            mesh.prism(Frame.of(new double[]{x + .2 * r, 0, zo}, 1, 1), po, yo, y - .32 * r, 8, Material.PIPE);
-            mesh.prism(new Frame(new double[]{x + .2 * r, yo, zo}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), po, 0, xo - x - .2 * r, 8, Material.PIPE);
-            mesh.prism(Frame.of(new double[]{xo, yo, 0}, 2, 1), po, f0 + .1, zo, 8, Material.PIPE);
+            double po = Math.max(.025, .02 * r), zo = (f1 + zD) / 2, yo = y - .62 * r, xo = x + .78 * r + FLANGE_BEAM + po + .015;
+            roundedTube(po, 8, Material.PIPE, new double[]{x + .2 * r, y - .32 * r, zo}, new double[]{x + .2 * r, yo, zo}, new double[]{xo, yo, zo}, new double[]{xo, yo, f0 + .1}, new double[]{xo, floor, f0 + .1});
         }
         // Lifting eyes on the drive-end adaptor and the non-drive end, in the plane of the axis.
         double eye = Math.max(.04, .08 * r);
@@ -1494,9 +1567,10 @@ public final class ProcessUnit {
         }
         terminalBox = new double[]{xt + .08, y - .7 * r, zt0 + .1 * (zt1 - zt0)};
         terminalFromBelow = true;
-        // The hydrogen gas control panel beside the non-drive end on the +x side, its gauges facing out.
+        // The hydrogen gas control panel beside the non-drive end on the +x side, its gauges facing out, on its base frame on the baseplate.
         double gp = x + rh + .05, gd = Math.max(.15, .4 * terminal - .06 * r - .02), g0 = b0 + .15, g1 = g0 + Math.min(1.4, .3 * length), gt = Math.min(y - r + 1.6, y + .4 * r);
-        box(new double[]{gp, y - r, g0}, new double[]{gp + gd, gt, g1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, false);
+        box(new double[]{gp, y - r, g0}, new double[]{gp + gd, gt, g1}, Material.MOTOR_PLAIN, false);
+        if (y - r > floor + .01) box(new double[]{gp + .01, floor, g0 + .02}, new double[]{gp + gd - .03, y - r, g1 - .02}, ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
         for (int k = 0; k < 3; k++) {
             double zg = g0 + (g1 - g0) * (k + 1) / 4, yg = gt - .3;
             mesh.box(new double[]{gp + gd - .003, yg - .08, zg - .08}, new double[]{gp + gd + .04, yg + .08, zg + .08}, ALL_FACES & ~1, Material.MOTOR_PLAIN, 1, Material.GAUGE_SCALE);
@@ -1559,12 +1633,20 @@ public final class ProcessUnit {
             box(new double[]{x - hw - .02, ht, hood[0] - .02}, new double[]{x + hw + .02, ht + .035, hood[1] + .02}, Material.MOTOR_PLAIN, false);
             boxPanels(new double[]{x - hw, hb, hood[0]}, new double[]{x + hw, ht, hood[1]}, 16 | 32);
             boxPanels(new double[]{x - hw - .02, ht, hood[0] - .02}, new double[]{x + hw + .02, ht + .035, hood[1] + .02}, 8);
-            for (int side = -1; side <= 1; side += 2)
-                mesh.fitted(new double[]{x + side * (hw + .003), (y + r + ht) / 2, (hood[0] + hood[1]) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (hood[1] - hood[0]) / 2 - .06, (ht - y - r) / 2 - .02, Material.MOTOR_PANEL);
-            double stub = Math.max(.05, .06 * r);
-            var out = new Frame(new double[]{x + hw, (y + r + ht) / 2, hood[0] + .15 + stub}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
-            mesh.prism(out, stub, 0, 1.5 * stub, 10, Material.PIPE);
-            mesh.ring(out, 0, 1.6 * stub, 1.5 * stub, 1.5 * stub + .03, 10, 2, Material.FLANGE);
+            // The cover on +x ends at the water header's pad: an inlet and an outlet stub, flanged.
+            double stub = Math.max(.05, .06 * r), hm = (y + r + ht) / 2, zs = hood[0] + .15 + stub, hp = zs + 2.2 * stub;
+            for (int side = -1; side <= 1; side += 2) {
+                double from = side > 0 ? hp + .06 : hood[0] + .06;
+                mesh.fitted(new double[]{x + side * (hw + .003), hm, (from + hood[1] - .06) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (hood[1] - .06 - from) / 2, (ht - y - r) / 2 - .02, Material.MOTOR_PANEL);
+            }
+            box(new double[]{x + hw, hm - 5.6 * stub, hood[0] + .06}, new double[]{x + hw + .03, hm + 2.1 * stub, hp}, ALL_FACES & ~1, Material.MOTOR_PLAIN, false);
+            for (double ys : new double[]{hm - 3.5 * stub, hm}) {
+                var out = new Frame(new double[]{x + hw, ys, zs}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
+                mesh.prism(out, stub, .03, 1.5 * stub, 10, Material.PIPE);
+                mesh.ring(out, stub, 1.6 * stub, 1.5 * stub, 1.5 * stub + .03, 10, 1, Material.FLANGE);
+                mesh.disc(out, 1.6 * stub, 1.5 * stub + .03, 10, 1, Material.FLANGE);
+                mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.5 * stub + .03, 1, 4, Material.BOLT);
+            }
         }
         // Lifting eyes on the stator's top, at its ends.
         double eye = Math.max(.06, .06 * r);
@@ -1572,14 +1654,17 @@ public final class ProcessUnit {
             box(new double[]{x - .03, y + r - .02, ze - eye}, new double[]{x + .03, y + r + .02, ze + eye}, Material.MOTOR_PLAIN, false);
             mesh.torus(new Frame(new double[]{x, y + r + eye + .02, ze}, new double[]{1, 0, 0}, new double[]{0, 1, 0}), eye, .015 + .01 * r, 0, 2 * Math.PI, 6, 4, Material.MOTOR_PLAIN);
         }
-        // The pedestal bearings at both ends: the pedestal, the bearing housing round the shaft with its cap, the oil drain.
+        // The pedestal bearings at both ends: the pedestal on its base plate, the bearing housing round the shaft with its cap,
+        // the oil drain out of the pedestal's side and down into the baseplate.
         double rb = Math.max(.15, .3 * r), po = Math.max(.03, .02 * r);
         for (double[] ped : new double[][]{{zN, h0}, {h1, zD - .005}}) {
             double q0 = ped[0] + .03, q1 = ped[1] - .03;
-            box(new double[]{x - .55 * r, y - r, q0}, new double[]{x + .55 * r, y - .9 * rb, q1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, true);
+            box(new double[]{x - .55 * r, floor, q0}, new double[]{x + .55 * r, y - .9 * rb, q1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, true);
+            pedestalPlate(x, .55 * r, floor, q0, q1);
             mesh.cylinder(ax, rb, q0, q1, n, Material.MOTOR_PLAIN);
             box(new double[]{x - .7 * rb, y + .85 * rb, q0 + .04}, new double[]{x + .7 * rb, y + 1.1 * rb, q1 - .04}, Material.MOTOR_PLAIN, false);
-            mesh.prism(Frame.of(new double[]{x + .55 * r + po + .01, 0, (q0 + q1) / 2}, 1, 1), po, y - r, y - .3 * r, 8, Material.PIPE);
+            double xd = x + .55 * r + .08 + po, yd = y - .3 * r, zd = (q0 + q1) / 2;
+            roundedTube(po, 8, Material.PIPE, new double[]{x + .5 * r, yd, zd}, new double[]{xd, yd, zd}, new double[]{xd, floor, zd});
         }
         // The HV bushing box low on the -x side by the drive end, its bushings down.
         double terminal = Math.min(1.2, .3 + .4 * r), xt = x - r - .3 * terminal, zt1 = h1 - .1, zt0 = zt1 - Math.max(.6, .16 * length);
@@ -1602,27 +1687,45 @@ public final class ProcessUnit {
             for (double ys : new double[]{y + .18 * r, y + .42 * r}) {
                 var out = new Frame(new double[]{x + r + .04, ys, zc}, new double[]{1, 0, 0}, new double[]{0, 1, 0});
                 mesh.prism(out, stub, 0, 1.6 * stub, 10, Material.PIPE);
-                mesh.ring(out, 0, 1.6 * stub, 1.6 * stub, 1.6 * stub + .03, 10, 2, Material.FLANGE);
+                mesh.ring(out, 0, 1.6 * stub, 1.6 * stub, 1.6 * stub + .03, 10, 3, Material.FLANGE);
                 mesh.bolts(out, 2 * stub, 1.1 * stub, 1.6 * stub, 1.6 * stub + .03, 1, 4, Material.BOLT);
             }
         }
     }
 
-    /** A generator box's enclosure panels ({@link Material#GENERATOR_BOX}, stretched once) on its {@code faces} (bits -x, +x, -y, +y, -z, +z), 2 mm proud. */
+    /**
+     * A generator box's enclosure panels ({@link Material#GENERATOR_BOX}, stretched once) on its {@code faces} (bits -x, +x,
+     * -y, +y, -z, +z): plates 4 mm proud and 3 mm inside its edges, their own edges closed.
+     */
     private void boxPanels(double[] lo, double[] hi, int faces) {
-        double xm = (lo[0] + hi[0]) / 2, ym = (lo[1] + hi[1]) / 2, zm = (lo[2] + hi[2]) / 2, hx = (hi[0] - lo[0]) / 2, hy = (hi[1] - lo[1]) / 2, hz = (hi[2] - lo[2]) / 2;
-        if ((faces & 1) != 0) mesh.fitted(new double[]{lo[0] - .002, ym, zm}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, new double[]{0, 1, 0}, hz, hy, Material.GENERATOR_BOX);
-        if ((faces & 2) != 0) mesh.fitted(new double[]{hi[0] + .002, ym, zm}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, new double[]{0, 1, 0}, hz, hy, Material.GENERATOR_BOX);
-        if ((faces & 8) != 0) mesh.fitted(new double[]{xm, hi[1] + .002, zm}, new double[]{0, 1, 0}, new double[]{0, 0, 1}, new double[]{1, 0, 0}, hz, hx, Material.GENERATOR_BOX);
-        if ((faces & 16) != 0) mesh.fitted(new double[]{xm, ym, lo[2] - .002}, new double[]{0, 0, -1}, new double[]{1, 0, 0}, new double[]{0, 1, 0}, hx, hy, Material.GENERATOR_BOX);
-        if ((faces & 32) != 0) mesh.fitted(new double[]{xm, ym, hi[2] + .002}, new double[]{0, 0, 1}, new double[]{-1, 0, 0}, new double[]{0, 1, 0}, hx, hy, Material.GENERATOR_BOX);
+        for (int face = 0; face < 6; face++) {
+            if ((faces & 1 << face) == 0) continue;
+            int a = face / 2, sign = face % 2 == 0 ? -1 : 1;
+            double[] p = new double[3], q = new double[3], centre = new double[3], out = new double[3], v = new double[3];
+            for (int k = 0; k < 3; k++) {
+                p[k] = lo[k] + .003;
+                q[k] = hi[k] - .003;
+                centre[k] = (lo[k] + hi[k]) / 2;
+            }
+            double seat = sign < 0 ? lo[a] : hi[a];
+            centre[a] = seat + sign * .004;
+            p[a] = Math.min(seat, centre[a]);
+            q[a] = Math.max(seat, centre[a]);
+            out[a] = sign;
+            // Upright on a side, along x on the lid; its width along v x out.
+            v[a == 1 ? 0 : 1] = 1;
+            var u = cross(v, out);
+            double half = a == 1 ? q[2] - p[2] : a == 0 ? q[2] - p[2] : q[0] - p[0], up = a == 1 ? q[0] - p[0] : q[1] - p[1];
+            mesh.fitted(centre, out, u, v, half / 2, up / 2, Material.GENERATOR_BOX);
+            mesh.box(p, q, ALL_FACES & ~(3 << 2 * a), Material.SHELL);
+        }
     }
 
     /** A steel I-beam along z at {@code xc}, its flanges {@code half} either side, from {@code y0} to {@code y1} and {@code z0} to {@code z1}; drawn only. */
     private void iBeam(double xc, double half, double y0, double y1, double z0, double z1) {
         double f = Math.min(.03, (y1 - y0) / 6), w = Math.max(.012, .12 * half);
         box(new double[]{xc - half, y1 - f, z0}, new double[]{xc + half, y1, z1}, Material.STEELWORK, false);
-        box(new double[]{xc - half, y0, z0}, new double[]{xc + half, y0 + f, z1}, ALL_FACES & ~4, Material.STEELWORK, false);
+        box(new double[]{xc - half, y0, z0}, new double[]{xc + half, y0 + f, z1}, Material.STEELWORK, false);
         box(new double[]{xc - w, y0 + f, z0}, new double[]{xc + w, y1 - f, z1}, ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
     }
 
@@ -1634,13 +1737,14 @@ public final class ProcessUnit {
         box(new double[]{xc - reach, y0 + f, zm - web / 3}, new double[]{xc + reach, y1 - f, zm + web / 3}, ALL_FACES & ~(4 | 8), Material.STEELWORK, false);
     }
 
-    /** A turbo-generator's exciter {@code exciter} long ahead of its non-drive end {@code zN} (none under 0.1 m): its pedestal with louvred inlets and bolted covers, the drum on it, its end ribbed. */
+    /** A turbo-generator's exciter {@code exciter} long ahead of its non-drive end {@code zN} (none under 0.1 m): its pedestal with louvred inlets and bolted covers on the base frame's cross beams, the drum on it, its end ribbed. */
     private void exciter(double x, double y, double zN, double r, double exciter, int n) {
         if (exciter <= .1) return;
         var ax = Frame.of(new double[]{x, y, 0}, 2, 1);
         var back = Frame.of(new double[]{x, y, 0}, 2, -1);
         double q0 = zN - exciter + .02, q1 = zN - .02;
-        box(new double[]{x - .5 * r, y - r, q0}, new double[]{x + .5 * r, y - .2 * r, q1}, ALL_FACES & ~4, Material.MOTOR_PLAIN, false);
+        // 5 mm inside the drum's ends, whose planes it shared.
+        box(new double[]{x - .5 * r, y - r, q0 + .005}, new double[]{x + .5 * r, y - .2 * r, q1 - .005}, ALL_FACES, Material.MOTOR_PLAIN, false);
         for (int side = -1; side <= 1; side += 2) {
             double xi = x + side * .5 * r, xo = xi + side * .012;
             mesh.fitted(new double[]{x + side * (.5 * r + .003), y - .3 * r, (q0 + q1) / 2}, new double[]{side, 0, 0}, new double[]{0, 0, -side}, new double[]{0, 1, 0}, (q1 - q0) / 2 - .03, .08 * r, Material.MOTOR_PANEL);
@@ -1661,11 +1765,20 @@ public final class ProcessUnit {
     /** A large generator's base frame: its beams at {@code at} times {@code r} either side under the machine and its exciter ({@code exciter} long), on posts down to {@code floor} where it stands high. */
     private void generatorBase(double x, double y, double r, double zN, double zD, double floor, double exciter, double at) {
         double base = y - r, beam = Math.min(BEAM, base - floor);
+        // At grade the foundation goes on under the exciter, as wide as the frame.
+        if (exciter > .1 && beam > .02 && base - beam < 1)
+            box(new double[]{x - at * r - FLANGE_BEAM, 0, zN - exciter - .05}, new double[]{x + at * r + FLANGE_BEAM, base - beam, zN - .1}, ALL_FACES & ~4, Material.CONCRETE, true);
         for (int side = -1; side <= 1; side += 2) {
             double xf = x + side * at * r;
             if (beam > .02) {
                 solids.add(Solid.box(new double[]{xf - FLANGE_BEAM, base - beam, zN - Math.max(0, exciter) - .05}, new double[]{xf + FLANGE_BEAM, base, zD + .05}));
                 iBeam(xf, FLANGE_BEAM, base - beam, base, zN - Math.max(0, exciter) - .05, zD + .05);
+                // The exciter's pedestal stands on two cross beams between them, in the cell row it stands in itself.
+                double low = Math.max(base - beam, Math.floor(base));
+                double back = Math.ceil(zN - .3);
+                if (exciter > .1 && side > 0 && base - low > .02)
+                    for (double zc : new double[]{zN - exciter + .2, back < zN - .1 ? back + .1 : zN - .2})
+                        box(new double[]{x - at * r + FLANGE_BEAM, low, zc - .1}, new double[]{xf - FLANGE_BEAM, base - .004, zc + .1}, Material.STEELWORK, false);
             }
             if (base - beam - floor > .05)
                 for (double zp : new double[]{zN + .1, (zN + zD) / 2, zD - .1})
@@ -1746,8 +1859,14 @@ public final class ProcessUnit {
             for (double z : new double[]{z0 + .12 * (z1 - z0), cowl - .1 * (z1 - z0)})
                 mesh.ring(new Frame(new double[]{o[0], y + rc + .02 + .02 * r, o[2]}, ax, ref), .02 + .02 * r, .04 + .03 * r, z - .01, z + .01, 8, 3, Material.MOTOR_PLAIN);
             for (int s = -1; s <= 1; s += 2)
-                for (double z : new double[]{z0 + .08, cowl - .25})
-                    motorBox(f, across, z, z + .17, y - r - .02, y - .55 * r, Math.min(s * .5 * r, s * .9 * r), Math.max(s * .5 * r, s * .9 * r), Material.MOTOR_PLAIN, false);
+                for (double z : new double[]{z0 + .08, cowl - .25}) {
+                    double w0 = Math.min(s * .5 * r, s * .9 * r), w1 = Math.max(s * .5 * r, s * .9 * r), sole = y - r - .02;
+                    motorBox(f, across, z, z + .17, sole, y - .55 * r, w0, w1, Material.MOTOR_PLAIN, false);
+                    // The foot's sole, a hold-down bolt before and behind it.
+                    motorBox(f, across, z - .05, z + .22, sole, sole + .02, w0, w1, Material.MOTOR_PLAIN, false);
+                    for (double zb : new double[]{z - .025, z + .195})
+                        mesh.flangeNut(new Frame(plus(new double[]{o[0] + zb * ax[0], sole + .02, o[2] + zb * ax[2]}, scale(across, s * .7 * r)), top, ax), .019, 0, .018, 6, Material.BOLT);
+                }
         }
         double feet = full ? y - r - .02 : y - .6 * r, half = full ? .95 * r : .85 * r, inset = full ? .02 : .05;
         if (feet > floor + .01) motorBox(f, across, z0 + inset, cowl - inset, floor, feet, -half, half, Material.STEELWORK, true);
@@ -2237,6 +2356,13 @@ public final class ProcessUnit {
             mesh.add(List.of(axis.at(a, radius, start), axis.at(b, radius, start),
                              axis.at(b, radius, end), axis.at(a, radius, end)),
                     inside, radial, Material.BARE_STEELWORK, null, null);
+            // The sheet's inner face and its two ends: the guard is open below and past the coupling.
+            double bare = radius - thickness;
+            mesh.flat(List.of(axis.at(a, bare, start), axis.at(b, bare, start), axis.at(b, bare, end), axis.at(a, bare, end)),
+                    sub(inside, axis.at((a + b) / 2, bare, (start + end) / 2)), Material.BARE_STEELWORK);
+            for (double z : new double[]{start, end})
+                mesh.flat(List.of(axis.at(a, bare, z), axis.at(b, bare, z), axis.at(b, radius, z), axis.at(a, radius, z)),
+                        scale(axis.axis(), z == start ? -1 : 1), Material.BARE_STEELWORK);
         }
         for (int side : new int[]{-1, 1}) {
             double edge = x + side * radius, inner = edge - side * thickness;
@@ -2254,7 +2380,7 @@ public final class ProcessUnit {
                 mesh.box(new double[]{footLeft, floor, z - .078},
                         new double[]{footRight, floor + BASE_PLATE, z + .078}, ALL_FACES & ~4, Material.BARE_STEELWORK);
                 mesh.box(new double[]{footLeft, floor + BASE_PLATE, z - .05},
-                        new double[]{footRight, bottom, z + .05}, ALL_FACES & ~12, Material.BARE_STEELWORK);
+                        new double[]{footRight, bottom, z + .05}, ALL_FACES & ~4, Material.BARE_STEELWORK);
             }
         }
     }
@@ -2366,11 +2492,11 @@ public final class ProcessUnit {
         var opening = new ArrayList<double[]>(sides);
         for (int i = 0; i < sides; i++) opening.add(f.at(2 * Math.PI * i / sides, r, panelStation));
         for (var panel : Mesh.subtract(shroud, opening, f.axis())) mesh.flat(panel, f.axis(), Material.MOTOR_PLAIN);
-        mesh.prism(f, r + .05, panelStation, face, n, Material.FAN_GUARD);
-        mesh.bore(f, r, face - depth, face, n, Material.FAN_GUARD);
-        mesh.annulus(f, r, r + .05, face, n, 1, Material.FAN_GUARD);
+        mesh.prism(f, r + .05, panelStation, face, n, Material.BARE_STEELWORK);
+        mesh.bore(f, r, face - depth, face, n, Material.BARE_STEELWORK);
+        mesh.annulus(f, r, r + .05, face, n, 1, Material.BARE_STEELWORK);
         // This blade pitch exhausts air out of the radiator when the rotor turns clockwise viewed from the guard.
-        fanRotorAndGrille(f, r, face, depth, n, -FAN_SPEED, Material.SHAFT, Material.FAN_GUARD, true);
+        fanRotorAndGrille(f, r, face, depth, n, -FAN_SPEED, Material.SHAFT, Material.BARE_STEELWORK, true);
     }
 
     /** An open axial-flow fan with a metal cowl, rather than a motor fan's closed backing plate. */
@@ -2495,6 +2621,13 @@ public final class ProcessUnit {
         for (int side = -1; side <= 1; side += 2) {
             double xf = x + side * .78 * r;
             box(new double[]{xf - .16 * r, base, z0 + .15}, new double[]{xf + .16 * r, y - .55 * r, z1 - .15}, Material.MOTOR_PLAIN, false);
+            // The rail's sole runs on past its ends, a hold-down bolt in each.
+            for (double[] sole : new double[][]{{z0 + .01, z0 + .16}, {z1 - .16, z1 - .01}}) {
+                double half = Math.min(.16 * r, FLANGE_BEAM - .01);
+                box(new double[]{xf - half, base, sole[0]}, new double[]{xf + half, base + .03, sole[1]}, ALL_FACES & ~4, Material.MOTOR_PLAIN, false);
+                double zb = sole[0] < z0 + .1 ? sole[0] + .06 : sole[1] - .06;
+                mesh.flangeNut(Frame.of(new double[]{xf, 0, zb}, 1, 1), .03, base + .03, base + .055, 6, Material.BOLT);
+            }
             if (beam > .02) box(new double[]{xf - FLANGE_BEAM, base - beam, z0 - .05}, new double[]{xf + FLANGE_BEAM, base, z1 + .05}, Material.STEELWORK, true);
             if (base - beam - floor > .05)
                 for (double zp : new double[]{z0 + .1, (z0 + z1) / 2, z1 - .1})
@@ -2547,9 +2680,20 @@ public final class ProcessUnit {
      * {@code walkThrough} is left between its rails over its landing.
      */
     void verticalLadder(double x, double z, double wall, double t, double base, double top, boolean walkThrough) {
-        double rung = wall + Access.STANDOFF;
-        ladder(x + rung * DeterministicMath.cos(t), z + rung * DeterministicMath.sin(t), new double[]{DeterministicMath.cos(t), 0, DeterministicMath.sin(t)}, Access.roundLadderBack(wall, shape.facets()),
-                base, top, walkThrough);
+        verticalLadder(x, z, wall, wall, base, t, base, top, walkThrough);
+    }
+
+    /** The same on a body whose wall is only {@code skirt} from the axis under {@code skirtTop}: its brackets there reach the skirt. */
+    void verticalLadder(double x, double z, double wall, double skirt, double skirtTop, double t, double base, double top, boolean walkThrough) {
+        ladder(x, z, wall, Access.roundLadderBack(wall, shape.facets()), wall - skirt + Access.roundLadderBack(skirt, shape.facets()), skirtTop, t, base, top, walkThrough);
+    }
+
+    /** A vertical ladder whose brackets reach {@code back} behind its rung plane, under {@code foot} {@code low} (0: none there). */
+    private void ladder(double x, double z, double wall, double back, double low, double foot, double t, double base, double top, boolean walkThrough) {
+        double rung = wall + Access.STANDOFF, cos = DeterministicMath.cos(t), sin = DeterministicMath.sin(t);
+        var climb = new Access.Climb(x + rung * cos, z + rung * sin, cos, sin, base, top, walkThrough ? top - Access.LANDING : top);
+        Access.ladder(mesh, climb, back, Access.caged(base, top), low, foot);
+        ladders.add(climb);
     }
 
     /** A cabin's longest radiant cell, m: horizontal radiant tubes reach about 24 m ({@code MACHINES_SCALE_RESEARCH.md}). */
@@ -2626,8 +2770,8 @@ public final class ProcessUnit {
      */
     void leg(double x, double z, double top, double cased, double[] web) {
         double[] flange = {-web[2], 0, web[0]};
-        double half = cased / 2, pad = half + .1;
-        mesh.block(new double[]{x, .15, z}, scale(web, pad), new double[]{0, .15, 0}, scale(flange, pad), Material.CONCRETE);
+        double half = cased / 2, pad = half + .1, drawn = pad - Access.FLUSH;
+        mesh.block(new double[]{x, .15, z}, scale(web, drawn), new double[]{0, .15, 0}, scale(flange, drawn), Material.CONCRETE);
         mesh.block(new double[]{x, (.3 + top) / 2, z}, scale(web, half), new double[]{0, (top - .3) / 2, 0}, scale(flange, half), Material.CONCRETE);
         solids.add(Solid.box(new double[]{x - pad, 0, z - pad}, new double[]{x + pad, .3, z + pad}));
         solids.add(Solid.box(new double[]{x - half, .3, z - half}, new double[]{x + half, top, z + half}));
@@ -2639,8 +2783,9 @@ public final class ProcessUnit {
         double ux = dx / length, uz = dz / length;
         for (int end = 0; end < 2; end++) {
             double[] from = end == 0 ? p : q;
-            double s = end == 0 ? 1 : -1, x = from[0] + s * ux * depth / 2, z = from[1] + s * uz * depth / 2;
-            mesh.bar(new double[]{x, low - reach + depth / 2, z}, new double[]{from[0] + s * ux * reach, low, from[1] + s * uz * reach}, .15, new double[]{0, 1, 0}, Material.STEELWORK);
+            // Its square ends stand inside the leg and the girder.
+            double s = end == 0 ? 1 : -1, in = .36 * .15, foot = depth / 2 - in, head = reach + in;
+            mesh.bar(new double[]{from[0] + s * ux * foot, low - reach + foot, from[1] + s * uz * foot}, new double[]{from[0] + s * ux * head, low + in, from[1] + s * uz * head}, .15, new double[]{0, 1, 0}, Material.STEELWORK);
         }
     }
 
@@ -2662,7 +2807,7 @@ public final class ProcessUnit {
     /** A door on a round casing (axis at (x, z), radius {@code r}) at angle {@code t}, centred at height {@code y}: {@code across} and {@code up} its half sizes. */
     void door(double x, double z, double r, double t, double y, double across, double up) {
         double[] radial = {DeterministicMath.cos(t), 0, DeterministicMath.sin(t)}, tangent = {-radial[2], 0, radial[0]};
-        mesh.block(new double[]{x + (r + .04) * radial[0], y, z + (r + .04) * radial[2]}, scale(radial, .04), new double[]{0, up, 0}, scale(tangent, across), Material.MACHINE);
+        mesh.block(new double[]{x + (r + .02) * radial[0], y, z + (r + .02) * radial[2]}, scale(radial, .06), new double[]{0, up, 0}, scale(tangent, across), Material.MACHINE);
     }
 
     /** A door on a flat side wall at x {@code wall} facing {@code side} (±1 along x), centred at z and height {@code y}. */
@@ -2692,6 +2837,7 @@ public final class ProcessUnit {
             mesh.prism(up, muffler, low, y0 - .45, 12, Material.BURNER);
             mesh.annulus(up, register, muffler, y0 - .45, 12, 1, Material.BURNER);
             mesh.annulus(up, .55 * muffler, muffler, low, 12, -1, Material.BURNER);
+            mesh.bore(up, .55 * muffler, low, low + .05, 12, Material.BURNER);
             mesh.annulus(up, 0, .55 * muffler, low + .05, 12, -1, Material.OPENING);
             solids.add(Solid.rod(new double[]{p[0], 0, p[1]}, 1, low, y0, muffler, 0));
         }
@@ -2797,7 +2943,7 @@ public final class ProcessUnit {
         int count = bolts ? (int) Math.floor(length / BOLT_PITCH) : 0;
         for (int side = -1; side <= 1; side += 2) {
             var bar = plus(plus(mid, scale(out, .06)), scale(across, side * .055));
-            mesh.block(bar, scale(out, .06), scale(u, length / 2), scale(across, .045), ALL_FACES & ~1, Material.HEATER);
+            mesh.block(bar, scale(out, .06), scale(u, length / 2), scale(across, .045), ALL_FACES, Material.HEATER);
             for (int k = 0; k < count; k++) {
                 var seat = plus(plus(bar, scale(across, side * .045)), scale(u, ((k + .5) / count - .5) * length));
                 mesh.nut(new Frame(seat, scale(across, side), u), CASING_NUT / Math.sqrt(3), 0, .03, 6, Material.BOLT);
@@ -2823,7 +2969,8 @@ public final class ProcessUnit {
             q[other] = hi[other] - .06;
             box(p, q, Material.HEATER, false);
             double[] h0 = new double[3], h1 = new double[3];
-            h0[axis] = h1[axis] = face + sign * .06;
+            // The grip stands on the panel (0.02 m proud).
+            h0[axis] = h1[axis] = face + sign * .034;
             h0[split] = h1[split] = (p[split] + q[split]) / 2;
             h0[other] = (p[other] + q[other]) / 2 - .1;
             h1[other] = h0[other] + .2;
@@ -2879,13 +3026,18 @@ public final class ProcessUnit {
         band(up, r, top - .6, n, paint);
         if (damper) {
             band(up, r, neck + .5, n, paint);
-            box(new double[]{x + r + .05, neck + .38, z - .15}, new double[]{x + r + .35, neck + .68, z + .15}, Material.ACTUATOR, false);
-            mesh.bar(new double[]{x + r + .2, neck + .68, z}, new double[]{x + r + .45, neck + 1.05, z}, .04, new double[]{0, 0, 1}, Material.ACTUATOR);
+            // Its actuator on the shaft out of the band: a cylinder across it, the position indicator on its cap.
+            var shaft = Frame.of(new double[]{0, neck + .56, z}, 0, 1);
+            mesh.cylinder(shaft, .04, x + r + .04, x + r + .14, 8, Material.SHAFT);
+            box(new double[]{x + r + .14, neck + .48, z - .1}, new double[]{x + r + .36, neck + .64, z + .1}, Material.ACTUATOR, false);
+            mesh.cylinder(Frame.of(new double[]{x + r + .25, neck + .56, 0}, 2, 1), .1, z - .24, z + .24, 10, Material.ACTUATOR);
+            mesh.cylinder(shaft, .05, x + r + .36, x + r + .45, 8, Material.BARE_STEELWORK);
         }
         mesh.annulus(up, .92 * r, r, top, n, 1, Material.SHELL);
         mesh.bore(up, .92 * r, top - .3, top, n, Material.SHELL);
         mesh.annulus(up, 0, .92 * r, top - .3, n, 1, Material.OPENING);
-        mesh.bar(new double[]{x + .96 * r, top, z}, new double[]{x + .96 * r, top + 1.2, z}, .03, new double[]{1, 0, 0}, Material.PIPE);
+        // The rod is clamped to the rim's outside, clear of the smoke.
+        mesh.bar(new double[]{x + r + .012, top - .4, z}, new double[]{x + r + .012, top + 1.2, z}, .03, new double[]{1, 0, 0}, Material.PIPE);
         if (breeching != null) solids.add(Solid.box(new double[]{breeching.x0(), base, breeching.z0()}, new double[]{breeching.x1(), neck, breeching.z1()}));
         solids.add(Solid.rod(new double[]{x, 0, z}, 1, neck, top, r, 0));
         round(x, z, neck, top, r, 1);
@@ -2981,9 +3133,13 @@ public final class ProcessUnit {
      * {@code floor} (the ground, a table, a skid) and its base plate.
      */
     void saddle(double z, double x, double y, double r, double w, double floor) {
-        double across = .8 * r;
+        // Its top corners, .6 r under the axis, end 2 mm inside the shell's flats; an anchor bolt at each corner of its plate.
+        double flat = DeterministicMath.cos(Math.PI / sides(2 * r)), across = Math.sqrt(flat * flat - .36) * r - .002, lug = Math.clamp(.2 * r, .05, .11), nut = .3 * lug;
         box(new double[]{x - across, floor, z - w / 2}, new double[]{x + across, y - .6 * r, z + w / 2}, Material.SUPPORT, true);
-        box(new double[]{x - across - .05, floor, z - w / 2 - .05}, new double[]{x + across + .05, floor + .04, z + w / 2 + .05}, Material.SUPPORT, false);
+        box(new double[]{x - across - lug, floor, z - w / 2 - .05}, new double[]{x + across + lug, floor + .04, z + w / 2 + .05}, Material.SUPPORT, false);
+        for (int sx = -1; sx <= 1; sx += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+                mesh.nut(Frame.of(new double[]{x + sx * (across + lug / 2), floor + .04, z + sz * .3 * w}, 1, 1), nut, 0, .8 * nut, 6, Material.BOLT);
     }
 
     /** A round body lying along z at (x, y) from {@code lo} to {@code hi}: its rims are fixed edges, its sides outlined against the eye. */
@@ -3018,7 +3174,7 @@ public final class ProcessUnit {
      * narrow one's closed ends are fenced {@link Access#NARROW_BAND} deep, so a player walks between them.
      */
     void platform(Access.Run run, double level, double width, int parts, boolean closedStart, boolean closedEnd, double... gaps) {
-        Access.deck(mesh, run, level, width, parts, gaps);
+        Access.deck(mesh, run, level, width, parts | (closedStart ? Access.CLOSED_START : 0) | (closedEnd ? Access.CLOSED_END : 0), gaps);
         decks.add(new Deck(run, level, width, closedStart, closedEnd));
         double deck = level + Access.DECK, length = run.length();
         if (run instanceof Access.Arc arc) solids.add(Solid.ring(arc.cx(), arc.cz(), level, deck, arc.wall() + Access.GAP, arc.wall() + width, arc.from(), arc.to()));
@@ -3060,8 +3216,8 @@ public final class ProcessUnit {
             if (piece instanceof Access.Arc arc) solids.add(Solid.ring(arc.cx(), arc.cz(), deck, fence, arc.wall() + width - sideBand, arc.wall() + width, arc.from(), arc.to()));
             else solids.add(span(piece.at(0, width - sideBand, deck), piece.at(piece.length(), width, fence)));
         }
-        if (closedStart && !startDrawn) Access.endRail(mesh, run, 0, level, width);
-        if (closedEnd && !endDrawn) Access.endRail(mesh, run, length, level, width);
+        if (closedStart && !startDrawn) Access.endRail(mesh, run, 0, level, width, true);
+        if (closedEnd && !endDrawn) Access.endRail(mesh, run, length, level, width, true);
         if (run instanceof Access.Arc arc) {
             // Inside the deck's last band, as on a straight run: the band is its depth long at its inner edge.
             double wall = arc.wall(), angle = endBand / (wall + Access.GAP);
@@ -3130,7 +3286,7 @@ public final class ProcessUnit {
                 mesh.bar(f.at(0, r, base + rise + over), f.at(length, r, top + over), Access.BAR, up, NO_ENDS, Material.HANDRAIL);
             for (double s : Access.posts(length)) {
                 double nosing = base + rise + (top - base - rise) * s / length;
-                mesh.bar(f.at(s, r, nosing - .04), f.at(s, r, nosing + .9 + Access.BAR / 2), Access.BAR, rising, NO_ENDS, Material.HANDRAIL);
+                mesh.bar(f.at(s, r, nosing - .04), f.at(s, r, nosing + .9 + Access.BAR / 2), Access.BAR, rising, Mesh.END, Material.HANDRAIL);
             }
             segment(f.at(0, side * half, base + rise), f.at(length, side * half, top));
         }
@@ -3168,11 +3324,20 @@ public final class ProcessUnit {
      * deck arcs.
      */
     List<List<Access.Arc>> ringAccess(double x, double z, double wall, double width, double base, List<Ring> rings) {
+        return ringAccess(x, z, wall, width, base, rings, wall, Double.NEGATIVE_INFINITY);
+    }
+
+    /**
+     * The same round a body of radius {@code body} inside the decks' inner edge, standing from {@code foot} up: the brackets reach
+     * it, and under its foot a ladder has none (it hangs from the wall and stands on the ground).
+     */
+    List<List<Access.Arc>> ringAccess(double x, double z, double wall, double width, double base, List<Ring> rings, double body, double foot) {
         double clear = Access.clearance(wall), edge = wall + width, step = Access.Arc.step(edge);
         var out = new ArrayList<List<Access.Arc>>();
         for (int k = 0; k < rings.size(); k++) {
             var ring = rings.get(k);
-            verticalLadder(x, z, wall, ring.ladder(), k == 0 ? base : rings.get(k - 1).level() + Access.DECK, ring.level() + Access.DECK + Access.LANDING, false);
+            ladder(x, z, wall, wall - body + Access.roundLadderBack(body, shape.facets()), 0, foot, ring.ladder(), k == 0 ? base : rings.get(k - 1).level() + Access.DECK,
+                    ring.level() + Access.DECK + Access.LANDING, false);
             // The deck's pieces {from, to, closed at from, closed at to} once the ladder's sector is taken out.
             var pieces = new ArrayList<double[]>();
             if (ring.to() - ring.from() >= 2 * Math.PI - 1e-9) pieces.add(new double[]{ring.ladder() + clear, ring.ladder() + 2 * Math.PI - clear, 0, 0});
@@ -3202,7 +3367,7 @@ public final class ProcessUnit {
                     ladder |= t >= p[0] && t <= p[1];
                 }
                 if (!ladder && (p[1] - p[0]) * (wall + Access.GAP) < .8) continue;
-                var arc = new Access.Arc(x, z, wall, p[0], p[1], edge, step);
+                var arc = new Access.Arc(x, z, wall, p[0], p[1], edge, step, body);
                 platform(arc, ring.level(), width, p[2] > 0, p[3] > 0);
                 arcs.add(arc);
             }
@@ -3218,7 +3383,8 @@ public final class ProcessUnit {
      * at their ends, pieces between the openings and at the row's ends, all {@code parts} ({@link Access#BRACKETS} where
      * they hang from a wall, {@link Access#RAILED} on the deck's outer edges, the pieces between the openings never;
      * {@link Access#WALL_EDGE} the faces round the openings, for openings left open). Where {@code sides} is over 0 each
-     * opening is filled round a round body of radius {@code body} ({@link #fill}). The handrail is open over {@code gaps}
+     * opening is filled round a round body of radius {@code body} ({@link #fill}), {@link Access#WALL_EDGE} then its edge
+     * along the body, where the body narrows and the edge shows. The handrail is open over {@code gaps}
      * (pairs of frame coordinates along each edge: x on the -z (0) and +z (2) edges, z on the +x (1) and -x (3) ones; null:
      * none); an opening on a row's end edge that reaches past the pieces there opens the strip's end too. A caged ladder
      * comes up through the {@code hole} ({side, from, to}: the strip on the row's low (-1) or high (+1) side, from and to
@@ -3232,6 +3398,8 @@ public final class ProcessUnit {
         // The edges' gap lists: the strips' sides (at v0 and v1) and the row's ends (at u0 and u1).
         double[] lowV = edgeGaps(gaps, alongX ? 0 : 3, -u0), highV = edgeGaps(gaps, alongX ? 2 : 1, -u0);
         double[] lowU = edgeGaps(gaps, alongX ? 3 : 0, -(row - half)), highU = edgeGaps(gaps, alongX ? 1 : 2, -(row - half));
+        boolean edged = (parts & Access.WALL_EDGE) != 0;
+        if (sides > 0) parts &= ~Access.WALL_EDGE;
         int edges = parts & ~Access.WALL_EDGE, inner = parts & ~Access.RAILED;
         double first = centres[0] - half, last = centres[centres.length - 1] + half;
         double lowWidth = row - half + g - v0, highWidth = v1 - (row + half - g);
@@ -3252,6 +3420,10 @@ public final class ProcessUnit {
             platform(Access.part(run, 0, h0), level, width, edges, closedStart, false, strip);
             platform(Access.part(run, h1, length), level, width, edges, false, closedEnd, beyond);
             if ((parts & Access.RAILED) != 0) railing(Access.part(run, h0, h1), level, width);
+            // The edge of the filled opening's grating along the hole.
+            double v = row + s * half;
+            if (sides > 0) mesh.flat(List.of(deckPoint(alongX, hole[1], v, level), deckPoint(alongX, hole[2], v, level), deckPoint(alongX, hole[2], v, level + Access.DECK),
+                    deckPoint(alongX, hole[1], v, level + Access.DECK)), scale(dv, s), Material.GRATING);
         }
         if (first - u0 > .1) platform(new Access.Line(deckPoint(alongX, first + g, row - half), dv, neg(du), 2 * half), level, first + g - u0, parts, false, false, lowU);
         if (u1 - last > .1) platform(new Access.Line(deckPoint(alongX, last - g, row - half), dv, du, 2 * half), level, u1 - last + g, parts, false, false, highU);
@@ -3266,7 +3438,7 @@ public final class ProcessUnit {
                     mesh.flat(List.of(deckPoint(alongX, c - half, v, level), deckPoint(alongX, c + half, v, level), deckPoint(alongX, c + half, v, level + Access.DECK),
                             deckPoint(alongX, c - half, v, level + Access.DECK)), scale(dv, -s), Material.GRATING);
                 }
-            if (sides > 0) fill(alongX ? c : row, alongX ? row : c, half, body, sides, level);
+            if (sides > 0) fill(alongX ? c : row, alongX ? row : c, half, body, sides, level, edged);
         }
     }
 
@@ -3297,11 +3469,11 @@ public final class ProcessUnit {
      * Grating between a round body (radius {@code body} about the vertical line through (x, z)) and the square opening of
      * half side {@code half} round it in a deck at {@code level}: quads from the body's polygon of {@code sides} (a
      * multiple of 8, so the square's corners are its rays' ends; angle 0 towards +x, as a vertical prism's of a multiple of
-     * 4) out to the square along its radii, drawn on top and underneath (its edge along the body is inside the body and
-     * never seen); it collides as a ring out to the square's corners, cut at its sides (the strips round the opening
+     * 4) out to the square along its radii, drawn on top and underneath, with its {@code edge} along the body where the
+     * body does not hide it; it collides as a ring out to the square's corners, cut at its sides (the strips round the opening
      * collide beyond them).
      */
-    void fill(double x, double z, double half, double body, int sides, double level) {
+    void fill(double x, double z, double half, double body, int sides, double level, boolean edge) {
         sides = mesh.detail().sides(sides);
         double top = level + Access.DECK;
         for (int i = 0; i < sides; i++) {
@@ -3311,6 +3483,8 @@ public final class ProcessUnit {
             for (double y : new double[]{level, top})
                 mesh.flat(List.of(new double[]{x + body * c0, y, z + body * s0}, new double[]{x + body * c1, y, z + body * s1}, new double[]{x + q1 * c1, y, z + q1 * s1},
                         new double[]{x + q0 * c0, y, z + q0 * s0}), new double[]{0, y == top ? 1 : -1, 0}, Material.GRATING);
+            if (edge) mesh.flat(List.of(new double[]{x + body * c0, level, z + body * s0}, new double[]{x + body * c1, level, z + body * s1}, new double[]{x + body * c1, top, z + body * s1},
+                    new double[]{x + body * c0, top, z + body * s0}), new double[]{-c0 - c1, 0, -s0 - s1}, Material.GRATING);
         }
         // Out to the square's corners and no further: beyond its sides the strips collide, or a ladder comes up through
         // a hole in one (a climber's head met the ring there, 2026-10-25).
@@ -3496,7 +3670,7 @@ public final class ProcessUnit {
                 } else
                     platform(landing(alongX, start, sign, side, length, cA - side * h, cA + side * h, 1), level, far + d - length + g, Access.RAILED | Access.WALL_EDGE | Access.NARROW,
                             !joins, true);
-                if (beams) towerBeams(alongX, start, sign, far, far + d + .1, cA - side * post, cB + side * post, level);
+                if (beams) towerBeams(alongX, start, sign, far, far + d + .1, cA - side * post, last ? cA + side * post : cB + side * post, level);
                 highFar = level;
             } else {
                 stair(towerX(alongX, start, sign, far, cB), towerZ(alongX, start, sign, far, cB), axis, -sign, TOWER_FLIGHT, base, level + Access.DECK);
@@ -3513,8 +3687,12 @@ public final class ProcessUnit {
         for (int e = 0; e < 2; e++) {
             double high = e == 0 ? highNear : highFar, u = e == 0 ? -d - .1 : far + d + .1;
             if (high < 0) continue;
-            for (double c : new double[]{cA - side * post, cB + side * post})
-                post(towerX(alongX, start, sign, u, c), towerZ(alongX, start, sign, u, c), 0, high + Access.DECK + Access.RAIL + .1, .15, false);
+            for (double c : new double[]{cA - side * post, cB + side * post}) {
+                double px = towerX(alongX, start, sign, u, c), pz = towerZ(alongX, start, sign, u, c);
+                post(px, pz, 0, high + Access.DECK + Access.RAIL + .1, .15, false);
+                // Its base plate, narrower than a column's: the post stands 50 mm inside its cell.
+                box(new double[]{px - .115, 0, pz - .115}, new double[]{px + .115, BASE_PLATE, pz + .115}, ALL_FACES & ~4, Material.STEELWORK, false);
+            }
         }
         var openings = new ArrayList<double[]>();
         for (int j = 0; plan.reached().contains(j); j++) openings.add(towerSpan(start, sign, plan.opening(j)[0], plan.opening(j)[1]));
@@ -3555,7 +3733,8 @@ public final class ProcessUnit {
         for (var b : boxes) {
             double xa = towerX(alongX, start, sign, b[0], b[2]), xb = towerX(alongX, start, sign, b[1], b[3]);
             double za = towerZ(alongX, start, sign, b[0], b[2]), zb = towerZ(alongX, start, sign, b[1], b[3]);
-            beam(new double[]{Math.min(xa, xb), y0, Math.min(za, zb)}, new double[]{Math.max(xa, xb), level, Math.max(za, zb)});
+            // With its top: the landing lies between these beams and leaves it open to the climb.
+            box(new double[]{Math.min(xa, xb), y0, Math.min(za, zb)}, new double[]{Math.max(xa, xb), level, Math.max(za, zb)}, ALL_FACES, Material.STEELWORK, true);
         }
     }
 
@@ -3843,9 +4022,9 @@ public final class ProcessUnit {
     /** A column's base plate's thickness, m. */
     static final double BASE_PLATE = .03;
 
-    /** A steel beam filling the box (lo, hi), its top hidden under the deck or slab it carries; it collides. */
+    /** A steel beam filling the box (lo, hi); it collides. Its top shows at the edge of the deck it carries ({@link Access#FLUSH}) and in the deck's openings. */
     void beam(double[] lo, double[] hi) {
-        box(lo, hi, ALL_FACES & ~8, Material.STEELWORK, true);
+        box(lo, hi, ALL_FACES, Material.STEELWORK, true);
     }
 
     void segment(double[] p, double[] q) {

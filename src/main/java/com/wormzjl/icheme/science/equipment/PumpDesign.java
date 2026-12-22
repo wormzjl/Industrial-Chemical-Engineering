@@ -50,11 +50,12 @@ final class PumpDesign extends UnitDesign {
         // Layout 4: the 50 mm OH2 to 97 m (2 poles) on a thin foundation with its shaft at 0.5 m (lowShaft, same batch).
         // Layout 5: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         // sizeStep: A notional step; the sizes are the list ({@link #sizes()}: UnitRatings.PUMP_DISCHARGES).
+        // Layout 6: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(ProcessUnit.SUCTION_STEP, .6, ProcessUnit.SUCTION_STEP,
                 1, 1,
                 0, 0,
                 Orientation.HORIZONTAL, "pump_discharge", null, null, true,
-                5));
+                6));
     }
 
     /** The discharges: 50, 65, 80, 100 and 125 mm, then the 0.05 m grid to 0.6 m ({@link UnitRatings#PUMP_DISCHARGES}). */
@@ -166,7 +167,7 @@ final class PumpDesign extends UnitDesign {
      * The baseplate's drain-rim deck stands on a grout line on a chamfered concrete block, which rises to bring the
      * baseplate up under the casing:
      * the shaft's height is the suction line's. The 50 mm OH2 whose casing clears a thin channel baseplate on a thin
-     * foundation stands with its shaft at 0.5 m on them instead ({@link #lowShaft}). Where a line runs {@link ProcessUnit#PAIR_RUN} or more from the pump to its block face,
+     * foundation stands with its shaft at 0.5 m on them instead ({@link #lowShaft}). Where a line runs {@link ProcessUnit#pairRun} or more from the pump to its block face,
      * the pump's flange and the line's meet at the casting ({@link ProcessUnit#pumpNozzle}). The fins, rib, studs, rims and channels
      * are baked into the pump's sprites ({@code tools/pump-sprites}, the cooling tower's way). Sizes follow the discharge d
      * (the rated flow at 3 m/s): suction {@link ProcessUnit#pumpSuction}, impeller from the rated head and speed ({@link #impeller}),
@@ -215,11 +216,19 @@ final class PumpDesign extends UnitDesign {
         var f = Frame.of(new double[]{a, y, 0}, 2, 1);
         int n = ProcessUnit.sides(2 * rv1), nb = ProcessUnit.sides(2 * rb);
         // The suction bell, the volute and its hub, the cover on its joint ring.
-        u.mesh.frustum(f, .5 * s + .04, .43 * s + .04, zs, zh, n, Material.PUMP_CASTING);
+        // The hub's front is recessed round the bell where 50 mm and more of it show; round a wider bell it is flush, 3 mm
+        // behind the scroll's front. It reaches under the scroll's wall and into the bell, whose corners are others.
+        double root = .43 * s + .04;
+        boolean recessed = rh - root >= .05;
+        double hub = recessed ? zh : z0 + .003;
+        u.mesh.frustum(f, .5 * s + .04, root, zs, hub, n, Material.PUMP_CASTING);
         u.mesh.annulus(f, 0, .5 * s + .04, zs, n, -1, Material.PUMP_CASTING);
-        u.scroll(a, y, z0, z1, zh, rh, rv0, rv1, Material.PUMP_CASTING, Material.PUMP_VOLUTE);
-        u.mesh.prism(f, rh, zh, z1, n, Material.PUMP_CASTING);
-        u.mesh.annulus(f, .43 * s + .04, rh, zh, n, -1, Material.PUMP_CASTING);
+        // The scroll starts and ends inside the discharge's throat, half width hx, half depth hz, up to where the scroll's
+        // chamfer starts at its end: its cut ends never show (owner 2026-12-22, on the step beside the neck: "what is this").
+        double hx = .6 * d + .03, hz = .5 * width + .004, throat = y + rv1 - .3 * (rv0 - rh);
+        u.scroll(a, y, z0, z1, recessed ? zh : z0, rh, rv0, rv1, Math.min(.45, (hx - .01) / rv0), Math.min(.1, (hx - .01) / rv1), Material.PUMP_CASTING, Material.PUMP_VOLUTE);
+        u.mesh.prism(f, rh, hub, z1, n, Material.PUMP_CASTING);
+        if (1.04 * rh > .9 * root) u.mesh.annulus(f, .9 * root, 1.04 * rh, hub, n, -1, Material.PUMP_CASTING);
         u.mesh.annulus(f, 0, joint, z1, n, -1, Material.PUMP_CASTING);
         u.mesh.band(f, joint, joint, z1, zk, n, Material.PUMP_JOINT);
         u.mesh.disc(f, joint, zk, n, 1, Material.PUMP_DISC);
@@ -243,7 +252,10 @@ final class PumpDesign extends UnitDesign {
         u.mesh.disc(f, rb, zb1, nb, 1, Material.PUMP_DISC);
         double bulb = .035 + .02 * di, oiler = y - .8 * rb, xo = a + .9 * rb + .06 + bulb;
         u.pipeBox(new double[]{a + .9 * rb, oiler - .015, zb0 + .2 * lb - .015}, new double[]{xo, oiler + .015, zb0 + .2 * lb + .015}, Material.PIPE, false);
-        u.mesh.cylinder(Frame.of(new double[]{xo, 0, zb0 + .2 * lb}, 1, 1), bulb, oiler, oiler + .13 + .05 * di, 8, Material.OPENING);
+        // The oiler's glass bulb upside down in its cast cup.
+        var cup = Frame.of(new double[]{xo, 0, zb0 + .2 * lb}, 1, 1);
+        u.mesh.cylinder(cup, bulb + .005, oiler - .02, oiler + .035, 8, Material.FLANGE);
+        u.mesh.cylinder(cup, bulb, oiler + .035, oiler + .13 + .05 * di, 8, Material.GLASS);
         pipework.cylinder(Frame.of(new double[]{a, 0, sump + .6 * (zb1 - sump)}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
         // The shaft end: the half coupling under its guard, the driver joined by a shaft block beyond the face.
         u.coupling(a, y, zb1, coupling, 1, rs, top, ProcessUnit.shown(u.shape.duty().speed()), EquipmentShape.ShaftEnd.Role.DRIVEN_INPUT);
@@ -253,11 +265,16 @@ final class PumpDesign extends UnitDesign {
             double inner = a + side * rh, outer = a + side * (rv1 + .1), px = a + side * (rv1 + .02);
             u.box(new double[]{Math.min(inner, outer), y - .06, zc}, new double[]{Math.max(inner, outer), footTop, zk}, Material.PUMP_CASTING, false);
             u.box(new double[]{px - .07, top, zc + .02}, new double[]{px + .07, y - .06, zk - .02}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+            double bolt = a + side * (rv1 + .055), l = zk - zc, web = (zc + zk) / 2;
+            footing(u, px, .07, zc + .02, zk - .02, top, y - .06, footTop, new double[][]{{bolt, zc + .22 * l}, {bolt, zk - .22 * l}});
+            // The web from the foot up into the casing, between the bolts.
+            double[] in = {inner, footTop}, out = {a + side * (rv1 + .01), footTop}, apex = {a + side * .5 * rv0, y + .84 * rv0};
+            if (u.mesh.detail().full()) u.extrude(side > 0 ? List.of(in, out, apex) : List.of(out, in, apex), web - .012, web + .012, Material.PUMP_CASTING);
         }
-        // The cast discharge: a throat of about 1.2 DN square turning round into the neck, 0.12 + 0.2 d over the crown.
-        double hx = .6 * d + .03, hz = Math.min(.6 * d + .03, .45 * width), neck = y + rv1 + .12 + .2 * d;
-        u.box(new double[]{a - hx, y + rh, zc - hz}, new double[]{a + hx, y + .98 * rv0, zc + hz}, Mesh.ALL_FACES & ~12, Material.PUMP_CASTING, false);
-        u.transition(1, a - hx, a + hx, zc - hz, zc + hz, y + .98 * rv0, a, zc, .5 * d + .025, neck, 4 * ((ProcessUnit.sides(d) + 3) / 4), Material.PUMP_CASTING, false);
+        // The cast discharge: a throat of about 1.2 DN by the casing's width turning round into the neck, 0.12 + 0.2 d over the crown.
+        double neck = y + rv1 + .12 + .2 * d;
+        u.box(new double[]{a - hx, y + rh, zc - hz}, new double[]{a + hx, throat, zc + hz}, Mesh.ALL_FACES & ~8, Material.PUMP_CASTING, false);
+        u.transition(1, a - hx, a + hx, zc - hz, zc + hz, throat, a, zc, .5 * d + .025, neck, 4 * ((ProcessUnit.sides(d) + 3) / 4), Material.PUMP_CASTING, false);
         // The neck's top closed on the transition's own corners: the nozzle's neck, narrower, rises from it with no seam.
         var cap = new ArrayList<double[]>();
         for (int i = 0, m = 4 * ((ProcessUnit.sides(d) + 3) / 4); i < m; i++)
@@ -278,19 +295,20 @@ final class PumpDesign extends UnitDesign {
             u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
             u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
             u.box(new double[]{xp - .04, top, seal - .04}, new double[]{xp + .04, bottom, seal + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+            potStand(u, xp, seal, top, bottom);
             for (double yl : new double[]{y - .02, y + .14 * di})
                 pipework.cylinder(Frame.of(new double[]{0, yl, seal + .025}, 0, 1), .012, xp + pot - .01, a, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{xp, 0, seal}, 1, bottom, bottom + height, pot, pot / 2));
         }
         if (d >= .15) {
-            double x1 = a + rv1 + .06, tap = (y + rv0 + neck) / 2, lowLine = y + .1 * di;
+            double x1 = a + rv1 + .06, tap = (y + rv0 + neck) / 2, lowLine = Math.max(y + .1 * di, footTop + BOLT_TOP + .025);
             double tubeRadius = .015;
             int tubeSides = 6;
             u.roundedTube(tubeRadius, tubeSides, Material.PIPE,
                     new double[]{a + .5 * d + .02, tap, zc}, new double[]{x1, tap, zc},
                     new double[]{x1, lowLine, zc}, new double[]{x1, lowLine, seal + .025},
                     new double[]{a, lowLine, seal + .025});
-            TubeSupport.draw(u.mesh, Frame.of(new double[]{x1, lowLine, zc + .065}, 2, 1),
+            TubeSupport.draw(u.mesh, Frame.of(new double[]{x1, lowLine, (zc + zk) / 2}, 2, 1),
                     tubeRadius, tubeSides, new double[]{0, 1, 0}, lowLine - footTop);
         }
         u.solids.add(Solid.rod(new double[]{a, y, 0}, 2, zs, zk, Math.max(rv1, joint), 0));
@@ -365,7 +383,8 @@ final class PumpDesign extends UnitDesign {
         int n = Math.max(16, ProcessUnit.sides(2 * rf)), nb = ProcessUnit.sides(2 * rb), nt = ProcessUnit.sides(2 * rt);
         // The head: its boss, its free face, the joint's rim over head and flange; the body; the shoulder and the reduced end.
         u.mesh.cylinder(f, .5 * rf, zhb, zh0, n, Material.PUMP_CASTING);
-        u.mesh.disc(f, rhd, zh0, n, -1, Material.PUMP_DISC);
+        // Its face plain where the studs are modelled (the disc's sprite and its nuts would be a second set).
+        u.mesh.disc(f, rhd, zh0, n, -1, fine ? Material.PUMP_CASTING : Material.PUMP_DISC);
         u.mesh.band(f, rhd, rhd, zh0, zj, n, Material.PUMP_JOINT);
         u.mesh.annulus(f, rhd, rf, zj, n, -1, Material.PUMP_CASTING);
         u.mesh.band(f, rf, rf, zj, z0, n, Material.PUMP_JOINT);
@@ -375,7 +394,7 @@ final class PumpDesign extends UnitDesign {
         u.mesh.band(f, re, re, z1 + .35 * le, zk, n, Material.PUMP_CASTING);
         u.mesh.annulus(f, 0, re, zk, n, 1, Material.PUMP_CASTING);
         if (fine) {
-            // The head's studs: a tall nut and the stud's end on each, proud of the free face; the lifting eye over the joint.
+            // The head's studs: a tall nut and the stud's end on each, proud of the free face; the lifting eye on the head's rim.
             double nut = Math.max(Mesh.MIN_NUT, 1.6 * ds) / Math.sqrt(3);
             for (int k = 0; k < count; k++) {
                 double t = 2 * Math.PI * (k + .5) / count;
@@ -383,7 +402,11 @@ final class PumpDesign extends UnitDesign {
                 u.mesh.nut(stud, nut, 0, 1.4 * ds, 6, Material.BOLT);
                 u.mesh.cylinder(stud, ds / 2, 1.4 * ds, 2.3 * ds, 6, Material.BOLT);
             }
-            u.mesh.ring(Frame.of(new double[]{a, y + rf + .05, 0}, 2, 1), .03, .065, zj - .02, zj + .02, 8, 3, Material.STEELWORK);
+            // An eyebolt: its collar on the rim, its shank, its eye across the shaft (owner 2026-12-22, on the flat ring it had: "what is this").
+            var eye = Frame.of(new double[]{a, 0, (zh0 + zj) / 2}, 1, 1);
+            u.mesh.cylinder(eye, .034, y + rhd * DeterministicMath.cos(Math.PI / n) - .01, y + rhd + .012, 10, Material.STEELWORK);
+            u.mesh.cylinder(eye, .016, y + rhd + .012, y + rhd + .03, 8, Material.STEELWORK);
+            u.mesh.torus(Frame.of(new double[]{a, y + rhd + .068, (zh0 + zj) / 2}, 2, 1), .036, .012, 0, 2 * Math.PI, 12, 6, Material.STEELWORK);
         }
         // The branches: a reinforcing boss on the crown, a forged neck rising from it to the equipment neck, the suction first.
         double[] neck = new double[2], at = {zs, zd};
@@ -406,6 +429,7 @@ final class PumpDesign extends UnitDesign {
                 u.box(new double[]{Math.min(inner, outer), y - .07, z}, new double[]{Math.max(inner, outer), y + .03, z + lf}, Material.PUMP_CASTING, false);
                 u.box(new double[]{px - .1, top, z + .02}, new double[]{px + .1, y - .1, z + lf - .02}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
                 u.box(new double[]{px - .13, y - .1, z - .01}, new double[]{px + .13, y - .07, z + lf + .01}, Material.STEELWORK, false);
+                footing(u, px, .1, z + .02, z + lf - .02, top, 0, y + .03, new double[][]{{a + side * (rc + .055), z + lf / 2}, {a + side * (rc + .15), z + lf / 2}});
                 if (fine) for (double zg : new double[]{z + .03, z + lf - .06}) {
                     double[] apex = {a + side * .74 * rc, y + .64 * rc}, in = {inner, y + .03}, out = {outer, y + .03};
                     u.extrude(side > 0 ? List.of(in, out, apex) : List.of(out, in, apex), zg, zg + .03, Material.PUMP_CASTING);
@@ -414,18 +438,21 @@ final class PumpDesign extends UnitDesign {
             if (under > top + .06) u.box(new double[]{a - rc - .2, top, z + .05}, new double[]{a + rc + .2, under, z + lf - .05}, Material.STEELWORK, false);
         }
         // The balance line, from the head's rim up over the barrel on the -x side and into the suction neck; its flanged joints.
-        double rl = .02 + .04 * d, xb = a - .5 * rf, yb = y + rf + .1, zm = zh0 + th / 2;
-        u.roundedTube(rl, ProcessUnit.tubeSides(rl), Material.PIPE, new double[]{a - .47 * rf, y + .82 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
-        if (fine) for (double zq : new double[]{zm + .3, zs - .35})
+        // It clears the body flange's rim and enters the neck between its boss and its flange.
+        double rl = .02 + .04 * d, xb = a - .5 * rf, yb = y + Math.max(rc + .09 + .1 * s, .87 * rf + rl + .01), zm = zh0 + th / 2;
+        u.roundedTube(rl, ProcessUnit.tubeSides(rl), Material.PIPE, new double[]{xb, y + .6 * rf, zm}, new double[]{xb, yb, zm}, new double[]{xb, yb, zs}, new double[]{a - .25 * s, yb, zs});
+        if (fine) for (double zq : new double[]{z0 + .05, zs - .35})
             pipework.cylinder(Frame.of(new double[]{xb, yb, 0}, 2, 1), 2.3 * rl, zq, zq + .05, 8, Material.FLANGE);
         // The drains: two stubs from the barrel's underside on the -x side down to a header along the baseplate, a hand valve
-        // at each of its ends.
+        // and a blind flange at each of its ends.
         double yh = top + .12, xh = a - (deck - .12);
         double[] drains = {z0 + .3 * (z1 - z0), z0 + .68 * (z1 - z0)};
         if (fine) {
             for (double z : drains)
-                u.roundedTube(.02, 6, Material.PIPE, new double[]{a - .6 * rc, y - .78 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
+                u.roundedTube(.02, 6, Material.PIPE, new double[]{a - .6 * rc, y - .7 * rc, z}, new double[]{a - .6 * rc, yh, z}, new double[]{xh, yh, z});
             u.line(.025, Material.PIPE, new double[]{xh, yh, drains[0] - .3}, new double[]{xh, yh, drains[1] + .3});
+            for (double z : new double[]{drains[0] - .3, drains[1] + .28})
+                pipework.cylinder(Frame.of(new double[]{xh, yh, 0}, 2, 1), .045, z, z + .02, 8, Material.FLANGE);
             for (double z : new double[]{drains[0] + .10, drains[1] - .10})
                 TubeSupport.draw(u.mesh, Frame.of(new double[]{xh, yh, z}, 2, 1),
                         .025, 6, new double[]{0, 1, 0}, yh - top);
@@ -447,6 +474,7 @@ final class PumpDesign extends UnitDesign {
             u.mesh.band(f, r, r, h0, h1, nh, Material.PUMP_FINS);
             // Close the housing behind its bracket; tuck the bore under the hexagonal shaft so the joint cannot leak light.
             u.mesh.annulus(f, shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES), r + .03, e == 0 ? h1 : h0, n, e == 0 ? 1 : -1, Material.PUMP_CASTING);
+            shoulder(u, f, r, nh, e == 0 ? h1 : h0, n, e == 0);
             u.mesh.disc(f, r, e == 0 ? zf0 : zb1, nh, e == 0 ? -1 : 1, Material.PUMP_DISC);
             pipework.cylinder(Frame.of(new double[]{a, 0, mid}, 1, 1), .025 + .01 * di, y + r - .01, y + r + .05, 8, Material.PIPE);
             if (fine) u.box(new double[]{a - r - .09, y - .06, mid - .06}, new double[]{a - r + .01, y + .08, mid + .06}, Material.MACHINE, false);
@@ -459,19 +487,29 @@ final class PumpDesign extends UnitDesign {
             u.mesh.head(p, pot, bottom + height, pot / 2, 12, Material.HEAD);
             u.mesh.annulus(p, 0, pot, bottom, 12, -1, Material.HEAD);
             u.box(new double[]{xp - .04, top, zp - .04}, new double[]{xp + .04, bottom, zp + .04}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+            potStand(u, xp, zp, top, bottom);
             if (fine) for (double yq : new double[]{y - .08 * di, y + .08 * di})
                 pipework.cylinder(Frame.of(new double[]{0, yq, zp}, 0, 1), .012, xp + pot - .01, a - .15 * di, 6, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{xp, 0, zp}, 1, bottom, bottom + height, pot, pot / 2));
         }
-        // The lube oil: a flat reservoir on the baseplate under the barrel between the pedestals' ties; its duplex filter and
+        // The lube oil: a flat reservoir on the baseplate under the barrel between the pedestals' ties, clear of the drains on
+        // the -x side; its duplex filter and
         // its pump on the baseplate beside the thrust housing on the +x side; its line along that side to both housings.
         double tank = y - rc - .05, cz0 = stations[0] + lf + .06, cz1 = stations[1] - .06;
-        if (tank > top + .1 && cz1 - cz0 > .4) u.box(new double[]{a - .8 * rc, top, cz0}, new double[]{a + .8 * rc, tank, cz1}, Material.MACHINE, true);
+        if (tank > top + .1 && cz1 - cz0 > .4) u.box(new double[]{a - .6 * rc + .05, top, cz0}, new double[]{a + .8 * rc, tank, cz1}, Material.MACHINE, true);
         double xc = a + deck - .13, zc = (zf0 + zf1) / 2, yl = y - .2;
         if (fine) {
-            for (double z : new double[]{zc - .16, zc - .03})
-                u.mesh.cylinder(Frame.of(new double[]{xc, 0, z}, 1, 1), .05, top, top + .3, 8, Material.MACHINE);
-            u.mesh.cylinder(Frame.of(new double[]{xc, top + .08, 0}, 2, 1), .07, zc + .08, zc + .34, 8, Material.MOTOR);
+            for (double z : new double[]{zc - .16, zc - .03}) {
+                var filter = Frame.of(new double[]{xc, 0, z}, 1, 1);
+                u.mesh.cylinder(filter, .05, top, top + .3, 8, Material.MACHINE);
+                u.mesh.cylinder(filter, .062, top, top + .012, 8, Material.FLANGE);
+            }
+            // The oil pump on its motor's end, both on one foot; its discharge over the motor into the two filters.
+            var pump = Frame.of(new double[]{xc, top + .08, 0}, 2, 1);
+            u.mesh.cylinder(pump, .07, zc + .08, zc + .25, 8, Material.MOTOR);
+            u.mesh.cylinder(pump, .048, zc + .25, zc + .34, 8, Material.MACHINE);
+            u.box(new double[]{xc - .05, top, zc + .1}, new double[]{xc + .05, top + .04, zc + .32}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+            u.line(.015, Material.PIPE, new double[]{xc, top + .08, zc + .3}, new double[]{xc, top + .19, zc + .3}, new double[]{xc, top + .19, zc - .16});
         }
         // Each end of a line lies inside the part it joins: a housing is entered through its side, half its radius under the shaft.
         double zdh = (zb0 + zb1) / 2;
@@ -503,6 +541,13 @@ final class PumpDesign extends UnitDesign {
             double bore = i == 0 ? s : d, top0 = Math.ceil(neck[i] + (i == 0 ? ts : td) + EquipmentShape.STAND_OUT);
             u.pumpNozzle(i == 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a, 0, at[i]}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
         }
+    }
+
+    /** The seal pot's stand's base plate, bolted to the baseplate's top {@code top}, and its cap plate under the pot's bottom. */
+    private static void potStand(ProcessUnit u, double x, double z, double top, double bottom) {
+        if (!u.mesh.detail().full()) return;
+        footing(u, x, .09, z - .04, z + .04, top, 0, top + .014, new double[][]{{x - .074, z}, {x + .074, z}});
+        u.box(new double[]{x - .055, bottom - .014, z - .055}, new double[]{x + .055, bottom, z + .055}, Mesh.ALL_FACES & ~8, Material.STEELWORK, false);
     }
 
     /** A hand valve on a line along z at (x, y, z): its body, its stem up and its handwheel. */
@@ -557,10 +602,14 @@ final class PumpDesign extends UnitDesign {
             int i = side < 0 ? 0 : 1;
             double bore = side < 0 ? s : d, rn = .5 * bore + .04, xb = a + side * off, low = y - .35 * rv, half = Math.min(rn, lc / 2);
             neck[i] = y + rv + .12 + .2 * bore;
-            u.box(new double[]{Math.min(a, xb), low, zc - half}, new double[]{Math.max(a, xb), y + .3 * rv, zc + half}, Material.PUMP_CASTING, false);
+            // The web stays between the feet and clear of their bolts; the neck's bottom is a head, the web's at its tangent line.
+            double web = Math.min(half, lc / 2 - .32), tangent = low + rn / 2;
+            u.box(new double[]{Math.min(a, xb), tangent, zc - web}, new double[]{Math.max(a, xb), y + .3 * rv, zc + web}, Material.PUMP_CASTING, false);
             var up = Frame.of(new double[]{xb, 0, zc}, 1, 1);
             int nn = ProcessUnit.sides(2 * rn);
-            u.mesh.cylinder(up, rn, low, neck[i], nn, Material.PUMP_CASTING);
+            u.mesh.head(Frame.of(new double[]{xb, 0, zc}, 1, -1), rn, -tangent, rn / 2, nn, Material.PUMP_CASTING);
+            u.mesh.prism(up, rn, tangent, neck[i], nn, Material.PUMP_CASTING);
+            u.mesh.annulus(up, 0, rn, neck[i], nn, 1, Material.PUMP_CASTING);
             u.solids.add(Solid.rod(new double[]{xb, 0, zc}, 1, low, neck[i], rn, 0));
             u.solids.add(Solid.box(new double[]{Math.min(a, xb), low, zc - half}, new double[]{Math.max(a, xb), y + .3 * rv, zc + half}));
             u.round(new double[]{xb, 0, zc}, 1, low, neck[i], rn);
@@ -571,6 +620,8 @@ final class PumpDesign extends UnitDesign {
                 double inner = a + side * rc, outer = a + side * (rv + .12), px = a + side * (rv + .05);
                 u.box(new double[]{Math.min(inner, outer), y - .06, z}, new double[]{Math.max(inner, outer), y + .02, z + .25}, Material.PUMP_CASTING, false);
                 u.box(new double[]{px - .09, top, z + .02}, new double[]{px + .09, y - .06, z + .23}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+                double bolt = a + side * (rv + .065);
+                footing(u, px, .09, z + .02, z + .23, top, y - .06, y + .02, new double[][]{{bolt, z + .07}, {bolt, z + .18}});
             }
         // The brackets, seal chambers and finned bearing housings at both ends; the shaft through them.
         u.bracket(f, rb + .03, .45 * di, zf1, z0, n, Material.PUMP_CASTING);
@@ -583,6 +634,7 @@ final class PumpDesign extends UnitDesign {
             u.mesh.band(f, rb, rb, h0, h1, nb, Material.PUMP_FINS);
             // Close the housing behind its bracket; tuck the bore under the hexagonal shaft so the joint cannot leak light.
             u.mesh.annulus(f, shaft * DeterministicMath.cos(Math.PI / ShaftGeometry.SIDES), rb + .03, e == 0 ? h1 : h0, n, e == 0 ? 1 : -1, Material.PUMP_CASTING);
+            shoulder(u, f, rb, nb, e == 0 ? h1 : h0, n, e == 0);
             u.mesh.disc(f, rb, e == 0 ? zf0 : zb1, nb, e == 0 ? -1 : 1, Material.PUMP_DISC);
             u.mesh.pipework().cylinder(Frame.of(new double[]{a, 0, (h0 + h1) / 2}, 1, 1), .025 + .01 * di, y + rb - .01, y + rb + .05, 8, Material.PIPE);
         }
@@ -604,6 +656,43 @@ final class PumpDesign extends UnitDesign {
             int i = side < 0 ? 0 : 1;
             double bore = side < 0 ? s : d, top0 = Math.ceil(neck[i] + (side < 0 ? ts : td) + EquipmentShape.STAND_OUT);
             u.pumpNozzle(side < 0 ? Role.SUCTION : Role.DISCHARGE, new double[]{a + side * off, 0, zc}, 1, 1, neck[i], top0, bore, .5 * bore + .025);
+        }
+    }
+
+    /**
+     * The shoulder where a bracket of {@code n} sides, 30 mm over the housing, meets a bearing housing of radius {@code r}
+     * and {@code sides} sides at {@code z}, seen from the housing's side: from inside the housing's flats out to the
+     * bracket, so no slit opens between them (owner 2026-12-22: "seams"). A bracket that starts there ({@code start})
+     * draws its own wall's end, 25 mm, and the shoulder stops at it.
+     */
+    private static void shoulder(ProcessUnit u, Frame f, double r, int sides, double z, int n, boolean start) {
+        double flat = r * DeterministicMath.cos(Math.PI / u.mesh.detail().sides(sides));
+        u.mesh.annulus(f, flat, r + (start ? .03 - .025 : .03), z, n, start ? -1 : 1, Material.PUMP_CASTING);
+    }
+
+    /** A foot's hold-down bolt: its nut's corner radius (45 mm across flats, M30), and how far its stud's end stands over the foot, m. */
+    private static final double NUT = .026, BOLT_TOP = .038;
+
+    /**
+     * What holds a casing's centreline foot on its pedestal (batch 2026-12-22-model-texture-review, owner: "better with some
+     * fixture"; API 610 pumps' photographs): the machined pad under the foot, {@code half} of the pedestal either side of
+     * {@code px} and from {@code z0} to {@code z1}, 25 mm thick under {@code under} (0: the pedestal has its own cap); the
+     * weld plate at the pedestal's foot on the baseplate's top {@code base}; and at each of {@code bolts} ({x, z}) a washer,
+     * a hex nut and its stud's end on the foot's top {@code top}. All within the foot's and the baseplate's own cells.
+     */
+    private static void footing(ProcessUnit u, double px, double half, double z0, double z1, double base, double under, double top, double[][] bolts) {
+        var m = u.mesh;
+        if (under > base + .08) u.box(new double[]{px - half - .01, under - .025, z0 - .012}, new double[]{px + half + .01, under, z1 + .012}, Material.STEELWORK, false);
+        if (m.detail().full()) u.box(new double[]{px - half - .018, base, z0 - .018}, new double[]{px + half + .018, base + .014, z1 + .018}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+        for (var at : bolts) {
+            var up = Frame.of(new double[]{at[0], 0, at[1]}, 1, 1);
+            if (m.detail().full()) {
+                m.prism(up, .033, top, top + .005, 10, Material.FLANGE);
+                m.disc(up, .033, top + .005, 10, 1, Material.FLANGE);
+                m.prism(up, .012, top + .029, top + BOLT_TOP, 6, Material.BOLT);
+                m.disc(up, .012, top + BOLT_TOP, 6, 1, Material.BOLT);
+            }
+            m.flangeNut(up, NUT, top + (m.detail().full() ? .005 : 0), top + .029, 6, Material.BOLT);
         }
     }
 }

@@ -14,11 +14,11 @@ Every sprite but the casting (tiled by 2 m), the motor's plain and panel sprites
 | `pump_joint` | `PUMP_JOINT` | bolted joint's rim: two flanges and the gasket |
 | `pump_disc` | `PUMP_DISC` | low-detail cover face: twelve textured nuts, spigot |
 | `pump_cover` | `PUMP_COVER` | plain recessed cover under normal raised casing nuts |
-| `pump_base`, `pump_channel` | `PUMP_BASE`, `PUMP_CHANNEL` | drain-rim deck with anchors, drain and grout holes; channel sides with gussets |
+| `pump_base`, `pump_channel` | `PUMP_BASE`, `PUMP_CHANNEL` | drain-rim deck, plain inside its rim; channel sides with gussets |
 | `coupling_guard` | `COUPLING_GUARD` | framed expanded-metal panel, safety yellow; its plain band makes the end plates |
 | `shaft_steel` | `SHAFT` | machined steel of every turning shaft and hub, and of the shaft block models |
 | `motor_frame` | `MOTOR_FRAME` | TEFC finned frame: 32 axial fins, end spigots, a lighter nameplate at the frame's angle 0 |
-| `motor_shield` | `MOTOR_SHIELD` | end shield: rim, eight bolts, six ribs, bearing cap |
+| `motor_shield` | `MOTOR_SHIELD` | end shield: rim, eight bolts, six ribs, closed bearing cap |
 | `motor_panel`, `motor_plain` | `MOTOR_PANEL`, `MOTOR_PLAIN` | large motor's bolted panels; plain cast and pressed parts |
 
 ## How to run
@@ -58,6 +58,10 @@ The same command with a second argument `monitor` writes only the fixed pollutio
 - `PumpSprites.relief(nx, ny, nz)`: the game's shade of a normal relative to a wall facing +z, as in `TowerSprites`.
 
 ## History
+
+- 2026-12-22, batch `2026-12-22-model-texture-review`: `pump_base` without its anchor, drain and grout marks (stretched over
+  a deck they became black blocks that read as holes); softer shadows on `pump_channel`; `coupling_guard` and `motor_shield`
+  averaged over sixteen points a texel (the mesh read as cloth, the ribs as saws), the shield's bearing cap closed.
 
 - 2026-11-07: `4682156e` adds `ControlAssets` and `SensorSheet`, giving controller/DCS/sensors the constructor/simulator metal, bezel, blue-glass and amber-ID finish. Cabinet geometry/UV and sensor item transforms stay unchanged. Control finish/rework reviews record asset checks and the later filtered checks/package.
 

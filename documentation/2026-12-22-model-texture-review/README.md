@@ -3,8 +3,9 @@
 The owner: "Review all 3D models & textures, and suggest how could you add missing features, make them more realistic and
 interesting".
 
-Status: in progress since 2026-12-22. The review is done; its five faults (F1 to F5) are fixed on
-`claude/youthful-wing-08fd19`, not merged. The owner picks what is built next.
+Status: in progress since 2026-12-22. The review is done. Built on `claude/youthful-wing-08fd19`, not merged: its five
+faults (F1 to F5), the structure sprites (S1), the default paint by family (P1), the LP hood, and the repairs of a critical
+pass over every machine. The owner picks what is built next.
 
 ## Documents
 
@@ -17,7 +18,10 @@ The figures are scratch, in this worktree's `tmp/model-review/` (`model-review.h
 
 `science/equipment` (`SteamTurbineDesign`, `ProcessUnit.towerFan`, `ChimneyDesign`, `Mesh.Material`, the mask sets of
 `EquipmentServices` and `InstrumentWiring`), `client/model` (`ReflectionClass`, `EquipmentShellModel`),
-`equipment_shell.json`, `tools/pbr-textures`, `tools/cooling-towers/relief`, `tools/still-sprites`.
+`equipment_shell.json`, `tools/pbr-textures`, `tools/cooling-towers/relief`, `tools/still-sprites`. The critical pass: every
+`*Design` and layout of `science/equipment`, the shared kit (`ProcessUnit`, `Access`, `Part`, `EquipmentServices`,
+`EquipmentSigns`), `tools/equipment-drawings` (`faults.py`, `update.py --geometry-only`), `tools/pump-sprites`. The default
+paint: `Paint`, `IChemE.defaultPaint`, `ClientConfig`, `EquipmentPaints`, the constructor's screen, block entity and packet.
 
 ## History
 
@@ -27,11 +31,21 @@ The figures are scratch, in this worktree's `tmp/model-review/` (`model-review.h
   "Built". 776 test classes picked by `affected.mjs select` pass on the final code (`test` 712, `holdGates` 15,
   `equipmentGates` 49). A first run stopped at the layout record: steam turbine layout revision 6.
 
+- 2026-12-22: S1 and P1 (owner: "Paint and concrete"), the LP hood (owner: "doesn't look really good"), and the critical
+  pass (owner: "analyze all the results with critic, these mistakes are so dumb"): 166 findings of four critics, 1,933 of the
+  new fault search, 90 left and none a hole. Layout revisions raised on 24 kinds and the column. The first run of the picked
+  classes (726 of `test`, 15 of `holdGates`, 48 of `equipmentGates`) found seven faults of the repairs, the 35 geometry
+  tests the lane leaves out four more; all fixed, checked by those tests, a layout sweep and a drawn-surface sweep of every
+  kind. The final lane is the last run.
+
 ## Open items
 
+- The structural faults left for the owner: the table at the end of the review's second "Built" section.
+- Two left-out geometry tests fail on `main` too: the review, "Geometry tests the lane leaves out".
 - Not seen in a client. The fixes are judged on software renders with the game's sprites.
 - The GameTests are due before the merge (`select` says so); not run.
-- The brick chimney's constructor hint changed in `en_us.json` ("brick or concrete" is now "brick"): the other languages
-  follow in the translation commit.
+- Two texts changed in `en_us.json`, the brick chimney's hint ("brick or concrete" is now "brick") and the Paint page's
+  Default hint: the other languages follow in the translation commit. `LanguageFilesTest` and `UnitTextTest` wait for it.
+- A player who ever used the Paint page keeps that colour for every family until they press Default.
 - The owner's picks. Older open looks it repeats: jacketed lines and the column jacket (2026-12-10), R2 and R5
   (`2026-12-01-equipment-visual-refinements`).

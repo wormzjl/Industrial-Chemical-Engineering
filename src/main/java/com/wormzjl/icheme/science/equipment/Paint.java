@@ -40,6 +40,22 @@ public record Paint(int body, int structure) {
     public static final Paint DEFAULT = new Paint(0xA1A1A0, 0x5B686D);
     /** The constructor's built-in paint on new designs, before any configuration or player choice. */
     public static final Paint CONSTRUCTION_DEFAULT = new Paint(DEFAULT.body(), 0xA6ADAE);
+
+    /**
+     * The built-in paint a new design of {@code kind} starts in (batch 2026-12-22-model-texture-review, P1), so the machines
+     * of a plant tell apart at a glance: pumps, compressors, vacuum pumps, motors and gearboxes in sky blue, generators in
+     * reseda green, tanks and spheres in the white that keeps the sun off them; every other vessel, heater and turbine in
+     * white aluminium. Support steel is light grey under all of them.
+     */
+    public static Paint construction(EquipmentShape.Kind kind) {
+        return switch (kind) {
+            case PUMP, COMPRESSOR, CENTRIFUGAL_COMPRESSOR, LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP, MOTOR, GEARBOX ->
+                    CONSTRUCTION_DEFAULT.with(BODY, 0x2271B3);
+            case GENERATOR -> CONSTRUCTION_DEFAULT.with(BODY, 0x587246);
+            case TANK, SPHERE -> CONSTRUCTION_DEFAULT.with(BODY, 0xF1EDE1);
+            default -> CONSTRUCTION_DEFAULT;
+        };
+    }
     /**
      * A laid line's paint when it has none (batch 2026-10-26-pipe-laying-system): bare steel, the look of every pipe
      * before lines could be painted. A line has a primary paint (its pipe) and a secondary one (its flanges), each

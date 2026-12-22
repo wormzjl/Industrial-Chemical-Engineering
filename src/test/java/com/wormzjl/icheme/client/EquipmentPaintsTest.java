@@ -29,6 +29,17 @@ class EquipmentPaintsTest {
     }
 
     @Test
+    void aForgottenPreferenceLeavesTheOtherPlayers() {
+        var first = new UUID(1, 1);
+        var second = new UUID(2, 2);
+        var blue = new Paint(0x2271B3, 0x383E42);
+        var entries = EquipmentPaints.remember(EquipmentPaints.remember(List.of(), first, blue), second, blue);
+        entries = EquipmentPaints.forget(entries, first);
+        assertNull(EquipmentPaints.find(entries, first, null));
+        assertEquals(blue, EquipmentPaints.find(entries, second, null));
+    }
+
+    @Test
     void missingOrInvalidPreferencesKeepTheDraftPaint() {
         var player = new UUID(1, 2);
         var draft = new Paint(0xFFFFFF, 0x123456);

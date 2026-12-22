@@ -44,11 +44,13 @@ final class PrimeMoverDesign extends UnitDesign {
     PrimeMoverDesign(PrimeMover.Family family) {
         // moves: The coupling's hub and the radiator's fans turn.
         // The fuel family determines the model catalogue and exhaust selections.
+        // Engine layout 8 (batch 2026-12-22-model-texture-review): the exhaust neck is no wider than its pipe and the exhaust
+        // headers end at the turbocharger, so three models drop the shell cells only those reached. No nozzle moved.
         super(new Sizes(1, Sizes.COMPUTED, 1,
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 7 : TURBINE_LAYOUT_REVISION));
+                family == PrimeMover.Family.ENGINE ? 8 : TURBINE_LAYOUT_REVISION));
         this.family = family;
     }
 
@@ -172,7 +174,8 @@ final class PrimeMoverDesign extends UnitDesign {
     static void up(ProcessUnit u, Role role, double x, double z, double y, double od) {
         double rn = od / 2 + .03, neck = y + .1;
         var frame = Frame.of(new double[]{x, 0, z}, 1, 1);
-        u.mesh.pipework().cylinder(frame, rn, y - .05, neck, ProcessUnit.sides(2 * rn), Material.PIPE);
+        // Into the flange pair, whose bolted face lies back from its rim.
+        u.mesh.pipework().cylinder(frame, rn, y - .05, neck + .5 * PipeSizes.flangeThickness(od), ProcessUnit.sides(2 * rn), Material.PIPE);
         u.solids.add(Solid.rod(new double[]{x, 0, z}, 1, y - .05, neck, rn, 0));
         u.pumpNozzle(role, new double[]{x, 0, z}, 1, 1, neck, Math.ceil(neck + .02 + PipeSizes.flangeThickness(od) + EquipmentShape.STAND_OUT), od, od / 2);
     }
@@ -214,14 +217,14 @@ final class PrimeMoverDesign extends UnitDesign {
         var c = new Frame(new double[]{tx + sg * 1.05 * r, y, z}, dir, new double[]{0, 1, 0});
         int n = ProcessUnit.sides(2 * r);
         u.mesh.cylinder(f, .7 * r, -.28 * r, .28 * r, n, Material.MACHINE);
-        u.mesh.torus(f, .62 * r, .34 * r, .3, 1.75 * Math.PI, 10, 8, Material.MACHINE);
+        scroll(u.mesh, f, .62 * r, .34 * r, Material.MACHINE);
         u.mesh.cylinder(f, .32 * r, .28 * r, .8 * r, 10, Material.MOTOR_PLAIN);
         u.mesh.cylinder(c, .72 * r, -.25 * r, .25 * r, n, Material.MOTOR_PLAIN);
-        u.mesh.torus(c, .6 * r, .3 * r, .3, 1.75 * Math.PI, 10, 8, Material.MOTOR_PLAIN);
+        scroll(u.mesh, c, .6 * r, .3 * r, Material.MOTOR_PLAIN);
         u.mesh.cylinder(c, .55 * r, .25 * r, .75 * r, n, Material.AC_FINS);
         double xc = tx + sg * 1.05 * r;
         double turn = y - 1.55 * r, inlet = xc + sg * 1.15 * r;
-        u.smoothSolidPipe(.37 * r, 10, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
+        u.smoothSolidPipe(.37 * r, 12, new double[]{xc, y - .50 * r, z}, new double[]{xc, turn, z},
                 new double[]{inlet, turn, z}, new double[]{inlet, block, z});
         double x0 = Math.min(tx - .95 * r, xc + sg * .75 * r), x1 = Math.max(tx + .95 * r, xc + sg * .75 * r);
         x0 = Math.min(x0, tx + sg * .95 * r);
@@ -229,9 +232,22 @@ final class PrimeMoverDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{0, y, z}, 0, Math.min(x0, xc - r), Math.max(x1, xc + r), .95 * r, 0));
     }
 
-    /** An exhaust outlet casting seated in the turbine housing. */
+    /** A turbocharger's scroll round frame {@code f}: most of a ring of tube radius {@code tube}, both its ends closed. */
+    private static void scroll(Mesh mesh, Frame f, double bend, double tube, Material material) {
+        double from = .3, to = 1.75 * Math.PI;
+        mesh.torus(f, bend, tube, from, to, 10, 8, material);
+        for (int end : new int[]{-1, 1}) {
+            double angle = end < 0 ? from : to;
+            var out = Mesh.sub(f.at(angle, 1, 0), f.origin());
+            mesh.annulus(new Frame(f.at(angle, bend, 0), Mesh.cross(f.axis(), out), out), 0, tube, 0, 8, end, material);
+        }
+    }
+
+    /** An exhaust outlet casting seated in the turbine housing, wider than it and so closed underneath; its sides are the exhaust nozzle's, which it meets. */
     private static void exhaustNeck(ProcessUnit u, Frame up, double seat, double top, double root, double radius) {
-        u.mesh.pipework().frustum(up, root, radius, seat, top, ProcessUnit.sides(2 * radius), Material.PIPE);
+        int sides = PipeSizes.sides(2 * radius);
+        u.mesh.pipework().frustum(up, root, radius, seat, top, sides, Material.PIPE);
+        u.mesh.pipework().annulus(up, 0, root, seat, sides, -1, Material.PIPE);
         u.solids.add(Solid.cone(up.origin(), 1, seat, top, root, radius, 0));
     }
 
@@ -299,7 +315,7 @@ final class PrimeMoverDesign extends UnitDesign {
     private static void engineCrankcase(ProcessUnit u, double x, double width, double deck, double crank,
                                         double start, double end, int cylinders) {
         double bottom = deck + .22 * (crank - deck);
-        u.box(new double[]{x - .33 * width, deck, start + .12}, new double[]{x + .33 * width, bottom + .01, end}, Material.MOTOR_PLAIN, true);
+        u.box(new double[]{x - .33 * width, deck, start + .12}, new double[]{x + .33 * width, bottom + .01, end - .006}, Material.MOTOR_PLAIN, true);
         u.box(new double[]{x - .5 * width, bottom, start}, new double[]{x + .5 * width, crank, end}, Material.MACHINE, true);
         double pitch = (end - start - .4) / cylinders;
         int mounts = end - start > 5 ? 3 : 2;
@@ -337,7 +353,7 @@ final class PrimeMoverDesign extends UnitDesign {
             double z = start + .2 + pitch * (k + .5);
             var cover = plus(deck, up, (coverHeight - .01) / 2);
             cover[2] = z;
-            u.extrude(coverOutline, z - halfLength, z + halfLength, Material.MOTOR_PLAIN);
+            u.extrude(coverOutline, z - halfLength + .006, z + halfLength - .006, Material.MOTOR_PLAIN);
             u.solids.add(Solid.block(cover, coverX, coverY, coverZ));
         }
     }
@@ -431,8 +447,8 @@ final class PrimeMoverDesign extends UnitDesign {
         double headerOffset = (twin ? .12 : .094) * width, headerY = blockTop + .15 * width;
         double[][] manifold = {{ax - headerOffset, headerY}, {ax + headerOffset, headerY}};
         // A narrow casting between the banks leaves the head covers and pipes exposed.
-        u.box(new double[]{ax - .19 * width, crank - .02, zb0 + .08},
-                new double[]{ax + .19 * width, crank + .40 * (blockTop - crank), zb1 - .08}, Material.MOTOR_PLAIN, true);
+        u.box(new double[]{ax - .19 * width, crank - .02, zb0 + .086},
+                new double[]{ax + .19 * width, crank + .40 * (blockTop - crank), zb1 - .086}, Material.MOTOR_PLAIN, true);
         for (int b = 0; b < manifold.length; b++)
             engineCylinderBank(u, ax, width, crank, blockTop, zb0, zb1, perBank, b == 0 ? -1 : 1, manifold[b], rm);
 
@@ -441,6 +457,8 @@ final class PrimeMoverDesign extends UnitDesign {
         double zt = Math.floor(zb1 - rt - .65) + .5;
         engineExhaustJacket(u, ax, headerY, width, headerOffset + .082 * width, zb0 + .18, zt - .24 * width);
         double discharge = Math.max(.08, law.stackDiameter() / 2);
+        // A single turbocharger's outlet is as wide as the exhaust pipe on it; a pair's meet in a collector.
+        if (!twin) discharge = PipeSizes.od(2 * discharge, .15, PipeSizes.MAX_OUTSIDE) / 2;
         double[] turbines = twin ? new double[]{ax - headerOffset, ax + headerOffset} : new double[]{ax};
         double carrier = (twin ? .21 : .10) * width, carrierBase = blockTop - .23 * (blockTop - crank);
         u.box(new double[]{ax - .36 * width, carrierBase, zt - .64 * rt},
@@ -469,14 +487,18 @@ final class PrimeMoverDesign extends UnitDesign {
         } else {
             exhaustNeck(u, outlet, seat, flangeY, root, discharge);
         }
-        // Each bank has a round header capped at both ends, with a branch rising into the turbocharger.
+        // Each bank has a round header with a domed end behind its last runner and its branch, which rises into the turbocharger.
+        double lastRunner = zb1 - .2 - (zb1 - zb0 - .4) / perBank / 2;
+        double headerEnd = Math.min(zb1 - .12 - .5 * rm, Math.max(lastRunner + .6 * rm, zt + rm));
         for (int b = 0; b < manifold.length; b++) {
             double mx = manifold[b][0], my = manifold[b][1], tx = turbines[twin ? b : 0];
             double exhaustInlet = yt - .36 * rt;
             int sides = ProcessUnit.sides(2 * rm);
             var header = Frame.of(new double[]{mx, my, 0}, 2, 1);
-            pipework.cylinder(header, rm, zb0 + .12, zb1 - .12, sides, Material.PIPE);
-            u.solids.add(Solid.rod(header.origin(), 2, zb0 + .12, zb1 - .12, rm, 0));
+            pipework.prism(header, rm, zb0 + .12, headerEnd, sides, Material.PIPE);
+            pipework.annulus(header, 0, rm, zb0 + .12, sides, -1, Material.PIPE);
+            pipework.head(header, rm, headerEnd, .5 * rm, sides, 2, Material.PIPE);
+            u.solids.add(Solid.rod(header.origin(), 2, zb0 + .12, headerEnd + .5 * rm, rm, 0));
             if (twin) {
                 u.smoothSolidPipe(.82 * rm, sides, new double[]{mx, my, zt - .24 * width}, new double[]{mx, my, zt},
                         new double[]{mx, exhaustInlet, zt});
@@ -499,10 +521,10 @@ final class PrimeMoverDesign extends UnitDesign {
         // The fuel connection on the right, near the front of the block.
         side(u, Role.FUEL, ax + width / 2, ys, medium ? 1.5 : Math.floor(zb0 + 1) + .5, fuelNozzle(m));
         exhaustOutlet(u, outlet, flangeY, discharge);
-        // The base frame on the plinth.
+        // The base frame on the plinth, out to under the coupling guard's end.
         double xl = ax - half;
-        u.box(new double[]{xl, PLINTH, zr0 - .05}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
-        u.driverBase(xl - .1, ax + half + .1, zr0 - .15, face - .1, PLINTH, 0);
+        u.box(new double[]{xl, PLINTH, zr0 - .05}, new double[]{ax + half, deck, face - .015}, Material.STEELWORK, true);
+        u.driverBase(xl - .1, ax + half + .1, zr0 - .15, face - .005, PLINTH, 0);
     }
 
     private static double[] plus(double[] p, double[] d, double t) {
@@ -1026,7 +1048,7 @@ final class PrimeMoverDesign extends UnitDesign {
                 new double[]{boxX + halfWidth, top, boxZ + halfDepth}, Mesh.ALL_FACES & ~2, Material.SERVICE_CASE);
         u.mesh.boxWithCover(new double[]{boxX + halfWidth, bottom - .012 * rc, boxZ - halfDepth - .012 * rc},
                 new double[]{boxX + halfWidth + .028 * rc, top + .012 * rc, boxZ + halfDepth + .012 * rc},
-                Mesh.ALL_FACES & ~1, 1, Material.INSTRUMENT_JUNCTION_COVER);
+                Mesh.ALL_FACES, 1, Material.INSTRUMENT_JUNCTION_COVER);
 
         double raceway = boxX + .065 * rc;
         compactInstrumentTap(u, turbine, x, y, rc, .22, .38, raceway, top, boxZ - .067 * rc, aero);
@@ -1098,8 +1120,8 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.cylinder(vertical, .13, y + .43 * radius, y + .88 * radius, 8, Material.ACTUATOR);
         u.mesh.cylinder(vertical, .055, clevisY, y + .44 * radius, 6, Material.SHAFT);
         // The piston rod pulls this lug on the ring. The clevis pin is parallel to the turbine shaft.
-        u.mesh.box(new double[]{x + radius + .025, clevisY - .065, ring - .060},
-                new double[]{cylinderX + .08, clevisY + .065, ring + .060}, Mesh.ALL_FACES, Material.INSTRUMENT_STEEL);
+        u.mesh.box(new double[]{x + radius + .025, clevisY - .059, ring - .060},
+                new double[]{cylinderX + .08, clevisY + .059, ring + .060}, Mesh.ALL_FACES, Material.INSTRUMENT_STEEL);
         u.mesh.cylinder(Frame.of(new double[]{cylinderX, clevisY, ring}, 2, 1),
                 .075, -.085, .085, 6, Material.SHAFT);
         if (u.mesh.detail() == RenderDetail.LOW) return;
@@ -1148,7 +1170,7 @@ final class PrimeMoverDesign extends UnitDesign {
                     var spindle = new Frame(casing.along(spindleZ), out, casing.axis());
                     u.mesh.prism(spindle, .065, spindleRadius - .045, spindleRadius + .15, spindleSides, Material.INSTRUMENT_STEEL);
                     u.mesh.annulus(spindle, 0, .065, spindleRadius + .15, spindleSides, 1, Material.SHAFT);
-                    u.mesh.bar(spindle.along(spindleRadius + .114), casing.at(phi + .085, radius + .090, z),
+                    u.mesh.bar(spindle.along(spindleRadius + .114), casing.at(phi + .085, radius + .060, z),
                             .064, out, Mesh.NO_ENDS, Material.INSTRUMENT_STEEL);
                 }
         }
@@ -1268,7 +1290,7 @@ final class PrimeMoverDesign extends UnitDesign {
         u.mesh.box(new double[]{boxX - .16, boxY - .29, boxZ - .29},
                 new double[]{boxX + .17, boxTop, boxZ + .29}, Mesh.ALL_FACES & ~2, Material.SERVICE_CASE);
         u.mesh.boxWithCover(new double[]{boxX + .17, boxY - .31, boxZ - .31},
-                new double[]{boxX + .21, boxTop + .02, boxZ + .31}, Mesh.ALL_FACES & ~1, 1,
+                new double[]{boxX + .21, boxTop + .02, boxZ + .31}, Mesh.ALL_FACES, 1,
                 Material.INSTRUMENT_JUNCTION_COVER);
         int sides = u.mesh.detail() == RenderDetail.LOW ? 4 : 6;
         for (int side : new int[]{-1, 1}) {
@@ -1297,8 +1319,8 @@ final class PrimeMoverDesign extends UnitDesign {
             for (double flank : new double[]{x - offset, x + offset}) {
                 u.mesh.box(new double[]{flank - .12, seat - .08, station - .22},
                         new double[]{flank + .12, seat + .085, station + .22}, Mesh.ALL_FACES & ~4, Material.TURBINE_CASTING);
-                u.mesh.hoop(Frame.of(new double[]{flank, seat + .20, station}, 0, 1),
-                        .105, .195, -.054, .054, 8, Material.INSTRUMENT_STEEL);
+                u.mesh.ring(Frame.of(new double[]{flank, seat + .20, station}, 0, 1),
+                        .105, .195, -.054, .054, 8, 3, Material.INSTRUMENT_STEEL);
             }
         }
     }
@@ -1378,7 +1400,7 @@ final class PrimeMoverDesign extends UnitDesign {
         for (double x0 : new double[]{left - rail, right})
             u.box(new double[]{x0, floor, face}, new double[]{x0 + rail, roof, rim}, Mesh.ALL_FACES & ~16, Material.STEELWORK, false);
         u.box(new double[]{x - .27 * rail, floor + rail, face}, new double[]{x + .27 * rail, roof - rail, face + .72 * run},
-                Mesh.ALL_FACES & ~(4 | 8 | 16), Material.STEELWORK, false);
+                Mesh.ALL_FACES & ~16, Material.STEELWORK, false);
     }
 
     /** An exposed frame with its intake, integral exhaust, and rear shaft connection. */
@@ -1493,8 +1515,8 @@ final class PrimeMoverDesign extends UnitDesign {
         u.loadShaft(ax, ys, zg1, zl, shaft, deck, ProcessUnit.shown(m.speed()), true);
         u.coupling(ax, ys, zl, face, 1, shaft, deck, ProcessUnit.shown(m.speed()), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);
         u.box(new double[]{ax - half, PLINTH, ductZ - .05}, new double[]{ax + half, deck, zg0}, Material.STEELWORK, true);
-        u.box(new double[]{ax - half, PLINTH, zi0}, new double[]{ax + half, deck, face - .2}, Material.STEELWORK, true);
-        u.driverBase(ax - half - .1, ax + half + .1, ductZ - .15, face - .1, PLINTH, 0);
+        u.box(new double[]{ax - half, PLINTH, zi0}, new double[]{ax + half, deck, face - .015}, Material.STEELWORK, true);
+        u.driverBase(ax - half - .1, ax + half + .1, ductZ - .15, face - .005, PLINTH, 0);
     }
 
     // ---- Gas turbine exhaust ---------------------------------------------------------------------------------------
@@ -1700,7 +1722,7 @@ final class PrimeMoverDesign extends UnitDesign {
         for (double end : new double[]{farDeck.from(), nearDeck.to()}) {
             double guardWall = rungOut - .12;
             var guard = new Access.Arc(x, z, guardWall, end, end + guardAngle, edge, Access.Arc.step(edge));
-            Access.endRail(u.mesh, guard, 0, level, edge - guardWall);
+            Access.endRail(u.mesh, guard, 0, level, edge - guardWall, true);
             double start = end == farDeck.from() ? end : end - guardAngle;
             u.solids.add(Solid.ring(x, z, ring, ring + Access.FENCE, rungOut, edge, start, start + guardAngle));
         }
@@ -1730,10 +1752,10 @@ final class PrimeMoverDesign extends UnitDesign {
         double drainZ = z + .56 * halfDepth, drainY = foundation + .31;
         var drain = Frame.of(new double[]{wallX, drainY, drainZ}, 0, 1);
         mesh.cylinder(drain, .086, -.02, .09, 8, Material.FLANGE);
-        u.pipe(.046, 8, Material.DRAIN, false, drain.along(.05), drain.along(.23),
+        u.roundedTube(.046, 8, Material.PIPE, drain.along(.05), drain.along(.23),
                 new double[]{wallX + .23, foundation + .11, drainZ});
         var drainTip = Frame.of(new double[]{wallX + .23, 0, drainZ}, 1, 1);
-        mesh.cylinder(drainTip, .062, foundation + .07, foundation + .13, 8, Material.DRAIN);
+        mesh.cylinder(drainTip, .062, foundation + .07, foundation + .13, 8, Material.PIPE);
 
         double portAngle = Math.toRadians(-29);
         samplingPort(mesh, x, z, radius, portAngle, ring + 1.00);
@@ -1839,8 +1861,9 @@ final class PrimeMoverDesign extends UnitDesign {
             mesh.bar(atHeight(end, ring + .08), atHeight(end, ring + 1.07), .075, new double[]{dx, 0, dz}, Material.GUARD);
         for (double y : new double[]{ring + .26, ring + .65, ring + 1.07})
             mesh.bar(atHeight(hinge, y), atHeight(latch, y), .069, new double[]{0, 1, 0}, Material.GUARD);
-        mesh.flat(List.of(atHeight(hinge, ring + .11), atHeight(latch, ring + .11),
-                        atHeight(latch, ring + .30), atHeight(hinge, ring + .30)), new double[]{dz, 0, -dx}, Material.GUARD);
+        // The toe board, a plate between the two posts.
+        mesh.block(new double[]{(hinge[0] + latch[0]) / 2, ring + .205, (hinge[2] + latch[2]) / 2}, new double[]{dx / 2, 0, dz / 2},
+                new double[]{0, .095, 0}, new double[]{-.006 * dz / opening, 0, .006 * dx / opening}, Mesh.ALL_FACES & ~3, Material.GUARD);
     }
 
     /** Horizontal stiffeners fit across the flat main panels of the transition, between its tapered corners. */
@@ -1884,10 +1907,14 @@ final class PrimeMoverDesign extends UnitDesign {
     private static void waterPort(ProcessUnit u, Role role, double x, double z, double half, double roof, double header, double od) {
         var frame = Frame.of(new double[]{0, roof + header, z}, 0, 1);
         double start = x - .65 * half, end = x + .65 * half;
-        u.mesh.pipework().cylinder(frame, header, start, end, ProcessUnit.sides(2 * header), Material.PIPE);
+        var pipework = u.mesh.pipework();
+        int round = ProcessUnit.sides(2 * header);
+        double dome = .5 * header;
+        pipework.prism(frame, header, start + dome, end - dome, round, Material.PIPE);
+        pipework.head(frame, header, end - dome, dome, round, 2, Material.PIPE);
+        pipework.head(new Frame(frame.origin(), new double[]{-1, 0, 0}, frame.ref()), header, -start - dome, dome, round, 2, Material.PIPE);
         u.solids.add(Solid.rod(frame.origin(), 0, start, end, header, 0));
         // The collector branches penetrate the roof below the header, away from the central connection.
-        var pipework = u.mesh.pipework();
         double branch = .57 * header;
         int sides = pipework.detail().sides(ProcessUnit.sides(2 * branch));
         for (double supportX : new double[]{x - .48 * half, x + .48 * half}) {

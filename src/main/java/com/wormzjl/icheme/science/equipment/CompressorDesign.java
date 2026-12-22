@@ -24,11 +24,12 @@ final class CompressorDesign extends UnitDesign {
         // Computed in its overrides: minSupport.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
+        // Layout 5: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(.15, 1.2, ProcessUnit.SUCTION_STEP,
                 2, ProcessUnit.MAX_THROWS,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "bore", "throws", "foundation", true,
-                4));
+                5));
     }
 
     @Override
@@ -132,17 +133,26 @@ final class CompressorDesign extends UnitDesign {
             // Each throw's crankcase door, its studs and handle on its face (once a throw, not tiled into the frame).
             u.mesh.box(new double[]{a - half + .08, top, zs[k] - .38 * c.pitch()}, new double[]{a + half - .08, top + .03, zs[k] + .38 * c.pitch()}, Mesh.ALL_FACES,
                     Material.COMPRESSOR_FRAME, 3, Material.COMPRESSOR_DOOR);
-            u.mesh.bar(new double[]{a - .15, top + .05, zs[k]}, new double[]{a + .15, top + .05, zs[k]}, .03, new double[]{0, 1, 0}, Material.PIPE);
+            u.mesh.bar(new double[]{a - .15, top + .045, zs[k]}, new double[]{a + .15, top + .045, zs[k]}, .03, new double[]{0, 1, 0}, Material.PIPE);
             // A rib on the side where this throw has no guide.
             double rx = a + (k % 2 == 0 ? 1 : -1) * half;
             u.box(new double[]{rx - .04, h + .05, zs[k] - .05}, new double[]{rx + .04, top - .05, zs[k] + .05}, Material.COMPRESSOR_FRAME, false);
         }
         u.mesh.cylinder(Frame.of(new double[]{a + .5 * half, 0, front + .3}, 1, 1), .06 + .06 * b, top, top + .15 + .1 * b, 10, Material.COMPRESSOR_FRAME);
         u.mesh.cylinder(Frame.of(new double[]{a, yc, 0}, 2, 1), .25 + .15 * b, front - .06, front, ProcessUnit.sides(.5 + .3 * b), Material.COMPRESSOR_FRAME);
-        u.box(new double[]{a - .2, h + .15, front - .25}, new double[]{a + .2, h + .45, front}, Material.COMPRESSOR_FRAME, false);
-        u.box(new double[]{a + half, yc - .1, front + .05}, new double[]{a + half + .3, yc + .3, front + .45}, Material.COMPRESSOR_FRAME, false);
+        // The crank-driven oil pump's round body on its flange; the lubricator's tank under its lid on a bracket.
+        var oil = Frame.of(new double[]{a, h + .3, 0}, 2, 1);
+        u.mesh.cylinder(oil, .15, front - .04, front, 12, Material.COMPRESSOR_FRAME);
+        u.mesh.prism(oil, .11, front - .22, front - .04, 12, Material.COMPRESSOR_FRAME);
+        u.mesh.band(oil, .13, .13, front - .25, front - .22, 12, Material.PUMP_JOINT);
+        u.mesh.annulus(oil, .1, .13, front - .22, 12, 1, Material.PUMP_CASTING);
+        u.mesh.disc(oil, .13, front - .25, 12, -1, Material.PUMP_DISC);
+        u.box(new double[]{a + half, yc - .1, front + .06}, new double[]{a + half + .29, yc + .275, front + .44}, Material.COMPRESSOR_FRAME, false);
+        u.box(new double[]{a + half, yc + .275, front + .05}, new double[]{a + half + .3, yc + .3, front + .45}, Material.MOTOR_PLAIN, false);
+        for (double z : new double[]{front + .12, front + .35})
+            u.extrude(List.of(new double[]{a + half, yc - .24}, new double[]{a + half + .24, yc - .1}, new double[]{a + half, yc - .1}), z, z + .03, Material.STEELWORK);
         int n = ProcessUnit.sides(cyl), nb = ProcessUnit.sides(ds), nd = ProcessUnit.sides(dd), caps = b >= .45 ? 2 : 1;
-        double neck = .25 * b + .04, cap = Math.min(.225, .1 + .2 * b), capHeight = .08 + .08 * b;
+        double neck = .25 * b + .04, cap = Math.min(.175, .075 + .15 * b), capHeight = .08 + .08 * b;
         for (int k = 0; k < throwCount; k++) {
             int sx = k % 2 == 0 ? -1 : 1;
             double z = zs[k], xb = a + sx * c.out(), g0 = a + sx * half, g1 = a + sx * (half + c.guideLength()), p1 = xb - sx * (lc / 2 + .06);
@@ -151,8 +161,8 @@ final class CompressorDesign extends UnitDesign {
             double d0 = g0 + sx * .15, d1 = g1 - sx * .15;
             u.mesh.box(new double[]{Math.min(d0, d1), yc + gh, z - .7 * gh}, new double[]{Math.max(d0, d1), yc + gh + .025, z + .7 * gh}, Mesh.ALL_FACES,
                     Material.COMPRESSOR_FRAME, 3, Material.COMPRESSOR_DOOR);
-            u.mesh.bar(new double[]{(d0 + d1) / 2 - .1, yc + gh + .06, z}, new double[]{(d0 + d1) / 2 + .1, yc + gh + .06, z}, .03, new double[]{0, 1, 0}, Material.PIPE);
-            u.plate(g1 - sx * .05, g1, yc, z, piece + .06);
+            u.mesh.bar(new double[]{(d0 + d1) / 2 - .1, yc + gh + .04, z}, new double[]{(d0 + d1) / 2 + .1, yc + gh + .04, z}, .03, new double[]{0, 1, 0}, Material.PIPE);
+            u.plate(g1 - sx * .05, g1 + sx * .004, yc, z, piece + .06);
             // Balanced opposed: a pair's pistons move out together, the pairs' cranks spread over half a turn.
             distancePiece(u, g1, p1, sx, yc, z, piece, c.pieceLength() > 1.1 ? 2 : 1, b, c.stroke(), (k / 2) / (double) throwCount);
             // The cylinder: crank-end flange, body, head flange with its studs, head cover; the clearance pocket and its wheel.
@@ -165,7 +175,7 @@ final class CompressorDesign extends UnitDesign {
             if (pocket > 0) {
                 double wheel = .12 + .1 * b, at = lc / 2 + .12 + pocket;
                 u.mesh.cylinder(fx, .25 * cyl, lc / 2 + .12, at, n, Material.COMPRESSOR_FRAME);
-                u.mesh.prism(fx, .02, at, at + .1, 6, Material.PIPE);
+                u.mesh.cylinder(fx, .02, at, at + .11, 6, Material.PIPE);
                 u.mesh.ring(fx, wheel - .025, wheel, at + .07, at + .1, 12, 3, Material.ACTUATOR);
                 u.mesh.bar(fx.at(0, wheel - .02, at + .085), fx.at(Math.PI, wheel - .02, at + .085), .02, new double[]{0, 0, 1}, Material.ACTUATOR);
             }
@@ -173,33 +183,44 @@ final class CompressorDesign extends UnitDesign {
                     Math.max(xb - sx * (lc / 2 + .06), xb + sx * (lc / 2 + .12 + pocket)), cyl / 2 + .05, 0));
             u.round(new double[]{0, yc, z}, 0, xb - lc / 2, xb + lc / 2, cyl / 2);
             u.volumes.add(Solid.rod(new double[]{0, yc, z}, 0, xb - lc / 2 + .05, xb + lc / 2 - .05, cyl / 2 - .05, 0));
-            // Valve caps at both ends, on top (suction) and underneath (discharge); their nuts are too small to show.
+            // Valve caps at both ends, above (suction) and underneath (discharge), turned out clear of the necks' flanges, further on a
+            // small cylinder, whose neck takes more of its crown.
             for (double t : new double[]{-(lc / 2 - cap - .08), lc / 2 - cap - .08})
                 for (int below = 0; below < 2; below++)
                     for (int j = 0; j < caps; j++) {
-                        double phi = (below == 0 ? 0 : Math.PI) + (caps == 1 ? 0 : (j == 0 ? -1 : 1) * Math.toRadians(35));
+                        double phi = (below == 0 ? 0 : Math.PI) + (caps == 1 ? Math.signum(t) : j == 0 ? -1 : 1) * Math.toRadians(b < .8 ? 43 : 38);
                         double[] radial = {0, DeterministicMath.cos(phi), DeterministicMath.sin(phi)};
                         var cf = new Frame(new double[]{xb + sx * t, yc, z}, radial, new double[]{1, 0, 0});
                         u.mesh.cylinder(cf, cap, cyl / 2 - .04, cyl / 2 + capHeight, 12, Material.FLANGE);
+                        if (u.mesh.detail().full()) u.mesh.bolts(cf, .2, .55 * cap, cap, cyl / 2 + capHeight, 1, 6, Material.BOLT);
                     }
             // The necks to the bottles; the outboard support under the head.
             var connectionAxis = new double[]{xb, 0, z};
             var up = Frame.of(connectionAxis, 1, 1);
-            double suctionStart = yc + cyl / 2 - .05, suctionEnd = ysb - .45 * ds;
+            double suctionStart = yc + cyl / 2 - .05, suctionEnd = ysb - .45 * ds, flange = Math.min(1.6 * neck, PipeSizes.flange(2 * neck) / 2);
             pipework.prism(up, neck, suctionStart, suctionEnd, 12, Material.PIPE);
-            pipework.ring(up, neck, 1.6 * neck, yc + cyl / 2 + .05, yc + cyl / 2 + .09, 12, 3, Material.FLANGE);
+            pipework.ring(up, neck, flange, yc + cyl / 2 + .05, yc + cyl / 2 + .09, 12, 3, Material.FLANGE);
+            u.mesh.bolts(up, 2 * neck, neck, flange, yc + cyl / 2 + .09, 1, 8, Material.BOLT);
             double dischargeStart = ydb + .45 * dd, dischargeEnd = yc - cyl / 2 + .05;
             pipework.prism(up, neck, dischargeStart, dischargeEnd, 12, Material.PIPE);
-            pipework.ring(up, neck, 1.6 * neck, yc - cyl / 2 - .09, yc - cyl / 2 - .05, 12, 3, Material.FLANGE);
+            pipework.ring(up, neck, flange, yc - cyl / 2 - .09, yc - cyl / 2 - .05, 12, 3, Material.FLANGE);
+            u.mesh.bolts(up, 2 * neck, neck, flange, yc - cyl / 2 - .09, -1, 8, Material.BOLT);
             u.pipeSolid(neck, up.along(suctionStart), up.along(suctionEnd));
             u.pipeSolid(neck, up.along(dischargeStart), up.along(dischargeEnd));
-            double xs = xb + sx * (lc / 2 + .04);
-            u.box(new double[]{xs - .04, .03, z - .2 * cyl}, new double[]{xs + .04, yc - .4 * cyl, z + .2 * cyl}, Material.STEELWORK, true);
-            u.box(new double[]{xs - .12, 0, z - .2 * cyl - .06}, new double[]{xs + .12, .03, z + .2 * cyl + .06}, Material.STEELWORK, false);
+            // The support plate stands under the head flange, its saddle inside the rim behind the bolted face.
+            double xs = xb + sx * (lc / 2 + .04), xp = xb + sx * (lc / 2 + .035);
+            double under = yc - .5 * cyl - .035;
+            u.box(new double[]{xs - .04, .03, z - .2 * cyl}, new double[]{xs + .04, under, z + .2 * cyl}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+            u.box(new double[]{xp - .03, under, z - .2 * cyl}, new double[]{xp + .03, yc - .45 * cyl - .02, z + .2 * cyl}, Mesh.ALL_FACES & ~12, Material.STEELWORK, false);
+            u.solids.add(Solid.box(new double[]{xs - .04, .03, z - .2 * cyl}, new double[]{xs + .04, yc - .4 * cyl, z + .2 * cyl}));
+            basePlate(u, xs - .12, xs + .12, z - .2 * cyl - .06, z + .2 * cyl + .06);
             // A beam under the guide from the table's rail out to a post at the guide's end, a saddle up to the guide.
             double rail = Math.min(c.rail(), h), gx = g1 - sx * .2;
             u.box(new double[]{Math.min(g0, gx) - .05, h - rail, z - ProcessUnit.FLANGE_BEAM}, new double[]{Math.max(g0, gx) + .05, h, z + ProcessUnit.FLANGE_BEAM}, Material.STEELWORK, true);
-            if (h - rail > .05) u.box(new double[]{gx - ProcessUnit.POST / 2, .03, z - ProcessUnit.POST / 2}, new double[]{gx + ProcessUnit.POST / 2, h - rail, z + ProcessUnit.POST / 2}, Material.STEELWORK, true);
+            if (h - rail > .05) {
+                u.box(new double[]{gx - ProcessUnit.POST / 2, .03, z - ProcessUnit.POST / 2}, new double[]{gx + ProcessUnit.POST / 2, h - rail, z + ProcessUnit.POST / 2}, Material.STEELWORK, true);
+                postPlate(u, gx, z);
+            }
             u.box(new double[]{Math.min(g0, gx) + .1, h, z - .6 * gh}, new double[]{Math.max(g0, gx) - .1, yc - gh, z + .6 * gh}, Material.STEELWORK, true);
         }
         for (int side = 0; side < 2; side++) {
@@ -210,6 +231,7 @@ final class CompressorDesign extends UnitDesign {
             // Posts with saddles under the discharge bottle, a quarter in from each end.
             for (double zp : new double[]{lo + .25 * (hi - lo), hi - .25 * (hi - lo)}) {
                 u.box(new double[]{xb - .1, 0, zp - .1}, new double[]{xb + .1, ydb - .45 * dd, zp + .1}, Material.STEELWORK, true);
+                postPlate(u, xb, zp);
                 u.box(new double[]{xb - .4 * dd, ydb - .45 * dd - .04, zp - .13}, new double[]{xb + .4 * dd, ydb - .3 * dd, zp + .13}, Material.STEELWORK, false);
             }
         }
@@ -248,6 +270,21 @@ final class CompressorDesign extends UnitDesign {
      * of five cranks from {@code phase}, its oil deflector collar in the compartment by the guide; it reaches half a stroke
      * and 0.1 m into the guide and the cylinder, so its ends never show.
      */
+    /** A 0.2 m post's base plate about (x, z), 60 mm wider each side as far as the cells the post stands in. */
+    private static void postPlate(ProcessUnit u, double x, double z) {
+        double post = ProcessUnit.POST / 2, half = post + .06;
+        basePlate(u, Math.max(x - half, Math.floor(x - post)), Math.min(x + half, Math.ceil(x + post)), Math.max(z - half, Math.floor(z - post)), Math.min(z + half, Math.ceil(z + post)));
+    }
+
+    /** A support's base plate on the ground, a hold-down nut at each corner. */
+    private static void basePlate(ProcessUnit u, double x0, double x1, double z0, double z1) {
+        double top = ProcessUnit.BASE_PLATE;
+        u.box(new double[]{x0, 0, z0}, new double[]{x1, top, z1}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+        for (double x : new double[]{x0 + .03, x1 - .03})
+            for (double z : new double[]{z0 + .03, z1 - .03})
+                u.mesh.flangeNut(Frame.of(new double[]{x, 0, z}, 1, 1), .02, top, top + .02, 6, Material.BOLT);
+    }
+
     private static void distancePiece(ProcessUnit u, double g, double p, int sx, double y, double z, double piece, int compartments, double bore, double stroke, double phase) {
         double x0 = Math.min(g, p), x1 = Math.max(g, p), t = .03 + .02 * bore, length = (x1 - x0) / compartments, win = .55 * piece;
         u.solids.add(Solid.box(new double[]{x0, y - piece, z - piece}, new double[]{x1, y + piece, z + piece}));

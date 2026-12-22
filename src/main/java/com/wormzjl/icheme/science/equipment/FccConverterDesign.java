@@ -23,11 +23,12 @@ final class FccConverterDesign extends UnitDesign {
 
     FccConverterDesign() {
         // Computed in its overrides: minLength, minSupport.
+        // Layout 3: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(4, 17, .5,
                 Sizes.COMPUTED, FccConverterLayout.MAX_RISER,
                 Sizes.COMPUTED, FccConverterLayout.MAX_BOTTOM,
                 Orientation.VERTICAL, "fcc_converter.regenerator", "fcc_converter.riser", "fcc_converter.regenerator_bottom", false,
-                2));
+                3));
     }
 
     @Override

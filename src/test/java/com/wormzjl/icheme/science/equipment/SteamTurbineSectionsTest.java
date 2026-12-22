@@ -116,7 +116,7 @@ class SteamTurbineSectionsTest {
     }
 
     /**
-     * The crossover between the casings is closed: from the underside of its runs up, every edge of its steel is shared by
+     * The crossover between the casings is closed: from the underside of its runs up, every edge of its jacket is shared by
      * two facets, so no leg shows an open end and each bend meets its run.
      */
     @ParameterizedTest
@@ -125,13 +125,13 @@ class SteamTurbineSectionsTest {
         for (var duty : List.of(MachineDuty.turbine(63000, MachineDuty.Steam.HP, 10), MachineDuty.turbine(300000, MachineDuty.Steam.HP, 10),
                 MachineDuty.turbine(150000, MachineDuty.Steam.MP, 20), MachineDuty.turbine(150000, MachineDuty.Steam.HP, 1000))) {
             var shape = EquipmentShape.unit(EquipmentShape.Kind.STEAM_TURBINE, 3, 1, EquipmentShape.Heading.NORTH, 0).withDuty(duty);
-            var pipe = ProcessUnit.of(shape).mesh(detail).facets().stream().filter(f -> f.run() && f.material() == Mesh.Material.PIPE).toList();
-            // The runs over the casings: the steel longer than a metre along the shaft within one pipe of the highest.
+            var pipe = ProcessUnit.of(shape).mesh(detail).facets().stream().filter(f -> f.material() == Mesh.Material.CLADDING).toList();
+            // The runs over the casings: the jacket longer than a metre along the shaft within one pipe of the highest.
             var along = pipe.stream().filter(f -> f.max()[2] - f.min()[2] > 1).toList();
             double high = along.stream().mapToDouble(f -> f.max()[1]).max().orElseThrow();
             var runs = along.stream().filter(f -> f.min()[1] > high - PipeSizes.MAX_OUTSIDE - .01).toList();
             double low = runs.stream().mapToDouble(f -> f.min()[1]).min().orElseThrow();
-            // The bends reach one pipe past the last run; the exhaust neck stands behind them.
+            // The bends reach one pipe past the last run.
             double back = runs.stream().mapToDouble(f -> f.max()[2]).max().orElseThrow() + PipeSizes.MAX_OUTSIDE + .06;
             var edges = new java.util.HashMap<String, Integer>();
             for (var f : pipe)

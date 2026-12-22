@@ -1425,7 +1425,9 @@ class ProcessUnitTest {
             starts.add(deck.level() + Access.DECK);
         }
         for (var l : unit.ladders()) {
-            assertTrue(starts.contains(l.base()), shape + " a climb from " + l.base() + " starts on a deck or the ground");
+            // A liquid converter's tank stands on its own slab: the climb starts there.
+            boolean slab = l.base() < .5 && in(shape, new double[]{l.x() + .3 * l.outX(), l.base() - .03, l.z() + .3 * l.outZ()});
+            assertTrue(slab || starts.contains(l.base()), shape + " a climb from " + l.base() + " starts on a deck, its slab or the ground");
             double y = (l.base() + l.rungTop()) / 2;
             assertTrue(climbable(shape, new double[]{l.x() + .3 * l.outX(), y, l.z() + .3 * l.outZ()}), shape + " climbable in front of the rungs at " + y);
             assertFalse(climbable(shape, new double[]{l.x() + 1.5 * l.outX(), y, l.z() + 1.5 * l.outZ()}), shape + " not climbable outside the cage");
@@ -1672,7 +1674,7 @@ class ProcessUnitTest {
                 toeLeft |= f.max()[0] <= 1.5 + 1e-9;
                 toeRight |= f.min()[0] >= 2.5 - 1e-9;
             }
-            bare |= overGap && f.material() == Mesh.Material.GRATING && Math.abs(f.min()[2] + 1.2) < 1e-9 && Math.abs(f.max()[2] + 1.2) < 1e-9;
+            bare |= overGap && f.material() == Mesh.Material.GRATING && Math.abs(f.min()[2] + 1.2 - Access.FLUSH) < 1e-9 && Math.abs(f.max()[2] + 1.2 - Access.FLUSH) < 1e-9;
         }
         assertTrue(bare && toeLeft && toeRight);
     }

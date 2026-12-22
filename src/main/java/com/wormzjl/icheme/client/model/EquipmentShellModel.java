@@ -438,7 +438,9 @@ public final class EquipmentShellModel implements IDynamicBakedModel {
             // The substation's doors (SUBSTATION_LOOK_REVIEW.md).
             Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL,
             // A burner's enamelled fan housing (batch 2026-12-12-boiler-finish).
-            Mesh.Material.BURNER_CASING);
+            Mesh.Material.BURNER_CASING,
+            // An LP hood's smooth plate and its relief diaphragm (batch 2026-12-22-model-texture-review).
+            Mesh.Material.TURBINE_HOOD, Mesh.Material.RELIEF_DISC);
 
     /**
      * A fixed highlight over the shade of a round body's vertex with normal (nx, nz): {@code k |nz|^8} and half as much

@@ -9,7 +9,7 @@ import javax.imageio.ImageIO;
  */
 public class TowerSprites {
     static final int SIZE = 128, SMALL = 64;
-    static final double SLAT = .96, GAP = .05, BODY = .93;
+    static final double SLAT = .96, BODY = .93;
 
     /** The share of a wall's light a surface of normal n takes, for a wall facing +z. */
     static double relief(double nx, double ny, double nz) {
@@ -25,7 +25,10 @@ public class TowerSprites {
         ImageIO.write(image, "png", new File(folder, name + ".png"));
     }
 
-    /** A 4 m by 2 m panel of six slats, a pilaster at each end and in the middle. */
+    /**
+     * A 4 m by 2 m panel of six slats, a pilaster at each end and in the middle. A slat's lip is lit, its slope falls into
+     * the shade under the next one: the thin black gap it had read as a painted stripe (batch 2026-12-22-model-texture-review).
+     */
     static double[][] louver() {
         var out = new double[SIZE][SIZE];
         double back = Math.hypot(.28, .25), underside = relief(0, -.25 / back, .28 / back);
@@ -34,8 +37,8 @@ public class TowerSprites {
             double pilaster = Math.min(Math.min(along, Math.abs(along - 2)), 4 - along);
             double v;
             if (pilaster < .1) v = pilaster < .02 || pilaster > .08 ? BODY * .88 : BODY;
-            else if (phase > .9) v = GAP;
-            else v = SLAT * underside * (.94 + .06 * phase);
+            else if (phase < .1) v = SLAT;
+            else v = SLAT * underside * (1 - .62 * Math.pow((phase - .1) / .9, 2.2));
             out[y][x] = v;
         }
         return out;

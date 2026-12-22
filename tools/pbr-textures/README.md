@@ -167,6 +167,16 @@ sprites are installed.
 python -I tools/pbr-textures/strainer_textures.py tmp/equipment-visuals/strainer-sprites
 ```
 
+### Concrete, steelwork, grating and handrails (`structure_textures.py`)
+
+`structure_textures.py` (batch `2026-12-22-model-texture-review`, S1) writes the plain structure sprites at 64 texels a
+metre; they had 16. Each keeps its material's period and the mean colour of the sprite it replaced. Write them into the
+block texture folder, then run `equipment_textures.py` for the `_flat`, `_n` and `_s` copies of those with a reflection class.
+
+```powershell
+python -I tools/pbr-textures/structure_textures.py src/main/resources/assets/icheme/textures/block
+```
+
 ### Component families (`family_textures.py`)
 
 `family_textures.py` (batch `2026-12-01-equipment-visual-refinements`, `TEXTURE_FAMILIES_REVIEW.md`) writes the sprites of
@@ -209,6 +219,7 @@ lit at the texel size of a typical part (`SPRITES`' fourth field):
 | `gearbox_flange` | `GEARBOX_FLANGE` | 64 x 16, tiled along, one flange deep | the split flange's outer edges | joint line, a cast bolt boss every 250 mm |
 | `gearbox_cover` | `GEARBOX_COVER` | 64 x 64, once | the inspection cover's top | raised plate, ten hex bolts, lifting handle, maker's plate |
 | `compressor_door` | `COMPRESSOR_DOOR` | 64 x 64, once | each throw's crankcase door and crosshead door | rounded door, ring of 12 studs, handle |
+| `relief_disc` | `RELIEF_DISC` | 64 x 64, once | the relief diaphragm on a steam turbine's LP exhaust hood | clamping ring with 16 bolts, the thin disc inside it scored crosswise |
 | `cabinet_door` | `CABINET_DOOR` | 64 x 64, once | a cabinet's front (still control box, converter cabinet, boiler access door) | door in its frame gap, hinges, handle and lock, louvre strip, nameplate |
 | `valve_arrow` | `VALVE_ARROW` | 128 x 64, once round and once along (`Mesh.band`) | a valve body whose line's flow has one direction (the stirred reactor's bottom valve) | one raised flow arrow, a size boss opposite |
 

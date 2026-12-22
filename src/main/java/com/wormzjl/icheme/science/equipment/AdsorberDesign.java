@@ -196,7 +196,7 @@ final class AdsorberDesign extends UnitDesign {
         u.mesh.annulus(up, rs, rc, p.bottom, n, -1, Material.CLADDING);
         u.mesh.prism(up, rc, p.bottom, p.top, n, Material.CLADDING);
         u.mesh.head(up, rc, p.top, d / 4 + .1, n, Material.CLADDING);
-        for (double y = p.bottom + .75; y < p.top - .3; y += 1.5) u.mesh.prism(up, rc + .01, y, y + .05, n, Material.CLADDING);
+        for (double y = p.bottom + .75; y < p.top - .3; y += 1.5) u.mesh.ring(up, rc, rc + .01, y, y + .05, n, 3, Material.CLADDING);
         u.solids.add(ProcessUnit.Solid.rod(axis, 1, p.bottom, p.top, rc, d / 4 + .1));
         u.volumes.add(ProcessUnit.Solid.rod(axis, 1, p.bottom, p.top, .94 * p.r, .9 * d / 4, .9 * d / 4));
         u.round(a, z, p.bottom, p.top, rc, 1);
@@ -374,7 +374,7 @@ final class AdsorberDesign extends UnitDesign {
         double a = p.a, h = p.hole, half = p.half, level = p.walk - Access.DECK;
         var centres = new double[p.beds];
         for (int i = 0; i < p.beds; i++) centres[i] = p.z(i);
-        u.squareDeck(a - half, a + half, FRONT, p.zb, level, 2, a, h, centres, p.rc + .04, 32, Access.RAILED, new double[][]{null, null, {a - Access.WALK_THROUGH, a + Access.WALK_THROUGH}, null}, null);
+        u.squareDeck(a - half, a + half, FRONT, p.zb, level, 2, a, h, centres, p.rc + .04, 32, Access.RAILED | Access.WALL_EDGE, new double[][]{null, null, {a - Access.WALK_THROUGH, a + Access.WALK_THROUGH}, null}, null);
         climb(u, p);
         double lo = level - beam(p.d), fb = ProcessUnit.FLANGE_BEAM / 2;
         for (double off : new double[]{h + fb, half - fb})
@@ -397,13 +397,13 @@ final class AdsorberDesign extends UnitDesign {
     }
 
     /**
-     * The headers' supports at the platform's ends and between the beds: portal frames on the platform's edge beams under
-     * the top headers (their beams 2.1 m over the walkway), stanchions on base plates under the bottom headers, a shoe
-     * under each header.
+     * The headers' supports at the platform's ends (in front behind the lagged headers' reducers) and between the beds:
+     * portal frames on the platform's edge beams under the top headers (their beams 2.1 m over the walkway), stanchions on
+     * base plates under the bottom headers, a shoe under each header.
      */
     private static void supports(ProcessUnit u, Plan p) {
         double a = p.a, level = p.walk - Access.DECK, rm = p.main / 2, ri = p.regen / 2 + LAGGING, yp = p.yh - Math.max(rm, ri) - .03, post = .15;
-        var stations = new ArrayList<Double>(List.of(FRONT + .1, p.zb - .1));
+        var stations = new ArrayList<Double>(List.of(END + .47, p.zb - .1));
         for (int i = 0; i + 1 < p.beds; i++) stations.add(p.z(i) + p.pitch / 2);
         for (double zz : stations) {
             for (int s = -1; s <= 1; s += 2) {

@@ -50,7 +50,7 @@ public final class PipelinePaintGameTests {
         var origin = helper.absolutePos(new BlockPos(6, 1, 2));
         var shape = EquipmentShape.drum(3, 3, EquipmentShape.Orientation.VERTICAL, EquipmentShape.Heading.NORTH, 0);
         // Built as a new machine is, with the configured finish that Bare must give back.
-        var fresh = com.wormzjl.icheme.IChemE.defaultPaint();
+        var fresh = com.wormzjl.icheme.IChemE.defaultPaint(shape.kind());
         EquipmentStructure.place(level, origin, shape, fresh, "Paint Test Drum", shape.sizeY());
         var shellCells = ShapeRasterizer.layout(shape).shell().stream().map(c -> origin.offset(c.x(), c.y(), c.z())).toList();
         try {

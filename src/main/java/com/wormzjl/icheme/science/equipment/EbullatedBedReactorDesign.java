@@ -122,11 +122,12 @@ final class EbullatedBedReactorDesign extends UnitDesign {
 
     EbullatedBedReactorDesign() {
         // Computed in its overrides: minLength, maxLength, minSupport.
+        // Layout 3: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(2.5, 6, .5,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "ebullated_bed_reactor.diameter", "ebullated_bed_reactor.tangent_length", "ebullated_bed_reactor.bay", false,
-                2));
+                3));
     }
 
     @Override
@@ -259,8 +260,11 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         int nd = ProcessUnit.sides(odd);
         double yD = (yJ + tj + yC) / 2, xBend = a + off - odd;
         var along = Frame.of(new double[]{0, yD, a}, 0, 1);
-        pipework.frustum(along, .62 * odd, odd / 2, a + dc / 2 - .05, a + dc / 2 + .12, nd, Material.MACHINE);
-        pipework.prism(along, odd / 2, a + dc / 2 + .12, xBend, nd, Material.PIPE);
+        // From inside the round casing at the neck's own half width; the bend may start within its length.
+        double xRoot = a + .97 * Math.sqrt(dc * dc / 4 - .3844 * odd * odd);
+        double xNeck = Math.min(a + dc / 2 + .12, xBend);
+        pipework.frustum(along, .62 * odd, odd / 2, xRoot, xNeck, nd, Material.MACHINE);
+        if (xBend > xNeck) pipework.prism(along, odd / 2, xNeck, xBend, nd, Material.PIPE);
         u.elbow(new double[]{xBend, yD, a}, new double[]{1, 0, 0}, UP, odd, odd / 2, nd, 6, Material.PIPE);
         plenumLine(u, a, a + off, a, yB, shell, odd, yD + odd);
         u.solids.add(Solid.rod(new double[]{0, yD, a}, 0, a + dc / 2 - .05, xBend, .62 * odd, 0));
@@ -295,7 +299,11 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         u.solids.add(Solid.cone(new double[]{xv, 0, zv}, 1, yA, yV0, .07, rv, 0));
         u.round(xv, zv, yA, yV1, rv, 1);
         double xOut = Math.ceil(xv + rv + .3);
-        u.nozzles.add(new Nozzle(Role.CATALYST_OUTLET, new double[]{xv + .1, .5, zv}, 0, 1, xOut - xv - .1, .1, yA + .03));
+        // Its outlet line straight down from the cone to the nozzle's row; the neck roots in the turn at every pipe size.
+        double[] outlet = {xv, .5, zv};
+        u.pipe(.05, Material.PIPE, true, new double[]{xv, yA - .03, zv}, outlet);
+        pipework.sphere(outlet, .052, ProcessUnit.sides(.1), Material.PIPE);
+        u.rootedNozzle(new Nozzle(Role.CATALYST_OUTLET, outlet.clone(), 0, 1, xOut - xv, .1, 0), .05, Material.PIPE);
         // The spent catalyst line: from the bottom head 0.8 of its radius out, a ball valve, through the skirt's sleeve,
         // over the vessel and down into it (a second valve where the drop has room); its leg out runs radially, so it
         // collides as a ring sector.
@@ -319,11 +327,12 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         u.mesh.cylinder(cool, .19, zc - .75, zc - .6, 12, Material.FLANGE);
         u.mesh.cylinder(cool, .19, zc + .6, zc + .75, 12, Material.FLANGE);
         for (double dz : new double[]{-.4, .4})
-            u.box(new double[]{a + skirt - .03, yc - .27, zc + dz - .05}, new double[]{xc + .12, yc - .15, zc + dz + .05}, Material.STEELWORK, true);
+            u.box(new double[]{a + skirt - .03, yc - .27, zc + dz - .046}, new double[]{xc + .12, yc - .15, zc + dz + .046}, Material.STEELWORK, true);
         u.solids.add(Solid.rod(new double[]{xc, yc, 0}, 2, zc - .75, zc + .75, .19, 0));
         for (int k = 0; k < 2; k++) {
             double z = a + (k == 0 ? -.1 : .1), y = yc + .35 + .15 * k;
             u.pipe(.03, Material.PIPE, true, new double[]{xc, yc + .1, z}, new double[]{xc, y, z}, new double[]{a + dm / 2 - .02, y, z});
+            u.mesh.ring(Frame.of(new double[]{0, y, z}, 0, 1), .03, .07, a + skirt - .08, a + skirt + .04, 12, 3, Material.SUPPORT);
         }
 
         // ---- Platforms: a part ring a metre over the bottom tangent, on the shell; a full ring at mid height (no rest
@@ -371,8 +380,15 @@ final class EbullatedBedReactorDesign extends UnitDesign {
         u.valve(a, yHa + .5, a + rhoA, .05, new double[]{1, 0, 0});
         for (int k = 0; k < 4; k++) {
             double t = Math.PI / 4 + k * Math.PI / 2, lx = a + (rv + .05) * DeterministicMath.cos(t), lz = a + rhoA + (rv + .05) * DeterministicMath.sin(t);
-            double foot = Math.max(yT + rise(wall, Math.sqrt((lx - a) * (lx - a) + (lz - a) * (lz - a))), deck) - .05;
-            u.post(lx, lz, foot, yA0 + .3, .1, false);
+            double head = yT + rise(wall, Math.sqrt((lx - a) * (lx - a) + (lz - a) * (lz - a)));
+            if (head <= deck) {
+                u.post(lx, lz, deck, yA0 + .3, .1, true);
+                continue;
+            }
+            // On a pad lying on the head.
+            double[] normal = unit(new double[]{lx - a, head - yT, lz - a}), across = unit(cross(normal, new double[]{1, 0, 0}));
+            u.post(lx, lz, head - .05, yA0 + .3, .1, false);
+            u.mesh.block(new double[]{lx, head, lz}, scale(cross(across, normal), .11), scale(normal, .03), scale(across, .11), Material.STEELWORK);
         }
         u.solids.add(Solid.rod(new double[]{a, 0, a + rhoA}, 1, yA0 - rv / 2, yA1, rv, rv / 2));
         u.solids.add(Solid.rod(new double[]{a, 0, a + rhoA}, 1, yHa - .1, yA0, .15, 0));

@@ -15,9 +15,15 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- New equipment starts in its family's colour (batch `2026-12-22-model-texture-review`): pumps, compressors, vacuum pumps, motors and gearboxes in blue, generators in green, tanks and spheres in white, everything else in white aluminium as before. A colour set in the config is every design's, a colour chosen on the constructor's Paint page stays the player's until its Default button, and placed equipment keeps its paint.
+- Concrete, steelwork, supports, gratings and handrails have a four times finer texture, in their old colours (same batch).
+
 ### Fixed
 
-- Five faults of the equipment's look (batch `2026-12-22-model-texture-review`). A large steam turbine's crossover pipes turn in closed bends; they were open at every corner. The flange where a pump meets its line is steel grey, not white. A cooling tower's fan has grey plastic blades and a steel hub. The brick chimney is brick, under its concrete cap. Every equipment icon shows the model as it is today. No port or service case moves; a large steam turbine can drop one empty cell at a crossover corner, and placed ones refresh on load (steam turbine layout revision 6).
+- A critical pass over every equipment model (same batch): beams, posts, brackets and ducts one could look into are closed, walkway brackets reach their vessel, feet, pedestals and drains stand on something, machine flanges are bolted pairs, signs stay off meters and door handles, imported fans and motors carry their texture the right way up, and the hood of a tandem steam turbine is redrawn. No nozzle, shaft end or power terminal moves. 24 kinds of equipment and the column gain or lose shell cells at some sizes; placed ones refresh on load (layout revisions raised).
+- Five faults of the equipment's look (batch `2026-12-22-model-texture-review`). A large steam turbine's crossover pipes turn in closed bends; they were open at every corner. The flange where a pump meets its line is steel grey, not white. A cooling tower's fan has grey plastic blades and a steel hub. The brick chimney is brick, under its concrete cap. Every equipment icon shows the model as it is today. No port or service case moves; a large steam turbine can drop one empty cell at a crossover corner, and placed ones refresh on load (its layout revision rises).
 
 ## [0.44.0] - 2026-12-22
 

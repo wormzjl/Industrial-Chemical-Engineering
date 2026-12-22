@@ -22,7 +22,7 @@ java tools/cooling-towers/fill-forms/Fit.java tools/cooling-towers/fill-forms/ta
 
 `native.init.gradle` puts the `runMcpClient` lane's game directory under `tmp/tower-native/client` and turns off `prepareMcpControlMod`, for one isolated client with the pinned bridge jar copied in by hand. `verify.ps1` stops if any other test worker or client runs, so the merge's lane used `tools/valve-hold-probes/final-lane/lane.sh` with `HEAD_WT` and `RUNID` instead.
 
-History: 2026-12-22 — `tower_fan`, the fan blades' own sprite (batch `2026-12-22-model-texture-review`).
+History: 2026-12-22 — `tower_fan`, the fan blades' own sprite; `tower_louver`, slats shaded toward the next one in place of a black line (batch `2026-12-22-model-texture-review`).
 
 History: 2026-11-02 — added `poly-counts/`, moved from `tmp/` in the merge preparation; documented `native.init.gradle`.
 

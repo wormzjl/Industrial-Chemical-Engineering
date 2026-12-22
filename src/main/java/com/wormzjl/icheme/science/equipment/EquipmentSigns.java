@@ -81,6 +81,14 @@ public final class EquipmentSigns {
 
     /** A plate's stand-off from its carrier (the bracket), the longest bracket, a sign post's side, m. */
     static final double STANDOFF = .03, BRACKET = .2, POST = .05;
+    /** Half a bracket's section, m, and the most its corners' seats may differ in depth (a round shell's curve). */
+    static final double BRACKET_HALF_WIDTH = .03, BRACKET_HALF_HEIGHT = .05, SEAT = .03;
+    /** A sign post's base plate past the post, and its thickness, m. */
+    static final double FOOT = .05, FOOT_THICK = .015;
+    /** A plate's distance from the box it stands beside, m. */
+    static final double BESIDE = .08;
+    /** How far a service case's lid opens in front of it, m. */
+    static final double LID_ROOM = .35;
     /** The room kept in front of a socket, and round it, m: the gland's 55 mm and the owner's 0.3 m past its end (the K-A gate). */
     static final double SOCKET_ROOM = .055 + .3, SOCKET_HALF = .12;
 
@@ -276,10 +284,33 @@ public final class EquipmentSigns {
             for (var s : sockets) {
                 var n = LineGeometry.step(s.face());
                 double[] p = {s.x(), s.y(), s.z()}, q = plus(p, scale(n, SOCKET_ROOM));
+                // The data cable of a shaft train runs on beside the shaft: its cells from the gland to the coupling's end stay free.
+                if (s == services.data() && EquipmentServices.rotating(shape.kind())) {
+                    double[] way = {Math.floor(p[0]), Math.floor(p[1]), p[2], Math.floor(p[0]) + 1, Math.floor(p[1]) + 1, p[2]};
+                    if (n[2] == 0) {
+                        way[0] = way[3] = p[0];
+                        way[2] = Math.floor(p[2]);
+                        way[5] = way[2] + 1;
+                    }
+                    int along = n[2] == 0 ? 0 : 2;
+                    way[n[along] > 0 ? along + 3 : along] = n[along] > 0 ? along == 0 ? shape.sizeX() : shape.sizeZ() : 0;
+                    keepOut.add(local(way));
+                }
                 var box = new double[6];
                 for (int a = 0; a < 3; a++) {
                     box[a] = Math.min(p[a], q[a]) - (Math.abs(n[a]) > .5 ? 0 : SOCKET_HALF);
                     box[a + 3] = Math.max(p[a], q[a]) + (Math.abs(n[a]) > .5 ? 0 : SOCKET_HALF);
+                }
+                keepOut.add(local(box));
+            }
+            // The service case and the swing of its lid.
+            for (var enclosure : services.enclosures()) {
+                var n = LineGeometry.step(enclosure.face());
+                double[] p = enclosure.low(), q = enclosure.high();
+                var box = new double[6];
+                for (int i = 0; i < 3; i++) {
+                    box[i] = Math.min(p[i], q[i]) - .02 + Math.min(0, n[i] * LID_ROOM);
+                    box[i + 3] = Math.max(p[i], q[i]) + .02 + Math.max(0, n[i] * LID_ROOM);
                 }
                 keepOut.add(local(box));
             }
@@ -372,6 +403,9 @@ public final class EquipmentSigns {
                 if (shaftFace(face)) continue;
                 int a = LineGeometry.axis(face), b = a == 0 ? 2 : 0;
                 double sign = (face & 1) == 1 ? 1 : -1;
+                // A terminal box's post stands beside it: in front it would bar the door and hide the nameplate.
+                if (h.own()) for (double u : new double[] {h.high()[b] + BESIDE + width / 2, h.low()[b] - BESIDE - width / 2})
+                    if (post(list, face, a, b, sign, u, s, (sign > 0 ? h.high()[a] : h.low()[a]) - sign * POST, h.high()[1])) return true;
                 for (double u : spread(h.low()[b] + width / 2, h.high()[b] - width / 2, (h.low()[b] + h.high()[b]) / 2))
                     if (post(h, list, face, a, b, sign, u, s)) return true;
             }
@@ -388,16 +422,30 @@ public final class EquipmentSigns {
             return false;
         }
 
+        /** Half the section of the brackets {@link #mounted} tries, m. */
+        private double bracketWidth, bracketHeight;
+
         /** Plates on brackets off the part's face at height y, read from surface s. */
         boolean mounted(Hazard h, List<Sign> list, int face, int a, int b, double sign, double u, double y, double s) {
             double width = width(list.size());
             double[] hits = new double[list.size()];
             double back = Double.NEGATIVE_INFINITY;
+            // A small terminal box carries a bracket no wider than itself.
+            bracketWidth = h.own() ? Math.min(BRACKET_HALF_WIDTH, .3 * (h.high()[b] - h.low()[b])) : BRACKET_HALF_WIDTH;
+            bracketHeight = h.own() ? Math.min(BRACKET_HALF_HEIGHT, .3 * (h.high()[1] - h.low()[1])) : BRACKET_HALF_HEIGHT;
             for (int i = 0; i < list.size(); i++) {
                 double c = u - width / 2 + PLATE / 2 + i * (PLATE + BETWEEN);
                 Double hit = outermost(a, b, sign, c, y);
                 if (hit == null || !within(hit, h.low()[a] - .05, h.high()[a] + .05)) return false;
-                hits[i] = hit;
+                // The bracket's whole end meets the part, and it runs in to the deepest of its corners.
+                double seat = hit * sign;
+                for (double dc : new double[] {-bracketWidth, bracketWidth})
+                    for (double dy : new double[] {-bracketHeight, bracketHeight}) {
+                        Double corner = outermost(a, b, sign, c + dc, y + dy);
+                        if (corner == null || (hit - corner) * sign > SEAT) return false;
+                        seat = Math.min(seat, corner * sign);
+                    }
+                hits[i] = sign * seat;
                 back = Math.max(back, hit * sign);
                 for (double dc : new double[] {-PLATE / 2, PLATE / 2})
                     for (double dy : new double[] {-PLATE / 2, PLATE / 2}) {
@@ -412,14 +460,18 @@ public final class EquipmentSigns {
 
         /** Plates on a sign post standing on surface s in front of the part's face. */
         boolean post(Hazard h, List<Sign> list, int face, int a, int b, double sign, double u, double s) {
-            double y = s + (h.high()[1] < s + LOW ? 1.25 : PREFERRED);
             double probe = Math.clamp((h.low()[1] + h.high()[1]) / 2, s + .05, s + HIGH);
             Double hit = outermost(a, b, sign, u, probe);
             if (hit == null || !within(hit, h.low()[a] - .05, h.high()[a] + .05)) return false;
-            double postFace = hit + sign * (.06 + POST);
+            return post(list, face, a, b, sign, u, s, hit + sign * .06, h.high()[1]);
+        }
+
+        /** A sign post at u, its back at {@code back}, for a part {@code top} high: a low part's plate stands at 1.25 m. */
+        boolean post(List<Sign> list, int face, int a, int b, double sign, double u, double s, double back, double top) {
+            double y = s + (top < s + LOW ? 1.25 : PREFERRED), postFace = back + sign * POST;
             var post = new double[6];
-            post[a] = Math.min(hit + sign * .06, postFace);
-            post[a + 3] = Math.max(hit + sign * .06, postFace);
+            post[a] = Math.min(back, postFace);
+            post[a + 3] = Math.max(back, postFace);
             post[b] = u - POST / 2;
             post[b + 3] = u + POST / 2;
             post[1] = s;
@@ -513,12 +565,13 @@ public final class EquipmentSigns {
             double centre = b == 0 ? c.x() : c.z();
             for (int side : new int[] {1, -1}) {
                 double u = centre + side * (Access.LADDER_HALF + .04 + width / 2);
-                // A flat bar from the ladder's stile to the plate.
+                // A flat bar from the ladder's stile, behind the plates to the last one's middle.
+                double far = u + side * (width - PLATE) / 2;
                 var bar = new double[6];
                 bar[a] = Math.min(plane, plane + sign * .02);
                 bar[a + 3] = Math.max(plane, plane + sign * .02);
-                bar[b] = Math.min(centre + side * Access.LADDER_HALF, u - side * width / 2);
-                bar[b + 3] = Math.max(centre + side * Access.LADDER_HALF, u - side * width / 2);
+                bar[b] = Math.min(centre + side * Access.LADDER_HALF, far);
+                bar[b + 3] = Math.max(centre + side * Access.LADDER_HALF, far);
                 bar[1] = y - .02;
                 bar[4] = y + .02;
                 if (place(list, face, a, b, sign, u, y, c.base(), plane + sign * .02, null, bar)) return;
@@ -564,8 +617,23 @@ public final class EquipmentSigns {
             post[b + 3] = foot[b] + POST / 2;
             post[1] = s;
             post[4] = y + PLATE / 2 - .02;
-            if (!free(post)) return false;
+            if (!free(post) || s > ground + 1e-6 && !seated(foot, s)) return false;
             return place(list, face, a, b, sign, foot[b], y, s, foot[a] + sign * POST / 2, null, post);
+        }
+
+        /** Whether a post's base plate at {@code foot} lies whole on a deck at height s: a safety net's bars hold none. */
+        boolean seated(double[] foot, double s) {
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2) {
+                    double[] p = {foot[0] + sx * (POST / 2 + FOOT), s, foot[2] + sz * (POST / 2 + FOOT)};
+                    boolean met = false;
+                    for (var f : faces) {
+                        if (f.normal[1] < .99 || Math.abs(f.min[1] - s) > .03 || p[0] < f.min[0] || p[0] > f.max[0] || p[2] < f.min[2] || p[2] > f.max[2]) continue;
+                        if (met = inPolygon(f, new double[] {p[0], f.min[1], p[2]})) break;
+                    }
+                    if (!met) return false;
+                }
+            return true;
         }
 
         // ---- Checks and drawing ----------------------------------------------------------------------------------
@@ -607,10 +675,10 @@ public final class EquipmentSigns {
                     var bracket = new double[6];
                     bracket[a] = Math.min(hits[i], back);
                     bracket[a + 3] = Math.max(hits[i], back);
-                    bracket[b] = c - .03;
-                    bracket[b + 3] = c + .03;
-                    bracket[1] = y - .05;
-                    bracket[4] = y + .05;
+                    bracket[b] = c - bracketWidth;
+                    bracket[b + 3] = c + bracketWidth;
+                    bracket[1] = y - bracketHeight;
+                    bracket[4] = y + bracketHeight;
                     if (bracket[a + 3] - bracket[a] > 1e-4)
                         out.box(new double[] {bracket[0], bracket[1], bracket[2]}, new double[] {bracket[3], bracket[4], bracket[5]},
                                 ALL_FACES & ~(1 << (2 * a + ((face & 1) ^ 1))), Material.STEELWORK);
@@ -623,7 +691,25 @@ public final class EquipmentSigns {
                         transform.point(new double[] {0, s, 0})[1],
                         min(boxLo, boxHi), max(boxLo, boxHi), transform.point(eye)));
             }
-            if (mount != null) out.box(new double[] {mount[0], mount[1], mount[2]}, new double[] {mount[3], mount[4], mount[5]}, ALL_FACES, Material.STEELWORK);
+            if (mount != null) {
+                out.box(new double[] {mount[0], mount[1], mount[2]}, new double[] {mount[3], mount[4], mount[5]}, ALL_FACES, Material.STEELWORK);
+                // A post's base plate on the surface it stands on.
+                double[] foot = {mount[0] - FOOT, mount[1], mount[2] - FOOT, mount[3] + FOOT, mount[1] + FOOT_THICK, mount[5] + FOOT};
+                if (Math.abs(mount[1] - s) < 1e-9) {
+                    if (inFrame(foot)) out.box(new double[] {foot[0], foot[1], foot[2]}, new double[] {foot[3], foot[4], foot[5]}, ALL_FACES, Material.STEELWORK);
+                    // Plates side by side hang on a flat bar across the post.
+                    if (list.size() > 1) {
+                        double[] lo = new double[3], hi = new double[3];
+                        lo[a] = Math.min(back, back - sign * .02);
+                        hi[a] = Math.max(back, back - sign * .02);
+                        lo[b] = u - (width - PLATE) / 2;
+                        hi[b] = u + (width - PLATE) / 2;
+                        lo[1] = y - .02;
+                        hi[1] = y + .02;
+                        out.box(lo, hi, ALL_FACES, Material.STEELWORK);
+                    }
+                }
+            }
             taken.add(all);
             if (mount != null) taken.add(mount);
             return true;
@@ -645,7 +731,7 @@ public final class EquipmentSigns {
 
         /** Whether a player stands at {@code foot} on surface s: on the ground or on a solid deck, the body's room free. */
         boolean standing(double[] foot, double s) {
-            if (s > ground + 1e-6 && !unit.inside(new double[] {foot[0], s - .06, foot[2]})) return false;
+            if (s > ground + 1e-6 && !unit.inside(new double[] {foot[0], s - .03, foot[2]})) return false;
             for (double dy : new double[] {.1, .9, 1.7})
                 if (unit.inside(new double[] {foot[0], s + dy, foot[2]})) return false;
             return true;

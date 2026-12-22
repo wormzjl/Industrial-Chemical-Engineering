@@ -157,18 +157,25 @@ final class VacuumPumpDesign extends UnitDesign {
             u.mesh.disc(along, rh, head[0], n, -1, Material.PUMP_DISC);
             u.mesh.disc(along, rh, head[1], n, 1, Material.PUMP_DISC);
             u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, head[0], head[1], rh, 0));
-            u.box(new double[]{ax - .8 * rh, deck, head[0] + .01}, new double[]{ax + .8 * rh, ys - .6 * rh, head[1] - .01}, Material.PUMP_CASTING, true);
+            // The foot stands behind both recessed faces, so their lowest nuts stay clear.
+            double in = u.mesh.pumpCoverInset(rh) + .005;
+            u.box(new double[]{ax - .8 * rh, deck, head[0] + in}, new double[]{ax + .8 * rh, ys - .6 * rh, head[1] - in}, Mesh.ALL_FACES & ~4, Material.PUMP_CASTING, false);
+            u.pedestalPlate(ax, .8 * rh, deck, head[0] + in, head[1] - in);
+            u.solids.add(Solid.box(new double[]{ax - .8 * rh, deck, head[0] + .01}, new double[]{ax + .8 * rh, ys - .6 * rh, head[1] - .01}));
         }
         // The bearing housings on their pedestals, outboard of both heads, and the front cover.
         double zb0 = h0 - bearing, zb1 = h1 + bearing, cover = zb0 - .05;
         int nb = ProcessUnit.sides(2 * bearingRadius);
         for (double[] span : new double[][]{{zb0, h0}, {h1, zb1}}) {
-            u.mesh.prism(along, bearingRadius, span[0], span[1], nb, Material.PUMP_CASTING);
+            // Into the cover's recessed face at its inboard end.
+            double recess = u.mesh.pumpCoverInset(rh);
+            u.mesh.prism(along, bearingRadius, span[0] == h1 ? h1 - recess : zb0, span[0] == h1 ? zb1 : h0 + recess, nb, Material.PUMP_CASTING);
             u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, span[0], span[1], bearingRadius, 0));
             double wide = Math.max(.18, .95 * bearingRadius), narrow = .65 * bearingRadius, top = ys - .6 * bearingRadius, p0 = span[0] + .02, p1 = span[1] - .02;
             u.extrude(List.of(new double[]{ax - wide, deck + .04}, new double[]{ax + wide, deck + .04},
                     new double[]{ax + narrow, top}, new double[]{ax - narrow, top}), p0, p1, Material.PUMP_CASTING);
             u.solids.add(Solid.box(new double[]{ax - wide, deck, p0}, new double[]{ax + wide, top, p1}));
+            u.pedestalPlate(ax, wide, deck, p0, p1);
         }
         u.mesh.band(along, bearingRadius, bearingRadius, cover, zb0, nb, Material.PUMP_JOINT);
         u.mesh.disc(along, bearingRadius, cover, nb, -1, Material.PUMP_DISC);
@@ -177,22 +184,31 @@ final class VacuumPumpDesign extends UnitDesign {
         var pipework = u.mesh.pipework();
         double seal = .03 + .02 * w, sealY = ys - .35 * r, sealZ = (r0 + r1) / 2;
         var sideways = Frame.of(new double[]{0, sealY, sealZ}, 0, 1);
-        pipework.cylinder(sideways, seal, ax - r - .2, ax - .6 * r, 8, Material.MACHINE);
-        pipework.cylinder(sideways, seal + .03, ax - r - .22, ax - r - .17, 10, Material.PUMP_JOINT);
-        // The discharge: out of the front head's side, along the skid and into the separator's side.
-        double rp = Math.max(.04, .4 * od), px = ax + Math.max(.3, .55 * rh), py = ys - .2 * rh;
+        pipework.cylinder(sideways, seal, ax - r - .2, ax - .6 * r, 8, Material.PIPE);
+        u.flangePair(new double[]{0, sealY, sealZ}, 0, ax - r - .22, 2 * seal);
+        // The discharge: out of a boss on the front head's face beside the bearing housing, along the skid and into the
+        // separator's side, flanged at both.
+        double rp = Math.max(.04, .4 * od), px = ax + Math.max(bearingRadius + rp + .06, .55 * rh), py = ys - .2 * rh;
         int np = ProcessUnit.sides(2 * rp);
         var crossDischarge = Frame.of(new double[]{0, py, suction}, 0, 1);
-        pipework.cylinder(crossDischarge, rp, ax + .4 * rh, px + rp, np, Material.MACHINE);
-        pipework.cylinder(Frame.of(new double[]{px, py, 0}, 2, 1), rp, sepZ, suction + rp, np, Material.MACHINE);
+        double pair = 2 * PipeSizes.flangeThickness(2 * rp), wall = sepZ + Math.sqrt(rs * rs - (px - ax) * (px - ax));
+        var discharge = Frame.of(new double[]{px, py, 0}, 2, 1);
+        u.mesh.cylinder(discharge, rp + .045, h0 - .045, h0 + .03, 12, Material.PUMP_CASTING);
+        u.flangePair(new double[]{px, py, 0}, 2, h0 - .02 - pair, 2 * rp);
+        u.flangePair(new double[]{px, py, 0}, 2, wall + .06, 2 * rp);
+        pipework.prism(discharge, rp, wall + .03 + pair, h0 + .01 - pair, np, Material.PIPE);
+        u.mesh.prism(discharge, rp, sepZ, wall + .09, np, Material.SHELL);
         u.pipeSolid(rp, crossDischarge.along(ax + .4 * rh), crossDischarge.along(px + rp));
         u.solids.add(Solid.rod(new double[]{px, py, 0}, 2, sepZ, suction + rp, rp, 0));
-        // The separator: a vertical vessel on the skid, a 2:1 head on top, the gas outlet up out of it.
+        // The separator: a vertical vessel on its base ring on the skid, a 2:1 head on top, the gas outlet up out of it.
         double top = deck + 1.3 + 2.4 * rs, apex = .5 * rs;
         var up = Frame.of(new double[]{ax, 0, sepZ}, 1, 1);
         int ns = ProcessUnit.sides(2 * rs);
         u.mesh.prism(up, rs, deck, top, ns, Material.SHELL);
-        u.mesh.disc(up, rs, deck, ns, -1, Material.PUMP_DISC, Material.HEAD);
+        u.mesh.prism(up, rs + .07, deck, deck + .025, ns, Material.SUPPORT);
+        u.mesh.annulus(up, .95 * rs, rs + .07, deck + .025, ns, 1, Material.SUPPORT);
+        for (int k = 0; k < 8; k++)
+            u.mesh.flangeNut(Frame.of(up.at(Math.PI / 4 * (k + .5), rs + .032, 0), 1, 1), .022, deck + .025, deck + .047, 6, Material.BOLT);
         u.mesh.head(up, rs, top, apex, ns, Material.HEAD);
         u.solids.add(Solid.rod(new double[]{ax, 0, sepZ}, 1, deck, top + apex, rs, 0));
         u.round(new double[]{ax, 0, sepZ}, 1, deck, top, rs);
@@ -211,6 +227,12 @@ final class VacuumPumpDesign extends UnitDesign {
         u.baseplate(x0, x1, base + GROUT, deck, z0, z1);
         u.box(new double[]{x0 + .02, base, z0 + .02}, new double[]{x1 - .02, base + GROUT, z1 - .02}, Material.CONCRETE, false);
         u.driverBase(x0 - .08, x1 + .08, z0 - .08, z1, base, h);
+    }
+
+    /** A section about (x, y) {@code w} either side and {@code h} up and down, its flats {@code top} and {@code side} half long: a chamfered rectangle. */
+    private static List<double[]> octagon(double x, double y, double w, double h, double top, double side) {
+        return List.of(new double[]{x - top, y - h}, new double[]{x + top, y - h}, new double[]{x + w, y - side}, new double[]{x + w, y + side},
+                new double[]{x + top, y + h}, new double[]{x - top, y + h}, new double[]{x - w, y + side}, new double[]{x - w, y - side});
     }
 
     @Override void build(ProcessUnit u) {
@@ -241,11 +263,14 @@ final class VacuumPumpDesign extends UnitDesign {
             // A ring between stages for a two-stage casing.
             if (shape.tangentLength() >= 2) u.mesh.band(along, cap, cap, length / 2 - capLength / 2, length / 2 + capLength / 2, n, Material.PUMP_JOINT);
         } else {
-            u.box(new double[]{ax - r, ys - r, 0}, new double[]{ax + r, ys + r, length}, Material.PUMP_CASTING, true);
+            // The housing's edges are chamfered to stay inside the round end rings.
+            double inside = .97 * cap - .005, flat = Math.sqrt(inside * inside - r * r);
+            u.extrude(octagon(ax, ys, r, r, flat, flat), 0, length, Material.PUMP_CASTING);
+            u.solids.add(Solid.box(new double[]{ax - r, ys - r, 0}, new double[]{ax + r, ys + r, length}));
             u.volumes.add(Solid.box(new double[]{ax - r + .05, ys - r + .05, .05}, new double[]{ax + r - .05, ys + r - .05, length - .05}));
             // The cooling jacket's ribs across the housing.
             for (double z = .4; z < length - .3; z += .3)
-                u.box(new double[]{ax - r - .03, ys - r + .04, z - .025}, new double[]{ax + r + .03, ys + r - .04, z + .025}, Material.PUMP_CASTING, false);
+                u.extrude(octagon(ax, ys, r + .03, r - .004, flat + .03, flat), z - .025, z + .025, Material.PUMP_CASTING);
         }
         for (double[] end : new double[][]{{-capLength, 0, -1}, {length, length + capLength, 1}}) {
             u.mesh.band(along, cap, cap, end[0], end[1], n, Material.PUMP_JOINT);
@@ -258,12 +283,15 @@ final class VacuumPumpDesign extends UnitDesign {
         double zb0 = -capLength - bearing, zb1 = length + capLength + bearing, cover = zb0 - .06;
         int nb = ProcessUnit.sides(2 * housing);
         for (double[] span : new double[][]{{zb0, -capLength}, {length + capLength, zb1}}) {
-            u.mesh.prism(along, housing, span[0], span[1], nb, Material.PUMP_CASTING);
+            // Into the end ring's recessed face at its inboard end.
+            double recess = u.mesh.pumpCoverInset(cap);
+            u.mesh.prism(along, housing, span[0] - (span[0] > 0 ? recess : 0), span[1] + (span[0] > 0 ? 0 : recess), nb, Material.PUMP_CASTING);
             u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, span[0], span[1], housing, 0));
             double wide = Math.max(.2, .95 * housing), narrow = .65 * housing, top = ys - .6 * housing, p0 = span[0] + .03, p1 = span[1] - .03;
             u.extrude(List.of(new double[]{ax - wide, deck + .04}, new double[]{ax + wide, deck + .04},
                     new double[]{ax + narrow, top}, new double[]{ax - narrow, top}), p0, p1, Material.PUMP_CASTING);
             u.solids.add(Solid.box(new double[]{ax - wide, deck, p0}, new double[]{ax + wide, top, p1}));
+            u.pedestalPlate(ax, wide, deck, p0, p1);
         }
         u.mesh.band(along, housing, housing, cover, zb0, nb, Material.PUMP_JOINT);
         u.mesh.disc(along, housing, cover, nb, -1, Material.PUMP_DISC);

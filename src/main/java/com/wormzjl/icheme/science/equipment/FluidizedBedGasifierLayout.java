@@ -316,7 +316,7 @@ final class FluidizedBedGasifierLayout {
             u.mesh.frustum(up, rn, rv, y0, y1, n, Material.SHELL);
             u.mesh.prism(up, rv, y1, y2, n, Material.SHELL);
             u.mesh.head(up, rv, y2, dv / 4, n, Material.HEAD);
-            u.mesh.hoop(up, rv, rv + .05, y1 - .05, y1 + .1, n, Material.SHELL);
+            u.mesh.hoop(up, rv, rv + .05, y1, y1 + .12, n, Material.SHELL);
             u.mesh.annulus(up, 0, rn, y0, 12, -1, Material.SHELL);
             u.solids.add(Solid.cone(axis, 1, y0, y1, rn, rv, 0));
             u.solids.add(Solid.rod(axis, 1, y1, y2, rv, dv / 4));
@@ -518,17 +518,17 @@ final class FluidizedBedGasifierLayout {
                 a + xw - ladderX - Access.WALK_THROUGH, a + xw - ladderX + Access.WALK_THROUGH);
         u.climb(new Access.Line(new double[]{ladderX - .6, 0, zFront}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, 2.4), 0, feedFloor + Access.DECK, .6);
         // The vessel's decks and ladders, the stack's.
-        round(a, za, r + .45, vesselLevels(), 0, true);
-        round(a, zl, dv / 2, stackLevels(), feedFloor + Access.DECK, false);
+        round(a, za, r + .45, vesselLevels(), 0, true, r, yb);
+        round(a, zl, dv / 2, stackLevels(), feedFloor + Access.DECK, false, dv / 2, 0);
     }
 
     /**
-     * Decks round a standing body (axis at (x, z), {@code wall} its deck's inner edge) at {@code levels}, by the kit's ring access ({@link ProcessUnit#ringAccess}): its ladders at
+     * Decks round a standing body (axis at (x, z), {@code wall} its deck's inner edge, {@code body} its own radius from {@code foot} up) at {@code levels}, by the kit's ring access ({@link ProcessUnit#ringAccess}): its ladders at
      * the right ± {@link #LADDER} alternately from {@code base}, every deck an arc from its arriving ladder round past the
      * right to the next one; the first of {@code levels} a whole ring open at its ladder when {@code ring}; the last half
      * a ring round the right from its ladder, closed at its far end.
      */
-    void round(double x, double z, double wall, List<Double> levels, double base, boolean ring) {
+    void round(double x, double z, double wall, List<Double> levels, double base, boolean ring, double body, double foot) {
         var all = levels;
         double clear = Access.clearance(wall), span = 2 * LADDER;
         var rings = new ArrayList<Ring>();
@@ -538,7 +538,7 @@ final class FluidizedBedGasifierLayout {
             else if (k == all.size() - 1) rings.add(in < Math.PI ? new Ring(level, in, in - Math.PI / 2, in) : new Ring(level, in, in, in + Math.PI / 2));
             else rings.add(in < Math.PI ? new Ring(level, in, in, in + clear + span) : new Ring(level, in, in - clear - span, in));
         }
-        u.ringAccess(x, z, wall, WIDTH, base, rings);
+        u.ringAccess(x, z, wall, WIDTH, base, rings, body, foot);
     }
 
     // ---- Nozzles ------------------------------------------------------------------------------------------------------
@@ -559,8 +559,9 @@ final class FluidizedBedGasifierLayout {
         // OXIDANT: survey clamp(0.05 ID, 0.05, 0.25).
         double ox = Math.max(.05, Math.min(.25, .05 * id)), ro = r + .3, xo = Math.floor(a - .56 * ro) + .5, zo = Math.floor(za - Math.sqrt(ro * ro - (a - xo) * (a - xo))) + .5;
         double yo = distributor();
-        u.line(header() / 2, Material.PIPE, new double[]{xo, yo, za - Math.sqrt(Math.max(0, ro * ro - (a - xo) * (a - xo)))}, new double[]{xo, yo, zo}, new double[]{xo, 1.5, zo});
-        u.nozzles.add(ProcessUnit.front(Role.OXIDANT, xo, 1.5, zo - header() / 2, ox));
+        u.line(header() / 2, Material.PIPE, new double[]{xo, yo, za - Math.sqrt(Math.max(0, ro * ro - (a - xo) * (a - xo)))}, new double[]{xo, yo, zo}, new double[]{xo, 1.5, zo},
+                new double[]{xo, 1.5, zo - header() / 2});
+        u.rootedNozzle(ProcessUnit.front(Role.OXIDANT, xo, 1.5, zo - header() / 2, ox), header() / 2, Material.PIPE);
         // SYNGAS: survey clamp(0.17 ID, 0.25, 1.0), held at a pipe's largest.
         double sg = Math.max(.25, Math.min(PipeSizes.MAX_OUTSIDE, .17 * id)), ysg = Math.floor(ysc0 + .3 + sg / 2) + .5;
         u.nozzles.add(ProcessUnit.radialSide(Role.SYNGAS, a, ysg, zs, dsc / 2, ProcessUnit.sides(dsc), 1, sg));

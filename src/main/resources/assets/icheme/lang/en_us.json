@@ -832,7 +832,7 @@
   "gui.icheme.equipment_constructor.custom": "Custom",
   "gui.icheme.equipment_constructor.custom.hint": "Any colour as RRGGBB, in hex digits: it paints the edited part once six digits are typed",
   "gui.icheme.equipment_constructor.paint.default": "Default",
-  "gui.icheme.equipment_constructor.paint.default.hint": "Back to the server's default colours (built in: RAL 9006 on RAL 7031)",
+  "gui.icheme.equipment_constructor.paint.default.hint": "Back to the default colours. Built in: pumps, compressors, motors and gearboxes blue, generators green, tanks and spheres white, all else white aluminium",
   "gui.icheme.equipment_constructor.paint.unpainted.hint": "Pipes, flanges, nozzles, gratings, handrails, motors and actuators keep their own colours",
   "gui.icheme.paint.ral_9006": "White aluminium",
   "gui.icheme.paint.ral_9007": "Grey aluminium",

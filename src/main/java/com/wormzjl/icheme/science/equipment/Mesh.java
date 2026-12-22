@@ -181,7 +181,13 @@ public final class Mesh {
          * A brick chimney's shaft: the still's {@link #BRICK} over two metres ({@code tools/still-sprites}), so a tall shaft
          * splits into no more faces than its concrete did and its bricks repeat half as often.
          */
-        CHIMNEY_BRICK(2, -1);
+        CHIMNEY_BRICK(2, -1),
+        /**
+         * A steam turbine's LP exhaust hood: smooth painted plate, the shell's sprite over the shell's four metres, so its
+         * large faces hardly split ({@code SteamTurbineTrain.hood}); its relief diaphragm's bolted ring and thin disc,
+         * stretched once over it ({@code tools/pbr-textures/family_textures.py}).
+         */
+        TURBINE_HOOD(4, Paint.BODY), RELIEF_DISC(1, Paint.BODY);
 
         private final double period;
         private final int channel;

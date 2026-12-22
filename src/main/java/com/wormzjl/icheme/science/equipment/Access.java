@@ -72,6 +72,13 @@ final class Access {
     static final int NARROW = 8;
     /** A side fence on a narrow walkway uses the same collision thickness as a stair rail. */
     static final int NARROW_SIDE = 16;
+    /** The deck's start and end carry a rail across them ({@link ProcessUnit#platform} sets these): its drawn end keeps {@link #FLUSH}. */
+    static final int CLOSED_START = 32, CLOSED_END = 64;
+    /**
+     * How far a railed deck's drawn outer edge and closed ends stay inside its line, m: a structure's columns stand with
+     * their outer faces on that line, and two materials in one plane flicker (batch 2026-12-22-model-texture-review).
+     */
+    static final double FLUSH = .004;
 
     private static final double[] UP = {0, 1, 0}, DOWN = {0, -1, 0};
 
@@ -138,9 +145,13 @@ final class Access {
     /**
      * A run round a round wall of radius {@code wall} about the vertical line through (cx, cz), from angle {@code from} to
      * {@code to} (counter-clockwise from +x towards +z), its deck's outer edge at radius {@code edge}, drawn in chords of
-     * at most {@code step} along that edge.
+     * at most {@code step} along that edge. Its brackets reach in to {@code body}, the round body that carries it.
      */
-    record Arc(double cx, double cz, double wall, double from, double to, double edge, double step) implements Run {
+    record Arc(double cx, double cz, double wall, double from, double to, double edge, double step, double body) implements Run {
+        Arc(double cx, double cz, double wall, double from, double to, double edge, double step) {
+            this(cx, cz, wall, from, to, edge, step, wall);
+        }
+
         /** A column's chord: 0.25 m. */
         static final double STEP = .25;
 
@@ -206,11 +217,25 @@ final class Access {
         }
     }
 
+    /**
+     * A toe board alone along a straight deck's edge, {@code width} out from the wall along {@code run}, as {@link #deck}
+     * draws one under a railed edge: its outer face down over the deck's edge, so a deck railed on its wall's side too (a
+     * bridge) shows its thickness there.
+     */
+    static void toeBoard(Mesh m, Line run, double level, double width) {
+        double y0 = level, y1 = y0 + DECK, top = y1 + TOE, toe = width - 1 / 32.0, l = run.length();
+        m.flat(List.of(run.at(0, width, y0), run.at(l, width, y0), run.at(l, width, top), run.at(0, width, top)), run.out(), Material.HANDRAIL);
+        m.flat(List.of(run.at(0, toe, y1), run.at(l, toe, y1), run.at(l, toe, top), run.at(0, toe, top)), neg(run.out()), Material.HANDRAIL);
+        m.flat(List.of(run.at(0, toe, top), run.at(l, toe, top), run.at(l, width, top), run.at(0, width, top)), UP, Material.HANDRAIL);
+        for (double end : new double[]{0, l})
+            m.flat(List.of(run.at(end, toe, y1), run.at(end, width, y1), run.at(end, width, top), run.at(end, toe, top)), end == 0 ? neg(run.direction()) : run.direction(), Material.HANDRAIL);
+    }
+
     /** The stretch of {@code run} from station {@code s0} to {@code s1}, a run of its own. */
     static Run part(Run run, double s0, double s1) {
         if (run instanceof Arc arc) {
             double span = arc.to() - arc.from(), length = arc.length();
-            return new Arc(arc.cx(), arc.cz(), arc.wall(), arc.from() + span * s0 / length, arc.from() + span * s1 / length, arc.edge(), arc.step());
+            return new Arc(arc.cx(), arc.cz(), arc.wall(), arc.from() + span * s0 / length, arc.from() + span * s1 / length, arc.edge(), arc.step(), arc.body());
         }
         var line = (Line) run;
         return new Line(line.at(s0, 0, line.start()[1]), line.direction(), line.out(), s1 - s0);
@@ -226,11 +251,13 @@ final class Access {
      * Round an arc a gap's ends cut the deck's chords along their straight edge, so the edge keeps its outline.
      */
     static void deck(Mesh m, Run run, double level, double width, int parts, double... railGaps) {
-        double y0 = level, y1 = y0 + DECK, inner = GAP, toe = width - 1 / 32.0, length = run.length();
+        double outer = width, length = run.length(), start = (parts & CLOSED_START) != 0 ? FLUSH : 0, stop = length - ((parts & CLOSED_END) != 0 ? FLUSH : 0);
+        if ((parts & RAILED) != 0) width -= FLUSH;
+        double y0 = level, y1 = y0 + DECK, inner = GAP, toe = width - 1 / 32.0;
         int segments = run.segments();
         var rail = (parts & RAILED) != 0 ? pieces(length, railGaps) : List.<double[]>of();
         for (int j = 0; j < segments; j++) {
-            double s0 = length * j / segments, s1 = length * (j + 1) / segments, mid = (s0 + s1) / 2;
+            double s0 = Math.max(start, length * j / segments), s1 = Math.min(stop, length * (j + 1) / segments), mid = (s0 + s1) / 2;
             var out = run.out(mid);
             m.flat(List.of(run.at(s0, inner, y1), run.at(s1, inner, y1), run.at(s1, width, y1), run.at(s0, width, y1)), UP, Material.GRATING);
             m.flat(List.of(run.at(s0, inner, y0), run.at(s1, inner, y0), run.at(s1, width, y0), run.at(s0, width, y0)), DOWN, Material.GRATING);
@@ -258,24 +285,39 @@ final class Access {
                         Material.HANDRAIL);
             }
         }
-        for (double end : new double[]{0, length}) {
-            var along = end == 0 ? neg(run.along(end)) : run.along(end);
-            m.flat(List.of(run.at(end, inner, y0), run.at(end, width, y0), run.at(end, width, y1), run.at(end, inner, y1)), along, Material.GRATING);
+        for (double end : new double[]{start, stop}) {
+            var along = end == start ? neg(run.along(end)) : run.along(end);
+            boolean closed = (parts & (end == start ? CLOSED_START : CLOSED_END)) != 0;
+            double top = closed ? y1 + TOE : y1;
+            m.flat(List.of(run.at(end, inner, y0), run.at(end, width, y0), run.at(end, width, top), run.at(end, inner, top)), along, closed ? Material.HANDRAIL : Material.GRATING);
+            if (!closed) continue;
+            // The toe board goes on across a closed end, from the wall to the outer edge's board.
+            double back = end + (end == start ? 1 : -1) / 32.0;
+            boolean met = false;
+            for (var piece : rail) met |= piece[0] <= end && piece[1] >= end;
+            double tip = met ? toe : width;
+            m.flat(List.of(run.at(back, inner, y1), run.at(back, tip, y1), run.at(back, tip, top), run.at(back, inner, top)), neg(along), Material.HANDRAIL);
+            m.flat(List.of(run.at(end, inner, top), run.at(end, tip, top), run.at(back, tip, top), run.at(back, inner, top)), UP, Material.HANDRAIL);
+            m.flat(List.of(run.at(end, inner, y1), run.at(back, inner, y1), run.at(back, inner, top), run.at(end, inner, top)), neg(run.out(end)), Material.HANDRAIL);
+            if (!met) m.flat(List.of(run.at(end, tip, y1), run.at(back, tip, y1), run.at(back, tip, top), run.at(end, tip, top)), run.out(end), Material.HANDRAIL);
         }
         // The toe board's ends, at each rail piece's.
         for (var piece : rail)
             for (int e = 0; e < 2; e++) {
-                double end = piece[e];
+                double end = Math.max(start, Math.min(stop, piece[e]));
+                if (e == 0 && end == start && (parts & CLOSED_START) != 0 || e == 1 && end == stop && (parts & CLOSED_END) != 0) continue;
                 int j = Math.min(segments - 1, (int) Math.floor(end / length * segments));
-                double s0 = length * j / segments, s1 = length * (j + 1) / segments;
+                double s0 = Math.max(start, length * j / segments), s1 = Math.min(stop, length * (j + 1) / segments);
                 var along = e == 0 ? neg(run.along(end)) : run.along(end);
                 m.flat(List.of(chord(run, s0, s1, end, toe, y1), chord(run, s0, s1, end, width, y1), chord(run, s0, s1, end, width, y1 + TOE), chord(run, s0, s1, end, toe, y1 + TOE)),
                         along, Material.HANDRAIL);
             }
+        // From the wall itself: a round wall's facets lie up to 1.2 % of its radius inside its circle.
+        double root = run instanceof Arc arc ? .988 * arc.body() - arc.wall() : 0;
         if ((parts & BRACKETS) != 0)
             for (double s : posts(length)) {
-                m.bar(run.at(s, .02, y0 - .04), run.at(s, width - .05, y0 - .04), BAR * 1.5, UP, Material.STEELWORK);
-                m.bar(run.at(s, .02, y0 - .6), run.at(s, .02 + .6 * width, y0 - .07), BAR, run.out(s), Material.STEELWORK);
+                m.bar(run.at(s, root, y0 - .04), run.at(s, outer - .05, y0 - .04), BAR * 1.5, UP, Material.STEELWORK);
+                m.bar(run.at(s, root, y0 - .6), run.at(s, .02 + .6 * outer, y0 - .07), BAR, run.out(s), Material.STEELWORK);
             }
     }
 
@@ -291,30 +333,34 @@ final class Access {
     /**
      * The handrail of a deck {@code width} out from its wall: posts along the outer edge and at closed ends; top and mid
      * rails along the edge (mitred where they bend) and across a closed end. Posts stand in the deck with their tops flush
-     * in the top rail, and rails end inside the posts at a run's ends: those bar ends are never seen and not drawn.
+     * in the top rail, which runs over the end posts to their outer faces (it stopped at their middles and left half of each
+     * top open: batch 2026-12-22-model-texture-review) and shows its own ends there; mid rails end inside the posts, undrawn.
      */
     static void handrail(Mesh m, Run run, double level, double width, boolean closedStart, boolean closedEnd) {
         double base = level + DECK, r = width - .03, inner = .12, length = run.length();
-        for (double s : posts(length)) m.bar(run.at(s, r, base), run.at(s, r, base + RAIL + BAR / 2), BAR, run.out(s), NO_ENDS, Material.HANDRAIL);
+        // Along a bent rail a corner of a post's top stands outside the chord.
+        int tops = run.segments() > 1 ? END : NO_ENDS;
+        for (double s : posts(length)) m.bar(run.at(s, r, base), run.at(s, r, base + RAIL + BAR / 2), BAR, run.out(s), tops, Material.HANDRAIL);
         int segments = run.segments();
         for (double h : new double[]{RAIL, MID_RAIL}) {
             var points = new ArrayList<double[]>(segments + 1);
-            for (int j = 0; j <= segments; j++) points.add(run.at(length * j / segments, r, base + h));
-            m.rail(points, BAR, UP, NO_ENDS, Material.HANDRAIL);
+            double over = h == RAIL ? BAR / 2 : 0;
+            for (int j = 0; j <= segments; j++) points.add(run.at(length * j / segments + (j == 0 ? -over : j == segments ? over : 0), r, base + h));
+            m.rail(points, BAR, UP, h == RAIL ? BOTH_ENDS : NO_ENDS, Material.HANDRAIL);
         }
-        if (closedStart) endRail(m, run, 0, level, width);
-        if (closedEnd) endRail(m, run, length, level, width);
+        if (closedStart) endRail(m, run, 0, level, width, false);
+        if (closedEnd) endRail(m, run, length, level, width, false);
     }
 
     /**
      * The rail across a deck's closed end at station {@code s} of its run: a post by the wall and the handrail and mid
      * rail out to the side rail's line. Drawn with the side rail's piece that reaches the end, or alone where a landing's
-     * opening in the side rail starts at the end (a stair landing beside a walkway's end).
+     * opening in the side rail starts at the end (a stair landing beside a walkway's end): {@code alone} it shows its outer ends.
      */
-    static void endRail(Mesh m, Run run, double s, double level, double width) {
+    static void endRail(Mesh m, Run run, double s, double level, double width, boolean alone) {
         double base = level + DECK, r = width - .03, inner = .12;
         m.bar(run.at(s, inner, base), run.at(s, inner, base + RAIL + BAR / 2), BAR, run.out(s), NO_ENDS, Material.HANDRAIL);
-        for (double h : new double[]{RAIL, MID_RAIL}) m.bar(run.at(s, inner, base + h), run.at(s, r, base + h), BAR, UP, NO_ENDS, Material.HANDRAIL);
+        for (double h : new double[]{RAIL, MID_RAIL}) m.bar(run.at(s, h == RAIL ? inner - BAR / 2 : inner, base + h), run.at(s, r, base + h), BAR, UP, (h == RAIL ? START : NO_ENDS) | (alone ? END : NO_ENDS), Material.HANDRAIL);
     }
 
     /** Post stations along a run: both ends and every {@link #POSTS} or less between. */
@@ -393,13 +439,18 @@ final class Access {
 
     /** The same rails, rungs and brackets, with the cage selected by the equipment's access layout. */
     static void ladder(Mesh m, Climb climb, double back, boolean cage) {
+        ladder(m, climb, back, cage, back, Double.NEGATIVE_INFINITY);
+    }
+
+    /** The same, on a body narrower under {@code skirtTop} (a clad column's skirt): the brackets there reach {@code skirtBack} behind the rung plane; none with 0, where no wall stands. */
+    static void ladder(Mesh m, Climb climb, double back, boolean cage, double skirtBack, double skirtTop) {
         double[] foot = {climb.x(), 0, climb.z()}, out = {climb.outX(), 0, climb.outZ()}, across = {-out[2], 0, out[0]};
         double base = climb.base(), top = climb.top();
         double landing = top - LANDING;
         for (double side : new double[]{-LADDER_HALF, LADDER_HALF}) {
             m.bar(at(foot, out, across, 0, side, base), at(foot, out, across, 0, side, top), BAR, out, END, Material.HANDRAIL);
             for (double y = base + 1; y < top - .3; y += 2)
-                m.bar(at(foot, out, across, .01 - back, side, y), at(foot, out, across, -BAR / 2, side, y), BAR, UP, NO_ENDS, Material.STEELWORK);
+                if (y >= skirtTop || skirtBack > 0) m.bar(at(foot, out, across, .01 - (y < skirtTop ? skirtBack : back), side, y), at(foot, out, across, -BAR / 2, side, y), BAR, UP, START, Material.STEELWORK);
         }
         for (double y = base + RUNG; y <= landing + 1e-9; y += RUNG)
             m.bar(at(foot, out, across, 0, -LADDER_HALF, y), at(foot, out, across, 0, LADDER_HALF, y), BAR * .8, UP, NO_ENDS, Material.HANDRAIL);
@@ -409,7 +460,8 @@ final class Access {
         for (double y = first; y <= top + 1e-9; y = y + HOOP > top && y < top - .2 ? top : y + HOOP) {
             var points = new ArrayList<double[]>(hoop.size());
             for (var point : hoop) points.add(at(foot, out, across, point[0], point[1], y));
-            m.rail(points, BAR, UP, NO_ENDS, Material.HANDRAIL);
+            // The hoop at the rails' tops stands half over them and shows its ends.
+            m.rail(points, BAR, UP, y > top - 1e-6 ? BOTH_ENDS : NO_ENDS, Material.HANDRAIL);
         }
         for (int k : new int[]{2, 3, 4, 5, 6})
             m.bar(at(foot, out, across, hoop.get(k)[0], hoop.get(k)[1], first), at(foot, out, across, hoop.get(k)[0], hoop.get(k)[1], top), BAR, out, END, Material.HANDRAIL);
@@ -652,18 +704,20 @@ final class Access {
             double half = width / 2;
             int n = steps();
             for (int k = 1; k <= n; k++) {
-                double[] u = along(k), a = across(k), p = nodes[k - 1], q = nodes[k];
-                double l = Math.sqrt((q[0] - p[0]) * (q[0] - p[0]) + (q[2] - p[2]) * (q[2] - p[2])) / 2;
-                m.block(new double[]{(p[0] + q[0]) / 2, tread(k) - .02, (p[2] + q[2]) / 2}, scale(u, l), new double[]{0, .02, 0}, scale(a, half - .06), Material.GRATING);
+                // Its ends lie on the nodes' sections, 20 mm under the tread above's nosing, so the treads meet round the bends.
+                double[] lap = scale(along(k), .02);
+                double in = -(half - .06), out = half - .06, y1 = tread(k), y0 = y1 - .04;
+                double[][] plan = {side(k - 1, in, 0), side(k - 1, out, 0), plus(side(k, out, 0), lap), plus(side(k, in, 0), lap)};
+                prism(m, plan, new double[]{y0, y0, y0, y0}, new double[]{y1, y1, y1, y1}, true, true, Material.GRATING);
             }
             for (int side = -1; side <= 1; side += 2) {
                 double off = side * (half - .03);
-                // The stringer: a channel 0.2 m deep under the nosing line, a block per tread, bent at each node.
+                // The stringer: a channel 0.24 m deep under the nosing line, a block per tread, bent at each node; its foot is cut
+                // level where it stands.
                 for (int j = 1; j <= n; j++) {
-                    double[] p = side(j - 1, off, nosing(j - 1) - .12), q = side(j, off, nosing(j) - .12), a = across(j);
-                    double[] d = sub(q, p), depth = unit(cross(cross(d, UP), d));
-                    if (depth[1] < 0) depth = neg(depth);
-                    m.block(lerp(p, q, .5), scale(d, .5), scale(depth, .1), scale(a, .03), Material.STEELWORK);
+                    double p = nosing(j - 1) - .12, q = nosing(j) - .12;
+                    double[][] plan = {side(j - 1, off - .03, 0), side(j - 1, off + .03, 0), side(j, off + .03, 0), side(j, off - .03, 0)};
+                    prism(m, plan, new double[]{Math.max(base(), p - .12), Math.max(base(), p - .12), Math.max(base(), q - .12), Math.max(base(), q - .12)}, new double[]{p + .12, p + .12, q + .12, q + .12}, j == 1, j == n, Material.STEELWORK);
                 }
                 // Rails and posts, piece by piece between the openings (the outer side runs whole).
                 var pieces = new ArrayList<int[]>();
@@ -681,16 +735,51 @@ final class Access {
                     for (double over : new double[]{.9, .45}) {
                         var points = new ArrayList<double[]>();
                         for (int j = piece[0]; j <= piece[1]; j++) points.add(side(j, off, nosing(j) + over));
-                        m.rail(points, BAR, UP, NO_ENDS, Material.HANDRAIL);
+                        m.rail(points, BAR, UP, over == .9 ? BOTH_ENDS : NO_ENDS, Material.HANDRAIL);
                     }
                     for (int j = piece[0]; j <= piece[1]; j++) {
-                        if (j != piece[0] && j != piece[1] && (j - piece[0]) % POST_TREADS != 0) continue;
-                        m.bar(side(j, off, nosing(j) - .04), side(j, off, nosing(j) + .9 + BAR / 2), BAR, acrossAt(j), NO_ENDS, Material.HANDRAIL);
+                        boolean last = j == piece[0] || j == piece[1];
+                        if (!last && (j - piece[0]) % POST_TREADS != 0) continue;
+                        m.bar(side(j, off, nosing(j) - .04), side(j, off, nosing(j) + .9 + BAR / 2), BAR, acrossAt(j), END, Material.HANDRAIL);
                     }
                 }
             }
             if (closedEnd) for (double over : new double[]{.9, .45})
                 m.bar(side(n, -(half - .03), top() + over), side(n, half - .03, top() + over), BAR, UP, NO_ENDS, Material.HANDRAIL);
+        }
+
+        /**
+         * An upright prism over the quadrilateral {@code plan} (start in, start out, end out, end in) from heights {@code low}
+         * to {@code high} at its corners, with its start and end faces where asked; a sloped top and bottom in two triangles.
+         */
+        private static void prism(Mesh m, double[][] plan, double[] low, double[] high, boolean start, boolean end, Material material) {
+            var bottom = new double[4][];
+            var top = new double[4][];
+            var middle = new double[3];
+            for (int i = 0; i < 4; i++) {
+                bottom[i] = new double[]{plan[i][0], low[i], plan[i][2]};
+                top[i] = new double[]{plan[i][0], high[i], plan[i][2]};
+                middle = plus(middle, scale(plus(bottom[i], top[i]), 1 / 8.0));
+            }
+            for (int i = 0; i < 4; i++) {
+                if (i == 0 && !start || i == 2 && !end) continue;
+                int j = (i + 1) % 4;
+                face(m, List.of(bottom[i], bottom[j], top[j], top[i]), middle, material);
+            }
+            boolean level = Math.abs(high[0] - high[2]) < 1e-9;
+            for (var ring : new double[][][]{bottom, top}) {
+                if (level) face(m, List.of(ring), middle, material);
+                else {
+                    face(m, List.of(ring[0], ring[1], ring[2]), middle, material);
+                    face(m, List.of(ring[0], ring[2], ring[3]), middle, material);
+                }
+            }
+        }
+
+        /** A flat face looking away from {@code inside}. */
+        private static void face(Mesh m, List<double[]> polygon, double[] inside, Material material) {
+            var normal = unit(cross(sub(polygon.get(1), polygon.get(0)), sub(polygon.get(2), polygon.get(0))));
+            m.flat(polygon, dot(normal, sub(polygon.getFirst(), inside)) < 0 ? neg(normal) : normal, material);
         }
 
         /** The stair's outer edges along both sides at the nosing line, for the outline: {x0, y0, z0, x1, y1, z1} each. */

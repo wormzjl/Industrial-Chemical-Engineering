@@ -43,12 +43,18 @@ public final class EquipmentPaints {
     }
 
     public static List<String> remember(List<? extends String> entries, UUID player, Paint paint) {
+        var next = new ArrayList<>(forget(entries, player));
+        next.add(player + ":" + Paint.hex(paint.body()) + ":" + Paint.hex(paint.structure()));
+        return List.copyOf(next);
+    }
+
+    /** The entries without {@code player}'s: their designs start in the default colours again. */
+    public static List<String> forget(List<? extends String> entries, UUID player) {
         var next = new ArrayList<String>();
         for (var text : entries) {
             // Retain unrelated preferences, including ones a later version might understand.
             if (!valid(text) || !parse(text).player.equals(player)) next.add(text);
         }
-        next.add(player + ":" + Paint.hex(paint.body()) + ":" + Paint.hex(paint.structure()));
         return List.copyOf(next);
     }
 }

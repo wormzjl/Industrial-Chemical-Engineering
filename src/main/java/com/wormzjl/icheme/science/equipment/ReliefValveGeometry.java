@@ -200,21 +200,30 @@ public record ReliefValveGeometry(double[] foot, int up, int upSign, int side, i
     /** Draws the valve into {@code mesh}, in the frame of {@link #foot}; {@code skin} is how far below the foot its inlet nozzle starts (into the host's wall). */
     void build(Mesh mesh, double skin) {
         double k = scale, pipe = pipeRadius(), body = body(), cap = Math.min(Math.abs(top - foot[up]) - .01 * k, body + .27 * k);
-        // The inlet nozzle on the centre line, its flange on the host, up to the body.
+        // The inlet nozzle on the centre line, the valve's flange bolted to the host's, up to the body.
         var inlet = Frame.of(at(0, 0, 0), up, upSign);
         mesh.cylinder(inlet, pipe, -skin, body, 12, Material.PIPE);
-        mesh.cylinder(inlet, pipe + .05 * k, 0, .04 * k, 16, Material.FLANGE);
-        mesh.cylinder(inlet, pipe + .04 * k, .08 * k, .1 * k, 16, Material.FLANGE);
+        mesh.cylinder(inlet, pipe + .05 * k, 0, .034 * k, 16, Material.FLANGE);
+        mesh.cylinder(inlet, pipe + .05 * k, .04 * k, .074 * k, 16, Material.FLANGE);
+        nuts(mesh, inlet, pipe + .027 * k, .017 * k, .074 * k, 1);
         // The body, the bonnet with its spring, the cap and the lifting lever, which points away from the outlet.
         mesh.sphere(at(body, 0, 0), .09 * k, 12, Material.VALVE_BODY);
         mesh.frustum(inlet, .07 * k, .05 * k, body + .05 * k, body + .24 * k, 14, Material.ACTUATOR);
+        mesh.annulus(inlet, 0, .05 * k, body + .24 * k, 14, 1, Material.ACTUATOR);
         mesh.cylinder(inlet, .03 * k, body + .24 * k, cap, 10, Material.FLANGE);
         var lever = Frame.of(at(body + .2 * k, 0, 0), side, -sideSign);
         mesh.cylinder(lever, .008 + .006 * k, .04 * k, .17 * k, 6, Material.FLANGE);
         // The outlet sideways out of the body to the cell's face, its flange the outlet.
         var out = Frame.of(at(body, 0, 0), side, sideSign);
         double h = reach();
-        mesh.cylinder(out, pipe + .01 * k, 0, h, 12, Material.PIPE);
+        mesh.cylinder(out, pipe + .01 * k, 0, h - .01 * k, 12, Material.PIPE);
         mesh.cylinder(out, outletRadius(), h - .05 * k, h, 16, Material.FLANGE);
+        nuts(mesh, out, pipe + .035 * k, .017 * k, h - .05 * k, -1);
+    }
+
+    /** Six nuts of corner radius {@code nut} on a small flange's face at station {@code z}, looking along {@code sign}, on a circle of radius {@code circle}. */
+    static void nuts(Mesh mesh, Frame f, double circle, double nut, double z, int sign) {
+        double[] ax = f.axis(), out = {sign * ax[0], sign * ax[1], sign * ax[2]};
+        for (int i = 0; i < 6; i++) mesh.flangeNut(new Frame(f.at(Math.PI / 3 * (i + .5), circle, z), out, f.ref()), nut, 0, 1.2 * nut, 6, Material.BOLT);
     }
 }

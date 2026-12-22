@@ -61,11 +61,12 @@ final class GrateBoilerDesign extends UnitDesign {
     static final double BI_DRUM_WIDTH = 6;
 
     GrateBoilerDesign() {
+        // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(2, 12, .5,
                 3, 10,
                 3, 6,
                 Orientation.VERTICAL, "grate_boiler.width", "grate_boiler.length", "grate_boiler.grate", true,
-                3));
+                4));
     }
 
     /** A new grate's length: 1.1 times its width (survey default clamp(1.1 Wg, 3, 10)). */
@@ -293,12 +294,24 @@ final class GrateBoilerDesign extends UnitDesign {
             var stations = columnStations();
             double top = bi ? yL : yR;
             for (double z : stations) {
-                u.post(fx0 - .1, z, 0, top, COLUMN, false);
-                u.post(fx1 + .1, z, 0, bi ? yM : top, COLUMN, false);
-                if (bi) u.post(bx1 + .1, z, 0, yM, COLUMN, false);
+                footed(fx0 - .1, z, top, COLUMN);
+                footed(fx1 + .1, z, bi ? yM : top, COLUMN);
+                if (bi) footed(bx1 + .1, z, yM, COLUMN);
             }
             if (!bi)
-                for (double x : new double[]{fx0 - .1, fx1 + .1}) u.post(x, zb + dp - .2, 0, yR, COLUMN, false);
+                for (double x : new double[]{fx0 - .1, fx1 + .1}) footed(x, zb + dp - .2, yR, COLUMN);
+        }
+
+        /**
+         * A column of square {@code section} at (x, z) from the ground to {@code top} on a base plate 0.06 m wider each side,
+         * held to the block cells the column itself stands in.
+         */
+        void footed(double x, double z, double top, double section) {
+            double h = section / 2, eps = 1e-6;
+            double[] lo = {Math.max(x - h - .06, Math.floor(x - h + eps)), 0, Math.max(z - h - .06, Math.floor(z - h + eps))};
+            double[] hi = {Math.min(x + h + .06, Math.ceil(x + h - eps)), ProcessUnit.BASE_PLATE, Math.min(z + h + .06, Math.ceil(z + h - eps))};
+            u.box(lo, hi, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+            u.post(x, z, ProcessUnit.BASE_PLATE, top, section, false);
         }
 
         // ---- Under the grate ---------------------------------------------------------------------------------------
@@ -408,13 +421,13 @@ final class GrateBoilerDesign extends UnitDesign {
             }
             for (int k = 1; k <= 2; k++) {
                 double sk = sl * k / 3, x = xr0 + sk * cos, under = th / 2 + sk * sin - th / 2 / cos;
-                for (double z : new double[]{z0 - .1, z1 + .1}) u.post(x, z, 0, under, COLUMN, false);
+                for (double z : new double[]{z0 - .1, z1 + .1}) footed(x, z, under, COLUMN);
                 u.box(new double[]{x - .1, under - .15, z0 - .25}, new double[]{x + .1, under, z1 + .25}, Mesh.ALL_FACES, Material.STEELWORK, true);
             }
             // The head and its discharge chute.
             double hy0 = yHead - th / 2 - .1, hy1 = yHead + th / 2 + .2;
             u.box(new double[]{xh - .45, hy0, z0 - .05}, new double[]{xh + .75, hy1, z1 + .05}, Mesh.ALL_FACES, Material.CONVEYOR, true);
-            for (double z : new double[]{z0 - .1, z1 + .1}) u.post(xh - .3, z, 0, hy0, COLUMN, false);
+            for (double z : new double[]{z0 - .1, z1 + .1}) footed(xh - .3, z, hy0, COLUMN);
             double face = outletFace(yHead);
             u.box(new double[]{xd - cw, face + .3, zt - cw}, new double[]{xd + cw, hy0, zt + cw}, Mesh.ALL_FACES & ~8, Material.CONVEYOR, true);
             // The head shaft in its bearings, the gearbox and the motor on their stool.
@@ -455,7 +468,7 @@ final class GrateBoilerDesign extends UnitDesign {
             for (int i = 0; i < feeders; i++) {
                 double x = fx0 + WALL + pitch * (i + .5), half = ram / 2;
                 u.box(new double[]{x - half, y0, hz0}, new double[]{x + half, y1, zf}, Mesh.ALL_FACES & ~32, Material.CONVEYOR, true);
-                u.box(new double[]{x - half - .04, y0 - .04, hz0 - .06}, new double[]{x + half + .04, y1 + .04, hz0}, Mesh.ALL_FACES & ~32, Material.FLANGE, true);
+                u.box(new double[]{x - half - .04, y0 - .04, hz0 - .06}, new double[]{x + half + .04, y1 + .04, hz0}, Mesh.ALL_FACES, Material.FLANGE, true);
                 u.box(new double[]{x - half + .05, deck + Access.DECK, hz0 + .05}, new double[]{x + half - .05, y0, hz0 + .3}, Mesh.ALL_FACES, Material.STEELWORK, true);
                 // The guides and the cylinder with its flanges.
                 for (int side = -1; side <= 1; side += 2) {
@@ -600,6 +613,12 @@ final class GrateBoilerDesign extends UnitDesign {
                 double[] lo = axis == 2 ? new double[]{centre[0] - .8 * rs, floor, t - .08} : new double[]{t - .08, floor, centre[2] - .8 * rs};
                 double[] hi = axis == 2 ? new double[]{centre[0] + .8 * rs, yS - .6 * rs, t + .08} : new double[]{t + .08, yS - .6 * rs, centre[2] + .8 * rs};
                 u.box(lo, hi, Mesh.ALL_FACES, Material.SUPPORT, true);
+                // Its base plate on the deck, a bolt at each corner.
+                double lug = .12, side = .08;
+                double ex = axis == 2 ? lug : side, ez = axis == 2 ? side : lug;
+                u.box(new double[]{lo[0] - ex, floor, lo[2] - ez}, new double[]{hi[0] + ex, floor + .04, hi[2] + ez}, Mesh.ALL_FACES & ~4, Material.SUPPORT, false);
+                for (double x : new double[]{lo[0] - ex / 2, hi[0] + ex / 2})
+                    for (double z : new double[]{lo[2] - ez / 2, hi[2] + ez / 2}) u.mesh.nut(Frame.of(new double[]{x, floor + .04, z}, 1, 1), .03, 0, .025, 6, Material.BOLT);
             }
             for (double[] v : valves()) safetyValve(v[0], v[1], yS + rs);
         }
@@ -619,16 +638,19 @@ final class GrateBoilerDesign extends UnitDesign {
             return out;
         }
 
-        /** A spring safety valve on the drum's top at (x, z) over {@code y}: its body, bonnet and lever, the vent pipe up to its silencer. */
+        /** A safety valve on the drum's top at (x, z) over {@code y}: its flange and body, the vent pipe up to its silencer and out of its top. */
         void safetyValve(double x, double z, double y) {
             var pipework = u.mesh.pipework();
             var up = Frame.of(new double[]{x, 0, z}, 1, 1);
             pipework.cylinder(up, .11, y - .05, y + .05, 10, Material.FLANGE);
             pipework.prism(up, .09, y + .05, y + .4, 10, Material.VALVE_BODY);
-            pipework.cylinder(up, .05, y + .4, y + .7, 8, Material.VALVE_BODY);
+            pipework.annulus(up, 0, .09, y + .4, 10, 1, Material.VALVE_BODY);
             pipework.prism(up, .06, y + .4, y + 2.1, 8, Material.PIPE);
             pipework.cylinder(up, .2, y + 2.1, y + 2.9, 12, Material.CLADDING);
             pipework.prism(up, .06, y + 2.9, y + 3.2, 8, Material.PIPE);
+            // The vent's mouth, dark 0.15 m down it.
+            u.mesh.bore(up, .06, y + 3.05, y + 3.2, 8, Material.OPENING);
+            u.mesh.annulus(up, 0, .06, y + 3.05, 8, 1, Material.OPENING);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, y - .05, y + 2.1, .11, 0));
             u.solids.add(ProcessUnit.Solid.rod(new double[]{x, 0, z}, 1, y + 2.1, y + 2.9, .2, 0));
         }
@@ -664,18 +686,23 @@ final class GrateBoilerDesign extends UnitDesign {
             }
             if (bi)
                 for (double x : new double[]{ax0 + .12, ax1 - .12})
-                    for (double z : new double[]{az0 + .12, az1 - .12}) u.post(x, z, 0, ah0, COLUMN, false);
-            // The air intake hood on its outer side (east of a bi-drum unit's, west of a back-pass unit's), its louvres dark.
+                    for (double z : new double[]{az0 + .12, az1 - .12}) footed(x, z, ah0, COLUMN);
+            // The air intake hood on its outer side (east of a bi-drum unit's, west of a back-pass unit's): louvre blades in a
+            // frame before the dark intake 0.1 m in.
             double hy0 = ah0 + .3, hy1 = Math.min(ah1 - .3, hy0 + clamp(.6 + .08 * w, .8, 1.6)), hz0 = zc - .5, hz1 = zc + .5;
-            if (bi) {
-                u.box(new double[]{ax1, hy0, hz0}, new double[]{ax1 + .5, hy1, hz1}, Mesh.ALL_FACES & ~1 & ~2, Material.CLADDING, true);
-                u.mesh.flat(List.of(new double[]{ax1 + .5, hy0, hz0}, new double[]{ax1 + .5, hy0, hz1}, new double[]{ax1 + .5, hy1, hz1}, new double[]{ax1 + .5, hy1, hz0}),
-                        new double[]{1, 0, 0}, Material.OPENING);
-            } else {
-                u.box(new double[]{ax0 - .5, hy0, hz0}, new double[]{ax0, hy1, hz1}, Mesh.ALL_FACES & ~1 & ~2, Material.CLADDING, true);
-                u.mesh.flat(List.of(new double[]{ax0 - .5, hy0, hz0}, new double[]{ax0 - .5, hy1, hz0}, new double[]{ax0 - .5, hy1, hz1}, new double[]{ax0 - .5, hy0, hz1}),
-                        new double[]{-1, 0, 0}, Material.OPENING);
-            }
+            double wall = bi ? ax1 : ax0, sign = bi ? 1 : -1, mouth = wall + sign * .5, dark = mouth - sign * .1, rim = .05;
+            u.box(new double[]{Math.min(wall, mouth), hy0, hz0}, new double[]{Math.max(wall, mouth), hy1, hz1}, Mesh.ALL_FACES & ~1 & ~2, Material.CLADDING, true);
+            double e0 = Math.min(mouth, dark), e1 = Math.max(mouth, dark);
+            int out = bi ? 2 : 1;
+            u.mesh.box(new double[]{e0, hy0, hz0}, new double[]{e1, hy0 + rim, hz1}, out | 8, Material.CLADDING);
+            u.mesh.box(new double[]{e0, hy1 - rim, hz0}, new double[]{e1, hy1, hz1}, out | 4, Material.CLADDING);
+            u.mesh.box(new double[]{e0, hy0 + rim, hz0}, new double[]{e1, hy1 - rim, hz0 + rim}, out | 32, Material.CLADDING);
+            u.mesh.box(new double[]{e0, hy0 + rim, hz1 - rim}, new double[]{e1, hy1 - rim, hz1}, out | 16, Material.CLADDING);
+            u.mesh.box(new double[]{dark - .001, hy0 + rim, hz0 + rim}, new double[]{dark + .001, hy1 - rim, hz1 - rim}, out, Material.OPENING);
+            int blades = (int) Math.round((hy1 - hy0 - 2 * rim) / .2);
+            for (int k = 0; k < blades; k++)
+                u.mesh.block(new double[]{mouth - sign * .05, hy0 + rim + (hy1 - hy0 - 2 * rim) * (k + .5) / blades, zc}, new double[]{sign * .04, -.045, 0}, new double[]{sign * .006, .005, 0},
+                        new double[]{0, 0, (hz1 - hz0) / 2 - rim}, 1 | 2 | 4 | 8, Material.CLADDING);
         }
 
         /**
@@ -688,14 +715,24 @@ final class GrateBoilerDesign extends UnitDesign {
             double rw = clamp(.3 + .1 * w, .5, 1.5), r0 = 1.1 * rw, r1 = 1.55 * rw, rh = .55 * rw, width = .8 * rw + .2, yf = r1 + .35;
             double xf = (ax0 + ax1) / 2, dd = clamp(.6 + .05 * w, .6, 1.2), dw = 2 * rh + .3, z0 = az1 + .4 + dd, z1 = z0 + width, yd0 = ah0 + .1, yd1 = yd0 + dd;
             u.box(new double[]{xf - dw / 2, yd0, az1}, new double[]{xf + dw / 2, yd1, z0 - dd}, Mesh.ALL_FACES & ~16 & ~32, Material.DUCT, true);
-            u.box(new double[]{xf - dw / 2, yf - rh - .1, z0 - dd}, new double[]{xf + dw / 2, yd1, z0}, Mesh.ALL_FACES & ~32, Material.DUCT, true);
+            // Its back wall stands just short of the scroll's front; where that would take blocks between its side walls that the
+            // layout does not hold, it stands in the front wall's block, between the side walls.
+            double xl = xf - dw / 2, xr = xf + dw / 2, yl = yf - rh - .1, back = z0 - .002;
+            if (Math.ceil(xr) - Math.floor(xl) > 2) back = Math.min(back, Math.floor(z0 - dd) + 1 - .002);
+            u.box(new double[]{xl, yl, z0 - dd}, new double[]{xr, yd1, z0}, Mesh.ALL_FACES & ~32, Material.DUCT, true);
+            u.mesh.flat(List.of(new double[]{xl, yl, back}, new double[]{xr, yl, back}, new double[]{xr, yd1, back}, new double[]{xl, yd1, back}), new double[]{0, 0, 1}, Material.DUCT);
+            for (double x : new double[]{xl, xr})
+                u.mesh.flat(List.of(new double[]{x, yl, back}, new double[]{x, yl, z0}, new double[]{x, yd1, z0}, new double[]{x, yd1, back}), new double[]{x < xf ? 1 : -1, 0, 0}, Material.DUCT);
             double rm = clamp(.2 + .025 * w, .25, .5), lm = 3.2 * rm + .1, m0 = z1 + .55, m1 = m0 + lm, shaft = .04 + .01 * w;
             u.box(new double[]{xf - r1 - .1, 0, z0 - .1}, new double[]{xf + r1 + .1, .3, m1 + .1}, Mesh.ALL_FACES, Material.CONCRETE, true);
             double zh = z1 - .3 * width;
             u.scroll(xf, yf, z0, z1, zh, rh, r0, r1);
             var f = Frame.of(new double[]{xf, yf, 0}, 2, 1);
-            u.mesh.prism(f, rh, zh, z1, 16, Material.FAN_HOUSING);
-            u.mesh.annulus(f, 0, rh, z1, 16, 1, Material.FAN_HOUSING);
+            // The hub's cover laps over the scroll's opening round it, whose facets are not its own; it stays in the
+            // scroll's back's block.
+            double cover = Math.min(z1 + .02, Math.ceil(z1) - .002), lap = rh / DeterministicMath.cos(Math.PI / u.mesh.detail().sides(16));
+            u.mesh.prism(f, lap, Math.max(z1 - .05, Math.floor(z1) + .002), cover, 16, Material.FAN_HOUSING);
+            u.mesh.annulus(f, 0, lap, cover, 16, 1, Material.FAN_HOUSING);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{xf, yf, 0}, 2, z0, z1, r1, 0));
             u.round(xf, yf, z0, z1, r1);
             // The bearing pedestal, the shaft and the motor.
@@ -703,9 +740,10 @@ final class GrateBoilerDesign extends UnitDesign {
             u.mesh.cylinder(f, shaft + .08, z1 + .12, z1 + .35, 12, Material.GEARBOX_CASING);
             u.shaft(f, shaft, new double[][]{{z1, z1 + .12}, {z1 + .35, m0}}, z1 + .45);
             u.motor(f, rm, m0, m1, shaft, .3, ProcessUnit.MotorDetail.FULL);
-            // The outlet duct off the scroll's top into the stack's base.
+            // The outlet duct off the scroll's top into the stack's base, its end closed, inside the scroll's
+            // where that lies in the same block.
             double od = clamp(.2 * w + .6, 1, 3), half = od / 2 + .3, xs = xf + r1 + .4 + half, zs = (z0 + z1) / 2, base = yf + r1 + .4;
-            u.box(new double[]{xf - .05, yf + .99 * rh, z0}, new double[]{xs - half, yf + r1, z1}, Mesh.ALL_FACES & ~1 & ~2, Material.DUCT, true);
+            u.box(new double[]{Math.max(xf - .12 * r1, Math.floor(xf - .05) + .002), yf + .9 * rh, z0 - .005}, new double[]{xs - half, yf + r1, z1 + .005}, Mesh.ALL_FACES & ~2, Material.DUCT, true);
             u.box(new double[]{xs - half, 0, zs - half}, new double[]{xs + half, base, zs + half}, Mesh.ALL_FACES & ~4 & ~8, Material.CLADDING, true);
             u.stack(xs, zs, od, ProcessUnit.sides(od), base, Math.min(60, yR + 10), Material.CLADDING, new ProcessUnit.Breeching(xs - half, xs + half, zs - half, zs + half), false);
         }
@@ -731,7 +769,7 @@ final class GrateBoilerDesign extends UnitDesign {
             var tower = u.stairTower(plan, lane, ProcessUnit.TowerPlan.foot(zf, sign, sign > 0 ? landing[1] : landing[0]), 2, sign, -1, true);
             double[] onAisle = tower.openings().get(0), onRoof = tower.openings().get(1);
             // The aisle: railed at its front and east end, and along its west end but over the tower's landing.
-            u.platform(new Access.Line(new double[]{wall, 0, zf}, alongX, new double[]{0, 0, -1}, xEnd - wall), deck, aisle, Access.RAILED, false, true);
+            u.platform(new Access.Line(new double[]{wall, 0, zf}, alongX, new double[]{0, 0, -1}, xEnd - wall), deck, aisle, Access.RAILED | Access.WALL_EDGE, false, true);
             var west = new Access.Line(new double[]{wall + .3, 0, zA0}, alongZ, new double[]{-1, 0, 0}, zf - zA0);
             u.rails(west, deck, .3, false, false, west.gap(onAisle));
             bridge(tower.edge(), onAisle, deck);
@@ -741,7 +779,7 @@ final class GrateBoilerDesign extends UnitDesign {
             for (int k = 0; k <= bays; k++) {
                 double x = Math.min(xEnd - .1, Math.max(wall + .1, wall + (xEnd - wall) * k / bays));
                 u.beam(new double[]{x - .1, deck - BEAM, zA0 + .2}, new double[]{x + .1, deck, zf - .2});
-                u.post(x, zA0 + .2, 0, deck - BEAM, COLUMN, false);
+                footed(x, zA0 + .2, deck - BEAM, COLUMN);
             }
             // The drum deck from the wall to the bank's or furnace's east side, its west edge railed but over the landing.
             double zEnd = bi ? zb : zb + dp, xR = bi ? bx1 : fx1, z0 = Math.min(zf, onRoof[0]), z1 = Math.max(zEnd, onRoof[1]);

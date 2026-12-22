@@ -96,7 +96,7 @@ final class FccConverterBuilder {
         // Ring platforms round the half away from the frame (back, -x, front): the lower one's walking level 2 m over the
         // bottom tangent, the upper one's at about 0.45 of the shell; a manway 0.9 m over each.
         int low = l.support + 2, high = (int) Math.round(y0 + .45 * l.straight);
-        rests(r + .1, List.of(low, high), Math.PI / 2 + .35, 1.5 * Math.PI - .35);
+        rests(r + .1, r, List.of(low, high), Math.PI / 2 + .35, 1.5 * Math.PI - .35);
         manway(0, 0, r, MANWAY, low + .9, n);
         manway(0, 0, r, MANWAY, high + .9, n);
         // Fresh catalyst in at the front over the bed; equilibrium catalyst out at the back just over the bottom tangent.
@@ -105,14 +105,14 @@ final class FccConverterBuilder {
     }
 
     /**
-     * The regenerator's ring platforms ({@link ProcessUnit#ringAccess}) round its wall, {@code wall} from the axis: from
+     * The regenerator's ring platforms ({@link ProcessUnit#ringAccess}) round its wall ({@code wall} the decks' inner edge, {@code body} the shell, both from the axis): from
      * the ground to each walking level of {@code wanted} (whole metres, rising) a ring from {@code from} to {@code to}, with
      * no rest platforms between (owner 2026-12-01, revoking decision C1). The ladders alternate between two angles {@link #OFFSET} apart round their rung plane, so
      * each section is offset from the next at its rest (the old OSHA 1910.27(d)(2)); the first, from the ground, and a rest
      * over it lie centred between the table's -x columns. A rest is a short arc from the ladder arriving on it to just past
      * the next one; under the shell's bottom tangent, with no wall to bracket to, it stands on a post under each bracket.
      */
-    private void rests(double wall, List<Integer> wanted, double from, double to) {
+    private void rests(double wall, double body, List<Integer> wanted, double from, double to) {
         double rung = wall + Access.STANDOFF, clear = Access.clearance(wall), offset = OFFSET / rung;
         // The span from the rest's far end to the first ladder's cage, centred on -x.
         double a = Math.PI + (offset + clear - DeterministicMath.atan2(Access.CAGE_HALF, rung)) / 2, b = a - offset;
@@ -123,13 +123,13 @@ final class FccConverterBuilder {
             rings.add(wanted.contains(levels.get(k)) ? new ProcessUnit.Ring(level, in, from, to)
                     : new ProcessUnit.Ring(level, in, Math.min(in, next - clear), Math.max(in, next + clear)));
         }
-        var arcs = u.ringAccess(O, O, wall, Access.MIN_DECK, 0, rings);
+        var arcs = u.ringAccess(O, O, wall, Access.MIN_DECK, 0, rings, body, l.support);
         for (int k = 0; k < rings.size(); k++)
             if (levels.get(k) < l.support && !wanted.contains(levels.get(k)))
                 for (var arc : arcs.get(k))
                     for (double s : Access.posts(arc.length())) {
                         var foot = arc.at(s, .1, 0);
-                        u.post(foot[0], foot[2], 0, rings.get(k).level(), .15, false);
+                        u.post(foot[0], foot[2], 0, rings.get(k).level(), .15, true);
                     }
     }
 
@@ -207,11 +207,12 @@ final class FccConverterBuilder {
         u.round(axis, 1, yb, yt, hr);
         for (int i = 0; i < 4; i++) {
             double sx = i == 0 || i == 3 ? 1 : -1, sz = i < 2 ? 1 : -1;
-            u.post(sx * .5 * hr + O, hz + sz * .5 * hr + O, 0, yb, .2, false);
+            u.post(sx * .5 * hr + O, hz + sz * .5 * hr + O, 0, yb, .2, true);
         }
-        // The burner box and the fuel gas nozzle under it on the front.
+        // The burner box, its air register's louvres on the front round the fuel gas nozzle.
         double box = Math.min(.4, .25 * hr + .15), yFuel = Math.floor(yt - .6) + .5, zBox = hz - hr - .45;
-        u.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1), Material.BURNER, true);
+        u.mesh.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1), ALL_FACES & ~32, Material.MACHINE, 4, Material.BURNER);
+        u.solids.add(Solid.box(p(-box, yFuel - box, zBox), p(box, yFuel + box, hz - hr + .1)));
         u.nozzles.add(ProcessUnit.front(Role.FUEL, O, yFuel, zBox + O, .1));
         // The air riser beside the heater: its nozzle low at the front, an elbow up, an elbow into the heater's side.
         double yLow = Math.ceil(ra - .35 - 1e-9) + .5, r1 = -ax - hr, r2 = a;
@@ -290,11 +291,11 @@ final class FccConverterBuilder {
         double leg = .2, at = Math.sqrt(.5) * Math.max(r, .3);
         for (int i = 0; i < 4; i++) {
             double sx = i == 0 || i == 3 ? 1 : -1, sz = i < 2 ? 1 : -1;
-            u.post(x + sx * at + O, sz * at + O, 0, yB, leg, false);
+            u.post(x + sx * at + O, sz * at + O, 0, yB, leg, true);
         }
         // The lift steam into the bottom head.
-        u.line(.06, 8, Material.PIPE, p(x, yB - r / 2 + .05, 0), p(x, .35, 0));
-        u.line(.06, 8, Material.PIPE, p(x, .35, 0), p(x + 1, .35, 0));
+        u.line(.06, 8, Material.PIPE, p(x, yB - r / 2 + .05, 0), p(x, .35, 0), p(x + 1, .35, 0));
+        m.cylinder(Frame.of(p(x + 1, .35, 0), 0, 1), .1, -.01, .03, 8, Material.FLANGE);
     }
 
     /** A riser's or a line's bellows at station {@code at} along frame {@code f}: two flanges and three convolutions. */
@@ -336,11 +337,12 @@ final class FccConverterBuilder {
             var dir = unit(sub(inner, back));
             var f = new Frame(outer, dir, unit(cross(dir, UP)));
             m.cylinder(f, l.injectorOd / 2 + .06, -.04, .04, 8, Material.FLANGE);
+            // A blind flange closes the injector's back end.
+            m.cylinder(new Frame(back, dir, unit(cross(dir, UP))), l.injectorOd / 2 + .03, -.03, .02, 8, Material.FLANGE);
             // Feed up from its header into the injector's back, atomising steam from its header round to the back's end.
             double fr = Math.max(.03, .3 * l.feedOd), sr = Math.max(.025, .3 * l.steamOd), rs = l.steamRing;
             u.line(fr, 8, Material.PIPE, p(x + l.feedRing * c, l.feedY, l.feedRing * s), p(x + (l.outer + .15) * c, l.outerY - .1, (l.outer + .15) * s));
-            u.line(sr, 6, Material.PIPE, p(x + rs * c, l.steamY, rs * s), p(x + rs * c, l.outerY - .2, rs * s));
-            u.line(sr, 6, Material.PIPE, p(x + rs * c, l.outerY - .2, rs * s), p(x + (l.outer + .3) * c, l.outerY - .2, (l.outer + .3) * s));
+            u.line(sr, 6, Material.PIPE, p(x + rs * c, l.steamY, rs * s), p(x + rs * c, l.outerY - .2, rs * s), p(x + (l.outer + .3) * c, l.outerY - .2, (l.outer + .3) * s));
         }
         header(l.feedRing, l.feedY, l.feedOd, a0, a1);
         header(l.steamRing, l.steamY, l.steamOd, a0, a1);
@@ -382,7 +384,9 @@ final class FccConverterBuilder {
         double[] start = {l.r - inside * ux, l.rcspTop - inside * uy}, valveTop = {l.r + (tValve - .8 * d) * ux, l.rcspTop + (tValve - .8 * d) * uy};
         double[] valveBottom = {l.r + (tValve + .8 * d) * ux, l.rcspTop + (tValve + .8 * d) * uy}, end = {l.r + tEnd * ux, l.rcspTop + tEnd * uy};
         u.line(r, n, Material.PIPE, p(start[0], start[1], 0), p(valveTop[0], valveTop[1], 0));
-        u.line(r, n, Material.PIPE, p(valveBottom[0], valveBottom[1], 0), p(end[0], end[1], 0));
+        // The steel runs on until its square end, underside too, stands in the riser.
+        double tRoot = (l.x - l.rri - l.r + r * l.cos1 + .05) / l.sin1;
+        u.line(r, n, Material.PIPE, p(valveBottom[0], valveBottom[1], 0), p(l.r + tRoot * ux, l.rcspTop + tRoot * uy, 0));
         slanted(start, valveTop, r);
         slanted(valveBottom, end, r);
         slideValve(l.rcsvX, l.rcsvY, ux, uy);
@@ -474,7 +478,7 @@ final class FccConverterBuilder {
     private void floor(Floor f, double[] opening) {
         double x = l.x, h = f.hole(), half = l.half, xe = l.xe, from = f.from(), level = f.level();
         if (!f.open())
-            u.squareDeck(from + O, xe + O, -half + O, half + O, level, 0, O, h, new double[]{x + O}, f.fill(), 16, Access.RAILED, new double[][]{null, opening, null, null}, null);
+            u.squareDeck(from + O, xe + O, -half + O, half + O, level, 0, O, h, new double[]{x + O}, f.fill(), 16, Access.RAILED | Access.WALL_EDGE, new double[][]{null, opening, null, null}, null);
         else {
             int parts = Access.RAILED | Access.WALL_EDGE;
             var side = new Access.Line(p(x + h, 0, -half), PLUS_Z, PLUS_X, 2 * half);
@@ -532,8 +536,9 @@ final class FccConverterBuilder {
             int struts = gap > 9 ? (int) Math.ceil(gap / 8 - 1e-9) - 1 : 0;
             for (int k = 1; k <= struts; k++) {
                 double y = level + gap * k / (struts + 1), y0 = y - STRUT, w = .2;
-                u.beam(p(xf, y0, -half), p(xe, y, -half + w));
-                u.beam(p(xf, y0, half - w), p(xe, y, half));
+                // No deck lies on a strut: its top shows.
+                u.box(p(xf, y0, -half), p(xe, y, -half + w), Material.STEELWORK, true);
+                u.box(p(xf, y0, half - w), p(xe, y, half), Material.STEELWORK, true);
                 if (floors.get(i).surface() >= l.scsvFloor - 1e-9) levels.add(new double[]{y, STRUT});
             }
         }

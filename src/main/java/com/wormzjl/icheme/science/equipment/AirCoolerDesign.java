@@ -174,7 +174,7 @@ final class AirCoolerDesign extends UnitDesign {
                         u.box(new double[]{hx0, low, zh - h / 2}, new double[]{hx1, high, zh + h / 2}, Material.AC_HEADER, true);
                     u.box(new double[]{fx0, hb, front1}, new double[]{fx1, hb + ProcessUnit.BUNDLE, back0}, Material.AC_FINS, true);
                     for (double x : new double[]{b == 0 ? bx0 + .05 : c0, fx1})
-                        u.box(new double[]{x, hb - .02, front1}, new double[]{x + .06, hb + ProcessUnit.BUNDLE + .02, back0}, Material.STEELWORK, false);
+                        u.box(new double[]{x, low, front1}, new double[]{x + .06, hb + ProcessUnit.BUNDLE + .02, back0}, Material.STEELWORK, false);
                 }
                 double share = (back0 - front1 - .1) / fans.count();
                 var centres = new double[fans.count()];
@@ -215,8 +215,17 @@ final class AirCoolerDesign extends UnitDesign {
         }
         var posts = new ArrayList<>(legZ);
         posts.addAll(middles);
-        for (double x : legX)
-            for (double z : posts) u.box(new double[]{x - post / 2, 0, z - post / 2}, new double[]{x + post / 2, low, z + post / 2}, Material.STEELWORK, true);
+        // Each on a base plate with a nut before and behind it; across the bank the plate stays inside the leg's cells.
+        double plateZ = post / 2 + .07;
+        for (double x : legX) {
+            double plate0 = Math.max(x - post / 2 - .045, Math.floor(x - post / 2 + 1e-6) + .005), plate1 = Math.min(x + post / 2 + .045, Math.ceil(x + post / 2 - 1e-6) - .005);
+            for (double z : posts) {
+                u.box(new double[]{x - post / 2, 0, z - post / 2}, new double[]{x + post / 2, low, z + post / 2}, Material.STEELWORK, true);
+                u.box(new double[]{plate0, 0, z - plateZ}, new double[]{plate1, ProcessUnit.BASE_PLATE, z + plateZ}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+                for (int side = -1; side <= 1; side += 2)
+                    u.mesh.flangeNut(Frame.of(new double[]{x, ProcessUnit.BASE_PLATE, z + side * (plateZ - .035)}, 1, 1), .024, 0, .024, 6, Material.BOLT);
+            }
+        }
         for (double z : legZ) u.box(new double[]{x0 + .05, low - beam, z - ProcessUnit.FLANGE_BEAM / 2}, new double[]{x1 - .05, low, z + ProcessUnit.FLANGE_BEAM / 2}, Material.STEELWORK, true);
         for (double x : legX)
             for (double y : new double[]{low, motorBottom})
@@ -229,7 +238,7 @@ final class AirCoolerDesign extends UnitDesign {
         // The process in at the front, on top; out at the back, underneath.
         boolean previousRun = u.mesh.run(true);
         double zIn = .5, zOut = end + .5;
-        if (columns == 1) processNozzle(u, Role.PROCESS_INLET, a, zIn, high - .03, Math.ceil(high + ProcessUnit.NECK), stub);
+        if (columns == 1) processNozzle(u, Role.PROCESS_INLET, a, zIn, high - .03, Math.ceil(high + ProcessUnit.NECK), stub, 0);
         else {
             double ym = high + .1 + manifold / 2;
             u.manifold(x0 + bw / 2, x1 - bw / 2, ym, zIn, manifold);
@@ -240,20 +249,21 @@ final class AirCoolerDesign extends UnitDesign {
                 u.mesh.ring(f, stub / 2, PipeSizes.flange(stub) / 2, high, high + .03, ProcessUnit.sides(stub), 3, Material.FLANGE);
                 u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, high + .03, 1, Material.BOLT);
             }
-            processNozzle(u, Role.PROCESS_INLET, a, zIn, ym, Math.ceil(ym + manifold / 2 + ProcessUnit.NECK), manifold);
+            processNozzle(u, Role.PROCESS_INLET, a, zIn, ym, Math.ceil(ym + manifold / 2 + ProcessUnit.NECK), manifold, 0);
         }
-        double out = columns == 1 ? stub : manifold, yo = low + .05 + stub / 2;
+        // One column's outlet turns down in an elbow, below which the nozzle's root starts.
+        double out = columns == 1 ? stub : manifold, yo = low + .05 + stub / 2, drop = 2 * Math.max(.15, stub);
         for (int i = 0; i < columns; i++) {
             double mid = x0 + (i + .5) * bw, z0 = end - .5 + h / 2;
             var f = Frame.of(new double[]{mid, yo, 0}, 2, 1);
-            u.mesh.prism(f, stub / 2, z0, columns == 1 ? zOut + stub / 2 : zOut, ProcessUnit.sides(stub), Material.PIPE);
+            if (columns == 1) u.smoothPipe(stub / 2, PipeSizes.sides(stub), new double[]{mid, yo, z0}, new double[]{mid, yo, zOut}, new double[]{mid, yo - drop, zOut});
+            else u.mesh.prism(f, stub / 2, z0, zOut, ProcessUnit.sides(stub), Material.PIPE);
             u.mesh.ring(f, stub / 2, PipeSizes.flange(stub) / 2, z0, z0 + .03, ProcessUnit.sides(stub), 3, Material.FLANGE);
             u.mesh.flangeBolts(f, stub, stub / 2, PipeSizes.flange(stub) / 2, z0 + .03, 1, Material.BOLT);
-            if (columns == 1) u.mesh.annulus(f, 0, stub / 2, zOut + stub / 2, ProcessUnit.sides(stub), 1, Material.PIPE);
             u.solids.add(Solid.rod(new double[]{mid, yo, 0}, 2, z0, zOut, stub / 2, 0));
         }
         if (columns > 1) u.manifold(x0 + bw / 2, x1 - bw / 2, yo, zOut, manifold);
-        processNozzle(u, Role.PROCESS_OUTLET, a, zOut, yo, Math.floor(yo - out / 2 - ProcessUnit.NECK), out);
+        processNozzle(u, Role.PROCESS_OUTLET, a, zOut, yo, Math.floor(yo - out / 2 - ProcessUnit.NECK), out, columns == 1 ? drop : 0);
         u.mesh.run(previousRun);
         var outline = new double[][]{{x0 + .05, high, .5 - h / 2}, {x1 - .05, high, .5 - h / 2}, {x1 - .05, high, end - .5 + h / 2}, {x0 + .05, high, end - .5 + h / 2}};
         for (int k = 0; k < 4; k++) u.segment(outline[k], outline[(k + 1) % 4]);
@@ -262,12 +272,12 @@ final class AirCoolerDesign extends UnitDesign {
         u.serviceAnchor = new double[]{legX.getFirst(), EquipmentServices.CASE_CENTRE, legZ.getFirst()};
     }
 
-    /** Start the reducer inside the flat header or on the axis of the round pipe it branches from. */
-    private static void processNozzle(ProcessUnit u, Role role, double x, double z, double seat, double face, double od) {
+    /** Start the reducer inside the flat header or on the axis of the round pipe it branches from, or {@code drawn} further out where an elbow leads to it. */
+    private static void processNozzle(ProcessUnit u, Role role, double x, double z, double seat, double face, double od, double drawn) {
         int sign = role == Role.PROCESS_INLET ? 1 : -1;
         // The shared reducer mesh starts 0.01 m beyond its nozzle base.
         double base = seat - sign * .01;
-        u.nozzleRoots.put(u.nozzles.size(), new ProcessUnit.NozzleRoot(od / 2, .4, .03, Material.PIPE));
+        u.nozzleRoots.put(u.nozzles.size(), new ProcessUnit.NozzleRoot(od / 2, .4, .03, Material.PIPE, false, .01, false, .01 + drawn));
         u.nozzles.add(new Nozzle(role, new double[]{x, base, z}, 1, sign, sign * (face - base), od, 0));
     }
 

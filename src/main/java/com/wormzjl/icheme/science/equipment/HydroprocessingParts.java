@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.equipment.Mesh.Material;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Ring;
 import com.wormzjl.icheme.science.equipment.ProcessUnit.Solid;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static com.wormzjl.icheme.science.equipment.Access.around;
@@ -53,7 +54,7 @@ final class HydroprocessingParts {
         double[] axis = {a, 0, a};
         var up = Frame.of(axis, 1, 1);
         u.mesh.prism(up, wall, yB, yT, n, Material.CLADDING);
-        u.mesh.head(up, wall, yT, wall, n, Material.CLADDING);
+        u.mesh.head(up, wall, yT, wall, n, Material.HEAD);
         u.mesh.annulus(up, skirt, wall, yB, n, -1, Material.CLADDING);
         u.solids.add(Solid.rod(axis, 1, yB, yT, wall, wall));
         u.volumes.add(Solid.rod(axis, 1, yB, yT, .94 * wall, .94 * wall));
@@ -92,7 +93,7 @@ final class HydroprocessingParts {
         int m = levels.size();
         u.ringAccess(a, a, skirt, Access.MIN_DECK + wall - skirt, 0, rings.subList(0, low));
         u.ringAccess(a, a, wall, Access.MIN_DECK, low == 0 ? 0 : levels.get(low - 1) + Access.DECK, rings.subList(low, m));
-        u.verticalLadder(a, a, wall, t, m == 0 ? 0 : levels.getLast() + Access.DECK, level + Access.DECK + Access.LANDING, false);
+        u.verticalLadder(a, a, wall, skirt, u.shape.support(), t, m == 0 ? 0 : levels.getLast() + Access.DECK, level + Access.DECK + Access.LANDING, false);
         topDeck(u, a, wall, level, t, girder);
     }
 
@@ -101,13 +102,14 @@ final class HydroprocessingParts {
      * {@link #TOP_DECK} wide beyond the cladding's tangent square, its corners round the body filled, the caged ladder at
      * angle {@code t} (0, π/2 or π) coming up through a hole in the band on its side, the handrail running on over the
      * hole's outer side (the kit's {@link ProcessUnit#squareDeck}). Four girders {@code girder} deep under the square's
-     * inner edge bear on the shell at its sides, the one on the ladder's side open round its rails.
+     * inner edge bear on the shell at its sides, the one on the ladder's side open round its rails; the band beyond them
+     * lies on bearers from the girders' faces, each with a knee brace back to the girder's foot.
      */
     static void topDeck(ProcessUnit u, double a, double wall, int level, double t, double girder) {
         double in = wall + Access.GAP, outer = wall + TOP_DECK, hole = Access.CAGE_HALF + .2, keep = Access.LADDER_HALF + .12, lo = level - girder, gw = GIRDER_WIDTH;
         double[] out = outward(t);
         int sx = (int) Math.round(out[0]), sz = (int) Math.round(out[2]);
-        u.squareDeck(a - outer, a + outer, a - outer, a + outer, level, sz != 0 ? 0 : 2, a, in, new double[]{a}, in, 24, Access.BRACKETS | Access.RAILED, null,
+        u.squareDeck(a - outer, a + outer, a - outer, a + outer, level, sz != 0 ? 0 : 2, a, in, new double[]{a}, in, 24, Access.RAILED | Access.WALL_EDGE, null,
                 new double[]{sx + sz, a - hole, a + hole});
         // The girders {x0, z0, x1, z1}: front and back the square's whole length, left and right between them.
         double[][] girders = {{a - outer, a - in - gw, a + outer, a - in}, {a - outer, a + in, a + outer, a + in + gw}, {a + in, a - in, a + in + gw, a + in},
@@ -125,6 +127,43 @@ final class HydroprocessingParts {
             b0[run] = a + keep;
             u.beam(p0, a1);
             u.beam(b0, p1);
+        }
+        // A lug on the shell under each girder's middle; the ladder's side hangs between its neighbours.
+        for (int k = 0; k < 4; k++) {
+            if (k == side) continue;
+            int sign = k == 0 || k == 3 ? -1 : 1, off = k < 2 ? 2 : 0;
+            double[] p0 = {a - .15, lo, a - .15}, p1 = {a + .15, level, a + .15};
+            p0[off] = a + Math.min(sign * (wall - .06), sign * in);
+            p1[off] = a + Math.max(sign * (wall - .06), sign * in);
+            u.box(p0, p1, Mesh.ALL_FACES, Material.STEELWORK, false);
+        }
+        // Bearers under the band at its strips' posts; a knee where the girder stands behind.
+        double root = in + gw - .01, tip = outer - .05, reach = Math.min(tip - root - .1, 1.5 * girder);
+        for (int k = 0; k < 4; k++) {
+            boolean across = k < 2;
+            int sign = k == 0 || k == 3 ? -1 : 1, out1 = across ? 2 : 0;
+            double[] along = across ? new double[]{1, 0, 0} : new double[]{0, 0, 1};
+            var stations = new ArrayList<Double>();
+            if (k == side)
+                for (double s : Access.posts(outer - hole)) {
+                    stations.add(s - outer);
+                    stations.add(s + hole);
+                }
+            else {
+                double half = across == (side < 2) ? outer : in;
+                for (double s : Access.posts(2 * half)) stations.add(s - half);
+            }
+            for (double s : stations) {
+                double[] from = across ? new double[]{a + s, level - .04, a + sign * root} : new double[]{a + sign * root, level - .04, a + s};
+                double[] to = from.clone(), foot = from.clone(), head = from.clone();
+                to[out1] = a + sign * tip;
+                foot[1] = lo + .05;
+                foot[out1] -= sign * .03;
+                head[1] = level - .07;
+                head[out1] += sign * reach;
+                u.mesh.bar(from, to, Access.BAR * 1.5, UP, Material.STEELWORK);
+                if (across || Math.abs(s) <= in) u.mesh.bar(foot, head, Access.BAR, along, Mesh.NO_ENDS, Material.STEELWORK);
+            }
         }
     }
 
