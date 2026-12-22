@@ -3,7 +3,7 @@
 Purpose: the merge `0e44254e8` (0.44.0, designed catalysts and the trickle-bed reactor) reviewed for unreasonable designs and
 interactions, its duplicate and unused code removed.
 
-Status: in progress since 2026-12-22, on `claude/funny-kapitsa-11e901` from `main` at `0e44254e8`. Not merged, not pushed.
+Status: merged into local `main` as 0.44.1 on 2026-12-22, from `claude/funny-kapitsa-11e901`. Not pushed.
 
 Class (`COLLABORATION.md` section 4): PHYSICS. The reactor's cycle and its readings move; no saved format's number
 changes.
@@ -47,7 +47,12 @@ interactions".
 - The owner's answers (`select --since ef2875ab0`, no FULL line): `test` 709 classes, 4,424 tests, `holdGates` 11 classes,
   `equipmentGates` 18 classes, 200 tests, all passed; GameTest batches `reactor`, `catalyst`, `plant-sheet`: 8 of 8.
   `ReactorMemoryTest`: 31,160 and 32,488 B of 32,768. The language files hold the same 7,344 keys each.
-- Not run: the final lane, a campaign, a client check.
+- The final lane (`lane.sh head` at `23a1f16c7`, 4 workers beside another session's run): 770 test classes, all passed; chain-100
+  exact (deviation 0); 199 GameTests of 199; the campaign clean but for cold seeds 226 (Newton iteration limit) and 514
+  (attempt limit), held in every stored lane since 2026-12-07.
+- Not run: a client check.
+- Tools: `heat-gui-renders` kept (its renders follow the pages). No tool folder removed. Tutorial: the hydrotreating steps and
+  the reactor's and the shop's tours say what is now true.
 
 ## Results that moved
 
@@ -71,3 +76,4 @@ interactions".
 - 2026-12-22: one port-account class for the cut units (owner: "Do this task here"); no result moved.
 - 2026-12-22: the owner's answers to Q1 to Q7 built: oxygen burns, coke has the oil's mass, no wait for a late table, quench
   sets as flows, `zoneCapacities` removed.
+- 2026-12-22: merged into local `main` as 0.44.1 (owner: "Merge as 0.44.1").
