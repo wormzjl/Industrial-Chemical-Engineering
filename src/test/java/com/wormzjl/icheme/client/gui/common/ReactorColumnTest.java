@@ -77,6 +77,12 @@ public class ReactorColumnTest {
                 p.zoneInletKelvin(), p.inletKelvin(), p.outletKelvin(), p.allowedPressureDrop(), p.hydrogenPerFeed(), null, held);
     }
 
+    /** {@code page} whose table notes {@code notices}. */
+    private static FluidView.Reactor noted(FluidView.Reactor p, List<String> notices) {
+        return new FluidView.Reactor(p.outletSet(), p.quenchSets(), p.designed(), p.catalystKilograms(), p.feed(), p.hydrogen(), p.wellKelvin(), p.zoneRise(), p.zoneMean(),
+                p.averageKelvin(), p.pressureDrop(), p.quenchTakes(), p.sulfurRemoved(), p.nitrogenRemoved(), p.conditions(), notices, p.notices(), p.converting());
+    }
+
     /** The input of {@code page} for a reactor whose distributors inject as {@code injects}; {@code state} each filled zone's (null: unknown). */
     public static ReactorColumn.Input input(boolean[] injects, FluidView.Reactor page, ReactorColumn.State state) {
         var zones = new ArrayList<ReactorColumn.Zone>();
@@ -335,14 +341,31 @@ public class ReactorColumnTest {
         var t = new HeatControlColumnTest.Recording();
         var injects = new boolean[]{true};
         var short_ = page(injects, true, 2, List.of("HYDROGEN_SHORT", "QUENCH_SHORT"));
-        assertEquals(t.get("reactor_condition.hydrogen_short") + " · " + t.get("reactor_condition.quench_short"), ReactorColumn.status(short_, "RUNNING", t));
+        assertEquals(t.get("status.hydrogen_short") + " · " + t.get("reactor_condition.quench_short"), ReactorColumn.status(short_, "RUNNING", t));
         assertNull(ReactorColumn.status(page(injects, true, 2, List.of()), "RUNNING", t), "no condition: the engine's words");
         assertNull(ReactorColumn.status(short_, "HELD: the island waits", t), "a hold first");
         assertNull(ReactorColumn.status(page(injects, false, 2, List.of()), "WAITING: the unit's first cycle", t));
         assertNull(ReactorColumn.status(null, "RUNNING", t));
         // Every condition a cycle can raise has its words.
-        for (var condition : com.wormzjl.icheme.science.reactor.BedCycle.Condition.values())
-            assertNotNull(ReactorColumn.status(page(injects, true, 2, List.of(condition.name())), "RUNNING", t));
+        var every = new ArrayList<String>();
+        for (var condition : com.wormzjl.icheme.science.reactor.BedCycle.Condition.values()) {
+            every.add(condition.name());
+            assertNotNull(ReactorColumn.status(page(injects, true, 2, List.of(condition.name())), "RUNNING", t), condition.name());
+        }
+        // So has everything its table notes, with no condition beside it.
+        for (var notice : com.wormzjl.icheme.science.reactor.BedTable.Notice.values()) {
+            every.add(notice.name());
+            assertNotNull(ReactorColumn.status(noted(page(injects, true, 2, List.of()), List.of(notice.name())), "RUNNING", t), notice.name());
+        }
+        assertEquals(java.util.Set.copyOf(every), java.util.Set.copyOf(ReactorColumn.GRAVEST), "each has its place");
+        assertEquals(every.size(), ReactorColumn.GRAVEST.size(), "once");
+        // The five alarms show by their own lines; the gravest leads whichever list it came in.
+        for (var alarm : com.wormzjl.icheme.runtime.fluid.EquipmentAlarm.REACTOR)
+            assertEquals(t.get("status." + alarm.name().toLowerCase(Locale.ROOT)), ReactorColumn.status(noted(page(injects, true, 2, List.of()), List.of(alarm.name())), "RUNNING", t));
+        var both = noted(page(injects, true, 2, List.of("HYDROGEN_SHORT")), List.of("LOW_WETTING", "PRESSURE_DROP_HIGH", "EXCURSION"));
+        assertEquals(String.join(" · ", t.get("status.excursion"), t.get("status.pressure_drop_high"), t.get("status.hydrogen_short"), t.get("reactor_condition.low_wetting")),
+                ReactorColumn.status(both, "RUNNING", t));
+        assertNull(ReactorColumn.status(both, "HELD: the island waits", t), "a hold first");
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
