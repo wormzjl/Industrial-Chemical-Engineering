@@ -142,14 +142,16 @@ public final class CrudeUnitPlant {
      * name ({@code offgas}, {@code water}, {@code distillate}, {@code drawN}, {@code bottoms}) over {@code productBore}, and a
      * bore by internal line name ({@link Rig#routes}: {@code overhead}, {@code receiver out}, {@code reflux}, {@code paN draw},
      * {@code paN return}, {@code condenser water}, {@code paN water}; a line not named stays as laid), and the cost of a bend
-     * in pipes for the lines between units ({@code PlantBuilder#bendCost}: 0, the shortest line of any shape).
+     * in pipes for the lines between units ({@code PlantBuilder#bendCost}: 0, the shortest line of any shape). A column under
+     * vacuum ({@link VacuumUnitPlant.Vacuum}, batch 2026-12-22-test-world-vacuum-unit): its charge pump and heater ahead of it and the
+     * pumps its products leave through; its steam and its cooling water stay from generators.
      */
     public record Options(double scale, @Nullable java.util.function.Function<MaterialCatalog, V3ColumnInput> design, ColumnComponents.Condenser condenser,
                    EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
                    double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout,
                    @Nullable Double diameter, @Nullable EquipmentShape refluxPumpUnit, List<EquipmentShape> pumpUnits, List<EquipmentShape> coolerUnits,
                    Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat, ColumnDesignSpecs designSpecs,
-                   @Nullable Utilities utilities) {
+                   @Nullable Utilities utilities, @Nullable VacuumUnitPlant.Vacuum vacuum) {
         /** The fixed units of the column tests and the failure-modes plants: the steam and the condenser's water from generators. */
         public static final Options REVIEW = new Options(SCALE, null, ColumnComponents.Condenser.EXCHANGER, exchanger(CONDENSER_SIZE), null,
                 PlantBuilder.unit(Kind.EXCHANGER), null, FEED_BORE, STEAM_BORE, 0, 0, false, false, Layout.REVIEW);
@@ -168,7 +170,7 @@ public final class CrudeUnitPlant {
                 @Nullable Double diameter, @Nullable EquipmentShape refluxPumpUnit, List<EquipmentShape> pumpUnits, List<EquipmentShape> coolerUnits,
                 Map<String, Double> productBores, Map<String, Double> lineBores, int bendCost, @Nullable Preheat preheat, ColumnDesignSpecs designSpecs) {
             this(scale, design, condenser, condenserUnit, trimUnit, coolerUnit, kettleUnit, feedBore, steamBore, waterBore, productBore, motors, shutoffs, layout,
-                    diameter, refluxPumpUnit, pumpUnits, coolerUnits, productBores, lineBores, bendCost, preheat, designSpecs, null);
+                    diameter, refluxPumpUnit, pumpUnits, coolerUnits, productBores, lineBores, bendCost, preheat, designSpecs, null, null);
         }
 
         /** The design's diameter, the least pumps, {@code coolerUnit} on every pumparound, the product lines at {@code productBore}. */
@@ -176,7 +178,7 @@ public final class CrudeUnitPlant {
                 EquipmentShape condenserUnit, @Nullable EquipmentShape trimUnit, EquipmentShape coolerUnit, @Nullable EquipmentShape kettleUnit,
                 double feedBore, double steamBore, double waterBore, double productBore, boolean motors, boolean shutoffs, Layout layout) {
             this(scale, design, condenser, condenserUnit, trimUnit, coolerUnit, kettleUnit, feedBore, steamBore, waterBore, productBore, motors, shutoffs, layout,
-                    null, null, List.of(), List.of(), Map.of(), Map.of(), 0, null, ColumnDesignSpecs.EMPTY, null);
+                    null, null, List.of(), List.of(), Map.of(), Map.of(), 0, null, ColumnDesignSpecs.EMPTY, null, null);
         }
 
         public EquipmentShape pumpUnit(int j) {
@@ -317,7 +319,7 @@ public final class CrudeUnitPlant {
                       List<EquipmentShape> coolers, List<EquipmentShape> pumps, Map<String, Double> bores, Map<String, Double> lines,
                       EquipmentShape chargePump, EquipmentShape exchanger, EquipmentShape heater, int heaters, double fuelBore, double chargeSetFlow,
                       EquipmentShape desalter, EquipmentShape washPump, EquipmentShape startupHeater, double startupFuelBore, byte[] sheetFile,
-                      ColumnDesignSpecs designSpecs, byte[] simulatorCase, SizedUtilities utilities) {
+                      ColumnDesignSpecs designSpecs, byte[] simulatorCase, SizedUtilities utilities, Residue residue) {
         /** Read-only: one plant's sizes serve every build of the game's run ({@link SizingCache}). */
         public SizedPlant {
             coolers = List.copyOf(coolers);
@@ -337,6 +339,16 @@ public final class CrudeUnitPlant {
         @Override
         public byte[] simulatorCase() {
             return simulatorCase.clone();
+        }
+    }
+
+    /**
+     * The residue as the sized run sends it out of the residue exchanger: mol/s by compound and K. A vacuum unit's feed is a share
+     * of it ({@link VacuumUnitPlant}).
+     */
+    public record Residue(Map<String, Double> amounts, double temperature) {
+        public Residue {
+            amounts = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(amounts));
         }
     }
 
@@ -792,7 +804,7 @@ public final class CrudeUnitPlant {
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
                 chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump,
                 startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase,
-                utilities);
+                utilities, residue(streamsRun.get(RESIDUE), thermo.model().components()));
     }
 
     /**
@@ -915,7 +927,7 @@ public final class CrudeUnitPlant {
     }
 
     /** Saves results only from the split sheet. A display case without a steady result still opens as an editable sheet. */
-    private static byte[] simulatorCase(Flowsheet sheet, FlowsheetRun sizedRun, FlowThermo thermo) {
+    static byte[] simulatorCase(Flowsheet sheet, FlowsheetRun sizedRun, FlowThermo thermo) {
         var bytes = FlowsheetFile.write(sheet);
         var run = FlowsheetEngine.run(sheet, thermo.catalog(), thermo.checkpoint(), sizedRun, FlowsheetSolver.Progress.NONE);
         if (run.status() != FlowsheetRun.Status.STEADY) {
@@ -994,7 +1006,7 @@ public final class CrudeUnitPlant {
      * burners' share ({@code Burners}: the heater takes 80 % of the fuel's heat) at its lower heating value, 50.0 MJ/kg, at the
      * design flow, on Auto's line rule for gas.
      */
-    private static double fuel(double duty) {
+    static double fuel(double duty) {
         double mass = duty / .80 / METHANE_LHV * DesignBasis.DEFAULT.designFlow();
         var size = gas(mass, "heater's fuel");
         IChemE.LOGGER.info("review_operation sizing line=\"fuel\" heater_MW={} kg_s={} bore={} runs={}", String.format(Locale.ROOT, "%.1f", duty / 1e6),
@@ -1010,6 +1022,13 @@ public final class CrudeUnitPlant {
         var size = com.wormzjl.icheme.science.flowsheet.sizing.LineSizing.auto(line).size();
         if (size == null) throw new IllegalStateException("No line size takes the " + what + ", " + mass + " kg/s");
         return size;
+    }
+
+    private static Residue residue(com.wormzjl.icheme.science.flowsheet.FlowStream stream, List<String> components) {
+        var amounts = new LinkedHashMap<String, Double>();
+        double[] n = stream.amounts();
+        for (int i = 0; i < n.length; i++) if (n[i] > 0) amounts.put(components.get(i), n[i]);
+        return new Residue(amounts, stream.temperature());
     }
 
     /** The crude unit's sheet names (owner, 2026-11-17): its feed, units and the streams between them. */
@@ -1068,7 +1087,7 @@ public final class CrudeUnitPlant {
         return "crude " + (k + 1);
     }
 
-    private static com.wormzjl.icheme.science.flowsheet.Params json(String text) {
+    static com.wormzjl.icheme.science.flowsheet.Params json(String text) {
         return new com.wormzjl.icheme.science.flowsheet.Params(com.google.gson.JsonParser.parseString(text).getAsJsonObject());
     }
 
@@ -1083,20 +1102,20 @@ public final class CrudeUnitPlant {
         return new Flowsheet.Stream(sheetName(rig), sheetName(rig), new Flowsheet.End(TOWER, port), null, null);
     }
 
-    private static com.wormzjl.icheme.science.flowsheet.FlowsheetRun steady(com.wormzjl.icheme.science.flowsheet.FlowsheetRun run, String what) {
+    static com.wormzjl.icheme.science.flowsheet.FlowsheetRun steady(com.wormzjl.icheme.science.flowsheet.FlowsheetRun run, String what) {
         if (run.status() != com.wormzjl.icheme.science.flowsheet.FlowsheetRun.Status.STEADY)
             throw new IllegalStateException("The review plant's sizing " + what + " is " + run.status() + ": " + (run.log().isEmpty() ? "no message" : run.log().getFirst()));
         return run;
     }
 
-    private static SheetSizing.SizedUnit require(SheetSizing.Sized sized, String id) {
+    static SheetSizing.SizedUnit require(SheetSizing.Sized sized, String id) {
         var unit = sized.units().get(id);
         if (unit == null || unit.size() == null) throw new IllegalStateException("The sizing gave " + id + " no size: " + (unit == null ? "absent" : offGreen(unit.rating())));
         return unit;
     }
 
     /** A sized pump's shape: the rig drives a centrifugal casing, built at its sized duty ({@link PumpSizing#built(SheetSizing.SizedUnit)}). */
-    private static EquipmentShape pump(SheetSizing.SizedUnit unit) {
+    static EquipmentShape pump(SheetSizing.SizedUnit unit) {
         if (!(unit.size() instanceof PumpSizing.Size pump)) throw new IllegalStateException("The sized pump is " + unit.size() + ": the rig builds a centrifugal pump");
         var shape = PumpSizing.built(unit);
         if (shape == null) throw new IllegalStateException("The constructor refuses the sized pump " + pump + " at " + PumpSizing.Duty.of(unit.rating()));
@@ -1111,12 +1130,12 @@ public final class CrudeUnitPlant {
         return size.runs() == 1 ? size.bore() : Math.min(PipeSizes.MAX_BORE, Math.ceil(size.bore() * Math.sqrt(size.runs()) * 20 - 1e-9) / 20);
     }
 
-    private static String describe(EquipmentShape shape) {
+    static String describe(EquipmentShape shape) {
         return String.format(Locale.ROOT, "%s:%.2fx%.1f:support=%d%s", shape.kind(), shape.diameter(), shape.tangentLength(), shape.support(),
                 shape.kind() == Kind.EXCHANGER ? ":" + shape.exchangerType() : "");
     }
 
-    private static List<String> offGreen(Rating rating) {
+    static List<String> offGreen(Rating rating) {
         var out = new ArrayList<String>();
         for (var r : rating.readings())
             if (r.lamp() != Lamp.GREEN && r.lamp() != Lamp.NONE)
@@ -1260,7 +1279,7 @@ public final class CrudeUnitPlant {
         java.util.function.Function<MaterialCatalog, V3ColumnInput> designed = c -> delivered(
                 com.wormzjl.icheme.science.column.v3.V3ColumnPresets.input(c.presets().column(c.presets().network().defaultColumnPreset()), c), delivered);
         return new Options(SIZED_SCALE, designed, ColumnComponents.Condenser.EXCHANGER, s.condenser(), null, s.coolers().getFirst(), null, s.lines().get(CHARGE), steam, 0, 0, true, false, layout,
-                s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, lineBores, BEND_COST, preheat, s.designSpecs(), utilities);
+                s.diameter(), s.refluxPump(), s.pumps(), s.coolers(), bores, lineBores, BEND_COST, preheat, s.designSpecs(), utilities, null);
     }
 
     /**
@@ -1306,6 +1325,10 @@ public final class CrudeUnitPlant {
         public BlockPos chargeEnd;
         /** The charge pump ({@link Options#preheat}), or null; its drive regulates its discharge pressure with a desalter, else its flow ({@link #holdCharge}). */
         public Vessel chargePump;
+        /** The vacuum pump on the receiver of a column under vacuum ({@link Options#vacuum}), or its steam ejector and the motive steam's generator, or null; every other pump its products leave through, by the product line's name. */
+        public Vessel vacuumPump, ejector;
+        public BlockPos motive;
+        public final java.util.Map<String, Vessel> productPumps = new java.util.LinkedHashMap<>();
         /** The crude-to-residue exchanger at the end of the preheat train, or null without preheat. */
         public Vessel residueExchanger;
         /** The desalter and the wash pump ({@link Preheat#desalting}), or null; the wash pump's drive regulates its discharge pressure as the charge pump's ({@link #holdCharge}). */
@@ -1340,8 +1363,10 @@ public final class CrudeUnitPlant {
         public final java.util.Map<String, Double> laidBores = new java.util.LinkedHashMap<>();
         /** The units as placed: the condenser's, the trim's, the receiver, the pumps (the reflux pump first), the coolers, the kettle. */
         public final List<Vessel> condensers = new ArrayList<>(), trims = new ArrayList<>(), pumps = new ArrayList<>(), coolers = new ArrayList<>(), motors = new ArrayList<>();
-        /** The sized plant's motors' power sources, one a motor in {@link #motors}' order; empty where the plant wires none. */
+        /** The sized plant's motors' power sources, one a motor in {@link #motors}' order; empty where the plant wires none. A unit whose terminal box its shell encloses follows them. */
         public final List<BlockPos> motorSources = new ArrayList<>();
+        /** What each of {@link #motorSources} feeds through a power cable: the motors, then such units ({@link #power}). */
+        private final List<Vessel> cabled = new ArrayList<>();
         private boolean motorsWired;
         private boolean columnDriveCablesLaid;
         public Vessel kettle;
@@ -1387,9 +1412,12 @@ public final class CrudeUnitPlant {
             var choices = new ColumnComponents.Choices(options.condenser(), ColumnComponents.Pump.STANDARD, java.util.Collections.nCopies(pumparounds, ColumnComponents.Pump.STANDARD),
                     new ColumnComponents.Units(layout.condenser().size(), 1, java.util.Collections.nCopies(pumparounds, 1), Math.max(1, layout.trim().size())),
                     new ColumnComponents.Exchangers(type(options.condenserUnit()), options.trimUnit() == null ? com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD : type(options.trimUnit()), coolerTypes));
+            var vacuum = options.vacuum();
+            if (vacuum != null) choices = choices.withVacuum(vacuum.kind());
             var placedDesign = ColumnDesign.of(input, choices);
             design = new ColumnDesign(placedDesign.trays().withDesignSpecs(options.designSpecs()), placedDesign.diameter());
-            var shape = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH, EquipmentShape.minimumSkirt(design.diameter()));
+            var shape = EquipmentShape.column(design.diameter(), design.trays(), EquipmentShape.Heading.NORTH,
+                    options.vacuum() == null ? EquipmentShape.minimumSkirt(design.diameter()) : options.vacuum().skirt());
             ColumnDesign.misfit(shape).ifPresent(reason -> {
                 throw new IllegalStateException(reason);
             });
@@ -1425,6 +1453,16 @@ public final class CrudeUnitPlant {
                     startupHeater = plant.place(d.startupHeater(), d.startupHeaterAt().getX(), 0, d.startupHeaterAt().getZ());
                 }
             }
+            if (vacuum != null) {
+                if (preheat != null || !options.motors()) throw new IllegalStateException("A column under vacuum has its own charge pump and heater, and its motors on FE");
+                chargePump = this.chargePump = vacuum.chargePump().place(plant);
+                for (var h : vacuum.heaters()) heaters.add(h.place(plant));
+                heater = heaters.getFirst();
+                pumps.add(chargePump);
+                if (vacuum.kind().pump()) vacuumPump = vacuum.holder().place(plant);
+                else ejector = vacuum.holder().place(plant);
+                vacuum.productPumps().forEach((name, unit) -> productPumps.put(name, unit.place(plant)));
+            }
             if (design.components().kettle()) {
                 var k = java.util.Objects.requireNonNull(layout.kettle(), "the design has a kettle: the layout places it");
                 kettle = plant.place(java.util.Objects.requireNonNull(options.kettleUnit()), k.getX(), k.getY(), k.getZ());
@@ -1443,11 +1481,16 @@ public final class CrudeUnitPlant {
             // last, so the motors stay in driven()'s order (its source follows them, Rig#motorsWired).
             if (options.motors()) for (var pump : driven()) motors.add(plant.motor(pump));
             if (cwPump != null) motors.add(plant.motor(cwPump));
+            if (vacuumPump != null) {
+                // A vacuum pump's motor on the most its curve takes, at its own speed.
+                var law = UnitDesign.vacuumPump(vacuumPump.shape());
+                motors.add(plant.motor(vacuumPump, com.wormzjl.icheme.science.machine.Motor.ratingFor(1.2 * law.maximumShaftPower()) / 1000, law.ratedSpeed() > 2000 ? 2 : law.ratedSpeed() > 1200 ? 4 : 6, law.ratedSpeed()));
+            }
 
             // Boundary lines: the feed and steam valves point at the column, the products' away from it.
             var generator = ModBlocks.FLUID_GENERATOR.get().defaultBlockState();
             var sink = ModBlocks.FLUID_VOID.get().defaultBlockState();
-            if (openFeed || preheat != null) feedLine = line(column, Role.FEED, 0, false, null, "feed");
+            if (openFeed || preheat != null || vacuum != null) feedLine = line(column, Role.FEED, 0, false, null, "feed");
             else feed = line(column, Role.FEED, 0, false, generator, "feed");
             BlockPos bottomsLine = null;
             if (preheat != null) {
@@ -1458,10 +1501,10 @@ public final class CrudeUnitPlant {
                 // The bottoms to the residue exchanger's shell, the residue out of it to its void.
                 bottomsLine = line(column, Role.BOTTOMS, 0, true, null, BOTTOMS);
                 sinks.add(line(exchanger, Role.SHELL_OUTLET, 0, true, sink, RESIDUE));
-                for (var h : heaters) power(h);
                 // The sized plant's motors (owner, 2026-12-01: motors on FE, no creative motor): a motor's terminal box stands
                 // inside its shell, so each gets a source nearby and a power cable to its socket ({@link #motorsWired}).
-                for (var m : motors) motorSources.add(source(m.origin(), 3));
+                for (var m : motors) cabled(m);
+                for (var h : heaters) power(h);
                 // The desalter: fresh water into the wash pump, the brine out to its void, FE at its transformer's terminal box
                 // (every terminal feeds the one store, the field's).
                 if (desalter != null) {
@@ -1474,6 +1517,19 @@ public final class CrudeUnitPlant {
                     fuels.add(startupFuel);
                     power(startupHeater);
                 }
+            }
+            if (vacuum != null) {
+                // The residue into the charge pump and the heater's fuel gas, as the crude unit's; each product out of its own
+                // pump, the off gas out of the vacuum pump: the boundary valves stand on the pumps' discharges. Behind an ejector
+                // the receiver's gas and water leave it straight, and the motive steam comes in through a valve of its own.
+                feed = supplyLine(chargePump, Role.SUCTION, generator, VacuumUnitPlant.FEED);
+                for (int k = 0; k < heaters.size(); k++) fuels.add(supplyLine(heaters.get(k), Role.FUEL, generator, "fuel" + (k + 1)));
+                for (var m : motors) cabled(m);
+                for (var h : heaters) power(h);
+                for (var p : productPumps.entrySet()) sinks.add(line(p.getValue(), Role.DISCHARGE, 0, true, sink, p.getKey()));
+                sinks.add(vacuumPump != null ? line(vacuumPump, Role.DISCHARGE, 0, true, sink, "offgas") : line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
+                if (!productPumps.containsKey("water")) sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
+                if (ejector != null) motive = line(ejector, Role.MOTIVE, 0, false, generator, "motive");
             }
             // The steam: from a generator, or with the plant's own boilers an open end their header joins (laid with the units' lines).
             if (utilities != null) steamLine = line(column, Role.STEAM, 0, false, null, "steam1");
@@ -1495,10 +1551,12 @@ public final class CrudeUnitPlant {
                 sinks.add(line(tower, Role.BLOWDOWN, 0, true, sink, "tower blowdown", false));
                 power(tower);
             }
-            for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
-            if (preheat == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
-            sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
-            sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
+            if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
+            if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
+            if (vacuum == null) {
+                sinks.add(line(drum, Role.VAPOUR_OUTLET, 0, true, sink, "offgas"));
+                sinks.add(line(drum, Role.BOOT_DRAIN, 0, true, sink, "water"));
+            }
             // The condenser's water: a generator into its tubes, out into a void (the trim's, with air then water).
             // With the plant's own tower, its loop runs through the tubes instead (laid with the units' lines, layLoop).
             var cooled = cooled();
@@ -1512,7 +1570,9 @@ public final class CrudeUnitPlant {
             // The overhead: column, condenser (an air cooler's process side, then the trim's shell, or an exchanger's shell),
             // receiver, reflux pump, the distillate's tee, the reflux back.
             if (options.condenser() == ColumnComponents.Condenser.EXCHANGER) {
-                var in = laid("overhead", plant.route(PlantBuilder.front(column, Role.VAPOUR_OUTLET), PlantBuilder.front(condensers.getFirst(), Role.SHELL_INLET)));
+                // An ejector stands on it, before the condenser.
+                if (ejector != null) laid("overhead", plant.route(PlantBuilder.front(column, Role.VAPOUR_OUTLET), PlantBuilder.front(ejector, Role.SUCTION)));
+                var in = laid("overhead", plant.route(ejector != null ? PlantBuilder.front(ejector, Role.DISCHARGE) : PlantBuilder.front(column, Role.VAPOUR_OUTLET), PlantBuilder.front(condensers.getFirst(), Role.SHELL_INLET)));
                 var out = laid("overhead", plant.route(PlantBuilder.front(condensers.getFirst(), Role.SHELL_OUTLET), PlantBuilder.front(drum, Role.SIDE)));
                 // Every further shell in parallel with the first, as an air cooler's banks.
                 for (var shell : condensers.subList(1, condensers.size())) {
@@ -1554,6 +1614,7 @@ public final class CrudeUnitPlant {
                 plant.route(PlantBuilder.front(kettle, Role.VAPOUR_OUTLET), PlantBuilder.front(column, Role.VAPOUR_RETURN));
             }
             if (preheat != null) layPreheat(chargePump, exchanger, bottomsLine);
+            if (vacuum != null) layVacuum();
             if (utilities != null) {
                 laySteam();
                 layLoop();
@@ -1624,17 +1685,40 @@ public final class CrudeUnitPlant {
             }
             int n = coolers.size();
             laid(preheat(n), plant.route(from, PlantBuilder.front(exchanger, Role.TUBE_INLET)));
-            // The first heater on the line's own path, each further one's convection inlet off it; every radiant outlet onto the charge line.
-            var heated = laid(preheat(n + 1), plant.route(PlantBuilder.front(exchanger, Role.TUBE_OUTLET), PlantBuilder.front(heater, Role.CONVECTION_INLET)));
+            layHeaters(PlantBuilder.front(exchanger, Role.TUBE_OUTLET), preheat(n + 1));
+            laid(BOTTOMS, toOpen(PlantBuilder.front(exchanger, Role.SHELL_INLET), bottomsLine, out(plant.column, Role.BOTTOMS, 0)));
+        }
+
+        /**
+         * The fired heaters' lines: {@code from} into the first heater's convection coil as the internal line {@code name}, each
+         * further one's convection inlet off it; each convection coil into its radiant passes; every radiant outlet onto the
+         * column's feed line ({@code charge}).
+         */
+        private void layHeaters(BlockPos from, String name) {
+            var heated = laid(name, plant.route(from, PlantBuilder.front(heater, Role.CONVECTION_INLET)));
             var out = laid(CHARGE, toOpen(front(heater, Role.RADIANT_OUTLET, 0), feedLine, out(plant.column, Role.FEED, 0)));
             chargeEnd = out.getLast();
             for (var h : heaters) {
-                if (h != heater) laid(preheat(n + 1), plant.join(heated, PlantBuilder.front(h, Role.CONVECTION_INLET)));
+                if (h != heater) laid(name, plant.join(heated, PlantBuilder.front(h, Role.CONVECTION_INLET)));
                 var radiant = laid(CHARGE, plant.route(PlantBuilder.front(h, Role.CONVECTION_OUTLET), front(h, Role.RADIANT_INLET, 0)));
                 for (int k = 1; k < count(h, Role.RADIANT_INLET); k++) laid(CHARGE, plant.join(radiant, front(h, Role.RADIANT_INLET, k)));
                 for (int k = h == heater ? 1 : 0; k < count(h, Role.RADIANT_OUTLET); k++) laid(CHARGE, plant.join(out, front(h, Role.RADIANT_OUTLET, k)));
             }
-            laid(BOTTOMS, toOpen(PlantBuilder.front(exchanger, Role.SHELL_INLET), bottomsLine, out(plant.column, Role.BOTTOMS, 0)));
+        }
+
+        /**
+         * A vacuum unit's own lines (batch 2026-12-22-test-world-vacuum-unit): the residue from the charge pump through the heater
+         * to the column's feed line; the receiver's vapour to a vacuum pump; the boot's water behind one, each side draw and the
+         * bottoms to the pump that lifts it, each the internal line {@code <product> suction}.
+         */
+        private void layVacuum() {
+            layHeaters(PlantBuilder.front(chargePump, Role.DISCHARGE), VacuumUnitPlant.PUMPED);
+            if (vacuumPump != null) laid("offgas suction", plant.route(PlantBuilder.front(plant.drum, Role.VAPOUR_OUTLET), PlantBuilder.front(vacuumPump, Role.SUCTION)));
+            for (var p : productPumps.entrySet()) {
+                var from = p.getKey().equals("water") ? PlantBuilder.front(plant.drum, Role.BOOT_DRAIN) : p.getKey().equals(BOTTOMS) ? PlantBuilder.front(plant.column, Role.BOTTOMS)
+                        : front(plant.column, Role.DRAW, Integer.parseInt(p.getKey().substring("draw".length())) - 1);
+                laid(p.getKey() + " suction", plant.route(from, PlantBuilder.front(p.getValue(), Role.SUCTION)));
+            }
         }
 
         /**
@@ -1690,6 +1774,12 @@ public final class CrudeUnitPlant {
             throw new IllegalStateException("No free cell for a power source near " + near.toShortString());
         }
 
+        /** {@code vessel}'s own power source nearby, a power cable to its socket laid once both are bound ({@link #motorsWired}). */
+        private void cabled(Vessel vessel) {
+            cabled.add(vessel);
+            motorSources.add(source(vessel.origin(), 3));
+        }
+
         /**
          * The motors' FE (sized plant): once every motor's power socket and every source's sockets are bound, one power cable
          * from each motor's source to its socket, laid once. True when laid, or with no motor to wire.
@@ -1697,11 +1787,11 @@ public final class CrudeUnitPlant {
         public boolean motorsWired() {
             if (motorsWired || motorSources.isEmpty()) return true;
             var power = com.wormzjl.icheme.science.equipment.CableMedium.POWER;
-            for (var m : motors) if (PlantBuilder.port(plant, m.origin(), power) == null) return false;
+            for (var m : cabled) if (PlantBuilder.port(plant, m.origin(), power) == null) return false;
             for (var at : motorSources)
                 if (!(plant.level.getBlockEntity(at) instanceof com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity s) || s.powerPorts().size() < 6) return false;
-            for (int i = 0; i < motors.size(); i++) {
-                var target = java.util.Objects.requireNonNull(PlantBuilder.port(plant, motors.get(i).origin(), power));
+            for (int i = 0; i < cabled.size(); i++) {
+                var target = java.util.Objects.requireNonNull(PlantBuilder.port(plant, cabled.get(i).origin(), power));
                 var source = (com.wormzjl.icheme.world.level.block.entity.CreativePowerBlockEntity) plant.level.getBlockEntity(motorSources.get(i));
                 var face = source.powerPorts().stream().filter(f -> plant.level.getBlockState(f.cell()).isAir() && f.cell().getY() >= plant.base.getY())
                         .min(java.util.Comparator.comparingDouble(f -> f.cell().distSqr(target.cell())))
@@ -1709,19 +1799,26 @@ public final class CrudeUnitPlant {
                 PlantBuilder.lay(plant, List.of(face, target), power);
             }
             motorsWired = true;
-            IChemE.LOGGER.info("review_operation motors wired={} sources={}", motors.size(), motorSources.size());
+            IChemE.LOGGER.info("review_operation motors wired={} units={} sources={}", motors.size(), cabled.size(), motorSources.size());
             return true;
         }
 
         /**
          * A creative power source beside {@code vessel}'s terminal box, its burners' and fans' FE (as a player wires one), never
-         * in the cells its data socket's cable enters by ({@link #dataLead}).
+         * in the cells its data socket's cable enters by ({@link #dataLead}); where its own shell encloses the box, as a round
+         * heater's does, a source nearby and a cable to its socket ({@link #cabled(Vessel)}).
          */
         public void power(Vessel vessel) {
             var cell = ShapeRasterizer.terminal(vessel.shape());
             if (cell == null) throw new IllegalStateException("The " + vessel.shape().kind() + " has no terminal box");
             var box = vessel.origin().offset(cell.x(), cell.y(), cell.z());
             var lead = dataLead(vessel);
+            var shell = new java.util.HashSet<BlockPos>();
+            for (var c : ShapeRasterizer.layout(vessel.shape()).shell()) shell.add(vessel.origin().offset(c.x(), c.y(), c.z()));
+            if (java.util.Arrays.stream(Direction.values()).allMatch(d -> shell.contains(box.relative(d)))) {
+                cabled(vessel);
+                return;
+            }
             for (var d : Direction.values()) {
                 var at = box.relative(d);
                 if (!plant.level.getBlockState(at).isAir() || plant.devices.contains(at) || plant.reserved.contains(at) || lead.contains(at)) continue;
@@ -1760,9 +1857,14 @@ public final class CrudeUnitPlant {
 
         /** Every heater's coils fire to the tower's feed temperature (FIRING), once their registrations have applied. */
         public void fire() {
-            for (var h : heaters) fire(h, input.feedTemperatureKelvin());
+            for (var h : heaters) fire(h, coilOutlet());
             // The startup heater to the desalter's temperature: its burners fire only the shortfall, none once the crude comes hotter.
             if (startupHeater != null) fire(startupHeater, STARTUP_OUTLET);
+        }
+
+        /** The heaters' coil outlet, K: the column's feed temperature, or a vacuum unit's own, since its feed cools as it flashes into the column. */
+        public double coilOutlet() {
+            return options.vacuum() == null ? input.feedTemperatureKelvin() : options.vacuum().coilOutlet();
         }
 
         private void fire(Vessel heater, double outlet) {
@@ -1847,6 +1949,19 @@ public final class CrudeUnitPlant {
                     double bore = java.util.Objects.requireNonNull(preheat.desalting()).washBore();
                     resize(wash, bore);
                     supply(wash, bore, new FluidDeviceSpec(1, WATER_TEMPERATURE, WATER, FluidDeviceSpec.water(catalog).composition()), false);
+                }
+            } else if (options.vacuum() != null) {
+                // The residue as it leaves the crude unit, shut until the heater is lit ({@link #openCrude}); the heater's fuel gas.
+                var vacuum = options.vacuum();
+                resize(feed, vacuum.feedBore());
+                supply(feed, vacuum.feedBore(), new FluidDeviceSpec(1, vacuum.feedTemperature(), CRUDE_SUPPLY, crude(catalog)), false);
+                for (var fuel : fuels) {
+                    resize(fuel, vacuum.fuelBore());
+                    supply(fuel, vacuum.fuelBore(), new FluidDeviceSpec(1, 298.15, FUEL_SUPPLY, only(catalog, "Methane")));
+                }
+                if (motive != null) {
+                    resize(motive, VacuumUnitPlant.MOTIVE_BORE);
+                    supply(motive, VacuumUnitPlant.MOTIVE_BORE, new FluidDeviceSpec(1, VacuumUnitPlant.MOTIVE_TEMPERATURE, com.wormzjl.icheme.science.machine.SteamEjector.RATED_MOTIVE, FluidDeviceSpec.water(catalog).composition()));
                 }
             } else if (feed != null) supply(feed, options.feedBore(), new FluidDeviceSpec(1, input.feedTemperatureKelvin(), SUPPLY, crude(catalog)));
             var waterFluid = FluidDeviceSpec.water(catalog).composition();
@@ -2068,11 +2183,11 @@ public final class CrudeUnitPlant {
             return shell.fluidIdentity();
         }
 
-        /** Every pump a drive turns: {@link #pumps} and the wash pump. */
+        /** Every pump a drive turns: {@link #pumps}, a vacuum column's product pumps and the wash pump; the circulation and vacuum pumps' motors follow them. */
         public List<Vessel> driven() {
-            if (washPump == null) return pumps;
             var all = new ArrayList<>(pumps);
-            all.add(washPump);
+            all.addAll(productPumps.values());
+            if (washPump != null) all.add(washPump);
             return all;
         }
 
@@ -2105,8 +2220,8 @@ public final class CrudeUnitPlant {
             if (motorSources.isEmpty()) return true;
 
             var drives = new ArrayList<ColumnPumpDrive>();
-            for (var pump : pumps) {
-                if (pump == chargePump) continue;
+            for (var pump : driven()) {
+                if (pump == chargePump || pump == washPump) continue;
                 long fluid = fluidId(pump);
                 var driver = plant.world.shafts().driverOf(fluid);
                 if (driver == null) return false;
@@ -2147,6 +2262,10 @@ public final class CrudeUnitPlant {
          */
         public void holdCharge(String[] failure) {
             if (chargePump == null) return;
+            if (options.vacuum() != null) {
+                hold(chargePump, 0, options.vacuum().chargePressure(), "charge_pump", failure);
+                return;
+            }
             if (washPump == null) {
                 hold(chargePump, options.preheat().chargeSetFlow(), 0, "charge_pump", failure);
                 return;
@@ -2155,9 +2274,9 @@ public final class CrudeUnitPlant {
             if (failure[0] == null) hold(washPump, 0, WASH_PRESSURE, "wash_pump", failure);
         }
 
-        /** The mode the crude unit's pump drives regulate in ({@link #holdCharge}): their discharge with a desalter, else the charge pump's flow. */
+        /** The mode the charge and wash pumps' drives regulate in ({@link #holdCharge}): their discharge with a desalter or ahead of a vacuum column, else the charge pump's flow. */
         private com.wormzjl.icheme.science.machine.ShaftTrain.Mode pumpMode() {
-            return washPump != null ? com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_PRESSURE : com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW;
+            return washPump != null || options.vacuum() != null ? com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_PRESSURE : com.wormzjl.icheme.science.machine.ShaftTrain.Mode.REGULATE_FLOW;
         }
 
         /**
@@ -2211,12 +2330,27 @@ public final class CrudeUnitPlant {
                 IChemE.LOGGER.info("review_operation {} start driver={} mode={}", pump == chargePump ? "charge_pump" : "wash_pump", driver.id(), mode);
             }
             // The crude and the wash water together.
-            for (var at : java.util.Arrays.asList(feed, wash)) {
-                if (at == null) continue;
-                long id = id(at);
-                var r = plant.world.registrations().get(id);
-                if (!r.device().generatorEnabled()) plant.world.edit(id, r.revision(), r.device().withGeneratorEnabled(true), r.spec());
-            }
+            for (var at : java.util.Arrays.asList(feed, wash)) if (at != null) supply(at, true);
+        }
+
+        /** Turns the generator at {@code at} on or off. */
+        public void supply(BlockPos at, boolean on) {
+            long id = id(at);
+            var r = plant.world.registrations().get(id);
+            if (r.device().generatorEnabled() != on) plant.world.edit(id, r.revision(), r.device().withGeneratorEnabled(on), r.spec());
+        }
+
+        /** Starts or stops {@code machine}'s drive, its settings kept. */
+        public void drive(Vessel machine, boolean on) {
+            var driver = plant.world.shafts().driverOf(fluidId(machine));
+            var s = driver.settings();
+            plant.world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(driver.id(),
+                    new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(on, s.mode(), s.setPoint(), s.powerLimit(), s.ratio())));
+        }
+
+        /** The islands held now, each with its status. */
+        public List<String> heldIslands() {
+            return plant.world.diagnosticSnapshots().stream().filter(s -> s.status().startsWith("HELD")).map(s -> "island " + s.id() + " " + s.status()).toList();
         }
 
         /**
@@ -2237,7 +2371,7 @@ public final class CrudeUnitPlant {
 
         /** Whether the charge line is full to the tower's feed line and at the feed temperature, within {@link #HOT_BAND} K. */
         public boolean hot() {
-            return plant.world.view(id(chargeEnd)).status().startsWith("FULL") && chargeTemperature() >= input.feedTemperatureKelvin() - HOT_BAND;
+            return plant.world.view(id(chargeEnd)).status().startsWith("FULL") && chargeTemperature() >= coilOutlet() - HOT_BAND;
         }
 
         /**
@@ -2901,13 +3035,10 @@ public final class CrudeUnitPlant {
                 if (!(Math.abs(outlet - WATER_TEMPERATURE) <= HOLD_TEMPERATURE)) misses.add("fill outlet " + outletText + " K");
                 for (var a : plant.world.towers().alarms(basin)) misses.add("tower alarm " + a);
             }
-            int held = 0;
-            for (var s : plant.world.diagnosticSnapshots()) if (s.status().startsWith("HELD")) {
-                held++;
-                misses.add("island " + s.id() + " " + s.status());
-            }
+            var islands = heldIslands();
+            misses.addAll(islands);
             IChemE.LOGGER.info("review_operation t={} hold steady={} column={} conditions={} boilers_kPa_pressure_level={} basin_level={} circulation={} fill_out_K={} held_islands={} misses={}", ticks,
-                    misses.isEmpty(), view == null ? "none" : view.phase(), named, boilerText, basinText, flowText, outletText, held, misses);
+                    misses.isEmpty(), view == null ? "none" : view.phase(), named, boilerText, basinText, flowText, outletText, islands.size(), misses);
             return misses.isEmpty() ? null : String.join("; ", misses);
         }
 
@@ -2963,9 +3094,10 @@ public final class CrudeUnitPlant {
          * leaves the check unreached ({@link #chargeChecked}), which the review worlds fail on.
          */
         public void chargeCheck(long ticks, int n) {
-            boolean pressure = washPump != null;
-            String charge = pump(ticks, "charge_pump", chargePump, pressure ? 0 : options.preheat().chargeSetFlow(), pressure ? CHARGE_PRESSURE : 0);
-            String wash = pressure ? pump(ticks, "wash_pump", washPump, 0, WASH_PRESSURE) : null;
+            boolean pressure = pumpMode() == ShaftTrain.Mode.REGULATE_PRESSURE;
+            double set = options.vacuum() != null ? options.vacuum().chargePressure() : CHARGE_PRESSURE;
+            String charge = pump(ticks, "charge_pump", chargePump, pressure ? 0 : options.preheat().chargeSetFlow(), pressure ? set : 0);
+            String wash = washPump != null ? pump(ticks, "wash_pump", washPump, 0, WASH_PRESSURE) : null;
             if (chargeFlowing < 0 && plant.world.view(chargeId()).massFlow() > 0) chargeFlowing = ticks;
             boolean flowing = plant.world.view(chargeId()).massFlow() > 0 && (washPump == null || plant.world.view(fluidId(washPump)).massFlow() > 0);
             if (chargeChecked || chargeFlowing < 0 || ticks - chargeFlowing < CHARGE_TICKS || !flowing) return;

@@ -51,6 +51,10 @@ import java.util.function.Consumer;
  * and cools its own condenser water (an induced-draft tower loop; {@link CrudeUnitPlant.Utilities}). The simulator beside spawn
  * holds the plant's sizing case, whose steam stays a feed row and whose condenser keeps its water rating.
  *
+ * <p>East of the crude unit stands a vacuum unit on two thirds of its residue ({@link VacuumUnitPlant}; batch
+ * 2026-12-22-test-world-vacuum-unit), started once the crude unit's start has ended; a second simulator holds its sheet. Its
+ * residue, steam and cooling water come from generators, so either unit runs whatever the other does.
+ *
  * <p>The start is a small state machine on the server tick that only reads published state (registrations, views, the
  * column's phase) and queues the rig's own engine events (device edits, the charge drive's {@code Configure}, the column's
  * start): it never solves or computes process state.
@@ -76,6 +80,10 @@ public final class ColumnTestWorld {
     static final int PATIENCE = 6000;
     /** Blocks between the plant's box and the spawn, north of it. */
     static final int SPAWN_GAP = 4;
+    /** Blocks between the crude unit's box and the vacuum unit's, east of it. */
+    static final int UNIT_GAP = 8;
+    /** The start messages' keys under {@code message.icheme.column_test.}: the crude unit's, and the vacuum unit's own. */
+    private static final String CRUDE = "", VACUUM = "vacuum_";
 
     /** Whether this server found the last start cut short by the world's close: each player who joins is told. */
     private static boolean closed;
@@ -147,17 +155,40 @@ public final class ColumnTestWorld {
             IChemE.LOGGER.error("column_test_world build failed", e);
             return;
         }
-        var chunks = rig.plant.chunks();
+        var chunks = new java.util.LinkedHashSet<>(rig.plant.chunks());
         flag.chunks = chunks.stream().mapToLong(ChunkPos::toLong).toArray();
         flag.setDirty();
         spawn(level, rig);
-        begin(new Start(rig, ok -> {
-            release(rig, flag);
-            flag.started = ok;
-            flag.setDirty();
-        }));
         // The control yard (brief 21), after the plant, beside its spawn; its fault leaves the plant standing.
         ControlYard.build(level, rig, spawnPosition(rig.plant), spawnPosition(rig.plant).offset(2, 0, 2));
+        CrudeUnitPlant.Rig vacuum = null;
+        try {
+            vacuum = buildVacuum(level, rig);
+            chunks.addAll(vacuum.plant.chunks());
+            flag.chunks = chunks.stream().mapToLong(ChunkPos::toLong).toArray();
+            flag.setDirty();
+        } catch (RuntimeException e) {
+            // Its fault leaves the crude unit standing, and its start going.
+            IChemE.LOGGER.error("column_test_world vacuum unit build failed", e);
+        }
+        var second = vacuum;
+        start(rig, second, false, (unit, ok) -> {
+            unit.plant.release();
+            flag.chunks = unit == rig && second != null ? second.plant.chunks().stream().mapToLong(ChunkPos::toLong).toArray() : new long[0];
+            if (unit == rig) flag.started = ok;
+            flag.setDirty();
+        });
+    }
+
+    /**
+     * The starts of the crude unit and then, once it has ended either way, of the vacuum unit (null: none), one after the other:
+     * each unit's first solves have the workers to themselves. {@code ended} is told each unit's end and whether it came up.
+     */
+    public static void start(CrudeUnitPlant.Rig crude, @Nullable CrudeUnitPlant.Rig vacuum, boolean paced, java.util.function.BiConsumer<CrudeUnitPlant.Rig, Boolean> ended) {
+        begin(new Start(crude, CRUDE, ok -> {
+            ended.accept(crude, ok);
+            if (vacuum != null) begin(new Start(vacuum, VACUUM, done -> ended.accept(vacuum, done), paced));
+        }, paced));
     }
 
     /** Creative, no daylight, weather or mob cycle, clear weather at noon, players spawned on the spot. */
@@ -183,6 +214,24 @@ public final class ColumnTestWorld {
         var rig = build(level, at, CrudeUnitPlant.review(sized));
         try {
             placeSimulator(level, spawnPosition(rig.plant).offset(2, 0, 2), sized.simulatorCase());
+        } catch (RuntimeException failure) {
+            rig.plant.release();
+            throw failure;
+        }
+        return rig;
+    }
+
+    /**
+     * The vacuum unit ({@link VacuumUnitPlant}) east of {@code crude}, its box's north edge in line with the crude unit's; its
+     * chunks held as {@link #build}'s. Its sheet is stored in a second process simulator beside the first.
+     */
+    public static CrudeUnitPlant.Rig buildVacuum(ServerLevel level, CrudeUnitPlant.Rig crude) {
+        var sized = SizingCache.vacuum(MaterialRuntime.active());
+        var options = VacuumUnitPlant.options(sized);
+        var below = options.layout().below();
+        var rig = build(level, new BlockPos(crude.plant.high.getX() + UNIT_GAP - below.getX(), crude.plant.base.getY(), crude.plant.low.getZ() - below.getZ()), options);
+        try {
+            placeSimulator(level, spawnPosition(crude.plant).offset(4, 0, 2), sized.simulatorCase());
         } catch (RuntimeException failure) {
             rig.plant.release();
             throw failure;
@@ -229,13 +278,6 @@ public final class ColumnTestWorld {
         IChemE.LOGGER.info("column_test_world spawn={} facing=south", at.toShortString());
     }
 
-    /** The start's end: the plant's claim on its chunks let go (a chunk the control yard still holds stays forced). */
-    private static void release(CrudeUnitPlant.Rig rig, Flag flag) {
-        rig.plant.release();
-        flag.chunks = new long[0];
-        flag.setDirty();
-    }
-
     /** {@code start} driven by the server tick from the next tick on (the preset's own path; its GameTest's too). */
     public static void begin(Start start) {
         running = start;
@@ -243,7 +285,8 @@ public final class ColumnTestWorld {
 
     private static void tick(ServerTickEvent.Post event) {
         var start = running;
-        if (start != null && start.step()) running = null;
+        // A start's end may begin the next one.
+        if (start != null && start.step() && running == start) running = null;
     }
 
     /** Every player joins a column test world in creative. */
@@ -291,6 +334,7 @@ public final class ColumnTestWorld {
         public enum Step { VALVES, SETTLE, CHECK, UTILITIES, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
 
         final CrudeUnitPlant.Rig rig;
+        private final String unit;
         private final Consumer<Boolean> end;
         private final boolean paced;
         private Step step = Step.VALVES;
@@ -307,7 +351,13 @@ public final class ColumnTestWorld {
          * as the rig's GameTest does: a GameTest server ticks far ahead of the solves. A game runs at 20 ticks a second: unpaced.
          */
         public Start(CrudeUnitPlant.Rig rig, Consumer<Boolean> end, boolean paced) {
+            this(rig, CRUDE, end, paced);
+        }
+
+        /** {@code unit}: the prefix of its messages' keys ({@link #CRUDE}, {@link #VACUUM}). */
+        private Start(CrudeUnitPlant.Rig rig, String unit, Consumer<Boolean> end, boolean paced) {
             this.rig = rig;
+            this.unit = unit;
             this.end = end;
             this.paced = paced;
             IChemE.LOGGER.info("column_test_world step=valves waiting");
@@ -369,7 +419,7 @@ public final class ColumnTestWorld {
                     case FED -> {
                         if (rig.past() && rig.fed() && rig.filled() && rig.cold() == null) {
                             IChemE.LOGGER.info("column_test_world done t={} column={}", rig.plant.world.onlineTick(), rig.plant.column.origin().toShortString());
-                            tell(Component.translatable("message.icheme.column_test.started"));
+                            tell(Component.translatable("message.icheme.column_test." + unit + "started"));
                             finish(Step.DONE);
                             return true;
                         }
@@ -382,7 +432,7 @@ public final class ColumnTestWorld {
             }
             if (failure[0] != null) {
                 IChemE.LOGGER.info("column_test_world step={} failed: {}", name(step), failure[0]);
-                tell(Component.translatable("message.icheme.column_test.stopped", name(step)));
+                tell(Component.translatable("message.icheme.column_test." + unit + "stopped", name(step)));
                 finish(Step.STOPPED);
                 return true;
             }
@@ -391,7 +441,7 @@ public final class ColumnTestWorld {
                 if (step == Step.UTILITIES) rig.utilityLines(rig.plant.world.onlineTick());
                 if (cold != null) IChemE.LOGGER.info("column_test_world step={} not reached: {}", name(step), cold);
                 else IChemE.LOGGER.info("column_test_world step={} not reached", name(step));
-                tell(Component.translatable("message.icheme.column_test.stopped", name(step)));
+                tell(Component.translatable("message.icheme.column_test." + unit + "stopped", name(step)));
                 finish(Step.STOPPED);
                 return true;
             }
