@@ -79,7 +79,7 @@ desalter's power terminal one block over; plunger pumps that took a 350 mm pipe 
 smallest motor and pump, or read from where nobody stands; a generator's conduit across its cable's lead; flow
 arrows gone from 14 short necks; necks and stair feet that ran out of their cells and were not drawn.
 
-**Geometry tests the lane leaves out.** 35 methods, never run by a lane; 32 pass here. Three fail on `0e44254e8` too:
+**Geometry tests the lane leaves out.** 35 methods, never run by a lane; 33 pass here. Three failed on `0e44254e8`:
 
 - `ProcessUnitTest.everyUnitsDecksAreWalkedAndLaddersClimbed`: a liquid converter's ladder starts on its slab. The test now
   accepts that, and passes.
