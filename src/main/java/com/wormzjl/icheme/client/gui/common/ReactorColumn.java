@@ -3,6 +3,7 @@ package com.wormzjl.icheme.client.gui.common;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.runtime.fluid.EquipmentAlarm;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
 import java.util.ArrayList;
 import java.util.List;
@@ -300,16 +301,27 @@ public final class ReactorColumn {
     }
 
     /**
-     * The status line's words where the last cycle met a condition ({@code BedCycle.Condition}, each a line of its own), joined;
-     * null where the engine's own words stand (no condition, a hold, an error, the first cycle not yet run).
+     * What the status line says of a reactor, the gravest first, as the line shows its start where it is cut: what its table
+     * notes ({@code BedTable.Notice}) and what its last cycle met ({@code BedCycle.Condition}), by name. First what harms the
+     * catalyst or the bed, then what stops or lowers its conversion, then what a line or a valve holds back, then the notes.
+     */
+    static final List<String> GRAVEST = List.of("EXCURSION", "PRESSURE_DROP_HIGH", "OXYGEN_WITH_FUEL", "BURNING", "CATALYST_PLUGGED", "NOT_SULFIDED", "DRY_ZONE",
+            "HYDROGEN_SHORT", "EFFLUENT_FULL", "QUENCH_SHORT", "SHIFT_BOUNDED", "LOW_WETTING", "SOLUBILITY_EXTRAPOLATED");
+
+    /**
+     * The status line's words for the reactor's table and its last cycle ({@link #GRAVEST}, each a line of its own: an alarm's
+     * under {@code status.}, any other's under {@code reactor_condition.}), joined; null where the engine's own words stand
+     * (nothing to say, a hold, an error, the first cycle not yet run).
      */
     public static @Nullable String status(FluidView.@Nullable Reactor page, String engineStatus, HeatControlColumn.Texts t) {
-        if (page == null || page.conditions().isEmpty()) return null;
+        if (page == null || page.conditions().isEmpty() && page.tableNotices().isEmpty()) return null;
         if (engineStatus.contains("HELD") || engineStatus.contains("ERROR") || engineStatus.contains("UNBOUND") || engineStatus.contains("WAITING"))
             return null;
         var words = new ArrayList<String>();
-        for (var condition : page.conditions()) words.add(t.get("reactor_condition." + condition.toLowerCase(Locale.ROOT)));
-        return String.join(" · ", words);
+        for (var name : GRAVEST)
+            if (page.tableNotices().contains(name) || page.conditions().contains(name))
+                words.add(t.get((EquipmentAlarm.REACTOR.stream().anyMatch(alarm -> alarm.name().equals(name)) ? "status." : "reactor_condition.") + name.toLowerCase(Locale.ROOT)));
+        return words.isEmpty() ? null : String.join(" · ", words);
     }
 
     /** {@code values[i]}, or null where the array holds no such entry (before the first cycle, or a table not yet in force). */

@@ -1315,7 +1315,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A fired or electric drum switched off says so (batch 2026-12-09-boiler-revision), the engine's line still on hover.
         var boilerOff = boilerPage() == null ? null : com.wormzjl.icheme.client.gui.common.BoilerColumn.status(boilerPage(), status, FluidDeviceScreen::tr);
         if (boilerOff != null) words = boilerOff;
-        // A reactor's conditions at its last cycle (hydrogen short, the effluent line full, a quench short) in words (W4.6).
+        // What a reactor's table notes and its last cycle met (an excursion, hydrogen short, a quench short), the gravest first, in words (W4.6).
         var reactorWords = reactorPage() || equipmentOverviewPage() && reactor()
                 ? com.wormzjl.icheme.client.gui.common.ReactorColumn.status(view.reactor(), status, FluidDeviceScreen::tr) : null;
         if (reactorWords != null) words = reactorWords;
