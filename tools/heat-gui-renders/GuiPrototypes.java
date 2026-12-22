@@ -96,10 +96,8 @@ public final class GuiPrototypes {
         else if (only.startsWith("boiler-overview-built")) all = framed(BoilerOverviewRender.sheets());
         // The built trickle-bed reactor's pages (batch 2026-12-11-catalyst-trickle-bed, W4.5 and W4.6; option B).
         else if (only.startsWith("reactor-overview-built")) all = framed(ReactorOverviewRender.sheets());
-        // The catalyst batch's option sheets: three sets under their own names, so the prefix selects them and no further.
-        // The shipped catalyst shop (batch 2026-12-12-catalyst-item-shop, C2), before the option sheets' prefix takes it.
+        // The shipped catalyst shop (batch 2026-12-12-catalyst-item-shop, C2).
         else if (only.startsWith("catalyst-shop-built")) all = framed(CatalystShopRender.sheets());
-        else if (only.startsWith("catalyst-")) { all = framed(CatalystScreenOptions.all()); only = ""; }
         else if (only.startsWith("equipment-constructor-heater-")) all = heaterConstructors();
         else if (only.startsWith("equipment-constructor-kettle-")) all = kettleConstructors();
         else if (only.startsWith("exchanger-overview")) all = exchangerOverviews();
