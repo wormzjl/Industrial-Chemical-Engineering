@@ -80,7 +80,7 @@ flashes the table's reference effluent at the outlet, and each converting cycle 
 (`Integrity.unitBooked`). A table applies only to the layout it was solved on: an edit to the layout asks a new one. With
 no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no design, no catalyst or no table yet it passes its
 intake unconverted and says why. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
-four-zone reactor keeps 31.2 kB (`ReactorMemoryTest`); a converting cycle allocates about 274 kB on the server thread
+four-zone reactor keeps 31.4 kB (`ReactorMemoryTest`); a converting cycle allocates about 275 kB on the server thread
 (`SolverDiagnostics.reactorCycleBytes`). A cycle is computed whole and checked finite before it books: one that throws or
 is not finite passes the intake unconverted (`CYCLE FAILED`), never the tick;
 a zone's inlet more than 100 K off its table asks a new one (`INLET SHIFT BOUNDED`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
@@ -103,7 +103,16 @@ the pellets' outer surface over the catalyst hours, never more than the oxygen t
 light off and the burn moves down the bed as a front. A zone sinters at its inlet temperature (the node beyond each inlet
 port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. The coke has
 no mass in the catalyst's mass fact. A cycle with no feed still wears (gas-phase sulfiding). Oxygen with a fuel is refused
-(`OXYGEN_WITH_FUEL`), the intake passing unconverted. Tests: `ReactorBurnTest`.
+(`OXYGEN_WITH_FUEL`), the intake passing unconverted. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
+chelated preparation standard again). Tests: `ReactorBurnTest`.
+
+**Control and the page.** A control loop's quench plan (`ReactorCut.controlPlans`, `REACTOR_QUENCH` handle k+1) replaces
+its valve's stored set for the cycle and its tables (`ReactorCut.planned`); the facts keep the stored set. The alarms read
+the conditions by name, `NOT_SULFIDED` below a share of 0.9 (`ReactorOperation.SULFIDED_LEVEL`). The page
+(`FluidView.Reactor`) carries per zone its design, activity, mouth fill, sulfided and sintered shares, coke, capacity and
+inlet temperature; per valve its opening; the bed's inlet and outlet temperatures (the channels `inlet_temperature` and
+`outlet_temperature`), the allowed pressure drop (the weakest crush strength), the hydrogen used per kg of feed and the
+loading refusal.
 
 ## The laws, with their numbers
 

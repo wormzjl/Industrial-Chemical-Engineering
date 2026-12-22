@@ -156,6 +156,26 @@ kinetic form, gas-only sulfiding, `BedCycle.zone` on an empty entry).
 | W3.6+ | A cycle with no feed still wears: no metal, no coke laid (the coke's level is the zone's own), the gas sulfides or strips the bed. `BedCycle.zone` on an entry with no values (`BedTable.Entries.none`: a table solved with no oil, a zone with no catalyst) converts nothing: **every gas-only cycle failed before** (`CYCLE FAILED`, index out of bounds; a W2 defect). A failed cycle logs its trace once | the feed shut, 2 % H2S in the hydrogen: the top zone's share 0.0212 to 0.0287 over 20 cycles, coke unchanged (`ReactorWearTest`) |
 | plug | `CATALYST_PLUGGED` (appended to `BedCycle.Condition`, with `BURNING` and `OXYGEN_WITH_FUEL`): `Regeneration.plugged` on a zone's state with `Regeneration.freeCarrier(records)`; `BedLife.run` takes the free carrier and its rows' `zoneSpent` is the same rule | no BITS line reads `zoneSpent`; no test asserted it |
 
+**The hooks for W4 (`da4b0cf68`, `6125012d3`).**
+
+- Quench control plans: `ReactorCut.Plans`, `controlPlans`; `ReactorCut.planned(id, x)` puts a plan in place of its valve's
+  stored set (NaN: none; 0 is a plan) for the cycle, its port plans and the tables it asks; the facts keep the stored set.
+  `FluidWorldAuthority` wires `REACTOR_QUENCH` handle k+1. A quench set change (stored or planned) asks no table at once:
+  the quench-flow band reads it, so a loop moving each cadence does not ask a table each cycle. `aQuenchPlanDrivesTheValve`:
+  0.002 to 0.004 kg/s on the plan, back on NaN. The `ControlSystemTest` case (a controller on `thermowell_3`) is not written.
+- Conditions the alarms read: `CATALYST_PLUGGED` (a zone `Regeneration.plugged`) and `NOT_SULFIDED` (a zone's sulfided
+  share under `ReactorOperation.SULFIDED_LEVEL` = 0.9; the activity scales with the share).
+- The page (`FluidView.Reactor`, display only: no protocol number): `zoneDesigns` (design name, "" for none);
+  `zoneActivity` (`Activity.sites`, the last cycle's, 0 where unknown) and `zoneMouthFill` (`Activity.mouthFill`);
+  `zoneSulfided`, `zoneSintered`, `zoneCoke` (kg/kg, the facts); `zoneCapacityKilograms` (whole items of the zone's design,
+  `ReactorCatalyst.capacity` times 100 kg; 0 with none); `quenchOpenings` (the quench taken over the valve's capacity; no
+  valve pressure drop exists: the quench port takes at its set, the island fixes the pressure); `zoneInletKelvin` (the
+  table's plus the cycle's shift: index k+1 is under distributor k), `inletKelvin`, `outletKelvin` (the last zone's inlet
+  plus its rise), which the channels `inlet_temperature` and `outlet_temperature` read; `allowedPressureDrop` (the weakest
+  catalyst's crush strength, the bound `PRESSURE_DROP_HIGH` reads); `hydrogenPerFeed` (mol of H2 consumed a kg of feed taken:
+  no standard liquid volume at hand); `catalystRefusal` (`running`, `hot`, `pressure` or null).
+- Hot rigs in chrome steel (`EventPathWorld.placeReactor`, the reactor GameTest): the wall test reads SULFIDATION 2.19 mm/y.
+
 Decisions taken here (the main thread may veto):
 
 - **Sulfiding is the gas's.** The catalyst's clock runs `8760 / 500` = 17.5 times the gas's, so a step can ask more H2S than
@@ -196,6 +216,14 @@ the states move); a converting cycle allocates 274,336 B (from 269,488; 273,968 
   tests, 1 failed (`ReactorOperationTest.aResultThatIsNotFinitePassesTheIntakeUnconverted`: its broken table, bits with no
   values, read as no entry; fixed in `a1b849486`, only an entry with no bit and no value is none). The picks since
   `36594c467` at `a1b849486` (71 classes): 383 tests, 0 failed. GameTest batch `reactor` at `a1b849486`: 2 of 2 passed.
+- After the merge of batch head `8d13ea112` and the W4 hooks: the picks since `a1b849486` at `6125012d3` (972 classes: test
+  860, holdGates 50, equipmentGates 62): 4,232 tests, 3 failed: `SimulatorColumnsTest` twice (known) and
+  `TutorialTextTest.everyTextHasItsEnglishLineWithinTheLimits` (`tutorial.icheme.guide.hydrotreating.simulate` over 25 words:
+  the tutorial merge `2c0266ab3`'s text, not this branch's). `EquipmentInfoCoverageTest` passes. S2's classes on the fixed
+  bed: `TrickleBedUnitTest` BAND diesel sulfur 7493.1 to 537.2 mg/kg, mixed inlet 593.8 K, outlet 614.6 K, drop 11,240 Pa,
+  least wetting 0.726; the sheet: heater outlet 608.2 K, drum gas 0.3210 kg/s, oil 0.7092 kg/s (no earlier value on file
+  here). GameTest batch `reactor` at `6125012d3`: 2 of 2 passed. A loaded four-zone reactor keeps 31,368 B (gate 32 kB); a
+  converting cycle allocates 275,120 B.
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
