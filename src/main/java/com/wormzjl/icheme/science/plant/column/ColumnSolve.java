@@ -88,10 +88,12 @@ public final class ColumnSolve {
      * the engine's relaxed duties, which follow the coolers. {@code feedPressure} and {@code steamPressures} (one per design
      * steam), Pa, are where the feed and each steam enter: their taken enthalpy becomes a temperature there (WP8 of batch
      * 2026-11-27-port-lines-and-desalter-unit: a taken state's at its port's registered pressure, a start's at the design's
-     * stage pressure, {@link #stagePressure}).
+     * stage pressure, {@link #stagePressure}). {@code fallbacks} are the pumparound duties to try in order where those fail,
+     * before the set points' and their {@link #PUMPAROUND_SHARES}: the engine's half-way step, the set points' and the duties
+     * of the table in force (batch 2026-12-22-test-world-vacuum-unit); none at a start or an edit.
      */
     public record Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
-                      double[] pumparounds, double feedPressure, double[] steamPressures) {
+                      double[] pumparounds, double feedPressure, double[] steamPressures, List<double[]> fallbacks) {
         public Job {
             Objects.requireNonNull(trigger, "trigger");
             Objects.requireNonNull(design, "design");
@@ -105,6 +107,14 @@ public final class ColumnSolve {
             if (steamPressures.length != design.steamFeeds().size()) throw new IllegalArgumentException("One pressure per design steam");
             if (!(feedPressure > 0) || !Double.isFinite(feedPressure)) throw new IllegalArgumentException("Invalid feed pressure " + feedPressure);
             for (double p : steamPressures) if (!(p > 0) || !Double.isFinite(p)) throw new IllegalArgumentException("Invalid steam pressure " + p);
+            fallbacks = fallbacks.stream().map(double[]::clone).toList();
+            for (double[] duties : fallbacks) if (duties.length != pumparounds.length) throw new IllegalArgumentException("One fallback duty per pumparound");
+        }
+
+        /** A solve with no duties to try before the set points'. */
+        public Job(DriftBands.Trigger trigger, V3ColumnInput design, Setpoints setpoints, Taken taken, V3NeuralSeed seed, ColumnComponents.Condenser condenser,
+                   double[] pumparounds, double feedPressure, double[] steamPressures) {
+            this(trigger, design, setpoints, taken, seed, condenser, pumparounds, feedPressure, steamPressures, List.of());
         }
 
         /** A solve at the set duties {@code pumparounds}, its feed and steam at the design's stage pressures ({@link #stagePressure}). */
@@ -348,23 +358,27 @@ public final class ColumnSolve {
             V3InitializationOptions.WetStart.AUTO, 16, V3InitializationOptions.DEFAULT_BUDGET_POLLS, V3InitializationOptions.Correction.PROGRESS);
 
     /**
-     * The shares of the asked pumparound duties a solve tries, in order, after a failure {@link #retried} (package 6 of batch
-     * 2026-11-17-column-cold-feed). On the default crude at the set draws: half solves every feed from 470 to 580 K, a
-     * quarter from 530 K, a tenth from 565 K, 1 % none of them.
+     * The shares of the set points' pumparound duties a solve tries, in order, after a failure {@link #retried} (package 6 of
+     * batch 2026-11-17-column-cold-feed), after the job's fallbacks and the set duties themselves. On the default crude
+     * at the set draws: half solves every feed from 470 to 580 K, a quarter from 530 K, a tenth from 565 K, 1 % none of them.
+     * The duties a column holds at one feed temperature are a window: more than its heat allows above, too little liquid for
+     * its draws below. On the vacuum unit of batch 2026-12-22-test-world-vacuum-unit that is 55 to 65 % at 608 K and 65 to 95 %
+     * at 643 K, so 65 % runs it between the feeds that half (to 605 K) and all of the duty (from 645 K) do.
      */
-    static final double[] PUMPAROUND_SHARES = {.5, .25, .1};
+    static final double[] PUMPAROUND_SHARES = {.5, .65, .25, .1};
 
-    /** Whether a failed solve is tried again at a share of its pumparounds: V3's cooling bound or a nonconvergence. */
+    /** Whether a failed solve is tried again at a share of its pumparounds: V3's cooling bound, a nonconvergence, or the singular step one ends on. */
     static boolean retried(V3ColumnOutcome.Failure failure) {
-        return failure.coolingBound() || failure.code() == com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.NONCONVERGENCE;
+        return failure.coolingBound() || failure.code() == com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.NONCONVERGENCE
+                || failure.code() == com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.LINEAR_SOLVE_FAILURE;
     }
 
-    /** {@code design}'s pumparounds at {@code share} of the duties per mole {@code ratios} (J/mol, column sign) at the feed {@code rate}, mol/s. */
-    private static List<V3PumparoundSpec> pumparounds(V3ColumnInput design, double[] ratios, double share, double rate) {
+    /** {@code design}'s pumparounds at the duties per mole {@code ratios} (J/mol, column sign) at the feed {@code rate}, mol/s. */
+    private static List<V3PumparoundSpec> pumparounds(V3ColumnInput design, double[] ratios, double rate) {
         var out = new ArrayList<V3PumparoundSpec>();
         for (int j = 0; j < design.pumparounds().size(); j++) {
             var p = design.pumparounds().get(j);
-            out.add(new V3PumparoundSpec(p.returnTray(), p.drawTray(), ratios[j] * share * rate, p.split()));
+            out.add(new V3PumparoundSpec(p.returnTray(), p.drawTray(), ratios[j] * rate, p.split()));
         }
         return out;
     }
@@ -490,24 +504,37 @@ public final class ColumnSolve {
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(setpoints.condenserTemperature()),
                         new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()),
                         new V3ColumnSpecification.ReboilerDuty(setpoints.reboilerPerFeed() * rate)),
-                draws, steamFeeds, pumparounds(design, paRatios, 1, rate), design.columnDiameterMetres());
+                draws, steamFeeds, pumparounds(design, paRatios, rate), design.columnDiameterMetres());
         var outcome = calculate(input, job.seed(), catalog, screen, ColdStart.CLASSICAL, checkpoint);
         // Pumparounds over what a cold feed's column holds (package 6 of batch 2026-11-17-column-cold-feed): a feed that brings
         // less vapour than they ask stops V3 on the bound of the cooling against the column's heat, or does not converge (on
-        // the default crude at 470 to 530 K: a draw tray's liquid). The same state at a share of the asked duties, the shares
-        // in order, the first that solves; where none does, the first failure stands.
+        // the default crude at 470 to 530 K: a draw tray's liquid). The same state at other duties, in order, the first that
+        // solves; where none does, the first failure stands. First the job's fallbacks, the last of them the duties of the
+        // table in force: a duty that climbs back to its set point ends at the last that solves, not at a share below it.
+        // Then the set points': asked duties under them were cut for a colder feed, or follow a short cooler (L4), and a
+        // column that passes its feed books no duty, so nothing raises them again. Then the shares. The vacuum unit of
+        // batch 2026-12-22-test-world-vacuum-unit, cut to half at 600 K, solved at 650 K at its set duties and at no lower
+        // share, and passed its feed for good.
         if (!design.pumparounds().isEmpty() && outcome instanceof V3ColumnOutcome.Failure first && retried(first)) {
-            for (double share : PUMPAROUND_SHARES) {
+            double[] set = setpoints.pumparoundsPerFeed();
+            var ladder = new ArrayList<double[]>(job.fallbacks());
+            ladder.add(set);
+            for (double share : PUMPAROUND_SHARES) ladder.add(Arrays.stream(set).map(q -> q * share).toArray());
+            var failed = new ArrayList<double[]>(List.of(paRatios));
+            for (double[] duties : ladder) {
+                if (failed.stream().anyMatch(q -> Arrays.equals(q, duties))) continue;
+                failed.add(duties);
                 var capped = new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(),
                         input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                        input.specifications(), input.sideDraws(), input.steamFeeds(), pumparounds(design, paRatios, share, rate), input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond());
+                        input.specifications(), input.sideDraws(), input.steamFeeds(), pumparounds(design, duties, rate), input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond());
                 var tried = calculate(capped, job.seed(), catalog, screen, ColdStart.CLASSICAL, checkpoint);
                 if (!(tried instanceof V3ColumnOutcome.Success)) continue;
                 outcome = tried;
                 input = capped;
-                double[] scaled = new double[paRatios.length];
-                for (int j = 0; j < scaled.length; j++) scaled[j] = paRatios[j] * share;
-                paRatios = scaled;
+                paRatios = duties;
+                double share = 1;
+                for (int j = 0; j < set.length; j++) if (set[j] != 0) share = Math.min(share, duties[j] / set[j]);
+                if (share == 1) break;
                 String capNote = String.format(java.util.Locale.ROOT, "pumparounds at %.0f %% of their duty: the column's heat", 100 * share);
                 note = note.isEmpty() ? capNote : note + "; " + capNote;
                 break;

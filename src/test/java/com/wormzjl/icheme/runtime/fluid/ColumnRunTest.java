@@ -132,6 +132,7 @@ class ColumnRunTest {
             world.place(end,64,20,Kind.VOID,Direction.EAST,new FluidDeviceSpec(1,300,200000,water),.05);}
         // The steam line is sized for its 0.1 mol/s (1 cm): a 5 cm valve regulating 6 g/s from 3 to 1.5 bar holds its island (README, open items).
         if(steam){steamSource=world.place(0,64,2,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,450,300000,water),.05);world.place(1,64,2,Kind.PIPE,Direction.EAST,.01);steamValve=world.place(2,64,2,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),.01);}
+        if(ejector){motiveSource=world.place(0,64,36,Kind.GENERATOR,Direction.EAST,new FluidDeviceSpec(1,520,1e6,water),.05);world.place(1,64,36,Kind.PIPE,Direction.EAST,.05);motiveValve=world.place(2,64,36,Kind.VALVE,Direction.EAST,FluidDeviceSpec.nitrogen(world.catalog),.05);}
         var ops=new ColumnOperation(world.ledger,world.registry,world.coordinator,model);var counting=new Counting(ops,world);
         world.coordinator.ports(world.boilers==null?counting:IslandCoordinator.Ports.both(counting,IslandCoordinator.Ports.both(world.cut,world.boilers)));
         world.runTo(40);
@@ -188,11 +189,23 @@ class ColumnRunTest {
             edits.add(new WorldTopologyLedger.Edit(fanSide,new WorldTopologyLedger.Registration(heatSide(fanSide,28,passage,new HeatUnit(com.wormzjl.icheme.science.equipment.HeatSides.Unit.AIR_COOLER,com.wormzjl.icheme.science.equipment.HeatSides.Side.PROCESS,airSurface,0).withFans(4)).withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));}
         // The reflux pump as a powered member (W5): a held casing on 10 L/s at 50 m, driven by an 11 kW motor through one shaft.
         long pump=0,motor=0;
-        if(pumpMember){pump=last+1;last=pump;members=new ColumnUnit.Members(members.fans(),List.of(pump),List.of());
+        if(pumpMember){pump=last+1;last=pump;members=liftedPort==null?new ColumnUnit.Members(members.fans(),List.of(pump),List.of()):new ColumnUnit.Members(members.fans(),List.of(),List.of(),List.of(new ColumnUnit.ProductPump(liftedPort,0,List.of(pump))));
             var in=new PhysicalFluidTopology.Position(EventPathWorld.DIM,2,64,32);var out=new PhysicalFluidTopology.Position(EventPathWorld.DIM,4,64,32);
             var ports=List.of(new PhysicalFluidTopology.Port(in,Direction.WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.SUCTION),new PhysicalFluidTopology.Port(out,Direction.EAST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.DISCHARGE));
             var casing=PhysicalFluidTopology.Device.builder(pump,in,Kind.PUMP,Direction.EAST,com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(.5,3),new FlowControl.Machine(REFLUX_PUMP,1,true)).ports(ports).build();
             edits.add(new WorldTopologyLedger.Edit(pump,new WorldTopologyLedger.Registration(casing.withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));}
+        // The ejector, held, and its motive port inside its valve.
+        if(ejector){
+            motivePort=last+1;long held=last+2;last=held;
+            stations.add(new ColumnUnit.Station(Port.MOTIVE,0,motivePort,motiveValve,Account.empty(m)));
+            edits.add(new WorldTopologyLedger.Edit(motivePort,new WorldTopologyLedger.Registration(port(motivePort,3,36,Kind.VOID,Direction.WEST,g),new FluidDeviceSpec(1,450,com.wormzjl.icheme.science.machine.SteamEjector.LEAST_MOTIVE,n2),0)));
+            var in=new PhysicalFluidTopology.Position(EventPathWorld.DIM,10,64,40);
+            var ports=List.of(new PhysicalFluidTopology.Port(in,Direction.WEST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.SUCTION),
+                    new PhysicalFluidTopology.Port(in,Direction.EAST,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.DISCHARGE),
+                    new PhysicalFluidTopology.Port(new PhysicalFluidTopology.Position(EventPathWorld.DIM,10,65,40),Direction.UP,PassiveNetwork.PhasePort.BULK,PhysicalFluidTopology.ConnectionRole.INLET));
+            var unitDevice=PhysicalFluidTopology.Device.builder(held,in,Kind.EJECTOR,Direction.EAST,com.wormzjl.icheme.science.equipment.HeatSides.tubePassage(.5,3),new FlowControl.Ejector(new com.wormzjl.icheme.science.machine.SteamEjector(.05))).ports(ports).build();
+            edits.add(new WorldTopologyLedger.Edit(held,new WorldTopologyLedger.Registration(unitDevice.withSuspendedBy(unit),FluidDeviceSpec.nitrogen(world.catalog),0)));
+            members=new ColumnUnit.Members(members.fans(),members.reflux(),members.pumparounds(),List.of(new ColumnUnit.ProductPump(Port.OFF_GAS,0,List.of(held))));}
         world.ledger.column(new ColumnUnit(unit,new PhysicalFluidTopology.Position(EventPathWorld.DIM,6,70,0),true,setpoints,stations,ColumnUnit.Totals.empty(m),tubes,null,false,airSurface,utilities,members));
         world.registry.submit(edits,last+1,null);
         if(pumpMember){
@@ -263,6 +276,10 @@ class ColumnRunTest {
     private double airSurface=0;private double[] airArea=new double[0];
     /** Whether the rig's air condenser bank and its reflux pump are powered members (W5), and the config's {@code machinesNeedPower}. */
     private boolean fanMember,pumpMember;private boolean needPower=true;
+    /** The product the rig's pump member lifts out of a column under vacuum (batch 2026-12-22-test-world-vacuum-unit), or null: it is the reflux pump. */
+    private Port liftedPort;
+    /** A steam ejector as the column's vacuum (batch 2026-12-22-test-world-vacuum-unit): a held ejector of a 0.05 m suction, its motive steam from {@link #motiveSource}, 520 K at 10 bar, through a valve into {@link #motivePort} on row 36. */
+    private boolean ejector;private long motiveSource,motivePort,motiveValve;
     /** The rig's reflux pump's law (W5): 10 L/s at 50 m and 70 %, about 7 kW of shaft power at its rating. */
     private static final com.wormzjl.icheme.science.machine.CentrifugalPump REFLUX_PUMP=new com.wormzjl.icheme.science.machine.CentrifugalPump(.01,50,.7);
     /** The bore of the rig's product line and of its feed line and valves, m. */
@@ -914,7 +931,15 @@ class ColumnRunTest {
         /** Whether the fake's tables are solved at the feed each job was given, as V3 solves it, rather than at 340 K. */
         boolean atTheFeed;
         Fake(long delay){this.delay=delay;}
-        public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return DESIGN;}
+        /** The columns' design. */
+        com.wormzjl.icheme.science.column.v3.V3ColumnInput design=DESIGN;
+        public com.wormzjl.icheme.science.column.v3.V3ColumnInput design(ColumnUnit unit){return design;}
+        /** The design with its top at {@code top} Pa. */
+        Fake top(double top) {
+            var d=DESIGN;design=new com.wormzjl.icheme.science.column.v3.V3ColumnInput(d.schemaVersion(),d.packageId(),d.assayId(),d.componentBasis(),d.feedComponentMolarFlowsMolPerSecond(),d.feedTemperatureKelvin(),d.stageCount(),
+                    d.feedStageNumber(),top,d.stagePressureDropPascal(),d.specifications(),d.sideDraws(),d.steamFeeds(),d.pumparounds(),d.columnDiameterMetres());
+            return this;
+        }
         public boolean submit(long unit,ColumnSolve.Job job,java.util.function.Consumer<ColumnSolve.Outcome> done) {
             long now=world.ledger.onlineTick();
             if(now>=refuseFrom&&now<refuseUntil){refused++;return false;}
@@ -1933,6 +1958,130 @@ class ColumnRunTest {
         assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),"with machinesNeedPower off nothing changes: "+status);
     }
     /**
+     * A product of a column under vacuum leaves through a pump the column holds (batch 2026-12-22-test-world-vacuum-unit), so
+     * the network meets it behind that pump: the bottoms on 254.00 kPa (the case of
+     * {@link #theRunsFirstTableMovesEachPortToItsStageOnce}) behind a pump of 50 m stand at 254,000 + 1000 x 9.80665 x 50 =
+     * 744,333 Pa, on the design liquid as the Fake's solves bring no inspection. The feed, which no pump of the column moves,
+     * goes to its stage as before.
+     */
+    @Test void aProductPumpedOutStandsAtItsPumpsDelivery() {
+        productPort=Port.BOTTOMS;pumpMember=true;liftedPort=Port.BOTTOMS;needPower=false;
+        var f=new Fake(0);f.port=Port.BOTTOMS;f.flood=j->new SplitTable.Flood(1,12,true,1000,3000);var r=rig(0,f);f.world=r.world();
+        f.runTo(1500);
+        var run=r.ops().run(r.unit());assertNotNull(run.table,r.ops().status(r.unit()));
+        var design=Fake.DESIGN;double interval=4000.0/(design.stageCount()-1);
+        assertEquals(design.topPressurePascal()+(design.feedStageNumber()-1)*interval,run.moves.get(r.feed()),1e-6,"the feed at its stage");
+        assertEquals(744_332.5,run.moves.get(r.product()),.1,"the bottoms at their pump's delivery");
+    }
+    /**
+     * A product pump without power stops the feed as the reflux pump does, named by its own index after the pumparounds' pumps;
+     * power back resumes it. The bottoms of a column under vacuum have no other way out.
+     */
+    @Test void aProductPumpWithoutPowerStopsTheFeedAndPowerBackResumes() {
+        productPort=Port.BOTTOMS;pumpMember=true;liftedPort=Port.BOTTOMS;
+        var r=rig(0);powered(r,3000,false);
+        String status=r.ops().status(r.unit());
+        assertTrue(status.startsWith("LIMITED: power, 0 %"),status);
+        var c=Condition.find(r.ops().conditions(r.unit()),Condition.NO_POWER);
+        assertNotNull(c,"NO POWER is raised");assertEquals(2,c.index(),"the first product pump, after the fans and the reflux pump of a column with no pumparound");
+        assertEquals(0,r.ops().last(r.unit()).feedMoles(),"the feed stops");
+        powered(r,6000,true);
+        status=r.ops().status(r.unit());
+        assertTrue(status.startsWith("RUNNING")||status.startsWith("LIMITED: outlet"),status);
+        assertTrue(r.ops().last(r.unit()).feedMoles()>0,"the feed resumes");
+        double rated=com.wormzjl.icheme.science.fluid.network.InlineMovers.ratedShaftPower(new FlowControl.Machine(REFLUX_PUMP,1,true),Double.NaN);
+        assertEquals(rated*r.ops().last(r.unit()).alpha(),r.shafts().view(r.motor()).demand(),1e-6*rated,"its rated shaft power at the share");
+    }
+    /** The top of the ejector columns here, Pa: deep enough that the least ejector draws no more steam than the rig feeds gas, 0.4 mol/s beside 0.5. */
+    private static final double EJECTOR_TOP=300;
+    /** The steam {@link #ejector} draws, mol/s. */
+    private static double motiveRate(Rig r){var model=r.world().model;return new com.wormzjl.icheme.science.machine.SteamEjector(.05).ratedSteam(EJECTOR_TOP)/model.molecularWeights()[model.components().indexOf(SplitTable.WATER)];}
+    /** Rig {@code r}'s motive steam source at {@code pressure} Pa. */
+    private void motive(Rig r,double pressure) {
+        var source=r.world().registry.registrations().get(motiveSource);var world=r.world();
+        world.registry.submit(List.of(new WorldTopologyLedger.Edit(motiveSource,new WorldTopologyLedger.Registration(source.device(),source.spec().withPressure(pressure),source.revision()+1))),world.ledger.nextIdentity(),null);
+    }
+    /**
+     * A column on a steam ejector (batch 2026-12-22-test-world-vacuum-unit) takes the ejector's steam through its motive port
+     * beside the feed: as much at half the feed as at the whole, its water in the product and its heat on the condenser, so
+     * every component and the energy close from both inlets to the outlet and what the duties booked. Machines need power and
+     * the ejector asks none.
+     */
+    @Test void aColumnOnAnEjectorTakesItsMotiveSteamWhateverItFeeds() {
+        ejector=true;openOutlet=true;var f=new Fake(0).top(EJECTOR_TOP);var r=rig(0,f);f.world=r.world();var world=r.world();
+        f.runTo(4000);
+        double rate=motiveRate(r);var run=r.ops().run(r.unit());
+        assertEquals(rate,run.last.motive().total()/run.lastSeconds,1e-9*rate,"the ejector's steam each cycle: "+r.ops().status(r.unit()));
+        assertEquals(1,run.last.alpha(),1e-9,"at the set feed: "+r.ops().status(r.unit()));
+        assertNull(Condition.find(r.ops().conditions(r.unit()),Condition.NO_POWER));assertNull(Condition.find(r.ops().conditions(r.unit()),Condition.MOTIVE_SHORT));
+        assertTrue(run.last.motiveDuty()<0,"the condenser takes its heat");
+        double in=run.last.feed().energy()+run.last.motive().energy(),out=0;for(var p:run.last.products())out+=p.energy();
+        assertEquals(out-in,run.last.condenser(),1e-9*Math.abs(in),"the condenser closes the cycle on both inlets");
+        assertEquals(run.last.solvedCondenser()-run.last.condenser(),run.table.condenserPerFeed()*run.last.feedMoles()-(run.last.condenser()-run.last.motiveDuty()),1e-9*Math.abs(run.last.condenser()),"the steam's heat stands in both duties");
+        var view=r.ops().view(r.unit(),world.ledger.onlineTick());
+        assertEquals(rate,view.ejector().motiveMolarRate(),1e-9*rate);assertTrue(view.ejector().motivePressure()>9.5e5&&view.ejector().motivePressure()<=1e6,"the line's pressure: "+view.ejector().motivePressure());
+        assertTrue(view.streams().stream().noneMatch(s->s.port()==Port.MOTIVE),"not a stream of the balance table");
+        var product=view.streams().stream().filter(s->s.port()==Port.DISTILLATE).findFirst().orElseThrow();
+        assertEquals(product.targetRate(),product.rate(),1e-9*product.rate(),"the product is expected with the steam's water in it");
+        var u=world.ledger.column(r.unit());var s=u.setpoints();
+        world.ledger.column(u.withSetpoints(new Setpoints(s.designFeedRate(),s.feedRate()/2,s.condenserTemperature(),s.refluxRatio(),0,s.steamPerFeed(),s.drawsPerFeed(),s.pumparoundsPerFeed())));
+        f.runTo(8000);
+        assertEquals(s.feedRate()/2,run.last.feedMoles()/run.lastSeconds,1e-9*s.feedRate());
+        assertEquals(rate,run.last.motive().total()/run.lastSeconds,1e-9*rate,"a nozzle passes its steam whatever the ejector lifts");
+        // Everything closes over the run, from both inlets.
+        u=world.ledger.column(r.unit());var c=r.counting();int m=world.model.componentCount();var none=new double[m];
+        double[] fed=c.moles.getOrDefault(r.feed(),none),steam=c.moles.getOrDefault(motivePort,none),given=c.moles.getOrDefault(r.product(),none),taken=u.totals().taken().moles(),made=u.totals().produced().moles();
+        for(int i=0;i<m;i++) {
+            double scale=1e-9*Math.max(1,taken[i]);
+            assertEquals(-fed[i]-steam[i],u.station(Port.FEED,0).account().moles()[i]+u.station(Port.MOTIVE,0).account().moles()[i]+taken[i],scale,"component "+i+" arrived");
+            assertEquals(taken[i],made[i],scale,"component "+i+" taken is made");
+            assertEquals(made[i],u.station(Port.DISTILLATE,0).account().moles()[i]+given[i],scale,"component "+i+" given");
+        }
+        double took=-c.energy.get(r.feed())-c.energy.get(motivePort),held=u.stations().stream().mapToDouble(x->x.account().energy()).sum();
+        assertEquals(c.energy.get(r.product()),took-held+u.totals().condenser(),1e-9*Math.abs(took),"the energy closes on the condenser");
+    }
+    /**
+     * An ejector whose steam falls under what it needs to discharge to the atmosphere holds no vacuum: the feed stops, the
+     * status names the steam it needs, and steam back at its pressure resumes the feed.
+     */
+    @Test void anEjectorWithoutItsSteamStopsTheFeedAndSteamBackResumes() {
+        ejector=true;openOutlet=true;var f=new Fake(0).top(EJECTOR_TOP);var r=rig(0,f);f.world=r.world();
+        f.runTo(3000);
+        assertTrue(r.ops().last(r.unit()).feedMoles()>0,r.ops().status(r.unit()));
+        motive(r,8e5);f.runTo(6000);
+        String status=r.ops().status(r.unit());
+        assertTrue(status.startsWith("LIMITED: motive steam, 0 %, the ejector needs 0.01 kg/s of steam at 844 kPa or more"),status);
+        assertEquals(0,r.ops().last(r.unit()).feedMoles(),"the feed stops");
+        motive(r,1e6);f.runTo(9000);
+        assertEquals(1,r.ops().last(r.unit()).alpha(),1e-9,"the feed resumes: "+r.ops().status(r.unit()));
+    }
+    /**
+     * A receiver behind a steam ejector stands at the ejector's discharge, 120 kPa, whatever the column's top: the gas and the
+     * water leave at it with no pump, the distillate at the reflux pump's delivery from it; a side draw leaves its own stage.
+     */
+    @Test void theReceiverBehindAnEjectorStandsAtItsDischarge() {
+        var pump=new FlowControl.Machine(REFLUX_PUMP,1,true);var set=new FlowControl.Ejector(new com.wormzjl.icheme.science.machine.SteamEjector(.05));
+        var members=new ColumnUnit.Members(List.of(),List.of(1L),List.of(),List.of(new ColumnUnit.ProductPump(Port.OFF_GAS,0,List.of(2L)),new ColumnUnit.ProductPump(Port.DRAW,0,List.of(3L))));
+        java.util.function.LongFunction<FlowControl.Mover> movers=id->id==2?set:pump;
+        assertEquals(120_000,ProductDelivery.pressure(members,movers,Port.OFF_GAS,0,1e4,Double.NaN),0);
+        assertEquals(120_000,ProductDelivery.pressure(members,movers,Port.SOUR_WATER,0,1e4,Double.NaN),0);
+        assertEquals(120_000+800*9.80665*50,ProductDelivery.pressure(members,movers,Port.DISTILLATE,0,1e4,800),1e-6);
+        assertEquals(12_000+800*9.80665*50,ProductDelivery.pressure(members,movers,Port.DRAW,0,12_000,800),1e-6);
+        assertEquals(14_000,ProductDelivery.pressure(members,movers,Port.FEED,0,14_000,Double.NaN),0,"an inlet at its stage");
+    }
+    /**
+     * A product's delivery: a pump of head H lifts a liquid of density rho by rho g H over its stage; the vacuum pump gives its
+     * largest discharge whatever it draws from; without a pump the product stands at its stage.
+     */
+    @Test void aProductsDeliveryIsItsStagePlusItsPumpsRatedHead() {
+        var pump=new FlowControl.Machine(REFLUX_PUMP,1,true);
+        assertEquals(12_000,ProductDelivery.pressure(12_000,null,800),0);
+        assertEquals(12_000+800*9.80665*50,ProductDelivery.pressure(12_000,pump,800),1e-6);
+        assertEquals(ProductDelivery.pressure(12_000,pump,1000),ProductDelivery.pressure(12_000,pump,Double.NaN),0,"no density: the design liquid");
+        var vacuum=new FlowControl.Machine(new com.wormzjl.icheme.science.machine.VacuumPump(com.wormzjl.icheme.science.machine.VacuumPump.Type.LIQUID_RING_ONE_STAGE,.5,1450),1,true);
+        assertEquals(com.wormzjl.icheme.science.machine.VacuumPump.MAXIMUM_DISCHARGE,ProductDelivery.pressure(10_000,vacuum,Double.NaN),0);
+    }
+    /**
      * D6 A of the Codex GUI/runtime review: n casings in parallel on one loop each book 1/n of the loop's modeled flow, so
      * their flows sum to the loop's; a single casing carries the whole loop; with no estimate each gets none (NaN), and the
      * power then reads its own rating (ColumnPower.pump). Each pumps the loop's liquid: its density reaches every casing whole
@@ -2191,6 +2340,39 @@ class ColumnRunTest {
         assertEquals(booked,duty,DriftBands.PUMPAROUND*Math.abs(duty),"the table within the band of what the cooler takes");
         assertTrue(last.alpha()>.99,"the column keeps its feed: "+last.alpha());
         assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+    }
+    /**
+     * A duty cut to half at a cold start climbs by halves to its set point, which its cooler takes in full (batch
+     * 2026-12-22-test-world-vacuum-unit). Where the column solves every duty it ends on the set point, not inside the 5 % band
+     * under it. Where it solves none over 90 %, it ends at the last that solves, 87.5 %, and asks no other solve.
+     */
+    @Test void aDutyCutAtAColdStartClimbsToTheLastTheColumnSolves() {
+        for(double most:new double[]{1,.9}) {
+            utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;utilityArea=1;
+            double set=-pumparoundPerFeed;
+            var f=new Fake(0);
+            f.atDuties=(job,t)->{
+                double[] d={.5*set};
+                if(job.trigger()!=DriftBands.Trigger.START){var ladder=new ArrayList<double[]>(List.of(job.pumparounds()));ladder.addAll(job.fallbacks());d=ladder.stream().filter(q->q[0]/set<=most).findFirst().orElseThrow();}
+                var ref=t.reference();
+                var reference=new SplitTable.Reference(ref.feedFractions(),ref.feedEnthalpy(),ref.enthalpySlope(),ref.steamRatios(),ref.alpha(),ref.setpoints(),ref.feedTemperature(),ref.steamTemperatures(),d);
+                return new SplitTable(t.axis(),t.products(),0,d,t.condenserPerFeed()-d[0],reference,t.held()).withPumparoundDraw(new double[]{400});};
+            var oil=com.wormzjl.icheme.science.fluid.network.HeatCurve.of(List.of(new double[]{0,280,.4},new double[]{2000*140,420,.4}));
+            f.curves=job->List.of(oil);
+            var r=rig(0,f);f.world=r.world();
+            f.runTo(15000);
+            var table=r.ops().run(r.unit()).table;var last=r.ops().last(r.unit());int solves=f.jobs.size();
+            double at=table.reference().pumparounds()[0]/set,booked=last.pumparounds()[0]/last.feedMoles()/set;
+            for(var j:f.jobs)System.out.printf(Locale.ROOT,"CLIMB_JOB most=%.2f %s asks %.4f of the set point%n",most,j.trigger(),j.pumparounds()[0]/set);
+            assertEquals(1,booked,.02,"the cooler takes its duty");
+            assertEquals(most==1?1:.875,at,most==1?0:.01,"the table's duty: "+r.ops().status(r.unit()));
+            assertTrue(f.asked(DriftBands.Trigger.PUMPAROUND).size()<=5,"few solves: "+f.asked(DriftBands.Trigger.PUMPAROUND));
+            assertFalse(EquipmentAlarm.column(r.ops().conditions(r.unit())).contains(EquipmentAlarm.OFF_TABLE),"no alarm: "+r.ops().conditions(r.unit()));
+            f.runTo(30000);
+            assertEquals(solves,f.jobs.size(),"no other solve on the same feed");
+            assertTrue(r.world().held.isEmpty(),"no island held: "+r.world().held);
+            closesWithDuties(r);
+        }
     }
     /**
      * L5 of batch 2026-11-17-column-cold-feed: a pumparound cooler's water takes heat from the pumparound's own stream through

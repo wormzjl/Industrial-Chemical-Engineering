@@ -11,6 +11,19 @@ import static org.junit.jupiter.api.Assertions.*;
  * that volume holds, the motive's share and the maximum discharge; a sheet-sized set holds its sheet duty.
  */
 class SteamEjectorTest {
+    /**
+     * The steam a set in service draws (batch 2026-12-22-test-world-vacuum-unit): at 10 kPa a 0.05 m set fills with
+     * π/4 × 0.05² × 60 = 0.1178 m³/s of air at 20 °C, 0.1190 kg/m³, 0.01402 kg/s; S1 asks 1.6 × ln 12 of it, 0.0557 kg/s. It goes
+     * by the suction's area. The least motive pressure is where the set's discharge meets the ambient: 1 MPa × 101.325 / 120.
+     */
+    @Test
+    void aSetInServiceDrawsTheSteamOfItsWholeCurve() {
+        assertEquals(.0557, new SteamEjector(.05).ratedSteam(1e4), 5e-5);
+        assertEquals(4 * new SteamEjector(.05).ratedSteam(1e4), new SteamEjector(.1).ratedSteam(1e4), 1e-12);
+        assertEquals(101325, SteamEjector.maximumDischarge(SteamEjector.LEAST_MOTIVE), 1e-6);
+        assertEquals(844_375, SteamEjector.LEAST_MOTIVE, 1e-6);
+    }
+
     private static final SteamEjector SMALL = new SteamEjector(.1);
 
     /** Air at 300 K, kg/m³. */

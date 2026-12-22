@@ -347,7 +347,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
     /**
      * The sheet's column door that draws as {@code trays}: its trays, feed, draws, steam stages and pumparounds by the same numbers
      * (ColumnTrays.of reads them so from a calculator), its condenser, member counts and pumps. A kettle stands for a positive
-     * reboiler duty, an ejector for a top under ambient pressure; the door's other numbers do not change the drawing. The assembly
+     * reboiler duty, a vacuum for a top under ambient pressure, held by what its design says; the door's other numbers do not change the drawing. The assembly
      * screen draws it, and a DCS's Flowsheet page reads a built column's ports from it (moved from {@code AssemblyBlock} in batch
      * 2026-12-01-control-system, brief 13).
      */
@@ -357,6 +357,7 @@ public record ColumnDoor(String assayId, int stages, int feedStage, double topPr
         door.addProperty("stages", trays.trays());
         door.addProperty("feed_stage", trays.feed());
         door.addProperty("top_pressure", c.ejector() ? PhaseLayout.AMBIENT_PRESSURE / 3 : PhaseLayout.AMBIENT_PRESSURE * 1.5);
+        if (c.ejector()) door.addProperty(ColumnDoor.VACUUM, c.vacuum().name());
         door.addProperty("stage_drop", 700);
         door.addProperty("condenser_temperature", 320);
         door.addProperty("reflux", 2);

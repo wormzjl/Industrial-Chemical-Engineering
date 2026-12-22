@@ -83,7 +83,7 @@ public enum EquipmentAlarm {
     public static EquipmentAlarm of(Condition condition) {
         return switch (condition) {
             case FEED_SHORT -> LOW_FEED;
-            case STEAM_SHORT -> LOW_STEAM;
+            case STEAM_SHORT, MOTIVE_SHORT -> LOW_STEAM;
             case PRODUCT_FULL -> BLOCKED;
             case COOLING_SHORT, PUMPAROUND_SHORT -> COOLING_LIMITED;
             case HEATING_SHORT -> HEATING_LIMITED;

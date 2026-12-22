@@ -87,10 +87,11 @@ class AssemblyMatcherTest {
         units.put("column", column);
 
         var overhead = port(column, VAPOUR_OUTLET);
-        if (c.ejector()) {
+        if (c.ejector() && !c.vacuumPump()) {
             var ejector = g.unit(Kind.EJECTOR, SUCTION, DISCHARGE, MOTIVE);
             units.put("ejector", ejector);
             g.pipe(overhead, port(ejector, SUCTION));
+            g.outside(port(ejector, MOTIVE), valveBack());
             overhead = port(ejector, DISCHARGE);
         }
         Unit condenser;
@@ -116,8 +117,15 @@ class AssemblyMatcherTest {
         var receiver = g.drum(true, true, VAPOUR_OUTLET, LIQUID_OUTLET, BOOT_DRAIN, SIDE, SIDE);
         units.put("receiver", receiver);
         g.pipe(condensate, port(receiver, SIDE, 1));
-        g.outside(port(receiver, VAPOUR_OUTLET), valve());
-        g.outside(port(receiver, BOOT_DRAIN), valve());
+        if (c.vacuumPump()) {
+            var vacuum = g.unit(c.vacuum() == ColumnComponents.Vacuum.DRY_SCREW ? Kind.DRY_SCREW_PUMP : Kind.LIQUID_RING_PUMP, SUCTION, DISCHARGE);
+            units.put("vacuum_pump", vacuum);
+            g.pipe(port(receiver, VAPOUR_OUTLET), port(vacuum, SUCTION));
+            g.outside(port(vacuum, DISCHARGE), valve());
+        } else g.outside(port(receiver, VAPOUR_OUTLET), valve());
+        // Behind an ejector the receiver stands at the ejector's discharge: its water needs no pump.
+        if (c.vacuumPump()) product(g, c, units, "water_pump", port(receiver, BOOT_DRAIN));
+        else g.outside(port(receiver, BOOT_DRAIN), valve());
 
         var refluxBranches = new Out[]{new Out(List.of(valve()), port(column, REFLUX)), new Out(List.of(valve()), null)};
         if (c.refluxPump() == Pump.STANDARD) {
@@ -130,7 +138,7 @@ class AssemblyMatcherTest {
         // The feed and the steam come in: walked out from the column, their arrows point back along the walk.
         g.outside(port(column, FEED), valveBack());
         for (int i = 0; i < trays.steam().size(); i++) g.outside(port(column, STEAM, i), valveBack());
-        for (int i = 0; i < trays.draws().size(); i++) g.outside(port(column, DRAW, i), valve());
+        for (int i = 0; i < trays.draws().size(); i++) product(g, c, units, "draw_pump" + (i + 1), port(column, DRAW, i));
         for (int i = 0; i < trays.pumparounds().size(); i++) {
             var cooler = g.unit(Kind.EXCHANGER, TUBE_INLET, TUBE_OUTLET, SHELL_INLET, SHELL_OUTLET);
             units.put("pa_cooler" + (i + 1), cooler);
@@ -157,9 +165,80 @@ class AssemblyMatcherTest {
             units.put("kettle", kettle);
             g.pipe(port(column, BOTTOMS), port(kettle, FEED));
             g.pipe(port(kettle, VAPOUR_OUTLET), port(column, VAPOUR_RETURN));
-            g.outside(port(kettle, LIQUID_OUTLET), valve());
-        } else g.outside(port(column, BOTTOMS), valve());
+            product(g, c, units, "bottoms_pump", port(kettle, LIQUID_OUTLET));
+        } else product(g, c, units, "bottoms_pump", port(column, BOTTOMS));
         return new Plant(trays, g, units);
+    }
+
+    /** A liquid product's line out through its valve, under a vacuum behind a pump of the reflux pump's kind. */
+    private static void product(TestGraph g, ColumnComponents c, Map<String, Unit> units, String name, Port from) {
+        if (!c.ejector()) g.outside(from, valve());
+        else if (c.refluxPump() == Pump.IN_LINE) g.outside(from, inlinePump(), valve());
+        else {
+            var pump = g.unit(Kind.PUMP, SUCTION, DISCHARGE);
+            units.put(name, pump);
+            g.pipe(from, port(pump, SUCTION));
+            g.outside(port(pump, DISCHARGE), valve());
+        }
+    }
+
+    /**
+     * A column on a vacuum pump (batch 2026-12-22-test-world-vacuum-unit): complete with the pump on the receiver's vapour
+     * outlet and one before the valve of every liquid product, standard or in-line, on the column's bottoms or a kettle's; a
+     * bottoms line without its pump leaves that slot missing alone.
+     */
+    @Test
+    void aColumnOnAVacuumPumpLiftsEveryLiquidProductThroughAPump() {
+        for (var vacuum : List.of(ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.DRY_SCREW))
+            for (var reflux : Pump.values())
+                for (boolean kettle : new boolean[]{false, true})
+                    for (int draws = 0; draws <= 2; draws++) {
+                        var design = trays(Condenser.EXCHANGER, true, kettle, kettle ? List.of() : List.of(SUMP), reflux, draws, List.of(Pump.STANDARD));
+                        var trays = design.withComponents(design.components().withVacuum(vacuum));
+                        var plant = ideal(trays);
+                        var report = plant.match();
+                        assertTrue(report.complete(), () -> trays + " -> " + report.slots());
+                        assertEquals(plant.units().size(), report.members().size(), trays::toString);
+                        assertEquals(State.OK, report.slot(BOTTOMS_PUMP).state());
+                        if (draws == 2) assertEquals(State.OK, report.slot(drawPump(2)).state());
+                    }
+        // The same column designed without a vacuum: its lines have no product pumps.
+        var atmospheric = ColumnBlueprint.of(basic()).slots();
+        assertFalse(atmospheric.contains(BOTTOMS_PUMP) || atmospheric.contains(drawPump(1)), atmospheric::toString);
+        // A plant built for an atmospheric column, matched against the vacuum design: the pumps are what it lacks.
+        var plain = trays(Condenser.EXCHANGER, false, false, List.of(SUMP), Pump.STANDARD, 1, List.of());
+        var built = ideal(plain);
+        var asked = trays(Condenser.EXCHANGER, true, false, List.of(SUMP), Pump.STANDARD, 1, List.of());
+        var report = AssemblyMatcher.match(ColumnBlueprint.of(asked.withComponents(asked.components().withVacuum(ColumnComponents.Vacuum.LIQUID_RING))), built.graph(), built.unit("column"), Set.of());
+        for (var slot : List.of(VACUUM_PUMP, WATER_PUMP, drawPump(1), BOTTOMS_PUMP)) assertSlot(report, slot, State.MISSING);
+    }
+
+    /**
+     * A column on a steam ejector (batch 2026-12-22-test-world-vacuum-unit): complete with the ejector's motive steam through a
+     * valve and a pump before the valve of every draw and of the bottoms; the receiver's water leaves through its valve alone. A
+     * steam line without a valve leaves the motive valve missing alone, and a valve that points away from the nozzle is backwards.
+     */
+    @Test
+    void aColumnOnAnEjectorTakesItsMotiveSteamThroughAValve() {
+        for (var condenser : Condenser.values())
+            for (boolean kettle : new boolean[]{false, true})
+                for (int draws = 0; draws <= 2; draws++) {
+                    var trays = trays(condenser, true, kettle, kettle ? List.of() : List.of(SUMP), Pump.STANDARD, draws, List.of(Pump.STANDARD));
+                    var plant = ideal(trays);
+                    var report = plant.match();
+                    assertTrue(report.complete(), () -> trays + " -> " + report.slots());
+                    assertEquals(plant.units().size(), report.members().size(), trays::toString);
+                    for (var slot : List.of(MOTIVE_VALVE, BOTTOMS_PUMP, WATER_VALVE)) assertEquals(State.OK, report.slot(slot).state());
+                    if (draws == 2) assertEquals(State.OK, report.slot(drawPump(2)).state());
+                    assertFalse(report.slots().stream().anyMatch(s -> s.slot().equals(WATER_PUMP) || s.slot().equals(VACUUM_PUMP)));
+                }
+        var trays = trays(Condenser.EXCHANGER, true, false, List.of(SUMP), Pump.STANDARD, 1, List.of());
+        var bare = ideal(trays);
+        bare.graph().outside(port(bare.unit("ejector"), MOTIVE));
+        assertOnly(bare.match(), MOTIVE_VALVE, State.MISSING);
+        var turned = ideal(trays);
+        turned.graph().outside(port(turned.unit("ejector"), MOTIVE), valve());
+        assertOnly(turned.match(), MOTIVE_VALVE, State.VALVE_REVERSED);
     }
 
     private static void assertSlot(AssemblyReport report, Slot slot, State state) {

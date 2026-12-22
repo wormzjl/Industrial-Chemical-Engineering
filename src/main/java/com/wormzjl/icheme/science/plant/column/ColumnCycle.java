@@ -97,9 +97,22 @@ public final class ColumnCycle {
      * @param conditions       what held (W1): each LIMIT with the share of the set feed it allows, in the order the cycle
      *                         weighs them (feed, outlets, condenser water, air face, reboiler, flooding, steam), a short pumparound's NOTICE, or the TRIP (the closure would
      *                         heat, or departs too far) with its departure
+     * @param motive           the ejector's motive steam taken ({@link Motive}), in the products and in the condenser's duties
+     * @param motiveDuty       J into the column that steam gave the condenser (negative: removed), in both duties
      */
     public record Step(double alpha, Account feed, List<Account> steam, List<Account> products, double reboiler, double[] pumparounds,
-                       double condenser, double solvedCondenser, List<Condition.Active> conditions) {
+                       double condenser, double solvedCondenser, List<Condition.Active> conditions, Account motive, double motiveDuty) {
+        /** Without an ejector. */
+        public Step(double alpha, Account feed, List<Account> steam, List<Account> products, double reboiler, double[] pumparounds,
+                    double condenser, double solvedCondenser, List<Condition.Active> conditions) {
+            this(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, conditions, Account.empty(feed.moles.length), 0);
+        }
+
+        /** This step under other conditions. */
+        public Step withConditions(List<Condition.Active> value) {
+            return new Step(alpha, feed, steam, products, reboiler, pumparounds, condenser, solvedCondenser, value, motive, motiveDuty);
+        }
+
         public Step {
             steam = List.copyOf(steam);
             products = List.copyOf(products);
@@ -171,7 +184,7 @@ public final class ColumnCycle {
      * has none). {@link Double#POSITIVE_INFINITY} where a duty has no utility side: it is free, as every duty but the
      * condenser's was before W4.
      */
-    public record Rooms(double condenser, double reboiler, double[] pumparounds, double airFeed, boolean airUnpowered, int[] unpowered, double trays) {
+    public record Rooms(double condenser, double reboiler, double[] pumparounds, double airFeed, boolean airUnpowered, int[] unpowered, double trays, Motive motive) {
         /** Every duty free. */
         public static final Rooms NONE = free(Double.POSITIVE_INFINITY);
 
@@ -181,6 +194,7 @@ public final class ColumnCycle {
          * @param unpowered    the members that have no power for the cycle and stop it (W5: a pump's share is 0), by index
          * @param trays        the trays' capacity left, 0 to 1 (plan section 13.1, WP8: {@code ColumnWear.capacity}): the flood
          *                     fraction the cycle reads is divided by it; 1 for clean trays, which leaves the cycle as before
+         * @param motive       the ejector's motive steam, whose share limits the feed; {@link Motive#NONE} without an ejector
          */
         public Rooms {
             pumparounds = pumparounds.clone();
@@ -191,9 +205,9 @@ public final class ColumnCycle {
             if (!(trays > 0 && trays <= 1)) throw new IllegalArgumentException("Invalid tray capacity " + trays);
         }
 
-        /** Clean trays. */
+        /** Clean trays, no ejector. */
         public Rooms(double condenser, double reboiler, double[] pumparounds, double airFeed, boolean airUnpowered, int[] unpowered) {
-            this(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, 1);
+            this(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, 1, Motive.NONE);
         }
 
         /** Every member powered. */
@@ -203,12 +217,17 @@ public final class ColumnCycle {
 
         /** These rooms with the members' power (W5). */
         public Rooms withPower(double airFeed, boolean airUnpowered, int[] unpowered) {
-            return new Rooms(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, trays);
+            return new Rooms(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, trays, motive);
+        }
+
+        /** What the ejector's motive steam leaves the cycle of the condenser's water and air, and the share it holds the feed to. */
+        private Rooms withMotive(double condenser, double airFeed, Motive value) {
+            return new Rooms(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, trays, value);
         }
 
         /** These rooms with the trays' capacity left {@code value} (WP8). */
         public Rooms withTrays(double value) {
-            return new Rooms(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, value);
+            return new Rooms(condenser, reboiler, pumparounds, airFeed, airUnpowered, unpowered, value, motive);
         }
 
         @Override
@@ -222,15 +241,15 @@ public final class ColumnCycle {
         }
 
         public Rooms withCondenser(double value) {
-            return new Rooms(value, reboiler, pumparounds, airFeed, airUnpowered, unpowered, trays);
+            return new Rooms(value, reboiler, pumparounds, airFeed, airUnpowered, unpowered, trays, motive);
         }
 
         public Rooms withReboiler(double value) {
-            return new Rooms(condenser, value, pumparounds, airFeed, airUnpowered, unpowered, trays);
+            return new Rooms(condenser, value, pumparounds, airFeed, airUnpowered, unpowered, trays, motive);
         }
 
         public Rooms withPumparounds(double[] value) {
-            return new Rooms(condenser, reboiler, value, airFeed, airUnpowered, unpowered, trays);
+            return new Rooms(condenser, reboiler, value, airFeed, airUnpowered, unpowered, trays, motive);
         }
 
         @Override
@@ -242,6 +261,65 @@ public final class ColumnCycle {
         public double pumparound(int j) {
             return j >= 0 && j < pumparounds.length ? pumparounds[j] : Double.POSITIVE_INFINITY;
         }
+    }
+
+    /**
+     * The motive steam of a vacuum column's steam ejector over one cycle (batch 2026-12-22-test-world-vacuum-unit). The ejector
+     * draws its steam whatever the column feeds, and short of steam it holds that share of its vacuum, so the column takes that
+     * share of its feed ({@link Condition#MOTIVE_SHORT}). The steam meets no tray: it joins the overhead before the condenser,
+     * which takes its heat, and leaves with the products by the table's rows, its water where the column's water leaves (the
+     * sour water; the distillate of a column without water).
+     *
+     * @param steam what the motive port's account gives, at most what the ejector draws; null without an ejector
+     * @param share the share of the steam it draws that this is, 0 to 1
+     * @param need  what it needs, for the status line
+     */
+    public record Motive(@org.jetbrains.annotations.Nullable Account steam, double share, String need) {
+        /** No ejector. */
+        public static final Motive NONE = new Motive(null, 1, "");
+
+        public Motive {
+            if (!(share >= 0 && share <= 1)) throw new IllegalArgumentException("Invalid motive share " + share);
+        }
+    }
+
+    /**
+     * One cycle of a column whose steam ejector takes {@code motive}: the steam condenses first, as far as the receiver and the
+     * condenser have room for it, and the cycle runs in the room it leaves. Its heat stands in the closed and in the solved
+     * condenser duty alike, so it never trips the closure.
+     */
+    public static Step step(SplitTable table, Setpoints setpoints, double seconds, Account feed, List<Account> steam, double[] room,
+                            Rooms rooms, Motive motive, ProductEnergy energy, boolean ruleA) {
+        if (motive.steam() == null) return step(table, setpoints, seconds, feed, steam, room, rooms, energy, ruleA);
+        var taken = motive.steam();
+        double[][] made = table.split(taken.moles());
+        double[] each = new double[made.length];
+        double duty = -taken.energy(), fit = 1;
+        for (int k = 0; k < made.length; k++) {
+            each[k] = Arrays.stream(made[k]).sum();
+            if (!(each[k] > 0)) continue;
+            duty += energy.energy(k, made[k]);
+            fit = Math.min(fit, Math.max(0, room[k]) / each[k]);
+        }
+        double water = Math.max(0, -duty * table.waterShare());
+        if (water > 0 && rooms.condenser() < Double.POSITIVE_INFINITY) fit = Math.min(fit, Math.max(0, rooms.condenser()) / water);
+        double[] left = room.clone();
+        for (int k = 0; k < left.length; k++) left[k] -= fit * each[k];
+        // An air condenser's surface holds as much less feed as this heat is worth.
+        double worth = table.condenserPerFeed() < 0 ? Math.max(0, fit * duty / table.condenserPerFeed()) / seconds : 0;
+        var step = step(table, setpoints, seconds, feed, steam, left, rooms.withMotive(rooms.condenser() - fit * water, rooms.airFeed() - worth, motive), energy, ruleA);
+        if (step.tripped()) return step;
+        taken = taken.part(fit);
+        duty *= fit;
+        var products = new java.util.ArrayList<Account>();
+        for (int k = 0; k < made.length; k++) {
+            double[] n = made[k];
+            double joule = each[k] > 0 ? fit * energy.energy(k, n) : 0;
+            for (int i = 0; i < n.length; i++) n[i] *= fit;
+            products.add(each[k] > 0 ? step.products().get(k).plus(new Account(n, joule)) : step.products().get(k));
+        }
+        return new Step(step.alpha(), step.feed(), step.steam(), products, step.reboiler(), step.pumparounds(), step.condenser() + duty, step.solvedCondenser() + duty,
+                step.conditions(), taken, duty);
     }
 
     /**
@@ -307,6 +385,8 @@ public final class ColumnCycle {
         if (alphaAir < 1) conditions.add(rooms.airUnpowered() ? new Condition.Active(Condition.NO_POWER, alphaAir, 0, "") : new Condition.Active(Condition.COOLING_SHORT, alphaAir));
         // A pump without power stops the cycle (W5): its share is 0.
         for (int member : rooms.unpowered()) conditions.add(new Condition.Active(Condition.NO_POWER, 0, member, ""));
+        // The ejector holds the vacuum with the steam it gets: its share is the feed's.
+        if (rooms.motive().share() < 1) conditions.add(new Condition.Active(Condition.MOTIVE_SHORT, rooms.motive().share(), -1, rooms.motive().need()));
         // The reboiler's heating and each pumparound cooler's cooling (W4): each share is its room over its duty of a full take.
         double heating = table.reboilerPerFeed() * demand;
         if (heating > 0 && rooms.reboiler() < Double.POSITIVE_INFINITY) {

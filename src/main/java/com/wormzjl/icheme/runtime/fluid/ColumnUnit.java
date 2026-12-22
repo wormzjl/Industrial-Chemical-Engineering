@@ -28,7 +28,8 @@ import java.util.Objects;
  * 2026-11-10-column-failure-modes, facts schema 21), each outside the column with its partner held inside; a duty with none
  * is free, as every reboiler and pumparound duty was before them (a save before the field keeps them free until its next Start).
  * {@code members}: its powered members as its Start found them (W5, facts schema 21): the air condenser's fan sides and its
- * pumps' movers; none for a save before the field, whose members draw nothing until its next Start.
+ * pumps' movers; none for a save before the field, whose members draw nothing until its next Start; under a vacuum pump, the
+ * pumps its products leave through too (batch 2026-12-22-test-world-vacuum-unit).
  * {@code trayFouling}, {@code wallLoss} and {@code material} (WP8 of batch 2026-11-16-fouling-corrosion, plan section 13.1,
  * facts schema 29): the trays' fouling by the particles the column carried, 0 to 1; the wall lost, mm; the material of
  * construction, its structure's as its Start found it. A save before the fields reads a clean, new carbon steel column, which
@@ -37,7 +38,7 @@ import java.util.Objects;
  */
 public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
                          double trayFouling,double wallLoss,Metallurgy material) {
-    /** The most stations a saved unit may hold. A column has at most eleven today (ColumnTrays): a feed, two steams, an off-gas, a sour water, a distillate, four draws, a bottoms. */
+    /** The most stations a saved unit may hold. A column has at most twelve today (ColumnTrays): a feed, two steams, an ejector's motive steam, an off-gas, a sour water, a distillate, four draws, a bottoms. */
     public static final int MAXIMUM_STATIONS=16;
     /** The most condenser water sides: one a shell, as many as a design's condenser count allows. */
     public static final int MAXIMUM_CONDENSERS=com.wormzjl.icheme.science.equipment.ColumnComponents.MAX_UNITS;
@@ -110,18 +111,26 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
      * A column's powered members (W5, facts schema 21): its air condenser's fan sides (the air coolers' process sides, whose
      * electric stores drive their fans), its reflux pump's movers and each pumparound pump's, in the pumparounds' order (a
      * casing's fluid registration or an in-line pump's), at most {@link #MAXIMUM_CONDENSERS} a member. A member with none
-     * draws nothing.
+     * draws nothing. {@code products} (batch 2026-12-22-test-world-vacuum-unit, appended inside facts schema 37): the pumps a
+     * column under vacuum lifts its products out with, in the blueprint's order; none for any other column and for a save
+     * before the field.
      */
-    public record Members(List<Long> fans,List<Long> reflux,List<List<Long>> pumparounds) {
+    public record Members(List<Long> fans,List<Long> reflux,List<List<Long>> pumparounds,List<ProductPump> products) {
+        /** Without product pumps: every column at or above the ambient. */
+        public Members(List<Long> fans,List<Long> reflux,List<List<Long>> pumparounds){this(fans,reflux,pumparounds,List.of());}
         /** None: nothing draws power, as before W5. */
         public static final Members NONE=new Members(List.of(),List.of(),List.of());
         /** A member's index in a {@code NO_POWER} condition: the condenser's fans, the reflux pump, pumparound {@code j}'s pump. */
         public static final int CONDENSER=0,REFLUX_PUMP=1;
         public static int pumparoundPump(int j){return 2+j;}
+        /** Product pump {@code k}'s index in a {@code NO_POWER} condition: after the pumparounds' pumps. */
+        public int productPump(int k){return pumparoundPump(pumparounds.size()+k);}
         public Members {
             fans=Utilities.sides(fans);reflux=Utilities.sides(reflux);var copy=new java.util.ArrayList<List<Long>>();for(var p:pumparounds)copy.add(Utilities.sides(p));pumparounds=List.copyOf(copy);
             if(pumparounds.size()>MAXIMUM_STATIONS)throw new IllegalArgumentException("Invalid pumparound pumps");
-            var seen=new HashSet<Long>();var every=new java.util.ArrayList<>(fans);every.addAll(reflux);for(var p:pumparounds)every.addAll(p);
+            products=List.copyOf(products);if(products.size()>MAXIMUM_STATIONS)throw new IllegalArgumentException("Invalid product pumps");
+            var outlets=new HashSet<String>();for(var p:products)if(!outlets.add(p.port()+" "+p.index()))throw new IllegalArgumentException("An outlet has one product pump member");
+            var seen=new HashSet<Long>();var every=new java.util.ArrayList<>(fans);every.addAll(reflux);for(var p:pumparounds)every.addAll(p);for(var p:products)every.addAll(p.movers());
             for(long m:every)if(!seen.add(m))throw new IllegalArgumentException("A member serves once");
         }
         /** Pumparound {@code j}'s pumps, or none. */
@@ -131,9 +140,32 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
          * pumps' flows, so no controller of their own or a box's may work them (OUTPUT RESERVED, {@code FluidWorldAuthority.controlReserved}).
          */
         public boolean reserves(long id){return all().contains(id);}
+        /** The pumps product {@code port} number {@code index} leaves a column under vacuum through: the reflux pump for the distillate, its own for any other; none without product pumps. */
+        public List<Long> lifting(Port port,int index) {
+            if(products.isEmpty())return List.of();
+            if(port==Port.DISTILLATE)return reflux;
+            for(var p:products)if(p.port()==port&&p.index()==index)return p.movers();
+            return List.of();
+        }
+        /** Every pump: the reflux pump, the pumparounds', the products'. */
+        public List<Long> pumps(){var out=new java.util.ArrayList<>(reflux);for(var p:pumparounds)out.addAll(p);for(var p:products)out.addAll(p.movers());return out;}
         /** Every member, the fans first. */
-        public List<Long> all(){var out=new java.util.ArrayList<>(fans);out.addAll(reflux);for(var p:pumparounds)out.addAll(p);return out;}
+        public List<Long> all(){var out=new java.util.ArrayList<>(fans);out.addAll(pumps());return out;}
         public boolean none(){return all().isEmpty();}
+    }
+
+    /**
+     * The pump product {@code port} number {@code index} (from 0) leaves a column under vacuum through, before its boundary valve
+     * (batch 2026-12-22-test-world-vacuum-unit): the vacuum pump for the off gas, the water pump for the sour water, a side
+     * draw's and the bottoms' own; its movers, one a casing in parallel. The distillate leaves through the reflux pump.
+     * On a steam ejector, the ejector for the off gas: it stands before the condenser, so the receiver's gas and water leave at its
+     * discharge ({@link ProductDelivery}).
+     */
+    public record ProductPump(Port port,int index,List<Long> movers) {
+        public ProductPump {
+            Objects.requireNonNull(port);movers=Utilities.sides(movers);
+            if(port.inlet()||port==Port.DISTILLATE||index<0||index>=MAXIMUM_STATIONS||movers.isEmpty())throw new IllegalArgumentException("Invalid product pump");
+        }
     }
 
     /**

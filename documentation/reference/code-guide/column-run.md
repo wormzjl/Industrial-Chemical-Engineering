@@ -32,7 +32,7 @@ condenser's cooling water, the reboiler's heating and each pumparound cooler's c
 exchanger's heat in transit; the column sets a water valve's flow where the water side's flow station is complete; an
 air condenser's fans run at the least speed that holds the duty; the members' fans and pumps draw power.
 
-If the full pumparound duty fails, `ColumnSolve` also tries 50%, 25% and 10% of that duty. The pumparound cooler is limited to 90% of condenser duty.
+If the asked pumparound duty fails, `ColumnSolve` tries the job's `fallbacks` (the engine's half-way step, the set points' duty, the duty of the table in force; [column-operation.md](column-operation.md)), the set points' duty, then 50%, 65%, 25% and 10% of the set points' duty (`PUMPAROUND_SHARES`). The pumparound cooler is limited to 90% of condenser duty.
 
 ## Class map
 
@@ -342,8 +342,30 @@ card labels this reference and leaves pressure and phases unavailable. Zero acce
 at the inlet value. Replay can retain the last matched reference for the same draw curve. Phase selection and Copy use
 the scheduled snapshot, with no process command.
 
-**The members' power.** `ColumnStarts` collects the air condenser's fan sides and the movers of `REFLUX_PUMP` and each
-`pumparoundPump(i)`; `startColumn` keeps those it holds (`ColumnUnit.Members`). While `energy.machinesNeedPower` is on,
+**A column under vacuum.** Each side draw and the bottoms stand behind a pump of their own
+([machine-assemblies.md](machine-assemblies.md); `ColumnUnit.ProductPump`, the facts' appended list). The column holds the
+pumps, so the fluid network never sees the vacuum on a liquid product: its port starts at the pump's delivery, the stage's
+pressure plus the liquid's density times the pump's rated head (`ProductDelivery.pressure`; an in-line pump its
+`riseLimit`). A product pump without power stops the feed. The column's own top pressure is its design's: neither vacuum
+device's curve moves it. What stands in the overhead sets the receiver:
+
+- A vacuum pump on the receiver leaves it at the top's pressure: the sour water has a pump too, and the off gas leaves at
+  `VacuumPump.MAXIMUM_DISCHARGE`.
+- A steam ejector stands before the condenser, so the receiver stands at its discharge, `SteamEjector.RATED_DISCHARGE`
+  (120 kPa): the off gas and the sour water leave through their valves alone, the distillate at the reflux pump's delivery
+  from there.
+
+**An ejector's motive steam** (`Port.MOTIVE`, an inlet station; `ColumnCycle.Motive`). A set in service draws the steam of
+its whole curve at the design's top pressure whatever the column feeds (`SteamEjector.ratedSteam`), so the station buffers
+and asks that rate. The cycle takes it first; it meets no tray, joins the overhead and leaves by the table's own rows for
+its compounds (water with the sour water, air at the top), and its heat stands in the closed and the solved condenser duty
+alike. The feed takes the share the set has of its steam: short steam reads `MOTIVE_SHORT` with the flow and the pressure
+the set needs, none stops the feed. Steam under `SteamEjector.LEAST_MOTIVE` (844 kPa) cannot reach the atmosphere against
+the rated discharge, so none enters: that is the port's pressure. A full product and a condenser at its limit cut the steam
+as they cut the feed.
+
+**The members' power.** `ColumnStarts` collects the air condenser's fan sides and the movers of `REFLUX_PUMP`, each
+`pumparoundPump(i)` and, under vacuum, each product pump (a vacuum pump books its `maximumShaftPower`); `startColumn` keeps those it holds (`ColumnUnit.Members`). While `energy.machinesNeedPower` is on,
 a member pump whose casing's train has no driver refuses Start (`ColumnPower.undriven`, `Refusal.NO_DRIVER`). Each
 cycle (`powered`) each fan side books its fans over the span that ran at the last speed and says whether it has power
 (banks without power hold natural draught: `airFeed(powered, natural)`, NO_POWER of member 0); each pump books its own
@@ -458,7 +480,8 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
 - A boundary valve's target changes each slice: identity comparisons that decide "same line" ignore a flow valve's
   target (`PassiveNetwork.Pipe.Identity.line`).
 - `ScheduledTransfer` is not a port; its one runtime producer is a desalter's field (`Separators`).
-- A vacuum column (one with an ejector) does not run: `ColumnStarts` and `AssemblyService.operation` refuse it.
+- An ejector's steam is no stripping steam: it is in no steam row, no table solve and no steam ratio. Its station is
+  skipped where the inlets are read as rows (`BuiltInInputs`, the view's streams).
 - A running column is mechanically still joined: read `suspendedBy` first when you walk the registry.
 - A refusal that never ends (a stopped service, or the world's lambda refusing because the feed port is in no island)
   holds the cycle at the solve's apply tick until the port's island forms or the unit stops.
@@ -469,4 +492,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09.
+**Snapshot:** `43cffbebb`, 2026-12-22.

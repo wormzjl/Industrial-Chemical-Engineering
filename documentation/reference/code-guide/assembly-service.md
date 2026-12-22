@@ -97,12 +97,11 @@ the saved shape, report and valve signal. Startup, validation, report invalidati
 same resolver. The engine can assign a valve and release it while both exchanger nodes are unloaded. A COMPLETE side's
 control sets the real valve's flow target and closes its internal bypass. [Heat units](heat-units.md)
 
-**Start** (`ColumnStarts.build`, refusals in order, texts from `Refusal`): `NO_DESIGN`, `NO_SAVED_POINT`, `VACUUM` (a
-design with a vacuum top, `ColumnComponents.ejector`, whether an ejector or a vacuum pump draws it), `INCOMPLETE`, `VALVE_UNREGISTERED`; the tab shows the text as a NOT_READY
-engine line. The ledger side has its own ([column-run.md](column-run.md)).
+**Start** (`ColumnStarts.build`, refusals in order, texts from `Refusal`): `NO_DESIGN`, `NO_SAVED_POINT`,
+`INCOMPLETE`, `VALVE_UNREGISTERED`; the tab shows the text as a NOT_READY engine line. The ledger side has its own ([column-run.md](column-run.md)).
 
 - **Ports from slots.** `port(slot)` maps `feed_valve`, `steam_valve`, `offgas_valve`, `water_valve`,
-  `distillate_valve`, `draw_valve` and `bottoms_valve`. The valve comes from the slot's `member` (a fitting's device),
+  `distillate_valve`, `draw_valve`, `bottoms_valve` and `motive_valve` (an ejector's steam). The valve comes from the slot's `member` (a fitting's device),
   not from `at`. An inlet's column side is against the valve's facing, an outlet's along it, and the port's cell is one
   step from the valve on that side. Conditions come from `PortConditions.estimate`.
 - **Nozzles** are `ShapeRasterizer.ports` of the column's shape; `startColumn` walks from their pipe blocks to the
@@ -114,7 +113,8 @@ engine line. The ledger side has its own ([column-run.md](column-run.md)).
 - **Members.** The saved assembly identifies each unit in `REBOILER` and `pumparoundCooler(i)`, each air condenser bank,
   and each pump at `REFLUX_PUMP` and `pumparoundPump(i)`. `SavedEquipment.at` resolves constructed members' shapes by
   origin. `EquipmentStructure.registrationsAtNodes` resolves their heat sides and movers in layout order, and an in-line
-  pump uses the device registered at the slot's position. The Start request carries the reboiler and pumparound sides
+  pump uses the device registered at the slot's position. Under a vacuum the members hold what lifts each product: the
+  vacuum pump or the ejector for the off gas, the draws' and bottoms' pumps, the water pump behind a vacuum pump. The Start request carries the reboiler and pumparound sides
   for utility assignment, and the fan sides and movers as `ColumnUnit.Members`.
 - **A start reverts nothing.** A held device keeps its structural code, and a port has ports, so `LevelGround.piece` is
   null and it has no code.
@@ -127,9 +127,10 @@ engine line. The ledger side has its own ([column-run.md](column-run.md)).
   redesigns nothing (`edited`): its asked lines stay the column's.
 - **Set points.** `setpoints(level, origin, values)` takes feed, condenser, reflux, reboiler, steam…, draws…,
   pumparounds…, holds the feed to the design rate and refuses a wrong count. A column that has not run yet takes them on
-  its saved design's set points (a stopped unit with no stations), unless it has no operating point or is a vacuum column.
-- **`operation`** reads the unit's published state or uses the saved design for a stopped column with no unit. A vacuum
-  column or a locally refused Start shows NOT_READY. Without a unit or an operating point it returns null.
+  its saved design's set points (a stopped unit with no stations), unless it has no operating point.
+- **`operation`** reads the unit's published state or uses the saved design for a stopped column with no unit. A
+  locally refused Start shows NOT_READY. Without a unit or an operating point it returns null. A running column's ejector
+  reading comes from its last cycle, a stopped one's from its island (`Ejectors`).
 
 **The laying tool's watch** (`AssemblyWatch`, `AssemblyToolClient`).
 
@@ -223,6 +224,7 @@ saves. The same run builds `HeatExchangerReviewWorld` (batch `review-heat`, [hea
 - **An exchanger's lines are derived state.** `AssemblyService.publishExchanger` updates the runtime binding and
   records which reports depend on the data bus. `refreshExchangerSignals` revisits those reports when the topology
   revision changes.
-- **A vacuum column does not start** in the world (`Refusal.VACUUM`), though its assembly checks.
+- **A built column's drawing names what holds its vacuum** (`ColumnDoor.drawn` sets `vacuum`): without it a column on a
+  vacuum pump draws an ejector.
 
-**Snapshot:** `1da737731`, 2026-12-01.
+**Snapshot:** `43cffbebb`, 2026-12-22.

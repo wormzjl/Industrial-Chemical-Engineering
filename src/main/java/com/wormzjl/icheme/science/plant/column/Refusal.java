@@ -11,7 +11,6 @@ public enum Refusal {
     // ColumnStarts.build: the design and the assembly.
     NO_DESIGN("no designed column here"),
     NO_SAVED_POINT("the design has no operating point: save it from the calculator again"),
-    VACUUM("a vacuum column cannot run yet"),
     INCOMPLETE("the assembly is not complete"),
     VALVE_UNREGISTERED("a boundary valve is not registered"),
     // FluidWorldAuthority.startColumn: the plant inside the boundary valves.

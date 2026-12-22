@@ -2,6 +2,7 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.testworld.ColumnTestWorld;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.VacuumUnitPlant;
 import static com.wormzjl.icheme.testworld.CrudeUnitPlant.*;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant.Options;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant.Rig;
@@ -98,7 +99,140 @@ public final class ColumnOperationReviewWorld {
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-operation")
     public static void aCrudeColumnRuns(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-operation")) return;
-        var rig = rig(helper, review(MaterialRuntime.active()));
+        runs(helper, review(MaterialRuntime.active()));
+    }
+
+    /**
+     * The test world's vacuum unit alone (batch 2026-12-22-test-world-vacuum-unit): the crude unit's residue from a generator,
+     * at the temperature it leaves the crude unit, through the charge pump and the heater into the column at 10 kPa, held by a
+     * steam ejector; built, started and reported as the crude unit is.
+     */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-vacuum")
+    public static void aVacuumColumnRuns(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-vacuum")) return;
+        var catalog = MaterialRuntime.active();
+        runs(helper, VacuumUnitPlant.options(com.wormzjl.icheme.testworld.SizingCache.vacuum(catalog)));
+    }
+
+    /** The vacuum unit on a dry screw pump, built and started as {@link #aVacuumColumnRuns}'s. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-vacuum-screw")
+    public static void aVacuumColumnRunsOnADryScrew(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-vacuum-screw")) return;
+        runs(helper, VacuumUnitPlant.options(pumped(ColumnComponents.Vacuum.DRY_SCREW)));
+    }
+
+    /** The vacuum unit on a liquid ring pump, built and started as {@link #aVacuumColumnRuns}'s; then the pump stopped and started. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-vacuum-ring")
+    public static void aVacuumColumnRunsOnALiquidRing(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-vacuum-ring")) return;
+        runs(helper, VacuumUnitPlant.options(pumped(ColumnComponents.Vacuum.LIQUID_RING)), List.of(
+                new Upset("vacuum pump stopped", r -> r.drive(r.vacuumPump, false), r -> r.drive(r.vacuumPump, true))));
+    }
+
+    /** The vacuum unit's sizes on a vacuum pump, whose sheet has a pump on the receiver's water too. */
+    private static VacuumUnitPlant.Sized pumped(ColumnComponents.Vacuum vacuum) {
+        var catalog = MaterialRuntime.active();
+        return VacuumUnitPlant.sized(catalog, com.wormzjl.icheme.testworld.SizingCache.plant(catalog).residue(), vacuum);
+    }
+
+    /**
+     * The vacuum unit worked as a player works it, not only started once in order: the column stopped and started again; its
+     * feed rate cut to 60 % and set back; the heater's fuel lost, so the feed comes cold, and back; the charge pump stopped and
+     * started; the residue's supply lost and back; the ejector's motive steam lost and back. Each upset stands for {@link #UPSET_TICKS}
+     * with no island held, and after it the column runs {@link #STEADY_REPORTS} reports in a row on a solved table again.
+     */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-vacuum-use")
+    public static void aVacuumUnitComesBackFromEachUpset(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-vacuum-use")) return;
+        var catalog = MaterialRuntime.active();
+        runs(helper, VacuumUnitPlant.options(com.wormzjl.icheme.testworld.SizingCache.vacuum(catalog)), List.of(
+                new Upset("column stopped", r -> AssemblyService.stop(r.plant.level, r.plant.column.origin()), r -> restart(r)),
+                new Upset("feed rate at 60 %", r -> rate(r, .6), r -> rate(r, 1)),
+                new Upset("heater out of fuel", r -> r.fuels.forEach(f -> r.supply(f, false)), r -> r.fuels.forEach(f -> r.supply(f, true))),
+                new Upset("charge pump stopped", r -> r.drive(r.chargePump, false), r -> r.drive(r.chargePump, true)),
+                new Upset("supply lost", r -> r.supply(r.feed, false), r -> r.supply(r.feed, true)),
+                new Upset("motive steam lost", r -> r.supply(r.motive, false), r -> r.supply(r.motive, true))));
+    }
+
+    /** What a player does to a running unit, and how it is undone {@link #UPSET_TICKS} later. */
+    private record Upset(String name, java.util.function.Consumer<Rig> down, java.util.function.Consumer<Rig> up) {}
+
+    /** Online ticks an upset stands, and the reports the column has to come back in. */
+    private static final int UPSET_TICKS = 1200, RECOVERY_REPORTS = 30;
+
+    private static void restart(Rig rig) {
+        String[] refused = {null};
+        rig.start(refused);
+        if (refused[0] != null) throw new IllegalStateException(refused[0]);
+    }
+
+    /** The column's feed rate at {@code share} of its design's, as its Operation tab sets it. */
+    private static void rate(Rig rig, double share) {
+        var unit = rig.plant.world.column(rig.plant.position(rig.plant.column.origin()));
+        var s = unit.setpoints();
+        var values = new ArrayList<>(List.of(share * s.designFeedRate(), s.condenserTemperature(), s.refluxRatio(), s.reboilerPerFeed()));
+        for (double[] group : List.of(s.steamPerFeed(), s.drawsPerFeed(), s.pumparoundsPerFeed())) for (double v : group) values.add(v);
+        var refused = AssemblyService.setpoints(rig.plant.level, rig.plant.column.origin(), values);
+        if (refused != null) throw new IllegalStateException(refused);
+    }
+
+    /**
+     * Both units as the column test world builds and starts them ({@link ColumnTestWorld#build}, {@link ColumnTestWorld#buildVacuum},
+     * {@link ColumnTestWorld#start}): the crude unit comes up, then the vacuum unit beside it. From the second start's end both are
+     * read every {@link #REPORT_TICKS} ticks: no island is held at any of these reports, and both units hold steady
+     * ({@link Rig#held}) at {@link #STEADY_REPORTS} in a row. A single reading would catch a column between two solves, as it is
+     * now and then while its feed warms.
+     */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-test-world")
+    public static void theTestWorldsTwoUnitsRun(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-test-world")) return;
+        var level = helper.getLevel();
+        var crude = ColumnTestWorld.build(level, rig(helper, review(MaterialRuntime.active())).plant.base);
+        var vacuum = ColumnTestWorld.buildVacuum(level, crude);
+        var ended = new java.util.LinkedHashMap<CrudeUnitPlant.Rig, Boolean>();
+        long[] since = {-1};
+        int[] reports = {0, 0};
+        String[] held = {null, null};
+        ColumnTestWorld.start(crude, vacuum, true, ended::put);
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    // Each start paces its own ticks; after them, the test does.
+                    if (ended.size() == 2) {
+                        vacuum.paced();
+                        if (since[0] < 0) since[0] = vacuum.plant.world.onlineTick();
+                        if (!ended.containsValue(false) && vacuum.plant.world.onlineTick() - since[0] >= (reports[0] + 1L) * REPORT_TICKS) {
+                            reports[0]++;
+                            String first = crude.held(), second = vacuum.held();
+                            var islands = vacuum.heldIslands();
+                            if (!islands.isEmpty()) held[0] = islands.toString();
+                            held[1] = "crude " + first + ", vacuum " + second;
+                            reports[1] = first == null && second == null ? reports[1] + 1 : 0;
+                            IChemE.LOGGER.info("review_operation pair report={} steady_in_a_row={} {}", reports[0], reports[1], held[1]);
+                        }
+                    }
+                    helper.assertTrue(ended.containsValue(false) || held[0] != null || reports[1] >= STEADY_REPORTS || reports[0] >= RECOVERY_REPORTS, "Waiting for both units to hold steady");
+                })
+                .thenExecute(() -> {
+                    try {
+                        helper.assertFalse(ended.containsValue(false), "A start stopped: crude " + ended.get(crude) + ", vacuum " + ended.get(vacuum) + " (column_test_world lines in the log)");
+                        helper.assertTrue(held[0] == null, "Held: " + held[0]);
+                        helper.assertTrue(reports[1] >= STEADY_REPORTS, "The two units did not hold steady " + STEADY_REPORTS + " reports in a row in " + reports[0] + ": " + held[1]);
+                    } finally {
+                        crude.plant.release();
+                        vacuum.plant.release();
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /** Builds, starts and reports the plant {@code options} describe, and fails where its column never runs {@link #STEADY_REPORTS} reports in a row on a solved table. */
+    private static void runs(GameTestHelper helper, Options options) {
+        runs(helper, options, List.of());
+    }
+
+    /** {@link #runs(GameTestHelper, Options)}, then each of {@code upsets} in turn: every one is tried, and those the unit did not come back from fail the test together. */
+    private static void runs(GameTestHelper helper, Options options, List<Upset> upsets) {
+        var rig = rig(helper, options);
         var plant = rig.plant;
         String[] failure = {null};
         try {
@@ -130,7 +264,7 @@ public final class ColumnOperationReviewWorld {
         // (-PreviewHold, batch 2026-12-10-test-world-utilities) it reports every REPORT_TICKS for the whole hold, each report
         // with the plant's steadiness (Rig.held), and fails at the end if any report was off steady.
         int hold = ReviewBatch.hold();
-        int reports = hold > 0 ? Math.max(1, hold / REPORT_TICKS) : rig.options.preheat() == null ? REPORTS : PREHEAT_REPORTS;
+        int reports = hold > 0 ? Math.max(1, hold / REPORT_TICKS) : rig.heater == null ? REPORTS : PREHEAT_REPORTS;
         // Without a hold the reports end early once the column has run on a solved table for STEADY_REPORTS reports in a row.
         int[] steady = {0};
         int[] off = {0};
@@ -149,10 +283,60 @@ public final class ColumnOperationReviewWorld {
                     });
         }
         sequence.thenExecute(() -> {
+            if (failure[0] == null && hold == 0 && steady[0] < STEADY_REPORTS) failure[0] = "the column did not run on a solved table for " + STEADY_REPORTS + " reports in a row in " + reports;
+            if (failure[0] == null && hold == 0) failure[0] = rig.held();
             if (failure[0] == null && off[0] > 0) failure[0] = off[0] + " of " + reports + " held reports off steady; the first, " + firstOff[0];
-            if (failure[0] == null && rig.chargePump != null && !rig.chargeChecked)
+            if (failure[0] == null && upsets.isEmpty() && rig.chargePump != null && !rig.chargeChecked)
                 failure[0] = "the charge pump's check was never reached: no report came " + Rig.CHARGE_TICKS + " online ticks after its first flow (first flow at "
                         + (rig.chargeFlowing < 0 ? "none" : "t=" + rig.chargeFlowing) + ")";
+        });
+        var missed = new ArrayList<String>();
+        for (var upset : upsets) {
+            long[] since = {-1};
+            var held = new java.util.LinkedHashSet<String>();
+            int[] tried = {0}, again = {0};
+            sequence = sequence.thenExecute(() -> {
+                if (failure[0] != null) return;
+                since[0] = plant.world.onlineTick();
+                IChemE.LOGGER.info("review_operation upset=\"{}\" t={} begins", upset.name(), since[0]);
+                try {
+                    upset.down().accept(rig);
+                } catch (RuntimeException e) {
+                    missed.add(upset.name() + ": " + e.getMessage());
+                }
+            }).thenWaitUntil(() -> {
+                if (failure[0] != null) return;
+                rig.paced();
+                held.addAll(rig.heldIslands());
+                helper.assertTrue(plant.world.onlineTick() - since[0] >= UPSET_TICKS, "Upset: " + upset.name());
+            }).thenExecute(() -> {
+                if (failure[0] != null) return;
+                rig.report(0);
+                if (!held.isEmpty()) missed.add(upset.name() + ", while it stood: " + held);
+                since[0] = plant.world.onlineTick();
+                IChemE.LOGGER.info("review_operation upset=\"{}\" t={} ends held={}", upset.name(), since[0], held.size());
+                try {
+                    upset.up().accept(rig);
+                } catch (RuntimeException e) {
+                    missed.add(upset.name() + ", undone: " + e.getMessage());
+                }
+            }).thenWaitUntil(() -> {
+                if (failure[0] != null || again[0] >= STEADY_REPORTS || tried[0] >= RECOVERY_REPORTS) return;
+                rig.paced();
+                if (plant.world.onlineTick() - since[0] >= REPORT_TICKS) {
+                    since[0] = plant.world.onlineTick();
+                    again[0] = rig.report(++tried[0]) && rig.heldIslands().isEmpty() ? again[0] + 1 : 0;
+                }
+                helper.assertTrue(again[0] >= STEADY_REPORTS || tried[0] >= RECOVERY_REPORTS, "Coming back from: " + upset.name());
+            }).thenExecute(() -> {
+                if (failure[0] != null) return;
+                var miss = again[0] >= STEADY_REPORTS ? rig.held() : "not back in " + tried[0] + " reports: " + rig.held();
+                IChemE.LOGGER.info("review_operation upset=\"{}\" back={} reports={} miss={}", upset.name(), miss == null, tried[0], miss);
+                if (miss != null) missed.add(upset.name() + ", after it: " + miss);
+            });
+        }
+        sequence.thenExecute(() -> {
+            if (failure[0] == null && !missed.isEmpty()) failure[0] = String.join(" | ", missed);
             plant.release();
             if (failure[0] != null) helper.fail(failure[0]);
         }).thenSucceed();

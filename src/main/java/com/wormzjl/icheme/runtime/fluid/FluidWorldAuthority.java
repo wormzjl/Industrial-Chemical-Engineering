@@ -1855,7 +1855,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         var setpoints=existing!=null&&compatible(existing.setpoints(),request.setpoints())?existing.setpoints():request.setpoints();
         // The powered members it holds (W5): a member outside the column is not its own.
         var asked=request.members();
-        var members=new ColumnUnit.Members(held(asked.fans(),inside),held(asked.reflux(),inside),asked.pumparounds().stream().map(p->held(p,inside)).toList());
+        var products=asked.products().stream().filter(p->!held(p.movers(),inside).isEmpty()).map(p->new ColumnUnit.ProductPump(p.port(),p.index(),held(p.movers(),inside))).toList();
+        var members=new ColumnUnit.Members(held(asked.fans(),inside),held(asked.reflux(),inside),asked.pumparounds().stream().map(p->held(p,inside)).toList(),products);
         // While machines need power, a member pump with no driver at all cannot start (W5, stage 4 step 4: the owner may veto it).
         String undriven=electric.settings().needPower()?new ColumnPower(topology,electric,shafts).undriven(members):null;
         if(undriven!=null)return com.wormzjl.icheme.science.plant.column.Refusal.NO_DRIVER.text(undriven);
@@ -2051,7 +2052,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Whether {@code valve} is a running column's boundary valve, at any port: the column works it whatever its own law (brief 7). */
     /** Whether a running column works shaft unit {@code unit}'s train: a pump of its members turns on it (brief 8). */
     public boolean columnTrain(long unit){
-        owned();for(var c:topology.columns().values())if(c.running()){var m=c.members();for(long p:m.reflux())if(shafts.sameTrain(unit,p))return true;for(var pa:m.pumparounds())for(long p:pa)if(shafts.sameTrain(unit,p))return true;}
+        owned();for(var c:topology.columns().values())if(c.running()){for(long p:c.members().pumps())if(shafts.sameTrain(unit,p))return true;}
         return false;
     }
     public boolean columnBoundary(long valve){

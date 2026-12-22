@@ -315,7 +315,7 @@ class PlantKindsTest {
         var shown = shown("column", door);
         var slots = new ArrayList<Blueprint.Slot>(List.of(ColumnBlueprint.COLUMN, ColumnBlueprint.EJECTOR, ColumnBlueprint.CONDENSER, ColumnBlueprint.TRIM_CONDENSER,
                 ColumnBlueprint.RECEIVER, ColumnBlueprint.OFFGAS_VALVE, ColumnBlueprint.WATER_VALVE, ColumnBlueprint.REFLUX_PUMP, ColumnBlueprint.REFLUX_TEE,
-                ColumnBlueprint.REFLUX_VALVE, ColumnBlueprint.DISTILLATE_VALVE, ColumnBlueprint.FEED_VALVE, ColumnBlueprint.REBOILER, ColumnBlueprint.BOTTOMS_VALVE));
+                ColumnBlueprint.REFLUX_VALVE, ColumnBlueprint.DISTILLATE_VALVE, ColumnBlueprint.FEED_VALVE, ColumnBlueprint.REBOILER, ColumnBlueprint.BOTTOMS_VALVE, ColumnBlueprint.MOTIVE_VALVE));
         for (int i = 1; i <= 3; i++) {
             slots.add(ColumnBlueprint.steamValve(i));
             slots.add(ColumnBlueprint.drawValve(i));
@@ -335,6 +335,8 @@ class PlantKindsTest {
         }
         assertEquals(new java.util.TreeSet<>(List.of("overhead", "water", "distillate", "feed", "bottoms", "steam/1", "draw/1", "draw/2", "condenser_a", "condenser_b",
                 "reboiler_a", "reboiler_b", "pa/1/a", "pa/1/b", "pa/2/a", "pa/2/b", "motive")), given);
+        // An ejector's steam line leaves the assembly at its valve.
+        assertEquals("motive", PlantKinds.column(ColumnBlueprint.MOTIVE_VALVE, null, door, ColumnComponents.Condenser.EXCHANGER));
         // An air-then-water condenser's water side is its trim's; an air cooler's has none.
         assertEquals("condenser_a", PlantKinds.column(ColumnBlueprint.TRIM_CONDENSER, EquipmentShape.Role.TUBE_INLET, door, ColumnComponents.Condenser.AIR_THEN_WATER));
         assertNull(PlantKinds.column(ColumnBlueprint.CONDENSER, EquipmentShape.Role.TUBE_INLET, door, ColumnComponents.Condenser.AIR_COOLER));

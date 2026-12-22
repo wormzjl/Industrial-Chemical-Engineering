@@ -187,6 +187,7 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
                 case DISTILLATE -> DISTILLATE;
                 case DRAW -> DRAW;
                 case BOTTOMS -> BOTTOMS;
+                case MOTIVE -> EJECTOR_MOTIVE;
             };
         }
     }
@@ -283,7 +284,10 @@ public record OperationView(Phase phase, List<Condition.Active> conditions, doub
         public static final AirCondenser UNKNOWN = new AirCondenser(Double.NaN);
     }
 
-    /** The ejector's last accepted fluid-network readings, Pa, kg/s and mol/s (NaN when unavailable). */
+    /**
+     * The ejector's readings, Pa, kg/s and mol/s (NaN when unavailable): its lines' last accepted interval while the column is
+     * stopped, what the column's last cycle took and holds while it runs.
+     */
     public record Ejector(double suctionPressure, double dischargePressure, double motivePressure,
                           double motiveMassRate, double motiveMolarRate) {
         public static final Ejector UNKNOWN = new Ejector(Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN);

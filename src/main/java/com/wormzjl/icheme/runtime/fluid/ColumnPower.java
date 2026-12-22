@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.InlineMovers;
 import com.wormzjl.icheme.science.machine.CentrifugalPump;
 import com.wormzjl.icheme.science.machine.InlineMachines;
+import com.wormzjl.icheme.science.machine.VacuumPump;
 import java.util.Objects;
 
 /**
@@ -43,12 +44,15 @@ public final class ColumnPower implements ColumnOperation.Power {
     @Override
     public boolean pump(long mover, double share, double volumeFlow, double density, long tick) {
         var r = topology.active().get(mover);
-        if (r == null || !(r.device().control() instanceof FlowControl.Mover m)) return true;
+        // A steam ejector has no shaft: its motive steam is the column's own inlet.
+        if (r == null || !(r.device().control() instanceof FlowControl.Mover m) || m instanceof FlowControl.Ejector) return true;
         // A held casing has no slice of its own: its column books its rated shaft power at the share it runs, read on the
         // liquid it pumps (owner decision D5 of the Codex GUI/runtime review: rho g Q_r H_r / eta at the rated head and flow,
         // InlineMovers.ratedShaftPower, through the shaft power function every driver's charge reads); with no density yet
         // (NaN, no inspection), on the design water.
-        double shaft = InlineMovers.ratedShaftPower(m, density) * Math.max(0, share);
+        // A vacuum pump turns at its speed whatever the column feeds: the largest power on its curve, what its motor is sized for.
+        double shaft = m instanceof FlowControl.Machine gas && gas.law() instanceof VacuumPump vacuum ? vacuum.maximumShaftPower()
+                : InlineMovers.ratedShaftPower(m, density) * Math.max(0, share);
         // A casing books on its train, whose motor draws from its own store; an in-line pump draws through its integral motor.
         if (shafts.unitOf(mover)) {
             double flow = volumeFlow;
@@ -62,14 +66,25 @@ public final class ColumnPower implements ColumnOperation.Power {
     }
 
     /**
-     * The first of {@code members}' pumps that has no driver at all, by name ({@code reflux pump}, {@code pumparound N pump}),
+     * The first of {@code members}' pumps that has no driver at all, by name ({@code reflux pump}, {@code pumparound N pump}, {@code vacuum pump}, ...),
      * or null: a casing whose train has no driver (W5, step 4). An in-line pump carries its own motor.
      */
     public String undriven(ColumnUnit.Members members) {
         for (long p : members.reflux()) if (undriven(p)) return "reflux pump";
         for (int j = 0; j < members.pumparounds().size(); j++)
             for (long p : members.pumparound(j)) if (undriven(p)) return "pumparound " + (j + 1) + " pump";
+        for (var product : members.products())
+            for (long p : product.movers()) if (undriven(p)) return name(product);
         return null;
+    }
+
+    private static String name(ColumnUnit.ProductPump pump) {
+        return switch (pump.port()) {
+            case OFF_GAS -> "vacuum pump";
+            case SOUR_WATER -> "water pump";
+            case DRAW -> "side draw " + (pump.index() + 1) + " pump";
+            default -> "bottoms pump";
+        };
     }
 
     private boolean undriven(long mover) {

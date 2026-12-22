@@ -87,7 +87,7 @@ class FluidFactsCompatTest {
         // units in parallel. Identities the facts name; this world places no structure, so they are not registered.
         long utility=world.ledger.reserve(3);
         // Facts schema 21 (W5): the members, two fan sides, a reflux pump and the second pumparound's pump; identities only.
-        long member=world.ledger.reserve(4);
+        long member=world.ledger.reserve(7);
         long port=world.ledger.nextIdentity();int m=model.componentCount();
         var held=new double[m];held[0]=3.5;held[m-1]=.25;
         var at=new PhysicalFluidTopology.Position(EventPathWorld.DIM,40,64,0,PhysicalFluidTopology.PORT_LANE);
@@ -102,7 +102,10 @@ class FluidFactsCompatTest {
                 new ColumnUnit.Totals(account,com.wormzjl.icheme.science.plant.column.ColumnCycle.Account.empty(m),2e5,-3e5,-1e4),List.of(tube,tube2),null,false,
                 // Facts schema 9 (U2): the air condenser's bare tube.
                 1234.5,new ColumnUnit.Utilities(List.of(utility),List.of(List.of(),List.of(utility+1,utility+2))),
-                new ColumnUnit.Members(List.of(member,member+1),List.of(member+2),List.of(List.of(),List.of(member+3))),
+                // Appended inside facts schema 37 (batch 2026-12-22-test-world-vacuum-unit): the pumps a column under vacuum lifts its products with.
+                new ColumnUnit.Members(List.of(member,member+1),List.of(member+2),List.of(List.of(),List.of(member+3)),List.of(
+                        new ColumnUnit.ProductPump(com.wormzjl.icheme.science.plant.column.Port.OFF_GAS,0,List.of(member+4)),
+                        new ColumnUnit.ProductPump(com.wormzjl.icheme.science.plant.column.Port.DRAW,1,List.of(member+5,member+6)))),
                 // Facts schema 29 (WP8): fouled trays and a thinned stainless steel wall.
                 .6,1.25,Metallurgy.STAINLESS_STEEL));
         var held0=world.registry.registrations().get(pipe);
@@ -1523,8 +1526,8 @@ class FluidFactsCompatTest {
     }
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
-    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (a catalyst state's reduced share, last). */
-    private static final String NEWEST="schema-37-reduced";
+    /** The newest corpus image: this build's facts schema with every section and name appended to it so far (a column's product pumps, last). */
+    private static final String NEWEST="schema-37-product-pumps";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1802,7 +1805,8 @@ class FluidFactsCompatTest {
      * account (D4), every image before it a boiler unit of four accounts, read with RELIEF empty; {@code schema-37-reactors} a
      * trickle-bed reactor, its facts, its zones' catalyst and its four accounts (batch 2026-12-11-catalyst-trickle-bed, W2.8),
      * every image before it none; {@code schema-37-reduced} a zone's catalyst with a reduced share (final review FR-15), every
-     * image before it a share of 0.
+     * image before it a share of 0; {@code schema-37-product-pumps} a column's pumps on its products (batch
+     * 2026-12-22-test-world-vacuum-unit), every image before it none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1956,6 +1960,8 @@ class FluidFactsCompatTest {
             if(!u.utilities().none())text.append(":reboiler=").append(u.utilities().reboiler()).append(":pumparounds=").append(u.utilities().pumparounds());
             // Schema 21: the members, written only where there are some, as an older image has none.
             if(!u.members().none())text.append(":fans=").append(u.members().fans()).append(":reflux=").append(u.members().reflux()).append(":pumps=").append(u.members().pumparounds());
+            // Inside schema 37 (batch 2026-12-22-test-world-vacuum-unit): the product pumps, written only where there are some, as an older image has none.
+            for(var p:u.members().products())text.append(":lift=").append(p.port()).append(p.index()).append("/").append(p.movers());
             // Schema 29 (WP8): the trays' fouling, the wall's loss and the material, written only away from a clean, new carbon
             // steel column, as an older image reads one.
             if(u.trayFouling()!=0||u.wallLoss()!=0||u.material()!=Metallurgy.CARBON_STEEL)text.append(":fouling=").append(u.trayFouling()).append(":loss=").append(u.wallLoss()).append(":material=").append(u.material());

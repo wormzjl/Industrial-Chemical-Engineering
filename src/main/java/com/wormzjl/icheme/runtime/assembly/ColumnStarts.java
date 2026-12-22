@@ -4,6 +4,7 @@ import com.wormzjl.icheme.runtime.assembly.AssemblyStore.Status;
 import com.wormzjl.icheme.runtime.fluid.ColumnUnit;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology;
+import com.wormzjl.icheme.runtime.fluid.ProductDelivery;
 import com.wormzjl.icheme.runtime.fluid.SavedEquipment;
 import com.wormzjl.icheme.science.assembly.Blueprint.Slot;
 import com.wormzjl.icheme.science.assembly.ColumnBlueprint;
@@ -44,6 +45,7 @@ public final class ColumnStarts {
             case "distillate_valve" -> Port.DISTILLATE;
             case "draw_valve" -> Port.DRAW;
             case "bottoms_valve" -> Port.BOTTOMS;
+            case "motive_valve" -> Port.MOTIVE;
             default -> null;
         };
     }
@@ -56,7 +58,6 @@ public final class ColumnStarts {
         var trays = shape.trays();
         var point = trays.operating();
         if (point == null) return refused(Refusal.NO_SAVED_POINT.text());
-        if (trays.components().ejector()) return refused(Refusal.VACUUM.text());
         var entry = AssemblyStore.of(level).entry(origin.asLong());
         if (entry == null || entry.status() != Status.COMPLETE || entry.report() == null) return refused(Refusal.INCOMPLETE.text());
         String dimension = master.dimension();
@@ -66,6 +67,17 @@ public final class ColumnStarts {
             var front = NozzlePorts.front(p);
             nozzles.add(Positions.of(level, origin.offset(front.x(), front.y(), front.z())));
         }
+        // The powered members (W5): under vacuum, what holds it and the pumps the products leave through too, which their ports stand behind.
+        var pumps = new ArrayList<java.util.List<Long>>();
+        for (int i = 1; i <= trays.pumparounds().size(); i++) pumps.add(movers(level, world, entry, ColumnBlueprint.pumparoundPump(i)));
+        var products = new ArrayList<ColumnUnit.ProductPump>();
+        if (trays.components().ejector()) {
+            product(products, Port.OFF_GAS, 0, movers(level, world, entry, trays.components().vacuumPump() ? ColumnBlueprint.VACUUM_PUMP : ColumnBlueprint.EJECTOR));
+            product(products, Port.SOUR_WATER, 0, movers(level, world, entry, ColumnBlueprint.WATER_PUMP));
+            for (int i = 1; i <= trays.draws().size(); i++) product(products, Port.DRAW, i - 1, movers(level, world, entry, ColumnBlueprint.drawPump(i)));
+            product(products, Port.BOTTOMS, 0, movers(level, world, entry, ColumnBlueprint.BOTTOMS_PUMP));
+        }
+        var lifted = new ColumnUnit.Members(java.util.List.of(), movers(level, world, entry, ColumnBlueprint.REFLUX_PUMP), pumps, products);
         var spots = new ArrayList<FluidWorldAuthority.PortSpot>();
         for (var s : entry.report().slots()) {
             var port = port(s.slot());
@@ -81,7 +93,11 @@ public final class ColumnStarts {
             var back = net.minecraft.core.Direction.valueOf(toward.name()).getOpposite();
             var cell = new PhysicalFluidTopology.Position(dimension, at.getX() + back.getStepX(), at.getY() + back.getStepY(), at.getZ() + back.getStepZ());
             var c = PortConditions.estimate(point, trays, port, index);
-            spots.add(new FluidWorldAuthority.PortSpot(port, index, valve.device().id(), cell, toward, c.pressure(), c.temperature()));
+            double pressure = ProductDelivery.pressure(lifted, id -> {
+                var lift = world.registrations().get(id);
+                return lift != null && lift.device().control() instanceof FlowControl.Mover mover ? mover : null;
+            }, port, index, c.pressure(), Double.NaN);
+            spots.add(new FluidWorldAuthority.PortSpot(port, index, valve.device().id(), cell, toward, pressure, c.temperature()));
         }
         // A water-cooled condenser's sides: the column holds its process side, its water side stays in the network (C6b);
         // every shell in parallel the same (S3b); an air-then-water condenser's from its trim (COOLER_MODEL_PLAN.md section 6).
@@ -110,13 +126,16 @@ public final class ColumnStarts {
                             }
                         }
                     }
-        // The pumps' movers (W5): the reflux pump's and each pumparound pump's, a casing's or an in-line pump's.
-        var pumps = new ArrayList<java.util.List<Long>>();
-        for (int i = 1; i <= trays.pumparounds().size(); i++) pumps.add(movers(level, world, entry, ColumnBlueprint.pumparoundPump(i)));
-        var members = new ColumnUnit.Members(fans, movers(level, world, entry, ColumnBlueprint.REFLUX_PUMP), pumps);
+        // The pumps' movers (W5): the reflux pump's, each pumparound pump's and each product pump's, a casing's or an in-line pump's.
+        var members = new ColumnUnit.Members(fans, lifted.reflux(), lifted.pumparounds(), lifted.products());
         // The column's material of construction (WP8 of batch 2026-11-16-fouling-corrosion): its unit's wall corrodes and wears as it.
         return new Built(new FluidWorldAuthority.ColumnStart(master, Setpoints.of(point), nozzles, spots, condenser, air, reboiler, pumparounds, members,
                 shape.material()), null);
+    }
+
+    /** Adds the pump of product {@code port} number {@code index} to {@code products}, where the report places one. */
+    private static void product(ArrayList<ColumnUnit.ProductPump> products, Port port, int index, java.util.List<Long> movers) {
+        if (!movers.isEmpty()) products.add(new ColumnUnit.ProductPump(port, index, movers));
     }
 
     /** The fluid movers of every unit or fitting the report places in pump slot {@code slot}: a casing's, or an in-line pump's. */

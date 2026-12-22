@@ -491,6 +491,7 @@ public final class FluidCheckpointCodec {
         for(long id:plan.atOnceIds())count+=plan.atOnce(id).size();
         for(long id:plan.saltIds())count+=plan.salts(id).size();
         for(long id:plan.crackIds())count+=plan.cracks(id).size();
+        for(long id:plan.passageIds())count+=plan.passages(id).size();
         count+=plan.entryIds().size();
         w.varint(count);
         for(int kind:new int[]{PLAN_NODE,PLAN_PIPE})for(long id:kind==PLAN_NODE?plan.nodeIds():plan.pipeIds())
