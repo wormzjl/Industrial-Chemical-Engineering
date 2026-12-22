@@ -14,7 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
-| [2026-12-22-slow-tests/](2026-12-22-slow-tests/README.md) | No single test case over 30 s: the pump suction search, the step's readings, the column solver and the equipment geometry made faster with the same results | Implemented 2026-12-22 (0.44.2), not pushed |
+| [2026-12-22-slow-tests/](2026-12-22-slow-tests/README.md) | No test case of the final lane over 30 s by itself: the pump suction search, the step's readings, the column solver and the equipment geometry made faster with the same results | Implemented 2026-12-22 (0.44.2), not pushed |
 | [2026-12-22-catalyst-reactor-cleanup/](2026-12-22-catalyst-reactor-cleanup/README.md) | Review of the 0.44.0 merge: unreasonable designs and interactions of the catalyst shop, the loading menu, the reactor's pages, its designer and its engine fixed; duplicate and unused code removed; one port-account class for the cut units; oxygen burns in the reactor | Implemented 2026-12-22 (0.44.1), not pushed |
 | [2026-12-12-catalyst-item-shop/](2026-12-12-catalyst-item-shop/README.md) | Package C1 of the catalyst work: the catalyst item with its design and wear, and the catalyst shop block that keeps designs, makes and regenerates | Merged into `main` as 0.44.0 (2026-12-22) with the catalyst batch |
 | [2026-12-12-test-fork-heap/](2026-12-12-test-fork-heap/README.md) | A test JVM of task `test` ran out of Gradle's default 512 MiB on large picked runs (geometry cache, test statics, thread-locals, a film's peak, measured); every `Test` task gets 1 GB | Merged into `main` as 0.44.0 (2026-12-22) with the catalyst batch |
