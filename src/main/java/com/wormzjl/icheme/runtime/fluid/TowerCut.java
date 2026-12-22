@@ -58,8 +58,6 @@ public final class TowerCut implements IslandCoordinator.Ports {
 
     /** Whether {@code r} is a cooling tower: a vessel with tower facts. */
     public static boolean tower(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().tower()!=null;}
-    /** Unit {@code unit}'s first cycle tick after {@code tick}: the boiler's grid, staggered by its identity. */
-    static long cycleAfter(long unit,long tick){return DesalterOperation.cycleAfter(unit,tick);}
 
     private final WorldTopologyLedger topology;
     private final IslandCoordinator coordinator;
@@ -128,7 +126,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
     private Run run(long tower) {
         var r=runs.get(tower);if(r!=null)return r;
         var u=topology.tower(tower);var s=u==null?null:u.state();
-        if(s==null)r=new Run(tower,cycleAfter(tower,coordinator.now()));
+        if(s==null)r=new Run(tower,PortAccounts.cycleAfter(tower,coordinator.now()));
         else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();controls.restore(tower,s.sample());}
         runs.put(tower,r);return r;
     }
@@ -163,7 +161,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
     /** A port island's slices end at its tower's cycle ticks. */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null)through=Math.min(through,cycleAfter(u.id(),committed));}
+        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null)through=Math.min(through,PortAccounts.cycleAfter(u.id(),committed));}
         return through;
     }
     /**
@@ -172,7 +170,7 @@ public final class TowerCut implements IslandCoordinator.Ports {
      */
     @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null){long next=run(u.id()).nextCycle;through=Math.min(through,next>=committed?next:cycleAfter(u.id(),committed));}}
+        for(var node:graph.reservoirs()){var u=unitOf(node.id());if(u!=null){long next=run(u.id()).nextCycle;through=Math.min(through,next>=committed?next:PortAccounts.cycleAfter(u.id(),committed));}}
         return through;
     }
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {

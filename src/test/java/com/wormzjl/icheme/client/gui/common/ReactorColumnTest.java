@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A built trickle-bed reactor's pages (batch 2026-12-11-catalyst-trickle-bed, W4.6, option B): every text has its English line;
+ * A built trickle-bed reactor's pages: every text has its English line;
  * every row count comes from the facts (the zones, the distributors that inject), so the rows and their widgets stand where
  * they stand before the first publication and while the readings change; boxes in line, labels beside their boxes where they
- * fit, no text cut, at every width the door takes; the Quench page's sets step for an editor and stand in line for a reader (W4.4); the Catalyst page leads with its
+ * fit, no text cut, at every width the door takes; the Quench page's sets step for an editor and stand in line for a reader; the Catalyst page leads with its
  * loading key and shows one bar set a zone; the conditions in words on the status line; the Overview's wider schematic glass;
  * the live profile's dots at their thermowells' heights, broken at a quench. Hand-made pages only: no number of a solve.
  */
@@ -56,11 +56,17 @@ public class ReactorColumnTest {
         double[] well = new double[wells];
         for (int j = 0; j < wells; j++) well[j] = 618 + 2.5 * j;
         return reading
-                ? new FluidView.Reactor(60e5, sets, true, kg, 2.5, .3, well, rise, mean, 625.0, 1.9e5, takes, .97, .78, conditions, List.of(), List.of(), true,
+                ? new FluidView.Reactor(60e5, sets, kg, 2.5, .3, well, rise, mean, 625.0, 1.9e5, takes, .97, .78, conditions, List.of(),
                 java.util.Collections.nCopies(zones, "NiMo trilobe"), filled(zones, .9), filled(zones, .98), filled(zones, .12), filled(zones, .02), filled(zones, .05),
                 filled(zones, 15000), filled(zones - 1, .55), filled(zones, 619), 618.0, 639.0, 6e5, 2.6, true, filled(zones - 1, -1))
-                : new FluidView.Reactor(60e5, sets, true, kg, null, null, new double[0], new double[0], new double[0], null, null, new double[0], null, null,
-                List.of(), List.of(), List.of(), false);
+                : unread(60e5, sets, kg, null, null, new double[0]);
+    }
+
+    /** A page before its zones' states and its temperatures are read: the sets, the catalyst, the flows and {@code wells} alone. */
+    public static FluidView.Reactor unread(double outlet, double[] sets, double[] kilograms, Double feed, Double hydrogen, double[] wells) {
+        double[] none = new double[0];
+        return new FluidView.Reactor(outlet, sets, kilograms, feed, hydrogen, wells, none, none, null, null, none, null, null, List.of(), List.of(), List.of(), none, none, none, none, none,
+                none, none, none, null, null, null, null, false, none);
     }
 
     private static double[] filled(int n, double value) {
@@ -71,16 +77,18 @@ public class ReactorColumnTest {
 
     /** {@code page} with a controller holding its valves at {@code held}, kg/s by distributor (-1: none). */
     public static FluidView.Reactor held(FluidView.Reactor p, double... held) {
-        return new FluidView.Reactor(p.outletSet(), p.quenchSets(), p.designed(), p.catalystKilograms(), p.feed(), p.hydrogen(), p.wellKelvin(), p.zoneRise(), p.zoneMean(),
-                p.averageKelvin(), p.pressureDrop(), p.quenchTakes(), p.sulfurRemoved(), p.nitrogenRemoved(), p.conditions(), p.tableNotices(), p.notices(), p.converting(),
+        return new FluidView.Reactor(p.outletSet(), p.quenchSets(), p.catalystKilograms(), p.feed(), p.hydrogen(), p.wellKelvin(), p.zoneRise(), p.zoneMean(),
+                p.averageKelvin(), p.pressureDrop(), p.quenchTakes(), p.sulfurRemoved(), p.nitrogenRemoved(), p.conditions(), p.tableNotices(),
                 p.zoneDesigns(), p.zoneActivity(), p.zoneSulfided(), p.zoneMouthFill(), p.zoneSintered(), p.zoneCoke(), p.zoneCapacityKilograms(), p.quenchOpenings(),
                 p.zoneInletKelvin(), p.inletKelvin(), p.outletKelvin(), p.allowedPressureDrop(), p.hydrogenPerFeed(), p.running(), held);
     }
 
     /** {@code page} whose table notes {@code notices}. */
     private static FluidView.Reactor noted(FluidView.Reactor p, List<String> notices) {
-        return new FluidView.Reactor(p.outletSet(), p.quenchSets(), p.designed(), p.catalystKilograms(), p.feed(), p.hydrogen(), p.wellKelvin(), p.zoneRise(), p.zoneMean(),
-                p.averageKelvin(), p.pressureDrop(), p.quenchTakes(), p.sulfurRemoved(), p.nitrogenRemoved(), p.conditions(), notices, p.notices(), p.converting());
+        double[] none = new double[0];
+        return new FluidView.Reactor(p.outletSet(), p.quenchSets(), p.catalystKilograms(), p.feed(), p.hydrogen(), p.wellKelvin(), p.zoneRise(), p.zoneMean(),
+                p.averageKelvin(), p.pressureDrop(), p.quenchTakes(), p.sulfurRemoved(), p.nitrogenRemoved(), p.conditions(), notices,
+                List.of(), none, none, none, none, none, none, none, none, null, null, null, null, false, none);
     }
 
     /** The input of {@code page} for a reactor whose distributors inject as {@code injects}; {@code state} each filled zone's (null: unknown). */
@@ -153,8 +161,8 @@ public class ReactorColumnTest {
         assertEquals(UNITS.number(2.6 * .022414 * 850), read.apply(in, "hydrogen_use"));
         assertEquals("—", read.apply(new ReactorColumn.Input(page, injects, in.zones(), null), "hydrogen_use"), "no oil sampled: no volume to read it by");
         // A page with no catalyst has no bound; a temperature of 0 K is the page's mark of none, never -273 °C.
-        var bare = new FluidView.Reactor(60e5, new double[]{1.2}, true, new double[2], 0.0, 0.0, new double[4], new double[2], new double[2], 0.0, null, new double[1], null, null,
-                List.of(), List.of(), List.of(), false, List.of("", ""), new double[2], new double[2], new double[2], new double[2], new double[2], new double[2], new double[1],
+        var bare = new FluidView.Reactor(60e5, new double[]{1.2}, new double[2], 0.0, 0.0, new double[4], new double[2], new double[2], 0.0, null, new double[1], null, null,
+                List.of(), List.of(), List.of("", ""), new double[2], new double[2], new double[2], new double[2], new double[2], new double[2], new double[1],
                 new double[2], Double.NaN, 0.0, null, null, false, new double[]{-1});
         var none = new ReactorColumn.Input(bare, injects, List.of(new ReactorColumn.Zone(0, 0, null, null, -1), new ReactorColumn.Zone(0, 0, null, null, -1)), null);
         assertEquals(t.get("reactor.no_bound"), read.apply(none, "allowed_drop"));
@@ -238,7 +246,7 @@ public class ReactorColumnTest {
         assertTrue(t.missing.isEmpty(), t.missing.toString());
     }
 
-    /** The Controls page (W4.4): the outlet set, then each valve's flow set: typed by an editor, a reader's the same rows as meters. */
+    /** The Controls page: the outlet set, then each valve's flow set: typed by an editor, a reader's the same rows as meters. */
     @Test
     void theControlsPagesSetsAreTypedByAnEditorAndReadByAReader() {
         var t = new HeatControlColumnTest.Recording();

@@ -60,7 +60,7 @@ class BedShiftTest {
         var hydrogen = at(gas, kelvin, op.pascal());
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(),
                 new ReactorDesign.Sets(op.pascal(), new double[0]));
-        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        List<Reaction> records = CATALOG.catalyticReactions();
         var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
                 List.of(CatalystState.fresh(1)), feed, hydrogen, List.of(), 20);
         var outcome = BedSolve.solve(inputs, THERMO, () -> { });
@@ -91,7 +91,7 @@ class BedShiftTest {
         var cold = at(gas, 323.15, op.pascal());
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(3.5, Optional.of(design("chelated")), 1000), new ReactorDesign.Zone(3.5, Optional.of(design("chelated")), 1000)),
                 List.of(new ReactorDesign.Distributor(true, 2 * quench)), List.of(new ReactorDesign.Thermowell(1, 1)), new ReactorDesign.Sets(op.pascal(), new double[]{quench}));
-        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        List<Reaction> records = CATALOG.catalyticReactions();
         var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
                 List.of(CatalystState.fresh(1), CatalystState.fresh(1)), one.feed(), one.hydrogen(), List.of(cold), 20);
         var outcome = BedSolve.solve(inputs, THERMO, () -> { });
@@ -144,7 +144,7 @@ class BedShiftTest {
     }
 
     /**
-     * One basis for the metals (review K3R-03): on the table's own feed the cycle lays what the march took, each class's share
+     * One basis for the metals: on the table's own feed the cycle lays what the march took, each class's share
      * taken of the zone inlet's liquid cuts (the solve's pass) times those cuts.
      */
     @Test void theCycleLaysTheMarchsMetals() {
@@ -215,7 +215,7 @@ class BedShiftTest {
         assertTrue(Double.isFinite(shift(d.table(), r)));
     }
 
-    /** The cycle's allocation (review K3R-06), counted by the thread's allocated bytes, not timed: the diesel's table, warmed. */
+    /** The cycle's allocation, counted by the thread's allocated bytes, not timed: the diesel's table, warmed. */
     @Test void aCycleAllocatesLittle() {
         double seconds = 5;
         var d = diesel(618.15);
@@ -230,13 +230,13 @@ class BedShiftTest {
         assertTrue(perCycle > 0);
     }
 
-    /** The bed's mean temperature weights the zones by their catalyst (review K3R-15): 1500 kg over 500 kg. */
+    /** The bed's mean temperature weights the zones by their catalyst: 1500 kg over 500 kg. */
     @Test void theBedsMeanWeightsTheZonesByCatalyst() {
         double seconds = 5;
         var one = diesel(618.15);
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(5.25, Optional.of(design("chelated")), 1500), new ReactorDesign.Zone(1.75, Optional.of(design("chelated")), 500)),
                 List.of(new ReactorDesign.Distributor(false, 0)), List.of(), new ReactorDesign.Sets(6e6, new double[]{0}));
-        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        List<Reaction> records = CATALOG.catalyticReactions();
         var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
                 List.of(CatalystState.fresh(1), CatalystState.fresh(1)), one.feed(), one.hydrogen(), List.of(), 20);
         var table = ((BedSolve.Solved) BedSolve.solve(inputs, THERMO, () -> { })).table();
@@ -250,14 +250,14 @@ class BedShiftTest {
     }
 
     /**
-     * The solve's step budget (review W2R-07): counted checkpoints, no wall clock. The diesel and the quenched two-zone bed
+     * The solve's step budget: counted checkpoints, no wall clock. The diesel and the quenched two-zone bed
      * pass well under {@link BedSolve#BUDGET}; a budget of 50 refuses the solve with its reason.
      */
     @Test void theSolveIsBoundedByItsOwnSteps() {
         var c = CASES.getAsJsonObject("sulfurPlug");
         var one = diesel(618.15);
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(6e6, new double[0]));
-        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        List<Reaction> records = CATALOG.catalyticReactions();
         var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, AXIS, BedSolve.Cuts.of(CATALOG, PACKAGE, AXIS),
                 List.of(CatalystState.fresh(1)), one.feed(), one.hydrogen(), List.of(), 20);
         long[] count = {0};
@@ -269,7 +269,7 @@ class BedShiftTest {
     }
 
     /**
-     * Water on the bed's axis (review W2R-10): the diesel's bed with water vapour in its hydrogen at 350 °C and 60 bar (1 % of
+     * Water on the bed's axis: the diesel's bed with water vapour in its hydrogen at 350 °C and 60 bar (1 % of
      * the gas's moles, below water's dew point there) solves, the water carried as vapour; only a free aqueous phase in the
      * bed is refused, with its reason.
      */
@@ -299,7 +299,7 @@ class BedShiftTest {
         var feed = new BedStream(oil.moles(), oil.tags(), ((Phases) wet.tp(kelvin, pascal, oil.moles(), () -> { })).enthalpy());
         var hydrogen = new BedStream(gas.moles(), gas.tags(), ((Phases) wet.tp(kelvin, pascal, gas.moles(), () -> { })).enthalpy());
         var design = new ReactorDesign(1, List.of(new ReactorDesign.Zone(7, Optional.of(design("chelated")), 2000)), List.of(), List.of(), new ReactorDesign.Sets(pascal, new double[0]));
-        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        List<Reaction> records = CATALOG.catalyticReactions();
         var inputs = new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, CATALYSTS), records, axis, BedSolve.Cuts.of(CATALOG, PACKAGE, axis),
                 List.of(CatalystState.fresh(1)), feed, hydrogen, List.of(), 20);
         var outcome = BedSolve.solve(inputs, wet, () -> { });

@@ -142,16 +142,7 @@ public final class DesalterOperation {
     /** A unit gone: its run forgotten. */
     void forget(long desalter){runs.remove(desalter);}
     /** A unit's first cycle: its first cycle tick after now. */
-    private long firstCycle(long unit){return cycleAfter(unit,coordinator.now());}
-    /**
-     * Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, every {@link #CYCLE_TICKS} from
-     * an offset its identity staggers (the column's rule), loaded or new.
-     */
-    static long cycleAfter(long unit,long tick) {
-        long offset=Math.floorMod(unit*37,CYCLE_TICKS);
-        long base=Math.floorDiv(tick,CYCLE_TICKS)*CYCLE_TICKS+offset;
-        return base>tick?base:base+CYCLE_TICKS;
-    }
+    private long firstCycle(long unit){return PortAccounts.cycleAfter(unit,coordinator.now());}
     /**
      * The run of a unit from its saved state (plan section 5): its next cycle, its interface sample, its accounts' logs, and
      * each table it had asked for, asked again (a table is a pure function of its job) to apply at the tick it was to apply.

@@ -227,8 +227,7 @@ public final class MaterialCatalog {
      * distribution {@code profile}, at most its {@code maximum_per_kg_carrier}); whether estimated, its source and the
      * sub-record's own revision; and {@code holdupWeight}, the compound's share of a {@code holdup} tag per kg relative to
      * the package's heaviest cut ({@code holdup_weight}, content-profile-r3, the holdup weight of CONTENTS_DISPLAY_REVIEW.md;
-     * 1 where absent, so a record without it spreads by mass alone, as before the field). {@code saturableHydrogen} (K1 of
-     * batch 2026-12-12-catalyst-records, {@code saturable_hydrogen}): kg of hydrogen per kg of the cut its aromatics can take
+     * 1 where absent, so a record without it spreads by mass alone, as before the field). {@code saturableHydrogen} ({@code saturable_hydrogen}): kg of hydrogen per kg of the cut its aromatics can take
      * on a catalyst, 0 where absent. In no identity, like {@link Corrosion}. Read through {@link MaterialCatalog#contentProfile},
      * {@link MaterialCatalog#holdupWeights} and {@link MaterialCatalog#saturableHydrogen}.
      */
@@ -238,7 +237,7 @@ public final class MaterialCatalog {
             if (!(holdupWeight > 0) || Double.isInfinite(holdupWeight)) throw new IllegalArgumentException("holdup_weight: must be finite and above 0");
             if (!(saturableHydrogen >= 0 && saturableHydrogen <= 1)) throw new IllegalArgumentException("saturable_hydrogen: must lie in [0, 1] kg per kg");
         }
-        /** A content with no saturable hydrogen (before K1). */
+        /** A content with no saturable hydrogen. */
         public Content(Map<String, Double> values, boolean estimated, String source, String revision, double holdupWeight) { this(values, estimated, source, revision, holdupWeight, 0); }
         /** A content without a holdup weight: 1. */
         public Content(Map<String, Double> values, boolean estimated, String source, String revision) { this(values, estimated, source, revision, 1); }
@@ -372,6 +371,8 @@ public final class MaterialCatalog {
     private final List<Reaction> reactions;
     /** Every transformation record, sorted by id ({@link #reactions}). */
     public List<Reaction> reactions(){return reactions;}
+    /** The reactions a catalyst bed runs: the records of a {@link Reaction.Catalytic} law, in {@link #reactions}' order. */
+    public List<Reaction> catalyticReactions(){return reactions.stream().filter(r->r.law() instanceof Reaction.Catalytic).toList();}
     /** The speciation records ({@link Reaction.Ionisation}, WP4b-1), sorted by id. */
     public List<Reaction> ionisations(){return reactions.stream().filter(r->r.law() instanceof Reaction.Ionisation).toList();}
     /** The salts' equilibrium records ({@link Reaction.Equilibrium}, WP4d-1), sorted by id. */
@@ -381,7 +382,7 @@ public final class MaterialCatalog {
     /** Solid fuel records (kind {@code fuels}, batch 2026-11-09-batch-distiller): a firebox item's heat. */
     private final SolidFuelCatalog fuels;
     public SolidFuelCatalog fuels(){return fuels;}
-    /** Catalyst supports, phases and designs (K1 of batch 2026-12-12-catalyst-records), read apart by their own catalog. */
+    /** Catalyst supports, phases and designs, read apart by their own catalog. */
     private final com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts;
     public com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts(){return catalysts;}
     private final FluidData fluidData;
@@ -789,7 +790,7 @@ public final class MaterialCatalog {
         });
         var tagsById = new TreeMap<String, TagKind>();
         for (var o : group(groups,"solutes").values()) checked(origins,o,() -> { var tag=readTag(o,solids); tagsById.put(tag.id(),tag); });
-        // K1: each part tag against its parent, once every tag is read; a refusal points at the part.
+        // Each part tag against its parent, once every tag is read; a refusal points at the part.
         for (var o : group(groups,"solutes").values()) checked(origins,o,() -> checkPart(tagsById.get(text(o,"id")),tagsById));
         // The members of one sum group share its maximum (WP3b).
         var groupMaxima=new TreeMap<String,TagKind>();
@@ -849,7 +850,7 @@ public final class MaterialCatalog {
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkAccount(reactionsById.get(text(o,"id")),names.keySet(),reactions,accounted));
         // The cracking law's compounds (T1) against the components; a refusal points at the record.
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCracking(reactionsById.get(text(o,"id")),names.keySet()));
-        // The catalyst records (K1), read by their own catalog; then the catalytic laws' compounds and reference catalysts.
+        // The catalyst records, read by their own catalog; then the catalytic laws' compounds and reference catalysts.
         var catalysts=com.wormzjl.icheme.science.catalyst.CatalystCatalog.parse(resources);
         for (var o : group(groups,"reactions").values()) checked(origins,o,() -> checkCatalytic(reactionsById.get(text(o,"id")),names.keySet(),tagsById,catalysts.designs().keySet()));
         for (var o : group(groups,"spine").values()) checked(origins,o,() -> {
@@ -1182,7 +1183,7 @@ public final class MaterialCatalog {
     }
     /**
      * Package {@code packageId}'s formation enthalpies at 298.15 K, J/mol, in {@link #formulas}' order, from each record's
-     * {@code thermochemistry}; NaN for a record without one (batch 2026-12-11-catalyst-trickle-bed, W3.6: the sulfiding's heat).
+     * {@code thermochemistry}; NaN for a record without one (a catalyst's sulfiding reads them for its heat).
      */
     public double[] formationEnthalpies(String packageId) {
         var p=requirePackage(packageId);var names=conservedComponents(packageId);var out=new double[names.size()];
@@ -1277,12 +1278,12 @@ public final class MaterialCatalog {
                 throw new IllegalArgumentException(m!=null&&m.startsWith("burns_to.")?m:"burns_to."+m,invalid);
             }
         }
-        // K1: the parent of a part tag; its carriers, class and the rest are checked against the parent by checkParts.
+        // The parent of a part tag; its carriers, class and the rest are checked against the parent by checkParts.
         Optional<String> partOf=o.has("part_of")?Optional.of(text(o,"part_of")):Optional.empty();
         return new TagKind(id,revision(o,"revision"),text(o,"source"),carriers,tagClass,stranded,molarMass,particulate,ion,distribution,maximum,hazard,solid,sumGroup,sumMaximum,burnsTo,partOf);
     }
     /**
-     * A part tag against its parent (K1): the parent is a whole tag of {@code tags}, and the part has its carriers, class,
+     * A part tag against its parent: the parent is a whole tag of {@code tags}, and the part has its carriers, class,
      * stranded rule, distribution ({@code profile}) and molar mass. A refusal names the field.
      */
     static void checkPart(TagKind tag,Map<String,TagKind> tags) {
@@ -1312,7 +1313,7 @@ public final class MaterialCatalog {
         boolean kinetic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("kinetic");
         // The thermal cracking law (T1) names its compounds in its law, and no tag either.
         boolean cracking=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("cracking");
-        // A catalytic law (K1) names its tags and compound in its law, and no tag of the tag pass.
+        // A catalytic law names its tags and compound in its law, and no tag of the tag pass.
         boolean catalytic=o.has("law")&&o.get("law").isJsonObject()&&object(o,"law").has("type")&&text(object(o,"law"),"type").equals("catalytic");
         var uses=new ArrayList<Reaction.Use>();
         var usesArray=array(o,"uses");
@@ -1405,7 +1406,7 @@ public final class MaterialCatalog {
                 case "kinetic"->readKinetic(l,solids);
                 // T1: its compounds are checked once the components are read (checkCracking).
                 case "cracking"->readCracking(l);
-                // K1: its tags are checked here, its compound and reference catalyst once those are read (checkCatalytic).
+                // Its tags are checked here, its compound and reference catalyst once those are read (checkCatalytic).
                 case "catalytic"->readCatalytic(l,tags);
                 default->throw new IllegalArgumentException("type: expected first_order, transfer, threshold_deposit, ionisation, equilibrium, account, kinetic, cracking or catalytic, got "+type);
             };
@@ -1436,7 +1437,7 @@ public final class MaterialCatalog {
             };
             if(!sites.add(site))throw new IllegalArgumentException("sites: duplicate site "+name);
         }
-        // K1: a catalytic record acts at the catalyst bed alone, and no other law acts there.
+        // A catalytic record acts at the catalyst bed alone, and no other law acts there.
         if((law instanceof Reaction.Catalytic)!=sites.contains(Reaction.Site.CATALYST_BED)||law instanceof Reaction.Catalytic&&sites.size()!=1)
             throw new IllegalArgumentException(law instanceof Reaction.Catalytic?"sites: a catalytic record acts at catalyst_bed alone":"sites: only a catalytic record acts at catalyst_bed");
         return new Reaction(id,revision(o,"revision"),text(o,"source"),uses,makes,law,window,sites,enthalpy(o,makes,tags));
@@ -1537,13 +1538,13 @@ public final class MaterialCatalog {
         return new Reaction.Cracking(linear,offset,number(l,"reference_kelvin"),number(l,"activation_kelvin"),number(l,"scale"),number(l,"gas_share"),
                 number(l,"size_exponent"),gas,text(l,"lightest_liquid"),number(l,"heat_joule_per_mole_made"));
     }
-    /** The keys of a {@code catalytic} law block (K1); any other is refused. */
+    /** The keys of a {@code catalytic} law block; any other is refused. */
     private static final List<String> CATALYTIC_KEYS=List.of("type","family","consumes","part","makes","direct_share","constant","reference_kelvin","activation_joule_per_mole",
             "hydrogen_order","hydrogen_reference_concentration","ratio_power","hydrogen_sulfide_constant","hydrogen_sulfide_reference_kelvin","hydrogen_sulfide_heat",
             "nitrogen_constant","size","hydrogen_per_unit","hydrogen_direct","hydrogen_hydrogenation","heat_joule_per_mole_hydrogen","reference_catalyst",
             "bound","becomes","carried","saturation","kernel");
     /**
-     * A {@code catalytic} law (K1, {@link Reaction.Catalytic}); a refusal names the field. Every key is read by name and an
+     * A {@code catalytic} law ({@link Reaction.Catalytic}); a refusal names the field. Every key is read by name and an
      * unknown one is refused. The tags it names ({@code consumes}, {@code part}, {@code becomes}, {@code carried}, the
      * bound's holders, saturation's {@code taken}) are tags of {@code tags}; its compound and reference catalyst are checked
      * by {@link #checkCatalytic}. Optional numbers read 0 where absent; {@code size} is {@code "own"} or
@@ -1610,7 +1611,7 @@ public final class MaterialCatalog {
                 optional.applyAsDouble("hydrogen_hydrogenation"),number(l,"heat_joule_per_mole_hydrogen"),text(l,"reference_catalyst"),bound,becomes,carried,saturation,kernel);
     }
     /**
-     * A {@code catalytic} record (K1) against the components and the catalyst designs: its compound is a component and its
+     * A {@code catalytic} record against the components and the catalyst designs: its compound is a component and its
      * reference catalyst a design of {@code designs}. A refusal names the field.
      */
     static void checkCatalytic(Reaction r,Set<String> components,Map<String,TagKind> tags,Set<String> designs) {
@@ -1771,7 +1772,7 @@ public final class MaterialCatalog {
                 holdup=number(o,"holdup_weight");
                 if(!(holdup>0)||Double.isInfinite(holdup))throw new IllegalArgumentException("holdup_weight: must be finite and above 0");
             }
-            // K1: the hydrogen the cut's aromatics can take, kg per kg (no tag).
+            // The hydrogen the cut's aromatics can take, kg per kg (no tag).
             double saturable=0;
             if(o.has("saturable_hydrogen")) {
                 saturable=number(o,"saturable_hydrogen");
@@ -1784,12 +1785,12 @@ public final class MaterialCatalog {
                 if(!tag.carriers().contains(TagKind.Carrier.PSEUDOCOMPONENTS))throw new IllegalArgumentException(key+": the tag has no carrier pseudocomponents");
                 if(tag.distribution()!=TagKind.Distribution.PROFILE)throw new IllegalArgumentException(key+": the tag's distribution is "+TagKind.jsonName(tag.distribution())+", it has no profile");
                 double value=number(o,key);
-                // K1: a part's value is its share of its parent on this dataset.
+                // A part's value is its share of its parent on this dataset.
                 if(tag.part()) { if(!(value>=0&&value<=1))throw new IllegalArgumentException(key+": a part's share of "+tag.partOf().get()+" must lie in [0, 1]"); }
                 else if(!(value>=0&&value<=tag.maximumPerKgCarrier()))throw new IllegalArgumentException(key+": must lie in [0, "+tag.maximumPerKgCarrier()+"] kg per kg");
                 values.put(key,value);
             }
-            // The parts of one parent (K1) sum to at most 1 of it on this dataset.
+            // The parts of one parent sum to at most 1 of it on this dataset.
             var shares=new TreeMap<String,Double>();
             for(var entry:values.entrySet()){var tag=tags.get(entry.getKey());if(tag.part())shares.merge(tag.partOf().get(),entry.getValue(),Double::sum);}
             for(var entry:shares.entrySet())if(entry.getValue()>1)throw new IllegalArgumentException("parts of "+entry.getKey()+": their shares sum to "+entry.getValue()+", above 1");
@@ -1814,13 +1815,13 @@ public final class MaterialCatalog {
         var raw=rawContentProfile(packageId);
         return com.wormzjl.icheme.science.solute.ContentProfile.parts(raw,partParents(),raw);
     }
-    /** Each tag's parent index on the tag axis ({@link #tags}), -1 for a whole tag (K1). */
+    /** Each tag's parent index on the tag axis ({@link #tags}), -1 for a whole tag. */
     private int[] partParents() {
         var out=new int[tags.size()];
         for(int t=0;t<out.length;t++)out[t]=tags.get(t).part()?tagIndex(tags.get(t).partOf().get()):-1;
         return out;
     }
-    /** {@link #contentProfile} with each part's row its share of its parent, as the datasets state it (K1). */
+    /** {@link #contentProfile} with each part's row its share of its parent, as the datasets state it. */
     private double[][] rawContentProfile(String packageId) {
         var keys=datasetKeys(packageId);var out=new double[tags.size()][conservedComponents(packageId).size()];
         int sulfur=tagIndex("sulfur"),acid=tagIndex("acid");
@@ -1844,7 +1845,7 @@ public final class MaterialCatalog {
         return out;
     }
     /**
-     * Package {@code packageId}'s saturable hydrogen on its conserved axis ({@link #conservedComponents}, K1): each dataset's
+     * Package {@code packageId}'s saturable hydrogen on its conserved axis ({@link #conservedComponents}): each dataset's
      * {@link Content#saturableHydrogen}, kg per kg; 0 for a compound with no content record and for the water. A new array on
      * every call.
      */
@@ -2519,7 +2520,7 @@ public final class MaterialCatalog {
         for(int t=0;t<n;t++) {
             var tag=tags.get(t);caps[t]=tag.maximumPerKgCarrier();
             if(tag.distribution()!=TagKind.Distribution.PROFILE)continue;
-            // K1: a part follows its parent (below); its row here is its share, cut by nothing.
+            // A part follows its parent (below); its row here is its share, cut by nothing.
             if(tag.part()){factors[t]=1;caps[t]=1;continue;}
             if(spec.targets()!=null&&spec.targets().containsKey(tag.id())) {
                 var fit=ContentProfile.fit(profile[t],w,spec.targets().get(tag.id()),caps[t]);
@@ -2543,7 +2544,7 @@ public final class MaterialCatalog {
         for(int t=0;t<n;t++){groups[t]=tags.get(t).sumGroup();maxima[t]=tags.get(t).sumMaximum();}
         var bounded=ContentProfile.bounded(unbounded,groups,maxima);var contents=bounded.contents();
         for(int t=0;t<n;t++)if(bounded.cut()[t]){capped[t]=true;reached[t]=ContentProfile.whole(contents[t],w);}
-        // K1: each part is its share times its parent as the assay left it, so the parent's factor, target, cap and group scale it.
+        // Each part is its share times its parent as the assay left it, so the parent's factor, target, cap and group scale it.
         contents=ContentProfile.parts(contents,parents,unbounded);
         for(int t=0;t<n;t++)if(parents[t]>=0){reached[t]=ContentProfile.whole(contents[t],w);capped[t]=capped[parents[t]];}
         return new AssayContent(contents,reached,capped);

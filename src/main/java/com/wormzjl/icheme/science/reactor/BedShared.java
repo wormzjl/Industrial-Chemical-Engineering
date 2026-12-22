@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * What every reactor of a world shares (the owner's word of 2026-12-12 on the reactor's memory): one {@link BedTable.Axis} per
+ * What every reactor of a world shares, so that many reactors cost little memory: one {@link BedTable.Axis} per
  * component and tag set, and one {@link BedTable.KernelRows} per catalyst kernel and package cuts, each kept once by content in a
  * bounded map ({@link #ENTRIES} entries, the least recently used out). A table holds its references, so an entry evicted while
  * in use stays alive with its holders. Safe on the engine's worker threads.
@@ -68,15 +68,6 @@ final class BedShared {
                 LAWS.put(key, laws);
             }
             return laws;
-        }
-    }
-
-    /** The maps' sizes (tests). */
-    static int[] sizes() {
-        synchronized (AXES) {
-            synchronized (KERNELS) {
-                return new int[]{AXES.size(), KERNELS.size()};
-            }
         }
     }
 

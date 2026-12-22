@@ -5,16 +5,15 @@ import com.wormzjl.icheme.science.catalyst.CatalystState;
 import java.util.*;
 
 /**
- * A trickle-bed reactor unit (batch 2026-12-11-catalyst-trickle-bed, W2.8; CATALYST_REACTOR_PLAN.md 6 and T16, T17): a fact,
- * keyed by the reactor vessel's identity. One account per nozzle, in {@link ReactorCut.Nozzle} order: what left an island at
+ * A trickle-bed reactor unit: a fact, keyed by the reactor vessel's identity. One account per nozzle, in {@link ReactorCut.Nozzle} order: what left an island at
  * the nozzle and has not yet entered the bed (an inlet), or what left the bed and has not yet entered the next island (the
- * effluent). The bed holds no fluid (the owner: "without actual holdup"): a cycle takes the inlets and credits the effluent.
- * Then each zone's catalyst, top first: its mass, kg (a bulk solid, the owner, 2026-12-12), the design it is (one interned
- * instance shared by every zone and reactor that holds it, {@link CatalystDesigns}) and its one state (plan T16). Moles on
+ * effluent). The bed holds no fluid: a cycle takes the inlets and credits the effluent.
+ * Then each zone's catalyst, top first: its mass, kg (a bulk solid), the design it is (one interned
+ * instance shared by every zone and reactor that holds it, {@link CatalystDesigns}) and its one state. Moles on
  * the world list, tags by id. {@code state}: the cycle's engine state ({@link State}), saved apart from the facts and dropped
  * on any mismatch; null for none.
  *
- * <p>What a reactor holds in memory (plan T17): these facts, its cycle state (a job's inputs, a few scalars, its accounts'
+ * <p>What a reactor holds in memory: these facts, its cycle state (a job's inputs, a few scalars, its accounts'
  * mass logs) and its cycle's table and readings (on {@link ReactorOperation}). Shared data goes by reference; the solve's
  * working arrays are the worker's.
  */
@@ -38,7 +37,7 @@ public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> 
     }
 
     /**
-     * The cycle's engine state (plan W2.9): the next cycle's tick; the job of the table in force and of each table in flight
+     * The cycle's engine state: the next cycle's tick; the job of the table in force and of each table in flight
      * (a table is a pure function of its job: a load solves each again and applies it at the same tick; no table is saved);
      * the tick of the last request (the bands space them); and each nozzle's log of the masses that entered and left
      * its account, back to the earliest tick its readers can still ask.
@@ -105,7 +104,7 @@ public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> 
         accounts = List.copyOf(accounts);
         zones = List.copyOf(zones);
         if (id <= 0 || accounts.size() != ReactorCut.Nozzle.values().length) throw new IllegalArgumentException("A reactor unit has one account per nozzle");
-        if (zones.isEmpty() || zones.size() > 4) throw new IllegalArgumentException("A reactor unit has one to four zones");
+        if (zones.isEmpty() || zones.size() > com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_ZONES) throw new IllegalArgumentException("A reactor unit has one to four zones");
         int width = accounts.getFirst().account().moles().length;
         for (var h : accounts) if (h.account().moles().length != width || h.tags() != null && !h.tags().on(width)) throw new IllegalArgumentException("Reactor accounts on one axis");
     }

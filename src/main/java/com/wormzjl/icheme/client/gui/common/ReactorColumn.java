@@ -89,11 +89,6 @@ public final class ReactorColumn {
         }
     }
 
-    /** A published temperature, K, or null where the page gives none: null, not finite, or its mark of 0 K (a value that was not finite). */
-    public static @Nullable Double kelvin(@Nullable Double published) {
-        return published != null && Double.isFinite(published) && published > 0 ? published : null;
-    }
-
     /** A valve's tag: FV- and its number, its distributor's place from the top (W4.1's handle index). */
     public static String tag(int valve) {
         return "FV-" + valve;
@@ -128,7 +123,7 @@ public final class ReactorColumn {
             Double rise = page == null ? null : at(page.zoneRise(), z), mean = page == null ? null : at(page.zoneMean(), z);
             zones.add(new Column.Reading("reactor:zone_rise_" + n, t.get("reactor.zone_rise", n), rise == null ? "—" : u.number(rise), "K",
                     t.get("reactor.zone_rise.hint")));
-            zones.add(new Column.Reading("reactor:zone_mean_" + n, t.get("reactor.zone_mean", n), kelvin(mean) == null ? "—" : u.temperature(mean), temperature,
+            zones.add(new Column.Reading("reactor:zone_mean_" + n, t.get("reactor.zone_mean", n), FluidView.Reactor.kelvin(mean) == null ? "—" : u.temperature(mean), temperature,
                     t.get("reactor.zone_mean.hint")));
         }
         var valves = new ArrayList<Column.Row>();
@@ -163,7 +158,7 @@ public final class ReactorColumn {
     }
 
     private static @Nullable String temperature(@Nullable Double published, Units u) {
-        return kelvin(published) == null ? null : u.temperature(published);
+        return FluidView.Reactor.kelvin(published) == null ? null : u.temperature(published);
     }
 
     /**

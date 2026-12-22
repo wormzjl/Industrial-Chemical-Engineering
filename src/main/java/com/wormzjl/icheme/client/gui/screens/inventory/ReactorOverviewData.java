@@ -145,7 +145,7 @@ public final class ReactorOverviewData {
         for (int j = 0; j < wells; j++) {
             int at = reading[j];
             // A cycle with no intake reads no thermowell: the page then gives none, or its mark of 0 K, never a temperature.
-            Double kelvin = page == null || at >= page.wellKelvin().length ? null : ReactorColumn.kelvin(page.wellKelvin()[at]);
+            Double kelvin = page == null || at >= page.wellKelvin().length ? null : FluidView.Reactor.kelvin(page.wellKelvin()[at]);
             values[j] = kelvin == null ? Double.NaN : u.temperatureValue(kelvin);
             String tag = tag(j);
             tags.add(tag);

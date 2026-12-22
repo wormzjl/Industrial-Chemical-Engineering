@@ -916,7 +916,7 @@ class BoilerOperationTest {
         assertNotNull(island, "the steam line's island");
         var graph = w.coordinator.observe(island).graph();
         assertEquals(next, w.boilers.replayThrough(island, graph, next - 1), "to the next cycle");
-        assertEquals(BoilerOperation.cycleAfter(rig.id, next + 1), w.boilers.replayThrough(island, graph, next + 1), "from past it, to the cycle after");
+        assertEquals(com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(rig.id, next + 1), w.boilers.replayThrough(island, graph, next + 1), "from past it, to the cycle after");
     }
 
     @Test

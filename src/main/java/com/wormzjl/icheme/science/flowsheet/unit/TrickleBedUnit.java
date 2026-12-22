@@ -38,13 +38,12 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * A trickle-bed reactor on a sheet (batch 2026-12-11-catalyst-trickle-bed, S1.1; CATALYST_REACTOR_PLAN.md section 7): oil in
- * through {@link #FEED} and hydrogen through {@link #HYDROGEN}, both at the top; the cold quench through {@link #QUENCH}, whose
+ * A trickle-bed reactor on a sheet: oil in through {@link #FEED} and hydrogen through {@link #HYDROGEN}, both at the top; the cold quench through {@link #QUENCH}, whose
  * whole flow the injecting distributors share by their flow sets; the effluent out at the outlet's set pressure. The reactor
  * holds its own pressure: its effluent stands at the set, whatever its inlets bring, and an inlet below the set and the bed's
  * drop is noted.
  *
- * <p>It simulates the setup the player made (the owner, 2026-12-12): no temperature, flow or size is searched. The feed brings
+ * <p>It simulates the setup the player made: no temperature, flow or size is searched. The feed brings
  * its temperature. Each zone that names a catalyst of the sheet's library is filled with it to its height
  * ({@link ReactorDesign#capacityKilograms}). The bed is solved once ({@link BedSolve}) on fresh catalyst, or on catalyst worn
  * over {@code age_hours} of this feed and setup ({@link BedLife}), and its effluent is the cycle's arithmetic on the table
@@ -65,8 +64,6 @@ public final class TrickleBedUnit implements UnitModel {
     /** The tile's type. */
     public static final String TYPE = "trickle_bed";
     public static final String FEED = "feed", HYDROGEN = "hydrogen", QUENCH = "quench", EFFLUENT = "effluent";
-    /** The compounds the bed takes and makes besides the cuts; a sheet with a trickle bed holds them ({@code SheetCompounds}). */
-    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
     /** The catalyst a dropped reactor's zone names: the catalytic records' reference design, copied into the sheet's library. */
     public static final String REFERENCE_CATALYST = "nickel_molybdenum_1994";
     /** A dropped reactor's diameter (m), zone height (m) and outlet set (Pa absolute): a 1 m pilot-to-plant vessel at 60 bar. */
@@ -312,7 +309,8 @@ public final class TrickleBedUnit implements UnitModel {
         var catalysts = thermo.catalog().catalysts();
         var filled = filled(door, catalysts);
         var bedThermo = new EngineBedThermo(thermo.model());
-        for (var id : COMPOUNDS) if (!bedThermo.components().contains(id)) throw new FlowsheetFailure("trickle_bed.compound", id);
+        // a sheet with a trickle bed holds the compounds it takes and makes (SheetCompounds)
+        for (var id : BedTable.COMPOUNDS) if (!bedThermo.components().contains(id)) throw new FlowsheetFailure("trickle_bed.compound", id);
         var axis = bedThermo.axis(thermo.tagModel().tags());
         int tags = axis.tags().size();
         double[] mass = axis.molarMass();
@@ -354,15 +352,12 @@ public final class TrickleBedUnit implements UnitModel {
         var quenches = new ArrayList<BedStream>();
         for (int d = 0; d < distributors; d++) quenches.add(shares[d] > 0 ? quenchBed.times(shares[d] / held) : BedStream.empty(n, tags));
 
-        var records = thermo.catalog().reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var records = thermo.catalog().catalyticReactions();
         var cuts = BedSolve.Cuts.of(thermo.catalog(), thermo.packageId(), axis);
         return new Prepared(new Bed(run, catalysts, records, axis, cuts, feedBed, gasBed, quenches), quenchBed, bedThermo);
     }
 
-    // ---- The catalyst's life (batch 2026-12-11-catalyst-trickle-bed, S2.4) ----
-
-    /** The life's span past the catalyst's age, h, and its step: one bed solve a step (the shop's test steps alike, {@code CatalystTrial}). */
-    public static final double LIFE_HOURS = 20_000, LIFE_STEP_HOURS = 500;
+    // ---- The catalyst's life ----
 
     /**
      * A step of the life: the process hours (the catalyst's age included); the product's sulfur, kg per kg of the oil fed (the
@@ -388,9 +383,9 @@ public final class TrickleBedUnit implements UnitModel {
 
     /**
      * The life of the bed {@code params} set up, on the solved inlets {@code feed}, {@code gas} and {@code quench} as they
-     * stand: from the catalyst's age ({@code age_hours}) over {@link #LIFE_HOURS} in steps of {@link #LIFE_STEP_HOURS}, each
+     * stand: from the catalyst's age ({@code age_hours}) over {@link BedLife#SPAN_HOURS} in steps of {@link BedLife#STEP_HOURS}, each
      * step a bed solve ({@link BedLife#run}) on its own thermo and catalysts. Nothing is searched: the setup is held as it
-     * stands (the owner, 2026-12-12). A zone's hour is the one its pore mouth plugs in service, where {@link Regeneration#plugged} says so ({@link #pluggedAt}); whether a burn opens it again is the shop's ({@link Regeneration#spent}). Pure; on the
+     * stands. A zone's hour is the one its pore mouth plugs in service, where {@link Regeneration#plugged} says so ({@link #pluggedAt}); whether a burn opens it again is the shop's ({@link Regeneration#spent}). Pure; on the
      * simulator's run thread after a run, never on the tick or the render thread; {@code thermo}'s checkpoint may throw to stop.
      * A setup that does not read throws {@link FlowsheetFailure}; a refused step ends the life there.
      */
@@ -404,19 +399,9 @@ public final class TrickleBedUnit implements UnitModel {
         var prepared = prepare(door, thermo, feed, gas, quench, d -> {
         });
         var bed = prepared.bed();
-        var run = bed.design();
         double age = age(params);
         var start = age > 0 ? aged(bed, thermo, age) : Collections.nCopies(zones, CatalystState.fresh(1));
-        var holding = new ArrayList<Integer>();
-        var pellets = new ArrayList<Pellet>();
-        var worn = new ArrayList<CatalystState>();
-        for (int z = 0; z < zones; z++) {
-            var zone = run.zones().get(z);
-            if (zone.catalyst().isEmpty() || zone.catalystKilograms() == 0) continue;
-            holding.add(z);
-            pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
-            worn.add(start.get(z));
-        }
+        var filled = Filled.of(bed);
         // The sulfur the oil brings, kg per kg of its cuts (the feed's and the quench's).
         var axis = bed.axis();
         int sulfur = axis.tag("sulfur");
@@ -427,16 +412,12 @@ public final class TrickleBedUnit implements UnitModel {
         }
         double sulfurIn = oil > 0 ? carried / oil : Double.NaN;
         var steps = new ArrayList<LifeStep>();
-        double[] held = new double[holding.size()];
+        double[] held = new double[filled.zones().size()];
         java.util.Arrays.fill(held, Double.NaN);
         double carrier = Regeneration.freeCarrier(bed.records());
         BedLife.Solve solve = (hours, states, mark) -> {
-            pluggedAt(age + hours, pellets, states, carrier, held);
-            var all = new ArrayList<>(start);
-            for (int k = 0; k < holding.size(); k++) all.set(holding.get(k), states.get(k));
-            var outcome = BedSolve.solve(bed.inputs(all, LIFE_STEP_HOURS), new EngineBedThermo(thermo.model()), thermo.checkpoint());
-            if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
-            var solved = (BedSolve.Solved) outcome;
+            pluggedAt(age + hours, filled.pellets(), states, carrier, held);
+            var solved = step(bed, thermo, filled.into(start, states), BedLife.STEP_HOURS);
             double sites = 0;
             for (var pass : solved.passes()) sites += pass.activity().sites();
             var r = solved.readings();
@@ -446,12 +427,12 @@ public final class TrickleBedUnit implements UnitModel {
         double stopped = Double.NaN;
         String why = "";
         try {
-            BedLife.run(pellets, worn, solve, LIFE_HOURS, LIFE_STEP_HOURS, new double[0], carrier);
+            BedLife.run(filled.pellets(), filled.of(start), solve, BedLife.SPAN_HOURS, BedLife.STEP_HOURS, new double[0], carrier);
         } catch (FlowsheetFailure refused) {
-            stopped = steps.isEmpty() ? age : steps.getLast().hours() + LIFE_STEP_HOURS;
+            stopped = steps.isEmpty() ? age : steps.getLast().hours() + BedLife.STEP_HOURS;
             why = refused.arguments().isEmpty() ? refused.key() : String.join(", ", refused.arguments());
         }
-        for (int k = 0; k < holding.size(); k++) plugged[holding.get(k)] = held[k];
+        for (int k = 0; k < held.length; k++) plugged[filled.zones().get(k)] = held[k];
         return new Life(steps, plugged, stopped, why, null);
     }
 
@@ -472,6 +453,40 @@ public final class TrickleBedUnit implements UnitModel {
         BedSolve.Inputs inputs(List<CatalystState> states, double stepHours) {
             return new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog), records, axis, cuts, states, feed, hydrogen, quench, stepHours);
         }
+    }
+
+    /** The zones of a bed that hold catalyst: each one's place from the top (from 0) and its pellet. A life runs over them alone. */
+    private record Filled(List<Integer> zones, List<Pellet> pellets) {
+        static Filled of(Bed bed) {
+            var zones = new ArrayList<Integer>();
+            var pellets = new ArrayList<Pellet>();
+            for (int z = 0; z < bed.design().zones().size(); z++) {
+                var zone = bed.design().zones().get(z);
+                if (zone.catalyst().isEmpty() || zone.catalystKilograms() == 0) continue;
+                zones.add(z);
+                pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
+            }
+            return new Filled(zones, pellets);
+        }
+
+        /** Their states among {@code all}, one a zone of the bed. */
+        List<CatalystState> of(List<CatalystState> all) {
+            return zones.stream().map(all::get).toList();
+        }
+
+        /** {@code all} with theirs at {@code states}. */
+        List<CatalystState> into(List<CatalystState> all, List<CatalystState> states) {
+            var out = new ArrayList<>(all);
+            for (int k = 0; k < zones.size(); k++) out.set(zones.get(k), states.get(k));
+            return out;
+        }
+    }
+
+    /** One step of a life: {@code bed} solved on {@code states}, its deposit laid over {@code hours}, on its own thermo and catalysts. A refusal refuses the unit. */
+    private static BedSolve.Solved step(Bed bed, FlowThermo thermo, List<CatalystState> states, double hours) {
+        var outcome = BedSolve.solve(bed.inputs(states, hours), new EngineBedThermo(thermo.model()), thermo.checkpoint());
+        if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
+        return (BedSolve.Solved) outcome;
     }
 
     /** {@code inlets} mixed at {@code pressure}: amounts, enthalpies, solids and tags added. */
@@ -507,33 +522,17 @@ public final class TrickleBedUnit implements UnitModel {
      * step a bed solve on its own thermo and catalysts. A refused step refuses the unit.
      */
     private static List<CatalystState> aged(Bed bed, FlowThermo thermo, double age) {
-        var run = bed.design();
-        int zones = run.zones().size();
-        var holding = new ArrayList<Integer>();
-        var pellets = new ArrayList<Pellet>();
-        var start = new ArrayList<CatalystState>();
-        for (int z = 0; z < zones; z++) {
-            var zone = run.zones().get(z);
-            if (zone.catalyst().isEmpty() || zone.catalystKilograms() == 0) continue;
-            holding.add(z);
-            pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
-            start.add(CatalystState.fresh(1));
-        }
-        if (holding.isEmpty()) return Collections.nCopies(zones, CatalystState.fresh(1));
+        var fresh = Collections.nCopies(bed.design().zones().size(), CatalystState.fresh(1));
+        var filled = Filled.of(bed);
+        if (filled.zones().isEmpty()) return fresh;
         int steps = (int) Math.min(MOST_AGE_STEPS, Math.max(1, Math.ceil(age / AGE_STEP_HOURS)));
         double step = age / steps;
         BedLife.Solve solve = (hours, worn, mark) -> {
-            var all = new ArrayList<>(Collections.nCopies(zones, CatalystState.fresh(1)));
-            for (int k = 0; k < holding.size(); k++) all.set(holding.get(k), worn.get(k));
-            var outcome = BedSolve.solve(bed.inputs(all, step), new EngineBedThermo(thermo.model()), thermo.checkpoint());
-            if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
-            var solved = (BedSolve.Solved) outcome;
+            var solved = step(bed, thermo, filled.into(fresh, worn), step);
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
         };
-        var life = BedLife.run(pellets, start, solve, age - step, step, new double[0], com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(bed.records()));
-        var out = new ArrayList<>(Collections.nCopies(zones, CatalystState.fresh(1)));
-        for (int k = 0; k < holding.size(); k++) out.set(holding.get(k), life.states().get(k));
-        return out;
+        var life = BedLife.run(filled.pellets(), filled.of(fresh), solve, age - step, step, new double[0], Regeneration.freeCarrier(bed.records()));
+        return filled.into(fresh, life.states());
     }
 
     private static void readings(WiredUnit u, Report report, FlowThermo thermo, BedTable.Axis axis, BedSolve.Cuts cuts, ReactorDesign run, BedTable table,
@@ -627,8 +626,7 @@ public final class TrickleBedUnit implements UnitModel {
         if (!quench.empty()) {
             int first = -1;
             for (int d = 0; d < run.distributors().size() && first < 0; d++) if (run.sets().quenchKilogramsPerSecond()[d] > 0) first = d;
-            double below = 0;
-            for (int z = first + 1; first >= 0 && z < table.zones().size(); z++) below += table.zones().get(z).pressureDrop();
+            double below = first < 0 ? 0 : table.dropBelow(first);
             if (quench.pressure() < outlet + below) report.note(Note.warning(u.id(), "trickle_bed.inlet_pressure", QUENCH));
         }
     }

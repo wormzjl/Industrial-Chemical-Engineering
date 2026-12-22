@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.catalyst.Pellet;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,11 +15,10 @@ import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The catalyst in a trickle-bed reactor's zones (batch 2026-12-11-catalyst-trickle-bed, W3.1; work plan 9.2): each zone a
- * bulk solid of one design and one state ({@link ReactorUnit.Zone}, the unit's facts), loaded and unloaded as whole items of
- * {@link CatalystItem#KILOGRAMS}. The owner's rules: whole items only, at most {@code floor(capacity / 100 kg)} a zone, the
- * capacity the zone's volume at the loaded design's bulk density; a zone unloads as one mixed kind at its state. The
- * main thread's rules: a zone takes items only while empty or holding the same design; a load's state is the mass-weighted
+ * The catalyst in a trickle-bed reactor's zones: each zone a bulk solid of one design and one state ({@link ReactorUnit.Zone}, the unit's facts), loaded and unloaded as whole items of
+ * {@link CatalystItem#KILOGRAMS}. Whole items only, at most {@code floor(capacity / 100 kg)} a zone, the
+ * capacity the zone's volume at the loaded design's bulk density; a zone unloads as one mixed kind at its state. A
+ * zone takes items only while empty or holding the same design, since it has one design; a load's state is the mass-weighted
  * mean of the zone's and the items' ({@link CatalystState#mean}); loading and unloading only while the reactor takes nothing
  * ({@link #running}).
  *
@@ -63,8 +63,7 @@ final class ReactorCatalyst {
     }
 
     private FluidDeviceSpec.@Nullable Reactor spec(long reactor) {
-        var r = topology.get().active().get(reactor);
-        return r == null || !ReactorCut.cut(r) ? null : r.spec().reactor();
+        return ReactorCut.facts(topology.get().active().get(reactor));
     }
 
     /** Reactor {@code reactor}'s zone count, 0 for none. */
@@ -88,6 +87,13 @@ final class ReactorCatalyst {
         return (int) Math.floor(z.catalystKilograms() / CatalystItem.KILOGRAMS);
     }
 
+    /** Zone {@code z}'s whole items ({@link #items(ReactorUnit.Zone)}) at its design and state, in stacks of at most 64. */
+    static List<ItemStack> stacks(ReactorUnit.Zone z) {
+        var out = new ArrayList<ItemStack>();
+        for (int left = items(z); left > 0; left -= 64) out.add(CatalystItem.stack(z.design(), z.state(), Math.min(64, left)));
+        return out;
+    }
+
     /** Logs a mass under one item that a zone of {@code reactor} holds beside its whole items: no load makes one, and no item carries it. */
     private static void remainder(long reactor, int zone, double kilograms) {
         if (kilograms > 0) com.wormzjl.icheme.IChemE.LOGGER.warn("Reactor {} zone {}: {} kg of catalyst are under one item of {} kg and are not given",
@@ -106,9 +112,8 @@ final class ReactorCatalyst {
     /** {@link #capacity(long, int, CatalystDesign)} on the reactor's facts {@code x} (null: none). */
     static int capacity(@Nullable FluidDeviceSpec.Reactor x, int zone, CatalystDesign design) {
         if (x == null || zone < 0 || zone >= x.zones()) return 0;
-        double volume = Math.PI / 4 * x.diameter() * x.diameter() * x.zoneHeights()[zone];
         try {
-            return (int) Math.floor(volume * bulkDensity(design) / CatalystItem.KILOGRAMS + 1e-9);
+            return (int) Math.floor(ReactorDesign.capacityKilograms(x.zoneHeights()[zone], x.diameter(), bulkDensity(design)) / CatalystItem.KILOGRAMS + 1e-9);
         } catch (IllegalArgumentException refused) {
             return 0;
         }
@@ -121,7 +126,7 @@ final class ReactorCatalyst {
 
     /**
      * {@code design}'s bulk density, kg/m³, on the active records: a fact of the design, kept by its instance (a zone's is
-     * interned) while the records stand, since an open menu and a page's view ask it at each broadcast (final review FR-12).
+     * interned) while the records stand, since an open menu and a page's view ask it at each broadcast.
      */
     private static synchronized double bulkDensity(CatalystDesign design) {
         var catalog = MaterialRuntime.active().catalysts();
@@ -161,7 +166,7 @@ final class ReactorCatalyst {
 
     /**
      * Every zone's catalyst of reactor {@code reactor} as items (stacks of 64 at each zone's state), the zones left empty: a
-     * removed reactor's drop (W3.3), whatever its conditions. Empty for none. A mass under one item leaves with the reactor, logged.
+     * removed reactor's drop, whatever its conditions. Empty for none. A mass under one item leaves with the reactor, logged.
      */
     List<ItemStack> takeAll(long reactor) {
         var u = unit(reactor);
@@ -170,9 +175,8 @@ final class ReactorCatalyst {
         boolean any = false;
         for (int i = 0; i < u.zones().size(); i++) {
             var z = u.zones().get(i);
-            int n = items(z);
-            remainder(reactor, i, z.catalystKilograms() - n * CatalystItem.KILOGRAMS);
-            for (int left = n; left > 0; left -= 64) out.add(CatalystItem.stack(z.design(), z.state(), Math.min(64, left)));
+            remainder(reactor, i, z.catalystKilograms() - items(z) * CatalystItem.KILOGRAMS);
+            out.addAll(stacks(z));
             any |= z.holds();
         }
         if (any) {

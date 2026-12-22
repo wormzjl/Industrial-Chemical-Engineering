@@ -13,6 +13,7 @@ import com.wormzjl.icheme.science.flowsheet.FlowsheetFailure;
 import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
+import com.wormzjl.icheme.science.reactor.BedLife;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import com.wormzjl.icheme.science.reactor.WellNumbers;
 import com.wormzjl.icheme.world.item.CatalystItem;
@@ -39,7 +40,7 @@ final class TrickleBedDoor {
     enum Page { REACTOR, CATALYST, PROFILES, LIFE, EQUIPMENT }
 
     /** The hours the Catalyst life page shows at first, its step, and its most: the life's own span. */
-    static final int SPAN = 8000, SPAN_STEP = 1000, MOST_SPAN = (int) TrickleBedUnit.LIFE_HOURS;
+    static final int SPAN = 8000, SPAN_STEP = 1000, MOST_SPAN = (int) BedLife.SPAN_HOURS;
     /** A zone height's step, m; its least and most are the reactor design's ({@link ReactorDesign#SHORTEST_ZONE}, {@link ReactorDesign#TALLEST_ZONE}). */
     static final double HEIGHT_STEP = .5, LEAST_HEIGHT = ReactorDesign.SHORTEST_ZONE, MOST_HEIGHT = ReactorDesign.TALLEST_ZONE;
     /** The most zones and thermowells a door adds: the reactor design's, so a door's reactor can be checked, sent and built. */

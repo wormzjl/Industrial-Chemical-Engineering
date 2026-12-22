@@ -11,7 +11,7 @@ import static com.wormzjl.icheme.runtime.fluid.ReactorWorldClosureTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The burn of a coked bed in place (batch 2026-12-11-catalyst-trickle-bed, W3.5): nitrogen with oxygen and no fuel burns
+ * The burn of a coked bed in place: nitrogen with oxygen and no fuel burns
  * the zones' coke and sulfide, the top zone first, at the oxygen's rate; carbon dioxide and monoxide, water and sulfur
  * dioxide made and the heat booked with the cycle; the unit closes. Oxygen meeting a fuel is refused, the intake passing.
  */
@@ -176,7 +176,7 @@ class ReactorBurnTest {
 
     /**
      * A top zone burnt to its end (a trace of coke and sulfide) over a coked one: the top zone reaches coke 0 and sulfided 0
-     * and is the burnt catalyst (its chelated preparation standard again, review FR-21), the interned design; the oxygen it
+     * and is the burnt catalyst (its chelated preparation standard again), the interned design; the oxygen it
      * leaves burns the zone below; no effluent component is clamped (the cycle that ends a zone's coke takes no more oxygen than the gas holds).
      */
     @Test
@@ -224,7 +224,7 @@ class ReactorBurnTest {
     }
 
     /**
-     * What stays in the quench account with its sets at 0 is not in the intake (review FR-18): hydrogen left there does not refuse
+     * What stays in the quench account with its sets at 0 is not in the intake: hydrogen left there does not refuse
      * a burn, and oxygen left there does not stop the conversion.
      */
     @Test
@@ -247,7 +247,7 @@ class ReactorBurnTest {
     }
 
     /**
-     * A bed whose metals stand reduced (a strip's), with no coke and no sulfide, in burn gas (review FR-15): it takes the oxygen its
+     * A bed whose metals stand reduced (a strip's), with no coke and no sulfide, in burn gas: it takes the oxygen its
      * oxides hold (Mo + 1.5 O2, Co + 0.5 O2) and nothing else is made.
      */
     @Test
@@ -270,7 +270,7 @@ class ReactorBurnTest {
     }
 
     /**
-     * The shares from which oxygen and fuel count (review FR-19): a trace of oxygen in the hydrogen (under 1e-4 of the intake by
+     * The shares from which oxygen and fuel count: a trace of oxygen in the hydrogen (under 1e-4 of the intake by
      * mass) passes unconverted while the bed converts; carbon monoxide in a recycled burn gas is no fuel.
      */
     @Test

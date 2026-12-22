@@ -235,8 +235,8 @@ The column block, the one unit with more than one calculation:
   thermowell (`well_<n>`), each distributor's quench taken (`quench_<n>_flow`), and the top zone's fluxes, liquid density
   and viscosity for the sizing.
   - **The catalyst life** (`TrickleBedUnit.life`): after a run, on the runner's thread (`SimulatorRunner.Lives`,
-    [simulator-screen.md](simulator-screen.md)), never on the tick or render thread: from `age_hours` over `LIFE_HOURS`
-    20 000 h in `LIFE_STEP_HOURS` 500 h steps, one `BedSolve` a step on the run's inlets as they stand (`BedLife.run`). A
+    [simulator-screen.md](simulator-screen.md)), never on the tick or render thread: from `age_hours` over `BedLife.SPAN_HOURS`
+    20 000 h in `BedLife.STEP_HOURS` 500 h steps, one `BedSolve` a step on the run's inlets as they stand (`BedLife.run`). A
     step gives the product's sulfur, the bed's drop and the mean working share of sites. A zone's end hour is the first step
     at which its pore mouth is plugged in service (`pluggedAt`, on `Regeneration.plugged`; the record's
     `pluggedHours`); whether a burn opens it again is the shop's (`Regeneration.spent`, [catalyst.md](catalyst.md)). A refused

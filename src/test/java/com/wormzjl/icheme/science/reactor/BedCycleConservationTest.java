@@ -12,23 +12,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@link BedCycle} closes every component, tag and the energy (K3.9; work plan section 4): over a thousand cycles with a
+ * {@link BedCycle} closes every component, tag and the energy: over a thousand cycles with a
  * fixed seed, a feed, a hydrogen rate, a quench and an inlet enthalpy that drift, and a table drawn anew every 50 cycles on
  * every bundled catalytic record, each cycle's mass in equals the mass out plus the deposit, the sulfur and nitrogen in equal
  * what leaves in the oil plus the hydrogen sulfide and ammonia made, the metals in equal those out plus the deposit, the gas
- * hydrogen consumed equals plan 4.3's four terms, and the energy in plus the heat equals the energy out (1e-12 relative).
+ * hydrogen consumed equals its four terms, and the energy in plus the heat equals the energy out (1e-12 relative).
  */
 class BedCycleConservationTest {
     static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
     static final String PACKAGE = "icheme:refinery";
-    static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
 
     /** The bed's axis: the light compounds and the twelve cuts, the catalog's tags. */
     static BedTable.Axis axis() {
         var species = CATALOG.crackingSpecies(PACKAGE);
         var names = new ArrayList<String>();
         for (int i = 1; i <= 12; i++) names.add(String.format("crude_pc%02d", i));
-        names.addAll(COMPOUNDS);
+        names.addAll(BedTable.COMPOUNDS);
         var mass = new double[names.size()];
         var cut = new boolean[names.size()];
         for (int i = 0; i < names.size(); i++) {
@@ -41,7 +40,7 @@ class BedCycleConservationTest {
     }
 
     static List<Reaction> records() {
-        return CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        return CATALOG.catalyticReactions();
     }
 
     static double hydrogenShare(Cracking.Species s) {
@@ -213,7 +212,7 @@ class BedCycleConservationTest {
             double room = cycle % 11 == 5 ? 4 : 1e9;
             var r = BedCycle.step(table, taken, room, design(.2 + .2 * random.nextDouble()));
             closes(axis, r, "cycle " + cycle);
-            // the quench's energy is the account's own share of what it holds (review K3R-02), not a price of the table's
+            // the quench's energy is the account's own share of what it holds, not a price of the table's
             double[] m = axis.molarMass();
             double held = taken.quench().mass(m), share = held > 0 ? r.quench().mass(m) / held : 0;
             close(taken.quench().enthalpy() * share, r.quench().enthalpy(), Math.abs(taken.quench().enthalpy()), "cycle " + cycle + ": the quench's energy is the account's share");

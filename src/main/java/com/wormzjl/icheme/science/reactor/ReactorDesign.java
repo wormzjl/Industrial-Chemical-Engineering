@@ -9,24 +9,23 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A trickle-bed reactor as the player set it up (batch 2026-12-11-catalyst-trickle-bed, K3.1; CATALYST_REACTOR_PLAN.md 5.1 and
- * 5.5): the vessel's diameter, its zones from top to bottom, a distributor between each two zones, the thermowells and the
- * sets. SI throughout. It holds no inlet temperature, no flow and no mode: the streams bring their temperature and flow, and
- * the reactor only simulates what this setup does (the owner, 2026-12-12). Inert packing is no part of it (plan T14): a
+ * A trickle-bed reactor as the player set it up: the vessel's diameter, its zones from top to bottom, a distributor between each two
+ * zones, the thermowells and the sets. SI throughout. It holds no inlet temperature, no flow and no mode: the streams bring their temperature and flow, and
+ * the reactor only simulates what this setup does. Inert packing is no part of it: a
  * zone's bed is the height its catalyst fills ({@link #filledHeight}). The catalyst in a zone is a bulk solid, counted by
- * mass (the owner, 2026-12-12: loaded and unloaded as items during downtime, which is the loading's matter, not the bed's).
+ * mass (it is loaded and unloaded as items during downtime, which is the loading's matter, not the bed's).
  *
  * <p>{@link #checked} refuses a value outside its range, naming the field, and never repairs one.
  */
 public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distributor> distributors, List<Thermowell> thermowells, Sets sets) {
-    /** The fewest and most zones. */
-    public static final int FEWEST_ZONES = 1, MOST_ZONES = 4;
-    /** The shortest and tallest zone, m. */
-    public static final double SHORTEST_ZONE = .5, TALLEST_ZONE = 7;
-    /** The narrowest and widest vessel, m (the list of sizes is W1's and the sizing's). */
-    public static final double NARROWEST = .4, WIDEST = 5;
-    /** The most thermowell points. */
-    public static final int MOST_THERMOWELLS = 12;
+    /** The fewest and most zones: the vessel's. */
+    public static final int FEWEST_ZONES = 1, MOST_ZONES = EquipmentShape.MAX_ZONES;
+    /** The shortest and tallest zone, m: the vessel's. */
+    public static final double SHORTEST_ZONE = EquipmentShape.MIN_ZONE_HEIGHT, TALLEST_ZONE = EquipmentShape.MAX_ZONE_HEIGHT;
+    /** The narrowest and widest vessel, m (its shape and the sizing hold the list of sizes). */
+    public static final double NARROWEST = EquipmentShape.MIN_REACTOR_DIAMETER, WIDEST = EquipmentShape.MAX_REACTOR_DIAMETER;
+    /** The most thermowell points: the vessel's. */
+    public static final int MOST_THERMOWELLS = EquipmentShape.MAX_THERMOWELLS;
 
     /**
      * A zone: its set height (m), the catalyst design loaded in it (empty: no catalyst, the zone passes its stream) and the
@@ -146,7 +145,7 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
     /**
      * {@code design} if every value lies in its range, as {@link #checked(ReactorDesign, CatalystCatalog)} checks it, but for
      * what needs the catalog: a catalyst's ids and the mass a zone holds at its pellet's bulk density. A design read from a
-     * block or a packet is checked so (S1.6): it travels by value, as a catalyst item's design does, and the reactor checks it
+     * block or a packet is checked so: it travels by value, as a catalyst item's design does, and the reactor checks it
      * against its own records.
      */
     public static ReactorDesign checked(ReactorDesign design) {

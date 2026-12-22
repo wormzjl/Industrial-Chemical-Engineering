@@ -101,8 +101,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
     /** These settings as a trickle-bed reactor's ({@code value}), or as no reactor's (null). */
     public FluidDeviceSpec withReactor(Reactor value){return Objects.equals(value,reactor)?this:new FluidDeviceSpec(volume,temperature,pressure,composition,solids,levelHeight,open,geometry,tower,blanket,relief,reliefFace,breached,ambient,metallurgy,contents,gridArea,operatingPressure,desalterPressure,interfaceHeight,designFeed,designRatio,feedRate,washRatio,boiler,towerTds,value);}
     /**
-     * A trickle-bed reactor's facts (batch 2026-12-11-catalyst-trickle-bed, W2.1; CATALYST_REACTOR_PLAN.md 5.1, 5.5 and T10),
-     * from its shape (shape fields 21) and the design it was sent with (the simulator's payload; {@code designed} false for a
+     * A trickle-bed reactor's facts, from its shape (shape fields 21) and the design it was sent with (the simulator's payload; {@code designed} false for a
      * reactor built with none). Its vessel is no node of any island: its four nozzles end their lines at port nodes with
      * accounts behind them ({@link ReactorCut}).
      * <ul>
@@ -114,7 +113,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * <li>the thermowells: each one's zone (from 0, top first) and its depth below that zone's top, m;</li>
      * <li>the player's sets: the outlet pressure, Pa absolute (0: none, the vessel takes nothing), each distributor's quench
      * flow set, kg/s;</li>
-     * <li>the port pressure steps in force (plan T10), Pa over the outlet set, each a whole number of
+     * <li>the port pressure steps in force, Pa over the outlet set, each a whole number of
      * {@link ReactorCut#STEP}: the feed and hydrogen ports' ({@code inletStep}, the bed's pressure drop) and the quench port's
      * ({@code quenchStep}, the drop below the first injecting distributor). The engine moves them by a registration
      * revision, as a boiler's set is moved, so every compile reads them from the registration.</li>
@@ -125,8 +124,8 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         public Reactor {
             zoneHeights=zoneHeights.clone();zoneCapacities=zoneCapacities.clone();valveCapacities=valveCapacities.clone();wellZones=wellZones.clone();wellDepths=wellDepths.clone();quenchSets=quenchSets.clone();
             int zones=zoneHeights.length;
-            if(!(diameter>0)||!Double.isFinite(diameter)||zones<1||zones>4||zoneCapacities.length!=zones||valveCapacities.length!=zones-1||quenchSets.length!=zones-1
-                    ||wellZones.length!=wellDepths.length||wellZones.length>12||quenchMask<0)throw new IllegalArgumentException("Invalid reactor layout");
+            if(!(diameter>0)||!Double.isFinite(diameter)||zones<1||zones>com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_ZONES||zoneCapacities.length!=zones||valveCapacities.length!=zones-1||quenchSets.length!=zones-1
+                    ||wellZones.length!=wellDepths.length||wellZones.length>com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_THERMOWELLS||quenchMask<0)throw new IllegalArgumentException("Invalid reactor layout");
             for(double h:zoneHeights)if(!(h>0)||!Double.isFinite(h))throw new IllegalArgumentException("Invalid reactor zone height");
             for(double c:zoneCapacities)if(!(c>=0)||!Double.isFinite(c))throw new IllegalArgumentException("Invalid reactor zone capacity");
             for(int k=0;k<zones-1;k++)if(!(valveCapacities[k]>=0)||!Double.isFinite(valveCapacities[k])||!(quenchSets[k]>=0)||!Double.isFinite(quenchSets[k]))throw new IllegalArgumentException("Invalid reactor quench valve");
@@ -147,6 +146,8 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
          * design's where it sized one, else the standard valve of the vessel's diameter.
          */
         public double valveCapacity(int k){return !injects(k)?0:valveCapacities[k]>0?valveCapacities[k]:com.wormzjl.icheme.science.reactor.ReactorDesign.standardValveCapacity(diameter);}
+        /** Each distributor's quench flow set within its valve's capacity, kg/s, top first: what it takes of a full account. */
+        public double[] quenchAtSets(){var out=quenchSets();for(int k=0;k<out.length;k++)out[k]=Math.min(out[k],valveCapacity(k));return out;}
         public Reactor withSteps(double inlet,double quench){return inlet==inletStep&&quench==quenchStep?this:new Reactor(diameter,zoneHeights,zoneCapacities,quenchMask,valveCapacities,wellZones,wellDepths,designed,outletSet,quenchSets,inlet,quench);}
         public Reactor withSets(double outlet,double[] quench){return new Reactor(diameter,zoneHeights,zoneCapacities,quenchMask,valveCapacities,wellZones,wellDepths,designed,outlet,quench,inletStep,quenchStep);}
         @Override public boolean equals(Object o){return o instanceof Reactor r&&diameter==r.diameter&&Arrays.equals(zoneHeights,r.zoneHeights)&&Arrays.equals(zoneCapacities,r.zoneCapacities)&&quenchMask==r.quenchMask

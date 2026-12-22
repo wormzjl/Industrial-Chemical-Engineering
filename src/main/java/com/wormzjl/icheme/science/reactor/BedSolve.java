@@ -19,12 +19,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
- * The bed solve (K3.7; plan 5.2): the reactor as the player set it up, zone by zone from the top, on the streams that reach it,
- * giving the table the cycle applies ({@link BedTable}) and each zone's pass for the wear ({@link BedLife}). A zone's catalyst is one bulk with one state (the owner, 2026-12-12). It solves for
+ * The bed solve: the reactor as the player set it up, zone by zone from the top, on the streams that reach it,
+ * giving the table the cycle applies ({@link BedTable}) and each zone's pass for the wear ({@link BedLife}). A zone's catalyst is one bulk with one state. It solves for
  * nothing: no temperature, flow or size is searched. Pure; on a worker, never on the tick.
  *
  * <p>Per zone:
@@ -120,7 +119,7 @@ public final class BedSolve {
 
         /**
          * {@code design}'s zones' catalysts from {@code catalog}, and every catalog design's pellet resolved now into an immutable
-         * map the reference reads (review K3R-08: no catalog is kept); a design that does not resolve is left out, and a record
+         * map the reference reads (no catalog is kept); a design that does not resolve is left out, and a record
          * naming it is refused by the solve.
          */
         public static Catalysts of(ReactorDesign design, CatalystCatalog catalog) {
@@ -264,8 +263,8 @@ public final class BedSolve {
     }
 
     /**
-     * The checkpoints a solve may pass before it is refused: its own bound, counted, the same on every machine (review W2R-07;
-     * no wall clock). About 20 times the most the anchors pass (the hottest runaway, 4 zones' worth).
+     * The checkpoints a solve may pass before it is refused: its own bound, counted, the same on every machine (no
+     * wall clock). About 20 times the most the anchors pass (the hottest runaway, 4 zones' worth).
      */
     public static final long BUDGET = 2_000_000;
 
@@ -428,7 +427,7 @@ public final class BedSolve {
         Wear.Pass pass;
         Wear.Conditions condition;
         List<Wear.MetalClass> classes = List.of();
-        double activity, inletKelvin, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled;
+        double activity, halfKelvin, outletKelvin, meanKelvin, heat, drop, wetting, slope, hottest, filled;
         double[] wellKelvin = new double[0];
         BedStream outlet;
     }
@@ -496,7 +495,6 @@ public final class BedSolve {
         var state = in.states().get(z);
         var done = new ZoneDone();
         done.pellet = pellet;
-        done.inletKelvin = phases.kelvin();
         double catalyst = zone.catalystKilograms();
         done.filled = ReactorDesign.filledHeight(catalyst, design.diameterMetres(), pellet.bulkDensity());
         double area = design.area();
@@ -674,7 +672,7 @@ public final class BedSolve {
         // temperature between the two accepted steps that bracket its depth. The march gives the shape, the flashes the level:
         // a half's readings are scaled so that its ends meet the flashes (the flash carries the vaporisation the march leaves out).
         var pores = BedKinetics.pores(pellet, activity);
-        // the march runs the whole zone (review K3R-09): a zone past its catalyst's limit is marked EXCURSION and the wear reads
+        // the march runs the whole zone: a zone past its catalyst's limit is marked EXCURSION and the wear reads
         // its temperature; a march that cannot complete refuses the solve, and the unit keeps its last table
         double halfMass = catalyst / 2;
         var zoneWells = wells(design, z);
@@ -930,8 +928,7 @@ public final class BedSolve {
 
     /**
      * The table's conversions and cracks at a march state, solved at {@code kelvin}, in the columns' order ({@link BedTable.Entries}).
-     * The metals' extents are on {@code cutMass}, the zone inlet's liquid cuts (kg/s), the basis the march carries them on (review
-     * K3R-03): the cycle then lays exactly the march's deposit.
+     * The metals' extents are on {@code cutMass}, the zone inlet's liquid cuts (kg/s), the basis the march carries them on: the cycle then lays exactly the march's deposit.
      */
     private static BedTable.Entries extents(Inputs in, BedCycle.Laws laws, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, double[] y,
                                    double kelvin, double[] metalIn, double[] metalLeft, double asphaltenesLeft, int vanadiumRecord, int nickelRecord,

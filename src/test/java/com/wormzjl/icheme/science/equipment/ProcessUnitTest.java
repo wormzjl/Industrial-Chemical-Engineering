@@ -1026,7 +1026,7 @@ class ProcessUnitTest {
         assertEquals(1, computed >> ladder & 1);
         // A saved stated reactor turned to the right reads its zones dropped, a named repair, not an unbound shell.
         var right = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, stated.support(), ProcessUnit.Bank.ONE, 3);
-        assertThrows(IllegalArgumentException.class, () -> ShapeRepair.checkReactor(right, stated.zoneHeights(), List.of(), 0b110));
+        assertThrows(IllegalArgumentException.class, () -> ShapeRepair.checkReactor(right, right.support(), stated.zoneHeights(), List.of(), 0b110));
     }
 
     private static int role(EquipmentShape shape, Role role) {
@@ -2419,8 +2419,7 @@ class ProcessUnitTest {
         assertThrows(IllegalArgumentException.class, () -> shape.withThermowells(List.of(17.6)), "over the 17.5 m tangent length");
         assertThrows(IllegalArgumentException.class, () -> shape.withThermowells(Collections.nCopies(13, 1.0)));
         assertEquals(12, shape.withThermowells(Collections.nCopies(12, 1.0)).thermowells().size());
-        assertTrue(shape.withQuench(0b110).injects(2));
-        assertFalse(shape.withQuench(0b110).injects(1));
+        assertArrayEquals(new boolean[]{false, true}, java.util.Arrays.copyOf(TrickleBedReactorDesign.layout(shape.withQuench(0b110)).injects(), 2));
         var drum = EquipmentShape.drum(2, 4, EquipmentShape.Orientation.VERTICAL, Heading.NORTH, 2);
         assertThrows(IllegalArgumentException.class, () -> drum.withZones(List.of(2.0)));
         assertThrows(IllegalArgumentException.class, () -> drum.withThermowells(List.of(1.0)));

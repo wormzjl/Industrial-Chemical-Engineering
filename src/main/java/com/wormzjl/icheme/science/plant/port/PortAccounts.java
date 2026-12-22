@@ -18,6 +18,15 @@ import java.util.function.ToLongFunction;
 public final class PortAccounts {
     /** The engine's cycle, ticks (5 s of play at 20 TPS): a column's cycle, the still's windows. */
     public static final int CYCLE_TICKS=100;
+    /**
+     * Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, every {@link #CYCLE_TICKS} from an
+     * offset its identity staggers (the column's rule), loaded or new.
+     */
+    public static long cycleAfter(long unit,long tick) {
+        long offset=Math.floorMod(unit*37,CYCLE_TICKS);
+        long base=Math.floorDiv(tick,CYCLE_TICKS)*CYCLE_TICKS+offset;
+        return base>tick?base:base+CYCLE_TICKS;
+    }
     /** The outlet fence, ticks: an outlet's slice plans from what its account held this many ticks before the slice's start. */
     public static final long FENCE_TICKS=440;
     /**

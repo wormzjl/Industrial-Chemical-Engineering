@@ -163,13 +163,11 @@ public final class BoilerOperation {
      */
     long cycleDue(long boiler){var r=runs.get(boiler);if(r!=null)return r.nextCycle;var u=topology.boiler(boiler);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
     void forget(long boiler){runs.remove(boiler);kettles.forget(boiler);}
-    /** Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, staggered by its identity (the desalter's rule). */
-    static long cycleAfter(long unit,long tick){return DesalterOperation.cycleAfter(unit,tick);}
     /** Inlet {@code nozzle}'s plan in force for boiler {@code boiler}, kg/s: the feed's target, or the fuel's. */
     double inletPlan(long boiler,BoilerCut.Nozzle nozzle){var r=unit(boiler);return nozzle==BoilerCut.Nozzle.FEEDWATER?r.feed:nozzle==BoilerCut.Nozzle.FUEL?r.fuel:0;}
     private Run restore(long boiler) {
         var u=topology.boiler(boiler);var s=u==null?null:u.state();
-        if(s==null)return new Run(boiler,cycleAfter(boiler,coordinator.now()));
+        if(s==null)return new Run(boiler,PortAccounts.cycleAfter(boiler,coordinator.now()));
         var r=new Run(boiler,s.nextCycle());
         r.level=s.level();r.salts=s.salts();r.feed=s.feed();r.firing=s.firing();r.fuel=s.fuel();r.out=s.out();r.in=s.in();
         cut.restore(boiler,s.logs());

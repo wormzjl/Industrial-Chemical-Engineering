@@ -59,6 +59,7 @@ designer in the process simulator, the reactor in the fluid engine, their format
 | I10 | The designer gave the catalyst in tonnes, the shop in items | Items to load |
 | I11 | TI-1 in the designer and TI-1 on the built reactor were different wells | One numbering from the top down |
 | I12 | The designer cut catalyst names on its keys: two designs read "Nickel-molybdenu" | A list of full names |
+| I13 | On a small window twelve thermowell tags drew over each other | Every second or third tag stands; a hover names the others |
 
 ## Findings: engine
 
@@ -75,3 +76,24 @@ designer in the process simulator, the reactor in the fluid engine, their format
 | E9 | QUENCH SHORT flashed on rounding | Only below the set by more than 0.1 % |
 | E10 | "Sulfide it" was said during a burn | Not while oxygen flows |
 | E11 | An engine pressure step made open pages stale | They follow the revision |
+
+## Consolidation
+
+| # | Was | Now |
+|---|---|---|
+| C1 | Player slots and shift-click written in three menus | `OwnSlotsMenu` |
+| C2 | A unit's held fluid saved by four copies (desalter, boiler, tower, reactor) | `FluidFacts.held` |
+| C3 | A unit's cycle grid by four copies | `PortAccounts.cycleAfter` |
+| C4 | A reactor's facts read by three copies; its quench sum by three; a controller's quench by two rules | `ReactorCut.facts`, `Reactor.quenchAtSets`, `ReactorCut.held` |
+| C5 | The compounds a bed makes listed twice; reactor bounds as literals in four classes; the life's span and step in three | `BedTable.COMPOUNDS`, `EquipmentShape`, `BedLife` |
+| C6 | The designer's life and aged states filled and stepped by two copies | `TrickleBedUnit.Filled`, `step` |
+| C7 | The vessel's strip, chart axis and dashed lines in three drawings | `ReactorElevation` |
+| C8 | Members nothing called, and members only tests called, in main | Deleted; the tests call the real ones |
+| C9 | Comments naming review rows and plan sections | The reason stands instead, where a file was touched |
+
+Not built:
+
+- **The port-account machinery** is written three times (`ReactorCut`, `DesalterCut`, `BoilerCut`) and in part a fourth
+  (`TowerCut`), about 500 lines. It carries three working units, so it is a batch of its own.
+- **The designer's life page** averages its zones evenly for "Sites working" and coke, where the bed's mean temperature
+  weighs them by catalyst mass. Read, not changed: it moves the page's numbers.

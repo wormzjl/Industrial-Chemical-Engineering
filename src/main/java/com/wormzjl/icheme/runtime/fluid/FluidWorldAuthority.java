@@ -17,7 +17,6 @@ import com.wormzjl.icheme.science.equipment.ExchangerPlantPorts;
 import com.wormzjl.icheme.science.equipment.HeatSides.Side;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure;
 import com.wormzjl.icheme.world.level.block.ExchangerPipeConnection;
-import com.wormzjl.icheme.world.level.block.EquipmentShellBlock;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.LinePlacement;
 import com.wormzjl.icheme.world.level.block.LineTarget;
@@ -258,21 +257,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public boolean boiler(long device){return topology.boiler(device)!=null;}
             public long nextCycle(long boiler){return boilers.operation().nextCycle(boiler);}
         });
-        // The trickle-bed reactor units (batch 2026-12-11-catalyst-trickle-bed, W2): their port nodes share the port hooks.
+        // The trickle-bed reactor units: their port nodes share the port hooks.
         reactors=new ReactorCut(topology,runtime.coordinator(),registry::portOwner,model);
-        // Their tables on the workers (W2.6): the server thread runs no flash.
-        // The catalyst's wear (W3.4): its year from the config; a load or an unload asks the next cycle's table (no cycle runs from the item handler).
+        // The catalyst's wear: its year from the config; a load or an unload asks the next cycle's table (no cycle runs from the item handler).
         reactors.operation().catalystYear(IChemE::catalystYearHours);
         reactorCatalyst.changed(reactors.operation()::dropTables);
-        // The catalyst a rebuilt reactor has no room for (review FR-04): items at the vessel's node, as a removed reactor's, once its chunk is loaded.
+        // The catalyst a rebuilt reactor has no room for: items at the vessel's node, as a removed reactor's, once its chunk is loaded.
         reactors.operation().catalystDrop((unit,zones)->{
             var at=registrations().get(unit);if(at==null)return false;var position=at.device().position();
             var level=server.getLevel(dimension(position.dimension()));var pos=new net.minecraft.core.BlockPos(position.x(),position.y(),position.z());
             if(level==null||!level.hasChunkAt(pos))return false;
-            for(var zone:zones)for(int left=ReactorCatalyst.items(zone);left>0;left-=64)
-                net.minecraft.world.Containers.dropItemStack(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,com.wormzjl.icheme.world.item.CatalystItem.stack(zone.design(),zone.state(),Math.min(64,left)));
+            for(var zone:zones)for(var stack:ReactorCatalyst.stacks(zone))net.minecraft.world.Containers.dropItemStack(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,stack);
             return true;
         });
+        // Their tables on the workers: the server thread runs no flash.
         reactors.operation().solves((unit,unitModel,inputs,done)->{
             var at=registrations().get(unit);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -323,7 +321,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A boiler's planned drum set and blowdown target (steam generation batch, WP8): read at its cycle.
         // A cooling tower's planned blowdown target (WP8 after WP7): read at its cycle.
         towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
-        // A reactor's planned quench sets (W4.3): the handle's index is the distributor's place from the top, from 1.
+        // A reactor's planned quench sets: the handle's index is the distributor's place from the top, from 1.
         reactors.controlPlans((id,k)->controls==null?Double.NaN:controls.unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1));
         boilers.controlPlans(new BoilerCut.Plans(){
             public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
@@ -1070,7 +1068,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Shared by hoppers, the still menu, dismantling and the engine's fire. */
     public net.neoforged.neoforge.items.IItemHandler stillFuel(long pot){owned();return stillFuel.slot(pot);}
-    /** Reactor {@code reactor}'s zone {@code zone}: its catalyst's input and output slots (W3.1); null for none. */
+    /** Reactor {@code reactor}'s zone {@code zone}: its catalyst's input and output slots; null for none. */
     public net.neoforged.neoforge.items.IItemHandler reactorCatalyst(long reactor,int zone){owned();return reactorCatalyst.zone(reactor,zone);}
     /** Reactor {@code reactor}'s zone count, 0 for none. */
     public int reactorZones(long reactor){owned();return reactorCatalyst.zones(reactor);}
@@ -1080,7 +1078,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public int reactorCatalystCapacity(long reactor,int zone){owned();return reactorCatalyst.capacity(reactor,zone);}
     /** Whether reactor {@code reactor} runs (its last cycle took feed, hydrogen or quench): its catalyst moves only while it does not. */
     public boolean reactorRunning(long reactor){owned();return reactorCatalyst.running(reactor);}
-    /** A removed reactor's catalyst as items, its zones emptied (W3.3). */
+    /** A removed reactor's catalyst as items, its zones emptied. */
     public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
     /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
     public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
@@ -1694,7 +1692,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure);}
     /** {@link #placeVessel} with a desalter's shape's design feed rate, kg/s, and wash ratio (D7; 0: none). */
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio);}
-    /** A trickle-bed reactor's vessel with its reactor facts {@code reactor} (W2.1): a reactor unit off every island. */
+    /** A trickle-bed reactor's vessel with its reactor facts {@code reactor}: a reactor unit off every island. */
     public WorldTopologyLedger.Registration placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor){owned();return placement.placeReactor(node,ports,volume,levelHeight,geometry,reactor);}
     /** A shell boiler's drum with its boiler facts {@code boiler} (steam generation batch, WP4): a boiler unit off every island. */
     public WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler){owned();return placement.placeBoiler(node,ports,volume,levelHeight,geometry,boiler);}

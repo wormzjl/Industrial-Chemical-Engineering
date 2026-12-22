@@ -5,7 +5,6 @@ import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.material.*;
 import com.wormzjl.icheme.science.plant.still.BatchStill;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
-import net.minecraft.core.BlockPos;
 import java.util.*;
 import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.ViewIndex;
 
@@ -612,13 +611,7 @@ final class ViewBuilder {
     }
 
     /**
-     * Boiler unit {@code id}'s view (steam generation batch, WP8). Its drum is no island node: the view reads its last cycle's
-     * reading ({@link BoilerOperation#reading}), its saved scale and what its port islands' last slices carried through each
-     * nozzle; cached data only, nothing solved. Its tick is the online tick, its seconds a cycle's. The status is the unit's
-     * notices and alarms on RUNNING (WAITING before its first cycle).
-     */
-    /**
-     * A trickle-bed reactor's view (batch 2026-12-11-catalyst-trickle-bed, W2.12): its vessel is no island's member, so its
+     * A trickle-bed reactor's view: its vessel is no island's member, so its
      * nozzles are sampled from their port islands, as a boiler's are, and its page ({@link FluidView.Reactor}) is its last
      * cycle's readings and its facts. A read of cached data: nothing here solves.
      */
@@ -650,7 +643,7 @@ final class ViewBuilder {
         if(unit!=null)for(int z=0;z<zones&&z<unit.zones().size();z++)catalyst[z]=unit.zones().get(z).catalystKilograms();
         var sets=x.quenchSets();for(int k=0;k<sets.length;k++)if(!x.injects(k))sets[k]=0;
         var readings=shown==null?null:shown.readings();
-        // The zone rows (W3, for the pages W4.5 and W4.6): per zone its catalyst's design name ("" for none), its activity and
+        // The zone rows: per zone its catalyst's design name ("" for none), its activity and
         // its pore mouths' fill by metals (the last cycle's, on the table's pellets), its sulfided and sintered shares and its
         // coke (kg/kg, the facts), its capacity (kg: whole items of its design, as loading counts them); per distributor its
         // valve's opening (the quench it passed over its capacity); per zone its inlet temperature (the
@@ -677,18 +670,18 @@ final class ViewBuilder {
         var rise=readings==null?new double[0]:readings.zoneRise();var inlets=readings==null?new double[0]:readings.zoneInletKelvin();
         Double bedIn=inlets.length==0?null:finite(inlets[0]);
         Double bedOut=inlets.length==0?null:finite(inlets[inlets.length-1]+rise[inlets.length-1]);
-        // What a controller holds of the valves' flow sets (W4.3), as a desalter's page says it: kg/s, -1 for a valve no plan holds.
+        // What a controller holds of the valves' flow sets, as a desalter's page says it: kg/s, -1 for a valve no plan holds.
         var quenchHeld=new double[sets.length];
         for(int k=0;k<quenchHeld.length;k++){
-            double plan=x.injects(k)?authority.controls().unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1):Double.NaN;
-            quenchHeld[k]=Double.isFinite(plan)?Math.max(0,plan):-1;
+            double held=x.injects(k)?authority.reactors.held(id,k):Double.NaN;
+            quenchHeld[k]=Double.isNaN(held)?-1:held;
         }
         // The page travels as JSON (no non-finite number): a value that is not finite reads null, or 0 in an array.
-        var page=new FluidView.Reactor(x.outletSet(),sets,x.designed(),catalyst,finite(shown==null?null:shown.feedKilogramsPerSecond()),finite(shown==null?null:shown.hydrogenKilogramsPerSecond()),
+        var page=new FluidView.Reactor(x.outletSet(),sets,catalyst,finite(shown==null?null:shown.feedKilogramsPerSecond()),finite(shown==null?null:shown.hydrogenKilogramsPerSecond()),
                 finite(readings==null?new double[0]:readings.wellKelvin()),finite(rise),finite(readings==null?new double[0]:readings.zoneMeanKelvin()),finite(readings==null?null:readings.averageKelvin()),
                 finite(readings==null?null:readings.pressureDrop()),finite(takes),finite(readings==null?null:readings.sulfurRemoved()),
                 finite(readings==null?null:readings.nitrogenRemoved()),shown==null?List.of():shown.conditions().stream().map(Enum::name).sorted().toList(),
-                shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),shown==null?List.of():shown.notices(),shown!=null&&shown.converting(),
+                shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),
                 designNames,finite(shown==null?new double[0]:shown.zoneActivity()),sulfided,finite(shown==null?new double[0]:shown.zoneMouthFill()),sintered,coke,capacity,
                 finite(openings),finite(inlets),bedIn,bedOut,finite(allowed),finite(shown==null?null:shown.hydrogenPerFeed()),
                 authority.reactorRunning(id),quenchHeld);
@@ -706,6 +699,12 @@ final class ViewBuilder {
     private static Double finite(Double value){return value==null||!Double.isFinite(value)?null:value;}
     private static double[] finite(double[] values){var out=values.clone();for(int i=0;i<out.length;i++)if(!Double.isFinite(out[i]))out[i]=0;return out;}
 
+    /**
+     * Boiler unit {@code id}'s view (steam generation batch, WP8). Its drum is no island node: the view reads its last cycle's
+     * reading ({@link BoilerOperation#reading}), its saved scale and what its port islands' last slices carried through each
+     * nozzle; cached data only, nothing solved. Its tick is the online tick, its seconds a cycle's. The status is the unit's
+     * notices and alarms on RUNNING (WAITING before its first cycle).
+     */
     private FluidView boilerView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
         var spec=registration.spec();var geometry=spec.geometry();
         var reading=authority.boilers.operation().reading(id);

@@ -449,6 +449,14 @@ class BuiltInInputsTest {
      * the deeper first), and one in zone 2. TI-1 is zone 1's upper well and {@code thermowell_1} reads its value; TI-3 and
      * {@code thermowell_3} the zone-2 well.
      */
+    /** A page of the last cycle's readings alone: its zones' states, bed ends and bounds are not read by these channels. */
+    private static FluidView.Reactor page(double[] quenchSets, int zones, Double feed, Double hydrogen, double[] wells, double[] rise, double[] mean, Double average, Double drop,
+                                          double[] takes, Double sulfur, Double nitrogen, List<String> conditions, List<String> tableNotices) {
+        double[] none = new double[0];
+        return new FluidView.Reactor(30e5, quenchSets, new double[zones], feed, hydrogen, wells, rise, mean, average, drop, takes, sulfur, nitrogen, conditions, tableNotices,
+                List.of(), none, none, none, none, none, none, none, none, null, null, null, null, false, none);
+    }
+
     @Test
     void aThermowellChannelReadsTheWellItsPageTagNames() {
         var facts = new FluidDeviceSpec.Reactor(2, new double[]{2, 2}, new double[2], 0b1, new double[]{5}, new int[]{0, 0, 1},
@@ -456,8 +464,8 @@ class BuiltInInputsTest {
         assertArrayEquals(new int[]{2, 1, 3}, com.wormzjl.icheme.science.reactor.WellNumbers.numbers(facts.zoneHeights(), facts.wellZones(), facts.wellDepths()),
                 "TI-1 is zone 1's upper well");
         // The solve's readings, zone by zone in the shape's order: zone 1's deeper well, its upper well, zone 2's.
-        var page = new FluidView.Reactor(30e5, new double[]{1}, true, new double[2], 10.0, 1.0, new double[]{630, 620, 650},
-                new double[]{5, 5}, new double[]{625, 645}, 641.0, .9e5, new double[]{1}, .95, .6, List.of(), List.of(), List.of(), true);
+        var page = page(new double[]{1}, 2, 10.0, 1.0, new double[]{630, 620, 650},
+                new double[]{5, 5}, new double[]{625, 645}, 641.0, .9e5, new double[]{1}, .95, .6, List.of(), List.of());
         var inputs = BuiltInInputs.reactor(77, 78, facts);
         Map<String, Sensor.Reading> read = new HashMap<>();
         for (var input : inputs) read.put(input.channel(), BuiltInInputs.reactorReading(input, page, facts, 600));
@@ -500,9 +508,9 @@ class BuiltInInputsTest {
     void aReactorsReadingsAreItsLastPublications() {
         var facts = fiveWells();
         var inputs = BuiltInInputs.reactor(77, 78, facts);
-        var page = new FluidView.Reactor(30e5, new double[]{1, 1}, true, new double[3], 10.0, 1.0, new double[]{620, 631, 640, 652, 0},
+        var page = page(new double[]{1, 1}, 3, 10.0, 1.0, new double[]{620, 631, 640, 652, 0},
                 new double[]{18, 12, 0}, new double[]{625, 645, 655}, 641.0, .9e5, new double[]{1, .8}, .95, .6,
-                List.of("HYDROGEN_SHORT", "QUENCH_SHORT"), List.of("EXCURSION"), List.of(), true);
+                List.of("HYDROGEN_SHORT", "QUENCH_SHORT"), List.of("EXCURSION"));
         Map<String, Sensor.Reading> read = new HashMap<>();
         for (var input : inputs) read.put(input.channel(), BuiltInInputs.reactorReading(input, page, facts, 600));
         assertEquals(620, read.get("thermowell_1").value(), 0);
@@ -521,20 +529,20 @@ class BuiltInInputsTest {
         assertEquals(600, read.get("thermowell_1").tick());
         // A sixth point the facts do not hold reads nothing, even where the page carries one.
         var sixth = ControlInput.builtIn(77, 78, "thermowell_6", Sensor.Kind.TEMPERATURE, BuiltInInputs.REACTOR + "THERMOWELL:6");
-        var longer = new FluidView.Reactor(30e5, new double[]{1, 1}, true, new double[3], 10.0, 1.0, new double[]{620, 631, 640, 652, 660, 670},
-                new double[]{18, 12, 0}, new double[3], 641.0, .9e5, new double[2], null, null, List.of(), List.of(), List.of(), true);
+        var longer = page(new double[]{1, 1}, 3, 10.0, 1.0, new double[]{620, 631, 640, 652, 660, 670},
+                new double[]{18, 12, 0}, new double[3], 641.0, .9e5, new double[2], null, null, List.of(), List.of());
         assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.reactorReading(sixth, longer, facts, 600).availability());
         assertEquals(660, BuiltInInputs.reactorReading(inputs.get(8), longer, facts, 600).value(), 0, "the fifth point");
-        var waiting = new FluidView.Reactor(30e5, new double[]{1, 1}, true, new double[3], null, null, new double[0], new double[0], new double[3], null, null,
-                new double[0], null, null, List.of(), List.of(), List.of(), false);
+        var waiting = page(new double[]{1, 1}, 3, null, null, new double[0], new double[0], new double[3], null, null,
+                new double[0], null, null, List.of(), List.of());
         for (var input : inputs)
             if (input.kind() != Sensor.Kind.ALARM)
                 assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.reactorReading(input, waiting, facts, 600).availability(), input.channel());
         for (var input : inputs) assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.reactorReading(input, null, facts, 600).availability());
         // The bed's ends, once the page gives them; a value that is null, not finite or 0 K is no reading, never absolute zero.
         for (Double kelvin : new Double[]{632.5, null, Double.NaN, 0.0}) {
-            var ends = new FluidView.Reactor(30e5, new double[]{1, 1}, true, new double[3], 0.0, 0.0, new double[5], new double[3], new double[3], kelvin, null, new double[2], null, null,
-                    List.of(), List.of(), List.of(), true, List.of("", "", ""), new double[3], new double[3], new double[3], new double[3], new double[3], new double[3], new double[2],
+            var ends = new FluidView.Reactor(30e5, new double[]{1, 1}, new double[3], 0.0, 0.0, new double[5], new double[3], new double[3], kelvin, null, new double[2], null, null,
+                    List.of(), List.of(), List.of("", "", ""), new double[3], new double[3], new double[3], new double[3], new double[3], new double[3], new double[2],
                     new double[3], kelvin, kelvin, null, null, false, new double[]{-1, -1});
             boolean known = kelvin != null && kelvin == 632.5;
             for (var input : inputs) {

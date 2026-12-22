@@ -7,13 +7,13 @@ import com.wormzjl.icheme.science.equipment.TrickleBedReactorDesign;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 
 /**
- * A trickle-bed reactor's facts (batch 2026-12-11-catalyst-trickle-bed, W2.1): its vessel a reactor unit off every island
+ * A trickle-bed reactor's facts: its vessel a reactor unit off every island
  * ({@link ReactorCut}, {@link ReactorOperation}). The layout is the shape's (shape fields 21): zones, distributors and
  * thermowells. What the player designed in the simulator (the payload sent with the shape) adds the catalyst each zone was
- * designed for, the quench valves' capacities and the sets. A reactor built with none registers from its shape alone: no
- * valve capacity (its quench takes nothing), no outlet set (the vessel takes nothing until a set is edited in), and its cycle
- * passes its intake unconverted until a design is sent ({@code designed} false). The shape's operating pressure is a
- * desalter's field (work plan W1.3) and is not read.
+ * designed for, the quench valves' capacities and the sets. A reactor built with none registers from its shape alone
+ * ({@code designed} false): each injecting distributor's valve is the standard one ({@link FluidDeviceSpec.Reactor#valveCapacity}),
+ * and with no outlet set the vessel takes nothing until one is edited in. The shape's operating pressure is a desalter's
+ * field and is not read.
  */
 public final class ShellReactors {
     private ShellReactors() {

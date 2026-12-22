@@ -16,7 +16,7 @@ import static com.wormzjl.icheme.science.reactor.FixedPlug.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The bed solve on the engine's thermo against the plan's anchors (K3 part 2; work plan section 4, "Numbers to expect"): the
+ * The bed solve on the engine's thermo against the anchors (published plants and the law check): the
  * diesel on the designed chelated catalyst at 6 MPa and space velocity 1.67 (the law check: about 17, 4 and 0 mg/kg of sulfur
  * at 335, 345 and 355 °C); the pilot gas oil on the reference catalyst at 370 °C and 10 MPa (3600 mg/kg at space velocity 4.58,
  * 450 at 0.85); Mohanty's plant cracked with recycle on silica-alumina (diesel 50.5, jet fuel 29.4, naphtha 15.8, butanes 4.5
@@ -28,7 +28,7 @@ class BedSolveAnchorsTest {
     private static final EngineBedThermo THERMO = new EngineBedThermo(FluidTestSupport.model(CATALOG, PACKAGE).on(BedSolvePlugTest.AXIS.components(), false));
     /** The bed's axis on the engine's own components and order. */
     private static final BedTable.Axis AXIS = THERMO.axis(CATALOG.tags());
-    private static final List<Reaction> CATALYTIC = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+    private static final List<Reaction> CATALYTIC = CATALOG.catalyticReactions();
 
     /** The engine with its PH flash held at one temperature and no rise: the law check's isothermal plug on the engine's phases. */
     record Isothermal(EngineBedThermo engine, double kelvin) implements BedThermo {
@@ -189,8 +189,8 @@ class BedSolveAnchorsTest {
             assertTrue(zone.outletKelvin() - zone.inletKelvin() > 30, "the adiabatic bed's rise");
             assertTrue(leftAdiabatic <= left, "the adiabatic bed, hotter, leaves no more than the isothermal one");
         }
-        // The zone's one state (the owner, 2026-12-12): a thermowell reads the march's own temperature at its depth, each half
-        // scaled so its ends meet the flashes (the main thread's ruling). The reference: a flash at a quarter and three quarters
+        // The zone's one state: a thermowell reads the march's own temperature at its depth, each half
+        // scaled so its ends meet the flashes. The reference: a flash at a quarter and three quarters
         // of the catalyst on the extents marched so far, as the half-way flash is made (the probe marches each half in two).
         for (double kelvin : new double[]{335 + 273.15, 355 + 273.15}) {
             var quarters = new ArrayList<double[]>();
@@ -213,7 +213,7 @@ class BedSolveAnchorsTest {
                     kelvin - 273.15, zone.inletKelvin(), zone.halfKelvin(), zone.wellKelvin()[1], zone.outletKelvin(), zone.meanKelvin());
             assertEquals(zone.halfKelvin(), zone.wellKelvin()[1], 1e-9 * zone.halfKelvin(), "the well at half-way reads the half-way flash");
         }
-        // Bands on the extent (the main thread, 2026-12-12), after the factor split (theDieselAndPilotMissesSplitIntoFactors):
+        // Bands on the extent, after the factor split (theDieselAndPilotMissesSplitIntoFactors):
         // against the law check -10, -12 and -15 % (its check 2 is fully wetted; the code's bed wets 0.79: a factor 0.84 on the
         // extent; the liquid share, the liquid's flow and density 1.03 together; the hydrogen sulfide term 1.03); against the
         // plant's read band, 345 C inside it, 335 and 355 C 16 % beyond its edges.
@@ -344,7 +344,7 @@ class BedSolveAnchorsTest {
     }
 
     /**
-     * Mohanty's plant, like with like (the main thread's ruling of 2026-12-12). (a) The code's cracking on an all-liquid
+     * Mohanty's plant, like with like. (a) The code's cracking on an all-liquid
      * isothermal thermo against the law check's own series cracking ({@code crack()}) on the same kernel set, silica-alumina's
      * (A 1.0, B 1.0, C 0.37, Stangeland's form: the code has no other), at the code's per-pass conversion: a tight band. (b) The
      * same kernel on the engine, held at 380 °C and 15 MPa (mine: the plant's are not used by the law check): no band to the
@@ -352,7 +352,7 @@ class BedSolveAnchorsTest {
      * silica-alumina kernel is fitted to a distillate-selective catalyst. The code's numbers are pinned so a later move shows.
      */
     /**
-     * A runaway (review K3R-09): Mohanty's gas oil once through the silica-alumina bed, adiabatic on the engine with every
+     * A runaway: Mohanty's gas oil once through the silica-alumina bed, adiabatic on the engine with every
      * catalytic record, at inlets up to 450 °C. No stop above the catalyst's limit any more; a zone past the limit (773 K) is
      * marked EXCURSION. Here the half-way flash finds no liquid (DRY_ZONE), so the second half has no rates: the bed has no law
      * for vapour-phase hydrotreating.
@@ -399,7 +399,7 @@ class BedSolveAnchorsTest {
     }
 
     /**
-     * The factor split of a sulfur anchor (the main thread's request of 2026-12-12): at the half-zone state of the engine case
+     * The factor split of a sulfur anchor: at the half-zone state of the engine case
      * beside the law check's at the same point (its plug at half the catalyst), the sulfur extent {@code ln(S in / S out)} of
      * the classes after each swap from the law check's value to the engine's: the sites, the dissolved hydrogen, the dissolved
      * hydrogen sulfide, the wetting, the viscosity (the effectiveness), the liquid share of each carrier, the liquid's mass flow
@@ -552,7 +552,7 @@ class BedSolveAnchorsTest {
             for (int i = 0; i < AXIS.components().size(); i++) { liquid += inlet.liquidMoles()[i] * AXIS.molarMass()[i]; vapour += inlet.gasMoles()[i] * AXIS.molarMass()[i]; }
             System.out.printf("BAND   the engine's inlet: L %.3f G %.4f kg/(m2 s), rhoL %.1f rhoG %.2f muL %.3g%n", liquid / area, vapour / area, inlet.liquidDensity(),
                     inlet.gasDensity(), inlet.liquidViscosity());
-            // No band (the main thread, 2026-12-12): the engine's fluxes are not the law check's (it vaporises a quarter to a
+            // No band: the engine's fluxes are not the law check's (it vaporises a quarter to a
             // third of the diesel: the long bed carries 2.86 kg/(m2 s) of liquid and 2.25 of gas where the law check has 4.84
             // and 0.30), so a band here guards nothing; BedFixtureTest proves the law at the law check's own inputs. Printed for
             // the review; the solve's drop and wetting must be numbers.

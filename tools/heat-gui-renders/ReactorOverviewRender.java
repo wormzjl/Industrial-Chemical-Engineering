@@ -141,9 +141,11 @@ final class ReactorOverviewRender {
             rise[z] = kelvin(data, bottom) - kelvin(data, top + 1e-9);
             mean[z] = kelvin(data, (top + bottom) / 2);
         }
-        if (c.state() == State.WAITING)
-            return new FluidView.Reactor(60e5, sets, true, kg, null, null, new double[0], new double[0], new double[0], null, null, new double[0], null, null,
-                    List.of(), List.of(), List.of(), false);
+        if (c.state() == State.WAITING) {
+            double[] none = new double[0];
+            return new FluidView.Reactor(60e5, sets, kg, null, null, none, none, none, null, null, none, null, null, List.of(), List.of(), List.of(), none, none, none, none, none, none, none,
+                    none, null, null, null, null, false, none);
+        }
         double[] well = new double[wells];
         for (int j = 0; j < wells; j++) well[data.reading(j)] = kelvin(data, spec.wells()[j]);
         double average = 0;
@@ -168,9 +170,9 @@ final class ReactorOverviewRender {
             held[k] = c.state() == State.HELD && k == openings.length - 1 ? 1.75 : -1;
         }
         if (c.state() == State.IDLE)
-            return new FluidView.Reactor(60e5, sets, true, kg, 0.0, 0.0, new double[0], new double[0], new double[0], null, null, new double[zones - 1], null, null, List.of(),
-                    List.of(), List.of(), false, designs, activity, sulfided, fill, sintered, coke, capacity, new double[zones - 1], new double[0], null, null, 6e5, null, false, held);
-        return new FluidView.Reactor(60e5, sets, true, kg, 49.1, 1.21, well, rise, mean, average, 1.9e5, takes, .99, .78, conditions, List.of(), List.of(), true,
+            return new FluidView.Reactor(60e5, sets, kg, 0.0, 0.0, new double[0], new double[0], new double[0], null, null, new double[zones - 1], null, null, List.of(),
+                    List.of(), designs, activity, sulfided, fill, sintered, coke, capacity, new double[zones - 1], new double[0], null, null, 6e5, null, false, held);
+        return new FluidView.Reactor(60e5, sets, kg, 49.1, 1.21, well, rise, mean, average, 1.9e5, takes, .99, .78, conditions, List.of(),
                 designs, activity, sulfided, fill, sintered, coke, capacity, openings, inlets, inlets[0], inlets[zones - 1] + rise[zones - 1], 6e5, 3.7, true, held);
     }
 

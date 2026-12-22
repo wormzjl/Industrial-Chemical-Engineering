@@ -83,17 +83,17 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - the hours, and the coke level and its reference level;
   - the three rates (free vanadium, free nickel, asphaltenes) and the clusters' diameter.
 - **The deposit's room.** `lay` holds what it lays to the pore volume open in the state at its own oil, since `zoneStep` scales the solve's oil and its pass may be of an earlier state.
-- **One step.** `Wear.step(pellet, state, classes, metal, conditions)` is `pass` then `lay`.
+- **One step.** `Wear.pass(pellet, state, classes, metal, conditions)`, then `Wear.lay` of that pass.
   - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the bed section converts. A deposit the open pores cannot take is scaled away and stays in the oil.
   - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, and the coke goes toward its level.
-  - `Step.notRemoved` is what the oil carries to the next bed section.
+  - What `pass` did not remove (`Pass.removed`, by class) the oil carries to the next bed section.
   - There is no rounding: an item carries its bed section's state exact.
 - **`Wear.sinter`.** Above the limit temperature, first order in what is left, (T − limit) / 50 K per 100 h. It never reverses.
 - **`Wear.sulfide`.**
   - Above 503.15 K with hydrogen sulfide in the gas, the sulfided share rises toward 1 with 10 h.
   - In hot gas without hydrogen sulfide it falls with 1000 h, and the metal it leaves is `CatalystState.reduced`: neither sulfur nor oxygen.
   - `CatalystState.sulfidedTo(share)` moves the shares: a rise takes the reduced metal first, then the oxide. Activity reads reduced metal as not sulfided.
-  - The sulfur moved is `sulfurDemand` per share: two per base metal atom and one per promoter atom.
+  - The sulfur moved is what a full catalyst holds (`sulfurByRole(...).total()`) per share: two per base metal atom and one per promoter atom.
 - **`Regeneration.burn(pellet, state, T, hours)`.** Coke, the sulfided and the reduced share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
 - **Plugged and spent.** `Regeneration.freeCarrier(reactions)` is the free metal carriers' diameter: the smallest fixed size of the `demetallation` records (1.5 nm in the catalog), 0 where none has one.
   - `plugged(pellet, state, freeCarrier)`: the state as it stands has its mouth pore at most `freeCarrier / PLUG_RATIO` (0.9, where the hindrance leaves the carriers 3.2e-4 of their diffusivity), or no pore volume open.
@@ -104,7 +104,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
 
 Package W3 (part A) gives `ReactorOperation` the masses and gases a zone's catalyst takes or gives, so the ledger closes:
 
-- **Sulfur held.** `Wear.sulfurByRole(design, catalog)` splits `sulfurDemand` into the base metal's (two per atom: MoS2, WS2) and the promoter's (one per atom), `SulfurHeld(base, promoter)`, kg per kg.
+- **Sulfur held.** `Wear.sulfurByRole(design, catalog)` gives what a fully sulfided catalyst holds: the base metal's (two per atom: MoS2, WS2) and the promoter's (one per atom), `SulfurHeld(base, promoter)`, kg per kg.
 - **Sulfiding.** `Wear.sulfiding(held, state, to, kg)` gives a `Conversion(made, solid)`: the gases made by compound id, signed, and the catalyst's own mass change, the two summing to 0.
   - A rise on reduced metal, first: Mo + 2 H2S → MoS2 + 2 H2; Ni + H2S → NiS + H2. No water.
   - A rise on the oxide: MoO3 + 2 H2S + H2 → MoS2 + 3 H2O on the base metal; NiO + H2S → NiS + H2O on the promoter. The form on two shares, `sulfiding(held, from, to, kg)`, takes every rise as oxide.

@@ -16,7 +16,7 @@ import java.util.Set;
  * (top first; {@code QUENCH_SHORT}): the cycle never looks for a flow that meets a temperature (the owner, 2026-12-12);</li>
  * <li>the intake (feed, hydrogen and the quench taken) scaled by the effluent's room ({@code EFFLUENT_FULL});</li>
  * <li>each extent rescaled to the cycle's feed flow ({@code k τ} with 1 / flow) and each zone's inlet temperature (its
- * Arrhenius factor on the zone's shift, reviews K3R-04 and K3R-05: the energy of the stream reaching it, the quench in at the
+ * Arrhenius factor on the zone's shift: the energy of the stream reaching it, the quench in at the
  * energy its account gave, against what the table zone's inlet would hold for this cycle's feed at the table's temperature,
  * its hydrogen that differs from the table's counted at pure hydrogen's molar enthalpy there, over the heat capacity of what
  * is in the zone: the table's per kg of oil times this cycle's oil, and that of the hydrogen that differs; so more or less
@@ -49,7 +49,7 @@ public final class BedCycle {
     public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED, CATALYST_PLUGGED, BURNING, OXYGEN_WITH_FUEL, NOT_SULFIDED,
         NO_SET_PRESSURE, NO_CATALYST, TABLE_WAITING, TABLE_REFUSED, CYCLE_FAILED }
 
-    /** The largest shift of a zone's inlet temperature its rates take from the table's, K (the main thread's, review K3R-05). */
+    /** The largest shift of a zone's inlet temperature its rates take from the table's, K. */
     public static final double SHIFT_BOUND = 100;
     /** Hydrogen's molar heat capacity in a bed, J/(mol K): the ideal gas's at 600 K (29.2 at 400 K, 29.6 at 800 K). */
     public static final double HYDROGEN_CAPACITY = 29.3;

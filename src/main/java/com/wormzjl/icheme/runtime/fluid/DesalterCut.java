@@ -418,11 +418,11 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      * An outlet port island's slices end at its unit's cycle ticks (plan section 3.5): each then starts after a cycle and plans
      * on that cycle's credit. A slice across a cycle tick (an edit rebuilds the islands on its own tick) planned on the
      * leftover alone, and its cap spread that over the slice: 7.8 kg/s from 39 kg on a 29.6 kg/s line, the credit landing 10
-     * ticks in (measured at the build). The ticks are the unit's grid ({@link DesalterOperation#cycleAfter}).
+     * ticks in (measured at the build). The ticks are the unit's grid ({@link PortAccounts#cycleAfter}).
      */
     @Override public long inputThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&p.generator())through=Math.min(through,DesalterOperation.cycleAfter(p.desalter,committed));}
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null&&p.generator())through=Math.min(through,PortAccounts.cycleAfter(p.desalter,committed));}
         return through;
     }
     /**
@@ -433,7 +433,7 @@ public final class DesalterCut implements IslandCoordinator.Ports {
      */
     @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
         long through=Long.MAX_VALUE;
-        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.cycleDue(p.desalter);through=Math.min(through,next>=committed?next:DesalterOperation.cycleAfter(p.desalter,committed));}}
+        for(var node:graph.reservoirs()){var p=mine(node.id());if(p!=null){long next=operation.cycleDue(p.desalter);through=Math.min(through,next>=committed?next:PortAccounts.cycleAfter(p.desalter,committed));}}
         return through;
     }
     /** After unit {@code desalter}'s cycle, each of its port islands is re-weighed: its replay may now reach the next cycle (as TowerCut#moved). */

@@ -11,6 +11,7 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.plant.port.PortAccounts;
+import com.wormzjl.icheme.science.reactor.BedTable;
 import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
@@ -18,8 +19,7 @@ import java.util.function.Consumer;
 import java.util.function.LongFunction;
 
 /**
- * A trickle-bed reactor unit's line side (batch 2026-12-11-catalyst-trickle-bed, W2.2 to W2.4; CATALYST_REACTOR_PLAN.md 6 and
- * T10; the account machinery of {@link DesalterCut}). A reactor's vessel is no node of any island: each of its four nozzles ends
+ * A trickle-bed reactor unit's line side (the account machinery of {@link DesalterCut}). A reactor's vessel is no node of any island: each of its four nozzles ends
  * its line at one fixed boundary node ({@link UnitPorts}), compiled from the reactor's registration, with an account behind it:
  * <ul>
  * <li>FEED and HYDROGEN, inlets: a void at the outlet set plus the bed's pressure drop, whose valve takes what the line gives
@@ -29,7 +29,7 @@ import java.util.function.LongFunction;
  * <li>EFFLUENT, the outlet: the cycle ({@link ReactorOperation}) credits its account; a generator at the outlet set gives it
  * into the downstream line, each cycle's credit flat over the next cycle.</li>
  * </ul>
- * The inlet ports' pressures move in steps of {@link #STEP} with a hysteresis of half a step (plan T10), each move a
+ * The inlet ports' pressures move in steps of {@link #STEP} with a hysteresis of half a step, each move a
  * registration revision.
  *
  * <p>An account's log keeps the masses booked into and out of it (state), for the readers that ask a mass as of an earlier
@@ -61,7 +61,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         }
     }
 
-    /** A port pressure step, Pa: 0.2 bar (plan T10). */
+    /** A port pressure step, Pa: 0.2 bar. */
     public static final double STEP = 2e4;
     /**
      * The most an inlet's valve with no flow set asks, kg/s: the desalter's crude valve's most ({@code MAX_FEED_RATE}). A target
@@ -101,7 +101,12 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     /** Whether {@code r} is a reactor unit: a vessel with reactor facts. */
     public static boolean cut(WorldTopologyLedger.Registration r) {
-        return r != null && r.device().kind() == TopologyCompiler.Kind.RESERVOIR && r.spec().reactor() != null;
+        return facts(r) != null;
+    }
+
+    /** The reactor facts of {@code r} where it is a reactor unit, else null. */
+    public static FluidDeviceSpec.@org.jetbrains.annotations.Nullable Reactor facts(@org.jetbrains.annotations.Nullable WorldTopologyLedger.Registration r) {
+        return r != null && r.device().kind() == TopologyCompiler.Kind.RESERVOIR ? r.spec().reactor() : null;
     }
 
     /** Whether unit {@code id} of {@code topology} is a reactor: registered as one, or holding a reactor unit's facts. */
@@ -110,7 +115,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
     }
 
     /**
-     * The pressure each port node of a reactor with {@code spec} stands at, Pa (plan T10): the effluent's generator at the
+     * The pressure each port node of a reactor with {@code spec} stands at, Pa: the effluent's generator at the
      * outlet set; the feed's and hydrogen's voids at the set plus the inlet step; the quench's at the set plus its step; the
      * ambient for every one while the reactor has no outlet set (it then takes nothing).
      */
@@ -125,7 +130,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
     }
 
     /**
-     * The step a pressure drop {@code drop} stands at, Pa, from the step {@code held} in force (plan T10): {@code held} while the
+     * The step a pressure drop {@code drop} stands at, Pa, from the step {@code held} in force: {@code held} while the
      * drop lies within one step of it (the rounding's half step and a hysteresis of half a step), else the drop rounded to the
      * nearest step.
      */
@@ -175,13 +180,13 @@ public final class ReactorCut implements IslandCoordinator.Ports {
     private final Map<Key, ArrayDeque<ReactorUnit.Entry>> logs = new HashMap<>();
     private final Map<Key, Long> checked = new HashMap<>();
     /**
-     * Each inlet port's temperature as its island last planned it, K (its node's state: the fluid arriving), read by a burn
-     * (W3.5), which runs no flash. Not saved: a load reads none until the islands plan again.
+     * Each inlet port's temperature as its island last planned it, K (its node's state: the fluid arriving), read by a cycle on
+     * gas alone, which runs no flash. Not saved: a load reads none until the islands plan again.
      */
     private final Map<Key, Double> inletKelvin = new HashMap<>();
     /** Each island's latest slice start that read a reactor port: the floor its logs keep. */
     private final Map<Long, Long> asked = new HashMap<>();
-    /** The tick the next look for retired reactors is due: once a cycle period, not at every decision (review W2R-05). */
+    /** The tick the next look for retired reactors is due: once a cycle period, not at every decision. */
     private long nextRetire = Long.MIN_VALUE;
     private final Set<Long> growth = new LinkedHashSet<>();
     private long overdrawn, returned, ahead;
@@ -237,7 +242,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     /**
      * Account {@code h}'s tags after {@code tag} arrived into it or was given from it: only the rows the move touches are
-     * computed, on the account's own sparse rows (review W2R-04), with the dense arithmetic's rule (a gift clamps a row that is
+     * computed, on the account's own sparse rows, with the dense arithmetic's rule (a gift clamps a row that is
      * no account at 0; a row of all zeros leaves). An untagged account takes its defaults first, as the dense path did.
      */
     private AccountTags movedTags(DesalterUnit.Held h, TagSet tag, boolean arrival) {
@@ -273,10 +278,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return tags.set(tags.less(a.kg(), b.kg()));
     }
 
-    private TagSet none() {
-        return tags.set(new double[tags.tagCount()][axis.size()]);
-    }
-
     private double mass(double[] moles) {
         return PortAccounts.mass(weights, moles);
     }
@@ -284,8 +285,8 @@ public final class ReactorCut implements IslandCoordinator.Ports {
     ReactorUnit unit(long reactor) {
         var u = topology.reactor(reactor);
         if (u != null) return u;
-        var r = topology.active().get(reactor);
-        return ReactorUnit.empty(reactor, axis.size(), cut(r) ? r.spec().reactor().zones() : 1);
+        var x = facts(topology.active().get(reactor));
+        return ReactorUnit.empty(reactor, axis.size(), x == null ? 1 : x.zones());
     }
 
     TagSet tagsOf(DesalterUnit.Held h) {
@@ -371,11 +372,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return room;
     }
 
-    /** Account {@code key}'s arrival rate as of {@code t}, kg/s: what an inlet's line gave. */
-    double arriving(long reactor, Nozzle nozzle, long t) {
-        return rate(new Key(reactor, nozzle), t, true);
-    }
-
     private ReactorUnit.Entry lastCredit(Key key, long t) {
         var log = logs.get(key);
         if (log == null) return null;
@@ -445,7 +441,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return identity(reactor, nozzle, true) ^ (1L << 62);
     }
 
-    /** A control loop's planned quench set (W4.3): distributor {@code k}'s (from the top, from 0) flow, kg/s; NaN for none. */
+    /** A control loop's planned quench set: distributor {@code k}'s (from the top, from 0) flow, kg/s; NaN for none. */
     public interface Plans { double quench(long id, int k); }
 
     private static final Plans NO_PLANS = (id, k) -> Double.NaN;
@@ -453,6 +449,12 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     /** The control service's planned quench sets, read at each plan and cycle (as the desalter's). */
     public void controlPlans(Plans plans) { controlPlans = plans == null ? NO_PLANS : plans; }
+
+    /** The flow set a control plan holds distributor {@code k}'s (from the top, from 0) valve of reactor {@code id} at, kg/s (0 at least); NaN for no plan. */
+    double held(long id, int k) {
+        double p = controlPlans.quench(id, k);
+        return Double.isFinite(p) ? Math.max(0, p) : Double.NaN;
+    }
 
     /**
      * {@code x} of reactor {@code id} with the control plans in force: a plan replaces its valve's stored set (a plan of 0 is a
@@ -462,10 +464,8 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         double[] sets = x.quenchSets();
         boolean moved = false;
         for (int k = 0; k < sets.length; k++) {
-            double p = controlPlans.quench(id, k);
-            if (Double.isNaN(p) || Double.isInfinite(p)) continue;
-            p = Math.max(0, p);
-            if (p != sets[k]) {
+            double p = held(id, k);
+            if (!Double.isNaN(p) && p != sets[k]) {
                 sets[k] = p;
                 moved = true;
             }
@@ -537,7 +537,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         long through = Long.MAX_VALUE;
         for (var node : graph.reservoirs()) {
             var p = mine(node.id());
-            if (p != null) through = Math.min(through, ReactorOperation.cycleAfter(p.reactor, committed));
+            if (p != null) through = Math.min(through, PortAccounts.cycleAfter(p.reactor, committed));
         }
         return through;
     }
@@ -549,7 +549,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
             var p = mine(node.id());
             if (p != null) {
                 long next = operation.cycleDue(p.reactor);
-                through = Math.min(through, next >= committed ? next : ReactorOperation.cycleAfter(p.reactor, committed));
+                through = Math.min(through, next >= committed ? next : PortAccounts.cycleAfter(p.reactor, committed));
             }
         }
         return through;
@@ -580,15 +580,15 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     /** Reactor {@code id}'s quench port's set, kg/s, its control plans in force ({@link #quenchPlan(FluidDeviceSpec.Reactor)}). */
     double quenchPlan(long id, WorldTopologyLedger.Registration r) {
-        return cut(r) ? quenchPlan(planned(id, r.spec().reactor())) : 0;
+        var x = facts(r);
+        return x == null ? 0 : quenchPlan(planned(id, x));
     }
 
     /** The quench port's set, kg/s: the sum of each injecting distributor's flow set within its valve's capacity; 0 with no outlet set. */
     static double quenchPlan(FluidDeviceSpec.Reactor x) {
         if (!(x.outletSet() > 0)) return 0;
         double sum = 0;
-        var sets = x.quenchSets();
-        for (int k = 0; k < sets.length; k++) sum += Math.min(sets[k], x.valveCapacity(k));
+        for (double set : x.quenchAtSets()) sum += set;
         return sum;
     }
 
@@ -685,9 +685,9 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         return u == null ? new TreeSet<>(products(axis)) : delivers(u, axis);
     }
 
-    /** The compounds a bed makes whatever it is fed ({@link ReactorOperation#PRODUCTS}) that list {@code axis} carries. */
+    /** The compounds a bed makes whatever it is fed ({@link BedTable#COMPOUNDS}) that list {@code axis} carries. */
     static List<String> products(List<String> axis) {
-        return ReactorOperation.PRODUCTS.stream().filter(axis::contains).toList();
+        return BedTable.COMPOUNDS.stream().filter(axis::contains).toList();
     }
 
     /** What unit {@code u}'s effluent may deliver: the compounds its accounts hold (on {@code axis}) and the {@link #products}. */
@@ -812,8 +812,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     /**
      * After unit {@code reactor}'s cycle: its effluent account's readers compared with the account as the cycle left it (as
-     * {@link DesalterCut}'s), and its logs pruned. Called once a cycle for that unit only, so a decision scans no unit (review
-     * W2R-05).
+     * {@link DesalterCut}'s), and its logs pruned. Called once a cycle for that unit only, so a decision scans no unit.
      */
     void cycled(long reactor) {
         var key = new Key(reactor, Nozzle.EFFLUENT);
@@ -868,7 +867,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
             var registration = topology.active().get(id);
             if (cut(registration)) operation.fit(id, registration.spec().reactor());
             else {
-                // a removed structure dropped its catalyst as items first; what a held reactor's drop takes with it is named (review FR-13)
+                // a removed structure dropped its catalyst as items first; what a held reactor's drop takes with it is named
                 double kg = 0;
                 for (var zone : topology.reactor(id).zones()) kg += zone.catalystKilograms();
                 if (kg > 0) com.wormzjl.icheme.IChemE.LOGGER.info("reactor status=REMOVED unit={} catalyst_kg={}", id, kg);
