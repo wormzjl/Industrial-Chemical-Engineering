@@ -1,5 +1,5 @@
 {
-  "parent": "icheme:tutorial/hydrotreating/control",
+  "parent": "icheme:tutorial/hydrotreating/watch",
   "display": {
     "icon": {
       "id": "icheme:field_guide",
