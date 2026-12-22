@@ -215,6 +215,7 @@ public final class EquipmentServices {
                     Material.STEELWORK,
                     Material.FAN_GUARD,
                     Material.CONCRETE,
+                    Material.CHIMNEY_BRICK,
                     Material.SHELL,
                     Material.HEAD,
                     Material.TOWER_PANEL);
@@ -259,7 +260,7 @@ public final class EquipmentServices {
             case MOTOR, GENERATOR, DESALTER -> Material.SERVICE_CONDUIT;
             default -> Material.PIPE;
         };
-        feeds(mesh, north, unit, place, feed);
+        feeds(mesh, surface, north, unit, place, feed);
         // The instruments' cable enters the case's back low on its data side (the wiring's no-top-entry rule).
         var entry = place.at(-CASE_DEPTH / 2, ds * .09, -CASE_HEIGHT / 2 + .07);
         var body = place.box(-CASE_DEPTH / 2, CASE_DEPTH / 2, -CASE_WIDTH / 2, CASE_WIDTH / 2, -CASE_HEIGHT / 2, CASE_HEIGHT / 2);
@@ -359,7 +360,7 @@ public final class EquipmentServices {
             }
             case STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK -> {
                 // On the foot's side: a steel stack's and a flare's plinth, a brick chimney's shell.
-                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CONCRETE : Material.SUPPORT);
+                var body = Set.of(kind == EquipmentShape.Kind.BRICK_CHIMNEY ? Material.CHIMNEY_BRICK : Material.SUPPORT);
                 var foot = surface.bounds(body);
                 double z = (foot[2] + foot[5]) / 2;
                 carrier = body;
@@ -968,7 +969,7 @@ public final class EquipmentServices {
             // A post on a machine's base is bolted to it; one on the ground stands on its base plate.
             if (!p.end()) {
                 var plate = p.box(-d - p.postBack() - PLATE, -d - p.postBack() + PLATE, -PLATE, PLATE, -y, PLATE_THICK - y);
-                mesh.box(lo(plate), hi(plate), ALL_FACES & ~(1 << 2), Material.STEELWORK);
+                mesh.box(lo(plate), hi(plate), ALL_FACES, Material.STEELWORK);
             }
         }
     }
@@ -1019,7 +1020,7 @@ public final class EquipmentServices {
      * housing, a still's terminal box, a converter's cabinet; a desalter's transformers, through the case's top at the back
      * and over the shell ({@link DesalterDesign#feed}). The feed is drawn in {@code feed}.
      */
-    private static void feeds(Mesh mesh, EquipmentShape north, ProcessUnit unit, Place p, Material feed) {
+    private static void feeds(Mesh mesh, ServiceSurface surface, EquipmentShape north, ProcessUnit unit, Place p, Material feed) {
         if (unit == null) return;
         var t = north.transform();
         switch (north.kind()) {
@@ -1036,11 +1037,25 @@ public final class EquipmentServices {
                     desalterFeedSupports(mesh, north, line, start[2], caseEnd, transformerEnd);
                 }
             }
-            case MOTOR, GENERATOR -> run(mesh, p, t.point(unit.terminalBox), unit.terminalFromBelow, feed);
+            case MOTOR, GENERATOR -> {
+                var box = t.point(unit.terminalBox);
+                double dx = box[0] - p.centre()[0], dz = box[2] - p.centre()[2];
+                // Clear of the line on which a cable leaves the case's gland.
+                if (unit.terminalFromBelow && Math.abs(dx) < LEAD_CLEAR) {
+                    box[0] = p.at(-LEAD_CLEAR, 0, 0)[0];
+                    dx = box[0] - p.centre()[0];
+                }
+                // A long feed goes through the base: past the machine it would cross an end enclosure.
+                if (!unit.terminalFromBelow || dx * dx + dz * dz < LONG_FEED * LONG_FEED || !throughBase(mesh, surface, p, box, feed))
+                    run(mesh, p, box, unit.terminalFromBelow, feed);
+            }
             // A substation's feed into its kiosk's end wall.
             case SUBSTATION -> run(mesh, p, t.point(unit.terminalBox), false, feed);
             case STEAM_TURBINE, BATCH_STILL, FLUID_CONVERTER, GAS_CONVERTER -> {
                 var b = unit.serviceHousing;
+                // A turbine's governor sits at the far end of the train: through the base, and up the front standard's face.
+                if (north.kind() == EquipmentShape.Kind.STEAM_TURBINE
+                        && throughBase(mesh, surface, p, t.point(new double[] {(b[0] + b[3]) / 2, b[1], b[5] - FEED - .004}), feed)) return;
                 var lo = t.point(Arrays.copyOfRange(b, 0, 3));
                 var hi = t.point(Arrays.copyOfRange(b, 3, 6));
                 run(mesh, p, new double[] {(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}, false, feed);
@@ -1118,6 +1133,30 @@ public final class EquipmentServices {
         points.addAll(chosen);
         tube(mesh, points, true, true, material);
     }
+
+    /** How far a conduit up into a terminal box stands inboard of the line of the case's glands, m. */
+    private static final double LEAD_CLEAR = .2;
+    /** A feed of this length or more, m, along the machine goes through its base. */
+    private static final double LONG_FEED = 2;
+
+    /**
+     * A conduit through the machine's base: from the case's back down into the deck, and out of it again under {@code target}
+     * and up to it, a gland at each entry. False, with nothing drawn, where no base lies under both.
+     */
+    private static boolean throughBase(Mesh mesh, ServiceSurface surface, Place p, double[] target, Material material) {
+        double fs = -p.dataSide(), back = -CASE_DEPTH / 2 - FEED_OUT;
+        double[] down = {0, -1, 0}, out = p.at(back, fs * .09, .1), under = {target[0], target[1] - .01, target[2]};
+        var in = nearest(surface, out, down, MACHINE_MOUNT, BASE_REACH);
+        var up = nearest(surface, under, down, MACHINE_MOUNT, BASE_REACH);
+        if (in == null || up == null) return false;
+        tube(mesh, List.of(p.at(-CASE_DEPTH / 2, fs * .09, .1), out, in), true, true, material);
+        tube(mesh, List.of(up, target), true, true, material);
+        for (var entry : List.of(in, up)) mesh.cylinder(Frame.of(new double[] {entry[0], 0, entry[2]}, 1, 1), 2 * FEED, entry[1], entry[1] + .03, 8, Material.BARE_STEELWORK);
+        return true;
+    }
+
+    /** How far under a feed's end its machine's base may lie, m: a large turbine's shaft stands 3 m over its frame. */
+    private static final double BASE_REACH = 6;
 
     /** Whether the segment from {@code a} to {@code b} passes through the box {x0, y0, z0, x1, y1, z1}. */
     private static boolean crosses(double[] a, double[] b, double[] box) {

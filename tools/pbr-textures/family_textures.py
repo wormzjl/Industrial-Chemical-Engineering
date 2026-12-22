@@ -52,6 +52,8 @@ stretched once over the face the design places them on (wrap off; their relief l
 - motor_cooler_case (64 x 32): the large motor cooler's side and end sheet backing the louvres and cowl, with folded
   edges and small corner fasteners. The sheet stretches once over each face.
 - motor_terminal_cover (32 x 32): the small motor terminal box's gasketed cover and four captive screws, fitted once.
+- relief_disc: the relief diaphragm on a steam turbine's LP exhaust hood, stretched once across its round face (batch
+  2026-12-22-model-texture-review). A clamping ring with 16 bolts, the thin disc inside it scored crosswise.
 - intake_screen (bare only): a water intake's wedge-wire screen. Vertical bars with dark slots, two hoop bands.
 - burner_casing (tiled, unpainted): a monoblock burner's cast fan housing in its maker's red enamel (batch
   2026-12-12-boiler-finish; owner's pick 2026-12-12, "Burner red"). Smooth cast grain only: its edges are drawn rounded.
@@ -296,6 +298,27 @@ def compressor_door():
     return f, False
 
 
+def relief_disc():
+    """Stretched once across an LP hood's relief diaphragm: the clamping ring with 16 hex bolts, and inside it the thin
+    disc, a little domed and scored crosswise so it tears open."""
+    f = Face(N, N, GREY, PAINT, 397, grain=2.5)
+    f.disc(32, 32, 31.0, 8.0, None, None, 1.5)                   # the clamping ring
+    f.disc(32, 32, 20.5, 0.0, grey(206), None, 1.2)              # the shadowed step to the disc
+    for y in range(N):
+        for x in range(N):
+            r = math.hypot(x + .5 - 32, y + .5 - 32)
+            if r < 19.5:
+                f.height[y][x] = 1.0 + 4.0 * (1 - (r / 19.5) ** 2)
+                f.base[y][x] = grey(228)
+                if min(abs(x + .5 - 32), abs(y + .5 - 32)) < .6 and r < 17:   # the score lines
+                    f.height[y][x] -= 1.2
+                    f.base[y][x] = grey(204)
+    for k in range(16):
+        a = 2 * math.pi * (k + .5) / 16
+        hex_bolt(f, 32 + 25.6 * math.cos(a), 32 + 25.6 * math.sin(a), 1.7, 8.0, grey(214))
+    return f, False
+
+
 def valve_body():
     """Sand-cast grain only (one flow arrow is placed per valve body where its line's flow has a direction, valve_arrow)."""
     f = Face(N, N, GREY, CAST, 379, grain=4.0)
@@ -505,6 +528,7 @@ SPRITES = {
     "turbine_casting": (turbine_casting, NEUTRAL, False),
     "compressor_frame": (compressor_frame, NEUTRAL, False),
     "compressor_door": (compressor_door, NEUTRAL, False, (9.4, 9.4)),
+    "relief_disc": (relief_disc, NEUTRAL, False, (11.3, 11.3)),
     "valve_body": (valve_body, NEUTRAL, True),
     "valve_arrow": (valve_arrow, NEUTRAL, False, (7.0, 4.7)),
     "generator_panel": (generator_panel, NEUTRAL, False),

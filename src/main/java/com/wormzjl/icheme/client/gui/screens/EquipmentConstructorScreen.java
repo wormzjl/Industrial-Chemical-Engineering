@@ -143,7 +143,12 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The paint, and the channel the paint page edits ({@link Paint#BODY} or {@link Paint#STRUCTURE}). */
     private Paint paint;
     private @Nullable UUID paintPlayer;
-    private @Nullable Paint editedPaint;
+    /**
+     * The colours the player chose, here or on an earlier design ({@link ClientConfig#equipmentPaint}): every form keeps them.
+     * Null: a design takes its form's default colours.
+     */
+    private @Nullable Paint ownPaint;
+    private boolean paintEdited;
     /** An air cooler's bays in parallel and in series, kept for the other kinds. */
     private ProcessUnit.Bank bank;
     private com.wormzjl.icheme.science.equipment.TowerBank towerBank;
@@ -257,7 +262,7 @@ public final class EquipmentConstructorScreen extends Screen {
         turns.clear();
         turns.addAll(design.turns());
         nozzle = 0;
-        paint = design.paint();
+        paint = ownPaint != null ? ownPaint : design.paint();
         bank = design.bank();towerBank=design.towerBank();
         followReactor();
         serviceSizes();
@@ -441,7 +446,8 @@ public final class EquipmentConstructorScreen extends Screen {
         updateRemovalTarget();
         if (paintPlayer == null && minecraft.player != null) {
             paintPlayer = minecraft.player.getUUID();
-            paint = ClientConfig.equipmentPaint(paintPlayer, paint);
+            ownPaint = ClientConfig.equipmentPaint(paintPlayer, null);
+            if (ownPaint != null) paint = ownPaint;
             follow();
         }
         build = null;
@@ -603,8 +609,9 @@ public final class EquipmentConstructorScreen extends Screen {
             }
             case "default" -> {
                 // Rebuilt, so the custom field shows the edited channel's default colour.
-                paint = IChemE.defaultPaint();
-                editedPaint = paint;
+                paint = IChemE.defaultPaint(form.kind());
+                ownPaint = null;
+                paintEdited = true;
                 follow();
                 rebuildWidgets();
             }
@@ -687,7 +694,8 @@ public final class EquipmentConstructorScreen extends Screen {
     private void colour(int rgb) {
         if (paint.colour(channel) == rgb) return;
         paint = paint.with(channel, rgb);
-        editedPaint = paint;
+        ownPaint = paint;
+        paintEdited = true;
         refresh();
         if (custom != null && !custom.isFocused()) custom.setValue(rgb(rgb));
     }
@@ -883,6 +891,7 @@ public final class EquipmentConstructorScreen extends Screen {
         category = null;
         if (Equipment.of(before) != equipment) form = equipment.form;
         boolean changedKind = before.kind() != form.kind();
+        if (changedKind && paint.equals(IChemE.defaultPaint(before.kind())) && ownPaint == null) paint = IChemE.defaultPaint(form.kind());
         if (changedKind && !(form.column() && column != null)) {
             var sizes = com.wormzjl.icheme.science.equipment.ConstructorDefaults.sizes(form);
             diameter = sizes.diameter();
@@ -1156,7 +1165,10 @@ public final class EquipmentConstructorScreen extends Screen {
     /** Closing keeps the draft as the constructor's design (unless Build already sent it). */
     @Override
     public void removed() {
-        if (editedPaint != null && paintPlayer != null) ClientConfig.rememberEquipmentPaint(paintPlayer, editedPaint);
+        if (paintEdited && paintPlayer != null) {
+            if (ownPaint != null) ClientConfig.rememberEquipmentPaint(paintPlayer, ownPaint);
+            else ClientConfig.forgetEquipmentPaint(paintPlayer);
+        }
         if (!sent) saveDraft();
         if (!tour.presenting()) sent = true;
     }

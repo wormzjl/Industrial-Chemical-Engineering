@@ -57,7 +57,7 @@ final class EjectorDesign extends UnitDesign {
         var f = Frame.of(new double[]{a, exit, a}, 1, 1);
         int n = ProcessUnit.sides(1.2 * s);
         double rc = .6 * s, throat = .175 * s, outlet = .375 * s;
-        u.mesh.ring(f, 0, outlet + .05 + .1 * s, -.03, 0, n, 1, Material.FLANGE);
+        u.mesh.ring(f, 0, outlet + .05 + .1 * s, -.03, 0, n, 3, Material.FLANGE);
         u.mesh.flangeBolts(f, 2 * outlet, outlet, outlet + .05 + .1 * s, 0, 1, Material.BOLT);
         u.mesh.frustum(f, outlet, throat, 0, 3 * s, n, Material.MACHINE);
         u.mesh.prism(f, throat, 3 * s, 3.8 * s, n, Material.MACHINE);
@@ -88,6 +88,7 @@ final class EjectorDesign extends UnitDesign {
             double z = a + 1;
             u.box(new double[]{a - ProcessUnit.POST / 2, 0, z - ProcessUnit.POST / 2}, new double[]{a + ProcessUnit.POST / 2, postTop, z + ProcessUnit.POST / 2}, Material.STEELWORK, true);
             u.box(new double[]{a - ProcessUnit.POST, 0, z - ProcessUnit.POST}, new double[]{a + ProcessUnit.POST, .04, z + ProcessUnit.POST}, Material.SUPPORT, false);
+            anchors(u, a, z);
             u.mesh.bar(new double[]{a, clamp, z}, new double[]{a, clamp, a + throat}, bar * .6, new double[]{0, 1, 0}, Material.STEELWORK);
             u.mesh.bar(new double[]{a, (chamber + chest) / 2, z}, new double[]{a, (chamber + chest) / 2, a + rc}, bar * .6, new double[]{0, 1, 0}, Material.STEELWORK);
             return;
@@ -98,6 +99,7 @@ final class EjectorDesign extends UnitDesign {
         for (var c : corners) {
             u.box(new double[]{c[0] - ProcessUnit.POST / 2, 0, c[1] - ProcessUnit.POST / 2}, new double[]{c[0] + ProcessUnit.POST / 2, postTop, c[1] + ProcessUnit.POST / 2}, Material.STEELWORK, true);
             u.box(new double[]{c[0] - ProcessUnit.POST, 0, c[1] - ProcessUnit.POST}, new double[]{c[0] + ProcessUnit.POST, .04, c[1] + ProcessUnit.POST}, Material.SUPPORT, false);
+            anchors(u, c[0], c[1]);
         }
         var levels = new ArrayList<Double>();
         for (double y = 2.5; y < postTop - .3; y += 2.5) levels.add(y);
@@ -111,12 +113,21 @@ final class EjectorDesign extends UnitDesign {
                 var q = corners[(k + 1) % 4];
                 u.mesh.bar(new double[]{p[0], y, p[1]}, new double[]{q[0], y, q[1]}, bar * .8, new double[]{0, 1, 0}, Material.STEELWORK);
             }
-            // At the clamp, brackets from the corners to the throat.
+            // At the clamp, brackets from the corners along the diagonals into the throat.
+            double grip = .9 * throat / Math.sqrt(2) / e;
             if (y == clamp)
                 for (var c : corners)
                     if (!suction || c[1] > a)
-                        u.mesh.bar(new double[]{c[0], y, c[1]}, new double[]{a + (c[0] - a) * throat / e, y, a + (c[1] - a) * throat / e}, bar * .6,
+                        u.mesh.bar(new double[]{c[0], y, c[1]}, new double[]{a + (c[0] - a) * grip, y, a + (c[1] - a) * grip}, bar * .6,
                                 new double[]{0, 1, 0}, Material.STEELWORK);
         }
+    }
+
+    /** The anchor nuts on the corners of a post's base plate at (x, z). */
+    private static void anchors(ProcessUnit u, double x, double z) {
+        double at = .75 * ProcessUnit.POST;
+        for (int i = -1; i <= 1; i += 2)
+            for (int k = -1; k <= 1; k += 2)
+                u.mesh.flangeNut(Frame.of(new double[]{x + i * at, .04, z + k * at}, 1, 1), .024, 0, .024, 6, Material.BOLT);
     }
 }

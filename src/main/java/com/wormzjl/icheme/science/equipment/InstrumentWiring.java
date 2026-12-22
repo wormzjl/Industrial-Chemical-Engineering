@@ -32,6 +32,9 @@ public final class InstrumentWiring {
     /** Keep the ribbon flush on bare panels, with clearance above the 2 mm flow badges on pipes and fittings. */
     private static final double SURFACE_STANDOFF = .0005, FLOW_BADGE_STANDOFF = .004;
 
+    /** The farthest a tank's service case stands off its shell on brackets, m. */
+    private static final double CASE_GAP = .5;
+
     /** Single-pair armoured IS cable, m across its sheath (real cables are 10 to 14 mm). */
     static final double CABLE = .012;
 
@@ -122,6 +125,7 @@ public final class InstrumentWiring {
                     Material.STEELWORK,
                     Material.FAN_GUARD,
                     Material.CONCRETE,
+                    Material.CHIMNEY_BRICK,
                     Material.GRATING,
                     Material.SERVICE_CASE,
                     Material.STACK_SAMPLING_CASE);
@@ -132,7 +136,8 @@ public final class InstrumentWiring {
                     Material.HEAD,
                     Material.PIPE,
                     Material.SERVICE_CONDUIT,
-                    Material.CONCRETE);
+                    Material.CONCRETE,
+                    Material.CHIMNEY_BRICK);
 
     /** A boiler drum's body, where its baseline runs (D4): its shell, heads and cladding, never the parts standing on it. */
     private static final Set<Material> DRUM_BODY = Set.of(Material.SHELL, Material.HEAD, Material.CLADDING);
@@ -287,7 +292,12 @@ public final class InstrumentWiring {
                 var end = target.clone();
                 if (!along) end[sectionAxis] = roofExit[sectionAxis];
                 var nearest = end;
-                add(
+                if (shape.kind() == EquipmentShape.Kind.TANK && SurfaceSection.distance(roofExit, nearest) < CASE_GAP) {
+                    // The case stands on its brackets just off the shell: the cable crosses straight to its back, not
+                    // down the shell and up again by the ringwall.
+                    add(runs, "concealed:controller", List.of(roofExit, nearest), TRAY, all);
+                    cables.addAll(legs(List.of(roofExit, nearest), detail));
+                } else add(
                         runs,
                         "controller",
                         section(
@@ -571,14 +581,14 @@ public final class InstrumentWiring {
             var path = joints[0].route(a, b);
             for (var edge : path) {
                 boolean concealed =
-                        Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE)
+                        Set.of(Material.SUPPORT, Material.STEELWORK, Material.FAN_GUARD, Material.CONCRETE, Material.CHIMNEY_BRICK)
                                 .contains(edge.material());
                 if (concealed) {
                     add(runs, "concealed:" + source, List.of(edge.a(), edge.b()), width, cables);
                     continue;
                 }
                 // Flat casing runs are H/V in their native face. A curve changes coordinates only
-                // as its facet projects them.
+                // as its facet projects them: a level edge of a sphere's facet has no such corner on the skin.
                 var delta = sub(edge.b(), edge.a());
                 int fixed = 0;
                 for (int k = 1; k < 3; k++)
@@ -586,7 +596,7 @@ public final class InstrumentWiring {
                 var corner = edge.a().clone();
                 int first = (fixed + 1) % 3;
                 corner[first] = edge.b()[first];
-                if (Math.abs(delta[fixed]) < 1e-7) {
+                if (Math.abs(delta[fixed]) < 1e-7 && SurfaceSection.distance(nearest(carriers, corner), corner) < .001) {
                     add(runs, source, List.of(edge.a(), corner, edge.b()), width, cables);
                 } else add(runs, source, List.of(edge.a(), edge.b()), width, cables);
             }

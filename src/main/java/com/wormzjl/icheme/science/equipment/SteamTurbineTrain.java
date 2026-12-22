@@ -214,6 +214,7 @@ final class SteamTurbineTrain {
         // The front standard over the front bearing and its cap; the governor actuator and the overspeed trip on its face.
         double sx = Math.max(.2, .32 * d), top = shaft + Math.max(.12, .2 * d), ga = Math.max(.06, .1 * d);
         u.box(new double[]{a - sx, base, z0}, new double[]{a + sx, top, zs}, Material.TURBINE_CASTING, true);
+        sole(u, a - sx, a + sx, z0, zs, base, false);
         u.box(new double[]{a - .6 * sx, top, z0 + .25 * standard}, new double[]{a + .6 * sx, top + .02 + .04 * d, zs - .25 * standard}, Material.TURBINE_CASTING, false);
         u.box(new double[]{a - ga, shaft + .02, z0 - .8 * ga}, new double[]{a + ga, shaft + .02 + 1.8 * ga, z0}, Material.ACTUATOR, true);
         u.serviceHousing=new double[]{a-ga,shaft+.02,z0-.8*ga,a+ga,shaft+.02+1.8*ga,z0};
@@ -231,6 +232,7 @@ final class SteamTurbineTrain {
         // The rear bearing pedestal and its cap.
         double px = Math.max(.15, .25 * d), p0 = z0 + pedestal0, p1 = z0 + pedestal1, pt = shaft + .15 * d;
         u.box(new double[]{a - px, base, p0}, new double[]{a + px, pt, p1}, Material.TURBINE_CASTING, true);
+        sole(u, a - px, a + px, p0, p1, base, false);
         u.box(new double[]{a - .6 * px, pt, p0 + .2 * (p1 - p0)}, new double[]{a + .6 * px, pt + .02 + .03 * d, p1 - .2 * (p1 - p0)}, Material.TURBINE_CASTING, false);
 
         steamChest(u, a, base + chestAxis(), z0 + chest);
@@ -297,15 +299,19 @@ final class SteamTurbineTrain {
             m.frustum(f, rb, rf, zb, zc, n, Material.CLADDING);
             for (int k = 1; k <= 2; k++) {
                 double z = zb + (zc - zb) * k / 3, r = rb + (rf - rb) * k / 3, w = .02 + .005 * d;
-                m.hoop(f, r, r + .025 * d, z - w, z + w, n, Material.TURBINE_CASTING);
+                // Its inside reaches the flare at its narrow edge.
+                m.hoop(f, r - (rf - rb) * w / (zc - zb) - .01, r + .025 * d, z - w, z + w, n, Material.TURBINE_CASTING);
             }
             for (int side = -1; side <= 1; side += 2) {
                 ProcessUnit.flangeLedge(m, a, side, zh, rb, zb, rb, shaft - th / 2, shaft + th / 2, flange, true, false,
                         Material.CLADDING);
                 ProcessUnit.flangeLedge(m, a, side, zb, rb, zc, rf, shaft - th / 2, shaft + th / 2, flange, false, true,
                         Material.CLADDING);
+                studs(m, a, side, zh, rb, zb, rb, shaft + th / 2, flange);
+                studs(m, a, side, zb, rb, zc, rf, shaft + th / 2, flange);
             }
             u.box(new double[]{a - .2 * d, base, zh + beltLength() / 4}, new double[]{a + .2 * d, shaft - rb, zh + .75 * beltLength()}, Material.TURBINE_CASTING, true);
+            sole(u, a - .2 * d, a + .2 * d, zh + beltLength() / 4, zh + .75 * beltLength(), base, false);
             u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, zh, zc, rf, 0));
             u.round(a, shaft, zh, zb, rb);
             hood(u, a, base, shaft, zc, ze, hood, false, d, false);
@@ -368,7 +374,59 @@ final class SteamTurbineTrain {
             // casing keeps the cells a placed turbine has.
             double zf1 = z0 + coneEnd - .06, zf0 = Math.max(zh + .02, zf1 - .2 * d), x = a + side * (oneSection((zf0 + zf1) / 2 - z0) + .55 * e), w = .02 + .02 * d;
             u.box(new double[]{x - w, base, zf0}, new double[]{x + w, shaft - th / 2, zf1}, Material.TURBINE_CASTING, true);
+            sole(u, x - w, x + w, zf0, zf1, base, true);
         }
+    }
+
+    /**
+     * Studs on a split flange's top {@code y} along a casing's {@code side}, about 0.3 m apart from station {@code z0}
+     * (the casing's radius there {@code r0}) to {@code z1} ({@code r1}), on the middle of the {@code out} it stands proud.
+     */
+    static void studs(Mesh m, double a, int side, double z0, double r0, double z1, double r1, double y, double out) {
+        int count = Math.max(1, (int) Math.floor((z1 - z0) / .3));
+        for (int k = 0; k < count; k++) {
+            double t = (k + .5) / count, z = z0 + (z1 - z0) * t, x = a + side * (r0 + (r1 - r0) * t + .55 * out);
+            m.box(new double[]{x - .025, y, z - .025}, new double[]{x + .025, y + .06, z + .025}, ALL_FACES & ~4, Material.BOLT);
+        }
+    }
+
+    /**
+     * The sole plate's two lips beside a cast foot from (x0, z0) to (x1, z1) on the base frame's top {@code base}, either side
+     * of the shaft or, {@code along}, before and behind the foot: a nut at each end of a lip (one where the foot is narrow).
+     * A lip stays in the foot's own cells ({@link #lip}).
+     */
+    static void sole(ProcessUnit u, double x0, double x1, double z0, double z1, double base, boolean along) {
+        double top = base + ProcessUnit.BASE_PLATE;
+        int axis = along ? 2 : 0;
+        for (int side = 0; side < 2; side++) {
+            double[] lo = {x0, base, z0}, hi = {x1, top, z1};
+            double out = side == 0 ? lip(lo[axis] - Math.floor(lo[axis])) : lip(Math.ceil(hi[axis]) - hi[axis]);
+            if (out == 0) continue;
+            if (side == 0) {
+                hi[axis] = lo[axis];
+                lo[axis] -= out;
+            } else {
+                lo[axis] = hi[axis];
+                hi[axis] += out;
+            }
+            u.box(lo, hi, ALL_FACES & ~4 & ~(1 << (2 * axis + 1 - side)), Material.TURBINE_CASTING, false);
+            double middle = (lo[axis] + hi[axis]) / 2;
+            for (double t : along ? ends(x0, x1) : ends(z0, z1)) nut(u.mesh, along ? t : middle, top, along ? middle : t);
+        }
+    }
+
+    /** How far a sole plate stands out for its nuts, m: 0.06 where its cell has {@code room}, none under 0.03. */
+    private static double lip(double room) {
+        return room < .035 ? 0 : Math.min(.06, room - .005);
+    }
+
+    /** Where nuts stand along a lip from {@code from} to {@code to}: near both ends, or its middle under 0.2 m. */
+    private static double[] ends(double from, double to) {
+        return to - from < .2 ? new double[]{(from + to) / 2} : new double[]{from + .05, to - .05};
+    }
+
+    private static void nut(Mesh m, double x, double y, double z) {
+        m.flangeNut(Frame.of(new double[]{x, y, z}, 1, 1), .024, 0, .024, 6, Material.BOLT);
     }
 
     /**
@@ -393,11 +451,13 @@ final class SteamTurbineTrain {
 
     /**
      * An LP casing's exhaust hood along z at (a, shaft) from {@code z1} to {@code z2} (batch 2026-11-15-equipment-visual-design,
-     * W3 and W6): a box {@code half} either side from {@code base} to the shaft line, its side walls stiffened by ribs; an
-     * arched cover set in 0.06 Dc at both ends, its ends closed; split along the shaft line by its joint flange (0.04 Dc
-     * proud, as deep as the casing's split flange); a gland cone 0.08 Dc out from each end wall; a double flow's centre
-     * ring between its two exhaust hoods and one relief diaphragm on its cover. It collides as the box and the round body
-     * over its whole length (the cells do not change with the cover's inset).
+     * W3 and W6; redrawn in batch 2026-12-22-model-texture-review from photographs of condensing turbines, owner on the duct
+     * sheet it wore: "doesn't look really good"): smooth painted plate ({@link Material#TURBINE_HOOD}). A box {@code half}
+     * either side from {@code base} to the shaft line; an arched cover set in 0.06 Dc at both ends, its shoulders rounded
+     * into end walls that radial ribs stiffen; the bolted joint flange all round between them (0.04 Dc proud, as deep as
+     * the casing's split flange); girth ribs, up the box's walls and on over the cover at the same stations; a gland cone
+     * 0.08 Dc out from each end wall; a double flow's relief diaphragm on its cover. It collides as the box and the round
+     * body over its whole length.
      */
     static void hood(ProcessUnit u, double a, double base, double shaft, double z1, double z2, double half, boolean doubleFlow, double d) {
         hood(u, a, base, shaft, z1, z2, half, doubleFlow, d, true);
@@ -409,41 +469,139 @@ final class SteamTurbineTrain {
         var axis = Frame.of(new double[]{a, shaft, 0}, 2, 1);
         int n = ProcessUnit.sides(2 * half);
         // The cover set in 0.06 Dc, but no further than the cell its end stands in: a unit's cells are those its facets
-        // reach, and a placed hood keeps its cells (W6).
-        double c1 = Math.min(z1 + .06 * d, Math.floor(z1) + 1 - 1e-3), c2 = Math.max(z2 - .06 * d, Math.ceil(z2) - 1 + 1e-3), th = Math.max(.05, .1 * d), e = .04 * d;
-        u.box(new double[]{a - half, base, z1}, new double[]{a + half, shaft, z2}, Material.DUCT, true);
-        vault(m, axis, half, c1, c2, n, 0, Math.PI, Material.DUCT);
+        // reach (W6). Where a casing joins the hood its cover starts at the joint, or the gap between them shows.
+        double c1 = frontGland ? Math.min(z1 + .06 * d, Math.floor(z1) + 1 - 1e-3) : z1, c2 = coverEnd(z2, d), th = Math.max(.05, .1 * d), e = .04 * d;
+        double bend = SHOULDER * d, front = frontGland ? bend : 0, gland = .35 * half, w = (.02 + .01 * d) / 2;
+        u.box(new double[]{a - half, base, z1}, new double[]{a + half, shaft, z2}, ALL_FACES & ~8, Material.TURBINE_HOOD, true);
+        vault(m, axis, half, c1 + front, c2 - bend, n, 0, Math.PI, Material.TURBINE_HOOD);
         u.solids.add(ProcessUnit.Solid.rod(new double[]{a, shaft, 0}, 2, z1, z2, half, 0));
-        int count = Math.max(1, (int) Math.round(n / 2.0));
-        for (double z : new double[]{c1, c2}) {
+        for (int end = -1; end <= 1; end += 2) {
+            double c = end < 0 ? c1 : c2, turn = end < 0 ? front : bend;
+            if (turn > 0) shoulder(m, axis, half, turn, c, end, n, Material.TURBINE_HOOD);
+            int count = arc(m, n);
             var cap = new java.util.ArrayList<double[]>();
-            for (int i = 0; i <= count; i++) cap.add(axis.at(Math.PI * i / count, half, z));
-            m.flat(cap, new double[]{0, 0, z == c1 ? -1 : 1}, Material.DUCT);
+            for (int i = 0; i <= count; i++) cap.add(axis.at(Math.PI * i / count, half - turn, c));
+            m.flat(cap, new double[]{0, 0, end}, Material.TURBINE_HOOD);
+            // A casing that joins the hood closes against a square end wall, which it hides.
+            for (int k = 1; k < 6 && turn > 0; k++) endRib(m, axis, Math.PI * k / 6, gland + .02, half - bend, c, c + end * .045 * d, w, Material.TURBINE_HOOD);
         }
-        for (int side = -1; side <= 1; side += 2) {
-            ProcessUnit.flangeLedge(m, a, side, z1, half, z2, half, shaft - th / 2, shaft + th / 2, e, true, true, Material.DUCT);
-            // The side wall's stiffening ribs, evenly spaced: silhouette parts, no more than this count.
-            int ribs = Math.max(1, (int) Math.round((z2 - z1) / (.5 * d)) - 1);
-            double w = (.02 + .01 * d) / 2, x0 = side < 0 ? a - half - .06 * d : a + half, x1 = side < 0 ? a - half : a + half + .06 * d;
-            for (int k = 1; k <= ribs; k++) {
-                double z = z1 + (z2 - z1) * k / (ribs + 1);
-                m.box(new double[]{x0, base, z - w}, new double[]{x1, shaft - th / 2, z + w}, ALL_FACES & ~(side < 0 ? 2 : 1), Material.DUCT);
+        // The joint flange all round: at the ends within the end walls' cells, none where a casing joins the hood.
+        double f1 = frontGland ? Math.max(0, Math.min(e, z1 - Math.floor(z1) - 1e-3)) : 0, f2 = Math.max(0, Math.min(e, Math.floor(z2) + 1 - z2 - 1e-3));
+        u.splitFlange(new double[]{a - half - e, shaft - th / 2, z1 - f1}, new double[]{a + half + e, shaft + th / 2, z2 + f2}, Material.TURBINE_HOOD);
+        int ribs = Math.max(1, (int) Math.round((z2 - z1) / (.5 * d)) - 1);
+        for (int k = 1; k <= ribs; k++) {
+            double z = z1 + (z2 - z1) * k / (ribs + 1);
+            for (int side = -1; side <= 1; side += 2) {
+                double x0 = side < 0 ? a - half - .06 * d : a + half, x1 = side < 0 ? a - half : a + half + .06 * d;
+                m.box(new double[]{x0, base, z - w}, new double[]{x1, shaft - th / 2, z + w}, ALL_FACES & ~(side < 0 ? 2 : 1), Material.TURBINE_HOOD);
             }
+            arch(m, axis, half, half + e, z - w, z + w, n, Material.TURBINE_HOOD);
         }
         // The glands: a cone from each end wall out to the shaft's gland, 0.08 Dc long but within the end wall's cell.
         double g1 = Math.min(.08 * d, z1 - Math.floor(z1) - 1e-3), g2 = Math.min(.08 * d, Math.floor(z2) + 1 - z2 - 1e-3);
-        if (frontGland && g1 > .02) m.frustum(axis, .1 * d + .02, .35 * half, z1 - g1, z1, n, Material.DUCT);
-        if (g2 > .02) m.frustum(axis, .35 * half, .1 * d + .02, z2, z2 + g2, n, Material.DUCT);
+        if (frontGland && g1 > .02) m.frustum(axis, .1 * d + .02, gland, z1 - g1, z1, n, Material.TURBINE_HOOD);
+        if (g2 > .02) m.frustum(axis, gland, .1 * d + .02, z2, z2 + g2, n, Material.TURBINE_HOOD);
         if (doubleFlow) {
-            m.hoop(axis, half, half + .04 * d, (z1 + z2) / 2 - .05 * d, (z1 + z2) / 2 + .05 * d, n, Material.DUCT);
-            m.cylinder(Frame.of(new double[]{a, 0, z1 + .2 * (z2 - z1)}, 1, 1), .12 * d, shaft + half - .02, shaft + half + .03 + .01 * d, ProcessUnit.sides(.24 * d), Material.FLANGE);
+            // The relief diaphragm between the front shoulder and the first girth rib.
+            double rd = .12 * d, zd = (c1 + bend + z1 + (z2 - z1) / (ribs + 1) - w) / 2, top = shaft + half + .03 + .01 * d;
+            var up = Frame.of(new double[]{a, 0, zd}, 1, 1);
+            int nd = ProcessUnit.sides(2 * rd);
+            m.prism(up, rd, shaft + half - .02, top, nd, Material.TURBINE_HOOD);
+            m.disc(up, rd, top, nd, 1, Material.RELIEF_DISC);
         }
         u.round(a, shaft, z1, z2, half);
     }
 
+    /** The bend of an LP hood's rounded shoulders, in Dc. */
+    static final double SHOULDER = .12;
+
+    /** Where the arched cover of an LP hood that ends at {@code z2} ends: set in 0.06 Dc, but no further than the cell the hood's end stands in. */
+    static double coverEnd(double z2, double d) {
+        return Math.max(z2 - .06 * d, Math.ceil(z2) - 1 + 1e-3);
+    }
+
+    /**
+     * The exhaust's short neck on a casing's crown (radius {@code r} about the shaft, the crown at height {@code crown},
+     * {@code fall} lower a metre further forward): from a round root {@code wide} at most up to radius {@code rc} at
+     * ({@code zx}, {@code top}). The root stands whole on the crown before {@code back}, where the crown ends, and the neck
+     * rakes back from there to a port that stands behind it, so it is open nowhere. The root is sunk under the crown's
+     * sides, within the cells of the crown's row.
+     */
+    static void exhaustNeck(ProcessUnit u, double a, double crown, double r, double fall, double back, double zx, double wide, double rc, double top) {
+        double room = crown - Math.floor(crown - .02) - .012 - 2 * wide * fall;
+        double root = room >= r ? wide : Math.min(wide, Math.sqrt(r * r - (r - room) * (r - room)));
+        double low = crown - (r - Math.sqrt(r * r - root * root)) - 2 * root * fall - .01, zr = Math.min(zx, back - root);
+        var m = u.mesh.pipework();
+        Frame foot = Frame.of(new double[]{a, low, zr}, 1, 1), head = Frame.of(new double[]{a, top, zx}, 1, 1);
+        int n = m.detail().sides(ProcessUnit.sides(2 * wide));
+        double[] inside = {a, (low + top) / 2, (zr + zx) / 2};
+        var shading = new Mesh.Radial(inside, foot.axis());
+        for (int i = 0; i < n; i++) {
+            double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
+            m.add(List.of(foot.at(a0, root, 0), foot.at(a1, root, 0), head.at(a1, rc, 0), head.at(a0, rc, 0)), inside, shading, Material.PIPE, null, null);
+        }
+    }
+
+    /** The facets of a half circle of a round of {@code n} sides at the mesh's detail, as {@link #vault} counts them. */
+    private static int arc(Mesh m, int n) {
+        return Math.max(1, (int) Math.round(m.detail().sides(n) / 2.0));
+    }
+
+    /**
+     * The rounded shoulder of a half-round cover of radius {@code r}: a quarter bend of radius {@code bend} from the end
+     * wall at station {@code c} (facing {@code end} along the axis) into the cover, in two steps, lit as the bend it is.
+     */
+    private static void shoulder(Mesh m, Frame f, double r, double bend, double c, int end, int n, Material material) {
+        int count = arc(m, n), steps = m.detail().full() ? 2 : 1;
+        double ring = r - bend, zc = c - end * bend;
+        var shading = new Mesh.Torus(f.along(zc), f.axis(), ring);
+        for (int s = 0; s < steps; s++) {
+            double t0 = Math.PI / 2 * s / steps, t1 = Math.PI / 2 * (s + 1) / steps;
+            double r0 = ring + bend * DeterministicMath.sin(t0), r1 = ring + bend * DeterministicMath.sin(t1);
+            double s0 = zc + end * bend * DeterministicMath.cos(t0), s1 = zc + end * bend * DeterministicMath.cos(t1);
+            for (int i = 0; i < count; i++) {
+                double a0 = Math.PI * i / count, a1 = Math.PI * (i + 1) / count;
+                var w0 = f.at(a0, r1, s1);
+                var around = new Mesh.Uv(w0, Mesh.unit(Mesh.sub(f.at(a1, r1, s1), w0)), 0, material.period());
+                var along = new Mesh.Uv(f.along(Math.min(s0, s1)), f.axis(), 0, material.period());
+                m.add(List.of(f.at(a0, r0, s0), f.at(a1, r0, s0), f.at(a1, r1, s1), w0), f.along(zc), shading, material, around, along);
+            }
+        }
+    }
+
+    /** A half-round rib over a cover from {@code r0} out to {@code r1} between stations {@code z0} and {@code z1}: its edge and both sides, none of it under the cover's joint. */
+    private static void arch(Mesh m, Frame f, double r0, double r1, double z0, double z1, int n, Material material) {
+        vault(m, f, r1, z0, z1, n, 0, Math.PI, material);
+        int count = arc(m, n);
+        for (int i = 0; i < count; i++) {
+            double a0 = Math.PI * i / count, a1 = Math.PI * (i + 1) / count;
+            for (double z : new double[]{z0, z1})
+                m.flat(List.of(f.at(a0, r0 - .03, z), f.at(a1, r0 - .03, z), f.at(a1, r1, z), f.at(a0, r1, z)), new double[]{0, 0, z == z0 ? -1 : 1}, material);
+        }
+    }
+
+    /** A radial flat-bar rib on an end wall at station {@code c}, at {@code angle} from radius {@code r0} to {@code r1}, its edge at {@code edge}, {@code w} either side. */
+    private static void endRib(Mesh m, Frame f, double angle, double r0, double r1, double c, double edge, double w, Material material) {
+        var foot = f.along(0);
+        var out = Mesh.sub(f.at(angle, 1, 0), foot);
+        var across = Mesh.sub(f.at(angle + Math.PI / 2, 1, 0), foot);
+        var corner = new double[2][2][2][];
+        for (int i = 0; i < 2; i++)
+            for (int j = 0; j < 2; j++)
+                for (int k = 0; k < 2; k++) {
+                    double r = i == 0 ? r0 : r1, s = j == 0 ? -w : w, z = k == 0 ? c : edge;
+                    corner[i][j][k] = new double[]{foot[0] + r * out[0] + s * across[0], foot[1] + r * out[1] + s * across[1], z};
+                }
+        m.flat(List.of(corner[0][0][1], corner[1][0][1], corner[1][1][1], corner[0][1][1]), new double[]{0, 0, edge - c}, material);
+        for (int i = 0; i < 2; i++)
+            m.flat(List.of(corner[i][0][0], corner[i][1][0], corner[i][1][1], corner[i][0][1]), i == 0 ? Mesh.neg(out) : out, material);
+        for (int j = 0; j < 2; j++)
+            m.flat(List.of(corner[0][j][0], corner[1][j][0], corner[1][j][1], corner[0][j][1]), j == 0 ? Mesh.neg(across) : across, material);
+    }
+
     /**
      * A casing's bearing pedestal from {@code p0} to {@code p1} along the shaft (K15, W6): its base block on the frame,
-     * the narrower pedestal body and the half-round bearing cap over the shaft. It collides as the box it stands in (the
+     * nuts on its lips, the narrower pedestal body and the half-round bearing cap over the shaft. It collides as the box it stands in (the
      * old pedestal's, so its cells stay).
      */
     static void pedestal(ProcessUnit u, double a, double base, double shaft, double p0, double p1, double d) {
@@ -452,6 +610,8 @@ final class SteamTurbineTrain {
         u.solids.add(ProcessUnit.Solid.box(new double[]{a - px, base, p0}, new double[]{a + px, shaft + cap, p1}));
         m.box(new double[]{a - px, base, p0}, new double[]{a + px, base + foot, p1}, ALL_FACES & ~4, Material.TURBINE_CASTING);
         m.box(new double[]{a - cap, base + foot, p0}, new double[]{a + cap, shaft, p1}, ALL_FACES & ~12, Material.TURBINE_CASTING);
+        for (int side = -1; side <= 1; side += 2)
+            for (double z : ends(p0, p1)) nut(m, a + side * (cap + px) / 2, base + foot, z);
         var axis = Frame.of(new double[]{a, shaft, 0}, 2, 1);
         int n = ProcessUnit.sides(2 * cap), count = Math.max(1, (int) Math.round(n / 2.0));
         vault(m, axis, cap, p0, p1, n, 0, Math.PI, Material.TURBINE_CASTING);

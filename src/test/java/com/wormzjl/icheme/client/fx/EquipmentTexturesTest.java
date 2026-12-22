@@ -42,7 +42,9 @@ class EquipmentTexturesTest {
             // The substation's (batch 2026-12-01-control-system, SUBSTATION_LOOK_REVIEW.md).
             Map.entry("porcelain", 64), Map.entry("battery_door", 64), Map.entry("switchgear_panel", 64),
             // A burner's enamelled fan housing (batch 2026-12-12-boiler-finish).
-            Map.entry("burner_casing", 64));
+            Map.entry("burner_casing", 64),
+            // An LP hood's relief diaphragm (batch 2026-12-22-model-texture-review).
+            Map.entry("relief_disc", 64));
     /** Heights for the relief sprites that are not square. */
     private static final Map<String, Integer> HEIGHT =
             Map.of("gearbox_flange", 16, "valve_arrow", 64, "motor_cooler_top", 128, "motor_cooler_case", 32);
@@ -50,7 +52,7 @@ class EquipmentTexturesTest {
     private static final String[] FAMILIES = {"duct", "conveyor", "fan_housing", "fan_guard", "burner", "cabinet", "transformer",
             "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "gearbox_fins", "gearbox_flange", "gearbox_cover",
             "compressor_door", "cabinet_door", "valve_arrow", "generator_panel", "generator_box", "generator_grille",
-            "battery_door", "switchgear_panel", "motor_cooler_top", "motor_cooler_case", "motor_terminal_cover"};
+            "battery_door", "switchgear_panel", "relief_disc", "motor_cooler_top", "motor_cooler_case", "motor_terminal_cover"};
     /**
      * The mean colour of each changed baked sprite before the relief (2026-11-15, eada8e57d), per channel; the relief
      * nut's darker on purpose (owner 2026-11-15, R-W4: "Darken the relief nut?" "yes"; BOLT_FACE_MEAN of the tool).

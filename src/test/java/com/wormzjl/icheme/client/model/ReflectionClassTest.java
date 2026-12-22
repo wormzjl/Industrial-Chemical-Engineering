@@ -25,22 +25,22 @@ class ReflectionClassTest {
             "turbine_casing_relief", "turbine_end_cover_relief", "duct", "conveyor", "fan_housing", "burner", "cabinet", "transformer",
             "gearbox_casing", "turbine_casting", "compressor_frame", "valve_body", "intake_screen", "gearbox_fins", "gearbox_flange",
             "gearbox_cover", "compressor_door", "cabinet_door", "valve_arrow", "generator_panel", "generator_box", "generator_grille",
-            "porcelain", "battery_door", "switchgear_panel", "motor_terminal_cover", "burner_casing");
+            "porcelain", "battery_door", "switchgear_panel", "motor_terminal_cover", "burner_casing", "relief_disc");
 
     @Test
     void eachMaterialUsesItsOwnFinish() {
         var painted = EnumSet.of(Mesh.Material.SHELL, Mesh.Material.HEAD, Mesh.Material.BODY_FLANGE, Mesh.Material.SUPPORT,
                 Mesh.Material.HEATER, Mesh.Material.MACHINE, Mesh.Material.MOTOR,
                 Mesh.Material.AC_HEADER, Mesh.Material.PUMP_JOINT, Mesh.Material.MOTOR_FRAME, Mesh.Material.MOTOR_PLAIN,
-                Mesh.Material.HANDRAIL, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
+                Mesh.Material.HANDRAIL, Mesh.Material.DUCT, Mesh.Material.CONVEYOR, Mesh.Material.FAN_HOUSING,
                 Mesh.Material.BURNER, Mesh.Material.CABINET, Mesh.Material.TRANSFORMER, Mesh.Material.CABINET_DOOR, Mesh.Material.GENERATOR_PANEL,
                 Mesh.Material.GENERATOR_BOX, Mesh.Material.GENERATOR_GRILLE, Mesh.Material.BATTERY_DOOR, Mesh.Material.SWITCHGEAR_PANEL,
-                Mesh.Material.MOTOR_TERMINAL_COVER, Mesh.Material.BURNER_CASING);
+                Mesh.Material.MOTOR_TERMINAL_COVER, Mesh.Material.BURNER_CASING, Mesh.Material.TURBINE_HOOD, Mesh.Material.RELIEF_DISC);
         var cast = EnumSet.of(Mesh.Material.PUMP_CASTING, Mesh.Material.PUMP_VOLUTE, Mesh.Material.PUMP_FINS,
                 Mesh.Material.TURBINE_CASING, Mesh.Material.TURBINE_CASTING, Mesh.Material.GEARBOX_CASING, Mesh.Material.COMPRESSOR_FRAME,
                 Mesh.Material.VALVE_BODY, Mesh.Material.GEARBOX_FINS, Mesh.Material.GEARBOX_FLANGE, Mesh.Material.GEARBOX_COVER,
                 Mesh.Material.COMPRESSOR_DOOR, Mesh.Material.VALVE_ARROW);
-        var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
+        var steel = EnumSet.of(Mesh.Material.PIPE, Mesh.Material.FLANGE, Mesh.Material.PUMP_FLANGE_RIM, Mesh.Material.BOLT, Mesh.Material.BOLT_FACE, Mesh.Material.SHAFT,
                 Mesh.Material.STAINLESS, Mesh.Material.CARBON_STEEL, Mesh.Material.STAINLESS_LINE, Mesh.Material.CARBON_STEEL_LINE,
                 Mesh.Material.TURBINE_END_COVER, Mesh.Material.HEAT_RECOVERY_PANEL, Mesh.Material.HEAT_RECOVERY_HATCH, Mesh.Material.INTAKE_SCREEN);
         for (var m : Mesh.Material.values()) {
@@ -74,8 +74,8 @@ class ReflectionClassTest {
             assertEquals(albedo.getWidth(), specular.getWidth(), sprite);
             assertEquals(albedo.getHeight(), specular.getHeight(), sprite);
             int smoothness = switch (m) {
-                case PIPE, FLANGE, BOLT -> 104;
-                case PUMP_JOINT, PUMP_FLANGE_RIM -> 115;
+                case PIPE, FLANGE, PUMP_FLANGE_RIM, BOLT -> 104;
+                case PUMP_JOINT -> 115;
                 default -> LabFinish.smoothness(type);
             };
             for (int y = 0; y < specular.getHeight(); y++)
@@ -84,6 +84,25 @@ class ReflectionClassTest {
                     assertEquals(albedo.getRGB(x, y), flat.getRGB(x, y), sprite + "_flat is the sprite itself (no relief)");
                 }
         }
+    }
+
+    /** A sprite made for painting is near white without its tint, so a material that takes no paint has a sprite of its own. */
+    @Test
+    void anUnpaintedMaterialDrawsNoSpriteMadeForPainting() throws IOException {
+        var textures = JsonParser.parseString(Files.readString(SHELL)).getAsJsonObject().getAsJsonObject("textures");
+        var painted = new java.util.HashMap<String, Mesh.Material>();
+        var bare = new java.util.EnumMap<Mesh.Material, String>(Mesh.Material.class);
+        for (var m : Mesh.Material.values()) {
+            var slot = textures.get(m.texture());
+            if (slot == null) continue;
+            String sprite = slot.getAsString();
+            while (sprite.startsWith("#")) sprite = textures.get(sprite.substring(1)).getAsString();
+            if (m.channel() >= 0) painted.put(sprite, m);
+            else bare.put(m, sprite);
+        }
+        // The stack's sampling case is painted over the service case's own sprite: the bare one is the finish there.
+        bare.remove(Mesh.Material.SERVICE_CASE);
+        bare.forEach((m, sprite) -> assertNull(painted.get(sprite), m + " draws " + sprite));
     }
 
     @Test

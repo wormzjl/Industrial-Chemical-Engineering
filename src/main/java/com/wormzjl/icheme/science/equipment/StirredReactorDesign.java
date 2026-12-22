@@ -189,7 +189,7 @@ final class StirredReactorDesign extends UnitDesign {
      */
     private static void deck(ProcessUnit u, Plan p, double a) {
         double h = p.hole, half = p.half, level = p.level, beam = p.beam, fb = ProcessUnit.FLANGE_BEAM / 2;
-        u.squareDeck(a - half, a + half, a - half, a + half, level, 0, a, h, new double[]{a}, p.rj + .04, 32, Access.RAILED,
+        u.squareDeck(a - half, a + half, a - half, a + half, level, 0, a, h, new double[]{a}, p.rj + .04, 32, Access.RAILED | Access.WALL_EDGE,
                 new double[][]{null, {a - Access.WALK_THROUGH, a + Access.WALK_THROUGH}, null, null}, null);
         // The beams: round the opening under the lugs, and along the deck's edges.
         for (double off : new double[]{h + .05, half - fb})
@@ -485,6 +485,7 @@ final class StirredReactorDesign extends UnitDesign {
             u.mesh.cylinder(f, fl, surface + .15, surface + .2, n, Material.FLANGE);
             u.mesh.ring(f, .55 * fl, fl, surface + .2, surface + .25, n, 2, Material.FLANGE);
             u.mesh.annulus(f, 0, .55 * fl, surface + .23, n, 1, Material.OPENING);
+            u.mesh.annulus(f, 0, .55 * fl, surface + .24, n, 1, Material.GLASS);
             if (side > 0) {
                 // The lamp: a small housing on a stalk over the glass's edge, looking in.
                 u.mesh.bar(new double[]{x + .7 * fl, surface + .25, a}, new double[]{x + .7 * fl, surface + .4, a}, .025, X, Material.PIPE);

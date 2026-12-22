@@ -169,7 +169,7 @@ public final class ValveGeometry {
      */
     private static void scotchYoke(Mesh mesh,Actuator a) {
         double ar=a.radius,hb=.6*ar,cap=Math.max(.012,.08*ar);var centre=plus(CENTRE,scale(a.stem,a.lift));var side=cross(a.run,a.stem);
-        slab(mesh,a,a.lift-.92*ar,a.lift+ar,-hb,hb,-ar,ar,Material.ACTUATOR_COAT);
+        slab(mesh,a,a.lift-ar,a.lift+ar,-hb,hb,-ar,ar,Material.ACTUATOR_COAT);
         var along=new Frame(centre,a.run,a.stem);int n=Math.max(12,PipeSizes.sides(2*ar));
         double spring=hb+2*ar,cylinder=hb+1.3*ar;
         mesh.band(along,.9*ar,.9*ar,hb,spring,n,Material.ACTUATOR_CAN);

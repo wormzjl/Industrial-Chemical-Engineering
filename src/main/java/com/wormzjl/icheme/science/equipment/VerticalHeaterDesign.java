@@ -27,11 +27,12 @@ final class VerticalHeaterDesign extends UnitDesign {
         // Layout 4: the service case turned round its leg where its glands' cables reach free cells (batch 2026-12-03-performance-mod-compat).
         // Layout 5: on another leg's pedestal where the first holds no case, not on its own post (2026-12-04).
         // Layout 6: the burners' ring header drawn round, a torus whose segments sag at most half its pipe's radius (batch 2026-12-11-heater-ring-header).
+        // Layout 7: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(2.5, 12, .5,
                 Sizes.COMPUTED, Sizes.COMPUTED,
                 3, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "radiant_diameter", null, "heater_floor", false,
-                6));
+                7));
     }
 
     @Override
@@ -138,6 +139,18 @@ final class VerticalHeaterDesign extends UnitDesign {
             else rings.add(in == right ? new Ring(level, in, right, left + clear) : new Ring(level, in, right - clear, left));
         }
         var arcs = u.ringAccess(a, a, wall, width, 0, rings);
+        // A closing plate from each deck's inner edge to the casing, over the seams' depth.
+        for (int k = 0; k < levels.size(); k++)
+            for (var arc : arcs.get(k)) {
+                double y = levels.get(k) + Access.DECK - .02, in = r * DeterministicMath.cos(Math.PI / n) / DeterministicMath.cos(Math.PI / 32), out = wall + Access.GAP + .03;
+                int parts = (int) Math.ceil((arc.to() - arc.from()) / (Math.PI / 16));
+                for (int j = 0; j < parts; j++) {
+                    double t0 = arc.from() + (arc.to() - arc.from()) * j / parts, t1 = arc.from() + (arc.to() - arc.from()) * (j + 1) / parts;
+                    var plate = List.of(Access.around(a, a, in, t0, y), Access.around(a, a, out, t0, y), Access.around(a, a, out, t1, y), Access.around(a, a, in, t1, y));
+                    u.mesh.flat(plate, new double[]{0, 1, 0}, Material.STEELWORK);
+                    u.mesh.flat(plate, new double[]{0, -1, 0}, Material.STEELWORK);
+                }
+            }
         for (int k = 0; k < levels.size(); k++) {
             int level = levels.get(k);
             if (!wanted.contains(level)) continue;
@@ -199,7 +212,9 @@ final class VerticalHeaterDesign extends UnitDesign {
         // header's front from the front. Every pipe block keeps one free block from the next.
         double feed = ColumnStructure.size(.1 + .02 * dia, process), zIn = a - hz - ProcessUnit.HEADER_BOX + .03, yConvIn = Math.floor(y2 - .7) + .5;
         double yRadiantIn = Math.min(Math.floor(y1 - .7 - process / 2) + .5, yConvection - 2);
-        u.nozzles.add(ProcessUnit.front(Role.CONVECTION_INLET, a, yConvIn, zIn, feed));
+        // The convection inlet's row can stand over its header box's top: a fixed neck runs back into the casing.
+        u.mesh.pipework().prism(Frame.of(new double[]{a, yConvIn, 0}, 2, 1), feed / 2, zIn, a - hz + .03, ProcessUnit.sides(feed), Material.PIPE);
+        u.rootedNozzle(ProcessUnit.front(Role.CONVECTION_INLET, a, yConvIn, zIn, feed), feed / 2, Material.PIPE);
         u.nozzles.add(ProcessUnit.front(Role.CONVECTION_OUTLET, a, yConvection, zIn, feed));
         u.nozzles.add(ProcessUnit.radialSide(Role.RADIANT_INLET, a, yRadiantIn, a, r, n, -1, feed));
         u.nozzles.add(ProcessUnit.radialSide(Role.RADIANT_OUTLET, a, floor + .5, a, r, n, -1, feed));

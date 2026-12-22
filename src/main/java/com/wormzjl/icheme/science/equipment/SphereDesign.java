@@ -61,11 +61,12 @@ final class SphereDesign extends UnitDesign {
     SphereDesign() {
         // minSupport: The clearance under the sphere: 2 to 8 m.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
+        // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(4, 24, 1,
                 1, 1,
                 2, 8,
                 Orientation.VERTICAL, "sphere.diameter", null, "sphere.support", false,
-                3));
+                4));
     }
 
     @Override
@@ -216,7 +217,8 @@ final class SphereDesign extends UnitDesign {
         double inner = Math.max(PipeSizes.flange(p.topOd) / 2, PipeSizes.MAX_OUTSIDE / 2 + .03) + .02, wall = inner - Access.GAP, width = p.rp - wall, deck = p.level + Access.DECK;
         var ring = new Access.Arc(p.a, p.a, wall, mid - Math.PI, mid + Math.PI, p.rp, Access.Arc.step(p.rp));
         double centre = Math.PI * p.rp;
-        u.platform(ring, p.level, width, Access.RAILED, false, false, centre - half, centre + half);
+        // Its inner edge stands free round the nozzle.
+        u.platform(ring, p.level, width, Access.RAILED | Access.WALL_EDGE, false, false, centre - half, centre + half);
         int count = Math.max(3, (int) Math.round(2 * Math.PI * p.rp / 2));
         for (int i = 0; i < count; i++) {
             double t = mid + Math.PI * (2 * i + 1) / count, rho = p.rp - .3;
@@ -269,10 +271,17 @@ final class SphereDesign extends UnitDesign {
         double from = p.a + p.rp - Access.GAP, bridge = out - from;
         var deck = new Access.Line(new double[]{p.a + BRIDGE / 2, 0, from}, new double[]{0, 0, 1}, new double[]{-1, 0, 0}, bridge);
         u.platform(deck, p.level, BRIDGE, Access.RAILED, false, false);
-        u.rails(new Access.Line(deck.at(0, BRIDGE, 0), deck.direction(), new double[]{1, 0, 0}, bridge), p.level, BRIDGE - Access.GAP, false, false);
+        var near = new Access.Line(deck.at(0, BRIDGE, 0), deck.direction(), new double[]{1, 0, 0}, bridge);
+        u.rails(near, p.level, BRIDGE - Access.GAP, false, false);
+        Access.toeBoard(u.mesh, near, p.level, BRIDGE - Access.GAP);
         double rho = Math.min((p.rp + p.r) / 2, .9 * p.r);
-        for (double x : new double[]{p.a - BRIDGE / 2 + .15, p.a + BRIDGE / 2 - .15})
-            u.mesh.bar(new double[]{x, p.yc + p.heightAt(rho) - .05, p.a + rho}, new double[]{x, p.level - .02, p.a + rho}, .08, new double[]{0, 0, 1}, Material.STEELWORK);
+        for (double x : new double[]{p.a - BRIDGE / 2 + .15, p.a + BRIDGE / 2 - .15}) {
+            // Each post on a pad lying on the shell.
+            double foot = p.heightAt(Math.sqrt(rho * rho + (x - p.a) * (x - p.a)));
+            double[] normal = Mesh.unit(x - p.a, foot, rho), across = Mesh.unit(Mesh.cross(normal, new double[]{0, 0, 1}));
+            u.mesh.bar(new double[]{x, p.yc + foot - .05, p.a + rho}, new double[]{x, p.level + .01, p.a + rho}, .08, new double[]{0, 0, 1}, Material.STEELWORK);
+            u.mesh.block(new double[]{x, p.yc + foot, p.a + rho}, Mesh.scale(across, .1), Mesh.scale(normal, .03), Mesh.scale(Mesh.cross(across, normal), .1), Material.STEELWORK);
+        }
     }
 
     /**

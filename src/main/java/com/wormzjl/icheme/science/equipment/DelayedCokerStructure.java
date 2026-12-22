@@ -32,8 +32,14 @@ final class DelayedCokerStructure {
     static void draw(ProcessUnit u, DelayedCokerPlan p) {
         List<double[]> openings = u.stairTower(p.tower, p.towerX, p.zb + .5, 0, 1, 1, true).openings();
         frame(u, p);
-        u.squareDeck(p.x0 + EDGE, p.x1 - EDGE, p.z0 + EDGE, p.zb - EDGE, p.switchLevel, 0, p.zc, CHUTE_HOLE, p.xd, 0, 0, Access.RAILED | Access.WALL_EDGE,
-                gaps(openings.get(0)), null);
+        u.squareDeck(p.x0 + EDGE, p.x1 - EDGE, p.z0 + EDGE, p.zb - EDGE, p.switchLevel, 0, p.zc, CHUTE_HOLE, p.xd, 0, 0, Access.RAILED, gaps(openings.get(0)), null);
+        // A toe board round each chute's opening, over the deck's edge.
+        double h = CHUTE_HOLE, w = 1 + Access.FLUSH;
+        for (double x : p.xd)
+            for (int s = -1; s <= 1; s += 2) {
+                Access.toeBoard(u.mesh, new Access.Line(new double[]{x - h, 0, p.zc + s * (h + 1)}, X, new double[]{0, 0, -s}, 2 * h), p.switchLevel, w);
+                Access.toeBoard(u.mesh, new Access.Line(new double[]{x + s * (h + 1), 0, p.zc - h}, Z, new double[]{-s, 0, 0}, 2 * h), p.switchLevel, w);
+            }
         tableRail(u, p, openings.get(1));
         // The intermediate deck's fill round each jacket: an octagon on the jacket's corners, its chords out of sight inside
         // the jacket (a fill of the jacket's 24 sides costs 190 quads more at the largest size, which binds: owner D3).
@@ -61,11 +67,12 @@ final class DelayedCokerStructure {
         levels[p.middle.length] = p.cutLevel;
         for (double level : levels) {
             double y0 = level - BEAM;
-            for (double za : new double[]{p.z0, p.zb - FLANGE_WIDTH}) u.beam(new double[]{p.x0, y0, za}, new double[]{p.x1, level, za + FLANGE_WIDTH});
+            // The deck ends EDGE inside the frame: the outer beams' tops show there.
+            for (double za : new double[]{p.z0, p.zb - FLANGE_WIDTH}) u.box(new double[]{p.x0, y0, za}, new double[]{p.x1, level, za + FLANGE_WIDTH}, Material.STEELWORK, true);
             for (double x : p.lines) {
                 double xa = Math.max(p.x0, Math.min(x - FLANGE_WIDTH / 2, p.x1 - FLANGE_WIDTH));
-                u.box(new double[]{xa, y0, p.z0 + FLANGE_WIDTH}, new double[]{xa + FLANGE_WIDTH, level, p.zb - FLANGE_WIDTH}, ALL_FACES & ~(8 | 16 | 32), Material.STEELWORK,
-                        true);
+                u.box(new double[]{xa, y0, p.z0 + FLANGE_WIDTH}, new double[]{xa + FLANGE_WIDTH, level, p.zb - FLANGE_WIDTH},
+                        ALL_FACES & ~(xa <= p.x0 + 1e-9 || xa >= p.x1 - FLANGE_WIDTH - 1e-9 ? 16 | 32 : 8 | 16 | 32), Material.STEELWORK, true);
             }
         }
         // An X brace a storey in both end frames, between the columns' inner faces: its diagonals at about 55°, nearer the

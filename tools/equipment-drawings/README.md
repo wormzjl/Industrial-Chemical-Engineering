@@ -87,6 +87,21 @@ Use it with `equipment_shell.json` only; a line device is never painted. Batch `
 python -I tools/equipment-drawings/textured.py --paint src/main/resources/assets/icheme/models/block/equipment_shell.json tmp/texture-families/after tmp/equipment-drawings/<run>/geometry GRATE_BOILER
 ```
 
+## Fault search
+
+`faults.py` searches exported geometry for what a player sees at arm's length: a part one sees into because its face is
+missing (`OPEN`), two materials in one plane that would flicker (`SHARED`), and a part that touches nothing (`LOOSE`). It
+prints one line a spot, with the largest area any one view shows of it, and exits 1 when there is any. An `OPEN` line ends
+in `slit` where the spot is nowhere three pixels wide: a hairline at a bend or an edge. Run it on every scene a model change
+touches, before the renders are looked at; all scenes take some minutes at eight jobs. An underside on the ground, or a joint that a mounted
+fitting covers in the game, is reported too: look before you change one. Batch `2026-12-22-model-texture-review`.
+
+`update.py --geometry-only` exports the meshes and stops before the sheets.
+
+```powershell
+python -I tools/equipment-drawings/faults.py tmp/equipment-drawings/<run>/geometry --jobs 8
+```
+
 ## Dependencies
 
 - Java 21 and this project's Gradle wrapper. The launcher uses `JAVA_HOME` or Java on `PATH` to invoke the project's wrapper JAR directly, avoiding Windows batch-shell quoting. It compiles current main sources and its own exporter through `export.init.gradle`; it starts no client or test suite. Respect the repository's concurrent Gradle limit. Gradle runs offline, so normal project dependencies must already be cached; bootstrap the project's ordinary build dependencies separately if needed.

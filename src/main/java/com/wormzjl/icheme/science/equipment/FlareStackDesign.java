@@ -53,7 +53,10 @@ final class FlareStackDesign extends UnitDesign {
         var up = Frame.of(new double[]{a, 0, a}, 1, 1);
         u.mesh.prism(up, plinth, 0, 2, m, Material.SUPPORT);
         u.mesh.annulus(up, 0, plinth, 0, m, -1, Material.SUPPORT);
+        u.stackRing(up, plinth, m);
         u.mesh.frustum(up, plinth, r, 2, 3, m, Material.SUPPORT);
+        // The taper's rim stands out past the riser's flats where the riser has fewer sides.
+        if (m > n) u.mesh.annulus(up, .9 * r, r, 3, m, 1, Material.SUPPORT);
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, 0, 2, plinth, 0));
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, 2, 3, (plinth + r) / 2, 0));
         u.stack(a, a, od, n, 3, top, Material.STEELWORK, null, false);
@@ -61,6 +64,7 @@ final class FlareStackDesign extends UnitDesign {
         double shield = r + .15;
         u.mesh.prism(up, shield, top - .2, top + 1, n, Material.BURNER);
         u.mesh.annulus(up, r, shield, top - .2, n, -1, Material.BURNER);
+        if (.9 * shield > r) u.mesh.annulus(up, r, .9 * shield, top, n, 1, Material.BURNER);
         u.mesh.annulus(up, .9 * shield, shield, top + 1, n, 1, Material.BURNER);
         u.mesh.bore(up, .9 * shield, top, top + 1, n, Material.BURNER);
         u.solids.add(Solid.rod(new double[]{a, 0, a}, 1, top - .2, top + 1, shield, 0));
@@ -72,6 +76,8 @@ final class FlareStackDesign extends UnitDesign {
             double dx = DeterministicMath.cos(t), dz = DeterministicMath.sin(t);
             double x = a + (shield + .08) * dx, z = a + (shield + .08) * dz;
             u.mesh.pipework().bar(new double[]{x, top - 2, z}, new double[]{x, top + 1.3, z}, .05, new double[]{1, 0, 0}, Material.PIPE);
+            // Its foot turns into the riser.
+            u.mesh.pipework().bar(new double[]{x, top - 1.975, z}, new double[]{a + (r - .04) * dx, top - 1.975, a + (r - .04) * dz}, .05, new double[]{0, 1, 0}, Mesh.NO_ENDS, Material.PIPE);
             var clip = new Frame(new double[]{x, top + .15, z}, new double[]{0, 1, 0}, Mesh.unit(1, 0, 1));
             TubeSupport.draw(u.mesh, clip, Math.sqrt(2) * .025, 4, new double[]{dx, 0, dz}, shield + .08 - pilotSeat);
         }

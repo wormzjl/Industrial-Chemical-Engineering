@@ -54,12 +54,13 @@ def main(argv=None):
     parser.add_argument('--output-dir',type=Path,help='New run directory below this checkout tmp/equipment-drawings/.')
     parser.add_argument('--dpi',type=int,default=100)
     parser.add_argument('--no-raster',action='store_true',help='Draft PDF only; visual verification remains pending.')
+    parser.add_argument('--geometry-only',action='store_true',help='Stop after the mesh export (faults.py and textured.py need no sheets).')
     parser.add_argument('--sprites',action='store_true',help='Also render representative native interfaces with the actual game sprites.')
     args=parser.parse_args(argv)
     if not 40<=args.dpi<=300:parser.error('--dpi must be between 40 and 300')
     selection=args.only.upper().replace(' ','')
     if selection!='*' and not re.fullmatch(r'[A-Z0-9_]+(?:,[A-Z0-9_]+)*',selection):parser.error('--only takes equipment identifiers separated by commas')
-    dependencies(not args.no_raster)
+    dependencies(not args.no_raster and not args.geometry_only)
     if args.check:
         print('Ready: Python packages, Gradle wrapper'+(', Poppler rasterizer' if not args.no_raster else '')+'. Java 21 is selected by the project Gradle toolchain.');return 0
     base=(REPO/'tmp/equipment-drawings').resolve()
@@ -80,6 +81,8 @@ def main(argv=None):
         matched={v for entry in manifest['entries'] for v in [entry['id'],entry['kind']]}
         absent=set(selection.split(','))-matched
         if absent:raise RuntimeError('No exported reference for: '+', '.join(sorted(absent)))
+    if args.geometry_only:
+        print('Geometry: '+str(work/'geometry'));return 0
     from sheets import generate
     report=generate(work)
     if not args.no_raster:

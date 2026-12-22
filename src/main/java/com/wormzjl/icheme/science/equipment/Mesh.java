@@ -163,7 +163,10 @@ public final class Mesh {
         SERVICE_CONDUIT(1, -1),
         /** Covers for the motor's cooler casing and the small frame's terminal box, fitted once to each face. */
         MOTOR_COOLER_TOP(1, Paint.BODY), MOTOR_COOLER_CASE(1, Paint.BODY), MOTOR_TERMINAL_COVER(1, Paint.BODY),
-        /** Fixed finishes for the studded and gasketed pump flange, using the existing joint and cover relief. */
+        /**
+         * The studded and gasketed pump flange in bare steel: the joint's and cover's sprites at the {@link #FLANGE} sprite's
+         * tone ({@code tools/pbr-textures/equipment_textures.py}), since the painted ones are near white without their tint.
+         */
         PUMP_FLANGE_RIM(1, -1), PUMP_FLANGE_DISC(1, -1), PUMP_FLANGE_COVER(1, -1),
         /** A casing joint or end-cover ring. It keeps the flange's tiling and uses the shell's painted sprite. */
         BODY_FLANGE(1, Paint.BODY),
@@ -171,7 +174,20 @@ public final class Mesh {
          * A monoblock burner's cast fan housing in its maker's red enamel, never painted (batch 2026-12-12-boiler-finish;
          * {@code tools/pbr-textures/family_textures.py}).
          */
-        BURNER_CASING(1, -1);
+        BURNER_CASING(1, -1),
+        /** A cooling tower fan's blades: grey glass-reinforced plastic, tiled by the metre ({@code tools/cooling-towers/relief}). */
+        TOWER_FAN(1, -1),
+        /**
+         * A brick chimney's shaft: the still's {@link #BRICK} over two metres ({@code tools/still-sprites}), so a tall shaft
+         * splits into no more faces than its concrete did and its bricks repeat half as often.
+         */
+        CHIMNEY_BRICK(2, -1),
+        /**
+         * A steam turbine's LP exhaust hood: smooth painted plate, the shell's sprite over the shell's four metres, so its
+         * large faces hardly split ({@code SteamTurbineTrain.hood}); its relief diaphragm's bolted ring and thin disc,
+         * stretched once over it ({@code tools/pbr-textures/family_textures.py}).
+         */
+        TURBINE_HOOD(4, Paint.BODY), RELIEF_DISC(1, Paint.BODY);
 
         private final double period;
         private final int channel;
@@ -195,13 +211,7 @@ public final class Mesh {
 
         /** The texture variable a model JSON names this material's sprite with. */
         public String texture() {
-            var sprite = switch (this) {
-                case PUMP_FLANGE_RIM -> PUMP_JOINT;
-                case PUMP_FLANGE_DISC -> PUMP_DISC;
-                case PUMP_FLANGE_COVER -> PUMP_COVER;
-                default -> this;
-            };
-            return sprite.name().toLowerCase(Locale.ROOT);
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 

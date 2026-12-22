@@ -57,7 +57,7 @@ public final class SilhouetteShapes {
             return switch(material){
                 case GLASS->null;
                 case CONCRETE,TOWER_CONCRETE,TOWER_FLOOR->CONCRETE;
-                case BRICK->BRICK;
+                case BRICK,CHIMNEY_BRICK->BRICK;
                 case COPPER,COPPER_LINE->COPPER;
                 default->STEEL;
             };

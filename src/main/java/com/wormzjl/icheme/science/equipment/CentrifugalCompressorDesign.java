@@ -36,11 +36,12 @@ final class CentrifugalCompressorDesign extends UnitDesign {
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: the service case at the shaft end, on the machine (batch 2026-12-01-equipment-visual-refinements, case placement).
         // Layout 5: the case's sign plates keep out of the shaft block (batch 2026-12-03-performance-mod-compat, posted-case follow-up).
+        // Layout 6: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
         super(new Sizes(.3, 1.5, .1,
                 2, 9,
                 0, MAX_SUPPORT,
                 Orientation.HORIZONTAL, "centrifugal_compressor.impeller", "centrifugal_compressor.impellers", "centrifugal_compressor.table", true,
-                5));
+                6));
     }
 
     @Override
@@ -175,16 +176,23 @@ final class CentrifugalCompressorDesign extends UnitDesign {
         u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, 0, length, r, 0));
         u.volumes.add(Solid.rod(new double[]{ax, ys, 0}, 2, .05, length - .05, r - .05, 0));
         u.round(ax, ys, 0, length, r);
-        // Two lifting lugs, as on the reference barrel casing.
-        for (double z : new double[]{.22 * length, .78 * length})
-            u.box(new double[]{ax - .025, ys + .94 * r, z - .1}, new double[]{ax + .025, ys + r + .08 + .05 * d, z + .1}, Material.PUMP_CASTING, false);
+        // Two lifting lugs, as on the reference barrel casing, between the branches and clear of their flanges.
+        double lug0 = inRow + PipeSizes.flange(suction(d)) / 2 + .1, lug1 = outRow - PipeSizes.flange(DISCHARGE * d) / 2 - .1;
+        for (double z : new double[]{lug0, lug1}) {
+            // Off the cells of its place at .22 of the length from the casing's end it stays in the crown's own cell row.
+            double place = (z == lug0 ? .22 : .78) * length, lugTop = ys + r + .08 + .05 * d;
+            if (Math.floor(z) < Math.floor(place - .1) || Math.floor(z) > Math.floor(place + .1)) lugTop = Math.min(lugTop, Math.ceil(ys + r + .05));
+            u.box(new double[]{ax - .025, ys + .94 * r, z - .07}, new double[]{ax + .025, lugTop, z + .07}, Material.PUMP_CASTING, false);
+        }
 
         // Capped journal housings and broad tapered bearing pedestals at the two ends.
         double housing = .35 * d + .06, bearing = .18 + .3 * d;
         double zb0 = -capLength - bearing, zb1 = length + capLength + bearing, cover = zb0 - .08;
         int nb = ProcessUnit.sides(2 * housing);
         for (double[] span : new double[][]{{zb0, -capLength}, {length + capLength, zb1}}) {
-            u.mesh.prism(along, housing, span[0], span[1], nb, Material.PUMP_CASTING);
+            // Into the closure's recessed face at its inboard end.
+            double recess = u.mesh.pumpCoverInset(cap);
+            u.mesh.prism(along, housing, span[0] - (span[0] > 0 ? recess : 0), span[1] + (span[0] > 0 ? 0 : recess), nb, Material.PUMP_CASTING);
             u.box(new double[]{ax - housing - .02, ys - .035, span[0]}, new double[]{ax + housing + .02, ys + .035, span[1]}, Material.PUMP_CASTING, false);
             u.solids.add(Solid.rod(new double[]{ax, ys, 0}, 2, span[0], span[1], housing, 0));
             double wide = Math.max(.22, .95 * housing), narrow = .65 * housing, top = ys - .6 * housing;
@@ -192,7 +200,7 @@ final class CentrifugalCompressorDesign extends UnitDesign {
             u.extrude(List.of(new double[]{ax - wide, deck + .04}, new double[]{ax + wide, deck + .04},
                     new double[]{ax + narrow, top}, new double[]{ax - narrow, top}), p0, p1, Material.PUMP_CASTING);
             u.solids.add(Solid.box(new double[]{ax - wide, deck, p0}, new double[]{ax + wide, top, p1}));
-            u.box(new double[]{ax - wide - .06, deck, p0 - .03}, new double[]{ax + wide + .06, deck + .04, p1 + .03}, Material.STEELWORK, false);
+            u.pedestalPlate(ax, wide, deck, p0, p1);
         }
         u.mesh.band(along, housing, housing, cover, zb0, nb, Material.PUMP_JOINT);
         u.mesh.disc(along, housing, cover, nb, -1, Material.PUMP_DISC);

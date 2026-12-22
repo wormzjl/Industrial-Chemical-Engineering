@@ -226,7 +226,7 @@ final class ConverterDesign extends UnitDesign {
         u.mesh.box(new double[]{xm - .3 * k, y1 - .6 * k, z0 - .02}, new double[]{xm + .3 * k, y1 - .2 * k, z0}, Mesh.ALL_FACES, Material.GAUGE_SCALE);
         for (int lamp = -1; lamp <= 1; lamp++)
             u.mesh.cylinder(Frame.of(new double[]{xm + .2 * k * lamp, y1 - .8 * k, z0}, 2, -1), .04 * k, 0, .03, 8, Material.ACTUATOR);
-        u.mesh.bar(new double[]{xm + .3 * k, y0 + .3 * k, z0 - .03}, new double[]{xm + .3 * k, y0 + .6 * k, z0 - .03}, .03 * k, out, Material.FLANGE);
+        u.mesh.box(new double[]{xm + .285 * k, y0 + .3 * k, z0 - .03 - .015 * k}, new double[]{xm + .315 * k, y0 + .6 * k, z0}, Mesh.ALL_FACES & ~32, Material.FLANGE);
         double run = SLAB + .04, drop = z1 - .06 * k;
         u.mesh.bar(new double[]{xm, y0, drop}, new double[]{xm, run, drop}, .04, new double[]{1, 0, 0}, Material.PIPE);
         u.mesh.bar(new double[]{xm, run, drop}, new double[]{xm, run, zc}, .04, new double[]{0, 1, 0}, Material.PIPE);
@@ -244,7 +244,8 @@ final class ConverterDesign extends UnitDesign {
         if (h >= 4 && (floating == null || !floating.rollingLadder())) {
             double w = .4, x0 = xl + r - .05, edge = r + FloatingRoofParts.TOP_ANGLE;
             double x1 = floating == null ? xr - Math.sqrt(r * r - w * w) + .05 : xr - Math.sqrt(edge * edge - w * w);
-            u.box(new double[]{x0, top - .05, zc - w}, new double[]{x1, top, zc + w}, Material.GRATING, true);
+            // Its grating lies 5 mm over the roofs it overlaps: in their plane it would flicker.
+            u.box(new double[]{x0, top - .05, zc - w}, new double[]{x1, top + .005, zc + w}, Material.GRATING, true);
             int posts = Math.max(2, (int) Math.ceil((x1 - x0) / 1.5) + 1);
             for (int s = -1; s <= 1; s += 2) {
                 u.mesh.bar(new double[]{x0, top - .12, zc + s * (w - .05)}, new double[]{x1, top - .12, zc + s * (w - .05)}, .1, new double[]{0, 1, 0}, Material.STEELWORK);
@@ -260,7 +261,9 @@ final class ConverterDesign extends UnitDesign {
         // The Forge fluid's port: a square flanged pad low on the Forge tank's front, its face on the nearest block face in
         // front of the wall (flush with it on a tank an odd number of metres across).
         double port = Math.min(.4, .45 * r), face = Math.floor(zc - r + 1e-9), py = SLAB + .1;
-        u.box(new double[]{xl - port, py, face}, new double[]{xl + port, py + 2 * port, zc - r + .1}, Material.FLANGE, true);
+        // Drawn 4 mm proud: in the wall's plane it would flicker.
+        u.mesh.box(new double[]{xl - port, py, face - .004}, new double[]{xl + port, py + 2 * port, zc - r + .1}, Mesh.ALL_FACES, Material.FLANGE);
+        u.solids.add(ProcessUnit.Solid.box(new double[]{xl - port, py, face}, new double[]{xl + port, py + 2 * port, zc - r + .1}));
         // Its capability answers on this face only (W3).
         u.forgePort = new double[]{xl, py + port, face, 0, 0, -1};
         u.mesh.box(new double[]{xl - .7 * port, py + .3 * port, face - .02}, new double[]{xl + .7 * port, py + 1.7 * port, face}, Mesh.ALL_FACES, Material.CABINET);

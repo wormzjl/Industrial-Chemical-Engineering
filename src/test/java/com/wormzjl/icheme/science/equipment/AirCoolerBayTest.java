@@ -26,7 +26,8 @@ class AirCoolerBayTest {
                 var nozzle = shape.nozzles().get(k);
                 boolean inlet = nozzle.role() == EquipmentShape.Role.PROCESS_INLET;
                 double radius = nozzle.defaultOd() / 2;
-                double seat = inlet ? (bank.parallel() == 1 ? top - .03 : top + .1 + radius) : bottom + .05 + stub / 2;
+                // One column's outlet turns down in an elbow twice the header stub's width deep.
+                double seat = inlet ? (bank.parallel() == 1 ? top - .03 : top + .1 + radius) : bottom + .05 + stub / 2 - (bank.parallel() == 1 ? 2 * stub : 0);
                 var centre = shape.transform().point(nozzle.base());
                 for (double outside : new double[]{0, .125, PipeSizes.MAX_OUTSIDE}) {
                     var sizes = new double[shape.nozzles().size()];

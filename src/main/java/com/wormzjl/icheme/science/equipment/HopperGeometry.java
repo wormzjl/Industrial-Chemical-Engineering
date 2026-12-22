@@ -31,7 +31,8 @@ public final class HopperGeometry {
         double outRise = RIM_Y - SHOULDER, outRun = RIM - BODY, inRise = RIM_Y - THROAT_Y, inRun = LIP - THROAT;
         for (int side = 0; side < 4; side++) {
             m.flat(side(side, BODY, SHOULDER, RIM, RIM_Y), outward(side, outRise, -outRun), Material.DUCT);
-            m.flat(side(side, LIP, RIM_Y, RIM, RIM_Y), new double[]{0, 1, 0}, Material.DUCT);
+            // The rim in plain steel: the sheet's seam lines would cut a strip this narrow.
+            m.flat(side(side, LIP, RIM_Y, RIM, RIM_Y), new double[]{0, 1, 0}, Material.FLANGE);
             m.flat(side(side, THROAT, THROAT_Y, LIP, RIM_Y), outward(side, -inRise, inRun), Material.DUCT);
         }
         m.flat(List.of(new double[]{.5 - THROAT, THROAT_Y, .5 - THROAT}, new double[]{.5 + THROAT, THROAT_Y, .5 - THROAT},

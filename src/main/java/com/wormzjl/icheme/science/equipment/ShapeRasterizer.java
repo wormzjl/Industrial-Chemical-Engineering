@@ -643,9 +643,10 @@ public final class ShapeRasterizer {
      * ({@link UnitDesign#layoutRevision()}): 1 when declared (batch 2026-11-13-codebase-review, E20), bumped by a change
      * of their box, shell or interior cells or nozzles at any size (2 and 3: the standard service case, K-A, batch
      * 2026-12-01-equipment-visual-refinements; drum 3: the service case turned round its support where its glands' cables
-     * reach free cells, batch 2026-12-03-performance-mod-compat).
+     * reach free cells, batch 2026-12-03-performance-mod-compat; column 4: the landings' brackets rooted in the shell, batch
+     * 2026-12-22-model-texture-review).
      */
-    public static final int DRUM_LAYOUT_REVISION = 3, COLUMN_LAYOUT_REVISION = 3;
+    public static final int DRUM_LAYOUT_REVISION = 3, COLUMN_LAYOUT_REVISION = 4;
 
     /**
      * The declared revision of the layout the code places for {@code shape} (owner request 2026-10-18: a placed vessel
@@ -1665,6 +1666,11 @@ public final class ShapeRasterizer {
             for (double[] span : new double[][]{{y0, w0}, {w1, y1}})
                 mesh.add(List.of(new double[]{deck, span[0], axis - webHalf}, new double[]{deck, span[0], axis + webHalf}, new double[]{deck, span[1], axis + webHalf},
                         new double[]{deck, span[1], axis - webHalf}), baseCentre, FLAT, Material.SUPPORT, null, null);
+            // Anchor bolts through the base plate, beside the web near each rib.
+            double beside = (EquipmentShape.SADDLE_WEB + EquipmentShape.SADDLE_WIDTH) / 4;
+            for (int s = -1; s <= 1; s += 2)
+                for (int side = -1; side <= 1; side += 2)
+                    mesh.cylinder(Frame.of(new double[]{0, c + s * beside, axis + side * (webHalf - .1)}, 0, 1), .03, deck, deck + .05, 6, Material.SUPPORT);
         }
 
         /**

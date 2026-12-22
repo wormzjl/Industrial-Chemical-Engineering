@@ -18,8 +18,6 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 final class FluidizedBedParts {
     /** A feeder's motor radius, m, and its {@link #drive}'s length from the casing's end to the motor's fan cowl. */
     static final double FEEDER_MOTOR = .22, DRIVE_LENGTH = .6 + 4.5 * FEEDER_MOTOR;
-    /** A band's faces round a box (a girth stiffener, an expansion joint's frame): its four sides, no top or bottom. */
-    static final int BAND = 1 | 2 | 16 | 32;
 
     private FluidizedBedParts() {
     }
@@ -34,6 +32,18 @@ final class FluidizedBedParts {
         u.box(lo, hi, faces, material, true);
         if (hi[0] - lo[0] > .3 && hi[1] - lo[1] > .3 && hi[2] - lo[2] > .3)
             u.volumes.add(Solid.box(new double[]{lo[0] + .1, lo[1] + .1, lo[2] + .1}, new double[]{hi[0] - .1, hi[1] - .1, hi[2] - .1}));
+    }
+
+    /**
+     * A band round a box's walls x0..x1 by z0..z1 (a girth stiffener, an expansion joint's frame) from {@code y0} to
+     * {@code y1}, {@code out} proud of them: closed over and under, open only against the walls.
+     */
+    static void band(ProcessUnit u, double x0, double x1, double z0, double z1, double y0, double y1, double out, Material material) {
+        int faces = Mesh.ALL_FACES;
+        u.box(new double[]{x0 - out, y0, z0 - out}, new double[]{x1 + out, y1, z0}, faces & ~32, material, false);
+        u.box(new double[]{x0 - out, y0, z1}, new double[]{x1 + out, y1, z1 + out}, faces & ~16, material, false);
+        u.box(new double[]{x0 - out, y0, z0}, new double[]{x0, y1, z1}, faces & ~(2 | 16 | 32), material, false);
+        u.box(new double[]{x1, y0, z0}, new double[]{x1 + out, y1, z1}, faces & ~(1 | 16 | 32), material, false);
     }
 
     /**
@@ -103,16 +113,30 @@ final class FluidizedBedParts {
         // Each round part's sides from its own size (the scroll's would put 64 on the ID fan's hub).
         int nh = ProcessUnit.sides(2 * rh), n = ProcessUnit.sides(2.7 * rh);
         u.mesh.annulus(f, 0, rh, zh, nh, -1, Material.OPENING);
-        u.mesh.annulus(f, 0, rh, z1, nh, 1, Material.FAN_HOUSING);
+        // The back cover laps over the scroll's opening round the hub, whose facets are not its own, and reaches in to the
+        // throat duct's back; it stays in the scroll's back's block.
+        double cover = Math.min(z1 + .02, Math.ceil(z1) - .002), lap = rh / DeterministicMath.cos(Math.PI / u.mesh.detail().sides(nh));
+        u.mesh.prism(f, lap, Math.max(z1 - .05, Math.floor(z1) + .002), cover, nh, Material.FAN_HOUSING);
+        u.mesh.annulus(f, 0, lap, cover, nh, 1, Material.FAN_HOUSING);
+        // A closing plate over the cover between the scroll's two ends, up to the outlet duct's foot.
+        u.mesh.box(new double[]{x - .12 * rh, y + .85 * rh, Math.max(z1 - .06, Math.floor(z1) + .002)}, new double[]{x + .46 * rh, y + rh + .02, Math.min(z1 + .005, cover - .006)}, 1 | 2 | 8 | 32,
+                Material.FAN_HOUSING);
         // The inlet bell (its mouth against the silencer or the caller's inlet box, so its inside is not drawn), and the
-        // silencer's drum in front of it with its dark face.
+        // silencer's drum in front of it, its dark mouth set back behind a rim and a baffle ring on two cross bars.
         u.mesh.frustum(f, 1.25 * rh, rh, z0 - bell, z0, n, Material.FAN_HOUSING);
         double front = z0 - bell;
         if (silencer) {
             double ls = .6 + .5 * r1;
             u.mesh.prism(f, 1.35 * rh, front - ls, front, n, Material.FAN_HOUSING);
             u.mesh.annulus(f, 1.25 * rh, 1.35 * rh, front, n, 1, Material.FAN_HOUSING);
-            u.mesh.annulus(f, .2 * rh, 1.35 * rh, front - ls, n, -1, Material.OPENING);
+            // Set back 0.1 m, or to the end of the block its rim stands in.
+            double mouth = front - ls, set = Math.min(mouth + .1, Math.ceil(mouth) - .002), bars = (mouth + set) / 2;
+            u.mesh.annulus(f, 1.2 * rh, 1.35 * rh, mouth, n, -1, Material.FAN_HOUSING);
+            u.mesh.bore(f, 1.2 * rh, mouth, set, n, Material.FAN_HOUSING);
+            u.mesh.annulus(f, .2 * rh, 1.2 * rh, set, n, -1, Material.OPENING);
+            u.mesh.ring(f, .65 * rh, .78 * rh, mouth + .2 * (set - mouth), set, n, 1, Material.FAN_HOUSING);
+            for (double[] across : new double[][]{{1.2 * rh, 0}, {0, 1.2 * rh}})
+                u.mesh.bar(new double[]{x - across[0], y - across[1], bars}, new double[]{x + across[0], y + across[1], bars}, Math.min(.05, .9 * (set - mouth)), new double[]{0, 0, 1}, 0, Material.FAN_HOUSING);
             u.mesh.cylinder(f, .2 * rh, front - ls - .05, front - ls + .3, 12, Material.FAN_HOUSING);
             u.solids.add(Solid.rod(new double[]{x, y, 0}, 2, front - ls, front, 1.35 * rh, 0));
             front -= ls;

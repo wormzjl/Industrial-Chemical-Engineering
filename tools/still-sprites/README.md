@@ -17,6 +17,7 @@ fixed hash, no random numbers).
 | `still_carbon_steel_line` | `CARBON_STEEL_LINE` | carbon-steel pipe, 32 px a metre: a liquid-fired still's process lines |
 | `still_stainless_line` | `STAINLESS_LINE` | stainless tube, 32 px a metre: an electric still's process lines |
 | `still_brick` | `BRICK` | common brick in running bond, 64 px a metre: 16 courses of 62.5 mm, 250 mm bricks, each its own fired tone: the setting and the flue |
+| `chimney_brick` | `CHIMNEY_BRICK` | the same brick over 2 m, 128 px: a brick chimney's shaft, so a tall shaft splits into no more faces than its concrete did |
 | `still_iron` | `IRON` | sand-cast iron, 32 px a metre, sparse rust: the doors, the valve and its hand wheel |
 
 ## How to run
@@ -39,7 +40,7 @@ The init script compiles `tools/pump-sprites/probes/PumpRender.java` and runs it
 
 ## Entry points
 
-- `StillSprites.java`: `copper()`, `carbonSteel()`, `stainless()`, `copperLine()`, `carbonSteelLine()`, `stainlessLine()`, `brick()`, `iron()`; `main(folder)` writes the eight PNGs.
+- `StillSprites.java`: `copper()`, `carbonSteel()`, `stainless()`, `copperLine()`, `carbonSteelLine()`, `stainlessLine()`, `brick(n)`, `iron()`; `main(folder)` writes the nine PNGs.
 - `render.init.gradle`: task `renderStills` (one `renderStill-<variant>` per variant).
 
 ## History
@@ -49,3 +50,4 @@ The init script compiles `tools/pump-sprites/probes/PumpRender.java` and runs it
   Owner, the same day: a finish per heater tier (copper, carbon steel, stainless) for every process vessel and line.
   Then a right view, and an electric column still (owner: drawings with columns).
   2026-11-10: a top view, to check the four-wide layout against the owner's sketch.
+- 2026-12-22, batch `2026-12-22-model-texture-review`: `chimney_brick`, the brick over 2 m for the brick chimney.

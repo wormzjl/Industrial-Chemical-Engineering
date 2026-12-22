@@ -114,14 +114,17 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         double k = scale, pipe = pipeRadius();
         var up = Frame.of(new double[] {foot[0], 0, foot[2]}, 1, 1);
         // The nozzle from under the drum's skin to the inlet's face, its flange on the drum and the inlet flange.
-        mesh.cylinder(up, pipe, foot[1] - .45, seat, 12, Material.PIPE);
+        mesh.cylinder(up, pipe, foot[1] - .45, seat - .01 * k, 12, Material.PIPE);
         mesh.cylinder(up, pipe + .05 * k, foot[1], foot[1] + .04 * k, 16, Material.FLANGE);
         mesh.cylinder(up, inletRadius(), seat - .05 * k, seat, 16, Material.FLANGE);
+        ReliefValveGeometry.nuts(mesh, up, pipe + .027 * k, .017 * k, foot[1] + .04 * k, 1);
+        ReliefValveGeometry.nuts(mesh, up, pipe + .032 * k, .017 * k, seat - .05 * k, -1);
         // The body, and the diaphragm actuator lying to its side: bonnet, two dished cases on a bolted rim, spring case.
         double[] body = {foot[0], centre, foot[2]};
         mesh.sphere(body, .11 * k, 12, Material.VALVE_BODY);
         var out = Frame.of(body, 0, side);
         mesh.cylinder(out, .045 * k, .09 * k, .2 * k, 12, Material.VALVE_BODY);
+        mesh.annulus(out, .04 * k, .08 * k, .2 * k, 16, -1, Material.ACTUATOR);
         mesh.frustum(out, .08 * k, .2 * k, .2 * k, .24 * k, 16, Material.ACTUATOR);
         mesh.cylinder(out, .215 * k, .24 * k, .27 * k, 16, Material.FLANGE);
         mesh.frustum(out, .2 * k, .07 * k, .27 * k, .31 * k, 16, Material.ACTUATOR);
@@ -135,5 +138,11 @@ public record BlanketValveGeometry(double[] foot, double centre, double seat, in
         var down = Frame.of(vent, 1, -1);
         mesh.cylinder(down, .035 * k, -.035 * k, .08 * k, 10, Material.PIPE);
         mesh.frustum(down, .035 * k, .08 * k, .08 * k, .11 * k, 12, Material.FLANGE);
+        // The cap's inside, seen from below.
+        for (int i = 0, n = mesh.detail().sides(12); i < n; i++) {
+            double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;
+            mesh.add(java.util.List.of(down.at(a0, .035 * k, .08 * k), down.at(a1, .035 * k, .08 * k), down.at(a1, .08 * k, .11 * k), down.at(a0, .08 * k, .11 * k)),
+                    down.at((a0 + a1) / 2, .2 * k, .06 * k), Mesh.FLAT, Material.FLANGE, null, null);
+        }
     }
 }
