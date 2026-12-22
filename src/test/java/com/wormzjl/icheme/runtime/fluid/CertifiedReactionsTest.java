@@ -173,6 +173,41 @@ class CertifiedReactionsTest {
         assertEquals(entered, readEntry.plan(), "the entries read back");
         assertEquals(entered.entry(VESSEL), readEntry.plan().entry(VESSEL));
         assertEquals(Double.POSITIVE_INFINITY, readEntry.plan().entry(99L).number());
+
+        // T3: a passage's cracking terms (plan kind 6) are in the entry count, so what follows the plan reads back too.
+        var warm = warmCoil(entered);
+        var readWarm = saveAndLoad(certify(hydrolysing(), salted), warm, ahead).certificate().orElseThrow().saved().orElseThrow();
+        assertEquals(warm, readWarm.plan(), "the passage's terms read back");
+    }
+    /** {@code plan} with two cracking terms on passage 98. */
+    private TagPlan warmCoil(TagPlan plan) {
+        var salts = new TreeMap<Long, List<TagPlan.Salt>>(); for (long id : plan.saltIds()) salts.put(id, plan.salts(id));
+        var nodes = new TreeMap<Long, List<TagPlan.Term>>(); for (long id : plan.nodeIds()) nodes.put(id, plan.node(id));
+        var atOnce = new TreeMap<Long, List<Integer>>(); for (long id : plan.atOnceIds()) atOnce.put(id, plan.atOnce(id));
+        var entries = new TreeMap<Long, TagPlan.Entry>(); for (long id : plan.entryIds()) entries.put(id, plan.entry(id));
+        int cracking = record("thermal_cracking");
+        return TagPlan.of(RECORDS, nodes, Map.of(), atOnce, salts, Map.of(), Map.of(), Map.of(),
+                Map.of(98L, List.of(new TagPlan.Crack(cracking, pc11, 3e-4), new TagPlan.Crack(cracking, pc11 - 1, 1e-4))), java.util.Set.of(), Map.of(), entries);
+    }
+
+    /**
+     * An awake island whose last interval ran through a warm coil keeps its certification streak over a save: the streak's plan
+     * holds passage terms, alone and beside others, and the port reads after it (batch 2026-12-22-test-world-vacuum-unit: the
+     * count left the terms out, and the whole world's state was refused).
+     */
+    @Test void anAwakeIslandsStreakCarriesItsPassageTermsThroughTheCodec() {
+        var before = hydrolysing(); var result = solve(before, 5, TagPlan.EMPTY);
+        for (var plan : List.of(warmCoil(TagPlan.EMPTY), warmCoil(hydrolysis(RECORDS)))) {
+            var streak = new IslandCoordinator.Streak(3, 100, before, plan);
+            var reads = new IslandCoordinator.PortReads(new TreeMap<>(Map.of(5L, 1.5)), 40);
+            var snapshot = new IslandCoordinator.Snapshot(7, 1, result.graph(), new IslandClock.Snapshot(200, 200, 0, 100), Optional.of(result), "RUNNING",
+                    Map.of(), Optional.empty(), 1, Optional.of(streak), Optional.of(reads));
+            var checkpoint = new FluidCheckpointCodec.Checkpoint(List.of(new FluidCheckpointCodec.IslandEntry(EventPathWorld.DIM, "icheme:refinery", COMPOUNDS, snapshot)));
+            var loaded = FluidCheckpointCodec.decode(FluidCheckpointCodec.encode(checkpoint, 200, key -> MODEL), key -> MODEL).islands().getFirst().snapshot();
+            assertEquals(plan, loaded.streak().orElseThrow().plan());
+            assertEquals(3, loaded.streak().orElseThrow().count());
+            assertEquals(reads, loaded.portReads().orElseThrow());
+        }
     }
     /** The hydrolysis plan with a salt term on heat side pipe 99 (K at 393.15 K, 1.5 bar). */
     private static TagPlan withSalt(List<Reaction> records) {
