@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "id": "desulfurisation_refractory",
+  "revision": "desulfurisation_refractory-r1",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). First order in the class with the hydrogen terms of T13: C_H2^0.45 / (1 + K C_H2S (C_H2 of Ma / C_H2)^0.2)^2, the powers fitted on Korsten and Hoffmann's pilot (K0.1); K at 370 C on one hydrogen sulfide per sulfur. 95 kJ/mol for all classes (a stated fit between the read 62 to 104). Heat 60.4 kJ per mole of hydrogen (read). Ma's group 4 (4,6-dialkyl dibenzothiophenes); direct share 0.30 (read on nickel). Hydrogen per sulfur 2 on the direct route and 5 on the hydrogenation route (stoichiometry of a dibenzothiophene), weighted by the routes' rates. Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "desulfurisation",
+    "consumes": "sulfur",
+    "part": "refractory_sulfur",
+    "makes": "HydrogenSulfide",
+    "direct_share": 0.3,
+    "constant": 2.296989646341811e-07,
+    "reference_kelvin": 633.15,
+    "activation_joule_per_mole": 95000,
+    "hydrogen_order": 0.45,
+    "hydrogen_reference_concentration": 148.2169930074812,
+    "ratio_power": 0.2,
+    "hydrogen_sulfide_constant": 0.048097499999999994,
+    "hydrogen_sulfide_reference_kelvin": 643.15,
+    "hydrogen_sulfide_heat": 2761,
+    "size": "own",
+    "hydrogen_direct": 2,
+    "hydrogen_hydrogenation": 5,
+    "heat_joule_per_mole_hydrogen": 60400,
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}

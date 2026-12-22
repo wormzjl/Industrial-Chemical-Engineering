@@ -141,7 +141,16 @@ final class StructureRegistration {
             var shape = vessel.shape();
             var tower = shape.kind().coolingTower() ? shape.coolingTower() : null;
             // A shell boiler's drum registers with its boiler facts (steam generation batch, WP4): a boiler unit off every island.
-            var record = shape.kind() == EquipmentShape.Kind.SHELL_BOILER
+            // A trickle-bed reactor registers with its reactor facts (batch 2026-12-11-catalyst-trickle-bed, W2.1): a reactor
+            // unit off every island, from its shape (a design sent with it adds its catalysts, valves and sets). The design is
+            // the registration cell's (S1.6); once registered it lives in the unit's facts, which a refresh keeps wherever the
+            // cell then stands: the block entity's copy is the registration's input only.
+            var sent = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && level.getBlockEntity(node) instanceof EquipmentShellBlockEntity shell
+                    ? shell.reactorDesign().orElse(null) : null;
+            var record = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR
+                    ? world.placeReactor(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(),
+                    com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(shape, sent, com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts()))
+                    : shape.kind() == EquipmentShape.Kind.SHELL_BOILER
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
                     open(vessel), shape.fluidGeometry(), tower, shape.gridArea(), shape.operatingPressure(), shape.feedRate(), shape.washRatio());
@@ -186,6 +195,9 @@ final class StructureRegistration {
             if(level.hasChunkAt(node)&&record.device().position().equals(held)&&!record.device().ports().isEmpty()
                     &&level.getBlockEntity(node) instanceof EquipmentShellBlockEntity shell&&EquipmentStructure.ours(shell,vessel.origin(),vessel.shape())) {
                 if(vessel.shape().reservoir()&&!record.spec().geometry().equals(vessel.shape().fluidGeometry()))reregister(level,vessel,node,List.of());
+                // A trickle-bed reactor whose drawing lays out other zones, distributors or thermowells than its facts (final review
+                // FR-04) takes the drawing's, keeping its sets by place; its cycle moves the catalyst.
+                if(vessel.shape().kind()==EquipmentShape.Kind.TRICKLE_BED_REACTOR&&!com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(record.spec().reactor(),vessel.shape()).equals(record.spec().reactor()))reregister(level,vessel,node,List.of());
                 // A converter missing its facts or a hidden port (W3) is restated whole onto its vessel, which keeps what it holds.
                 if(converter&&world.converterDevices(record.device().id()).size()<3)reregister(level,vessel,node,List.of());
                 // So is a cooling tower missing a hidden port its layout serves (WP7).
@@ -383,6 +395,9 @@ final class StructureRegistration {
     /** {@link #ports(Level, Vessel)} of {@code shape} placed at {@code origin}, each cell's position given by {@code at}. */
     static List<PhysicalFluidTopology.Port> ports(EquipmentShape shape, BlockPos origin, java.util.function.Function<BlockPos, PhysicalFluidTopology.Position> at) {
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
+        // A trickle-bed reactor's four ports by role (W2.2): FEED, HYDROGEN and QUENCH the first, second and third BULK port, the
+        // EFFLUENT its LIQUID port, whatever order the drawing lists its nozzles in.
+        var reactorPorts = new java.util.TreeMap<Integer, PhysicalFluidTopology.Port>();
         var nozzles = shape.nozzles();
         var passages = new java.util.HashSet<EquipmentShape.Role>();
         for (var side : HeatSides.of(shape)) { passages.add(side.inlet()); passages.add(side.outlet()); }
@@ -422,7 +437,22 @@ final class StructureRegistration {
             // A desalter's two liquid outlets draw as a boot drum's (batch 2026-11-16-solute-reaction-system, WP6): its top outlet the
             // oil layer, its head's low outlet the water layer.
             if(shape.boot()||shape.kind()==EquipmentShape.Kind.DESALTER)phase=switch(nozzles.get(port.nozzle()).role()){case BOOT_DRAIN->PassiveNetwork.PhasePort.BOOT_WATER;case LIQUID_OUTLET->PassiveNetwork.PhasePort.BOOT_HC;default->phase;};
+            if (shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
+                int rank = switch (nozzles.get(port.nozzle()).role()) { case FEED -> 0; case HYDROGEN -> 1; case QUENCH -> 2; case EFFLUENT -> 3; default -> -1; };
+                if (rank < 0) continue;
+                reactorPorts.put(rank, new PhysicalFluidTopology.Port(at.apply(cell), face, rank == 3 ? PassiveNetwork.PhasePort.LIQUID : PassiveNetwork.PhasePort.BULK, role));
+                continue;
+            }
             ports.add(new PhysicalFluidTopology.Port(at.apply(cell), face, phase, role));
+        }
+        if (shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
+            // The engine reads a reactor's nozzles by their class and order (ReactorCut.Nozzle): with one role missing a later
+            // port would take its place, so a drawing without all four registers none (review W2R-13).
+            if (reactorPorts.size() != 4) {
+                com.wormzjl.icheme.IChemE.LOGGER.error("reactor status=NOZZLE_MISSING roles={}: a trickle bed needs FEED, HYDROGEN, QUENCH and EFFLUENT; it registers no ports", reactorPorts.keySet());
+                return List.of();
+            }
+            return List.copyOf(reactorPorts.values());
         }
         return ports;
     }
@@ -454,6 +484,8 @@ final class StructureRegistration {
                     EquipmentStructure.unitRecords(world, EquipmentStructure.heldAtNodes(world, level, vessel)).values().stream().map(r -> r.device().id()).toList()));
             return;
         }
+        // A reactor's zones drop their catalyst as items at each zone's state (W3.3).
+        if (vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) dropCatalyst(level, vessel);
         // A solid shell boiler's slot (WP4) drops its items, as a still's.
         if (vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER) dropStillFuel(level, vessel);
         var position = Positions.of(level, node(vessel));
@@ -716,6 +748,15 @@ final class StructureRegistration {
         });
     }
 
+    /** A removed reactor's catalyst (W3.3): each zone's items, in stacks of 64 at its state, at the vessel's node. */
+    private static void dropCatalyst(ServerLevel level, Vessel vessel) {
+        var at = node(vessel);
+        FluidWorldAuthority.find(level.getServer()).ifPresent(world -> EquipmentStructure.heldAt(world, Positions.of(level, at)).ifPresent(record -> {
+            for (var stack : world.takeReactorCatalyst(record.device().id()))
+                net.minecraft.world.Containers.dropItemStack(level, at.getX() + .5, at.getY() + .5, at.getZ() + .5, stack);
+        }));
+    }
+
     /**
      * A refreshed vessel or machine keeps its registration (decision D7): one queued edit moves it to its new node with
      * its new ports, and a vessel takes its new volume, level height and opening. It keeps its identity, its controls and
@@ -781,10 +822,12 @@ final class StructureRegistration {
                         // player's set points kept (an interface set the new size no longer takes reads the default again).
                         // An operating pressure that would stand as the set at or above the safety valve kept is refused: the
                         // former one stays (FluidDeviceSpec.refreshedOperatingPressure).
-                        .withDesalter(FluidDeviceSpec.refreshedOperatingPressure(spec, vessel.shape().operatingPressure(), relief == null ? 0 : spec.relief()), spec.desalterPressure(), spec.interfaceHeight() < .9 * vessel.shape().levelHeight() ? spec.interfaceHeight() : 0)
+                        .withDesalter(vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? 0 : FluidDeviceSpec.refreshedOperatingPressure(spec, vessel.shape().operatingPressure(), relief == null ? 0 : spec.relief()), spec.desalterPressure(), spec.interfaceHeight() < .9 * vessel.shape().levelHeight() ? spec.interfaceHeight() : 0)
                         .withDesalterFeed(vessel.shape().feedRate(), vessel.shape().washRatio(), spec.feedRate(), spec.washRatio())
                         // A shell boiler (WP4) keeps its set points, its area, rating and heater the drawing's; any other vessel its own.
-                        .withBoiler(vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER ? com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(spec.boiler(), vessel.shape()) : spec.boiler()));
+                        .withBoiler(vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER ? com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(spec.boiler(), vessel.shape()) : spec.boiler())
+                        // A trickle-bed reactor (W2.1) keeps its design, sets and pressure steps, its layout the drawing's.
+                        .withReactor(vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(spec.reactor(), vessel.shape()) : spec.reactor()));
         if (oldNode != null && !oldNode.equals(node) && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == device.id()) old.releaseIdentity();
         if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != device.id()) entity.bindIdentity(device.id());
         ShaftParts.structure(level, vessel.origin(), vessel.shape(), device.id());

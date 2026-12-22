@@ -251,7 +251,15 @@ public final class WorldTopologyLedger {
     public record Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
                            MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
                            Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
-                           Map<Long,IntegrityFacts> integrity,Map<Long,DesalterUnit> desalters,Map<Long,BufferUnit> buffers,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers) {
+                           Map<Long,IntegrityFacts> integrity,Map<Long,DesalterUnit> desalters,Map<Long,BufferUnit> buffers,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers,
+                           Map<Long,ReactorUnit> reactors) {
+        /** These facts with no reactor unit (batch 2026-12-11-catalyst-trickle-bed, W2.8). */
+        public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
+                        MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
+                        Map<Long,ColumnUnit> columns,Map<Long,ShaftUnit> shafts,Map<Long,com.wormzjl.icheme.science.machine.ElectricStore.Facts> stores,Map<Long,Double> health,Builds builds,Map<Long,StillUnit> stills,Map<Long,ConverterUnit> converters,
+                        Map<Long,IntegrityFacts> integrity,Map<Long,DesalterUnit> desalters,Map<Long,BufferUnit> buffers,Map<Long,BoilerUnit> boilers,Map<Long,TowerUnit> towers) {
+            this(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,Map.of());
+        }
         /** These facts with no tower unit (steam generation batch, WP7). */
         public Snapshot(long onlineTick,long nextIdentity,Map<Long,Registration> active,List<Event> events,
                         MaterialTotal constructed,MaterialTotal destroyed,FluidBasis basis,Map<UUID,RecoveredSolid> recoveries,Restated restated,
@@ -299,17 +307,17 @@ public final class WorldTopologyLedger {
                 if(changed==null)changed=new HashMap<>(active);
                 changed.put(r.device().id(),new Registration(r.device().withHeat(heat.withTransit(joule)),r.spec(),r.revision()));
             }
-            return changed==null?this:new Snapshot(onlineTick,nextIdentity,changed,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers);
+            return changed==null?this:new Snapshot(onlineTick,nextIdentity,changed,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors);
         }
         /** These facts on {@code basis}, which holds the same compounds ({@link FluidBasis#sameAs}): a load names the current package. */
         public Snapshot withBasis(FluidBasis basis){
             if(!this.basis.sameAs(basis))throw new IllegalArgumentException("Another basis needs a restatement, not a new name");
             // Every unit and store goes along (batch 2026-11-09-batch-distiller: the shaft units, stores and pump health were left behind).
-            return new Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers);
+            return new Snapshot(onlineTick,nextIdentity,active,events,constructed,destroyed,basis,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors);
         }
         public Snapshot {
             FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologySnapshots);
-            recoveries=Map.copyOf(recoveries);columns=Map.copyOf(columns);shafts=Map.copyOf(shafts);stores=Map.copyOf(stores);health=Map.copyOf(health);stills=Map.copyOf(stills);converters=Map.copyOf(converters);integrity=Map.copyOf(integrity);desalters=Map.copyOf(desalters);buffers=Map.copyOf(buffers);boilers=Map.copyOf(boilers);towers=Map.copyOf(towers);if(recoveries.size()>MAXIMUM_EVENTS)throw new IllegalArgumentException("Recovery queue is full");
+            recoveries=Map.copyOf(recoveries);columns=Map.copyOf(columns);shafts=Map.copyOf(shafts);stores=Map.copyOf(stores);health=Map.copyOf(health);stills=Map.copyOf(stills);converters=Map.copyOf(converters);integrity=Map.copyOf(integrity);desalters=Map.copyOf(desalters);buffers=Map.copyOf(buffers);boilers=Map.copyOf(boilers);towers=Map.copyOf(towers);reactors=Map.copyOf(reactors);if(recoveries.size()>MAXIMUM_EVENTS)throw new IllegalArgumentException("Recovery queue is full");
             if(onlineTick<0||nextIdentity<1||events.size()>MAXIMUM_EVENTS)throw new IllegalArgumentException("Invalid world topology snapshot");
             active=Map.copyOf(active);events=List.copyOf(events);Objects.requireNonNull(constructed);Objects.requireNonNull(destroyed);Objects.requireNonNull(restated);
             Objects.requireNonNull(basis);int count=basis.components().size();
@@ -352,6 +360,8 @@ public final class WorldTopologyLedger {
             for(var e:boilers.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||desalters.containsKey(u.id())||u.accounts().getFirst().account().moles().length!=count)throw new IllegalArgumentException("Invalid boiler unit "+e.getKey());}
             // A tower unit (steam generation batch, WP7): keyed by its basin's identity, its ports' identities given, on the basis.
             for(var e:towers.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||u.makeupIn()>=nextIdentity||u.makeupGive()>=nextIdentity||u.blowdownTake()>=nextIdentity||u.blowdownOut()>=nextIdentity||u.accounts().getFirst().account().moles().length!=count)throw new IllegalArgumentException("Invalid tower unit "+e.getKey());}
+            // A reactor unit (W2.8): keyed by its vessel's identity, on the basis, no desalter's or boiler's.
+            for(var e:reactors.entrySet()){var u=e.getValue();if(e.getKey()!=u.id()||u.id()>=nextIdentity||desalters.containsKey(u.id())||boilers.containsKey(u.id())||u.accounts().getFirst().account().moles().length!=count)throw new IllegalArgumentException("Invalid reactor unit "+e.getKey());}
             // A substation's buffer unit (batch 2026-12-01-control-system, brief 18): an identity of its own, beside the devices,
             // the column and shaft units; one unit per origin.
             var bufferCells=new HashSet<PhysicalFluidTopology.Position>();
@@ -426,6 +436,8 @@ public final class WorldTopologyLedger {
     private final LinkedHashMap<Long,BoilerUnit> boilers=new LinkedHashMap<>();
     // The cooling towers' makeup and blowdown units (steam generation batch, WP7), by their basins' identities.
     private final LinkedHashMap<Long,TowerUnit> towers=new LinkedHashMap<>();
+    // The trickle-bed reactor units (batch 2026-12-11-catalyst-trickle-bed, W2.8), by their vessels' identities.
+    private final LinkedHashMap<Long,ReactorUnit> reactors=new LinkedHashMap<>();
     // The substations' buffer units (batch 2026-12-01-control-system, brief 18), by identity, and each origin to its identity.
     private final LinkedHashMap<Long,BufferUnit> buffers=new LinkedHashMap<>();
     private final HashMap<PhysicalFluidTopology.Position,Long> bufferAt=new HashMap<>();
@@ -448,7 +460,7 @@ public final class WorldTopologyLedger {
         latest.putAll(active);latestAt.putAll(activeAt);
         // Every queued event must apply to the registry before it, in order, as when it was queued.
         for(var event:restored.events){check(latest,latestAt,event.edits);apply(latest,latestAt,event.edits);events.add(event);}
-        recoveries.putAll(restored.recoveries);columns.putAll(restored.columns);shafts.putAll(restored.shafts);for(var u:shafts.values())shaftAt.put(u.position(),u.id());stores=restored.stores;health=restored.health;integrity=restored.integrity;stills.putAll(restored.stills);converters.putAll(restored.converters);desalters.putAll(restored.desalters);boilers.putAll(restored.boilers);towers.putAll(restored.towers);
+        recoveries.putAll(restored.recoveries);columns.putAll(restored.columns);shafts.putAll(restored.shafts);for(var u:shafts.values())shaftAt.put(u.position(),u.id());stores=restored.stores;health=restored.health;integrity=restored.integrity;stills.putAll(restored.stills);converters.putAll(restored.converters);desalters.putAll(restored.desalters);boilers.putAll(restored.boilers);towers.putAll(restored.towers);reactors.putAll(restored.reactors);
         buffers.putAll(restored.buffers);for(var u:buffers.values())bufferAt.put(u.position(),u.id());
         paints.putAll(restored.builds.paints());structures.putAll(restored.builds.structures());racks.putAll(restored.builds.racks());names.putAll(restored.builds.names());ruptures.putAll(restored.builds.ruptures());builds=restored.builds;
         shared=restored;sharedVersion=version;
@@ -458,8 +470,8 @@ public final class WorldTopologyLedger {
     public Snapshot snapshot() {
         owned();
         if(builds==null)builds=new Builds(paints,structures,racks,names,ruptures);
-        if(sharedVersion!=version){shared=new Snapshot(onlineTick,nextIdentity,Map.copyOf(active),List.copyOf(events),constructed,destroyed,basis,Map.copyOf(recoveries),restated,Map.copyOf(columns),Map.copyOf(shafts),stores,health,builds,Map.copyOf(stills),Map.copyOf(converters),integrity,Map.copyOf(desalters),Map.copyOf(buffers),Map.copyOf(boilers),Map.copyOf(towers));sharedVersion=version;}
-        else if(shared.onlineTick!=onlineTick||shared.builds!=builds)shared=new Snapshot(onlineTick,shared.nextIdentity,shared.active,shared.events,shared.constructed,shared.destroyed,shared.basis,shared.recoveries,shared.restated,shared.columns,shared.shafts,shared.stores,shared.health,builds,shared.stills,shared.converters,shared.integrity,shared.desalters,shared.buffers,shared.boilers,shared.towers);
+        if(sharedVersion!=version){shared=new Snapshot(onlineTick,nextIdentity,Map.copyOf(active),List.copyOf(events),constructed,destroyed,basis,Map.copyOf(recoveries),restated,Map.copyOf(columns),Map.copyOf(shafts),stores,health,builds,Map.copyOf(stills),Map.copyOf(converters),integrity,Map.copyOf(desalters),Map.copyOf(buffers),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors));sharedVersion=version;}
+        else if(shared.onlineTick!=onlineTick||shared.builds!=builds)shared=new Snapshot(onlineTick,shared.nextIdentity,shared.active,shared.events,shared.constructed,shared.destroyed,shared.basis,shared.recoveries,shared.restated,shared.columns,shared.shafts,shared.stores,shared.health,builds,shared.stills,shared.converters,shared.integrity,shared.desalters,shared.buffers,shared.boilers,shared.towers,shared.reactors);
         return shared;
     }
     Set<Long> rupturesAt(PhysicalFluidTopology.Position pos){owned();return ruptures.getOrDefault(pos,Set.of());}
@@ -734,6 +746,24 @@ public final class WorldTopologyLedger {
         if(unit.accounts().getFirst().account().moles().length!=basis.components().size())throw new IllegalArgumentException("Tower account axis mismatch");
         towers.put(unit.id(),unit);version++;
     }
+    /** The trickle-bed reactor units (W2.8): a copy, by their vessels' identities. */
+    public Map<Long,ReactorUnit> reactors(){owned();return Map.copyOf(reactors);}
+    /** Reactor {@code id}'s unit, or null (none booked yet). */
+    public ReactorUnit reactor(long id){owned();return reactors.get(id);}
+    /** Installs or replaces a reactor's unit, keyed by its vessel's identity, on the basis. */
+    public void reactor(ReactorUnit unit) {
+        owned();if(unit.id()>=nextIdentity)throw new IllegalArgumentException("Invalid reactor identity "+unit.id());
+        if(unit.accounts().getFirst().account().moles().length!=basis.components().size())throw new IllegalArgumentException("Reactor account axis mismatch");
+        reactors.put(unit.id(),unit);version++;
+    }
+    /**
+     * A reactor gone from the registry, or no longer a reactor: its accounts leave the world, booked as destroyed, as a
+     * desalter's are. Its catalyst is its facts' (the structure drops it as items, W3), outside the fluid books.
+     */
+    public void removeReactor(long id) {
+        owned();var unit=reactors.remove(id);if(unit==null)return;
+        destroyed=destroyedPlus(unit.holdings(),Map.of());version++;
+    }
     /** A tower gone from the registry, or no longer a tower: its accounts leave the world, booked as destroyed, as a desalter's are. */
     public void removeTower(long id) {
         owned();var unit=towers.remove(id);if(unit==null)return;
@@ -757,6 +787,8 @@ public final class WorldTopologyLedger {
         for(var u:boilers.values()){for(var h:u.holdings())account(out,h.tags(),h.account(),axis);if(u.scaleKg()>0)out.merge(BoilerCut.SCALE_TAG,u.scaleKg(),Double::sum);}
         // The cooling towers' makeup and blowdown accounts (steam generation batch, WP7).
         for(var u:towers.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
+        // The trickle-bed reactors' accounts (W2.8).
+        for(var u:reactors.values())for(var h:u.holdings())account(out,h.tags(),h.account(),axis);
         for(var u:stills.values()){account(out,u.headTags(),u.head(),axis);account(out,u.ventingTags(),u.venting(),axis);}
         return out;
     }

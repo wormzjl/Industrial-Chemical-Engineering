@@ -21,14 +21,17 @@ import java.util.Set;
  * a release to the air. {@code solid}: the solid it becomes in a vessel (5.5). {@code sumGroup}: the group whose members'
  * contents on one carrier sum to at most {@code sumMaximum}, kg per kg (WP3b: the resins and asphaltenes of a cut), or null
  * with {@code sumMaximum} 0 for a tag in no group. {@code burnsTo} (WP9 P5): the compound burning makes of it, moles per
- * mole of the tag's unit (the sulfur tag's sulfur dioxide); empty for a tag that burns to nothing the air books.</p>
+ * mole of the tag's unit (the sulfur tag's sulfur dioxide); empty for a tag that burns to nothing the air books.
+ * {@code partOf} (K1 of batch 2026-12-12-catalyst-records): the parent tag a part tag is a part of; empty for a whole tag.
+ * A part moves and mixes as any tag of its class; on a cut's content block its value is its share of its parent there.</p>
  *
  * <p>The catalog reads the records ({@code MaterialCatalog.readTag}) and refuses each invalid field by name; this record
  * checks the same invariants again so that no invalid tag can be built.</p>
  */
 public record TagKind(String id, String revision, String source, Set<Carrier> carriers, TagClass tagClass,
         Stranded stranded, double molarMass, boolean particulate, Ion ion, Distribution distribution,
-        double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid, String sumGroup, double sumMaximum, Optional<BurnsTo> burnsTo) {
+        double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid, String sumGroup, double sumMaximum, Optional<BurnsTo> burnsTo,
+        Optional<String> partOf) {
     /** A tag id: lower case, digits and underscores, at most 64 characters. */
     public static final String ID_PATTERN = "[a-z][a-z0-9_]{0,63}";
 
@@ -87,6 +90,13 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
         }
     }
 
+    /** A whole tag, part of no other (before K1). */
+    public TagKind(String id, String revision, String source, Set<Carrier> carriers, TagClass tagClass,
+            Stranded stranded, double molarMass, boolean particulate, Ion ion, Distribution distribution,
+            double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid, String sumGroup, double sumMaximum, Optional<BurnsTo> burnsTo) {
+        this(id, revision, source, carriers, tagClass, stranded, molarMass, particulate, ion, distribution, maximumPerKgCarrier, hazard, solid, sumGroup, sumMaximum, burnsTo, Optional.empty());
+    }
+
     /** A tag that burns to nothing the air books (before WP9 P5). */
     public TagKind(String id, String revision, String source, Set<Carrier> carriers, TagClass tagClass,
             Stranded stranded, double molarMass, boolean particulate, Ion ion, Distribution distribution,
@@ -95,7 +105,7 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
     }
 
     public TagKind {
-        Objects.requireNonNull(burnsTo);
+        Objects.requireNonNull(burnsTo); Objects.requireNonNull(partOf);
         Objects.requireNonNull(id); Objects.requireNonNull(revision); Objects.requireNonNull(source);
         Objects.requireNonNull(tagClass); Objects.requireNonNull(ion); Objects.requireNonNull(distribution);
         Objects.requireNonNull(hazard); Objects.requireNonNull(solid);
@@ -110,6 +120,11 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
         if (solid.isPresent() && !particulate) throw new IllegalArgumentException("solid: only a particulate tag becomes a solid");
         if (sumGroup == null ? sumMaximum != 0 : !sumGroup.matches(ID_PATTERN) || !(sumMaximum > 0 && sumMaximum <= 1))
             throw new IllegalArgumentException("sum_group, maximum_sum_per_kg_carrier: both or neither, a group id " + ID_PATTERN + " and a maximum in (0, 1]");
+        if (partOf.isPresent()) {
+            if (!partOf.get().matches(ID_PATTERN) || partOf.get().equals(id)) throw new IllegalArgumentException("part_of: another tag's id " + ID_PATTERN + ", got " + partOf.get());
+            if (sumGroup != null) throw new IllegalArgumentException("part_of: a part is in no sum group");
+            if (burnsTo.isPresent()) throw new IllegalArgumentException("part_of: a part burns as its parent, it names no burns_to");
+        }
     }
 
     /** A tag in no sum group. */
@@ -118,6 +133,9 @@ public record TagKind(String id, String revision, String source, Set<Carrier> ca
             double maximumPerKgCarrier, Optional<MaterialCatalog.Hazard> hazard, Optional<Solid> solid) {
         this(id, revision, source, carriers, tagClass, stranded, molarMass, particulate, ion, distribution, maximumPerKgCarrier, hazard, solid, null, 0);
     }
+
+    /** Whether this tag is a part of another. */
+    public boolean part() { return partOf.isPresent(); }
 
     /** The JSON name of an enum constant: its name in lower case. */
     public static String jsonName(Enum<?> constant) { return constant.name().toLowerCase(Locale.ROOT); }

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "asphaltene_nickel",
+  "revision": "asphaltene_nickel-r1",
+  "source": "A solute tag of batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md section 4.2, CATALYST_WORK_PLAN.md section 2.1). A part of nickel: kg of the nickel the asphaltene clusters of a cut hold (carriers of 5 nm, read: Pham and others 2025); it leaves only as its asphaltene converts (asphaltene_conversion). On a cut's content block its value is its share of the cut's nickel, 1.26 a / (1.26 a + r) with a and r the cut's asphaltenes and resins (the enrichment 1.26 fitted on Alvarez and Ancheyta's pilot vanadium points, K0).",
+  "carriers": [
+    "pseudocomponents"
+  ],
+  "class": "dissolved",
+  "stranded": "stay",
+  "molar_mass_kg_per_mol": 0.058693,
+  "maximum_per_kg_carrier": 0.002,
+  "part_of": "nickel"
+}

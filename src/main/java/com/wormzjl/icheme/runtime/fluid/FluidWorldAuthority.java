@@ -86,6 +86,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     private long nextWaterCheck;
     final Stills stills;
     private final StillFuelInventory stillFuel = new StillFuelInventory(this);
+    private final ReactorCatalyst reactorCatalyst = new ReactorCatalyst(() -> ((FluidWorldAuthority) this).topology, id -> ((FluidWorldAuthority) this).reactors == null ? ((FluidWorldAuthority) this).topology.reactor(id) : ((FluidWorldAuthority) this).reactors.unit(id), id -> ((FluidWorldAuthority) this).reactors == null ? null : ((FluidWorldAuthority) this).reactors.operation().shown(id), this::reactorCatalystChanged);
     private final SavedChunkData chunkData = new SavedChunkData();
     private final SavedEquipment savedEquipment = new SavedEquipment();
     SavedEquipment savedEquipment(){return savedEquipment;}
@@ -97,6 +98,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     final DesalterCut desalters;
     /** The boiler units' accounts, port plans and cycles (steam generation batch, WP3). */
     final BoilerCut boilers;
+    final ReactorCut reactors;
     /** The boilers' heat sources (steam generation batch, WP4): their stacks' read for the flue display and the noise watch. */
     final BoilerHeaters boilerHeaters;
     /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
@@ -256,8 +258,29 @@ public final class FluidWorldAuthority implements AutoCloseable {
             public boolean boiler(long device){return topology.boiler(device)!=null;}
             public long nextCycle(long boiler){return boilers.operation().nextCycle(boiler);}
         });
+        // The trickle-bed reactor units (batch 2026-12-11-catalyst-trickle-bed, W2): their port nodes share the port hooks.
+        reactors=new ReactorCut(topology,runtime.coordinator(),registry::portOwner,model);
+        // Their tables on the workers (W2.6): the server thread runs no flash.
+        // The catalyst's wear (W3.4): its year from the config; a load or an unload asks the next cycle's table (no cycle runs from the item handler).
+        reactors.operation().catalystYear(IChemE::catalystYearHours);
+        reactorCatalyst.changed(reactors.operation()::catalystMoved);
+        // The catalyst a rebuilt reactor has no room for (review FR-04): items at the vessel's node, as a removed reactor's, once its chunk is loaded.
+        reactors.operation().catalystDrop((unit,zones)->{
+            var at=registrations().get(unit);if(at==null)return false;var position=at.device().position();
+            var level=server.getLevel(dimension(position.dimension()));var pos=new net.minecraft.core.BlockPos(position.x(),position.y(),position.z());
+            if(level==null||!level.hasChunkAt(pos))return false;
+            for(var zone:zones)for(int left=ReactorCatalyst.items(zone);left>0;left-=64)
+                net.minecraft.world.Containers.dropItemStack(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,com.wormzjl.icheme.world.item.CatalystItem.stack(zone.design(),zone.state(),Math.min(64,left)));
+            return true;
+        });
+        reactors.operation().solves((unit,unitModel,inputs,done)->{
+            var at=registrations().get(unit);if(at==null)return false;
+            var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
+            var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorTarget(dimension,unit),0,done);
+            return com.wormzjl.icheme.runtime.ProcessSolveServices.submitReactor(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorCommand(inputs,unitModel)).accepted();
+        });
         towers=new TowerCut(topology,runtime.coordinator(),registry::owner,model);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator())))))))));
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator()))))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -300,6 +323,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A boiler's planned drum set and blowdown target (steam generation batch, WP8): read at its cycle.
         // A cooling tower's planned blowdown target (WP8 after WP7): read at its cycle.
         towers.controlPlans(id->unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.TOWER_TDS));
+        // A reactor's planned quench sets (W4.3): the handle's index is the distributor's place from the top, from 1.
+        reactors.controlPlans((id,k)->controls==null?Double.NaN:controls.unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1));
         boilers.controlPlans(new BoilerCut.Plans(){
             public double pressure(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_PRESSURE);}
             public double tds(long id){return unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.BOILER_TDS);}
@@ -310,6 +335,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         integrity=new Integrity(topology,registry::owner,runtime.coordinator(),health,IChemE::integritySettings,new IntegrityHost(corrosionStandards(catalog,model)));shafts.integrity(integrity);
         desalters.operation().integrity(integrity);
         boilers.operation().integrity(integrity);
+        reactors.operation().integrity(integrity);
         // The reactions at their sites (WP4r): their coefficients at the walls' cadence, each island's plan read at its dispatch.
         reactions=new Reactions(topology,registry::owner,runtime.coordinator(),catalog.reactions(),IChemE::integritySettings);integrity.deposits(reactions::depositRate);integrity.booksCoke(reactions::booksCoke);integrity.salts(catalog.reactions());reactions.saltLoads(integrity::saltLoad);shafts.reactions(reactions);runtime.coordinator().tagPlans(reactions::plan);
         // CK-2b: a coked side burns by the combustion mechanism; its island's job computes the term.
@@ -419,6 +445,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public Optional<WorldTopologyLedger.Registration> at(PhysicalFluidTopology.Position position){owned();return registry.at(position);}
     /** The boiler units (steam generation batch): their cycles' readings and the kettles' heat source are reads. */
     public BoilerCut boilers(){owned();return boilers;}
+    /** The trickle-bed reactor units' line side and cycles. */
+    public ReactorCut reactors(){owned();return reactors;}
     /** The cooling towers' makeup and blowdown units (WP7). */
     public TowerCut towers(){owned();return towers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
@@ -1042,6 +1070,17 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** Shared by hoppers, the still menu, dismantling and the engine's fire. */
     public net.neoforged.neoforge.items.IItemHandler stillFuel(long pot){owned();return stillFuel.slot(pot);}
+    /** Reactor {@code reactor}'s zone {@code zone}: its catalyst's input and output slots (W3.1); null for none. */
+    public net.neoforged.neoforge.items.IItemHandler reactorCatalyst(long reactor,int zone){owned();return reactorCatalyst.zone(reactor,zone);}
+    /** Reactor {@code reactor}'s zone count (0 for none), and why its catalyst cannot move now (a {@code ReactorCatalyst.Refusal} name), or null. */
+    public int reactorZones(long reactor){owned();return reactorCatalyst.zones(reactor);}
+    /** The items reactor {@code reactor}'s zone {@code zone} holds, 0 for none. */
+    public int reactorCatalystItems(long reactor,int zone){owned();return reactorCatalyst.items(reactor,zone);}
+    /** Reactor {@code reactor}'s zone {@code zone}'s capacity in items at the design it holds, 0 for an empty zone. */
+    public int reactorCatalystCapacity(long reactor,int zone){owned();return reactorCatalyst.capacity(reactor,zone);}
+    public String reactorCatalystRefusal(long reactor){owned();var r=reactorCatalyst.refusal(reactor);return r==null?null:r.name().toLowerCase(java.util.Locale.ROOT);}
+    /** A removed reactor's catalyst as items, its zones emptied (W3.3). */
+    public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
     /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
     public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */
@@ -1378,6 +1417,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public @org.jetbrains.annotations.Nullable String stillSettings(long pot,double firing,double reflux){owned();if(closed)return "the fluid world is closed";return stills.settings(pot,firing,reflux);}
     /** A solid still's slot changed: its pot's island reads the fire again at its next slice (a wake, no solve). */
     void stillFuelChanged(long pot){owned();data.setDirty();Long island=registry.owner(pot);if(island!=null)runtime.coordinator().controlsMoved(List.of(island));}
+    /** A reactor zone's catalyst moved (W3.1): the facts are saved; the reactor's cycle reads them at its next job. */
+    void reactorCatalystChanged(long reactor){owned();data.setDirty();}
     /** The network package's formulas (atoms of C, H, N, O, S) in {@code model}'s conserved order, by component name. */
     static double[][] formulas(MaterialCatalog catalog,FluidThermodynamics model){return com.wormzjl.icheme.science.fluid.thermo.StockAxes.formulas(catalog,model);}
     /** The stock readings' axis of {@code model} ({@link com.wormzjl.icheme.science.fluid.thermo.StockAxes#contents}); null where the catalog cannot give them. */
@@ -1652,6 +1693,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure);}
     /** {@link #placeVessel} with a desalter's shape's design feed rate, kg/s, and wash ratio (D7; 0: none). */
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio);}
+    /** A trickle-bed reactor's vessel with its reactor facts {@code reactor} (W2.1): a reactor unit off every island. */
+    public WorldTopologyLedger.Registration placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor){owned();return placement.placeReactor(node,ports,volume,levelHeight,geometry,reactor);}
     /** A shell boiler's drum with its boiler facts {@code boiler} (steam generation batch, WP4): a boiler unit off every island. */
     public WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler){owned();return placement.placeBoiler(node,ports,volume,levelHeight,geometry,boiler);}
     /**
@@ -2381,6 +2424,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // So does a cut desalter's generator whose account holds a compound its island lacks (the island cut).
         desalters.grow(edits->submit(edits,topology.nextIdentity()));
         boilers.grow(edits->submit(edits,topology.nextIdentity()));
+        reactors.grow(edits->submit(edits,topology.nextIdentity()));
+        reactors.operation().submitSteps(edits->submit(edits,topology.nextIdentity()));
         // So does a tower's generator whose account holds a compound its island lacks (WP7).
         towers.grow(edits->submit(edits,topology.nextIdentity()));
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
@@ -3226,6 +3271,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 var unit=registration.apply(UnitPorts.owner(port));
                 if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                 if(DesalterCut.cut(unit))return desalters==null?Set.of():desalters.compoundsOf(port);
+                if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
                 return Set.of();
             }
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
@@ -3290,6 +3336,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A desalter unit's vessel is no island's member: it is presented with its port islands (batch 2026-11-26-desalter-unit).
         for(long unit:topology.desalters().keySet())for(var nozzle:DesalterCut.Nozzle.values()){Long port=registry.portOwner(new DesalterCut.Port(unit,nozzle,true).id());if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         for(long unit:topology.boilers().keySet())for(var nozzle:BoilerCut.Nozzle.values()){Long port=registry.portOwner(BoilerCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
+        for(long unit:topology.reactors().keySet())for(var nozzle:ReactorCut.Nozzle.values()){Long port=registry.portOwner(ReactorCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         if(options.debugChat()&&(lastDebugChat==Long.MIN_VALUE||topology.onlineTick()-lastDebugChat>=20)) {
             changed.stream().filter(s->s.status().startsWith("HELD")).findFirst().ifPresent(s->{
                 lastDebugChat=topology.onlineTick();String message="Fluid network "+s.id()+": "+s.status();if(message.length()>180)message=message.substring(0,180)+" (see log)";

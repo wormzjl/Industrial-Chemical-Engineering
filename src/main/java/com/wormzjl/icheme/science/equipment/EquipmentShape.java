@@ -51,11 +51,20 @@ import java.util.Objects;
  * <p>{@code outlet}: the quarter turns from the front a bottom outlet leaving through a skirt takes, an index into
  * {@link #SIDES} (owner request 2026-10-25: "make drum/reactor bottom outlet rotatable"): a skirted drum's on any side, a
  * trickle-bed reactor's effluent on the sides its design leaves free ({@link #outlets}); 0 for every other shape.
+ *
+ * <p>A trickle-bed reactor's stated vertical layout (shape fields 21, batch 2026-12-12-reactor-shape-fields, plan W1): its
+ * {@code zoneHeights}, m, top zone first, one per bed ({@code tangentLength} is the bed count), each the height its catalyst
+ * fills ({@link #MIN_ZONE_HEIGHT} to {@link #MAX_ZONE_HEIGHT}; empty: every bed its design's computed height); its
+ * {@code thermowells}, m above the bottom tangent line, at most {@link #MAX_THERMOWELLS} (empty: three per bed, as before
+ * the field); its {@code quenchMask}, bit {@code i} set when the distributor under zone {@code i + 1} injects quench
+ * ({@link #ALL_QUENCH}, every distributor injecting, as before the field; a bit past the last distributor stays set). A
+ * trickle-bed reactor only.
  */
 public record EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                              @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty, ExchangerType exchangerType,
                              BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
-                             double operatingPressure, double feedRate, double washRatio, Service service, BoilerHeater boilerHeater) {
+                             double operatingPressure, double feedRate, double washRatio, Service service, BoilerHeater boilerHeater,
+                             List<Double> zoneHeights, List<Double> thermowells, int quenchMask) {
     /** Legacy shells predate construction-time bypass piping. New designs make an explicit selection. */
     public enum ExchangerBypass {
         NONE, TUBE_PAIRED, SHELL_PAIRED;
@@ -131,7 +140,59 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /** This shell boiler heated by {@code value} (shape fields 20, WP4); every other field kept. */
     public EquipmentShape withBoilerHeater(BoilerHeater value) {
         return value == boilerHeater ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
-                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, value);
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, value, zoneHeights, thermowells, quenchMask);
+    }
+
+    /** The most beds a trickle-bed reactor states zones for, and the least and most height of one, m (shape fields 21, W1.1). */
+    public static final int MAX_ZONES = 4;
+    public static final double MIN_ZONE_HEIGHT = .5, MAX_ZONE_HEIGHT = 7;
+    /** The most thermowells a trickle-bed reactor states (shape fields 21, W1.1). */
+    public static final int MAX_THERMOWELLS = 12;
+    /** Every quench distributor injecting: the default {@link #quenchMask}, one bit for each of the {@link #MAX_ZONES} − 1. */
+    public static final int ALL_QUENCH = (1 << MAX_ZONES - 1) - 1;
+
+    /** A shape with no stated zones, thermowells or quench mask: every shape before shape fields 21. */
+    public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
+                          @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty,
+                          ExchangerType exchangerType, BatchStillOptions still, Metallurgy material, boolean demister, ExchangerBypass exchangerBypass,
+                          double operatingPressure, double feedRate, double washRatio, Service service, BoilerHeater boilerHeater) {
+        this(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material,
+                demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater, List.of(), List.of(), ALL_QUENCH);
+    }
+
+    /** This trickle-bed reactor with its zones stated, m, top first (shape fields 21, W1.1; empty: computed); every other field kept. */
+    public EquipmentShape withZones(List<Double> value) {
+        return value.equals(zoneHeights) ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater,
+                value, thermowells, quenchMask);
+    }
+
+    /**
+     * This trickle-bed reactor on a skirt {@code support} m high with its zones and quench mask stated at once (shape fields
+     * 21): a saved reactor is read so, the skirt its zones need first; every other field kept.
+     */
+    public EquipmentShape withStated(int support, List<Double> zones, int mask) {
+        return new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot, outlet, towerBank, duty,
+                exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater, zones, thermowells, mask);
+    }
+
+    /** This trickle-bed reactor with its thermowells stated, m above the bottom tangent line (shape fields 21; empty: three per bed). */
+    public EquipmentShape withThermowells(List<Double> value) {
+        return value.equals(thermowells) ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater,
+                zoneHeights, value, quenchMask);
+    }
+
+    /** This trickle-bed reactor with quench mask {@code value} (shape fields 21; {@link #ALL_QUENCH}: every distributor injects). */
+    public EquipmentShape withQuench(int value) {
+        return value == quenchMask ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater,
+                zoneHeights, thermowells, value);
+    }
+
+    /** Whether the distributor under zone {@code zone} (from 1, top first) injects quench. */
+    public boolean injects(int zone) {
+        return (quenchMask >> zone - 1 & 1) != 0;
     }
 
     /** A shape in its kind's default service ({@link Service#REBOILER}): every shape before shape fields 20. */
@@ -146,7 +207,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /** This kettle in service {@code value} (shape fields 20, WP5); every other field kept. */
     public EquipmentShape withService(Service value) {
         return value == service ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
-                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, value, boilerHeater);
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, value, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
 
     /** Whether this is a kettle whose shell is a boiler unit (WP5). */
@@ -162,9 +223,13 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 demister, exchangerBypass, 0,0, 0);
     }
 
-    /** The least and the most a desalter's operating pressure may be, Pa absolute: 10 kPa to 10 MPa over the ambient. */
+    /**
+     * The least and the most a desalter's operating pressure may be, Pa absolute: 10 kPa to 20 MPa over the ambient (the
+     * most 10 MPa until batch 2026-12-12-pressure-limit-20-mpa; a boiler's drum keeps its own top,
+     * {@code BoilerLaws.MAX_SET}).
+     */
     public static final double MIN_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e4,
-            MAX_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 1e7;
+            MAX_OPERATING_PRESSURE = com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE + 2e7;
     /** A desalter drafted by hand starts at this operating pressure, Pa absolute (owner decision O1: 12 bar). */
     public static final double DEFAULT_OPERATING_PRESSURE = 1.2e6;
     /** The most a desalter's design feed rate may be, kg/s, and its wash water ratio, a share of the crude by mass (D7). */
@@ -177,7 +242,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      */
     public EquipmentShape withOperatingPoint(double feed, double ratio) {
         return feed == feedRate && ratio == washRatio ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
-                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feed, ratio, service, boilerHeater);
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feed, ratio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
 
     /**
@@ -187,7 +252,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      */
     public EquipmentShape withOperatingPressure(double value) {
         return value == operatingPressure ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
-                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, value,feedRate, washRatio, service, boilerHeater);
+                outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, value,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
 
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
@@ -199,7 +264,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public EquipmentShape withExchangerBypass(ExchangerBypass value) {
         return value == exchangerBypass ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front,
-                support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value,operatingPressure,feedRate, washRatio, service, boilerHeater);
+                support, trays, connections, bank, boot, outlet, towerBank, duty, exchangerType, still, material, demister, value,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     /** A shape with no demister. */
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
@@ -213,7 +278,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * ({@code Separation.DEMISTER}). Not part of the layout: it changes no cell, nozzle or stamp. A drum only.
      */
     public EquipmentShape withDemister(boolean value) {
-        return value==demister?this:new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater);
+        return value==demister?this:new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,value,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     public EquipmentShape(Kind kind, double diameter, double tangentLength, Orientation orientation, Heading front, int support,
                           @Nullable ColumnTrays trays, List<Connection> connections, ProcessUnit.Bank bank, boolean boot, int outlet, TowerBank towerBank, MachineDuty duty) {
@@ -236,21 +301,21 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
      * material per structure). The material is not part of the layout: it changes no cell, nozzle or stamp.
      */
     public EquipmentShape withMaterial(Metallurgy value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,value,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     public EquipmentShape withExchangerType(ExchangerType value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,value,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,value,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     public EquipmentShape withTowerBank(TowerBank value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,value,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,value,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     /** This batch still with options {@code value} (shape fields 11, batch 2026-11-09-batch-distiller). */
     public EquipmentShape withStill(BatchStillOptions value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,front,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,value,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     /** This shape facing {@code value}, every other field kept. */
     public EquipmentShape withFront(Heading value) {
-        return new EquipmentShape(kind,diameter,tangentLength,orientation,value,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater);
+        return new EquipmentShape(kind,diameter,tangentLength,orientation,value,support,trays,connections,bank,boot,outlet,towerBank,duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,feedRate, washRatio, service, boilerHeater, zoneHeights, thermowells, quenchMask);
     }
     public com.wormzjl.icheme.science.fluid.network.CoolingTower coolingTower() {
         return kind==Kind.INDUCED_DRAFT_COOLING_TOWER
@@ -835,6 +900,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         if (service != Service.REBOILER && kind != Kind.KETTLE) throw new IllegalArgumentException("Only a kettle has a steam service");
         Objects.requireNonNull(boilerHeater, "boilerHeater");
         if (boilerHeater != BoilerHeater.SOLID && kind != Kind.SHELL_BOILER) throw new IllegalArgumentException("Only a shell boiler has a boiler heater");
+        zoneHeights = List.copyOf(zoneHeights);
+        thermowells = List.copyOf(thermowells);
+        if (kind != Kind.TRICKLE_BED_REACTOR && (!zoneHeights.isEmpty() || !thermowells.isEmpty() || quenchMask != ALL_QUENCH))
+            throw new IllegalArgumentException("Only a trickle-bed reactor states zones, thermowells and quench distributors");
         if (operatingPressure != 0 && (kind != Kind.DESALTER || !(operatingPressure >= MIN_OPERATING_PRESSURE && operatingPressure <= MAX_OPERATING_PRESSURE)))
             throw new IllegalArgumentException("Only a desalter has an operating pressure, " + MIN_OPERATING_PRESSURE + " to " + MAX_OPERATING_PRESSURE + " Pa: " + operatingPressure);
         if ((feedRate != 0 || washRatio != 0) && (kind != Kind.DESALTER || !(feedRate >= 0 && feedRate <= MAX_FEED_RATE) || !(washRatio >= 0 && washRatio <= MAX_WASH_RATIO)))
@@ -852,8 +921,9 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
             // A storage vessel's ports are fixed (owner decision 2026-10-21): it takes no side connections, as a unit takes none.
             if (trays != null || !connections.isEmpty()) throw new IllegalArgumentException("A " + kind.name().toLowerCase(java.util.Locale.ROOT)
                     + " has no trays and no side connections");
-            ProcessUnit.validate(kind, diameter, tangentLength, orientation, support, bank);
+            ProcessUnit.validate(kind, diameter, tangentLength, orientation, support, bank, zoneHeights, quenchMask);
             UnitDesign.of(kind).check(diameter, (int) tangentLength, duty);
+            if (kind == Kind.TRICKLE_BED_REACTOR) TrickleBedReactorDesign.checkStated(diameter, (int) tangentLength, zoneHeights, thermowells, quenchMask);
             if (boot) throw new IllegalArgumentException("Only a lying drum has a boot");
         } else {
             double minimum = minDiameter(kind, orientation), maximum = kind == Kind.COLUMN ? MAX_COLUMN_DIAMETER : MAX_DIAMETER;
@@ -890,7 +960,10 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 if (Math.abs(c.offset()) > across) throw new IllegalArgumentException("A side connection's offset is at most " + across + ", not " + c.offset());
             }
         }
-        if ((outlets(kind, diameter, tangentLength, orientation, support) >> outlet & 1) == 0)
+        // A trickle bed's sides follow the platforms its stated zones place (shape fields 21; a shape is not yet made here).
+        int sides = kind == Kind.TRICKLE_BED_REACTOR ? TrickleBedReactorDesign.outlets(diameter, (int) tangentLength, support, zoneHeights, quenchMask)
+                : outlets(kind, diameter, tangentLength, orientation, support);
+        if ((sides >> outlet & 1) == 0)
             throw new IllegalArgumentException("This " + kind.name().toLowerCase(java.util.Locale.ROOT) + "'s bottom outlet does not turn " + outlet + " quarter turns from the front");
     }
 
@@ -908,7 +981,12 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     /** Whether this shape's bottom outlet may face more than the front: the constructor shows its control. */
     public boolean outletTurns() {
-        return Integer.bitCount(outlets(kind, diameter, tangentLength, orientation, support)) > 1;
+        return Integer.bitCount(allowedOutlets()) > 1;
+    }
+
+    /** The sides this shape's bottom outlet may take ({@link #outlets}), its design's reading of the whole shape where it has one. */
+    public int allowedOutlets() {
+        return kind.designed() ? UnitDesign.of(kind).outlets(this) : outlets(kind, diameter, tangentLength, orientation, support);
     }
 
     /**
@@ -1127,7 +1205,8 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     /** Whether a structure of {@code kind} registers with the fluid engine ({@link #fluidDevice()}): the kinds whose material of construction matters (shape fields 13). */
     public static boolean fluidDevice(Kind kind) {
-        return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null;
+        return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null
+                || kind == Kind.TRICKLE_BED_REACTOR;
     }
 
     /** A vessel's skirt; a designed shape's supports are its own parts. */
@@ -1270,7 +1349,9 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public double levelHeight() {
         if (kind.coolingTower()) return com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH;
-        if (kind == Kind.KETTLE) return fluidGeometry().height();
+        // A trickle-bed reactor's (batch 2026-12-11-catalyst-trickle-bed, W2) is its drum's: a designed unit's overall length is its
+        // footprint's, not its vessel's height.
+        if (kind == Kind.KETTLE || kind == Kind.TRICKLE_BED_REACTOR) return fluidGeometry().height();
         if (kind.converter()) return tangentLength;
         if (kind == Kind.TANK) return fillHeight();
         if (kind == Kind.SPHERE) return diameter;

@@ -25,6 +25,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -142,7 +143,7 @@ public final class UnitDoors {
             case PRESSURE -> u.pressure().symbol();
             case TEMPERATURE -> u.temperature().symbol();
             case MEGAWATT -> "MW";
-            case PLAIN -> field.equals("area") ? "m²" : field.equals("tip") ? "m" : "";
+            case PLAIN -> field.equals("area") ? "m²" : field.equals("tip") ? "m" : field.equals("age_hours") ? "h" : "";
             case LENGTH -> "m";
             case LITRES -> "L";
             case HOURS -> "h";
@@ -249,6 +250,8 @@ public final class UnitDoors {
     /** The door of {@code id}, whose type has a door here: every lit unit but the column, which {@link ColumnDoors} builds. */
     public static Door door(SheetContext x, String id, Door.View view) {
         var unit = x.editor().unit(id);
+        // The trickle bed's designer (batch 2026-12-11-catalyst-trickle-bed, S2): pages of its own.
+        if (unit.type().equals(TrickleBedUnit.TYPE)) return TrickleBedDoor.door(x, id, view);
         var r = new Rows(x, unit);
         var u = x.units();
         Door.Glass glass = null;

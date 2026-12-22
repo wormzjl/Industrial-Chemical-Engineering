@@ -152,7 +152,7 @@ class UnitTextTest {
             fits(over, at + " display line", text(lang, C + held.key(), held.args()), MIDDLE);
             fits(over, at + " kind line", text(lang, V + "kind." + name + design.variant(shape)), DATASHEET);
             for (var line : design.datasheet(shape)) fits(over, at + " datasheet", text(lang, V + line.key(), line.args()), DATASHEET);
-            fits(over, at + " support line", text(lang, V + "unit_support." + name, shape.support()), DATASHEET);
+            fits(over, at + " support line", text(lang, V + "unit_support." + name + design.supportVariant(shape), shape.support()), DATASHEET);
         }
     }
 }

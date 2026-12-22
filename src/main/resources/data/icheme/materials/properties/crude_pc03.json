@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "icheme:crude_pc03",
   "component": "crude_pc03",
-  "revision": "crude-regrouped-r1",
+  "revision": "crude-regrouped-r2",
   "source": "TJL_PC03 of the project's DWSIM 10.2.3 characterisation of Tia Juana Light (tjl-ledezma2019-dwsim1023-13pc-r1) from the TBP data in Ledezma-Martinez, Design of Crude Oil Distillation Systems with Preflash Units, PhD thesis, University of Manchester (2019), taken from Watkins (1979) via Chen (2008), frozen as tjl19-dwsim-10.2.3-r1 and carried unchanged into the twelve-cut regrouping: Riazi (1986) molar mass, Riazi-Daubert (1985) Tc and Pc, PR78 acentric factor fitted to the normal boiling point.",
   "molecular_weight_kg_per_mol": 0.13159782984061172,
   "normal_boiling_point_kelvin": 431.8286802030456,
@@ -15,8 +15,8 @@
     "temperature_min_kelvin": 293.15,
     "temperature_max_kelvin": 900,
     "pressure_min_pascal": 100,
-    "pressure_max_pascal": 2000000,
-    "evidence": "Fluid network only (not the column range): the 298.15..900 K caloric fit continued to 293.15 K (the bundled ambient continuation qualified in the fluid-network batch, with the pure-component viscosity tables sampled from 293.15 K); 100 Pa..2 MPa is the span the network evaluates this record over (PR78 with every phase at its own pressure since P3 WP4; above 2 MPa this record is not qualified)."
+    "pressure_max_pascal": 20101325,
+    "evidence": "Fluid network only (not the column range): the 298.15..900 K caloric fit continued to 293.15 K (the bundled ambient continuation qualified in the fluid-network batch, with the pure-component viscosity tables sampled from 293.15 K); 100 Pa..20.101325 MPa (the ambient plus 20 MPa, the largest operating pressure) is the span the network evaluates this record over (PR78 with every phase at its own pressure since P3 WP4), qualified at 573.15 to 703.15 K with hydrogen and hydrogen sulfide by G3F12HydroprocessingRegionTest (batch 2026-12-12-pressure-limit-20-mpa, P0b of the catalyst work plan; 2 MPa until then)."
   },
   "estimated_heavy_residue": false,
   "ideal_gas_cp": {
@@ -81,10 +81,15 @@
     "asphaltenes": 0,
     "nickel": 0,
     "vanadium": 0,
+    "hindered_sulfur": 0,
+    "refractory_sulfur": 0,
+    "asphaltene_nickel": 0,
+    "asphaltene_vanadium": 0,
+    "saturable_hydrogen": 0.00693551,
     "holdup_weight": 0.0331253,
     "estimated": true,
-    "source": "Estimated default profile, written by tools/crude-grades/content-profile.mjs: nitrogen a*max(0,(theta-450)/500)^2, resins a*clamp((theta-650)/350,0,1)^1.5, asphaltenes, nickel and vanadium a*r with r 0.2, 0.5 and 1 on crude_pc10 to crude_pc12 and 0 below, theta the cut's mid boiling point in K; each a fitted so that the medium crude has 0.15 wt% nitrogen, 6 wt% resins, 4 wt% asphaltenes (Alaska North Slope [2015], ECCC 2713.1: Environment and Climate Change Canada, Crude Oil and Petroleum Product Database 2021-01-22, Open Government Licence - Canada), 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags (batch 2026-11-16-solute-reaction-system); in no identity. holdup_weight (r3): a construction, not a measurement (no data of salt per cut exists): h = ln(1 + mu_cut/mu_water)/sigma_ow^1.2 at 393.15 K over crude_pc12's, mu_cut the liquid viscosity table, sigma_ow = sigma_water - sigma_cut (Antonoff's rule), sigma_cut by Brock and Bird (1955) from the pr78 critical point and the normal boiling point, water 0.2321 mPa s (IAPWS 2008) and 54.96 mN/m (IAPWS 2014); the shape from Stokes settling (d^2/mu) with a Hinze (1955) drop d ~ sigma^0.6, the viscosity by its logarithm as an oil's blends.",
-    "revision": "content-profile-r3"
+    "source": "Estimated default profile, written by tools/crude-grades/content-profile.mjs: nitrogen a*max(0,(theta-450)/500)^2, resins a*clamp((theta-650)/350,0,1)^1.5, asphaltenes, nickel and vanadium a*r with r 0.2, 0.5 and 1 on crude_pc10 to crude_pc12 and 0 below, theta the cut's mid boiling point in K; each a fitted so that the medium crude has 0.15 wt% nitrogen, 6 wt% resins, 4 wt% asphaltenes (Alaska North Slope [2015], ECCC 2713.1: Environment and Climate Change Canada, Crude Oil and Petroleum Product Database 2021-01-22, Open Government Licence - Canada), 15 mg/kg nickel and 40 mg/kg vanadium. Data for the solute tags (batch 2026-11-16-solute-reaction-system); in no identity. holdup_weight (r3): a construction, not a measurement (no data of salt per cut exists): h = ln(1 + mu_cut/mu_water)/sigma_ow^1.2 at 393.15 K over crude_pc12's, mu_cut the liquid viscosity table, sigma_ow = sigma_water - sigma_cut (Antonoff's rule), sigma_cut by Brock and Bird (1955) from the pr78 critical point and the normal boiling point, water 0.2321 mPa s (IAPWS 2008) and 54.96 mN/m (IAPWS 2014); the shape from Stokes settling (d^2/mu) with a Hinze (1955) drop d ~ sigma^0.6, the viscosity by its logarithm as an oil's blends. r4 (batch 2026-12-12-catalyst-records, K1): hindered_sulfur and refractory_sulfur are shares of the cut's sulfur, together 0 at a normal boiling point of 270 C rising linearly to 0.6 from 350 C, split 26 to 15 (a fit on S. Ma, K. Sakanishi and I. Mochida, Ind. Eng. Chem. Res. 33 (1994) 218, groups 3 and 4); asphaltene_nickel and asphaltene_vanadium are shares of the cut's nickel and vanadium, 1.26 a / (1.26 a + r) of its asphaltenes a and resins r (the enrichment fitted on Alvarez and Ancheyta's pilot vanadium points, tools/catalyst-law); saturable_hydrogen, kg of hydrogen per kg, is half a mole per mole of aromatic carbon, the aromatic share 0.4 (2.2 - H/C) of the cut's formula (a fit).",
+    "revision": "content-profile-r4"
   },
   "combustion": {
     "lower_heating_value_j_per_mol": 5712157.567984247,

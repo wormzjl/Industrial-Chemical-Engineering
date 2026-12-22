@@ -238,6 +238,20 @@ public enum Limit {
     /** The field's power at the vessel's temperature against the transformer's rating (the field at 150 °C). */
     DESALTER_POWER(SHOULD, given(Sense.MOST), "kW", "World: `DesalterField.rated`"),
 
+    // ---- Trickle-bed reactors (batch 2026-12-11-catalyst-trickle-bed, S1.5): the reactor the player set up, rated, never sized ----
+    /** The pressure drop at a zone's bottom against its catalyst's crush strength: the zone nearest its limit. */
+    REACTOR_CRUSH(MUST, given(Sense.MOST), "kPa", "World: `Pellet.crushStrength`, the bed's `PRESSURE_DROP_HIGH`"),
+    /** A zone's outlet against its catalyst's limit temperature, where the catalyst sinters: the zone nearest its limit. */
+    REACTOR_LIMIT(MUST, given(Sense.MOST), "°C", "World: `Pellet.limitKelvin`, the bed's `EXCURSION`"),
+    /** 1 where a liquid and a gas reach every zone that holds catalyst, the trickle bed's two phases; 0 where one is missing. */
+    REACTOR_TRICKLE(MUST, least(1), "", "World: `BedHydraulics`, the bed's `DRY_ZONE`"),
+    /** The least wetted share of a zone's catalyst. */
+    REACTOR_WETTING(SHOULD, least(com.wormzjl.icheme.science.reactor.BedSolve.LOW_WETTING), "", "World: `BedSolve.LOW_WETTING`"),
+    /** A zone's rise against 30 K, 20 K on an acid catalyst ({@link ReactorSizing#RISE}): the zone nearest its limit. */
+    REACTOR_RISE(SHOULD, given(Sense.MOST), "K", "CATALYST_REACTOR_PLAN.md section 7"),
+    /** A quench valve's flow taken against its capacity: the valve nearest its limit. */
+    REACTOR_QUENCH(SHOULD, given(Sense.MOST), "kg/s", "World: the valve's capacity, `BedCycle`'s `QUENCH_SHORT`"),
+
     // ---- Tanks and spheres ----
     TANK_VOLUME(MUST, most(EquipmentShape.MAX_VOLUME), "m³", "World", QUIET),
     TANK_DIAMETER(MUST, size(EquipmentShape.Kind.TANK), "m", "World", QUIET),
@@ -397,7 +411,7 @@ public enum Limit {
 
     private static Bound size(EquipmentShape.Kind kind) {
         var design = UnitDesign.of(kind);
-        return within(design.minSize(), design.maxSize());
+        return within(design.leastSize(), design.maxSize());
     }
 
     public Kind kind() {

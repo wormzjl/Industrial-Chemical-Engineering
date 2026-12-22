@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.equipment;
 
+import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,8 +15,11 @@ import org.jetbrains.annotations.Nullable;
  * @param count  how many stand in parallel on its row (D16): the constructor builds one, the player builds this many
  * @param shape  what the constructor builds, heading north on its least support
  * @param column a column's design, with its components and member counts; null for every other kind
+ * @param reactor a trickle-bed reactor's design (batch 2026-12-11-catalyst-trickle-bed, S1.6): its zones with the catalyst each is
+ *                meant to hold at 0 kg, its distributors, thermowells and sets; the shape is the one it builds ({@link ReactorLayout}).
+ *                Null for every other kind
  */
-public record SentDesign(String tag, String member, int count, EquipmentShape shape, @Nullable ColumnDesign column) {
+public record SentDesign(String tag, String member, int count, EquipmentShape shape, @Nullable ColumnDesign column, @Nullable ReactorDesign reactor) {
     /** The most designs a block holds, and the longest tag and member key. */
     public static final int MAX = 64, MAX_TAG = 64;
     /** The most units one row stands in parallel. */
@@ -28,6 +32,14 @@ public record SentDesign(String tag, String member, int count, EquipmentShape sh
         if (tag.length() > MAX_TAG || member.length() > MAX_TAG) throw new IllegalArgumentException("A tag or member key over " + MAX_TAG + " characters");
         if (count < 1 || count > MAX_COUNT) throw new IllegalArgumentException("Count " + count + " outside 1 to " + MAX_COUNT);
         if (shape.column() != (column != null)) throw new IllegalArgumentException("A column's design goes with a column's shape, and only with one");
+        if ((shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) != (reactor != null))
+            throw new IllegalArgumentException("A reactor's design goes with a trickle bed's shape, and only with one");
+        if (reactor != null && !ReactorLayout.builds(reactor, shape)) throw new IllegalArgumentException("The reactor's design does not build its shape");
+    }
+
+    /** A design of any kind but a trickle-bed reactor, which carries its own design. */
+    public SentDesign(String tag, String member, int count, EquipmentShape shape, @Nullable ColumnDesign column) {
+        this(tag, member, count, shape, column, null);
     }
 
     /** A column's design on its own: its shape on the least skirt. A calculator's Save design is one of these, with no tag. */

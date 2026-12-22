@@ -346,6 +346,58 @@
       { "anchor": "inventory" }
     ]
   },
+  "reactor_catalyst.slots": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "load" },
+      { "anchor": "unload" },
+      { "anchor": "zones" },
+      { "anchor": "catalyst" },
+      { "anchor": "display" },
+      { "anchor": "inventory" }
+    ]
+  },
+  "catalyst_shop.design": {
+    "show": "hydrotreating/shop",
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:catalyst_shop.group.form" },
+      { "anchor": "group:catalyst_shop.group.texture" },
+      { "anchor": "group:catalyst_shop.group.metals" },
+      { "anchor": "glass" },
+      { "anchor": "group:catalyst_shop.group.saved" },
+      { "anchor": "save" }
+    ]
+  },
+  "catalyst_shop.test": {
+    "show": "hydrotreating/test",
+    "stops": [
+      { "anchor": "tab:test" },
+      { "anchor": "run" },
+      { "anchor": "group:catalyst_shop.group.feed" },
+      { "anchor": "glass" }
+    ]
+  },
+  "catalyst_shop.make": {
+    "show": "hydrotreating/make",
+    "stops": [
+      { "anchor": "tab:make" },
+      { "anchor": "count" },
+      { "anchor": "make_delivery:presulfided" },
+      { "anchor": "make" },
+      { "anchor": "output" }
+    ]
+  },
+  "catalyst_shop.regenerate": {
+    "show": "hydrotreating/regenerate",
+    "stops": [
+      { "anchor": "tab:regenerate" },
+      { "anchor": "input" },
+      { "anchor": "burn_temperature" },
+      { "anchor": "regenerate" },
+      { "anchor": "output" }
+    ]
+  },
   "substation.overview": {
     "show": "control/reserve",
     "stops": [
@@ -604,6 +656,33 @@
       { "anchor": "status" }
     ]
   },
+  "fluid_device.reactor": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:device_group.reactor_zones" },
+      { "anchor": "group:device_group.reactor_quench" },
+      { "anchor": "status" }
+    ]
+  },
+  "fluid_device.quench": {
+    "stops": [
+      { "anchor": "group:device_group.reactor_outlet" },
+      { "anchor": "group:2" },
+      { "anchor": "glass" },
+      { "anchor": "tab:overview" }
+    ]
+  },
+  "fluid_device.catalyst": {
+    "stops": [
+      { "anchor": "reactor_catalyst_open" },
+      { "anchor": "group:1" },
+      { "anchor": "glass" },
+      { "anchor": "status" }
+    ]
+  },
   "fluid_device.generator": {
     "show": "still/charge",
     "stops": [
@@ -650,6 +729,54 @@
       {"anchor": "custom"},
       {"anchor": "bare"},
       {"anchor": "save"}
+    ]
+  },
+  "simulator.reactor_reactor": {
+    "show": "hydrotreating/simulate",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "group:flowsheet.door.group.vessel"},
+      {"anchor": "group:flowsheet.door.group.zones"},
+      {"anchor": "group:flowsheet.door.group.distributors"},
+      {"anchor": "group:flowsheet.door.group.thermowells"},
+      {"anchor": "glass"},
+      {"anchor": "status"}
+    ]
+  },
+  "simulator.reactor_catalyst": {
+    "show": "hydrotreating/design",
+    "stops": [
+      {"anchor": "zone_next"},
+      {"anchor": "pick/0"},
+      {"anchor": "copy_item"},
+      {"anchor": "group:flowsheet.door.reactor.design"},
+      {"anchor": "glass"}
+    ]
+  },
+  "simulator.reactor_profiles": {
+    "stops": [
+      {"anchor": "curve/0"},
+      {"anchor": "glass"},
+      {"anchor": "group:flowsheet.door.reactor.bed"},
+      {"anchor": "group:flowsheet.door.group.zones"},
+      {"anchor": "group:flowsheet.door.group.thermowells"}
+    ]
+  },
+  "simulator.reactor_life": {
+    "show": "hydrotreating/wear",
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "age_hours"},
+      {"anchor": "span"},
+      {"anchor": "group:flowsheet.door.reactor.plugged_group"}
+    ]
+  },
+  "simulator.reactor_equipment": {
+    "show": "hydrotreating/build",
+    "stops": [
+      {"anchor": "group:flowsheet.door.group.vessel"},
+      {"anchor": "group:flowsheet.door.reactor.loads"},
+      {"anchor": "glass"}
     ]
   },
   "simulator.unit": {

@@ -28,5 +28,9 @@ class SheetConditionTest {
         assertFalse(heat.matches(SmallUnitRecorder.withHeater(sheet, SmallUnitData.lowered().heaterKelvin()), false), "but run");
         assertEquals(SmallUnitData.bundled().heaterKelvin(), sheet.units().stream().filter(u -> u.id().equals(SmallUnitRecorder.HEATER)).findFirst().orElseThrow().params().number("temperature", Double.NaN), 1e-9, "the recording's bundled outlet is the example's");
         assertThrows(IllegalArgumentException.class, () -> new SheetCondition(Optional.of(0.0)));
+        // FR-42: a unit of a type on the sheet that ran (the hydrotreating chapter's trickle bed).
+        assertFalse(new SheetCondition(Optional.empty(), Optional.empty(), Optional.of(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE)).matches(sheet, true), "no trickle bed on the crude unit");
+        assertTrue(new SheetCondition(Optional.empty(), Optional.empty(), Optional.of(SheetCondition.FIRED_HEATER)).matches(sheet, true), "a fired heater is on it");
+        assertFalse(new SheetCondition(Optional.empty(), Optional.empty(), Optional.of(SheetCondition.FIRED_HEATER)).matches(sheet, false), "but run");
     }
 }

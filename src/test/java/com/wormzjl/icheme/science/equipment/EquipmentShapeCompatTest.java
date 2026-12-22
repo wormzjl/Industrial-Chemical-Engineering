@@ -125,7 +125,17 @@ class EquipmentShapeCompatTest {
         double boiler = UnitDesign.of(Kind.SHELL_BOILER).startSize();int shell = UnitDesign.of(Kind.SHELL_BOILER).defaultLength(boiler);
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.EAST, 0).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
         shapes.add(EquipmentShape.unit(Kind.SHELL_BOILER, boiler, shell, Heading.SOUTH, 0).withBoilerHeater(EquipmentShape.BoilerHeater.ELECTRIC));
+        // Shape fields 21 (batch 2026-12-12-reactor-shape-fields, W1): a 3 m trickle bed of three stated zones whose top
+        // distributor only redistributes, with stated thermowells.
+        shapes.add(statedReactor());
         return shapes;
+    }
+
+    /** A 3 m trickle bed of zones 3.5, 4.5 and 6 m, its distributor under the top zone not injecting, seven thermowells. */
+    static EquipmentShape statedReactor() {
+        int skirt = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3);
+        return EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, skirt).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b110)
+                .withThermowells(List.of(1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5));
     }
 
     /**
@@ -247,6 +257,25 @@ class EquipmentShapeCompatTest {
     }
 
     /**
+     * The largest operating pressure is 20 MPa over the ambient (batch 2026-12-12-pressure-limit-20-mpa): a desalter saved at
+     * 15 MPa reads back with no repair; one saved at 21 MPa is dropped and named.
+     */
+    @Test
+    void aDesaltersOperatingPressureReadsUpTo20MegapascalsOverTheAmbient() {
+        var desalter = EquipmentShape.unit(Kind.DESALTER, 4.5, 11, Heading.NORTH, 0);
+        var high = desalter.withOperatingPressure(15e6);
+        var read = EquipmentShellBlockEntity.readShape(saved(high));
+        assertEquals(high, read.shape());
+        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        var over = saved(high);
+        over.putDouble("OperatingPressure", 21e6);
+        var repaired = EquipmentShellBlockEntity.readShape(over);
+        assertEquals(desalter, repaired.shape());
+        assertEquals(List.of("operating pressure 2.1E7 Pa on a desalter -> none"), repaired.repairs());
+        assertThrows(IllegalArgumentException.class, () -> desalter.withOperatingPressure(21e6));
+    }
+
+    /**
      * A drum's demister (shape fields 14): saved only when it has one, so a drum without keeps its tags of before the
      * field; absent reads none with no repair; one saved on a structure that is no drum is dropped and named. Not part of
      * the layout; only a drum carries it.
@@ -352,6 +381,98 @@ class EquipmentShapeCompatTest {
         assertEquals(EquipmentShape.BoilerHeater.SOLID, onDrum.shape().boilerHeater());
         assertEquals(List.of("boiler heater ELECTRIC on a drum -> solid"), onDrum.repairs());
         assertThrows(IllegalArgumentException.class, () -> EquipmentShape.drum(2, 4, Orientation.VERTICAL, Heading.NORTH, 2).withBoilerHeater(EquipmentShape.BoilerHeater.FUEL));
+    }
+
+    /**
+     * A trickle bed's stated zones, thermowells and quench mask (shape fields 21, batch 2026-12-12-reactor-shape-fields, W1.2):
+     * saved by name only when stated and read back with no repair; absent reads the computed beds, three thermowells a bed and
+     * every distributor injecting; a damaged, out-of-range or misplaced one is dropped, a named repair, the rest kept.
+     */
+    @Test
+    void aTrickleBedsStatedFieldsRoundTripAndRepairByName() {
+        var stated = statedReactor();
+        var plain = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, 3, 3, Heading.NORTH, stated.support());
+        var bare = saved(plain);
+        for (var key : List.of("ZoneHeights", "Thermowells", "QuenchMask")) assertFalse(bare.contains(key), key + " is written only when stated");
+        var tag = saved(stated);
+        assertEquals(3, tag.getList("ZoneHeights", net.minecraft.nbt.Tag.TAG_DOUBLE).size());
+        assertEquals(7, tag.getList("Thermowells", net.minecraft.nbt.Tag.TAG_DOUBLE).size());
+        assertEquals(0b110, tag.getInt("QuenchMask"));
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(stated, read.shape());
+        assertTrue(read.repairs().isEmpty(), read.repairs().toString());
+        var old = tag.copy();old.remove("ZoneHeights");old.remove("Thermowells");old.remove("QuenchMask");
+        var absent = EquipmentShellBlockEntity.readShape(old);
+        assertEquals(plain, absent.shape());
+        assertTrue(absent.repairs().isEmpty());
+        // A zone over 7 m: the zones are dropped; the mask and the thermowells, inside the computed beds' 16.6 m, stay.
+        var tall = tag.copy();var zones = new net.minecraft.nbt.ListTag();
+        for (double h : List.of(3.5, 7.5, 6.0)) zones.add(net.minecraft.nbt.DoubleTag.valueOf(h));
+        tall.put("ZoneHeights", zones);
+        var repaired = EquipmentShellBlockEntity.readShape(tall);
+        assertEquals(plain.withQuench(0b110).withThermowells(stated.thermowells()), repaired.shape());
+        assertEquals(List.of("zone heights [3.5, 7.5, 6.0] on a trickle_bed_reactor -> computed"), repaired.repairs());
+        var damaged = tag.copy();damaged.putString("Thermowells", "1, 2");
+        var unwelled = EquipmentShellBlockEntity.readShape(damaged);
+        assertEquals(stated.withThermowells(List.of()), unwelled.shape());
+        assertEquals(List.of("thermowells damaged on a trickle_bed_reactor -> three a bed"), unwelled.repairs());
+        var mask = tag.copy();mask.putInt("QuenchMask", 0b010);
+        var masked = EquipmentShellBlockEntity.readShape(mask);
+        assertEquals(EquipmentShape.ALL_QUENCH, masked.shape().quenchMask());
+        assertEquals(List.of("quench mask 2 on a trickle_bed_reactor -> every distributor"), masked.repairs());
+        var drum = saved(EquipmentShape.drum(2, 4, Orientation.VERTICAL, Heading.NORTH, 2));
+        drum.put("ZoneHeights", tag.get("ZoneHeights").copy());drum.putInt("QuenchMask", 0);drum.put("Thermowells", tag.get("Thermowells").copy());
+        var onDrum = EquipmentShellBlockEntity.readShape(drum);
+        assertEquals(EquipmentShape.drum(2, 4, Orientation.VERTICAL, Heading.NORTH, 2), onDrum.shape());
+        assertEquals(List.of("zone heights [3.5, 4.5, 6.0] on a drum -> computed", "quench mask 0 on a drum -> every distributor",
+                "thermowells [1.0, 3.0, 5.5, 8.0, 10.5, 13.0, 15.5] on a drum -> three a bed"), onDrum.repairs());
+    }
+
+    /**
+     * A saved reactor whose skirt is under its zones' least support (the main thread, 2026-12-12): the 1 m reactor of four
+     * 0.5 m zones saved on 3 m loads on 5 m, its zones, mask and thermowells kept, with one repair line; nothing else changes.
+     */
+    @Test
+    void aSavedReactorsSkirtRisesToItsZonesLeastSupport() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var zones = List.of(.5, .5, .5, .5);
+        var wells = List.of(.5, 1.5, 2.5);
+        var raised = EquipmentShape.unit(kind, 1, 4, Heading.NORTH, 5).withZones(zones).withQuench(0b101).withThermowells(wells);
+        assertEquals(5, ProcessUnit.minSupport(kind, 1, 4, zones, 0b101));
+        var tag = saved(raised);
+        tag.putInt("Support", 3);
+        var read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(raised, read.shape());
+        assertEquals(List.of("support 3 -> 5 (its zones' least)"), read.repairs());
+    }
+
+    /**
+     * A saved trickle bed whose stated zones allow a lower skirt than its computed beds keeps that skirt: four 7 m zones in a
+     * 0.4 m pilot stand on 3 m, where its computed four beds need 5 m; a lower skirt still rises to the zones' least.
+     */
+    @Test
+    void aSavedReactorKeepsTheLowerSkirtItsZonesAllow() {
+        var kind = Kind.TRICKLE_BED_REACTOR;
+        var tall = List.of(7., 7., 7., 7.);
+        int computed = ProcessUnit.minSupport(kind, .4, 4), least = ProcessUnit.minSupport(kind, .4, 4, tall, EquipmentShape.ALL_QUENCH);
+        assertEquals(List.of(5, 3), List.of(computed, least));
+        var low = EquipmentShape.unit(kind, .4, 4, Heading.NORTH, computed).withStated(least, tall, EquipmentShape.ALL_QUENCH).withThermowells(List.of(1., 20.));
+        var read = EquipmentShellBlockEntity.readShape(saved(low));
+        assertEquals(List.of(), read.repairs());
+        assertEquals(low, read.shape());
+        var tag = saved(low);
+        tag.putInt("Support", 2);
+        read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(low, read.shape());
+        assertEquals(List.of("support 2 -> 3 (its zones' least)"), read.repairs());
+        // Zones it refuses are dropped, and the skirt read on the computed beds' least says it rose.
+        tag = saved(low);
+        var refused = new net.minecraft.nbt.ListTag();
+        for (double h : List.of(9., 7., 7., 7.)) refused.add(net.minecraft.nbt.DoubleTag.valueOf(h));
+        tag.put("ZoneHeights", refused);
+        read = EquipmentShellBlockEntity.readShape(tag);
+        assertEquals(computed, read.shape().support());
+        assertTrue(read.repairs().contains("support 3 -> 5"), read.repairs().toString());
     }
 
     /** A constructor's draft keeps its demister across a save and a load and a form switch, and builds it only on a drum. */
@@ -563,7 +684,7 @@ class EquipmentShapeCompatTest {
             for (var key : tag.getAllKeys()) {
                 var less = tag.copy();less.remove(key);
                 var below = EquipmentShellBlockEntity.belowShapeFields(less);
-                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Service", "BoilerHeater", "Name").contains(key)) {
+                if (List.of("Material", "Demister", "Components", "Turns", "Operating", "OperatingPressure", "Service", "BoilerHeater", "ZoneHeights", "Thermowells", "QuenchMask", "Name").contains(key)) {
                     assertNull(below, key + " is optional: " + shape);
                     continue;
                 }
@@ -896,9 +1017,9 @@ class EquipmentShapeCompatTest {
      * column's member counts; 7: a column's water trim count and its air-then-water condenser; 8: a machine's design
      * point; 11: a batch still's options; 12: what holds a column's vacuum top; 13: the material of construction; 14: a
      * drum's demister; 15: a column's clean hydraulic reference; 16: designer specifications by assembly slot; 19: a
-     * desalter's operating pressure; 20: a kettle's service).
+     * desalter's operating pressure; 20: a kettle's service; 21: a trickle bed's stated zones, thermowells and quench mask).
      */
-    private static final int SHAPE_FIELDS = 20;
+    private static final int SHAPE_FIELDS = 21;
 
 
     /**
@@ -913,7 +1034,7 @@ class EquipmentShapeCompatTest {
             var written = Path.of("build/compat/equipment/shapes-" + SHAPE_FIELDS + ".snbt");Files.createDirectories(written.getParent());
             var lines = new ArrayList<String>();
             for (var shape : everyKind()) {
-                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
+                var entry = new CompoundTag();entry.put("Saved", saved(shape));entry.putString("Expected", shape.toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]"));lines.add(entry.toString());
             }
             Files.write(written, lines, StandardCharsets.UTF_8);
             fail("No corpus file of shape fields " + SHAPE_FIELDS + ": copy " + written.toAbsolutePath() + " to " + current);
@@ -929,8 +1050,9 @@ class EquipmentShapeCompatTest {
                     var read = EquipmentShellBlockEntity.readShape(tag);
                     assertNotNull(read.shape(), file + ": " + line);
                     // Shape fields 19: a shape with no operating pressure prints as it did before the field; shape fields 20: so
-                    // does a shape in its default service.
-                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
+                    // does a shape in its default service; shape fields 21: so does a shape with no stated zones, thermowells or
+                    // quench mask, each stripped on its own.
+                    String expected = entry.getString("Expected"), shown = read.shape().toString().replace(", quenchMask=7]", "]").replace(", thermowells=[]]", "]").replace(", zoneHeights=[]]", "]").replace(", boilerHeater=SOLID]", "]").replace(", service=REBOILER]", "]").replace(", feedRate=0.0, washRatio=0.0]", "]").replace(", operatingPressure=0.0]", "]");
                     // A machine whose saved design point gives other sizes now reads at them, its design point kept (batch
                     // 2026-12-04-test-world-pump-control, owner D1 "re-derive size"): the 125 mm discharge takes the pump of
                     // 120 m³/h saved at 0.15 m. The repair is named and only the sizes differ from what was saved.

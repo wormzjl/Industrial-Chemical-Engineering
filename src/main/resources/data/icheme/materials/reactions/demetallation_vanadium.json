@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "demetallation_vanadium",
+  "revision": "demetallation_vanadium-r2",
+  "source": "Batch 2026-12-12-catalyst-records (K1; CATALYST_REACTOR_PLAN.md 4.1, CATALYST_WORK_PLAN.md 2.1). First order on the free metal (what the asphaltene part leaves), carriers of 1.5 nm (read, Pham and others 2025), 125.5 kJ/mol (read, Newson: 30 kcal/mol), to the catalyst's deposit; hydrogen and heat negligible. Constant at 380 C fitted on the one measured plant life (4800 h against 4500 to 5000 h; r2: the bed's wear as one state, a zone's in the game, the owner 2026-12-12; 3.43e-2 cm3/(g s) with twenty slices, 7.56e-2 now). Constants from tools/catalyst-law/law.mjs and its fixture catalyst-law.json (K0, 2026-12-12; CATALYST_REACTOR_REVIEW.md revision 6), converted to SI.",
+  "uses": [],
+  "makes": [],
+  "law": {
+    "type": "catalytic",
+    "family": "demetallation",
+    "consumes": "vanadium",
+    "direct_share": 0,
+    "constant": 7.562362726553117e-5,
+    "reference_kelvin": 653.15,
+    "activation_joule_per_mole": 125520,
+    "hydrogen_order": 0,
+    "size": {
+      "diameter_metres": 1.5000000000000002e-09
+    },
+    "heat_joule_per_mole_hydrogen": 0,
+    "reference_catalyst": "nickel_molybdenum_1994"
+  },
+  "window": {},
+  "sites": [
+    "catalyst_bed"
+  ],
+  "enthalpy": "none"
+}

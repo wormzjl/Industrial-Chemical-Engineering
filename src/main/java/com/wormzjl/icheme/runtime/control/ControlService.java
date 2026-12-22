@@ -275,8 +275,22 @@ public final class ControlService {
     }
 
     public double setPlan(long host, ControlOutput.Kind kind) {
-        var v = plans.setPlan(ControlOutput.of(host, kind));
+        return setPlan(host, kind, 0);
+    }
+
+    /**
+     * The plan the controllers hold for host {@code host}'s set point of kind {@code kind} number {@code index} (0 for a kind
+     * that is not numbered; a reactor's quench distributor from 1, W4.1) at the last cadence, SI, NaN for none. A plan of 0
+     * stands (a quench valve closed): a reader tests NaN, never a sign.
+     */
+    public double setPlan(long host, ControlOutput.Kind kind, int index) {
+        var v = plans.setPlan(ControlOutput.of(host, kind, index));
         return v == null ? Double.NaN : v;
+    }
+
+    /** {@link #unitPlan(long, ControlOutput.Kind)} of a numbered set point: unit {@code unit}'s {@code kind} number {@code index}. */
+    public double unitPlan(long unit, ControlOutput.Kind kind, int index) {
+        return setPlan(hosts.unitHost(unit), kind, index);
     }
 
     /** A controller's name on the operator's screens ({@link ControlPublication#name}). */

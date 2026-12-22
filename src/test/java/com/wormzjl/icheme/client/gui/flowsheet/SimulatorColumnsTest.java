@@ -37,7 +37,9 @@ class SimulatorColumnsTest {
     private static Flowsheet sheet() {
         var names = List.of("pump", "valve", "exchanger", "fired_heater", "cooler", "drum", "mixer", "splitter", "filter", "storage_tank", "kettle", "compressor", "steam_turbine", "desalter",
                 // The steam generation batch's doors (WP9): the shell boiler and the induced tower's water treatment.
-                "shell_boiler", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED);
+                "shell_boiler", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED,
+                // The trickle bed's plain door (batch 2026-12-11-catalyst-trickle-bed, S1.7), its zone's catalyst in the library below.
+                com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
         var units = new ArrayList<Flowsheet.Unit>();
         int x = 40;
         for (var type : names) {
@@ -48,11 +50,13 @@ class SimulatorColumnsTest {
         var steam = SheetEditor.defaults("kettle", SheetFixture::column).json().deepCopy();
         steam.addProperty("service", "steam");
         units.add(new Flowsheet.Unit("u-kettle-steam", "kettle", "KETTLE-STEAM", x, 60, new com.wormzjl.icheme.science.flowsheet.Params(steam)));
+        // The reactor designer's every row (S2): three zones, a plain distributor and a quench, three thermowells.
+        units.add(new Flowsheet.Unit("u-trickle-full", com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, "TRICKLE-FULL", x + 100, 60, TrickleBedDoorTest.threeZones()));
         var streams = new ArrayList<Flowsheet.Stream>();
         streams.add(new Flowsheet.Stream("feed", "FEED", null, new Flowsheet.End("u-pump", "in"), SheetFixture.water(100), List.of(new Flowsheet.Point(10, 70)), new JsonObject()));
         streams.add(new Flowsheet.Stream("a", "A", new Flowsheet.End("u-pump", "out"), new Flowsheet.End("u-valve", "a"), null, List.of(), new JsonObject()));
         streams.add(new Flowsheet.Stream("b", "B", new Flowsheet.End("u-valve", "b"), null, null, List.of(new Flowsheet.Point(300, 300)), new JsonObject()));
-        return new Flowsheet(SheetFixture.basis(), units, streams, FlowsheetSolver.Settings.DEFAULT);
+        return SheetEditor.withReference(new Flowsheet(SheetFixture.basis(), units, streams, FlowsheetSolver.Settings.DEFAULT), com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
     }
 
     private static SheetContext context(SheetFixture.Texts texts, boolean solved) {
@@ -62,12 +66,23 @@ class SimulatorColumnsTest {
 
     private static List<Door> doors(SheetContext x) {
         var doors = new ArrayList<Door>();
-        for (var unit : x.editor().sheet().units())
-            for (int tab = 0; tab < 2; tab++) {
+        for (var unit : x.editor().sheet().units()) {
+            // The trickle bed's designer has five pages (S2), its Catalyst page also with Copy from item's refusal on its last row.
+            boolean reactor = unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
+            for (int tab = 0; tab < (reactor ? TrickleBedDoor.Page.values().length : 2); tab++) {
                 var view = new Door.View();
                 view.tab = tab;
+                view.zone = 1;
+                view.well = 1;
                 doors.add(UnitDoors.door(x, unit.id(), view));
             }
+            if (reactor) {
+                var view = new Door.View();
+                view.tab = TrickleBedDoor.Page.CATALYST.ordinal();
+                view.refusal = "door.reactor.name_taken";
+                doors.add(UnitDoors.door(x, unit.id(), view));
+            }
+        }
         for (var id : List.of("feed", "a", "b"))
             for (int tab = 0; tab < 3; tab++) {
                 var view = new Door.View();

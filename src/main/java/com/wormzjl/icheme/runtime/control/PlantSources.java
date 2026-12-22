@@ -264,9 +264,18 @@ final class PlantSources {
      * reads it (a cooling tower's, {@link #towerRole}), else null. Null for any other node.
      */
     static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongFunction<UnitPort> hidden) {
+        return unitPort(id, boiler, unit -> false, hidden);
+    }
+
+    /** {@link #unitPort(long, LongPredicate, LongFunction)}, with {@code reactor} saying which units are trickle-bed reactors (their nozzle roles by name). */
+    static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongPredicate reactor, LongFunction<UnitPort> hidden) {
         long relief = UnitPorts.reliefOwner(id);
         if (relief > 0) return new UnitPort(relief, EquipmentShape.Role.RELIEF);
         long unit = UnitPorts.device(id);
+        if (unit > 0 && reactor.test(unit)) {
+            var p = com.wormzjl.icheme.runtime.fluid.ReactorCut.port(id);
+            return p == null ? null : new UnitPort(unit, EquipmentShape.Role.valueOf(p.nozzle().name()));
+        }
         if (unit > 0) return new UnitPort(unit, boiler.test(unit) ? role(BoilerCut.port(id).nozzle()) : role(DesalterCut.port(id).nozzle()));
         return id > 0 ? hidden.apply(id) : null;
     }
@@ -387,7 +396,7 @@ final class PlantSources {
                 continue;
             }
             // A cut unit's line ends at a port node of its own: on the unit's tile at its nozzle's port.
-            var unit = unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> towerPort(world, d));
+            var unit = unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(registrations.get(d)), d -> towerPort(world, d));
             if (unit != null) {
                 nodes.add(unitNode(id, unit, tileOf, (tile, role) -> port(tiles.get(tile), unit.unit(), role, 1)));
                 continue;

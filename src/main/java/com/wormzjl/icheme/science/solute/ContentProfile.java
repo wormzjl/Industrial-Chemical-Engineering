@@ -171,6 +171,39 @@ public final class ContentProfile {
         return new Bounded(out, cut);
     }
 
+    /**
+     * The part tags' contents (K1 of batch 2026-12-12-catalyst-records): a new array equal to {@code contents}, except that each
+     * part {@code t} ({@code parents[t] >= 0}) holds {@code shares[t][c] * contents[parents[t]][c]} kg per kg on each carrier,
+     * so a part scales with its parent's factor, target, cap and sum group. A parent is no part. Refuses arrays of unequal
+     * length, a share outside [0, 1], and a carrier whose parts of one parent sum above 1 (summed in tag order).
+     */
+    public static double[][] parts(double[][] contents, int[] parents, double[][] shares) {
+        int n = contents.length;
+        if (parents.length != n || shares.length != n) throw new IllegalArgumentException("contents, parents and shares differ in length");
+        var out = new double[n][];
+        for (int t = 0; t < n; t++) out[t] = contents[t].clone();
+        for (int t = 0; t < n; t++) {
+            int p = parents[t];
+            if (p < 0) continue;
+            if (p >= n || parents[p] >= 0) throw new IllegalArgumentException("parts: tag " + t + "'s parent " + p + " is no whole tag");
+            if (shares[t].length != contents[p].length) throw new IllegalArgumentException("parts: rows differ in length");
+            for (int c = 0; c < shares[t].length; c++) {
+                double share = shares[t][c];
+                if (!(share >= 0 && share <= 1)) throw new IllegalArgumentException("parts: a share must lie in [0, 1], got " + share);
+                out[t][c] = share * contents[p][c];
+            }
+        }
+        for (int p = 0; p < n; p++) {
+            if (parents[p] >= 0) continue;
+            for (int c = 0; c < contents[p].length; c++) {
+                double sum = 0;
+                for (int t = 0; t < n; t++) if (parents[t] == p) sum += shares[t][c];
+                if (sum > 1) throw new IllegalArgumentException("parts: the parts of tag " + p + " sum to " + sum + " of it on carrier " + c + ", above 1");
+            }
+        }
+        return out;
+    }
+
     private static void requireCap(double cap) { if (!(cap > 0) || Double.isInfinite(cap)) throw new IllegalArgumentException("cap: must be finite and above 0"); }
     private static void requireProfile(double value) { if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("profile: must be finite and not negative"); }
     private static void requireShare(double value) { if (!(value >= 0) || Double.isInfinite(value)) throw new IllegalArgumentException("mass share: must be finite and not negative"); }

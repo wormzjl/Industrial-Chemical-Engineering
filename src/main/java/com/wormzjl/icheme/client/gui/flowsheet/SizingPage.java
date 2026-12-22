@@ -205,6 +205,7 @@ public final class SizingPage {
             case FlareSizing.Size f -> "flare";
             case ChimneySizing.Size c -> "chimney";
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> "desalter";
+            case com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size t -> "trickle_bed";
             case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> "shell_boiler";
             case StillSizing.Size s -> "batch_still";
             case TurbineSizing.Size s -> "steam_turbine";
@@ -333,6 +334,7 @@ public final class SizingPage {
             case ChimneySizing.Size c -> x.text("sizing.size.chimney", SheetUnits.number(2, c.diameter()), c.height());
             case com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size b -> x.text("sizing.size.shell_boiler", SheetUnits.number(2, b.rating() / 1e6));
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size d -> x.text("sizing.size.desalter", SheetUnits.number(1, d.diameter()), d.length());
+            case com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size t -> x.text("sizing.size.trickle_bed", SheetUnits.number(1, t.diameter()), t.zoneHeights().size(), SheetUnits.number(1, t.design().height()));
             case StillSizing.Size s -> x.text("sizing.size.still", SheetUnits.number(0, s.pot()));
             case TurbineSizing.Size s -> x.text("sizing.size.turbine", SheetUnits.number(0, s.power()), s.steam().name(), SheetUnits.number(0, s.exhaust()));
             case ExchangerSizing.Size e -> x.text("sizing.size.exchanger", SheetUnits.number(2, e.shell()), e.tubes());
@@ -398,7 +400,8 @@ public final class SizingPage {
         var equipmentRows = new ArrayList<Column.Row>();
         var methodRows = new ArrayList<Column.Row>();
         // A valve's bore is its inlet line's and a cooling tower's size its tile's geometry: neither has Auto or Fixed.
-        boolean valve = size instanceof ValveSizing.Size || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size;
+        // A trickle bed is set up on its door (batch 2026-12-11-catalyst-trickle-bed, S1.5): the sheet never sizes it, so neither.
+        boolean valve = size instanceof ValveSizing.Size || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size || size instanceof com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size;
         if (!valve) methodRows.add(new Column.Buttons(List.of(position("auto", x.text("sizing.auto"), held.mode() == SizingFacts.Mode.AUTO, edits),
                 position("fixed", x.text("sizing.fixed"), held.mode() == SizingFacts.Mode.FIXED, edits))));
         var unit = x.editor().unit(id);
@@ -470,6 +473,12 @@ public final class SizingPage {
                 group.add(Door.entry(KEY + "size/shell", x.text("sizing.height"), "m"));
             }
             case ValveSizing.Size v -> group.add(Door.meter(x.text("sizing.bore"), SheetUnits.number(2, v.bore()), "m"));
+            // The reactor's door's setup, shown; it is changed on the tile's door.
+            case com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size t -> {
+                group.add(Door.meter(x.text("sizing.diameter"), SheetUnits.number(1, t.diameter()), "m"));
+                group.add(Door.meter(x.text("sizing.zones"), Integer.toString(t.zoneHeights().size()), ""));
+                group.add(Door.meter(x.text("sizing.height"), SheetUnits.number(1, t.design().height()), "m"));
+            }
             case com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size t -> {
                 // The tile's geometry, shown as the constructor's tower page names it; it is changed on the tile's door.
                 var design = UnitDesign.of(t.kind());
@@ -859,6 +868,7 @@ public final class SizingPage {
                 default -> null;
             };
             case ValveSizing.Size v -> null;
+            case com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing.Size t -> null;
             case ColumnSizing.Size c -> null;
             case com.wormzjl.icheme.science.flowsheet.sizing.CoolingTowerSizing.Size t -> null;
         };

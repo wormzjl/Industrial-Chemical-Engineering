@@ -216,6 +216,11 @@ public final class ConstructorColumn {
         return new Column.Setting(key, t.get(KEY + label), value, unit, t.get(KEY + label + ".hint"), false);
     }
 
+    /** A set point shown, set by an import, with its own hint {@code hint} (an imported trickle bed's diameter and beds). */
+    private static Column.Setting shown(String key, String label, String value, String unit, String hint, HeatControlColumn.Texts t) {
+        return new Column.Setting(key, t.get(KEY + label), value, unit, t.get(KEY + hint), false);
+    }
+
     private static Column.Button push(String key, String hint, HeatControlColumn.Texts t) {
         return new Column.Button(key, t.get(KEY + key), true, hint == null ? null : t.get(KEY + hint));
     }
@@ -390,6 +395,13 @@ public final class ConstructorColumn {
         }
     }
 
+    /**
+     * A trickle bed's stated zone, as a simulator's import states it (shape fields 21, plan W1.7): its height, m, and the
+     * catalyst it holds, m³. Shown, not edited: zone heights are a simulator's result.
+     */
+    public record Zone(double height, double volume) {
+    }
+
     /** A column's imported design as the column calculator counts it: its diameter, its trays with the condenser and reboiler, its feed tray from the condenser. */
     public record Imported(double diameter, int trays, int feed) {
     }
@@ -402,7 +414,21 @@ public final class ConstructorColumn {
     public record Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                          @Nullable Imported column, Outlet outlet, int reach,com.wormzjl.icheme.science.equipment.TowerBank towerBank, MachineDuty duty,com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,com.wormzjl.icheme.science.equipment.BatchStillOptions still,
                          com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass, double operatingPressure,
-                         EquipmentShape.Service service) {
+                         EquipmentShape.Service service, List<Zone> zones) {
+        public Design {
+            zones = List.copyOf(zones);
+        }
+
+        /** The draft of a form with no stated zones (none but an imported trickle bed states them, shape fields 21). */
+        public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
+                      @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
+                      MachineDuty duty, com.wormzjl.icheme.science.equipment.ExchangerType exchangerType,
+                      com.wormzjl.icheme.science.equipment.BatchStillOptions still, com.wormzjl.icheme.science.integrity.Metallurgy material, ExchangerBypass exchangerBypass,
+                      double operatingPressure, EquipmentShape.Service service) {
+            this(form, diameter, length, support, forward, right, up, bank, column, outlet, reach, towerBank, duty, exchangerType, still, material, exchangerBypass,
+                    operatingPressure, service, List.of());
+        }
+
         /** The draft of a reboiler (none but a kettle has another service, shape fields 20). */
         public Design(VesselPlacement.Form form, double diameter, int length, int support, int forward, int right, int up, ProcessUnit.Bank bank,
                       @Nullable Imported column, Outlet outlet, int reach, com.wormzjl.icheme.science.equipment.TowerBank towerBank,
@@ -501,13 +527,30 @@ public final class ConstructorColumn {
                 var design = UnitDesign.of(form.kind());
                 if (design.hasDuty()) break;
                 var service = service(form.kind(), in.service());
-                size.add(step("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), t));
-                if (design.lengthRow(service) != null) size.add(step("length", design.lengthRow(service), length, design.lengthInMetres() ? "m" : "", t));
+                // An imported trickle bed (S1.6) builds its design's diameter and a bed a zone: shown, not edited, as a column's import.
+                boolean stated = form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && !in.zones().isEmpty();
+                if (stated) {
+                    size.add(shown("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), "trickle_bed_reactor.diameter.imported.hint", t));
+                    size.add(shown("length", design.lengthRow(service), Integer.toString(in.zones().size()), "", "trickle_bed_reactor.beds.imported.hint", t));
+                } else {
+                    size.add(step("size", design.sizeRow(service), design.sizeText(in.diameter(), service), design.sizeUnit(), t));
+                    if (design.lengthRow(service) != null) size.add(step("length", design.lengthRow(service), length, design.lengthInMetres() ? "m" : "", t));
+                }
                 // A desalter's operating pressure, absolute (batch 2026-11-24-test-world-desalter, D0): its pressure control's default.
                 if (form.kind() == EquipmentShape.Kind.DESALTER)
                     size.add(step("pressure", "desalter.pressure", Long.toString(Math.round(in.operatingPressure() / 1e3)), "kPa", t));
                 if (design.supportRow() != null && !design.fixedProportions(service))
                     size.add(step("support", design.supportRow(), support, "m", t));
+                // A trickle bed's stated zones (shape fields 21, W1.7), top first: one reading row of their heights and catalyst.
+                if (form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && !in.zones().isEmpty()) {
+                    var heights = new ArrayList<String>();
+                    var volumes = new ArrayList<String>();
+                    for (var zone : in.zones()) {
+                        heights.add(UnitDesign.number(zone.height()));
+                        volumes.add(UnitDesign.number(zone.volume()));
+                    }
+                    size.add(new Column.Paragraph(t.get(KEY + "trickle_bed_reactor.zones", String.join(", ", heights), String.join(", ", volumes)), Palette.MUTED));
+                }
             }
         }
         var rows = new ArrayList<Column.Row>();

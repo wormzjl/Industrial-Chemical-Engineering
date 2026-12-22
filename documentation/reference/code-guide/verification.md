@@ -58,7 +58,7 @@ The load map is `tools/merge-lane/logs/load-map.json.gz` in the main checkout (g
 - **Gate groups** (`gateGroup` in `build.gradle`): `columnGates` runs `science.column.v3.*`, `equipmentGates` `science.equipment.*`, each on a copy of only the classes and resources its tests load (`build/gate-inputs/<name>`), so a change anywhere else leaves the task up to date. A class or resource left out of a group's list fails loudly; add it to the list. Both run with a 1 GiB heap.
 - **Slow gate classes** (`slowGateClasses` in `build.gradle`): classes of 3 s or more, which `test` excludes and `holdGates` runs; a missing class fails `holdGates`. A class with `@Nested` groups is listed with `$*` too.
 - **Scheduler verification**: `test`, `holdGates`, `fluidRuntimeTest` and the fluid GameTest server set `icheme.fluid.scheduler.verify`, which re-derives each island's schedule and fails on drift.
-- **The lane rules** (AGENTS.md): at most two Gradle invocations at once, each in its own worktree; a timing run alone; no test suite while a dev client runs; one final lane per batch, on final code; no second final lane; a run on the second lane uses at most 4 workers.
+- **The lane rules** (AGENTS.md): at most two Gradle invocations at once, each in its own worktree; a timing run alone; one final lane per batch, on final code; no second final lane; a run on the second lane uses at most 4 workers.
 - **Never force a rerun** (`--rerun-tasks`, `--no-build-cache`, `cleanTest`, a deleted `build/`): an up-to-date or restored task counts as run. The one exception is a rule that asks for a replay, with `--rerun` on that filtered task.
 
 ## Laws and constants

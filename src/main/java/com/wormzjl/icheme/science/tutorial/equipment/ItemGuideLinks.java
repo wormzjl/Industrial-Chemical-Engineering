@@ -29,6 +29,9 @@ public final class ItemGuideLinks {
             case "display_panel" -> "control/wall";
             case "alarm_beacon" -> "control/alarm";
             case "composition_sensor" -> "control/analyser";
+            case "catalyst_shop" -> "hydrotreating/shop";
+            case "catalyst" -> "hydrotreating/wear";
+            case "equipment_trickle_bed_reactor" -> "hydrotreating/build";
             default -> null;
         };
     }

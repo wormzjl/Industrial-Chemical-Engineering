@@ -42,6 +42,11 @@ public final class ModBlockEntities {
                     ).build(null)
             );
 
+    /** The catalyst shop (batch 2026-12-12-catalyst-item-shop, C1.3). */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.wormzjl.icheme.world.level.block.entity.CatalystShopBlockEntity>>
+            CATALYST_SHOP = BLOCK_ENTITY_TYPES.register("catalyst_shop",
+                    () -> BlockEntityType.Builder.of(com.wormzjl.icheme.world.level.block.entity.CatalystShopBlockEntity::new, ModBlocks.CATALYST_SHOP.get()).build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity>>
             EQUIPMENT_SHELL = BLOCK_ENTITY_TYPES.register(
                     "equipment_shell",

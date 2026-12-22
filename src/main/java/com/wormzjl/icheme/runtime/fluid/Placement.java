@@ -274,11 +274,22 @@ final class Placement {
     WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler) {
         return placeVessel(node,ports,volume,levelHeight,false,geometry,null,0,0,0,0,java.util.Objects.requireNonNull(boiler));
     }
+    /**
+     * A trickle-bed reactor's vessel (batch 2026-12-11-catalyst-trickle-bed, W2.1): a closed vessel with its reactor facts
+     * {@code reactor}, a reactor unit off every island. No operating pressure goes into its spec: a spec with a control
+     * pressure offers a desalter's controls (W1.3); the outlet set is the reactor block's.
+     */
+    WorldTopologyLedger.Registration placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor) {
+        return placeVessel(node,ports,volume,levelHeight,false,geometry,null,0,0,0,0,null,java.util.Objects.requireNonNull(reactor));
+    }
     private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler) {
+        return placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio,boiler,null);
+    }
+    private WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio,FluidDeviceSpec.Boiler boiler,FluidDeviceSpec.Reactor reactor) {
         long id=authority.topology.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,TopologyCompiler.Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,
                 new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0).withBoiler(boiler);
+        var spec=new FluidDeviceSpec(volume,298.15,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.AMBIENT_PRESSURE,FluidDeviceSpec.nitrogen(authority.catalog).composition(),SlurryFeed.NONE,levelHeight,open,geometry,tower).withGridArea(gridArea).withDesalter(operatingPressure,0,0).withDesalterFeed(designFeed,designRatio,0,0).withBoiler(boiler).withReactor(reactor);
         var record=new WorldTopologyLedger.Registration(device,spec,0);
         authority.submit(List.of(new WorldTopologyLedger.Edit(id,record)),Math.addExact(id,1));return record;
     }
@@ -306,8 +317,8 @@ final class Placement {
         boolean was=cutUnit(old),now=cutUnit(new WorldTopologyLedger.Registration(device,spec,old.revision()));
         if(was!=now)throw new IllegalArgumentException("Device "+device.id()+" would turn "+(was?"from a unit into a vessel":"from a vessel into a unit")+" in place: a service change is a rebuild");
     }
-    /** Whether {@code r} is a cut unit: a boiler or a desalter, whose contents are its accounts, not an island's node. */
-    static boolean cutUnit(WorldTopologyLedger.Registration r){return BoilerCut.cut(r)||DesalterCut.cut(r);}
+    /** Whether {@code r} is a cut unit: a boiler, a desalter or a trickle-bed reactor, whose contents are its accounts, not an island's node. */
+    static boolean cutUnit(WorldTopologyLedger.Registration r){return BoilerCut.cut(r)||DesalterCut.cut(r)||ReactorCut.cut(r);}
     /**
      * Fits a closed vessel's gas blanketing valve, its gas inlet {@code port} (role {@code BLANKET}), or removes it
      * ({@code port} null), as one queued ledger event (batch 2026-11-11-gas-blanketing). A fitted valve starts at

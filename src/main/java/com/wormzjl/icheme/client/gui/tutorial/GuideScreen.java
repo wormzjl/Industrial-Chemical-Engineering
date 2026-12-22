@@ -31,6 +31,8 @@ public class GuideScreen extends Screen {
     protected String card;
     protected CardView cardView;
     protected int offset;
+    /** The door's first chapter key where the door pages (GuidePage.DoorScroll); -1 keeps the open chapter's key in view. */
+    protected int doorFirst = -1;
     protected boolean revealed;
     private boolean barDragging;
     protected int left, top;
@@ -216,7 +218,7 @@ public class GuideScreen extends Screen {
         left = (width - w) / 2;
         top = (height - h) / 2;
         page = GuidePage.place(new GuidePage.Input(guide(), GuideClient.progress(), open, card, com.wormzjl.icheme.client.gui.tutorial.cards.Card.temperature(ClientConfig.temperature()))
-                .withPage(GuideClient.pages(), pageId).withPhotos(GuideClient.photos(), photo), w, h, GuiCanvas.measure(font), GuideScreen::tr, themeHint());
+                .withPage(GuideClient.pages(), pageId).withPhotos(GuideClient.photos(), photo).withDoorFirst(doorFirst), w, h, GuiCanvas.measure(font), GuideScreen::tr, themeHint());
         read();
     }
 
@@ -304,6 +306,14 @@ public class GuideScreen extends Screen {
         return true;
     }
 
+    /** The door's chapter keys moved by {@code keys} where the door pages. */
+    private void moveDoor(int keys) {
+        var doorScroll = page.doorScroll();
+        if (doorScroll == null) return;
+        doorFirst = Math.clamp(doorScroll.first() + keys, 0, doorScroll.max());
+        if (doorFirst != doorScroll.first()) place();
+    }
+
     private void barTo(double y) {
         var track = page.barTrack();
         offset = Math.clamp((int) Math.round((y - track.y()) / Math.max(1, track.h()) * (page.content())), 0, page.maxOffset());
@@ -311,6 +321,10 @@ public class GuideScreen extends Screen {
 
     /** Carries out a page action. */
     protected void act(String action) {
+        if (GuidePage.DOOR_UP.equals(action) || GuidePage.DOOR_DOWN.equals(action)) {
+            moveDoor(GuidePage.DOOR_UP.equals(action) ? -1 : 1);
+            return;
+        }
         if (GuidePage.ITEMS_TAB.equals(action)) {
             if (minecraft == null) return;
             if (parent instanceof GuideItemsScreen parentItems) minecraft.setScreen(parentItems);
@@ -355,6 +369,8 @@ public class GuideScreen extends Screen {
             return;
         }
         if (action.startsWith("chapter:")) {
+            // The door keeps its keys where they are: the pressed key stays under the pointer.
+            if (page.doorScroll() != null) doorFirst = page.doorScroll().first();
             open = action.substring("chapter:".length());
             photo = null;
             card = null;
@@ -495,6 +511,11 @@ public class GuideScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
         if (tour.isOpen()) return true;
         if (page.photo() != null) return true;
+        var doorScroll = page.doorScroll();
+        if (doorScroll != null && !page.doorHidden() && page.overDoor(mouseX - left, mouseY - top) && vertical != 0) {
+            moveDoor(vertical > 0 ? -1 : 1);
+            return true;
+        }
         if (page.card() == null && page.view().contains(mouseX - left, mouseY - top)) {
             offset = Math.clamp(offset - (int) Math.round(vertical * ScrollView.STEP), 0, page.maxOffset());
             return true;

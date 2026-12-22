@@ -39,6 +39,10 @@ class MaterialSoluteTest {
             new Row("acid_chloride",PW,TagClass.ACID_GAS,null,Ion.ANION,Distribution.PROFILE,.5),
             new Row("ammonium",W,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.CATION,Distribution.PROFILE,.5),
             new Row("asphaltene_cores",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
+            // K1 (batch 2026-12-12-catalyst-records): the parts of the metals held in asphaltenes, of the hindered and refractory
+            // sulfur, and the hydrogen a catalyst gives a cut.
+            new Row("asphaltene_nickel",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.002),
+            new Row("asphaltene_vanadium",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.005),
             new Row("asphaltenes",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             // T4: the light compounds' accounts, as the six.
             new Row("butene_1_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
@@ -56,8 +60,10 @@ class MaterialSoluteTest {
             new Row("ethane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("ethylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hardness",W,TagClass.DISSOLVED,Stranded.WATER,Ion.NONE,Distribution.PROFILE,.05),
+            new Row("hindered_sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
             new Row("hydrogen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("hydrogen_given",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,1),
+            new Row("hydrogen_taken",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,1),
             new Row("hydrolysable_chloride",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HOLDUP,.05),
             new Row("isobutane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("isobutene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
@@ -68,6 +74,7 @@ class MaterialSoluteTest {
             new Row("oxygen_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("propane_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
             new Row("propylene_account",PWC,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.5),
+            new Row("refractory_sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
             new Row("resins",P,TagClass.DISSOLVED,Stranded.STAY,Ion.NONE,Distribution.PROFILE,.6),
             new Row("salt",PW,TagClass.DISSOLVED,Stranded.HEAVIEST_CUT,Ion.NONE,Distribution.HOLDUP,.05),
             new Row("sulfur",P,TagClass.BOUND,null,Ion.NONE,Distribution.PROFILE,.08),
@@ -111,7 +118,9 @@ class MaterialSoluteTest {
             // WPK-2b: only an account rides on the compounds that are neither a cut nor the water.
             assertEquals(row.id().endsWith("_account"),tag.carriers().contains(Carrier.COMPOUNDS),row.id());
             boolean water=row.id().equals("hardness")||row.id().equals("dissolved_salts");
-            assertTrue(tag.source().contains(water?"batch 2026-12-04-steam-generation":"batch 2026-11-16-solute-reaction-system"),row.id());
+            boolean catalyst=CATALYST_TAGS.containsKey(row.id());
+            assertTrue(tag.source().contains(water?"batch 2026-12-04-steam-generation":catalyst?"batch 2026-12-12-catalyst-records":"batch 2026-11-16-solute-reaction-system"),row.id());
+            assertEquals(java.util.Optional.ofNullable(CATALYST_TAGS.get(row.id())).filter(p->!p.isEmpty()),tag.partOf(),row.id()+": part_of (K1)");
             assertEquals(row.id().equals("coke_fines"),tag.particulate(),row.id());
             assertEquals(row.id().equals("coke_fines"),tag.solid().isPresent(),row.id());
             assertTrue(tag.hazard().isEmpty(),row.id());
@@ -126,6 +135,63 @@ class MaterialSoluteTest {
         // WP1: hardness counts calcium carbonate, the dissolved salts sodium chloride.
         assertEquals(.10009,catalog.tag("hardness").orElseThrow().molarMass());assertEquals(.05844,catalog.tag("dissolved_salts").orElseThrow().molarMass());
         assertEquals(-1,catalog.tagIndex("chlorine"));assertTrue(catalog.tag("chlorine").isEmpty());
+    }
+
+    /** The tags of K1 (batch 2026-12-12-catalyst-records) and the parent of each part; "" for a whole tag. */
+    private static final Map<String,String> CATALYST_TAGS=Map.of("hindered_sulfur","sulfur","refractory_sulfur","sulfur","asphaltene_nickel","nickel",
+            "asphaltene_vanadium","vanadium","hydrogen_taken","");
+
+    /** K1: a part has its parent's class, carriers, molar mass; it names an existing whole tag. */
+    @Test void aPartTagIsRefusedWhereItDiffersFromItsParent() {
+        String h="solutes/hindered_sulfur.json",n="solutes/asphaltene_nickel.json";
+        refused(changed(h,o->{o.addProperty("class","dissolved");o.addProperty("stranded","stay");}),h,"class: a part has its parent's");
+        refused(changed(h,o->o.addProperty("molar_mass_kg_per_mol",.032)),h,"molar_mass_kg_per_mol: a part has its parent's");
+        refused(changed(n,o->o.addProperty("stranded","heaviest_cut")),n,"stranded: a part has its parent's");
+        refused(changed(h,o->o.addProperty("part_of","no_such_tag")),h,"part_of: unknown tag");
+        refused(changed(h,o->o.addProperty("part_of","refractory_sulfur")),h,"part_of: refractory_sulfur is itself a part");
+        refused(changed(h,o->o.addProperty("part_of","hindered_sulfur")),h,"part_of: ");
+        // A part takes no factor of its own: it follows its parent.
+        refused(withAssay("bad","{\"factors\":{\"hindered_sulfur\":2}}"),"assays/bad.json","content.factors.hindered_sulfur: a part follows its parent");
+    }
+
+    /** K1: on a cut's content block a part's value is a share of its parent, 0 to 1, and the parts of one parent sum to at most 1. */
+    @Test void aPartsShareOutsideZeroToOneOrPartsAboveOneAreRefused() {
+        String cut="properties/crude_pc12.json";
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("hindered_sulfur",1.2)),cut,"content.hindered_sulfur: a part's share of sulfur");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("hindered_sulfur",-.1)),cut,"content.hindered_sulfur: ");
+        refused(changed(cut,o->{o.getAsJsonObject("content").addProperty("hindered_sulfur",.7);o.getAsJsonObject("content").addProperty("refractory_sulfur",.4);}),cut,"content.parts of sulfur: ");
+        refused(changed(cut,o->o.getAsJsonObject("content").addProperty("saturable_hydrogen",1.5)),cut,"content.saturable_hydrogen: ");
+    }
+
+    /**
+     * K1: a cut's parts follow its sulfur: on the medium crude at 1.5 wt% sulfur (a target), each cut's hindered_sulfur is its
+     * share times that cut's sulfur, to 1e-12, and the default profile's is its share times the corrosion block's sulfur.
+     */
+    @Test void aCutsPartsScaleWithAnAssaysSulfurTarget() {
+        var catalog=MaterialCatalog.parse(withAssay("sulfured","{\"targets\":{\"sulfur_mass_percent\":1.5}}"));
+        var names=catalog.conservedComponents(WORLD);var content=catalog.assayContent(WORLD,"icheme:sulfured").orElseThrow();var profile=catalog.contentProfile(WORLD);
+        int s=catalog.tagIndex("sulfur");
+        assertEquals(.015,content.reached()[s],1e-12*.015);
+        int checked=0;
+        for(String part:List.of("hindered_sulfur","refractory_sulfur")) {
+            int t=catalog.tagIndex(part);
+            for(int k=0;k<names.size();k++) {
+                if(!names.get(k).startsWith("crude_pc"))continue;
+                double share=JsonParser.parseString(catalog.resources().get(ROOT+"properties/"+names.get(k)+".json")).getAsJsonObject().getAsJsonObject("content").get(part).getAsDouble();
+                assertEquals(share*content.contents()[s][k],content.contents()[t][k],1e-12*content.contents()[s][k],part+" on "+names.get(k));
+                assertEquals(share*profile[s][k],profile[t][k],1e-12*profile[s][k],part+" in the profile on "+names.get(k));
+                if(share>0&&content.contents()[s][k]>0)checked++;
+            }
+            assertFalse(content.capped()[t],part);
+        }
+        assertTrue(checked>=12,"parts on the heavy cuts: "+checked);
+        // The cut that holds no hindered sulfur at a boiling point under 270 C, and the residue at 0.6 of its sulfur together.
+        assertEquals(0,profile[catalog.tagIndex("hindered_sulfur")][names.indexOf("crude_pc03")]);
+        int pc12=names.indexOf("crude_pc12");
+        assertEquals(.6*profile[s][pc12],profile[catalog.tagIndex("hindered_sulfur")][pc12]+profile[catalog.tagIndex("refractory_sulfur")][pc12],1e-6*profile[s][pc12]);
+        // saturable_hydrogen: read on every cut, 0 on the light compounds and the water.
+        var hydrogen=catalog.saturableHydrogen(WORLD);
+        for(int k=0;k<names.size();k++)assertEquals(names.get(k).startsWith("crude_pc"),hydrogen[k]>0,names.get(k));
     }
 
     /** Case 2: an invalid tag record is refused with its file and field. */
@@ -175,7 +241,8 @@ class MaterialSoluteTest {
                     if(profile[t][k]>0)assertTrue(names.get(k).startsWith("crude_pc"),tag+" on "+names.get(k));
                 }
                 boolean any=Arrays.stream(profile[t]).anyMatch(v->v>0);
-                assertEquals(ANCHORS.containsKey(tag)||tag.equals("sulfur")||tag.equals("acid"),any,tag+": a row of the profile");
+                // K1: a part has the rows its parent and its shares give.
+                assertEquals(ANCHORS.containsKey(tag)||tag.equals("sulfur")||tag.equals("acid")||catalog.tags().get(t).part(),any,tag+": a row of the profile");
             }
             assertEquals(0,profile[catalog.tagIndex("asphaltenes")][names.indexOf("crude_pc09")]);
             assertTrue(profile[catalog.tagIndex("asphaltenes")][names.indexOf("crude_pc10")]>0);
@@ -249,8 +316,9 @@ class MaterialSoluteTest {
         var factors=MaterialCatalog.parse(withAssay("scaled","{\"factors\":{\"nitrogen\":2,\"nickel\":0.5}}"));
         var content=factors.assayContent(WORLD,"icheme:scaled").orElseThrow();var profile=factors.contentProfile(WORLD);
         for(int t=0;t<profile.length;t++) {
-            var tag=factors.tags().get(t);
-            double f=tag.id().equals("nitrogen")?2:tag.id().equals("nickel")?.5:1;
+            var tag=factors.tags().get(t);String own=tag.partOf().orElse(tag.id());
+            // K1: a part scales with its parent's factor.
+            double f=own.equals("nitrogen")?2:own.equals("nickel")?.5:1;
             for(int k=0;k<profile[t].length;k++)
                 assertEquals(tag.distribution()==TagKind.Distribution.HOLDUP?0:f*profile[t][k],content.contents()[t][k],tag.id());
             assertFalse(content.capped()[t],tag.id());

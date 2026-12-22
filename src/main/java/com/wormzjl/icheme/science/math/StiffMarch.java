@@ -115,6 +115,17 @@ public final class StiffMarch {
      * finite and at or above 0 ends it at once, with the state before that step.
      */
     public static Outcome march(Field f, double[] y0, double x1, double tolerance, double scale, Predicate<double[]> stop) {
+        return march(f, y0, x1, tolerance, scale, stop, null);
+    }
+
+    /** What a march has accepted: its position {@code x} and state {@code y} after each accepted step (read only; not kept). */
+    @FunctionalInterface
+    public interface Observer {
+        void accepted(double x, double[] y);
+    }
+
+    /** {@link #march(Field, double[], double, double, double, Predicate)} with {@code observer}, when not null, told each accepted step before {@code stop} reads it. */
+    public static Outcome march(Field f, double[] y0, double x1, double tolerance, double scale, Predicate<double[]> stop, Observer observer) {
         int m = y0.length; double[] y = y0.clone(); double x = 0, h = x1 / 16; int rejected = 0, forced = 0, steps = 0;
         while (x < x1 - 1e-15) {
             if (steps == STEPS) return new Outcome(y, rejected, forced, false, false, steps);
@@ -133,6 +144,7 @@ public final class StiffMarch {
                 double[] rich = new double[m]; boolean positive = true;
                 for (int i = 0; i < m; i++) { rich[i] = 2 * halves.z()[i] - full.z()[i]; positive &= rich[i] >= 0; }
                 y = good && positive ? rich : halves.z();
+                if (observer != null) observer.accepted(x, y);
                 if (stop != null && stop.test(y)) return new Outcome(y, rejected, forced, true, true, steps);
                 // After a forced step the march tries to grow again.
                 h *= good ? Math.min(4, Math.max(.3, .9 / Math.sqrt(error + 1e-12))) : 4;

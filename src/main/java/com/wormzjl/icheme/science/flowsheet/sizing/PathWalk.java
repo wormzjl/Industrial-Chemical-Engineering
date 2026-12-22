@@ -74,6 +74,8 @@ final class PathWalk {
             // A boiler drum's steam and blowdown (a shell boiler's, a steam kettle's shell) start at the run's outlet streams'
             // pressure: the drum's outlet, its set less the outlet's loss (batch 2026-12-11-boiler-one-pressure).
             case "pump", "compressor", "steam_turbine", "drum", "desalter", "storage_tank", "shell_boiler" -> unit.id();
+            // A trickle bed holds its outlet at its set (batch 2026-12-11-catalyst-trickle-bed, S1.4): its effluent starts a path.
+            case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> unit.id();
             case "kettle" -> port.equals("tube_out") ? null : unit.id();
             case COLUMN -> port.equals(ColumnUnit.CONDENSER_OUT) || port.equals(ColumnUnit.REBOILER_OUT) || port.startsWith(ColumnUnit.PUMPAROUND) ? null : unit.id();
             case "valve" -> set(unit) ? unit.id() : null;
@@ -153,6 +155,9 @@ final class PathWalk {
                     if (!outlet.getKey().equals("in")) walk(walk, outlet.getValue(), new ArrayList<>(steps), new java.util.HashSet<>(seen), sized, paths);
             }
             case "drum", "desalter" -> end(walk, id, params.text("pressure_mode", "inlet").equals("set") ? params.number("pressure") / 1e5 : null, steps, null, paths);
+            // A trickle bed's inlets end their paths (S1.4): each must reach the outlet's set and the bed's drop below the point it
+            // enters, the run's; the feed and the hydrogen enter at the top, a quench at its distributor.
+            case com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE -> end(walk, id, reactorInlet(unit, port), steps, null, paths);
             case "storage_tank" -> {
                 var report = run.reports().get(id);
                 var held = report == null ? null : report.readings().get("pressure");
@@ -160,6 +165,32 @@ final class PathWalk {
             }
             default -> end(walk, id, null, steps, null, paths);
         }
+    }
+
+    /**
+     * What a trickle bed's {@code port} must reach, bar: the outlet's set and the run's drop of the zones below where it enters
+     * (the whole bed at the top; below the first injecting distributor for the quench); null for a door that does not read.
+     */
+    private @Nullable Double reactorInlet(Flowsheet.Unit unit, String port) {
+        double set;
+        try {
+            set = unit.params().number("pressure");
+        } catch (com.wormzjl.icheme.science.flowsheet.FlowsheetFailure refused) {
+            return null;
+        }
+        var report = run.reports().get(unit.id());
+        if (report == null) return set / 1e5;
+        var readings = report.readings();
+        double drop = 0;
+        if (!port.equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.QUENCH)) drop = readings.getOrDefault(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.PRESSURE_DROP, 0.);
+        else {
+            int first = -1;
+            for (int d = 0; first < 0 && readings.containsKey(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.quenchFlow(d)); d++)
+                if (readings.get(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.quenchFlow(d)) > 0) first = d;
+            for (int z = first + 1; first >= 0 && readings.containsKey(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.zone(z, com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.DROP)); z++)
+                drop += readings.get(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.zone(z, com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.DROP));
+        }
+        return (set + drop) / 1e5;
     }
 
     /** A boiler drum's {@code P_high}, bar: 1.1 times its set ({@code BoilerLaws.high}); null for a door the run refuses. */

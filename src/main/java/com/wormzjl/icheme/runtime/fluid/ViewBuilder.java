@@ -308,6 +308,7 @@ final class ViewBuilder {
         Long owner=authority.registry.owner(id);
         if(owner==null&&authority.topology.desalter(id)!=null)return unitView(id,registration,islands);
         if(owner==null&&BoilerCut.cut(registration))return boilerView(id,registration,islands);
+        if(owner==null&&ReactorCut.cut(registration))return reactorView(id,registration,islands);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var drive=drive(id);
@@ -616,6 +617,101 @@ final class ViewBuilder {
      * nozzle; cached data only, nothing solved. Its tick is the online tick, its seconds a cycle's. The status is the unit's
      * notices and alarms on RUNNING (WAITING before its first cycle).
      */
+    /**
+     * A trickle-bed reactor's view (batch 2026-12-11-catalyst-trickle-bed, W2.12): its vessel is no island's member, so its
+     * nozzles are sampled from their port islands, as a boiler's are, and its page ({@link FluidView.Reactor}) is its last
+     * cycle's readings and its facts. A read of cached data: nothing here solves.
+     */
+    private FluidView reactorView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var spec=registration.spec();var geometry=spec.geometry();var x=spec.reactor();
+        var shown=authority.reactors.operation().shown(id);
+        var table=authority.reactors.operation().table(id);
+        var unit=authority.topology.reactor(id);
+        var device=registration.device();
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
+        double[] weights=authority.model.molecularWeights();double flow=0;
+        var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();
+        for(var port:device.ports()) {
+            int index=seen.merge(port.port(),1,Integer::sum)-1;
+            var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
+            var nozzle=ReactorCut.Nozzle.of(port.port(),index);
+            long node=nozzle==null?0:ReactorCut.identity(id,nozzle,true);
+            Long island=nozzle==null?null:authority.registry.portOwner(node);
+            FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
+            Integer at=ix==null?null:ix.nodes.get(node);
+            PassiveNetwork.Pipe line=null;int end=-1;
+            if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
+            if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
+            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
+            var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
+            outlets.add(outlet);if(nozzle==ReactorCut.Nozzle.EFFLUENT)flow+=outlet.massFlow();
+        }
+        int zones=x.zones();
+        var catalyst=new double[zones];
+        if(unit!=null)for(int z=0;z<zones&&z<unit.zones().size();z++)catalyst[z]=unit.zones().get(z).catalystKilograms();
+        var sets=x.quenchSets();for(int k=0;k<sets.length;k++)if(!x.injects(k))sets[k]=0;
+        var readings=shown==null?null:shown.readings();
+        // no zone temperature either without readings: the table's own are not a stopped bed's (review FR-03)
+        var mean=new double[table==null||readings==null?0:table.zones().size()];
+        for(int z=0;z<mean.length;z++)mean[z]=table.zones().get(z).meanKelvin();
+        // The zone rows (W3, for the pages W4.5 and W4.6): per zone its catalyst's design name ("" for none), its activity and
+        // its pore mouths' fill by metals (the last cycle's, on the table's pellets), its sulfided and sintered shares and its
+        // coke (kg/kg, the facts), its capacity (kg: whole items of its design, as loading counts them); per distributor its
+        // valve's opening (the quench it passed over its capacity); per zone its inlet temperature (the table's plus the cycle's
+        // shift: the temperature under each distributor), the bed's inlet and outlet (the last zone's inlet plus its rise); the
+        // allowed pressure drop (the weakest catalyst's crush strength, the bound the table's PRESSURE_DROP_HIGH reads); the
+        // hydrogen consumed per kg of feed taken (mol/kg). Cached reads only.
+        var designNames=new ArrayList<String>();
+        double[] sulfided=new double[zones],sintered=new double[zones],coke=new double[zones],capacity=new double[zones];
+        double allowed=Double.NaN;
+        for(int z=0;z<zones;z++){
+            var zone=unit==null||z>=unit.zones().size()?null:unit.zones().get(z);
+            var design=zone==null||!zone.holds()?null:zone.design();
+            designNames.add(design==null?"":design.name());
+            if(zone!=null&&zone.holds()){sulfided[z]=zone.state().sulfided();sintered[z]=zone.state().sintered();coke[z]=zone.state().coke();}
+            if(design!=null){
+                capacity[z]=ReactorCatalyst.capacity(x,z,design)*com.wormzjl.icheme.world.item.CatalystItem.KILOGRAMS;
+                try{double crush=com.wormzjl.icheme.science.catalyst.Pellet.of(design,com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts()).crushStrength();
+                    if(!(allowed<=crush))allowed=crush;}catch(IllegalArgumentException refused){}
+            }
+        }
+        var takes=shown==null?new double[0]:shown.quenchKilogramsPerSecond();var valveCaps=x.valveCapacities();
+        var openings=new double[valveCaps.length];
+        for(int k=0;k<openings.length;k++)openings[k]=k<takes.length&&valveCaps[k]>0?takes[k]/valveCaps[k]:0;
+        var shift=readings==null?new double[0]:readings.zoneShift();var rise=readings==null?new double[0]:readings.zoneRise();
+        var inlets=new double[table==null?0:table.zones().size()];
+        for(int z=0;z<inlets.length;z++)inlets[z]=table.zones().get(z).inletKelvin()+(z<shift.length?shift[z]:0);
+        Double bedIn=readings==null||inlets.length==0?null:finite(inlets[0]);
+        Double bedOut=readings==null||inlets.length==0||rise.length<inlets.length?null:finite(inlets[inlets.length-1]+rise[inlets.length-1]);
+        // What a controller holds of the valves' flow sets (W4.3), as a desalter's page says it: kg/s, -1 for a valve no plan holds.
+        var quenchHeld=new double[sets.length];
+        for(int k=0;k<quenchHeld.length;k++){
+            double plan=x.injects(k)?authority.controls().unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1):Double.NaN;
+            quenchHeld[k]=Double.isFinite(plan)?Math.max(0,plan):-1;
+        }
+        // The page travels as JSON (no non-finite number): a value that is not finite reads null, or 0 in an array.
+        var page=new FluidView.Reactor(x.outletSet(),sets,x.designed(),catalyst,finite(shown==null?null:shown.feedKilogramsPerSecond()),finite(shown==null?null:shown.hydrogenKilogramsPerSecond()),
+                finite(readings==null?new double[0]:readings.wellKelvin()),finite(readings==null?new double[0]:readings.zoneRise()),finite(mean),finite(readings==null?null:readings.averageKelvin()),
+                finite(readings==null?null:readings.pressureDrop()),finite(takes),finite(readings==null?null:readings.sulfurRemoved()),
+                finite(readings==null?null:readings.nitrogenRemoved()),shown==null?List.of():shown.conditions().stream().map(Enum::name).sorted().toList(),
+                shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),shown==null?List.of():shown.notices(),shown!=null&&shown.converting(),
+                designNames,finite(shown==null?new double[0]:shown.zoneActivity()),sulfided,finite(shown==null?new double[0]:shown.zoneMouthFill()),sintered,coke,capacity,
+                finite(openings),finite(readings==null?new double[0]:inlets),bedIn,bedOut,finite(allowed),finite(shown==null?null:shown.hydrogenPerFeed()),
+                authority.reactorCatalystRefusal(id),quenchHeld);
+        String status=shown==null?"WAITING: the unit's first cycle":"RUNNING";
+        if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
+        double seconds=authority.model.time().seconds(ReactorOperation.CYCLE_TICKS);
+        var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,flow,List.of(),null,seconds,List.of(),null);
+        var tank=new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),null,null,geometry,null,List.copyOf(nozzles),null);
+        view=view.withOutlets(List.copyOf(outlets)).withTank(tank).withReactor(page);
+        var integrity=wall(id,registration);
+        if(integrity!=null)view=view.withIntegrity(integrity,null);
+        return view;
+    }
+
+    private static Double finite(Double value){return value==null||!Double.isFinite(value)?null:value;}
+    private static double[] finite(double[] values){var out=values.clone();for(int i=0;i<out.length;i++)if(!Double.isFinite(out[i]))out[i]=0;return out;}
+
     private FluidView boilerView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
         var spec=registration.spec();var geometry=spec.geometry();
         var reading=authority.boilers.operation().reading(id);

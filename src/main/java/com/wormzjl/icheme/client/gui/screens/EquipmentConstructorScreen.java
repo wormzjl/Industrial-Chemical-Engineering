@@ -128,6 +128,8 @@ public final class EquipmentConstructorScreen extends Screen {
     private ColumnTrays trays;
     /** The column design imported from a column calculator, the only one a column is built from (plan 2026-10-26, section 4.5); null before an import. */
     private @Nullable ColumnDesign column;
+    /** The imported trickle bed's design (S1.6): only an import sets it, and the screen states no zones by hand. */
+    private com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign reactor;
     /** A drum's side connections, fitted to the drum ({@link #fitConnections}), and the one the page edits. */
     private final List<EquipmentShape.Connection> connections = new ArrayList<>();
     /** The drum's diameter, length, support and orientation the connections were last fitted to. */
@@ -231,6 +233,7 @@ public final class EquipmentConstructorScreen extends Screen {
         name = design.name();
         form = design.form();
         column = design.column();
+        reactor = design.reactor();
         diameter = design.diameter();
         tangentLength = design.tangentLength();
         duty = design.duty();
@@ -256,6 +259,7 @@ public final class EquipmentConstructorScreen extends Screen {
         nozzle = 0;
         paint = design.paint();
         bank = design.bank();towerBank=design.towerBank();
+        followReactor();
         serviceSizes();
         fitConnections();
         layout = ShapeRasterizer.layout(design().shape(facing));
@@ -269,7 +273,7 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The draft; always valid, because every stepper is clamped to the bounds of its parameter. */
     public Design design() {
         return new Design(diameter, tangentLength, form, support, new VesselPlacement(forward, right, up), trays, List.copyOf(connections), paint, bank, hasBoot(), outlet(),
-                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,service);
+                column, List.copyOf(turns), towerBank, name, duty,exchangerType,still,material,demister,exchangerBypass,operatingPressure,service,reactor);
     }
 
     private static Skin skin() {
@@ -283,6 +287,24 @@ public final class EquipmentConstructorScreen extends Screen {
     /** The trays the column form shows and builds: the imported design's, else the constructor's own (which build nothing). */
     private ColumnTrays shownTrays() {
         return column != null ? column.trays() : trays;
+    }
+
+    /**
+     * An imported trickle bed takes its design's diameter and a bed a zone (S1.6), as an imported column keeps its own: the shape
+     * is built from the design, so the draft's sizes, its outlets and the page follow it.
+     */
+    private void followReactor() {
+        if (form.kind() != EquipmentShape.Kind.TRICKLE_BED_REACTOR || reactor == null) return;
+        diameter = reactor.diameterMetres();
+        tangentLength = reactor.zones().size();
+    }
+
+    /** An imported trickle bed's zones as the design page shows them, top first (S1.6); none for any other draft. */
+    private List<ConstructorColumn.Zone> statedZones() {
+        if (form.kind() != EquipmentShape.Kind.TRICKLE_BED_REACTOR || reactor == null) return List.of();
+        var out = new ArrayList<ConstructorColumn.Zone>();
+        for (var zone : reactor.zones()) out.add(new ConstructorColumn.Zone(zone.heightMetres(), reactor.area() * zone.heightMetres()));
+        return out;
     }
 
     /** Whether the draft has a boot: a lying drum's, where it has room for one. */
@@ -355,7 +377,7 @@ public final class EquipmentConstructorScreen extends Screen {
                     form.column() ? new ConstructorColumn.Imported(column != null ? column.diameter() : diameter, shownTrays().trays() + 2, shownTrays().feed() + 1) : null,
                     new ConstructorColumn.Outlet(outlets(), outlet(), words()), EquipmentNetwork.IMPORT_REACH,towerBank,duty,exchangerType,still,material,exchangerBypass,
                     form.kind() == EquipmentShape.Kind.DESALTER ? design().desalterPressure() : 0,
-                    form.kind() == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER),
+                    form.kind() == EquipmentShape.Kind.KETTLE ? service : EquipmentShape.Service.REBOILER, statedZones()),
                     !form.designed()&&!form.column()?connectionInput():null,form.column()?nozzleInput():null,EquipmentConstructorScreen::tr);
             case PAINT -> ConstructorColumn.paint(channel, EquipmentConstructorScreen::tr);
             case TEMPLATES -> ConstructorColumn.templates(templateKeys(), templates.unreadable(), EquipmentConstructorScreen::tr);
@@ -870,6 +892,7 @@ public final class EquipmentConstructorScreen extends Screen {
             var kind = form.kind();
             diameter = UnitDesign.of(kind).snap(diameter);
             tangentLength = unitLength(kind, tangentLength);
+            followReactor();
             if (changedKind) followService();
             if (changedKind) support = ProcessUnit.defaultSupport(kind, diameter, tangentLength);
             // A machine keeps its design point; a new kind takes the one its starting sizes give, which its sizes follow.
@@ -982,6 +1005,8 @@ public final class EquipmentConstructorScreen extends Screen {
     }
 
     private int minimumSupport() {
+        // An imported trickle bed's skirt may stand as low as its zones allow (ReactorLayout.shape).
+        if (form.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR && reactor != null) return com.wormzjl.icheme.science.equipment.ReactorLayout.leastSupport(reactor);
         if (form.designed()) return ProcessUnit.minSupport(form.kind(), diameter, tangentLength);
         if (form.column()) return EquipmentShape.minimumSkirt(column != null ? column.diameter() : diameter);
         if (form.orientation() == EquipmentShape.Orientation.VERTICAL) return EquipmentShape.minimumSkirt(diameter);

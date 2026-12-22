@@ -387,9 +387,15 @@ tasks.withType(JavaCompile).configureEach {
 
 def configuredTestForks = providers.gradleProperty('testForks').getOrElse('1').toInteger()
 if (configuredTestForks < 1 || configuredTestForks > 8) throw new GradleException('testForks must be between 1 and 8')
+// One heap for every test JVM. A JVM keeps, by design, what its test classes leave: measured after about 780 classes of
+// task `test` in one JVM (batch 2026-12-12-test-fork-heap, run 1): ShapeRasterizer.GEOMETRIES at its 300,000-facet bound
+// 164 MB (about 590 B a facet), the test classes' statics 107 MB, the test thread's thread-locals 43 MB, and a crude-unit
+// film's own peak of at least 89 MB over a 422 MB baseline: Gradle's default 512 MiB ran out. With the three geometry
+// caches all at their bounds (up to about 530 MB) the same JVM needs about 855 MB.
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
     maxParallelForks = configuredTestForks
+    maxHeapSize = '1g'
 }
 
 // Only PackagedSparseLuTest reads the packaged jar (the jar alone solves a sparse system; no EJML inside); it runs under
@@ -516,8 +522,6 @@ def gateGroup = { String name, String tests, List<String> main, List<String> hel
         description = "Runs the ${name} tests on only what they load; it stands up to date unless one of those files changed."
         testClassesDirs = files(testDirectory).builtBy(inputs)
         classpath = files(testDirectory, libDirectory).builtBy(inputs) + configurations.testRuntimeClasspath + configurations.runtimeClasspath
-        // The layout table lays out every kind at three sizes; its geometry cache measured 533 MB of the default 512 MiB heap (batch 2026-11-10-prime-movers).
-        maxHeapSize = '1g'
         filter {
             includeTestsMatching "com.wormzjl.icheme.${tests.replace('/', '.')}.*"
             failOnNoMatchingTests = true
@@ -525,7 +529,7 @@ def gateGroup = { String name, String tests, List<String> main, List<String> hel
     }
 }
 def columnGates = gateGroup('column', 'science/column/v3',
-        ['science/material', 'science/solute', 'science/reaction', 'science/math', 'science/equipment/ColumnDesign*', 'science/fluid/transport/MixtureViscosity*',
+        ['science/material', 'science/solute', 'science/reaction', 'science/catalyst', 'science/math', 'science/equipment/ColumnDesign*', 'science/fluid/transport/MixtureViscosity*',
          'science/fluid/thermo/WaterRegion1*', 'science/thermo/water',
          'science/thermo/IdealGasFunction*', 'science/thermo/PairInteractions*', 'science/thermo/PengRobinsonKernel*', 'science/thermo/ThermoRefusal*', 'science/thermo/HuronVidalExcess*',
          'science/thermo/PhaseTraits*', 'science/thermo/PhaseIdentification*',
@@ -544,7 +548,7 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
         ['science/assembly/Blueprint*', 'science/assembly/ColumnBlueprint*', 'science/assembly/PortGraph$Fitting*',
          'client/gui/common/ConstructorColumn$Category*', 'client/gui/common/ConstructorColumn$Equipment*', 'science/tutorial/equipment/EquipmentInfo*',
          'client/model/ReflectionClass*', 'client/model/ReflectionMesh*', 'client/model/PipeSurface*',
-         'science/material', 'science/solute', 'science/reaction', 'science/math', 'science/machine', 'science/integrity/Metallurgy*', 'science/integrity/Mechanism*', 'science/fluid/topology/TopologyCompiler*', 'science/thermo/IdealGasFunction*',
+         'science/material', 'science/solute', 'science/reaction', 'science/catalyst', 'science/math', 'science/machine', 'science/integrity/Metallurgy*', 'science/integrity/Mechanism*', 'science/fluid/topology/TopologyCompiler*', 'science/thermo/IdealGasFunction*',
          'science/thermo/PengRobinsonKernel*', 'science/thermo/ThermoRefusal*', 'runtime/fluid/FluidView*', 'runtime/instrument/Instrument*', 'runtime/control/DataPort*',
          'science/column/v3/V3ColumnInput*',
          'science/column/v3/V3ColumnPresets*',
@@ -559,7 +563,8 @@ def equipmentGates = gateGroup('equipment', 'science/equipment',
          // A boiler's level, where its level transmitter stands (batch 2026-12-09-boiler-revision, D4).
          'science/fluid/network/BoilerLaws*', 'science/fluid/network/BoilerTable*',
          'world/level/block/entity/ColumnDesignTags*', 'world/level/block/entity/EquipmentConstructorBlockEntity*',
-         'world/level/block/entity/EquipmentShellBlockEntity*', 'world/level/block/entity/ModelledBlockEntity*', 'world/level/block/entity/DeviceNames*'],
+         'world/level/block/entity/EquipmentShellBlockEntity*', 'world/level/block/entity/ModelledBlockEntity*', 'world/level/block/entity/DeviceNames*',
+         'science/reactor/ReactorDesign*', 'world/level/block/entity/ReactorDesignTags*', 'world/item/CatalystDesignCodec*'],
         ['science/column/v3/V3TestInputs*',
          'science/material/TiaJuanaTestCatalog*', 'science/material/TiaJuanaExtension*', 'science/material/CatalogScopedExtension*'],
         ['column/**', 'compat/**', 'materials/**'], ['assets/icheme/parts/**', 'assets/icheme/lang/**',

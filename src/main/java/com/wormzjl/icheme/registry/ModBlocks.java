@@ -85,6 +85,18 @@ public final class ModBlocks {
                     .noOcclusion()
     );
 
+    /** The catalyst shop (batch 2026-12-12-catalyst-item-shop, C1.3): designs, makes and regenerates catalysts; it solves nothing. */
+    public static final DeferredBlock<com.wormzjl.icheme.world.level.block.CatalystShopBlock> CATALYST_SHOP = BLOCKS.registerBlock(
+            "catalyst_shop",
+            com.wormzjl.icheme.world.level.block.CatalystShopBlock::new,
+            BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(3.5F)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()
+    );
+
     public static final DeferredBlock<ExchangerPipeSupportBlock> EXCHANGER_PIPE_SUPPORT = BLOCKS.registerBlock(
             "exchanger_pipe_support", ExchangerPipeSupportBlock::new,
             BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(-1, 3600000).sound(SoundType.METAL)

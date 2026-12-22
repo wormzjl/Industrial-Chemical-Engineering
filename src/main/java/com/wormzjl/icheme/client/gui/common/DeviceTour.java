@@ -23,7 +23,7 @@ public final class DeviceTour {
 
     /** Every tab id the screen shows ({@code FluidDeviceScreen.rebuild}), the Overview first. */
     public static final List<String> TABS = List.of("overview", "composition", "solids", "connections", "outlets",
-            "datasheet", "safety_valve", "performance", "analyser");
+            "datasheet", "safety_valve", "performance", "analyser", "quench", "catalyst");
 
     /**
      * Control opens the device's own controller, where the player can use the simple form or edit a program.
@@ -35,11 +35,11 @@ public final class DeviceTour {
      * draws: a batch still (with a column and its condenser: its reflux valve), a fluid converter, a cooling tower, a heat
      * unit's side, a built pump whose glass draws its curve, the other movers (pumps and compressors), a control valve, a
      * pipe, a process boundary, every other device (tanks, vessels, filters), and a boiler unit of any kind (steam
-     * generation batch, WP8).
+     * generation batch, WP8), and a trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, W4.6).
      */
     public enum Layout {
         STILL, STILL_COLUMN, STILL_CONDENSER, CONVERTER, TOWER, NATURAL_TOWER, COOLER, FURNACE, EXCHANGER, KETTLE, HEAT,
-        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, DESALTER, BOUNDARY, GENERATOR, BOILER;
+        PUMP_CURVE, MOVER, PRIME_MOVER, VALVE, DIVERTER, PIPE, EJECTOR, FILTER, VESSEL, DESALTER, BOUNDARY, GENERATOR, BOILER, REACTOR;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
@@ -130,6 +130,8 @@ public final class DeviceTour {
             out.put("channels", analyser.door());
             out.put("glass", analyser.glass());
         }
+        // A trickle-bed reactor's Quench and Catalyst pages (W4.6): their door at the left, the vessel on the glass beside it.
+        if (tab.equals("quench") || tab.equals("catalyst")) out.put("glass", ReactorColumn.pages(width, height).glass());
         out.put("units", FluidGuiLayout.softKeys(width, height));
         var footer = FluidGuiLayout.footer(width);
         out.put("close", new Rect(footer.get(0).x(), height - 27, footer.get(0).width(), 18));

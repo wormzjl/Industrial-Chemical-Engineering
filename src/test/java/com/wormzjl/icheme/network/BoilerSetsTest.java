@@ -31,6 +31,39 @@ class BoilerSetsTest {
         assertTrue(FluidNetwork.boilerSets(kettle, new FluidNetwork.BoilerSets(10.2e5, 3000e-6, false)).on(), "a kettle's switch stays as stored");
     }
 
+    /**
+     * A boiler keeps its own top set, 101 bar, while the largest operating pressure of other equipment rises to 20 MPa over
+     * the ambient (batch 2026-12-12-pressure-limit-20-mpa): 102 bar is still refused, on the form and in the facts.
+     */
+    @Test
+    void theDrumKeepsItsOwnTopSet() {
+        var refused = assertThrows(IllegalArgumentException.class, () -> FluidNetwork.boilerSets(FIRED, new FluidNetwork.BoilerSets(102e5, 3000e-6, true)));
+        assertTrue(refused.getMessage().endsWith("and 101 bar"), refused.getMessage());
+        assertEquals(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET,
+                FluidNetwork.boilerSets(FIRED, new FluidNetwork.BoilerSets(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET, 3000e-6, true)).set(),
+                "the top set taken");
+        assertThrows(IllegalArgumentException.class, () -> new FluidDeviceSpec.Boiler(60, 3.26e6, FluidDeviceSpec.Heater.FUEL, 102e5, 3000e-6, true));
+        assertTrue(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET < com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE,
+                "the drum's top lies under the shared limit");
+    }
+
+    /**
+     * A boiler's safety valve stays under its drum's top, 101 bar, while another vessel's goes to 20 MPa over the ambient
+     * (P0b.3 of the catalyst work plan): the valve edit, the facts and the form's check all read {@code reliefTop}.
+     */
+    @Test
+    void aBoilersSafetyValveStaysUnderItsDrumsTop() {
+        var boiler = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withBoiler(FIRED).withValves(0, 12e5);
+        assertEquals(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET, boiler.reliefTop());
+        assertTrue(boiler.reliefTakes(com.wormzjl.icheme.science.fluid.network.BoilerLaws.MAX_SET), "the drum's top taken");
+        assertFalse(boiler.reliefTakes(102e5), "102 bar refused");
+        assertFalse(FluidDeviceSpec.reliefTakes(102e5, 0, boiler.reliefTop()), "102 bar refused on the form");
+        assertThrows(IllegalArgumentException.class, () -> boiler.withValves(0, 102e5), "and in the facts");
+        var vessel = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1}).withValves(0, 12e5);
+        assertEquals(FluidDeviceSpec.MAX_RELIEF, vessel.reliefTop());
+        assertTrue(vessel.reliefTakes(150e5), "another vessel's valve at 150 bar");
+    }
+
     @Test
     void theServerChecksTheTowersBlowdownTarget() {
         var natural = com.wormzjl.icheme.science.fluid.network.CoolingTower.natural(40);

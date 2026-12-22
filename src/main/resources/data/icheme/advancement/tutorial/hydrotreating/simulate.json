@@ -1,0 +1,30 @@
+{
+  "parent": "icheme:tutorial/hydrotreating/make",
+  "display": {
+    "icon": {
+      "id": "icheme:field_guide",
+      "count": 1
+    },
+    "title": {
+      "translate": "tutorial.icheme.advancement.hydrotreating.simulate"
+    },
+    "description": {
+      "translate": "tutorial.icheme.advancement.hydrotreating.simulate.description"
+    },
+    "show_toast": false,
+    "announce_to_chat": false
+  },
+  "criteria": {
+    "ran": {
+      "trigger": "icheme:sheet_run",
+      "conditions": {
+        "unit_type": "trickle_bed"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "ran"
+    ]
+  ]
+}

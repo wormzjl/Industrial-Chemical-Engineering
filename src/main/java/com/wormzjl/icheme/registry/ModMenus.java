@@ -35,6 +35,10 @@ public final class ModMenus {
     public static final DeferredHolder<MenuType<?>,MenuType<com.wormzjl.icheme.world.inventory.AlarmBeaconMenu>> ALARM_BEACON=MENU_TYPES.register("alarm_beacon",()->IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.AlarmBeaconMenu::new));
     // Batch 2026-12-09-boiler-revision D8: a solid fire's feeder, the first menu with item slots.
     public static final DeferredHolder<MenuType<?>,MenuType<com.wormzjl.icheme.world.inventory.FeederMenu>> FEEDER=MENU_TYPES.register("feeder",()->IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.FeederMenu::new));
+    /** A trickle-bed reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.2). */
+    public static final DeferredHolder<MenuType<?>,MenuType<com.wormzjl.icheme.world.inventory.ReactorCatalystMenu>> REACTOR_CATALYST=MENU_TYPES.register("reactor_catalyst",()->IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.ReactorCatalystMenu::new));
+    // Batch 2026-12-12-catalyst-item-shop C1.4: the catalyst shop, its input and output slots.
+    public static final DeferredHolder<MenuType<?>,MenuType<com.wormzjl.icheme.world.inventory.CatalystShopMenu>> CATALYST_SHOP=MENU_TYPES.register("catalyst_shop",()->IMenuTypeExtension.create(com.wormzjl.icheme.world.inventory.CatalystShopMenu::new));
     private ModMenus() {
     }
 

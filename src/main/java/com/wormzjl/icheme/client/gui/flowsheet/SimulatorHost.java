@@ -87,6 +87,27 @@ public interface SimulatorHost {
         return runner != null && runner.rating();
     }
 
+    /** Whether the last run's catalyst lives are being worked out. */
+    default boolean working() {
+        var runner = runner();
+        return runner != null && runner.working();
+    }
+
+    /** The last run's catalyst lives (batch 2026-12-11-catalyst-trickle-bed, S2.4), or null; they hold for the run they name only. */
+    default SimulatorRunner.@Nullable Lives lives() {
+        var runner = runner();
+        return runner == null ? null : runner.lives();
+    }
+
+    /**
+     * The catalyst designs in the player's hands, main hand first, each under its own design name (S2.2, the Catalyst page's
+     * Copy from item): the client reads its own inventory and sends nothing. Empty where no hand holds a catalyst; a catalyst
+     * item with no design is a {@code null} entry.
+     */
+    default List<com.wormzjl.icheme.science.catalyst.@Nullable CatalystDesign> heldCatalysts() {
+        return List.of();
+    }
+
     /** Why the last Size all or rating broke, or null. */
     default @Nullable String broken() {
         var runner = runner();

@@ -55,6 +55,16 @@ public final class SimulatorBlockHost implements SimulatorHost {
         return runner;
     }
 
+    /** The catalyst items in the player's hands, main hand first: their designs as each item carries it (S2.2). */
+    @Override public List<com.wormzjl.icheme.science.catalyst.@Nullable CatalystDesign> heldCatalysts() {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player == null) return List.of();
+        var held = new java.util.ArrayList<com.wormzjl.icheme.science.catalyst.@Nullable CatalystDesign>();
+        for (var stack : List.of(player.getMainHandItem(), player.getOffhandItem()))
+            if (stack.is(com.wormzjl.icheme.registry.ModItems.CATALYST.get())) held.add(stack.get(com.wormzjl.icheme.registry.ModItems.CATALYST_DESIGN.get()));
+        return held;
+    }
+
     @Override public double joulesPerFE() {
         return com.wormzjl.icheme.IChemE.joulesPerFE();
     }

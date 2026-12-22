@@ -18,6 +18,8 @@ import com.wormzjl.icheme.runtime.ProcessSolveJobs.StillCommand;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.StillSolveResult;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.DesalterCommand;
 import com.wormzjl.icheme.runtime.ProcessSolveJobs.DesalterSolveResult;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorCommand;
+import com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorSolveResult;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -107,6 +109,15 @@ public final class ProcessSolveServices {
 
     /** A desalter unit's table (batch 2026-11-26-desalter-unit): {@link com.wormzjl.icheme.science.fluid.network.DesalterTable#solve} under the solve deadline. */
     public static AdmissionResult submitDesalter(MinecraftServer server,DesalterRequest request,DesalterCommand command) {
+        requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
+        return submit(server,request,command,command.model().hydrocarbon.revision());
+    }
+
+    /**
+     * A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve}
+     * with no wall deadline; the solve bounds itself by its step budget, the same on every machine (review W2R-07).
+     */
+    public static AdmissionResult submitReactor(MinecraftServer server,ReactorRequest request,ReactorCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
@@ -205,6 +216,8 @@ public final class ProcessSolveServices {
         // An island's wall budget is its own (it starts on the worker); a plant job's solve deadline starts when a worker
         // starts it, so time spent waiting behind islands never times it out (code base review R6, option A).
         boolean island=request instanceof FluidIslandRequest;
+        // A reactor's table has no wall deadline: its solve counts its own steps (review W2R-07).
+        boolean counted=request instanceof ReactorRequest;
         var stamp = new BoundedCpuSolveService.JobStamp<SolveTarget>(
                 state.service.serverEpoch(),
                 request.requestId(),
@@ -213,7 +226,7 @@ public final class ProcessSolveServices {
                 datasetRevision,
                 BoundedCpuSolveService.NO_DEADLINE);
         BoundedCpuSolveService.Admission serviceAdmission = state.service.trySubmit(
-                stamp, command, ProcessSolveServices::solveCommand, island, island?0L:state.config.solveDeadline().toNanos());
+                stamp, command, ProcessSolveServices::solveCommand, island, island||counted?0L:state.config.solveDeadline().toNanos());
         BoundedCpuSolveService.Diagnostics serviceDiagnostics = state.service.diagnostics();
         Diagnostics diagnostics = Diagnostics.from(serviceDiagnostics);
         Admission admission = Admission.from(serviceAdmission);
@@ -345,6 +358,10 @@ public final class ProcessSolveServices {
                 // A worker failure, a cancellation or the deadline: no outcome (null), the worker did not finish it.
                 var outcome=completion.result().map(value->{if(!(value instanceof DesalterSolveResult desalter))throw new IllegalStateException("Desalter request completed with a different result family");return desalter.outcome();}).orElse(null);
                 result.add(new DesalterCompletion(desalterRequest,outcome));
+            } else if(context.request() instanceof ReactorRequest reactorRequest) {
+                // A worker failure, a cancellation or the deadline: no outcome (null), the worker did not finish it.
+                var outcome=completion.result().map(value->{if(!(value instanceof ReactorSolveResult reactor))throw new IllegalStateException("Reactor request completed with a different result family");return reactor.outcome();}).orElse(null);
+                result.add(new ReactorCompletion(reactorRequest,outcome));
             } else if(context.request() instanceof PollutionRequest pollutionRequest) {
                 var outcome=completion.result().map(value->{if(!(value instanceof PollutionSolveResult pollution))throw new IllegalStateException("Pollution request completed with a different result family");return pollution;})
                         .orElseGet(()->new PollutionSolveResult(java.util.Optional.empty(),completion.status().name()+(completion.detail()==null?"":": "+completion.detail())));
@@ -391,7 +408,7 @@ public final class ProcessSolveServices {
     }
 
     /** Stable block identity; no loaded level or block entity is retained. */
-    public sealed interface SolveTarget permits FluidIslandTarget,ColumnUnitTarget,StillTarget,DesalterTarget,PollutionTarget {}
+    public sealed interface SolveTarget permits FluidIslandTarget,ColumnUnitTarget,StillTarget,DesalterTarget,ReactorTarget,PollutionTarget {}
 
     /** A running column unit, by its identity (batch 2026-10-28-column-operation). */
     public record ColumnUnitTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
@@ -429,6 +446,18 @@ public final class ProcessSolveServices {
     public record DesalterCompletion(DesalterRequest request,com.wormzjl.icheme.science.fluid.network.DesalterTable.Outcome outcome) implements ProcessSolveCompletion {
         public DesalterCompletion {Objects.requireNonNull(request);}
     }
+    /** A trickle-bed reactor unit, by its vessel's identity (batch 2026-12-11-catalyst-trickle-bed, W2.6). */
+    public record ReactorTarget(ResourceKey<Level> dimension,long unit) implements SolveTarget {
+        public ReactorTarget {Objects.requireNonNull(dimension);if(unit<=0)throw new IllegalArgumentException("Invalid reactor identity");}
+    }
+    /** Server-only delivery context of a reactor's table; the handler gets the outcome, null for a worker failure or a shutdown. */
+    public record ReactorRequest(long requestId,ReactorTarget target,long inputRevision,java.util.function.Consumer<com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer> handler) implements ProcessSolveRequest {
+        public ReactorRequest {Objects.requireNonNull(target);Objects.requireNonNull(handler);if(requestId<=0||inputRevision<0)throw new IllegalArgumentException("Invalid reactor request stamp");}
+    }
+    /** {@code outcome}: null where the worker did not finish the table. */
+    public record ReactorCompletion(ReactorRequest request,com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer outcome) implements ProcessSolveCompletion {
+        public ReactorCompletion {Objects.requireNonNull(request);}
+    }
 
     /** A dimension's pollution field (batch 2026-11-15-pollution-system, WP3): one pass at a time per dimension. */
     public record PollutionTarget(ResourceKey<Level> dimension) implements SolveTarget {
@@ -447,7 +476,7 @@ public final class ProcessSolveServices {
     }
 
     /** Immutable server-thread request context retained until exactly one terminal completion is drained. */
-    public sealed interface ProcessSolveRequest permits FluidIslandRequest,ColumnUnitRequest,StillRequest,DesalterRequest,PollutionRequest {
+    public sealed interface ProcessSolveRequest permits FluidIslandRequest,ColumnUnitRequest,StillRequest,DesalterRequest,ReactorRequest,PollutionRequest {
         long requestId();
 
         SolveTarget target();
@@ -472,7 +501,7 @@ public final class ProcessSolveServices {
     }
 
     /** Marker for the central router; only it may drain the shared completion queue. */
-    public sealed interface ProcessSolveCompletion permits FluidIslandCompletion,ColumnUnitCompletion,StillCompletion,DesalterCompletion,PollutionCompletion {}
+    public sealed interface ProcessSolveCompletion permits FluidIslandCompletion,ColumnUnitCompletion,StillCompletion,DesalterCompletion,ReactorCompletion,PollutionCompletion {}
 
     public record AdmissionResult(Admission admission, Diagnostics diagnostics) {
         public AdmissionResult {

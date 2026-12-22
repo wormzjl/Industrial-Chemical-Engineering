@@ -27,6 +27,7 @@ public final class Cards {
         ALL.put(ControlLoop.NAME, ControlLoop::new);
         ALL.put(WaterCard.NAME, WaterCard::new);
         ALL.put(Blowdown.NAME, Blowdown::new);
+        ALL.put(PoreCard.NAME, PoreCard::new);
         for (var name : ControlCase.NAMES) ALL.put(name, () -> new ControlCase(name));
     }
 

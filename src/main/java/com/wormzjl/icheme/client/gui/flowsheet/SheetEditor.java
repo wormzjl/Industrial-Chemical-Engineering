@@ -12,6 +12,7 @@ import com.wormzjl.icheme.science.flowsheet.sizing.SizingFacts;
 import com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.EjectorUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.FiredHeaterUnit;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.flowsheet.unit.TurbineUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -173,7 +174,7 @@ public final class SheetEditor {
     }
 
     private Flowsheet with(List<Flowsheet.Unit> units, List<Flowsheet.Stream> streams) {
-        return new Flowsheet(sheet.basis(), units, streams, sheet.settings(), sheet.sizing(), sheet.unknown());
+        return new Flowsheet(sheet.basis(), units, streams, sheet.settings(), sheet.sizing(), sheet.unknown(), sheet.catalysts());
     }
 
     private Flowsheet withUnit(String id, UnaryOperator<Flowsheet.Unit> change) {
@@ -256,6 +257,21 @@ public final class SheetEditor {
                 p.addProperty("pressure_mode", "inlet");
                 p.addProperty("pressure", 10e5);
                 p.addProperty("drop", 0);
+            }
+            // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.4): one zone of the catalytic records' reference catalyst,
+            // which adding the unit copies into the sheet's library ({@link #withReference}), at 60 bar.
+            case TrickleBedUnit.TYPE -> {
+                p.addProperty("diameter", TrickleBedUnit.DIAMETER);
+                var zones = new JsonArray();
+                var zone = new JsonObject();
+                zone.addProperty("height", TrickleBedUnit.ZONE_HEIGHT);
+                zone.addProperty("catalyst", TrickleBedUnit.REFERENCE_CATALYST);
+                zones.add(zone);
+                p.add("zones", zones);
+                p.add("quench", new JsonArray());
+                p.add("thermowells", new JsonArray());
+                p.addProperty("pressure", TrickleBedUnit.PRESSURE);
+                p.addProperty("age_hours", 0);
             }
             case "storage_tank" -> {
                 p.addProperty("ambient", 101325);
@@ -361,7 +377,20 @@ public final class SheetEditor {
         String id = free(ids, "u", 1);
         var units = new ArrayList<>(sheet.units());
         units.add(new Flowsheet.Unit(id, type, free(names(), Tiles.prefix(type) + "-", 101), x, y, defaults(type, column)));
-        return apply(with(units, sheet.streams()), null) ? id : null;
+        return apply(withReference(with(units, sheet.streams()), type), null) ? id : null;
+    }
+
+    /**
+     * {@code next} with the catalytic records' reference catalyst in its library where a unit of {@code type} is a trickle bed
+     * and the library lacks it (S1.4): a dropped reactor's zone names it, so the dropped reactor runs.
+     */
+    static Flowsheet withReference(Flowsheet next, String type) {
+        if (!type.equals(TrickleBedUnit.TYPE) || next.catalyst(TrickleBedUnit.REFERENCE_CATALYST) != null) return next;
+        var record = com.wormzjl.icheme.science.material.MaterialCatalog.bundled().catalysts().designs().get(TrickleBedUnit.REFERENCE_CATALYST);
+        if (record == null) return next;
+        var catalysts = new ArrayList<>(next.catalysts());
+        catalysts.add(new Flowsheet.Catalyst(TrickleBedUnit.REFERENCE_CATALYST, record.design()));
+        return next.withCatalysts(catalysts);
     }
 
     public boolean moveUnit(String id, int x, int y, @Nullable String key) {
@@ -422,7 +451,7 @@ public final class SheetEditor {
 
     /** Swaps a unit's type, as a parked or removed unit's Replace does: its id, tag, place and streams stay, and an end whose port has gone waits as an open pill. */
     public boolean replaceUnit(String id, String type) {
-        return apply(withUnit(id, u -> new Flowsheet.Unit(u.id(), type, u.name(), u.x(), u.y(), defaults(type, column), u.unknown())), null);
+        return apply(withReference(withUnit(id, u -> new Flowsheet.Unit(u.id(), type, u.name(), u.x(), u.y(), defaults(type, column), u.unknown())), type), null);
     }
 
     /**
@@ -641,7 +670,19 @@ public final class SheetEditor {
     // ---- The sheet ----
 
     public boolean settings(FlowsheetSolver.Settings settings, @Nullable String key) {
-        return apply(new Flowsheet(sheet.basis(), sheet.units(), sheet.streams(), settings, sheet.sizing(), sheet.unknown()), key);
+        return apply(new Flowsheet(sheet.basis(), sheet.units(), sheet.streams(), settings, sheet.sizing(), sheet.unknown(), sheet.catalysts()), key);
+    }
+
+    // ---- The catalyst library (batch 2026-12-11-catalyst-trickle-bed, S2.2) ----
+
+    /** Sets the sheet's catalyst library. */
+    public boolean catalysts(List<Flowsheet.Catalyst> catalysts, @Nullable String key) {
+        return apply(sheet.withCatalysts(catalysts), key);
+    }
+
+    /** Sets the catalyst library and {@code unit}'s settings, which the caller has copied, in one step: a zone that picks a design the library takes in. */
+    public boolean catalysts(List<Flowsheet.Catalyst> catalysts, String unit, Params params, @Nullable String key) {
+        return apply(withUnit(unit, u -> new Flowsheet.Unit(u.id(), u.type(), u.name(), u.x(), u.y(), params, u.unknown())).withCatalysts(catalysts), key);
     }
 
     // ---- Sizing ----
@@ -654,12 +695,12 @@ public final class SheetEditor {
 
     /** Sets the sheet's sizing facts. */
     public boolean sizing(SizingFacts facts, @Nullable String key) {
-        return apply(new Flowsheet(sheet.basis(), sheet.units(), sheet.streams(), sheet.settings(), facts, sheet.unknown()), key);
+        return apply(new Flowsheet(sheet.basis(), sheet.units(), sheet.streams(), sheet.settings(), facts, sheet.unknown(), sheet.catalysts()), key);
     }
 
     /** Sets the sizing facts and {@code unit}'s settings, which the caller has copied, in one step: a member's count is its column door's (S3b). */
     public boolean sizing(SizingFacts facts, String unit, Params params, @Nullable String key) {
         var units = withUnit(unit, u -> new Flowsheet.Unit(u.id(), u.type(), u.name(), u.x(), u.y(), params, u.unknown())).units();
-        return apply(new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), facts, sheet.unknown()), key);
+        return apply(new Flowsheet(sheet.basis(), units, sheet.streams(), sheet.settings(), facts, sheet.unknown(), sheet.catalysts()), key);
     }
 }

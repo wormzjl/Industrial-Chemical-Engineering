@@ -82,7 +82,13 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
         /** A boiler's blowdown target, the dissolved salts its drum water holds, kg/kg (500 to 5000 mg/kg). */
         BOILER_TDS(Dimension.FRACTION),
         /** A cooling tower's blowdown target, the dissolved salts its basin holds, kg/kg. */
-        TOWER_TDS(Dimension.FRACTION);
+        TOWER_TDS(Dimension.FRACTION),
+        /**
+         * A trickle-bed reactor's quench distributor {@code index} (batch 2026-12-11-catalyst-trickle-bed, W4.1): its valve's
+         * flow set, kg/s, numbered by the distributor's place from the top (the distributor under zone {@code index}), one
+         * handle for each that injects. A plan in force replaces the stored set; the valve's capacity bounds it at the read.
+         */
+        REACTOR_QUENCH(Dimension.MASS_FLOW);
 
         final Dimension dimension;
 
@@ -116,16 +122,22 @@ public record ControlOutput(UUID id, long host, Kind kind, int index) {
             };
         }
 
-        /** Whether it is one of several of its kind on a host, numbered from 1: a steam inlet, a side draw, a pumparound. */
+        /**
+         * Whether it is one of several of its kind on a host, numbered from 1: a steam inlet, a side draw, a pumparound, a
+         * reactor's quench distributor.
+         */
         public boolean indexed() {
-            return this == COLUMN_STEAM || this == COLUMN_DRAW || this == COLUMN_PUMPAROUND;
+            return this == COLUMN_STEAM || this == COLUMN_DRAW || this == COLUMN_PUMPAROUND || this == REACTOR_QUENCH;
         }
 
-        /** Whether it is a set point the engine reads as a plan over its saved fact (brief 17): a column's, a converter's, a desalter's, a boiler's, a tower's. */
+        /**
+         * Whether it is a set point the engine reads as a plan over its saved fact (brief 17): a column's, a converter's, a
+         * desalter's, a boiler's, a tower's, a reactor's.
+         */
         public boolean setpoint() {
             return column() || switch (this) {
                 case CONVERTER_RUN, CONVERTER_RATE, DESALTER_PRESSURE, DESALTER_INTERFACE, DESALTER_FEED, DESALTER_RATIO,
-                     BOILER_PRESSURE, BOILER_TDS, TOWER_TDS -> true;
+                     BOILER_PRESSURE, BOILER_TDS, TOWER_TDS, REACTOR_QUENCH -> true;
                 default -> false;
             };
         }

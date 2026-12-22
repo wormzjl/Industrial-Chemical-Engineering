@@ -49,20 +49,31 @@ final class ControlOutputs {
         long host = record == null ? 0 : record.device().id();
         return new Sets(column != null && column.running() ? column.setpoints() : null,
                 host != 0 && world.converters().unit(host) != null && !world.converters().unit(host).hopper(), record != null && record.spec().desalterControls(),
-                // A boiler's and a tower's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
-                boiler(cut), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut));
+                // A boiler's, a tower's and a reactor's on their equipment's host, whichever node holds the unit (ControlHosts.unitRecord).
+                boiler(cut), com.wormzjl.icheme.runtime.fluid.TowerCut.tower(cut), reactor(cut));
     }
 
     /**
      * What set points a host offers beside its devices' handles (brief 17): a running column's {@code column} set points (null
-     * for none), a converter's run and rate, a desalter's four.
+     * for none), a converter's run and rate, a desalter's four, a boiler's two, a tower's one; and a trickle-bed reactor's
+     * quench flow sets, one for each distributor that injects ({@code reactor}, its facts; null for none; W4.1).
      */
-    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower) {
+    record Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor) {
         static final Sets NONE = new Sets(null, false, false);
-        /** No boiler's or tower's set points. */
+        /** No boiler's, tower's or reactor's set points. */
         Sets(Setpoints column, boolean converter, boolean desalter) {
             this(column, converter, desalter, false, false);
         }
+
+        /** No reactor's set points. */
+        Sets(Setpoints column, boolean converter, boolean desalter, boolean boiler, boolean tower) {
+            this(column, converter, desalter, boiler, tower, null);
+        }
+    }
+
+    /** The reactor facts of {@code record} where it is a trickle-bed reactor unit (W4.1), else null. */
+    private static com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor reactor(com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration record) {
+        return com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(record) ? record.spec().reactor() : null;
     }
 
     /**
@@ -182,6 +193,13 @@ final class ControlOutputs {
         }
         // A cooling tower's blowdown target (plan 3.8).
         if (sets.tower()) out.add(ControlOutput.of(host, ControlOutput.Kind.TOWER_TDS));
+        // A trickle-bed reactor's quench flow sets (W4.1): one for each distributor that injects, numbered by its place from
+        // the top (the distributor under zone k + 1 is k + 1; one that does not inject has no valve and its number is skipped).
+        // Its pages' valve tags (FV-n, ReactorColumn.Input.valves) and its sets' index carry the same number.
+        var reactor = sets.reactor();
+        if (reactor != null)
+            for (int k = 0; k < reactor.zones() - 1; k++)
+                if (reactor.injects(k)) out.add(ControlOutput.of(host, ControlOutput.Kind.REACTOR_QUENCH, k + 1));
         return List.copyOf(out);
     }
 

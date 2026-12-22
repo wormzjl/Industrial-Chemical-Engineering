@@ -25,12 +25,12 @@ public class StationRender {
         }
         var paths=switch(args[2]) {
             case "constructor"->ConstructorAssets.texturePaths();case "simulator"->SimulatorAssets.texturePaths();
-            case "controller"->ControlAssets.texturePaths(false);case "dcs"->ControlAssets.texturePaths(true);
+            case "controller"->ControlAssets.texturePaths(false);case "dcs"->ControlAssets.texturePaths(true);case "catalyst-shop"->CatalystShopAssets.texturePaths();
             default->throw new IllegalArgumentException("Unknown workstation: "+args[2]);
         };
         var boxes=switch(args[2]) {
             case "constructor"->ConstructorAssets.boxes();case "simulator"->SimulatorAssets.boxes();
-            case "controller"->ControlAssets.boxes(false);case "dcs"->ControlAssets.boxes(true);
+            case "controller"->ControlAssets.boxes(false);case "dcs"->ControlAssets.boxes(true);case "catalyst-shop"->CatalystShopAssets.boxes();
             default->throw new IllegalArgumentException("Unknown workstation: "+args[2]);
         };
         var textures=new HashMap<String,BufferedImage>();

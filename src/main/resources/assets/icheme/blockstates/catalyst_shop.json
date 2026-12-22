@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "icheme:block/catalyst_shop" },
+    "facing=east": { "model": "icheme:block/catalyst_shop", "y": 90 },
+    "facing=south": { "model": "icheme:block/catalyst_shop", "y": 180 },
+    "facing=west": { "model": "icheme:block/catalyst_shop", "y": 270 }
+  }
+}

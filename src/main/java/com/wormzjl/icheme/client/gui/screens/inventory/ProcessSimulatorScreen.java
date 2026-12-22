@@ -452,7 +452,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         var shown = built == null ? null : built.door();
         if (shown == null) return null;
         if (shown.calculator()) return SimulatorTour.columnPage(shown.tab());
-        if (door.unit()) return SimulatorTour.UNIT_PAGE;
+        if (door.unit()) return SimulatorTour.unitPage(editor.unit(door.id()).type(), shown.tab());
         return StreamDoors.isFeed(editor.stream(door.id())) ? SimulatorTour.feedPage(shown.tab()) : SimulatorTour.STREAM_PAGE;
     }
 
@@ -655,6 +655,8 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
     /** What decides whether the widgets stand, for the context and door this frame draws: a door is built once a frame. */
     private String signature(SheetContext x, @Nullable Door shown) {
         var text = new StringBuilder().append(tab).append(dialog).append(door).append(doorView.tab).append(doorView.connection).append(doorView.index).append(doorView.phase).append(doorView.results).append(doorView.metric);
+        // The trickle bed's door (S2): its selected zone and point, its curve, its hours shown and its refusal.
+        text.append(doorView.zone).append(doorView.well).append(doorView.curve).append(doorView.span).append(doorView.refusal);
         text.append(gestures.selected()).append(gestures.naming() == null ? "" : gestures.naming().target()).append(category).append(resultsState.view).append(host.running() == null).append(editor.canUndo()).append(editor.canRedo()).append(SimulatorPage.runDue(x, host));
         text.append(x.units()).append(x.informationDetail());
         if (shown != null) for (var rows : shown.columns()) text.append(rows.size()).append(SimulatorPage.keys(rows));
