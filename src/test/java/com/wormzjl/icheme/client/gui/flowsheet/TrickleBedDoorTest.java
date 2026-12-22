@@ -308,6 +308,150 @@ class TrickleBedDoorTest {
         assertEquals(0, view.tab, "a click on the strip stays on its page");
     }
 
+    // ---- The final review's rows ----
+
+    private static Flowsheet sheet(String params) {
+        var units = List.of(new Flowsheet.Unit("R", TrickleBedUnit.TYPE, "R-201", 100, 60, new Params(JsonParser.parseString(params).getAsJsonObject())));
+        return SheetEditor.withReference(new Flowsheet(SheetFixture.basis(), units, List.of(), FlowsheetSolver.Settings.DEFAULT), TrickleBedUnit.TYPE);
+    }
+
+    private static SheetContext malformed(String wells) {
+        var editor = SheetFixture.editor(sheet("{\"diameter\": 2.5, \"pressure\": 6e6, \"zones\": [{\"height\": 3}, {\"height\": 4}], \"quench\": [{\"on\": \"off\"}, {\"on\": \"on\", \"flow\": 1, \"capacity\": 2}, 7],"
+                + " \"thermowells\": " + wells + "}"));
+        var texts = new SheetFixture.Texts();
+        return new SheetContext(editor, new SheetState(editor.sheet(), null, null, 0, null), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, new Host(false, List.of()), List.of());
+    }
+
+    /** FR-34: a row the door cannot read is dropped, so an edit lands on the thermowell it shows, and no key throws. */
+    @Test void aMalformedSheetsEditsLandOnTheRowsShown() {
+        var x = malformed("[{\"zone\": 9, \"depth\": 1}, {\"zone\": 0, \"depth\": 1}]");
+        var shown = TrickleBedDoor.setup(x.editor().unit("R").params());
+        assertEquals(List.of(new TrickleBedDoor.Well(0, 1)), shown.wells());
+        assertEquals(1, shown.quench().size(), "no distributor past the last zone but one");
+        door(x, new Door.View()).actions().entry("well_depth", "2.5");
+        var after = TrickleBedDoor.setup(x.editor().unit("R").params());
+        assertEquals(List.of(new TrickleBedDoor.Well(0, 2.5)), after.wells(), "TI-1, the row shown, moved");
+        assertEquals(2, after.zones().size(), "no zone was taken");
+        assertEquals(1, x.editor().unit("R").params().json().getAsJsonArray("thermowells").size());
+        assertEquals(1, x.editor().unit("R").params().json().getAsJsonArray("quench").size(), "the rows the unit would refuse are gone with the edit");
+        for (var rows : List.of("[{\"zone\": \"top\"}, {\"zone\": 1, \"depth\": 3.5}]", "[3, {\"depth\": 1}, {\"zone\": 1, \"depth\": 3.5}]", "\"none\""))
+            for (var key : List.of("height/1-", "remove_zone", "add_zone", "wells-", "wells+", "space", "quench/0/on", "pick/none", "pick/0")) {
+                var bad = malformed(rows);
+                assertDoesNotThrow(() -> door(bad, new Door.View()).actions().button(key), key + " on " + rows);
+                var s = TrickleBedDoor.setup(bad.editor().unit("R").params());
+                for (int j = 0; j < s.wells().size(); j++) assertTrue(Double.isFinite(s.depth(j)), key + " on " + rows);
+            }
+        var stepped = malformed("[{\"zone\": \"top\"}, {\"zone\": 1, \"depth\": 4}]");
+        door(stepped, new Door.View()).actions().button("height/1-");
+        assertEquals(List.of(new TrickleBedDoor.Well(1, 3.5)), TrickleBedDoor.setup(stepped.editor().unit("R").params()).wells(), "the shorter zone's thermowell stands at its bottom");
+        // A zone whose height does not read takes no NaN depth.
+        var flat = SheetFixture.editor(sheet("{\"zones\": [{\"height\": \"tall\"}], \"thermowells\": [{\"zone\": 0, \"depth\": 1}]}"));
+        assertEquals(new TrickleBedDoor.Well(0, 0), TrickleBedDoor.place(TrickleBedDoor.setup(flat.unit("R").params()), 1));
+    }
+
+    /** {@link #sheet()} on a run that read {@code readings} for the reactor; the lives, whether they are in hand, and a rating as given. */
+    private static SheetContext ran(SheetFixture.Texts texts, java.util.Map<String, Double> readings, @Nullable SimulatorRunner.Lives.Units units, boolean working, boolean stale) {
+        var ran = sheet();
+        var report = new com.wormzjl.icheme.science.flowsheet.Report();
+        readings.forEach(report::reading);
+        var run = new com.wormzjl.icheme.science.flowsheet.FlowsheetRun(com.wormzjl.icheme.science.flowsheet.FlowsheetRun.Status.STEADY, java.util.Map.of(),
+                java.util.Map.of("R", com.wormzjl.icheme.science.flowsheet.FlowsheetRun.Outcome.SOLVED), java.util.Map.of("R", report), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        var finished = new SimulatorHost.Finished(ran, run, 1);
+        var rating = new com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.SizedUnit(null, new com.wormzjl.icheme.science.flowsheet.sizing.Rating(List.of(
+                new com.wormzjl.icheme.science.flowsheet.sizing.Reading(com.wormzjl.icheme.science.flowsheet.sizing.Limit.REACTOR_QUENCH, 1, Double.NEGATIVE_INFINITY, 2)), java.util.Map.of()));
+        var host = new SimulatorHost() {
+            @Override public Finished last() {
+                return finished;
+            }
+
+            @Override public SimulatorRunner.Rated rated() {
+                return new SimulatorRunner.Rated(ran, finished, new com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.Sized(java.util.Map.of(), java.util.Map.of("R", rating), List.of()), false);
+            }
+
+            @Override public SimulatorRunner.Lives lives() {
+                return units == null ? null : new SimulatorRunner.Lives(finished, units);
+            }
+
+            @Override public boolean working() {
+                return working;
+            }
+        };
+        var editor = SheetFixture.editor(ran);
+        if (stale) editor.set("R", "diameter", 3, null);
+        return new SheetContext(editor, new SheetState(editor.sheet(), ran, run, 1, null), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, host, List.of());
+    }
+
+    private static String glass(SheetContext x, TrickleBedDoor.Page page, int width) {
+        var canvas = new Recording(x.m());
+        page(x, page).glass().draw(canvas, PanelSkin.LIGHT, new Rect(150, 72, width, 160));
+        return String.join(" ", canvas.texts);
+    }
+
+    /** FR-31: a unit changed since its run shows no limits, as its other pages show no results. */
+    @Test void theLimitsHoldForTheRunShown() {
+        var texts = new SheetFixture.Texts();
+        String rate = texts.get("gui.icheme.flowsheet.door.reactor.rate");
+        assertFalse(glass(ran(texts, java.util.Map.of(), null, false, false), TrickleBedDoor.Page.EQUIPMENT, 300).contains(rate.substring(0, 13)));
+        assertTrue(rate.startsWith(glass(ran(texts, java.util.Map.of(), null, false, true), TrickleBedDoor.Page.EQUIPMENT, 300)));
+    }
+
+    /** FR-32, FR-40: the door and the glass give one line for one reason; while the lives are in hand the glass says so. */
+    @Test void theLifesLineIsOneOnTheDoorAndTheGlass() {
+        var texts = new SheetFixture.Texts();
+        double[] none = {Double.NaN, Double.NaN, Double.NaN};
+        var cases = new java.util.LinkedHashMap<String, SimulatorRunner.Lives.Units>();
+        cases.put("life_empty", lived(new TrickleBedUnit.Life(List.of(), none, Double.NaN, "", TrickleBedUnit.Life.None.NO_CATALYST)));
+        cases.put("life_no_feed", lived(new TrickleBedUnit.Life(List.of(), none, Double.NaN, "", TrickleBedUnit.Life.None.NO_FEED)));
+        cases.put("life_refused", lived(new TrickleBedUnit.Life(List.of(), none, 0, "no flash", null)));
+        cases.put("life_none", null);
+        cases.forEach((key, units) -> {
+            var x = ran(texts, java.util.Map.of(), units, false, false);
+            String line = texts.get("gui.icheme.flowsheet.door.reactor." + key);
+            assertEquals(line, glass(x, TrickleBedDoor.Page.LIFE, 300), key + " on the glass");
+            assertTrue(rows(page(x, TrickleBedDoor.Page.LIFE).columns().getFirst()).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(line)), key + " on the door");
+        });
+        var refused = new SimulatorRunner.Lives.Units(java.util.Map.of(), java.util.Map.of("R", "java.lang.StackOverflowError"));
+        assertEquals(texts.get("gui.icheme.flowsheet.door.reactor.life_refused"), glass(ran(texts, java.util.Map.of(), refused, false, false), TrickleBedDoor.Page.LIFE, 300));
+        String working = texts.get("gui.icheme.flowsheet.door.reactor.life_working");
+        assertEquals(working, glass(ran(texts, java.util.Map.of(), null, true, false), TrickleBedDoor.Page.LIFE, 300));
+        assertNotEquals(working, glass(ran(texts, java.util.Map.of(), null, true, true), TrickleBedDoor.Page.LIFE, 300), "not for a unit changed since");
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    private static SimulatorRunner.Lives.Units lived(TrickleBedUnit.Life life) {
+        return new SimulatorRunner.Lives.Units(java.util.Map.of("R", life), java.util.Map.of());
+    }
+
+    /** FR-36: the set is a share of the wired quench, so the door and the callout show what the distributor takes beside it. */
+    @Test void aQuenchShowsWhatItTakesBesideItsSet() {
+        var texts = new SheetFixture.Texts();
+        var x = ran(texts, java.util.Map.of(TrickleBedUnit.quenchFlow(0), 0., TrickleBedUnit.quenchFlow(1), 3.), null, false, false);
+        var taken = rows(page(x, TrickleBedDoor.Page.REACTOR).columns().getFirst()).stream().filter(r -> r instanceof Column.Reading m && m.key().startsWith("meter:taken/")).map(r -> (Column.Reading) r).toList();
+        assertEquals(1, taken.size(), "one a distributor that quenches");
+        assertEquals("3", taken.getFirst().value().replaceAll("\\.?0*$", ""), "what it takes, not its set of 1.2");
+        assertTrue(glass(x, TrickleBedDoor.Page.REACTOR, 400).contains(texts.get("gui.icheme.flowsheet.door.reactor.callout_taking", "1.20", "3.00")));
+        String narrow = glass(x, TrickleBedDoor.Page.REACTOR, com.wormzjl.icheme.client.gui.common.ReactorElevation.STRIP + 118);
+        assertTrue(narrow.contains("1.20") && narrow.contains("3.00"), narrow);
+        var before = glass(context(texts, new Host(false, List.of())), TrickleBedDoor.Page.REACTOR, 400);
+        assertTrue(before.contains(texts.get("gui.icheme.flowsheet.door.reactor.callout_quench", "1.20")), before);
+        assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    /** FR-37: four zones that plug together have a mark a row. */
+    @Test void fourPluggedZonesMarksStandApart() {
+        var texts = new SheetFixture.Texts();
+        var steps = new ArrayList<TrickleBedUnit.LifeStep>();
+        for (int i = 0; i <= 16; i++) steps.add(new TrickleBedUnit.LifeStep(500 * i, 1e-5, 1e5 + i, .8));
+        var life = new TrickleBedUnit.Life(steps, new double[]{6000, 6000, 6000, 6000}, Double.NaN, "", null);
+        var canvas = new Recording(texts.measure);
+        page(ran(texts, java.util.Map.of(), lived(life), false, false), TrickleBedDoor.Page.LIFE).glass().draw(canvas, PanelSkin.LIGHT, new Rect(150, 72, 300, 160));
+        var marks = new ArrayList<Rect>();
+        for (int i = 0; i < canvas.texts.size(); i++)
+            for (int z = 1; z <= 4; z++) if (canvas.texts.get(i).equals(texts.get("gui.icheme.flowsheet.door.reactor.plugged_mark", z))) marks.add(canvas.places.get(i));
+        assertEquals(4, marks.size());
+        assertEquals(4, marks.stream().map(Rect::y).distinct().count(), "a row each");
+    }
+
     private static CatalystDesign reference() {
         return SheetFixture.CATALOG.catalysts().designs().get(TrickleBedUnit.REFERENCE_CATALYST).design();
     }

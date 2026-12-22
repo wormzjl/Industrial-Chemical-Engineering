@@ -212,6 +212,32 @@ final class TrickleBedUnitTest {
         assertTrue(notes(run).anyMatch(note -> note.key().equals("unit.free_inlet") && note.arguments().equals(List.of(TrickleBedUnit.HYDROGEN))), () -> "log " + run.log());
     }
 
+    /** FR-32: a bed with nothing to wear says which: no zone holds catalyst, or no feed reaches it. Neither solves a bed. */
+    @Test void aBedWithNoLifeSaysWhy() {
+        var none = life(door(0).replace(TrickleBedUnit.REFERENCE_CATALYST, ""), FlowStream.empty(AXIS.size()));
+        assertEquals(TrickleBedUnit.Life.None.NO_CATALYST, none.none());
+        var dry = life(door(0), FlowStream.empty(AXIS.size()));
+        assertEquals(TrickleBedUnit.Life.None.NO_FEED, dry.none());
+        for (var life : List.of(none, dry)) assertTrue(life.steps().isEmpty() && Double.isNaN(life.stoppedHours()) && life.stoppedWhy().isEmpty());
+    }
+
+    private static TrickleBedUnit.Life life(String door, FlowStream feed) {
+        var empty = FlowStream.empty(AXIS.size());
+        return TrickleBedUnit.life(new Params(JsonParser.parseString(door).getAsJsonObject()), name -> CATALOG.catalysts().designs().get(name).design(), new FlowThermo(MODEL, CATALOG, NETWORK, () -> {
+        }), feed, empty, empty);
+    }
+
+    /** FR-36: a quench set above 0 with no stream on the quench inlet takes nothing, and the unit says so; a set of 0 asks for nothing. */
+    @Test void aQuenchSetWithNoStreamIsNoted() {
+        String door = "{\"diameter\": 1, \"pressure\": 6e6, \"zones\": [{\"height\": 1, \"catalyst\": \"" + TrickleBedUnit.REFERENCE_CATALYST + "\"}, {\"height\": 1, \"catalyst\": \""
+                + TrickleBedUnit.REFERENCE_CATALYST + "\"}], \"quench\": [{\"on\": \"on\", \"flow\": 0.5, \"capacity\": 2}], \"thermowells\": []}";
+        var run = steady(door);
+        assertTrue(notes(run).anyMatch(note -> note.key().equals("trickle_bed.quench_unwired") && note.severity() == Note.Severity.WARNING), () -> "log " + run.log());
+        assertEquals(0, run.reports().get("R").readings().get(TrickleBedUnit.quenchFlow(0)), "it takes nothing");
+        var shut = steady(door.replace("0.5", "0"));
+        assertTrue(notes(shut).noneMatch(note -> note.key().equals("trickle_bed.quench_unwired")));
+    }
+
     @Test void aQuenchNeedsADistributorThatInjects() {
         String door = "{\"diameter\": 1, \"pressure\": 6e6, \"zones\": [{\"height\": 3, \"catalyst\": \"" + TrickleBedUnit.REFERENCE_CATALYST + "\"}, {\"height\": 3, \"catalyst\": \""
                 + TrickleBedUnit.REFERENCE_CATALYST + "\"}], \"quench\": [{\"on\": \"off\"}], \"thermowells\": []}";

@@ -1104,7 +1104,7 @@ public final class SimulatorRender {
      * 1.5 and 2 m of the reference catalyst, a plain distributor under zone 1 and a quench under zone 2, three thermowells. Its
      * rating and its catalyst life are worked out as the runner does after a run. Every page (Profiles with each curve, Catalyst
      * also with Copy from item's refusal), both themes, at the screen's door in a 464 by 254 and a 320 by 240 window, opened and
-     * with its column scrolled to its end. Prints the run, the life's ends and each zone's spent hour.
+     * with its column scrolled to its end. Prints the run, the life's ends and each zone's plugged hour.
      */
     private static void reactorDesigner(Path out) throws Exception {
         var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
@@ -1137,10 +1137,10 @@ public final class SimulatorRender {
         var units = MaterialRuntime.with(CATALOG, NETWORK, () -> SimulatorRunner.Lives.of(sheet, run, thermo));
         var life = units.lives().get("R-201");
         if (life == null) System.out.printf("reactor designer: no life, %s%n", units.refused());
-        else System.out.printf("reactor designer: life %d steps, sulfur %.1f to %.1f mg/kg, drop %.0f to %.0f Pa, spent %s, stopped %.0f h %s%n", life.steps().size(),
+        else System.out.printf("reactor designer: life %d steps, sulfur %.1f to %.1f mg/kg, drop %.0f to %.0f Pa, plugged %s, stopped %.0f h %s%n", life.steps().size(),
                 life.steps().isEmpty() ? Double.NaN : life.steps().getFirst().sulfur() * 1e6, life.steps().isEmpty() ? Double.NaN : life.steps().getLast().sulfur() * 1e6,
                 life.steps().isEmpty() ? Double.NaN : life.steps().getFirst().pressureDrop(), life.steps().isEmpty() ? Double.NaN : life.steps().getLast().pressureDrop(),
-                java.util.Arrays.toString(life.spentHours()), life.stoppedHours(), life.stoppedWhy());
+                java.util.Arrays.toString(life.pluggedHours()), life.stoppedHours(), life.stoppedWhy());
         var host = new Designer(finished, new SimulatorRunner.Rated(sheet, finished, sized, false), new SimulatorRunner.Lives(finished, units));
         String[] names = {"Reactor", "Catalyst", "Profiles", "Catalyst life", "Equipment"};
         for (int[] window : new int[][]{{464, 254}, {320, 240}}) {

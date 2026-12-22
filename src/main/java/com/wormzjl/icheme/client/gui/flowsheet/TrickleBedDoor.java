@@ -61,7 +61,7 @@ final class TrickleBedDoor {
     record Well(int zone, double depth) {
     }
 
-    /** The unit's settings as the door shows them: a value that does not read is NaN or blank, never a refusal. */
+    /** The unit's settings as the door shows them ({@link #tidy}'s rows): a value that does not read is NaN or blank, never a refusal. */
     record Setup(double diameter, List<Zone> zones, List<Quench> quench, List<Well> wells, double pressure, double age) {
         /** The bed's height, m. */
         double bed() {
@@ -100,17 +100,44 @@ final class TrickleBedDoor {
         }
     }
 
-    static Setup setup(Params p) {
+    static Setup setup(Params params) {
+        var p = new Params(tidy(params.json().deepCopy()));
         var zones = new ArrayList<Zone>();
         for (var row : rows(p, "zones")) zones.add(new Zone(number(row, "height"), text(row, "catalyst")));
         var quench = new ArrayList<Quench>();
         for (var row : rows(p, "quench")) quench.add(new Quench(text(row, "on").equals("on"), number(row, "flow"), number(row, "capacity")));
         var wells = new ArrayList<Well>();
-        for (var row : rows(p, "thermowells")) {
-            double zone = number(row, "zone"), depth = number(row, "depth");
-            if (zone >= 0 && zone < zones.size() && zone == Math.rint(zone) && Double.isFinite(depth)) wells.add(new Well((int) zone, depth));
-        }
+        for (var row : rows(p, "thermowells")) wells.add(new Well((int) number(row, "zone"), number(row, "depth")));
         return new Setup(number(p, "diameter"), zones, quench, wells, number(p, "pressure"), number(p, "age_hours"));
+    }
+
+    /**
+     * {@code json} with only the rows the door shows, so a row's place on the door is its place in the settings and every edit
+     * lands on the row shown: a thermowell whose zone or depth does not read, or whose zone the reactor lacks, is dropped, and so
+     * is a distributor past the last zone but one. A zone or a distributor that is no row stands as an empty one. What a hand-edited
+     * or older sheet holds; the door writes none of it.
+     */
+    static JsonObject tidy(JsonObject json) {
+        for (var key : List.of("zones", "quench", "thermowells")) if (json.has(key) && !json.get(key).isJsonArray()) json.remove(key);
+        for (var key : List.of("zones", "quench"))
+            if (json.has(key)) {
+                var rows = json.getAsJsonArray(key);
+                for (int i = 0; i < rows.size(); i++) if (!rows.get(i).isJsonObject()) rows.set(i, new JsonObject());
+            }
+        int zones = json.has("zones") ? json.getAsJsonArray("zones").size() : 0;
+        if (json.has("quench")) {
+            var quench = json.getAsJsonArray("quench");
+            while (quench.size() > Math.max(0, zones - 1)) quench.remove(quench.size() - 1);
+        }
+        if (json.has("thermowells")) {
+            var wells = json.getAsJsonArray("thermowells");
+            for (int j = wells.size() - 1; j >= 0; j--) {
+                var row = wells.get(j).isJsonObject() ? new Params(wells.get(j).getAsJsonObject()) : null;
+                double zone = row == null ? Double.NaN : number(row, "zone");
+                if (!(zone >= 0 && zone < zones && zone == Math.rint(zone)) || !Double.isFinite(number(row, "depth"))) wells.remove(j);
+            }
+        }
+        return json;
     }
 
     private static List<Params> rows(Params p, String key) {
@@ -225,10 +252,10 @@ final class TrickleBedDoor {
         var offers = offers(x.editor().sheet().catalysts(), references());
         var life = life(x, id);
         switch (page) {
-            case REACTOR -> reactor(r, x, setup, view, edits);
+            case REACTOR -> reactor(r, x, id, setup, view, edits);
             case CATALYST -> catalyst(r, x, setup, view, offers, edits);
             case PROFILES -> profiles(r, x, id, setup, view);
-            case LIFE -> life(r, x, setup, view, life);
+            case LIFE -> life(r, x, view, life);
             case EQUIPMENT -> equipment(r, x, setup, offers);
         }
         int[] colours = new int[zones];
@@ -236,7 +263,7 @@ final class TrickleBedDoor {
         Door.Glass glass = switch (page) {
             case REACTOR, CATALYST -> ReactorGlass.strip(x, id, view, setup, colours, offers, false);
             case PROFILES -> ReactorGlass.strip(x, id, view, setup, colours, offers, true);
-            case LIFE -> ReactorGlass.life(x, view, life);
+            case LIFE -> ReactorGlass.life(x, id, view, life);
             case EQUIPMENT -> ReactorGlass.limits(x, id, view);
         };
         var title = x.t().get(Tiles.name(unit.type()));
@@ -269,9 +296,21 @@ final class TrickleBedDoor {
     record Life(TrickleBedUnit.@Nullable Life life, @Nullable String refused) {
     }
 
+    /** The line that stands where there is no life to chart, the same on the door and the glass; null where there is one. */
+    static @Nullable String lifeLine(@Nullable Life shown) {
+        if (shown == null) return "door.reactor.life_none";
+        var life = shown.life();
+        if (life != null && !life.steps().isEmpty()) return null;
+        if (life == null || life.none() == null) return "door.reactor.life_refused";
+        return switch (life.none()) {
+            case NO_CATALYST -> "door.reactor.life_empty";
+            case NO_FEED -> "door.reactor.life_no_feed";
+        };
+    }
+
     // ---- Reactor ----
 
-    private static void reactor(UnitDoors.Rows r, SheetContext x, Setup s, Door.View view, boolean edits) {
+    private static void reactor(UnitDoors.Rows r, SheetContext x, String id, Setup s, Door.View view, boolean edits) {
         r.group("vessel", r.entry("diameter", x.text("door.diameter"), UnitDoors.Quantity.LENGTH), r.entry("pressure", x.text("door.outlet_pressure"), UnitDoors.Quantity.PRESSURE));
         var zones = new ArrayList<Column.Row>();
         for (int z = 0; z < s.zones().size(); z++) {
@@ -285,6 +324,7 @@ final class TrickleBedDoor {
         r.group("zones", zones.toArray(Column.Row[]::new));
         if (s.zones().size() > 1) {
             var rows = new ArrayList<Column.Row>();
+            var read = Reader.of(x, id);
             for (int d = 0; d + 1 < s.zones().size(); d++) {
                 var q = s.quench(d);
                 rows.add(new Column.Line(x.text("door.reactor.under", d + 1), Palette.TEXT));
@@ -292,6 +332,8 @@ final class TrickleBedDoor {
                         new Column.Button("quench/" + d + "/on", x.text("door.reactor.quench"), edits && !q.on(), null, q.on()))));
                 if (q.on()) {
                     rows.add(massFlow(r, "flow/" + d, x.text("door.reactor.flow_set"), q.flow()));
+                    // The sets share the whole wired quench, so what a distributor takes is its own reading.
+                    rows.add(new Column.Reading("meter:taken/" + d, x.text("door.reactor.flow_taken"), read.of(TrickleBedUnit.quenchFlow(d), 1, 3), "kg/s", x.text("door.reactor.taken_hint")));
                     rows.add(massFlow(r, "capacity/" + d, x.text("door.reactor.valve_capacity"), q.capacity()));
                 }
             }
@@ -424,34 +466,28 @@ final class TrickleBedDoor {
 
     // ---- Catalyst life ----
 
-    private static void life(UnitDoors.Rows r, SheetContext x, Setup s, Door.View view, @Nullable Life shown) {
+    private static void life(UnitDoors.Rows r, SheetContext x, Door.View view, @Nullable Life shown) {
         r.rows.clear();
         r.values.remove("name");
         r.group("catalyst", r.entry("age_hours", x.text("door.catalyst_age"), UnitDoors.Quantity.PLAIN, 0));
         r.rows.add(Door.group(x.text("door.reactor.span"), new Column.Setting("span", x.text("door.reactor.hours_shown"), Integer.toString(view.span), "h", x.text("door.reactor.span_hint"), true)));
-        if (shown == null) {
-            r.rows.add(new Column.Paragraph(x.text("door.reactor.life_none"), Palette.MUTED));
-            return;
-        }
-        if (shown.life() == null) {
-            r.rows.add(new Column.Paragraph(x.text("door.reactor.life_refused"), Palette.WARN, shown.refused()));
+        String line = lifeLine(shown);
+        if (line != null) {
+            // The refusal's own words, the solve's or the setup's, stand in the hover.
+            String why = shown == null ? null : shown.life() == null ? shown.refused() : shown.life().stoppedWhy();
+            r.rows.add(new Column.Paragraph(x.text(line), shown == null ? Palette.MUTED : Palette.WARN, why == null || why.isEmpty() ? null : why));
             return;
         }
         var life = shown.life();
         var u = x.units();
-        if (life.steps().isEmpty()) {
-            r.rows.add(new Column.Paragraph(x.text(Double.isNaN(life.stoppedHours()) ? "door.reactor.life_empty" : "door.reactor.life_refused"), Palette.WARN,
-                    life.stoppedWhy().isEmpty() ? null : life.stoppedWhy()));
-            return;
-        }
         var first = life.steps().getFirst();
         var last = last(life, first.hours() + view.span);
         r.rows.add(Door.group(x.text("door.reactor.at", hours(first.hours())), lifeRows(x, u, first, "start")));
         r.rows.add(Door.group(x.text("door.reactor.at", hours(last.hours())), lifeRows(x, u, last, "end")));
         var lines = new ArrayList<Column.Row>();
         double end = first.hours() + view.span;
-        for (int z = 0; z < life.spentHours().length; z++)
-            if (life.spentHours()[z] <= end) lines.add(new Column.Line(x.text("door.reactor.plugged", z + 1, hours(life.spentHours()[z])), Palette.WARN));
+        for (int z = 0; z < life.pluggedHours().length; z++)
+            if (life.pluggedHours()[z] <= end) lines.add(new Column.Line(x.text("door.reactor.plugged", z + 1, hours(life.pluggedHours()[z])), Palette.WARN));
         if (lines.isEmpty()) lines.add(new Column.Line(x.text("door.reactor.not_plugged", hours(view.span)), Palette.TEXT));
         if (life.stoppedHours() <= end) lines.add(new Column.Paragraph(x.text("door.reactor.stopped", hours(life.stoppedHours())), Palette.WARN, life.stoppedWhy()));
         r.rows.add(Door.group(x.text("door.reactor.plugged_group"), lines.toArray(Column.Row[]::new)));
@@ -503,11 +539,14 @@ final class TrickleBedDoor {
         return !Double.isFinite(value) ? "" : BigDecimal.valueOf(value).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
-    /** Changes a copy of the unit's settings and writes it as one step ({@code step} null: a step of its own). */
+    /**
+     * Changes a copy of the unit's settings and writes it as one step ({@code step} null: a step of its own). The copy is
+     * {@link #tidy} before the change, so a row's place is the door's, and after it, so what a removed zone held goes with it.
+     */
     private static void edit(SheetContext x, String id, @Nullable String step, Consumer<JsonObject> change) {
-        var json = x.editor().unit(id).params().json().deepCopy();
+        var json = tidy(x.editor().unit(id).params().json().deepCopy());
         change.accept(json);
-        x.editor().setParams(id, new Params(json), step);
+        x.editor().setParams(id, new Params(tidy(json)), step);
     }
 
     private static JsonArray array(JsonObject json, String key) {
@@ -526,11 +565,11 @@ final class TrickleBedDoor {
         var u = x.units();
         switch (key) {
             case "diameter" -> {
-                if (value > 0) x.editor().set(id, "diameter", diameter(value), step);
+                if (value > 0) edit(x, id, step, json -> json.addProperty("diameter", diameter(value)));
             }
-            case "pressure" -> x.editor().set(id, "pressure", u.pressure().si(value), step);
+            case "pressure" -> edit(x, id, step, json -> json.addProperty("pressure", u.pressure().si(value)));
             case "age_hours" -> {
-                if (value >= 0) x.editor().set(id, "age_hours", value, step);
+                if (value >= 0) edit(x, id, step, json -> json.addProperty("age_hours", value));
             }
             case "well_depth" -> {
                 var s = setup(x.editor().unit(id).params());
@@ -560,7 +599,7 @@ final class TrickleBedDoor {
     /** The thermowell at depth {@code depth} m from the bed's top: its zone and its depth in it. */
     static Well place(Setup s, double depth) {
         for (int z = 0; z < s.zones().size(); z++) {
-            double height = s.zones().get(z).height();
+            double height = Double.isFinite(s.zones().get(z).height()) ? s.zones().get(z).height() : 0;
             if (depth <= s.top(z) + height || z == s.zones().size() - 1) return new Well(z, Math.max(0, Math.min(height, depth - s.top(z))));
         }
         return new Well(0, 0);
@@ -624,7 +663,7 @@ final class TrickleBedDoor {
                 // A thermowell deeper than its shorter zone stands at the zone's bottom.
                 for (var element : array(json, "thermowells")) {
                     var row = element.getAsJsonObject();
-                    if (row.has("zone") && row.get("zone").getAsInt() == z && row.has("depth") && row.get("depth").getAsDouble() > next) row.addProperty("depth", next);
+                    if (row.get("zone").getAsInt() == z && row.get("depth").getAsDouble() > next) row.addProperty("depth", next);
                 }
             });
             return;
@@ -659,18 +698,8 @@ final class TrickleBedDoor {
             }
             case "remove_zone" -> {
                 if (zones <= 1) return;
-                edit(x, id, null, json -> {
-                    var rows = array(json, "zones");
-                    rows.remove(rows.size() - 1);
-                    // The distributor above the zone taken away goes with it; so do its thermowells.
-                    var quench = array(json, "quench");
-                    while (quench.size() > rows.size() - 1) quench.remove(quench.size() - 1);
-                    var wells = array(json, "thermowells");
-                    for (int j = wells.size() - 1; j >= 0; j--) {
-                        var row = wells.get(j).getAsJsonObject();
-                        if (!row.has("zone") || row.get("zone").getAsInt() >= rows.size()) wells.remove(j);
-                    }
-                });
+                // The distributor above the zone taken away goes with it; so do its thermowells ({@link #tidy}).
+                edit(x, id, null, json -> array(json, "zones").remove(zones - 1));
                 view.zone = Math.min(view.zone, zones - 2);
             }
             case "wells-" -> {
@@ -744,7 +773,7 @@ final class TrickleBedDoor {
 
     /** Zone {@code zone} names {@code name} (blank: none), with the library at {@code library}: one undo step. */
     private static void choose(SheetContext x, String id, int zone, List<Flowsheet.Catalyst> library, String name) {
-        var json = x.editor().unit(id).params().json().deepCopy();
+        var json = tidy(x.editor().unit(id).params().json().deepCopy());
         var row = array(json, "zones").get(zone).getAsJsonObject();
         if (name.isBlank()) row.remove("catalyst");
         else row.addProperty("catalyst", name);

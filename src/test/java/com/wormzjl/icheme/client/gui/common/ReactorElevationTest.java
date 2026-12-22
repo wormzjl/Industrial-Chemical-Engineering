@@ -72,6 +72,19 @@ class ReactorElevationTest {
         }
     }
 
+    /** FR-28: two values an ulp apart are one value; the ticks are counted, so they end, and stand a visible step apart. */
+    @Test void aRangeOfAnUlpIsOneValueAndItsTicksEnd() {
+        double low = 376.85;
+        for (double[] range : new double[][]{{low, Math.nextUp(low)}, {low, low}, {60, 60 + 1e-12}, {0, 0}, {-5, 3}, {340, 380}, {60, 60.05}}) {
+            var nice = ReactorElevation.nice(range);
+            var ticks = ReactorElevation.ticks(nice);
+            assertTrue(nice[0] <= range[0] && nice[1] >= range[1], "the range holds its values");
+            assertTrue(ticks.length >= 2 && ticks.length <= 8, ticks.length + " ticks");
+            for (int i = 1; i < ticks.length; i++) assertTrue(ticks[i] > ticks[i - 1]);
+            assertEquals(nice[1], ticks[ticks.length - 1], 1e-6 * nice[2], "the last tick is the range's end");
+        }
+    }
+
     @Test void aProfileLandsOnItsDepthsAndBreaksAtAMissingValue() {
         var l = ReactorElevation.of(SAMPLE, new Rect(0, 0, ReactorElevation.STRIP, 132));
         var p = new ReactorElevation.Profile(new double[]{0, 8, 8, 16}, new double[]{340, 360, Double.NaN, 370});

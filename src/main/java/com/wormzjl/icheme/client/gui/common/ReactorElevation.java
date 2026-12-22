@@ -297,12 +297,13 @@ public final class ReactorElevation {
 
     /**
      * A chart's value range from {@code range} (its least and most value): rounded out to a step of 1, 2 or 5 times a power of ten,
-     * about three steps; {low, high, step}. A range of one value is widened by 2 % of it (at least 1) each way. The designer's
+     * about three steps; {low, high, step}. A range of one value, to one part in 1e9, is widened by 2 % of it (at least 1) each way,
+     * so a step is never lost in the value's last digits. The designer's
      * profile (S2) and the built reactor's live profile (W4.6) scale their axis with it.
      */
     public static double[] nice(double[] range) {
         double low = range[0], high = range[1];
-        if (!(high > low)) {
+        if (!(high - low > 1e-9 * Math.max(1, Math.max(Math.abs(low), Math.abs(high))))) {
             double pad = Math.max(1, Math.abs(low) * .02);
             low -= pad;
             high += pad;
@@ -310,6 +311,13 @@ public final class ReactorElevation {
         double raw = (high - low) / 3, power = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / power;
         double step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power;
         return new double[]{Math.floor(low / step) * step, Math.ceil(high / step) * step, step};
+    }
+
+    /** The ticks of a {@link #nice} range, its ends included: counted, so the loop over them always ends. */
+    public static double[] ticks(double[] range) {
+        double[] ticks = new double[(int) Math.round((range[1] - range[0]) / range[2]) + 1];
+        for (int i = 0; i < ticks.length; i++) ticks[i] = range[0] + i * range[2];
+        return ticks;
     }
 
     /** A line from ({@code x0}, {@code y0}) to ({@code x1}, {@code y1}), one px wide, with no gap where it is steep. */
