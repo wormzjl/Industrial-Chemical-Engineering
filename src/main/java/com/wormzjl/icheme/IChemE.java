@@ -58,7 +58,7 @@ public final class IChemE {
     private static final ModConfigSpec.BooleanValue WEAR_ENABLED;
     private static final ModConfigSpec.DoubleValue WEAR_CAVITATION_HOURS, WEAR_DRY_MINUTES;
     private static final ModConfigSpec.BooleanValue CORROSION_ENABLED, CORROSION_EXTERNAL, EROSION_ENABLED, FOULING_ENABLED;
-    private static final ModConfigSpec.DoubleValue CORROSION_YEAR_HOURS, FOULING_TIME_HOURS;
+    private static final ModConfigSpec.DoubleValue CORROSION_YEAR_HOURS, FOULING_TIME_HOURS, CATALYST_YEAR_HOURS;
     private static final ModConfigSpec.BooleanValue POLLUTION_ENABLED, POLLUTION_EFFECTS;
     private static final ModConfigSpec.BooleanValue POLLUTION_GROUND_GROWTH, POLLUTION_GROUND_WATER, POLLUTION_GROUND_BLOCKS;
     private static final ModConfigSpec.DoubleValue POLLUTION_HALF_LIFE_OPEN_MINUTES, POLLUTION_HALF_LIFE_ENCLOSED_MINUTES, POLLUTION_CUTOFF, POLLUTION_RISE_SHARE;
@@ -216,6 +216,11 @@ public final class IChemE {
                 .defineInRange("yearProcessHours", com.wormzjl.icheme.runtime.fluid.Integrity.Settings.DEFAULT.yearProcessHours(), 0.01, 1e6);
         CORROSION_EXTERNAL = builder.comment("Whether corrosive air around a structure adds to its walls' corrosion (needs pollution.enabled).")
                 .define("external", true);
+        builder.pop();
+        // A reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.4; plan T6).
+        builder.push("catalyst");
+        CATALYST_YEAR_HOURS = builder.comment("Process hours in one catalyst year: a bed's catalyst ages (metals and coke laid, sintering, sulfiding) a year in this many process hours on stream. The default 500 h is 125 h of play at the default fluid.timeScale 4.")
+                .defineInRange("yearProcessHours", com.wormzjl.icheme.runtime.fluid.ReactorOperation.YEAR_PROCESS_HOURS, 0.01, 1e6);
         builder.pop();
         builder.push("erosion");
         EROSION_ENABLED = builder.comment("Whether particles in a stream erode heat-side walls, control valve trims and pumps, and whether cavitation and flashing wear control valve trims.")
@@ -407,6 +412,11 @@ public final class IChemE {
         if (!CONFIG_SPEC.isLoaded()) return com.wormzjl.icheme.runtime.fluid.Integrity.Settings.DEFAULT;
         return new com.wormzjl.icheme.runtime.fluid.Integrity.Settings(CORROSION_ENABLED.get(), CORROSION_YEAR_HOURS.get(), CORROSION_EXTERNAL.get(),
                 EROSION_ENABLED.get(), FOULING_ENABLED.get(), FOULING_TIME_HOURS.get());
+    }
+
+    /** Process hours in one catalyst year (W3.4; {@code ReactorOperation.YEAR_PROCESS_HOURS} before the config loads). */
+    public static double catalystYearHours() {
+        return CONFIG_SPEC.isLoaded() ? CATALYST_YEAR_HOURS.get() : com.wormzjl.icheme.runtime.fluid.ReactorOperation.YEAR_PROCESS_HOURS;
     }
 
     /** Whether pollution runs (batch 2026-11-15-pollution-system, WP3; true before the config loads). */

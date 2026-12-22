@@ -106,7 +106,8 @@ longer reads it, so a reactor registers with no outlet set until the payload or 
   - `CYCLE FAILED: <reason>`: a cycle that throws stops the unit's cycle (no booking, the table kept), not the tick.
   - `INLET SHIFT BOUNDED`: asks a new table at once.
   - The band check reads the cycle's own top-zone shift.
-  - The quench is debited by `CycleResult.quench`; the wear is laid from `CycleResult.deposits` only.
+  - The quench is debited by `CycleResult.quench`. (The wear was to be laid from `CycleResult.deposits`; since W3.4 it is
+    `Wear.zoneStep` on the table's pass at the catalyst clock, and no reader takes `deposits`: see the W3 section.)
   - The shown sets are in enum order.
 
 ## The W2 code review (W2R), outcomes
@@ -141,7 +142,88 @@ tests, 3 failed, the batch's three known (`SimulatorColumnsTest` twice: S1's flo
 `EquipmentInfoCoverageTest`: `EquipmentInfo` lists the trickle bed as shape-only). The run index and the tests after it:
 `ReactorOperationTest` 8/8, `ReactorCutTest` 3/3, `ReactorWorldClosureTest` 3/3, by class; its picks fold into W3.4's.
 
+## W3.4 to W3.6: the catalyst in the engine
+
+Built on the K1 thread's part A (`Wear.zoneStep`, `Wear.sulfiding`, `Regeneration.burnStep`, `Regeneration.plugged`);
+commits `53404ba45` (W3.4, W3.6), `bdf063c7b` (W3.5, `BedLife.zoneSpent`) and `36594c467` (the burn on the plan's
+kinetic form, gas-only sulfiding, `BedCycle.zone` on an empty entry).
+
+| Step | What | Numbers (tests) |
+|---|---|---|
+| W3.4 | Each converting cycle steps every zone holding the table's catalyst by `Wear.zoneStep` on the table's pass and conditions (kept in force, `Wearing`), over the cycle's process hours times `8760 / catalyst.yearProcessHours` (new config key, default 500); the oil scaled by the feed taken over the reference feed (no feed: no step). One `CatalystState` per zone. Bands: a zone's activity (`Activity.sites`) moving 2 %; a load or unload (`onReactorCatalyst` sets a flag, no cycle runs from the item handler); a catalyst mass moving 2 % | 0.0243 process hours a cycle; the rig's coke 0.0029 to 0.0049 kg/kg over 20 cycles (`ReactorWearTest`) |
+| W3.6 | Sulfiding takes its H2S and H2 from the cycle's gas, zone by zone down the bed, never more than the gas holds; its gases and heat fold into the cycle's one booking; the catalyst's mass (sulfur in, oxygen out) is a fact. Heat on a rise from the records' formation enthalpies (`MaterialCatalog.formationEnthalpies`, new: H2S has no ideal-gas block) and `Regeneration.SOLID_HEAT`: 174 kJ per mol Mo | an oxide under 2 % H2S in its hydrogen: the top zone's share 0.0096 to 0.0174 in 20 cycles (the gas's rate; the kinetic rate would be 4.7 %), the lower zone waits; the unit closes to 1.2e-17 |
+| W3.5 | Oxygen with no fuel burns the zones' coke and sulfide down the bed (`Regeneration.burnStep`): the carbon at the rate of the `carbon_oxidation` surface steps (Wen and Chaung's rate, Arthur's CO/CO2 branch ratio, as `Decoke` runs them) on the pellets' outer surface over the cycle's catalyst hours, capped by the oxygen the gas still holds; a sulfide with no coke burns the share the oxygen reaches. A zone sinters at its inlet temperature plus its burn's heat over the gas's ideal-gas heat capacity. The inlet temperature is the node at the far end of the pipe that reaches each inlet port, read at booking (the port node's own state is a stand-in at 298.15 K). Oxygen with a fuel (a flammability record or a cut): `OXYGEN_WITH_FUEL`, the intake passes. No table is asked on oxygen | 1 % O2 in N2 at 700 K: the top zone's coke 0.11967 to 0.11926 over 20 cycles, sintered 0.0085; the lower zone waits; the unit closes to 1e-16. At 450 K: no light-off (under 1e-7 of the coke). A sulfided zone with no coke over a coked one: its share 0.991 to 0.986, the coke below waits (`ReactorBurnTest`) |
+| W3.6+ | A cycle with no feed still wears: no metal, no coke laid (the coke's level is the zone's own), the gas sulfides or strips the bed. `BedCycle.zone` on an entry with no values (`BedTable.Entries.none`: a table solved with no oil, a zone with no catalyst) converts nothing: **every gas-only cycle failed before** (`CYCLE FAILED`, index out of bounds; a W2 defect). A failed cycle logs its trace once | the feed shut, 2 % H2S in the hydrogen: the top zone's share 0.0212 to 0.0287 over 20 cycles, coke unchanged (`ReactorWearTest`) |
+| plug | `CATALYST_PLUGGED` (appended to `BedCycle.Condition`, with `BURNING` and `OXYGEN_WITH_FUEL`): `Regeneration.plugged` on a zone's state with `Regeneration.freeCarrier(records)`; `BedLife.run` takes the free carrier and its rows' `zoneSpent` is the same rule | no BITS line reads `zoneSpent`; no test asserted it |
+
+**The hooks for W4 (`da4b0cf68`, `6125012d3`).**
+
+- Quench control plans: `ReactorCut.Plans`, `controlPlans`; `ReactorCut.planned(id, x)` puts a plan in place of its valve's
+  stored set (NaN: none; 0 is a plan) for the cycle, its port plans and the tables it asks; the facts keep the stored set.
+  `FluidWorldAuthority` wires `REACTOR_QUENCH` handle k+1. A quench set change (stored or planned) asks no table at once:
+  the quench-flow band reads it, so a loop moving each cadence does not ask a table each cycle. `aQuenchPlanDrivesTheValve`:
+  0.002 to 0.004 kg/s on the plan, back on NaN. The `ControlSystemTest` case (a controller on `thermowell_3`) is not written.
+- Conditions the alarms read: `CATALYST_PLUGGED` (a zone `Regeneration.plugged`) and `NOT_SULFIDED` (a zone's sulfided
+  share under `ReactorOperation.SULFIDED_LEVEL` = 0.9; the activity scales with the share).
+- The page (`FluidView.Reactor`, display only: no protocol number): `zoneDesigns` (design name, "" for none);
+  `zoneActivity` (`Activity.sites`, the last cycle's, 0 where unknown) and `zoneMouthFill` (`Activity.mouthFill`);
+  `zoneSulfided`, `zoneSintered`, `zoneCoke` (kg/kg, the facts); `zoneCapacityKilograms` (whole items of the zone's design,
+  `ReactorCatalyst.capacity` times 100 kg; 0 with none); `quenchOpenings` (the quench taken over the valve's capacity; no
+  valve pressure drop exists: the quench port takes at its set, the island fixes the pressure); `zoneInletKelvin` (the
+  table's plus the cycle's shift: index k+1 is under distributor k), `inletKelvin`, `outletKelvin` (the last zone's inlet
+  plus its rise), which the channels `inlet_temperature` and `outlet_temperature` read; `allowedPressureDrop` (the weakest
+  catalyst's crush strength, the bound `PRESSURE_DROP_HIGH` reads); `hydrogenPerFeed` (mol of H2 consumed a kg of feed taken:
+  no standard liquid volume at hand); `catalystRefusal` (`running`, `hot`, `pressure` or null).
+- Hot rigs in chrome steel (`EventPathWorld.placeReactor`, the reactor GameTest): the wall test reads SULFIDATION 2.19 mm/y.
+
+Decisions taken here (the main thread may veto):
+
+- **Sulfiding is the gas's.** The catalyst's clock runs `8760 / 500` = 17.5 times the gas's, so a step can ask more H2S than
+  a cycle's gas holds; conservation caps it (the share moves as far as the gas allows, the top zone first). A fresh oxide
+  therefore sulfides only on H2S fed with it, as a plant spikes DMDS: it is inactive, so the bed makes none of its own.
+- **The burn's surface is the pellets' outer surface** (the `carbon_oxidation` record's K5: carbon burnt on its outer
+  surface, no pores), `kg / (pellet density × volume over outer surface)`. Its constants are the record's, "recalled by the
+  main thread and not yet read from the paper" (the record's own note). The light-off follows: about 600 to 650 K at 0.5 bar
+  of oxygen (estimate from the rate, not measured here); at 700 K the burn is oxygen-bound in the rig.
+- **The burn runs on the catalyst's clock** (kinetics over catalyst hours, as the coke was laid), the oxygen on the gas's:
+  conservation caps the burn at the oxygen a cycle brings.
+- **The burn's temperature** is the inlet gas's plus the adiabatic rise over the gas alone (the bed's own heat capacity is
+  not held): an upper bound on the sintering temperature. A zone the oxygen does not reach is not stepped, so it does not
+  sinter in the hot gas; a zone a trace reaches does.
+- **The coke has no mass in the catalyst's mass fact** (as laid: `Wear.zoneStep` lays coke with no mass and charges no oil).
+  The burn's gases carry the coke's carbon, hydrogen and sulfur, which no account gave. Options for the main thread: (A, as
+  built) the coke is the state's, the mass fact moves by sulfur and oxygen only, the burn mints the coke's elements; (B) the
+  table charges the oil for the coke it lays (consumed moles) and the mass fact carries it, the burn's `solid` exact as K1
+  wrote it. Under B nothing is minted; it touches the table and K1's wear. Before this fix the burn took the coke's mass off
+  a fact that never got it: a 0.12 kg/kg coke burnt off lowered the catalyst by 12 %.
+- **Metals on the catalyst run on its clock**: `Wear.zoneStep` lays the pass's metals over catalyst hours, 8760/500 = 17.5
+  times what the cycle removes from the oil (`CycleResult.deposits`, booked as consumed tags; no reader now). Not tested on
+  the engine path (the rig's feed has no metals). The catalyst's state is no account, so the ledger closes; the metal on
+  the catalyst is not the metal the oil lost. This follows the plan's catalyst year; stated here so it is chosen, not found.
+- **Oxygen with hydrogen** is refused as oxygen with oil is (both are fuels); the plan named oil only.
+- **A sulfide's loss books no heat** (no sulfide's formation enthalpy on record; the loss's time constant is 1,000 h).
+
+Moved values: a loaded four-zone reactor keeps 31,248 B (from 26,952: the table's wear inputs; facts 6,248 from 5,888 as
+the states move); a converting cycle allocates 274,336 B (from 269,488; 273,968 at `53404ba45`).
+
 ## Runs
+
+- W3.4 to W3.6 and the run index: the select picks since `d19f77522` at `bdf063c7b` (1,257 classes: test 1,022,
+  holdGates 63, equipmentGates 33, columnGates 139): 5,770 tests, 3 failed, the batch's three known (`SimulatorColumnsTest`
+  twice, `EquipmentInfoCoverageTest`).
+- GameTest batch `reactor`, by name, at `83930b6b5`: 2 of 2 passed.
+- The kinetic burn, gas-only wear and `BedCycle.zone`: the picks since `bdf063c7b` at `36594c467` (71 classes): 383
+  tests, 1 failed (`ReactorOperationTest.aResultThatIsNotFinitePassesTheIntakeUnconverted`: its broken table, bits with no
+  values, read as no entry; fixed in `a1b849486`, only an entry with no bit and no value is none). The picks since
+  `36594c467` at `a1b849486` (71 classes): 383 tests, 0 failed. GameTest batch `reactor` at `a1b849486`: 2 of 2 passed.
+- After the merge of batch head `8d13ea112` and the W4 hooks: the picks since `a1b849486` at `6125012d3` (972 classes: test
+  860, holdGates 50, equipmentGates 62): 4,232 tests, 3 failed: `SimulatorColumnsTest` twice (known) and
+  `TutorialTextTest.everyTextHasItsEnglishLineWithinTheLimits` (`tutorial.icheme.guide.hydrotreating.simulate` over 25 words:
+  the tutorial merge `2c0266ab3`'s text, not this branch's). `EquipmentInfoCoverageTest` passes. S2's classes on the fixed
+  bed: `TrickleBedUnitTest` BAND diesel sulfur 7493.1 to 537.2 mg/kg, mixed inlet 593.8 K, outlet 614.6 K, drop 11,240 Pa,
+  least wetting 0.726; the sheet: heater outlet 608.2 K, drum gas 0.3210 kg/s, oil 0.7092 kg/s (no earlier value on file
+  here). GameTest batch `reactor` at `6125012d3`: 2 of 2 passed. A loaded four-zone reactor keeps 31,368 B (gate 32 kB); a
+  converting cycle allocates 275,120 B.
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
@@ -159,5 +241,12 @@ See the package's report to the main thread for each run's picks and result (the
 - **The wall after the feed stops** keeps the last converting cycle's rate: the wall is booked only on a cycle that
   converts, and `Integrity` re-rates a unit only on a newer booking. A cold, idle reactor reads its hot rate until it
   converts again (read, not run).
+- **Loading's HOT refusal after a run**: a cycle that does not convert shows no thermowells (W3.2 reads the cached
+  readings), and the bed's cooling is not held; a reactor just stopped from 350 °C reads as cold. K1's W3.2, read, not run.
+- **The burn's inlet temperature is not saved**: after a load a burn waits (`BURN WAITING`) until an inlet books once.
+- **A burn cycle re-books the wall** with the old table's hydrotreating state (the wall is handed `b.made()`, not null on a
+  burn); the wall's rate in a burn is the table's, not the burn gas's.
+- **The effluent's clamp as a component empties**: the burn's first cycles clamp 9.1e-12 mol (booked as a mint, exact);
+  the steady runs clamp none.
 - **A reactor's default metallurgy** is the rig's carbon steel: hydrogen attack at 35 mm a process year at 50 bar and
   350 °C. Real beds are Cr-Mo steel with a stainless overlay; the trickle bed's default and its choices are the owner's.

@@ -66,19 +66,22 @@ public final class BedLife {
     /**
      * The life from {@code start} (one state per zone holding catalyst, top to bottom; {@code pellets} their pellets) over
      * {@code hours} in steps of {@code stepHours}: a step at 0 and at each step after it up to {@code hours}, a row at the first
-     * step at or after each of {@code marks} (hours, rising).
+     * step at or after each of {@code marks} (hours, rising). A row's zone is spent where it is plugged to free metal carriers
+     * of {@code freeCarrier} metres ({@link com.wormzjl.icheme.science.catalyst.Regeneration#plugged}, {@code Regeneration.freeCarrier}
+     * of the solve's records; 0: no mouth plugs by its metals, only a pellet with no pore volume open).
      */
-    public static Life run(List<Pellet> pellets, List<CatalystState> start, Solve solve, double hours, double stepHours, double[] marks) {
+    public static Life run(List<Pellet> pellets, List<CatalystState> start, Solve solve, double hours, double stepHours, double[] marks, double freeCarrier) {
         var equal = new double[start.size()];
         java.util.Arrays.fill(equal, 1);
-        return run(pellets, start, solve, hours, stepHours, marks, equal);
+        return run(pellets, start, solve, hours, stepHours, marks, equal, freeCarrier);
     }
 
     /**
-     * {@link #run(List, List, Solve, double, double, double[])} with each zone's catalyst ({@code kilograms}, one a zone holding
-     * catalyst): a row's means over the zones (sites, metal, coke) are weighted by it (review K3R-15).
+     * {@link #run(List, List, Solve, double, double, double[], double)} with each zone's catalyst ({@code kilograms}, one a zone
+     * holding catalyst): a row's means over the zones (sites, metal, coke) are weighted by it (review K3R-15).
      */
-    public static Life run(List<Pellet> pellets, List<CatalystState> start, Solve solve, double hours, double stepHours, double[] marks, double[] kilograms) {
+    public static Life run(List<Pellet> pellets, List<CatalystState> start, Solve solve, double hours, double stepHours, double[] marks, double[] kilograms,
+                           double freeCarrier) {
         int n = start.size();
         if (kilograms.length != n) throw new IllegalArgumentException("one catalyst mass per zone, got " + kilograms.length + " for " + n);
         if (pellets.size() != n) throw new IllegalArgumentException("one pellet per zone, got " + pellets.size() + " for " + n);
@@ -91,7 +94,7 @@ public final class BedLife {
             var solved = solve.at(t, List.copyOf(states), mark);
             if (solved.passes().size() != n) throw new IllegalStateException("the solve passed " + solved.passes().size() + " zones of " + n);
             if (mark) {
-                rows.add(row(t, solved, states, pellets, kilograms));
+                rows.add(row(t, solved, states, pellets, kilograms, freeCarrier));
                 while (next < marks.length && t >= marks[next] - 1e-9) next++;
             }
             for (int z = 0; z < n; z++)
@@ -100,7 +103,7 @@ public final class BedLife {
         return new Life(rows, List.copyOf(states));
     }
 
-    private static Row row(double t, Solved solved, List<CatalystState> states, List<Pellet> pellets, double[] kilograms) {
+    private static Row row(double t, Solved solved, List<CatalystState> states, List<Pellet> pellets, double[] kilograms, double freeCarrier) {
         int n = states.size();
         double sites = 0, metal = 0, coke = 0, total = 0;
         boolean equal = true;
@@ -112,7 +115,7 @@ public final class BedLife {
         boolean[] zoneSpent = new boolean[n];
         for (int z = 0; z < n; z++) {
             zoneActivity[z] = solved.passes().get(z).activity().sites();
-            zoneSpent[z] = !(Wear.open(pellets.get(z), states.get(z)) > 0);
+            zoneSpent[z] = com.wormzjl.icheme.science.catalyst.Regeneration.plugged(pellets.get(z), states.get(z), freeCarrier);
             // equal zones: the plain mean, as before the weights
             double w = equal || !(total > 0) ? 1 : Math.max(0, kilograms[z]) / total;
             sites += w * zoneActivity[z];

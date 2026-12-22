@@ -215,7 +215,7 @@ public final class CatalystTrial {
         double plugged = Double.NaN, stopped = Double.NaN;
         String why = "";
         try {
-            BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, SPAN_HOURS, STEP_HOURS, new double[0]);
+            BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, SPAN_HOURS, STEP_HOURS, new double[0], carrier);
         } catch (Plugged end) {
             plugged = end.hours;
         } catch (Refusal refused) {

@@ -131,7 +131,9 @@ class EventPathWorld {
     long placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor) {
         long id=ledger.nextIdentity();
         var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
-        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withReactor(reactor);
+        // a hot hydrotreater's wall is chrome steel (9Cr-1Mo): carbon steel suffers hydrogen attack at the bed's 350 °C and 50 bar
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null)
+                .withMetallurgy(com.wormzjl.icheme.science.integrity.Metallurgy.CHROME_STEEL).withReactor(reactor);
         registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
         return id;
     }

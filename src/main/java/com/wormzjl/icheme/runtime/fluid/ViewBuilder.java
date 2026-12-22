@@ -653,12 +653,44 @@ final class ViewBuilder {
         var readings=shown==null?null:shown.readings();
         var mean=new double[table==null?0:table.zones().size()];
         for(int z=0;z<mean.length;z++)mean[z]=table.zones().get(z).meanKelvin();
+        // The zone rows (W3, for the pages W4.5 and W4.6): per zone its catalyst's design name ("" for none), its activity and
+        // its pore mouths' fill by metals (the last cycle's, on the table's pellets), its sulfided and sintered shares and its
+        // coke (kg/kg, the facts), its capacity (kg: whole items of its design, as loading counts them); per distributor its
+        // valve's opening (the quench it passed over its capacity); per zone its inlet temperature (the table's plus the cycle's
+        // shift: the temperature under each distributor), the bed's inlet and outlet (the last zone's inlet plus its rise); the
+        // allowed pressure drop (the weakest catalyst's crush strength, the bound the table's PRESSURE_DROP_HIGH reads); the
+        // hydrogen consumed per kg of feed taken (mol/kg). Cached reads only.
+        var designNames=new ArrayList<String>();
+        double[] sulfided=new double[zones],sintered=new double[zones],coke=new double[zones],capacity=new double[zones];
+        double allowed=Double.NaN;
+        for(int z=0;z<zones;z++){
+            var zone=unit==null||z>=unit.zones().size()?null:unit.zones().get(z);
+            var design=zone==null||!zone.holds()?null:zone.design();
+            designNames.add(design==null?"":design.name());
+            if(zone!=null){sulfided[z]=zone.state().sulfided();sintered[z]=zone.state().sintered();coke[z]=zone.state().coke();}
+            if(design!=null){
+                capacity[z]=ReactorCatalyst.capacity(x,z,design)*com.wormzjl.icheme.world.item.CatalystItem.KILOGRAMS;
+                try{double crush=com.wormzjl.icheme.science.catalyst.Pellet.of(design,com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts()).crushStrength();
+                    if(!(allowed<=crush))allowed=crush;}catch(IllegalArgumentException refused){}
+            }
+        }
+        var takes=readings==null?new double[0]:readings.quenchKilogramsPerSecond();var valveCaps=x.valveCapacities();
+        var openings=new double[valveCaps.length];
+        for(int k=0;k<openings.length;k++)openings[k]=k<takes.length&&valveCaps[k]>0?takes[k]/valveCaps[k]:0;
+        var shift=readings==null?new double[0]:readings.zoneShift();var rise=readings==null?new double[0]:readings.zoneRise();
+        var inlets=new double[table==null?0:table.zones().size()];
+        for(int z=0;z<inlets.length;z++)inlets[z]=table.zones().get(z).inletKelvin()+(z<shift.length?shift[z]:0);
+        Double bedIn=readings==null||inlets.length==0?null:finite(inlets[0]);
+        Double bedOut=readings==null||inlets.length==0||rise.length<inlets.length?null:finite(inlets[inlets.length-1]+rise[inlets.length-1]);
         // The page travels as JSON (no non-finite number): a value that is not finite reads null, or 0 in an array.
         var page=new FluidView.Reactor(x.outletSet(),sets,x.designed(),catalyst,finite(shown==null?null:shown.feedKilogramsPerSecond()),finite(shown==null?null:shown.hydrogenKilogramsPerSecond()),
                 finite(readings==null?new double[0]:readings.wellKelvin()),finite(readings==null?new double[0]:readings.zoneRise()),finite(mean),finite(readings==null?null:readings.averageKelvin()),
                 finite(readings==null?null:readings.pressureDrop()),finite(readings==null?new double[0]:readings.quenchKilogramsPerSecond()),finite(readings==null?null:readings.sulfurRemoved()),
                 finite(readings==null?null:readings.nitrogenRemoved()),shown==null?List.of():shown.conditions().stream().map(Enum::name).sorted().toList(),
-                shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),shown==null?List.of():shown.notices(),shown!=null&&shown.converting());
+                shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),shown==null?List.of():shown.notices(),shown!=null&&shown.converting(),
+                designNames,finite(shown==null?new double[0]:shown.zoneActivity()),sulfided,finite(shown==null?new double[0]:shown.zoneMouthFill()),sintered,coke,capacity,
+                finite(openings),finite(readings==null?new double[0]:inlets),bedIn,bedOut,finite(allowed),finite(shown==null?null:shown.hydrogenPerFeed()),
+                authority.reactorCatalystRefusal(id));
         String status=shown==null?"WAITING: the unit's first cycle":"RUNNING";
         if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
         double seconds=authority.model.time().seconds(ReactorOperation.CYCLE_TICKS);

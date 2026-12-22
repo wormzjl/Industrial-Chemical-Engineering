@@ -95,7 +95,11 @@ final class ReactorCatalyst {
      * makes no pellet.
      */
     int capacity(long reactor, int zone, CatalystDesign design) {
-        var x = spec(reactor);
+        return capacity(spec(reactor), zone, design);
+    }
+
+    /** {@link #capacity(long, int, CatalystDesign)} on the reactor's facts {@code x} (null: none). */
+    static int capacity(@Nullable FluidDeviceSpec.Reactor x, int zone, CatalystDesign design) {
         if (x == null || zone < 0 || zone >= x.zones()) return 0;
         double volume = Math.PI / 4 * x.diameter() * x.diameter() * x.zoneHeights()[zone];
         try {
