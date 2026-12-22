@@ -199,7 +199,8 @@ public class ReactorColumnTest {
         var injects = new boolean[]{true};
         for (var group : ReactorColumn.overview(input(injects, page(injects, false, 4, List.of()), null), UNITS, t))
             for (var row : ((Column.Group) group).rows())
-                if (row instanceof Column.Reading r && !r.key().contains("valve_set")) assertEquals("—", r.value(), r.label());
+                if (row instanceof Column.Reading r && !r.key().contains("valve_set"))
+                    assertEquals(r.key().equals("reactor:allowed_drop") ? t.get("reactor.no_bound") : "—", r.value(), r.label());
         for (var group : ReactorColumn.overview(input(injects, null, null), UNITS, t))
             for (var row : ((Column.Group) group).rows()) if (row instanceof Column.Reading r) assertEquals("—", r.value(), "before the first view: " + r.label());
     }
