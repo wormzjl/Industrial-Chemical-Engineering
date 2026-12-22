@@ -264,6 +264,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // The catalyst's wear (W3.4): its year from the config; a load or an unload asks the next cycle's table (no cycle runs from the item handler).
         reactors.operation().catalystYear(IChemE::catalystYearHours);
         reactorCatalyst.changed(reactors.operation()::catalystMoved);
+        // The catalyst a rebuilt reactor has no room for (review FR-04): items at the vessel's node, as a removed reactor's, once its chunk is loaded.
+        reactors.operation().catalystDrop((unit,zones)->{
+            var at=registrations().get(unit);if(at==null)return false;var position=at.device().position();
+            var level=server.getLevel(dimension(position.dimension()));var pos=new net.minecraft.core.BlockPos(position.x(),position.y(),position.z());
+            if(level==null||!level.hasChunkAt(pos))return false;
+            for(var zone:zones)for(int left=ReactorCatalyst.items(zone);left>0;left-=64)
+                net.minecraft.world.Containers.dropItemStack(level,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,com.wormzjl.icheme.world.item.CatalystItem.stack(zone.design(),zone.state(),Math.min(64,left)));
+            return true;
+        });
         reactors.operation().solves((unit,unitModel,inputs,done)->{
             var at=registrations().get(unit);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -1072,8 +1081,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public String reactorCatalystRefusal(long reactor){owned();var r=reactorCatalyst.refusal(reactor);return r==null?null:r.name().toLowerCase(java.util.Locale.ROOT);}
     /** A removed reactor's catalyst as items, its zones emptied (W3.3). */
     public List<net.minecraft.world.item.ItemStack> takeReactorCatalyst(long reactor){owned();return reactorCatalyst.takeAll(reactor);}
-    /** The hook a load or an unload calls with the reactor's identity (for the reactor's cycle: its {@code catalyst loaded} band). */
-    public void onReactorCatalyst(java.util.function.LongConsumer hook){owned();reactorCatalyst.changed(hook);}
     /** A solid fire's ash pit's fill, 0 to 1 (D5: the boiler's Overview), a read of the facts; null for a unit with no slots. */
     public Double stillAshFill(long pot){owned();return stillFuel.pitFill(pot);}
     /** A solid fire's feeder inlet (D7): its fuel slots, insert only, fuel items only; null for a unit with none. */

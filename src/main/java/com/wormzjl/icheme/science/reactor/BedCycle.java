@@ -394,16 +394,17 @@ public final class BedCycle {
         return extent * flowRatio * RateTerms.arrhenius(activation, kelvin, kelvin + shift);
     }
 
-    /**
-     * Zone {@code zone} on the working stream: the heteroatoms, metals, asphaltenes and saturation from the zone's inlet, then
-     * cracking on what they leave, all scaled to the hydrogen held. Returns the metals removed by class (kg). The planned
-     * conversions are kept in primitive columns, at most one a value (a record on a carrier).
-     */
+    /** Whether {@code mask} has no bit. */
     private static boolean none(long[] mask) {
         for (long m : mask) if (m != 0) return false;
         return true;
     }
 
+    /**
+     * Zone {@code zone} on the working stream: the heteroatoms, metals, asphaltenes and saturation from the zone's inlet, then
+     * cracking on what they leave, all scaled to the hydrogen held. Returns the metals removed by class (kg). The planned
+     * conversions are kept in primitive columns, at most one a value (a record on a carrier).
+     */
     private static double[] zone(Laws laws, BedTable.Entries entries, Work work, double flowRatio, double shift, Set<Condition> conditions) {
         double[] mass = laws.mass;
         int H = laws.axis.hydrogen();

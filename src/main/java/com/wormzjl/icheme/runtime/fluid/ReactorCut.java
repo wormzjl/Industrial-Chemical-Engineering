@@ -866,6 +866,10 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         if (topology.reactors().isEmpty()) return;
         for (long id : List.copyOf(topology.reactors().keySet()))
             if (!cut(topology.active().get(id))) {
+                // a removed structure dropped its catalyst as items first; what a held reactor's drop takes with it is named (review FR-13)
+                double kg = 0;
+                for (var zone : topology.reactor(id).zones()) kg += zone.catalystKilograms();
+                if (kg > 0) com.wormzjl.icheme.IChemE.LOGGER.info("reactor status=REMOVED unit={} catalyst_kg={}", id, kg);
                 topology.removeReactor(id);
                 logs.keySet().removeIf(k -> k.reactor == id);
                 checked.keySet().removeIf(k -> k.reactor == id);
