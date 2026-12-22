@@ -38,7 +38,8 @@ paint: `Paint`, `IChemE.defaultPaint`, `ClientConfig`, `EquipmentPaints`, the co
   tests the lane leaves out four more; all fixed, checked by those tests, a layout sweep and a drawn-surface sweep of every
   kind.
 - 2026-12-23: `main` (0.44.1, then 0.44.2, which made the same geometry code faster) merged in, the translation commit (two
-  texts), version 0.44.3 (owner: "merge this job when done"). Tutorial: no change. LANELINE
+  texts), version 0.44.3 (owner: "merge this job when done"). Tutorial: no change. Final lane at `c0ea28917`: 2,825 tests of 315 picked
+  classes and all 199 GameTests pass; the campaign and chain-100 load nothing that changed.
 
 ## Open items
 
