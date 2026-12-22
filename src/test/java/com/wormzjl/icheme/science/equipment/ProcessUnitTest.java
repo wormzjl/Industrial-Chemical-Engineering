@@ -2184,7 +2184,7 @@ class ProcessUnitTest {
      * W1.5: a 3 m reactor of three stated zones (3.5, 4.5 and 6 m) whose distributor under the top zone only redistributes:
      * its tangent length is the top zone, the zones, a 0.4 m redistribution zone and a quench zone (1.3 m); one riser, at
      * the injecting distributor, the middle of its zone, with one platform wanted under it; thermowells at the stated heights;
-     * each zone's catalyst in the middle line and the datasheet. With no distributor injecting the one riser trims the inlet,
+     * the whole catalyst in the middle line and the datasheet. With no distributor injecting the one riser trims the inlet,
      * as a single bed's.
      */
     @Test
@@ -2220,8 +2220,7 @@ class ProcessUnitTest {
         var design = UnitDesign.of(Kind.TRICKLE_BED_REACTOR);
         var held = design.held(shape);
         assertEquals("trickle_bed_reactor.catalyst_zones", held.key());
-        assertEquals(List.of(UnitDesign.number(14 * area), 3, String.join(", ", UnitDesign.number(3.5 * area), UnitDesign.number(4.5 * area), UnitDesign.number(6 * area))),
-                List.of(held.args()));
+        assertEquals(List.of(UnitDesign.number(14 * area), 3), List.of(held.args()), "the zones and their catalyst; each zone's own is the design page's");
         var sheet = design.datasheet(shape).stream().map(UnitDesign.Line::key).toList();
         assertEquals(List.of("trickle_bed_reactor.vessel", "trickle_bed_reactor.zones", "trickle_bed_reactor.distributors", "trickle_bed_reactor.thermowells"), sheet);
         // Drawn: other cells than the computed beds' (16.8 m against 17.5 m, one platform against two), and every variant lays its cells.

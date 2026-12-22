@@ -381,6 +381,16 @@ class TrickleBedDoorTest {
         return new SheetContext(editor, new SheetState(editor.sheet(), ran, run, 1, null), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, host, List.of());
     }
 
+    /** The designer on a run with its life, one zone plugged, for an editor; and as a reader opens it: what the tours' gate walks. */
+    static List<SheetContext> ranAndReader() {
+        var texts = new SheetFixture.Texts();
+        var life = new TrickleBedUnit.Life(List.of(new TrickleBedUnit.LifeStep(0, 1e-5, 1e5, 1), new TrickleBedUnit.LifeStep(500, 2e-5, 1e5, .7)), new double[]{500, Double.NaN, Double.NaN}, Double.NaN, "", null);
+        var editor = ran(texts, java.util.Map.of(), lived(life), false, false);
+        var locked = ran(texts, java.util.Map.of(), lived(life), false, false);
+        new Host(true, List.of()).lock(locked.editor());
+        return List.of(editor, locked);
+    }
+
     private static String glass(SheetContext x, TrickleBedDoor.Page page, int width) {
         var canvas = new Recording(x.m());
         page(x, page).glass().draw(canvas, PanelSkin.LIGHT, new Rect(150, 72, width, 160));

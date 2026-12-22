@@ -690,6 +690,54 @@
       {"anchor": "save"}
     ]
   },
+  "simulator.reactor_reactor": {
+    "show": "hydrotreating/simulate",
+    "stops": [
+      {"anchor": "title"},
+      {"anchor": "group:flowsheet.door.group.vessel"},
+      {"anchor": "group:flowsheet.door.group.zones"},
+      {"anchor": "group:flowsheet.door.group.distributors"},
+      {"anchor": "group:flowsheet.door.group.thermowells"},
+      {"anchor": "glass"},
+      {"anchor": "status"}
+    ]
+  },
+  "simulator.reactor_catalyst": {
+    "show": "hydrotreating/design",
+    "stops": [
+      {"anchor": "zone_next"},
+      {"anchor": "pick/0"},
+      {"anchor": "copy_item"},
+      {"anchor": "group:flowsheet.door.reactor.design"},
+      {"anchor": "glass"}
+    ]
+  },
+  "simulator.reactor_profiles": {
+    "stops": [
+      {"anchor": "curve/0"},
+      {"anchor": "glass"},
+      {"anchor": "group:flowsheet.door.reactor.bed"},
+      {"anchor": "group:flowsheet.door.group.zones"},
+      {"anchor": "group:flowsheet.door.group.thermowells"}
+    ]
+  },
+  "simulator.reactor_life": {
+    "show": "hydrotreating/wear",
+    "stops": [
+      {"anchor": "glass"},
+      {"anchor": "age_hours"},
+      {"anchor": "span"},
+      {"anchor": "group:flowsheet.door.reactor.plugged_group"}
+    ]
+  },
+  "simulator.reactor_equipment": {
+    "show": "hydrotreating/build",
+    "stops": [
+      {"anchor": "group:flowsheet.door.group.vessel"},
+      {"anchor": "group:flowsheet.door.reactor.loads"},
+      {"anchor": "glass"}
+    ]
+  },
   "simulator.unit": {
     "show": "simulator/sheet",
     "stops": [

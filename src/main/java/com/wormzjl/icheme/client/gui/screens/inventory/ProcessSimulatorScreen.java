@@ -452,7 +452,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
         var shown = built == null ? null : built.door();
         if (shown == null) return null;
         if (shown.calculator()) return SimulatorTour.columnPage(shown.tab());
-        if (door.unit()) return SimulatorTour.UNIT_PAGE;
+        if (door.unit()) return SimulatorTour.unitPage(editor.unit(door.id()).type(), shown.tab());
         return StreamDoors.isFeed(editor.stream(door.id())) ? SimulatorTour.feedPage(shown.tab()) : SimulatorTour.STREAM_PAGE;
     }
 

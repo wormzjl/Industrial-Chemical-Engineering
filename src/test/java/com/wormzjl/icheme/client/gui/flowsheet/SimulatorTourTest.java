@@ -95,7 +95,31 @@ class SimulatorTourTest {
         }
     }
 
+    /** The reactor designer's five pages (batch 2026-12-11-catalyst-trickle-bed): each its own tour, for an editor and a reader, on a run with its life. */
+    @Test
+    void theReactorDesignersPagesHaveTheirOwnTours() {
+        var tours = TourFile.load();
+        assertEquals(SimulatorTour.UNIT_PAGE, SimulatorTour.unitPage("pump", 0));
+        for (var x : TrickleBedDoorTest.ranAndReader())
+            for (var page : TrickleBedDoor.Page.values()) {
+                var view = new Door.View();
+                view.tab = page.ordinal();
+                String name = SimulatorTour.unitPage(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, view.tab);
+                assertEquals(SimulatorTour.reactorPage(view.tab), name);
+                assertEditorAnchors(UnitDoors.door(x, "R", view), name, tours, key -> x.t().get(key));
+            }
+        assertEquals("hydrotreating/simulate", tours.get(SimulatorTour.reactorPage(0)).show(), "the Reactor page's last stop shows the guide's step");
+        for (int tab = 0; tab < 5; tab++) {
+            var show = tours.get(SimulatorTour.reactorPage(tab)).show();
+            if (show != null) assertNotNull(GuideFile.load().step(show), show);
+        }
+    }
+
     private static void assertEditorAnchors(Door door, String page, Map<String, Tour> tours) {
+        assertEditorAnchors(door, page, tours, key -> key);
+    }
+
+    private static void assertEditorAnchors(Door door, String page, Map<String, Tour> tours, java.util.function.Function<String, String> line) {
         var tour = tours.get(page);
         assertNotNull(tour, page);
         for (var size : SIZES) {
@@ -111,7 +135,7 @@ class SimulatorTourTest {
             for (var stop : tour.stops()) {
                 var anchor = stop.anchor();
                 var rect = frame.get(anchor);
-                if (rect == null) rect = TourAnchors.find(anchor, columns, key -> key);
+                if (rect == null) rect = TourAnchors.find(anchor, columns, line);
                 assertNotNull(rect, page + ": " + anchor + " at width " + width);
                 assertTrue(rect.w() > 0 && rect.h() > 0, page + ": " + anchor);
             }

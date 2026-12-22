@@ -55,14 +55,25 @@ public final class SimulatorTour {
         return "simulator.column_" + CalculatorColumn.Page.values()[tab].key();
     }
 
+    /** The trickle bed's door, the reactor designer, a tour a page ({@link TrickleBedDoor.Page}'s order). */
+    public static String reactorPage(int tab) {
+        return "simulator.reactor_" + TrickleBedDoor.Page.values()[tab].name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The tour of an open unit door that is no column: the reactor designer's page {@code tab}, else the shared one. */
+    public static String unitPage(String type, int tab) {
+        return type.equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE) ? reactorPage(tab) : UNIT_PAGE;
+    }
+
     public static Rect editorHelp(int width) {
         return TitleStrip.keys(width, 2).getLast();
     }
 
-    /** Tabs, glass and footer in editor coordinates. The live scrolling door supplies the remaining anchors. */
+    /** Title, status, tabs, glass and footer in editor coordinates. The live scrolling door supplies the remaining anchors. */
     public static Map<String, Rect> editorFrame(Door door, int width, int height, Measure measure) {
         var anchors = new LinkedHashMap<String, Rect>();
         anchors.put("title", DoorFrame.title(door, width, measure).plate());
+        anchors.put("status", DoorFrame.status(door, width));
         var tabs = DoorFrame.tabs(door, width);
         for (int i = 0; i < door.tabs().size(); i++) anchors.put(door.tabs().get(i).key(), tabs.get(i));
         var footer = DoorFrame.footer(door, width, height, measure);
