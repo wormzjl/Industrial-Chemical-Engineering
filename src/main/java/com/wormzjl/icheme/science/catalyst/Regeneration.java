@@ -39,9 +39,11 @@ public final class Regeneration {
     /**
      * The heat of a sulfide turning to its oxide, J per mole of sulfur, the solids' part only (formation enthalpy of the oxide
      * less the sulfide's, per sulfur atom): on the base metal ({@code base}) and on the promoter ({@code promoter}). The gases'
-     * part (the sulfur dioxide) is the caller's formation enthalpies. From {@link #solidHeats}.
+     * part (the sulfur dioxide) is the caller's formation enthalpies. {@code baseOxide} and {@code promoterOxide} are the
+     * oxides' own formation enthalpies from the reduced metal, per the same sulfur atom ({@link #OXIDE_HEAT}). From
+     * {@link #solidHeats}.
      */
-    public record SolidHeats(double base, double promoter) {}
+    public record SolidHeats(double base, double promoter, double baseOxide, double promoterOxide) {}
 
     /**
      * The solid part of a sulfide to its oxide by phase id, J per mole of sulfur: molybdenum MoS2 to MoO3, tungsten WS2 to
@@ -51,20 +53,45 @@ public final class Regeneration {
      */
     public static final java.util.Map<String, Double> SOLID_HEAT = java.util.Map.of("molybdenum", -255e3, "tungsten", -317e3, "nickel", -158e3, "cobalt", -155e3);
 
+    /**
+     * The oxide's formation enthalpy by phase id, J per mole of the sulfur its sulfide holds: MoO3 and WO3 half their mole's
+     * (−745 and −843 kJ), NiO and CoO their mole's. RECALLED standard values, unsourced, as {@link #SOLID_HEAT}, whose
+     * oxides they are: a reduced metal turning to its oxide in a burn; less {@link #SOLID_HEAT}, the sulfide's own.
+     */
+    public static final java.util.Map<String, Double> OXIDE_HEAT = java.util.Map.of("molybdenum", -372.5e3, "tungsten", -421.5e3, "nickel", -240e3, "cobalt", -238e3);
+
     /** The solid heats of {@code design}: each role's phases weighted by the sulfur they hold ({@link Wear#sulfurByRole}'s count). */
     public static SolidHeats solidHeats(CatalystDesign design, CatalystCatalog catalog) {
-        double base = 0, baseHeat = 0, promoter = 0, promoterHeat = 0;
+        double base = 0, baseHeat = 0, baseOxide = 0, promoter = 0, promoterHeat = 0, promoterOxide = 0;
         for (var loading : design.loadings()) {
             var phase = catalog.phases().get(loading.phase());
             if (phase == null) throw new IllegalArgumentException("phases: unknown catalyst phase " + loading.phase());
-            double heat = SOLID_HEAT.getOrDefault(loading.phase(), 0.0);
+            double heat = SOLID_HEAT.getOrDefault(loading.phase(), 0.0), oxide = OXIDE_HEAT.getOrDefault(loading.phase(), 0.0);
             switch (phase.role()) {
-                case BASE -> { double s = 2 * loading.massShare() / phase.molarMass(); base += s; baseHeat += s * heat; }
-                case PROMOTER -> { double s = loading.massShare() / phase.molarMass(); promoter += s; promoterHeat += s * heat; }
+                case BASE -> { double s = 2 * loading.massShare() / phase.molarMass(); base += s; baseHeat += s * heat; baseOxide += s * oxide; }
+                case PROMOTER -> { double s = loading.massShare() / phase.molarMass(); promoter += s; promoterHeat += s * heat; promoterOxide += s * oxide; }
                 case NOBLE -> { }
             }
         }
-        return new SolidHeats(base > 0 ? baseHeat / base : 0, promoter > 0 ? promoterHeat / promoter : 0);
+        return new SolidHeats(base > 0 ? baseHeat / base : 0, promoter > 0 ? promoterHeat / promoter : 0,
+                base > 0 ? baseOxide / base : 0, promoter > 0 ? promoterOxide / promoter : 0);
+    }
+
+    /**
+     * The heat, J at 298.15 K (released above 0), of a zone of {@code catalystKilograms} in {@code from} whose sulfided share
+     * moves to {@code to}: the solids' part of {@link Wear#sulfiding(Wear.SulfurHeld, CatalystState, double, double)}, whose
+     * gases' formation enthalpies {@code gasFormation} gives. On the oxide, the oxide's enthalpy less the sulfide's
+     * ({@link SolidHeats#base}); on reduced metal, less the sulfide's own (the metal is an element); a strip is that reversed,
+     * so a strip and a rise back sum to 0.
+     */
+    public static double sulfidingHeat(Wear.SulfurHeld held, CatalystState from, double to, double catalystKilograms,
+                                       java.util.function.ToDoubleFunction<String> gasFormation, SolidHeats solids) {
+        double d = to - from.sulfided(), metal = d > 0 ? Math.min(from.reduced(), d) : d, oxide = d - metal;
+        double base = held.base() * catalystKilograms / Wear.SULFUR, promoter = held.promoter() * catalystKilograms / Wear.SULFUR;
+        double heat = (solids.base() * base + solids.promoter() * promoter) * oxide
+                + ((solids.base() - solids.baseOxide()) * base + (solids.promoter() - solids.promoterOxide()) * promoter) * metal;
+        for (var e : Wear.sulfiding(held, from, to, catalystKilograms).made().entrySet()) heat -= e.getValue() * gasFormation.applyAsDouble(e.getKey());
+        return heat;
     }
 
     /**
@@ -74,14 +101,19 @@ public final class Regeneration {
      */
     public record BurnStep(CatalystState state, Wear.Conversion conversion, double heat) {}
 
+    /** The share of the coke's carbon within which a burn step is its last. */
+    private static final double LAST = 1e-12;
+
     /**
      * A zone of {@code catalystKilograms} in {@code state} burning for {@code hours} at {@code kelvin}, its coke's carbon
      * leaving as {@code carbonDioxide} and {@code carbonMonoxide} moles (the carbon surface steps' over the step, as
      * {@code Decoke} runs them on a wall; more than the coke holds burns what is left, the split kept). The coke's hydrogen
      * leaves as water and its sulfur as sulfur dioxide (S + O2) in the carbon's proportion ({@link #COKE_CARBON}); the sulfide burns in the same proportion of the coke
      * (all of it with the last coke, or at once where there is none): on the base metal MoS2 + 3.5 O2 → MoO3 + 2 SO2, on the
-     * promoter NiS + 1.5 O2 → NiO + SO2 ({@code held}, {@link Wear#sulfurByRole}). Sintering at {@code kelvin} as in
-     * {@link #burn}. Oxygen is taken for all of it. A burn to its end leaves the state {@link #burn} gives.
+     * promoter NiS + 1.5 O2 → NiO + SO2 ({@code held}, {@link Wear#sulfurByRole}); the reduced metal turns to its oxide in the
+     * same proportion (Mo + 1.5 O2 → MoO3, Ni + 0.5 O2 → NiO). Sintering at {@code kelvin} as in {@link #burn}. Oxygen is
+     * taken for all of it. A burn to its end leaves the state {@link #burn} gives; a carbon within {@link #LAST} of what the
+     * coke holds is the end (a caller that cuts its carbon to what is held lands an ulp to either side: final review FR-17).
      */
     public static BurnStep burnStep(Pellet pellet, CatalystState state, double catalystKilograms, double carbonDioxide, double carbonMonoxide, double kelvin,
                                     double hours, Wear.SulfurHeld held, java.util.function.ToDoubleFunction<String> gasFormation, SolidHeats solids) {
@@ -89,26 +121,28 @@ public final class Regeneration {
             throw new IllegalArgumentException("burn step: amounts at least 0");
         double carbonHeld = state.coke() * catalystKilograms * COKE_CARBON / Wear.CARBON_ATOM;
         double carbon = carbonDioxide + carbonMonoxide;
-        boolean last = !(carbonHeld > 0) || carbon >= carbonHeld;
+        boolean last = !(carbonHeld > 0) || carbon >= carbonHeld * (1 - LAST);
         if (last && carbon > 0) { carbonDioxide *= carbonHeld / carbon; carbonMonoxide *= carbonHeld / carbon; carbon = carbonHeld; }
         double share = last ? 1 : carbon / carbonHeld;
         double cokeBurnt = last ? state.coke() * catalystKilograms : carbon * Wear.CARBON_ATOM / COKE_CARBON;
         double water = cokeBurnt * COKE_HYDROGEN / Wear.HYDROGEN_ATOM / 2, cokeSulfur = cokeBurnt * COKE_SULFUR / Wear.SULFUR;
         double base = held.base() * state.sulfided() * share * catalystKilograms / Wear.SULFUR;
         double promoter = held.promoter() * state.sulfided() * share * catalystKilograms / Wear.SULFUR;
+        double baseMetal = held.base() * state.reduced() * share * catalystKilograms / Wear.SULFUR;
+        double promoterMetal = held.promoter() * state.reduced() * share * catalystKilograms / Wear.SULFUR;
         var made = new java.util.TreeMap<String, Double>();
         if (carbonDioxide > 0) made.put("CarbonDioxide", carbonDioxide);
         if (carbonMonoxide > 0) made.put("CarbonMonoxide", carbonMonoxide);
         if (water > 0) made.put("Water", water);
         if (base + promoter + cokeSulfur > 0) made.put("SulfurDioxide", base + promoter + cokeSulfur);
-        double oxygen = carbonDioxide + .5 * carbonMonoxide + .5 * water + cokeSulfur + 1.75 * base + 1.5 * promoter;
+        double oxygen = carbonDioxide + .5 * carbonMonoxide + .5 * water + cokeSulfur + 1.75 * base + 1.5 * promoter + .75 * baseMetal + .5 * promoterMetal;
         if (oxygen > 0) made.put("Oxygen", -oxygen);
-        double solid = -cokeBurnt - (base + promoter) * Wear.SULFUR + (1.5 * base + promoter) * Wear.OXYGEN_ATOM;
-        double heat = -solids.base() * base - solids.promoter() * promoter;
+        double solid = -cokeBurnt - (base + promoter) * Wear.SULFUR + (1.5 * (base + baseMetal) + promoter + promoterMetal) * Wear.OXYGEN_ATOM;
+        double heat = -solids.base() * base - solids.promoter() * promoter - solids.baseOxide() * baseMetal - solids.promoterOxide() * promoterMetal;
         for (var e : made.entrySet()) heat -= e.getValue() * gasFormation.applyAsDouble(e.getKey());
         var sintered = Wear.sinter(pellet, state, kelvin, hours);
-        var next = new CatalystState(last ? 0 : state.coke() - cokeBurnt / catalystKilograms, sintered.nickel(), sintered.vanadium(), sintered.mouthMetal(),
-                sintered.mouthShare(), sintered.sintered(), last ? 0 : state.sulfided() * (1 - share), sintered.processHours());
+        var next = new CatalystState(last ? 0 : Math.max(0, state.coke() - cokeBurnt / catalystKilograms), sintered.nickel(), sintered.vanadium(), sintered.mouthMetal(),
+                sintered.mouthShare(), sintered.sintered(), last ? 0 : state.sulfided() * (1 - share), sintered.processHours()).withMetals(last ? 0 : state.sulfided() * (1 - share), last ? 0 : state.reduced() * (1 - share));
         return new BurnStep(next, new Wear.Conversion(made, solid), heat);
     }
 
@@ -116,7 +150,7 @@ public final class Regeneration {
     public record Burnt(CatalystDesign design, CatalystState state) {}
 
     /**
-     * A burn of {@code hours} at {@code kelvin}: coke to 0, sulfided share to 0 (the catalyst is an oxide again), sintering
+     * A burn of {@code hours} at {@code kelvin}: coke to 0, sulfided and reduced shares to 0 (the catalyst is an oxide again), sintering
      * above the pellet's limit temperature ({@link Wear#sinter}), a chelated preparation back to standard. Metals, the mouth
      * layer and the sintered share stay; the hours on stream do not change.
      */

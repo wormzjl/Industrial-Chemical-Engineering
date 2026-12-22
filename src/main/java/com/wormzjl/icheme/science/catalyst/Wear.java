@@ -102,20 +102,25 @@ public final class Wear {
     /**
      * The bed section's state after the step: the mouth layer's share set on the first step (the thinnest shell a class reaches);
      * each class's deposit laid over its own shell, the mouth layer taking its share of each; the metals by metal; the coke
-     * toward its level, never above the open pore volume; the hours counted.
+     * toward its level, never above the open pore volume; the hours counted. The deposit is held to the pore volume open in
+     * {@code state} at this step's own oil: {@code pass} may have been made for less oil or an earlier state (final review
+     * FR-22), and what the pores cannot take is not laid.
      */
     public static CatalystState lay(Pellet pellet, CatalystState state, List<MetalClass> classes, Pass pass, Conditions c) {
         double mouthShare = state.mouthShare();
         if (mouthShare == 0) { mouthShare = 1; for (double s : pass.effectiveness()) mouthShare = Math.min(mouthShare, s); }
         double mouth = state.mouthMetal(), nickel = state.nickel(), vanadium = state.vanadium();
+        double want = 0;
+        for (double removed : pass.removed()) want += removed * c.oil();
+        double room = Math.max(0, open(pellet, state)) / SULFIDE_VOLUME, fits = want > room ? room / want : 1;
         for (int q = 0; q < classes.size(); q++) {
-            double laid = pass.removed()[q] * c.oil();
+            double laid = pass.removed()[q] * c.oil() * fits;
             mouth += laid * Math.min(1, mouthShare / pass.effectiveness()[q]);
             if (classes.get(q).metal() == Metal.NICKEL) nickel += laid; else vanadium += laid;
         }
-        var laid = new CatalystState(state.coke(), nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours());
+        var laid = new CatalystState(state.coke(), nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours(), state.reduced());
         double coke = CokeLaw.step(state.coke(), c.cokeLevel(), c.hours(), open(pellet, laid));
-        return new CatalystState(coke, nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours() + c.hours());
+        return new CatalystState(coke, nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours() + c.hours(), state.reduced());
     }
 
     /** A step: the bed section's state after it, what it removed, and what each class carries on (kg per kg of oil). */
@@ -144,7 +149,7 @@ public final class Wear {
     public static CatalystState sinter(Pellet pellet, CatalystState state, double kelvin, double hours) {
         if (!(kelvin > pellet.limitKelvin())) return state;
         double left = (1 - state.sintered()) * DeterministicMath.exp(-(kelvin - pellet.limitKelvin()) / SINTER_KELVIN * hours / SINTER_HOURS);
-        return new CatalystState(state.coke(), state.nickel(), state.vanadium(), state.mouthMetal(), state.mouthShare(), 1 - left, state.sulfided(), state.processHours());
+        return new CatalystState(state.coke(), state.nickel(), state.vanadium(), state.mouthMetal(), state.mouthShare(), 1 - left, state.sulfided(), state.processHours(), state.reduced());
     }
 
     /** A sulfided share change and the sulfur it took from the gas (kg per kg of catalyst; negative: given back). */
@@ -153,14 +158,14 @@ public final class Wear {
     /**
      * Sulfiding over {@code hours} at {@code kelvin}: above {@link #SULFIDING_KELVIN} with hydrogen sulfide in the gas the
      * sulfided share rises toward 1 with {@link #SULFIDING_HOURS}, taking {@link #sulfurDemand} per share; in hot gas without
-     * it the share falls with {@link #UNSULFIDING_HOURS}, giving the sulfur back.
+     * it the share falls with {@link #UNSULFIDING_HOURS}, giving the sulfur back and leaving the metal reduced
+     * ({@link CatalystState#sulfidedTo}).
      */
     public static Sulfiding sulfide(CatalystState state, double sulfurDemand, boolean hydrogenSulfide, double kelvin, double hours) {
         if (!(kelvin > SULFIDING_KELVIN)) return new Sulfiding(state, 0);
         double share = hydrogenSulfide ? 1 - (1 - state.sulfided()) * DeterministicMath.exp(-hours / SULFIDING_HOURS)
                 : state.sulfided() * DeterministicMath.exp(-hours / UNSULFIDING_HOURS);
-        var next = new CatalystState(state.coke(), state.nickel(), state.vanadium(), state.mouthMetal(), state.mouthShare(), state.sintered(), share, state.processHours());
-        return new Sulfiding(next, (share - state.sulfided()) * sulfurDemand);
+        return new Sulfiding(state.sulfidedTo(share), (share - state.sulfided()) * sulfurDemand);
     }
 
     /**
@@ -230,6 +235,25 @@ public final class Wear {
         return new Conversion(made, solid);
     }
 
+    /**
+     * {@link #sulfiding(SulfurHeld, double, double, double)} of a zone in {@code from}, its sulfided share moved to {@code to}
+     * (its state then {@link CatalystState#sulfidedTo}). A rise takes the reduced metal first: Mo + 2 H2S → MoS2 + 2 H2 and
+     * Ni + H2S → NiS + H2, per sulfur atom one hydrogen sulfide taken and one hydrogen made, no water and no oxygen, since a
+     * strip left the metal with none (final review FR-15); the oxide after it, as there.
+     */
+    public static Conversion sulfiding(SulfurHeld held, CatalystState from, double to, double catalystKilograms) {
+        double metal = Math.min(from.reduced(), to - from.sulfided());
+        if (!(metal > 0) || catalystKilograms == 0) return sulfiding(held, from.sulfided(), to, catalystKilograms);
+        double sulfur = held.total() * catalystKilograms * metal / SULFUR;
+        // all of the rise on reduced metal: no oxide part at all, not a rounding of one
+        double oxide = to - from.sulfided() - metal;
+        var rest = oxide > 0 ? sulfiding(held, 0, oxide, catalystKilograms) : new Conversion(java.util.Map.of(), 0);
+        var made = new java.util.TreeMap<>(rest.made());
+        made.merge("HydrogenSulfide", -sulfur, Double::sum);
+        made.merge("Hydrogen", sulfur, Double::sum);
+        return new Conversion(made, rest.solid() + sulfur * SULFUR);
+    }
+
     /** A zone's step: its state after it, and the gases its sulfiding took or gave ({@link #sulfiding}). */
     public record ZoneStep(CatalystState state, Conversion sulfiding) {}
 
@@ -252,6 +276,6 @@ public final class Wear {
         var laid = lay(pellet, state, classes, pass, c);
         var sintered = sinter(pellet, laid, c.kelvin(), hours);
         var sulfided = sulfide(sintered, held.total(), hydrogenSulfide, c.kelvin(), hours);
-        return new ZoneStep(sulfided.state(), sulfiding(held, sintered.sulfided(), sulfided.state().sulfided(), catalystKilograms));
+        return new ZoneStep(sulfided.state(), sulfiding(held, sintered, sulfided.state().sulfided(), catalystKilograms));
     }
 }

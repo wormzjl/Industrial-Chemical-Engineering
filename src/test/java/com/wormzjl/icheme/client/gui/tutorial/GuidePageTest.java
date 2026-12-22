@@ -82,12 +82,20 @@ class GuidePageTest {
                     assertTrue(p.chapters().containsKey("chapter:" + open), at + ": the open chapter's key in view");
                     assertTrue(scroll.track().x() >= 10 + GuidePage.doorWidth(size[0]) && scroll.track().right() < p.well().x() && scroll.track().bottom() <= size[1] - 8, at + ": the bar between the door and the glass");
                     for (var key : p.chapters().values()) assertFalse(key.rect().overlaps(scroll.track()), at + ": a key off the bar");
+                    var frame = p.door().bounds();
+                    assertTrue(p.overDoor(frame.x() + 1, frame.y() + 1) && p.overDoor(scroll.track().x() + 1, scroll.track().y() + 1), at + ": the wheel on the door and its bar");
+                    assertFalse(p.overDoor(-5, frame.y() + 5) || p.overDoor(frame.x() + 5, frame.bottom() + 3) || p.overDoor(p.view().x() + 1, p.view().y() + 1), at + ": not left of the panel, under the door or on the glass");
                     // Paging to the end shows the last chapter; every first key keeps the door inside the panel.
                     for (int first = 0; first <= scroll.max(); first++) {
                         var moved = GuidePage.place(new GuidePage.Input(GuideFile.load(), progress, open, null).withDoorFirst(first), size[0], size[1], M, english(), "Light panel");
                         assertEquals(first, moved.doorScroll().first(), at + ": first key " + first);
                         assertTrue(moved.door().bounds().bottom() <= size[1] - 8, at + ": the paged door inside the panel at " + first);
                         if (first == scroll.max()) assertTrue(moved.chapters().containsKey(keys.getLast()), at + ": the last chapter at the end");
+                        // FR-33: pressing any key shown, with the door kept where it was, moves no key.
+                        for (var key : moved.chapters().keySet()) {
+                            var pressed = GuidePage.place(new GuidePage.Input(GuideFile.load(), progress, key.substring("chapter:".length()), null).withDoorFirst(moved.doorScroll().first()), size[0], size[1], M, english(), "Light panel");
+                            for (var k : moved.chapters().entrySet()) assertEquals(k.getValue().rect(), pressed.chapters().get(k.getKey()).rect(), at + ": " + k.getKey() + " stays when " + key + " is pressed");
+                        }
                     }
                 }
                 Rect previous = null;

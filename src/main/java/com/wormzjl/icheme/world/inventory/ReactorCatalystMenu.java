@@ -30,6 +30,20 @@ import org.jetbrains.annotations.Nullable;
  * The data slots carry the selected zone, the zone count, the zone's items and why a move is refused now (0 none, else
  * the {@code ReactorCatalyst.Refusal}'s ordinal + 1: running, hot, pressure), for the page that opens it (W4.6). Nothing here
  * forces a process update.
+ *
+ * <p><b>How a click reaches the two slots</b> (final review FR-01; vanilla's {@code doClick}, every {@code ClickType}). The
+ * output's stack is a picture of the zone, so an item leaves it only through {@link OutputSlot#remove}, which takes it from
+ * the zone; nothing is placed in it ({@code mayPlace} is false).
+ * <ul>
+ * <li>PICKUP, THROW, PICKUP_ALL: vanilla takes through {@code tryRemove} or {@code safeTake}, so through {@code remove}.</li>
+ * <li>QUICK_MOVE: {@link #quickMoveStack}, through {@code remove}.</li>
+ * <li>SWAP (a number key, F): vanilla would hand over the shown stack and clear the slot, which clears nothing here.
+ * {@link #clicked} routes it: the zone's items move to the pressed slot where that is empty, through {@code remove};
+ * otherwise nothing moves.</li>
+ * <li>QUICK_CRAFT (a drag): places only, so never the output.</li>
+ * <li>CLONE (a creative player's middle click): copies onto the cursor as from any slot; nothing leaves the zone.</li>
+ * </ul>
+ * The input is an ordinary one-slot container: every type is vanilla's, and what is set in it is offered to the zone.
  */
 public final class ReactorCatalystMenu extends AbstractContainerMenu {
     /** The menu's slots: the zone's input and output, then the player's 36. */
@@ -115,14 +129,32 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         buffer.writeLong(unit);
     }
 
-    /** The selected zone's handler on the server; the client's stand-in otherwise. */
+    /** A number-key or F swap on the output takes the zone's items into the pressed slot, if that is empty; every other click is vanilla's. */
+    @Override public void clicked(int slotId, int button, net.minecraft.world.inventory.ClickType type, Player player) {
+        if (slotId != OUTPUT || type != net.minecraft.world.inventory.ClickType.SWAP) {
+            super.clicked(slotId, button, type, player);
+            return;
+        }
+        var inventory = player.getInventory();
+        var slot = slots.get(OUTPUT);
+        if (!Inventory.isHotbarSlot(button) && button != Inventory.SLOT_OFFHAND || !inventory.getItem(button).isEmpty() || !slot.mayPickup(player)) return;
+        var taken = slot.remove(slot.getItem().getCount());
+        if (taken.isEmpty()) return;
+        inventory.setItem(button, taken);
+        slot.onTake(player, taken);
+    }
+
+    /**
+     * The selected zone's handler on the server, one that holds and takes nothing where the zone is gone (its reactor
+     * removed with the menu open), so the input's items stay the player's; the client's stand-in otherwise.
+     */
     private final class Selected {
         private final ItemStackHandler standIn = new ItemStackHandler(UNIT_SLOTS);
 
         IItemHandler handler() {
             if (zones == null) return standIn;
             var h = zones.apply(data.get(DATA_ZONE));
-            return h == null ? standIn : h;
+            return h == null ? net.neoforged.neoforge.items.wrapper.EmptyItemHandler.INSTANCE : h;
         }
     }
 

@@ -132,6 +132,19 @@ class CatalystComponentCodecTest {
         assertEquals(Regeneration.plugged(pellet, worn, carrier), Regeneration.plugged(pellet, back, carrier));
     }
 
+    /** The reduced share (final review FR-15) round trips; at 0 it is left out, so an item made before the field reads 0 and stacks with a new one. */
+    @Test
+    void aStateWithNoReducedShareReadsNone() {
+        var stripped = new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, .15);
+        assertEquals(stripped, through(CatalystStateCodec.CODEC, NbtOps.INSTANCE, stripped));
+        assertEquals(stripped, through(CatalystStateCodec.STREAM_CODEC, stripped));
+        var old = CatalystStateCodec.CODEC.encodeStart(JsonOps.INSTANCE, new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700)).getOrThrow().getAsJsonObject();
+        assertFalse(old.has(CatalystStateCodec.REDUCED), "the item as it was saved before the field: " + old);
+        assertEquals(new CatalystState(.1, .01, .02, .003, .2, .1, .8, 700, 0), CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).getOrThrow());
+        old.addProperty(CatalystStateCodec.REDUCED, .3);
+        assertTrue(CatalystStateCodec.CODEC.parse(JsonOps.INSTANCE, old).isError(), "more reduced than is not sulfided");
+    }
+
     /** Equal states compare equal and encode equal; a state one bit apart in the mouth's share does not; -0.0 and 0.0 are one state. */
     @Test
     void equalStatesAreEqualAndOneBitApartAreNot() {
