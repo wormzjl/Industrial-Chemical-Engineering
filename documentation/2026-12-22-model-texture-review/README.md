@@ -3,7 +3,7 @@
 The owner: "Review all 3D models & textures, and suggest how could you add missing features, make them more realistic and
 interesting".
 
-Status: merged into local `main` as 0.44.2 on 2026-12-23, from `claude/youthful-wing-08fd19`. Not pushed. Built: the review's five
+Status: merged into local `main` as 0.44.3 on 2026-12-23, from `claude/youthful-wing-08fd19`. Not pushed. Built: the review's five
 faults (F1 to F5), the structure sprites (S1), the default paint by family (P1), the LP hood, and the repairs of a critical
 pass over every machine. The owner picks what is built next.
 
@@ -37,7 +37,8 @@ paint: `Paint`, `IChemE.defaultPaint`, `ClientConfig`, `EquipmentPaints`, the co
   classes (726 of `test`, 15 of `holdGates`, 48 of `equipmentGates`) found seven faults of the repairs, the 35 geometry
   tests the lane leaves out four more; all fixed, checked by those tests, a layout sweep and a drawn-surface sweep of every
   kind.
-- 2026-12-23: `main` (0.44.1) merged in, the translation commit (two texts), version 0.44.2 (owner: "merge this job when
+- 2026-12-23: `main` (0.44.1, then 0.44.2, which made the same geometry code faster) merged in, the translation commit (two
+  texts), version 0.44.3 (owner: "merge this job when
   done"). Tutorial: no change. LANELINE
 
 ## Open items

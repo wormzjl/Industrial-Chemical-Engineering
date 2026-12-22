@@ -32,9 +32,15 @@ public final class ReleasePressure {
      * stated a vapour. {@code hi} where the liquid holds more than {@code share} there; positive infinity where the top
      * trial is NaN, where the liquid passes at {@code lo}, and where no trial stated a vapour: no such pressure, never a
      * failure (AGENTS.md, thermo validity).
+     *
+     * <p>The bisection's end depends only on which of its midpoints pass, and a liquid that passes at one pressure passes at
+     * every higher one, so the search asks few of them ({@link Search}): it closes in on the edge by the vapour the trials
+     * below it state and asks only the midpoints beside it. The pressure is the bisection's to the bit; about 9 trials
+     * where the bisection asked 26 (batch 2026-12-22-slow-tests). A trial that says nothing above the edge, which the
+     * bisection could stop on, is passed over where no asked midpoint meets it.
      */
     public static double lowest(DoubleUnaryOperator trial,DoubleUnaryOperator share,double lo,double hi,double width) {
-        return search(trial,share,lo,hi,width).pressure();
+        return search(trial,share,lo,hi,width,false).pressure();
     }
     /**
      * {@link #lowest} where the stream holds a vapour at the pressure it returns: its trial there above 0 (a vapour beside a
@@ -46,23 +52,91 @@ public final class ReleasePressure {
      * change of label, not a flash. The same bisection and the same pressure as {@link #lowest}.
      */
     public static double lowestHeld(DoubleUnaryOperator trial,DoubleUnaryOperator share,double lo,double hi,double width) {
-        var found=search(trial,share,lo,hi,width);
+        var found=search(trial,share,lo,hi,width,true);
         return found.share()>0?found.pressure():Double.POSITIVE_INFINITY;
     }
-    /** {@link #lowest}'s pressure and its trial's value there (NaN with no pressure). */
+    /** {@link #lowest}'s pressure and its trial's value there (NaN with no pressure, and where the caller does not read it). */
     private record Found(double pressure,double share) {
         static final Found NONE=new Found(Double.POSITIVE_INFINITY,Double.NaN);
     }
-    private static Found search(DoubleUnaryOperator trial,DoubleUnaryOperator share,double lo,double hi,double width) {
+    private static Found search(DoubleUnaryOperator trial,DoubleUnaryOperator share,double lo,double hi,double width,boolean held) {
         if(!(hi>lo))return Found.NONE;
         double top=trial.applyAsDouble(hi);
         if(Double.isNaN(top))return Found.NONE;
         if(!(top<=share.applyAsDouble(hi)))return new Found(hi,top);
+        var search=new Search(trial,share,lo,hi,width,top);
+        if(!search.run())return Found.NONE;
+        // No trial that failed stated a vapour: the bisection's own midpoints say whether one does.
+        if(!search.vapour)return bisect(trial,share,lo,hi,width,top);
+        return new Found(search.high,!held?Double.NaN:search.high==search.pass?search.passShare:trial.applyAsDouble(search.high));
+    }
+    /** The bisection of {@link #lowest} with every midpoint asked. */
+    private static Found bisect(DoubleUnaryOperator trial,DoubleUnaryOperator share,double lo,double hi,double width,double top) {
         double bottom=trial.applyAsDouble(lo);
         if(bottom<=share.applyAsDouble(lo))return Found.NONE;
         boolean vapour=bottom>0;double held=top;
         for(int k=0;k<200&&hi>lo*(1+width);k++){double mid=Math.sqrt(lo*hi),at=trial.applyAsDouble(mid);if(at<=share.applyAsDouble(mid)){hi=mid;held=at;}else{lo=mid;vapour|=at>0;}}
         return vapour?new Found(hi,held):Found.NONE;
+    }
+    /**
+     * The search behind {@link #lowest}: the greatest pressure known to fail and the lowest known to pass, and the last two
+     * trials that stated a vapour. Each round guesses the edge, walks the bisection's midpoints with that guess standing in
+     * for those not known yet, and asks an end of the cell it stops in; it is done when no midpoint of the walk is a guess.
+     * The guess is the secant of {@code (V/L - V/L at the share) p}, about the vapour's moles, which near a bubble pressure
+     * fall to none along a line in p.
+     */
+    private static final class Search {
+        /** The first pressure asked under the top one, as a share of it. */
+        private static final double FIRST=1./8;
+        final DoubleUnaryOperator trial,share;
+        final double floor,ceiling,width;
+        double fail,pass,passShare;boolean failed,vapour;
+        /** The last two trials that stated a vapour: their pressures and secant values; NaN for none. */
+        double p0=Double.NaN,g0,p1=Double.NaN,g1;
+        /** The cell the walk stopped in. */
+        double low,high;
+        /** How far past the last failure to look where the secant points back at it, relative. */
+        double step;
+        Search(DoubleUnaryOperator trial,DoubleUnaryOperator share,double lo,double hi,double width,double top) {
+            this.trial=trial;this.share=share;floor=lo;ceiling=hi;this.width=width;fail=lo;pass=hi;passShare=top;step=4*width;
+            note(hi,top,share.applyAsDouble(hi));
+        }
+        /** Closes the bracket; false where the liquid passes at the floor. */
+        boolean run() {
+            if(ceiling*FIRST>floor)ask(ceiling*FIRST);
+            if(!failed){ask(floor);if(pass==floor)return false;}
+            for(int k=0;;k++) {
+                walk(guess(k));
+                if(low<=fail&&high>=pass)return true;
+                ask(low>fail?low:high);
+            }
+        }
+        private void ask(double p) {
+            double at=trial.applyAsDouble(p),most=share.applyAsDouble(p);
+            if(at<=most){pass=p;passShare=at;}
+            else{fail=p;failed=true;vapour|=at>0;}
+            note(p,at,most);
+        }
+        private void note(double p,double at,double most) {
+            if(!(at>0&&at<1&&most<1))return;
+            p0=p1;g0=g1;p1=p;g1=(at/(1-at)-most/(1-most))*p;
+        }
+        /** Where the edge is taken to lie, strictly between the failure and the pass. */
+        private double guess(int k) {
+            double middle=Math.sqrt(fail*pass);
+            // A secant that creeps cannot hold the search: every fourth round halves the bracket, and each one past the 24th.
+            if(k%4==3&&k>8||k>24)return middle;
+            double at=p1-g1*(p1-p0)/(g1-g0);
+            if(!Double.isFinite(at)||at>=pass)return middle;
+            if(at>fail)return at;
+            at=fail*(1+step);step*=16;
+            return Math.min(at,middle);
+        }
+        /** The cell the bisection stops in where the edge lies at {@code edge}, on what is known of its midpoints. */
+        private void walk(double edge) {
+            low=floor;high=ceiling;
+            for(int k=0;k<200&&high>low*(1+width);k++){double mid=Math.sqrt(low*high);if(mid>=pass||mid>fail&&mid>=edge)high=mid;else low=mid;}
+        }
     }
     /**
      * The vapour volume share of trial state {@code at}: 0 for liquid alone, the smallest positive double for a vapour

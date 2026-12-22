@@ -15,7 +15,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
-## [0.44.2] - 2026-12-23
+## [0.44.3] - 2026-12-23
 
 ### Changed
 
@@ -26,6 +26,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 - A critical pass over every equipment model (same batch): beams, posts, brackets and ducts one could look into are closed, walkway brackets reach their vessel, feet, pedestals and drains stand on something, machine flanges are bolted pairs, signs stay off meters and door handles, imported fans and motors carry their texture the right way up, and the hood of a tandem steam turbine is redrawn. No nozzle, shaft end or power terminal moves. 24 kinds of equipment and the column gain or lose shell cells at some sizes; placed ones refresh on load (layout revisions raised).
 - Five faults of the equipment's look (batch `2026-12-22-model-texture-review`). A large steam turbine's crossover pipes turn in closed bends; they were open at every corner. The flange where a pump meets its line is steel grey, not white. A cooling tower's fan has grey plastic blades and a steel hub. The brick chimney is brick, under its concrete cap. Every equipment icon shows the model as it is today. No port or service case moves; a large steam turbine can drop one empty cell at a crossover corner, and placed ones refresh on load (its layout revision rises).
+
+## [0.44.2] - 2026-12-23
+
+### Changed
+
+- The network, column and equipment geometry calculate faster, with the same results (batch `2026-12-22-slow-tests`, `7df9f690b`). A pump's suction limit takes a few trials instead of 26 bubble-point calculations, and only where the pump stands near it; a step's meter, valve and pump readings are worked out for the step that is reported; the column solver reuses the stage properties, Jacobians and solves it already has, and its band elimination runs as vector arithmetic; service cases, sign plates and wiring look only at the faces near them. No test case the final lane runs takes more than half a minute by itself; the longest took 165 s.
 
 ## [0.44.1] - 2026-12-22
 

@@ -652,8 +652,8 @@ public final class EquipmentServices {
         /** Whether a place must clear the equipment's polygons; false only for the last resort. */
         boolean strict = true;
         /** The native polygons low enough to meet a case or its glands' leads, each with its box {x0, y0, z0, x1, y1, z1}. */
-        final List<Polygon> low = new ArrayList<>();
-        final List<double[]> boxes = new ArrayList<>();
+        private final double[][] low;
+        private final BoxIndex boxes;
 
         Fit(EquipmentShape north, ServiceSurface surface, List<double[]> zones, List<double[]> necks, boolean fe, double ground) {
             this.north = north;
@@ -664,12 +664,18 @@ public final class EquipmentServices {
             this.ground = ground;
             // Up to the top of the cell row the case and its glands' leads stand in.
             double top = Math.floor(ground + CASE_CENTRE) + 1 + .05;
-            for (var polygon : surface.polygons) {
-                var b = bounds(polygon.positions());
-                if (b[1] > top) continue;
-                low.add(polygon);
-                boxes.add(b);
+            low = surface.polygons.stream().map(Polygon::positions).filter(p -> !(bounds(p)[1] > top)).toArray(double[][]::new);
+            boxes = new BoxIndex(Arrays.stream(low).map(EquipmentServices::bounds).toList());
+        }
+
+        /** Whether one of the {@link #low} polygons cuts into {@code box}. */
+        private boolean meets(double[] box) {
+            boxes.find(new double[] {box[0], box[1], box[2]}, new double[] {box[3], box[4], box[5]}, 0);
+            for (int i = 0; i < boxes.count; i++) {
+                var polygon = low[boxes.found[i]];
+                if (overlap(bounds(polygon), box) && touches(polygon, box)) return true;
             }
+            return false;
         }
 
         /** On a support at {@code anchor}: standing off it as far as a curved carrier needs, then slid along it. */
@@ -734,8 +740,7 @@ public final class EquipmentServices {
             int first = (int) Math.ceil(gland - .075), y = (int) Math.floor(ground + CASE_CENTRE);
             for (int row = first; row < (int) Math.round(end); row++) {
                 double[] cell = {col + 1e-4, y + 1e-4, row + 1e-4, col + 1 - 1e-4, y + 1 - 1e-4, row + 1 - 1e-4};
-                for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell)) return false;
+                if (meets(cell)) return false;
             }
             return true;
         }
@@ -764,9 +769,7 @@ public final class EquipmentServices {
                 if (!p.end()) parts.add(p.box(-CASE_DEPTH / 2 - p.postBack() - PLATE, -CASE_DEPTH / 2 - p.postBack() + PLATE, -PLATE, PLATE, .001 - y, PLATE_THICK - y));
             }
             if (!strict) return true;
-            for (int q = 0; q < parts.size(); q++)
-                for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), parts.get(q)) && touches(low.get(i).positions(), parts.get(q))) return false;
+            for (var part : parts) if (meets(part)) return false;
             parts.clear();
             // A cable's lead runs from each gland out through the structure's own cells to the first free one
             // (DataPorts.create): nothing of the equipment on that line either.
@@ -788,9 +791,7 @@ public final class EquipmentServices {
                         away += (at + .5 - socket[a]) * (at + .5 - socket[a]);
                     }
                     // A cell of the structure: one the equipment's polygons or the case itself reach.
-                    boolean own = overlap(whole, cell);
-                    for (int i = 0; i < low.size() && !own; i++) own = overlap(boxes.get(i), cell) && touches(low.get(i).positions(), cell);
-                    if (!own) {
+                    if (!overlap(whole, cell) && !meets(cell)) {
                         reached = away <= LEAD_REACH * LEAD_REACH;
                         break;
                     }
@@ -802,9 +803,7 @@ public final class EquipmentServices {
                 // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
                 if (!reached) return false;
             }
-            for (var part : parts)
-                for (int i = 0; i < low.size(); i++)
-                    if (overlap(boxes.get(i), part) && touches(low.get(i).positions(), part)) return false;
+            for (var part : parts) if (meets(part)) return false;
             return true;
         }
     }
@@ -899,6 +898,9 @@ public final class EquipmentServices {
         return min >= r - 1e-6 || max <= -r + 1e-6;
     }
 
+    /** How far outside a face's box a ray may still count as meeting the face, m: more than the face test's own tolerance (1e-8 of an edge). */
+    private static final double BOX_MARGIN = 1e-5;
+
     /**
      * The point where the ray from {@code from} along {@code direction} (a unit axis) first meets a face of
      * {@code materials} within {@code reach}; null where it meets none.
@@ -907,10 +909,16 @@ public final class EquipmentServices {
         int axis = Math.abs(direction[0]) > .5 ? 0 : Math.abs(direction[1]) > .5 ? 1 : 2, sign = direction[axis] > 0 ? 1 : -1;
         int u = (axis + 1) % 3, v = (axis + 2) % 3;
         double best = Double.POSITIVE_INFINITY;
-        for (var polygon : surface.polygons) {
-            if (!materials.contains(polygon.material())) continue;
-            var p = polygon.positions();
-            for (int i = 1; i + 1 < polygon.size(); i++) {
+        var faces = surface.of(materials);
+        // Only a face whose box the ray crosses within its reach can be met.
+        double[] lo = from.clone(), hi = from.clone();
+        if (sign > 0) hi[axis] += reach;
+        else lo[axis] -= reach;
+        var near = faces.boxes();
+        near.find(lo, hi, BOX_MARGIN);
+        for (int f = 0; f < near.count; f++) {
+            var p = faces.positions()[near.found[f]];
+            for (int i = 1; 3 * (i + 1) < p.length; i++) {
                 int a = 3 * i, b = 3 * (i + 1);
                 double x = p[a + u] - p[u], y = p[a + v] - p[v], X = p[b + u] - p[u], Y = p[b + v] - p[v], det = x * Y - y * X;
                 if (Math.abs(det) < 1e-11) continue;

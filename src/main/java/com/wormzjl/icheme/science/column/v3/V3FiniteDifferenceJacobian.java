@@ -89,9 +89,10 @@ final class V3FiniteDifferenceJacobian {
             V3SolveControl control, boolean compact) {
         MatrixValues values = new MatrixValues(baseResidual, coordinates, compact);
         double[] frozenScales = baseResidual.scales();
+        V3MeshResidualEvaluator.Reference reference = reference(evaluator, coordinates, base, workspaceFactory);
         for (int column = 0; column < base.length; column++) {
             control.checkpoint();
-            populateCentralColumn(evaluator, coordinates, base, baseResidual, frozenScales, workspaceFactory,
+            populateCentralColumn(evaluator, coordinates, base, reference, baseResidual, frozenScales, workspaceFactory,
                     differenceScale, control, values, column);
         }
         return jacobian(baseResidual, coordinates, values);
@@ -111,6 +112,7 @@ final class V3FiniteDifferenceJacobian {
             V3SolveControl control, boolean compact) {
         MatrixValues values = new MatrixValues(baseResidual, coordinates, compact);
         double[] frozenScales = baseResidual.scales();
+        V3MeshResidualEvaluator.Reference reference = reference(evaluator, coordinates, base, workspaceFactory);
         Map<ColorSlot, List<Integer>> groups = new LinkedHashMap<>();
         for (int column = 0; column < base.length; column++) {
             V3DegreeOfFreedomLedger.UnknownId id = coordinates.unknowns().get(column).id();
@@ -126,11 +128,11 @@ final class V3FiniteDifferenceJacobian {
                 higher[column] += step;
                 lower[column] -= step;
             }
-            V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, workspaceFactory, control);
-            V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, workspaceFactory, control);
+            V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, reference, workspaceFactory, control);
+            V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, reference, workspaceFactory, control);
             if (higherResidual == null && lowerResidual == null) {
                 for (int column : group) {
-                    populateCentralColumn(evaluator, coordinates, base, baseResidual, frozenScales, workspaceFactory,
+                    populateCentralColumn(evaluator, coordinates, base, reference, baseResidual, frozenScales, workspaceFactory,
                             differenceScale, control, values, column);
                 }
                 continue;
@@ -161,6 +163,7 @@ final class V3FiniteDifferenceJacobian {
             V3MeshResidualEvaluator evaluator,
             V3DryMeshCoordinateMap coordinates,
             double[] base,
+            V3MeshResidualEvaluator.Reference reference,
             V3MeshResidual baseResidual,
             double[] frozenScales,
             V3ThermoWorkspaceFactory workspaceFactory,
@@ -173,8 +176,8 @@ final class V3FiniteDifferenceJacobian {
         double[] lower = base.clone();
         higher[column] += step;
         lower[column] -= step;
-        V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, workspaceFactory, control);
-        V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, workspaceFactory, control);
+        V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, reference, workspaceFactory, control);
+        V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, reference, workspaceFactory, control);
         if (higherResidual == null && lowerResidual == null) {
             throw new IllegalStateException("V3 MESH finite difference has no admissible perturbation");
         }
@@ -228,12 +231,26 @@ final class V3FiniteDifferenceJacobian {
     private record ColorSlot(
             int color, V3DegreeOfFreedomLedger.UnknownFamily family, int component) {}
 
+    /**
+     * The base point's stage properties, which every probe shares but for the stages it moves (batch
+     * 2026-12-22-slow-tests); null where the base point itself has none.
+     */
+    private static V3MeshResidualEvaluator.Reference reference(
+            V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, double[] base,
+            V3ThermoWorkspaceFactory workspaceFactory) {
+        try {
+            return evaluator.reference(coordinates.decode(base), workspaceFactory.newWorkspace());
+        } catch (IllegalArgumentException | V3ThermoException ignored) {
+            return null;
+        }
+    }
+
     private static V3MeshResidual feasibleResidual(
             V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, double[] candidate,
-            V3ThermoWorkspaceFactory workspaceFactory, V3SolveControl control) {
+            V3MeshResidualEvaluator.Reference reference, V3ThermoWorkspaceFactory workspaceFactory, V3SolveControl control) {
         try {
             control.checkpoint();
-            return evaluator.evaluate(coordinates.decode(candidate), workspaceFactory.newWorkspace());
+            return evaluator.evaluate(coordinates.decode(candidate), workspaceFactory.newWorkspace(), reference);
         } catch (IllegalArgumentException | V3ThermoException ignored) {
             return null;
         }

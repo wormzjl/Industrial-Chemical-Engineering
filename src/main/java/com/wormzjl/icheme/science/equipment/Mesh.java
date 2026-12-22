@@ -1397,16 +1397,18 @@ public final class Mesh {
 
     /**
      * The facet clipped to the cell, or null when it covers no area there. A facet lying in a cell face belongs to the
-     * cell on its inner side.
+     * cell on its inner side. A plane the facet's box does not pass cuts nothing off: most facets of a machine lie
+     * within one cell (batch 2026-12-22-slow-tests).
      */
     static List<double[]> piece(Facet facet, int x, int y, int z) {
         var p = facet.positions;
-        p = clip(p, new double[]{1, 0, 0}, -x);
-        p = clip(p, new double[]{-1, 0, 0}, x + 1);
-        p = clip(p, new double[]{0, 1, 0}, -y);
-        p = clip(p, new double[]{0, -1, 0}, y + 1);
-        p = clip(p, new double[]{0, 0, 1}, -z);
-        p = clip(p, new double[]{0, 0, -1}, z + 1);
+        double[] min = facet.min, max = facet.max;
+        if (min[0] < x) p = clip(p, new double[]{1, 0, 0}, -x);
+        if (max[0] > x + 1) p = clip(p, new double[]{-1, 0, 0}, x + 1);
+        if (min[1] < y) p = clip(p, new double[]{0, 1, 0}, -y);
+        if (max[1] > y + 1) p = clip(p, new double[]{0, -1, 0}, y + 1);
+        if (min[2] < z) p = clip(p, new double[]{0, 0, 1}, -z);
+        if (max[2] > z + 1) p = clip(p, new double[]{0, 0, -1}, z + 1);
         if (p.size() < 3 || area(p) < MIN_AREA) return null;
         double cx = 0, cy = 0, cz = 0;
         for (var v : p) {
