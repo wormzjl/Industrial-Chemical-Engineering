@@ -15,6 +15,18 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.2] - 2026-12-23
+
+### Added
+
+- Columns under vacuum run in the world, on a steam ejector or a vacuum pump, and the column test world has a vacuum distillation unit (batch `2026-12-22-test-world-vacuum-unit`; owner 2026-12-22: "Add vacuum distillation column to the test world gen, and test its operation", "try use the steam ejector"). A built vacuum column was refused before. On a liquid ring or dry screw pump, every liquid product has a pump of its own (draws, sour water, bottoms). On an ejector the motive steam enters through a valve of its own at its rated flow and leaves with the sour water and on the condenser's duty; short steam cuts the feed to its share, and under 844 kPa the feed stops (`Motive steam short`). The assembly's parts, drawings and the control room's plant sheet show the vacuum device, its steam valve and the product pumps. Facts stay at schema 37: the product pumps are appended to the column's members. The test world's unit takes two thirds of the crude unit's residue rate through a charge pump and a fired heater into a column at 10 kPa, and starts after the crude unit (commits 5bb9372c2, 475f2b087, d12b0c575).
+
+### Fixed
+
+- A line behind a flow valve could stay held when the valve opened, for good on a line that climbs over a high point: the closed pump and supply lines open with the valve, a solve that fails from the valve wide open starts again with it shut, and a valve asked for more than its line carries regulates what the line carries (`LineCapacity`; batch `2026-12-22-test-world-vacuum-unit`, commit 8d0fb6ad4).
+- A world holding a hot heater coil lost its saved running state at every load and rebuilt it from what was built: a saved plan did not count its cracking terms (batch `2026-12-22-test-world-vacuum-unit`, commit d22a4bec3).
+- A column's pumparound duty, cut for a cold feed, comes back to its set point: a column could pass its feed to the bottoms for good, stop about 4 % short after a cold start, or climb and fall without end on a feed that stayed cold. It now ends on the set point, or rests at the most the column solves (batch `2026-12-22-test-world-vacuum-unit`, commits 166f312ab, 43cffbebb).
+
 ## [0.44.1] - 2026-12-22
 
 ### Fixed

@@ -6386,7 +6386,7 @@
   "tutorial.icheme.equipment.air_cooler.needs": "Power for its fans.",
   "tutorial.icheme.equipment.air_cooler.place": "After a hot step where water is short, before a drum or tank.",
   "tutorial.icheme.equipment.ejector.serves": "Uses a fast jet of steam to suck out gas and make a vacuum.",
-  "tutorial.icheme.equipment.ejector.needs": "Steam to drive the jet.",
+  "tutorial.icheme.equipment.ejector.needs": "High-pressure steam through a pipe and valve of its own, to drive the jet.",
   "tutorial.icheme.equipment.ejector.place": "On top of a vacuum tower, pulling gas out to keep pressure low.",
   "tutorial.icheme.equipment.pump.serves": "Pushes liquid along a pipe and up to a higher pressure.",
   "tutorial.icheme.equipment.pump.needs": "A motor or other driver joined to its shaft.",

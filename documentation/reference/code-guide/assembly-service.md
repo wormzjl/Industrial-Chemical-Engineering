@@ -227,4 +227,4 @@ saves. The same run builds `HeatExchangerReviewWorld` (batch `review-heat`, [hea
 - **A built column's drawing names what holds its vacuum** (`ColumnDoor.drawn` sets `vacuum`): without it a column on a
   vacuum pump draws an ejector.
 
-**Snapshot:** `1da737731`, 2026-12-01.
+**Snapshot:** `43cffbebb`, 2026-12-22.

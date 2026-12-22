@@ -216,4 +216,4 @@ Numbers: [FORMATS.md](../FORMATS.md).
 - The sheet's feed water still goes its own way: an aqueous liquid in the feed is refused there, and its water joins V3
   as steam at the feed tray with no superheat test, where this solve lets water V3 does not admit follow the distillate.
 
-**Snapshot:** `922602312`, 2026-12-07.
+**Snapshot:** `43cffbebb`, 2026-12-22.
