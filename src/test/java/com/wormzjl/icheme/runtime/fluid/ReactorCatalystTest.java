@@ -168,4 +168,18 @@ class ReactorCatalystTest {
         assertEquals(ReactorCatalyst.Refusal.PRESSURE, held.catalyst().refusal(held.id()), "an outlet set of 2 bar");
         assertEquals(0, held.catalyst().load(held.id(), 0, design, fresh, 1, false));
     }
+
+    /** A cycle that took feed, hydrogen or quench alone refuses as running, whatever the outlet set. */
+    @Test void aReactorTakingAnyIntakeIsRunningWhateverItsOutletSet() {
+        var design = design("nickel_molybdenum_1994");
+        for (double outlet : new double[]{0, ReactorCatalyst.LOW_PASCAL - 1, ReactorCatalyst.LOW_PASCAL, 10e6}) {
+            var rig = rig(outlet);
+            for (double[] intake : new double[][]{{.2, 0, 0}, {0, .1, 0}, {0, 0, .05}}) {
+                rig.shown().put(rig.id(), new ReactorOperation.Shown(0, null, Set.of(), Set.of(), List.of(), intake[0], intake[1], false,
+                        new double[0], new double[0], Double.NaN, new double[]{0, intake[2]}));
+                assertEquals(ReactorCatalyst.Refusal.RUNNING, rig.catalyst().refusal(rig.id()), "outlet set " + outlet + ", intake " + java.util.Arrays.toString(intake));
+                assertEquals(0, rig.catalyst().load(rig.id(), 0, design, CatalystState.fresh(1), 1, false));
+            }
+        }
+    }
 }

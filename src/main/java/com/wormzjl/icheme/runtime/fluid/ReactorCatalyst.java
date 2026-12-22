@@ -138,7 +138,7 @@ final class ReactorCatalyst {
     }
 
     /**
-     * Why reactor {@code reactor} refuses a move now, or null: its last cycle took feed or hydrogen ({@link Refusal#RUNNING}), a
+     * Why reactor {@code reactor} refuses a move now, or null: its last cycle took feed, hydrogen or quench ({@link Refusal#RUNNING}), a
      * thermowell read at or above {@link #COLD_KELVIN} ({@link Refusal#HOT}), its outlet set is at or above {@link #LOW_PASCAL}
      * ({@link Refusal#PRESSURE}). Read from the cycle's cached readings and the registration; a reactor with no cycle yet has
      * taken nothing and heated nothing. One loaded from a save has run (its saved state says so) and has no reading until its
@@ -150,7 +150,7 @@ final class ReactorCatalyst {
             var u = unit(reactor);
             if (u != null && u.state() != null) return Refusal.RUNNING;
         }
-        if (shown != null && (shown.feedKilogramsPerSecond() > 0 || shown.hydrogenKilogramsPerSecond() > 0)) return Refusal.RUNNING;
+        if (shown != null && shown.intake()) return Refusal.RUNNING;
         if (shown != null && shown.readings() != null) for (double k : shown.readings().wellKelvin()) if (k >= COLD_KELVIN) return Refusal.HOT;
         var x = spec(reactor);
         if (x != null && x.outletSet() >= LOW_PASCAL) return Refusal.PRESSURE;
