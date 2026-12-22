@@ -228,12 +228,17 @@ class ReactorWorldClosureTest {
 
     /** Shuts the flow-controlled valve at {@code x} on the reactor's axis (the feed's at -2, the hydrogen's at 2). */
     static void shut(Rig rig, int x) {
+        flow(rig, x, 0);
+    }
+
+    /** Sets the flow-controlled valve at {@code x} on the reactor's axis to {@code kilograms} a second. */
+    static void flow(Rig rig, int x, double kilograms) {
         var w = rig.w();
         for (var e : java.util.List.copyOf(w.registry.registrations().entrySet())) {
             var r = e.getValue();
             if (!(r.device().control() instanceof FlowControl.ControlValve v) || r.device().position().x() != x) continue;
-            var shut = new FlowControl.ControlValve(v.source(), v.targetPressure(), 0, v.volumeTarget(), v.sensor(), v.revision() + 1);
-            w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device().withControl(shut), r.spec(), r.revision() + 1))),
+            var moved = new FlowControl.ControlValve(v.source(), v.targetPressure(), kilograms, v.volumeTarget(), v.sensor(), v.revision() + 1);
+            w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device().withControl(moved), r.spec(), r.revision() + 1))),
                     w.ledger.nextIdentity(), null);
         }
     }
@@ -408,21 +413,21 @@ class ReactorWorldClosureTest {
     }
 
     /**
-     * A reactor with no design sent registers from its shape alone and passes its intake unconverted, saying so: nothing made,
-     * no heat, no table asked; its components, energy and tags close on its port islands' bookings alone.
+     * A reactor with no catalyst passes its intake unconverted, saying so by name and in words: nothing made, no heat, no table asked; its components, energy and tags close on its port islands' bookings alone.
      */
     @Test
-    void aReactorWithNoDesignPassesItsIntake() {
+    void aReactorWithNoCatalystPassesItsIntake() {
         var rig = rig(false, 0);
         rig.w().runTo(2000);
-        close(rig, 20, "no design");
+        close(rig, 20, "no catalyst");
         var op = rig.cuts().operation();
         var shown = op.shown(rig.id());
         assertFalse(shown.converting(), "nothing converts");
-        assertTrue(shown.notices().stream().anyMatch(s -> s.startsWith(ReactorOperation.NO_DESIGN)), "it says no design came: " + shown.notices());
+        assertTrue(shown.notices().stream().anyMatch(s -> s.startsWith(ReactorOperation.NO_CATALYST)), "it says no catalyst is in it: " + shown.notices());
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.NO_CATALYST), "and by name: " + shown.conditions());
         assertEquals(0, totals(op).heat(), "no heat");
         assertNull(op.table(rig.id()), "no table");
         assertEquals(0, op.pending(rig.id()), "no table asked");
-        sound(rig, "no design");
+        sound(rig, "no catalyst");
     }
 }

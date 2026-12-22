@@ -71,21 +71,27 @@ injecting distributors' flow sets, each within its valve. The effluent is a gene
 | [`ReactorOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorOperation.java) | The cycle every 100 ticks: takes the inlets times the effluent's room, `BedCycle.step` on the table in force (a compound off its axis passes as it came), debits the inlets, credits the effluent, books what was made (`WorldTopologyLedger.converted`); the bands, a table applying 200 ticks after it was asked, the steps as registration revisions; the catalyst's wear, sulfiding and burn |
 | [`ReactorUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorUnit.java) | The facts: four accounts, the zones (catalyst kg, one interned `CatalystDesign`, one `CatalystState`); the state: next cycle, the jobs of the tables in force and in flight, the logs |
 | [`ReactorFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorFacts.java) | The units' facts section, last in `FactsSection.ALL` inside schema 37 |
-| [`ShellReactors`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShellReactors.java) | A registration's `FluidDeviceSpec.Reactor` from the shape alone (no design: it passes its intake unconverted), from a sent design, or kept on a refresh |
+| [`ShellReactors`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShellReactors.java) | A registration's `FluidDeviceSpec.Reactor` from the shape alone (its quench valves are then the standard ones of its diameter, `Reactor.valveCapacity`), from a sent design, or kept on a refresh |
 | [`CatalystDesigns`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/CatalystDesigns.java) | Interns a design by value: one instance a world |
 
 The tables are solved on the workers (`ProcessSolveJobs.ReactorCommand`, `ReactorOperation.solve`), bounded by their own
 step count (`BedSolve.BUDGET` checkpoints), not a wall deadline; a refused table keeps the last and says so. The same worker
 flashes the table's reference effluent at the outlet, and each converting cycle hands that state to the wall
 (`Integrity.unitBooked`). A table applies only to the layout it was solved on: an edit to the layout asks a new one. With
-no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no design, no catalyst or no table yet it passes its
-intake unconverted and says why. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
+no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no catalyst or no table yet it passes its intake
+unconverted and says why, each as a condition of its own (`BedCycle.Condition`). One table is in flight at a time, compared
+with the one in force; after a refusal every reason waits `SPACING_TICKS`. A load, an unload, a burn or a changed layout drops
+the table (`dropTables`): it was solved on another catalyst. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
 four-zone reactor keeps 31.4 kB (`ReactorMemoryTest`); a converting cycle allocates about 275 kB on the server thread
 (`SolverDiagnostics.reactorCycleBytes`). A cycle is computed whole and checked finite before it books: one that throws or
 is not finite passes the intake unconverted (`CYCLE FAILED`), never the tick;
 a zone's inlet more than 100 K off its table asks a new one (`INLET SHIFT BOUNDED`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
 on the port islands' bookings and the conversions, and the ledger moves by exactly what was made), `ReactorCutTest`
 (exact save, facts-only rebuild, beside a desalter), GameTest batch `reactor`.
+
+**Gas alone.** A cycle that takes hydrogen and no oil runs no table (`gassed`): each zone sulfides on the gas's hydrogen
+sulfide or is stripped in its hydrogen, and sinters, at the temperature the gas reaches it at (the quench mixed in under its
+distributor). A fresh bed so sulfides before its first oil. The thermowells read those temperatures.
 
 **The catalyst on stream (W3.4 to W3.6).** Each converting cycle steps every zone that holds the table's catalyst by
 `Wear.zoneStep` on the table's pass and conditions (kept with the table in force, `Wearing`), over the cycle's process hours
@@ -94,7 +100,7 @@ table's reference feed. Sulfiding takes its hydrogen sulfide and hydrogen from t
 never more than the gas holds (a sulfiding front; an oxide makes no H2S of its own, so a plant spikes it); its gases and
 its heat (from the records' formation enthalpies, `MaterialCatalog.formationEnthalpies`, and `Regeneration.SOLID_HEAT`)
 fold into the cycle's one booking. A zone's mass is a fact on the oxide's basis and no wear or burn moves it: the sulfur and
-oxygen it holds are the state's. A zone's activity (`Activity.sites`) moving 2 %, or a load or unload, asks a table. `CATALYST_PLUGGED`:
+oxygen it holds are the state's. A zone's activity (`Activity.sites`) moving 2 % asks a table. `CATALYST_PLUGGED`:
 `Regeneration.plugged` on a zone's state. Tests: `ReactorWearTest`.
 
 **The burn (W3.5).** Oxygen in the cycle's take (`OXYGEN_SHARE` of it by mass or more) with no fuel (under `FUEL_SHARE` of
@@ -104,11 +110,13 @@ the pellets' outer surface over the catalyst hours, never more than the oxygen t
 light off and the burn moves down the bed as a front. A zone sinters at its inlet temperature (the node beyond each inlet
 port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. The coke has
 no mass in the zone's mass, so its products are one MINT record a burn cycle; a burn cycle books no wall wear. Where the
-oxygen is short, the share of the zone it reaches burns and is mixed with the rest. A cycle with no feed still wears (gas-phase sulfiding). Oxygen with a fuel is refused
+oxygen is short, the share of the zone it reaches burns and is mixed with the rest. The zones' temperatures in the burn are the cycle's
+readings, and one over its catalyst's limit is an `EXCURSION`. Oxygen with a fuel is refused
 (`OXYGEN_WITH_FUEL`), the intake passing unconverted. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
 chelated preparation standard again). Tests: `ReactorBurnTest`.
 
-**Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat.
+**Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat. A
+trace under `ReactorCut.TRACE_KG` a cycle is booked and is no flow, so the reactor counts as stopped.
 A changed layout is taken at the next cycle (`ReactorOperation.fit`): new zones empty, a lost zone's catalyst and what a
 shortened one has no room for dropped as items, tables on another zone count dropped once.
 
@@ -117,8 +125,10 @@ its valve's stored set for the cycle and its tables (`ReactorCut.planned`); the 
 the conditions by name, `NOT_SULFIDED` below a share of 0.9 (`ReactorOperation.SULFIDED_LEVEL`). The page
 (`FluidView.Reactor`) carries per zone its design, activity, mouth fill, sulfided and sintered shares, coke, capacity and
 inlet temperature; per valve its opening; the bed's inlet and outlet temperatures (the channels `inlet_temperature` and
-`outlet_temperature`), the allowed pressure drop (the weakest crush strength), the hydrogen used per kg of feed and the
-loading refusal.
+`outlet_temperature`), the allowed pressure drop (the weakest crush strength), the hydrogen used per kg of feed and
+whether the reactor runs, so nothing loads. The player types the outlet set and each valve's flow set on the Controls page
+and Apply sends them (`FluidNetwork.reactorSets` refuses a flow past the valve, by its number). A thermowell and a valve carry
+one number everywhere, from the top down (`WellNumbers`): the designer, the page, the channels.
 
 ## The laws, with their numbers
 

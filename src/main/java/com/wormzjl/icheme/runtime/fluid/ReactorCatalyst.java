@@ -19,8 +19,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link CatalystItem#KILOGRAMS}. The owner's rules: whole items only, at most {@code floor(capacity / 100 kg)} a zone, the
  * capacity the zone's volume at the loaded design's bulk density; a zone unloads as one mixed kind at its state. The
  * main thread's rules: a zone takes items only while empty or holding the same design; a load's state is the mass-weighted
- * mean of the zone's and the items' ({@link CatalystState#mean}); loading and unloading only while the reactor is stopped,
- * cold and at low pressure ({@link #refusal}).
+ * mean of the zone's and the items' ({@link CatalystState#mean}); loading and unloading only while the reactor takes nothing
+ * ({@link #running}).
  *
  * <p>A zone's handler ({@link #zone}) has two slots: {@link #INPUT}, insert only, and {@link #OUTPUT}, extract only, showing
  * the zone's items as one stack of at most 64. A move writes the facts at once (the mass is a fact, written before the
@@ -30,11 +30,6 @@ import org.jetbrains.annotations.Nullable;
 final class ReactorCatalyst {
     /** The zone handler's slots. */
     static final int INPUT = 0, OUTPUT = 1, SLOTS = 2;
-    /** Loading's conditions (work plan W3.2): every thermowell under 60 °C, the outlet set under 2 bar absolute. */
-    static final double COLD_KELVIN = 333.15, LOW_PASCAL = 2e5;
-
-    /** Why a zone refuses a move: none, the last cycle took intake, a thermowell is hot, the outlet set is high. */
-    enum Refusal { RUNNING, HOT, PRESSURE }
 
     private final java.util.function.Supplier<WorldTopologyLedger> topology;
     private final java.util.function.LongFunction<ReactorOperation.Shown> shown;
@@ -57,7 +52,7 @@ final class ReactorCatalyst {
 
     /**
      * What a load or an unload calls with the reactor's identity, after its facts are written (the save marked dirty by the
-     * authority). The reactor's cycle hooks its band here ({@code catalyst loaded}, work plan W3.2).
+     * authority). The reactor's tables go with the catalyst they were solved on ({@code ReactorOperation#dropTables}).
      */
     void changed(LongConsumer value) {
         changed = java.util.Objects.requireNonNull(value);
@@ -138,23 +133,16 @@ final class ReactorCatalyst {
     }
 
     /**
-     * Why reactor {@code reactor} refuses a move now, or null: its last cycle took feed, hydrogen or quench ({@link Refusal#RUNNING}), a
-     * thermowell read at or above {@link #COLD_KELVIN} ({@link Refusal#HOT}), its outlet set is at or above {@link #LOW_PASCAL}
-     * ({@link Refusal#PRESSURE}). Read from the cycle's cached readings and the registration; a reactor with no cycle yet has
-     * taken nothing and heated nothing. One loaded from a save has run (its saved state says so) and has no reading until its
-     * first cycle, at most {@link ReactorOperation#CYCLE_TICKS} on: it counts as running till then (final review FR-10).
+     * Whether reactor {@code reactor} runs, and so refuses a move: its last cycle took feed, hydrogen or quench. The bed holds no
+     * fluid and no heat, so a cycle that took nothing leaves it empty and cold, whatever its outlet set. A reactor with no cycle
+     * yet has taken nothing. One loaded from a save has run (its saved state says so) and has no reading until its first cycle,
+     * at most {@link ReactorOperation#CYCLE_TICKS} on: it counts as running till then.
      */
-    @Nullable Refusal refusal(long reactor) {
+    boolean running(long reactor) {
         var shown = this.shown.apply(reactor);
-        if (shown == null) {
-            var u = unit(reactor);
-            if (u != null && u.state() != null) return Refusal.RUNNING;
-        }
-        if (shown != null && shown.intake()) return Refusal.RUNNING;
-        if (shown != null && shown.readings() != null) for (double k : shown.readings().wellKelvin()) if (k >= COLD_KELVIN) return Refusal.HOT;
-        var x = spec(reactor);
-        if (x != null && x.outletSet() >= LOW_PASCAL) return Refusal.PRESSURE;
-        return null;
+        if (shown != null) return shown.intake();
+        var u = unit(reactor);
+        return u != null && u.state() != null;
     }
 
     /** Zone {@code zone} of reactor {@code reactor}: its input and output slots; null where the reactor or the zone is not. */
@@ -212,14 +200,14 @@ final class ReactorCatalyst {
 
     /**
      * Loads up to {@code count} items of {@code design} at {@code state} into zone {@code zone} of {@code reactor}: as many as it
-     * has room for ({@link #capacity}), while it {@link #accepts} the design and nothing refuses a move ({@link #refusal}).
+     * has room for ({@link #capacity}), while it {@link #accepts} the design and is not {@link #running}.
      * The zone's state becomes the mass-weighted mean of its own and the items' ({@link CatalystState#mean}); an empty zone
      * takes the items' state as it is. A reactor whose removal is queued takes nothing: its zones' catalyst has dropped
      * ({@link #takeAll}) and what entered now would go with it. The facts are written unless {@code simulate}. Returns the
      * items taken.
      */
     int load(long reactor, int zone, CatalystDesign design, CatalystState state, int count, boolean simulate) {
-        if (count <= 0 || state == null || !accepts(reactor, zone, design) || refusal(reactor) != null
+        if (count <= 0 || state == null || !accepts(reactor, zone, design) || running(reactor)
                 || !topology.get().latest().containsKey(reactor)) return 0;
         var u = unit(reactor);
         var z = u.zones().get(zone);
@@ -234,13 +222,13 @@ final class ReactorCatalyst {
     }
 
     /**
-     * Unloads up to {@code count} items from zone {@code zone} of {@code reactor}, at most a stack, while nothing refuses a move:
+     * Unloads up to {@code count} items from zone {@code zone} of {@code reactor}, at most a stack, while it is not {@link #running}:
      * the zone keeps its state and loses exactly the items' mass, and an emptied zone is {@link ReactorUnit.Zone#EMPTY}. A
      * mass under one item is refused and stays in the zone, logged. The facts are written unless {@code simulate}. Returns the items given (at the zone's design and state, read before the call).
      */
     int unload(long reactor, int zone, int count, boolean simulate) {
         var u = unit(reactor);
-        if (count <= 0 || u == null || zone < 0 || zone >= u.zones().size() || refusal(reactor) != null) return 0;
+        if (count <= 0 || u == null || zone < 0 || zone >= u.zones().size() || running(reactor)) return 0;
         var z = u.zones().get(zone);
         if (!z.holds()) return 0;
         int n = Math.min(Math.min(count, 64), items(z));

@@ -1056,6 +1056,7 @@ public final class ProcessSimulatorScreen extends Screen implements MenuAccess<P
                 var scroll = shown.glass().scroll();
                 if (scroll != null && scroll.press(x - doorLeft(), y - doorTop(), button)) return true;
                 String key = shown.glass().click(SimulatorFrame.inner(DoorFrame.glass(shown, doorWidth(), doorHeight())), x - doorLeft(), y - doorTop());
+                if (key == null) key = kit.action(x - doorLeft(), y - doorTop());
                 if (key != null) actDoor(key);
                 return kit.press(x - doorLeft(), y - doorTop(), button);
             }

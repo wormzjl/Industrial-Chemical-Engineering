@@ -25,10 +25,10 @@ import java.util.EnumMap;
 
 /**
  * A trickle-bed reactor in a world (batch 2026-12-11-catalyst-trickle-bed, W2): the 0.6 m pilot placed as a structure with no
- * design sent, so it registers through {@link FluidWorldAuthority} from its shape alone
+ * design sent and no catalyst, so it registers through {@link FluidWorldAuthority} from its shape alone
  * ({@link ShellReactors#reactor(EquipmentShape)}): no outlet set, it says so and takes nothing. Its outlet set of 30 bar is
  * then edited into its facts (as W4.4's edit will), and its four nozzles' port nodes, each on the line piped to it, take: the FEED and the HYDROGEN from generators at 32 bar, the QUENCH from hydrogen at 32 bar, the EFFLUENT to a void at
- * 29 bar. The vessel is no island node; with no design it passes its intake unconverted and says so, and the intake reaches
+ * 29 bar. The vessel is no island node; with no catalyst it passes its intake unconverted and says so, and the intake reaches
  * the void at the effluent line's far end, with no account overdrawn and no composition read ahead of a booking.
  */
 @GameTestHolder("icheme_fluid_test")
@@ -46,7 +46,7 @@ public final class ReactorGameTests {
     }
 
     @GameTest(template = "empty", timeoutTicks = 20000, batch = "reactor")
-    public static void aPilotReactorWithNoDesignRegistersAndPassesItsIntake(GameTestHelper helper) {
+    public static void aPilotReactorWithNoCatalystRegistersAndPassesItsIntake(GameTestHelper helper) {
         var plant = AssemblyGameTests.plant(helper);
         var world = plant.world;
         int beds = UnitDesign.of(Kind.TRICKLE_BED_REACTOR).defaultLength(.6);
@@ -136,8 +136,8 @@ public final class ReactorGameTests {
                     var shown = world.reactors().operation().shown(id[0]);
                     IChemE.LOGGER.info("reactor tick={} {}", plant.level.getGameTime(), shown);
                     if (world.islandOf(id[0]) != null) failure[0] = "the vessel compiled a node: island " + world.islandOf(id[0]);
-                    else if (shown.converting()) failure[0] = "a reactor with no design converted: " + shown;
-                    else if (shown.notices().stream().noneMatch(n -> n.startsWith(ReactorOperation.NO_DESIGN))) failure[0] = "no NO DESIGN RECEIVED notice: " + shown.notices();
+                    else if (shown.converting()) failure[0] = "a reactor with no catalyst converted: " + shown;
+                    else if (shown.notices().stream().noneMatch(n -> n.startsWith(ReactorOperation.NO_CATALYST))) failure[0] = "no NO CATALYST notice: " + shown.notices();
                     else if (world.reactors().overdrawn() != 0 || world.reactors().clamped() != 0) failure[0] = "an account was overdrawn";
                     else if (world.reactors().ahead() != 0) failure[0] = "a composition read found a booking after its tick";
                 })

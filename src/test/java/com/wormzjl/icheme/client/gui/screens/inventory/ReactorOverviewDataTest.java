@@ -79,7 +79,7 @@ class ReactorOverviewDataTest {
         var data = new ReactorOverviewData(reactor(), 0, 0, 0);
         double[] none = new double[3], sulfided = {1, 0, 1}, fill = {0, 0, 1};
         var page = new FluidView.Reactor(60e5, new double[2], true, new double[]{3000, 3000, 3000}, 1.0, 1.0, new double[0], new double[0], new double[0], null, null, new double[2], null,
-                null, List.of(), List.of(), List.of(), false, List.of("A", "A", "B"), none, sulfided, fill, none, none, none, new double[2], none, null, null, null, null, null, null);
+                null, List.of(), List.of(), List.of(), false, List.of("A", "A", "B"), none, sulfided, fill, none, none, none, new double[2], none, null, null, null, null, false, null);
         var zones = data.view(new FluidView(1, 0, 0, 0, "RUNNING", null, 0, List.of()).withReactor(page), ReactorColumnTest.UNITS, TEXTS, NAMES, port -> null).column().zones();
         assertNull(zones.get(0).state().activity(), "sulfided with open mouths: not known yet");
         assertEquals(0.0, zones.get(1).state().activity(), "an oxide catalyst has no activity");

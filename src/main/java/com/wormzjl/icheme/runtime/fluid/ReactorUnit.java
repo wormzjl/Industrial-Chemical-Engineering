@@ -40,7 +40,7 @@ public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> 
     /**
      * The cycle's engine state (plan W2.9): the next cycle's tick; the job of the table in force and of each table in flight
      * (a table is a pure function of its job: a load solves each again and applies it at the same tick; no table is saved);
-     * the tick of the last non-urgent request (the bands space them); and each nozzle's log of the masses that entered and left
+     * the tick of the last request (the bands space them); and each nozzle's log of the masses that entered and left
      * its account, back to the earliest tick its readers can still ask.
      */
     public record State(long nextCycle, Job inForce, List<Job> pending, long lastAsked, List<Entry> logs) {

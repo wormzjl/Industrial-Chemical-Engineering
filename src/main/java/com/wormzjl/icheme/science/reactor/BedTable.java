@@ -149,14 +149,13 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     }
 
     /**
-     * The inputs the table was solved at: the feed's mass flow (kg/s), the hydrogen stream's (mol/s), the mixed inlet's
-     * temperature (K), enthalpy (J/kg) and heat capacity (J/(kg K)) for the cycle's inlet shift, the hydrogen's partial
-     * pressure at the inlet (Pa), the feed's mole shares, each quench flow taken (kg/s), each zone's site activity, and the
-     * components present: a mask over {@code names} (the axis's own list, shared), bit {@code i} for component {@code i}.
+     * The inputs the table was solved at: the oil's mass flow (kg/s, {@link BedCycle#oil}), the hydrogen the feed and the
+     * hydrogen stream bring (mol/s), the mixed inlet's temperature (K), the hydrogen's partial pressure at the inlet (Pa), the
+     * feed's mass shares, each quench flow taken (kg/s), each zone's site activity, and the components present: a mask over
+     * {@code names} (the axis's own list, shared), bit {@code i} for component {@code i}.
      */
-    public record Reference(double feedKilogramsPerSecond, double hydrogenMolesPerSecond, double inletKelvin, double inletEnthalpyPerKilogram,
-                            double inletHeatCapacity, double hydrogenPascal, double[] feedShares, double[] quenchKilogramsPerSecond,
-                            double[] zoneActivity, List<String> names, long[] present) {
+    public record Reference(double feedKilogramsPerSecond, double hydrogenMolesPerSecond, double inletKelvin, double hydrogenPascal, double[] feedShares,
+                            double[] quenchKilogramsPerSecond, double[] zoneActivity, List<String> names, long[] present) {
         /** Whether component {@code name} was present. */
         public boolean holds(String name) {
             int i = names.indexOf(name);
@@ -248,11 +247,11 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     /**
      * A zone's row: its conversions and cracks ({@link Entries}); its inlet, half-way and outlet temperature (K, the
      * flashes); its mean temperature over the catalyst and the thermowells inside it (K: the march's own, each half scaled so
-     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and its inlet as the cycle compares it (reviews K3R-04 and K3R-05), each per kg of
-     * the bed's feed: the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
+     * its ends meet the flashes); its heat per kg of oil (J/kg); its pressure drop (Pa); its wetting; and its inlet as the cycle compares it (reviews K3R-04 and K3R-05), each per kg of
+     * the bed's oil ({@link BedCycle#oil}): the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
      * its hydrogen (mol/kg), pure hydrogen's molar enthalpy at the zone's inlet temperature and the bed's pressure (J/mol; NaN
      * where the thermo refused it), and its heat capacity (J/(K kg): the zone's own rise over its heat; 0 where unknown, and the
-     * cycle then shifts the zone by the bed's inlet). A zone's catalyst is one bulk with one state (the owner, 2026-12-12). The
+     * cycle then shifts the zone by none). A zone's catalyst is one bulk with one state (the owner, 2026-12-12). The
      * metals a zone lays are the cycle's ({@link BedCycle.CycleResult#deposits}, review K3R-03), so a zone keeps no deposit.
      */
     public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,

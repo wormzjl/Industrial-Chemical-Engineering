@@ -105,6 +105,17 @@ public record ReactorDesign(double diameterMetres, List<Zone> zones, List<Distri
         return kilograms / (bulkDensity * (Math.PI * diameterMetres * diameterMetres / 4));
     }
 
+    /** The flow a standard quench valve passes per m² of bed, kg/(s m²). */
+    private static final double STANDARD_QUENCH = .5;
+
+    /**
+     * The capacity, kg/s, of the quench valve a vessel of {@code diameterMetres} gets where no design sized one: 0.5 kg/(s m²)
+     * of its cross-section, 2.26 kg/s at 2.4 m and 0.063 kg/s at 0.4 m.
+     */
+    public static double standardValveCapacity(double diameterMetres) {
+        return STANDARD_QUENCH * Math.PI / 4 * diameterMetres * diameterMetres;
+    }
+
     /**
      * {@code design} if every value lies in its range, else a refusal naming the field: a diameter of {@link #NARROWEST} to
      * {@link #WIDEST} m; {@link #FEWEST_ZONES} to {@link #MOST_ZONES} zones, each {@link #SHORTEST_ZONE} to {@link #TALLEST_ZONE} m,

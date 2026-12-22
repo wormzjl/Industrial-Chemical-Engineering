@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * A reactor zone's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.1; work plan 9.2) on the facts of a reactor in an
  * {@link EventPathWorld}: whole items to the zone's capacity, one design a zone, the mass-weighted mean on a load, unload
- * and load again to the bit, and every move refused while the reactor runs, is hot or holds pressure. The items through the
+ * and load again to the bit, and every move refused while the reactor runs, and only then. The items through the
  * handler are the GameTest's ({@code ReactorCatalystGameTests}).
  */
 class ReactorCatalystTest {
@@ -52,7 +52,7 @@ class ReactorCatalystTest {
     }
 
     static ReactorOperation.Shown shown(double feed, double hydrogen, double... wells) {
-        var readings = new BedCycle.Readings(wells, new double[2], 600, 0, new double[0], 0, 0, new double[2]);
+        var readings = new BedCycle.Readings(wells, new double[2], 600, 0, new double[0], 0, 0, new double[2], new double[2]);
         return new ReactorOperation.Shown(0, readings, Set.of(), Set.of(), List.of(), feed, hydrogen, false);
     }
 
@@ -139,45 +139,41 @@ class ReactorCatalystTest {
         assertEquals(0, c.items(rig.id(), 0));
     }
 
-    @Test void everyMoveIsRefusedWhileTheReactorRunsIsHotOrHoldsPressure() {
-        var rig = rig(0);
+    /** The one condition: the last cycle took nothing. A stopped bed holds no heat and no gas, so neither a set nor a last reading refuses. */
+    @Test void aMoveIsRefusedWhileTheReactorRunsAndOnlyThen() {
+        var rig = rig(10e6);
         var c = rig.catalyst();
         var design = design("nickel_molybdenum_1994");
         var fresh = CatalystState.fresh(1);
-        assertNull(c.refusal(rig.id()), "a reactor with no cycle yet may be loaded");
+        assertFalse(c.running(rig.id()), "a reactor with no cycle yet may be loaded");
         c.load(rig.id(), 0, design, fresh, 10, false);
         rig.shown().put(rig.id(), shown(.2, 0, 320, 320));
-        assertEquals(ReactorCatalyst.Refusal.RUNNING, c.refusal(rig.id()));
+        assertTrue(c.running(rig.id()));
         assertEquals(0, c.load(rig.id(), 0, design, fresh, 1, false));
         assertEquals(0, c.unload(rig.id(), 0, 1, false));
-        rig.shown().put(rig.id(), shown(0, 0, 320, 333.15));
-        assertEquals(ReactorCatalyst.Refusal.HOT, c.refusal(rig.id()), "a thermowell at 60 °C");
-        assertEquals(0, c.unload(rig.id(), 0, 1, false));
-        rig.shown().put(rig.id(), shown(0, 0, 320, 333.14));
-        assertNull(c.refusal(rig.id()));
+        rig.shown().put(rig.id(), shown(0, 0, 620, 640));
+        assertFalse(c.running(rig.id()), "its last cycle took nothing");
         assertEquals(1, c.unload(rig.id(), 0, 1, false));
         assertEquals(900, rig.zone(0).catalystKilograms());
         // FR-10: loaded from a save, its first cycle not run yet: no reading says it is stopped.
         rig.shown().remove(rig.id());
         rig.w().ledger.reactor(rig.w().ledger.reactor(rig.id()).withState(new ReactorUnit.State(500, null, List.of(), 400, List.of())));
-        assertEquals(ReactorCatalyst.Refusal.RUNNING, c.refusal(rig.id()), "no cycle since the load");
+        assertTrue(c.running(rig.id()), "no cycle since the load");
         assertEquals(0, c.unload(rig.id(), 0, 1, false));
         rig.shown().put(rig.id(), shown(0, 0));
-        assertNull(c.refusal(rig.id()), "its first cycle took nothing");
-        var held = rig(ReactorCatalyst.LOW_PASCAL);
-        assertEquals(ReactorCatalyst.Refusal.PRESSURE, held.catalyst().refusal(held.id()), "an outlet set of 2 bar");
-        assertEquals(0, held.catalyst().load(held.id(), 0, design, fresh, 1, false));
+        assertFalse(c.running(rig.id()), "its first cycle took nothing");
+        assertEquals(1, c.load(rig.id(), 0, design, fresh, 1, false), "it loads at an outlet set of 100 bar");
     }
 
     /** A cycle that took feed, hydrogen or quench alone refuses as running, whatever the outlet set. */
     @Test void aReactorTakingAnyIntakeIsRunningWhateverItsOutletSet() {
         var design = design("nickel_molybdenum_1994");
-        for (double outlet : new double[]{0, ReactorCatalyst.LOW_PASCAL - 1, ReactorCatalyst.LOW_PASCAL, 10e6}) {
+        for (double outlet : new double[]{0, 10e6}) {
             var rig = rig(outlet);
             for (double[] intake : new double[][]{{.2, 0, 0}, {0, .1, 0}, {0, 0, .05}}) {
                 rig.shown().put(rig.id(), new ReactorOperation.Shown(0, null, Set.of(), Set.of(), List.of(), intake[0], intake[1], false,
                         new double[0], new double[0], Double.NaN, new double[]{0, intake[2]}));
-                assertEquals(ReactorCatalyst.Refusal.RUNNING, rig.catalyst().refusal(rig.id()), "outlet set " + outlet + ", intake " + java.util.Arrays.toString(intake));
+                assertTrue(rig.catalyst().running(rig.id()), "outlet set " + outlet + ", intake " + java.util.Arrays.toString(intake));
                 assertEquals(0, rig.catalyst().load(rig.id(), 0, design, CatalystState.fresh(1), 1, false));
             }
         }

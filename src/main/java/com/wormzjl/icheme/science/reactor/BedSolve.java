@@ -315,7 +315,7 @@ public final class BedSolve {
         double slope = Double.NaN, inletKelvin0 = 0, hydrogenPascal0 = 0, guess = 600;
         double[] zoneActivity = new double[zones];
         double[] zoneDrop = new double[zones];
-        double feedMass = in.feed().mass(mass);
+        double feedMass = BedCycle.oil(mass, axis.cutIndices(), in.feed(), in.hydrogen());
         double cumulativeDrop = 0;
         for (int z = 0; z < zones; z++) {
             var zone = design.zones().get(z);
@@ -380,13 +380,12 @@ public final class BedSolve {
         long[] componentsIn = new long[BedTable.words(mass.length)];
         for (int i = 0; i < mass.length; i++) if (inlet.moles()[i] > 0) BedTable.set(componentsIn, 0, componentsIn.length, i);
         double[] shares = new double[mass.length];
-        for (int i = 0; i < mass.length; i++) shares[i] = feedMass > 0 ? in.feed().moles()[i] * mass[i] / feedMass : 0;
+        double fed = in.feed().mass(mass);
+        for (int i = 0; i < mass.length; i++) shares[i] = fed > 0 ? in.feed().moles()[i] * mass[i] / fed : 0;
         double[] quenchFlows = new double[in.quench().size()];
         for (int d = 0; d < quenchFlows.length; d++) quenchFlows[d] = in.quench().get(d).mass(mass);
-        double inletMass = inlet.mass(mass);
-        double capacity = slope > 0 && inletMass > 0 ? 1 / slope / inletMass : 0;
-        var reference = new BedTable.Reference(feedMass, in.hydrogen().moles()[axis.hydrogen()], inletKelvin0, inletMass > 0 ? inlet.enthalpy() / inletMass : 0, capacity,
-                hydrogenPascal0, shares, quenchFlows, zoneActivity, axis.components(), componentsIn);
+        var reference = new BedTable.Reference(feedMass, inlet.moles()[axis.hydrogen()], inletKelvin0, hydrogenPascal0, shares, quenchFlows, zoneActivity, axis.components(),
+                componentsIn);
         var table = new BedTable(axis, in.records(), reference, zoneRows, notices, laws);
         var readings = new BedLife.Readings(removed(axis, "sulfur", inlet, stream), removed(axis, "nitrogen", inlet, stream),
                 metalsRemoved(axis, inlet, stream, "nickel", "vanadium"), metalsRemoved(axis, inlet, stream, "nickel"), metalsRemoved(axis, inlet, stream, "vanadium"),

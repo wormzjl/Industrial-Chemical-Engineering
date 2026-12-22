@@ -60,9 +60,18 @@ class ReactorBurnTest {
         var op = rig.cuts().operation();
         var shown = op.shown(rig.id());
         assertTrue(shown.conditions().contains(BedCycle.Condition.BURNING), "the bed burns: " + shown.notices());
+        assertFalse(shown.conditions().contains(BedCycle.Condition.NOT_SULFIDED), "an oxidized bed asks no sulfiding: " + shown.conditions());
         // the burn's temperature is the gas arriving, as the inlet islands planned it
         assertEquals(700, rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.FEED), 5, "the feed nozzle's gas");
         assertEquals(700, rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.HYDROGEN), 5, "the hydrogen nozzle's gas");
+        // its zones read their own temperatures: the first one's over the gas's by its burn, the second's inlet the first's outlet
+        var read = shown.readings();
+        System.out.println("REACTOR_BURN temperatures inlet " + java.util.Arrays.toString(read.zoneInletKelvin()) + " mean " + java.util.Arrays.toString(read.zoneMeanKelvin()) + " wells "
+                + java.util.Arrays.toString(read.wellKelvin()) + " rise " + java.util.Arrays.toString(read.zoneRise()));
+        assertEquals(700, read.zoneInletKelvin()[0], 5, "the first zone's inlet");
+        assertTrue(read.zoneRise()[0] > 1, "it heats");
+        assertEquals(read.zoneInletKelvin()[0] + read.zoneRise()[0], read.zoneInletKelvin()[1], 1e-9, "the second zone's inlet");
+        assertEquals(read.zoneMeanKelvin()[0], read.wellKelvin()[0], 0, "a thermowell reads its zone");
         var before = w.ledger.reactor(rig.id()).zones();
         double[] coke0 = totals(rig.cuts().operation()).coke();
         close(rig, 20, "burn");
@@ -92,6 +101,41 @@ class ReactorBurnTest {
         assertEquals(0, rig.cuts().overdrawn(), "no account overdrawn");
         assertEquals(0, rig.cuts().ahead(), "no composition read ahead of a booking");
         assertTrue(rig.cuts().clamped() <= 1e-9 * rig.booked().grossMoles, "the clamp is rounding: " + rig.cuts().clamped() + " mol of " + rig.booked().grossMoles);
+    }
+
+    /** 3 mol % oxygen burns the coke past the catalyst's limit: the excursion is named, as a table's is, and the zone sinters. */
+    @Test
+    void aBurnPastTheCatalystsLimitIsAnExcursion() {
+        var rig = coked(.12);
+        var w = rig.w();
+        regenerationGas(rig, 700, .03, 0);
+        w.runTo(2000);
+        var shown = rig.cuts().operation().shown(rig.id());
+        double limit = com.wormzjl.icheme.science.catalyst.Pellet.of(design(), EventPathWorld.CATALOG.catalysts()).limitKelvin();
+        double hottest = 0;
+        for (double k : shown.readings().zoneMeanKelvin()) hottest = Math.max(hottest, k);
+        System.out.println("REACTOR_BURN excursion: the hottest zone at " + hottest + " K over a limit of " + limit + " K " + shown.notices());
+        assertTrue(hottest > limit, "the burn runs hot: " + hottest);
+        assertTrue(shown.table().contains(com.wormzjl.icheme.science.reactor.BedTable.Notice.EXCURSION), "named: " + shown.table());
+        assertTrue(w.ledger.reactor(rig.id()).zones().stream().anyMatch(z -> z.state().sintered() > 0), "and a zone sinters");
+    }
+
+    /** A bed that converted and then burns is another catalyst: the table solved on it goes, and oil that comes back waits for one. */
+    @Test
+    void aBurnDropsTheTable() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        assertNotNull(op.table(rig.id()));
+        // the oil's line is shut: what it holds would meet the oxygen for as long as it washes out
+        ReactorWorldClosureTest.shut(rig, -2);
+        regenerationGas(rig, 700, .01, 0);
+        for (int k = 0; k < 60 && !op.shown(rig.id()).conditions().contains(BedCycle.Condition.BURNING); k++) w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+        assertTrue(op.shown(rig.id()).conditions().contains(BedCycle.Condition.BURNING), "it burns: " + op.shown(rig.id()).notices());
+        assertNull(op.table(rig.id()), "the table is gone");
+        assertEquals(0, op.pending(rig.id()), "and none is in flight");
+        assertNull(w.ledger.reactor(rig.id()).state().inForce(), "and from the saved state");
     }
 
     /** A cold bed does not light off: at 450 K the carbon's surface steps are 1e-13 of their rate at 700 K, and the coke stays. */

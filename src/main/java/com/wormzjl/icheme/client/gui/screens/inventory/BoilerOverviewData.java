@@ -62,7 +62,7 @@ public final class BoilerOverviewData {
         var taps = new ArrayList<Tap>();
         for (var port : ShapeRasterizer.ports(shape)) {
             var nozzle = nozzles.get(port.nozzle());
-            String face = face(port.dx(), port.dy(), port.dz());
+            String face = port.face();
             if (face == null) continue;
             var base = nozzle.base();
             Way way = switch (nozzle.axis()) {
@@ -80,16 +80,6 @@ public final class BoilerOverviewData {
                     base[2], base[1], way, end));
         }
         this.taps = List.copyOf(taps);
-    }
-
-    private static @Nullable String face(int dx, int dy, int dz) {
-        if (dy < 0) return "DOWN";
-        if (dy > 0) return "UP";
-        if (dz < 0) return "NORTH";
-        if (dz > 0) return "SOUTH";
-        if (dx < 0) return "WEST";
-        if (dx > 0) return "EAST";
-        return null;
     }
 
     public BoilerElevation elevation() { return elevation; }

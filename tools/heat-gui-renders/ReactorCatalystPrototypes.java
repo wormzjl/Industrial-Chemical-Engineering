@@ -13,20 +13,20 @@ import java.util.List;
 /**
  * The reactor catalyst screen as shipped (batch 2026-12-11-catalyst-trickle-bed, W3.2's screen): {@link ReactorCatalystLayout}'s
  * door as {@code ReactorCatalystScreen} draws it, centred in a 464 by 254 and a 320 by 240 window: a three-zone reactor's
- * second zone holding 31 items, ready; its first zone empty while the reactor runs; and a four-zone reactor while hot.
+ * second zone holding 31 items, ready; its first zone empty while the reactor runs; and a four-zone reactor offered another design.
  */
 final class ReactorCatalystPrototypes {
     static final HeatControlColumn.Texts TEXTS = (key, a) -> HeatDiagramRender.tr("gui.icheme." + key, a);
 
     static List<GuiPrototypes.Prototype> sheets() {
-        var held = new ReactorCatalystLayout.Input(1, 3, "Nickel molybdenum on alumina, trilobe 1.3 mm (1994)", 31, 42, null);
+        var held = new ReactorCatalystLayout.Input(1, 3, "Nickel molybdenum on alumina, trilobe 1.3 mm (1994)", 31, 42, ReactorCatalystLayout.Message.READY);
         var out = new ArrayList<GuiPrototypes.Prototype>();
         for (int[] window : new int[][]{{464, 254}, {320, 240}})
             out.add(new GuiPrototypes.Prototype("reactor-catalyst-" + window[0] + "x" + window[1], window[0], window[1], (d, s) -> door(d, held)));
         out.add(new GuiPrototypes.Prototype("reactor-catalyst-empty-running-320x240", 320, 240,
-                (d, s) -> door(d, new ReactorCatalystLayout.Input(0, 3, null, 0, 0, "running"))));
-        out.add(new GuiPrototypes.Prototype("reactor-catalyst-four-zones-hot-320x240", 320, 240,
-                (d, s) -> door(d, new ReactorCatalystLayout.Input(2, 4, "Cobalt molybdenum, 1994", 12, 87, "hot"))));
+                (d, s) -> door(d, new ReactorCatalystLayout.Input(0, 3, null, 0, 0, ReactorCatalystLayout.Message.RUNNING))));
+        out.add(new GuiPrototypes.Prototype("reactor-catalyst-four-zones-other-320x240", 320, 240,
+                (d, s) -> door(d, new ReactorCatalystLayout.Input(2, 4, "Cobalt molybdenum, 1994", 12, 87, ReactorCatalystLayout.Message.OTHER_DESIGN))));
         return out;
     }
 

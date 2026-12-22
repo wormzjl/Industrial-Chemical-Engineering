@@ -107,6 +107,35 @@ class ReactorWearTest {
     }
 
     /**
+     * A fresh oxide bed that never took oil: hydrogen with hydrogen sulfide sulfides it from its first cycles, with no table asked
+     * and none in force, at the temperature the gas comes in at; the books close.
+     */
+    @Test
+    void aFreshBedSulfidesOnGasWithNoTable() {
+        var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        op.solves((unit, model, inputs, done) -> {
+            throw new AssertionError("gas asks no table");
+        });
+        shut(rig, -2);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .98, "HydrogenSulfide", .02));
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(0)))));
+        w.runTo(1000);
+        close(rig, 20, "a fresh bed's gas");
+        var shown = op.shown(rig.id());
+        var state = w.ledger.reactor(rig.id()).zones().get(0).state();
+        System.out.println("REACTOR_SULFIDING a fresh bed: zone 1 share " + state.sulfided() + " wells " + java.util.Arrays.toString(shown.readings().wellKelvin()) + " " + shown.notices());
+        assertTrue(state.sulfided() > .05, "it sulfides: " + state);
+        assertEquals(0, state.coke(), 0, "no oil: no coke");
+        assertEquals(0, state.processHours(), 0, "and no hour on stream");
+        assertNull(op.table(rig.id()), "no table");
+        assertEquals(623.15, shown.readings().wellKelvin()[0], 5, "at the gas's temperature");
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.NOT_SULFIDED) || state.sulfided() >= ReactorOperation.SULFIDED_LEVEL, shown.conditions().toString());
+        sound(rig, "a fresh bed's gas");
+    }
+
+    /**
      * The review's case (FR-14): 15,000 kg of nickel-molybdenum catalyst sulfided from 0 to 1 in 10,000 steps and burnt back to 0
      * gives back the sulfur it took, on its one mass (before, 14.2 kg more: the mass had grown with the sulfur).
      */
@@ -172,7 +201,7 @@ class ReactorWearTest {
      */
     @Test
     void aStripAndARiseBackMakeNoWaterAndNoHeat() {
-        // no quench: with no oil through the bed it would chill the lower zone below the sulfiding temperature
+        // no quench: with no oil through the bed it chills the lower zone below the sulfiding temperature
         var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
         var w = rig.w();
         w.runTo(3000);

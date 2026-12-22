@@ -97,7 +97,7 @@ class FluidControlEditsTest {
         assertNull(FluidNetwork.mergeEdits(form(Power.ON, 100000, 0.01), form(Power.ON, 100000, 0.01), form(Power.ON, 100000, 0.01)).reactor());
     }
 
-    /** The engine's application in the vessel's case: the ranges, the capacity cut, a redistributor's 0, the refusals in words. */
+    /** The engine's application in the vessel's case: the ranges, a redistributor's 0, the refusals in words. */
     @Test
     void theEngineChecksAReactorsSets() {
         var spec = VESSEL.withReactor(REACTOR);
@@ -105,12 +105,14 @@ class FluidControlEditsTest {
         assertEquals(55e5, moved.outletSet(), "the outlet set taken");
         assertArrayEquals(new double[]{0, 1.5}, moved.quenchSets(), "the valve set taken");
         assertEquals(REACTOR.inletStep(), moved.inletStep(), "the port steps are the engine's");
-        assertArrayEquals(new double[]{0, 2}, FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, 7})).reactor().quenchSets(),
-                "a set above its valve's capacity is cut to it");
+        assertArrayEquals(new double[]{0, 2}, FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, 2})).reactor().quenchSets(),
+                "a valve's whole capacity taken");
+        var above = assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, 7})));
+        assertEquals("FV-2 passes from 0 to 2 kg/s", above.getMessage(), "a set above its valve's capacity is refused by its number");
         assertArrayEquals(new double[]{0, 1.2}, FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0.8, 1.2})).reactor().quenchSets(),
                 "a set on a distributor that does not inject is 0");
         var below = assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, -0.1})));
-        assertEquals("A quench flow set must be a number of 0 kg/s or more", below.getMessage());
+        assertEquals("FV-2 passes from 0 to 2 kg/s", below.getMessage());
         assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, Double.NaN})));
         assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(0, new double[]{0, 1.2})), "the outlet set above 0");
         double top = com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE;

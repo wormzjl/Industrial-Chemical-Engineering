@@ -114,11 +114,11 @@ class BedCycleConservationTest {
             // the draw that priced a quench before the quench entered with its own energy: kept, so the stream of draws is unchanged
             if (z > 0) random.nextDouble();
             zones.add(new BedTable.Zone(entries, 620 + 10 * z, 631 + 10 * z, 640 + 10 * z, 631 + 10 * z,
-                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, Double.NaN, Double.NaN, Double.NaN, 0));
+                    5e4, new double[]{625 + 10 * z, 635 + 10 * z}, 2e4, .9, inletEnthalpy, Double.NaN, Double.NaN, 2600));
         }
         long[] all = new long[words];
         for (int i = 0; i < n; i++) BedTable.set(all, 0, words, i);
-        var reference = new BedTable.Reference(feedFlow, 50, 620, inletEnthalpy, 2600, 6e6, new double[n], new double[]{1},
+        var reference = new BedTable.Reference(feedFlow, 50, 620, 6e6, new double[n], new double[]{1},
                 new double[]{1, 1}, axis.components(), all);
         return new BedTable(axis, records, reference, zones, Set.of());
     }

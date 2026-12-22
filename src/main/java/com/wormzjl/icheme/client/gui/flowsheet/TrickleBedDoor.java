@@ -14,6 +14,8 @@ import com.wormzjl.icheme.science.flowsheet.Params;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
+import com.wormzjl.icheme.science.reactor.WellNumbers;
+import com.wormzjl.icheme.world.item.CatalystItem;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,8 +42,6 @@ final class TrickleBedDoor {
     static final int SPAN = 8000, SPAN_STEP = 1000, MOST_SPAN = (int) TrickleBedUnit.LIFE_HOURS;
     /** A zone height's step, m; its least and most are the reactor design's ({@link ReactorDesign#SHORTEST_ZONE}, {@link ReactorDesign#TALLEST_ZONE}). */
     static final double HEIGHT_STEP = .5, LEAST_HEIGHT = ReactorDesign.SHORTEST_ZONE, MOST_HEIGHT = ReactorDesign.TALLEST_ZONE;
-    /** A new quench's flow set and its valve's capacity, kg/s: values to start from, which the player sets. */
-    static final double QUENCH_FLOW = 1, QUENCH_CAPACITY = 2;
     /** The most zones and thermowells a door adds: the reactor design's, so a door's reactor can be checked, sent and built. */
     static final int MOST_ZONES = ReactorDesign.MOST_ZONES, MOST_WELLS = ReactorDesign.MOST_THERMOWELLS;
     /** The width a player's design name is cut to on a key; its hover holds it whole. */
@@ -62,7 +62,7 @@ final class TrickleBedDoor {
     }
 
     /** The unit's settings as the door shows them ({@link #tidy}'s rows): a value that does not read is NaN or blank, never a refusal. */
-    record Setup(double diameter, List<Zone> zones, List<Quench> quench, List<Well> wells, double pressure, double age) {
+    record Setup(double diameter, List<Zone> zones, List<Quench> quench, List<Well> wells) {
         /** The bed's height, m. */
         double bed() {
             double bed = 0;
@@ -88,6 +88,34 @@ final class TrickleBedDoor {
             return top(w.zone()) + w.depth();
         }
 
+        /**
+         * Each thermowell's tag number, by its row: from 1 at the bed's top, down, as the built reactor's pages and channels
+         * number them ({@link WellNumbers}).
+         */
+        int[] numbers() {
+            double[] depths = new double[wells.size()];
+            int[] zone = new int[depths.length];
+            for (int j = 0; j < depths.length; j++) {
+                zone[j] = wells.get(j).zone();
+                depths[j] = wells.get(j).depth();
+            }
+            return WellNumbers.numbers(spec().zones(), zone, depths);
+        }
+
+        /** The thermowells' rows from the bed's top down: TI-1's first. */
+        List<Integer> down() {
+            int[] number = numbers();
+            var down = new ArrayList<Integer>();
+            for (int j = 0; j < number.length; j++) down.add(j);
+            down.sort(java.util.Comparator.comparingInt(j -> number[j]));
+            return down;
+        }
+
+        /** Thermowell {@code j}'s tag. */
+        String tag(int j) {
+            return "TI-" + numbers()[j];
+        }
+
         /** The strip's plain values. */
         ReactorElevation.Spec spec() {
             double[] heights = new double[zones.size()];
@@ -108,7 +136,7 @@ final class TrickleBedDoor {
         for (var row : rows(p, "quench")) quench.add(new Quench(text(row, "on").equals("on"), number(row, "flow"), number(row, "capacity")));
         var wells = new ArrayList<Well>();
         for (var row : rows(p, "thermowells")) wells.add(new Well((int) number(row, "zone"), number(row, "depth")));
-        return new Setup(number(p, "diameter"), zones, quench, wells, number(p, "pressure"), number(p, "age_hours"));
+        return new Setup(number(p, "diameter"), zones, quench, wells);
     }
 
     /**
@@ -320,7 +348,7 @@ final class TrickleBedDoor {
                     z == view.zone))));
         }
         zones.add(new Column.Buttons(List.of(Door.key("add_zone", x.text("door.reactor.add_zone"), edits && s.zones().size() < MOST_ZONES, null),
-                Door.key("remove_zone", x.text("door.reactor.remove_zone"), edits && s.zones().size() > 1, null))));
+                Door.key("remove_zone", x.text("door.reactor.remove_zone", view.zone + 1), edits && s.zones().size() > 1, x.text("door.reactor.remove_zone_hint")))));
         r.group("zones", zones.toArray(Column.Row[]::new));
         if (s.zones().size() > 1) {
             var rows = new ArrayList<Column.Row>();
@@ -331,10 +359,10 @@ final class TrickleBedDoor {
                 rows.add(new Column.Buttons(List.of(new Column.Button("quench/" + d + "/off", x.text("door.reactor.plain"), edits && q.on(), null, !q.on()),
                         new Column.Button("quench/" + d + "/on", x.text("door.reactor.quench"), edits && !q.on(), null, q.on()))));
                 if (q.on()) {
-                    rows.add(massFlow(r, "flow/" + d, x.text("door.reactor.flow_set"), q.flow()));
+                    rows.add(massFlow(r, "flow/" + d, x.text("door.reactor.flow_set"), q.flow(), x.text("door.reactor.flow_set_hint")));
                     // The sets share the whole wired quench, so what a distributor takes is its own reading.
                     rows.add(new Column.Reading("meter:taken/" + d, x.text("door.reactor.flow_taken"), read.of(TrickleBedUnit.quenchFlow(d), 1, 3), "kg/s", x.text("door.reactor.taken_hint")));
-                    rows.add(massFlow(r, "capacity/" + d, x.text("door.reactor.valve_capacity"), q.capacity()));
+                    rows.add(massFlow(r, "capacity/" + d, x.text("door.reactor.valve_capacity"), q.capacity(), x.text("door.reactor.valve_capacity_hint")));
                 }
             }
             r.group("distributors", rows.toArray(Column.Row[]::new));
@@ -347,20 +375,15 @@ final class TrickleBedDoor {
                     Door.key("well_next", "›", s.wells().size() > 1, x.text("door.reactor.next_point")))));
             r.entries.put("well_depth", UnitDoors.Quantity.LENGTH);
             r.values.put("well_depth", metres(s.depth(view.well)));
-            wells.add(Door.entry("well_depth", x.text("door.reactor.well_depth", tag(view.well)), "m"));
+            wells.add(Door.entry("well_depth", x.text("door.reactor.well_depth", s.tag(view.well)), "m"));
         }
         r.group("thermowells", wells.toArray(Column.Row[]::new));
     }
 
-    /** A thermowell's tag: TI-1 the door's first. */
-    static String tag(int well) {
-        return "TI-" + (well + 1);
-    }
-
-    private static Column.Field massFlow(UnitDoors.Rows r, String key, String label, double value) {
+    private static Column.Field massFlow(UnitDoors.Rows r, String key, String label, double value, String hint) {
         r.entries.put(key, UnitDoors.Quantity.MASS_FLOW);
         r.values.put(key, Double.isNaN(value) ? "" : trim(value));
-        return Door.entry(key, label, "kg/s");
+        return new Column.Field(key, label, "kg/s", hint);
     }
 
     /** A catalyst's name on a key: the player's own, cut to {@link #NAME_WIDTH}; "No catalyst" for none. */
@@ -381,12 +404,13 @@ final class TrickleBedDoor {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Buttons(List.of(Door.key("zone_previous", "‹", s.zones().size() > 1, x.text("door.reactor.previous_zone")),
                 Door.key("zone_next", "›", s.zones().size() > 1, x.text("door.reactor.next_zone")))));
-        rows.add(new Column.Buttons(List.of(new Column.Button("pick/none", x.text("door.reactor.no_catalyst"), edits && !chosen.isBlank(), null, chosen.isBlank()))));
+        // Each design's name in full: two of the catalog's differ only at their end.
+        rows.add(new Column.Choice(x.text("door.reactor.no_catalyst"), null, chosen.isBlank(), "pick/none"));
         for (int i = 0; i < offers.size(); i++) {
             var offer = offers.get(i);
             boolean on = offer.name().equals(chosen);
-            rows.add(new Column.Buttons(List.of(new Column.Button("pick/" + i, x.m().cut(shown(offer.name()), NAME_WIDTH), edits && !on,
-                    x.text(offer.held() ? "door.reactor.pick_hint" : "door.reactor.pick_reference_hint", shown(offer.name())), on))));
+            rows.add(new Column.Choice(shown(offer.name()), x.text(offer.held() ? "door.reactor.pick_hint" : "door.reactor.pick_reference_hint", shown(offer.name())), on,
+                    "pick/" + i));
         }
         rows.add(new Column.Buttons(List.of(Door.key("copy_item", x.text("door.reactor.copy_item"), edits, x.text("door.reactor.copy_hint")))));
         r.rows.add(Door.group(x.text("door.reactor.zone_title", view.zone + 1), rows.toArray(Column.Row[]::new)));
@@ -406,7 +430,9 @@ final class TrickleBedDoor {
         rows.add(Door.meter("pore_diameter", x.text("door.reactor.pore_diameter"), SheetUnits.number(1, pore * 1e9), "nm"));
         rows.add(Door.meter("pore_volume", x.text("door.reactor.pore_volume"), SheetUnits.number(2, volume * 1e3), "cm³/g"));
         rows.add(Door.meter("bulk_density", x.text("door.reactor.bulk_density"), pellet == null ? "" : SheetUnits.number(0, pellet.bulkDensity()), "kg/m³"));
-        rows.add(Door.meter("to_load", x.text("door.reactor.to_load"), tonnes(s, zone, pellet), "t"));
+        double kilograms = kilograms(s, zone, pellet);
+        rows.add(new Column.Reading("meter:to_load", x.text("door.reactor.to_load"), Double.isNaN(kilograms) ? "" : Integer.toString((int) Math.floor(kilograms / CatalystItem.KILOGRAMS + 1e-9)),
+                "", x.text("door.reactor.to_load_hint")));
         return rows.toArray(Column.Row[]::new);
     }
 
@@ -419,11 +445,10 @@ final class TrickleBedDoor {
         }
     }
 
-    /** The catalyst zone {@code zone} takes, t: its volume full at the pellet's bulk density; blank where either is unknown. */
-    private static String tonnes(Setup s, int zone, @Nullable Pellet pellet) {
+    /** The catalyst zone {@code zone} takes, kg: its volume full at the pellet's bulk density; NaN where either is unknown. */
+    private static double kilograms(Setup s, int zone, @Nullable Pellet pellet) {
         double height = s.zones().get(zone).height();
-        if (pellet == null || !(height > 0) || !(s.diameter() > 0)) return "";
-        return SheetUnits.number(2, ReactorDesign.capacityKilograms(height, s.diameter(), pellet.bulkDensity()) / 1e3);
+        return pellet == null || !(height > 0) || !(s.diameter() > 0) ? Double.NaN : ReactorDesign.capacityKilograms(height, s.diameter(), pellet.bulkDensity());
     }
 
     // ---- Profiles ----
@@ -459,8 +484,8 @@ final class TrickleBedDoor {
         }
         if (!zones.isEmpty()) r.rows.add(Door.group(x.text("door.group.zones"), zones.toArray(Column.Row[]::new)));
         var wells = new ArrayList<Column.Row>();
-        for (int j = 0; j < s.wells().size(); j++)
-            wells.add(Door.meter("well/" + j, tag(j), read.temperature(u, TrickleBedUnit.well(j)), u.temperature().symbol()));
+        for (int j : s.down())
+            wells.add(Door.meter("well/" + j, s.tag(j), read.temperature(u, TrickleBedUnit.well(j)), u.temperature().symbol()));
         if (!wells.isEmpty()) r.rows.add(Door.group(x.text("door.group.thermowells"), wells.toArray(Column.Row[]::new)));
     }
 
@@ -523,7 +548,8 @@ final class TrickleBedDoor {
         var loads = new ArrayList<Column.Row>();
         for (int z = 0; z < s.zones().size(); z++) {
             int at = index(offers, s.zones().get(z).catalyst());
-            loads.add(Door.meter("load/" + z, x.text("door.reactor.zone_load", z + 1), at < 0 ? "" : tonnes(s, z, pellet(offers.get(at).design())), "t"));
+            double kilograms = at < 0 ? Double.NaN : kilograms(s, z, pellet(offers.get(at).design()));
+            loads.add(Door.meter("load/" + z, x.text("door.reactor.zone_load", z + 1), Double.isNaN(kilograms) ? "" : SheetUnits.number(2, kilograms / 1e3), "t"));
         }
         if (!loads.isEmpty()) r.rows.add(Door.group(x.text("door.reactor.loads"), loads.toArray(Column.Row[]::new)));
     }
@@ -596,6 +622,11 @@ final class TrickleBedDoor {
         return com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).snap(within);
     }
 
+    /** A new quench valve's capacity on a reactor {@code diameter} m across, kg/s: the standard valve's, to 0.1 kg/s. Its set starts at half. */
+    static double quenchCapacity(double diameter) {
+        return Math.max(.1, Math.round(10 * ReactorDesign.standardValveCapacity(diameter > 0 ? diameter : ReactorDesign.NARROWEST)) / 10.);
+    }
+
     /** The thermowell at depth {@code depth} m from the bed's top: its zone and its depth in it. */
     static Well place(Setup s, double depth) {
         for (int z = 0; z < s.zones().size(); z++) {
@@ -644,7 +675,8 @@ final class TrickleBedDoor {
                 return;
             }
             case "well_previous", "well_next" -> {
-                if (!s.wells().isEmpty()) view.well = Math.floorMod(view.well + (key.endsWith("next") ? 1 : -1), s.wells().size());
+                var down = s.down();
+                if (!down.isEmpty()) view.well = down.get(Math.floorMod(down.indexOf(Math.min(view.well, down.size() - 1)) + (key.endsWith("next") ? 1 : -1), down.size()));
                 return;
             }
             case "span-", "span+" -> {
@@ -675,8 +707,8 @@ final class TrickleBedDoor {
             edit(x, id, null, json -> {
                 var row = quenchRow(json, d);
                 row.addProperty("on", on ? "on" : "off");
-                if (on && !row.has("flow")) row.addProperty("flow", QUENCH_FLOW);
-                if (on && !row.has("capacity")) row.addProperty("capacity", QUENCH_CAPACITY);
+                if (on && !row.has("flow")) row.addProperty("flow", quenchCapacity(s.diameter()) / 2);
+                if (on && !row.has("capacity")) row.addProperty("capacity", quenchCapacity(s.diameter()));
             });
             return;
         }
@@ -698,17 +730,29 @@ final class TrickleBedDoor {
             }
             case "remove_zone" -> {
                 if (zones <= 1) return;
-                // The distributor above the zone taken away goes with it; so do its thermowells ({@link #tidy}).
-                edit(x, id, null, json -> array(json, "zones").remove(zones - 1));
-                view.zone = Math.min(view.zone, zones - 2);
+                // The distributor above the zone taken away goes with it (the top zone's: the one below), and so do its
+                // thermowells; those further down follow their zones up.
+                int gone = Math.min(view.zone, zones - 1);
+                edit(x, id, null, json -> {
+                    array(json, "zones").remove(gone);
+                    var quench = array(json, "quench");
+                    int above = Math.max(0, gone - 1);
+                    if (above < quench.size()) quench.remove(above);
+                    var wells = array(json, "thermowells");
+                    for (int j = wells.size() - 1; j >= 0; j--) {
+                        var row = wells.get(j).getAsJsonObject();
+                        int zone = row.get("zone").getAsInt();
+                        if (zone == gone) wells.remove(j);
+                        else if (zone > gone) row.addProperty("zone", zone - 1);
+                    }
+                });
+                view.zone = Math.min(gone, zones - 2);
             }
             case "wells-" -> {
                 if (s.wells().isEmpty()) return;
-                edit(x, id, null, json -> {
-                    var wells = array(json, "thermowells");
-                    wells.remove(wells.size() - 1);
-                });
-                view.well = Math.min(view.well, s.wells().size() - 2);
+                int gone = Math.min(view.well, s.wells().size() - 1);
+                edit(x, id, null, json -> array(json, "thermowells").remove(gone));
+                view.well = Math.max(0, Math.min(gone, s.wells().size() - 2));
             }
             case "wells+" -> {
                 if (zones == 0 || s.wells().size() >= MOST_WELLS) return;
@@ -773,6 +817,7 @@ final class TrickleBedDoor {
 
     /** Zone {@code zone} names {@code name} (blank: none), with the library at {@code library}: one undo step. */
     private static void choose(SheetContext x, String id, int zone, List<Flowsheet.Catalyst> library, String name) {
+        if (library.equals(x.editor().sheet().catalysts()) && setup(x.editor().unit(id).params()).zones().get(zone).catalyst().equals(name)) return;
         var json = tidy(x.editor().unit(id).params().json().deepCopy());
         var row = array(json, "zones").get(zone).getAsJsonObject();
         if (name.isBlank()) row.remove("catalyst");

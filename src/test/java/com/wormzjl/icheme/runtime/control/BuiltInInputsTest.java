@@ -535,7 +535,7 @@ class BuiltInInputsTest {
         for (Double kelvin : new Double[]{632.5, null, Double.NaN, 0.0}) {
             var ends = new FluidView.Reactor(30e5, new double[]{1, 1}, true, new double[3], 0.0, 0.0, new double[5], new double[3], new double[3], kelvin, null, new double[2], null, null,
                     List.of(), List.of(), List.of(), true, List.of("", "", ""), new double[3], new double[3], new double[3], new double[3], new double[3], new double[3], new double[2],
-                    new double[3], kelvin, kelvin, null, null, null, new double[]{-1, -1});
+                    new double[3], kelvin, kelvin, null, null, false, new double[]{-1, -1});
             boolean known = kelvin != null && kelvin == 632.5;
             for (var input : inputs) {
                 if (!List.of("inlet_temperature", "outlet_temperature", "average_temperature").contains(input.channel())) continue;

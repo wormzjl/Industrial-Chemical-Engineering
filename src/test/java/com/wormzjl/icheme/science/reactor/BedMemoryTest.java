@@ -89,7 +89,7 @@ class BedMemoryTest {
             total += k[0]; arrays += k[1]; objects += k[2];
         }
         long[] reference = count(table.reference());
-        assertEquals(6 + n + table.reference().quenchKilogramsPerSecond().length + 4 + words, reference[0], "the reference keeps its scalars, the feed's shares, the quench flows, the zones' activities and a component mask");
+        assertEquals(4 + n + table.reference().quenchKilogramsPerSecond().length + 4 + words, reference[0], "the reference keeps its scalars, the feed's shares, the quench flows, the zones' activities and a component mask");
         total += reference[0]; arrays += reference[1]; objects += reference[2];
         for (var s : states) { long[] k = count(s); total += k[0]; objects += k[2]; }
         long bytes = 8 * total + 16 * arrays + 16 * objects;

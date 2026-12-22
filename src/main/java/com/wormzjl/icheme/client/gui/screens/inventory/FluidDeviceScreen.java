@@ -98,9 +98,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             var request=pending.get(reply.command());
             if(request==null||reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.QUEUED)continue;
             pending.remove(reply.command());
-            if(request.action().startsWith("boiler_switch.")||request.action().equals(REACTOR_SET))rebuildNext=true;
-            // A reactor's latest step (W4.4): applied, its sets stand on the page until the next publication carries them.
-            if(reply.command()==reactorStepCommand)reactorApplied=reply.state()==com.wormzjl.icheme.runtime.fluid.FluidPresentation.ReplyState.APPLIED?menu.clientData():null;
+            if(request.action().startsWith("boiler_switch."))rebuildNext=true;
             if(request.action().equals("analyser.apply")){analyser.answered();rebuildNext=true;}
             var draft=request.draft();
             if(draft!=null&&draft.latest==reply.command()&&draft.version==request.version()
@@ -165,7 +163,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private com.wormzjl.icheme.client.gui.common.BoilerFigure.Input drawnBoiler;
     /**
      * A trickle-bed reactor's Overview (batch 2026-12-11-catalyst-trickle-bed, W4.6, option B): the vessel's strip with the live
-     * profile on the schematic glass, the Bed page then the Composition cards on the right glass; its Quench and Catalyst pages.
+     * profile on the schematic glass, the Bed page then the Composition cards on the right glass; its Controls and Catalyst pages.
      */
     private ReactorOverviewData reactorOverview;
     private ReactorOverviewData.Overview reactorModel;
@@ -194,10 +192,10 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean overviewShowReadings, jumpToSamplePending, revealSamplePhase;
 
     private boolean hasEquipmentOverview() { return vesselOverview != null || boundaryKind != null || coolingOverview != null || furnaceOverview != null || exchanger() || processOverview != null || reactor(); }
-    /** A trickle-bed reactor (W4.6): its own Overview, and its Quench and Catalyst pages. */
+    /** A trickle-bed reactor (W4.6): its own Overview, and its Controls and Catalyst pages. */
     private boolean reactor() { return reactorOverview != null; }
-    /** The reactor's Quench or Catalyst page: its door column at the left, the vessel on the glass beside it. */
-    private boolean reactorPage() { return reactor() && (page == Page.QUENCH || page == Page.CATALYST); }
+    /** The reactor's Controls or Catalyst page: its door column at the left, the vessel on the glass beside it. */
+    private boolean reactorPage() { return reactor() && (page == Page.CONTROLS || page == Page.CATALYST); }
     private boolean equipmentOverviewPage() { return hasEquipmentOverview() && page == Page.OVERVIEW; }
     /** A page that is one glass across the screen, its tables and entries on it: every page but the Overview. */
     private boolean fullGlass() { return page != Page.OVERVIEW; }
@@ -430,8 +428,9 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** Whether Apply sends the device's own controls (FluidNetwork.Controls) from the current page. */
     private boolean deviceControlsApply(){
         var data=menu.clientData();
-        // A reactor's Quench and Catalyst pages send nothing with Apply: each step of a Quench set is its own queued event (W4.4).
-        if(data==null||fixed()||page==Page.PERFORMANCE||reactorPage())return false;
+        if(data==null||fixed()||page==Page.PERFORMANCE)return false;
+        // A reactor's typed sets are on its Controls page; its Catalyst page sends nothing with Apply.
+        if(reactorPage())return page==Page.CONTROLS&&data.controls().reactor()!=null;
         if(processOverview!=null&&page==Page.DATASHEET)return false;
         if(furnace())return page==Page.OVERVIEW&&burners();
         if(valveOnly())return page==Page.OVERVIEW&&relief();
@@ -613,8 +612,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         PERFORMANCE,
         /** A composition sensor's channels and card (control system brief 12). */
         ANALYSER,
-        /** A trickle-bed reactor's outlet pressure set and quench valves' flow sets (W4.6; read-only until W4.4's edit). */
-        QUENCH,
+        /** A trickle-bed reactor's outlet pressure set and quench valves' flow sets (W4.6). */
+        CONTROLS,
         /** A trickle-bed reactor's zones' catalyst: mass, design, state, and the key that opens the loading menu (W4.6). */
         CATALYST,
     }
@@ -741,7 +740,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         // A controller's hold on a desalter's set point coming or going (brief 17) adds or takes a line under its entry.
         var desalterHold=desalterHeld();String held=desalterHold==null?"":(desalterHold.pressure()!=null)+"/"+(desalterHold.interfaceHeight()!=null)+"/"+(desalterHold.feedRate()!=null)+"/"+(desalterHold.washRatio()!=null);
         if(!held.equals(desalterHeldShown)){desalterHeldShown=held;rebuildNext=true;}
-        // A controller's hold on a reactor's quench valve coming or going (W4.3) takes or gives back the valve's steppers.
+        // A controller's hold on a reactor's quench valve coming or going (W4.3) takes or gives back the valve's entry.
         var reactorView=data.view().reactor();var quenchHold=new StringBuilder();
         if(reactorView!=null)for(int k=0;k<reactorView.quenchHeld().length;k++)quenchHold.append(reactorView.held(k)==null?'-':'x');
         if(!quenchHold.toString().equals(reactorHeldShown)){reactorHeldShown=quenchHold.toString();rebuildNext=true;}
@@ -776,8 +775,11 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
             fields.put("wash_ratio",new NumericDraft(100*c.desalter().washRatio()));
         }
         // A boiler's set points (steam generation batch, WP8): each entry prefilled with the set its facts hold.
-        // A trickle bed's outlet pressure set: typed, prefilled with the set its facts hold (its quench flow sets step).
-        if(c.reactor()!=null)fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET,new NumericDraft(c.reactor().outlet(),pressureUnit));
+        // A trickle bed's outlet pressure set and its quench valves' flow sets, prefilled with the sets its facts hold.
+        if(c.reactor()!=null){
+            fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET,new NumericDraft(c.reactor().outlet(),pressureUnit));
+            for(int k=0;k<c.reactor().quench().length;k++)fields.put(com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+(k+1),new NumericDraft(c.reactor().quench()[k],flowRateUnit));
+        }
         if(c.boiler()!=null){
             fields.put(BoilerColumn.SET,new NumericDraft(c.boiler().set(),pressureUnit));
             fields.put(BoilerColumn.TDS,new NumericDraft(BoilerColumn.milligrams(c.boiler().tds())));
@@ -881,7 +883,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         var next=temperatureUnit.next();if(convertUnit(next,"temperature","heatTemperature","lowLimit","towerTemperature","trimTemperature")){temperatureUnit=next;ClientConfig.temperature(next);rebuild();}
     }
     private void toggleFlowRate(){
-        var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate")){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
+        var next=flowRateUnit.next();if(convertUnit(next,"volumeFlow","massFlow","converterRate",com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+1,com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+2,com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET+3)){flowRateUnit=next;ClientConfig.flowTime(next);rebuild();}
     }
     private void togglePressure(){
         var next=pressureUnit.next();if(convertUnit(next,"pressure","maximumAddedPressure","blanket","relief","desalter_pressure",BoilerColumn.SET,com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET)){pressureUnit=next;ClientConfig.pressure(next);rebuild();}
@@ -916,7 +918,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         if(generator()&&canEdit()){tabs.add("composition");pages.add(Page.COMPOSITION);tabs.add("solids");pages.add(Page.SOLIDS);}
         if(pipe()&&data.view().pipeInfo().connections().size()>1){tabs.add("connections");pages.add(Page.CONNECTIONS);}
         // A trickle-bed reactor's sets and catalyst (W4.6), before its datasheet; its nozzles are on its Overview, so no Outlets.
-        if(reactor()){tabs.add("quench");pages.add(Page.QUENCH);tabs.add("catalyst");pages.add(Page.CATALYST);}
+        if(reactor()){tabs.add("reactor_controls");pages.add(Page.CONTROLS);tabs.add("catalyst");pages.add(Page.CATALYST);}
         if(tank()&&vesselOverview==null&&coolingOverview==null&&!reactor()&&(processOverview==null||processOverview.isReservoir())){
             tabs.add("outlets");
             pages.add(Page.OUTLETS);
@@ -1100,8 +1102,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         boolean driver=driverApply();
         if(!deviceControlsApply()||driver&&generalDraft.version==generalDraft.saved){saveName();return;}
         if(!canEdit())return;
-        // A trickle bed's Quench page sends its typed outlet set as its own edit (W4.4), the flow sets as they stand.
-        if(page==Page.QUENCH&&menu.clientData().controls().reactor()!=null){reactorOutlet();return;}
+        if(page==Page.CONTROLS){applyReactorSets();return;}
         // An exchanger's Overview sends its trim and its side's control, each where drafted.
         if (exchanger() && page == Page.OVERVIEW) {
             boolean control = controllable() && generalDraft.version != generalDraft.saved;
@@ -1785,79 +1786,39 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         return VesselOverview.alignedUnits(rows);
     }
 
-    /** The Quench or the Catalyst page's rows, from the last published page (W4.6). */
+    /** The Controls or the Catalyst page's rows, from the last published page (W4.6). */
     private List<Column.Row> reactorPageRows() {
         var data = menu.clientData();
         var in = reactorModel(data == null ? null : data.view()).column();
-        return page == Page.QUENCH ? com.wormzjl.icheme.client.gui.common.ReactorColumn.quench(in, canEdit(), reactorAsked(), reactorUnits(), FluidDeviceScreen::tr)
+        return page == Page.CONTROLS ? com.wormzjl.icheme.client.gui.common.ReactorColumn.controls(in, canEdit(), reactorUnits(), FluidDeviceScreen::tr)
                 : com.wormzjl.icheme.client.gui.common.ReactorColumn.catalyst(in, canEdit(), reactorUnits(), FluidDeviceScreen::tr);
     }
 
-    /** The pending action of a reactor's set step (W4.4): its outcome's name on the message line. */
+    /** The pending action of a reactor's sets (W4.4): its outcome's name on the message line. */
     private static final String REACTOR_SET = "reactor_set";
-    /** The sets the latest queued step of the Quench page asks, and its command (W4.4). */
-    private com.wormzjl.icheme.client.gui.common.ReactorColumn.Sets reactorStepped;
-    private long reactorStepCommand = Long.MIN_VALUE;
-    /** The data in hand when the engine applied the latest step: until newer data arrives, the stepped sets stand. */
-    private FluidNetwork.MenuData reactorApplied;
 
     /**
-     * The sets the latest queued step asks while it waits for the engine's reply, and once applied until the next publication;
-     * else null (the published sets stand, also after a refusal).
+     * The Controls page's typed sets (W4.4), the outlet's pressure and each free valve's flow: one queued edit, pending until the
+     * engine's reply, a refusal on the message line. The server merges each set by itself, so a set left alone keeps what it
+     * holds then; a valve a controller holds keeps the player's stored set.
      */
-    private com.wormzjl.icheme.client.gui.common.ReactorColumn.@Nullable Sets reactorAsked() {
-        if (reactorStepped == null) return null;
-        if (pending.containsKey(reactorStepCommand)) return reactorStepped;
-        return reactorApplied != null && reactorApplied == menu.clientData() ? reactorStepped : null;
-    }
-
-    /**
-     * A Quench page's − or + key (W4.4): the sets the page shows (the pending ones, else the published) with that set stepped,
-     * sent at once as the accepted form with only the reactor's sets changed. A queued engine event, shown as pending until the
-     * engine's reply; the server merges each set by itself, so steps on two valves do not undo each other.
-     */
-    private void reactorStep(String action) {
+    private void applyReactorSets() {
         var data = menu.clientData();
-        var accepted = data == null ? null : data.controls();
-        if (!canEdit() || accepted == null || accepted.reactor() == null) return;
-        var published = accepted.reactor();
-        var shown = reactorAsked();
-        var from = shown != null ? shown : new com.wormzjl.icheme.client.gui.common.ReactorColumn.Sets(published.outlet(), published.quench());
-        var next = com.wormzjl.icheme.client.gui.common.ReactorColumn.step(action, from, reactorModel(data.view()).column().steppable(), hasShiftDown());
-        if (next == null) return;
-        var form = accepted.withReactor(new FluidNetwork.ReactorSets(next.outlet(), next.quench()));
-        submit(REACTOR_SET, null, command -> {
-            FluidNetwork.sendEdit(menu, revision, command, form);
-            reactorStepCommand = command;
-        });
-        reactorStepped = next;
-        rebuild();
-    }
-
-    /**
-     * The Quench page's typed outlet pressure set, sent on Apply or Enter (W4.4) with the flow sets the page shows: the same
-     * queued edit as a flow step, pending until the engine's reply, a refusal on the message line.
-     */
-    private void reactorOutlet() {
-        var data = menu.clientData();
-        var accepted = data == null ? null : data.controls();
-        if (accepted == null || accepted.reactor() == null) return;
+        var accepted = data.controls();
         double outlet;
+        double[] quench = accepted.reactor().quench();
         try {
             outlet = fields.get(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET).si();
+            var in = reactorModel(data.view()).column();
+            int[] valves = in.valves();
+            for (int k = 0; k < valves.length && k < quench.length; k++)
+                if (valves[k] > 0 && in.held(k) == null) quench[k] = fields.get(com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET + valves[k]).si();
         } catch (IllegalArgumentException e) {
             message = tr("invalid_input");
             return;
         }
-        var published = accepted.reactor();
-        var shown = reactorAsked();
-        var next = new com.wormzjl.icheme.client.gui.common.ReactorColumn.Sets(outlet, shown != null ? shown.quench() : published.quench());
-        var form = accepted.withReactor(new FluidNetwork.ReactorSets(next.outlet(), next.quench()));
-        submit(REACTOR_SET, generalDraft, command -> {
-            FluidNetwork.sendEdit(menu, revision, command, form);
-            reactorStepCommand = command;
-        });
-        reactorStepped = next;
+        var form = accepted.withReactor(new FluidNetwork.ReactorSets(outlet, quench));
+        submit(REACTOR_SET, generalDraft, command -> FluidNetwork.sendEdit(menu, revision, command, form));
         saveName();
         rebuild();
     }
@@ -1865,7 +1826,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     /** The data the reactor page's rows were last placed from: they are placed again for their texts when new data arrives. */
     private FluidNetwork.MenuData reactorPageData;
 
-    /** The Quench or the Catalyst page's door column at the left of its glass, its widgets kept at their slots. */
+    /** The Controls or the Catalyst page's door column at the left of its glass, its widgets kept at their slots. */
     private void buildReactorPage() {
         door.layout(com.wormzjl.icheme.client.gui.common.ReactorColumn.pages(imageWidth, imageHeight).door(), reactorPageRows(), GuiCanvas.measure(font));
         reactorPageData = menu.clientData();
@@ -1873,7 +1834,7 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         keepWidgets(this::deviceAction);
     }
 
-    /** The Quench or the Catalyst page: its door (placed again when new data arrives), and the vessel's strip and profile on its glass. */
+    /** The Controls or the Catalyst page: its door (placed again when new data arrives), and the vessel's strip and profile on its glass. */
     private void renderReactorPage(GuiCanvas canvas, Skin skin) {
         var data = menu.clientData();
         if (data != reactorPageData) {
@@ -2567,9 +2528,6 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
         else if(action.equals(com.wormzjl.icheme.client.gui.common.ReactorColumn.OPEN_LOADING)){
             ReactorCatalystScreen.request(menu.containerId);
         }
-        // A reactor's Quench page (W4.4): each step of a set is sent at once, a queued engine event.
-        else if(page==Page.QUENCH&&(action.startsWith(com.wormzjl.icheme.client.gui.common.ReactorColumn.OUTLET_SET)
-                ||action.startsWith(com.wormzjl.icheme.client.gui.common.ReactorColumn.VALVE_SET)))reactorStep(action);
         // A control valve's Sensor group (ValveSignal): a draft until Apply.
         else if(action.startsWith(DeviceColumn.SENSOR_KEY)){selectSensor(action);generalDraft.change();rebuild();}
         // A driver's own switch and mode (DriverDoor): drafts until Apply.

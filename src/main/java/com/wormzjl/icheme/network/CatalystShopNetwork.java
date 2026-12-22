@@ -153,12 +153,12 @@ public final class CatalystShopNetwork {
         }
     }
 
-    /** Make {@code count} fresh items of {@code design}, delivered as {@code delivery}, into the empty output slot; no cost. */
-    public record Make(int container, CatalystDesign design, int count, CatalystDesign.Delivery delivery) implements CustomPacketPayload {
+    /** Make {@code count} fresh items of {@code design}, delivered as it says, into the empty output slot; no cost. */
+    public record Make(int container, CatalystDesign design, int count) implements CustomPacketPayload {
         public static final Type<Make> TYPE = new Type<>(id("catalyst_shop_make"));
         public static final StreamCodec<FriendlyByteBuf, Make> STREAM_CODEC = StreamCodec.of(
-                (b, p) -> { b.writeVarInt(p.container); CatalystDesignCodec.STREAM_CODEC.encode(b, p.design); b.writeVarInt(p.count); b.writeEnum(p.delivery); },
-                b -> new Make(b.readVarInt(), readDesign(b), b.readVarInt(), b.readEnum(CatalystDesign.Delivery.class)));
+                (b, p) -> { b.writeVarInt(p.container); CatalystDesignCodec.STREAM_CODEC.encode(b, p.design); b.writeVarInt(p.count); },
+                b -> new Make(b.readVarInt(), readDesign(b), b.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -292,10 +292,7 @@ public final class CatalystShopNetwork {
             return;
         }
         try {
-            var d = make.design;
-            var delivered = new CatalystDesign(d.name(), d.form(), d.sizeMetres(), d.lengthRatio(), d.support(), d.poreVolume(), d.poreDiameterMetres(), d.macroporeShare(),
-                    d.loadings(), d.additives(), d.preparation(), d.zeolite(), make.delivery, d.texture());
-            var made = CatalystItem.fresh(checked(delivered, MaterialRuntime.active().catalysts()), make.count);
+            var made = CatalystItem.fresh(checked(make.design, MaterialRuntime.active().catalysts()), make.count);
             shop.slots().setStackInSlot(CatalystShopBlockEntity.OUTPUT, made);
             reply(player, Answer.done(make.container, MADE));
         } catch (IllegalArgumentException refused) {
@@ -361,8 +358,8 @@ public final class CatalystShopNetwork {
         PacketDistributor.sendToServer(new DeleteDesign(container, name));
     }
 
-    public static void sendMake(int container, CatalystDesign design, int count, CatalystDesign.Delivery delivery) {
-        PacketDistributor.sendToServer(new Make(container, design, count, delivery));
+    public static void sendMake(int container, CatalystDesign design, int count) {
+        PacketDistributor.sendToServer(new Make(container, design, count));
     }
 
     public static void sendRegenerate(int container) {

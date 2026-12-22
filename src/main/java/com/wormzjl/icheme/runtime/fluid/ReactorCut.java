@@ -588,8 +588,7 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         if (!(x.outletSet() > 0)) return 0;
         double sum = 0;
         var sets = x.quenchSets();
-        var valves = x.valveCapacities();
-        for (int k = 0; k < sets.length; k++) if (x.injects(k)) sum += Math.min(sets[k], valves[k]);
+        for (int k = 0; k < sets.length; k++) sum += Math.min(sets[k], x.valveCapacity(k));
         return sum;
     }
 
