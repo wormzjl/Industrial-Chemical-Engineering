@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-12-22
+
 ### Fixed
 
 - Review of the catalyst and trickle-bed reactor merge (batch `2026-12-22-catalyst-reactor-cleanup`). A built reactor's outlet pressure set can be changed: Apply sent nothing, so a hand-built reactor could never run. A reactor built without the simulator's design converts, its quench valves the standard ones of its diameter (0.5 kg/(s m²) of bed). Catalyst loads and unloads whenever the reactor is stopped; items waiting in Load go in once they can. Thermowells read right with little or no oil (up to about 1000 K too high before). A fresh bed sulfides on hydrogen before its first oil. The burn shows its temperatures. A table solved on another catalyst is dropped. The status line says why nothing converts. Fluid pages no longer go stale when the engine moves a pressure.

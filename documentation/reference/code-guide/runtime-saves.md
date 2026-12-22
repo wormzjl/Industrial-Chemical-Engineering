@@ -127,4 +127,4 @@ Tests edit images with `CheckpointImages`.
 - **The state format is not compatibility**: a mismatch drops the state and the engine rebuilds it; never write a migration for it.
 - **Do not test against player worlds**: the corpus images are the gates.
 
-**Snapshot:** `792646e36`, 2026-12-22.
+**Snapshot:** `8c9145330`, 2026-12-22.

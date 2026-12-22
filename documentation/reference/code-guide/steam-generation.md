@@ -168,4 +168,4 @@ All in `test` unless named.
 - **A 0.75 m steam kettle** is below its service's least shell (`KettleDesign.STEAM_LEAST_SHELL` 1.25 m): the constructor and sizing offer none and the server refuses a draft of one (`UnitDesign.keepsServiceSizes`), but a placed one still loads and runs.
 - **A save between a tower's cycle tick and its cycle** loses that tick's sample; the cycle keeps the rates in force.
 
-**Snapshot:** `969ede73b`, 2026-12-11.
+**Snapshot:** `8c9145330`, 2026-12-22.

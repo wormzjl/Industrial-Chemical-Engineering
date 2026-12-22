@@ -299,4 +299,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - A kettle in steam service has no tile of its own: it is the `kettle` tile with `service` `steam`. Its drum's readings
   are on its shell calculation's report (`<id>/shell`), not the unit's.
 
-**Snapshot:** `792646e36`, 2026-12-22.
+**Snapshot:** `8c9145330`, 2026-12-22.
