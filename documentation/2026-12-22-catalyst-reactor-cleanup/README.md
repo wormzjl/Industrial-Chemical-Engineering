@@ -49,7 +49,8 @@ interactions".
   `ReactorMemoryTest`: 31,160 and 32,488 B of 32,768. The language files hold the same 7,344 keys each.
 - The final lane (`lane.sh head` at `23a1f16c7`, 4 workers beside another session's run): 770 test classes, all passed; chain-100
   exact (deviation 0); 199 GameTests of 199; the campaign clean but for cold seeds 226 (Newton iteration limit) and 514
-  (attempt limit), held in every stored lane since 2026-12-07.
+  (attempt limit), and coking seeds 6, 246, 279, 431, 621 and 908, held in every stored lane since 2026-12-07. The merge
+  was made while the coking seeds still ran; their result came after it.
 - Not run: a client check.
 - Tools: `heat-gui-renders` kept (its renders follow the pages). No tool folder removed. Tutorial: the hydrotreating steps and
   the reactor's and the shop's tours say what is now true.
