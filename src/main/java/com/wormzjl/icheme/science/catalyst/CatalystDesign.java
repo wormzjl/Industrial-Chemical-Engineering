@@ -28,6 +28,8 @@ public record CatalystDesign(String name, Form form, double sizeMetres, double l
     public static final double MOST_MACROPORES = .5;
     /** The largest mass share of the loaded phases and the phosphorus oxide together (composition plan 5). */
     public static final double MOST_OXIDES = .4;
+    /** The most loaded phases. */
+    public static final int MOST_PHASES = 8;
     /** The longest name. */
     public static final int LONGEST_NAME = 64;
 
@@ -98,6 +100,7 @@ public record CatalystDesign(String name, Form form, double sizeMetres, double l
         range("pore_diameter_metres", design.poreDiameterMetres, NARROWEST_PORE, WIDEST_PORE);
         range("macropore_share", design.macroporeShare, 0, MOST_MACROPORES);
         if (design.loadings.isEmpty()) throw new IllegalArgumentException("phases: at least one");
+        if (design.loadings.size() > MOST_PHASES) throw new IllegalArgumentException("phases: at most " + MOST_PHASES + ", got " + design.loadings.size());
         var seen = new HashSet<String>(); double oxides = design.additives.phosphorusPentoxide();
         for (var loading : design.loadings) {
             if (!seen.add(loading.phase())) throw new IllegalArgumentException("phases: " + loading.phase() + " twice");

@@ -156,21 +156,29 @@ public final class ReactorElevation {
 
     /**
      * The tags' tops: each tag level with its tick, a tag that would touch the one under it moved up, so tags stand a line apart;
-     * a stack that would rise over the strip's top moves down again under it. Where the strip is too short for a line each, the
-     * tags share its height.
+     * a stack that would rise over the strip's top moves down again under it. Where the strip is too short for a line each, every
+     * second thermowell down the bed has its tag, or third, and so on, the selected one ({@code selected}, -1: none) among them,
+     * and the others stand at {@link #UNTAGGED}: a hover on their tick names them.
      */
-    public static int[] tagTops(Layout l) {
+    public static int[] tagTops(Layout l, int selected) {
         int[] at = new int[l.wells().length];
         Integer[] order = new Integer[at.length];
         for (int j = 0; j < at.length; j++) order[j] = j;
         Arrays.sort(order, (a, b) -> Integer.compare(l.wells()[a], l.wells()[b]));
-        for (int j = 0; j < at.length; j++) at[j] = l.wells()[j] - 4;
-        int gap = at.length < 2 ? 9 : Math.max(1, Math.min(9, (l.strip().h() - 9) / (at.length - 1)));
-        for (int k = order.length - 1; k > 0; k--) at[order[k - 1]] = Math.min(at[order[k - 1]], at[order[k]] - gap);
-        if (order.length > 0) at[order[0]] = Math.max(at[order[0]], l.strip().y());
-        for (int k = 1; k < order.length; k++) at[order[k]] = Math.max(at[order[k]], at[order[k - 1]] + gap);
+        int step = Math.ceilDiv(at.length, Math.max(1, l.strip().h() / TAG)), first = step < 2 ? 0 : Math.max(0, Arrays.asList(order).indexOf(selected)) % step;
+        Arrays.fill(at, UNTAGGED);
+        for (int k = first; k < order.length; k += step) at[order[k]] = l.wells()[order[k]] - 4;
+        int last = at.length == 0 ? 0 : first + (at.length - 1 - first) / step * step;
+        for (int k = last; k > first; k -= step) at[order[k - step]] = Math.min(at[order[k - step]], at[order[k]] - TAG);
+        if (order.length > 0) at[order[first]] = Math.max(at[order[first]], l.strip().y());
+        for (int k = first + step; k < order.length; k += step) at[order[k]] = Math.max(at[order[k]], at[order[k - step]] + TAG);
         return at;
     }
+
+    /** The line a tag takes, px. */
+    private static final int TAG = 9;
+    /** The top of a thermowell's tag that has no room ({@link #tagTops}). */
+    public static final int UNTAGGED = Integer.MIN_VALUE;
 
     /** A catalyst's colour on the strip and the chart: by its place in the library, one of six; a zone with no catalyst is {@link Palette#LINE}. */
     public static int stroke(int index) {
@@ -207,8 +215,9 @@ public final class ReactorElevation {
         c.batch(() -> vessel(c, l, spec, catalysts, selectedZone, selectedWell));
         if (tags == null) return;
         var m = c.measure();
-        int[] at = tagTops(l);
+        int[] at = tagTops(l, selectedWell);
         for (int j = 0; j < l.wells().length && j < tags.size(); j++) {
+            if (at[j] == UNTAGGED) continue;
             String tag = tags.get(j);
             boolean chosen = j == selectedWell;
             int x = Math.max(l.strip().x() + 1, l.left() - 7 - m.width(tag));
@@ -293,6 +302,37 @@ public final class ReactorElevation {
             points.add(new int[]{(int) Math.round(x0 + (v - low) / span * (x1 - x0)), l.y(profile.depth()[i])});
         }
         return points;
+    }
+
+    /** The gap between the strip's divider and the chart beside it, and the chart's least width, px. */
+    private static final int GAP = 3, LEAST_CHART = 30;
+
+    /** The strip's place in a glass's box: the designer's and the built reactor's stand alike. */
+    public static Rect strip(Rect box) {
+        return new Rect(box.x(), box.y(), Math.min(STRIP, box.w()), box.h());
+    }
+
+    /** The chart's place beside the strip; null where the glass is too narrow for one. */
+    public static @Nullable Rect chart(Rect box) {
+        int x = box.x() + STRIP + GAP, w = box.right() - 2 - x;
+        return w < LEAST_CHART ? null : new Rect(x, box.y(), w, box.h());
+    }
+
+    /**
+     * What lies under a chart's curve: the divider beside the strip, each zone's band faint in its colour ({@code colours}, -1
+     * for none) and a dashed line at each distributor, so a kink lies beside the distributor that makes it.
+     */
+    public static void ground(Canvas c, Layout l, Rect box, Rect chart, int[] colours) {
+        c.fill(box.x() + STRIP, box.y() + 2, box.x() + STRIP + 1, box.bottom() - 2, alpha(Palette.LINE, 0x80));
+        for (int z = 0; z + 1 < l.bounds().length; z++)
+            if (z < colours.length && colours[z] >= 0)
+                c.fill(chart.x(), l.bounds()[z], chart.right(), l.bounds()[z + 1], alpha(stroke(colours[z]), z % 2 == 0 ? 0x1C : 0x12));
+        for (int d = 1; d + 1 < l.bounds().length; d++) dashedH(c, chart.x(), chart.right(), l.bounds()[d], alpha(Palette.TEXT, 0x70));
+    }
+
+    /** A dashed line across. */
+    public static void dashedH(Canvas c, int x0, int x1, int y, int colour) {
+        for (int x = x0; x < x1; x += 4) c.fill(x, y, Math.min(x + 2, x1), y + 1, colour);
     }
 
     /**

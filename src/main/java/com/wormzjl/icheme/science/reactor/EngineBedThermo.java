@@ -15,7 +15,7 @@ import java.util.List;
  * <p>An aqueous phase is refused: the bed's model has one liquid (the oil) and the solubility law is the oil's. The engine's
  * own dissolved hydrogen is never read for a rate (plan T5): only the phase split, the densities, the viscosities and the gas's
  * moles are. One instance serves one solve at a time (its viscosity workspace is its own): a caller makes one per solve, or
- * keeps one per thread (review K3R-08).
+ * keeps one per thread.
  */
 public final class EngineBedThermo implements BedThermo {
     private final FluidThermodynamics model;
@@ -86,7 +86,7 @@ public final class EngineBedThermo implements BedThermo {
 
     private Flash phases(FluidThermodynamics.State state) {
         if (FluidThermodynamics.holdsPhase(state, FluidThermodynamics.AQUEOUS))
-            return new Refused("an aqueous phase at " + state.temperature() + " K and " + state.pressure() + " Pa: the bed's model has one liquid");
+            return new Refused("free water at the inlet: heat the feed (an aqueous phase at " + state.temperature() + " K and " + state.pressure() + " Pa, and the bed's model has one liquid)");
         boolean liquid = FluidThermodynamics.holdsPhase(state, FluidThermodynamics.OIL), gas = FluidThermodynamics.holdsPhase(state, FluidThermodynamics.GAS);
         int n = components.size();
         double[] liquidMoles = liquid ? FluidThermodynamics.phaseMoles(state, FluidThermodynamics.OIL) : new double[n];

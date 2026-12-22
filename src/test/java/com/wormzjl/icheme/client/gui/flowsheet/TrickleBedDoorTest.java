@@ -89,6 +89,10 @@ class TrickleBedDoorTest {
         return buttons(door).stream().filter(b -> b.key().equals(key)).findFirst().orElseThrow(() -> new AssertionError("no key " + key + " in " + buttons(door)));
     }
 
+    private static List<Column.Choice> choices(Door door) {
+        return rows(door.columns().getFirst()).stream().filter(r -> r instanceof Column.Choice).map(r -> (Column.Choice) r).toList();
+    }
+
     private static List<Column.Setting> settings(Door door) {
         return rows(door.columns().getFirst()).stream().filter(r -> r instanceof Column.Setting).map(r -> (Column.Setting) r).toList();
     }
@@ -175,7 +179,9 @@ class TrickleBedDoorTest {
         door(x, view).actions().button("quench/2/on");
         s = TrickleBedDoor.setup(x.editor().unit("R").params());
         assertTrue(s.quench(2).on(), "the new distributor quenches");
-        assertEquals(TrickleBedDoor.QUENCH_FLOW, s.quench(2).flow());
+        assertEquals(TrickleBedDoor.quenchCapacity(s.diameter()), s.quench(2).capacity(), "a new valve is sized for the vessel");
+        assertEquals(s.quench(2).capacity() / 2, s.quench(2).flow(), "its set starts at half");
+        view.zone = 3;
         door(x, view).actions().button("remove_zone");
         s = TrickleBedDoor.setup(x.editor().unit("R").params());
         assertEquals(3, s.zones().size());
@@ -195,6 +201,34 @@ class TrickleBedDoorTest {
         // The setup still reads as the unit reads it.
         var library = x.editor().sheet().catalysts();
         assertDoesNotThrow(() -> TrickleBedUnit.design(x.editor().unit("R").params(), name -> library.stream().filter(c -> c.name().equals(name)).map(Flowsheet.Catalyst::design).findFirst().orElse(null)));
+    }
+
+    /** Remove zone takes the selected zone: its thermowells and the distributor above it go, the zones below keep theirs. */
+    /** The designer numbers its thermowells as the built reactor's page and channels do: from the top down, whatever order they were added in. */
+    @Test void thermowellsAreNumberedFromTheTopDown() {
+        var x = SheetFixture.editor(sheet("{\"zones\": [{\"height\": 2}, {\"height\": 5}], \"thermowells\": [{\"zone\": 1, \"depth\": 3}, {\"zone\": 0, \"depth\": 1.5}, {\"zone\": 1, \"depth\": 0.5}, {\"zone\": 0, \"depth\": 0.5}]}"));
+        var s = TrickleBedDoor.setup(x.unit("R").params());
+        assertEquals(List.of("TI-4", "TI-2", "TI-3", "TI-1"), List.of(s.tag(0), s.tag(1), s.tag(2), s.tag(3)));
+        assertEquals(List.of(3, 1, 2, 0), s.down(), "the rows from TI-1 down");
+        assertArrayEquals(com.wormzjl.icheme.science.reactor.WellNumbers.numbers(new double[]{2, 5}, new int[]{1, 0, 1, 0}, new double[]{3, 1.5, .5, .5}), s.numbers(), "the built reactor's numbers");
+    }
+
+    @Test void removeZoneTakesTheSelectedZone() {
+        var x = context(new SheetFixture.Texts(), new Host(false, List.of()));
+        var view = new Door.View();
+        var before = TrickleBedDoor.setup(x.editor().unit("R").params());
+        view.zone = 1;
+        door(x, view).actions().button("remove_zone");
+        var after = TrickleBedDoor.setup(x.editor().unit("R").params());
+        assertEquals(List.of(before.zones().get(0), before.zones().get(2)), after.zones());
+        assertEquals(List.of(before.quench(1)), after.quench(), "the distributor under the zone taken away stays, under the zone above it");
+        assertEquals(before.wells().stream().filter(w -> w.zone() != 1).map(w -> new TrickleBedDoor.Well(w.zone() == 2 ? 1 : 0, w.depth())).toList(), after.wells());
+        assertEquals(1, view.zone, "the zone that took its place is in hand");
+        view.zone = 0;
+        door(x, view).actions().button("remove_zone");
+        after = TrickleBedDoor.setup(x.editor().unit("R").params());
+        assertEquals(List.of(before.zones().get(2)), after.zones());
+        assertEquals(List.of(), after.quench());
     }
 
     /**
@@ -239,12 +273,18 @@ class TrickleBedDoorTest {
         assertEquals("Own trilobe", offers.getFirst().name(), "the sheet's own design first");
         int at = TrickleBedDoor.index(offers, TrickleBedUnit.REFERENCE_CATALYST);
         assertTrue(at > 0 && !offers.get(at).held(), "the catalog's reference design offered though the library lacks it");
-        assertTrue(button(door(x, view), "pick/" + at).latched(), "zone 2 names the reference: its key latched");
+        var chosen = choices(door(x, view)).get(1 + at);
+        assertTrue(chosen.selected(), "zone 2 names the reference: chosen");
+        assertEquals("pick/0", choices(door(x, view)).get(1).action(), "the player's own design is one press away");
+        assertEquals(offers.size(), choices(door(x, view)).stream().skip(1).map(Column.Choice::title).distinct().count(), "no two designs read alike");
         door(x, view).actions().button("pick/0");
         assertEquals("Own trilobe", TrickleBedDoor.setup(x.editor().unit("R").params()).zones().get(1).catalyst(), "zone 2 picks the library's design by name");
         door(x, view).actions().button("pick/" + at);
         assertNotNull(x.editor().sheet().catalyst(TrickleBedUnit.REFERENCE_CATALYST), "the reference came into the library");
         assertEquals(TrickleBedUnit.REFERENCE_CATALYST, TrickleBedDoor.setup(x.editor().unit("R").params()).zones().get(1).catalyst());
+        var before = x.editor().sheet();
+        door(x, view).actions().button("pick/" + TrickleBedDoor.index(TrickleBedDoor.offers(before.catalysts(), TrickleBedDoor.references()), TrickleBedUnit.REFERENCE_CATALYST));
+        assertSame(before, x.editor().sheet(), "the design a zone holds, pressed again, is no edit");
         x.editor().undo();
         assertNull(x.editor().sheet().catalyst(TrickleBedUnit.REFERENCE_CATALYST), "one undo takes the library's entry back");
         assertEquals("Own trilobe", TrickleBedDoor.setup(x.editor().unit("R").params()).zones().get(1).catalyst(), "and the zone's pick with it");
@@ -298,7 +338,7 @@ class TrickleBedDoorTest {
         var door = door(x, view);
         var box = new Rect(150, 72, 300, 132);
         var setup = TrickleBedDoor.setup(x.editor().unit("R").params());
-        var l = com.wormzjl.icheme.client.gui.common.ReactorElevation.of(setup.spec(), ReactorGlass.strip(box));
+        var l = com.wormzjl.icheme.client.gui.common.ReactorElevation.of(setup.spec(), com.wormzjl.icheme.client.gui.common.ReactorElevation.strip(box));
         assertEquals("select/2", door.glass().click(box, l.cx(), (l.bounds()[2] + l.bounds()[3]) / 2.0));
         assertEquals("well/1", door.glass().click(box, l.left() - 3, l.wells()[1]));
         door.actions().button("select/2");

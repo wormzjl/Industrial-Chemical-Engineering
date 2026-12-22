@@ -11,12 +11,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The catalyst shop's test (batch 2026-12-12-catalyst-item-shop, C1.6; CATALYST_WORK_PLAN.md 8.1 and 8.2, C2.3): a design on
+ * The catalyst shop's test: a design on
  * three standard feeds, each through one reference bed at its own fixed conditions, the bed held at the feed's temperature
  * along its length as a pilot reactor in its furnace is ({@link Held}): one adiabatic zone without quench ran the gas oil and
  * the residue away (outlets 464 and 518 °C, every design near full removal), so the test could not tell designs apart. Nothing is solved for: the conditions
- * are the test's, the bed only simulates (the owner, 2026-12-12). Per feed: one {@link BedSolve} on the fresh catalyst,
- * sulfided, and its life ({@link BedLife}) over {@link #SPAN_HOURS} in steps of {@link #STEP_HOURS}, ending early where the
+ * are the test's, the bed only simulates. Per feed: one {@link BedSolve} on the fresh catalyst,
+ * sulfided, and its life ({@link BedLife}) over {@link BedLife#SPAN_HOURS} in steps of {@link BedLife#STEP_HOURS}, ending early where the
  * bed's pore mouths plug ({@code Regeneration.plugged}). Pure, on the shop's own thread ({@code CatalystTestRunner}), never on the tick;
  * {@code checkpoint} is called in every flash and march step and may throw to stop.
  *
@@ -30,8 +30,6 @@ public final class CatalystTrial {
     private CatalystTrial() {
     }
 
-    /** The test's span and step, h. */
-    public static final double SPAN_HOURS = 20_000, STEP_HOURS = 500;
     /** The hour at which the life's sulfur removal is read. */
     public static final double READ_HOURS = 2000;
     /**
@@ -42,8 +40,6 @@ public final class CatalystTrial {
     public static final double DIAMETER = 1, HEIGHT = 7;
     /** A normal cubic metre of gas, mol: 0.022414 m³/mol at 273.15 K and 101.325 kPa. */
     public static final double NORMAL_CUBIC_METRE = .022414;
-    /** The light compounds the bed's axis carries beside the cuts: the hydrogen, its products and the cracking's light ends. */
-    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
 
     /**
      * A standard feed: its key under {@code gui.icheme.catalyst_shop.feed.}, its boiling range (K; the upper end infinite for
@@ -97,16 +93,16 @@ public final class CatalystTrial {
 
     /**
      * The bed of {@code catalog}'s network package: the engine's thermo on its cuts (its components of kind
-     * {@code petroleum_fraction}) and {@link #COMPOUNDS}, without water; the axis on the thermo's order with the catalog's tags;
+     * {@code petroleum_fraction}) and {@link BedTable#COMPOUNDS}, without water; the axis on the thermo's order with the catalog's tags;
      * the cuts; the catalytic records. Call inside {@code MaterialRuntime.with} on the same catalog and package.
      */
     public static Bed bed(MaterialCatalog catalog, String packageId) {
         var components = new ArrayList<String>();
         for (String id : catalog.requirePackage(packageId).components()) if (catalog.name(id).kind().equals("petroleum_fraction")) components.add(id);
-        components.addAll(COMPOUNDS);
+        components.addAll(BedTable.COMPOUNDS);
         var thermo = new EngineBedThermo(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(catalog, packageId).on(components, false));
         var axis = thermo.axis(catalog.tags());
-        var records = catalog.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var records = catalog.catalyticReactions();
         return new Bed(thermo, axis, BedSolve.Cuts.of(catalog, packageId, axis), records, catalog, packageId);
     }
 
@@ -204,7 +200,7 @@ public final class CatalystTrial {
         double[] after = {Double.NaN};
         BedLife.Solve solve = (hours, states, mark) -> {
             if (com.wormzjl.icheme.science.catalyst.Regeneration.plugged(pellet, states.getFirst(), carrier)) throw new Plugged(hours);
-            var inputs = new BedSolve.Inputs(reactor, catalysts, bed.records(), axis, bed.cuts(), states, inlet, hydrogen, List.of(), STEP_HOURS);
+            var inputs = new BedSolve.Inputs(reactor, catalysts, bed.records(), axis, bed.cuts(), states, inlet, hydrogen, List.of(), BedLife.STEP_HOURS);
             var outcome = BedSolve.solve(inputs, held, checkpoint);
             if (outcome instanceof BedSolve.Refused r) throw new Refusal(hours, r.reason());
             var s = (BedSolve.Solved) outcome;
@@ -215,7 +211,7 @@ public final class CatalystTrial {
         double plugged = Double.NaN, stopped = Double.NaN;
         String why = "";
         try {
-            BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, SPAN_HOURS, STEP_HOURS, new double[0], carrier);
+            BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, BedLife.SPAN_HOURS, BedLife.STEP_HOURS, new double[0], carrier);
         } catch (Plugged end) {
             plugged = end.hours;
         } catch (Refusal refused) {

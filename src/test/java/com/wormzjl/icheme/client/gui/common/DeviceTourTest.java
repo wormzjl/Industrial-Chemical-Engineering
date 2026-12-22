@@ -228,9 +228,9 @@ public class DeviceTourTest {
                 var boiler = VesselOverview.alignedUnits(BoilerColumn.rows(BoilerColumnTest.page(heater, true, null), edit, BoilerColumnTest.UNITS, T));
                 out.add(new Sample("boiler " + heater + who, "overview", DeviceTour.Layout.BOILER, overview, edit, false, w -> device(boiler, w)));
             }
-            // A trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, W4.6): its Overview, Quench and Catalyst pages, for each
+            // A trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, W4.6): its Overview, Controls and Catalyst pages, for each
             // layout of distributors, before and after its first cycle.
-            var reactorTabs = List.of("overview", "quench", "catalyst", "datasheet");
+            var reactorTabs = List.of("overview", "reactor_controls", "catalyst", "datasheet");
             for (var injects : ReactorColumnTest.LAYOUTS)
                 for (boolean reading : new boolean[]{true, false}) {
                     var in = ReactorColumnTest.input(injects, ReactorColumnTest.page(injects, reading, 6, List.of()), null);
@@ -240,9 +240,9 @@ public class DeviceTourTest {
                         var places = ReactorColumn.layout(w, 254);
                         return List.of(Column.place(pane, places.readings().x(), places.readings().y(), places.readings().w(), M, Column.Metrics.COMPACT));
                     }));
-                    var quench = ReactorColumn.quench(in, edit, ReactorColumnTest.UNITS, T);
+                    var controls = ReactorColumn.controls(in, edit, ReactorColumnTest.UNITS, T);
                     var catalyst = ReactorColumn.catalyst(in, edit, ReactorColumnTest.UNITS, T);
-                    for (var page : List.of(Map.entry("quench", quench), Map.entry("catalyst", catalyst)))
+                    for (var page : List.of(Map.entry("reactor_controls", controls), Map.entry("catalyst", catalyst)))
                         out.add(new Sample(name + " " + page.getKey(), page.getKey(), DeviceTour.Layout.REACTOR, reactorTabs, edit, false, w -> {
                             var door = ReactorColumn.pages(w, 254).door();
                             return List.of(Column.place(page.getValue(), door.x(), door.y(), door.w() - ScrollView.BAR - 4, M, Column.Metrics.COMPACT));
@@ -351,7 +351,9 @@ public class DeviceTourTest {
                         }
                     for (int i = 0; i < found.length; i++) {
                         String anchor = tour.stops().get(i).anchor();
-                        if (anchor.equals("overview:readings") && !VesselOverview.layout(w, h).compact()) continue;
+                        // the Readings key stands only where the page's own Overview is compact
+                        var own = overview(e.getValue().getFirst().layout(), w, h);
+                        if (anchor.equals("overview:readings") && own != null && !own.compact()) continue;
                         assertTrue(found[i], w + " by " + h + ", " + e.getKey() + ": " + anchor + " on some device");
                     }
                 }

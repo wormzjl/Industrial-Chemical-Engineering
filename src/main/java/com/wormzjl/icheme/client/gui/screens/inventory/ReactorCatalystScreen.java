@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A trickle-bed reactor's catalyst (batch 2026-12-11-catalyst-trickle-bed, W3.2's screen): {@link ReactorCatalystLayout}'s
  * fixed door drawn through the kit in the client's theme, the Load and Unload groups with the selected zone's slots, the zone
- * selector, the zone's design, items held and capacity, the message display (ready, or why a move is refused now) and the
+ * selector, the zone's design, items held and capacity, the message display (ready, or why the items in Load do not go in) and the
  * player's inventory. The game draws the items. A zone key selects the zone (a menu button); the slots move items at once,
  * as the server's handler allows. Nothing here asks for a solve.
  */
@@ -80,7 +80,10 @@ public final class ReactorCatalystScreen extends AbstractContainerScreen<Reactor
     private ReactorCatalystLayout.Input input() {
         var shown = menu.getSlot(ReactorCatalystMenu.OUTPUT).getItem();
         var design = shown.isEmpty() ? null : shown.get(ModItems.CATALYST_DESIGN.get());
-        return new ReactorCatalystLayout.Input(menu.zone(), menu.zones(), design == null || menu.items() <= 0 ? null : design.name(), menu.items(), menu.capacity(), menu.refusal());
+        if (menu.items() <= 0) design = null;
+        var waiting = menu.getSlot(ReactorCatalystMenu.INPUT).getItem().get(ModItems.CATALYST_DESIGN.get());
+        return new ReactorCatalystLayout.Input(menu.zone(), menu.zones(), design == null ? null : design.name(), menu.items(), menu.capacity(),
+                ReactorCatalystLayout.message(menu.running(), waiting, design, menu.items(), menu.capacity()));
     }
 
     @Override

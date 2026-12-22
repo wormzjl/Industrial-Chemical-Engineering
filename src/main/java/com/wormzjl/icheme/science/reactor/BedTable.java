@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * One bed solve's result (K3.8; plan 5.2 step 5): what {@link BedCycle} applies by arithmetic until the bands ask a new
+ * One bed solve's result: what {@link BedCycle} applies by arithmetic until the bands ask a new
  * solve. Per zone: each record's extent {@code k τ} on each carrier at the solved state with its temperature and activation
  * energy, the hydrogen a unit converted takes; each cracked cut's extent and kernel row; the temperature
  * profile (inlet, half-way, outlet, the mean) and at the thermowells; the pressure drop; the wetting; the metals laid per kg of feed. Also the
@@ -24,7 +24,7 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
         notices = enums(notices, Notice.class);
     }
 
-    /** {@code set} as an unmodifiable copy in its enum's order (review K3R-12: {@code Set.copyOf}'s order is salted per JVM). */
+    /** {@code set} as an unmodifiable copy in its enum's order ({@code Set.copyOf}'s order is salted per JVM). */
     public static <E extends Enum<E>> Set<E> enums(Set<E> set, Class<E> type) {
         return java.util.Collections.unmodifiableSet(set.isEmpty() ? java.util.EnumSet.noneOf(type) : java.util.EnumSet.copyOf(set));
     }
@@ -40,6 +40,16 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
      * vapour-phase hydrotreating).
      */
     public enum Notice { SOLUBILITY_EXTRAPOLATED, LOW_WETTING, EXCURSION, PRESSURE_DROP_HIGH, DRY_ZONE }
+
+    /** The compounds a bed takes and makes besides the cuts: the hydrogen, its products and the cracking's light ends. */
+    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
+
+    /** The pressure drop, Pa, of the zones under zone {@code zone} (from 0 at the top; -1: every zone). */
+    public double dropBelow(int zone) {
+        double drop = 0;
+        for (int z = zone + 1; z < zones.size(); z++) drop += zones.get(z).pressureDrop();
+        return drop;
+    }
 
     /** The four metal classes a deposit is kept by: free vanadium, free nickel, vanadium in asphaltenes, nickel in asphaltenes (the law check's order). */
     public static final int METAL_CLASSES = 4;
@@ -104,11 +114,6 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
             return tagMolarMass[t];
         }
 
-        /** Tag {@code t}'s parent tag, -1 for none. */
-        public int partOf(int t) {
-            return partOf[t];
-        }
-
         /**
          * The axis of {@code components} (molar masses kg/mol, cut flags) and the catalog's {@code tags}: each tag's molar mass
          * and parent from its record; hydrogen, hydrogen sulfide, ammonia, n-butane and n-pentane found by their ids.
@@ -149,14 +154,13 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     }
 
     /**
-     * The inputs the table was solved at: the feed's mass flow (kg/s), the hydrogen stream's (mol/s), the mixed inlet's
-     * temperature (K), enthalpy (J/kg) and heat capacity (J/(kg K)) for the cycle's inlet shift, the hydrogen's partial
-     * pressure at the inlet (Pa), the feed's mole shares, each quench flow taken (kg/s), each zone's site activity, and the
-     * components present: a mask over {@code names} (the axis's own list, shared), bit {@code i} for component {@code i}.
+     * The inputs the table was solved at: the oil's mass flow (kg/s, {@link BedCycle#oil}), the hydrogen the feed and the
+     * hydrogen stream bring (mol/s), the mixed inlet's temperature (K), the hydrogen's partial pressure at the inlet (Pa), the
+     * feed's mass shares, each quench flow taken (kg/s), each zone's site activity, and the components present: a mask over
+     * {@code names} (the axis's own list, shared), bit {@code i} for component {@code i}.
      */
-    public record Reference(double feedKilogramsPerSecond, double hydrogenMolesPerSecond, double inletKelvin, double inletEnthalpyPerKilogram,
-                            double inletHeatCapacity, double hydrogenPascal, double[] feedShares, double[] quenchKilogramsPerSecond,
-                            double[] zoneActivity, List<String> names, long[] present) {
+    public record Reference(double feedKilogramsPerSecond, double hydrogenMolesPerSecond, double inletKelvin, double hydrogenPascal, double[] feedShares,
+                            double[] quenchKilogramsPerSecond, double[] zoneActivity, List<String> names, long[] present) {
         /** Whether component {@code name} was present. */
         public boolean holds(String name) {
             int i = names.indexOf(name);
@@ -165,7 +169,7 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     }
 
     /**
-     * A zone's conversions and cracks in columns (the owner's word of 2026-12-12 on the reactor's memory): {@code mask} a bit per
+     * A zone's conversions and cracks in columns, so that many reactors cost little memory: {@code mask} a bit per
      * record and carrier ({@code records × words} longs, {@code words} = components / 64 rounded up) where the record acts on
      * the carrier, and {@code values} in the cycle's order:
      * <ol>
@@ -248,12 +252,12 @@ public record BedTable(Axis axis, List<Reaction> records, Reference reference, L
     /**
      * A zone's row: its conversions and cracks ({@link Entries}); its inlet, half-way and outlet temperature (K, the
      * flashes); its mean temperature over the catalyst and the thermowells inside it (K: the march's own, each half scaled so
-     * its ends meet the flashes); its heat per kg of feed (J/kg); its pressure drop (Pa); its wetting; and its inlet as the cycle compares it (reviews K3R-04 and K3R-05), each per kg of
-     * the bed's feed: the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
+     * its ends meet the flashes); its heat per kg of oil (J/kg); its pressure drop (Pa); its wetting; and its inlet as the cycle compares it, each per kg of
+     * the bed's oil ({@link BedCycle#oil}): the stream reaching it (the zone above's outlet with the distributor's quench) by its enthalpy (J/kg) and
      * its hydrogen (mol/kg), pure hydrogen's molar enthalpy at the zone's inlet temperature and the bed's pressure (J/mol; NaN
      * where the thermo refused it), and its heat capacity (J/(K kg): the zone's own rise over its heat; 0 where unknown, and the
-     * cycle then shifts the zone by the bed's inlet). A zone's catalyst is one bulk with one state (the owner, 2026-12-12). The
-     * metals a zone lays are the cycle's ({@link BedCycle.CycleResult#deposits}, review K3R-03), so a zone keeps no deposit.
+     * cycle then shifts the zone by none). A zone's catalyst is one bulk with one state. The
+     * metals a zone lays are the cycle's ({@link BedCycle.CycleResult#deposits}), so a zone keeps no deposit.
      */
     public record Zone(Entries entries, double inletKelvin, double halfKelvin, double outletKelvin,
                        double meanKelvin, double heatPerKilogram, double[] wellKelvin, double pressureDrop, double wetting,

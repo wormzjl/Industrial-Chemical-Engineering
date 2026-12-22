@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The recording of the tutorial card {@code pore} (batch 2026-12-11-catalyst-trickle-bed, T3): the pores of the shipped
+ * The recording of the tutorial card {@code pore}: the pores of the shipped
  * NiMo design's pellet over the shop's residue test ({@link CatalystTrial.Feed#ATMOSPHERIC_RESIDUE}, its reference bed, held
  * at its temperature, in its steps), run on past the plug to {@link #SPAN_HOURS}
  * (the deposit has stopped there: the mouth meets the carriers) or to a spent catalyst: at each step the core's and the mouth's pore ({@link Activity}), and the mouth's after the
@@ -67,7 +67,7 @@ public final class PoreLifeRecorder {
                 rows.add(new Row(hours, now.corePore(), now.mouthPore(), Activity.of(pellet, burnt, 1).mouthPore(), Regeneration.plugged(pellet, state, carrier), spent));
                 if (spent) throw new End("spent");
                 var outcome = BedSolve.solve(new BedSolve.Inputs(reactor, catalysts, bed.records(), axis, bed.cuts(), states, inlet, hydrogen, List.of(),
-                        CatalystTrial.STEP_HOURS), held, () -> {
+                        BedLife.STEP_HOURS), held, () -> {
                 });
                 if (outcome instanceof BedSolve.Refused r) throw new End(r.reason());
                 var s = (BedSolve.Solved) outcome;
@@ -75,7 +75,7 @@ public final class PoreLifeRecorder {
             };
             String ended = "";
             try {
-                BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, SPAN_HOURS, CatalystTrial.STEP_HOURS, new double[0], carrier);
+                BedLife.run(List.of(pellet), List.of(CatalystState.fresh(1)), solve, SPAN_HOURS, BedLife.STEP_HOURS, new double[0], carrier);
             } catch (End end) {
                 ended = end.getMessage();
             }

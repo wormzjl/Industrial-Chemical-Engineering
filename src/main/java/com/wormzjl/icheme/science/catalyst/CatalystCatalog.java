@@ -6,11 +6,11 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * The catalyst records (batch 2026-12-12-catalyst-records, K1): supports, phases and designs (kinds
+ * The catalyst records: supports, phases and designs (kinds
  * {@code catalyst_supports}, {@code catalyst_phases}, {@code catalyst_designs}), read apart from the thermodynamic catalog,
  * whose records they name nothing of. Each record declares its own {@code revision}; none is in a package identity.
  * {@link #parse} refuses a design naming a missing support or phase, a zeolite block on a support that holds none, and a
- * noble metal with a sulfided pair (composition plan 5).
+ * noble metal with a sulfided pair.
  */
 public final class CatalystCatalog {
     /** A design record: its id, revision and source, and its value. */
@@ -21,7 +21,6 @@ public final class CatalystCatalog {
         }
     }
 
-    public static final CatalystCatalog EMPTY = new CatalystCatalog(Map.of(), Map.of(), Map.of());
     private final Map<String, CatalystSupport> supports;
     private final Map<String, CatalystPhase> phases;
     private final Map<String, DesignRecord> designs;

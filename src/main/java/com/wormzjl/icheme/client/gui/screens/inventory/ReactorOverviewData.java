@@ -76,7 +76,7 @@ public final class ReactorOverviewData {
         var nozzles = shape.nozzles();
         var taps = new ArrayList<Tap>();
         for (var port : ShapeRasterizer.ports(shape)) {
-            String face = face(port.dx(), port.dy(), port.dz());
+            String face = port.face();
             if (face == null) continue;
             var cell = port.cell();
             taps.add(new Tap(port.nozzle() + "/" + face, nozzles.get(port.nozzle()).role(), ox + cell.x(), oy + cell.y(), oz + cell.z(), face));
@@ -94,16 +94,6 @@ public final class ReactorOverviewData {
             case EFFLUENT -> 3;
             default -> 4;
         };
-    }
-
-    private static @Nullable String face(int dx, int dy, int dz) {
-        if (dy < 0) return "DOWN";
-        if (dy > 0) return "UP";
-        if (dz < 0) return "NORTH";
-        if (dz > 0) return "SOUTH";
-        if (dx < 0) return "WEST";
-        if (dx > 0) return "EAST";
-        return null;
     }
 
     /** The vessel as the strip draws it. */
@@ -155,7 +145,7 @@ public final class ReactorOverviewData {
         for (int j = 0; j < wells; j++) {
             int at = reading[j];
             // A cycle with no intake reads no thermowell: the page then gives none, or its mark of 0 K, never a temperature.
-            Double kelvin = page == null || at >= page.wellKelvin().length ? null : ReactorColumn.kelvin(page.wellKelvin()[at]);
+            Double kelvin = page == null || at >= page.wellKelvin().length ? null : FluidView.Reactor.kelvin(page.wellKelvin()[at]);
             values[j] = kelvin == null ? Double.NaN : u.temperatureValue(kelvin);
             String tag = tag(j);
             tags.add(tag);

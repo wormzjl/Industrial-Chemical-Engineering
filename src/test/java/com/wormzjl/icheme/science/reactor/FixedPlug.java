@@ -26,8 +26,7 @@ import java.util.Optional;
 import java.util.function.IntFunction;
 
 /**
- * The law check's own scheme, as one harness on the production laws (batch 2026-12-11-catalyst-trickle-bed, K3 part 2; the main
- * thread's decision 2): an isothermal plug of 400 equal steps at a fixed hydrogen pressure, the hydrogen sulfide read from what the
+ * The law check's own scheme, as one harness on the production laws: an isothermal plug of 400 equal steps at a fixed hydrogen pressure, the hydrogen sulfide read from what the
  * steps before made ({@code hds}); nitrogen in one step ({@code hdn}); and a life on the fixture's {@code slices} states in series
  * (1: the bed's one state) whose metals each takes by {@link Wear#pass}, with the sulfur and nitrogen through the plug on their
  * mean state at a mark ({@code life}). The rates are
@@ -348,7 +347,7 @@ final class FixedPlug {
         double metal0 = f.mix(f.nickel) + f.mix(f.vanadium);
         var pellets = new ArrayList<Pellet>();
         var start = new ArrayList<CatalystState>();
-        for (int s = 0; s < slices; s++) { pellets.add(pellet); start.add(new CatalystState(CokeLaw.start(level.level()), 0, 0, 0, 0, 0, 1, 0)); }
+        for (int s = 0; s < slices; s++) { pellets.add(pellet); start.add(new CatalystState(CokeLaw.FAST * level.level(), 0, 0, 0, 0, 0, 1, 0)); }
         var conditions = new ArrayList<Wear.Conditions>();
         for (int s = 0; s < slices; s++) conditions.add(c);
         BedLife.Solve solve = (t, states, mark) -> {

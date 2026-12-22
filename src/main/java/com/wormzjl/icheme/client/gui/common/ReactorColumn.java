@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A built trickle-bed reactor's door columns (batch 2026-12-11-catalyst-trickle-bed, W4.6; CATALYST_SCREENS_PLAN.md 4, the owner's
- * option B): the Overview's Readings, Zones and Quench valves; the Quench page's sets; the Catalyst page's zones with their state
+ * option B): the Overview's Readings, Zones and Quench valves; the Controls page's sets; the Catalyst page's zones with their state
  * as one bar set a zone (one state a zone, plan T16) and the key that opens the loading menu. Every row count comes from the
  * reactor's facts (its zones and which distributors inject), never from a reading's array, so no widget moves while the readings
  * arrive or change. No Minecraft classes: the gates and the render tool place the rows the screen draws.
@@ -25,7 +25,7 @@ public final class ReactorColumn {
 
     /** The Catalyst page's key that opens the zones' loading menu (W3.2's, the K1 thread's screen). */
     public static final String OPEN_LOADING = "reactor_catalyst_open";
-    /** The Quench page's sets' keys: the outlet's, and a valve's by its tag's number (from 1). */
+    /** The Controls page's sets' keys: the outlet's, and a valve's by its tag's number (from 1). */
     public static final String OUTLET_SET = "reactor_set_outlet", VALVE_SET = "reactor_set_valve_";
     /** The Overview's wider schematic glass (option B: the vessel's strip with the live profile beside it), px. */
     public static final int FIGURE_WIDTH = 150;
@@ -83,22 +83,10 @@ public final class ReactorColumn {
             return out;
         }
 
-        /** {@link #valves}, 0 too for one a controller holds: the valves whose flow set the player steps now. */
-        public int[] steppable() {
-            int[] out = valves();
-            for (int k = 0; k < out.length; k++) if (held(k) != null) out[k] = 0;
-            return out;
-        }
-
         /** The flow set a controller holds distributor {@code k}'s valve at, kg/s; null for none. */
         public @Nullable Double held(int k) {
             return page == null ? null : page.held(k);
         }
-    }
-
-    /** A published temperature, K, or null where the page gives none: null, not finite, or its mark of 0 K (a value that was not finite). */
-    public static @Nullable Double kelvin(@Nullable Double published) {
-        return published != null && Double.isFinite(published) && published > 0 ? published : null;
     }
 
     /** A valve's tag: FV- and its number, its distributor's place from the top (W4.1's handle index). */
@@ -135,7 +123,7 @@ public final class ReactorColumn {
             Double rise = page == null ? null : at(page.zoneRise(), z), mean = page == null ? null : at(page.zoneMean(), z);
             zones.add(new Column.Reading("reactor:zone_rise_" + n, t.get("reactor.zone_rise", n), rise == null ? "—" : u.number(rise), "K",
                     t.get("reactor.zone_rise.hint")));
-            zones.add(new Column.Reading("reactor:zone_mean_" + n, t.get("reactor.zone_mean", n), kelvin(mean) == null ? "—" : u.temperature(mean), temperature,
+            zones.add(new Column.Reading("reactor:zone_mean_" + n, t.get("reactor.zone_mean", n), FluidView.Reactor.kelvin(mean) == null ? "—" : u.temperature(mean), temperature,
                     t.get("reactor.zone_mean.hint")));
         }
         var valves = new ArrayList<Column.Row>();
@@ -170,95 +158,45 @@ public final class ReactorColumn {
     }
 
     private static @Nullable String temperature(@Nullable Double published, Units u) {
-        return kelvin(published) == null ? null : u.temperature(published);
-    }
-
-    /** A step of a quench valve's flow set, kg/s (Shift: five). */
-    public static final double FLOW_STEP = .1;
-
-    /**
-     * The sets a queued edit asks (W4.4), shown on the Quench page's LCDs until the engine's reply: the outlet set, Pa absolute;
-     * each distributor's quench flow set, kg/s, top first (0 for one that does not inject).
-     */
-    public record Sets(double outlet, double[] quench) {
-        public Sets {
-            quench = quench.clone();
-        }
-
-        @Override public double[] quench() { return quench.clone(); }
+        return FluidView.Reactor.kelvin(published) == null ? null : u.temperature(published);
     }
 
     /**
-     * The sets after a press of stepper {@code action} (a Quench page setting's key with its {@code -} or {@code +}) on
-     * {@code from}, {@code valves} the numbers of the valves the player steps ({@link Input#steppable}); five steps with {@code shift}. A flow
-     * set stays at 0 or more (the engine cuts it to its valve's capacity). The outlet set is typed, not stepped ({@link #quench}).
-     * Null where {@code action} is no stepper of this page.
+     * The Controls page's rows: the outlet pressure set, then each valve's flow set with its flow, its opening and the
+     * temperature under its distributor at the last cycle. Where the player may edit, each set is typed (a {@link Column.Field}
+     * keyed {@link #OUTLET_SET} or {@link #VALVE_SET} and the valve's number, its draft the screen's; Apply sends them all as one
+     * queued edit, W4.4); a reader sees a meter in its place. A valve a controller holds ({@link Input#held}) is a meter for
+     * everybody: the controller's set, its hover saying who holds it. The rows and their slots depend only on the facts,
+     * {@code canEdit} and which valves a controller holds.
      */
-    public static @Nullable Sets step(String action, Sets from, int[] valves, boolean shift) {
-        if (action.length() < 2) return null;
-        char sign = action.charAt(action.length() - 1);
-        if (sign != '-' && sign != '+') return null;
-        String key = action.substring(0, action.length() - 1);
-        int steps = (sign == '+' ? 1 : -1) * (shift ? 5 : 1);
-        double[] quench = from.quench();
-        if (!key.startsWith(VALVE_SET)) return null;
-        int tag;
-        try {
-            tag = Integer.parseInt(key.substring(VALVE_SET.length()));
-        } catch (NumberFormatException notAValve) {
-            return null;
-        }
-        for (int k = 0; k < valves.length && k < quench.length; k++)
-            if (valves[k] == tag && tag > 0) {
-                quench[k] = Math.max(0, Math.round((quench[k] + steps * FLOW_STEP) * 1e3) / 1e3);
-                return new Sets(from.outlet(), quench);
-            }
-        return null;
-    }
-
-    /** The Quench page's rows with no edit queued. */
-    public static List<Column.Row> quench(Input in, boolean canEdit, Units u, HeatControlColumn.Texts t) {
-        return quench(in, canEdit, null, u, t);
-    }
-
-    /**
-     * The Quench page's rows: the outlet pressure set, typed (a {@link Column.Field} keyed {@link #OUTLET_SET}, its draft the
-     * screen's, sent on Apply or Enter) where the player may edit and a meter where not; then each valve's flow set, a
-     * {@link Column.Setting} on the door's LCD, with its flow, its opening and the temperature under its distributor at the last
-     * cycle. Where the player may edit each flow set steps: its − and + keys ({@code key + "-"}, {@code key + "+"}) send a queued
-     * engine event (W4.4), and {@code pending} (null: none) the sets the latest queued edit asks, shown on the LCDs, the hover
-     * saying it waits, until the engine's reply. A valve a controller holds ({@link Input#held}) shows the controller's set, its
-     * hover saying who holds it, and steps for nobody. A reader sees the same rows, in line, with no steppers. The rows and their
-     * slots depend only on the facts, {@code canEdit} and which valves a controller holds.
-     */
-    public static List<Column.Row> quench(Input in, boolean canEdit, @Nullable Sets pending, Units u, HeatControlColumn.Texts t) {
+    public static List<Column.Row> controls(Input in, boolean canEdit, Units u, HeatControlColumn.Texts t) {
         var page = in.page();
         var rows = new ArrayList<Column.Row>();
-        String waits = pending == null ? null : t.get("reactor.set_pending");
-        Double outlet = pending != null ? Double.valueOf(pending.outlet()) : page == null ? null : page.outletSet();
-        String outletHint = hint(t.get("reactor.outlet_set.hint"), waits);
-        rows.add(new Column.Group(t.get("device_group.reactor_outlet"), null, List.of(canEdit
-                ? new Column.Field(OUTLET_SET, t.get("reactor.outlet_set"), u.pressureSymbol(), outletHint)
-                : new Column.Reading("meter:" + OUTLET_SET, t.get("reactor.outlet_set"), outlet == null ? "—" : u.pressure(outlet), u.pressureSymbol(), outletHint))));
+        rows.add(new Column.Group(t.get("device_group.reactor_outlet"), null, List.of(set(OUTLET_SET, t.get("reactor.outlet_set"), canEdit,
+                page == null ? null : u.pressure(page.outletSet()), u.pressureSymbol(), t.get("reactor.outlet_set.hint")))));
         int[] tags = in.valves();
         boolean any = false;
         for (int k = 0; k < tags.length; k++) {
             if (tags[k] == 0) continue;
             any = true;
-            Double held = in.held(k), set = held != null ? held : pending != null ? at(pending.quench(), k) : page == null ? null : at(page.quenchSets(), k);
+            Double held = in.held(k), set = held != null ? held : page == null ? null : at(page.quenchSets(), k);
             Double flow = page == null ? null : at(page.quenchTakes(), k);
             rows.add(new Column.Group(t.get("device_group.reactor_valve", tag(tags[k]), k + 1), t.get("device_group.reactor_valve.hint"), List.of(
-                    new Column.Setting(VALVE_SET + tags[k], t.get("reactor.flow_set"), set == null ? "—" : u.flow(set), u.flowSymbol(),
-                            hint(t.get("reactor.flow_set.hint"), held != null ? t.get("reactor.held") : waits), canEdit && held == null),
+                    set(VALVE_SET + tags[k], t.get("reactor.flow_set"), canEdit && held == null, set == null ? null : u.flow(set), u.flowSymbol(),
+                            hint(t.get("reactor.flow_set.hint"), held == null ? null : t.get("reactor.held"))),
                     new Column.Reading("reactor:flow_" + tags[k], t.get("reactor.flow"), flow == null ? "—" : u.flow(flow), u.flowSymbol(), t.get("reactor.flow.hint")),
                     new Column.Reading("reactor:opening_" + tags[k], t.get("reactor.opening"), opening(page, k, u), "%", t.get("reactor.opening.hint")),
                     new Column.Reading("reactor:under_" + tags[k], t.get("reactor.under"), under(page, k, u), u.temperatureSymbol(), t.get("reactor.under.hint", k + 1)))));
         }
         if (!any) rows.add(new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"),
                 List.of(new Column.Line(t.get("reactor.no_quench"), Palette.MUTED))));
-        // The standard unit width in every group: a stepping group and the typed outlet's clamp it alike at every width, so
-        // their boxes stand in one line.
+        // The standard unit width in every group clamps each group's boxes alike at every width, so they stand in one line.
         return rows;
+    }
+
+    /** A set: typed where the player may, else a meter with {@code value} (null: a dash). */
+    private static Column.Row set(String key, String label, boolean typed, @Nullable String value, String unit, String hint) {
+        return typed ? new Column.Field(key, label, unit, hint) : new Column.Reading("meter:" + key, label, value == null ? "—" : value, unit, hint);
     }
 
     private static String hint(String hint, @Nullable String more) {
@@ -268,10 +206,10 @@ public final class ReactorColumn {
     /**
      * The Catalyst page's rows: the key that opens the loading menu (an editor's), then each zone's catalyst mass and capacity,
      * its design's name, its state as one bar set (Activity, Sulfided, Pore mouths filled by metals, Sintered) and its coke; last,
-     * why the loading menu would refuse now, as the engine published it (none: nothing, or nothing published).
+     * a line while the reactor runs, since the loading menu moves nothing then.
      */
     public static List<Column.Row> catalyst(Input in, boolean canEdit, Units u, HeatControlColumn.Texts t) {
-        String refusal = in.page() == null || in.page().catalystRefusal() == null ? null : t.get("reactor_refusal." + in.page().catalystRefusal());
+        String refusal = in.page() == null || !in.page().running() ? null : t.get("reactor.running");
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Buttons(List.of(new Column.Button(OPEN_LOADING, t.get("reactor.load"), canEdit, t.get("reactor.load.hint")))));
         for (int z = 0; z < in.zones().size(); z++) {
@@ -303,19 +241,21 @@ public final class ReactorColumn {
     /**
      * What the status line says of a reactor, the gravest first, as the line shows its start where it is cut: what its table
      * notes ({@code BedTable.Notice}) and what its last cycle met ({@code BedCycle.Condition}), by name. First what harms the
-     * catalyst or the bed, then what stops or lowers its conversion, then what a line or a valve holds back, then the notes.
+     * catalyst or the bed, then what keeps the whole bed from converting, then what lowers its conversion, then what a line or a
+     * valve holds back, then the notes.
      */
-    static final List<String> GRAVEST = List.of("EXCURSION", "PRESSURE_DROP_HIGH", "OXYGEN_WITH_FUEL", "BURNING", "CATALYST_PLUGGED", "NOT_SULFIDED", "DRY_ZONE",
+    static final List<String> GRAVEST = List.of("EXCURSION", "PRESSURE_DROP_HIGH", "BURNING", "OXYGEN_BURNS", "NO_SET_PRESSURE", "NO_CATALYST", "CYCLE_FAILED",
+            "TABLE_REFUSED", "TABLE_WAITING", "CATALYST_PLUGGED", "NOT_SULFIDED", "DRY_ZONE",
             "HYDROGEN_SHORT", "EFFLUENT_FULL", "QUENCH_SHORT", "SHIFT_BOUNDED", "LOW_WETTING", "SOLUBILITY_EXTRAPOLATED");
 
     /**
      * The status line's words for the reactor's table and its last cycle ({@link #GRAVEST}, each a line of its own: an alarm's
      * under {@code status.}, any other's under {@code reactor_condition.}), joined; null where the engine's own words stand
-     * (nothing to say, a hold, an error, the first cycle not yet run).
+     * (nothing to say, a hold, an error, the first cycle not yet run: {@code WAITING:}, not the reactor's own waits).
      */
     public static @Nullable String status(FluidView.@Nullable Reactor page, String engineStatus, HeatControlColumn.Texts t) {
         if (page == null || page.conditions().isEmpty() && page.tableNotices().isEmpty()) return null;
-        if (engineStatus.contains("HELD") || engineStatus.contains("ERROR") || engineStatus.contains("UNBOUND") || engineStatus.contains("WAITING"))
+        if (engineStatus.contains("HELD") || engineStatus.contains("ERROR") || engineStatus.contains("UNBOUND") || engineStatus.startsWith("WAITING:"))
             return null;
         var words = new ArrayList<String>();
         for (var name : GRAVEST)
@@ -348,7 +288,7 @@ public final class ReactorColumn {
                 new Rect(composition.x() + grow, composition.y(), composition.w() - grow, composition.h()), null, null);
     }
 
-    /** The Quench and Catalyst pages' places: the door at the left as the Overview's readings, the glass with the vessel beside it. */
+    /** The Controls and Catalyst pages' places: the door at the left as the Overview's readings, the glass with the vessel beside it. */
     public static AnalyserColumns.Layout pages(int width, int height) {
         return AnalyserColumns.layout(width, height);
     }

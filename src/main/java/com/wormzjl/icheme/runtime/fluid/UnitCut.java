@@ -1,0 +1,367 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.science.fluid.SimulationTime;
+import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
+import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
+import com.wormzjl.icheme.science.fluid.network.PortPlan;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
+import com.wormzjl.icheme.science.plant.port.PortAccounts;
+import com.wormzjl.icheme.science.solute.TagModel;
+import com.wormzjl.icheme.science.solute.TagSet;
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.function.DoubleFunction;
+import java.util.function.LongFunction;
+
+/**
+ * The line side of a unit that meets its islands at ports of its own ({@link DesalterCut}, {@link BoilerCut},
+ * {@link ReactorCut}, {@link TowerCut}): each port is a fixed boundary node with an account behind it, a void that takes what
+ * leaves its island into the account or a generator that gives the account into its island; the unit's cycle moves fluid
+ * between the accounts and the unit. This class holds what the four do alike:
+ * <ul>
+ * <li>the schedule: a port island starts no slice past a cycle that has not run, ends its slices at the cycle ticks and
+ * replays to the next cycle at most;</li>
+ * <li>the bookings: what an island moved at a port goes into or out of its account exactly, component by component, with its
+ * energy, tags and solids ({@link #settle});</li>
+ * <li>a generator's plan at a rate the unit's law gives ({@link #give}), and the growth of an island whose list lacks a
+ * compound its port would give.</li>
+ * </ul>
+ * Arithmetic on the server thread; the accounts are facts.
+ */
+abstract class UnitCut implements IslandCoordinator.Ports {
+    static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
+    /** Below this mass an account gives nothing and has room, kg. */
+    static final double TRACE_KG = 1e-6;
+    /** A value within this share of the one a plan read leaves the plan where it stands (no wake): the valves' own. */
+    static final double DEADBAND = PassiveStepSolver.VALVE_DEADBAND;
+
+    /** Moles on the world list with their energy, inert solids and tags on the world axis (null untagged): what an account holds, or what moved into or out of it. */
+    record Contents(double[] moles, double energy, SolidInventory solids, TagSet tags) {
+    }
+
+    final WorldTopologyLedger topology;
+    final IslandCoordinator coordinator;
+    /** A port node's island ({@link PhysicalRegistry#portOwner}), null for none. */
+    final LongFunction<Long> owner;
+    final SimulationTime time;
+    final List<String> axis;
+    final double[] weights;
+    final TagModel tags;
+    /** The unit's name in the log. */
+    private final String name;
+    /** The devices whose islands must grow before a generator gives (a registration bump, as a column's port's). */
+    final Set<Long> growth = new LinkedHashSet<>();
+    private long overdrawn, returned;
+    private double clamped;
+
+    UnitCut(String name, WorldTopologyLedger topology, IslandCoordinator coordinator, LongFunction<Long> owner, FluidThermodynamics world) {
+        this.name = name;
+        this.topology = Objects.requireNonNull(topology);
+        this.coordinator = Objects.requireNonNull(coordinator);
+        this.owner = Objects.requireNonNull(owner);
+        this.time = world.time();
+        this.axis = List.copyOf(world.components());
+        this.weights = world.molecularWeights();
+        this.tags = world.tagModel();
+    }
+
+    /** Components given beyond what an account held (logged OVERDRAWN): 0 in a sound run. */
+    public long overdrawn() {
+        return overdrawn;
+    }
+
+    /** Generator bookings that sent moles or solids back into their account (logged RETURNED; credited). */
+    public long returned() {
+        return returned;
+    }
+
+    /** The moles the accounts' clamps at 0 made: 0 in a sound run (the gates assert it). */
+    public double clamped() {
+        return clamped;
+    }
+
+    // ---------------- the unit ----------------
+
+    /** The unit whose port node {@code node} is, or 0 for any other node. */
+    abstract long unitAt(long node);
+
+    /** Whether every cycle of unit {@code unit} through {@code tick} has run. */
+    abstract boolean cycledThrough(long unit, long tick);
+
+    /** Unit {@code unit}'s next cycle, for a replay's bound. */
+    abstract long cycleDue(long unit);
+
+    /** Whether port node {@code node} ends its island's slices at its unit's cycle ticks: every port, unless the unit says otherwise. */
+    boolean paced(long node) {
+        return unitAt(node) != 0;
+    }
+
+    /** The plan of port node {@code node} over {@code slice}. */
+    abstract PortPlan plan(long island, PassiveNetwork graph, PassiveNetwork.Reservoir node, IslandClock.Slice slice);
+
+    // ---------------- reads ----------------
+
+    final boolean tagged() {
+        return tags.tagCount() > 0;
+    }
+
+    final double mass(double[] moles) {
+        return PortAccounts.mass(weights, moles);
+    }
+
+    final TagSet tagsOf(DesalterUnit.Held h) {
+        return h.tags() == null ? tags.defaults(h.account().moles()) : AccountTags.onAxis(h.tags(), tags);
+    }
+
+    /** What account {@code h} holds now. */
+    final Contents contents(DesalterUnit.Held h) {
+        return new Contents(h.account().moles(), h.account().energy(), h.solids(), tagged() ? tagsOf(h) : null);
+    }
+
+    // ---------------- the islands' ports ----------------
+
+    @Override public boolean ready(long island, PassiveNetwork graph, long start) {
+        boolean ready = true;
+        for (var node : graph.reservoirs()) {
+            long unit = unitAt(node.id());
+            if (unit != 0 && !cycledThrough(unit, start)) ready = false;
+        }
+        return ready;
+    }
+
+    /**
+     * A port island's slices end at its unit's cycle ticks: an outlet's then plans on that cycle's credit, and an inlet's takes
+     * the plan the cycle made from the cycle's tick on. A slice across a cycle tick (an edit rebuilds the islands on its own
+     * tick) once planned an outlet on the leftover alone, 7.8 kg/s from 39 kg on a 29.6 kg/s line, and gave a boiler's feed
+     * 0 to 80 ticks late in a 100-tick cycle.
+     */
+    @Override public long inputThrough(long island, PassiveNetwork graph, long committed) {
+        long through = Long.MAX_VALUE;
+        for (var node : graph.reservoirs()) if (paced(node.id())) through = Math.min(through, PortAccounts.cycleAfter(unitAt(node.id()), committed));
+        return through;
+    }
+
+    /**
+     * A certified port island replays to its unit's next cycle and not past one that has not run: an outlet's account holds what
+     * its last cycle credited, so a replay past the next cycle takes what no cycle gave (a save once replayed a brine port 2.4
+     * times past what its account held, and the clamp minted the rest).
+     */
+    @Override public long replayThrough(long island, PassiveNetwork graph, long committed) {
+        long through = Long.MAX_VALUE;
+        for (var node : graph.reservoirs()) {
+            long unit = unitAt(node.id());
+            if (unit == 0) continue;
+            long next = cycleDue(unit);
+            through = Math.min(through, next >= committed ? next : PortAccounts.cycleAfter(unit, committed));
+        }
+        return through;
+    }
+
+    @Override public Map<Long, PortPlan> plans(long island, PassiveNetwork graph, IslandClock.Slice slice) {
+        Map<Long, PortPlan> plans = null;
+        for (var node : graph.reservoirs()) {
+            if (unitAt(node.id()) == 0) continue;
+            var plan = plan(island, graph, node, slice);
+            if (plans == null) plans = new HashMap<>();
+            plans.put(node.id(), plan);
+        }
+        return plans == null ? Map.of() : plans;
+    }
+
+    /** A generator's rate, kg/s, and the most its valve may take, kg/s ({@link PortPlan#most}). */
+    record Rate(double kilogramsPerSecond, double most) {
+    }
+
+    /**
+     * A generator's plan: account {@code c} at its composition and energy per mole, at the rate {@code law} gives from the most
+     * the account covers over the slice of {@code seconds} (its mass less the shared margin, {@link PortAccounts#TAKE_MARGIN}:
+     * a valve standing within its deadband above the whole account took 0.088 % more than it held). A trace gives nothing. A
+     * compound the island does not carry first grows it: {@code device} is queued ({@link #grow}) and the port gives nothing.
+     */
+    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, double seconds, DoubleFunction<Rate> law) {
+        double total = 0;
+        for (double n : c.moles) total += n;
+        double m = mass(c.moles);
+        if (!(m > TRACE_KG) || !(total > 0) || !(seconds > 0)) return PortAccounts.idle(node, node.id());
+        var model = coordinator.model(island);
+        var mine = PortAccounts.onIsland(model, axis, c.moles);
+        if (mine == null) {
+            growth.add(device);
+            return PortAccounts.idle(node, node.id());
+        }
+        var rate = law.apply(m / seconds * PortAccounts.TAKE_MARGIN);
+        var planned = c.tags == null ? null : PortAccounts.tagsOnIsland(model.components(), axis, c.tags, model.tagModel());
+        double h = c.energy / total;
+        return new PortPlan(node.id(), node.id(), rate.kilogramsPerSecond, node.state().temperature(), mine, c.solids, Double.isFinite(h) ? h : Double.NaN, planned, rate.most);
+    }
+
+    /** Queues, through {@code submit}, a new revision of each device in {@link #growth}, which recompiles its islands with what its ports may give. */
+    public void grow(Consumer<List<WorldTopologyLedger.Edit>> submit) {
+        if (growth.isEmpty()) return;
+        var waiting = List.copyOf(growth);
+        growth.clear();
+        for (long device : waiting) {
+            var r = topology.latest().get(device);
+            if (r == null || topology.pending(device)) continue;
+            submit.accept(List.of(new WorldTopologyLedger.Edit(device, new WorldTopologyLedger.Registration(r.device(), r.spec(), Math.addExact(r.revision(), 1)))));
+        }
+    }
+
+    // ---------------- the bookings ----------------
+
+    /**
+     * What an island moved at port node {@code node}: moles on the world list and energy (above 0 into the island), and its
+     * solids and tags by direction ({@link PortAccounts#solids}, {@link PortAccounts#tagsMoved}; tags null for none).
+     */
+    record Transfer(long node, double[] moles, double energy, SolidInventory[] solids, TagSet[] tags) {
+    }
+
+    /** What {@code result} booked at each port node of a unit on island {@code island}, in the nodes' order; empty for none. */
+    final List<Transfer> transfers(long island, PassiveIntervalSolver.Result result) {
+        Map<Long, double[]> moles = null;
+        Map<Long, Double> energy = null;
+        Map<Long, SolidInventory[]> solids = null;
+        var own = coordinator.model(island).components();
+        for (var b : result.boundaries()) {
+            if (b.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE || unitAt(b.nodeId()) == 0) continue;
+            if (moles == null) {
+                moles = new TreeMap<>();
+                energy = new HashMap<>();
+                solids = new HashMap<>();
+            }
+            var sum = moles.computeIfAbsent(b.nodeId(), id -> new double[axis.size()]);
+            var n = PortAccounts.onWorld(island, own, axis, b.moles());
+            for (int i = 0; i < n.length; i++) sum[i] += n[i];
+            energy.merge(b.nodeId(), b.totalEnergyJoule(), Double::sum);
+            PortAccounts.solids(solids, b);
+        }
+        if (moles == null) return List.of();
+        Map<Long, TagSet[]> moved = tagged() ? PortAccounts.tagsMoved(island, own, axis, tags, result, moles) : Map.of();
+        var out = new ArrayList<Transfer>(moles.size());
+        for (var e : moles.entrySet()) out.add(new Transfer(e.getKey(), e.getValue(), energy.get(e.getKey()), solids.get(e.getKey()), moved.get(e.getKey())));
+        return out;
+    }
+
+    /** An account after a booking, and what the booking moved into it and out of it (each null for none). */
+    record Settled(DesalterUnit.Held held, Contents in, Contents out) {
+    }
+
+    /**
+     * Books transfer {@code t} on account {@code h}, unit {@code unit}'s {@code port}.
+     * <p>A void takes: the booking is what left the island, and its crystals melt into the account (as a column inlet's). What
+     * went the other way, moles or solids, no account gave: it is logged REVERSED and booked as minted.
+     * <p>A generator gives exactly what the island booked, component by component, and exactly its energy; what flowed back
+     * returns into its account ({@link PortAccounts#give}). The gift carries the booking's whole energy; the return (its
+     * moles with its crystals melted in, its inert solids, and the tags booked into the port, which may come without moles)
+     * its crystals' melting energy.
+     */
+    final Settled settle(long unit, Object port, boolean generator, DesalterUnit.Held h, Transfer t) {
+        var held = h.account().moles();
+        double energy = h.account().energy();
+        var stock = h.solids();
+        var kept = tagged() ? tagsOf(h) : null;
+        Contents in = null, out = null;
+        if (!generator) {
+            var arrived = PortAccounts.returned(t.moles);
+            var back = PortAccounts.back(t.moles);
+            double reversed = 0;
+            for (double n : back) reversed += n;
+            if (reversed > 1e-12 || !t.solids[0].empty())
+                IChemE.LOGGER.error("{} status=REVERSED unit={} nozzle={} side=void mol={} solidsKg={}", name, unit, port, reversed, t.solids[0].massKg());
+            if (reversed > 0) topology.minted(back);
+            var melted = PortAccounts.melt(t.solids[1], axis, weights, arrived);
+            in = new Contents(arrived, -t.energy + melted.energy(), melted.inert(), kept == null ? null : PortAccounts.arrived(tags, t.tags, axis.size()));
+            for (int i = 0; i < held.length; i++) held[i] += arrived[i];
+            energy += in.energy;
+            stock = stock.plus(in.solids);
+            if (kept != null) kept = kept.plus(in.tags);
+        } else {
+            var minted = new double[t.moles.length];
+            TagSet gave = t.tags == null ? null : t.tags[0], came = t.tags == null ? null : t.tags[1];
+            var gift = PortAccounts.give(held, energy, kept, stock, t.moles, t.energy, t.solids, gave, came, tags, axis, weights, (i, was, g) -> {
+                overdrawn++;
+                IChemE.LOGGER.error("{} status=OVERDRAWN unit={} nozzle={} component={} held={} given={}", name, unit, port, i, was, g);
+            }, minted);
+            clamped += gift.clamped();
+            topology.minted(minted);
+            if (gift.back() > 1e-12 || !gift.returnedSolids().empty()) {
+                returned++;
+                IChemE.LOGGER.warn("{} status=RETURNED unit={} nozzle={} side=generator mol={}", name, unit, port, gift.back());
+            }
+            energy = gift.energy();
+            kept = gift.tags();
+            stock = gift.stock();
+            out = new Contents(gift.given(), t.energy, t.solids[0], gave);
+            if (gift.returnedAny() || kept != null && came != null && !came.zero())
+                in = new Contents(gift.returned(), gift.returnedEnergy(), gift.returnedSolids(), kept == null ? null : came);
+        }
+        return new Settled(new DesalterUnit.Held(new Account(held, energy), stock, kept == null ? null : AccountTags.of(kept, h.tags(), tags)), in, out);
+    }
+
+    /**
+     * Account {@code h} after a cycle moved {@code c} into it ({@code arrival}) or out of it. A clamp at 0 makes moles no
+     * account gave: it is logged OVERDRAWN past the rounding and booked as minted, as a booking's is.
+     */
+    final DesalterUnit.Held shifted(long unit, Object port, DesalterUnit.Held h, boolean arrival, Contents c) {
+        var held = h.account().moles();
+        double sign = arrival ? 1 : -1;
+        var minted = new double[held.length];
+        for (int i = 0; i < held.length; i++) {
+            held[i] += sign * c.moles[i];
+            if (held[i] < 0) {
+                if (held[i] < -1e-12 * Math.max(1, c.moles[i])) {
+                    overdrawn++;
+                    IChemE.LOGGER.error("{} status=OVERDRAWN unit={} nozzle={} component={} short={}", name, unit, port, i, -held[i]);
+                }
+                clamped -= held[i];
+                minted[i] -= held[i];
+                held[i] = 0;
+            }
+        }
+        topology.minted(minted);
+        return new DesalterUnit.Held(new Account(held, h.account().energy() + sign * c.energy), arrival ? h.solids().plus(c.solids) : h.solids().less(c.solids),
+                tagged() ? shiftedTags(h, c.tags, arrival) : null);
+    }
+
+    /**
+     * Account {@code h}'s tags after {@code tag} (null: none) arrived into it or was given from it: only the rows the move
+     * touches are computed, on the account's own sparse rows, by the dense arithmetic's rule ({@link TagModel#less}: a gift
+     * clamps a row that is no account at 0; a row of all zeros leaves). An untagged account takes its defaults first.
+     */
+    private AccountTags shiftedTags(DesalterUnit.Held h, TagSet tag, boolean arrival) {
+        if (h.tags() == null) {
+            var kept = tagsOf(h);
+            if (tag != null) kept = arrival ? kept.plus(tag) : less(kept, tag);
+            return AccountTags.of(kept, null, tags);
+        }
+        if (tag == null) return h.tags();
+        var rows = h.tags().byId();
+        int n = tag.carriers();
+        for (int q = 0; q < tag.tags(); q++) {
+            boolean any = false;
+            for (int c = 0; c < n && !any; c++) any = tag.get(q, c) != 0;
+            if (!any) continue;
+            String id = tags.tags().get(q).id();
+            var row = rows.get(id);
+            if (row == null) row = new double[n];
+            boolean zero = true;
+            for (int c = 0; c < n; c++) {
+                double d = arrival ? row[c] + tag.get(q, c) : row[c] - tag.get(q, c);
+                row[c] = arrival || tags.accountAt(q) ? d : Math.max(0, d);
+                zero &= row[c] == 0;
+            }
+            if (zero) rows.remove(id);
+            else rows.put(id, row);
+        }
+        return new AccountTags(rows);
+    }
+
+    final TagSet less(TagSet a, TagSet b) {
+        return tags.set(tags.less(a.kg(), b.kg()));
+    }
+}

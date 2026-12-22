@@ -8,7 +8,6 @@ import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -230,10 +229,5 @@ public final class CatalystShopDraft {
         } catch (NumberFormatException e) {
             throw new Refusal("number", label, t);
         }
-    }
-
-    /** The draft's id of a form, support or the like as the keys write it: its name in lower case. */
-    public static String key(Enum<?> value) {
-        return value.name().toLowerCase(Locale.ROOT);
     }
 }

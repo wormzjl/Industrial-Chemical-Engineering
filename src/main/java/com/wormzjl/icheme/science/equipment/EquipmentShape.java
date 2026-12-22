@@ -143,11 +143,13 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, value, zoneHeights, thermowells, quenchMask);
     }
 
-    /** The most beds a trickle-bed reactor states zones for, and the least and most height of one, m (shape fields 21, W1.1). */
+    /** The most beds a trickle-bed reactor states zones for, and the least and most height of one, m (shape fields 21). */
     public static final int MAX_ZONES = 4;
     public static final double MIN_ZONE_HEIGHT = .5, MAX_ZONE_HEIGHT = 7;
-    /** The most thermowells a trickle-bed reactor states (shape fields 21, W1.1). */
+    /** The most thermowells a trickle-bed reactor states (shape fields 21). */
     public static final int MAX_THERMOWELLS = 12;
+    /** A trickle-bed reactor's narrowest (a pilot size) and widest inside diameter, m. */
+    public static final double MIN_REACTOR_DIAMETER = .4, MAX_REACTOR_DIAMETER = 5;
     /** Every quench distributor injecting: the default {@link #quenchMask}, one bit for each of the {@link #MAX_ZONES} − 1. */
     public static final int ALL_QUENCH = (1 << MAX_ZONES - 1) - 1;
 
@@ -160,7 +162,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
                 demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater, List.of(), List.of(), ALL_QUENCH);
     }
 
-    /** This trickle-bed reactor with its zones stated, m, top first (shape fields 21, W1.1; empty: computed); every other field kept. */
+    /** This trickle-bed reactor with its zones stated, m, top first (shape fields 21; empty: computed); every other field kept. */
     public EquipmentShape withZones(List<Double> value) {
         return value.equals(zoneHeights) ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
                 outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater,
@@ -188,11 +190,6 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         return value == quenchMask ? this : new EquipmentShape(kind, diameter, tangentLength, orientation, front, support, trays, connections, bank, boot,
                 outlet, towerBank, duty, exchangerType, still, material, demister, exchangerBypass, operatingPressure, feedRate, washRatio, service, boilerHeater,
                 zoneHeights, thermowells, value);
-    }
-
-    /** Whether the distributor under zone {@code zone} (from 1, top first) injects quench. */
-    public boolean injects(int zone) {
-        return (quenchMask >> zone - 1 & 1) != 0;
     }
 
     /** A shape in its kind's default service ({@link Service#REBOILER}): every shape before shape fields 20. */
@@ -1349,7 +1346,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public double levelHeight() {
         if (kind.coolingTower()) return com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH;
-        // A trickle-bed reactor's (batch 2026-12-11-catalyst-trickle-bed, W2) is its drum's: a designed unit's overall length is its
+        // A trickle-bed reactor's is its drum's: a designed unit's overall length is its
         // footprint's, not its vessel's height.
         if (kind == Kind.KETTLE || kind == Kind.TRICKLE_BED_REACTOR) return fluidGeometry().height();
         if (kind.converter()) return tangentLength;

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * One bed section's wear over one step (batch 2026-12-12-catalyst-records, K2.7; CATALYST_REACTOR_PLAN.md 3.3): the metals the oil
+ * One bed section's wear over one step: the metals the oil
  * lays down, the asphaltenes it converts, the coke, sintering and sulfiding. The loop body of the law check's {@code life}
  * ({@code tools/catalyst-law/law.mjs}), pinned by its fixture's {@code wear} case. SI; no rounding (an item carries its
  * slice's state exact). The oil's viscosity and the rate constants are arguments: this class calls no property and
@@ -23,9 +23,7 @@ public final class Wear {
     public static final double COKE_DENSITY = 1000;
     /** The least effectiveness a class's shell is counted with. */
     public static final double SHELL_FLOOR = 1e-3;
-    /** The metals' and the asphaltenes' reference temperature, K (380 °C). */
-    public static final double METALS_KELVIN = 653.15;
-    /** Sulfiding starts above this temperature, K (about 230 °C, plan 3.3). */
+    /** Sulfiding starts above this temperature, K (about 230 °C). */
     public static final double SULFIDING_KELVIN = 503.15;
     /** Sulfiding's time constant with hydrogen sulfide in the gas, and the loss's without it, h (stated, no source). */
     public static final double SULFIDING_HOURS = 10, UNSULFIDING_HOURS = 1000;
@@ -103,8 +101,7 @@ public final class Wear {
      * The bed section's state after the step: the mouth layer's share set on the first step (the thinnest shell a class reaches);
      * each class's deposit laid over its own shell, the mouth layer taking its share of each; the metals by metal; the coke
      * toward its level, never above the open pore volume; the hours counted. The deposit is held to the pore volume open in
-     * {@code state} at this step's own oil: {@code pass} may have been made for less oil or an earlier state (final review
-     * FR-22), and what the pores cannot take is not laid.
+     * {@code state} at this step's own oil: {@code pass} may have been made for less oil or an earlier state, and what the pores cannot take is not laid.
      */
     public static CatalystState lay(Pellet pellet, CatalystState state, List<MetalClass> classes, Pass pass, Conditions c) {
         double mouthShare = state.mouthShare();
@@ -121,20 +118,6 @@ public final class Wear {
         var laid = new CatalystState(state.coke(), nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours(), state.reduced());
         double coke = CokeLaw.step(state.coke(), c.cokeLevel(), c.hours(), open(pellet, laid));
         return new CatalystState(coke, nickel, vanadium, mouth, mouthShare, state.sintered(), state.sulfided(), state.processHours() + c.hours(), state.reduced());
-    }
-
-    /** A step: the bed section's state after it, what it removed, and what each class carries on (kg per kg of oil). */
-    public record Step(CatalystState state, Pass pass, double[] notRemoved) {}
-
-    /**
-     * One step of the bed section in {@code state} meeting oil whose classes carry {@code metal}: {@link #pass} then {@link #lay}.
-     * What the bed section did not remove (the oil's metal less the deposit, the pores' refusal included) is returned to carry on.
-     */
-    public static Step step(Pellet pellet, CatalystState state, List<MetalClass> classes, double[] metal, Conditions c) {
-        var pass = pass(pellet, state, classes, metal, c);
-        double[] left = new double[metal.length];
-        for (int q = 0; q < metal.length; q++) left[q] = metal[q] - pass.removed()[q];
-        return new Step(lay(pellet, state, classes, pass, c), pass, left);
     }
 
     /** The pore volume still open in {@code state}, m³/kg: the pellet's less the metals' sulfides and the coke. */
@@ -157,7 +140,8 @@ public final class Wear {
 
     /**
      * Sulfiding over {@code hours} at {@code kelvin}: above {@link #SULFIDING_KELVIN} with hydrogen sulfide in the gas the
-     * sulfided share rises toward 1 with {@link #SULFIDING_HOURS}, taking {@link #sulfurDemand} per share; in hot gas without
+     * sulfided share rises toward 1 with {@link #SULFIDING_HOURS}, taking {@code sulfurDemand} per share
+     * (the sulfur it holds when full, {@link #sulfurByRole}); in hot gas without
      * it the share falls with {@link #UNSULFIDING_HOURS}, giving the sulfur back and leaving the metal reduced
      * ({@link CatalystState#sulfidedTo}).
      */
@@ -168,20 +152,15 @@ public final class Wear {
         return new Sulfiding(state.sulfidedTo(share), (share - state.sulfided()) * sulfurDemand);
     }
 
-    /**
-     * The sulfur a fully sulfided catalyst of {@code design} holds, kg per kg: two per base metal atom (MoS2, WS2) and one
-     * per promoter atom (stated, no source: NiS and CoS taken for Ni3S2 and Co9S8). Noble metals hold none.
-     */
-    public static double sulfurDemand(CatalystDesign design, CatalystCatalog catalog) {
-        return sulfurByRole(design, catalog).total();
-    }
-
     /** The sulfur a fully sulfided catalyst holds, kg per kg, on its base metal ({@code base}) and on its promoter ({@code promoter}). */
     public record SulfurHeld(double base, double promoter) {
         public double total() { return base + promoter; }
     }
 
-    /** {@link #sulfurDemand} by role: the base metal's sulfur and the promoter's. */
+    /**
+     * The sulfur a fully sulfided catalyst of {@code design} holds, by role: two per base metal atom (MoS2, WS2) and one per
+     * promoter atom (stated, no source: NiS and CoS taken for Ni3S2 and Co9S8). Noble metals hold none.
+     */
     public static SulfurHeld sulfurByRole(CatalystDesign design, CatalystCatalog catalog) {
         double base = 0, promoter = 0;
         for (var loading : design.loadings()) {
@@ -200,7 +179,7 @@ public final class Wear {
     public static final double HYDROGEN_ATOM = .001008, OXYGEN_ATOM = .015999, CARBON_ATOM = .012011;
 
     /**
-     * A conversion of a zone's catalyst for the ledger (W3.5, W3.6): {@code made} the gases made, mol by compound id, signed
+     * A conversion of a zone's catalyst for the ledger: {@code made} the gases made, mol by compound id, signed
      * (consumed below 0); {@code solid} the change of the catalyst's own mass, kg (coke and sulfur leaving below 0, the oxide's
      * oxygen arriving above 0), so the gases' mass made plus {@code solid} is 0.
      */
@@ -239,7 +218,7 @@ public final class Wear {
      * {@link #sulfiding(SulfurHeld, double, double, double)} of a zone in {@code from}, its sulfided share moved to {@code to}
      * (its state then {@link CatalystState#sulfidedTo}). A rise takes the reduced metal first: Mo + 2 H2S → MoS2 + 2 H2 and
      * Ni + H2S → NiS + H2, per sulfur atom one hydrogen sulfide taken and one hydrogen made, no water and no oxygen, since a
-     * strip left the metal with none (final review FR-15); the oxide after it, as there.
+     * strip left the metal with none; the oxide after it, as there.
      */
     public static Conversion sulfiding(SulfurHeld held, CatalystState from, double to, double catalystKilograms) {
         double metal = Math.min(from.reduced(), to - from.sulfided());
@@ -258,7 +237,7 @@ public final class Wear {
     public record ZoneStep(CatalystState state, Conversion sulfiding) {}
 
     /**
-     * One zone of {@code catalystKilograms}, one step of the unit's cadence (W3.4 to W3.6, for {@code ReactorOperation}):
+     * One zone of {@code catalystKilograms}, one step of the unit's cadence (for {@code ReactorOperation}):
      * {@code pass} and {@code solved} are the zone's from the cycle's bed solve (its deposit rates, made for {@code solved.hours()});
      * the step lasts {@code hours} process hours, the oil scaled to it. The metals and the coke laid ({@link #lay}), then
      * sintering ({@link #sinter}) and sulfiding ({@link #sulfide}) at the zone's temperature {@code solved.kelvin()}, with

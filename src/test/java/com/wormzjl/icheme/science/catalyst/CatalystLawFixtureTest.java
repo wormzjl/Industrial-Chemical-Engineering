@@ -11,14 +11,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@code science/catalyst} against the law check's fixture (batch 2026-12-12-catalyst-records, K2): every pellet field of
+ * {@code science/catalyst} against the law check's fixture: every pellet field of
  * every fixture design, the reference design record through {@link Pellet#of}, the effectiveness case, the coke levels and
  * the wear case's steps of the bed's one state and the law check's constants, at a relative 1e-9 (the fixture is JavaScript's {@code Math}; this code is
  * {@code DeterministicMath}). The fixture is a byte-for-byte copy of {@code tools/catalyst-law/catalyst-law.json}.
@@ -117,8 +116,8 @@ class CatalystLawFixtureTest {
     /**
      * The wear case: pellet A on the residue at its stated properties, the fixture's {@code slices} (1: one state for the
      * bed, as a zone has), the trace's steps of {@code stepHours}, a fresh state at {@link CokeLaw#FAST} of the level. The
-     * loop is the law check's {@code life} without its hold (K3 owns the loop with the bed solve; here it is the test's, so
-     * that {@link Wear#step} is checked as K3 will call it).
+     * loop is the law check's {@code life} without its hold (here it is the test's, so
+     * that {@link Wear#pass} and {@link Wear#lay} are checked as the bed solve and the life call them).
      */
     @Test void theWearCasesStepsMatch() {
         var wear = CASES.getAsJsonObject("wear");
@@ -151,23 +150,24 @@ class CatalystLawFixtureTest {
                 d(CONSTANTS, "D_ASPH") * 1e-9);
         var fresh = CatalystState.fresh(1);
         var states = new ArrayList<CatalystState>();
-        for (int s = 0; s < n; s++) states.add(new CatalystState(CokeLaw.start(level), 0, 0, 0, 0, 0, 1, 0));
+        for (int s = 0; s < n; s++) states.add(new CatalystState(CokeLaw.FAST * level, 0, 0, 0, 0, 0, 1, 0));
         assertEquals(0, fresh.coke());
         var trace = wear.getAsJsonArray("firstSlice");
         assertTrue(trace.size() > 0);
         for (int k = 0; k < trace.size(); k++) {
             double[] metal = new double[classes.size()];
             for (int q = 0; q < metal.length; q++) metal[q] = metalIn * classes.get(q).share();
-            Wear.Step first = null;
+            Wear.Pass first = null;
             for (int s = 0; s < n; s++) {
-                var step = Wear.step(pellet, states.get(s), classes, metal, c);
-                metal = step.notRemoved();
-                states.set(s, step.state());
-                if (s == 0) first = step;
+                var pass = Wear.pass(pellet, states.get(s), classes, metal, c);
+                states.set(s, Wear.lay(pellet, states.get(s), classes, pass, c));
+                // what the bed section did not remove goes on to the next
+                for (int q = 0; q < metal.length; q++) metal[q] -= pass.removed()[q];
+                if (s == 0) first = pass;
             }
             var t = trace.get(k).getAsJsonObject();
-            var st = first.state();
-            var a = first.pass().activity();
+            var st = states.get(0);
+            var a = first.activity();
             String what = "step " + k;
             near(d(t, "hours"), st.processHours(), what + " hours");
             near(d(t, "metal"), st.metal(), what + " metal");
@@ -178,8 +178,8 @@ class CatalystLawFixtureTest {
             near(d(t, "mouthPore"), a.mouthPore() * 1e9, what + " mouth pore");
             near(d(t, "sitesLeft"), a.sites(), what + " sites left");
             for (int q = 0; q < 4; q++) {
-                near(t.getAsJsonArray("removed").get(q).getAsDouble(), first.pass().removed()[q], what + " removed " + q);
-                near(t.getAsJsonArray("effectiveness").get(q).getAsDouble(), first.pass().effectiveness()[q], what + " effectiveness " + q);
+                near(t.getAsJsonArray("removed").get(q).getAsDouble(), first.removed()[q], what + " removed " + q);
+                near(t.getAsJsonArray("effectiveness").get(q).getAsDouble(), first.effectiveness()[q], what + " effectiveness " + q);
             }
         }
     }

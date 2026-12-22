@@ -17,8 +17,9 @@ import org.jetbrains.annotations.Nullable;
  * and the render tool place the rows the screen draws. The Design and Test pages put the door column at the left and the
  * glass ({@link PelletGlass}) at the right; the Make and Regenerate pages put the shop's two slots and the player's
  * inventory at the left ({@link CatalystShopGeometry}: container slots stand where the menu placed them, so they keep one
- * place at every window) and the door column at the right of them. A refusal, a wait or an answer is a column's last row,
- * so nothing above it moves while the player types or waits. On a screen under {@link #compact} width the Design and Test
+ * place at every window) and the door column at the right of them. What the shop says (a refusal, a wait, an answer, a test's
+ * progress) stands on the message display over the door on Design and Test, where it is in view wherever the column is
+ * scrolled, and on the column's last row on Make and Regenerate, which have no display. On a screen under {@link #compact} width the Design and Test
  * pages show the column or the glass, one at a time behind two keys.
  */
 public final class CatalystShopColumn {
@@ -107,7 +108,7 @@ public final class CatalystShopColumn {
         return List.of(new Rect(10, TOP - 1, w, 15), new Rect(10 + w + 4, TOP - 1, width - 20 - w - 4, 15));
     }
 
-    /** The message display: the Design and Test pages only (the other two answer on their column's last row). */
+    /** The message display, on the Design and Test pages: the draft's refusal, a wait, an answer or a test's progress. */
     public static Rect display(int width) {
         return new Rect(10, 59, width - 20, 9);
     }
@@ -120,21 +121,13 @@ public final class CatalystShopColumn {
      * What the Design page shows: the form; the support's label, whether the supports are listed to pick from (with their ids
      * and labels) and whether it carries a zeolite; whether the texture is the finished catalyst's; the loaded phases and the
      * phases that may be added (listed while {@code pickingMetal}); the additives shown and those that may be added (listed
-     * while {@code pickingAdditive}); the preparation and the delivery; the refusal of the draft (empty: none); whether the
-     * player may edit.
+     * while {@code pickingAdditive}); the preparation and the delivery; whether the draft reads and checks; whether the
+     * player may edit; the draft's name.
      */
     public record Design(CatalystDesign.Form form, String support, boolean pickingSupport, List<Entry> supports, boolean zeolite, boolean finished,
                          List<Entry> metals, boolean pickingMetal, List<Entry> addableMetals, List<Entry> additives, boolean pickingAdditive,
-                         List<Entry> addableAdditives, CatalystDesign.Preparation preparation, CatalystDesign.Delivery delivery, String refusal, boolean editable,
+                         List<Entry> addableAdditives, CatalystDesign.Preparation preparation, CatalystDesign.Delivery delivery, boolean valid, boolean editable,
                          String name) {
-        /** A draft with no name read (the gates' and the renders' pages). */
-        public Design(CatalystDesign.Form form, String support, boolean pickingSupport, List<Entry> supports, boolean zeolite, boolean finished,
-                      List<Entry> metals, boolean pickingMetal, List<Entry> addableMetals, List<Entry> additives, boolean pickingAdditive,
-                      List<Entry> addableAdditives, CatalystDesign.Preparation preparation, CatalystDesign.Delivery delivery, String refusal, boolean editable) {
-            this(form, support, pickingSupport, supports, zeolite, finished, metals, pickingMetal, addableMetals, additives, pickingAdditive, addableAdditives,
-                    preparation, delivery, refusal, editable, "");
-        }
-
         public Design {
             supports = List.copyOf(supports);
             metals = List.copyOf(metals);
@@ -181,17 +174,13 @@ public final class CatalystShopColumn {
         return new Column.Button("close", t.get(KEY + "close"), true, null);
     }
 
-    /** The Design page with no saved design. */
-    public static Shown design(Design in, HeatControlColumn.Texts t) {
-        return design(in, List.of(), t);
-    }
-
     /**
      * The Design page: the draft's name, form, support, texture, metals, additives and preparation; then the shop's saved
      * designs ({@code saved}, their names in order: a press loads one into the draft, Delete removes the one the draft is
-     * named as), under the widgets since the list's length varies; the refusal last.
+     * named as), under the widgets since the list's length varies; last the catalog's reference designs ({@code references}, by
+     * record id), which a press loads the same way: the designs the simulator's reactor offers too.
      */
-    public static Shown design(Design in, List<String> saved, HeatControlColumn.Texts t) {
+    public static Shown design(Design in, List<String> saved, List<Entry> references, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         boolean e = in.editable();
         rows.add(new Column.Group(t.get(KEY + "group.name"), t.get(KEY + "group.name.hint"), List.of(new Column.Wide("name", t.get(KEY + "name.hint")))));
@@ -236,29 +225,23 @@ public final class CatalystShopColumn {
         for (int i = 0; i < saved.size(); i++)
             list.add(new Column.Choice(saved.get(i), t.get(KEY + "saved.load.hint"), saved.get(i).equals(draftName), e ? "load:" + i : null));
         rows.add(new Column.Group(t.get(KEY + "group.saved"), t.get(KEY + "group.saved.hint", com.wormzjl.icheme.world.level.block.entity.CatalystShopTags.MOST), list));
-        rows.add(last(in.refusal()));
-        var footer = List.of(close(t), push("copy", e, t), push("save", e && in.refusal().isEmpty(), t));
+        var offered = new ArrayList<Column.Row>();
+        for (var r : references) offered.add(new Column.Choice(r.label(), t.get(KEY + "saved.load.hint"), r.label().equals(draftName), e ? "reference:" + r.id() : null));
+        if (!offered.isEmpty()) rows.add(new Column.Group(t.get(KEY + "group.references"), t.get(KEY + "group.references.hint"), offered));
+        var footer = List.of(close(t), push("copy", e, t), push("save", e && in.valid(), t));
         return new Shown(rows, footer, "save");
     }
 
-    /** The column's last row: {@code text} in the warning colour, or an empty line of the same room. */
-    static Column.Row last(String text) {
-        return text.isEmpty() ? new Column.Paragraph(" ", Palette.MUTED) : new Column.Paragraph(text, Palette.WARN);
+    /** The Make and Regenerate columns' last row: the answer line, amber for a wait or a refusal, or an empty line of the same room. */
+    private static Column.Row answer(String text, boolean warns) {
+        return text.isEmpty() ? new Column.Paragraph(" ", Palette.MUTED) : new Column.Paragraph(text, warns ? Palette.WARN : Palette.ACCENT);
     }
 
-    /** The column's last row in a colour: an answer that is not a refusal. */
-    static Column.Row last(String text, int colour) {
-        return text.isEmpty() ? new Column.Paragraph(" ", Palette.MUTED) : new Column.Paragraph(text, colour);
+    /** What the Test page shows: the feed whose conditions it reads, and whether the player may run a test. */
+    public record Test(CatalystTrial.Feed feed, boolean canRun) {
     }
 
-    /**
-     * What the Test page shows: the feed whose conditions it reads; whether the player may run a test; the run's state in
-     * words and whether it is a wait (empty: none yet).
-     */
-    public record Test(CatalystTrial.Feed feed, boolean canRun, String state, boolean waiting) {
-    }
-
-    /** The Test page: Run test, the catalyst's state, the feeds' keys and the shown feed's fixed conditions; the run's state last. */
+    /** The Test page: Run test, the catalyst's state, the feeds' keys and the shown feed's fixed conditions. */
     public static Shown test(Test in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
         rows.add(new Column.Group(t.get(KEY + "group.test"), t.get(KEY + "group.test.hint"), List.of(new Column.Buttons(List.of(push("run", in.canRun(), t))),
@@ -273,7 +256,6 @@ public final class CatalystShopColumn {
                 new Column.Reading("pressure", t.get(KEY + "pressure"), String.format(Locale.ROOT, "%.0f", f.pascal / 1e5), "bar", t.get(KEY + "pressure.hint")),
                 new Column.Reading("space_velocity", t.get(KEY + "space_velocity"), String.format(Locale.ROOT, "%.1f", f.spaceVelocity), "/h", t.get(KEY + "space_velocity.hint")),
                 new Column.Reading("gas_to_oil", t.get(KEY + "gas_to_oil"), String.format(Locale.ROOT, "%.0f", f.gasToOil), "Nm³/m³", t.get(KEY + "gas_to_oil.hint")))));
-        rows.add(last(in.state(), in.waiting() ? Palette.WARN : Palette.MUTED));
         return new Shown(rows, List.of(close(t)), null);
     }
 
@@ -283,25 +265,28 @@ public final class CatalystShopColumn {
     }
 
     /**
-     * What the Make page shows: the draft's name (empty: no valid draft), the count to make, the delivery, whether the player
-     * may make, and the answer line (empty: none) with whether it waits or refuses.
+     * What the Make page shows: the draft's name (empty: no valid draft), the count to make, the draft's delivery, whether the
+     * player may make, and the answer line (empty: none) with whether it waits or refuses.
      */
     public record Make(String design, String count, CatalystDesign.Delivery delivery, boolean editable, boolean canMake, String answer, boolean waiting,
                        boolean refused) {
     }
 
-    /** The Make page: the count, the delivery and Make, then the draft it makes (its length varies, so under the widgets); the answer last. */
+    /**
+     * The Make page: the count and Make, then the draft it makes (its length varies, so under the widgets) and how it is
+     * delivered, both as the Design page sets them; the answer last.
+     */
     public static Shown make(Make in, HeatControlColumn.Texts t) {
         var rows = new ArrayList<Column.Row>();
-        boolean presulfided = in.delivery() == CatalystDesign.Delivery.PRESULFIDED;
-        rows.add(new Column.Group(t.get(KEY + "group.make"), t.get(KEY + "group.make.hint"), List.of(
+        var made = new ArrayList<Column.Row>(List.of(
                 in.editable() ? new Column.Field("count", t.get(KEY + "count"), "", t.get(KEY + "count.hint"))
                         : new Column.Reading("count", t.get(KEY + "count"), in.count(), "", t.get(KEY + "count.hint")),
-                new Column.Selector(t.get(KEY + "delivery"), position("make_delivery:oxide", t.get(KEY + "delivery.oxide"), !presulfided, in.editable(), t.get(KEY + "delivery.oxide.hint")),
-                        position("make_delivery:presulfided", t.get(KEY + "delivery.presulfided"), presulfided, in.editable(), t.get(KEY + "delivery.presulfided.hint"))),
                 new Column.Buttons(List.of(push("make", in.canMake() && !in.waiting(), t))),
-                new Column.Paragraph(in.design().isEmpty() ? t.get(KEY + "make.none") : in.design(), in.design().isEmpty() ? Palette.WARN : Palette.TEXT))));
-        rows.add(last(in.answer(), in.waiting() ? Palette.WARN : in.refused() ? Palette.WARN : Palette.ACCENT));
+                new Column.Paragraph(in.design().isEmpty() ? t.get(KEY + "make.none") : in.design(), in.design().isEmpty() ? Palette.WARN : Palette.TEXT)));
+        made.add(in.design().isEmpty() ? new Column.Gap(Column.Metrics.COMPACT.line())
+                : new Column.Line(t.get(KEY + "delivery." + in.delivery().name().toLowerCase(Locale.ROOT)), Palette.MUTED));
+        rows.add(new Column.Group(t.get(KEY + "group.make"), t.get(KEY + "group.make.hint"), made));
+        rows.add(answer(in.answer(), in.waiting() || in.refused()));
         return new Shown(rows, List.of(close(t)), null);
     }
 
@@ -317,7 +302,7 @@ public final class CatalystShopColumn {
                 new Column.Reading("burn_hours", t.get(KEY + "burn.hours"), String.format(Locale.ROOT, "%.0f", com.wormzjl.icheme.science.catalyst.Regeneration.SHOP_HOURS), "h", t.get(KEY + "burn.hint")),
                 new Column.Buttons(List.of(push("regenerate", in.canRegenerate() && !in.waiting(), t))),
                 new Column.Paragraph(in.input(), Palette.TEXT))));
-        rows.add(last(in.answer(), in.waiting() ? Palette.WARN : in.refused() ? Palette.WARN : Palette.ACCENT));
+        rows.add(answer(in.answer(), in.waiting() || in.refused()));
         return new Shown(rows, List.of(close(t)), null);
     }
 }

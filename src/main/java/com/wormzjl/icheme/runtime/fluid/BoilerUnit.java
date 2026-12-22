@@ -17,7 +17,7 @@ import java.util.*;
  * item), null where the engine owns none (every other heater, and a unit saved before the field). {@code state}: the cycle's engine state, saved apart from the facts and dropped
  * on any mismatch; null for none.
  */
-public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.Held contents,double scaleKg,double heatLeft,ItemSlots slots,State state) {
+public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.Held contents,double scaleKg,double heatLeft,ItemSlots slots,State state) implements LoggedUnitCut.Unit<BoilerCut.Nozzle,BoilerUnit.Entry,BoilerUnit> {
     /**
      * The cycle's engine state: the next cycle's tick; the level's and the dissolved salts' last samples; the plans in force
      * (the feed's target, kg/s; the firing, W; the fuel's target, kg/s); the last cycle's credits' and takes' enthalpy over the
@@ -34,7 +34,7 @@ public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.H
      * {@code end} (a cycle's take or credit is at one tick); its moles on the world list, energy, inert solids, tags by id
      * (null: none stated) and mass.
      */
-    public record Entry(BoilerCut.Nozzle nozzle,long start,long end,boolean arrival,double[] moles,double energy,SolidInventory solids,AccountTags tags,double mass) {
+    public record Entry(BoilerCut.Nozzle nozzle,long start,long end,boolean arrival,double[] moles,double energy,SolidInventory solids,AccountTags tags,double mass) implements LoggedUnitCut.Booking<BoilerCut.Nozzle> {
         public Entry{Objects.requireNonNull(nozzle);moles=moles.clone();Objects.requireNonNull(solids);if(end<start)throw new IllegalArgumentException("A boiler booking ends before it starts");}
         @Override public double[] moles(){return moles.clone();}
     }
@@ -53,13 +53,14 @@ public record BoilerUnit(long id,List<DesalterUnit.Held> accounts,DesalterUnit.H
     }
     /** The first fuel slot's stack as SNBT ("" empty), null where the unit has no slots. */
     String fuelStack(){return slots==null?null:slots.first();}
-    DesalterUnit.Held held(BoilerCut.Nozzle nozzle){return accounts.get(nozzle.ordinal());}
-    BoilerUnit with(BoilerCut.Nozzle nozzle,DesalterUnit.Held held){var list=new ArrayList<>(accounts);list.set(nozzle.ordinal(),held);return new BoilerUnit(id,list,contents,scaleKg,heatLeft,slots,state);}
+    @Override public DesalterUnit.Held held(BoilerCut.Nozzle nozzle){return accounts.get(nozzle.ordinal());}
+    @Override public BoilerUnit with(BoilerCut.Nozzle nozzle,DesalterUnit.Held held){var list=new ArrayList<>(accounts);list.set(nozzle.ordinal(),held);return new BoilerUnit(id,list,contents,scaleKg,heatLeft,slots,state);}
     BoilerUnit withContents(DesalterUnit.Held value){return new BoilerUnit(id,accounts,value,scaleKg,heatLeft,slots,state);}
     BoilerUnit withScale(double value){return new BoilerUnit(id,accounts,contents,value,heatLeft,slots,state);}
     BoilerUnit withHeatLeft(double value){return new BoilerUnit(id,accounts,contents,scaleKg,value,slots,state);}
     public BoilerUnit withSlots(ItemSlots value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,value,state);}
+    @Override public BoilerUnit withLogs(List<Entry> logs){return state==null?this:withState(new State(state.nextCycle(),state.level(),state.salts(),state.feed(),state.firing(),state.fuel(),state.out(),state.in(),logs));}
     BoilerUnit withState(State value){return new BoilerUnit(id,accounts,contents,scaleKg,heatLeft,slots,value);}
     /** The accounts and the contents: every place the unit holds material, for the world's totals (the scale apart). */
-    List<DesalterUnit.Held> holdings(){var all=new ArrayList<>(accounts);all.add(contents);return all;}
+    @Override public List<DesalterUnit.Held> holdings(){var all=new ArrayList<>(accounts);all.add(contents);return all;}
 }

@@ -8,7 +8,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The reactor unit's cycle on its failure paths (the W2 code review): a result that is not finite passes the intake unconverted
  * and books nothing else (W2R-01); a layout edit asks one table, and a table on another zone count never reaches the bed
- * (W2R-03, W2R-08); a saved job on a layout that changed is dropped, not thrown (W2R-03).
+ * (W2R-03, W2R-08); a saved job on a layout that changed is dropped, not thrown (W2R-03). And what its lines and its catalyst
+ * do to it while it runs: a feed that stops and comes back, a hydrogen stream that changes, a load, a refused table.
  */
 class ReactorOperationTest {
     /** Counts the tables asked, solving each at once. */
@@ -29,8 +30,8 @@ class ReactorOperationTest {
                 w.ledger.nextIdentity(), null);
     }
 
-    private static FluidDeviceSpec.Reactor withHeights(FluidDeviceSpec.Reactor x, double[] heights, double[] capacities, double[] valves, double[] sets, int[] wellZones, double[] wellDepths) {
-        return new FluidDeviceSpec.Reactor(x.diameter(), heights, capacities, heights.length > 1 ? x.quenchMask() : 0, valves, wellZones, wellDepths, x.designed(), x.outletSet(),
+    private static FluidDeviceSpec.Reactor withHeights(FluidDeviceSpec.Reactor x, double[] heights, double[] valves, double[] sets, int[] wellZones, double[] wellDepths) {
+        return new FluidDeviceSpec.Reactor(x.diameter(), heights, heights.length > 1 ? x.quenchMask() : 0, valves, wellZones, wellDepths, x.designed(), x.outletSet(),
                 sets, x.inletStep(), x.quenchStep());
     }
 
@@ -189,7 +190,7 @@ class ReactorOperationTest {
         var counting = new Counting();
         op.solves(counting);
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, withHeights(x, new double[]{1.2, 1}, x.zoneCapacities(), x.valveCapacities(), x.quenchSets(), x.wellZones(), x.wellDepths()));
+        edit(rig, withHeights(x, new double[]{1.2, 1}, x.valveCapacities(), x.quenchSets(), x.wellZones(), x.wellDepths()));
         w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
         assertEquals(1, counting.asked, "one table for one layout edit");
         assertTrue(op.shown(rig.id()).converting(), "the bed converts on the new table");
@@ -203,7 +204,7 @@ class ReactorOperationTest {
         w.runTo(3000);
         var op = rig.cuts().operation();
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, withHeights(x, new double[]{2}, new double[]{x.zoneCapacities()[0]}, new double[0], new double[0], new int[]{0}, new double[]{.5}));
+        edit(rig, withHeights(x, new double[]{2}, new double[0], new double[0], new int[]{0}, new double[]{.5}));
         w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS + 10);
         var shown = op.shown(rig.id());
         assertNotNull(shown);
@@ -216,7 +217,7 @@ class ReactorOperationTest {
 
     /**
      * Feed and hydrogen shut (review FR-03): the first cycle that takes neither reads no thermowell and no bed temperature, so the
-     * stopped bed is cold and its loading waits on the outlet set alone.
+     * stopped bed is cold, and it loads once its quench is shut too, at its outlet set.
      */
     @Test
     void aStoppedBedReadsNoTemperature() {
@@ -236,17 +237,27 @@ class ReactorOperationTest {
         assertNull(shown.readings(), "a bed with nothing through it reads no temperature");
         assertTrue(shown.quenchKilogramsPerSecond()[0] > 0 && shown.intake(), "the quench left open still runs, and is shown");
         var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
-        assertNotEquals(ReactorCatalyst.Refusal.HOT, catalyst.refusal(rig.id()), "no thermowell keeps it hot");
+        assertTrue(catalyst.running(rig.id()), "the quench runs");
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, x.withSets(1.5e5, new double[]{0}));
+        edit(rig, x.withSets(SET, new double[]{0}));
         w.runTo(w.ledger.onlineTick() + 2L * ReactorOperation.CYCLE_TICKS);
         assertFalse(op.shown(rig.id()).intake(), "the quench is shut too");
-        assertNull(catalyst.refusal(rig.id()), "a stopped reactor at low pressure loads");
+        assertFalse(catalyst.running(rig.id()), "a stopped reactor loads at 50 bar");
+        // a trace in an account is booked and is no intake
+        var u = w.ledger.reactor(rig.id());
+        var h = u.held(ReactorCut.Nozzle.HYDROGEN);
+        var moles = h.account().moles();
+        int h2 = w.model.components().indexOf("Hydrogen");
+        moles[h2] += .5 * ReactorCut.TRACE_KG / w.model.molecularWeights()[h2];
+        w.ledger.reactor(u.with(ReactorCut.Nozzle.HYDROGEN, new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles, h.account().energy()), h.solids(), h.tags())));
+        w.runTo(w.ledger.onlineTick() + 2L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(0, w.ledger.reactor(rig.id()).held(ReactorCut.Nozzle.HYDROGEN).account().moles()[h2], "the trace is booked");
+        assertFalse(catalyst.running(rig.id()), "and is no intake");
     }
 
     /**
-     * Loading against the outlet set: under the loading pressure a reactor still refuses while its cycles take feed or hydrogen;
-     * with a set of 0 its cycle takes nothing from its accounts, so it is stopped at once and loads.
+     * Loading against the outlet set: a reactor refuses while its cycles take feed or hydrogen, at a low set as at any; with a set
+     * of 0 its cycle takes nothing from its accounts, so it is stopped at once and loads.
      */
     @Test
     void aReactorThatTakesIntakeRefusesLoadingAtAnyOutletSet() {
@@ -263,7 +274,7 @@ class ReactorOperationTest {
             var shown = op.shown(rig.id());
             if (shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond() <= 0) continue;
             taking++;
-            assertEquals(ReactorCatalyst.Refusal.RUNNING, catalyst.refusal(rig.id()), "it takes intake at 1.5 bar");
+            assertTrue(catalyst.running(rig.id()), "it takes intake at 1.5 bar");
         }
         assertTrue(taking > 0, "the reactor takes intake at 1.5 bar");
         edit(rig, x.withSets(0, x.quenchSets()));
@@ -275,7 +286,214 @@ class ReactorOperationTest {
         assertArrayEquals(made, totals(op).made(), "and makes nothing");
         var after = w.ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles();
         for (int i = 0; i < after.length; i++) assertTrue(after[i] <= before[i], "and gives the effluent nothing");
-        assertNull(catalyst.refusal(rig.id()), "a stopped reactor loads");
+        assertFalse(catalyst.running(rig.id()), "a stopped reactor loads");
+    }
+
+    private static void cycles(Rig rig, int n) {
+        rig.w().runTo(rig.w().ledger.onlineTick() + (long) n * ReactorOperation.CYCLE_TICKS);
+    }
+
+    /**
+     * The feed shut with the hydrogen on: the gas keeps its temperature, so the first zone's thermowell reads the inlet's and the
+     * second's the inlet mixed with the quench under the first; no table is asked and the oil's stays, so the feed converts in
+     * the first cycle it is back.
+     */
+    @Test
+    void hydrogenAloneReadsItsInletAndKeepsTheOilsTable() {
+        var rig = rig(true, 150);
+        rig.w().runTo(3000);
+        var op = rig.cuts().operation();
+        assertNotNull(op.table(rig.id()));
+        shut(rig, -2);
+        for (int k = 0; k < 40 && op.shown(rig.id()).feedKilogramsPerSecond() > 0; k++) cycles(rig, 1);
+        // a table the feed's last cycles asked comes in
+        cycles(rig, 3);
+        var table = op.table(rig.id());
+        var counting = new Counting();
+        op.solves(counting);
+        cycles(rig, 5);
+        var shown = op.shown(rig.id());
+        double inlet = rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.HYDROGEN), quench = rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.QUENCH);
+        double mixed = (HYDROGEN_KG * inlet + QUENCH_SET * quench) / (HYDROGEN_KG + QUENCH_SET);
+        System.out.println("REACTOR_GAS wells " + java.util.Arrays.toString(shown.readings().wellKelvin()) + " inlet " + inlet + " quench " + quench + " mixed " + mixed + " " + shown.notices());
+        assertEquals(0, shown.feedKilogramsPerSecond(), "the feed is shut");
+        assertTrue(shown.hydrogenKilogramsPerSecond() > 0 && !shown.converting(), "hydrogen alone: nothing converts");
+        assertEquals(623.15, shown.readings().wellKelvin()[0], 5, "the first zone's thermowell");
+        assertEquals(mixed, shown.readings().wellKelvin()[1], 10, "the second zone's, under the quench");
+        assertFalse(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING), "no oil waits for a table: " + shown.conditions());
+        assertEquals(0, counting.asked, "gas asks no table");
+        assertSame(table, op.table(rig.id()), "the oil's table stays");
+        flow(rig, -2, FEED_KG);
+        for (int k = 0; k < 10 && op.shown(rig.id()).feedKilogramsPerSecond() == 0; k++) cycles(rig, 1);
+        assertTrue(op.shown(rig.id()).feedKilogramsPerSecond() > 0, "the feed is back");
+        assertTrue(op.shown(rig.id()).converting(), "and converts at once: " + op.shown(rig.id()).notices());
+        sound(rig, "hydrogen alone");
+    }
+
+    /** The feed on and off every two cycles: every cycle that takes oil converts it, on temperatures near the inlet's, and the tables asked keep their spacing. */
+    @Test
+    void aFeedOnAndOffKeepsConverting() {
+        var rig = rig(true, 150);
+        rig.w().runTo(3000);
+        var op = rig.cuts().operation();
+        var counting = new Counting();
+        op.solves(counting);
+        int h2s = rig.w().model.components().indexOf("HydrogenSulfide"), oil = 0;
+        double made = totals(op).made()[h2s];
+        for (int round = 0; round < 10; round++)
+            for (double kilograms : new double[]{0, FEED_KG}) {
+                flow(rig, -2, kilograms);
+                for (int k = 0; k < 2; k++) {
+                    cycles(rig, 1);
+                    var shown = op.shown(rig.id());
+                    if (shown.feedKilogramsPerSecond() > 0) {
+                        oil++;
+                        assertTrue(shown.converting(), "round " + round + ": oil converts: " + shown.notices());
+                    }
+                    double well = shown.readings().wellKelvin()[0];
+                    assertTrue(well > 560 && well < 720, "round " + round + ": the first thermowell reads " + well + " K at " + shown.feedKilogramsPerSecond() + " kg/s of oil");
+                }
+            }
+        System.out.println("REACTOR_ON_OFF oil in " + oil + " of 40 cycles, tables asked " + counting.asked);
+        assertTrue(oil >= 10, "the feed came: " + oil);
+        assertTrue(totals(op).made()[h2s] > made, "sulfur is removed");
+        assertTrue(counting.asked <= 1 + 40 * ReactorOperation.CYCLE_TICKS / ReactorOperation.SPACING_TICKS, "tables " + counting.asked);
+        sound(rig, "on and off");
+    }
+
+    /**
+     * Hydrogen sulfide rising in the hydrogen supply, from 0.2 to 0.8 mol %, at the same moles of hydrogen: no new component and no
+     * less hydrogen per kg of oil, only the stream's composition; the table in force is then one solved on the new gas.
+     */
+    @Test
+    void hydrogenSulfideRisingInTheHydrogenAsksATable() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .998, "HydrogenSulfide", .002));
+        w.runTo(4000);
+        var op = rig.cuts().operation();
+        assertNotNull(op.table(rig.id()));
+        assertEquals(.002, sulfide(rig), .001, "the table is on the lean gas");
+        double[] weights = w.model.molecularWeights();
+        double h2 = weights[w.model.components().indexOf("Hydrogen")], h2s = weights[w.model.components().indexOf("HydrogenSulfide")];
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .992, "HydrogenSulfide", .008));
+        flow(rig, 2, HYDROGEN_KG * (.992 * h2 + .008 * h2s) / .992 * .998 / (.998 * h2 + .002 * h2s));
+        var counting = new Counting();
+        op.solves(counting);
+        cycles(rig, 25);
+        System.out.println("REACTOR_SOUR tables asked " + counting.asked + ", hydrogen sulfide in the table's gas " + sulfide(rig));
+        assertTrue(counting.asked >= 1, "a table is asked");
+        assertEquals(.008, sulfide(rig), .005, "the table in force is on the new gas");
+        assertTrue(op.shown(rig.id()).converting(), op.shown(rig.id()).notices().toString());
+        sound(rig, "sour hydrogen");
+    }
+
+    /** The mole share of hydrogen sulfide in the hydrogen stream of the job of the table in force. */
+    private static double sulfide(Rig rig) {
+        var job = ((ReactorOperation.Run) rig.cuts().operation().kept(rig.id())).table.job();
+        double sum = 0;
+        for (double v : job.hydrogen().moles()) sum += v;
+        return job.hydrogen().moles()[job.compounds().indexOf("HydrogenSulfide")] / sum;
+    }
+
+    /**
+     * A reactor built by hand: no design came, so its facts state no design and no valve capacity. It converts on its catalyst and
+     * its set as any other, and its quench passes at its set through the standard valve of its diameter.
+     */
+    @Test
+    void aReactorWithNoDesignConvertsOnStandardValves() {
+        var f = facts(false, 0);
+        var x = new FluidDeviceSpec.Reactor(f.diameter(), f.zoneHeights(), 1, new double[]{0}, f.wellZones(), f.wellDepths(), false, SET, new double[]{QUENCH_SET}, 0, 0);
+        assertEquals(.5 * Math.PI / 4 * .6 * .6, x.valveCapacity(0), 1e-12, "the standard valve");
+        assertEquals(.02, facts(true, 0).valveCapacity(0), "a design's own valve");
+        var none = new FluidDeviceSpec.Reactor(.6, f.zoneHeights(), 0, new double[]{0}, f.wellZones(), f.wellDepths(), false, SET, new double[]{0}, 0, 0);
+        assertEquals(0, none.valveCapacity(0), "a distributor that injects nothing has none");
+        var rig = rig(x, 150);
+        rig.w().runTo(3000);
+        var shown = rig.cuts().operation().shown(rig.id());
+        assertTrue(shown.converting(), "it converts: " + shown.notices());
+        assertEquals(QUENCH_SET, shown.quenchKilogramsPerSecond()[0], .1 * QUENCH_SET, "its quench at its set");
+        assertFalse(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.QUENCH_SHORT), "a settled line is not short: " + shown.conditions());
+        sound(rig, "no design");
+    }
+
+    /** Neither a set nor catalyst: the reactor names both at once. */
+    @Test
+    void aBareReactorNamesEverythingItLacks() {
+        var rig = rig(facts(false, 0).withSets(0, new double[]{0}), 0);
+        rig.w().runTo(1000);
+        var shown = rig.cuts().operation().shown(rig.id());
+        assertEquals(java.util.Set.of(com.wormzjl.icheme.science.reactor.BedCycle.Condition.NO_SET_PRESSURE, com.wormzjl.icheme.science.reactor.BedCycle.Condition.NO_CATALYST), shown.conditions());
+        assertTrue(shown.notices().stream().anyMatch(n -> n.startsWith(ReactorOperation.NO_SET)) && shown.notices().stream().anyMatch(n -> n.startsWith(ReactorOperation.NO_CATALYST)), shown.notices().toString());
+    }
+
+    /**
+     * A table is of the catalyst it was solved on: an item unloaded from the stopped reactor drops it, from the run and from the
+     * saved state. The reactor started again passes its oil and says it waits, asks one table, and converts on it.
+     */
+    @Test
+    void aMovedCatalystDropsTheTable() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        assertNotNull(op.table(rig.id()));
+        edit(rig, x.withSets(0, x.quenchSets()));
+        cycles(rig, 2);
+        var catalyst = new ReactorCatalyst(() -> w.ledger, w.reactors::unit, op::shown, id -> { });
+        catalyst.changed(op::dropTables);
+        assertNotNull(op.table(rig.id()), "a stop keeps it");
+        assertEquals(1, catalyst.unload(rig.id(), 0, 1, false));
+        assertNull(op.table(rig.id()), "the table went with the catalyst");
+        assertEquals(0, op.pending(rig.id()));
+        assertNull(w.ledger.reactor(rig.id()).state().inForce(), "and from the saved state");
+        var counting = new Counting();
+        op.solves(counting);
+        edit(rig, x);
+        for (int k = 0; k < 20 && op.shown(rig.id()).feedKilogramsPerSecond() == 0; k++) cycles(rig, 1);
+        var shown = op.shown(rig.id());
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING) && !shown.converting(), "the oil passes and waits: " + shown);
+        cycles(rig, 3);
+        assertEquals(1, counting.asked, "one table");
+        shown = op.shown(rig.id());
+        assertTrue(shown.converting() && !shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING), "it converts: " + shown);
+        sound(rig, "catalyst moved");
+    }
+
+    /**
+     * Every next table refused after the outlet set moved: the last one stays in force, the refusal is named, and the reactor asks
+     * again no sooner than the spacing. The set back where it was, the table in force is the intake's again and the refusal goes.
+     */
+    @Test
+    void aRefusedTableIsAskedAtTheSpacingAndForgottenOnceTheIntakeIsBack() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        // no wear: only the outlet set moves a band
+        op.catalystYear(() -> 1e12);
+        w.runTo(3000);
+        var table = op.table(rig.id());
+        assertNotNull(table);
+        int[] asked = {0};
+        op.solves((unit, model, inputs, done) -> {
+            asked[0]++;
+            done.accept(new ReactorOperation.Answer(new com.wormzjl.icheme.science.reactor.BedSolve.Refused("the test's refusal"), null));
+            return true;
+        });
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, x.withSets(SET + 1e5, x.quenchSets()));
+        cycles(rig, 24);
+        var shown = op.shown(rig.id());
+        System.out.println("REACTOR_REFUSED asked " + asked[0] + " in 24 cycles " + shown.notices());
+        assertTrue(asked[0] >= 2 && asked[0] <= 1 + 24 * ReactorOperation.CYCLE_TICKS / ReactorOperation.SPACING_TICKS, "asked at the spacing: " + asked[0]);
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_REFUSED) && shown.converting(), "refused, converting on the last table: " + shown);
+        assertSame(table, op.table(rig.id()));
+        edit(rig, w.registry.registrations().get(rig.id()).spec().reactor().withSets(SET, x.quenchSets()));
+        cycles(rig, 8);
+        shown = op.shown(rig.id());
+        assertFalse(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_REFUSED), "the refusal is forgotten: " + shown.notices());
+        sound(rig, "refused");
     }
 
     /**
@@ -286,7 +504,7 @@ class ReactorOperationTest {
     @Test
     void aRebuiltReactorsZonesFollowItsDrawing() {
         var f = facts(true, 400);
-        var rig = rig(new FluidDeviceSpec.Reactor(.9, f.zoneHeights(), f.zoneCapacities(), f.quenchMask(), f.valveCapacities(), f.wellZones(), f.wellDepths(), true, f.outletSet(),
+        var rig = rig(new FluidDeviceSpec.Reactor(.9, f.zoneHeights(), f.quenchMask(), f.valveCapacities(), f.wellZones(), f.wellDepths(), true, f.outletSet(),
                 f.quenchSets(), 0, 0), 400);
         var w = rig.w();
         w.runTo(3000);
@@ -297,7 +515,7 @@ class ReactorOperationTest {
         var counting = new Counting();
         op.solves(counting);
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{1, 1, 1}, new double[]{400, 400, 0}, 1, new double[]{.02, 0}, new int[]{0, 1, 2}, new double[]{.5, .5, .5},
+        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{1, 1, 1}, 1, new double[]{.02, 0}, new int[]{0, 1, 2}, new double[]{.5, .5, .5},
                 true, x.outletSet(), new double[]{QUENCH_SET, 0}, x.inletStep(), x.quenchStep()));
         w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
         var zones = w.ledger.reactor(rig.id()).zones();
@@ -308,7 +526,7 @@ class ReactorOperationTest {
 
         var full = new ReactorUnit.Zone(400, design(), zones.get(0).state());
         w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(List.of(zones.get(0), zones.get(1), full)));
-        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{.5, 1}, new double[]{200, 400}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.25, .5},
+        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{.5, 1}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.25, .5},
                 true, x.outletSet(), new double[]{QUENCH_SET}, x.inletStep(), x.quenchStep()));
         w.runTo(w.ledger.onlineTick() + 3L * ReactorOperation.CYCLE_TICKS);
         assertEquals(3, w.ledger.reactor(rig.id()).zones().size(), "the catalyst stays while it cannot be dropped");
@@ -337,12 +555,11 @@ class ReactorOperationTest {
         var shape = com.wormzjl.icheme.science.equipment.EquipmentShape.unit(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR, 3, 3,
                 com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,
                 com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3)).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b111);
-        var held = new FluidDeviceSpec.Reactor(3, new double[]{4, 4}, new double[]{20000, 21000}, 1, new double[]{2}, new int[]{0}, new double[]{1}, true, 50e5, new double[]{1.5}, 1e5, 2e5);
+        var held = new FluidDeviceSpec.Reactor(3, new double[]{4, 4}, 1, new double[]{2}, new int[]{0}, new double[]{1}, true, 50e5, new double[]{1.5}, 1e5, 2e5);
         var x = ShellReactors.reactor(held, shape);
         assertEquals(3, x.zones());
         assertTrue(x.designed());
         assertEquals(50e5, x.outletSet());
-        assertArrayEquals(new double[]{20000, 21000, 0}, x.zoneCapacities());
         assertArrayEquals(new double[]{2, 0}, x.valveCapacities());
         assertArrayEquals(new double[]{1.5, 0}, x.quenchSets());
     }
@@ -389,5 +606,49 @@ class ReactorOperationTest {
         w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
         assertEquals(QUENCH_SET, op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0], .1 * QUENCH_SET, "no plan: the stored set again");
         sound(rig, "quench plan");
+    }
+
+    /**
+     * A table later than its apply tick holds no cycle: with none in force the oil passes unconverted and the reactor says it
+     * waits; with one in force the bed converts on it; the late table is in at the first cycle after it comes.
+     */
+    @Test
+    void aLateTableHoldsNoCycle() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        op.catalystYear(() -> 1e12);
+        var late = new java.util.ArrayList<Runnable>();
+        op.solves((unit, model, inputs, done) -> {
+            late.add(() -> ReactorOperation.INLINE.submit(unit, model, inputs, done));
+            return true;
+        });
+        w.runTo(3000);
+        assertEquals(1, late.size(), "one table is asked");
+        assertNull(op.table(rig.id()));
+        assertTrue(op.nextCycle(rig.id()) > 3000, "the cycles go on: " + op.nextCycle(rig.id()));
+        var shown = op.shown(rig.id());
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING) && !shown.converting(), "it waits and passes: " + shown.notices());
+        late.removeFirst().run();
+        cycles(rig, 2);
+        assertNotNull(op.table(rig.id()), "the late table is in");
+        assertTrue(op.shown(rig.id()).converting());
+        // the bed's drop moves the ports' steps, which ask another
+        for (int k = 0; k < 6; k++) {
+            while (!late.isEmpty()) late.removeFirst().run();
+            cycles(rig, 4);
+        }
+        assertTrue(late.isEmpty(), "the bed is steady");
+        var table = op.table(rig.id());
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, x.withSets(SET + 1e5, x.quenchSets()));
+        cycles(rig, 10);
+        assertEquals(1, late.size(), "the next is asked");
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts on the last one: " + op.shown(rig.id()).notices());
+        assertSame(table, op.table(rig.id()));
+        late.removeFirst().run();
+        cycles(rig, 2);
+        assertNotSame(table, op.table(rig.id()), "and takes the new one when it comes");
+        sound(rig, "late tables");
     }
 }

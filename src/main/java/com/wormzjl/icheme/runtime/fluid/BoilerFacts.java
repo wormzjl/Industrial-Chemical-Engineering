@@ -1,15 +1,11 @@
 package com.wormzjl.icheme.runtime.fluid;
 
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.account;
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.inventory;
+import static com.wormzjl.icheme.runtime.fluid.FluidFacts.held;
 import static com.wormzjl.icheme.runtime.fluid.FluidFacts.required;
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.solids;
 import static com.wormzjl.icheme.runtime.fluid.FluidFacts.valid;
 
 import com.wormzjl.icheme.runtime.fluid.FluidFacts.Fields;
 import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
-import com.wormzjl.icheme.runtime.fluid.FluidFacts.Solid;
-import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import java.util.*;
 
 /**
@@ -31,13 +27,8 @@ final class BoilerFacts implements FactsSection {
         world.boilers(f.optional().list(List.<BoilerUnit>of(),BoilerFacts::unit));
     }
     private static void unit(Fields f,BoilerUnit u) {
-        f.count(u.id()).list(u.accounts(),BoilerFacts::held).record(q->held(q,u.contents())).f64(u.scaleKg()).f64(u.heatLeft());
+        f.count(u.id()).list(u.accounts(),FluidFacts::held).record(q->held(q,u.contents())).f64(u.scaleKg()).f64(u.heatLeft());
         StillFacts.slots(f,u.slots());
-    }
-    private static void held(Fields q,DesalterUnit.Held h){q.record(a->account(a,h.account()));solids(q,Solid.of(h.solids()));FluidFacts.tags(q,h.tags()==null?null:h.tags().byId());}
-    private static DesalterUnit.Held held(Record q,String what) {
-        var account=q.record(null,FluidFacts::account);required(account,q,what);var held=solids(q);var tags=FluidFacts.tags(q);
-        return valid(q,what,()->new DesalterUnit.Held(account,inventory(held,s->new SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null)),tags==null?null:new AccountTags(new TreeMap<>(tags))));
     }
     private static BoilerUnit unit(Record f) {
         long id=f.count(0);

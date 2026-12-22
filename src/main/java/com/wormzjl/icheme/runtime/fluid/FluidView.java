@@ -11,41 +11,35 @@ public record FluidView(long identity,long inputRevision,long committedTick,long
                         double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                         double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,
                         List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim,List<VesselNozzle> boundaryNozzles,@org.jetbrains.annotations.Nullable Contents contents,@org.jetbrains.annotations.Nullable Boiler boiler,@org.jetbrains.annotations.Nullable Reactor reactor) {
-    /** Every field but a reactor unit's (batch 2026-12-11-catalyst-trickle-bed, W2.12). */
+    /** Every field but a reactor unit's. */
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state, double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange, double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo, List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,Flare flare,Still still,Chimney chimney,Relief relief,Converter converter,Integrity integrity,Trim trim,List<VesselNozzle> boundaryNozzles,@org.jetbrains.annotations.Nullable Contents contents,@org.jetbrains.annotations.Nullable Boiler boiler){this(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents,boiler,null);}
-    /** This view with {@code value} as its reactor unit's page (W2.12; null: none). */
+    /** This view with {@code value} as its reactor unit's page (null: none). */
     public FluidView withReactor(@org.jetbrains.annotations.Nullable Reactor value){return new FluidView(identity,inputRevision,committedTick,onlineTick,status,state,massFlow,pipeHistory,devicePressureChange,intervalSeconds,pipeRoutes,filter,pipeInfo,outlets,tank,heat,tower,drive,power,pump,flare,still,chimney,relief,converter,integrity,trim,boundaryNozzles,contents,boiler,value);}
     /**
-     * A trickle-bed reactor unit's page (W2.12), from its last cycle ({@code ReactorOperation.Shown}) and its facts; display
+     * A trickle-bed reactor unit's page, from its last cycle ({@code ReactorOperation.Shown}) and its facts; display
      * data, no protocol number. Its outlet set, Pa absolute, and each distributor's quench set, kg/s (0 for one that does not
-     * inject); whether a design came with it; each zone's catalyst, kg. From the last cycle, null before the first: the feed's
-     * and the hydrogen's mass flows, kg/s; each thermowell's temperature, K; each zone's rise, K, and its mean at the table
-     * in force, K; the bed's mean, K; its pressure drop, Pa; each distributor's quench take, kg/s; the shares of the sulfur and
+     * inject); each zone's catalyst, kg. From the last cycle, null before the first: the feed's
+     * and the hydrogen's mass flows, kg/s; each thermowell's temperature, K; each zone's rise, K, and its mean, K; the bed's mean, K; its pressure drop, Pa; each distributor's quench take, kg/s; the shares of the sulfur and
      * nitrogen removed (a cycle that took no feed and no hydrogen reads no temperature, rise, drop or share: null, or an
-     * empty array); the conditions by name ({@code HYDROGEN_SHORT}, {@code EFFLUENT_FULL}, {@code QUENCH_SHORT}) and the
-     * table's notices by name; the unit's notices, in words; whether the bed converted.
+     * empty array); the conditions by name ({@code BedCycle.Condition}) and the
+     * table's notices by name (the unit's notices, in words, are its view's status). Whether the reactor runs, so its
+     * catalyst cannot be loaded or unloaded ({@code running}: its last cycle took feed, hydrogen or quench).
      */
-    public record Reactor(double outletSet,double[] quenchSets,boolean designed,double[] catalystKilograms,Double feed,Double hydrogen,double[] wellKelvin,
+    public record Reactor(double outletSet,double[] quenchSets,double[] catalystKilograms,Double feed,Double hydrogen,double[] wellKelvin,
                           double[] zoneRise,double[] zoneMean,Double averageKelvin,Double pressureDrop,double[] quenchTakes,Double sulfurRemoved,Double nitrogenRemoved,
-                          List<String> conditions,List<String> tableNotices,List<String> notices,boolean converting,
+                          List<String> conditions,List<String> tableNotices,
                           List<String> zoneDesigns,double[] zoneActivity,double[] zoneSulfided,double[] zoneMouthFill,double[] zoneSintered,double[] zoneCoke,
                           double[] zoneCapacityKilograms,double[] quenchOpenings,double[] zoneInletKelvin,Double inletKelvin,Double outletKelvin,Double allowedPressureDrop,
-                          Double hydrogenPerFeed,String catalystRefusal,double[] quenchHeld) {
+                          Double hydrogenPerFeed,boolean running,double[] quenchHeld) {
         public Reactor {quenchSets=quenchSets.clone();catalystKilograms=catalystKilograms.clone();wellKelvin=wellKelvin.clone();zoneRise=zoneRise.clone();zoneMean=zoneMean.clone();
-            quenchTakes=quenchTakes.clone();conditions=List.copyOf(conditions);tableNotices=List.copyOf(tableNotices);notices=List.copyOf(notices);
+            quenchTakes=quenchTakes.clone();conditions=List.copyOf(conditions);tableNotices=List.copyOf(tableNotices);
             zoneDesigns=List.copyOf(zoneDesigns);zoneActivity=zoneActivity.clone();zoneSulfided=zoneSulfided.clone();zoneMouthFill=zoneMouthFill.clone();
             zoneSintered=zoneSintered.clone();zoneCoke=zoneCoke.clone();zoneCapacityKilograms=zoneCapacityKilograms.clone();quenchOpenings=quenchOpenings.clone();
             zoneInletKelvin=zoneInletKelvin.clone();quenchHeld=quenchHeld==null?new double[0]:quenchHeld.clone();}
         /** The flow set a controller holds distributor {@code k}'s quench valve at (from the top, from 0), kg/s, or null for none: the player's set waits under it. */
         public @org.jetbrains.annotations.Nullable Double held(int k){return k>=0&&k<quenchHeld.length&&quenchHeld[k]>=0?Double.valueOf(quenchHeld[k]):null;}
-        /** The page before the zones' states, the temperatures, the openings, the bound, the hydrogen use and the refusal (W2.12's fields). */
-        public Reactor(double outletSet,double[] quenchSets,boolean designed,double[] catalystKilograms,Double feed,Double hydrogen,double[] wellKelvin,
-                       double[] zoneRise,double[] zoneMean,Double averageKelvin,Double pressureDrop,double[] quenchTakes,Double sulfurRemoved,Double nitrogenRemoved,
-                       List<String> conditions,List<String> tableNotices,List<String> notices,boolean converting) {
-            this(outletSet,quenchSets,designed,catalystKilograms,feed,hydrogen,wellKelvin,zoneRise,zoneMean,averageKelvin,pressureDrop,quenchTakes,sulfurRemoved,nitrogenRemoved,
-                    conditions,tableNotices,notices,converting,List.of(),new double[0],new double[0],new double[0],new double[0],new double[0],new double[0],new double[0],
-                    new double[0],null,null,null,null,null,new double[0]);
-        }
+        /** A published temperature, K, or null where the page gives none: null, not finite, or its mark of 0 K (a value that was not finite). */
+        public static @org.jetbrains.annotations.Nullable Double kelvin(@org.jetbrains.annotations.Nullable Double published){return published!=null&&Double.isFinite(published)&&published>0?published:null;}
     }
     public FluidView(long identity,long inputRevision,long committedTick,long onlineTick,String status,State state,double massFlow,List<PipeTransfer> pipeHistory,Double devicePressureChange,
                      double intervalSeconds,List<PipeRoute> pipeRoutes,InlineFilter filter,PipeInfo pipeInfo,List<Outlet> outlets,Tank tank,Heat heat,Tower tower,Drive drive,Power power,Pump pump,

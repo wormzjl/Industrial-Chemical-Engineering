@@ -29,15 +29,12 @@ public final class CatalystShopGeometry {
     public static int x(int index) {
         if (index == 0) return INPUT_X + FeederGeometry.IN_X;
         if (index == 1) return OUTPUT_X + FeederGeometry.IN_X;
-        int i = index - SHOP;
-        return 10 + (i < 27 ? i % 9 : i - 27) * SLOT;
+        return FeederGeometry.playerX(index - SHOP);
     }
 
     /** The well of the menu's slot {@code index}: y. */
     public static int y(int index) {
         if (index < SHOP) return TOP + FeederGeometry.IN_Y;
-        int i = index - SHOP;
-        int top = INVENTORY + FeederGeometry.LABEL;
-        return i < 27 ? top + (i / 9) * SLOT : top + 3 * SLOT + FeederGeometry.HOTBAR_GAP;
+        return FeederGeometry.playerY(index - SHOP, INVENTORY);
     }
 }

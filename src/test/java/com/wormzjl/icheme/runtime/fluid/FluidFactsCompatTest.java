@@ -262,8 +262,8 @@ class FluidFactsCompatTest {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-130);
         var faces=List.of(Direction.WEST,Direction.EAST,Direction.SOUTH,Direction.NORTH);
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
-        for(var n:ReactorCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
-        var x=new FluidDeviceSpec.Reactor(.6,new double[]{1.5,2},new double[]{150,200},1,new double[]{.02},new int[]{0,1},new double[]{.5,.75},true,60e5,new double[]{.015},2e4,4e4);
+        for(var n:ReactorCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port()));
+        var x=new FluidDeviceSpec.Reactor(.6,new double[]{1.5,2},1,new double[]{.02},new int[]{0,1},new double[]{.5,.75},true,60e5,new double[]{.015},2e4,4e4);
         long id=world.placeReactor(node,ports,ReactorWorldClosureTest.SHELL,x);
         world.runTo(world.ledger.onlineTick()+20);
         var list=world.model.components();int h2=list.indexOf("Hydrogen"),h2s=list.indexOf("HydrogenSulfide"),cut=list.indexOf(ReactorWorldClosureTest.cut(world));
@@ -281,7 +281,7 @@ class FluidFactsCompatTest {
         world.ledger.reactor(unit);
     }
     /**
-     * The trickle-bed reactors (facts schema 37 appended, W2.8): by unit, its facts (diameter, zone heights and loads, quench
+     * The trickle-bed reactors (facts schema 37 appended, W2.8): by unit, its facts (diameter, zone heights, quench
      * mask, valves, thermowells, designed, outlet set, quench sets, port steps), each zone's catalyst kilograms, whether it
      * holds the bundled cobalt-molybdenum design, and its state, then each account in nozzle order, its moles, energy and tags.
      */
@@ -291,7 +291,7 @@ class FluidFactsCompatTest {
             if(text.length()>0)text.append(';');
             var r=world.active().get(e.getKey());var x=r==null?null:r.spec().reactor();
             text.append(e.getKey()).append('=');
-            if(x!=null)text.append(x.diameter()).append(Arrays.toString(x.zoneHeights())).append(Arrays.toString(x.zoneCapacities())).append(x.quenchMask())
+            if(x!=null)text.append(x.diameter()).append(Arrays.toString(x.zoneHeights())).append(x.quenchMask())
                     .append(Arrays.toString(x.valveCapacities())).append(Arrays.toString(x.wellZones())).append(Arrays.toString(x.wellDepths())).append(x.designed())
                     .append('@').append(x.outletSet()).append(Arrays.toString(x.quenchSets())).append(x.inletStep()).append(',').append(x.quenchStep());
             for(var z:e.getValue().zones())text.append('|').append(z.catalystKilograms()).append(z.design()==null?"none":z.design().equals(bundled)?"bundled":"other")
@@ -305,7 +305,7 @@ class FluidFactsCompatTest {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
         var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
-        for(var n:BoilerCut.Nozzle.values())if(n.declared())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        for(var n:BoilerCut.Nozzle.values())if(n.declared())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port()));
         // Its safety valve (batch 2026-12-09-boiler-revision, D4): its outlet a relief port on the top, at its default set.
         ports.add(new PhysicalFluidTopology.Port(node,Direction.UP,PassiveNetwork.PhasePort.VAPOR,PhysicalFluidTopology.ConnectionRole.RELIEF));
         long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,1.2,4,0,0).withInternals(0,.9,.522),

@@ -54,6 +54,10 @@ class BedCycleShortageTest {
         var byAccount = run(1e4, .5 / hydrogenMass, 1e9, 1);
         assertTrue(byAccount.conditions().contains(BedCycle.Condition.QUENCH_SHORT), "the account holds 0.5 kg against 5 kg asked");
         assertEquals(.5, byAccount.quench().mass(axis.molarMass()), 1e-12, "what the account held");
+        // within the tolerance of its set: what a settled line's valve gives
+        double held = 5 * (1 - BedCycle.QUENCH_TOLERANCE / 2) / hydrogenMass;
+        assertFalse(run(1e4, held, 1e9, 1).conditions().contains(BedCycle.Condition.QUENCH_SHORT), "the set to half its tolerance is no shortage");
+        assertTrue(run(1e4, 5 * (1 - 2 * BedCycle.QUENCH_TOLERANCE) / hydrogenMass, 1e9, 1).conditions().contains(BedCycle.Condition.QUENCH_SHORT), "twice the tolerance is");
         var met = run(1e4, 1e4, 1e9, 1);
         assertFalse(met.conditions().contains(BedCycle.Condition.QUENCH_SHORT));
         assertEquals(1, met.readings().quenchKilogramsPerSecond()[0], 1e-12, "the flow set, never a flow found for a temperature");

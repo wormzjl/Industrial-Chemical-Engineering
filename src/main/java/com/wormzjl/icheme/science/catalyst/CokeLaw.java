@@ -3,7 +3,7 @@ package com.wormzjl.icheme.science.catalyst;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 
 /**
- * The coke a catalyst holds (batch 2026-12-12-catalyst-records, K2.6; CATALYST_REACTOR_PLAN.md 3.3): its level and how a bed section
+ * The coke a catalyst holds: its level and how a bed section
  * reaches it. The law check's {@code cokeLevel}, {@code cokeFeed}, {@code FAST} and {@code TAUSLOW}
  * ({@code tools/catalyst-law/law.mjs}) with calibration 3's constants, pinned by its fixture's {@code cokeLevels} case.
  * Kilograms of coke per kilogram of fresh catalyst. The dissolved hydrogen against the reference condition is an argument:
@@ -58,9 +58,6 @@ public final class CokeLaw {
         double level = atReference * DeterministicMath.pow(hydrogenRatio, -HYDROGEN_POWER) * DeterministicMath.exp(-ENERGY / GAS_CONSTANT * (1 / kelvin - 1 / REFERENCE_KELVIN));
         return new Level(atReference, level, weak);
     }
-
-    /** The coke of a fresh bed section at its first step: {@link #FAST} of the level. */
-    public static double start(double level) { return FAST * level; }
 
     /**
      * The coke after {@code hours} at {@code level} from {@code coke}: the exact exponential toward the level with

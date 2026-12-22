@@ -8,10 +8,10 @@ import static com.wormzjl.icheme.runtime.fluid.ReactorWorldClosureTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The catalyst's wear at the cycle's cadence (batch 2026-12-11-catalyst-trickle-bed, W3.4 and W3.6): each converting cycle
+ * The catalyst's wear at the cycle's cadence: each converting cycle
  * steps every zone that holds the table's catalyst by {@link Wear#zoneStep} over its process hours times
  * {@code 8760 / yearProcessHours}; an oxide sulfides on the bed's own hydrogen sulfide, its gases booked with the cycle, and
- * the unit's totals close. A zone's mass is the oxide's: no wear and no burn moves it (review FR-02, FR-14).
+ * the unit's totals close. A zone's mass is the oxide's: no wear and no burn moves it.
  */
 class ReactorWearTest {
     private static double cycleHours(EventPathWorld w) {
@@ -107,7 +107,82 @@ class ReactorWearTest {
     }
 
     /**
-     * The review's case (FR-14): 15,000 kg of nickel-molybdenum catalyst sulfided from 0 to 1 in 10,000 steps and burnt back to 0
+     * A fresh oxide bed that never took oil: hydrogen with hydrogen sulfide sulfides it from its first cycles, with no table asked
+     * and none in force, at the temperature the gas comes in at; the books close.
+     */
+    @Test
+    void aFreshBedSulfidesOnGasWithNoTable() {
+        var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        op.solves((unit, model, inputs, done) -> {
+            throw new AssertionError("gas asks no table");
+        });
+        shut(rig, -2);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .98, "HydrogenSulfide", .02));
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(0)))));
+        w.runTo(1000);
+        close(rig, 20, "a fresh bed's gas");
+        var shown = op.shown(rig.id());
+        var state = w.ledger.reactor(rig.id()).zones().get(0).state();
+        System.out.println("REACTOR_SULFIDING a fresh bed: zone 1 share " + state.sulfided() + " wells " + java.util.Arrays.toString(shown.readings().wellKelvin()) + " " + shown.notices());
+        assertTrue(state.sulfided() > .05, "it sulfides: " + state);
+        assertEquals(0, state.coke(), 0, "no oil: no coke");
+        assertEquals(0, state.processHours(), 0, "and no hour on stream");
+        assertNull(op.table(rig.id()), "no table");
+        assertEquals(623.15, shown.readings().wellKelvin()[0], 5, "at the gas's temperature");
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.NOT_SULFIDED) || state.sulfided() >= ReactorOperation.SULFIDED_LEVEL, shown.conditions().toString());
+        sound(rig, "a fresh bed's gas");
+    }
+
+    /**
+     * A recycled hydrogen that carries a trace of cut (8e-5 of it by mass, more than {@link ReactorCut#TRACE_KG} a cycle, under
+     * {@link ReactorOperation#OIL_SHARE}) sulfides a fresh bed as clean gas does: no table is asked or waited for, the bed stands at
+     * the gas's temperature, the cut passes as it came, and the books close.
+     */
+    @Test
+    void aTraceOfCutInTheHydrogenIsNoOil() {
+        double share = 8e-5;
+        var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        op.solves((unit, model, inputs, done) -> {
+            throw new AssertionError("a trace of cut asks no table");
+        });
+        shut(rig, -2);
+        flow(rig, 2, .01);
+        // hydrogen with hydrogen sulfide and nitrogen, and the lightest cut at its share by mass
+        var ids = w.model.components();
+        var weights = w.model.molecularWeights();
+        int cut = -1;
+        for (int i = 0; i < ids.size(); i++)
+            if ("petroleum_fraction".equals(EventPathWorld.CATALOG.name(ids.get(i)).kind()) && (cut < 0 || weights[i] < weights[cut])) cut = i;
+        double gas = .8 * weights[ids.indexOf("Hydrogen")] + .02 * weights[ids.indexOf("HydrogenSulfide")] + .18 * weights[ids.indexOf("Nitrogen")];
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .8, "HydrogenSulfide", .02, ids.get(cut), share * gas / weights[cut]));
+        w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(Collections.nCopies(2, new ReactorUnit.Zone(2, design(), CatalystState.fresh(0)))));
+        w.runTo(1000);
+        close(rig, 20, "a trace of cut");
+        var shown = op.shown(rig.id());
+        double held = 0, oil = 0;
+        for (var h : w.ledger.reactor(rig.id()).holdings()) {
+            held += com.wormzjl.icheme.science.plant.port.PortAccounts.mass(weights, h.account().moles());
+            oil += h.account().moles()[cut] * weights[cut];
+        }
+        double taken = shown.hydrogenKilogramsPerSecond() * w.model.time().seconds(ReactorOperation.CYCLE_TICKS);
+        var state = w.ledger.reactor(rig.id()).zones().get(0).state();
+        System.out.println("REACTOR_TRACE_OIL share " + oil / held + " of " + taken + " kg a cycle, zone 1 sulfided " + state.sulfided() + " " + shown.conditions());
+        assertTrue(oil / held > .5 * share && oil / held < ReactorOperation.OIL_SHARE, "the gas carries its trace: " + oil / held);
+        assertTrue(taken * oil / held > ReactorCut.TRACE_KG, "more of it a cycle than a booking's trace");
+        assertNull(op.table(rig.id()), "no table");
+        assertFalse(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING), "and none waited for: " + shown.notices());
+        assertTrue(state.sulfided() > .05, "it sulfides: " + state);
+        assertEquals(0, state.coke(), 0, "a trace lays no coke");
+        assertEquals(623.15, shown.readings().wellKelvin()[0], 5, "at the gas's temperature");
+        sound(rig, "a trace of cut");
+    }
+
+    /**
+     * 15,000 kg of nickel-molybdenum catalyst sulfided from 0 to 1 in 10,000 steps and burnt back to 0
      * gives back the sulfur it took, on its one mass (before, 14.2 kg more: the mass had grown with the sulfur).
      */
     @Test
@@ -166,13 +241,13 @@ class ReactorWearTest {
     }
 
     /**
-     * A sulfided bed stripped in hot hydrogen and sulfided back (review FR-15): the strip leaves the metal reduced with no oxygen, so
+     * A sulfided bed stripped in hot hydrogen and sulfided back: the strip leaves the metal reduced with no oxygen, so
      * the rise makes no water, and what the strip absorbed the rise releases: over the round the heat sums to 0. The unit and the
      * ledger close through both.
      */
     @Test
     void aStripAndARiseBackMakeNoWaterAndNoHeat() {
-        // no quench: with no oil through the bed it would chill the lower zone below the sulfiding temperature
+        // no quench: with no oil through the bed it chills the lower zone below the sulfiding temperature
         var rig = rig(facts(true, 2).withSets(SET, new double[]{0}), 2);
         var w = rig.w();
         w.runTo(3000);
@@ -206,7 +281,7 @@ class ReactorWearTest {
     }
 
     /**
-     * Metals on the engine path (the main thread's decision 2): a feed carrying nickel and vanadium. The oil loses its metals
+     * Metals on the engine path: a feed carrying nickel and vanadium. The oil loses its metals
      * at the cycle's rate (consumed tags, booked); the zones lay them at the catalyst clock ({@code 8760 / 500} = 17.5 times
      * the gas's hours), so the catalyst gains more than the oil lost: the plan's catalyst year, not a balance.
      */
@@ -233,5 +308,23 @@ class ReactorWearTest {
                 + 8760.0 / ReactorOperation.YEAR_PROCESS_HOURS + ")");
         assertTrue(lost > 0, "the oil loses its metals at the cycle's rate");
         assertTrue(laid > lost, "the zones lay them at the catalyst clock: " + laid + " kg against " + lost);
+    }
+
+    /** The coke is the oil's: what the oil lost of its mass over a run is the coke its zones hold, and its cuts' tags went with it. */
+    @Test
+    void theCokesMassComesFromTheOil() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        close(rig, 20, "coke from the oil");
+        double[] made = totals(op).made(), weights = w.model.molecularWeights();
+        double mass = 0, coke = 0;
+        for (int i = 0; i < made.length; i++) mass += made[i] * weights[i];
+        for (var zone : w.ledger.reactor(rig.id()).zones()) coke += zone.state().coke() * zone.catalystKilograms();
+        System.out.println("REACTOR_COKE laid " + coke + " kg, the oil's mass moved " + mass + " kg");
+        assertTrue(coke > .1, "coke is laid: " + coke);
+        assertEquals(-coke, mass, 1e-6 * coke, "of the oil");
+        sound(rig, "coke from the oil");
     }
 }

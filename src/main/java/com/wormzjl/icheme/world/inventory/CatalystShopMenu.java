@@ -10,10 +10,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,8 +21,8 @@ import org.jetbrains.annotations.Nullable;
  * the slots are the block entity's own handler; the game's container sync shows the client the items. Nothing here touches a
  * process: the shop's actions are {@code CatalystShopNetwork}'s, gated on this menu.
  */
-public final class CatalystShopMenu extends AbstractContainerMenu {
-    public static final int SHOP_SLOTS = CatalystShopBlockEntity.SLOTS, PLAYER_SLOTS = 36;
+public final class CatalystShopMenu extends OwnSlotsMenu {
+    public static final int SHOP_SLOTS = CatalystShopBlockEntity.SLOTS;
 
     private final ContainerLevelAccess access;
     private final BlockPos position;
@@ -62,15 +60,12 @@ public final class CatalystShopMenu extends AbstractContainerMenu {
 
     /** The menu of the shop at {@code position} over its {@code slots}. */
     public CatalystShopMenu(int id, Inventory inventory, ContainerLevelAccess access, BlockPos position, CatalystShopSlots slots) {
-        super(ModMenus.CATALYST_SHOP.get(), id);
+        super(ModMenus.CATALYST_SHOP.get(), id, SHOP_SLOTS, 1);
         this.access = access;
         this.position = position.immutable();
         addSlot(new ShopSlot(this, slots, CatalystShopSlots.INPUT));
         addSlot(new ShopSlot(this, slots, CatalystShopSlots.OUTPUT));
-        for (int i = 0; i < 27; i++)
-            addSlot(new PageSlot(this, inventory, 9 + i, CatalystShopGeometry.x(SHOP_SLOTS + i) + 1, CatalystShopGeometry.y(SHOP_SLOTS + i) + 1));
-        for (int i = 0; i < 9; i++)
-            addSlot(new PageSlot(this, inventory, i, CatalystShopGeometry.x(SHOP_SLOTS + 27 + i) + 1, CatalystShopGeometry.y(SHOP_SLOTS + 27 + i) + 1));
+        addPlayerSlots(inventory, CatalystShopGeometry::x, CatalystShopGeometry::y, (container, index, x, y) -> new PageSlot(this, container, index, x, y));
     }
 
     /**
@@ -147,30 +142,5 @@ public final class CatalystShopMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         return stillValid(access, player, ModBlocks.CATALYST_SHOP.get());
-    }
-
-    /**
-     * A shift-click, in {@link FeederMenu}'s three branches: a shop slot's items to the player's inventory (hotbar last); a
-     * player's whole catalyst into the input slot; anything else between the inventory and the hotbar.
-     */
-    @Override
-    public ItemStack quickMoveStack(Player player, int index) {
-        var slot = slots.get(index);
-        if (!slot.hasItem()) return ItemStack.EMPTY;
-        var stack = slot.getItem();
-        var before = stack.copy();
-        int inventory = SHOP_SLOTS, hotbar = SHOP_SLOTS + 27, end = SHOP_SLOTS + PLAYER_SLOTS;
-        if (index < SHOP_SLOTS) {
-            if (!slot.mayPickup(player) || !moveItemStackTo(stack, inventory, end, true)) return ItemStack.EMPTY;
-        } else if (slots.get(CatalystShopBlockEntity.INPUT).mayPlace(stack)) {
-            if (!moveItemStackTo(stack, CatalystShopBlockEntity.INPUT, CatalystShopBlockEntity.INPUT + 1, false)) return ItemStack.EMPTY;
-        } else if (index < hotbar) {
-            if (!moveItemStackTo(stack, hotbar, end, false)) return ItemStack.EMPTY;
-        } else if (!moveItemStackTo(stack, inventory, hotbar, false)) return ItemStack.EMPTY;
-        if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
-        else slot.setChanged();
-        if (stack.getCount() == before.getCount()) return ItemStack.EMPTY;
-        slot.onTake(player, stack);
-        return before;
     }
 }

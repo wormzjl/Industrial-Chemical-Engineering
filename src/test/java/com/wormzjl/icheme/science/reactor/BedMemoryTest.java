@@ -13,7 +13,7 @@ import static com.wormzjl.icheme.science.reactor.FixedPlug.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The reactor's memory (the owner, 2026-12-12: "there will be a lot of reactors in a single world"): what a four-zone reactor
+ * The reactor's memory, since one world may hold many reactors: what a four-zone reactor
  * keeps between two engine updates is counted from its records' components, and every kept number is a primitive scalar, a
  * primitive array sized by the zone's own entries, or a reference to a shared object. A later change that adds a per-lump
  * array, a boxed list or an object per entry fails here.
@@ -47,7 +47,7 @@ class BedMemoryTest {
     @Test void aFourZoneReactorKeepsPrimitivesSizedByItsEntries() {
         var c = BedSolvePlugTest.JsonCase.of(CASES.getAsJsonObject("bedCut"));
         var o = c.op();
-        List<Reaction> records = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        List<Reaction> records = CATALOG.catalyticReactions();
         var zones = new ArrayList<ReactorDesign.Zone>();
         var distributors = new ArrayList<ReactorDesign.Distributor>();
         for (int z = 0; z < 4; z++) {
@@ -81,15 +81,15 @@ class BedMemoryTest {
             long[] k = count(zone);
             var e = zone.entries();
             // the zone's numbers: its 11 scalars (the quench's price left with W2: the quench enters at its own energy; its inlet's
-            // enthalpy, hydrogen, hydrogen's molar enthalpy and heat capacity per kg of feed came with review K3R-04), its wells, and
-            // its entries (the mask, the values, the solve temperature); no deposit (the cycle's, review K3R-03)
+            // enthalpy, hydrogen, hydrogen's molar enthalpy and heat capacity per kg of feed), its wells, and
+            // its entries (the mask, the values, the solve temperature); no deposit (the cycle's)
             assertEquals(11 + zone.wellKelvin().length + e.mask().length + e.values().length + 1, k[0], "a zone keeps its scalars and its entries only");
             assertEquals(records.size() * words, e.mask().length, "a bit per record and component");
             assertTrue(e.values().length <= 2 * classes * cuts + saturations * cuts + 3 + cracking * cuts, "at most an entry per record and cut, got " + e.values().length);
             total += k[0]; arrays += k[1]; objects += k[2];
         }
         long[] reference = count(table.reference());
-        assertEquals(6 + n + table.reference().quenchKilogramsPerSecond().length + 4 + words, reference[0], "the reference keeps its scalars, the feed's shares, the quench flows, the zones' activities and a component mask");
+        assertEquals(4 + n + table.reference().quenchKilogramsPerSecond().length + 4 + words, reference[0], "the reference keeps its scalars, the feed's shares, the quench flows, the zones' activities and a component mask");
         total += reference[0]; arrays += reference[1]; objects += reference[2];
         for (var s : states) { long[] k = count(s); total += k[0]; objects += k[2]; }
         long bytes = 8 * total + 16 * arrays + 16 * objects;
