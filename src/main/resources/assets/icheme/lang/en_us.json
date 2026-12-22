@@ -7113,7 +7113,7 @@
   "gui.icheme.flowsheet.trickle_bed.quench_capacity": "Quench valve %s is too small for its share of the quench.",
   "gui.icheme.flowsheet.trickle_bed.quench_unwired": "No stream reaches the quench inlet: the quench sets take nothing.",
   "gui.icheme.flowsheet.trickle_bed.held_back": "The bed did not take everything that entered.",
-  "gui.icheme.flowsheet.trickle_bed.inlet_pressure": "The %s inlet arrives below the outlet's set and the bed's pressure drop below it.",
+  "gui.icheme.flowsheet.trickle_bed.inlet_pressure": "The %s inlet arrives at a pressure below the outlet's set plus the pressure drop of the bed under it.",
   "gui.icheme.flowsheet.trickle_bed.solubility_extrapolated": "The hydrogen's solubility is read outside its measured range: extrapolated.",
   "gui.icheme.flowsheet.trickle_bed.low_wetting": "A zone wets less than 80 % of its catalyst.",
   "gui.icheme.flowsheet.trickle_bed.excursion": "A zone runs above its catalyst's limit temperature: the catalyst sinters.",
