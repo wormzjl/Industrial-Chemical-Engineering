@@ -63,10 +63,16 @@ final class SurfaceJoints {
         // Corners meeting the middle of a native face are structural joints too. No uniform surface
         // grid is generated.
         int count = points.size();
+        var near = new BoxIndex(faces.stream().map(f -> {
+            double[] lo = min(f.a, min(f.b, f.c)), hi = max(f.a, max(f.b, f.c));
+            return new double[] {lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]};
+        }).toList());
         for (int i = 0; i < count; i++) {
             var p = points.get(i);
-            for (var face : faces) {
-                if (!nearBox(p, face, .023)) continue;
+            near.find(p, p, .023);
+            near.sort();
+            for (int m = 0; m < near.count; m++) {
+                var face = faces.get(near.found[m]);
                 var q = nearest(p, face);
                 if (SurfaceSection.distance(p, q) > .022) continue;
                 int at = node(q);
@@ -82,19 +88,11 @@ final class SurfaceJoints {
                 var start = points.get(a);
                 var finish = points.get(b);
                 var delta = sub(finish, start);
-                for (var face : faces) {
+                near.find(min(start, finish), max(start, finish), 1e-8);
+                near.sort();
+                for (int m = 0; m < near.count; m++) {
+                    var face = faces.get(near.found[m]);
                     if (face == owner) continue;
-                    boolean near = true;
-                    for (int k = 0; k < 3; k++)
-                        if (Math.max(start[k], finish[k])
-                                        < Math.min(face.a[k], Math.min(face.b[k], face.c[k])) - 1e-8
-                                || Math.min(start[k], finish[k])
-                                        > Math.max(face.a[k], Math.max(face.b[k], face.c[k]))
-                                                + 1e-8) {
-                            near = false;
-                            break;
-                        }
-                    if (!near) continue;
                     var n = cross(sub(face.b, face.a), sub(face.c, face.a));
                     double den = dot(n, delta);
                     if (Math.abs(den) < 1e-12) continue;
@@ -110,11 +108,12 @@ final class SurfaceJoints {
             }
     }
 
-    private static boolean nearBox(double[] p, Face f, double e) {
-        for (int a = 0; a < 3; a++)
-            if (p[a] < Math.min(f.a[a], Math.min(f.b[a], f.c[a])) - e
-                    || p[a] > Math.max(f.a[a], Math.max(f.b[a], f.c[a])) + e) return false;
-        return true;
+    private static double[] min(double[] p, double[] q) {
+        return new double[] {Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.min(p[2], q[2])};
+    }
+
+    private static double[] max(double[] p, double[] q) {
+        return new double[] {Math.max(p[0], q[0]), Math.max(p[1], q[1]), Math.max(p[2], q[2])};
     }
 
     private int attach(double[] p) {

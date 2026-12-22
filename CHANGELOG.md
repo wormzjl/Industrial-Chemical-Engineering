@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.2] - 2026-12-23
+
+### Changed
+
+- The network, column and equipment geometry calculate faster, with the same results (batch `2026-12-22-slow-tests`, `7df9f690b`). A pump's suction limit takes a few trials instead of 26 bubble-point calculations, and only where the pump stands near it; a step's meter, valve and pump readings are worked out for the step that is reported; the column solver reuses the stage properties, Jacobians and solves it already has, and its band elimination runs as vector arithmetic; service cases, sign plates and wiring look only at the faces near them. No test case the final lane runs takes more than half a minute by itself; the longest took 165 s.
+
 ## [0.44.1] - 2026-12-22
 
 ### Fixed

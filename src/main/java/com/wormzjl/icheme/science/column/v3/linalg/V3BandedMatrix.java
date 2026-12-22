@@ -49,7 +49,7 @@ public final class V3BandedMatrix {
         Arrays.fill(values, 0.0);
     }
 
-    /** The storage itself, not a copy: entry (r, c) at {@code r (kl + ku + 1) + c - r + kl}; the library copies it in. */
+    /** The storage itself, not a copy: entry (r, c) at {@link #storageIndex}. */
     double[] storage() {
         return values;
     }
@@ -71,7 +71,7 @@ public final class V3BandedMatrix {
         return storageIndex(row, column);
     }
 
-    private int storageIndex(int row, int column) {
+    int storageIndex(int row, int column) {
         return row * (lowerBandwidth + upperBandwidth + 1) + column - row + lowerBandwidth;
     }
 

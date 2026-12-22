@@ -41,24 +41,63 @@ final class V3MeshResidualEvaluator {
     }
 
     V3MeshResidual evaluate(V3DryMeshState state, V3ThermoWorkspace workspace) {
+        return evaluate(state, workspace, null);
+    }
+
+    /**
+     * A state with its stages' fluid properties, for {@link #evaluate(V3DryMeshState, V3ThermoWorkspace, Reference)} of states
+     * that leave most of them as they are: a finite-difference column moves one unknown on every third stage.
+     */
+    static final class Reference {
+        private final V3DryMeshState state;
+        private final NodeProperties[] properties;
+
+        private Reference(V3DryMeshState state, NodeProperties[] properties) {
+            this.state = state;
+            this.properties = properties;
+        }
+
+        /** Whether phase {@code liquid} of {@code node} stands at the same temperature and flows in {@code other}, bit for bit. */
+        private boolean holds(V3DryMeshState other, int node, boolean liquid) {
+            if (Double.compare(state.temperatureKelvin(node), other.temperatureKelvin(node)) != 0) return false;
+            for (int component = 0; component < state.componentCount(); component++) {
+                if (Double.compare(liquid ? state.liquidFlow(node, component) : state.vaporFlow(node, component),
+                        liquid ? other.liquidFlow(node, component) : other.vaporFlow(node, component)) != 0) return false;
+            }
+            return true;
+        }
+    }
+
+    Reference reference(V3DryMeshState state, V3ThermoWorkspace workspace) {
+        return new Reference(state, nodeProperties(state, workspace, null));
+    }
+
+    /**
+     * {@link #evaluate(V3DryMeshState, V3ThermoWorkspace)}, the same numbers, with the properties of every phase
+     * {@code reference} holds unchanged taken from it: a phase's properties are a function of its stage's pressure and its
+     * own temperature and flows.
+     */
+    V3MeshResidual evaluate(V3DryMeshState state, V3ThermoWorkspace workspace, Reference reference) {
         state = Objects.requireNonNull(state, "state");
         workspace = Objects.requireNonNull(workspace, "workspace");
         if (state.nodeCount() != problem.topology().nodeCount()
                 || state.componentCount() != activeComponentBasis.componentCount()) {
             throw new IllegalArgumentException("V3 MESH state does not match the resolved problem");
         }
-        NodeProperties[] properties = nodeProperties(state, workspace);
+        NodeProperties[] properties = nodeProperties(state, workspace, reference);
         V3DegreeOfFreedomLedger.EquationId[] ids = problem.degreeOfFreedomLedger().equationIds();
         double[] physical = new double[ids.length];
         double[] scales = new double[ids.length];
         double[] balance = new double[2];
+        double[] retained = new double[state.nodeCount()];
+        Arrays.fill(retained, Double.NaN);
         for (int row = 0; row < ids.length; row++) {
             V3DegreeOfFreedomLedger.EquationId id = ids[row];
             double physicalValue;
             double scale;
             switch (id.family()) {
                 case COMPONENT_MATERIAL_BALANCE -> {
-                    materialBalance(state, id.node(), id.component(), balance);
+                    materialBalance(state, id.node(), id.component(), balance, retained);
                     physicalValue = balance[0];
                     scale = materialScale(balance[1], id.component());
                 }
@@ -99,7 +138,7 @@ final class V3MeshResidualEvaluator {
                 || node < problem.topology().condenserNode() || node > problem.topology().reboilerNode()) {
             throw new IllegalArgumentException("V3 local MESH thermodynamic probe does not match its problem");
         }
-        NodeProperties properties = nodeProperties(state, node, workspace);
+        NodeProperties properties = nodeProperties(state, node, workspace, null);
         double[] equilibrium = new double[state.componentCount()];
         Arrays.fill(equilibrium, Double.NaN);
         for (int component = 0; component < equilibrium.length; component++) {
@@ -307,7 +346,7 @@ final class V3MeshResidualEvaluator {
      * component's imbalance visible: an imbalance is small only when it is small against the flows that produce
      * it, not when it is small against the component's feed.</p>
      */
-    private void materialBalance(V3DryMeshState state, int node, int component, double[] balance) {
+    private void materialBalance(V3DryMeshState state, int node, int component, double[] balance, double[] retained) {
         V3ColumnTopology topology = problem.topology();
         if (node == topology.condenserNode()) {
             double vaporIn = state.vaporFlow(1, component);
@@ -321,7 +360,7 @@ final class V3MeshResidualEvaluator {
             double liquidIn = node == 1
                     ? (problem.hasLiquidUnknown(0, component)
                     ? organicRefluxFraction() * state.liquidFlow(0, component) : 0.0)
-                    : (1.0 - problem.liquidWithdrawalFraction(state, node - 1)) * state.liquidFlow(node - 1, component);
+                    : retained(state, node - 1, retained) * state.liquidFlow(node - 1, component);
             double vaporIn = state.vaporFlow(node + 1, component);
             double feed = node == topology.feedTrayNumber() ? activeComponentBasis.feedFlowMolPerSecond(component) : 0.0;
             double liquidOut = state.liquidFlow(node, component);
@@ -330,13 +369,19 @@ final class V3MeshResidualEvaluator {
             balance[1] = largest(liquidIn, vaporIn, feed, liquidOut, vaporOut);
             return;
         }
-        double liquidIn = (node == 1 ? organicRefluxFraction() : 1.0 - problem.liquidWithdrawalFraction(state, node - 1))
+        double liquidIn = (node == 1 ? organicRefluxFraction() : retained(state, node - 1, retained))
                 * state.liquidFlow(node - 1, component);
         double feed = node == topology.feedTrayNumber() ? activeComponentBasis.feedFlowMolPerSecond(component) : 0.0;
         double liquidOut = state.liquidFlow(node, component);
         double vaporOut = state.vaporFlow(node, component);
         balance[0] = liquidIn + feed - liquidOut - vaporOut;
         balance[1] = largest(liquidIn, liquidOut, vaporOut, feed, 0.0);
+    }
+
+    /** What of a tray's liquid its side draw leaves to fall, read once per evaluation: {@code known} holds NaN before. */
+    private double retained(V3DryMeshState state, int node, double[] known) {
+        if (Double.isNaN(known[node])) known[node] = 1.0 - problem.liquidWithdrawalFraction(state, node);
+        return known[node];
     }
 
     private static double largest(double first, double second, double third, double fourth, double fifth) {
@@ -348,11 +393,15 @@ final class V3MeshResidualEvaluator {
     }
 
     private double equilibriumResidual(V3DryMeshState state, int node, int component, NodeProperties properties) {
-        int publicComponent = activeComponentBasis.publicIndex(component);
-        double residual = DeterministicMath.log(properties.vaporComposition()[publicComponent])
-                + properties.vaporResult().logFugacityCoefficient(publicComponent)
-                - DeterministicMath.log(properties.liquidComposition()[publicComponent])
-                - properties.liquidResult().logFugacityCoefficient(publicComponent);
+        double residual = properties.equilibrium()[component];
+        if (Double.isNaN(residual)) {
+            int publicComponent = activeComponentBasis.publicIndex(component);
+            residual = DeterministicMath.log(properties.vaporComposition()[publicComponent])
+                    + properties.vaporResult().logFugacityCoefficient(publicComponent)
+                    - DeterministicMath.log(properties.liquidComposition()[publicComponent])
+                    - properties.liquidResult().logFugacityCoefficient(publicComponent);
+            properties.equilibrium()[component] = residual;
+        }
         if (!problem.hasSteamFeeds()) return residual;
         double[] dilution = properties.waterDilution();
         if (dilution[0] == 0.0) {
@@ -434,6 +483,12 @@ final class V3MeshResidualEvaluator {
     }
 
     private double phaseEnergy(V3DryMeshState state, int node, boolean liquid, NodeProperties properties) {
+        double[] known = liquid ? properties.liquidEnergy() : properties.vaporEnergy();
+        if (Double.isNaN(known[0])) known[0] = phaseEnergyOf(state, node, liquid, properties);
+        return known[0];
+    }
+
+    private double phaseEnergyOf(V3DryMeshState state, int node, boolean liquid, NodeProperties properties) {
         double totalFlow = phaseTotal(state, node, liquid);
         double energy = totalFlow == 0.0 ? 0.0 : totalFlow * (liquid ? properties.liquidResult().molarEnthalpyJoulesPerMol()
                 : properties.vaporResult().molarEnthalpyJoulesPerMol());
@@ -449,31 +504,51 @@ final class V3MeshResidualEvaluator {
     }
 
     /** Builds immutable per-node property snapshots once per residual evaluation. */
-    private NodeProperties[] nodeProperties(V3DryMeshState state, V3ThermoWorkspace workspace) {
+    private NodeProperties[] nodeProperties(V3DryMeshState state, V3ThermoWorkspace workspace, Reference reference) {
         NodeProperties[] properties = new NodeProperties[state.nodeCount()];
         for (int node = 0; node < properties.length; node++) {
-            properties[node] = nodeProperties(state, node, workspace);
+            properties[node] = nodeProperties(state, node, workspace, reference);
         }
         return properties;
     }
 
-    private NodeProperties nodeProperties(V3DryMeshState state, int node, V3ThermoWorkspace workspace) {
+    private NodeProperties nodeProperties(V3DryMeshState state, int node, V3ThermoWorkspace workspace, Reference reference) {
         double temperature = state.temperatureKelvin(node);
         double pressure = problem.nodePressurePascal(node);
+        NodeProperties base = reference == null ? null : reference.properties[node];
+        boolean vaporHeld = base != null && reference.holds(state, node, false);
+        boolean liquidHeld = base != null && reference.holds(state, node, true);
         double[] vaporComposition = null;
         V3FugacityResult vaporResult = null;
         if (problem.topology().hasVaporPhase(node)) {
-            vaporComposition = normalizedPublicPhaseComposition(state, node, false);
-            vaporResult = thermo.fugacity(temperature, pressure, vaporComposition, Root.VAPOR, workspace);
+            if (vaporHeld) {
+                vaporComposition = base.vaporComposition();
+                vaporResult = base.vaporResult();
+            } else {
+                vaporComposition = normalizedPublicPhaseComposition(state, node, false);
+                vaporResult = thermo.fugacity(temperature, pressure, vaporComposition, Root.VAPOR, workspace);
+            }
         }
         double[] liquidComposition = null;
         V3FugacityResult liquidResult = null;
         if (problem.topology().hasLiquidPhase(node)) {
-            liquidComposition = normalizedPublicPhaseComposition(state, node, true);
-            liquidResult = thermo.fugacity(temperature, pressure, liquidComposition, Root.LIQUID, workspace);
+            if (liquidHeld) {
+                liquidComposition = base.liquidComposition();
+                liquidResult = base.liquidResult();
+            } else {
+                liquidComposition = normalizedPublicPhaseComposition(state, node, true);
+                liquidResult = thermo.fugacity(temperature, pressure, liquidComposition, Root.LIQUID, workspace);
+            }
         }
-        return new NodeProperties(liquidComposition, vaporComposition, liquidResult, vaporResult,
-                problem.topology().hasVaporPhase(node) ? phaseTotal(state, node, false) : 0.0, new double[2]);
+        double vaporTotal = !problem.topology().hasVaporPhase(node) ? 0.0
+                : vaporHeld ? base.vaporTotal() : phaseTotal(state, node, false);
+        double[] equilibrium;
+        if (vaporHeld && liquidHeld) equilibrium = base.equilibrium();
+        else Arrays.fill(equilibrium = new double[state.componentCount()], Double.NaN);
+        // The water a vapour carries comes from the tray above it, so a held vapour's energy stands only without steam.
+        return new NodeProperties(liquidComposition, vaporComposition, liquidResult, vaporResult, vaporTotal, new double[2],
+                equilibrium, liquidHeld ? base.liquidEnergy() : new double[] {Double.NaN},
+                vaporHeld && !problem.hasSteamFeeds() ? base.vaporEnergy() : new double[] {Double.NaN});
     }
 
     private double[] normalizedPublicPhaseComposition(V3DryMeshState state, int node, boolean liquid) {
@@ -570,7 +645,12 @@ final class V3MeshResidualEvaluator {
             double vaporTotal,
             // {computed flag, value} of the node's water dilution log term: it is the same double for every
             // component row of the node, so it is computed once per node and evaluation instead of once per row.
-            double[] waterDilution) {}
+            double[] waterDilution,
+            // Each component's equilibrium row before the water dilution, and the energy each phase leaves with, W: NaN
+            // until first read, and one array with the reference's where it holds what they are worked out from.
+            double[] equilibrium,
+            double[] liquidEnergy,
+            double[] vaporEnergy) {}
 
     /**
      * Package-local response of one node to a local coordinate perturbation.

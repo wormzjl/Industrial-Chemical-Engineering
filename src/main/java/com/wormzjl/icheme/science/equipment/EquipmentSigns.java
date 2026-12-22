@@ -191,6 +191,21 @@ public final class EquipmentSigns {
     /** A facet in the frame: its points, unit normal, plane offset and bounds. */
     private record Face(double[][] points, double[] normal, double offset, double[] min, double[] max) {}
 
+    /** The faces a line along axis a can cross, in the shape's order, and four numbers each: its span along b and along y, widened by 1e-9. */
+    private record Across(Face[] faces, double[] spans) {
+        static Across of(List<Face> all, int a, int b) {
+            var faces = all.stream().filter(f -> !(Math.abs(f.normal[a]) < 1e-6)).toArray(Face[]::new);
+            var spans = new double[4 * faces.length];
+            for (int i = 0; i < faces.length; i++) {
+                spans[4 * i] = faces[i].min[b] - 1e-9;
+                spans[4 * i + 1] = faces[i].max[b] + 1e-9;
+                spans[4 * i + 2] = faces[i].min[1] - 1e-9;
+                spans[4 * i + 3] = faces[i].max[1] + 1e-9;
+            }
+            return new Across(faces, spans);
+        }
+    }
+
     private static final int[] FACES = {2, 5, 4, 3};
 
     static Plan build(EquipmentShape shape, Mesh mesh, ProcessUnit unit, EquipmentServices.Plan services) {
@@ -205,6 +220,10 @@ public final class EquipmentSigns {
         final Transform transform;
         final Set<Sign> signs;
         final List<Face> faces = new ArrayList<>();
+        /** The faces' boxes, set with the last face. */
+        final BoxIndex boxes;
+        /** The faces a line along each axis can cross, set at its first search ({@link #outermost}; none along y). */
+        final Across[] across = new Across[3];
         final List<double[]> keepOut = new ArrayList<>();
         final double[] frame;
         final double ground;
@@ -236,6 +255,7 @@ public final class EquipmentSigns {
                     }
                 faces.add(new Face(pts, n, dot(n, pts[0]), min, max));
             }
+            boxes = new BoxIndex(faces.stream().map(f -> new double[] {f.min[0], f.min[1], f.min[2], f.max[0], f.max[1], f.max[2]}).toList());
             for (var nozzle : shape.nozzles()) {
                 // Its neck and flange at a pipe's largest outside (no bore search: that reads this geometry).
                 double od = PipeSizes.MAX_OUTSIDE, r = PipeSizes.flange(od) / 2 + .01;
@@ -399,15 +419,27 @@ public final class EquipmentSigns {
                 if (hit == null || !within(hit, h.low()[a] - .05, h.high()[a] + .05)) return false;
                 hits[i] = hit;
                 back = Math.max(back, hit * sign);
+            }
+            // The corners only bring the plates further out: the search ends at the first that puts one past its bracket.
+            if (!bracketed(back, hits, sign)) return false;
+            for (int i = 0; i < list.size(); i++) {
+                double c = u - width / 2 + PLATE / 2 + i * (PLATE + BETWEEN);
                 for (double dc : new double[] {-PLATE / 2, PLATE / 2})
                     for (double dy : new double[] {-PLATE / 2, PLATE / 2}) {
                         Double corner = outermost(a, b, sign, c + dc, y + dy);
-                        if (corner != null) back = Math.max(back, corner * sign);
+                        if (corner == null || !(corner * sign > back)) continue;
+                        back = corner * sign;
+                        if (!bracketed(back, hits, sign)) return false;
                     }
             }
             back = sign * (back + STANDOFF);
-            for (double hit : hits) if (Math.abs(back - hit) > BRACKET) return false;
             return place(list, face, a, b, sign, u, y, s, back, hits, null);
+        }
+
+        /** Whether plates standing off {@code back} (along {@code sign}) reach each of {@code hits} with a bracket. */
+        private static boolean bracketed(double back, double[] hits, double sign) {
+            for (double hit : hits) if (Math.abs(sign * (back + STANDOFF) - hit) > BRACKET) return false;
+            return true;
         }
 
         /** Plates on a sign post standing on surface s in front of the part's face. */
@@ -658,7 +690,9 @@ public final class EquipmentSigns {
 
         /** Whether no facet crosses the box. */
         boolean free(double[] box) {
-            for (var f : faces) {
+            boxes.find(new double[] {box[0], box[1], box[2]}, new double[] {box[3], box[4], box[5]}, 0);
+            for (int i = 0; i < boxes.count; i++) {
+                var f = faces.get(boxes.found[i]);
                 boolean apart = false;
                 for (int a = 0; a < 3 && !apart; a++) apart = f.max[a] <= box[a] + 1e-6 || f.min[a] >= box[a + 3] - 1e-6;
                 if (apart) continue;
@@ -676,15 +710,20 @@ public final class EquipmentSigns {
 
         /** Whether the segment from p to q meets no facet. */
         boolean clear(double[] p, double[] q) {
-            return clearOf(faces, p, q);
+            boxes.find(min(p, q), max(p, q), 1e-8);
+            var near = new ArrayList<Face>(boxes.count);
+            for (int i = 0; i < boxes.count; i++) near.add(faces.get(boxes.found[i]));
+            return clearOf(near, p, q);
         }
 
         /** The outermost facet crossing the line along axis a (sign outward) at (b = u, y = y), or null. */
         Double outermost(int a, int b, double sign, double u, double y) {
             Double best = null;
-            for (var f : faces) {
-                if (u < f.min[b] - 1e-9 || u > f.max[b] + 1e-9 || y < f.min[1] - 1e-9 || y > f.max[1] + 1e-9) continue;
-                if (Math.abs(f.normal[a]) < 1e-6) continue;
+            if (across[a] == null) across[a] = Across.of(faces, a, b);
+            var spans = across[a].spans();
+            for (int i = 0, k = 0; k < spans.length; i++, k += 4) {
+                if (u < spans[k] || u > spans[k + 1] || y < spans[k + 2] || y > spans[k + 3]) continue;
+                var f = across[a].faces()[i];
                 double at = (f.offset - f.normal[b] * u - f.normal[1] * y) / f.normal[a];
                 var p = new double[3];
                 p[a] = at;
@@ -745,8 +784,9 @@ public final class EquipmentSigns {
     private static boolean inPolygon(Face f, double[] p) {
         var pts = f.points;
         for (int i = 0; i < pts.length; i++) {
-            var e = sub(pts[(i + 1) % pts.length], pts[i]);
-            if (dot(cross(e, sub(p, pts[i])), f.normal) < -1e-7) return false;
+            double[] from = pts[i], to = pts[i + 1 == pts.length ? 0 : i + 1], n = f.normal;
+            double ex = to[0] - from[0], ey = to[1] - from[1], ez = to[2] - from[2], x = p[0] - from[0], y = p[1] - from[1], z = p[2] - from[2];
+            if ((ey * z - ez * y) * n[0] + (ez * x - ex * z) * n[1] + (ex * y - ey * x) * n[2] < -1e-7) return false;
         }
         return true;
     }

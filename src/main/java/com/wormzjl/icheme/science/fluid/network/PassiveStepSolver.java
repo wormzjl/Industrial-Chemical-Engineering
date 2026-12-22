@@ -250,10 +250,13 @@ public final class PassiveStepSolver {
      * <li>{@code inputStates}: the input states of the solve in progress ({@link CarriedPoint#inputStates} are the carried
      * point's). The mint keeps the previous solve's.</li>
      * <li>{@code suctionFloors}: the pressure a pump's suction may not fall below in this solve
-     * ({@link MoverSuction#suctionFloors(PassiveNetwork,List,SolveConstants)}).</li>
+     * ({@link MoverSuction#suctionFloors(PassiveNetwork,List,SolveConstants)}): NaN until read, as {@code zoneEdges}.</li>
+     * <li>{@code floorSuppliers}: the supplier state each of those floors is read on; null where the pump draws no liquid.</li>
      * <li>{@code zoneEdges}: the clean zone's edge E of what its pump's suction line delivers in this solve
      * (W3B_NETWORK_PLAN.md section 17, {@link MoverSuction#zoneEdge}): NaN until read, positive infinity where none; worked out when
      * first read, in place, on {@code suctionCheckpoint}, the solve's checkpoint.</li>
+     * <li>{@code clearFloors}, {@code clearZones}: a pressure at which the liquid of the floor, and that stream, are known to pass,
+     * so the floor and E are not above it ({@link MoverSuction#starved}): NaN where none is known.</li>
      * <li>{@code drawnStreams}: what its liquid pump's suction end draws now ({@link InletPhase#drawn} with no slice: the
      * leading phase at a phase port, the bulk at a BULK end), the stream its clean zone's edge is read on; read with the
      * suction readings ({@link MoverSuction#readSuctions}); null where it reads none. The slice's later gas is the head share's only.</li>
@@ -281,16 +284,16 @@ public final class PassiveStepSolver {
      */
     static final class SolveConstants {
         final List<FluidThermodynamics.State> inputStates;
-        final double[] suctionFloors,zoneEdges;final InletPhase.Drawn[] drawnStreams;final Runnable suctionCheckpoint;final boolean[] vapourLocked;
+        final double[] suctionFloors,zoneEdges,clearFloors,clearZones;final FluidThermodynamics.State[] floorSuppliers;final InletPhase.Drawn[] drawnStreams;final Runnable suctionCheckpoint;final boolean[] vapourLocked;
         final double[] heldOpenings;final BitSet standing,shutLines;final int[] series;
         final PassiveNetwork supplyGraph;final double supplyDuration;final double[] supplyDensities;
         final FlowControl[] readControls;final FlowControl.Mover[] suctionMovers;final com.wormzjl.icheme.science.machine.Npsh[] npshDesigns;
         final double[] liquidDensities,wetShares,vapourShares,condensedShares,bubbleShares;
-        private SolveConstants(List<FluidThermodynamics.State> inputStates,double[] suctionFloors,double[] zoneEdges,InletPhase.Drawn[] drawnStreams,Runnable suctionCheckpoint,
+        private SolveConstants(List<FluidThermodynamics.State> inputStates,double[] suctionFloors,double[] zoneEdges,double[] clearFloors,double[] clearZones,FluidThermodynamics.State[] floorSuppliers,InletPhase.Drawn[] drawnStreams,Runnable suctionCheckpoint,
                                boolean[] vapourLocked,double[] heldOpenings,BitSet standing,BitSet shutLines,int[] series,PassiveNetwork supplyGraph,double supplyDuration,double[] supplyDensities,
                                FlowControl[] readControls,FlowControl.Mover[] suctionMovers,com.wormzjl.icheme.science.machine.Npsh[] npshDesigns,
                                double[] liquidDensities,double[] wetShares,double[] vapourShares,double[] condensedShares,double[] bubbleShares) {
-            this.inputStates=inputStates;this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
+            this.inputStates=inputStates;this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.clearFloors=clearFloors;this.clearZones=clearZones;this.floorSuppliers=floorSuppliers;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
             this.vapourLocked=vapourLocked;this.heldOpenings=heldOpenings;this.standing=standing;this.shutLines=shutLines;this.series=series;
             this.supplyGraph=supplyGraph;this.supplyDuration=supplyDuration;this.supplyDensities=supplyDensities;
             this.readControls=readControls;this.suctionMovers=suctionMovers;this.npshDesigns=npshDesigns;
@@ -298,7 +301,7 @@ public final class PassiveStepSolver {
         }
         /** A fresh solver's, before any solve: every array empty, no series, no supply graph. */
         static SolveConstants none() {
-            return new SolveConstants(List.of(),new double[0],new double[0],new InletPhase.Drawn[0],()->{},new boolean[0],new double[0],new BitSet(),new BitSet(),null,null,0,new double[0],
+            return new SolveConstants(List.of(),new double[0],new double[0],new double[0],new double[0],new FluidThermodynamics.State[0],new InletPhase.Drawn[0],()->{},new boolean[0],new double[0],new BitSet(),new BitSet(),null,null,0,new double[0],
                     new FlowControl[0],new FlowControl.Mover[0],new com.wormzjl.icheme.science.machine.Npsh[0],new double[0],new double[0],new double[0],new double[0],new double[0]);
         }
         /** A solve's (or the mint's) on {@code edges} connections, its suction readings and vapour lock not yet written: no
@@ -306,14 +309,15 @@ public final class PassiveStepSolver {
         static SolveConstants of(List<FluidThermodynamics.State> inputStates,int edges,Runnable checkpoint,double[] heldOpenings,BitSet standing,BitSet shutLines,int[] series,
                                  PassiveNetwork supplyGraph,double supplyDuration) {
             double[] floors=new double[edges];Arrays.fill(floors,Double.POSITIVE_INFINITY);double[] zoneEdges=new double[edges];Arrays.fill(zoneEdges,Double.POSITIVE_INFINITY);
+            double[] clearFloors=new double[edges],clearZones=new double[edges];Arrays.fill(clearFloors,Double.NaN);Arrays.fill(clearZones,Double.NaN);
             double[] supplyDensities=new double[edges];Arrays.fill(supplyDensities,Double.NaN);double[] condensedShares=new double[edges];Arrays.fill(condensedShares,Double.NaN);
             double[] bubbleShares=new double[edges];Arrays.fill(bubbleShares,Double.NaN);
-            return new SolveConstants(inputStates,floors,zoneEdges,new InletPhase.Drawn[edges],checkpoint,new boolean[edges],heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
+            return new SolveConstants(inputStates,floors,zoneEdges,clearFloors,clearZones,new FluidThermodynamics.State[edges],new InletPhase.Drawn[edges],checkpoint,new boolean[edges],heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
                     new FlowControl[edges],new FlowControl.Mover[edges],new com.wormzjl.icheme.science.machine.Npsh[edges],new double[edges],new double[edges],new double[edges],condensedShares,bubbleShares);
         }
         /** These constants with the input states {@code next}, every other value the same object. */
         SolveConstants withInputStates(List<FluidThermodynamics.State> next) {
-            return new SolveConstants(next,suctionFloors,zoneEdges,drawnStreams,suctionCheckpoint,vapourLocked,heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
+            return new SolveConstants(next,suctionFloors,zoneEdges,clearFloors,clearZones,floorSuppliers,drawnStreams,suctionCheckpoint,vapourLocked,heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
                     readControls,suctionMovers,npshDesigns,liquidDensities,wetShares,vapourShares,condensedShares,bubbleShares);
         }
     }
@@ -423,13 +427,15 @@ public final class PassiveStepSolver {
     }
     public record Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,
                          List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,
-                         List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters,List<PipeObservation> observations,Map<Long,TowerExchange.Rates> towers) {
-        public Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters){this(states,massFlows,deltaTime,numerical,modes,devicePressureChanges,pumpWorkJoule,externalMoles,externalEnergyJoule,inventories,boundaries,pipeTransfers,filters,List.of(),Map.of());}
+                         List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters,StepObservations.Readings readings,Map<Long,TowerExchange.Rates> towers) {
+        public Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers,Map<Long,InlineFilter> filters){this(states,massFlows,deltaTime,numerical,modes,devicePressureChanges,pumpWorkJoule,externalMoles,externalEnergyJoule,inventories,boundaries,pipeTransfers,filters,StepObservations.Readings.NONE,Map.of());}
         public Result(List<FluidThermodynamics.State> states,double[] massFlows,double deltaTime,SparseNewton.Result numerical,List<FlowControl.Mode> modes,double[] devicePressureChanges,double pumpWorkJoule,double[] externalMoles,double externalEnergyJoule,List<PassiveNetwork.Inventory> inventories,List<ConservativeTransport.BoundaryTransfer> boundaries,List<PipeTransfer> pipeTransfers){this(states,massFlows,deltaTime,numerical,modes,devicePressureChanges,pumpWorkJoule,externalMoles,externalEnergyJoule,inventories,boundaries,pipeTransfers,Map.of());}
-        public Result {towers=Map.copyOf(towers);observations=List.copyOf(observations);filters=Map.copyOf(filters);states=List.copyOf(states);massFlows=massFlows.clone();modes=List.copyOf(modes);devicePressureChanges=devicePressureChanges.clone();externalMoles=externalMoles.clone();inventories=List.copyOf(inventories);boundaries=List.copyOf(boundaries);pipeTransfers=List.copyOf(pipeTransfers);}
+        public Result {towers=Map.copyOf(towers);filters=Map.copyOf(filters);states=List.copyOf(states);massFlows=massFlows.clone();modes=List.copyOf(modes);devicePressureChanges=devicePressureChanges.clone();externalMoles=externalMoles.clone();inventories=List.copyOf(inventories);boundaries=List.copyOf(boundaries);pipeTransfers=List.copyOf(pipeTransfers);}
         @Override public double[] massFlows(){return massFlows.clone();}
         @Override public double[] devicePressureChanges(){return devicePressureChanges.clone();}
         @Override public double[] externalMoles(){return externalMoles.clone();}
+        /** A row per connection, finished when first read ({@link StepObservations.Readings}). */
+        public List<PipeObservation> observations(){return readings.rows();}
     }
     public Result solve(PassiveNetwork graph,double dt,Runnable checkpoint){return solve(graph,dt,checkpoint,false,null);}
     /** The interval controller supplies only modes of its matching accepted endpoint, never a rejected attempt. */
