@@ -379,7 +379,7 @@ final class BalanceStart {
             } else if(pipe.control() instanceof FlowControl.Valve valve) {
                 if(!valve.bare())allowed[e][1]=false;
                 if(mode==FlowControl.Mode.VALVE_REGULATING&&valve.pressureControl()&&graph.reservoirs().get(pipe.first()).junction())anchor[pipe.first()]=valve.targetPressure();
-                else if(mode==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())prescribed[e]=valve.targetMassFlow(rho[e][0]);
+                else if(mode==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())prescribed[e]=solver.lines.target(e,valve,rho[e][0]);
             }
         }
         /** The suction limit of the pump on connection {@code e} with no flow ({@link MoverSuction#suctionLimitPressure},

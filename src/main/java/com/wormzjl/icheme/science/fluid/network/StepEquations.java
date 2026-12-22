@@ -1570,6 +1570,8 @@ final class StepEquations implements SparseNewton.Equations {
      * in this graph; null for every other connection, and the whole array where no valve holds one.
      */
     private final MixRow[] mixRows;
+    /** Whether connection {@code edge} is a fitted bypass's valve, whose row holds a mix and not a flow target. */
+    boolean mixed(int edge){return mixRows!=null&&mixRows[edge]!=null;}
     /** Per node and per connection, the valves whose {@link #mixRows} row reads that node's state or that connection's flow: the
      * block sweep evaluates their rows again for each such column, and the sparsity declares them ({@link #buildSparsity}), as
      * a fired coil's fitting reads its receiver's ({@link #fitReceivers}). Null where no row is held. */
@@ -1647,7 +1649,7 @@ final class StepEquations implements SparseNewton.Equations {
      * the target). NaN where the valve holds no row.
      */
     double mixTarget(int edge,double[] x) {
-        if(mixRows==null||mixRows[edge]==null)return Double.NaN;
+        if(!mixed(edge))return Double.NaN;
         var mix=mixRows[edge];var row=mix.row();var sidePipe=graph.pipes().get(mix.side());var bypassPipe=graph.pipes().get(mix.bypass());
         var tr=cachedTransport;var st=cachedStates;
         double side=flow(mix.side(),x[edgeOffset+mix.side()],tr),bypass=flow(mix.bypass(),x[edgeOffset+mix.bypass()],tr);
@@ -1789,8 +1791,9 @@ final class StepEquations implements SparseNewton.Equations {
             // The head is free, and the hydraulic row with the suction line's sets the flow.
             case PUMP_SUCTION_LIMIT->{double pressure=(PortStreams.endPressure(model,graph.reservoirs().get(a),pipe.firstPort(),st[a])-solver.suctions.suctionLimit(this,edge,flow/suction.density))/pressureScale;yield -flow>pressure?-flow:pressure;}
             // A fitted bypass's regulating valve holds the target's energy balance in place of its mass target (section 10, stage 2).
-            case VALVE_REGULATING->{var valve=(FlowControl.Valve)pipe.control();yield valve.pressureControl()?(st[a].pressure()-valve.targetPressure())/pressureScale
-                    :mixRows!=null&&mixRows[edge]!=null?mixResidual(mixRows[edge],x,st,tr):(flow-valve.targetMassFlow(suction.density))/Math.max(.001,valve.targetMassFlow(suction.density));}
+            case VALVE_REGULATING->{var valve=(FlowControl.Valve)pipe.control();if(valve.pressureControl())yield (st[a].pressure()-valve.targetPressure())/pressureScale;
+                if(mixed(edge))yield mixResidual(mixRows[edge],x,st,tr);
+                double target=solver.lines.target(edge,valve,suction.density);yield (flow-target)/Math.max(.001,target);}
             case VALVE_OPEN->head/pressureScale;
             case VALVE_CONFLICT->{double u=fixedOpenings[edge];yield u==0?flow:(head-.5*flow*flow/(suction.density*boreArea(pipe)*boreArea(pipe))*(1/(u*u)-1))/pressureScale;}
             // A mover refused for the slice (decision D6) is closed: its flow is exactly zero.

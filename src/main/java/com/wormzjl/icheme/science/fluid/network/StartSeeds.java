@@ -183,7 +183,7 @@ final class StartSeeds {
     private double[] changedFlows(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
         double[] flows=start.clone();var pipe=graph.pipes().get(changed);var mode=modes.get(changed);
         if(mode==FlowControl.Mode.VALVE_REGULATING&&pipe.control() instanceof FlowControl.Valve valve&&!valve.pressureControl())
-            flows[changed]=valve.targetMassFlow(PortStreams.endDensity(model,seeds.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+            flows[changed]=solver.lines.target(changed,valve,PortStreams.endDensity(model,seeds.get(pipe.first()),pipe.firstPort(),pipe.volume()));
         else if(start[changed]==0) {
             var a=graph.reservoirs().get(pipe.first());var b=graph.reservoirs().get(pipe.second());
             double own=solver.lawFlow(graph,pipe,PortStreams.endPressure(model,a,pipe.firstPort(),seeds.get(pipe.first())),PortStreams.endPressure(model,b,pipe.secondPort(),seeds.get(pipe.second())));
@@ -534,7 +534,7 @@ final class StartSeeds {
         return (before&VAPOUR_BITS)==0&&(FluidThermodynamics.phaseBits(corrected.get(j))&~before&VAPOUR_BITS)!=0;
     }
     /** The pressure ratio of the march up from the pressure a vapour appears at, and its most steps. */
-    private static final double FLASH_STEP=1.5;private static final int FLASH_STEPS=12;
+    static final double FLASH_STEP=1.5;private static final int FLASH_STEPS=12;
     /**
      * Junction {@code j}'s flashed seed under the pressure its own balance settles it at, every other node held at
      * {@code states}. The balance is where the net inflow of its connections ({@link #netInflow}) vanishes: each at its
@@ -569,7 +569,7 @@ final class StartSeeds {
     }
     /** The junction's own split of {@code seed}'s amounts {@code n} and enthalpy at pressure {@code p}, from {@code start},
      * folded as the pass folds a junction; null where it fails or no longer holds the {@code added} phases. */
-    private FluidThermodynamics.State flashAt(double[] n,FluidThermodynamics.State seed,double p,FluidThermodynamics.State start,int added,Runnable checkpoint) {
+    FluidThermodynamics.State flashAt(double[] n,FluidThermodynamics.State seed,double p,FluidThermodynamics.State start,int added,Runnable checkpoint) {
         FluidThermodynamics.State own;
         try{own=StepPhaseRules.junctionSplit(model,n,seed.enthalpy(),seed.mass(),p,start,checkpoint);}
         catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){return null;}
@@ -642,8 +642,7 @@ final class StartSeeds {
     private FluidThermodynamics.State bubbleSeed(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,FluidThermodynamics.State seed,
                                                  List<FluidThermodynamics.State> around,int j,double at,Runnable checkpoint) {
         if(!(at<NumericalBox.MINIMUM_PRESSURE*FLASH_STEP)||!(at<seed.pressure()))return null;
-        double[] n=PhaseLayout.totalAmounts(seed);double h=seed.enthalpy();
-        double bubble=ReleasePressure.lowest(p->ReleasePressure.vapourVolumeShare(engineSplit(n,h,seed,p,checkpoint)),p->0,at,seed.pressure(),MoverSuction.BUBBLE_WIDTH);
+        double[] n=PhaseLayout.totalAmounts(seed);double bubble=bubblePressure(n,seed,at,seed.pressure(),checkpoint);
         if(!(bubble<Double.POSITIVE_INFINITY))return null;
         var low=vapourAt(n,seed,Math.max(at,bubble/FLASH_STEP),checkpoint);double net=inflowAround(graph,modes,boundaryClosed,around,j,low);
         for(int k=0;k<FLASH_STEPS&&low!=null&&low.pressure()>at&&!(net>0);k++) {
@@ -657,6 +656,13 @@ final class StartSeeds {
             else{hi=mid;bracketed|=!Double.isNaN(inflow);}
         }
         return bracketed?root:null;
+    }
+    /** The bubble pressure of {@code seed}, its amounts {@code n}, Pa: the lowest pressure from {@code low} to {@code high} at which its
+     * amounts and enthalpy, split PH, hold no vapour ({@link ReleasePressure#lowest}); {@code high} where they hold one there, infinite
+     * where they hold none down to {@code low}. */
+    double bubblePressure(double[] n,FluidThermodynamics.State seed,double low,double high,Runnable checkpoint) {
+        double h=seed.enthalpy();
+        return ReleasePressure.lowest(p->ReleasePressure.vapourVolumeShare(engineSplit(n,h,seed,p,checkpoint)),p->0,low,high,MoverSuction.BUBBLE_WIDTH);
     }
     /** {@link #netInflow} of junction {@code j} stated as {@code trial} in {@code around}; NaN where {@code trial} is null
      * or a connection's law refuses the state (a rejected trial, never a hold). */
