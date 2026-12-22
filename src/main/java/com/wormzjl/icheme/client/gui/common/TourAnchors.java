@@ -10,7 +10,7 @@ import java.util.function.Function;
 
 /**
  * Where a help tour's stop stands on a door (batch 2026-11-12-tutorial-system, P6), shared by every screen's anchor map:
- * a door row's widget by its slot key ({@code power:on}, {@code minimum}), or a function group by its plate
+ * a door row's widget by its slot key ({@code power:on}, {@code minimum}), a choice row by its action, or a function group by its plate
  * ({@code group:<plate key>}, the group whose plate reads that key's line; {@code group:<n>}, the n-th group from 1), in
  * the door's own coordinates before any scroll; and the scroll that shows it. No Minecraft class: the screens, the gates
  * and the render tool resolve the same anchors.
@@ -31,7 +31,10 @@ public final class TourAnchors {
             return null;
         }
         for (var column : columns)
-            for (var p : column.rows()) if (p.slots().containsKey(anchor)) return p.slots().get(anchor);
+            for (var p : column.rows()) {
+                if (p.slots().containsKey(anchor)) return p.slots().get(anchor);
+                if (p.row() instanceof Column.Choice choice && anchor.equals(choice.action())) return p.rect();
+            }
         return null;
     }
 

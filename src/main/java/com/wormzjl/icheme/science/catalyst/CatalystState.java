@@ -9,7 +9,7 @@ package com.wormzjl.icheme.science.catalyst;
  *
  * <p>The active metals (base and promoter alike) stand in three parts: {@code sulfided}; {@code reduced}, what a strip in hot
  * gas without hydrogen sulfide left with neither sulfur nor oxygen; and the oxide, the rest. {@code reduced} is an appended
- * fact (final review FR-15): a state saved before it reads 0.
+ * fact: a state saved before it reads 0.
  */
 public record CatalystState(double coke, double nickel, double vanadium, double mouthMetal, double mouthShare, double sintered, double sulfided,
                             double processHours, double reduced) {

@@ -15,6 +15,20 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-12-22
+
+### Fixed
+
+- Review of the catalyst and trickle-bed reactor merge (batch `2026-12-22-catalyst-reactor-cleanup`). A built reactor's outlet pressure set can be changed: Apply sent nothing, so a hand-built reactor could never run. A reactor built without the simulator's design converts, its quench valves the standard ones of its diameter (0.5 kg/(s m²) of bed). Catalyst loads and unloads whenever the reactor is stopped; items waiting in Load go in once they can. Thermowells read right with little or no oil (up to about 1000 K too high before). A fresh bed sulfides on hydrogen before its first oil. The burn shows its temperatures. A table solved on another catalyst is dropped. The status line says why nothing converts. Fluid pages no longer go stale when the engine moves a pressure.
+
+### Changed
+
+- The reactor's Quench page is Controls: the outlet pressure and every quench flow are typed and applied together, and a flow past its valve is refused. The Catalyst Shop makes with the design's own delivery, offers all five reference designs, copies from the hand and keeps the draft when closed. The reactor designer removes the zone selected, counts the catalyst in items, lists designs by their full names and numbers thermowells as the built reactor does. Network protocol `icheme-48` (same batch).
+- Oxygen in a trickle-bed reactor's intake reacts as in a real one: on the catalyst it burns hydrogen, then oil, and heats the bed, in the world and on the sheet. It stopped all conversion from 0.01 % of the intake before (same batch, owner 2026-12-22).
+- The coke on a catalyst has the oil's mass: it is taken from the oil as it is laid, and burning it off creates none. A reactor whose table is late passes its intake unconverted and does not wait (same batch).
+- In the reactor designer a quench flow set is a flow in kg/s, as on the built valve, not a share of the wired quench. Wired quench beyond the sets goes around the bed, with a warning (same batch).
+- The desalter, boiler, trickle-bed reactor and cooling tower run their nozzles on one shared class (`UnitCut`); no result moved (same batch, `ef2875ab0`).
+
 ## [0.44.0] - 2026-12-22
 
 ### Added

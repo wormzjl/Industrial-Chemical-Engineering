@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * or first loop estimates bring, or its units can introduce, in package order. Feeds carry amounts by id or alias, crystals by
  * their compound, and declared crude contents can produce volatile compounds. A water cooling tower can take up nitrogen and
  * oxygen from atmosphere. Water is no package compound: every axis holds it last, as on the network. A
- * trickle bed brings the compounds and cuts its reactions make ({@link com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit#COMPOUNDS}). A
+ * trickle bed brings the compounds and cuts its reactions make ({@link com.wormzjl.icheme.science.reactor.BedTable#COMPOUNDS}). A
  * sheet that holds no network compound runs on Nitrogen, the network's placeholder, at zero. The list is derived from the feeds
  * whenever a run needs it, never stored: it grows when a feed gains a compound and shrinks when no feed holds one any more.
  *
@@ -101,10 +101,10 @@ public final class SheetCompounds {
             held.add(pack.canonicalId(FluidMaterialCatalog.NITROGEN));
             held.add(pack.canonicalId("Oxygen"));
         }
-        // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.1) makes hydrogen sulfide and ammonia, takes hydrogen, and cracks
+        // A trickle bed makes hydrogen sulfide and ammonia, takes hydrogen, and cracks
         // a cut to every lighter cut and to the butanes and pentanes: the package's cuts and those compounds, where it has them.
         if (sheet.units().stream().anyMatch(unit -> unit.type().equals(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE))) {
-            for (var id : com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.COMPOUNDS) if (pack.components().contains(pack.canonicalId(id))) held.add(pack.canonicalId(id));
+            for (var id : com.wormzjl.icheme.science.reactor.BedTable.COMPOUNDS) if (pack.components().contains(pack.canonicalId(id))) held.add(pack.canonicalId(id));
             for (var id : pack.components()) if (catalog.name(id).kind().equals("petroleum_fraction")) held.add(id);
         }
         var list = pack.components().stream().filter(held::contains).toList();

@@ -56,6 +56,16 @@ class PresentationBucketTest {
     /** A generator slowly filling a large tank: transient, never certifies. */
     private PassiveNetwork slowFill(){return line(Map.of(1L,new FluidDeviceSpec(1,298.15,150000,pure(nitrogen)),6L,new FluidDeviceSpec(1000,298.15,101325,pure(nitrogen))),Kind.GENERATOR,Kind.PIPE,Kind.PIPE,Kind.PIPE,Kind.PIPE,Kind.RESERVOIR);}
 
+    /** The engine's own edit of a device reaches every page open on it, and no other: they follow its new revision. */
+    @Test void consumersAreThePagesOpenOnTheDevice() {
+        var world=new World(rig(CertificatePolicy.defaults()));var first=new Menu(1);var second=new Menu(1);var other=new Menu(6);
+        for(var menu:List.of(first,second,other))world.presentation.subscribe(menu,menu.device);
+        var seen=new ArrayList<Menu>();world.presentation.consumers(1,seen::add);
+        assertEquals(Set.of(first,second),Set.copyOf(seen));
+        world.presentation.unsubscribe(first);seen.clear();world.presentation.consumers(1,seen::add);
+        assertEquals(List.of(second),seen);
+    }
+
     // ---------------- the rig and the world around it ----------------
 
     /** An open menu: what it received, bucket by bucket. */

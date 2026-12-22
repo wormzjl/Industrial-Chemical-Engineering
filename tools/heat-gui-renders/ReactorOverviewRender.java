@@ -30,7 +30,7 @@ import java.util.Map;
  * A built trickle-bed reactor's pages as the game builds them (batch 2026-12-11-catalyst-trickle-bed, W4.5 and W4.6; the owner's
  * option B): the Overview (the door's Readings, Zones, Quench valves and Corrosion from {@link ReactorColumn}; the vessel's strip
  * with the live thermowell profile from {@link ReactorOverviewData} and {@link ReactorFigure}; the right glass's Bed page, or a
- * stream's Composition card), the Quench page and the Catalyst page, at 464 by 254 and at the 320 by 240 window (304 by 224),
+ * stream's Composition card), the Controls page and the Catalyst page, at 464 by 254 and at the 320 by 240 window (304 by 224),
  * light and dark. {@code -Donly=reactor-overview-built}.
  *
  * <p>The page is illustrative (CATALYST_SCREENS_PLAN.md section 1's diesel hydrotreater): a sheet shows a layout, not a result.
@@ -45,7 +45,7 @@ final class ReactorOverviewRender {
     enum State { RUNNING, WAITING, SHORT, HELD, IDLE }
 
     /** The page drawn. */
-    enum Page { OVERVIEW, QUENCH, CATALYST }
+    enum Page { OVERVIEW, CONTROLS, CATALYST }
 
     /**
      * One sheet: the reactor (its diameter, its zones' stated heights or none, its quench mask, its stated thermowells or none), its
@@ -141,9 +141,11 @@ final class ReactorOverviewRender {
             rise[z] = kelvin(data, bottom) - kelvin(data, top + 1e-9);
             mean[z] = kelvin(data, (top + bottom) / 2);
         }
-        if (c.state() == State.WAITING)
-            return new FluidView.Reactor(60e5, sets, true, kg, null, null, new double[0], new double[0], new double[0], null, null, new double[0], null, null,
-                    List.of(), List.of(), List.of(), false);
+        if (c.state() == State.WAITING) {
+            double[] none = new double[0];
+            return new FluidView.Reactor(60e5, sets, kg, null, null, none, none, none, null, null, none, null, null, List.of(), List.of(), List.of(), none, none, none, none, none, none, none,
+                    none, null, null, null, null, false, none);
+        }
         double[] well = new double[wells];
         for (int j = 0; j < wells; j++) well[data.reading(j)] = kelvin(data, spec.wells()[j]);
         double average = 0;
@@ -168,10 +170,10 @@ final class ReactorOverviewRender {
             held[k] = c.state() == State.HELD && k == openings.length - 1 ? 1.75 : -1;
         }
         if (c.state() == State.IDLE)
-            return new FluidView.Reactor(60e5, sets, true, kg, 0.0, 0.0, new double[0], new double[0], new double[0], null, null, new double[zones - 1], null, null, List.of(),
-                    List.of(), List.of(), false, designs, activity, sulfided, fill, sintered, coke, capacity, new double[zones - 1], new double[0], null, null, 6e5, null, "hot", held);
-        return new FluidView.Reactor(60e5, sets, true, kg, 49.1, 1.21, well, rise, mean, average, 1.9e5, takes, .99, .78, conditions, List.of(), List.of(), true,
-                designs, activity, sulfided, fill, sintered, coke, capacity, openings, inlets, inlets[0], inlets[zones - 1] + rise[zones - 1], 6e5, 3.7, "running", held);
+            return new FluidView.Reactor(60e5, sets, kg, 0.0, 0.0, new double[0], new double[0], new double[0], null, null, new double[zones - 1], null, null, List.of(),
+                    List.of(), designs, activity, sulfided, fill, sintered, coke, capacity, new double[zones - 1], new double[0], null, null, 6e5, null, false, held);
+        return new FluidView.Reactor(60e5, sets, kg, 49.1, 1.21, well, rise, mean, average, 1.9e5, takes, .99, .78, conditions, List.of(),
+                designs, activity, sulfided, fill, sintered, coke, capacity, openings, inlets, inlets[0], inlets[zones - 1] + rise[zones - 1], 6e5, 3.7, true, held);
     }
 
     static void draw(GuiPrototypes.Door d, Case c) {
@@ -187,7 +189,7 @@ final class ReactorOverviewRender {
         var overview = new ReactorOverviewData.Overview(read.figure(), read.bed(), column, read.sources());
         d.title("Trickle-bed reactor");
         d.name("R-201", false);
-        d.tabs(c.page().ordinal(), "Overview", "Quench", "Catalyst", "Datasheet");
+        d.tabs(c.page().ordinal(), "Overview", "Controls", "Catalyst", "Datasheet");
         // The status line as the game words it: the engine's line, or the reactor's conditions (ReactorColumn.status).
         String engine = c.state() == State.WAITING ? "WAITING: the unit's first cycle" : "Running";
         String words = ReactorColumn.status(page, engine, t);
@@ -197,8 +199,10 @@ final class ReactorOverviewRender {
         if (c.page() != Page.OVERVIEW) {
             var places = ReactorColumn.pages(d.w, d.h);
             var in = overview.column();
-            var rows = c.page() == Page.QUENCH ? ReactorColumn.quench(in, c.canEdit(), UNITS, t) : ReactorColumn.catalyst(in, c.canEdit(), UNITS, t);
-            VesselOverviewRender.drawColumn(d, rows, places.door(), Map.of(), "", false);
+            var rows = c.page() == Page.CONTROLS ? ReactorColumn.controls(in, c.canEdit(), UNITS, t) : ReactorColumn.catalyst(in, c.canEdit(), UNITS, t);
+            var drafts = new java.util.HashMap<>(Map.of(ReactorColumn.OUTLET_SET, UNITS.pressure(page.outletSet())));
+            for (int k = 0; k < page.quenchSets().length; k++) drafts.put(ReactorColumn.VALVE_SET + (k + 1), UNITS.flow(page.quenchSets()[k]));
+            VesselOverviewRender.drawColumn(d, rows, places.door(), drafts, "", false);
             var glass = d.well(places.glass());
             ReactorFigure.draw(d.c, ReactorFigure.layout(glass, overview.figure(), d.m));
             return;

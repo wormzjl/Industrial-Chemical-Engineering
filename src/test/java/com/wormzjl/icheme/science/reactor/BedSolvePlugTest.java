@@ -11,7 +11,7 @@ import static com.wormzjl.icheme.science.reactor.FixedPlug.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The bed solve against the law check's plug (K3 part 2, the main thread's decision 3): one zone of fresh catalyst on a case's
+ * The bed solve against the law check's plug: one zone of fresh catalyst on a case's
  * feed, a thermo that holds the case's temperature and stated properties ({@link IsothermalBedThermo}), the case's records only,
  * the feed's flow set so the oil's residence is the case's. The plug runs at the solve's wetting with production's classes. The
  * differences that remain are the solve's own physics against the plug's: the gas's hydrogen falls as it is consumed (the plug
@@ -151,10 +151,10 @@ class BedSolvePlugTest {
         }
     }
 
-    /** A table the solve made, every catalytic record on the residue, applied by the cycle: mass, components, tags and energy close (work plan section 4). */
+    /** A table the solve made, every catalytic record on the residue, applied by the cycle: mass, components, tags and energy close. */
     @Test void aSolvedTableClosesInTheCycle() {
         var c = JsonCase.of(CASES.getAsJsonObject("bedCut"));
-        var all = CATALOG.reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var all = CATALOG.catalyticReactions();
         var run = solve(c, all, 2000, null, 20);
         var o = c.op();
         var pellet = pellet(c.pellet());

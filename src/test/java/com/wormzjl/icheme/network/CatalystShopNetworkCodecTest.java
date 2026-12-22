@@ -34,15 +34,13 @@ class CatalystShopNetworkCodecTest {
 
     @Test
     void everyPayloadRoundTrips() {
-        assertEquals("icheme-47", NetworkProtocol.VERSION);
+        assertEquals("icheme-48", NetworkProtocol.VERSION);
         var save = new CatalystShopNetwork.SaveDesign(7, "Residue, second bed", DESIGN);
         assertEquals(save, roundTrip(CatalystShopNetwork.SaveDesign.STREAM_CODEC, save));
         var delete = new CatalystShopNetwork.DeleteDesign(7, "Residue, second bed");
         assertEquals(delete, roundTrip(CatalystShopNetwork.DeleteDesign.STREAM_CODEC, delete));
-        for (var delivery : CatalystDesign.Delivery.values()) {
-            var make = new CatalystShopNetwork.Make(7, DESIGN, 64, delivery);
-            assertEquals(make, roundTrip(CatalystShopNetwork.Make.STREAM_CODEC, make));
-        }
+        var make = new CatalystShopNetwork.Make(7, DESIGN, 64);
+        assertEquals(make, roundTrip(CatalystShopNetwork.Make.STREAM_CODEC, make));
         var regenerate = new CatalystShopNetwork.Regenerate(7);
         assertEquals(regenerate, roundTrip(CatalystShopNetwork.Regenerate.STREAM_CODEC, regenerate));
         var answer = new CatalystShopNetwork.Answer(7, false, CatalystShopNetwork.REFUSED, "size_metres: in 8.0E-4 to 0.006, got 0.01");

@@ -101,7 +101,7 @@ class CatalystComponentCodecTest {
         assertTrue(CatalystDesignCodec.CODEC.parse(JsonOps.INSTANCE, unknownForm).isError());
         JsonObject many = CatalystJson.write(design);
         var phases = new com.google.gson.JsonArray();
-        for (int k = 0; k <= CatalystDesignCodec.MOST_PHASES; k++) {
+        for (int k = 0; k <= CatalystDesign.MOST_PHASES; k++) {
             var p = new JsonObject();
             p.addProperty("phase", "phase_" + k);
             p.addProperty("mass_share", .01);

@@ -22,23 +22,10 @@ final class ReactorGlass {
     private ReactorGlass() {
     }
 
-    /** The chart's room left of the strip's divider and the least chart worth drawing, px. */
-    static final int GAP = 3, LEAST_CHART = 30;
     /** A backing band under a callout's text, so a curve behind it stays clear of it. */
     static final int BACKING = 0xF00E161C;
 
     // ---- The strip and its chart ----
-
-    /** The strip's place in the glass's box. */
-    static Rect strip(Rect box) {
-        return new Rect(box.x(), box.y(), Math.min(ReactorElevation.STRIP, box.w()), box.h());
-    }
-
-    /** The chart's place beside the strip; null where the glass is too narrow for one. */
-    static @Nullable Rect chart(Rect box) {
-        int x = box.x() + ReactorElevation.STRIP + GAP, w = box.right() - 2 - x;
-        return w < LEAST_CHART ? null : new Rect(x, box.y(), w, box.h());
-    }
 
     /**
      * The Reactor, Catalyst and Profiles pages' glass: the strip with the selected zone and thermowell; beside it the callouts
@@ -48,24 +35,18 @@ final class ReactorGlass {
     static Door.Glass strip(SheetContext x, String id, Door.View view, TrickleBedDoor.Setup s, int[] colours, List<TrickleBedDoor.Offer> offers, boolean profile) {
         var spec = s.spec();
         var tags = new ArrayList<String>();
-        for (int j = 0; j < s.wells().size(); j++) tags.add(TrickleBedDoor.tag(j));
+        for (int j = 0; j < s.wells().size(); j++) tags.add(s.tag(j));
         return new Door.Glass() {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
                 if (s.zones().isEmpty()) {
                     lines(c, box, x.text("door.reactor.no_zones"));
                     return;
                 }
-                var l = ReactorElevation.of(spec, strip(box));
+                var l = ReactorElevation.of(spec, ReactorElevation.strip(box));
                 ReactorElevation.draw(c, l, spec, colours, view.zone, view.well, tags);
-                var chart = chart(box);
+                var chart = ReactorElevation.chart(box);
                 if (chart == null) return;
-                c.batch(() -> {
-                    c.fill(box.x() + ReactorElevation.STRIP, box.y() + 2, box.x() + ReactorElevation.STRIP + 1, box.bottom() - 2, ReactorElevation.alpha(Palette.LINE, 0x80));
-                    // The zones' bands, faint across the chart, so a kink lies beside the distributor that makes it.
-                    for (int z = 0; z + 1 < l.bounds().length; z++)
-                        if (colours[z] >= 0) c.fill(chart.x(), l.bounds()[z], chart.right(), l.bounds()[z + 1], ReactorElevation.alpha(ReactorElevation.stroke(colours[z]), z % 2 == 0 ? 0x1C : 0x12));
-                    for (int d = 1; d + 1 < l.bounds().length; d++) dashedH(c, chart.x(), chart.right(), l.bounds()[d], ReactorElevation.alpha(Palette.TEXT, 0x70));
-                });
+                c.batch(() -> ReactorElevation.ground(c, l, box, chart, colours));
                 var curve = profile && view.curve == TrickleBedDoor.Curve.PRESSURE.ordinal() ? TrickleBedDoor.Curve.PRESSURE : TrickleBedDoor.Curve.TEMPERATURE;
                 var points = curve == TrickleBedDoor.Curve.PRESSURE ? pressure(x, id, s) : temperature(x, id, s);
                 if (profile) curve(c, x, l, chart, points, curve == TrickleBedDoor.Curve.TEMPERATURE ? wells(x, id, s) : null, curve);
@@ -77,7 +58,7 @@ final class ReactorGlass {
 
             @Override public @Nullable String click(Rect box, double px, double py) {
                 if (s.zones().isEmpty()) return null;
-                var l = ReactorElevation.of(spec, strip(box));
+                var l = ReactorElevation.of(spec, ReactorElevation.strip(box));
                 int well = ReactorElevation.wellAt(l, px, py);
                 if (well >= 0) return "well/" + well;
                 int zone = ReactorElevation.zoneAt(l, px, py);
@@ -158,14 +139,9 @@ final class ReactorGlass {
         return new ReactorElevation.Profile(d, v);
     }
 
-    /** A chart's value range from {@code range}: {@link ReactorElevation#nice}, shared with the built reactor's live profile. */
-    static double[] nice(double[] range) {
-        return ReactorElevation.nice(range);
-    }
-
     /** The curve faint behind the Reactor page's callouts. */
     private static void faint(Canvas c, ReactorElevation.Layout l, Rect chart, ReactorElevation.Profile p) {
-        var range = nice(p.range());
+        var range = ReactorElevation.nice(p.range());
         var points = ReactorElevation.points(l, p, range[0], range[1], chart.x() + 4, chart.right() - 4);
         c.batch(() -> polyline(c, points, ReactorElevation.alpha(Palette.ACCENT, 0x60)));
     }
@@ -181,7 +157,7 @@ final class ReactorGlass {
             lines(c, new Rect(chart.x(), chart.y() + 12, chart.w(), Math.max(0, chart.h() - 12)), x.text("door.reactor.profile_none"));
             return;
         }
-        var range = nice(p.range());
+        var range = ReactorElevation.nice(p.range());
         // The outlet's value at the curve's end needs its room at the chart's right.
         String end = SheetUnits.number(curve == TrickleBedDoor.Curve.PRESSURE ? 2 : 1, p.value()[p.value().length - 1]);
         int x0 = chart.x() + 4, x1 = Math.max(x0 + 10, chart.right() - 4 - m.width(end) - 3);
@@ -264,7 +240,7 @@ final class ReactorGlass {
         c.unclip();
     }
 
-    /** A quench's callout: its set, and after a run what it takes of the wired quench (the sets share it); on two lines where one is too narrow. */
+    /** A quench's callout: its set, and after a run what it takes of the wired quench; on two lines where one is too narrow. */
     private static List<String> quench(SheetContext x, com.wormzjl.icheme.client.gui.common.kit.Measure m, String id, int distributor, double flow, int width) {
         var results = x.state().shown(id);
         double taken = results == null ? Double.NaN : results.reading(id, TrickleBedUnit.quenchFlow(distributor));
@@ -307,8 +283,8 @@ final class ReactorGlass {
             dropLow = Double.isNaN(dropLow) ? d : Math.min(dropLow, d);
             dropHigh = Double.isNaN(dropHigh) ? d : Math.max(dropHigh, d);
         }
-        var sulfur = nice(new double[]{0, most > 1e-6 ? most : 1});
-        var drop = nice(new double[]{Double.isNaN(dropLow) ? 0 : dropLow, Double.isNaN(dropHigh) ? 1 : dropHigh});
+        var sulfur = ReactorElevation.nice(new double[]{0, most > 1e-6 ? most : 1});
+        var drop = ReactorElevation.nice(new double[]{Double.isNaN(dropLow) ? 0 : dropLow, Double.isNaN(dropHigh) ? 1 : dropHigh});
         String left = x.text("door.reactor.axis.sulfur"), right = x.text("door.reactor.axis.drop", u.symbol()), across = x.text("door.reactor.axis.hours");
         boolean twoLines = m.width(left) + 8 + m.width(right) > box.w() - 4;
         int py0 = box.y() + (twoLines ? 23 : 13), py1 = box.bottom() - 22;
@@ -344,7 +320,7 @@ final class ReactorGlass {
             c.fill(px0, py1, px1 + 1, py1 + 1, Palette.LINE);
             c.fill(px1, py0, px1 + 1, py1 + 1, ReactorElevation.alpha(Palette.LINE, 0x90));
             var ticks = ReactorElevation.ticks(sulfur);
-            for (int i = 1; i + 1 < ticks.length; i++) dashedH(c, px0, px1, (int) Math.round(yS.applyAsDouble(ticks[i])), ReactorElevation.alpha(Palette.LINE, 0x60));
+            for (int i = 1; i + 1 < ticks.length; i++) ReactorElevation.dashedH(c, px0, px1, (int) Math.round(yS.applyAsDouble(ticks[i])), ReactorElevation.alpha(Palette.LINE, 0x60));
             polyline(c, dropPoints, ReactorElevation.alpha(Palette.MUTED, 0x90));
             polyline(c, sulfurPoints, Palette.ACCENT);
             // A zone plugged inside the span: a dashed line at its hour; a refused step: a red one.
@@ -449,10 +425,6 @@ final class ReactorGlass {
             if (point != null && last != null) ReactorElevation.line(c, last[0], last[1], point[0], point[1], colour);
             last = point;
         }
-    }
-
-    static void dashedH(Canvas c, int x0, int x1, int y, int colour) {
-        for (int x = x0; x < x1; x += 4) c.fill(x, y, Math.min(x + 2, x1), y + 1, colour);
     }
 
     static void dashedV(Canvas c, int x, int y0, int y1, int colour) {

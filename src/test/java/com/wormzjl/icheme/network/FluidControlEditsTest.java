@@ -72,7 +72,7 @@ class FluidControlEditsTest {
      * A trickle-bed reactor's sets (batch 2026-12-11-catalyst-trickle-bed, W4.4): three zones, the upper distributor only
      * redistributing, the lower one's valve 2 kg/s; the outlet set 60 bar, the lower valve set to 1.2 kg/s.
      */
-    private static final FluidDeviceSpec.Reactor REACTOR = new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8}, new double[]{0, 0, 0}, 0b10,
+    private static final FluidDeviceSpec.Reactor REACTOR = new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8}, 0b10,
             new double[]{0, 2}, new int[]{0, 1}, new double[]{1, 3}, true, 60e5, new double[]{0, 1.2}, 0, 0);
     private static final FluidDeviceSpec VESSEL = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1});
 
@@ -90,14 +90,13 @@ class FluidControlEditsTest {
         projected = FluidNetwork.mergeEdits(projected, published, other);
         assertEquals(new FluidNetwork.ReactorSets(62e5, new double[]{0, 1.6, 0.9}), projected.reactor(), "a third valve's step leaves both");
         assertEquals(100000, projected.pressure(), "nothing else moves");
-        assertEquals(published.reactor(), FluidNetwork.ReactorSets.of(VESSEL.withReactor(new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8, 3},
-                new double[]{0, 0, 0, 0}, 0b110, new double[]{0, 2, 1}, new int[0], new double[0], true, 60e5, new double[]{0, 1.2, 0.5}, 0, 0))),
+        assertEquals(published.reactor(), FluidNetwork.ReactorSets.of(VESSEL.withReactor(new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8, 3}, 0b110, new double[]{0, 2, 1}, new int[0], new double[0], true, 60e5, new double[]{0, 1.2, 0.5}, 0, 0))),
                 "the form opens on the stored sets");
         assertNull(FluidNetwork.ReactorSets.of(VESSEL), "a vessel that is no reactor has no sets");
         assertNull(FluidNetwork.mergeEdits(form(Power.ON, 100000, 0.01), form(Power.ON, 100000, 0.01), form(Power.ON, 100000, 0.01)).reactor());
     }
 
-    /** The engine's application in the vessel's case: the ranges, the capacity cut, a redistributor's 0, the refusals in words. */
+    /** The engine's application in the vessel's case: the ranges, a redistributor's 0, the refusals in words. */
     @Test
     void theEngineChecksAReactorsSets() {
         var spec = VESSEL.withReactor(REACTOR);
@@ -105,12 +104,14 @@ class FluidControlEditsTest {
         assertEquals(55e5, moved.outletSet(), "the outlet set taken");
         assertArrayEquals(new double[]{0, 1.5}, moved.quenchSets(), "the valve set taken");
         assertEquals(REACTOR.inletStep(), moved.inletStep(), "the port steps are the engine's");
-        assertArrayEquals(new double[]{0, 2}, FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, 7})).reactor().quenchSets(),
-                "a set above its valve's capacity is cut to it");
+        assertArrayEquals(new double[]{0, 2}, FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, 2})).reactor().quenchSets(),
+                "a valve's whole capacity taken");
+        var above = assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, 7})));
+        assertEquals("FV-2 passes from 0 to 2 kg/s", above.getMessage(), "a set above its valve's capacity is refused by its number");
         assertArrayEquals(new double[]{0, 1.2}, FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0.8, 1.2})).reactor().quenchSets(),
                 "a set on a distributor that does not inject is 0");
         var below = assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, -0.1})));
-        assertEquals("A quench flow set must be a number of 0 kg/s or more", below.getMessage());
+        assertEquals("FV-2 passes from 0 to 2 kg/s", below.getMessage());
         assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(60e5, new double[]{0, Double.NaN})));
         assertThrows(IllegalArgumentException.class, () -> FluidNetwork.reactorSets(spec, new FluidNetwork.ReactorSets(0, new double[]{0, 1.2})), "the outlet set above 0");
         double top = com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE;

@@ -176,6 +176,10 @@ public final class FluidPresentation<C> {
         owned();var subscription=subscriptions.remove(consumer);if(subscription==null)return;
         menusBySlot.get(subscription.slot).remove(subscription);settle(subscription.slot);
     }
+    /** Each open menu on {@code device}. */
+    public void consumers(long device,java.util.function.Consumer<C> action) {
+        owned();for(var subscription:List.copyOf(subscriptions.values()))if(subscription.device==device)action.accept(subscription.consumer);
+    }
     /** Ownership changed (a topology commit replaced islands): every menu follows its device to its new island's bucket. */
     public void rekey() {
         owned();

@@ -42,7 +42,7 @@ import java.util.function.LongFunction;
  * construction. The table's two cycles of lag show only in the contents' temperature and phase split. The server thread
  * never runs a flash.
  */
-public final class DesalterOperation {
+public final class DesalterOperation implements LoggedUnitCut.Cycles {
     /** A cycle each 5 s of online time, the column's (option O-h (h1)). */
     public static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
     /** A table applies at the second cycle after it was asked, as a column's solve does. */
@@ -124,34 +124,25 @@ public final class DesalterOperation {
     // ---------------- runs ----------------
 
     /** Unit {@code desalter}'s run, made where it has none: from its saved state where it holds one this world can use. */
-    Run unit(long desalter) {
+    @Override public Run unit(long desalter) {
         var r=runs.get(desalter);if(r!=null)return r;
         r=restore(desalter);runs.put(desalter,r);schedule();
         return r;
     }
     /** Whether every cycle of unit {@code desalter} at or before {@code tick} has run (a unit not yet seen gets its run). */
-    boolean cycledThrough(long desalter,long tick){return unit(desalter).nextCycle>tick;}
+    @Override public boolean cycledThrough(long desalter,long tick){return unit(desalter).nextCycle>tick;}
     /** Unit {@code desalter}'s next cycle's tick, or {@link Long#MAX_VALUE} for none. */
-    long nextCycle(long desalter){var r=runs.get(desalter);return r==null?Long.MAX_VALUE:r.nextCycle;}
+    @Override public long nextCycle(long desalter){var r=runs.get(desalter);return r==null?Long.MAX_VALUE:r.nextCycle;}
     /**
      * Unit {@code desalter}'s next cycle's tick for a replay's bound (DesalterCut#replayThrough), read without restoring its
      * run: the run's, else its saved state's (what a restore gives), else none. A certified port island has one of them (a
      * slice restores the run first), and the value moves only at a cycle, which re-weighs the port islands.
      */
-    long cycleDue(long desalter){var r=runs.get(desalter);if(r!=null)return r.nextCycle;var u=topology.desalter(desalter);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
+    @Override public long cycleDue(long desalter){var r=runs.get(desalter);if(r!=null)return r.nextCycle;var u=topology.desalter(desalter);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
     /** A unit gone: its run forgotten. */
-    void forget(long desalter){runs.remove(desalter);}
+    @Override public void forget(long desalter){runs.remove(desalter);}
     /** A unit's first cycle: its first cycle tick after now. */
-    private long firstCycle(long unit){return cycleAfter(unit,coordinator.now());}
-    /**
-     * Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, every {@link #CYCLE_TICKS} from
-     * an offset its identity staggers (the column's rule), loaded or new.
-     */
-    static long cycleAfter(long unit,long tick) {
-        long offset=Math.floorMod(unit*37,CYCLE_TICKS);
-        long base=Math.floorDiv(tick,CYCLE_TICKS)*CYCLE_TICKS+offset;
-        return base>tick?base:base+CYCLE_TICKS;
-    }
+    private long firstCycle(long unit){return PortAccounts.cycleAfter(unit,coordinator.now());}
     /**
      * The run of a unit from its saved state (plan section 5): its next cycle, its interface sample, its accounts' logs, and
      * each table it had asked for, asked again (a table is a pure function of its job) to apply at the tick it was to apply.
@@ -200,9 +191,9 @@ public final class DesalterOperation {
         coordinator.schedule(IslandScheduler.Kind.DESALTER_CYCLE,next,this::due);
     }
     /** A port island booked: at the next decision point a cycle may be through. */
-    void booked(){booked=true;}
+    @Override public void booked(){booked=true;}
     /** The decision point: the tables the service refused are asked again; a cycle a booking let through runs. */
-    void decide() {
+    @Override public void decide() {
         if(cycling)return;
         resend();
         if(booked){booked=false;due();}

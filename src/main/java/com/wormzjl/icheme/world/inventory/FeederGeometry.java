@@ -27,14 +27,22 @@ public final class FeederGeometry {
     public static int x(int index) {
         if (index < FUEL) return FUEL_X + IN_X + index * SLOT;
         if (index < FUEL + ASH) return ASH_X + IN_X + (index - FUEL) * SLOT;
-        int i = index - FUEL - ASH;
-        return 10 + (i < 27 ? i % 9 : i - 27) * SLOT;
+        return playerX(index - FUEL - ASH);
     }
 
     /** The well of the menu's slot {@code index}: y. */
     public static int y(int index) {
         if (index < FUEL + ASH) return TOP + IN_Y;
-        int i = index - FUEL - ASH;
-        return i < 27 ? INVENTORY + LABEL + (i / 9) * SLOT : INVENTORY + LABEL + 3 * SLOT + HOTBAR_GAP;
+        return playerY(index - FUEL - ASH, INVENTORY);
+    }
+
+    /** The well of the player's slot {@code i} (the inventory's 27, then the hotbar's 9): x. */
+    static int playerX(int i) {
+        return 10 + (i < 27 ? i % 9 : i - 27) * SLOT;
+    }
+
+    /** The well of the player's slot {@code i}, the inventory's label line at {@code inventory}: y. */
+    static int playerY(int i, int inventory) {
+        return inventory + LABEL + (i < 27 ? i / 9 * SLOT : 3 * SLOT + HOTBAR_GAP);
     }
 }

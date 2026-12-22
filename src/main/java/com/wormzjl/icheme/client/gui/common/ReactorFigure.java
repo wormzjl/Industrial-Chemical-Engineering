@@ -22,8 +22,6 @@ import org.jetbrains.annotations.Nullable;
 public final class ReactorFigure {
     private ReactorFigure() {}
 
-    /** The gap between the strip and the chart, and the chart's least width, px. */
-    public static final int GAP = 3, LEAST_CHART = 30;
     /** A dot's hit half-size, px. */
     private static final int HIT = 3;
 
@@ -80,9 +78,8 @@ public final class ReactorFigure {
 
     /** The figure of {@code in} in the glass box {@code area}. */
     public static Layout layout(Rect area, Input in, Measure m) {
-        var strip = ReactorElevation.of(in.spec(), new Rect(area.x(), area.y(), Math.min(ReactorElevation.STRIP, area.w()), area.h()));
-        int x = area.x() + ReactorElevation.STRIP + GAP, w = area.right() - 2 - x;
-        Rect chart = w < LEAST_CHART ? null : new Rect(x, area.y(), w, area.h());
+        var strip = ReactorElevation.of(in.spec(), ReactorElevation.strip(area));
+        Rect chart = ReactorElevation.chart(area);
         double[] range = {0, 1, 1};
         var dots = new ArrayList<int[]>();
         var labels = new ArrayList<Label>();
@@ -128,13 +125,7 @@ public final class ReactorFigure {
         var s = l.strip();
         int[] colours = in.colours();
         c.batch(() -> {
-            c.fill(l.area().x() + ReactorElevation.STRIP, l.area().y() + 2, l.area().x() + ReactorElevation.STRIP + 1, l.area().bottom() - 2,
-                    ReactorElevation.alpha(Palette.LINE, 0x80));
-            for (int z = 0; z + 1 < s.bounds().length; z++)
-                if (z < colours.length && colours[z] >= 0)
-                    c.fill(chart.x(), s.bounds()[z], chart.right(), s.bounds()[z + 1], ReactorElevation.alpha(ReactorElevation.stroke(colours[z]), z % 2 == 0 ? 0x1C : 0x12));
-            for (int d = 1; d + 1 < s.bounds().length; d++)
-                for (int x = chart.x(); x < chart.right(); x += 4) c.fill(x, s.bounds()[d], Math.min(x + 2, chart.right()), s.bounds()[d] + 1, ReactorElevation.alpha(Palette.TEXT, 0x70));
+            ReactorElevation.ground(c, s, l.area(), chart, colours);
             // The profile: dot to dot down the bed, broken where a quench distributor lies between two dots.
             int[] last = null;
             double lastDepth = 0;

@@ -66,10 +66,31 @@ class ReactorElevationTest {
     @Test void theTagsStandALineApart() {
         for (int h : HEIGHTS) {
             var l = ReactorElevation.of(SAMPLE, new Rect(0, 0, ReactorElevation.STRIP, h));
-            int[] at = ReactorElevation.tagTops(l);
+            int[] at = ReactorElevation.tagTops(l, -1);
             for (int j = 1; j < at.length; j++) assertTrue(at[j] - at[j - 1] >= 9, "at " + h + " px: TI-" + j + " and TI-" + (j + 1) + " apart, " + at[j - 1] + " and " + at[j]);
             for (int j = 0; j < at.length; j++) assertTrue(at[j] <= l.wells()[j] - 4, "a tag never under its tick's row");
         }
+    }
+
+    /** Twelve thermowells on a strip of a few lines: the tags that stand are a line apart and inside the strip, the selected one among them. */
+    @Test void aShortStripTagsTheThermowellsItHasRoomFor() {
+        double[] wells = new double[12];
+        for (int j = 0; j < wells.length; j++) wells[j] = .5 + 1.25 * j;
+        var spec = new ReactorElevation.Spec(SAMPLE.diameter(), SAMPLE.zones(), SAMPLE.quench(), wells);
+        for (int h : new int[]{60, 88, 107, 108, 200})
+            for (int selected = -1; selected < wells.length; selected++) {
+                var l = ReactorElevation.of(spec, new Rect(0, 0, ReactorElevation.STRIP, h));
+                int[] at = ReactorElevation.tagTops(l, selected);
+                int shown = 0, last = -9;
+                for (int top : at) {
+                    if (top == ReactorElevation.UNTAGGED) continue;
+                    assertTrue(top >= last + 9 && top >= 0 && top + 9 <= h, h + " px, TI-" + (selected + 1) + " selected: a tag at " + top + " after " + last);
+                    last = top;
+                    shown++;
+                }
+                assertTrue(selected < 0 || at[selected] != ReactorElevation.UNTAGGED, h + " px: the selected thermowell keeps its tag");
+                assertTrue(h < 108 ? shown >= 4 : shown == 12, h + " px: " + shown + " tags");
+            }
     }
 
     /** FR-28: two values an ulp apart are one value; the ticks are counted, so they end, and stand a visible step apart. */

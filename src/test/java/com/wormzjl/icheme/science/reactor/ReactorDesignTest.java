@@ -81,6 +81,11 @@ class ReactorDesignTest {
         assertTrue(zone8 >= 8000, "the valid design's 8000 kg fit its 4 m zone: " + zone8);
     }
 
+    @Test void aStandardQuenchValveGoesByTheCrossSection() {
+        assertEquals(2.26, ReactorDesign.standardValveCapacity(2.4), .005, "2.4 m");
+        assertEquals(.063, ReactorDesign.standardValveCapacity(.4), .0005, "0.4 m");
+    }
+
     @Test void aMassAboveTheZonesCapacityIsRefused() {
         double capacity = ReactorDesign.capacityKilograms(4, 2, Pellet().bulkDensity());
         refused("zones[0].catalyst_kilograms", d -> zones(d, List.of(new ReactorDesign.Zone(4, Optional.of(CATALYST), capacity * (1 + 1e-6)), d.zones().get(1), d.zones().get(2)),

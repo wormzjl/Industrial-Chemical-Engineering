@@ -107,13 +107,9 @@ public final class ReactorCatalystGameTests {
                     for (int z = 0; z < world.reactorZones(id[0]); z++)
                         loaded[0] += 64 - world.reactorCatalyst(id[0], z).insertItem(0, CatalystItem.stack(design, CatalystState.fresh(1), 64), false).getCount();
                     if (loaded[0] <= 0) {failure[0] = "the zones took nothing";return;}
-                    // The set and the design, as a sent design and the page's set give them.
+                    // The outlet set alone, as the page gives it: the reactor was built by hand and no design came with it.
                     var r = world.registrations().get(id[0]);
-                    var x = r.spec().reactor();
-                    var kilograms = new double[x.zones()];
-                    for (int z = 0; z < kilograms.length; z++) kilograms[z] = world.reactorCatalystItems(id[0], z) * CatalystItem.KILOGRAMS;
-                    world.edit(id[0], r.revision(), r.device(), r.spec().withReactor(new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor(x.diameter(), x.zoneHeights(), kilograms,
-                            x.quenchMask(), x.valveCapacities(), x.wellZones(), x.wellDepths(), true, 50e5, x.quenchSets(), x.inletStep(), x.quenchStep())));
+                    world.edit(id[0], r.revision(), r.device(), r.spec().withReactor(r.spec().reactor().withSets(50e5, r.spec().reactor().quenchSets())));
                 })
                 .thenWaitUntil(() -> {
                     if (failure[0] != null) return;
@@ -123,14 +119,14 @@ public final class ReactorCatalystGameTests {
                 })
                 .thenExecute(() -> {
                     if (failure[0] != null) return;
-                    if (!"running".equals(world.reactorCatalystRefusal(id[0]))) {failure[0] = "a running reactor's refusal: " + world.reactorCatalystRefusal(id[0]);return;}
+                    if (!world.reactorRunning(id[0])) {failure[0] = "a converting reactor does not run";return;}
                     if (!world.reactorCatalyst(id[0], 0).extractItem(1, 64, false).isEmpty()) {failure[0] = "a running reactor gave an item";return;}
                     var r = world.registrations().get(id[0]);
                     world.edit(id[0], r.revision(), r.device(), r.spec().withReactor(r.spec().reactor().withSets(0, r.spec().reactor().quenchSets())));
                 })
                 .thenWaitUntil(() -> {
                     if (failure[0] != null) return;
-                    helper.assertTrue(world.reactorCatalystRefusal(id[0]) == null, "Waiting for the reactor to stop: " + world.reactorCatalystRefusal(id[0]));
+                    helper.assertTrue(!world.reactorRunning(id[0]), "Waiting for the reactor to stop: " + world.reactors().operation().shown(id[0]));
                 })
                 .thenExecute(() -> {
                     if (failure[0] != null) return;
@@ -274,7 +270,7 @@ public final class ReactorCatalystGameTests {
                     var cell = ShapeRasterizer.fluidCell(three);
                     node[0] = reactor[0].origin().offset(cell.x(), cell.y(), cell.z());
                     var held = world.at(plant.position(node[0])).orElse(null);
-                    helper.assertTrue(held != null && world.reactorZones(held.device().id()) == 3 && world.reactorCatalystRefusal(held.device().id()) == null, "Waiting for the reactor of three zones");
+                    helper.assertTrue(held != null && world.reactorZones(held.device().id()) == 3 && !world.reactorRunning(held.device().id()), "Waiting for the reactor of three zones");
                     id[0] = held.device().id();
                 })
                 .thenExecute(() -> {
@@ -367,7 +363,7 @@ public final class ReactorCatalystGameTests {
                 })
                 .thenExecute(() -> {
                     if (failure[0] != null) return;
-                    if (world.reactorCatalystRefusal(id[0]) != null) {failure[0] = "a stopped, cold reactor refuses: " + world.reactorCatalystRefusal(id[0]);return;}
+                    if (world.reactorRunning(id[0])) {failure[0] = "a reactor with no line runs";return;}
                     var top = world.reactorCatalyst(id[0], 0);
                     var fresh = CatalystItem.fresh(design, 64);
                     var rest = top.insertItem(0, fresh.copy(), false);

@@ -267,7 +267,7 @@ final class FluidFacts {
             Builder boilers(List<BoilerUnit> value){boilers=value;return this;}
             /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
             Builder towers(List<TowerUnit> value){towers=value;return this;}
-            /** The trickle-bed reactor units (W2.8). */
+            /** The trickle-bed reactor units. */
             Builder reactors(List<ReactorUnit> value){reactors=value;return this;}
             World build(){return new World(nextIdentity,basis,registrations,constructed,destroyed,recoveries,restated,columns,shafts,stores,health,builds,stills,converters,integrity,desalters,buffers,boilers,towers,reactors);}
         }
@@ -322,7 +322,7 @@ final class FluidFacts {
                     // only for a boiler, all seven then, the heater by name; absent, no boiler. The old delivery slot (batch
                     // 2026-12-11-boiler-one-pressure) is written as the outlet, read and not used.
                     if(b!=null)q.f64(b.area()).f64(b.rating()).name(b.heater()).f64(b.outlet()).f64(b.set()).f64(b.tds()).f64(b.on()?1:0);
-                    // A trickle-bed reactor's facts (batch 2026-12-11-catalyst-trickle-bed, W2.1), appended after the boiler's seven
+                    // A trickle-bed reactor's facts, appended after the boiler's seven
                     // inside schema 37: written only for a reactor, the boiler's seven then standing empty (no heater: an empty name).
                     else if(x!=null)q.f64(0).f64(0).text("").f64(0).f64(0).f64(0).f64(0);
                     if(x!=null)q.record(e->reactor(e,x));})
@@ -330,22 +330,22 @@ final class FluidFacts {
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
     /**
-     * A trickle-bed reactor's facts ({@link FluidDeviceSpec.Reactor}): its diameter, zone heights and capacities, quench mask
-     * and valve capacities, thermowells, whether it was sent a design, its sets and its port pressure steps.
+     * A trickle-bed reactor's facts ({@link FluidDeviceSpec.Reactor}): its diameter and zone heights, a retired list
+     * (each zone's designed capacity, which no law read: written empty, not read), quench mask and valve capacities, thermowells, whether it was sent a design, its sets and its port pressure steps.
      */
     private static void reactor(Fields q,FluidDeviceSpec.Reactor x) {
-        q.f64(x.diameter()).doubles(x.zoneHeights()).doubles(x.zoneCapacities()).count(x.quenchMask()).doubles(x.valveCapacities())
+        q.f64(x.diameter()).doubles(x.zoneHeights()).doubles(new double[0]).count(x.quenchMask()).doubles(x.valveCapacities())
          .doubles(java.util.Arrays.stream(x.wellZones()).asDoubleStream().toArray()).doubles(x.wellDepths()).bool(x.designed())
          .f64(x.outletSet()).doubles(x.quenchSets()).f64(x.inletStep()).f64(x.quenchStep());
     }
     private static FluidDeviceSpec.Reactor reactor(Record q) {
-        double diameter=q.f64(0);var heights=required(q.doubles(null),q,"reactor zones");var capacities=required(q.doubles(null),q,"reactor capacities");
+        double diameter=q.f64(0);var heights=required(q.doubles(null),q,"reactor zones");q.doubles(null);
         long mask=q.count(0);var valves=required(q.doubles(null),q,"reactor valves");var zones=required(q.doubles(null),q,"reactor thermowell zones");
         var depths=required(q.doubles(null),q,"reactor thermowell depths");boolean designed=q.bool(false);double outlet=q.f64(0);
         var sets=required(q.doubles(null),q,"reactor quench sets");double inlet=q.f64(0),quench=q.f64(0);
         if(mask>Integer.MAX_VALUE)throw q.invalid("reactor quench mask "+mask);
         var wellZones=new int[zones.length];for(int w=0;w<zones.length;w++){if(zones[w]!=Math.rint(zones[w])||zones[w]<0||zones[w]>8)throw q.invalid("reactor thermowell zone "+zones[w]);wellZones[w]=(int)zones[w];}
-        return valid(q,"reactor",()->new FluidDeviceSpec.Reactor(diameter,heights,capacities,(int)mask,valves,wellZones,depths,designed,outlet,sets,inlet,quench));
+        return valid(q,"reactor",()->new FluidDeviceSpec.Reactor(diameter,heights,(int)mask,valves,wellZones,depths,designed,outlet,sets,inlet,quench));
     }
     /** A saved registration. A one-block pump or compressor (portless), which this build no longer has, does not read. */
     static WorldTopologyLedger.Registration registration(Record f) {
@@ -384,7 +384,7 @@ final class FluidFacts {
             // The on/off switch in the field that held the firing limit (boiler revision): 0 off, any share above 0 on.
             if(heater!=null&&!(limit>=0&&limit<=1))throw q.invalid("boiler switch "+limit);
             var boiler=heater==null?null:valid(q,"boiler",()->new FluidDeviceSpec.Boiler(boilerArea,boilerRating,heater,drumSet,tds,limit>0));
-            // A trickle-bed reactor's facts (W2.1), after the boiler's seven: absent, no reactor.
+            // A trickle-bed reactor's facts, after the boiler's seven: absent, no reactor.
             var reactor=q.record(null,FluidFacts::reactor);
             required(composition,q,"composition");return valid(q,"device spec",()->new FluidDeviceSpec(volume,temperature,pressure,composition,feed,levelHeight,open,shape,towers.isEmpty()?null:towers.getFirst().tower(),blanket,relief,faces.isEmpty()?null:faces.getFirst(),breached,ambient,metallurgy,contents,gridArea,operating,set,height,designFeed,designRatio,feedRate,washRatio,boiler,towers.isEmpty()?0:towers.getFirst().tds(),reactor));});
         long revision=f.count(0);
@@ -416,6 +416,14 @@ final class FluidFacts {
     static com.wormzjl.icheme.science.plant.column.ColumnCycle.Account account(Record f) {
         var moles=f.doubles(null);double energy=f.f64(0);required(moles,f,"account moles");
         return valid(f,"column account",()->new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(moles,energy));
+    }
+    /** What a unit holds at a nozzle or in its vessel: the account, its inert solids and its tags by id. */
+    static void held(Fields q,DesalterUnit.Held h){q.record(a->account(a,h.account()));solids(q,Solid.of(h.solids()));tags(q,h.tags()==null?null:h.tags().byId());}
+    /** {@link #held(Fields, DesalterUnit.Held)} read; {@code what} names it in a refusal. */
+    static DesalterUnit.Held held(Record q,String what) {
+        var account=q.record(null,FluidFacts::account);required(account,q,what);var held=solids(q);var tags=tags(q);
+        // An account holds inert solids only (an arrival's crystals melt into its moles): its saved record is the whole material.
+        return valid(q,what,()->new DesalterUnit.Held(account,inventory(held,s->new com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null)),tags==null?null:new AccountTags(new TreeMap<>(tags))));
     }
     /** A heat side's unit (schema 5): its unit and side by name, area, partner, control and heat in transit; an air cooler's fans (schema 11). */
     private static void heatUnit(Fields f,HeatUnit h) {
@@ -602,7 +610,7 @@ final class FluidFacts {
             var towers=new HashMap<Long,TowerUnit.State>();
             for(var entry:f.list(List.<Map.Entry<Long,TowerUnit.State>>of(),q->{long id=q.count(0);return new AbstractMap.SimpleEntry<>(id,towerState(q));}))
                 if(entry.getValue()!=null&&towers.put(entry.getKey(),entry.getValue())!=null)throw new IllegalArgumentException("Invalid saved topology state: duplicate tower unit "+entry.getKey());
-            // State format 58 (batch 2026-12-11-catalyst-trickle-bed, W2.9): each reactor unit's cycle state, after the towers';
+            // State format 58: each reactor unit's cycle state, after the towers';
             // one that does not validate is dropped, and that unit starts its cycles again (its accounts and zones are facts).
             var reactors=new HashMap<Long,ReactorUnit.State>();
             for(var entry:f.list(List.<Map.Entry<Long,ReactorUnit.State>>of(),q->{long id=q.count(0);return new AbstractMap.SimpleEntry<>(id,reactorState(q));}))
@@ -652,7 +660,7 @@ final class FluidFacts {
         try{return new TowerUnit.State(next,makeup,blowdown,sample.isEmpty()?null:sample.getFirst(),given,taken,giveBasis,outBasis);}catch(RuntimeException invalid){return null;}
     }
     /**
-     * A reactor unit's cycle state (state format 58, W2.9): its next cycle's tick; the job of the table in force (a list of none
+     * A reactor unit's cycle state (state format 58): its next cycle's tick; the job of the table in force (a list of none
      * or one) and of each table in flight ({@link #reactorJob}); the last non-urgent request's tick; its accounts' logs, each
      * its nozzle by name, start and end ticks, arrival flag and mass (kg).
      */
@@ -1114,7 +1122,7 @@ final class FluidFacts {
             }
             towers.put(u.id(),u);
         }
-        // The trickle-bed reactor units (W2.8), on the current axis as a boiler's; the catalyst kept.
+        // The trickle-bed reactor units, on the current axis as a boiler's; the catalyst kept.
         var reactors=new HashMap<Long,ReactorUnit>();
         for(var saved:world.reactors) {
             var u=saved;
@@ -1166,7 +1174,7 @@ final class FluidFacts {
                 }
                 // A boiler's drum is no node (WP3): a saved vessel row of one is dropped, its fluid booked as removed.
                 if(BoilerCut.cut(r)){warn("vessel "+v.id+" is a boiler unit; its saved vessel row is dropped");removed.add(v,from);continue;}
-                // A trickle-bed reactor holds no fluid (W2.8): a saved vessel row of one is dropped, its fluid booked as removed.
+                // A trickle-bed reactor holds no fluid: a saved vessel row of one is dropped, its fluid booked as removed.
                 if(ReactorCut.cut(r)){warn("vessel "+v.id+" is a reactor unit; its saved vessel row is dropped");removed.add(v,from);continue;}
                 double y=r.device().position().y();var solids=inventory(v.solids,solid);
                 PassiveNetwork.Reservoir node;
@@ -1215,13 +1223,13 @@ final class FluidFacts {
         }
         // A desalter unit's outlet generators deliver what the unit holds anywhere, and water (DesalterCut.compounds).
         for(var u:desalters.values())for(var n:DesalterCut.Nozzle.values()) {
-            var p=new DesalterCut.Port(u.id(),n,true);if(!p.generator())continue;
+            var p=DesalterCut.port(u.id(),n);if(!p.generator())continue;
             var outlet=delivers.computeIfAbsent(p.id(),ignored->new HashSet<>());outlet.add("Water");
             for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));}
         }
         // A boiler unit's steam and blowdown generators deliver what the unit holds anywhere, and water (BoilerCut.compounds).
         for(var u:boilers.values())for(var n:BoilerCut.Nozzle.values()) {
-            var p=new BoilerCut.Port(u.id(),n,true);if(!p.generator())continue;
+            var p=BoilerCut.port(u.id(),n);if(!p.generator())continue;
             var outlet=delivers.computeIfAbsent(p.id(),ignored->new HashSet<>());outlet.add("Water");
             for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));}
         }
@@ -1231,7 +1239,7 @@ final class FluidFacts {
             var held=u.held(u.account(port)).account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));
         }
         // A reactor's effluent generator delivers what the unit holds and the compounds a bed makes (ReactorCut.compounds).
-        for(var u:reactors.values()){var p=new ReactorCut.Port(u.id(),ReactorCut.Nozzle.EFFLUENT,true);delivers.computeIfAbsent(p.id(),ignored->new HashSet<>()).addAll(ReactorCut.delivers(u,basis.components()));}
+        for(var u:reactors.values()){var p=ReactorCut.port(u.id(),ReactorCut.Nozzle.EFFLUENT);delivers.computeIfAbsent(p.id(),ignored->new HashSet<>()).addAll(ReactorCut.delivers(u,basis.components()));}
         PhysicalRegistry.addBurnerSinks(registrations.values(),stock,model);
         DesalterCut.boundaries(registrations.values(),stock,model);
         BoilerCut.boundaries(registrations.values(),stock,model);
@@ -1266,7 +1274,7 @@ final class FluidFacts {
         for(long id:boilers.keySet())if(!BoilerCut.cut(registrations.get(id)))ledger.removeBoiler(id);
         // A tower likewise, or one missing a port this rebuild left out (WP7).
         for(var u:towers.values())if(!TowerCut.tower(registrations.get(u.id()))||!u.ports().stream().allMatch(registrations::containsKey))ledger.removeTower(u.id());
-        // A reactor likewise (W2.8).
+        // A reactor likewise.
         for(long id:reactors.keySet())if(!ReactorCut.cut(registrations.get(id)))ledger.removeReactor(id);
         // A dismantled column whose release was still queued leaves now, its accounts booked as destroyed.
         for(var u:columns.values())if(u.leaving()){ledger.column(ColumnOperation.explicit(u,model.tagModel()));ledger.removeColumn(u.id());}

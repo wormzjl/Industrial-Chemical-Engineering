@@ -103,14 +103,14 @@ public final class CatalystShopGameTests {
             helper.assertTrue(shop.designs().equals(List.of(new CatalystShopTags.Entry("Reference", design))), "The shop keeps " + shop.designs());
 
             // Make: ten presulfided items in the output.
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER, design, 10, CatalystDesign.Delivery.PRESULFIDED));
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER, delivered(design, CatalystDesign.Delivery.PRESULFIDED), 10));
             var made = shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT);
             var presulfided = delivered(design, CatalystDesign.Delivery.PRESULFIDED);
             helper.assertTrue(made.getCount() == 10, "Made " + made.getCount() + " items");
             helper.assertTrue(presulfided.equals(made.get(ModItems.CATALYST_DESIGN.get())), "The made design");
             helper.assertTrue(CatalystState.fresh(1).equals(made.get(ModItems.CATALYST_STATE.get())), "The made state");
             // A second Make is refused while the output holds items.
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER, design, 3, CatalystDesign.Delivery.OXIDE));
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER, design, 3));
             helper.assertTrue(shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).getCount() == 10, "A Make overwrote the output");
             // By value: items of the same design and state stack, also after a save of each.
             helper.assertTrue(ItemStack.isSameItemSameComponents(made, CatalystItem.fresh(presulfided, 1)), "Equal catalysts do not stack");
@@ -188,12 +188,12 @@ public final class CatalystShopGameTests {
         var shop = place(helper, AT);
         var player = opened(helper, shop, "catalyst-stranger");
         try {
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER + 1, reference(), 1, CatalystDesign.Delivery.OXIDE));
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER + 1, reference(), 1));
             CatalystShopNetwork.receive(player, new CatalystShopNetwork.SaveDesign(CONTAINER + 1, "Other", reference()));
             helper.assertTrue(shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).isEmpty() && shop.designs().isEmpty(), "Another container reached the shop");
             var at = shop.getBlockPos();
             player.moveTo(at.getX() + 40.5, at.getY() + 1, at.getZ() + .5);
-            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER, reference(), 1, CatalystDesign.Delivery.OXIDE));
+            CatalystShopNetwork.receive(player, new CatalystShopNetwork.Make(CONTAINER, reference(), 1));
             helper.assertTrue(shop.slots().getStackInSlot(CatalystShopBlockEntity.OUTPUT).isEmpty(), "A player away from the shop made items");
         } finally {
             empty(shop);

@@ -53,8 +53,8 @@ class ReactorCatalystLayoutTest {
     void theZonesAndTheColumnFitTheirPlaces() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
         for (int zones = 1; zones <= ReactorCatalystLayout.MOST_ZONES; zones++)
-            for (var in : List.of(new ReactorCatalystLayout.Input(0, zones, null, 0, 0, null),
-                    new ReactorCatalystLayout.Input(zones - 1, zones, "Nickel molybdenum on alumina, trilobe 1.3 mm, sulfided in place (1994)", 9999, 9999, "running"))) {
+            for (var in : List.of(new ReactorCatalystLayout.Input(0, zones, null, 0, 0, ReactorCatalystLayout.Message.READY),
+                    new ReactorCatalystLayout.Input(zones - 1, zones, "Nickel molybdenum on alumina, trilobe 1.3 mm, sulfided in place (1994)", 9999, 9999, ReactorCatalystLayout.Message.RUNNING))) {
                 var keys = new ArrayList<String>();
                 for (var c : List.of(ReactorCatalystLayout.place(in, texts, 0, 0, M), ReactorCatalystLayout.placeZones(in, texts, 0, 0, M))) {
                     var b = c.bounds();
@@ -82,25 +82,36 @@ class ReactorCatalystLayoutTest {
         assertEquals(Set.of(), texts.missing);
     }
 
-    /** Ready, then each refusal, in one line of the display; each has its hint; a refusal is amber. */
+    /** Ready, then each reason items stay in Load, in one line of the display; each has its hint; a reason is amber. */
     @Test
-    void theMessageSaysReadyOrTheRefusalInOneLine() {
+    void theMessageSaysReadyOrTheReasonInOneLine() {
         var texts = new HeatControlColumnTest.Recording("gui.icheme.");
-        var refusals = new ArrayList<String>();
-        refusals.add(null);
-        refusals.addAll(List.of(ReactorCatalystMenu.REFUSALS));
-        for (var r : refusals) {
-            var in = new ReactorCatalystLayout.Input(0, 2, null, 0, 0, r);
+        for (var message : ReactorCatalystLayout.Message.values()) {
+            var in = new ReactorCatalystLayout.Input(0, 2, null, 0, 0, message);
             String line = ReactorCatalystLayout.message(in, texts);
             assertTrue(M.width(line) <= ReactorCatalystLayout.DISPLAY.w(), "the message in one line: " + line);
             ReactorCatalystLayout.messageHint(in, texts);
-            assertEquals(r == null, ReactorCatalystLayout.messageTone(in) == com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
+            assertEquals(message == ReactorCatalystLayout.Message.READY, ReactorCatalystLayout.messageTone(in) == com.wormzjl.icheme.client.gui.common.kit.Palette.MUTED);
         }
         for (var key : List.of("title", "load", "unload", "empty", "at_equipment")) texts.get(ReactorCatalystLayout.KEY + key);
         texts.get("fluid.theme.dark");
         texts.get("fluid.theme.light");
         texts.get("fluid.theme.hint");
         assertEquals(Set.of(), texts.missing);
+    }
+
+    /** The reactor's own state first, then the items in Load against the zone: another design, a full zone; nothing waiting is ready. */
+    @Test
+    void theMessageNamesWhyTheItemsInLoadStay() {
+        var designs = List.copyOf(com.wormzjl.icheme.science.material.MaterialCatalog.bundled().catalysts().designs().values());
+        var held = designs.get(0).design();
+        var other = designs.get(1).design();
+        assertEquals(ReactorCatalystLayout.Message.RUNNING, ReactorCatalystLayout.message(true, held, held, 42, 42));
+        assertEquals(ReactorCatalystLayout.Message.READY, ReactorCatalystLayout.message(false, null, held, 42, 42));
+        assertEquals(ReactorCatalystLayout.Message.READY, ReactorCatalystLayout.message(false, held, null, 0, 0));
+        assertEquals(ReactorCatalystLayout.Message.READY, ReactorCatalystLayout.message(false, held, held, 41, 42));
+        assertEquals(ReactorCatalystLayout.Message.FULL, ReactorCatalystLayout.message(false, held, held, 42, 42));
+        assertEquals(ReactorCatalystLayout.Message.OTHER_DESIGN, ReactorCatalystLayout.message(false, other, held, 1, 42));
     }
 
     private static boolean overlap(Rect a, Rect b) {

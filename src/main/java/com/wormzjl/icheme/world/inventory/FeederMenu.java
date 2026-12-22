@@ -10,7 +10,6 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -27,9 +26,9 @@ import org.jetbrains.annotations.Nullable;
  * The readings are a session of the feeder pages' presentation ({@code FeederNetwork}): opening replays the last published
  * view, the engine's cadence brings the next. Nothing here forces a process update.
  */
-public final class FeederMenu extends AbstractContainerMenu {
+public final class FeederMenu extends OwnSlotsMenu {
     /** The menu's slots: the unit's ({@link ItemSlots#FUEL} fuel, then {@link ItemSlots#ASH} ash), then the player's 36. */
-    public static final int UNIT_SLOTS = ItemSlots.FUEL + ItemSlots.ASH, PLAYER_SLOTS = 36;
+    public static final int UNIT_SLOTS = ItemSlots.FUEL + ItemSlots.ASH;
 
     private final BlockPos origin;
     private final double reach;
@@ -44,14 +43,13 @@ public final class FeederMenu extends AbstractContainerMenu {
 
     /** The menu of unit {@code unit}, its structure at {@code origin}, valid within {@code reach}, over {@code slots}. */
     public FeederMenu(int id, Inventory inventory, BlockPos origin, double reach, long unit, IItemHandler slots) {
-        super(ModMenus.FEEDER.get(), id);
+        super(ModMenus.FEEDER.get(), id, UNIT_SLOTS, ItemSlots.FUEL);
         this.origin = origin.immutable();
         this.reach = reach;
         this.unit = unit;
         serverPlayer = inventory.player instanceof ServerPlayer p ? p : null;
         for (int i = 0; i < UNIT_SLOTS; i++) addSlot(new UnitSlot(slots, i, FeederGeometry.x(i) + 1, FeederGeometry.y(i) + 1));
-        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, 9 + i, FeederGeometry.x(UNIT_SLOTS + i) + 1, FeederGeometry.y(UNIT_SLOTS + i) + 1));
-        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, FeederGeometry.x(UNIT_SLOTS + 27 + i) + 1, FeederGeometry.y(UNIT_SLOTS + 27 + i) + 1));
+        addPlayerSlots(inventory, FeederGeometry::x, FeederGeometry::y, Slot::new);
     }
 
     /** What the opening packet carries, read back by the client's constructor. */
@@ -162,31 +160,6 @@ public final class FeederMenu extends AbstractContainerMenu {
         if (!(player instanceof ServerPlayer server)) return true;
         // The fire still stands with its slots: a broken structure ends its feeder.
         return FluidWorldAuthority.find(server.server).map(world -> world.stillFuel(unit) != null).orElse(false);
-    }
-
-    /**
-     * A shift-click: a unit slot's items to the player's inventory (hotbar last, as a furnace's); a player's fuel item into
-     * the fuel slots; anything else between the inventory and the hotbar.
-     */
-    @Override
-    public ItemStack quickMoveStack(Player player, int index) {
-        var slot = slots.get(index);
-        if (!slot.hasItem()) return ItemStack.EMPTY;
-        var stack = slot.getItem();
-        var before = stack.copy();
-        int inventory = UNIT_SLOTS, hotbar = UNIT_SLOTS + 27, end = UNIT_SLOTS + PLAYER_SLOTS;
-        if (index < UNIT_SLOTS) {
-            if (!slot.mayPickup(player) || !moveItemStackTo(stack, inventory, end, true)) return ItemStack.EMPTY;
-        } else if (slots.get(0).mayPlace(stack)) {
-            if (!moveItemStackTo(stack, 0, ItemSlots.FUEL, false)) return ItemStack.EMPTY;
-        } else if (index < hotbar) {
-            if (!moveItemStackTo(stack, hotbar, end, false)) return ItemStack.EMPTY;
-        } else if (!moveItemStackTo(stack, inventory, hotbar, false)) return ItemStack.EMPTY;
-        if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
-        else slot.setChanged();
-        if (stack.getCount() == before.getCount()) return ItemStack.EMPTY;
-        slot.onTake(player, stack);
-        return before;
     }
 
     @Override

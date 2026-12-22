@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The catalyst shop's test (batch 2026-12-12-catalyst-item-shop, C1.6): the three standard feeds are made of the catalog's
+ * The catalyst shop's test: the three standard feeds are made of the catalog's
  * cuts by boiling range (the diesel of cuts 5 to 7, no metals; the residue of cuts 7 to 12, its metals and asphaltenes), and
  * the reference catalyst tested on each, the bed held at the feed's temperature, gives shares removed in 0 to 1, the residue's
  * metals harder to take than its sulfur, a life in which the residue's removal falls, and no diesel spent.
@@ -71,7 +71,7 @@ class CatalystTrialTest {
             assertTrue(residue.sulfurAfter() < residue.sulfur(), "the residue's metals and coke cost removal over 2000 h");
             assertTrue(Double.isNaN(diesel.pluggedHours()), "a diesel plugs no pore mouth");
             // The residue's deposit narrows the mouths to the free carriers over the ratio (SPENT_RULE_REVIEW.md: 11 000 h at 500 h steps).
-            assertTrue(residue.pluggedHours() > 5000 && residue.pluggedHours() < CatalystTrial.SPAN_HOURS, "the residue plugs at " + residue.pluggedHours());
+            assertTrue(residue.pluggedHours() > 5000 && residue.pluggedHours() < BedLife.SPAN_HOURS, "the residue plugs at " + residue.pluggedHours());
             return null;
         });
     }

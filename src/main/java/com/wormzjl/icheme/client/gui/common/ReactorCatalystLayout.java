@@ -4,6 +4,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.Measure;
 import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
+import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.world.inventory.ReactorCatalystGeometry;
 import org.jetbrains.annotations.Nullable;
 
@@ -78,25 +79,44 @@ public final class ReactorCatalystLayout {
 
     /**
      * What the door shows: the selected zone (from 0) of {@code zones}, its design's name (null for an empty zone), the items
-     * it holds and its capacity in items (0 for an empty zone), and why a move is refused now (null for none, else
-     * {@code running}, {@code hot} or {@code pressure}).
+     * it holds and its capacity in items (0 for an empty zone), and what the message display says.
      */
-    public record Input(int zone, int zones, @Nullable String design, int items, int capacity, @Nullable String refusal) {
+    public record Input(int zone, int zones, @Nullable String design, int items, int capacity, Message message) {
     }
 
-    /** The message display's line: ready, or the refusal in words. */
+    /** What the message display says: the slots move items now, or why the items in Load do not go in. */
+    public enum Message {
+        READY, RUNNING, FULL, OTHER_DESIGN;
+
+        /** The line's key; its hover's is this and {@code .hint}. */
+        String key() {
+            return KEY + "message." + name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
+    /**
+     * The message for a reactor that runs or not, the design waiting in Load (null: nothing waits) and the selected zone's
+     * design, items and capacity (null, 0, 0 for an empty zone).
+     */
+    public static Message message(boolean running, @Nullable CatalystDesign waiting, @Nullable CatalystDesign held, int items, int capacity) {
+        if (running) return Message.RUNNING;
+        if (waiting == null || held == null) return Message.READY;
+        return !waiting.equals(held) ? Message.OTHER_DESIGN : items >= capacity ? Message.FULL : Message.READY;
+    }
+
+    /** The message display's line. */
     public static String message(Input in, HeatControlColumn.Texts t) {
-        return t.get(KEY + (in.refusal() == null ? "ready" : "refusal." + in.refusal()));
+        return t.get(in.message().key());
     }
 
     /** The message display's hover: what to do. */
     public static String messageHint(Input in, HeatControlColumn.Texts t) {
-        return t.get(KEY + (in.refusal() == null ? "ready" : "refusal." + in.refusal()) + ".hint");
+        return t.get(in.message().key() + ".hint");
     }
 
-    /** The message display's tone: amber for a refusal. */
+    /** The message display's tone: amber where items do not move. */
     public static int messageTone(Input in) {
-        return in.refusal() == null ? Palette.MUTED : Palette.WARN;
+        return in.message() == Message.READY ? Palette.MUTED : Palette.WARN;
     }
 
     /**

@@ -1,15 +1,10 @@
 package com.wormzjl.icheme.runtime.fluid;
 
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.account;
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.inventory;
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.required;
-import static com.wormzjl.icheme.runtime.fluid.FluidFacts.solids;
+import static com.wormzjl.icheme.runtime.fluid.FluidFacts.held;
 import static com.wormzjl.icheme.runtime.fluid.FluidFacts.valid;
 
 import com.wormzjl.icheme.runtime.fluid.FluidFacts.Fields;
 import com.wormzjl.icheme.runtime.fluid.FluidFacts.Record;
-import com.wormzjl.icheme.runtime.fluid.FluidFacts.Solid;
-import com.wormzjl.icheme.science.material.SolidMaterialCatalog.SolidMaterial;
 import java.util.*;
 
 /**
@@ -27,16 +22,11 @@ final class TowerFacts implements FactsSection {
         world.towers(f.optional().list(List.<TowerUnit>of(),TowerFacts::unit));
     }
     private static void unit(Fields f,TowerUnit u) {
-        f.count(u.id()).count(u.makeupIn()).count(u.makeupGive()).count(u.blowdownTake()).count(u.blowdownOut()).list(u.accounts(),TowerFacts::held);
-    }
-    private static void held(Fields q,DesalterUnit.Held h){q.record(a->account(a,h.account()));solids(q,Solid.of(h.solids()));FluidFacts.tags(q,h.tags()==null?null:h.tags().byId());}
-    private static DesalterUnit.Held held(Record q) {
-        var account=q.record(null,FluidFacts::account);required(account,q,"tower account");var held=solids(q);var tags=FluidFacts.tags(q);
-        return valid(q,"tower account",()->new DesalterUnit.Held(account,inventory(held,s->new SolidMaterial(s.id(),s.revision(),s.density(),s.heatCapacity(),null)),tags==null?null:new AccountTags(new TreeMap<>(tags))));
+        f.count(u.id()).count(u.makeupIn()).count(u.makeupGive()).count(u.blowdownTake()).count(u.blowdownOut()).list(u.accounts(),FluidFacts::held);
     }
     private static TowerUnit unit(Record f) {
         long id=f.count(0),makeupIn=f.count(0),makeupGive=f.count(0),blowdownTake=f.count(0),blowdownOut=f.count(0);
-        var accounts=f.list(List.<DesalterUnit.Held>of(),TowerFacts::held);
+        var accounts=f.list(List.<DesalterUnit.Held>of(),q->held(q,"tower account"));
         return valid(f,"tower unit "+id,()->new TowerUnit(id,makeupIn,makeupGive,blowdownTake,blowdownOut,accounts));
     }
 }

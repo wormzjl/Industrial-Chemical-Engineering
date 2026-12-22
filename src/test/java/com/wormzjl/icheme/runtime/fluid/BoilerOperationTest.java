@@ -97,7 +97,7 @@ class BoilerOperationTest {
         var faces = Map.of(BoilerCut.Nozzle.FEEDWATER, PhysicalFluidTopology.Direction.WEST, BoilerCut.Nozzle.STEAM, PhysicalFluidTopology.Direction.NORTH,
                 BoilerCut.Nozzle.BLOWDOWN, PhysicalFluidTopology.Direction.SOUTH, BoilerCut.Nozzle.FUEL, PhysicalFluidTopology.Direction.EAST);
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
-        for (var n : BoilerCut.Nozzle.values()) if (n.declared()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
+        for (var n : BoilerCut.Nozzle.values()) if (n.declared()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port()));
         long id = w.placeBoiler(node, ports, geometry, boiler);
         w.runTo(w.ledger.onlineTick() + 20);
         if (prefill) prefill(w, id, geometry, OUTLET, salts, hardness);
@@ -271,7 +271,7 @@ class BoilerOperationTest {
             for (var e : rig.w.boilers.logs(rig.id)) {
                 if (e.start() == e.end()) continue;
                 if (!seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()))) continue;
-                assertEquals(e.nozzle().inlet, e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
+                assertEquals(e.nozzle().inlet(), e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
                 double[] into = e.arrival() ? in : out;
                 var m = e.moles();
                 for (int i = 0; i < n; i++) into[i] += m[i];
@@ -916,7 +916,7 @@ class BoilerOperationTest {
         assertNotNull(island, "the steam line's island");
         var graph = w.coordinator.observe(island).graph();
         assertEquals(next, w.boilers.replayThrough(island, graph, next - 1), "to the next cycle");
-        assertEquals(BoilerOperation.cycleAfter(rig.id, next + 1), w.boilers.replayThrough(island, graph, next + 1), "from past it, to the cycle after");
+        assertEquals(com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(rig.id, next + 1), w.boilers.replayThrough(island, graph, next + 1), "from past it, to the cycle after");
     }
 
     @Test

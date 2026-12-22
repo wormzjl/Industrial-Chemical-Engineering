@@ -220,9 +220,12 @@ The column block, the one unit with more than one calculation:
   [process-simulator.md](process-simulator.md)) is filled with it to its height (`ReactorDesign.capacityKilograms`). One
   calculation: one `BedSolve` on fresh sulfided catalyst, or on catalyst worn over `age_hours` of this feed and setup
   (`BedLife`, steps of at least `AGE_STEP_HOURS` 100 h, at most `MOST_AGE_STEPS` 40), then one steady cycle, `BedCycle.step`
-  on that table over one second with no limit on the outlet, so everything taken leaves. The quench's whole flow is shared
-  by the injecting distributors' flow sets (a quench with none injecting fails `unit.setting quench`; a distributor's share
-  above its valve's capacity warns `trickle_bed.quench_capacity`, and the run still takes the whole wired quench; a set above 0 with no stream on `quench` warns `trickle_bed.quench_unwired`). The effluent stands at the outlet set whatever the inlets bring; an
+  on that table over one second with no limit on the outlet, so everything taken leaves. Each injecting
+  distributor takes its flow set of the wired quench, kg/s, top first, as the built valve does. Quench wired beyond the sets
+  goes around the bed to the effluent (`trickle_bed.quench_round`); short of them the lower distributors get less
+  (`trickle_bed.quench_short`); a set above its valve's capacity warns `trickle_bed.quench_capacity` and still flows; a set
+  above 0 with no stream on `quench` warns `trickle_bed.quench_unwired`. Oxygen in the inlets burns first
+  ([trickle-bed.md](trickle-bed.md)). The effluent stands at the outlet set whatever the inlets bring; an
   inlet below the set plus the bed's drop warns `trickle_bed.inlet_pressure`. Mass and each component close by the cycle's
   balance; the reactions' heat is booked as entering the sheet (`Report.enters`, reading `reaction_heat`), the duty 0. The
   table's notices and the cycle's conditions but `QUENCH_SHORT` warn as `trickle_bed.<name>`; a refused solve
@@ -235,8 +238,8 @@ The column block, the one unit with more than one calculation:
   thermowell (`well_<n>`), each distributor's quench taken (`quench_<n>_flow`), and the top zone's fluxes, liquid density
   and viscosity for the sizing.
   - **The catalyst life** (`TrickleBedUnit.life`): after a run, on the runner's thread (`SimulatorRunner.Lives`,
-    [simulator-screen.md](simulator-screen.md)), never on the tick or render thread: from `age_hours` over `LIFE_HOURS`
-    20 000 h in `LIFE_STEP_HOURS` 500 h steps, one `BedSolve` a step on the run's inlets as they stand (`BedLife.run`). A
+    [simulator-screen.md](simulator-screen.md)), never on the tick or render thread: from `age_hours` over `BedLife.SPAN_HOURS`
+    20 000 h in `BedLife.STEP_HOURS` 500 h steps, one `BedSolve` a step on the run's inlets as they stand (`BedLife.run`). A
     step gives the product's sulfur, the bed's drop and the mean working share of sites. A zone's end hour is the first step
     at which its pore mouth is plugged in service (`pluggedAt`, on `Regeneration.plugged`; the record's
     `pluggedHours`); whether a burn opens it again is the shop's (`Regeneration.spent`, [catalyst.md](catalyst.md)). A refused
@@ -281,7 +284,7 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | The release pressures a storage vessel reads | `VesselUnit`, `FlowThermo` | `ReleasePressureTest` |
 | A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
 | A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`), `CoolingTowerBasinTest` (the basin's ports, the closed loop, Size all's circulation) |
-| A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench needs an injecting distributor), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
+| A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench set is a flow; oxygen in the hydrogen burns), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
 | A boiler drum, the shell boiler, a kettle in steam service | `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` | `SteamGeneratorUnitTest` (the blowdown share, mass and energy closed, the sheet's hardness, a fixed feed, a refused feed, a tagged water, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`, `aDrumFedShortBoilsDryAndClosesEnergy`) |
 
 ## Traps
@@ -296,4 +299,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - A kettle in steam service has no tile of its own: it is the `kettle` tile with `service` `steam`. Its drum's readings
   are on its shell calculation's report (`<id>/shell`), not the unit's.
 
-**Snapshot:** `792646e36`, 2026-12-22.
+**Snapshot:** `8c9145330`, 2026-12-22.

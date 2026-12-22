@@ -370,7 +370,7 @@ class ControlOutputsTest {
         java.util.Arrays.fill(heights, 2);
         var valves = new double[zones - 1];
         java.util.Arrays.fill(valves, 5);
-        return new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor(2, heights, new double[zones], mask, valves, new int[0], new double[0],
+        return new com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Reactor(2, heights, mask, valves, new int[0], new double[0],
                 true, 30e5, new double[zones - 1], 0, 0);
     }
 }

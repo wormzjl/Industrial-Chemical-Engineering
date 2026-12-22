@@ -26,6 +26,7 @@ import com.wormzjl.icheme.science.reactor.BedStream;
 import com.wormzjl.icheme.science.reactor.BedTable;
 import com.wormzjl.icheme.science.reactor.BedThermo;
 import com.wormzjl.icheme.science.reactor.EngineBedThermo;
+import com.wormzjl.icheme.science.reactor.Oxidation;
 import com.wormzjl.icheme.science.reactor.Phases;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
 import org.jetbrains.annotations.Nullable;
@@ -38,13 +39,12 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * A trickle-bed reactor on a sheet (batch 2026-12-11-catalyst-trickle-bed, S1.1; CATALYST_REACTOR_PLAN.md section 7): oil in
- * through {@link #FEED} and hydrogen through {@link #HYDROGEN}, both at the top; the cold quench through {@link #QUENCH}, whose
- * whole flow the injecting distributors share by their flow sets; the effluent out at the outlet's set pressure. The reactor
+ * A trickle-bed reactor on a sheet: oil in through {@link #FEED} and hydrogen through {@link #HYDROGEN}, both at the top; the cold quench through {@link #QUENCH}, of
+ * which each injecting distributor takes its flow set, top first, as the built valve does (what is wired beyond the sets goes round the bed to the effluent, and the unit says so); the effluent out at the outlet's set pressure. The reactor
  * holds its own pressure: its effluent stands at the set, whatever its inlets bring, and an inlet below the set and the bed's
  * drop is noted.
  *
- * <p>It simulates the setup the player made (the owner, 2026-12-12): no temperature, flow or size is searched. The feed brings
+ * <p>It simulates the setup the player made: no temperature, flow or size is searched. The feed brings
  * its temperature. Each zone that names a catalyst of the sheet's library is filled with it to its height
  * ({@link ReactorDesign#capacityKilograms}). The bed is solved once ({@link BedSolve}) on fresh catalyst, or on catalyst worn
  * over {@code age_hours} of this feed and setup ({@link BedLife}), and its effluent is the cycle's arithmetic on the table
@@ -65,8 +65,6 @@ public final class TrickleBedUnit implements UnitModel {
     /** The tile's type. */
     public static final String TYPE = "trickle_bed";
     public static final String FEED = "feed", HYDROGEN = "hydrogen", QUENCH = "quench", EFFLUENT = "effluent";
-    /** The compounds the bed takes and makes besides the cuts; a sheet with a trickle bed holds them ({@code SheetCompounds}). */
-    public static final List<String> COMPOUNDS = List.of("Hydrogen", "HydrogenSulfide", "Ammonia", "N-butane", "N-pentane");
     /** The catalyst a dropped reactor's zone names: the catalytic records' reference design, copied into the sheet's library. */
     public static final String REFERENCE_CATALYST = "nickel_molybdenum_1994";
     /** A dropped reactor's diameter (m), zone height (m) and outlet set (Pa absolute): a 1 m pilot-to-plant vessel at 60 bar. */
@@ -259,7 +257,7 @@ public final class TrickleBedUnit implements UnitModel {
             u.write(board, report, EFFLUENT, passed(thermo, outlet, List.of(gas, quench)));
             return;
         }
-        var prepared = prepare(door, thermo, feed, gas, quench, d -> report.note(Note.warning(u.id(), "trickle_bed.quench_capacity", Integer.toString(d + 1))));
+        var prepared = prepare(door, thermo, feed, gas, quench, (key, arguments) -> report.note(Note.warning(u.id(), key, arguments)));
         if (quenched == null)
             for (int d = 0; d < door.distributors().size(); d++)
                 if (door.distributors().get(d).quench() && door.sets().quenchKilogramsPerSecond()[d] > 0) {
@@ -273,6 +271,7 @@ public final class TrickleBedUnit implements UnitModel {
         var run = bed.design();
         var feedBed = bed.feed();
         var gasBed = bed.hydrogen();
+        // the quench the distributors take, and what goes round the bed
         var quenchBed = prepared.quench();
         double[] mass = axis.molarMass();
         double held = quenchBed.mass(mass);
@@ -284,85 +283,116 @@ public final class TrickleBedUnit implements UnitModel {
         var result = BedCycle.step(table, new BedCycle.Taken(feedBed, gasBed, quenchBed, 1), Double.POSITIVE_INFINITY, run);
         if (result.scale() != 1 || Math.abs(result.quench().mass(mass) - held) > 1e-9 * held) throw new FlowsheetFailure("trickle_bed.held_back");
 
-        // The effluent: the cycle's, at the outlet's set, its energy everything that entered plus the reactions' heat.
-        var effluent = result.effluent();
-        double booked = effluent.enthalpy() - (feedBed.enthalpy() + gasBed.enthalpy() + quenchBed.enthalpy());
+        // The effluent: the cycle's with the quench that went round the bed, at the outlet's set, its energy everything that
+        // entered plus the reactions' heat.
+        var effluent = prepared.fired().spare() ? prepared.fired().law().foot(result.effluent(), prepared.fired().conversion()) : result.effluent();
+        double booked = effluent.enthalpy() - (feedBed.enthalpy() + gasBed.enthalpy() + quenchBed.enthalpy()) + prepared.fired().heat();
+        effluent = effluent.plus(prepared.round());
         var solids = feed.solids().plus(gas.solids()).plus(quench.solids());
         double guess = table.zones().getLast().outletKelvin();
         var out = thermo.atEnthalpy(outlet, feed.enthalpy() + gas.enthalpy() + quench.enthalpy() + booked, effluent.moles().clone(), guess, solids, thermo.tagModel().set(effluent.tags()));
         report.enters(0, booked);
         u.write(board, report, EFFLUENT, out);
 
-        readings(u, report, thermo, axis, cuts, run, table, result, feed, gas, quench, feedBed, quenchBed, out, booked, bedThermo);
+        readings(u, report, thermo, axis, cuts, run, table, result, effluent, feed, gas, quench, feedBed, quenchBed.plus(prepared.round()), out, booked, bedThermo);
     }
 
-    /** A calculation's bed made ready: the bed, its whole quench stream, and the thermo its first solve and its readings use. */
-    private record Prepared(Bed bed, BedStream quench, EngineBedThermo bedThermo) {
+    /**
+     * A calculation's bed made ready: the bed, the quench its distributors take and what of the wired quench goes round it, what
+     * the oxygen in the intake burnt, and the thermo its first solve and its readings use.
+     */
+    private record Prepared(Bed bed, BedStream quench, BedStream round, Fired fired, EngineBedThermo bedThermo) {
+    }
+
+    /** What a bed's preparation tells its unit's report. */
+    private interface Notes {
+        void say(String key, String... arguments);
+    }
+
+    private static String kilograms(double perSecond) {
+        return String.format(Locale.ROOT, "%.3f", perSecond);
+    }
+
+    /** The oxygen's burn in the intake ({@link Oxidation}): its heat, W, the share it converts, and whether the quench brings some to spare. */
+    private record Fired(@Nullable Oxidation law, double conversion, double heat, boolean spare) {
+        static final Fired NONE = new Fired(null, 0, 0, false);
     }
 
     /**
      * The bed {@code door} runs on {@code feed}, {@code gas} and {@code quench} (the feed not empty): each zone filled with its
-     * catalyst; the quench's whole flow shared by the injecting distributors in proportion to their flow sets, each share taken
-     * as the cycle takes it (top first, what is left), so the cycle takes it all, to the bit; {@code overCapacity} hears each
-     * distributor whose share is above its valve's capacity.
+     * catalyst; each injecting distributor taking its flow set of the quench, top first, as far as the wired stream goes; the oxygen
+     * in them burnt on the catalyst, at the feed's temperature. {@code notes} hears each distributor whose set is above its
+     * valve's capacity, and a wired quench that is not what the sets take.
      */
-    private static Prepared prepare(ReactorDesign door, FlowThermo thermo, FlowStream feed, FlowStream gas, FlowStream quench, java.util.function.IntConsumer overCapacity) {
+    private static Prepared prepare(ReactorDesign door, FlowThermo thermo, FlowStream feed, FlowStream gas, FlowStream quench, Notes notes) {
         int n = thermo.axis().size();
         double outlet = door.sets().outletPascal();
         var catalysts = thermo.catalog().catalysts();
         var filled = filled(door, catalysts);
         var bedThermo = new EngineBedThermo(thermo.model());
-        for (var id : COMPOUNDS) if (!bedThermo.components().contains(id)) throw new FlowsheetFailure("trickle_bed.compound", id);
+        // a sheet with a trickle bed holds the compounds it takes and makes (SheetCompounds)
+        for (var id : BedTable.COMPOUNDS) if (!bedThermo.components().contains(id)) throw new FlowsheetFailure("trickle_bed.compound", id);
         var axis = bedThermo.axis(thermo.tagModel().tags());
         int tags = axis.tags().size();
         double[] mass = axis.molarMass();
         var feedBed = bed(thermo, feed, tags);
         var gasBed = bed(thermo, gas, tags);
-        var quenchBed = bed(thermo, quench, tags);
+        var wired = bed(thermo, quench, tags);
 
         int distributors = filled.distributors().size();
-        double held = quenchBed.mass(mass), setSum = 0;
-        var injecting = new ArrayList<Integer>();
+        double held = wired.mass(mass), left = held, asked = 0;
+        double[] takes = new double[distributors];
         for (int d = 0; d < distributors; d++) {
             double set = filled.sets().quenchKilogramsPerSecond()[d];
-            if (filled.distributors().get(d).quench() && set > 0) {
-                injecting.add(d);
-                setSum += set;
-            }
+            if (!filled.distributors().get(d).quench() || !(set > 0)) continue;
+            asked += set;
+            takes[d] = Math.min(set, left);
+            left -= takes[d];
         }
-        double[] shares = new double[distributors];
-        if (held > 0) {
-            if (injecting.isEmpty()) throw new FlowsheetFailure("unit.setting", "quench");
-            double left = held;
-            for (int k = 0; k < injecting.size(); k++) {
-                int d = injecting.get(k);
-                double take = k == injecting.size() - 1 ? left : Math.min(held * (filled.sets().quenchKilogramsPerSecond()[d] / setSum), left);
-                shares[d] = take;
-                left -= take;
+        double taken = 0;
+        for (double take : takes) taken += take;
+        if (held > 0 && asked > held * (1 + BedCycle.QUENCH_TOLERANCE)) notes.say("trickle_bed.quench_short", kilograms(asked), kilograms(held));
+        if (held > 0 && left > held * BedCycle.QUENCH_TOLERANCE) notes.say("trickle_bed.quench_round", kilograms(left), kilograms(held));
+        var quenchBed = held > 0 ? wired.times(taken / held) : wired;
+        var round = held > 0 && left > 0 ? wired.times(left / held) : BedStream.empty(n, tags);
+        var fired = Fired.NONE;
+        int oxygen = axis.components().indexOf("Oxygen");
+        if (oxygen >= 0 && feedBed.moles()[oxygen] + gasBed.moles()[oxygen] + quenchBed.moles()[oxygen] > 0) {
+            var law = Oxidation.of(thermo.model());
+            double volume = 0;
+            for (var zone : filled.zones()) if (zone.catalyst().isPresent()) volume += zone.catalystKilograms() / Pellet.of(zone.catalyst().get(), catalysts).bulkDensity();
+            double conversion = law.conversion(feed.temperature(), volume, law.gas(feedBed.moles()) + law.gas(gasBed.moles()) + law.gas(quenchBed.moles()));
+            var burnt = law.fire(feedBed, gasBed, quenchBed, conversion);
+            if (burnt != null) {
+                feedBed = burnt.feed();
+                gasBed = burnt.hydrogen();
+                quenchBed = burnt.quench();
+                fired = new Fired(law, conversion, burnt.topHeat() + burnt.quenchHeat(), burnt.spare());
+                // the takes on what the burn left of the quench: its mass, to the rounding of the molar masses
+                double closed = taken > 0 ? quenchBed.mass(mass) / taken : 1;
+                for (int d = 0; d < distributors; d++) takes[d] *= closed;
+                taken *= closed;
             }
         }
         var valves = new ArrayList<ReactorDesign.Distributor>();
         for (int d = 0; d < distributors; d++) {
             var valve = filled.distributors().get(d);
-            if (shares[d] > valve.valveCapacityKilogramsPerSecond()) overCapacity.accept(d);
-            // Inside this run only, so the cycle takes the whole wired quench and mass closes on the sheet: the door's capacity is
-            // what the sizing rates (REACTOR_QUENCH over its limit) and what Send to block carries, as the player set it.
-            valves.add(valve.quench() ? new ReactorDesign.Distributor(true, Math.max(valve.valveCapacityKilogramsPerSecond(), shares[d])) : valve);
+            if (takes[d] > valve.valveCapacityKilogramsPerSecond()) notes.say("trickle_bed.quench_capacity", Integer.toString(d + 1));
+            // Inside this run only, so the cycle takes what the set asks: the door's capacity is what the sizing rates
+            // (REACTOR_QUENCH over its limit) and what Send to block carries, as the player set it.
+            valves.add(valve.quench() ? new ReactorDesign.Distributor(true, Math.max(valve.valveCapacityKilogramsPerSecond(), takes[d])) : valve);
         }
-        // The design the solve and the cycle run: the door's, each valve's set at its share and its capacity holding it.
-        var run = new ReactorDesign(filled.diameterMetres(), filled.zones(), valves, filled.thermowells(), new ReactorDesign.Sets(outlet, shares));
+        // The design the solve and the cycle run: the door's, each valve's set at its take and its capacity holding it.
+        var run = new ReactorDesign(filled.diameterMetres(), filled.zones(), valves, filled.thermowells(), new ReactorDesign.Sets(outlet, takes));
         var quenches = new ArrayList<BedStream>();
-        for (int d = 0; d < distributors; d++) quenches.add(shares[d] > 0 ? quenchBed.times(shares[d] / held) : BedStream.empty(n, tags));
+        for (int d = 0; d < distributors; d++) quenches.add(takes[d] > 0 ? quenchBed.times(takes[d] / taken) : BedStream.empty(n, tags));
 
-        var records = thermo.catalog().reactions().stream().filter(r -> r.law() instanceof Reaction.Catalytic).toList();
+        var records = thermo.catalog().catalyticReactions();
         var cuts = BedSolve.Cuts.of(thermo.catalog(), thermo.packageId(), axis);
-        return new Prepared(new Bed(run, catalysts, records, axis, cuts, feedBed, gasBed, quenches), quenchBed, bedThermo);
+        return new Prepared(new Bed(run, catalysts, records, axis, cuts, feedBed, gasBed, quenches), quenchBed, round, fired, bedThermo);
     }
 
-    // ---- The catalyst's life (batch 2026-12-11-catalyst-trickle-bed, S2.4) ----
-
-    /** The life's span past the catalyst's age, h, and its step: one bed solve a step (the shop's test steps alike, {@code CatalystTrial}). */
-    public static final double LIFE_HOURS = 20_000, LIFE_STEP_HOURS = 500;
+    // ---- The catalyst's life ----
 
     /**
      * A step of the life: the process hours (the catalyst's age included); the product's sulfur, kg per kg of the oil fed (the
@@ -388,9 +418,9 @@ public final class TrickleBedUnit implements UnitModel {
 
     /**
      * The life of the bed {@code params} set up, on the solved inlets {@code feed}, {@code gas} and {@code quench} as they
-     * stand: from the catalyst's age ({@code age_hours}) over {@link #LIFE_HOURS} in steps of {@link #LIFE_STEP_HOURS}, each
+     * stand: from the catalyst's age ({@code age_hours}) over {@link BedLife#SPAN_HOURS} in steps of {@link BedLife#STEP_HOURS}, each
      * step a bed solve ({@link BedLife#run}) on its own thermo and catalysts. Nothing is searched: the setup is held as it
-     * stands (the owner, 2026-12-12). A zone's hour is the one its pore mouth plugs in service, where {@link Regeneration#plugged} says so ({@link #pluggedAt}); whether a burn opens it again is the shop's ({@link Regeneration#spent}). Pure; on the
+     * stands. A zone's hour is the one its pore mouth plugs in service, where {@link Regeneration#plugged} says so ({@link #pluggedAt}); whether a burn opens it again is the shop's ({@link Regeneration#spent}). Pure; on the
      * simulator's run thread after a run, never on the tick or the render thread; {@code thermo}'s checkpoint may throw to stop.
      * A setup that does not read throws {@link FlowsheetFailure}; a refused step ends the life there.
      */
@@ -401,22 +431,12 @@ public final class TrickleBedUnit implements UnitModel {
         java.util.Arrays.fill(plugged, Double.NaN);
         if (door.zones().stream().allMatch(zone -> zone.catalyst().isEmpty())) return new Life(List.of(), plugged, Double.NaN, "", Life.None.NO_CATALYST);
         if (feed.empty()) return new Life(List.of(), plugged, Double.NaN, "", Life.None.NO_FEED);
-        var prepared = prepare(door, thermo, feed, gas, quench, d -> {
+        var prepared = prepare(door, thermo, feed, gas, quench, (key, arguments) -> {
         });
         var bed = prepared.bed();
-        var run = bed.design();
         double age = age(params);
         var start = age > 0 ? aged(bed, thermo, age) : Collections.nCopies(zones, CatalystState.fresh(1));
-        var holding = new ArrayList<Integer>();
-        var pellets = new ArrayList<Pellet>();
-        var worn = new ArrayList<CatalystState>();
-        for (int z = 0; z < zones; z++) {
-            var zone = run.zones().get(z);
-            if (zone.catalyst().isEmpty() || zone.catalystKilograms() == 0) continue;
-            holding.add(z);
-            pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
-            worn.add(start.get(z));
-        }
+        var filled = Filled.of(bed);
         // The sulfur the oil brings, kg per kg of its cuts (the feed's and the quench's).
         var axis = bed.axis();
         int sulfur = axis.tag("sulfur");
@@ -427,16 +447,12 @@ public final class TrickleBedUnit implements UnitModel {
         }
         double sulfurIn = oil > 0 ? carried / oil : Double.NaN;
         var steps = new ArrayList<LifeStep>();
-        double[] held = new double[holding.size()];
+        double[] held = new double[filled.zones().size()];
         java.util.Arrays.fill(held, Double.NaN);
         double carrier = Regeneration.freeCarrier(bed.records());
         BedLife.Solve solve = (hours, states, mark) -> {
-            pluggedAt(age + hours, pellets, states, carrier, held);
-            var all = new ArrayList<>(start);
-            for (int k = 0; k < holding.size(); k++) all.set(holding.get(k), states.get(k));
-            var outcome = BedSolve.solve(bed.inputs(all, LIFE_STEP_HOURS), new EngineBedThermo(thermo.model()), thermo.checkpoint());
-            if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
-            var solved = (BedSolve.Solved) outcome;
+            pluggedAt(age + hours, filled.pellets(), states, carrier, held);
+            var solved = step(bed, thermo, filled.into(start, states), BedLife.STEP_HOURS);
             double sites = 0;
             for (var pass : solved.passes()) sites += pass.activity().sites();
             var r = solved.readings();
@@ -446,12 +462,12 @@ public final class TrickleBedUnit implements UnitModel {
         double stopped = Double.NaN;
         String why = "";
         try {
-            BedLife.run(pellets, worn, solve, LIFE_HOURS, LIFE_STEP_HOURS, new double[0], carrier);
+            BedLife.run(filled.pellets(), filled.of(start), solve, BedLife.SPAN_HOURS, BedLife.STEP_HOURS, new double[0], carrier);
         } catch (FlowsheetFailure refused) {
-            stopped = steps.isEmpty() ? age : steps.getLast().hours() + LIFE_STEP_HOURS;
+            stopped = steps.isEmpty() ? age : steps.getLast().hours() + BedLife.STEP_HOURS;
             why = refused.arguments().isEmpty() ? refused.key() : String.join(", ", refused.arguments());
         }
-        for (int k = 0; k < holding.size(); k++) plugged[holding.get(k)] = held[k];
+        for (int k = 0; k < held.length; k++) plugged[filled.zones().get(k)] = held[k];
         return new Life(steps, plugged, stopped, why, null);
     }
 
@@ -472,6 +488,40 @@ public final class TrickleBedUnit implements UnitModel {
         BedSolve.Inputs inputs(List<CatalystState> states, double stepHours) {
             return new BedSolve.Inputs(design, BedSolve.Catalysts.of(design, catalog), records, axis, cuts, states, feed, hydrogen, quench, stepHours);
         }
+    }
+
+    /** The zones of a bed that hold catalyst: each one's place from the top (from 0) and its pellet. A life runs over them alone. */
+    private record Filled(List<Integer> zones, List<Pellet> pellets) {
+        static Filled of(Bed bed) {
+            var zones = new ArrayList<Integer>();
+            var pellets = new ArrayList<Pellet>();
+            for (int z = 0; z < bed.design().zones().size(); z++) {
+                var zone = bed.design().zones().get(z);
+                if (zone.catalyst().isEmpty() || zone.catalystKilograms() == 0) continue;
+                zones.add(z);
+                pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
+            }
+            return new Filled(zones, pellets);
+        }
+
+        /** Their states among {@code all}, one a zone of the bed. */
+        List<CatalystState> of(List<CatalystState> all) {
+            return zones.stream().map(all::get).toList();
+        }
+
+        /** {@code all} with theirs at {@code states}. */
+        List<CatalystState> into(List<CatalystState> all, List<CatalystState> states) {
+            var out = new ArrayList<>(all);
+            for (int k = 0; k < zones.size(); k++) out.set(zones.get(k), states.get(k));
+            return out;
+        }
+    }
+
+    /** One step of a life: {@code bed} solved on {@code states}, its deposit laid over {@code hours}, on its own thermo and catalysts. A refusal refuses the unit. */
+    private static BedSolve.Solved step(Bed bed, FlowThermo thermo, List<CatalystState> states, double hours) {
+        var outcome = BedSolve.solve(bed.inputs(states, hours), new EngineBedThermo(thermo.model()), thermo.checkpoint());
+        if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
+        return (BedSolve.Solved) outcome;
     }
 
     /** {@code inlets} mixed at {@code pressure}: amounts, enthalpies, solids and tags added. */
@@ -507,40 +557,23 @@ public final class TrickleBedUnit implements UnitModel {
      * step a bed solve on its own thermo and catalysts. A refused step refuses the unit.
      */
     private static List<CatalystState> aged(Bed bed, FlowThermo thermo, double age) {
-        var run = bed.design();
-        int zones = run.zones().size();
-        var holding = new ArrayList<Integer>();
-        var pellets = new ArrayList<Pellet>();
-        var start = new ArrayList<CatalystState>();
-        for (int z = 0; z < zones; z++) {
-            var zone = run.zones().get(z);
-            if (zone.catalyst().isEmpty() || zone.catalystKilograms() == 0) continue;
-            holding.add(z);
-            pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
-            start.add(CatalystState.fresh(1));
-        }
-        if (holding.isEmpty()) return Collections.nCopies(zones, CatalystState.fresh(1));
+        var fresh = Collections.nCopies(bed.design().zones().size(), CatalystState.fresh(1));
+        var filled = Filled.of(bed);
+        if (filled.zones().isEmpty()) return fresh;
         int steps = (int) Math.min(MOST_AGE_STEPS, Math.max(1, Math.ceil(age / AGE_STEP_HOURS)));
         double step = age / steps;
         BedLife.Solve solve = (hours, worn, mark) -> {
-            var all = new ArrayList<>(Collections.nCopies(zones, CatalystState.fresh(1)));
-            for (int k = 0; k < holding.size(); k++) all.set(holding.get(k), worn.get(k));
-            var outcome = BedSolve.solve(bed.inputs(all, step), new EngineBedThermo(thermo.model()), thermo.checkpoint());
-            if (outcome instanceof BedSolve.Refused refused) throw new FlowsheetFailure("unit.solve", refused.reason());
-            var solved = (BedSolve.Solved) outcome;
+            var solved = step(bed, thermo, filled.into(fresh, worn), step);
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
         };
-        var life = BedLife.run(pellets, start, solve, age - step, step, new double[0], com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(bed.records()));
-        var out = new ArrayList<>(Collections.nCopies(zones, CatalystState.fresh(1)));
-        for (int k = 0; k < holding.size(); k++) out.set(holding.get(k), life.states().get(k));
-        return out;
+        var life = BedLife.run(filled.pellets(), filled.of(fresh), solve, age - step, step, new double[0], Regeneration.freeCarrier(bed.records()));
+        return filled.into(fresh, life.states());
     }
 
     private static void readings(WiredUnit u, Report report, FlowThermo thermo, BedTable.Axis axis, BedSolve.Cuts cuts, ReactorDesign run, BedTable table,
-                                 BedCycle.CycleResult result, FlowStream feed, FlowStream gas, FlowStream quench, BedStream feedBed, BedStream quenchBed, FlowStream out,
+                                 BedCycle.CycleResult result, BedStream effluent, FlowStream feed, FlowStream gas, FlowStream quench, BedStream feedBed, BedStream quenchBed, FlowStream out,
                                  double booked, BedThermo bedThermo) {
         double[] mass = axis.molarMass();
-        var effluent = result.effluent();
         var cycle = result.readings();
         double oil = 0;
         for (int i = 0; i < mass.length; i++) if (axis.cut()[i]) oil += effluent.moles()[i] * mass[i];
@@ -627,8 +660,7 @@ public final class TrickleBedUnit implements UnitModel {
         if (!quench.empty()) {
             int first = -1;
             for (int d = 0; d < run.distributors().size() && first < 0; d++) if (run.sets().quenchKilogramsPerSecond()[d] > 0) first = d;
-            double below = 0;
-            for (int z = first + 1; first >= 0 && z < table.zones().size(); z++) below += table.zones().get(z).pressureDrop();
+            double below = first < 0 ? 0 : table.dropBelow(first);
             if (quench.pressure() < outlet + below) report.note(Note.warning(u.id(), "trickle_bed.inlet_pressure", QUENCH));
         }
     }

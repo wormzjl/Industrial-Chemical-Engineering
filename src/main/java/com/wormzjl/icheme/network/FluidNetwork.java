@@ -218,7 +218,7 @@ public final class FluidNetwork {
         public static BoilerSets of(FluidDeviceSpec spec){var b=spec.boiler();return b==null?null:new BoilerSets(b.set(),b.tds(),b.on());}
     }
     /**
-     * A built trickle-bed reactor's sets on its Quench page (batch 2026-12-11-catalyst-trickle-bed, W4.4): its outlet pressure
+     * A built trickle-bed reactor's sets on its Controls page (batch 2026-12-11-catalyst-trickle-bed, W4.4): its outlet pressure
      * set, Pa absolute, and each distributor's quench flow set, kg/s, top first, one under each zone but the last (0 for one
      * that does not inject). The ranges are checked where the engine applies the edit ({@link #reactorSets}).
      */
@@ -1087,7 +1087,7 @@ public final class FluidNetwork {
     /**
      * Vessel {@code spec} with a trickle-bed reactor's sets {@code asked} (W4.4); {@code spec} as it is where it is no reactor or
      * no sets were sent. The outlet set lies above 0 and at most {@code EquipmentShape.MAX_OPERATING_PRESSURE}; each quench flow
-     * set is a finite number, 0 or more, cut to its valve's capacity, and 0 where its distributor does not inject. A set the
+     * set lies from 0 to its valve's capacity, and is 0 where its distributor does not inject. A set the
      * reactor already holds stays as stored (a reactor built with no outlet set keeps its 0 while its valves are set).
      */
     static FluidDeviceSpec reactorSets(FluidDeviceSpec spec, ReactorSets asked) {
@@ -1096,12 +1096,16 @@ public final class FluidNetwork {
         double outlet=asked.outlet(),top=com.wormzjl.icheme.science.equipment.EquipmentShape.MAX_OPERATING_PRESSURE;
         if(outlet!=current.outletSet()&&!(outlet>0&&outlet<=top))
             throw new IllegalArgumentException("The outlet pressure set must lie above 0 bar and at most "+(int)(top/1e5)+" bar");
-        double[] quench=asked.quench(),stored=current.quenchSets(),capacity=current.valveCapacities();
+        double[] quench=asked.quench(),stored=current.quenchSets();
         if(quench.length!=stored.length)throw new IllegalArgumentException("The reactor's quench valves have changed; reopen its screen");
         for(int k=0;k<quench.length;k++){
             if(quench[k]==stored[k])continue;
-            if(!Double.isFinite(quench[k])||quench[k]<0)throw new IllegalArgumentException("A quench flow set must be a number of 0 kg/s or more");
-            quench[k]=current.injects(k)?Math.min(quench[k],capacity[k]):0;
+            if(!current.injects(k)){quench[k]=0;continue;}
+            // A controller's or an older set may stand at the capacity itself, one rounding away.
+            double capacity=current.valveCapacity(k);
+            if(!(quench[k]>=0&&quench[k]<=capacity*(1+1e-9)))throw new IllegalArgumentException("FV-"+(k+1)+" passes from 0 to "
+                    +new java.math.BigDecimal(capacity).round(new java.math.MathContext(4)).stripTrailingZeros().toPlainString()+" kg/s");
+            quench[k]=Math.min(quench[k],capacity);
         }
         return spec.withReactor(current.withSets(outlet,quench));
     }
