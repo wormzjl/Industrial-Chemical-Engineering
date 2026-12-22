@@ -2,8 +2,12 @@
   "terms": {
     "catalyst": "hydrotreating/shop",
     "sulfiding": "hydrotreating/start",
+    "presulfided": "hydrotreating/start",
     "thermowell": "hydrotreating/watch",
     "quench": "hydrotreating/watch",
+    "activity": "hydrotreating/wear",
+    "pore_mouth": "hydrotreating/wear",
+    "sintering": "hydrotreating/burn",
     "plugged": "hydrotreating/regenerate",
     "spent": "hydrotreating/regenerate",
     "hydrocarbon": "crude/what",
@@ -213,7 +217,10 @@
         { "id": "load", "media": "read" },
         { "id": "start", "media": "read" },
         { "id": "watch", "media": "read" },
-        { "id": "wear", "media": "read" },
+        { "id": "control", "media": "read" },
+        { "id": "alarm", "media": "read" },
+        { "id": "wear", "media": "card:pore" },
+        { "id": "burn", "media": "read" },
         { "id": "unload", "media": "read" },
         { "id": "regenerate", "media": "read" }
       ]
