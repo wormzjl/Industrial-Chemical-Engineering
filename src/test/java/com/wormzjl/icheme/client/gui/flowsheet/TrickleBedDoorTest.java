@@ -390,7 +390,7 @@ class TrickleBedDoorTest {
     /** FR-31: a unit changed since its run shows no limits, as its other pages show no results. */
     @Test void theLimitsHoldForTheRunShown() {
         var texts = new SheetFixture.Texts();
-        String rate = texts.get("gui.icheme.flowsheet.door.reactor.rate");
+        String rate = texts.get("flowsheet.door.reactor.rate");
         assertFalse(glass(ran(texts, java.util.Map.of(), null, false, false), TrickleBedDoor.Page.EQUIPMENT, 300).contains(rate.substring(0, 13)));
         assertTrue(rate.startsWith(glass(ran(texts, java.util.Map.of(), null, false, true), TrickleBedDoor.Page.EQUIPMENT, 300)));
     }
@@ -406,13 +406,13 @@ class TrickleBedDoorTest {
         cases.put("life_none", null);
         cases.forEach((key, units) -> {
             var x = ran(texts, java.util.Map.of(), units, false, false);
-            String line = texts.get("gui.icheme.flowsheet.door.reactor." + key);
+            String line = texts.get("flowsheet.door.reactor." + key);
             assertEquals(line, glass(x, TrickleBedDoor.Page.LIFE, 300), key + " on the glass");
             assertTrue(rows(page(x, TrickleBedDoor.Page.LIFE).columns().getFirst()).stream().anyMatch(r -> r instanceof Column.Paragraph p && p.text().equals(line)), key + " on the door");
         });
         var refused = new SimulatorRunner.Lives.Units(java.util.Map.of(), java.util.Map.of("R", "java.lang.StackOverflowError"));
-        assertEquals(texts.get("gui.icheme.flowsheet.door.reactor.life_refused"), glass(ran(texts, java.util.Map.of(), refused, false, false), TrickleBedDoor.Page.LIFE, 300));
-        String working = texts.get("gui.icheme.flowsheet.door.reactor.life_working");
+        assertEquals(texts.get("flowsheet.door.reactor.life_refused"), glass(ran(texts, java.util.Map.of(), refused, false, false), TrickleBedDoor.Page.LIFE, 300));
+        String working = texts.get("flowsheet.door.reactor.life_working");
         assertEquals(working, glass(ran(texts, java.util.Map.of(), null, true, false), TrickleBedDoor.Page.LIFE, 300));
         assertNotEquals(working, glass(ran(texts, java.util.Map.of(), null, true, true), TrickleBedDoor.Page.LIFE, 300), "not for a unit changed since");
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
@@ -429,11 +429,11 @@ class TrickleBedDoorTest {
         var taken = rows(page(x, TrickleBedDoor.Page.REACTOR).columns().getFirst()).stream().filter(r -> r instanceof Column.Reading m && m.key().startsWith("meter:taken/")).map(r -> (Column.Reading) r).toList();
         assertEquals(1, taken.size(), "one a distributor that quenches");
         assertEquals("3", taken.getFirst().value().replaceAll("\\.?0*$", ""), "what it takes, not its set of 1.2");
-        assertTrue(glass(x, TrickleBedDoor.Page.REACTOR, 400).contains(texts.get("gui.icheme.flowsheet.door.reactor.callout_taking", "1.20", "3.00")));
+        assertTrue(glass(x, TrickleBedDoor.Page.REACTOR, 400).contains(texts.get("flowsheet.door.reactor.callout_taking", "1.20", "3.00")));
         String narrow = glass(x, TrickleBedDoor.Page.REACTOR, com.wormzjl.icheme.client.gui.common.ReactorElevation.STRIP + 118);
         assertTrue(narrow.contains("1.20") && narrow.contains("3.00"), narrow);
         var before = glass(context(texts, new Host(false, List.of())), TrickleBedDoor.Page.REACTOR, 400);
-        assertTrue(before.contains(texts.get("gui.icheme.flowsheet.door.reactor.callout_quench", "1.20")), before);
+        assertTrue(before.contains(texts.get("flowsheet.door.reactor.callout_quench", "1.20")), before);
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
     }
 
@@ -447,7 +447,7 @@ class TrickleBedDoorTest {
         page(ran(texts, java.util.Map.of(), lived(life), false, false), TrickleBedDoor.Page.LIFE).glass().draw(canvas, PanelSkin.LIGHT, new Rect(150, 72, 300, 160));
         var marks = new ArrayList<Rect>();
         for (int i = 0; i < canvas.texts.size(); i++)
-            for (int z = 1; z <= 4; z++) if (canvas.texts.get(i).equals(texts.get("gui.icheme.flowsheet.door.reactor.plugged_mark", z))) marks.add(canvas.places.get(i));
+            for (int z = 1; z <= 4; z++) if (canvas.texts.get(i).equals(texts.get("flowsheet.door.reactor.plugged_mark", z))) marks.add(canvas.places.get(i));
         assertEquals(4, marks.size());
         assertEquals(4, marks.stream().map(Rect::y).distinct().count(), "a row each");
     }
