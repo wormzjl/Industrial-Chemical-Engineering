@@ -856,7 +856,8 @@ public final class ReactorCut implements IslandCoordinator.Ports {
 
     /**
      * A reactor no longer registered as a unit leaves with its accounts, booked as destroyed; looked for once a cycle period
-     * (a removed unit has no registration, so it neither cycles nor plans meanwhile). The islands gone leave the slice floors.
+     * (a removed unit has no registration, so it neither cycles nor plans meanwhile). One that stands keeps its zones on its
+     * registration's layout ({@link ReactorOperation#fit}), with a line or none. The islands gone leave the slice floors.
      */
     private void retire() {
         long now = coordinator.now();
@@ -864,8 +865,10 @@ public final class ReactorCut implements IslandCoordinator.Ports {
         nextRetire = now + ReactorOperation.CYCLE_TICKS;
         asked.keySet().removeIf(island -> !coordinator.islands.containsKey(island));
         if (topology.reactors().isEmpty()) return;
-        for (long id : List.copyOf(topology.reactors().keySet()))
-            if (!cut(topology.active().get(id))) {
+        for (long id : List.copyOf(topology.reactors().keySet())) {
+            var registration = topology.active().get(id);
+            if (cut(registration)) operation.fit(id, registration.spec().reactor());
+            else {
                 // a removed structure dropped its catalyst as items first; what a held reactor's drop takes with it is named (review FR-13)
                 double kg = 0;
                 for (var zone : topology.reactor(id).zones()) kg += zone.catalystKilograms();
@@ -876,5 +879,6 @@ public final class ReactorCut implements IslandCoordinator.Ports {
                 inletKelvin.keySet().removeIf(k -> k.reactor == id);
                 operation.forget(id);
             }
+        }
     }
 }

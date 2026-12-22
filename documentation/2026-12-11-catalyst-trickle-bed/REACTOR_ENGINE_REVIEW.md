@@ -162,7 +162,7 @@ kinetic form, gas-only sulfiding, `BedCycle.zone` on an empty entry).
   stored set (NaN: none; 0 is a plan) for the cycle, its port plans and the tables it asks; the facts keep the stored set.
   `FluidWorldAuthority` wires `REACTOR_QUENCH` handle k+1. A quench set change (stored or planned) asks no table at once:
   the quench-flow band reads it, so a loop moving each cadence does not ask a table each cycle. `aQuenchPlanDrivesTheValve`:
-  0.002 to 0.004 kg/s on the plan, back on NaN. The `ControlSystemTest` case (a controller on `thermowell_3`) is not written.
+  0.002 to 0.004 kg/s on the plan, back on NaN. `ControlSystemTest.aThermowellLoopWorksTheQuenchValveAndNeverTheSavedSet`: below.
 - Conditions the alarms read: `CATALYST_PLUGGED` (a zone `Regeneration.plugged`) and `NOT_SULFIDED` (a zone's sulfided
   share under `ReactorOperation.SULFIDED_LEVEL` = 0.9; the activity scales with the share).
 - The page (`FluidView.Reactor`, display only: no protocol number): `zoneDesigns` (design name, "" for none);
@@ -241,6 +241,29 @@ refuses `RUNNING`; at a set of 0 its cycle takes nothing from its accounts, so i
 Consequence for loading: every cycle with readings took intake, so `HOT` never answers alone once `refusal` reads
 `Shown.intake()`.
 
+## The two owed tests (`b5517b206`), and what they found
+
+- **A loop on the quench valve** (`ControlSystemTest.aThermowellLoopWorksTheQuenchValveAndNeverTheSavedSet`): a program (tag
+  `thermowell_3`, constant, hold, handle `REACTOR_QUENCH` 1) run by `ProgramRun` against a running reactor's cycles
+  (`ReactorLoopRig`). The first plan, 0.001 kg/s, is the next cycle's quench exactly; the well goes from 639.91 K to 643.87 K on
+  a target of 643.91 K at 0.00095 kg/s; the facts keep 0.002 kg/s. Let go, the valve passes 0.002 kg/s and the well reads
+  635.73 K, 0.02 K off the same reactor run as long with no controller (the bed has aged). The wiring in between
+  (`ControlService`, its cables, `FluidWorldAuthority`'s one line) is the test's own copy.
+- **A rebuilt reactor in a world** (GameTest `aRebuiltReactorDropsALostZonesCatalystAndLoadsANewOne`): the registry's record of the
+  structure is set to the other zone count and its chunks' load re-aligns it, the path found that changes a standing reactor's
+  zones. Three zones to two: zone 3's 3 items drop at their state, zone 1 keeps its 3, the registration is the same. Two to
+  three: the third zone is empty and takes 3 items.
+
+Three defects no engine test could see, fixed with them:
+
+1. The page of any reactor with an empty zone failed (`ViewBuilder.reactorView` read an empty zone's state; since
+   `da4b0cf68`): `fluid_presentation status=FAILED` in the log and no page for the player. The earlier GameTest passes did
+   not assert it.
+2. The re-alignment never restated a reactor (`StructureRegistration.restoreBinding` asks `EquipmentShape.reservoir`, which a
+   reactor is not), so a rebuilt one kept its old facts. It now compares the reactor's facts with its drawing's.
+3. A reactor with no line has no run and no cycle, so its zones were never fitted. `ReactorCut`'s pass over the units (once
+   a cycle period) now does it.
+
 ## Runs
 
 - W3.4 to W3.6 and the run index: the select picks since `d19f77522` at `bdf063c7b` (1,257 classes: test 1,022,
@@ -265,13 +288,13 @@ Consequence for loading: every cycle with readings took intake, so `HOT` never a
   nickel and vanadium (gate 32,768 B); a converting cycle allocates 275,960 B (from 275,120).
 - On batch head `d2ddb9bfe` with the strip, reduced-burn and outlet-set tests: the picks since `690309e0d` at `70144d85e` (862
   classes): 4,297 tests, 2 failed, the same two. GameTest batch `reactor`: 3 of 3 passed.
+- On batch head `c86c2539d` with the two owed tests and their fixes: the picks since `70144d85e` at `b5517b206` (945 classes):
+  4,676 tests, 2 failed, the same two. GameTest batch `reactor`: 4 of 4 passed.
 
 See the package's report to the main thread for each run's picks and result (the run records are in `tmp/w2/`).
 
 ## Open
 
-- **Not run in a world**: the drop of a rebuilt reactor's catalyst as items (`FluidWorldAuthority`'s sink); the tests drive the
-  engine side with a recorded sink.
 - **The memory gate's room** on a feed with two metals is 248 B.
 - **The registered vessel's size is the bed count's.** A trickle bed's `tangentLength` is its number of beds, and its
   `fluidGeometry()` reads it as metres: the pilot registers a 0.6 m by 1 m drum, 0.339 m³, against a real tangent of

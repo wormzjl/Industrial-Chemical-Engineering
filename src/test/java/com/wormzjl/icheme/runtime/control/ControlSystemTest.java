@@ -942,6 +942,85 @@ class ControlSystemTest {
     }
 
     /**
+     * W4.3: a controller's program on {@code thermowell_3} (the well the page tags TI-3: the lower zone's, though the shape lists it
+     * first) holds that temperature with {@code REACTOR_QUENCH} 1, on a running reactor. The first plan is the next cycle's
+     * quench; the loop brings the well to its target; the facts keep the stored set throughout, which acts again once the
+     * controller lets go.
+     */
+    @Test
+    void aThermowellLoopWorksTheQuenchValveAndNeverTheSavedSet() {
+        var rig = new com.wormzjl.icheme.runtime.fluid.ReactorLoopRig();
+        long reactor = rig.id();
+        double stored = rig.facts().quenchSets()[0];
+        var well = BuiltInInputs.reactor(reactor, reactor, rig.facts()).stream().filter(i -> i.channel().equals("thermowell_3")).findFirst().orElseThrow();
+        var handle = ControlOutput.of(reactor, ControlOutput.Kind.REACTOR_QUENCH, 1);
+        java.util.function.Supplier<Sensor.Reading> read = () -> BuiltInInputs.reactorReading(well, rig.page(), rig.facts(), rig.tick());
+        double before = read.get().value(), target = before + 4;
+        assertEquals(rig.page().wellKelvin()[2], before, 0, "the lower zone's well, last in the solve's readings");
+
+        var plans = new ControlPlans(null, unit -> null, rig::tick);
+        rig.plans((id, k) -> { var v = plans.setPlan(ControlOutput.of(id, ControlOutput.Kind.REACTOR_QUENCH, k + 1)); return v == null ? Double.NaN : v; });
+        var hold = com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE;
+        var kelvin = com.wormzjl.icheme.science.control.Dimension.TEMPERATURE;
+        var program = new ProgramFacts(true, new com.wormzjl.icheme.science.control.Program(List.of(
+                new com.wormzjl.icheme.science.control.Block.Tag("pv", well.instance(), kelvin),
+                new com.wormzjl.icheme.science.control.Block.Constant("sp", kelvin, target),
+                new com.wormzjl.icheme.science.control.Block.Hold("hold", 0, stored, hold, com.wormzjl.icheme.science.control.Dimension.MASS_FLOW),
+                new com.wormzjl.icheme.science.control.Block.Handle("out", handle.id(), com.wormzjl.icheme.science.control.Block.Handle.Fail.HOLD, 0)),
+                List.of(new com.wormzjl.icheme.science.control.Wire("pv", 0, "hold", 0), new com.wormzjl.icheme.science.control.Wire("sp", 0, "hold", 1),
+                        new com.wormzjl.icheme.science.control.Wire("hold", 0, "out", 0))),
+                Map.of("pv", new ProgramFacts.Place(0, 0), "sp", new ProgramFacts.Place(0, 60), "hold", new ProgramFacts.Place(60, 0), "out", new ProgramFacts.Place(120, 0)),
+                Map.of("out", handle));
+        var plant = new ProgramRun.Plant() {
+            public boolean wired(UUID panel, long host) { return host == reactor; }
+            public com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Device device(long host) { return host == reactor ? rig.device() : null; }
+            public long columnLoop(long host) { return 0; }
+            public boolean reserved(long host) { return false; }
+            public List<ControlOutput> channels(long host) { return ControlOutputs.channels(host, device(host), false, false, false, false, new ControlOutputs.Sets(null, false, false, false, false, rig.facts())); }
+            public boolean coupled(long source, long host) { return true; }
+            public ControlSettings.Action action(long sensorHost, long host) { return null; }
+            public com.wormzjl.icheme.science.control.Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading, ControlOutput output, long unit) {
+                throw new AssertionError("the search law holds a reactor's quench");
+            }
+            public ProgramRun.Put inForce(ControlOutput output) { return null; }
+        };
+        var box = new UUID(0, 7);
+        var compiled = program.compile();
+        var memory = com.wormzjl.icheme.science.control.Scan.Memory.EMPTY;
+        double plan = Double.NaN, reached = before;
+        for (int k = 0; k < 60; k++) {
+            var result = ProgramRun.run(plant, box, 1, program, compiled, Map.of(well.instance(), well), Map.of(well.instance(), read.get()), memory, 5);
+            memory = result.memory();
+            plans.scanned(box, result.writes());
+            plans.commit();
+            plan = plans.setPlan(handle);
+            rig.cycles(1);
+            if (k == 0) {
+                assertEquals(stored / 2, plan, 0, "the search law's first output: the middle of its range");
+                assertEquals(plan, rig.quench(), 1e-12, "the plan is the next cycle's quench");
+            }
+            assertEquals(stored, rig.facts().quenchSets()[0], 0, "the facts keep the stored set");
+            reached = read.get().value();
+        }
+        System.out.println("REACTOR_LOOP thermowell_3 " + before + " K at " + stored + " kg/s, target " + target + ", reached " + reached + " at " + plan + " kg/s");
+        assertEquals(target, reached, .5, "the loop holds the well");
+        assertTrue(plan < stored, "a hotter well takes less quench");
+
+        plans.retain(Set.of());
+        plans.commit();
+        assertNull(plans.setPlan(handle), "the controller let go");
+        rig.cycles(20);
+        assertEquals(stored, rig.quench(), .01 * stored, "the stored set acts again");
+        // the well is where the same reactor stands after as many cycles with no controller (the bed ages meanwhile)
+        var alone = new com.wormzjl.icheme.runtime.fluid.ReactorLoopRig();
+        alone.cycles(80);
+        double own = BuiltInInputs.reactorReading(well, alone.page(), alone.facts(), alone.tick()).value(), released = read.get().value();
+        System.out.println("REACTOR_LOOP released " + released + " K, with no controller " + own + " K");
+        assertEquals(own, released, 1, "and the well is back");
+        rig.sound();
+    }
+
+    /**
      * F12 (steam batch review): a steam-service kettle registers its tube sides first and its shell, the drum, after them; its
      * binding's host (node 0, a tube side) offers the whole BOILER group read at the shell, BOIL_DRY among its alarms, and the
      * handles find the same node. A column's pumparound kettle is a member binding of the same shape.
