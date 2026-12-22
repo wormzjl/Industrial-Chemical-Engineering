@@ -157,6 +157,13 @@ class ReactorCatalystTest {
         assertNull(c.refusal(rig.id()));
         assertEquals(1, c.unload(rig.id(), 0, 1, false));
         assertEquals(900, rig.zone(0).catalystKilograms());
+        // FR-10: loaded from a save, its first cycle not run yet: no reading says it is stopped.
+        rig.shown().remove(rig.id());
+        rig.w().ledger.reactor(rig.w().ledger.reactor(rig.id()).withState(new ReactorUnit.State(500, null, List.of(), 400, List.of())));
+        assertEquals(ReactorCatalyst.Refusal.RUNNING, c.refusal(rig.id()), "no cycle since the load");
+        assertEquals(0, c.unload(rig.id(), 0, 1, false));
+        rig.shown().put(rig.id(), shown(0, 0));
+        assertNull(c.refusal(rig.id()), "its first cycle took nothing");
         var held = rig(ReactorCatalyst.LOW_PASCAL);
         assertEquals(ReactorCatalyst.Refusal.PRESSURE, held.catalyst().refusal(held.id()), "an outlet set of 2 bar");
         assertEquals(0, held.catalyst().load(held.id(), 0, design, fresh, 1, false));
