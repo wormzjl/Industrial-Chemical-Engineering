@@ -25,12 +25,32 @@ interactions".
 - The engine: `ReactorOperation`, `ReactorCatalyst`, `ViewBuilder.reactorView`, `BedCycle`, `BedBands`, `BedTable`, `ReactorDesign.standardValveCapacity`.
 - Pages follow an engine edit: `FluidPresentation.consumers`, `FluidWorldAuthority.engineEdit`.
 
+## Verification
+
+- Selected tests (`affected.mjs select --since 0e44254e8`, no FULL line) on the tree of `be3349959`: `test` 853 classes, 5,317
+  tests, one failure (`SimulatorTourTest`: a tour stop could not stand on a choice row, fixed at `923cabb9f`); `holdGates` 104,
+  `columnGates` 450 and `equipmentGates` 464 tests passed. After the fix, `select --since be3349959`: 39 classes, all passed,
+  with the left-out `LayeringTest` methods. `ReactorMemoryTest`: 31,216 and 32,544 B of 32,768.
+- The left-out `DeviceTourTest.everyStopStandsOnItsPageAndTheFirstOnEveryDevice` failed on the natural draft tower's page,
+  which this batch does not touch: the test asked the vessel's Overview whether it is compact. It asks the page's own now.
+- GameTest batches `catalyst` and `reactor`: 7 of 7, on the final code.
+- Renders of the shop, the loading menu, the reactor's pages and the designer (`tools/heat-gui-renders`), light and dark, at
+  464 by 254 and in the 320 by 240 window, before and after (`tmp/merge-review/`, not tracked).
+- Not run: the final lane, a campaign, a client check.
+
+## Results that moved
+
+- A reactor's thermowells, zone means and rises away from its table's own flow: the hydrogen's heat capacity counts. With the
+  diesel test's hydrogen at 0.8 and 1.2 times the table's, the inlet reads -0.46 and +0.44 K.
+- Gas-only cycles: no process hours, no pressure drop, no share removed; each zone at the gas's temperature.
+- The bed's reference keeps 4 scalars, not 6.
+
 ## Open
 
 - The owner's questions Q1 to Q7 in the review.
-- The port-account machinery is written three times (`ReactorCut`, `DesalterCut`, `BoilerCut`) and in part a fourth (`TowerCut`): about 500 lines. Its own batch.
+- The port-account machinery written three times (`ReactorCut`, `DesalterCut`, `BoilerCut`) and in part a fourth (`TowerCut`): about 500 lines, its own batch.
 - Not seen in a client: judged by tests and software renders.
 
 ## History
 
-- 2026-12-22: review, fixes, cleanup, translations, guide chapters.
+- 2026-12-22: review and fixes `138d686bb`, translations `49321a04e`, cleanup `be3349959`, the tour stop `923cabb9f`.

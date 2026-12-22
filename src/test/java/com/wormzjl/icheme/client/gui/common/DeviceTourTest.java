@@ -351,7 +351,9 @@ public class DeviceTourTest {
                         }
                     for (int i = 0; i < found.length; i++) {
                         String anchor = tour.stops().get(i).anchor();
-                        if (anchor.equals("overview:readings") && !VesselOverview.layout(w, h).compact()) continue;
+                        // the Readings key stands only where the page's own Overview is compact
+                        var own = overview(e.getValue().getFirst().layout(), w, h);
+                        if (anchor.equals("overview:readings") && own != null && !own.compact()) continue;
                         assertTrue(found[i], w + " by " + h + ", " + e.getKey() + ": " + anchor + " on some device");
                     }
                 }
