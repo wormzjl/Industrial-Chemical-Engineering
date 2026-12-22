@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The Catalyst life page's spent hour (batch 2026-12-11-catalyst-trickle-bed, S2.4): a zone is spent where, and only where,
+ * The Catalyst life page's plugged hour (batch 2026-12-11-catalyst-trickle-bed, S2.4): a zone is spent where, and only where,
  * {@link Regeneration#plugged} says so (the merged rule: plugged in service, spent only after a burn), at the first step it does; the life reads that rule and no other (not the open pore
  * volume of {@code BedLife.Row.zoneSpent}).
  */

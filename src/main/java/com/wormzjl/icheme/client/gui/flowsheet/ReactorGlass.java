@@ -71,7 +71,7 @@ final class ReactorGlass {
                 if (profile) curve(c, x, l, chart, points, curve == TrickleBedDoor.Curve.TEMPERATURE ? wells(x, id, s) : null, curve);
                 else {
                     if (points != null) faint(c, l, chart, points);
-                    callouts(c, x, l, chart, s, colours, view);
+                    callouts(c, x, id, l, chart, s, colours, view);
                 }
             }
 
@@ -189,7 +189,7 @@ final class ReactorGlass {
         int axis = l.bedBottom() + 1;
         c.batch(() -> {
             c.fill(x0, axis, x1 + 1, axis + 1, Palette.LINE);
-            for (double t = range[0]; t <= range[1] + range[2] * 1e-6; t += range[2]) {
+            for (double t : ReactorElevation.ticks(range)) {
                 int tx = (int) Math.round(x0 + (t - range[0]) / (range[1] - range[0]) * (x1 - x0));
                 c.fill(tx, axis, tx + 1, axis + 3, Palette.LINE);
                 dashedV(c, tx, l.bedTop(), axis, ReactorElevation.alpha(Palette.LINE, 0x50));
@@ -198,7 +198,7 @@ final class ReactorGlass {
         });
         // The ticks' values, where they do not touch the one before.
         int right = Integer.MIN_VALUE;
-        for (double t = range[0]; t <= range[1] + range[2] * 1e-6; t += range[2]) {
+        for (double t : ReactorElevation.ticks(range)) {
             // As many decimals as the step has, so no two ticks read alike (a 0.05 bar step reads 60.05, 60.10).
             String text = SheetUnits.number(Math.max(0, (int) Math.ceil(-Math.log10(range[2]) - 1e-9)), t);
             int tx = (int) Math.round(x0 + (t - range[0]) / (range[1] - range[0]) * (x1 - x0)) - m.width(text) / 2;
@@ -220,9 +220,9 @@ final class ReactorGlass {
 
     /**
      * The setup's callouts beside the strip, each at its height: a zone's number and height over its catalyst's name in its
-     * colour, a quench's flow set at its distributor. A callout that would touch the one before moves down, the last ones up.
+     * colour, a quench's flow set and the flow it takes on the run shown at its distributor. A callout that would touch the one before moves down, the last ones up.
      */
-    private static void callouts(Canvas c, SheetContext x, ReactorElevation.Layout l, Rect chart, TrickleBedDoor.Setup s, int[] colours, Door.View view) {
+    private static void callouts(Canvas c, SheetContext x, String id, ReactorElevation.Layout l, Rect chart, TrickleBedDoor.Setup s, int[] colours, Door.View view) {
         var m = c.measure();
         record Callout(int y, List<String> lines, List<Integer> colours) {
         }
@@ -236,7 +236,7 @@ final class ReactorGlass {
             int y = (l.bounds()[z] + l.bounds()[z + 1]) / 2;
             items.add(new Callout(y, List.of(m.cut(head, width), m.cut(name, width)), List.of(chosen ? 0xFFFFFFFF : Palette.TEXT, ReactorElevation.stroke(colours[z]) == Palette.LINE ? Palette.MUTED : ReactorElevation.stroke(colours[z]))));
             if (z + 1 < s.zones().size() && s.quench(z).on())
-                items.add(new Callout(l.bounds()[z + 1], List.of(m.cut(x.text("door.reactor.callout_quench", SheetUnits.number(2, s.quench(z).flow())), width)), List.of(Palette.TEXT)));
+                items.add(new Callout(l.bounds()[z + 1], quench(x, m, id, z, s.quench(z).flow(), width), List.of(Palette.TEXT, Palette.TEXT)));
         }
         items.sort(java.util.Comparator.comparingInt(Callout::y));
         int n = items.size();
@@ -264,20 +264,32 @@ final class ReactorGlass {
         c.unclip();
     }
 
+    /** A quench's callout: its set, and after a run what it takes of the wired quench (the sets share it); on two lines where one is too narrow. */
+    private static List<String> quench(SheetContext x, com.wormzjl.icheme.client.gui.common.kit.Measure m, String id, int distributor, double flow, int width) {
+        var results = x.state().shown(id);
+        double taken = results == null ? Double.NaN : results.reading(id, TrickleBedUnit.quenchFlow(distributor));
+        String set = Double.isFinite(flow) ? SheetUnits.number(2, flow) : "—";
+        if (Double.isNaN(taken)) return List.of(m.cut(x.text("door.reactor.callout_quench", set), width));
+        String line = x.text("door.reactor.callout_taking", set, SheetUnits.number(2, taken));
+        if (m.width(line) <= width) return List.of(line);
+        return List.of(m.cut(x.text("door.reactor.callout_quench", set), width), m.cut(x.text("door.reactor.callout_taken", SheetUnits.number(2, taken)), width));
+    }
+
     // ---- The catalyst's life ----
 
     /**
      * The Catalyst life page's glass: the product's sulfur against process hours from the life's start over the hours shown,
-     * the pressure drop fainter on its own scale at the right, each zone spent inside the span marked with its hour.
+     * the pressure drop fainter on its own scale at the right, each zone plugged inside the span marked with its hour. Where there is no chart it says why, in the door's own line
+     * ({@link TrickleBedDoor#lifeLine}); while the run's lives are being worked out it says that.
      */
-    static Door.Glass life(SheetContext x, Door.View view, TrickleBedDoor.@Nullable Life shown) {
+    static Door.Glass life(SheetContext x, String id, Door.View view, TrickleBedDoor.@Nullable Life shown) {
         return (c, skin, box) -> {
-            var life = shown == null ? null : shown.life();
-            if (life == null || life.steps().isEmpty()) {
-                lines(c, box, x.text(shown == null ? "door.reactor.life_none" : "door.reactor.life_refused"));
+            String line = TrickleBedDoor.lifeLine(shown);
+            if (line != null) {
+                lines(c, box, x.text(shown == null && x.host().working() && x.state().shown(id) != null ? "door.reactor.life_working" : line));
                 return;
             }
-            lifeChart(c, x, box, life, view.span);
+            lifeChart(c, x, box, shown.life(), view.span);
         };
     }
 
@@ -295,7 +307,7 @@ final class ReactorGlass {
             dropLow = Double.isNaN(dropLow) ? d : Math.min(dropLow, d);
             dropHigh = Double.isNaN(dropHigh) ? d : Math.max(dropHigh, d);
         }
-        var sulfur = nice(new double[]{0, most > 0 ? most : 1});
+        var sulfur = nice(new double[]{0, most > 1e-6 ? most : 1});
         var drop = nice(new double[]{Double.isNaN(dropLow) ? 0 : dropLow, Double.isNaN(dropHigh) ? 1 : dropHigh});
         String left = x.text("door.reactor.axis.sulfur"), right = x.text("door.reactor.axis.drop", u.symbol()), across = x.text("door.reactor.axis.hours");
         boolean twoLines = m.width(left) + 8 + m.width(right) > box.w() - 4;
@@ -331,11 +343,12 @@ final class ReactorGlass {
             c.fill(px0, py0, px0 + 1, py1 + 1, Palette.LINE);
             c.fill(px0, py1, px1 + 1, py1 + 1, Palette.LINE);
             c.fill(px1, py0, px1 + 1, py1 + 1, ReactorElevation.alpha(Palette.LINE, 0x90));
-            for (double s = sulfur[0] + sulfur[2]; s < sulfur[1] - 1e-9; s += sulfur[2]) dashedH(c, px0, px1, (int) Math.round(yS.applyAsDouble(s)), ReactorElevation.alpha(Palette.LINE, 0x60));
+            var ticks = ReactorElevation.ticks(sulfur);
+            for (int i = 1; i + 1 < ticks.length; i++) dashedH(c, px0, px1, (int) Math.round(yS.applyAsDouble(ticks[i])), ReactorElevation.alpha(Palette.LINE, 0x60));
             polyline(c, dropPoints, ReactorElevation.alpha(Palette.MUTED, 0x90));
             polyline(c, sulfurPoints, Palette.ACCENT);
-            // A zone spent inside the span: a dashed line at its hour; a refused step: a red one.
-            for (double hours : life.spentHours())
+            // A zone plugged inside the span: a dashed line at its hour; a refused step: a red one.
+            for (double hours : life.pluggedHours())
                 if (hours >= h0 && hours <= h1) dashedV(c, (int) Math.round(xOf.applyAsDouble(hours)), py0, py1, Palette.WARN);
             if (life.stoppedHours() >= h0 && life.stoppedHours() <= h1) dashedV(c, (int) Math.round(xOf.applyAsDouble(life.stoppedHours())), py0, py1, Palette.RED);
         });
@@ -347,12 +360,13 @@ final class ReactorGlass {
         String start = TrickleBedDoor.hours(h0), finish = TrickleBedDoor.hours(h1);
         c.text(start, px0 - m.width(start) / 2, py1 + 3, Palette.MUTED);
         if (px1 - m.width(finish) / 2 > px0 + m.width(start) / 2 + 4) c.text(finish, Math.min(px1 - m.width(finish) / 2, box.right() - 2 - m.width(finish)), py1 + 3, Palette.MUTED);
-        for (int z = 0; z < life.spentHours().length; z++) {
-            double hours = life.spentHours()[z];
+        // A row a zone, so no two marks share one.
+        for (int z = 0; z < life.pluggedHours().length; z++) {
+            double hours = life.pluggedHours()[z];
             if (!(hours >= h0 && hours <= h1)) continue;
             String mark = x.text("door.reactor.plugged_mark", z + 1);
             int sx = (int) Math.round(xOf.applyAsDouble(hours));
-            c.text(mark, Math.max(px0 + 2, Math.min(sx + 2, px1 - m.width(mark))), py0 + 1 + 10 * (z % 3), Palette.WARN);
+            c.text(mark, Math.max(px0 + 2, Math.min(sx + 2, px1 - m.width(mark))), py0 + 1 + 10 * z, Palette.WARN);
         }
     }
 
@@ -364,7 +378,8 @@ final class ReactorGlass {
             @Override public void draw(Canvas c, Skin skin, Rect box) {
                 var sized = SizingPage.sized(x);
                 var unit = sized == null ? null : sized.units().get(id);
-                if (unit == null || unit.rating().readings().isEmpty()) {
+                // A rating holds for the run on show: a unit changed since shows none, as on the other pages.
+                if (x.state().shown(id) == null || unit == null || unit.rating().readings().isEmpty()) {
                     view.glass.layout(box, box.right() - ScrollView.BAR, 0);
                     lines(c, box, x.text("door.reactor.rate"));
                     return;

@@ -87,6 +87,12 @@ public interface SimulatorHost {
         return runner != null && runner.rating();
     }
 
+    /** Whether the last run's catalyst lives are being worked out. */
+    default boolean working() {
+        var runner = runner();
+        return runner != null && runner.working();
+    }
+
     /** The last run's catalyst lives (batch 2026-12-11-catalyst-trickle-bed, S2.4), or null; they hold for the run they name only. */
     default SimulatorRunner.@Nullable Lives lives() {
         var runner = runner();

@@ -95,6 +95,13 @@ public final class SimulatorRunner {
             return false;
         }
 
+        /** Every trickle bed of {@code sheet} refused for {@code why}. */
+        static Units refused(Flowsheet sheet, String why) {
+            var refused = new java.util.LinkedHashMap<String, String>();
+            for (var unit : sheet.units()) if (unit.type().equals(TrickleBedUnit.TYPE)) refused.put(unit.id(), why);
+            return new Units(Map.of(), refused);
+        }
+
         /** Each trickle bed of {@code sheet} on {@code run}'s streams, in turn. */
         public static Units of(Flowsheet sheet, FlowsheetRun run, FlowThermo thermo) {
             var lives = new java.util.LinkedHashMap<String, TrickleBedUnit.Life>();
@@ -204,7 +211,8 @@ public final class SimulatorRunner {
 
     /**
      * Rates {@code sheet}'s items at their sizes on the last run, quietly: no status, no lock, and a run or Size all takes its place.
-     * The lamps a block's stored run lacks, and those an edit of a size has moved, are rebuilt so.
+     * The lamps a block's stored run lacks, and those an edit of a size has moved, are rebuilt so. Catalyst lives in hand give way
+     * to it and start again after it.
      */
     public void rate(Flowsheet sheet) {
         if (last != null) start(sheet, null, Kind.RATE);
@@ -212,14 +220,17 @@ public final class SimulatorRunner {
 
     private void start(Flowsheet sheet, @Nullable String unit, Kind kind) {
         if (closed) return;
-        var held = job.get();
-        if (held != null) {
-            if (!held.quiet() || kind == Kind.RATE) return;
-            // A rating, or a run's catalyst lives, give way: the run rates what it leaves.
-            held.stopped = true;
-        }
-        var next = new Job(sheet.copy(), unit, catalogs.get(), kind, last);
-        if (!job.compareAndSet(held, next)) return;
+        Job held, next;
+        do {
+            held = job.get();
+            if (held != null) {
+                if (!held.quiet() || kind == Kind.RATE && !held.afterRun) return;
+                // A rating, or a run's catalyst lives, give way: the run rates what it leaves, and a rating takes the lives up again.
+                held.stopped = true;
+            }
+            next = new Job(sheet.copy(), unit, catalogs.get(), kind, last, held == null || kind != Kind.RATE ? null : held.living);
+            // The job in hand may end just here, which frees the place it held.
+        } while (!job.compareAndSet(held, next));
         broken = null;
         var thread = new Thread(next, THREAD);
         thread.setDaemon(true);
@@ -261,10 +272,16 @@ public final class SimulatorRunner {
         return running == null || running.quiet() ? null : running.state();
     }
 
-    /** Whether a quiet rating, or a run's catalyst lives, is in hand. */
+    /** Whether a quiet rating is in hand: a run's catalyst lives are none, and give way to one. */
     public boolean rating() {
         var running = job.get();
-        return running != null && running.quiet();
+        return running != null && running.quiet() && !running.afterRun;
+    }
+
+    /** Whether a run's catalyst lives are being worked out. */
+    public boolean working() {
+        var running = job.get();
+        return running != null && running.afterRun;
     }
 
     /** The last run's catalyst lives, or null: they hold for the run they name only. */
@@ -300,19 +317,22 @@ public final class SimulatorRunner {
         private final SimulatorHost.@Nullable Finished base;
         private final long began = System.nanoTime();
         private volatile boolean stopped;
-        /** Set once a run has published its result and works on its catalyst lives: it then holds no lock and gives way. */
+        /** The run whose catalyst lives this job works out, or, for a rating that took their place, works out after it; null for none. */
+        private volatile SimulatorHost.@Nullable Finished living;
+        /** Set once a job has published its result and works on the catalyst lives: it then holds no lock and gives way. */
         private volatile boolean afterRun;
         private volatile @Nullable Now now;
         private volatile SheetState.Task task;
         private SimulatorHost.@Nullable Finished finished;
         private @Nullable Rated made;
 
-        Job(Flowsheet sheet, @Nullable String unit, MaterialCatalog catalog, Kind kind, SimulatorHost.@Nullable Finished base) {
+        Job(Flowsheet sheet, @Nullable String unit, MaterialCatalog catalog, Kind kind, SimulatorHost.@Nullable Finished base, SimulatorHost.@Nullable Finished living) {
             this.sheet = sheet;
             this.unit = unit;
             this.catalog = catalog;
             this.kind = kind;
             this.base = base;
+            this.living = living;
             task = switch (kind) {
                 case SIZE -> SheetState.Task.SIZE;
                 case RATE -> SheetState.Task.RATE;
@@ -352,7 +372,10 @@ public final class SimulatorRunner {
                     case RUN -> whole();
                     case ALONE -> alone(unit);
                     case SIZE -> sizeAll();
-                    case RATE -> rate();
+                    case RATE -> {
+                        rate();
+                        if (living != null) lives(living);
+                    }
                 }
             } catch (CancellationException stop) {
                 // Stop in Size all or in a rating: nothing changes.
@@ -397,20 +420,27 @@ public final class SimulatorRunner {
 
         /**
          * The trickle beds' catalyst lives on a steady run (S2.4): the run and its rating are published first and the sheet unlocks,
-         * then the lives are worked out here, on the run's thread; a new run or Stop ends them, and nothing changes.
+         * then the lives are worked out here, on the run's thread; a new run or Stop ends them, and nothing changes. Whatever breaks
+         * them, an Error too, is each bed's refusal: the run on show stands.
          */
         private void lives(SimulatorHost.Finished ran) {
-            if (ran.run().status() != FlowsheetRun.Status.STEADY || !Lives.any(sheet)) return;
+            var on = ran.sheet();
+            if (ran.run().status() != FlowsheetRun.Status.STEADY || !Lives.any(on)) return;
+            living = ran;
             publish();
             afterRun = true;
             task = SheetState.Task.RATE;
             now = null;
+            Lives.Units units;
             try {
-                var units = engine.lives(sheet, ran.run(), catalog, this::checkpoint);
-                if (!closed && job.get() == this) lives = new Lives(ran, units);
+                units = engine.lives(on, ran.run(), catalog, this::checkpoint);
             } catch (CancellationException stop) {
-                // The run stands without its lives; the next run works them out.
+                // The run stands without its lives; the rating that took their place, or the next run, works them out.
+                return;
+            } catch (Throwable broke) {
+                units = Lives.refused(on, String.valueOf(broke));
             }
+            if (!closed && job.get() == this) lives = new Lives(ran, units);
         }
 
         /**

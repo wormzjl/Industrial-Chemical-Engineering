@@ -433,10 +433,8 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     public Line held(EquipmentShape shape) {
         var z = Zones.of(shape);
         if (shape.zoneHeights().isEmpty()) return new Line("trickle_bed_reactor.catalyst", number(z.catalyst()), z.beds());
-        // Stated zones (shape fields 21): each zone's catalyst, top first.
-        var each = new ArrayList<String>();
-        for (double v : z.volumes()) each.add(number(v));
-        return new Line("trickle_bed_reactor.catalyst_zones", number(z.catalyst()), z.beds(), String.join(", ", each));
+        // Stated zones (shape fields 21): each zone's own catalyst stands in the design page's row of zones, which wraps.
+        return new Line("trickle_bed_reactor.catalyst_zones", number(z.catalyst()), z.beds());
     }
 
     /** The tangent length a reactor's shape gives, m: its stated zones', else its beds' (shape fields 21). */

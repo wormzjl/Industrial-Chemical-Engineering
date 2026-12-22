@@ -224,7 +224,7 @@ public final class FluidNetwork {
      */
     public record ReactorSets(double outlet,double[] quench) {
         public ReactorSets {
-            if(quench==null||quench.length>3)throw new IllegalArgumentException("Invalid reactor sets");
+            if(quench==null||quench.length>com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_ZONES-1)throw new IllegalArgumentException("Invalid reactor sets");
             quench=quench.clone();
         }
         @Override public double[] quench(){return quench.clone();}

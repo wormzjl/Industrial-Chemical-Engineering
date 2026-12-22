@@ -67,6 +67,7 @@ class HelpCoverageTest {
         for (var tab : SimulatorFrame.Tab.values()) pages.add(SimulatorTour.page(tab));
         pages.add(SimulatorTour.UNIT_PAGE);
         pages.add(SimulatorTour.STREAM_PAGE);
+        for (int tab = 0; tab < 5; tab++) pages.add(SimulatorTour.reactorPage(tab));
         for (int tab = 0; tab < 3; tab++) pages.add(SimulatorTour.feedPage(tab));
         for (int tab = 0; tab < CalculatorColumn.Page.values().length; tab++) pages.add(SimulatorTour.columnPage(tab));
         return pages;

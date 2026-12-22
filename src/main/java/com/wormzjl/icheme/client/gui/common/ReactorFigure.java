@@ -152,6 +152,7 @@ public final class ReactorFigure {
         if (!in.read()) {
             int y = chart.y() + 4;
             for (var line : m.wrap(in.waiting(), Math.max(1, chart.w() - 2))) {
+                if (y + 9 > chart.bottom()) return;
                 c.text(line, chart.x() + 1, y, Palette.MUTED);
                 y += Measure.LINE;
             }

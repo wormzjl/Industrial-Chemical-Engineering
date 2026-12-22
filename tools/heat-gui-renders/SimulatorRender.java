@@ -1104,7 +1104,7 @@ public final class SimulatorRender {
      * 1.5 and 2 m of the reference catalyst, a plain distributor under zone 1 and a quench under zone 2, three thermowells. Its
      * rating and its catalyst life are worked out as the runner does after a run. Every page (Profiles with each curve, Catalyst
      * also with Copy from item's refusal), both themes, at the screen's door in a 464 by 254 and a 320 by 240 window, opened and
-     * with its column scrolled to its end. Prints the run, the life's ends and each zone's spent hour.
+     * with its column scrolled to its end. Prints the run, the life's ends and each zone's plugged hour.
      */
     private static void reactorDesigner(Path out) throws Exception {
         var model = FluidThermodynamics.forNetwork(CATALOG, NETWORK);
@@ -1137,11 +1137,16 @@ public final class SimulatorRender {
         var units = MaterialRuntime.with(CATALOG, NETWORK, () -> SimulatorRunner.Lives.of(sheet, run, thermo));
         var life = units.lives().get("R-201");
         if (life == null) System.out.printf("reactor designer: no life, %s%n", units.refused());
-        else System.out.printf("reactor designer: life %d steps, sulfur %.1f to %.1f mg/kg, drop %.0f to %.0f Pa, spent %s, stopped %.0f h %s%n", life.steps().size(),
+        else System.out.printf("reactor designer: life %d steps, sulfur %.1f to %.1f mg/kg, drop %.0f to %.0f Pa, plugged %s, stopped %.0f h %s%n", life.steps().size(),
                 life.steps().isEmpty() ? Double.NaN : life.steps().getFirst().sulfur() * 1e6, life.steps().isEmpty() ? Double.NaN : life.steps().getLast().sulfur() * 1e6,
                 life.steps().isEmpty() ? Double.NaN : life.steps().getFirst().pressureDrop(), life.steps().isEmpty() ? Double.NaN : life.steps().getLast().pressureDrop(),
-                java.util.Arrays.toString(life.spentHours()), life.stoppedHours(), life.stoppedWhy());
+                java.util.Arrays.toString(life.pluggedHours()), life.stoppedHours(), life.stoppedWhy());
         var host = new Designer(finished, new SimulatorRunner.Rated(sheet, finished, sized, false), new SimulatorRunner.Lives(finished, units));
+        designerTours(out, tab -> {
+            var view = new Door.View();
+            view.tab = tab;
+            return UnitDoors.door(new Scene(sheet, run, 2.4, host).context(), "R-201", view);
+        });
         String[] names = {"Reactor", "Catalyst", "Profiles", "Catalyst life", "Equipment"};
         for (int[] window : new int[][]{{464, 254}, {320, 240}}) {
             int w = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.imageWidth(window[0]), h = com.wormzjl.icheme.client.gui.common.FluidGuiLayout.imageHeight(window[1]);
@@ -1175,6 +1180,39 @@ public final class SimulatorRender {
                     }
                 SimulatorPrototypes.stack(out.resolve("reactor-designer-" + window[0] + (skin == PanelSkin.LIGHT ? "" : "-dark") + ".png"), titles, pages, List.of());
             }
+        }
+    }
+
+    /** The designer's five tours stop by stop, on a door tall enough that no row scrolls, each anchor resolved as the screen resolves it. */
+    private static void designerTours(Path out, java.util.function.IntFunction<Door> page) throws Exception {
+        var tours = com.wormzjl.icheme.science.tutorial.guide.TourFile.load();
+        var words = new com.wormzjl.icheme.client.gui.tutorial.TourLayout.Words(HeatDiagramRender.tr("tutorial.icheme.tour.back"), HeatDiagramRender.tr("tutorial.icheme.tour.next"),
+                HeatDiagramRender.tr("tutorial.icheme.tour.done"), HeatDiagramRender.tr("tutorial.icheme.tour.close"), HeatDiagramRender.tr("tutorial.icheme.tour.show_me"));
+        int w = 448, h = 720;
+        for (int tab = 0; tab < 5; tab++) {
+            var tour = tours.get(com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour.reactorPage(tab));
+            var shown = page.apply(tab);
+            var pages = new ArrayList<BufferedImage>();
+            var titles = new ArrayList<String>();
+            for (int i = 0; i < tour.stops().size(); i++) {
+                int stop = i;
+                String anchor = tour.stops().get(i).anchor();
+                titles.add("Stop " + (i + 1) + ": " + anchor);
+                pages.add(GuiPrototypes.render(new GuiPrototypes.Prototype("tour", w, h, (d, s) -> {
+                    d.c.batch(() -> door(d, shown, true));
+                    var lit = com.wormzjl.icheme.client.gui.flowsheet.SimulatorTour.editorFrame(shown, w, h, d.m).get(anchor);
+                    var area = com.wormzjl.icheme.client.gui.flowsheet.DoorFrame.areas(shown, w, h).getFirst();
+                    if (lit == null) lit = com.wormzjl.icheme.client.gui.common.TourAnchors.find(anchor, Column.place(shown.columns().getFirst(), area.x(), area.y(), area.w(), d.m, Column.Metrics.COMPACT),
+                            key -> HeatDiagramRender.tr("gui.icheme." + key));
+                    if (lit == null) {
+                        System.out.println("DESIGNER TOUR " + tour.page() + ": no anchor for " + anchor);
+                        return;
+                    }
+                    boolean last = stop == tour.stops().size() - 1;
+                    com.wormzjl.icheme.client.gui.tutorial.TourLayout.of(w, h, lit, HeatDiagramRender.tr(tour.key(stop)), stop == 0, last, last && tour.shows(), words, d.m).draw(d.c, d.skin, null);
+                }, true), PanelSkin.LIGHT, false));
+            }
+            SimulatorPrototypes.stack(out.resolve("tour-" + tour.page().replace('.', '-') + ".png"), titles, pages, List.of());
         }
     }
 

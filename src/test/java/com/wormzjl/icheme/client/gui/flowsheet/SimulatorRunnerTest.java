@@ -26,6 +26,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -729,6 +730,102 @@ class SimulatorRunnerTest {
         var line = NoteText.text(Note.error("sheet", "run.broken", "x"), texts, SheetFixture.water(), SheetUnits.DEFAULT, InformationDetail.NORMAL);
         assertTrue(line.contains("x"));
         assertTrue(texts.missing.isEmpty(), texts.missing.toString());
+    }
+
+    /** A sheet with one trickle bed, on an engine whose run and rating take no time; {@code lives} stands for the beds' lives. */
+    private static class Beds implements SimulatorRunner.Engine {
+        final Function<Runnable, SimulatorRunner.Lives.Units> lives;
+        final java.util.concurrent.atomic.AtomicInteger ratings = new java.util.concurrent.atomic.AtomicInteger();
+
+        Beds(Function<Runnable, SimulatorRunner.Lives.Units> lives) {
+            this.lives = lives;
+        }
+
+        static Flowsheet sheet(double height) {
+            var params = new com.wormzjl.icheme.science.flowsheet.Params(com.google.gson.JsonParser.parseString("{\"zones\": [{\"height\": " + height + "}]}").getAsJsonObject());
+            return new Flowsheet(SheetFixture.basis(), List.of(new Flowsheet.Unit("R", com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, "R-201", 0, 0, params)), List.of(),
+                    FlowsheetSolver.Settings.DEFAULT);
+        }
+
+        @Override public FlowsheetRun run(Flowsheet sheet, MaterialCatalog catalog, Runnable checkpoint, FlowsheetRun last, FlowsheetSolver.Progress progress) {
+            return new FlowsheetRun(FlowsheetRun.Status.STEADY, Map.of(), Map.of("R", FlowsheetRun.Outcome.SOLVED), Map.of(), List.of(), List.of(), 0, 0, 0, 0, 0, List.of(), List.of());
+        }
+
+        @Override public FlowsheetRun alone(Flowsheet sheet, String unit, MaterialCatalog catalog, Runnable checkpoint, Map<String, FlowStream> streams, FlowsheetSolver.Progress progress) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override public com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.Sized rate(Flowsheet sheet, FlowsheetRun run, MaterialCatalog catalog, Runnable checkpoint) {
+            ratings.incrementAndGet();
+            return new com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.Sized(Map.of(), Map.of(), List.of());
+        }
+
+        @Override public com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.Rows materials(Flowsheet sheet, FlowsheetRun run, MaterialCatalog catalog, Runnable checkpoint,
+                                                                                                        com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing.Sized sized) {
+            return com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy.Rows.NONE;
+        }
+
+        @Override public SimulatorRunner.Lives.Units lives(Flowsheet sheet, FlowsheetRun run, MaterialCatalog catalog, Runnable checkpoint) {
+            return lives.apply(checkpoint);
+        }
+    }
+
+    /** FR-29: an Error while the lives are worked out is the bed's refusal; the steady run already shown stands. */
+    @Test
+    void anErrorInTheLivesLeavesTheRunStanding() throws InterruptedException {
+        var runner = runner(new Beds(checkpoint -> {
+            throw new StackOverflowError("deep");
+        }));
+        runner.run(Beds.sheet(3));
+        ended();
+        assertEquals(FlowsheetRun.Status.STEADY, runner.last().run().status());
+        assertSame(runner.last(), runner.lives().run());
+        assertTrue(runner.lives().units().refused().get("R").contains("deep"));
+        assertNull(runner.broken());
+        assertFalse(runner.working());
+    }
+
+    /** FR-30: an edit's rating does not wait for the lives: they give way to it and are worked out again after it, on the run's own sheet. */
+    @Test
+    void aRatingTakesTheLivesPlaceAndTheyStartAgainAfterIt() throws InterruptedException {
+        var entered = new CountDownLatch(1);
+        var tries = new java.util.concurrent.atomic.AtomicInteger();
+        var stopped = new AtomicBoolean();
+        var units = new SimulatorRunner.Lives.Units(Map.of(), Map.of("R", "worked out"));
+        var engine = new Beds(checkpoint -> {
+            if (tries.incrementAndGet() > 1) return units;
+            entered.countDown();
+            // The first try goes on until something stops it.
+            try {
+                for (long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(GUARD); System.nanoTime() < until; Thread.sleep(1)) checkpoint.run();
+            } catch (CancellationException stop) {
+                stopped.set(true);
+                throw stop;
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+            return units;
+        });
+        var runner = runner(engine);
+        runner.run(Beds.sheet(3));
+        assertTrue(entered.await(GUARD, TimeUnit.SECONDS));
+        assertTrue(runner.working());
+        assertFalse(runner.rating(), "the lives are no rating, so the screen asks for one after an edit");
+        assertNull(runner.lives());
+        var run = runner.last();
+        var edited = Beds.sheet(4);
+        runner.rate(edited);
+        ended();
+        assertTrue(stopped.get(), "the lives gave way");
+        assertEquals(2, engine.ratings.get(), "the run's rating, then the edit's");
+        assertTrue(SheetState.same(edited, runner.rated().sheet()), "the edit is rated");
+        assertSame(run, runner.last(), "on the run on show");
+        assertEquals(2, tries.get(), "the lives start again after the rating");
+        assertSame(run, runner.lives().run());
+        // A rating with no lives in hand works none out.
+        runner.rate(edited);
+        ended();
+        assertEquals(2, tries.get());
     }
 
     @Test

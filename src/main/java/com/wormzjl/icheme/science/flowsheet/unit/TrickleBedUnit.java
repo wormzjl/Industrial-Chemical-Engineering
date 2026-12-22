@@ -260,6 +260,12 @@ public final class TrickleBedUnit implements UnitModel {
             return;
         }
         var prepared = prepare(door, thermo, feed, gas, quench, d -> report.note(Note.warning(u.id(), "trickle_bed.quench_capacity", Integer.toString(d + 1))));
+        if (quenched == null)
+            for (int d = 0; d < door.distributors().size(); d++)
+                if (door.distributors().get(d).quench() && door.sets().quenchKilogramsPerSecond()[d] > 0) {
+                    report.note(Note.warning(u.id(), "trickle_bed.quench_unwired"));
+                    break;
+                }
         var bedThermo = prepared.bedThermo();
         var bed = prepared.bed();
         var axis = bed.axis();
@@ -367,11 +373,14 @@ public final class TrickleBedUnit implements UnitModel {
     }
 
     /**
-     * A life at the setup as it stands: its steps; by zone (top first), the process hours at which {@link Regeneration#spent}
-     * first held for it (NaN: not inside the span, or no catalyst); where a step's solve refused, its hours and reason (NaN and
-     * empty where none did).
+     * A life at the setup as it stands: its steps; by zone (top first), the process hours at which its pore mouth first plugged
+     * in service ({@link Regeneration#plugged}; NaN: not inside the span, or no catalyst); where a step's solve refused, its hours
+     * and reason (NaN and empty where none did); why it has no steps, null where it has or where its first solve refused.
      */
-    public record Life(List<LifeStep> steps, double[] spentHours, double stoppedHours, String stoppedWhy) {
+    public record Life(List<LifeStep> steps, double[] pluggedHours, double stoppedHours, String stoppedWhy, @Nullable None none) {
+        /** Why a bed has no life to work out: no feed reaches it, or no zone holds catalyst. */
+        public enum None { NO_FEED, NO_CATALYST }
+
         public Life {
             steps = List.copyOf(steps);
         }
@@ -388,9 +397,10 @@ public final class TrickleBedUnit implements UnitModel {
     public static Life life(Params params, Function<String, CatalystDesign> library, FlowThermo thermo, FlowStream feed, FlowStream gas, FlowStream quench) {
         var door = design(params, library);
         int zones = door.zones().size();
-        double[] spent = new double[zones];
-        java.util.Arrays.fill(spent, Double.NaN);
-        if (feed.empty()) return new Life(List.of(), spent, Double.NaN, "");
+        double[] plugged = new double[zones];
+        java.util.Arrays.fill(plugged, Double.NaN);
+        if (door.zones().stream().allMatch(zone -> zone.catalyst().isEmpty())) return new Life(List.of(), plugged, Double.NaN, "", Life.None.NO_CATALYST);
+        if (feed.empty()) return new Life(List.of(), plugged, Double.NaN, "", Life.None.NO_FEED);
         var prepared = prepare(door, thermo, feed, gas, quench, d -> {
         });
         var bed = prepared.bed();
@@ -407,7 +417,6 @@ public final class TrickleBedUnit implements UnitModel {
             pellets.add(Pellet.of(zone.catalyst().get(), bed.catalog()));
             worn.add(start.get(z));
         }
-        if (holding.isEmpty()) return new Life(List.of(), spent, Double.NaN, "");
         // The sulfur the oil brings, kg per kg of its cuts (the feed's and the quench's).
         var axis = bed.axis();
         int sulfur = axis.tag("sulfur");
@@ -442,8 +451,8 @@ public final class TrickleBedUnit implements UnitModel {
             stopped = steps.isEmpty() ? age : steps.getLast().hours() + LIFE_STEP_HOURS;
             why = refused.arguments().isEmpty() ? refused.key() : String.join(", ", refused.arguments());
         }
-        for (int k = 0; k < holding.size(); k++) spent[holding.get(k)] = held[k];
-        return new Life(steps, spent, stopped, why);
+        for (int k = 0; k < holding.size(); k++) plugged[holding.get(k)] = held[k];
+        return new Life(steps, plugged, stopped, why, null);
     }
 
     /**
