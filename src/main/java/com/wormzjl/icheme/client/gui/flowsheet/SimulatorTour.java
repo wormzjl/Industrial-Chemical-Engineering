@@ -73,7 +73,9 @@ public final class SimulatorTour {
     public static Map<String, Rect> editorFrame(Door door, int width, int height, Measure measure) {
         var anchors = new LinkedHashMap<String, Rect>();
         anchors.put("title", DoorFrame.title(door, width, measure).plate());
-        anchors.put("status", DoorFrame.status(door, width));
+        // The status line's strip, not its letters alone, so a stop's edge stands clear of them.
+        var status = DoorFrame.status(door, width);
+        anchors.put("status", new Rect(status.x() - 2, status.y() - 3, status.w() + 4, status.h() + 4));
         var tabs = DoorFrame.tabs(door, width);
         for (int i = 0; i < door.tabs().size(); i++) anchors.put(door.tabs().get(i).key(), tabs.get(i));
         var footer = DoorFrame.footer(door, width, height, measure);
