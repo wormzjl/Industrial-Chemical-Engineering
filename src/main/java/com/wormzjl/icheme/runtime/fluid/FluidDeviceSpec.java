@@ -105,8 +105,7 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * reactor built with none). Its vessel is no node of any island: its four nozzles end their lines at port nodes with
      * accounts behind them ({@link ReactorCut}).
      * <ul>
-     * <li>{@code diameter}, m, inside; {@code zoneHeights}, m, top zone first, each the height its catalyst fills; the catalyst
-     * each zone holds at the bulk density of the catalyst it was designed for, kg ({@code zoneCapacities}; 0 with no design);</li>
+     * <li>{@code diameter}, m, inside; {@code zoneHeights}, m, top zone first, each the height its catalyst fills;</li>
      * <li>{@code quenchMask}: bit {@code k} set where the distributor under zone {@code k + 1} injects quench; each
      * distributor's valve capacity as its design sized it, kg/s ({@code valveCapacities}, top first; 0 where none did or no
      * quench: {@link #valveCapacity} is what every reader takes);</li>
@@ -119,21 +118,19 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * revision, as a boiler's set is moved, so every compile reads them from the registration.</li>
      * </ul>
      */
-    public record Reactor(double diameter,double[] zoneHeights,double[] zoneCapacities,int quenchMask,double[] valveCapacities,int[] wellZones,double[] wellDepths,
+    public record Reactor(double diameter,double[] zoneHeights,int quenchMask,double[] valveCapacities,int[] wellZones,double[] wellDepths,
                           boolean designed,double outletSet,double[] quenchSets,double inletStep,double quenchStep) {
         public Reactor {
-            zoneHeights=zoneHeights.clone();zoneCapacities=zoneCapacities.clone();valveCapacities=valveCapacities.clone();wellZones=wellZones.clone();wellDepths=wellDepths.clone();quenchSets=quenchSets.clone();
+            zoneHeights=zoneHeights.clone();valveCapacities=valveCapacities.clone();wellZones=wellZones.clone();wellDepths=wellDepths.clone();quenchSets=quenchSets.clone();
             int zones=zoneHeights.length;
-            if(!(diameter>0)||!Double.isFinite(diameter)||zones<1||zones>com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_ZONES||zoneCapacities.length!=zones||valveCapacities.length!=zones-1||quenchSets.length!=zones-1
+            if(!(diameter>0)||!Double.isFinite(diameter)||zones<1||zones>com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_ZONES||valveCapacities.length!=zones-1||quenchSets.length!=zones-1
                     ||wellZones.length!=wellDepths.length||wellZones.length>com.wormzjl.icheme.science.reactor.ReactorDesign.MOST_THERMOWELLS||quenchMask<0)throw new IllegalArgumentException("Invalid reactor layout");
             for(double h:zoneHeights)if(!(h>0)||!Double.isFinite(h))throw new IllegalArgumentException("Invalid reactor zone height");
-            for(double c:zoneCapacities)if(!(c>=0)||!Double.isFinite(c))throw new IllegalArgumentException("Invalid reactor zone capacity");
             for(int k=0;k<zones-1;k++)if(!(valveCapacities[k]>=0)||!Double.isFinite(valveCapacities[k])||!(quenchSets[k]>=0)||!Double.isFinite(quenchSets[k]))throw new IllegalArgumentException("Invalid reactor quench valve");
             for(int w=0;w<wellZones.length;w++)if(wellZones[w]<0||wellZones[w]>=zones||!(wellDepths[w]>=0)||!Double.isFinite(wellDepths[w]))throw new IllegalArgumentException("Invalid reactor thermowell");
             if(!(outletSet>=0)||!Double.isFinite(outletSet)||!(inletStep>=0)||!Double.isFinite(inletStep)||!(quenchStep>=0)||!Double.isFinite(quenchStep))throw new IllegalArgumentException("Invalid reactor pressure");
         }
         @Override public double[] zoneHeights(){return zoneHeights.clone();}
-        @Override public double[] zoneCapacities(){return zoneCapacities.clone();}
         @Override public double[] valveCapacities(){return valveCapacities.clone();}
         @Override public int[] wellZones(){return wellZones.clone();}
         @Override public double[] wellDepths(){return wellDepths.clone();}
@@ -148,12 +145,12 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         public double valveCapacity(int k){return !injects(k)?0:valveCapacities[k]>0?valveCapacities[k]:com.wormzjl.icheme.science.reactor.ReactorDesign.standardValveCapacity(diameter);}
         /** Each distributor's quench flow set within its valve's capacity, kg/s, top first: what it takes of a full account. */
         public double[] quenchAtSets(){var out=quenchSets();for(int k=0;k<out.length;k++)out[k]=Math.min(out[k],valveCapacity(k));return out;}
-        public Reactor withSteps(double inlet,double quench){return inlet==inletStep&&quench==quenchStep?this:new Reactor(diameter,zoneHeights,zoneCapacities,quenchMask,valveCapacities,wellZones,wellDepths,designed,outletSet,quenchSets,inlet,quench);}
-        public Reactor withSets(double outlet,double[] quench){return new Reactor(diameter,zoneHeights,zoneCapacities,quenchMask,valveCapacities,wellZones,wellDepths,designed,outlet,quench,inletStep,quenchStep);}
-        @Override public boolean equals(Object o){return o instanceof Reactor r&&diameter==r.diameter&&Arrays.equals(zoneHeights,r.zoneHeights)&&Arrays.equals(zoneCapacities,r.zoneCapacities)&&quenchMask==r.quenchMask
+        public Reactor withSteps(double inlet,double quench){return inlet==inletStep&&quench==quenchStep?this:new Reactor(diameter,zoneHeights,quenchMask,valveCapacities,wellZones,wellDepths,designed,outletSet,quenchSets,inlet,quench);}
+        public Reactor withSets(double outlet,double[] quench){return new Reactor(diameter,zoneHeights,quenchMask,valveCapacities,wellZones,wellDepths,designed,outlet,quench,inletStep,quenchStep);}
+        @Override public boolean equals(Object o){return o instanceof Reactor r&&diameter==r.diameter&&Arrays.equals(zoneHeights,r.zoneHeights)&&quenchMask==r.quenchMask
                 &&Arrays.equals(valveCapacities,r.valveCapacities)&&Arrays.equals(wellZones,r.wellZones)&&Arrays.equals(wellDepths,r.wellDepths)&&designed==r.designed&&outletSet==r.outletSet
                 &&Arrays.equals(quenchSets,r.quenchSets)&&inletStep==r.inletStep&&quenchStep==r.quenchStep;}
-        @Override public int hashCode(){return Objects.hash(diameter,quenchMask,designed,outletSet,inletStep,quenchStep)*31+Arrays.hashCode(zoneHeights)+Arrays.hashCode(zoneCapacities)+Arrays.hashCode(valveCapacities)+Arrays.hashCode(wellZones)+Arrays.hashCode(wellDepths)+Arrays.hashCode(quenchSets);}
+        @Override public int hashCode(){return Objects.hash(diameter,quenchMask,designed,outletSet,inletStep,quenchStep)*31+Arrays.hashCode(zoneHeights)+Arrays.hashCode(valveCapacities)+Arrays.hashCode(wellZones)+Arrays.hashCode(wellDepths)+Arrays.hashCode(quenchSets);}
         @Override public String toString(){return "Reactor[d="+diameter+", zones="+Arrays.toString(zoneHeights)+", designed="+designed+", outlet="+outletSet+", steps="+inletStep+"/"+quenchStep+"]";}
     }
     /**

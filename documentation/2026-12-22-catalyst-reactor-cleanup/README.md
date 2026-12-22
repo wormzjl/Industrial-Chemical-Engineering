@@ -5,7 +5,8 @@ interactions, its duplicate and unused code removed.
 
 Status: in progress since 2026-12-22, on `claude/funny-kapitsa-11e901` from `main` at `0e44254e8`. Not merged, not pushed.
 
-Class (`COLLABORATION.md` section 4): PHYSICS. The reactor's cycle and its readings move; no saved format changes.
+Class (`COLLABORATION.md` section 4): PHYSICS. The reactor's cycle and its readings move; no saved format's number
+changes.
 
 The owner's words (2026-12-22): "review the recent merge, cleanup and consolidate. Look for unreasonable designs and user
 interactions".
@@ -14,7 +15,7 @@ interactions".
 
 | Document | Holds |
 |---|---|
-| [CATALYST_REACTOR_CLEANUP_REVIEW.md](CATALYST_REACTOR_CLEANUP_REVIEW.md) | The result, the owner's questions, the choices open to a veto, the findings |
+| [CATALYST_REACTOR_CLEANUP_REVIEW.md](CATALYST_REACTOR_CLEANUP_REVIEW.md) | The result, the owner's answers and what they rest on, the choices open to a veto, the findings |
 | [UNIT_CUT_REVIEW.md](UNIT_CUT_REVIEW.md) | One port-account class for the desalter, boiler, reactor and tower: what merged, what differed |
 
 ## Code areas
@@ -24,6 +25,7 @@ interactions".
 - The reactor's pages: `ReactorColumn`, `FluidDeviceScreen` (page Controls), `FluidNetwork.reactorSets`.
 - The designer: `TrickleBedDoor`, `ReactorGlass`, `ReactorElevation`, `ReactorFigure`.
 - The engine: `ReactorOperation`, `ReactorCatalyst`, `ViewBuilder.reactorView`, `BedCycle`, `BedBands`, `BedTable`, `ReactorDesign.standardValveCapacity`.
+- Oxygen in the intake: `Oxidation`, used by `ReactorOperation` and `TrickleBedUnit`.
 - The cut units' line side: `UnitCut`, `LoggedUnitCut`, `UnitPorts`; `DesalterCut`, `BoilerCut`, `ReactorCut`, `TowerCut` on them.
 - Pages follow an engine edit: `FluidPresentation.consumers`, `FluidWorldAuthority.engineEdit`.
 
@@ -42,6 +44,9 @@ interactions".
   passed on the first run, every reference exact; GameTest batches `reactor`, `catalyst`, `shell-boiler`, `shell-boiler-ports`,
   `kettle-steam`, `kettle-steam-later`, `cooling-tower`, `plant-sheet`, `plant-sheet-boiler`, `plant-sheet-tower`: 15 of 15. No
   batch is named after the desalter; its unit tests cover it.
+- The owner's answers (`select --since ef2875ab0`, no FULL line): `test` 709 classes, 4,424 tests, `holdGates` 11 classes,
+  `equipmentGates` 18 classes, 200 tests, all passed; GameTest batches `reactor`, `catalyst`, `plant-sheet`: 8 of 8.
+  `ReactorMemoryTest`: 31,160 and 32,488 B of 32,768. The language files hold the same 7,344 keys each.
 - Not run: the final lane, a campaign, a client check.
 
 ## Results that moved
@@ -50,13 +55,19 @@ interactions".
   diesel test's hydrogen at 0.8 and 1.2 times the table's, the inlet reads -0.46 and +0.44 K.
 - Gas-only cycles: no process hours, no pressure drop, no share removed; each zone at the gas's temperature.
 - The bed's reference keeps 4 scalars, not 6.
+- Oxygen in the intake: it burned nothing and stopped conversion; it now burns hydrogen, then oil, and heats the bed.
+- The effluent's oil is lighter by the coke laid (1.488 kg in the coke test), and laying it takes heat. A burn mints nothing.
+- An inlet's mixed temperature is weighted by heat capacity, not by moles.
+- A sheet whose quench sets do not add up to the wired quench: each distributor takes its set, and the difference is named.
 
 ## Open
 
-- The owner's questions Q1 to Q7 in the review.
+- The assumptions behind the owner's answers, open to a veto (the review's table).
 - Not seen in a client: judged by tests and software renders.
 
 ## History
 
 - 2026-12-22: review and fixes `138d686bb`, translations `49321a04e`, cleanup `be3349959`, the tour stop `923cabb9f`.
 - 2026-12-22: one port-account class for the cut units (owner: "Do this task here"); no result moved.
+- 2026-12-22: the owner's answers to Q1 to Q7 built: oxygen burns, coke has the oil's mass, no wait for a late table, quench
+  sets as flows, `zoneCapacities` removed.

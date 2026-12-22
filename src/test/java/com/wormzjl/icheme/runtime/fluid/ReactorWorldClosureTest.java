@@ -42,7 +42,7 @@ class ReactorWorldClosureTest {
 
     /** The reactor's facts: two zones of 1 m holding {@code kg} each (0: none), one quench valve of 0.02 kg/s at {@link #QUENCH_SET}. */
     static FluidDeviceSpec.Reactor facts(boolean designed, double kg) {
-        return new FluidDeviceSpec.Reactor(.6, new double[]{1, 1}, new double[]{kg, kg}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.5, .5},
+        return new FluidDeviceSpec.Reactor(.6, new double[]{1, 1}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.5, .5},
                 designed, SET, new double[]{QUENCH_SET}, 0, 0);
     }
 
@@ -132,28 +132,22 @@ class ReactorWorldClosureTest {
 
     /** What every cycle of a world's reactors booked (the operation's observer): made moles on the world list, J, tag kg consumed, moles minted at the effluent's clamp. */
     static final class Totals implements ReactorOperation.Observer {
-        private final double[] made, coke;
+        private final double[] made;
         private double heat, negative;
 
         Totals(int components) {
             made = new double[components];
-            coke = new double[components];
         }
         private final java.util.TreeMap<String, Double> consumed = new java.util.TreeMap<>();
 
-        @Override public void booked(long unit, double[] m, double h, Map<String, Double> c, double[] clamped, double[] minted) {
-            for (int i = 0; i < m.length; i++) {
-                made[i] += m[i];
-                coke[i] += minted[i];
-            }
+        @Override public void booked(long unit, double[] m, double h, Map<String, Double> c, double[] clamped) {
+            for (int i = 0; i < m.length; i++) made[i] += m[i];
             heat += h;
             c.forEach((tag, kg) -> consumed.merge(tag, kg, Double::sum));
             for (double v : clamped) negative += v;
         }
 
         double[] made() { return made.clone(); }
-        /** The burnt coke's products minted (W3.5), by component. */
-        double[] coke() { return coke.clone(); }
         double heat() { return heat; }
         Map<String, Double> consumed() { return Map.copyOf(consumed); }
         double negative() { return negative; }
@@ -293,15 +287,12 @@ class ReactorWorldClosureTest {
      * what its cycles booked as made (moles, the heat, the tags less those consumed), to rounding. Returns the moles that
      * entered by the feed nozzle's island and the largest relative residue.
      */
-    /** The last {@link #close}'s largest relative residue with the burnt coke's MINT records left out. */
-    static volatile double LAST_UNMINTED;
-
     static boolean close(Rig rig, int cycles, String label) {
         var w = rig.w();
         var op = rig.cuts().operation();
         var tm = w.model.tagModel();
         int n = w.model.components().size(), q = tm.tagCount();
-        double[] start = held(rig), made0 = totals(op).made(), coke0 = totals(op).coke();
+        double[] start = held(rig), made0 = totals(op).made();
         double heat0 = totals(op).heat();
         var consumed0 = totals(op).consumed();
         var b = rig.booked();
@@ -319,21 +310,16 @@ class ReactorWorldClosureTest {
             }
         }
         var ledger1 = w.ledger.snapshot();
-        double[] end = held(rig), made = totals(op).made(), coke = totals(op).coke();
+        double[] end = held(rig), made = totals(op).made();
         double heat = totals(op).heat() - heat0;
         var consumed = totals(op).consumed();
-        double scale = b.grossMoles, worst = 0, booked = 0, unminted = 0;
+        double scale = b.grossMoles, worst = 0, booked = 0;
         for (int i = 0; i < n; i++) {
-            // the burnt coke's products are minted (one MINT record a burn cycle): they close the holdings with what was made
-            double minted = coke[i] - coke0[i];
-            double residue = end[i] - start[i] - b.moles[i] - (made[i] - made0[i]) - minted;
-            worst = Math.max(worst, Math.abs(residue) / scale);
-            unminted = Math.max(unminted, Math.abs(residue + minted) / scale);
-            // The world's books: what the ledger constructed less what it destroyed moved by what the cycles made and minted.
+            worst = Math.max(worst, Math.abs(end[i] - start[i] - b.moles[i] - (made[i] - made0[i])) / scale);
+            // The world's books: what the ledger constructed less what it destroyed moved by what the cycles made.
             double ledger = ledger1.constructed().moles()[i] - ledger0.constructed().moles()[i] - ledger1.destroyed().moles()[i] + ledger0.destroyed().moles()[i];
-            booked = Math.max(booked, Math.abs(ledger - (made[i] - made0[i]) - minted) / scale);
+            booked = Math.max(booked, Math.abs(ledger - (made[i] - made0[i])) / scale);
         }
-        LAST_UNMINTED = unminted;
         double energyScale = Math.max(b.gross, Math.abs(heat));
         double energy = Math.abs(end[n] - start[n] - b.energy - heat) / energyScale;
         double ledgerEnergy = ledger1.constructed().totalEnergy() - ledger0.constructed().totalEnergy() - ledger1.destroyed().totalEnergy() + ledger0.destroyed().totalEnergy();

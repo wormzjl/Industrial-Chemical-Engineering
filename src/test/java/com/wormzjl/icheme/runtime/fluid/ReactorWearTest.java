@@ -309,4 +309,22 @@ class ReactorWearTest {
         assertTrue(lost > 0, "the oil loses its metals at the cycle's rate");
         assertTrue(laid > lost, "the zones lay them at the catalyst clock: " + laid + " kg against " + lost);
     }
+
+    /** The coke is the oil's: what the oil lost of its mass over a run is the coke its zones hold, and its cuts' tags went with it. */
+    @Test
+    void theCokesMassComesFromTheOil() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        close(rig, 20, "coke from the oil");
+        double[] made = totals(op).made(), weights = w.model.molecularWeights();
+        double mass = 0, coke = 0;
+        for (int i = 0; i < made.length; i++) mass += made[i] * weights[i];
+        for (var zone : w.ledger.reactor(rig.id()).zones()) coke += zone.state().coke() * zone.catalystKilograms();
+        System.out.println("REACTOR_COKE laid " + coke + " kg, the oil's mass moved " + mass + " kg");
+        assertTrue(coke > .1, "coke is laid: " + coke);
+        assertEquals(-coke, mass, 1e-6 * coke, "of the oil");
+        sound(rig, "coke from the oil");
+    }
 }

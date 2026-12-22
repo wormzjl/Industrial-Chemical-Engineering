@@ -134,7 +134,7 @@ Batch 2026-12-12-catalyst-item-shop (C1), outside `science/`:
 Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk solid in the unit's facts (`ReactorUnit.Zone`: kg, design, one state), loaded and unloaded as whole items.
 
 - **`runtime/fluid/ReactorCatalyst`**, the authority's holder, over the facts:
-  - `capacity(reactor, zone, design)`: floor(π/4 · d² · zone height · the design's bulk density / 100 kg) items. It does not read the spec's `zoneCapacities`, which are 0 for a reactor built with no design.
+  - `capacity(reactor, zone, design)`: floor(π/4 · d² · zone height · the design's bulk density / 100 kg) items.
   - `load` takes whole items up to the capacity, into an empty zone or one holding the same design (the design interned). The zone's state becomes `CatalystState.mean` by mass.
   - `unload` gives up to a stack at the zone's state and takes exactly n × 100 kg; an emptied zone is `Zone.EMPTY`. Items are the mass over 100 kg rounded down; a mass under one item stays, logged.
   - A reactor whose removal is queued takes no load.

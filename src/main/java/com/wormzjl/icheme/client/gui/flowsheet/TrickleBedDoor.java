@@ -361,7 +361,7 @@ final class TrickleBedDoor {
                         new Column.Button("quench/" + d + "/on", x.text("door.reactor.quench"), edits && !q.on(), null, q.on()))));
                 if (q.on()) {
                     rows.add(massFlow(r, "flow/" + d, x.text("door.reactor.flow_set"), q.flow(), x.text("door.reactor.flow_set_hint")));
-                    // The sets share the whole wired quench, so what a distributor takes is its own reading.
+                    // Short of quench a distributor takes less than its set, so its take is its own reading.
                     rows.add(new Column.Reading("meter:taken/" + d, x.text("door.reactor.flow_taken"), read.of(TrickleBedUnit.quenchFlow(d), 1, 3), "kg/s", x.text("door.reactor.taken_hint")));
                     rows.add(massFlow(r, "capacity/" + d, x.text("door.reactor.valve_capacity"), q.capacity(), x.text("door.reactor.valve_capacity_hint")));
                 }

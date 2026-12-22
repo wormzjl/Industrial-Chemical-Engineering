@@ -72,7 +72,7 @@ class FluidControlEditsTest {
      * A trickle-bed reactor's sets (batch 2026-12-11-catalyst-trickle-bed, W4.4): three zones, the upper distributor only
      * redistributing, the lower one's valve 2 kg/s; the outlet set 60 bar, the lower valve set to 1.2 kg/s.
      */
-    private static final FluidDeviceSpec.Reactor REACTOR = new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8}, new double[]{0, 0, 0}, 0b10,
+    private static final FluidDeviceSpec.Reactor REACTOR = new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8}, 0b10,
             new double[]{0, 2}, new int[]{0, 1}, new double[]{1, 3}, true, 60e5, new double[]{0, 1.2}, 0, 0);
     private static final FluidDeviceSpec VESSEL = new FluidDeviceSpec(1, 298.15, 101325, new double[]{1});
 
@@ -90,8 +90,7 @@ class FluidControlEditsTest {
         projected = FluidNetwork.mergeEdits(projected, published, other);
         assertEquals(new FluidNetwork.ReactorSets(62e5, new double[]{0, 1.6, 0.9}), projected.reactor(), "a third valve's step leaves both");
         assertEquals(100000, projected.pressure(), "nothing else moves");
-        assertEquals(published.reactor(), FluidNetwork.ReactorSets.of(VESSEL.withReactor(new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8, 3},
-                new double[]{0, 0, 0, 0}, 0b110, new double[]{0, 2, 1}, new int[0], new double[0], true, 60e5, new double[]{0, 1.2, 0.5}, 0, 0))),
+        assertEquals(published.reactor(), FluidNetwork.ReactorSets.of(VESSEL.withReactor(new FluidDeviceSpec.Reactor(2.4, new double[]{2, 6, 8, 3}, 0b110, new double[]{0, 2, 1}, new int[0], new double[0], true, 60e5, new double[]{0, 1.2, 0.5}, 0, 0))),
                 "the form opens on the stored sets");
         assertNull(FluidNetwork.ReactorSets.of(VESSEL), "a vessel that is no reactor has no sets");
         assertNull(FluidNetwork.mergeEdits(form(Power.ON, 100000, 0.01), form(Power.ON, 100000, 0.01), form(Power.ON, 100000, 0.01)).reactor());

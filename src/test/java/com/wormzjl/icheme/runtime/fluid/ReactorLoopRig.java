@@ -14,7 +14,7 @@ public final class ReactorLoopRig {
     /** The reactor, converting on its table with the stored quench set. */
     public ReactorLoopRig() {
         var x = ReactorWorldClosureTest.facts(true, 150);
-        rig = ReactorWorldClosureTest.rig(new FluidDeviceSpec.Reactor(x.diameter(), x.zoneHeights(), x.zoneCapacities(), x.quenchMask(), x.valveCapacities(),
+        rig = ReactorWorldClosureTest.rig(new FluidDeviceSpec.Reactor(x.diameter(), x.zoneHeights(), x.quenchMask(), x.valveCapacities(),
                 new int[]{1, 0, 0}, new double[]{.5, .8, .2}, true, x.outletSet(), x.quenchSets(), 0, 0), 150);
         rig.w().runTo(3000);
         if (!shown().converting()) throw new AssertionError("the bed converts: " + shown().notices());

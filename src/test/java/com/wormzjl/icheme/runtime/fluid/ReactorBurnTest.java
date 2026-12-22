@@ -11,9 +11,9 @@ import static com.wormzjl.icheme.runtime.fluid.ReactorWorldClosureTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The burn of a coked bed in place: nitrogen with oxygen and no fuel burns
- * the zones' coke and sulfide, the top zone first, at the oxygen's rate; carbon dioxide and monoxide, water and sulfur
- * dioxide made and the heat booked with the cycle; the unit closes. Oxygen meeting a fuel is refused, the intake passing.
+ * Oxygen in the reactor. Alone in nitrogen it burns the zones' coke and sulfide, the top zone first, at the oxygen's rate; carbon
+ * dioxide and monoxide, water and sulfur dioxide made and the heat booked with the cycle. With hydrogen or oil in the intake it
+ * burns those first, on the catalyst, and the bed works on at the heat that gave: nothing stops it. The unit closes in each.
  */
 class ReactorBurnTest {
     /** Every supply of the rig recharged at {@code kelvin}, {@code oxygen} mole share in nitrogen ({@code hydrogen} share of hydrogen on the hydrogen supply). */
@@ -73,15 +73,7 @@ class ReactorBurnTest {
         assertEquals(read.zoneInletKelvin()[0] + read.zoneRise()[0], read.zoneInletKelvin()[1], 1e-9, "the second zone's inlet");
         assertEquals(read.zoneMeanKelvin()[0], read.wellKelvin()[0], 0, "a thermowell reads its zone");
         var before = w.ledger.reactor(rig.id()).zones();
-        double[] coke0 = totals(rig.cuts().operation()).coke();
         close(rig, 20, "burn");
-        // The burnt coke's products are minted, one MINT record a burn cycle: the holdings and the ledger close with it, and
-        // without it they do not.
-        double[] coke1 = totals(rig.cuts().operation()).coke();
-        int co2i = w.model.components().indexOf("CarbonDioxide");
-        System.out.println("REACTOR_BURN mint CO2 " + (coke1[co2i] - coke0[co2i]) + " mol, residue without the mint " + LAST_UNMINTED);
-        assertTrue(coke1[co2i] > coke0[co2i], "the coke's carbon is minted as carbon dioxide");
-        assertTrue(LAST_UNMINTED > 1e-6, "without the MINT record the unit does not close: " + LAST_UNMINTED);
         var after = w.ledger.reactor(rig.id()).zones();
         for (int z = 0; z < after.size(); z++)
             System.out.println("REACTOR_BURN zone " + (z + 1) + " coke " + before.get(z).state().coke() + " -> " + after.get(z).state().coke()
@@ -92,7 +84,7 @@ class ReactorBurnTest {
         assertEquals(150, after.get(0).catalystKilograms(), 0, "its mass does not move");
         assertTrue(after.get(1).state().coke() >= after.get(0).state().coke() - 1e-15, "the front moves down: the lower zone holds at least as much coke");
         int co2 = w.model.components().indexOf("CarbonDioxide"), so2 = w.model.components().indexOf("SulfurDioxide");
-        assertEquals(0, totals(op).made()[co2], 0, "the coke's carbon dioxide is minted, not made");
+        assertTrue(totals(op).made()[co2] > 0, "the coke's carbon dioxide is made of the coke, which the oil laid");
         assertTrue(totals(op).made()[so2] > 0, "sulfur dioxide made");
         assertTrue(totals(op).heat() > 0, "the burn releases heat");
         // As the burn starts, the oxygen the effluent's account held empties: its line's planned share of it overshoots by
@@ -269,38 +261,105 @@ class ReactorBurnTest {
         assertTrue(totals(op).heat() > 0, "heat released");
     }
 
-    /**
-     * The shares from which oxygen and fuel count: a trace of oxygen in the hydrogen (under 1e-4 of the intake by
-     * mass) passes unconverted while the bed converts; carbon monoxide in a recycled burn gas is no fuel.
-     */
+    /** The oxygen's burn in a recycled burn gas: its carbon monoxide first, then the coke. */
     @Test
-    void aTraceOfOxygenPassesAndCarbonMonoxideIsNoFuel() {
-        var oil = rig(true, 150);
-        supply(oil, 4, 0, 623.15, java.util.Map.of("Hydrogen", 1 - 1.5e-4, "Oxygen", 1.5e-4));
-        oil.w().runTo(3000);
-        var op = oil.cuts().operation();
-        int o2 = oil.w().model.components().indexOf("Oxygen");
-        assertTrue(op.shown(oil.id()).converting(), "the bed converts: " + op.shown(oil.id()).notices());
-        assertTrue(oil.w().ledger.reactor(oil.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles()[o2] > 0, "the oxygen passes");
-        assertEquals(0, totals(op).made()[o2], 1e-15, "no reaction takes it");
-
-        var burn = coked(.12);
-        for (int[] at : new int[][]{{-4, 0}, {4, 0}, {0, 2}}) supply(burn, at[0], at[1], 700, java.util.Map.of("Oxygen", .01, "CarbonMonoxide", .01));
-        burn.w().runTo(2000);
-        var shown = burn.cuts().operation().shown(burn.id());
-        assertTrue(shown.conditions().contains(BedCycle.Condition.BURNING), "the bed burns in a gas that carries carbon monoxide: " + shown.notices());
-    }
-
-    /** Oxygen with hydrogen in the intake is refused: the intake passes unconverted and the coke stays. */
-    @Test
-    void oxygenWithHydrogenIsRefused() {
+    void carbonMonoxideBurnsBeforeTheCoke() {
         var rig = coked(.12);
         var w = rig.w();
-        regenerationGas(rig, 700, .01, .5);
+        for (int[] at : new int[][]{{-4, 0}, {4, 0}, {0, 2}}) supply(rig, at[0], at[1], 700, java.util.Map.of("Oxygen", .01, "CarbonMonoxide", .01));
         w.runTo(2000);
+        double before = w.ledger.reactor(rig.id()).zones().get(0).state().coke();
+        close(rig, 10, "carbon monoxide");
+        var shown = rig.cuts().operation().shown(rig.id());
+        assertTrue(shown.conditions().contains(BedCycle.Condition.BURNING), "the bed burns in a gas that carries carbon monoxide: " + shown.notices());
+        assertTrue(w.ledger.reactor(rig.id()).zones().get(0).state().coke() < before, "its coke burns in what oxygen is left");
+    }
+
+    /** A trace of oxygen in the hydrogen turns to water on the catalyst while the bed converts: nobody notices. */
+    @Test
+    void aTraceOfOxygenTurnsToWater() {
+        var rig = rig(true, 150);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", 1 - 1.5e-4, "Oxygen", 1.5e-4));
+        rig.w().runTo(3000);
+        close(rig, 10, "a trace of oxygen");
         var op = rig.cuts().operation();
+        var ids = rig.w().model.components();
+        double[] made = totals(op).made();
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts: " + op.shown(rig.id()).notices());
+        assertFalse(op.shown(rig.id()).conditions().contains(BedCycle.Condition.OXYGEN_BURNS), "a trace heats it by under 1 K");
+        assertTrue(made[ids.indexOf("Oxygen")] < 0, "the oxygen is taken");
+        assertEquals(-2 * made[ids.indexOf("Oxygen")], made[ids.indexOf("Water")], 1e-9 * made[ids.indexOf("Water")], "two waters each");
+        assertTrue(rig.w().ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles()[ids.indexOf("Oxygen")] < 1e-9, "none leaves");
+        sound(rig, "a trace of oxygen");
+    }
+
+    /** 1 % by volume of oxygen in the hydrogen: the bed goes on converting, its inlet hotter by the hydrogen it burns (about 15 K under this oil), and says so. */
+    @Test
+    void oxygenInTheHydrogenHeatsTheInletAndTheBedConverts() {
+        var clean = rig(true, 150);
+        clean.w().runTo(3000);
+        var rig = rig(true, 150);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Hydrogen", .99, "Oxygen", .01));
+        rig.w().runTo(3000);
+        close(rig, 10, "oxygen in the hydrogen");
+        var shown = rig.cuts().operation().shown(rig.id());
+        double cold = clean.cuts().operation().shown(clean.id()).readings().zoneInletKelvin()[0], hot = shown.readings().zoneInletKelvin()[0];
+        System.out.println("REACTOR_OXYGEN 1 % in the hydrogen: inlet " + cold + " -> " + hot + " K, " + shown.notices());
+        assertTrue(shown.converting(), "the bed converts: " + shown.notices());
+        assertTrue(shown.conditions().contains(BedCycle.Condition.OXYGEN_BURNS), "and says what heats it: " + shown.conditions());
+        assertEquals(15, hot - cold, 5, "the hydrogen's heat of combustion");
+        sound(rig, "oxygen in the hydrogen");
+    }
+
+    /** Hydrogen enough beside the oxygen on a coked bed: the hydrogen burns, the coke stays, and the thermowells read the heat. */
+    @Test
+    void theHydrogenBurnsBeforeTheCoke() {
+        var rig = coked(.12);
+        var w = rig.w();
+        regenerationGas(rig, 700, .01, .9);
+        w.runTo(2000);
+        close(rig, 10, "hydrogen before coke");
+        var shown = rig.cuts().operation().shown(rig.id());
+        System.out.println("REACTOR_OXYGEN beside hydrogen on coke: " + java.util.Arrays.toString(shown.readings().zoneInletKelvin()) + " " + shown.notices());
+        assertFalse(shown.conditions().contains(BedCycle.Condition.BURNING), "the coke does not burn: " + shown.notices());
+        assertTrue(shown.conditions().contains(BedCycle.Condition.OXYGEN_BURNS), "the hydrogen does: " + shown.conditions());
+        assertEquals(.12, w.ledger.reactor(rig.id()).zones().get(0).state().coke(), 1e-15, "the coke stays");
+        assertTrue(shown.readings().zoneInletKelvin()[0] > 800, "1 % of oxygen heats the gas by about 160 K");
+    }
+
+    /**
+     * Air where the hydrogen should come (0.1 kg/s beside 0.2 kg/s of oil): the oil burns as far as the oxygen goes, to carbon
+     * dioxide, water and sulfur dioxide, the unit closes and no island holds.
+     */
+    @Test
+    void airInTheHydrogenLineBurnsTheOil() {
+        var rig = rig(true, 150);
+        supply(rig, 4, 0, 623.15, java.util.Map.of("Oxygen", .21));
+        flow(rig, 2, .1);
+        rig.w().runTo(3000);
+        close(rig, 20, "air for hydrogen");
+        var op = rig.cuts().operation();
+        var ids = rig.w().model.components();
+        double[] made = totals(op).made();
         var shown = op.shown(rig.id());
-        assertTrue(shown.conditions().contains(BedCycle.Condition.OXYGEN_WITH_FUEL), "refused: " + shown.notices());
-        assertEquals(.12, w.ledger.reactor(rig.id()).zones().get(0).state().coke(), 1e-15, "nothing burns");
+        System.out.println("REACTOR_OXYGEN air for hydrogen: " + (shown.readings() == null ? "no readings" : java.util.Arrays.toString(shown.readings().zoneInletKelvin())) + " " + shown.notices() + " " + shown.conditions());
+        for (String id : List.of("CarbonDioxide", "Water", "SulfurDioxide")) assertTrue(made[ids.indexOf(id)] > 0, id + " made");
+        assertTrue(made[ids.indexOf(rig.cut())] < 0, "of the oil");
+        assertTrue(rig.w().held.isEmpty(), "no hold: " + rig.w().held);
+    }
+
+    /** Air in the quench line: it burns the bed's hydrogen at the bed's foot. */
+    @Test
+    void airInTheQuenchLineBurnsTheHydrogen() {
+        var rig = rig(true, 150);
+        supply(rig, 0, 2, 323.15, java.util.Map.of("Oxygen", .21));
+        rig.w().runTo(3000);
+        close(rig, 10, "air for quench");
+        var op = rig.cuts().operation();
+        var ids = rig.w().model.components();
+        double[] made = totals(op).made();
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts: " + op.shown(rig.id()).notices());
+        assertTrue(made[ids.indexOf("Oxygen")] < 0 && made[ids.indexOf("Water")] > 0, "the oxygen burns hydrogen");
+        assertTrue(rig.w().held.isEmpty(), "no hold: " + rig.w().held);
     }
 }

@@ -19,19 +19,48 @@ designer in the process simulator, the reactor in the fluid engine, their format
   worked out, table refused, cycle failed.
 - **Fluid pages went stale when the engine moved a pressure**, and the player's next edit was refused. Open pages follow now.
 - The interaction changes, engine changes and code removed are in the tables below.
-- No saved format changed. The network protocol is `icheme-48`.
+- The owner's seven questions are answered and built (below).
+- No saved format's number changed; worlds load as before. The network protocol is `icheme-48`.
 
-## Questions for the owner
+## The owner's answers (2026-12-22)
 
-| # | Question | Effect now |
+"Q1 no / Q2 what happens IRL? this is a simulator and hard check like this should not exist / Q5 no / Others as recommended"
+
+| # | Question | Answer | Built |
+|---|---|---|---|
+| Q1 | Keep a broken Catalyst Shop's designs on the item? | No | Nothing |
+| Q2 | Oxygen from 0.01 % of the intake stopped all conversion | The real reaction, no check | `Oxidation`: oxygen burns hydrogen, then oil, on the catalyst, and heats the bed |
+| Q3 | The burn minted the coke's mass | As proposed | The coke's mass is taken from the oil as it is laid; a burn mints nothing |
+| Q4 | A cycle waited for a late table | As proposed | It passes its intake unconverted; only a saved run's table is waited for |
+| Q5 | Merge two players' edits of one device? | No | Nothing |
+| Q6 | The sheet read the quench sets as shares | As proposed | A set is a flow in kg/s, taken top first, as on the built valve |
+| Q7 | The saved field `zoneCapacities` | As proposed | Removed; its place in the record is written empty and not read |
+
+### What oxygen does in a real hydrotreater, and here
+
+On a sulfided catalyst oxygen turns hydrogen to water from about 120 °C. A trace costs a little hydrogen and heats the inlet;
+a lot of air burns oil and overheats the bed. (The real harm of a trace is gum in the feed tank and the exchangers before
+the reactor. The mod does not model gum.)
+
+| Case | Result |
+|---|---|
+| 0.1 % oxygen by volume in hydrogen | about +16 K in the gas |
+| 1 % in hydrogen, gas alone | about +165 K |
+| 1 % in hydrogen over oil, built reactor (test) | inlet 622.5 to 635.3 K, the bed converts |
+| 1 % in hydrogen over diesel, sheet (test) | mixed inlet 593.8 to 611.6 K |
+| Air in place of hydrogen over oil (test) | zones at 979 and 955 K, `EXCURSION`, no hold |
+
+### Assumptions, open to a veto
+
+| Assumption | Value | Effect |
 |---|---|---|
-| Q1 | Breaking a Catalyst Shop destroys up to 32 saved designs. The process simulator and the constructor do the same with theirs. Keep the designs on the dropped item? | Designs are lost |
-| Q2 | Oxygen from 0.01 % of the intake by mass stops all conversion while any oil flows. Real hydrotreaters tolerate traces (gum, not a stop). Raise the limit, or let a trace pass with a notice? | A trace of air in the hydrogen stops the unit |
-| Q3 | The burn mints the coke's mass: about 10 t for 100 t of catalyst at 10 % coke. The coke was taken from the oil's tags, not its mass. Take the coke's mass from the oil as it is laid? | One MINT record a burn cycle |
-| Q4 | A cycle whose table comes late waits for it on the server's schedule. Pass the intake unconverted instead? | The cycle waits |
-| Q5 | Two players who edit one device at the same time: the second is refused as stale. Merge edits of different settings? | The second repeats the edit |
-| Q6 | The designer's Flow set is a share of the wired quench on the sheet, but a flow in kg/s once built. Make the sheet take the sets as flows? | The hint says it |
-| Q7 | The saved field `zoneCapacities` is no longer read by any law. Remove it from the facts before the first release? | Unused bytes in the save |
+| Rate of the oxygen's conversion | READ: 75 % at 250 °C and 22,500 1/h, [Fraunhofer UMSICHT 2022](https://www.umsicht.fraunhofer.de/content/dam/umsicht/en/documents/events-trade-fairs/2022/c2c-postersession/11-c2c-conference-2022-poster.pdf) | A hydrotreater's bed converts all of it |
+| Its activation energy | ASSUMED 60 kJ/mol | Matters only for a cold or a very short bed |
+| Order: hydrogen, then the rest by oxygen need, whole | | No partly oxidized oil |
+| A quench's oxygen beyond its own hydrogen burns at the bed's foot | | The zones under that distributor do not see its heat |
+| Coke comes from every cut in proportion to its mass | | Real coke comes from the heaviest; the composition moves by the coke's mass only |
+| Laying coke takes the cuts' formation enthalpy | | Laying plus burning gives the oil's heat of combustion |
+| A late table makes results depend on the server's speed | | A slow server converts less for the cycles after a large change |
 
 ## Decided here, open to a veto
 
@@ -91,9 +120,10 @@ designer in the process simulator, the reactor in the fluid engine, their format
 | C8 | Members nothing called, and members only tests called, in main | Deleted; the tests call the real ones |
 | C9 | Comments naming review rows and plan sections | The reason stands instead, where a file was touched |
 
+The port-account machinery written three times (`ReactorCut`, `DesalterCut`, `BoilerCut`) and in part a fourth (`TowerCut`)
+is one class since `ef2875ab0`: [UNIT_CUT_REVIEW.md](UNIT_CUT_REVIEW.md).
+
 Not built:
 
-- **The port-account machinery** is written three times (`ReactorCut`, `DesalterCut`, `BoilerCut`) and in part a fourth
-  (`TowerCut`), about 500 lines. It carries three working units, so it is a batch of its own.
 - **The designer's life page** averages its zones evenly for "Sites working" and coke, where the bed's mean temperature
   weighs them by catalyst mass. Read, not changed: it moves the page's numbers.

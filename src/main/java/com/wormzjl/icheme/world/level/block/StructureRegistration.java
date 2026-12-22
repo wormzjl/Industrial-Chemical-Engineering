@@ -149,7 +149,7 @@ final class StructureRegistration {
                     ? shell.reactorDesign().orElse(null) : null;
             var record = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR
                     ? world.placeReactor(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(),
-                    com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(shape, sent, com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts()))
+                    com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(shape, sent))
                     : shape.kind() == EquipmentShape.Kind.SHELL_BOILER
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),

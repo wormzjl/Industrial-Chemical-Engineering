@@ -330,22 +330,22 @@ final class FluidFacts {
                 .list(d.heat()==null?List.<HeatUnit>of():List.of(d.heat()),FluidFacts::heatUnit).count(d.suspendedBy());
     }
     /**
-     * A trickle-bed reactor's facts ({@link FluidDeviceSpec.Reactor}): its diameter, zone heights and capacities, quench mask
-     * and valve capacities, thermowells, whether it was sent a design, its sets and its port pressure steps.
+     * A trickle-bed reactor's facts ({@link FluidDeviceSpec.Reactor}): its diameter and zone heights, a retired list
+     * (each zone's designed capacity, which no law read: written empty, not read), quench mask and valve capacities, thermowells, whether it was sent a design, its sets and its port pressure steps.
      */
     private static void reactor(Fields q,FluidDeviceSpec.Reactor x) {
-        q.f64(x.diameter()).doubles(x.zoneHeights()).doubles(x.zoneCapacities()).count(x.quenchMask()).doubles(x.valveCapacities())
+        q.f64(x.diameter()).doubles(x.zoneHeights()).doubles(new double[0]).count(x.quenchMask()).doubles(x.valveCapacities())
          .doubles(java.util.Arrays.stream(x.wellZones()).asDoubleStream().toArray()).doubles(x.wellDepths()).bool(x.designed())
          .f64(x.outletSet()).doubles(x.quenchSets()).f64(x.inletStep()).f64(x.quenchStep());
     }
     private static FluidDeviceSpec.Reactor reactor(Record q) {
-        double diameter=q.f64(0);var heights=required(q.doubles(null),q,"reactor zones");var capacities=required(q.doubles(null),q,"reactor capacities");
+        double diameter=q.f64(0);var heights=required(q.doubles(null),q,"reactor zones");q.doubles(null);
         long mask=q.count(0);var valves=required(q.doubles(null),q,"reactor valves");var zones=required(q.doubles(null),q,"reactor thermowell zones");
         var depths=required(q.doubles(null),q,"reactor thermowell depths");boolean designed=q.bool(false);double outlet=q.f64(0);
         var sets=required(q.doubles(null),q,"reactor quench sets");double inlet=q.f64(0),quench=q.f64(0);
         if(mask>Integer.MAX_VALUE)throw q.invalid("reactor quench mask "+mask);
         var wellZones=new int[zones.length];for(int w=0;w<zones.length;w++){if(zones[w]!=Math.rint(zones[w])||zones[w]<0||zones[w]>8)throw q.invalid("reactor thermowell zone "+zones[w]);wellZones[w]=(int)zones[w];}
-        return valid(q,"reactor",()->new FluidDeviceSpec.Reactor(diameter,heights,capacities,(int)mask,valves,wellZones,depths,designed,outlet,sets,inlet,quench));
+        return valid(q,"reactor",()->new FluidDeviceSpec.Reactor(diameter,heights,(int)mask,valves,wellZones,depths,designed,outlet,sets,inlet,quench));
     }
     /** A saved registration. A one-block pump or compressor (portless), which this build no longer has, does not read. */
     static WorldTopologyLedger.Registration registration(Record f) {

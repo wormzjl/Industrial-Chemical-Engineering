@@ -220,9 +220,12 @@ The column block, the one unit with more than one calculation:
   [process-simulator.md](process-simulator.md)) is filled with it to its height (`ReactorDesign.capacityKilograms`). One
   calculation: one `BedSolve` on fresh sulfided catalyst, or on catalyst worn over `age_hours` of this feed and setup
   (`BedLife`, steps of at least `AGE_STEP_HOURS` 100 h, at most `MOST_AGE_STEPS` 40), then one steady cycle, `BedCycle.step`
-  on that table over one second with no limit on the outlet, so everything taken leaves. The quench's whole flow is shared
-  by the injecting distributors' flow sets (a quench with none injecting fails `unit.setting quench`; a distributor's share
-  above its valve's capacity warns `trickle_bed.quench_capacity`, and the run still takes the whole wired quench; a set above 0 with no stream on `quench` warns `trickle_bed.quench_unwired`). The effluent stands at the outlet set whatever the inlets bring; an
+  on that table over one second with no limit on the outlet, so everything taken leaves. Each injecting
+  distributor takes its flow set of the wired quench, kg/s, top first, as the built valve does. Quench wired beyond the sets
+  goes around the bed to the effluent (`trickle_bed.quench_round`); short of them the lower distributors get less
+  (`trickle_bed.quench_short`); a set above its valve's capacity warns `trickle_bed.quench_capacity` and still flows; a set
+  above 0 with no stream on `quench` warns `trickle_bed.quench_unwired`. Oxygen in the inlets burns first
+  ([trickle-bed.md](trickle-bed.md)). The effluent stands at the outlet set whatever the inlets bring; an
   inlet below the set plus the bed's drop warns `trickle_bed.inlet_pressure`. Mass and each component close by the cycle's
   balance; the reactions' heat is booked as entering the sheet (`Report.enters`, reading `reaction_heat`), the duty 0. The
   table's notices and the cycle's conditions but `QUENCH_SHORT` warn as `trickle_bed.<name>`; a refused solve
@@ -281,7 +284,7 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | The release pressures a storage vessel reads | `VesselUnit`, `FlowThermo` | `ReleasePressureTest` |
 | A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
 | A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`), `CoolingTowerBasinTest` (the basin's ports, the closed loop, Size all's circulation) |
-| A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench needs an injecting distributor), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
+| A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench set is a flow; oxygen in the hydrogen burns), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
 | A boiler drum, the shell boiler, a kettle in steam service | `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` | `SteamGeneratorUnitTest` (the blowdown share, mass and energy closed, the sheet's hardness, a fixed feed, a refused feed, a tagged water, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`, `aDrumFedShortBoilsDryAndClosesEnergy`) |
 
 ## Traps

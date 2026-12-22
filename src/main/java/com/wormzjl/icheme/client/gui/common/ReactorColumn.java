@@ -244,7 +244,7 @@ public final class ReactorColumn {
      * catalyst or the bed, then what keeps the whole bed from converting, then what lowers its conversion, then what a line or a
      * valve holds back, then the notes.
      */
-    static final List<String> GRAVEST = List.of("EXCURSION", "PRESSURE_DROP_HIGH", "OXYGEN_WITH_FUEL", "BURNING", "NO_SET_PRESSURE", "NO_CATALYST", "CYCLE_FAILED",
+    static final List<String> GRAVEST = List.of("EXCURSION", "PRESSURE_DROP_HIGH", "BURNING", "OXYGEN_BURNS", "NO_SET_PRESSURE", "NO_CATALYST", "CYCLE_FAILED",
             "TABLE_REFUSED", "TABLE_WAITING", "CATALYST_PLUGGED", "NOT_SULFIDED", "DRY_ZONE",
             "HYDROGEN_SHORT", "EFFLUENT_FULL", "QUENCH_SHORT", "SHIFT_BOUNDED", "LOW_WETTING", "SOLUBILITY_EXTRAPOLATED");
 

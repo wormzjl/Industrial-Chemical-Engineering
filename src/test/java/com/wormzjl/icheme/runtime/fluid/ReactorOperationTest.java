@@ -30,8 +30,8 @@ class ReactorOperationTest {
                 w.ledger.nextIdentity(), null);
     }
 
-    private static FluidDeviceSpec.Reactor withHeights(FluidDeviceSpec.Reactor x, double[] heights, double[] capacities, double[] valves, double[] sets, int[] wellZones, double[] wellDepths) {
-        return new FluidDeviceSpec.Reactor(x.diameter(), heights, capacities, heights.length > 1 ? x.quenchMask() : 0, valves, wellZones, wellDepths, x.designed(), x.outletSet(),
+    private static FluidDeviceSpec.Reactor withHeights(FluidDeviceSpec.Reactor x, double[] heights, double[] valves, double[] sets, int[] wellZones, double[] wellDepths) {
+        return new FluidDeviceSpec.Reactor(x.diameter(), heights, heights.length > 1 ? x.quenchMask() : 0, valves, wellZones, wellDepths, x.designed(), x.outletSet(),
                 sets, x.inletStep(), x.quenchStep());
     }
 
@@ -190,7 +190,7 @@ class ReactorOperationTest {
         var counting = new Counting();
         op.solves(counting);
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, withHeights(x, new double[]{1.2, 1}, x.zoneCapacities(), x.valveCapacities(), x.quenchSets(), x.wellZones(), x.wellDepths()));
+        edit(rig, withHeights(x, new double[]{1.2, 1}, x.valveCapacities(), x.quenchSets(), x.wellZones(), x.wellDepths()));
         w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
         assertEquals(1, counting.asked, "one table for one layout edit");
         assertTrue(op.shown(rig.id()).converting(), "the bed converts on the new table");
@@ -204,7 +204,7 @@ class ReactorOperationTest {
         w.runTo(3000);
         var op = rig.cuts().operation();
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, withHeights(x, new double[]{2}, new double[]{x.zoneCapacities()[0]}, new double[0], new double[0], new int[]{0}, new double[]{.5}));
+        edit(rig, withHeights(x, new double[]{2}, new double[0], new double[0], new int[]{0}, new double[]{.5}));
         w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS + 10);
         var shown = op.shown(rig.id());
         assertNotNull(shown);
@@ -403,10 +403,10 @@ class ReactorOperationTest {
     @Test
     void aReactorWithNoDesignConvertsOnStandardValves() {
         var f = facts(false, 0);
-        var x = new FluidDeviceSpec.Reactor(f.diameter(), f.zoneHeights(), new double[2], 1, new double[]{0}, f.wellZones(), f.wellDepths(), false, SET, new double[]{QUENCH_SET}, 0, 0);
+        var x = new FluidDeviceSpec.Reactor(f.diameter(), f.zoneHeights(), 1, new double[]{0}, f.wellZones(), f.wellDepths(), false, SET, new double[]{QUENCH_SET}, 0, 0);
         assertEquals(.5 * Math.PI / 4 * .6 * .6, x.valveCapacity(0), 1e-12, "the standard valve");
         assertEquals(.02, facts(true, 0).valveCapacity(0), "a design's own valve");
-        var none = new FluidDeviceSpec.Reactor(.6, f.zoneHeights(), new double[2], 0, new double[]{0}, f.wellZones(), f.wellDepths(), false, SET, new double[]{0}, 0, 0);
+        var none = new FluidDeviceSpec.Reactor(.6, f.zoneHeights(), 0, new double[]{0}, f.wellZones(), f.wellDepths(), false, SET, new double[]{0}, 0, 0);
         assertEquals(0, none.valveCapacity(0), "a distributor that injects nothing has none");
         var rig = rig(x, 150);
         rig.w().runTo(3000);
@@ -504,7 +504,7 @@ class ReactorOperationTest {
     @Test
     void aRebuiltReactorsZonesFollowItsDrawing() {
         var f = facts(true, 400);
-        var rig = rig(new FluidDeviceSpec.Reactor(.9, f.zoneHeights(), f.zoneCapacities(), f.quenchMask(), f.valveCapacities(), f.wellZones(), f.wellDepths(), true, f.outletSet(),
+        var rig = rig(new FluidDeviceSpec.Reactor(.9, f.zoneHeights(), f.quenchMask(), f.valveCapacities(), f.wellZones(), f.wellDepths(), true, f.outletSet(),
                 f.quenchSets(), 0, 0), 400);
         var w = rig.w();
         w.runTo(3000);
@@ -515,7 +515,7 @@ class ReactorOperationTest {
         var counting = new Counting();
         op.solves(counting);
         var x = w.registry.registrations().get(rig.id()).spec().reactor();
-        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{1, 1, 1}, new double[]{400, 400, 0}, 1, new double[]{.02, 0}, new int[]{0, 1, 2}, new double[]{.5, .5, .5},
+        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{1, 1, 1}, 1, new double[]{.02, 0}, new int[]{0, 1, 2}, new double[]{.5, .5, .5},
                 true, x.outletSet(), new double[]{QUENCH_SET, 0}, x.inletStep(), x.quenchStep()));
         w.runTo(w.ledger.onlineTick() + 6L * ReactorOperation.CYCLE_TICKS);
         var zones = w.ledger.reactor(rig.id()).zones();
@@ -526,7 +526,7 @@ class ReactorOperationTest {
 
         var full = new ReactorUnit.Zone(400, design(), zones.get(0).state());
         w.ledger.reactor(w.ledger.reactor(rig.id()).withZones(List.of(zones.get(0), zones.get(1), full)));
-        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{.5, 1}, new double[]{200, 400}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.25, .5},
+        edit(rig, new FluidDeviceSpec.Reactor(x.diameter(), new double[]{.5, 1}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.25, .5},
                 true, x.outletSet(), new double[]{QUENCH_SET}, x.inletStep(), x.quenchStep()));
         w.runTo(w.ledger.onlineTick() + 3L * ReactorOperation.CYCLE_TICKS);
         assertEquals(3, w.ledger.reactor(rig.id()).zones().size(), "the catalyst stays while it cannot be dropped");
@@ -555,12 +555,11 @@ class ReactorOperationTest {
         var shape = com.wormzjl.icheme.science.equipment.EquipmentShape.unit(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR, 3, 3,
                 com.wormzjl.icheme.science.equipment.EquipmentShape.Heading.NORTH,
                 com.wormzjl.icheme.science.equipment.UnitDesign.of(com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.TRICKLE_BED_REACTOR).defaultSupport(3, 3)).withZones(List.of(3.5, 4.5, 6.0)).withQuench(0b111);
-        var held = new FluidDeviceSpec.Reactor(3, new double[]{4, 4}, new double[]{20000, 21000}, 1, new double[]{2}, new int[]{0}, new double[]{1}, true, 50e5, new double[]{1.5}, 1e5, 2e5);
+        var held = new FluidDeviceSpec.Reactor(3, new double[]{4, 4}, 1, new double[]{2}, new int[]{0}, new double[]{1}, true, 50e5, new double[]{1.5}, 1e5, 2e5);
         var x = ShellReactors.reactor(held, shape);
         assertEquals(3, x.zones());
         assertTrue(x.designed());
         assertEquals(50e5, x.outletSet());
-        assertArrayEquals(new double[]{20000, 21000, 0}, x.zoneCapacities());
         assertArrayEquals(new double[]{2, 0}, x.valveCapacities());
         assertArrayEquals(new double[]{1.5, 0}, x.quenchSets());
     }
@@ -607,5 +606,49 @@ class ReactorOperationTest {
         w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
         assertEquals(QUENCH_SET, op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0], .1 * QUENCH_SET, "no plan: the stored set again");
         sound(rig, "quench plan");
+    }
+
+    /**
+     * A table later than its apply tick holds no cycle: with none in force the oil passes unconverted and the reactor says it
+     * waits; with one in force the bed converts on it; the late table is in at the first cycle after it comes.
+     */
+    @Test
+    void aLateTableHoldsNoCycle() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        op.catalystYear(() -> 1e12);
+        var late = new java.util.ArrayList<Runnable>();
+        op.solves((unit, model, inputs, done) -> {
+            late.add(() -> ReactorOperation.INLINE.submit(unit, model, inputs, done));
+            return true;
+        });
+        w.runTo(3000);
+        assertEquals(1, late.size(), "one table is asked");
+        assertNull(op.table(rig.id()));
+        assertTrue(op.nextCycle(rig.id()) > 3000, "the cycles go on: " + op.nextCycle(rig.id()));
+        var shown = op.shown(rig.id());
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING) && !shown.converting(), "it waits and passes: " + shown.notices());
+        late.removeFirst().run();
+        cycles(rig, 2);
+        assertNotNull(op.table(rig.id()), "the late table is in");
+        assertTrue(op.shown(rig.id()).converting());
+        // the bed's drop moves the ports' steps, which ask another
+        for (int k = 0; k < 6; k++) {
+            while (!late.isEmpty()) late.removeFirst().run();
+            cycles(rig, 4);
+        }
+        assertTrue(late.isEmpty(), "the bed is steady");
+        var table = op.table(rig.id());
+        var x = w.registry.registrations().get(rig.id()).spec().reactor();
+        edit(rig, x.withSets(SET + 1e5, x.quenchSets()));
+        cycles(rig, 10);
+        assertEquals(1, late.size(), "the next is asked");
+        assertTrue(op.shown(rig.id()).converting(), "the bed converts on the last one: " + op.shown(rig.id()).notices());
+        assertSame(table, op.table(rig.id()));
+        late.removeFirst().run();
+        cycles(rig, 2);
+        assertNotSame(table, op.table(rig.id()), "and takes the new one when it comes");
+        sound(rig, "late tables");
     }
 }

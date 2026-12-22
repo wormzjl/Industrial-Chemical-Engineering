@@ -46,7 +46,7 @@ public final class BedCycle {
      * nothing), {@code NO_CATALYST}, {@code TABLE_WAITING} (oil flows and no table is in force yet), {@code TABLE_REFUSED} (the last
      * table asked was refused), {@code CYCLE_FAILED} (the cycle's arithmetic failed: the intake passed unconverted).
      */
-    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED, CATALYST_PLUGGED, BURNING, OXYGEN_WITH_FUEL, NOT_SULFIDED,
+    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED, CATALYST_PLUGGED, BURNING, OXYGEN_BURNS, NOT_SULFIDED,
         NO_SET_PRESSURE, NO_CATALYST, TABLE_WAITING, TABLE_REFUSED, CYCLE_FAILED }
 
     /** The largest shift of a zone's inlet temperature its rates take from the table's, K. */

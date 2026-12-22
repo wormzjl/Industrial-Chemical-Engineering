@@ -459,7 +459,7 @@ class BuiltInInputsTest {
 
     @Test
     void aThermowellChannelReadsTheWellItsPageTagNames() {
-        var facts = new FluidDeviceSpec.Reactor(2, new double[]{2, 2}, new double[2], 0b1, new double[]{5}, new int[]{0, 0, 1},
+        var facts = new FluidDeviceSpec.Reactor(2, new double[]{2, 2}, 0b1, new double[]{5}, new int[]{0, 0, 1},
                 new double[]{1.5, .5, 1}, true, 30e5, new double[]{1}, 0, 0);
         assertArrayEquals(new int[]{2, 1, 3}, com.wormzjl.icheme.science.reactor.WellNumbers.numbers(facts.zoneHeights(), facts.wellZones(), facts.wellDepths()),
                 "TI-1 is zone 1's upper well");
@@ -475,7 +475,7 @@ class BuiltInInputsTest {
     }
 
     private static FluidDeviceSpec.Reactor fiveWells() {
-        return new FluidDeviceSpec.Reactor(2, new double[]{2, 2, 2}, new double[3], 0b11, new double[]{5, 5}, new int[]{0, 0, 1, 1, 2},
+        return new FluidDeviceSpec.Reactor(2, new double[]{2, 2, 2}, 0b11, new double[]{5, 5}, new int[]{0, 0, 1, 1, 2},
                 new double[]{.5, 1.5, .5, 1.5, 1}, true, 30e5, new double[]{1, 1}, 0, 0);
     }
 

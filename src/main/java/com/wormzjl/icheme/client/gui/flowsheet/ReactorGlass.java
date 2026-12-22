@@ -240,7 +240,7 @@ final class ReactorGlass {
         c.unclip();
     }
 
-    /** A quench's callout: its set, and after a run what it takes of the wired quench (the sets share it); on two lines where one is too narrow. */
+    /** A quench's callout: its set, and after a run what it takes of the wired quench; on two lines where one is too narrow. */
     private static List<String> quench(SheetContext x, com.wormzjl.icheme.client.gui.common.kit.Measure m, String id, int distributor, double flow, int width) {
         var results = x.state().shown(id);
         double taken = results == null ? Double.NaN : results.reading(id, TrickleBedUnit.quenchFlow(distributor));

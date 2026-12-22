@@ -20,7 +20,7 @@ class ReactorCatalystTest {
 
     /** A reactor 2 m across of two zones, 3 m and 1 m, its outlet set {@code outletSet} Pa. */
     static FluidDeviceSpec.Reactor facts(double outletSet) {
-        return new FluidDeviceSpec.Reactor(2, new double[]{3, 1}, new double[]{0, 0}, 0, new double[]{0}, new int[]{0, 1}, new double[]{.5, .5},
+        return new FluidDeviceSpec.Reactor(2, new double[]{3, 1}, 0, new double[]{0}, new int[]{0, 1}, new double[]{.5, .5},
                 false, outletSet, new double[]{0}, 0, 0);
     }
 

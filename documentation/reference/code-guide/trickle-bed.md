@@ -42,6 +42,7 @@ enthalpy is a fourth, uncounted TP flash in the solve); the quench enters at its
 | [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the temperatures (inlet, half-way, outlet, mean, wells), each zone's inlet per kg of feed (enthalpy, hydrogen, hydrogen's molar enthalpy, heat capacity), notices in enum order, the shared `BedCycle.Laws`, the reference inlet (primitives and a component mask) | 269 |
 | [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `KernelRows` per catalyst kernel and package cuts; bounded maps of 64, least recently used out | 114 |
 | [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: `Laws` (the indices and refusals, built once a table's axis and records and shared), classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, each zone's own shift, deposits (the only ones the wear reads), readings (the bed's mean weighted by catalyst); exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 764 |
+| [`Oxidation`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Oxidation.java) | Oxygen in the intake: what it burns, in which order, its heat, and the share converted over the catalyst; one law for the sheet and the world | 213 |
 | [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the accounts: the feed's and the hydrogen stream's composition 1 %, hydrogen per kg of oil 3 %, inlet 3 K, oil flow 20 %, quench 5 %, activity 2 % | 70 |
 | [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 111 |
 | [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 50 |
@@ -105,17 +106,34 @@ fold into the cycle's one booking. A zone's mass is a fact on the oxide's basis 
 oxygen it holds are the state's. A zone's activity (`Activity.sites`) moving 2 % asks a table. `CATALYST_PLUGGED`:
 `Regeneration.plugged` on a zone's state. Tests: `ReactorWearTest`.
 
-**The burn (W3.5).** Oxygen in the cycle's take (`OXYGEN_SHARE` of it by mass or more) with no fuel (under `FUEL_SHARE` of
-compounds with a flammability record and petroleum cuts; carbon monoxide is none) burns the
-zones' coke and sulfide down the bed (`Regeneration.burnStep`): the carbon at the `carbon_oxidation` surface steps' rate on
+**Oxygen in the intake (`Oxidation`).** Oxygen burns what it meets on the catalyst; nothing stops for it. Hydrogen burns
+first, then every other fuel in proportion to its oxygen need, whole, to carbon dioxide, water, sulfur dioxide and nitrogen
+(a cut with the sulfur and nitrogen it carries). The share converted is first order in the gas's time in the catalyst:
+75 % at 250 °C and 22,500 volumes of gas a volume of catalyst an hour (read: a sulfided cobalt-molybdenum catalyst,
+Fraunhofer UMSICHT 2022), its activation energy 60 kJ/mol (assumed). A hydrotreater's bed is far longer, so it converts
+all of it. The feed's and the hydrogen's oxygen burns at the top and heats the bed's inlet; the quench's burns on the
+quench's own hydrogen, and what it brings beyond that burns the bed's stream at the foot (`foot`): the zones under that
+distributor do not see that heat (a simplification). The reactor's page names it (`OXYGEN_BURNS`) from a 1 K rise. The
+sheet's bed uses the same law. Tests: `OxidationTest`, `ReactorBurnTest`, `TrickleBedUnitTest`.
+
+**The burn (W3.5).** Oxygen the intake's fuels leave over burns the zones' coke and sulfide down the bed
+(`Regeneration.burnStep`): the carbon at the `carbon_oxidation` surface steps' rate on
 the pellets' outer surface over the catalyst hours, never more than the oxygen the gas still holds, so a cold bed does not
 light off and the burn moves down the bed as a front. A zone sinters at its inlet temperature (the node beyond each inlet
-port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. The coke has
-no mass in the zone's mass, so its products are one MINT record a burn cycle; a burn cycle books no wall wear. Where the
+port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. A burn cycle
+books no wall wear. Where the
 oxygen is short, the share of the zone it reaches burns and is mixed with the rest. The zones' temperatures in the burn are the cycle's
-readings, and one over its catalyst's limit is an `EXCURSION`. Oxygen with a fuel is refused
-(`OXYGEN_WITH_FUEL`), the intake passing unconverted. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
+readings, and one over its catalyst's limit is an `EXCURSION`. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
 chelated preparation standard again). Tests: `ReactorBurnTest`.
+
+**The coke's mass.** Coke is carbon taken from the oil: the cycle that lays it takes its mass from the cuts of the effluent
+in proportion to their mass, with the tags they carry, and never more than there is (`ReactorOperation.coked`). A burn gives
+that carbon back as carbon dioxide, so neither mints mass. Coke lost another way returns to the oil. Test: `ReactorWearTest`.
+
+**A late table.** A cycle never waits for the worker: with its table late it passes the intake unconverted, and the next
+cycle after the table is in converts. Only a table asked again after a load is waited for, so a saved run goes on as it
+was. A slow server therefore converts less for the cycles after a large change. Test:
+`ReactorOperationTest.aLateTableHoldsNoCycle`.
 
 **Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat. A
 trace under `ReactorCut.TRACE_KG` a cycle is booked and is no flow, so the reactor counts as stopped.
