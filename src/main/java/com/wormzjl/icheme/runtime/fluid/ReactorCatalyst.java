@@ -84,9 +84,19 @@ final class ReactorCatalyst {
         return u == null || zone < 0 || zone >= u.zones().size() ? 0 : items(u.zones().get(zone));
     }
 
-    /** Zone {@code zone}'s items, whole (its mass over {@link CatalystItem#KILOGRAMS}). */
+    /**
+     * Zone {@code zone}'s whole items: its mass over {@link CatalystItem#KILOGRAMS}, rounded down, so no item is given that the
+     * zone does not hold. The mass is on the oxide basis and moves by whole items only, so nothing is left over; a remainder
+     * all the same is never rounded away ({@link #remainder}).
+     */
     static int items(ReactorUnit.Zone z) {
-        return (int) Math.round(z.catalystKilograms() / CatalystItem.KILOGRAMS);
+        return (int) Math.floor(z.catalystKilograms() / CatalystItem.KILOGRAMS);
+    }
+
+    /** Logs a mass under one item that a zone of {@code reactor} holds beside its whole items: no load makes one, and no item carries it. */
+    private static void remainder(long reactor, int zone, double kilograms) {
+        if (kilograms > 0) com.wormzjl.icheme.IChemE.LOGGER.warn("Reactor {} zone {}: {} kg of catalyst are under one item of {} kg and are not given",
+                reactor, zone + 1, kilograms, CatalystItem.KILOGRAMS);
     }
 
     /**
@@ -103,21 +113,43 @@ final class ReactorCatalyst {
         if (x == null || zone < 0 || zone >= x.zones()) return 0;
         double volume = Math.PI / 4 * x.diameter() * x.diameter() * x.zoneHeights()[zone];
         try {
-            double bulk = Pellet.of(design, MaterialRuntime.active().catalysts()).bulkDensity();
-            return (int) Math.floor(volume * bulk / CatalystItem.KILOGRAMS + 1e-9);
+            return (int) Math.floor(volume * bulkDensity(design) / CatalystItem.KILOGRAMS + 1e-9);
         } catch (IllegalArgumentException refused) {
             return 0;
         }
+    }
+
+    /** The most designs {@link #bulkDensity} keeps. */
+    private static final int DENSITIES = 64;
+    private static com.wormzjl.icheme.science.catalyst.@Nullable CatalystCatalog densitiesOf;
+    private static final java.util.Map<CatalystDesign, Double> densities = new java.util.IdentityHashMap<>();
+
+    /**
+     * {@code design}'s bulk density, kg/m³, on the active records: a fact of the design, kept by its instance (a zone's is
+     * interned) while the records stand, since an open menu and a page's view ask it at each broadcast (final review FR-12).
+     */
+    private static synchronized double bulkDensity(CatalystDesign design) {
+        var catalog = MaterialRuntime.active().catalysts();
+        if (densitiesOf != catalog || densities.size() >= DENSITIES && !densities.containsKey(design)) densities.clear();
+        densitiesOf = catalog;
+        var known = densities.get(design);
+        if (known == null) densities.put(design, known = Pellet.of(design, catalog).bulkDensity());
+        return known;
     }
 
     /**
      * Why reactor {@code reactor} refuses a move now, or null: its last cycle took feed or hydrogen ({@link Refusal#RUNNING}), a
      * thermowell read at or above {@link #COLD_KELVIN} ({@link Refusal#HOT}), its outlet set is at or above {@link #LOW_PASCAL}
      * ({@link Refusal#PRESSURE}). Read from the cycle's cached readings and the registration; a reactor with no cycle yet has
-     * taken nothing and heated nothing.
+     * taken nothing and heated nothing. One loaded from a save has run (its saved state says so) and has no reading until its
+     * first cycle, at most {@link ReactorOperation#CYCLE_TICKS} on: it counts as running till then (final review FR-10).
      */
     @Nullable Refusal refusal(long reactor) {
         var shown = this.shown.apply(reactor);
+        if (shown == null) {
+            var u = unit(reactor);
+            if (u != null && u.state() != null) return Refusal.RUNNING;
+        }
         if (shown != null && (shown.feedKilogramsPerSecond() > 0 || shown.hydrogenKilogramsPerSecond() > 0)) return Refusal.RUNNING;
         if (shown != null && shown.readings() != null) for (double k : shown.readings().wellKelvin()) if (k >= COLD_KELVIN) return Refusal.HOT;
         var x = spec(reactor);
@@ -141,15 +173,17 @@ final class ReactorCatalyst {
 
     /**
      * Every zone's catalyst of reactor {@code reactor} as items (stacks of 64 at each zone's state), the zones left empty: a
-     * removed reactor's drop (W3.3), whatever its conditions. Empty for none.
+     * removed reactor's drop (W3.3), whatever its conditions. Empty for none. A mass under one item leaves with the reactor, logged.
      */
     List<ItemStack> takeAll(long reactor) {
         var u = unit(reactor);
         if (u == null) return List.of();
         var out = new ArrayList<ItemStack>();
         boolean any = false;
-        for (var z : u.zones()) {
+        for (int i = 0; i < u.zones().size(); i++) {
+            var z = u.zones().get(i);
             int n = items(z);
+            remainder(reactor, i, z.catalystKilograms() - n * CatalystItem.KILOGRAMS);
             for (int left = n; left > 0; left -= 64) out.add(CatalystItem.stack(z.design(), z.state(), Math.min(64, left)));
             any |= z.holds();
         }
@@ -180,10 +214,13 @@ final class ReactorCatalyst {
      * Loads up to {@code count} items of {@code design} at {@code state} into zone {@code zone} of {@code reactor}: as many as it
      * has room for ({@link #capacity}), while it {@link #accepts} the design and nothing refuses a move ({@link #refusal}).
      * The zone's state becomes the mass-weighted mean of its own and the items' ({@link CatalystState#mean}); an empty zone
-     * takes the items' state as it is. The facts are written unless {@code simulate}. Returns the items taken.
+     * takes the items' state as it is. A reactor whose removal is queued takes nothing: its zones' catalyst has dropped
+     * ({@link #takeAll}) and what entered now would go with it. The facts are written unless {@code simulate}. Returns the
+     * items taken.
      */
     int load(long reactor, int zone, CatalystDesign design, CatalystState state, int count, boolean simulate) {
-        if (count <= 0 || state == null || !accepts(reactor, zone, design) || refusal(reactor) != null) return 0;
+        if (count <= 0 || state == null || !accepts(reactor, zone, design) || refusal(reactor) != null
+                || !topology.get().latest().containsKey(reactor)) return 0;
         var u = unit(reactor);
         var z = u.zones().get(zone);
         int n = Math.min(count, capacity(reactor, zone, design) - items(z));
@@ -198,8 +235,8 @@ final class ReactorCatalyst {
 
     /**
      * Unloads up to {@code count} items from zone {@code zone} of {@code reactor}, at most a stack, while nothing refuses a move:
-     * the zone keeps its state, and an emptied zone is {@link ReactorUnit.Zone#EMPTY}. The facts are written unless
-     * {@code simulate}. Returns the items given (at the zone's design and state, read before the call).
+     * the zone keeps its state and loses exactly the items' mass, and an emptied zone is {@link ReactorUnit.Zone#EMPTY}. A
+     * mass under one item is refused and stays in the zone, logged. The facts are written unless {@code simulate}. Returns the items given (at the zone's design and state, read before the call).
      */
     int unload(long reactor, int zone, int count, boolean simulate) {
         var u = unit(reactor);
@@ -208,7 +245,9 @@ final class ReactorCatalyst {
         if (!z.holds()) return 0;
         int n = Math.min(Math.min(count, 64), items(z));
         if (!simulate) {
-            double left = (items(z) - n) * CatalystItem.KILOGRAMS;
+            double left = z.catalystKilograms() - n * CatalystItem.KILOGRAMS;
+            if (n == items(z)) remainder(reactor, zone, left);
+            if (n == 0) return 0;
             put(u, zone, left > 0 ? new ReactorUnit.Zone(left, z.design(), z.state()) : ReactorUnit.Zone.EMPTY);
         }
         return n;

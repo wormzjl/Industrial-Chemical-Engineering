@@ -60,6 +60,11 @@ class CatalystBookkeepingTest {
         near(300 * 8000 + 700 * 1200, 1000 * mixed.processHours(), "hours by mass");
         assertEquals(mixed, CatalystState.mean(List.of(worn, other, CatalystState.fresh(1)), new double[]{300, 700, 0}), "a part of mass 0 changes nothing");
         assertThrows(IllegalArgumentException.class, () -> CatalystState.mean(List.of(worn), new double[]{0}));
+        // the reduced share by mass, inside what is not sulfided
+        var stripped = CatalystState.mean(List.of(CatalystState.fresh(1).sulfidedTo(.6), CatalystState.fresh(1)), new double[]{300, 700});
+        near(.12, stripped.reduced(), "the reduced share by mass");
+        near(.88, stripped.sulfided(), "the sulfided share by mass");
+        assertThrows(IllegalArgumentException.class, () -> new CatalystState(0, 0, 0, 0, 0, 0, .8, 0, .3), "more reduced than is not sulfided");
     }
 
     @Test void aBurnStepClosesEachElementAndTheMass() {
@@ -132,6 +137,113 @@ class CatalystBookkeepingTest {
             near(0, e[4] + c.solid(), "mass");
         }
         assertTrue(Wear.sulfiding(held, .5, .5, 2500).made().isEmpty());
+    }
+
+    /**
+     * Final review FR-15: a 15,000 kg nickel-molybdenum zone stripped from 1.0 to 0.9 and sulfided back takes and gives the
+     * same gases: no water on the rise, no oxygen from the solid, its mass and heat back where they were. The oxide part
+     * still gives its water, after the reduced metal.
+     */
+    @Test void aStrippedZoneSulfidesBackWithNoWater() {
+        var held = held();
+        var full = CatalystState.fresh(1);
+        var stripped = full.sulfidedTo(.9);
+        assertEquals(1 - .9, stripped.reduced(), 1e-15);
+        var strip = Wear.sulfiding(held, full, .9, 15000);
+        var rise = Wear.sulfiding(held, stripped, 1, 15000);
+        var back = stripped.sulfidedTo(1);
+        assertEquals(full, back, "the state is back, no metal left reduced");
+        assertFalse(rise.made().containsKey("Water"), "no water: " + rise.made());
+        near(0, elements(strip)[2] + elements(rise)[2], "the oxygen the solid gave over the round");
+        for (var id : strip.made().keySet()) near(0, strip.made().get(id) + rise.made().get(id), id + " over the round");
+        near(0, strip.solid() + rise.solid(), "the solid's mass over the round");
+        near(0, elements(rise)[4] + rise.solid(), "the rise's mass");
+        double down = Regeneration.sulfidingHeat(held, full, .9, 15000, FORMATION::get, SOLIDS), up = Regeneration.sulfidingHeat(held, stripped, 1, 15000, FORMATION::get, SOLIDS);
+        assertTrue(up > 0 && down < 0, "a strip takes the heat the rise gives: " + down + ", " + up);
+        near(0, (down + up) / up, "the heat over the round");
+        // half oxide, a tenth reduced: a rise of 0.3 takes the reduced tenth first, then two tenths of oxide with their water
+        var mixed = CatalystState.fresh(.4).withMetals(.4, .1);
+        var part = Wear.sulfiding(held, mixed, .7, 2500);
+        assertEquals(0, mixed.sulfidedTo(.7).reduced(), 1e-15);
+        double base = held.base() * 2500 / S, promoter = held.promoter() * 2500 / S;
+        near(.2 * (1.5 * base + promoter), elements(part)[2], "the oxide part's oxygen only");
+        near(-.3 * (base + promoter), elements(part)[3], "the sulfur of the whole rise");
+        near(0, elements(part)[1] , "hydrogen stays in the gas");
+        near(0, elements(part)[4] + part.solid(), "mass");
+        // the step's own wear: strips and rises through zoneStep never make water while only stripped metal rises
+        var s = full;
+        double water = 0;
+        for (int k = 0; k < 40; k++) {
+            s = Wear.sulfide(s, held.total(), false, 623.15, 105).state();
+            var next = Wear.sulfide(s, held.total(), true, 623.15, 5).state();
+            water += Wear.sulfiding(held, s, next.sulfided(), 15000).made().getOrDefault("Water", 0.0);
+            s = next;
+        }
+        assertEquals(0, water, 1e-9, "forty rounds, mol of water");
+        near(1, s.sulfided() + s.reduced(), "the metal is sulfide or reduced");
+    }
+
+    /** A burn returns the reduced metal to its oxide and takes exactly its oxygen: MoO3 and NiO, 1.5 and 1 atoms a sulfur atom. */
+    @Test void aBurnTakesTheReducedMetalsOxygen() {
+        var held = held();
+        var state = CatalystState.fresh(0).withMetals(0, .25);
+        var step = Regeneration.burnStep(reference(), state, 1000, 0, 0, 723.15, 1, held, FORMATION::get, SOLIDS);
+        double base = held.base() * .25 * 1000 / S, promoter = held.promoter() * .25 * 1000 / S;
+        assertEquals(java.util.Set.of("Oxygen"), step.conversion().made().keySet());
+        near(-(.75 * base + .5 * promoter), step.conversion().made().get("Oxygen"), "the oxide's oxygen");
+        near((1.5 * base + promoter) * O, step.conversion().solid(), "the solid gains it");
+        near(372.5e3 * base + 240e3 * promoter, step.heat(), "the oxides' formation enthalpy");
+        assertEquals(CatalystState.fresh(0), step.state(), "an oxide again");
+        assertEquals(0, Regeneration.burn(reference(), state, 723.15, 12).state().reduced());
+        // with coke and sulfide beside it, in the coke's proportion, every element closed
+        var worn = new CatalystState(.1, 0, 0, 0, 0, 0, .5, 100, .3);
+        var half = Regeneration.burnStep(reference(), worn, 1000, 50 * Regeneration.COKE_CARBON / C, 0, 723.15, 1, held, FORMATION::get, SOLIDS);
+        near(.15, half.state().reduced(), "half the reduced share with half the coke");
+        near(0, elements(half.conversion())[4] + half.conversion().solid(), "mass");
+        near(-(1.5 * held.base() + held.promoter()) * (.25 + .15) * 1000 / S, elements(half.conversion())[2], "the solid's oxygen");
+    }
+
+    /**
+     * Final review FR-17: a caller cuts the carbon to what the zone holds and lands an ulp to either side of it. The review's
+     * draws (coke to 0.2, 1 to 501 kg, a rate 1 to 4 times what the zone holds): every one is the last step, none throws.
+     */
+    @Test void aCarbonCutToWhatIsHeldIsTheLastStep() {
+        var pellet = reference();
+        var held = held();
+        var random = new Random(17);
+        for (int run = 0; run < 200_000; run++) {
+            var state = new CatalystState(.2 * random.nextDouble(), 0, 0, 0, 0, 0, 1, 0);
+            double kg = 1 + 500 * random.nextDouble();
+            double held0 = state.coke() * kg * Regeneration.COKE_CARBON / C;
+            double asked = held0 * (1 + 3 * random.nextDouble()), monoxide = asked * random.nextDouble(), dioxide = asked - monoxide;
+            asked = monoxide + dioxide;
+            if (asked > held0) { monoxide *= held0 / asked; dioxide *= held0 / asked; }
+            var step = Regeneration.burnStep(pellet, state, kg, dioxide, monoxide, 723.15, 1, held, FORMATION::get, SOLIDS);
+            if (step.state().coke() != 0 || step.state().sulfided() != 0) fail("run " + run + " left " + step.state());
+        }
+    }
+
+    /**
+     * Final review FR-22: near the end of life a step of 17.52 times the solve's oil, on a pass made for the solve's own and
+     * an earlier state, lays no more than the open pores hold.
+     */
+    @Test void aStepLaysNoMoreThanTheOpenPoresHold() {
+        var pellet = reference();
+        var classes = List.of(new Wear.MetalClass(Wear.Metal.VANADIUM, .6, 1.5e-9, false), new Wear.MetalClass(Wear.Metal.NICKEL, .4, 1.5e-9, false));
+        var rate = new Wear.Rate(3.4e-5, 125520, 653.15);
+        var c = new Wear.Conditions(653.15, 8e-4, .8, 2e4, 50, 500, .05, .15, rate, rate, rate, 5e-9);
+        var early = new CatalystState(.05, .01, .02, .003, .2, 0, 1, 1000);
+        var pass = Wear.pass(pellet, early, classes, new double[]{1e-4, 5e-5}, c);
+        double wanted = 0;
+        for (double r : pass.removed()) wanted += r * c.oil() * 17.52;
+        double room = wanted * Wear.SULFIDE_VOLUME / 10, metal = (pellet.poreVolume() - .05 / Wear.COKE_DENSITY - room) / Wear.SULFIDE_VOLUME;
+        var late = new CatalystState(.05, metal / 3, metal * 2 / 3, .003, .2, 0, 1, 9000);
+        assertEquals(room, Wear.open(pellet, late), 1e-9 * pellet.poreVolume(), "a tenth of what the step asks is open");
+        var next = Wear.zoneStep(pellet, late, classes, pass, c, 500 * 17.52, true, held(), 2000).state();
+        assertEquals(wanted / 10, next.metal() - late.metal(), 1e-6 * wanted, "the open room is laid");
+        assertTrue(Wear.open(pellet, next) >= -1e-15 * pellet.poreVolume(), "the pores hold it: " + Wear.open(pellet, next));
+        // in room, the step is as it was: the whole deposit
+        near(wanted, Wear.zoneStep(pellet, early, classes, pass, c, 500 * 17.52, true, held(), 2000).state().metal() - early.metal(), "an early step lays all of it");
     }
 
     @Test void aZoneStepIsLaySinterAndSulfide() {

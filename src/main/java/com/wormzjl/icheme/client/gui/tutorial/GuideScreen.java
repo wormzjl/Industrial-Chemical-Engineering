@@ -369,6 +369,8 @@ public class GuideScreen extends Screen {
             return;
         }
         if (action.startsWith("chapter:")) {
+            // The door keeps its keys where they are: the pressed key stays under the pointer.
+            if (page.doorScroll() != null) doorFirst = page.doorScroll().first();
             open = action.substring("chapter:".length());
             photo = null;
             card = null;
@@ -510,7 +512,7 @@ public class GuideScreen extends Screen {
         if (tour.isOpen()) return true;
         if (page.photo() != null) return true;
         var doorScroll = page.doorScroll();
-        if (doorScroll != null && !page.doorHidden() && mouseX - left < doorScroll.track().right() + 2 && mouseY - top >= GuidePage.TOP && vertical != 0) {
+        if (doorScroll != null && !page.doorHidden() && page.overDoor(mouseX - left, mouseY - top) && vertical != 0) {
             moveDoor(vertical > 0 ? -1 : 1);
             return true;
         }

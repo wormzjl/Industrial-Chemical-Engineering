@@ -82,6 +82,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - the residence on the bed section and the oil per kg of catalyst over the step;
   - the hours, and the coke level and its reference level;
   - the three rates (free vanadium, free nickel, asphaltenes) and the clusters' diameter.
+- **The deposit's room.** `lay` holds what it lays to the pore volume open in the state at its own oil, since `zoneStep` scales the solve's oil and its pass may be of an earlier state.
 - **One step.** `Wear.step(pellet, state, classes, metal, conditions)` is `pass` then `lay`.
   - `pass`: each metal class's removal with its effectiveness, and the asphaltenes the bed section converts. A deposit the open pores cannot take is scaled away and stays in the oil.
   - `lay`: the mouth layer's share is set on the first step. Each class lays its deposit over its own shell, and the mouth layer takes its share of each. The metals are counted by metal, and the coke goes toward its level.
@@ -90,9 +91,10 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
 - **`Wear.sinter`.** Above the limit temperature, first order in what is left, (T − limit) / 50 K per 100 h. It never reverses.
 - **`Wear.sulfide`.**
   - Above 503.15 K with hydrogen sulfide in the gas, the sulfided share rises toward 1 with 10 h.
-  - In hot gas without hydrogen sulfide it falls with 1000 h.
+  - In hot gas without hydrogen sulfide it falls with 1000 h, and the metal it leaves is `CatalystState.reduced`: neither sulfur nor oxygen.
+  - `CatalystState.sulfidedTo(share)` moves the shares: a rise takes the reduced metal first, then the oxide. Activity reads reduced metal as not sulfided.
   - The sulfur moved is `sulfurDemand` per share: two per base metal atom and one per promoter atom.
-- **`Regeneration.burn(pellet, state, T, hours)`.** Coke and the sulfided share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
+- **`Regeneration.burn(pellet, state, T, hours)`.** Coke, the sulfided and the reduced share go to 0, sintering applies above the limit, and a chelated preparation is standard again. The metals, the mouth layer and the sintered share stay.
 - **Plugged and spent.** `Regeneration.freeCarrier(reactions)` is the free metal carriers' diameter: the smallest fixed size of the `demetallation` records (1.5 nm in the catalog), 0 where none has one.
   - `plugged(pellet, state, freeCarrier)`: the state as it stands has its mouth pore at most `freeCarrier / PLUG_RATIO` (0.9, where the hindrance leaves the carriers 3.2e-4 of their diffusivity), or no pore volume open.
   - `spent(pellet, state, freeCarrier)`: still `plugged` after the shop's burn (`SHOP_KELVIN` 723.15 K for `SHOP_HOURS` 12 h), so no burn can open it. The shop refuses to regenerate a spent catalyst, and the Test page's run (`CatalystTrial`) ends at the hour the zone is first `plugged`.
@@ -103,13 +105,15 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
 Package W3 (part A) gives `ReactorOperation` the masses and gases a zone's catalyst takes or gives, so the ledger closes:
 
 - **Sulfur held.** `Wear.sulfurByRole(design, catalog)` splits `sulfurDemand` into the base metal's (two per atom: MoS2, WS2) and the promoter's (one per atom), `SulfurHeld(base, promoter)`, kg per kg.
-- **Sulfiding.** `Wear.sulfiding(held, from, to, kg)` gives a `Conversion(made, solid)`: the gases made by compound id, signed, and the catalyst's own mass change, the two summing to 0.
-  - A rise: MoO3 + 2 H2S + H2 → MoS2 + 3 H2O on the base metal; NiO + H2S → NiS + H2O on the promoter.
+- **Sulfiding.** `Wear.sulfiding(held, state, to, kg)` gives a `Conversion(made, solid)`: the gases made by compound id, signed, and the catalyst's own mass change, the two summing to 0.
+  - A rise on reduced metal, first: Mo + 2 H2S → MoS2 + 2 H2; Ni + H2S → NiS + H2. No water.
+  - A rise on the oxide: MoO3 + 2 H2S + H2 → MoS2 + 3 H2O on the base metal; NiO + H2S → NiS + H2O on the promoter. The form on two shares, `sulfiding(held, from, to, kg)`, takes every rise as oxide.
   - A fall in hot gas without hydrogen sulfide: S + H2 → H2S per atom, the metal left reduced.
+  - `Regeneration.sulfidingHeat(held, state, to, kg, gasFormation, solids)` is the move's heat; a strip and a rise back sum to 0.
 - **A zone's step.** `Wear.zoneStep(pellet, state, classes, pass, solved, hours, ...)` is one step of the unit's cadence: the metals and coke laid from the cycle's bed solve, scaled to the step's hours, then `sinter` and `sulfide` at the zone's temperature. It returns `ZoneStep(state, sulfiding)`.
 - **Coke's make-up.** `Regeneration.COKE_CARBON` 0.85 by mass, hydrogen at `COKE_HYDROGEN_PER_CARBON` 1 atom a carbon (`COKE_HYDROGEN`, 0.0713), the rest sulfur (`COKE_SULFUR`, 0.0787; Gualda 1996). Nitrogen is not carried.
-- **A burn's step.** `Regeneration.burnStep(pellet, state, kg, carbonDioxide, carbonMonoxide, kelvin, hours, ...)` burns the coke's carbon as the wall's surface steps give it, its hydrogen to water and its sulfur to sulfur dioxide in proportion, and the sulfide in the coke's proportion (all of it with the last coke). It returns `BurnStep(state, conversion, heat)`, the heat in J at 298.15 K, released above 0. A burn run to its end leaves the state `burn` gives.
-- **Solid heats.** `SOLID_HEAT` by phase id, J per mole of sulfur, sulfide to oxide, solids only: molybdenum −255 kJ, tungsten −317 kJ, nickel −158 kJ, cobalt −155 kJ (recalled standard values, to be sourced). `solidHeats(design, catalog)` weights each role's phases by the sulfur they hold, giving `SolidHeats(base, promoter)`.
+- **A burn's step.** `Regeneration.burnStep(pellet, state, kg, carbonDioxide, carbonMonoxide, kelvin, hours, ...)` burns the coke's carbon as the wall's surface steps give it, its hydrogen to water and its sulfur to sulfur dioxide in proportion, and the sulfide in the coke's proportion (all of it with the last coke), the reduced metal turning to its oxide beside it. A carbon within 1e-12 of what the coke holds is the last step. It returns `BurnStep(state, conversion, heat)`, the heat in J at 298.15 K, released above 0. A burn run to its end leaves the state `burn` gives.
+- **Solid heats.** `SOLID_HEAT` by phase id, J per mole of sulfur, sulfide to oxide, solids only: molybdenum −255 kJ, tungsten −317 kJ, nickel −158 kJ, cobalt −155 kJ (recalled standard values, to be sourced). `solidHeats(design, catalog)` weights each role's phases by the sulfur they hold, giving `SolidHeats(base, promoter, baseOxide, promoterOxide)`; the last two are the oxides' own formation enthalpies (`OXIDE_HEAT`, recalled as well), for reduced metal.
 
 ## The item and the shop
 
@@ -132,12 +136,13 @@ Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk soli
 - **`runtime/fluid/ReactorCatalyst`**, the authority's holder, over the facts:
   - `capacity(reactor, zone, design)`: floor(π/4 · d² · zone height · the design's bulk density / 100 kg) items. It does not read the spec's `zoneCapacities`, which are 0 for a reactor built with no design.
   - `load` takes whole items up to the capacity, into an empty zone or one holding the same design (the design interned). The zone's state becomes `CatalystState.mean` by mass.
-  - `unload` gives up to a stack at the zone's state; an emptied zone is `Zone.EMPTY`.
+  - `unload` gives up to a stack at the zone's state and takes exactly n × 100 kg; an emptied zone is `Zone.EMPTY`. Items are the mass over 100 kg rounded down; a mass under one item stays, logged.
+  - A reactor whose removal is queued takes no load.
   - `refusal(reactor)`: `RUNNING` when the last cycle's `Shown` took feed or hydrogen, `HOT` when a thermowell reads 333.15 K or more, `PRESSURE` when the outlet set is 2e5 Pa or more. It reads only the cycle's cached readings; a reactor with no cycle yet counts as stopped and cold. Every move checks it.
   - `zone(reactor, zone)`: an `IItemHandler`, slot 0 insert only, slot 1 extract only. `takeAll` empties every zone into stacks for the removal drop.
   - A reactor not yet booked reads an empty unit through `ReactorCut.unit`.
 - **`FluidWorldAuthority`**: `reactorCatalyst`, `reactorZones`, `reactorCatalystItems`, `reactorCatalystCapacity`, `reactorCatalystRefusal`, `takeReactorCatalyst`. Every load and unload marks the save and calls the hooks of `onReactorCatalyst(LongConsumer)`.
-- **`world/inventory/ReactorCatalystMenu`** (`icheme:reactor_catalyst`, opening data: origin, reach, unit): the selected zone's input and output slots and the player's 36, placed by `ReactorCatalystGeometry`. Items put in the input go to the zone at once; what it does not take stays and returns on close. A menu button selects the zone. Five data slots: zone, zone count, items, refusal, capacity.
+- **`world/inventory/ReactorCatalystMenu`** (`icheme:reactor_catalyst`, opening data: origin, reach, unit): the selected zone's input and output slots and the player's 36, placed by `ReactorCatalystGeometry`. Items put in the input go to the zone at once; what it does not take stays and returns on close. A swap key on the output goes through `clicked`, so every way out of that slot takes the items from the zone once (the class note walks each `ClickType`). A menu button selects the zone. Five data slots: zone, zone count, items, refusal, capacity.
 - **Opening.** `FluidNetwork.openReactorCatalyst(player, origin, reach, unit)` on the server. `reactor_catalyst_open` (a device page's container) is the page's request: the server finds the reactor from the page's own menu and tells a player out of reach to stand at it. Client: `ReactorCatalystScreen.request(container)`.
 - **`client/gui/common/ReactorCatalystLayout`, `client/gui/screens/inventory/ReactorCatalystScreen`**: the feeder's door size. Load and Unload groups, the Zone keys under them (two a row, up to the trickle bed's four beds), the Catalyst column (the design's name, items held, capacity), and the message display: ready, or the refusal in words with what to do in its hover.
 - **Removal.** `StructureRegistration.dropCatalyst` drops every zone's items, whole, when a trickle-bed reactor is removed.
@@ -158,4 +163,4 @@ Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk soli
 When the law check's fixture changes, run `node tools/catalyst-law/records.mjs` (the catalytic records' constants),
 copy the fixture here byte for byte, and rerun these tests.
 
-**Snapshot:** 2026-12-22, commit e8d9785c8 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2; batch 2026-12-11-catalyst-trickle-bed, the spent rule, W3 part A and W3.1 to W3.3 with the loading screen).
+**Snapshot:** 2026-12-22, commit 777c55ce8 (batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2; batch 2026-12-11-catalyst-trickle-bed, the spent rule, W3 part A and W3.1 to W3.3 with the loading screen, the final review's fixes).

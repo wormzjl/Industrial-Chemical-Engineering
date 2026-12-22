@@ -108,6 +108,37 @@ class ReactorCatalystTest {
         assertEquals(1500, rig.zone(0).catalystKilograms());
     }
 
+    /** Final review FR-02: items leave exactly their mass, never one the zone does not hold; what is under an item stays, unrounded. */
+    @Test void anUnloadTakesExactlyTheItemsMass() {
+        var rig = rig(0);
+        var c = rig.catalyst();
+        var design = design("nickel_molybdenum_1994");
+        for (double kg : new double[]{1064, 1066, 1000}) {
+            var zones = new ArrayList<>(rig.w().ledger.reactor(rig.id()) == null ? rig.w().reactors.unit(rig.id()).zones() : rig.w().ledger.reactor(rig.id()).zones());
+            zones.set(0, new ReactorUnit.Zone(kg, design, CatalystState.fresh(1)));
+            rig.w().ledger.reactor(rig.w().reactors.unit(rig.id()).withZones(zones));
+            assertEquals(10, c.items(rig.id(), 0), kg + " kg");
+            assertEquals(1, c.unload(rig.id(), 0, 1, false));
+            assertEquals(kg - 100, rig.zone(0).catalystKilograms(), "one item, 100 kg");
+            assertEquals(9, c.unload(rig.id(), 0, 64, false));
+            assertEquals(0, c.unload(rig.id(), 0, 64, false), "no item left");
+            if (kg > 1000) assertEquals(kg - 1000, rig.zone(0).catalystKilograms(), "the remainder stays");
+            else assertEquals(ReactorUnit.Zone.EMPTY, rig.zone(0));
+        }
+    }
+
+    /** Final review FR-05: between the drop and the queued removal the reactor still stands, and takes nothing. */
+    @Test void aReactorWhoseRemovalIsQueuedTakesNothing() {
+        var rig = rig(0);
+        var c = rig.catalyst();
+        var design = design("nickel_molybdenum_1994");
+        assertEquals(5, c.load(rig.id(), 0, design, CatalystState.fresh(1), 5, true));
+        rig.w().registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id(), null)), rig.w().ledger.nextIdentity(), null);
+        assertTrue(rig.w().ledger.active().containsKey(rig.id()), "the removal is queued, not applied");
+        assertEquals(0, c.load(rig.id(), 0, design, CatalystState.fresh(1), 5, false));
+        assertEquals(0, c.items(rig.id(), 0));
+    }
+
     @Test void everyMoveIsRefusedWhileTheReactorRunsIsHotOrHoldsPressure() {
         var rig = rig(0);
         var c = rig.catalyst();
@@ -126,6 +157,13 @@ class ReactorCatalystTest {
         assertNull(c.refusal(rig.id()));
         assertEquals(1, c.unload(rig.id(), 0, 1, false));
         assertEquals(900, rig.zone(0).catalystKilograms());
+        // FR-10: loaded from a save, its first cycle not run yet: no reading says it is stopped.
+        rig.shown().remove(rig.id());
+        rig.w().ledger.reactor(rig.w().ledger.reactor(rig.id()).withState(new ReactorUnit.State(500, null, List.of(), 400, List.of())));
+        assertEquals(ReactorCatalyst.Refusal.RUNNING, c.refusal(rig.id()), "no cycle since the load");
+        assertEquals(0, c.unload(rig.id(), 0, 1, false));
+        rig.shown().put(rig.id(), shown(0, 0));
+        assertNull(c.refusal(rig.id()), "its first cycle took nothing");
         var held = rig(ReactorCatalyst.LOW_PASCAL);
         assertEquals(ReactorCatalyst.Refusal.PRESSURE, held.catalyst().refusal(held.id()), "an outlet set of 2 bar");
         assertEquals(0, held.catalyst().load(held.id(), 0, design, fresh, 1, false));
