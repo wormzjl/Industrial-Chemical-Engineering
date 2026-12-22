@@ -49,6 +49,19 @@ final class CoverageRender {
     static final List<String> DARK = List.of("fluid_device.vessel", "fluid_device.natural_tower",
             "fluid_device.desalter", "control.loop", "control.program", "control.wall", "pipeline_tool.settings.paint");
 
+    /** The Catalyst Shop's four tours on the design panel and the smallest one, both themes (HydrotreatingRender's run). */
+    static void catalystShop(Path out) throws Exception {
+        var m = measure();
+        var all = TourFile.load();
+        for (var page : com.wormzjl.icheme.client.gui.common.CatalystShopColumn.Page.values()) {
+            var tours = new LinkedHashMap<String, List<Page>>();
+            String name = ScreenTours.catalystShop(page);
+            for (int[] size : new int[][]{{464, 254}, {304, 224}}) add(tours, name, ScreenToursTest.catalystShop(page, size[0], size[1], m), "Catalyst Shop", true);
+            sheet(out, name, all.get(name), tours.get(name), PanelSkin.LIGHT, "");
+            sheet(out, name, all.get(name), tours.get(name), PanelSkin.DARK, "-dark");
+        }
+    }
+
     static void render(Path out) throws Exception {
         var m = measure();
         var tours = new LinkedHashMap<String, List<Page>>();

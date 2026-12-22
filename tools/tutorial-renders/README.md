@@ -50,6 +50,8 @@ texture: `java tools/tutorial-renders/FieldGuideIcon.java src/main/resources/ass
 
 ## Equipment icons (P3)
 
+`HydrotreatingRender.java` (`renderTutorialGuide -PtutorialGuideOnly=hydrotreating`): the chapter and the paged door (`hydrotreating-<theme>.png`), five of its steps, the `pore` card in service and after a burn at four hours (`hydrotreating-card-pore-<theme>.png`), four terms, and the Catalyst Shop's four tours (`CoverageRender.catalystShop`).
+
 `IconRender.java` (task `renderTutorialIcons`, same source set) bakes the icon of every equipment reference item:
 each `EquipmentShape.Kind` at its native reference size (the constructor's default, as
 `tools/equipment-drawings/EngineeringExport.java` builds it; a drum lying), its whole drawing

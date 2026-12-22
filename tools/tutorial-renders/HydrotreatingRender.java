@@ -44,6 +44,7 @@ final class HydrotreatingRender {
     }
 
     static void render(Path out) throws Exception {
+        CoverageRender.catalystShop(out);
         pore(out);
         for (var step : List.of("start", "control", "alarm", "wear", "burn")) SoluteRender.step(out, "hydrotreating/" + step, "hydrotreating-step-");
         SoluteRender.terms(out, TERMS, "hydrotreating-terms.png");
