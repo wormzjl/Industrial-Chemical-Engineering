@@ -190,16 +190,18 @@ Decisions taken here (the main thread may veto):
 - **The burn's temperature** is the inlet gas's plus the adiabatic rise over the gas alone (the bed's own heat capacity is
   not held): an upper bound on the sintering temperature. A zone the oxygen does not reach is not stepped, so it does not
   sinter in the hot gas; a zone a trace reaches does.
-- **The coke has no mass in the catalyst's mass fact** (as laid: `Wear.zoneStep` lays coke with no mass and charges no oil).
-  The burn's gases carry the coke's carbon, hydrogen and sulfur, which no account gave. Options for the main thread: (A, as
-  built) the coke is the state's, the mass fact moves by sulfur and oxygen only, the burn mints the coke's elements; (B) the
-  table charges the oil for the coke it lays (consumed moles) and the mass fact carries it, the burn's `solid` exact as K1
-  wrote it. Under B nothing is minted; it touches the table and K1's wear. Before this fix the burn took the coke's mass off
-  a fact that never got it: a 0.12 kg/kg coke burnt off lowered the catalyst by 12 %.
-- **Metals on the catalyst run on its clock**: `Wear.zoneStep` lays the pass's metals over catalyst hours, 8760/500 = 17.5
-  times what the cycle removes from the oil (`CycleResult.deposits`, booked as consumed tags; no reader now). Not tested on
-  the engine path (the rig's feed has no metals). The catalyst's state is no account, so the ledger closes; the metal on
-  the catalyst is not the metal the oil lost. This follows the plan's catalyst year; stated here so it is chosen, not found.
+- **The coke has no mass in the catalyst's mass fact** (option A, the main thread's decision): the burnt coke's products
+  (its carbon as CO2 and CO, its hydrogen as water, its sulfur as SO2) are booked as one MINT record at the reactor a burn
+  cycle (`topology.minted`, the observer's `coke` row); the oxygen they took and the sulfide's burn stay the conversion
+  (`1eace1602`). `ReactorBurnTest.oxygenInNitrogenBurnsTheCokeDownTheBed`: the unit and the ledger close to 1e-16 with the
+  MINT record and miss by 2.2e-3 without it; 3.25 mol of CO2 minted over 20 cycles. Option B (the table charges the oil for
+  the coke) is not built: an owner item.
+- **Metals on the catalyst run on its clock** (the plan's catalyst year, kept): `ReactorWearTest.aFeedsMetalsAreLaidAtTheCatalystClock`
+  (20 mg/kg nickel, 60 mg/kg vanadium) runs the path once: the oil lost 1.129 g over 20 cycles (consumed tags), the zones laid
+  2.374 g, a ratio of 2.1 where the clock is 17.5. The two laws disagree: the wear's laydown per gas hour (`Wear.zoneStep`
+  on the table's pass) is about 0.12 of the cycle's removal (`BedCycle`'s extents). Open for the K1 thread.
+- **A burn cycle books no wall wear** (the main thread's decision): the burn gas's own attack on the wall is not modelled,
+  and the table's state is the oil's.
 - **Oxygen with hydrogen** is refused as oxygen with oil is (both are fuels); the plan named oil only.
 - **A sulfide's loss books no heat** (no sulfide's formation enthalpy on record; the loss's time constant is 1,000 h).
 
@@ -244,8 +246,6 @@ See the package's report to the main thread for each run's picks and result (the
 - **Loading's HOT refusal after a run**: a cycle that does not convert shows no thermowells (W3.2 reads the cached
   readings), and the bed's cooling is not held; a reactor just stopped from 350 °C reads as cold. K1's W3.2, read, not run.
 - **The burn's inlet temperature is not saved**: after a load a burn waits (`BURN WAITING`) until an inlet books once.
-- **A burn cycle re-books the wall** with the old table's hydrotreating state (the wall is handed `b.made()`, not null on a
-  burn); the wall's rate in a burn is the table's, not the burn gas's.
 - **The effluent's clamp as a component empties**: the burn's first cycles clamp 9.1e-12 mol (booked as a mint, exact);
   the steady runs clamp none.
 - **A reactor's default metallurgy** is the rig's carbon steel: hydrogen attack at 35 mm a process year at 50 bar and
