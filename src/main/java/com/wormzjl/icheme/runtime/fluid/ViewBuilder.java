@@ -682,6 +682,12 @@ final class ViewBuilder {
         for(int z=0;z<inlets.length;z++)inlets[z]=table.zones().get(z).inletKelvin()+(z<shift.length?shift[z]:0);
         Double bedIn=readings==null||inlets.length==0?null:finite(inlets[0]);
         Double bedOut=readings==null||inlets.length==0||rise.length<inlets.length?null:finite(inlets[inlets.length-1]+rise[inlets.length-1]);
+        // What a controller holds of the valves' flow sets (W4.3), as a desalter's page says it: kg/s, -1 for a valve no plan holds.
+        var quenchHeld=new double[sets.length];
+        for(int k=0;k<quenchHeld.length;k++){
+            double plan=x.injects(k)?authority.controls().unitPlan(id,com.wormzjl.icheme.runtime.control.ControlOutput.Kind.REACTOR_QUENCH,k+1):Double.NaN;
+            quenchHeld[k]=Double.isFinite(plan)?Math.max(0,plan):-1;
+        }
         // The page travels as JSON (no non-finite number): a value that is not finite reads null, or 0 in an array.
         var page=new FluidView.Reactor(x.outletSet(),sets,x.designed(),catalyst,finite(shown==null?null:shown.feedKilogramsPerSecond()),finite(shown==null?null:shown.hydrogenKilogramsPerSecond()),
                 finite(readings==null?new double[0]:readings.wellKelvin()),finite(readings==null?new double[0]:readings.zoneRise()),finite(mean),finite(readings==null?null:readings.averageKelvin()),
@@ -690,7 +696,7 @@ final class ViewBuilder {
                 shown==null?List.of():shown.table().stream().map(Enum::name).sorted().toList(),shown==null?List.of():shown.notices(),shown!=null&&shown.converting(),
                 designNames,finite(shown==null?new double[0]:shown.zoneActivity()),sulfided,finite(shown==null?new double[0]:shown.zoneMouthFill()),sintered,coke,capacity,
                 finite(openings),finite(readings==null?new double[0]:inlets),bedIn,bedOut,finite(allowed),finite(shown==null?null:shown.hydrogenPerFeed()),
-                authority.reactorCatalystRefusal(id));
+                authority.reactorCatalystRefusal(id),quenchHeld);
         String status=shown==null?"WAITING: the unit's first cycle":"RUNNING";
         if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
         double seconds=authority.model.time().seconds(ReactorOperation.CYCLE_TICKS);

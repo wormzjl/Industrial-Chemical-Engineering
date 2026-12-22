@@ -498,20 +498,27 @@ final class BuiltInInputs {
                 value = page.conditions().contains(name) || page.tableNotices().contains(name) ? 1.0 : 0.0;
             } else if (role.startsWith("THERMOWELL:")) {
                 int n = Integer.parseInt(role.substring(11));
-                // A temperature of 0 K is the page's mark of a value that was not finite.
-                if (facts != null && n <= facts.wellZones().length && n <= page.wellKelvin().length && page.wellKelvin()[n - 1] > 0)
-                    value = page.wellKelvin()[n - 1];
+                // thermowell_<n> reads the well tagged TI-n on the pages (from the bed's top, down: WellNumbers), at its place in
+                // the solve's readings. A temperature of 0 K is the page's mark of a value that was not finite.
+                int at = facts == null || n > facts.wellZones().length ? -1
+                        : com.wormzjl.icheme.science.reactor.WellNumbers.reading(n, facts.zoneHeights(), facts.wellZones(), facts.wellDepths());
+                if (at >= 0 && at < page.wellKelvin().length && page.wellKelvin()[at] > 0) value = page.wellKelvin()[at];
             } else value = switch (role) {
-                case "AVERAGE_TEMPERATURE" -> page.averageKelvin();
+                case "AVERAGE_TEMPERATURE" -> kelvin(page.averageKelvin());
                 case "PRESSURE_DROP" -> page.pressureDrop();
-                case "INLET_TEMPERATURE" -> page.inletKelvin();
-                case "OUTLET_TEMPERATURE" -> page.outletKelvin();
+                case "INLET_TEMPERATURE" -> kelvin(page.inletKelvin());
+                case "OUTLET_TEMPERATURE" -> kelvin(page.outletKelvin());
                 default -> null;
             };
         }
         boolean known = value != null && Double.isFinite(value);
         return new Sensor.Reading(input.instance(), input.kind(), input.channel(), known ? value : 0, 0, 0, Math.max(0, tick),
                 known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
+    }
+
+    /** A published temperature, or null where the page gives none: null, not finite, or its mark of 0 K. */
+    private static Double kelvin(Double published) {
+        return published != null && Double.isFinite(published) && published > 0 ? published : null;
     }
 
     /** A tower channel's reading: {@code tds} the basin's dissolved solids, kg/kg (NaN: not known, unavailable). */

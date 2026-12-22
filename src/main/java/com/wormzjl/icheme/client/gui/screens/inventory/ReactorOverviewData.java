@@ -10,10 +10,12 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Kind;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.TrickleBedReactorDesign;
+import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
+import com.wormzjl.icheme.science.material.MaterialCatalog;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -67,19 +69,10 @@ public final class ReactorOverviewData {
         double[] depth = new double[zoneOf.length];
         for (int j = 0; j < depth.length; j++) depth[j] = probe.top(zoneOf[j]) + Math.min(below[j], heights[zoneOf[j]]);
         spec = new ReactorElevation.Spec(shape.diameter(), heights, injects, depth);
-        // The bed's solve lists its thermowells zone by zone, each zone's in the shape's order (BedSolve.wells).
-        Integer[] order = new Integer[zoneOf.length];
-        for (int j = 0; j < order.length; j++) order[j] = j;
-        Arrays.sort(order, (a, b) -> Integer.compare(zoneOf[a], zoneOf[b]));
-        reading = new int[order.length];
-        for (int i = 0; i < order.length; i++) reading[order[i]] = i;
-        // The tags count from the bed's top down (TI-1 the highest point), whatever order the shape lists its thermowells in
-        // (it lists them by height over the bottom tangent line).
-        Integer[] down = new Integer[depth.length];
-        for (int j = 0; j < down.length; j++) down[j] = j;
-        Arrays.sort(down, (a, b) -> Double.compare(depth[a], depth[b]));
-        number = new int[down.length];
-        for (int i = 0; i < down.length; i++) number[down[i]] = i + 1;
+        // The bed's solve lists its thermowells zone by zone, each zone's in the shape's order (BedSolve.wells); the tags count
+        // from the bed's top down (TI-1 the highest point). One numbering with the control channels' (WellNumbers).
+        reading = com.wormzjl.icheme.science.reactor.WellNumbers.readings(zoneOf);
+        number = com.wormzjl.icheme.science.reactor.WellNumbers.numbers(heights, zoneOf, below);
         var nozzles = shape.nozzles();
         var taps = new ArrayList<Tap>();
         for (var port : ShapeRasterizer.ports(shape)) {
@@ -130,19 +123,29 @@ public final class ReactorOverviewData {
 
     /**
      * The overview of {@code view} ({@code null} before the first delivery): {@code u} the player's units; {@code texts} under
-     * {@code gui.icheme.fluid.}, {@code names} under {@code gui.icheme.}. The zones' designs and states are not in the view yet:
-     * they show as a dash and empty bars.
+     * {@code gui.icheme.fluid.}, {@code names} under {@code gui.icheme.}; {@code oil} gives a feed sample's oil as a standard
+     * liquid volume, m³ per kg of the sample (null: none in it; {@link #oilVolume}).
      */
-    public Overview view(@Nullable FluidView view, ReactorColumn.Units u, Texts texts, Texts names) {
+    public Overview view(@Nullable FluidView view, ReactorColumn.Units u, Texts texts, Texts names, Function<FluidView.Port, @Nullable Double> oil) {
         var page = view == null ? null : view.reactor();
         int zones = spec.zones().length;
-        // Each zone's catalyst: its mass is published; its design and state are not (the view's missing readings, W4.6 hand-back).
+        // Each zone's catalyst: its mass, its capacity, its design and its state as published.
         var column = new ArrayList<ReactorColumn.Zone>();
         for (int z = 0; z < zones; z++) {
             double kg = page == null || z >= page.catalystKilograms().length ? 0 : page.catalystKilograms()[z];
-            column.add(new ReactorColumn.Zone(kg, null, null, colour(null, kg, column)));
+            double capacity = page == null || z >= page.zoneCapacityKilograms().length ? 0 : page.zoneCapacityKilograms()[z];
+            String design = page == null || z >= page.zoneDesigns().size() || page.zoneDesigns().get(z).isBlank() ? null : page.zoneDesigns().get(z);
+            column.add(new ReactorColumn.Zone(kg, capacity, design, state(page, z), colour(design, kg, column)));
         }
-        var input = new ReactorColumn.Input(page, injects, column);
+        var tank = view == null ? null : view.tank();
+        var readings = tank == null ? List.<FluidView.VesselNozzle>of() : tank.nozzles();
+        Double oilVolume = null;
+        for (var tap : taps) {
+            if (tap.role() != Role.FEED) continue;
+            var sample = readings.stream().filter(tap::matches).findFirst().orElse(null);
+            if (sample != null && sample.entering() != null) oilVolume = oil.apply(sample.entering());
+        }
+        var input = new ReactorColumn.Input(page, injects, column, oilVolume);
 
         int wells = spec.wells().length;
         double[] values = new double[wells];
@@ -151,7 +154,8 @@ public final class ReactorOverviewData {
         String unit = u.temperatureSymbol();
         for (int j = 0; j < wells; j++) {
             int at = reading[j];
-            Double kelvin = page == null || at >= page.wellKelvin().length ? null : page.wellKelvin()[at];
+            // A cycle with no intake reads no thermowell: the page then gives none, or its mark of 0 K, never a temperature.
+            Double kelvin = page == null || at >= page.wellKelvin().length ? null : ReactorColumn.kelvin(page.wellKelvin()[at]);
             values[j] = kelvin == null ? Double.NaN : u.temperatureValue(kelvin);
             String tag = tag(j);
             tags.add(tag);
@@ -170,22 +174,52 @@ public final class ReactorOverviewData {
             String riseText = rise == null ? "—" : u.number(rise) + " K";
             zoneTips.add(List.of(name, catalyst, texts.get(KEY + "height", u.number(spec.zones()[z])), texts.get(KEY + "rise", riseText)));
             var state = zone.kilograms() <= 0 ? null : zone.state();
-            bedZones.add(new ReactorFigure.BedZone(name, catalyst, zone.colour(), riseText, state == null ? null : state.activity(),
-                    state == null ? "—" : u.number(state.activity())));
+            Double activity = state == null ? null : state.activity();
+            bedZones.add(new ReactorFigure.BedZone(name, catalyst, zone.colour(), riseText, activity, activity == null ? "—" : u.number(100 * activity) + " %"));
         }
         var figure = new ReactorFigure.Input(spec, colours, tags, values, unit, wellTips, zoneTips, texts.get(KEY + "waiting"));
         var bed = new ReactorFigure.Bed(texts.get(KEY + "rise_head"), texts.get(KEY + "activity_head"), bedZones);
 
         var sources = new ArrayList<OverviewSample>();
         sources.add(new OverviewSample(BED, BED, texts.get(KEY + "bed"), false, false, null));
-        var tank = view == null ? null : view.tank();
-        var readings = tank == null ? List.<FluidView.VesselNozzle>of() : tank.nozzles();
         for (var tap : taps) {
             var sample = readings.stream().filter(tap::matches).findFirst().orElse(null);
             String label = names.get("vessel.role." + tap.role().name().toLowerCase(Locale.ROOT));
             VesselOverviewData.addSources(sources, tap.key(), label, sample, texts, tap.role() != Role.EFFLUENT);
         }
         return new Overview(figure, bed, input, List.copyOf(sources));
+    }
+
+    /**
+     * Zone {@code z}'s state as {@code page} carries it, or null where it carries none. The activity and the mouths' fill are the
+     * last cycle's: none before it, and none where the page marks a value it does not know with 0 (a sulfided catalyst whose
+     * mouths are open has sites, so its 0 is that mark: a catalyst loaded since the table in force was solved).
+     */
+    private static ReactorColumn.@Nullable State state(FluidView.@Nullable Reactor page, int z) {
+        if (page == null || z >= page.zoneSulfided().length || z >= page.zoneSintered().length || z >= page.zoneCoke().length) return null;
+        double sulfided = page.zoneSulfided()[z], sintered = page.zoneSintered()[z];
+        boolean read = z < page.zoneActivity().length && z < page.zoneMouthFill().length;
+        double sites = read ? page.zoneActivity()[z] : 0, fill = read ? page.zoneMouthFill()[z] : 0;
+        if (sites == 0 && fill == 0 && sulfided > 0 && sintered < 1) read = false;
+        return new ReactorColumn.State(read ? sites : null, sulfided, read ? fill : null, sintered, page.zoneCoke()[z]);
+    }
+
+    /**
+     * The oil in a stream of {@code moles} (by phase, then by component) as a standard liquid volume, m³ per kg of the whole
+     * stream: each petroleum cut at its standard density in {@code catalog}'s network package, as the bed's thermo counts it
+     * ({@code EngineBedThermo.standardDensity}); {@code weights} kg/mol. Null where the stream holds no cut.
+     */
+    public static @Nullable Double oilVolume(double[][] moles, List<String> components, List<Double> weights, MaterialCatalog catalog) {
+        var pack = catalog.requirePackage(FluidMaterialCatalog.networkPackage(catalog));
+        double mass = 0, volume = 0;
+        for (int i = 0; i < components.size(); i++) {
+            double m = 0;
+            for (var phase : moles) if (i < phase.length) m += phase[i] * weights.get(i);
+            mass += m;
+            int k = pack.components().indexOf(components.get(i));
+            if (m > 0 && k >= 0 && catalog.name(components.get(i)).kind().equals("petroleum_fraction")) volume += m / pack.properties().get(k).density();
+        }
+        return volume > 0 && mass > 0 ? volume / mass : null;
     }
 
     /**
