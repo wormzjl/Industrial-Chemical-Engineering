@@ -49,6 +49,41 @@ class V3FiniteDifferenceJacobianTest {
         }
     }
 
+    /** Batch 2026-12-22-slow-tests: a probe takes the properties of the phases it leaves alone from the base point, the same residual to the bit. */
+    @Test
+    void aProbeReadsTheSameResidualFromTheBasePointsProperties() {
+        var thermo = V3TestInputs.mediumCrudeThermo();
+        var dry = V3TestInputs.mediumCrudeDry();
+        sameFromTheBasePoint(thermo, dry, dry);
+        sameFromTheBasePoint(thermo, dry, new V3ColumnInput(dry.schemaVersion(), dry.packageId(), dry.assayId(), dry.componentBasis(),
+                dry.feedComponentMolarFlowsMolPerSecond(), dry.feedTemperatureKelvin(), dry.stageCount(), dry.feedStageNumber(),
+                dry.topPressurePascal(), dry.stagePressureDropPascal(), dry.specifications(), dry.sideDraws(),
+                List.of(new V3SteamFeedSpec(27, 20, 480)), List.of(), V3ColumnInput.PRESCRIBED_DROP_DIAMETER));
+    }
+
+    private static void sameFromTheBasePoint(com.wormzjl.icheme.science.column.v3.thermo.V3PengRobinsonThermo thermo, V3ColumnInput dry, V3ColumnInput input) {
+        var problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE);
+        var state = V3ColumnInitializer.initialize(V3ColumnProblemResolver.resolve(dry, V3CondenserPhaseBranch.TWO_PHASE), thermo, thermo.newWorkspace(),
+                V3ColumnInitializer.Mode.SEQUENTIAL_MATERIAL_VLE).state();
+        var evaluator = new V3MeshResidualEvaluator(problem, thermo, 0);
+        var coordinates = new V3DryMeshCoordinateMap(problem);
+        double[] base = coordinates.encode(state);
+        var reference = evaluator.reference(coordinates.decode(base), thermo.newWorkspace());
+        // Every seventh unknown: each family, component and stage is met over the column.
+        for (int column = 0; column < base.length; column += 7) {
+            double[] moved = base.clone();
+            moved[column] += V3FiniteDifferenceJacobian.step(base[column], coordinates.unknowns().get(column).id().family(),
+                    V3FiniteDifferenceJacobian.DifferenceScale.FINE);
+            var probe = coordinates.decode(moved);
+            var plain = evaluator.evaluate(probe, thermo.newWorkspace());
+            var shared = evaluator.evaluate(probe, thermo.newWorkspace(), reference);
+            for (int row = 0; row < plain.size(); row++) {
+                assertEquals(Double.doubleToRawLongBits(plain.physicalValue(row)), Double.doubleToRawLongBits(shared.physicalValue(row)),
+                        plain.equation(row) + " for " + coordinates.unknowns().get(column).id());
+            }
+        }
+    }
+
     @Test
     void compactStorageRetainsOffStageNoiseAndSignedZeroForExistingBandGuards() throws Exception {
         var problem = V3ColumnProblemResolver.resolve(V3TestInputs.dry(

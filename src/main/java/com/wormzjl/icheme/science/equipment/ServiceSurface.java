@@ -8,8 +8,21 @@ import java.util.*;
 final class ServiceSurface {
     final List<Polygon> polygons;
 
+    private final Map<Set<Material>, Faces> faces = new HashMap<>();
+
     ServiceSurface(List<Polygon> polygons) {
         this.polygons = List.copyOf(polygons);
+    }
+
+    /** The faces of some materials: each one's flat positions, and their boxes. */
+    record Faces(double[][] positions, BoxIndex boxes) {}
+
+    /** The faces of {@code materials}, picked once: a place search asks for them thousands of times. One thread's, as the surface is. */
+    Faces of(Set<Material> materials) {
+        return faces.computeIfAbsent(materials, set -> {
+            var picked = polygons.stream().filter(p -> set.contains(p.material())).map(Polygon::positions).toArray(double[][]::new);
+            return new Faces(picked, new BoxIndex(Arrays.stream(picked).map(EquipmentServices::bounds).toList()));
+        });
     }
 
     double[] ray(int axis, double[] wanted, int sign, Set<Material> materials) {

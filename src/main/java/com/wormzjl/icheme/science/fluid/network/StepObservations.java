@@ -12,6 +12,7 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.thermo.NumericalBox;
 import java.util.*;
+import java.util.function.UnaryOperator;
 
 /**
  * What a converged step reports and the ledger it is accepted on: the valves' cavitation and the movers' suction readings
@@ -43,8 +44,28 @@ final class StepObservations {
             return state==null?Double.NaN:InletPhase.bulk(model,state).dropletMassShare();
         }catch(IllegalArgumentException unavailable){return Double.NaN;}
     }
-    List<PipeObservation> observe(StepEquations e,List<FluidThermodynamics.State> states,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes,Runnable checkpoint) {
-        var samples=new ArrayList<PipeObservation>();
+    /**
+     * A step's rows ({@link #observe}), finished when first read ({@link #rows}). An interval reports its last step's rows
+     * only, so the flashes a row takes (a flow meter's volume, a pump's NPSH ratio, a valve's cavitation and wear, a turbine's exhaust moisture)
+     * are made for that step alone; a rate solve's rows are never read (batch 2026-12-22-slow-tests). What they read is
+     * fixed at the step: its states, its streams and its flows. One thread's, as the solver is.
+     */
+    static final class Readings {
+        static final Readings NONE=new Readings(List.of(),List.of());
+        private List<PipeObservation> rows;private List<UnaryOperator<PipeObservation>> pending;
+        /** {@code pending}: what finishes each row of {@code rows}, null for a row that is finished. */
+        Readings(List<PipeObservation> rows,List<UnaryOperator<PipeObservation>> pending){this.rows=rows;this.pending=pending;}
+        List<PipeObservation> rows() {
+            if(pending!=null) {
+                var finished=new ArrayList<PipeObservation>(rows.size());
+                for(int i=0;i<rows.size();i++){var read=pending.get(i);finished.add(read==null?rows.get(i):read.apply(rows.get(i)));}
+                rows=List.copyOf(finished);pending=null;
+            }
+            return rows;
+        }
+    }
+    Readings observe(StepEquations e,List<FluidThermodynamics.State> states,double[] flows,double[] lawFlows,double[] heads,List<FlowControl.Mode> modes,Runnable checkpoint) {
+        var samples=new ArrayList<PipeObservation>();var pending=new ArrayList<UnaryOperator<PipeObservation>>();
         for(int edge=0;edge<e.graph.pipes().size();edge++) {
             var pipe=e.graph.pipes().get(edge);int a=pipe.first(),b=pipe.second(),donor=flows[edge]>=0?a:b;
             var carried=e.drawn(edge,flows[edge]>=0?0:1,e.cachedTransport[donor],flows[edge]);
@@ -54,27 +75,34 @@ final class StepObservations {
             var lengths=new ArrayList<Double>();var losses=new ArrayList<Double>();
             for(var section:pipe.sections()){lengths.add(section.length());losses.add(PipeResistance.pressureDrop(section,lawFlows[edge],carried.density(),carried.viscosity()));}
             var observed=new PipeObservation(pipe.id(),PortStreams.columnEndPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),states.get(a),column)+head,PortStreams.columnEndPressure(model,e.graph.reservoirs().get(b),pipe.secondPort(),states.get(b),column),e.graph.reservoirs().get(a).elevation(),e.graph.reservoirs().get(b).elevation(),column,states.get(donor).temperature(),Math.abs(flows[edge])>1e-10,lengths,losses,flows[edge],e.drawn(edge,flows[edge]>=0?0:1,e.cachedTransport[donor],flows[edge]).density());
-            if(!pipe.observationPoints().isEmpty()&&!solver.rateOnly){
+            UnaryOperator<PipeObservation> later=null;double massFlow=flows[edge];var donorState=states.get(donor);var firstState=states.get(a);var secondState=states.get(b);
+            if(!pipe.observationPoints().isEmpty()&&!solver.rateOnly)later=row->{
                 var meters=new ArrayList<FlowSample>();
                 for(var point:pipe.observationPoints()){
                     boolean inlet=pipe.control() instanceof FlowControl.Valve&&point.fraction()==0;
-                    double pressure=inlet?states.get(a).pressure():observed.pressure(point.fraction(),point.elevation(),point.reversed());
-                    double q=flows[edge]*(point.reversed()?-1:1);Double volume=null;
+                    double pressure=inlet?firstState.pressure():row.pressure(point.fraction(),point.elevation(),point.reversed());
+                    double q=massFlow*(point.reversed()?-1:1);Double volume=null;
                     if(q==0)volume=0.0;
                     else if(inlet)volume=q/carried.density();
                     else try{
-                        checkpoint.run();var local=model.flashTP(states.get(donor).temperature(),pressure,carried.moles(),checkpoint);
+                        checkpoint.run();var local=model.flashTP(donorState.temperature(),pressure,carried.moles(),checkpoint);
                         volume=q/carried.mass()*(local.volume()+carried.solids().volume());
                     }catch(IllegalArgumentException unavailable){ /* The measurement is unavailable; the accepted process remains valid. */ }
                     meters.add(new FlowSample(point.host(),pressure,q,volume));
                 }
-                observed=observed.withFlowSamples(meters);
-            }
+                return row.withFlowSamples(meters);
+            };
             // A running liquid pump's suction: its gas ratio reads bubbles, none in one dense fluid (S5); its page's share and its gas
             // lock read the head share's vapour share, which follows the density (the page names it by the client's dense label).
-            if(pipe.control() instanceof FlowControl.Mover mover&&mover.liquid()&&mover.targetVolumeFlow()>0&&solver.suctions.read(e.graph,edge))
-                observed=observed.withSuction(npshRatio(e,edge,states,flows[edge]),dry(edge,mover,modes.get(edge),flows[edge],states.get(a).pressure()),gasRatio(edge,mover,states.get(a).pressure()),
-                        npshRequired(edge,flows[edge]),solver.constants.vapourShares[edge]);
+            if(pipe.control() instanceof FlowControl.Mover mover&&mover.liquid()&&mover.targetVolumeFlow()>0&&solver.suctions.read(e.graph,edge)) {
+                var c=solver.constants;double required=npshRequired(edge,flows[edge]);
+                observed=observed.withSuction(Double.NaN,dry(edge,mover,modes.get(edge),flows[edge],states.get(a).pressure()),gasRatio(edge,mover,states.get(a).pressure()),
+                        required,c.vapourShares[edge]);
+                if(required>0&&MoverSuction.drawsLiquid(e.graph,edge)) {
+                    double rho=c.liquidDensities[edge],end=PortStreams.endPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),firstState);int pump=edge;
+                    later=then(later,row->row.withSuction(npshRatio(c,pump,end,rho,required),row.dry(),row.gasRatio(),row.npshRequired(),row.vapourShare()));
+                }
+            }
             // A running dry screw's suction vapour share (owner V6 B): its wear and liquid noise read its liquid share.
             else if(pipe.control() instanceof FlowControl.Machine screw&&com.wormzjl.icheme.science.machine.VacuumPump.dryScrew(screw.law())&&screw.targetVolumeFlow()>0&&solver.suctions.read(e.graph,edge))
                 observed=observed.withSuction(Double.NaN,false,Double.NaN,Double.NaN,solver.constants.vapourShares[edge]);
@@ -82,22 +110,29 @@ final class StepObservations {
             else if(pipe.control() instanceof FlowControl.Machine compressor&&compressor.law() instanceof com.wormzjl.icheme.science.machine.CentrifugalCompressor&&compressor.targetVolumeFlow()>0&&solver.suctions.read(e.graph,edge))
                 observed=observed.withCondensed(solver.constants.condensedShares[edge]);
             // A steam turbine passing steam forward: its own exhaust moisture (N4), which its wet exhaust wear reads.
-            else if(pipe.control() instanceof FlowControl.Turbine&&flows[edge]>0&&carried.mass()>0)
-                observed=observed.withCondensed(exhaustMoisture(carried,solver.moverPower(e.graph,edge,flows[edge],heads[edge],suction.density(),states.get(a).pressure(),states.get(b).pressure())/flows[edge],states.get(b),checkpoint));
+            else if(pipe.control() instanceof FlowControl.Turbine&&flows[edge]>0&&carried.mass()>0) {
+                double work=solver.moverPower(e.graph,edge,flows[edge],heads[edge],suction.density(),states.get(a).pressure(),states.get(b).pressure())/flows[edge];
+                later=then(later,row->row.withCondensed(exhaustMoisture(carried,work,secondState,checkpoint)));
+            }
             if(pipe.control() instanceof FlowControl.PressureValve||pipe.control() instanceof FlowControl.ControlValve) {
                 // The valve stands at the line's first end: its node side is that end's pressure, its line side the row's
                 // first pressure, which includes the valve's drop (the control head).
                 double node=PortStreams.columnEndPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),states.get(a),column),line=observed.firstPressure();
                 double p1=flows[edge]>=0?node:line,p2=flows[edge]>=0?line:node;
-                var read=Math.abs(flows[edge])<=1e-10?PipeObservation.Cavitation.NONE:cavitation(states.get(donor),p1,p2,checkpoint);
-                // What wears a throttling control valve's trim besides particles (batch 2026-11-28-engine-equipment-tweaks).
-                observed=pipe.control() instanceof FlowControl.ControlValve valve&&valve.trimWears()
-                        ?observed.withValve(Math.abs(node-line),read,valveWear(read,states.get(donor),p1,p2,carried,Math.abs(flows[edge]),pipe.sections().getFirst(),checkpoint))
-                        :observed.withValve(Math.abs(node-line),read);
+                later=then(later,row->{
+                    var read=Math.abs(massFlow)<=1e-10?PipeObservation.Cavitation.NONE:cavitation(donorState,p1,p2,checkpoint);
+                    // What wears a throttling control valve's trim besides particles (batch 2026-11-28-engine-equipment-tweaks).
+                    return pipe.control() instanceof FlowControl.ControlValve valve&&valve.trimWears()
+                            ?row.withValve(Math.abs(node-line),read,valveWear(read,donorState,p1,p2,carried,Math.abs(massFlow),pipe.sections().getFirst(),checkpoint))
+                            :row.withValve(Math.abs(node-line),read);
+                });
             }
-            samples.add(observed);
+            samples.add(observed);pending.add(later);
         }
-        return List.copyOf(samples);
+        return new Readings(samples,pending);
+    }
+    private static UnaryOperator<PipeObservation> then(UnaryOperator<PipeObservation> first,UnaryOperator<PipeObservation> next) {
+        return first==null?next:row->next.apply(first.apply(row));
     }
     /** A control valve's incipient cavitation pressure ratio x_Fz (IEC 60534-8-4): it cavitates from ΔP = x_Fz (P1 − Pv). */
     static final double VALVE_INCIPIENT=.3;
@@ -177,18 +212,15 @@ final class StepObservations {
     }
     /**
      * W10b (owner decision D34): a running liquid pump's σ = NPSHA / NPSH3 at the accepted point, which its wear reads
-     * ({@link com.wormzjl.icheme.science.machine.Wear}): its suction end's pressure over the floor of the liquid it draws
-     * ({@link MoverSuction#vapourPressure}), as a head of that liquid ({@code liquidDensities}), over this solve's NPSH3 at its suction
-     * flow ({@link com.wormzjl.icheme.science.machine.Npsh#required}). NaN where it has no NPSH design (a set-flow
+     * ({@link com.wormzjl.icheme.science.machine.Wear}): its suction end's pressure {@code suction} over the floor of the liquid it
+     * draws ({@link MoverSuction#vapourPressure} on the step's constants {@code c}), as a head of that liquid ({@code rho}), over
+     * the step's NPSH3 at its suction flow {@code required} ({@link com.wormzjl.icheme.science.machine.Npsh#required}). NaN where it has no NPSH design (a set-flow
      * constructed pump), no floor or no liquid. Observational: never fed back into the solve.
      */
-    double npshRatio(StepEquations e,int edge,List<FluidThermodynamics.State> states,double massFlow) {
-        double rho=solver.constants.liquidDensities[edge],required=npshRequired(edge,massFlow);
-        if(!(required>0))return Double.NaN;
-        var pipe=e.graph.pipes().get(edge);int a=pipe.first();double floor;
-        try{floor=solver.suctions.vapourPressure(e,edge,states.get(a));}catch(IllegalArgumentException outsideData){return Double.NaN;}
-        if(!(floor<Double.POSITIVE_INFINITY))return Double.NaN;
-        return (PortStreams.endPressure(model,e.graph.reservoirs().get(a),pipe.firstPort(),states.get(a))-floor)/(rho*GRAVITY)/required;
+    private double npshRatio(PassiveStepSolver.SolveConstants c,int edge,double suction,double rho,double required) {
+        double floor;
+        try{floor=solver.suctions.vapourPressure(c,edge);}catch(IllegalArgumentException outsideData){return Double.NaN;}
+        return floor<Double.POSITIVE_INFINITY?(suction-floor)/(rho*GRAVITY)/required:Double.NaN;
     }
     /** W10d: a running liquid pump's NPSH3 (m) at the accepted mass flow, on this solve's NPSH design and liquid density; NaN where it has none. */
     double npshRequired(int edge,double massFlow) {
