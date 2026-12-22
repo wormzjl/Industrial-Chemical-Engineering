@@ -194,7 +194,8 @@ final class ControlOutputs {
         // A cooling tower's blowdown target (plan 3.8).
         if (sets.tower()) out.add(ControlOutput.of(host, ControlOutput.Kind.TOWER_TDS));
         // A trickle-bed reactor's quench flow sets (W4.1): one for each distributor that injects, numbered by its place from
-        // the top (the distributor under zone k + 1 is k + 1), as its pages number its valves.
+        // the top (the distributor under zone k + 1 is k + 1; one that does not inject has no valve and its number is skipped).
+        // Its pages' valve tags (FV-n, ReactorColumn.Input.valves) and its sets' index carry the same number.
         var reactor = sets.reactor();
         if (reactor != null)
             for (int k = 0; k < reactor.zones() - 1; k++)

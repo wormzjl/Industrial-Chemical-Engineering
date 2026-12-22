@@ -444,6 +444,28 @@ class BuiltInInputsTest {
     }
 
     /** A reactor's facts of three zones of 2 m, with five thermowells (two in the top zone, two in the middle, one in the bottom). */
+    /**
+     * One numbering with the pages: two wells in zone 1, listed as the shape lists them (by height over the bottom tangent, so
+     * the deeper first), and one in zone 2. TI-1 is zone 1's upper well and {@code thermowell_1} reads its value; TI-3 and
+     * {@code thermowell_3} the zone-2 well.
+     */
+    @Test
+    void aThermowellChannelReadsTheWellItsPageTagNames() {
+        var facts = new FluidDeviceSpec.Reactor(2, new double[]{2, 2}, new double[2], 0b1, new double[]{5}, new int[]{0, 0, 1},
+                new double[]{1.5, .5, 1}, true, 30e5, new double[]{1}, 0, 0);
+        assertArrayEquals(new int[]{2, 1, 3}, com.wormzjl.icheme.science.reactor.WellNumbers.numbers(facts.zoneHeights(), facts.wellZones(), facts.wellDepths()),
+                "TI-1 is zone 1's upper well");
+        // The solve's readings, zone by zone in the shape's order: zone 1's deeper well, its upper well, zone 2's.
+        var page = new FluidView.Reactor(30e5, new double[]{1}, true, new double[2], 10.0, 1.0, new double[]{630, 620, 650},
+                new double[]{5, 5}, new double[]{625, 645}, 641.0, .9e5, new double[]{1}, .95, .6, List.of(), List.of(), List.of(), true);
+        var inputs = BuiltInInputs.reactor(77, 78, facts);
+        Map<String, Sensor.Reading> read = new HashMap<>();
+        for (var input : inputs) read.put(input.channel(), BuiltInInputs.reactorReading(input, page, facts, 600));
+        assertEquals(620, read.get("thermowell_1").value(), 0, "thermowell_1 reads TI-1, the upper well");
+        assertEquals(630, read.get("thermowell_2").value(), 0);
+        assertEquals(650, read.get("thermowell_3").value(), 0, "thermowell_3 reads the zone-2 well");
+    }
+
     private static FluidDeviceSpec.Reactor fiveWells() {
         return new FluidDeviceSpec.Reactor(2, new double[]{2, 2, 2}, new double[3], 0b11, new double[]{5, 5}, new int[]{0, 0, 1, 1, 2},
                 new double[]{.5, 1.5, .5, 1.5, 1}, true, 30e5, new double[]{1, 1}, 0, 0);

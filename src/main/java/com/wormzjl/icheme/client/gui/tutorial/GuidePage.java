@@ -277,6 +277,11 @@ public final class GuidePage {
             return card != null && card.card().wide();
         }
 
+        /** Whether panel point ({@code x}, {@code y}) lies on the door or on its bar, where the wheel moves a paged door's keys. */
+        public boolean overDoor(double x, double y) {
+            return door.bounds().contains(x, y) || doorScroll != null && doorScroll.track().contains(x, y);
+        }
+
         /** The scroll bar's place, right of the steps inside the glass, where they scroll. */
         public Rect barTrack() {
             return new Rect(view.right() - ScrollView.BAR, view.y(), ScrollView.BAR, view.h());
