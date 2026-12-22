@@ -138,7 +138,7 @@ Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk soli
   - `load` takes whole items up to the capacity, into an empty zone or one holding the same design (the design interned). The zone's state becomes `CatalystState.mean` by mass.
   - `unload` gives up to a stack at the zone's state and takes exactly n × 100 kg; an emptied zone is `Zone.EMPTY`. Items are the mass over 100 kg rounded down; a mass under one item stays, logged.
   - A reactor whose removal is queued takes no load.
-  - `refusal(reactor)`: `RUNNING` when the last cycle's `Shown` took feed or hydrogen, `HOT` when a thermowell reads 333.15 K or more, `PRESSURE` when the outlet set is 2e5 Pa or more. It reads only the cycle's cached readings; a reactor with no cycle yet counts as stopped and cold. Every move checks it.
+  - `refusal(reactor)`: `RUNNING` when the last cycle took feed, hydrogen or quench (`Shown.intake()`), `HOT` when a thermowell reads 333.15 K or more, `PRESSURE` when the outlet set is 2e5 Pa or more. It reads only the cycle's cached readings; a reactor with no cycle yet counts as stopped and cold. Every move checks it.
   - `zone(reactor, zone)`: an `IItemHandler`, slot 0 insert only, slot 1 extract only. `takeAll` empties every zone into stacks for the removal drop.
   - A reactor not yet booked reads an empty unit through `ReactorCut.unit`.
 - **`FluidWorldAuthority`**: `reactorCatalyst`, `reactorZones`, `reactorCatalystItems`, `reactorCatalystCapacity`, `reactorCatalystRefusal`, `takeReactorCatalyst`. Every load and unload marks the save and calls the hooks of `onReactorCatalyst(LongConsumer)`.
