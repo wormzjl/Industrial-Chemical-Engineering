@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.plant.column;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.equipment.ColumnTrays;
+import com.wormzjl.icheme.science.machine.SteamEjector;
 
 /**
  * A port's pressure and temperature before the column's first solve (batch 2026-10-28-column-operation, plan 4.2): the
@@ -11,6 +12,9 @@ import com.wormzjl.icheme.science.equipment.ColumnTrays;
  * replaces the temperature; until then nothing flows through a port (its valve's target is 0). Minecraft-free.
  */
 public final class PortConditions {
+    /** The motive port's temperature before any steam came, K: steam at {@link SteamEjector#LEAST_MOTIVE} is saturated at 446 K. */
+    private static final double MOTIVE_TEMPERATURE = 450;
+
     private PortConditions() {
     }
 
@@ -26,6 +30,7 @@ public final class PortConditions {
             case OFF_GAS, SOUR_WATER, DISTILLATE -> new Conditions(point.topPressure(), point.condenserTemperature());
             case DRAW -> new Conditions(stage(point, trays, trays.draws().get(index)), point.feedTemperature());
             case BOTTOMS -> new Conditions(stage(point, trays, trays.trays()), point.feedTemperature());
+            case MOTIVE -> new Conditions(SteamEjector.LEAST_MOTIVE, MOTIVE_TEMPERATURE);
         };
     }
 
@@ -45,8 +50,9 @@ public final class PortConditions {
     /**
      * The pressure of port {@code port} number {@code index} of a column solved on {@code design} with {@code interval} Pa
      * between trays, Pa ({@link #stage}): the feed at its feed tray, a steam at its stage, a draw at its tray, the bottoms at
-     * the bottom tray, the condenser's ports at the top (WP8 of batch 2026-11-27-port-lines-and-desalter-unit). NaN for a
-     * draw or a steam the design does not have.
+     * the bottom tray, the condenser's ports at the top (WP8 of batch 2026-11-27-port-lines-and-desalter-unit); the ejector's
+     * motive steam at the least pressure the ejector works on, whatever the stages. NaN for a draw or a steam the design does
+     * not have.
      */
     public static double pressure(V3ColumnInput design, double interval, Port port, int index) {
         double top = design.topPressurePascal();
@@ -57,6 +63,7 @@ public final class PortConditions {
             case DRAW -> index >= 0 && index < design.sideDraws().size() ? stage(top, interval, trays, design.sideDraws().get(index).trayNumber()) : Double.NaN;
             case BOTTOMS -> stage(top, interval, trays, trays);
             case OFF_GAS, SOUR_WATER, DISTILLATE -> top;
+            case MOTIVE -> SteamEjector.LEAST_MOTIVE;
         };
     }
 }

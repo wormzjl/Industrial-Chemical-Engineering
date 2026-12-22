@@ -278,6 +278,50 @@ class ColumnCycleTest {
     }
 
     /**
+     * The motive steam of a steam ejector (batch 2026-12-22-test-world-vacuum-unit): it splits as the table's water does and
+     * closes on the condenser, both duties alike; the feed takes the share the ejector has of its steam; a full sour water
+     * account and a condenser short of water leave the feed what the steam leaves them, and no more steam than they hold.
+     */
+    @Test
+    void anEjectorsSteamLeavesWithTheSourWaterAndItsShortageCutsTheFeed() {
+        var table = table();
+        var feed = new Account(new double[] {300, 400, 300, 0}, -1.4e8);
+        var steam = List.of(new Account(new double[] {0, 0, 0, 1000}, -2.3e8));
+        double[] room = {1e9, 1e9, 1e9, 1e9, 1e9};
+        ColumnCycle.ProductEnergy energy = (k, n) -> energy(table, k, n);
+        var motive = new Account(new double[] {0, 0, 0, 50}, -2.25e5 * 50);
+        var plain = ColumnCycle.step(table, setpoints(), 5, feed, steam, room, ColumnCycle.Rooms.NONE, energy, false);
+        var step = ColumnCycle.step(table, setpoints(), 5, feed, steam, room, ColumnCycle.Rooms.NONE, new ColumnCycle.Motive(motive, 1, ""), energy, false);
+        assertNull(bound(step));
+        assertEquals(plain.feedMoles(), step.feedMoles(), 0, "the steam costs the feed nothing");
+        double made = 0, out = 0;
+        for (int k = 0; k < step.products().size(); k++) {
+            made += step.products().get(k).moles()[3] - plain.products().get(k).moles()[3];
+            out += step.products().get(k).energy() - plain.products().get(k).energy();
+        }
+        assertEquals(50, made, 1e-9, "every mole leaves");
+        assertEquals(47, step.products().get(1).moles()[3] - plain.products().get(1).moles()[3], 1e-9, "94 % of it with the sour water, as the table's water");
+        assertEquals(out - motive.energy(), step.motiveDuty(), 1e-6);
+        assertEquals(plain.condenser() + step.motiveDuty(), step.condenser(), 1e-6);
+        assertEquals(plain.solvedCondenser() + step.motiveDuty(), step.solvedCondenser(), 1e-6);
+        // Three tenths of its steam: three tenths of the feed, and every mole of the steam it has.
+        var few = ColumnCycle.step(table, setpoints(), 5, feed, steam, room, ColumnCycle.Rooms.NONE, new ColumnCycle.Motive(motive.part(.3), .3, "need"), energy, false);
+        assertEquals(Condition.MOTIVE_SHORT, bound(few));
+        assertEquals(.3, few.alpha(), 1e-12);
+        assertEquals(15, few.motive().total(), 1e-12);
+        // Room for 23.5 mol of sour water: half the steam's, and no feed.
+        var full = ColumnCycle.step(table, setpoints(), 5, feed, steam, new double[] {1e9, 23.5, 1e9, 1e9, 1e9}, ColumnCycle.Rooms.NONE, new ColumnCycle.Motive(motive, 1, ""), energy, false);
+        assertEquals(Condition.PRODUCT_FULL, bound(full));
+        assertEquals(0, full.feedMoles(), 1e-9);
+        assertEquals(25, full.motive().total(), 1e-9);
+        // A condenser with room for the steam and half the feed's duty.
+        double half = -step.motiveDuty() - .5 * table.condenserPerFeed() * 500;
+        var short_ = ColumnCycle.step(table, setpoints(), 5, feed, steam, room, ColumnCycle.Rooms.free(Double.POSITIVE_INFINITY).withCondenser(half), new ColumnCycle.Motive(motive, 1, ""), energy, false);
+        assertEquals(Condition.COOLING_SHORT, bound(short_));
+        assertEquals(.5, short_.alpha(), 1e-9);
+    }
+
+    /**
      * Where an outlet's booking difference goes (C1b, the owner's "divide by temperature"): a water-cooled condenser's water
      * takes every one, an air cooler's none, an air-then-water condenser's trim those offered below the 40 °C split.
      */

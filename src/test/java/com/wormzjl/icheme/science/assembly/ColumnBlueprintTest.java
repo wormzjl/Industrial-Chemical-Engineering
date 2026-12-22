@@ -71,6 +71,15 @@ class ColumnBlueprintTest {
         assertTrue(ejected.slots().contains(EJECTOR));
         assertFalse(ejected.slots().contains(VACUUM_PUMP));
         assertFalse(ejected.slots().contains(WATER_PUMP));
+        // The motive steam in through its own valve, whose arrow points back along the walk from the nozzle, and the bottoms out
+        // through their pump, a kettle's here (batch 2026-12-22-test-world-vacuum-unit).
+        assertEquals(List.of(COLUMN, EJECTOR, CONDENSER, RECEIVER, OFFGAS_VALVE, WATER_VALVE, REFLUX_PUMP, REFLUX_TEE, REFLUX_VALVE, DISTILLATE_VALVE,
+                FEED_VALVE, REBOILER, BOTTOMS_PUMP, BOTTOMS_VALVE, MOTIVE_VALVE), ejected.slots());
+        var motive = link(ejected, "motive");
+        assertEquals(List.of(MOTIVE_VALVE), motive.steps().stream().map(Step::slot).toList());
+        assertEquals(link(ejected, "feed").upstream(), motive.upstream());
+        assertEquals(List.of(BOTTOMS_PUMP, BOTTOMS_VALVE), link(ejected, "bottoms").steps().stream().map(Step::slot).toList());
+        assertEquals(List.of(WATER_VALVE), link(ejected, "water").steps().stream().map(Step::slot).toList());
     }
 
     /**

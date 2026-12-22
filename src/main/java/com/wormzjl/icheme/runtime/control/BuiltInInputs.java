@@ -63,6 +63,8 @@ final class BuiltInInputs {
                         true);
             }
             for (var role : com.wormzjl.icheme.science.plant.column.Port.values()) {
+                // The ejector's motive steam is a line of its own to meter: only a column on an ejector has it.
+                if (role == com.wormzjl.icheme.science.plant.column.Port.MOTIVE) continue;
                 int count =
                         role == com.wormzjl.icheme.science.plant.column.Port.STEAM
                                 ? counts.getOrDefault(EquipmentShape.Role.STEAM, 0)

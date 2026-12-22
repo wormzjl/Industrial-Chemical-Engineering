@@ -582,10 +582,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var streams=new ArrayList<OperationView.Stream>();
         var compositions=new ArrayList<OperationView.Composition>();
         double[][] referenceProducts=t==null?null:referenceProducts(t);
+        // The ejector's motive steam leaves with the products too, the sour water above all: in their buffers and what they are expected to give.
+        double[] buffers=t==null?null:buffers(u,t);double motiveRate=motiveRate(u);double[][] ejected=t!=null&&motiveRate>0?t.split(water(motiveRate)):null;
         int water=axis.indexOf(SplitTable.WATER);
         double[] steamTargets=set.steamPerFeed(),drawTargets=set.drawsPerFeed(),steamDemand=demanded.steamPerFeed();
+        OperationView.Ejector ejector=null;
         for(var s:stations) {
             var registration=topology.active().get(s.device());
+            // The ejector's steam is no stream of the column's balance table: it reads in the ejector's own.
+            if(s.port()==Port.MOTIVE) {
+                double steam=step==null?Double.NaN:step.motive().total()/seconds,massRate=step==null?Double.NaN:mass(step.motive().moles())/seconds;
+                ejector=new OperationView.Ejector(r.probes==null?Double.NaN:r.probes.topPressure(),com.wormzjl.icheme.science.machine.SteamEjector.RATED_DISCHARGE,arriving(s),massRate,steam);
+                var nozzle=nozzleComposition(s);
+                compositions.add(nozzle!=null?nozzle:cycleComposition(s,step==null?null:step.motive(),step,bookedTable,steam,massRate));
+                continue;
+            }
             double held=Double.NaN,pressure=registration==null?Double.NaN:registration.spec().pressure();
             double target=Double.NaN,targetMass=Double.NaN;
             Account actual=null;
@@ -606,8 +617,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int bookedProduct=bookedTable==null?-1:bookedTable.product(s.port(),s.index());
                 if(bookedProduct>=0)actual=step.products().get(bookedProduct);
                 if(product>=0) {
-                    double capacity=set.designFeedRate()*bufferSeconds()*t.perFeed(product);
-                    if(capacity>0)held=s.account().total()/capacity;
+                    if(buffers[product]>0)held=s.account().total()/buffers[product];
                 }
                 if(s.port()==Port.DRAW) {
                     if(s.index()<drawTargets.length) {
@@ -618,6 +628,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 } else if(referenceProducts!=null) {
                     target=product<0?0:set.feedRate()*Arrays.stream(referenceProducts[product]).sum();
                     targetMass=product<0?0:set.feedRate()*mass(referenceProducts[product]);
+                    if(product>=0&&ejected!=null){target+=Arrays.stream(ejected[product]).sum();targetMass+=mass(ejected[product]);}
                 }
             }
             boolean absentProduct=!s.port().inlet()&&step!=null&&actual==null;
@@ -649,7 +660,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var duties=new ArrayList<com.wormzjl.icheme.science.plant.column.OperationView.Duty>();
         if(t!=null) {
             double f=set.feedRate();
-            duties.add(new com.wormzjl.icheme.science.plant.column.OperationView.Duty(com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.CONDENSER,0,step==null?0:step.condenser()/seconds,t.condenserPerFeed()*f));
+            duties.add(new com.wormzjl.icheme.science.plant.column.OperationView.Duty(com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.CONDENSER,0,step==null?0:step.condenser()/seconds,t.condenserPerFeed()*f+(step==null?0:step.motiveDuty()/seconds)));
             if(set.reboilerPerFeed()!=0)duties.add(new com.wormzjl.icheme.science.plant.column.OperationView.Duty(com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.REBOILER,0,step==null?0:step.reboiler()/seconds,t.reboilerPerFeed()*f));
             var pa=demanded.pumparoundsPerFeed();
             for(int j=0;j<pa.length;j++)duties.add(new com.wormzjl.icheme.science.plant.column.OperationView.Duty(com.wormzjl.icheme.science.plant.column.OperationView.DutyKind.PUMPAROUND,j,
@@ -669,7 +680,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 bookedTable==null?Double.NaN:step.condenser()*(1-bookedTable.waterShare())/seconds):null;
         return new OperationView(r.phase,r.conditions,step==null?0:step.alpha(),
                 r.pending==null?null:r.pending.trigger,r.status+water(u),true,true,saved,accepted,streams,duties,solve,trays,wear(u,r),
-                compositions,air,null).withReactions(r.sourPh,bottom(r));
+                compositions,air,ejector).withReactions(r.sourPh,bottom(r));
     }
 
     /**
@@ -721,6 +732,18 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             carriers.add(new OperationView.Carrier(this.axis.get(i),shares,i==water));
         }
         return new OperationView.Tagged(kind,index,reading,carriers);
+    }
+
+    /** The pressure of the line at inlet {@code station}'s boundary valve, Pa: before the valve, over the last accepted interval; NaN where nothing flows. */
+    private double arriving(ColumnUnit.Station station) {
+        Long owner=registry.owner(station.device());
+        var result=owner==null?null:coordinator.lastResult(owner).orElse(null);
+        if(result==null)return Double.NaN;
+        var graph=result.graph();
+        // The valve's compiled pipe leaves the node of its own identity, as the port plans read it; its own reading starts behind the valve.
+        for(var pipe:graph.pipes())if(pipe.control() instanceof FlowControl.Valve&&graph.reservoirs().get(pipe.first()).id()==station.valve())
+            return flowingObservation(result,pipe.id(),true)==null?Double.NaN:positiveReading(graph.reservoirs().get(pipe.first()).state().pressure());
+        return Double.NaN;
     }
 
     private @Nullable OperationView.Composition nozzleComposition(ColumnUnit.Station station) {
@@ -1017,9 +1040,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var s:u.stations()) {
             if(s.device()==0)continue;
             var registration=topology.latest().get(s.device());if(registration==null)continue;
-            double target=PortConditions.pressure(design,interval,s.port(),s.index());
-            var lifting=u.members().lifting(s.port(),s.index());
-            if(!lifting.isEmpty())target=ProductDelivery.pressure(target,mover(lifting.getFirst()),productDensity(inspection,s.port(),s.index()));
+            double target=ProductDelivery.pressure(u.members(),this::mover,s.port(),s.index(),PortConditions.pressure(design,interval,s.port(),s.index()),productDensity(inspection,s.port(),s.index()));
             if(target>0&&Double.isFinite(target)&&Math.abs(target-registration.spec().pressure())>MOVE_PASCAL)r.moves.put(s.device(),target);
         }
     }
@@ -1608,13 +1629,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var feedAvailable=feedStation==null?Account.empty(weights.length):available.get(feedStation.device());
         var steam=new ArrayList<Account>();
         for(int j=0;j<setpoints(u).steamPerFeed().length;j++){var s=station(stations,Port.STEAM,j);steam.add(s==null?Account.empty(weights.length):available.get(s.device()));}
-        double[] room=new double[t.products().size()];
-        double design=u.setpoints().designFeedRate()*bufferSeconds();
+        // The ejector's motive steam: what its account gives of the steam the ejector draws over the cycle.
+        var motiveStation=station(stations,Port.MOTIVE,0);double drawn=motiveRate(u)*cycleSeconds();
+        var motive=drawn>0?motive(u,available.get(motiveStation.device()),drawn):ColumnCycle.Motive.NONE;
+        double[] room=new double[t.products().size()],buffer=buffers(u,t);
         for(int k=0;k<room.length;k++) {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());
             // The account as of the fence: what the outlet gave after it is given back, a slice across it by time. Every slice
             // that started before it has booked (the cycle waited, portsThrough), so the room does not follow when jobs complete.
-            room[k]=Math.max(0,design*t.perFeed(k)-s.account().total()-givenSince(r,s.device(),tick-fence()));
+            room[k]=Math.max(0,buffer[k]-s.account().total()-givenSince(r,s.device(),tick-fence()));
         }
         var energy=r.enthalpy;
         // The cycle runs on the accepted set points with the unit's feed rate (W2): a requested one waits for its solve.
@@ -1640,10 +1663,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 .withTrays(com.wormzjl.icheme.science.integrity.ColumnWear.capacity(u.trayFouling()));
         ColumnCycle.ProductEnergy priced=(k,n)->{double e=0;var h=energy[k];for(int i=0;i<n.length;i++)e+=n[i]*h[i];return e;};
         double seconds=cycleSeconds();
-        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,false);
+        var b=ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,false);
         // Rule A stays while the steam is short and its shortage inside the bands of the refused state; then rule B tries once more.
         if(r.ruleA&&(Condition.find(b.conditions(),Condition.STEAM_SHORT)==null||r.refused==null||!inside(r.refused,set,b,designDemand)))r.ruleA=false;
-        var step=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,priced,true):b);
+        var step=kettleService(u,r.ruleA?ColumnCycle.step(t,set,seconds,feedAvailable,steam,room,rooms,motive,priced,true):b);
         r.last=step;
         r.lastTable=t;
         r.lastSeconds=seconds;
@@ -1651,6 +1674,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The fans at the feed the cycle took, and their power by the cube of their speed (HeatSides.fanPower). Banks without
         // power (W5) hold what natural draught holds; the powered ones the rest. A passing cycle owes the condenser nothing.
         double natural=Math.min(u.airSurface(),surface(u,r.unpoweredFans)),driven=u.airSurface()-natural,airTaken=step.passing()?0:step.feedMoles()/seconds;
+        // The motive steam's heat, as the feed whose overhead gives as much.
+        if(step.motiveDuty()<0&&t.condenserPerFeed()<0)airTaken+=step.motiveDuty()/t.condenserPerFeed()/seconds;
         if(natural>0)airTaken=Math.max(0,airTaken-t.airFeed(0,natural));
         r.fans=natural>0&&!(driven>0)?(Double.isNaN(t.fans(u.airSurface(),airTaken))?Double.NaN:0):t.fans(driven,airTaken);
         r.fanPower=Double.isNaN(r.fans)?Double.NaN:com.wormzjl.icheme.science.equipment.HeatSides.fanPower(driven,r.fans);
@@ -1672,9 +1697,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var products=new ArrayList<>(step.products());r.sourPh=Double.NaN;r.residence=0;r.conversions=null;double deposit=0;
         if(tagged()) {
             var pooled=new double[tags.tagCount()][axis.size()];var pooledMoles=new double[axis.size()];
-            for(int j=-1;j<steam.size();j++) {
-                var s=j<0?feedStation:station(stations,Port.STEAM,j);if(s==null||s.device()==0)continue;
-                var have=available.get(s.device());var took=j<0?step.feed():step.steam().get(j);
+            for(int j=-1;j<=steam.size();j++) {
+                // The ejector's motive steam last: it joins the overhead, and its tags leave as its moles do.
+                boolean ejected=j==steam.size();
+                var s=j<0?feedStation:ejected?motiveStation:station(stations,Port.STEAM,j);if(s==null||s.device()==0)continue;
+                var have=available.get(s.device());var took=j<0?step.feed():ejected?step.motive():step.steam().get(j);
                 double share=have.total()>0?took.total()/have.total():0;if(!(share>0))continue;
                 var taken=times(availableTags.get(s.device()),share);var kg=taken.kg();
                 for(int q=0;q<kg.length;q++)for(int c=0;c<kg[q].length;c++)pooled[q][c]+=kg[q][c];
@@ -1742,11 +1769,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var kept=tags.set(tagShares.kept());
             if(feedStation!=null&&!kept.zero()){int i=stations.indexOf(station(stations,Port.FEED,0));var s=stations.get(i);stations.set(i,s.withTags(AccountTags.of(tagsOf(s).plus(kept),s.tags(),tags)));}
         }
-        for(var s:stations)if(s.port()==Port.FEED&&s.index()==0||s.port()==Port.STEAM&&s.index()<steam.size())
-            clamp(s.device(),PortAccounts.beyond(s.account().moles(),(s.port()==Port.FEED?step.feed():step.steam().get(s.index())).moles()));
+        for(var s:stations) {
+            var taken=taken(step,s);
+            if(taken!=null&&s.device()!=0)clamp(s.device(),PortAccounts.beyond(s.account().moles(),taken.moles()));
+        }
         replace(stations,Port.FEED,0,a->a.less(step.feed()));
+        if(drawn>0)replace(stations,Port.MOTIVE,0,a->a.less(step.motive()));
         for(int j=0;j<steam.size();j++){var taken=step.steam().get(j);replace(stations,Port.STEAM,j,a->a.less(taken));}
-        for(var e:available.entrySet()){for(var s:stations)if(s.device()==e.getKey())available.put(e.getKey(),s.port()==Port.FEED?e.getValue().less(step.feed()):s.port()==Port.STEAM?e.getValue().less(step.steam().get(s.index())):e.getValue());}
+        for(var e:available.entrySet())for(var s:stations)if(s.device()==e.getKey()){var taken=taken(step,s);if(taken!=null)e.setValue(e.getValue().less(taken));}
         // Every solid that arrived by the tick goes to the bottoms (plan 5.2); a table with no bottoms leaves them at the inlet.
         var solids=SolidInventory.EMPTY;
         if(t.product(Port.BOTTOMS,0)>=0)for(int i=0;i<stations.size();i++){var s=stations.get(i);var later=waiting.get(s.device());if(later!=null&&!s.solids().empty()){solids=solids.plus(s.solids().less(later));stations.set(i,s.withSolids(later));}}
@@ -1760,7 +1790,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(!moved.empty())stations.set(stations.indexOf(station(stations,p.port(),p.index())),station(stations,p.port(),p.index()).withSolids(s.solids().plus(moved)));
             if(product.total()>0||!moved.empty()||share!=null&&!share.zero())r.credits.computeIfAbsent(s.device(),d->new ArrayDeque<>()).addLast(new Credit(tick,product,moved,share));
         }
-        var in=step.feed();for(var a:step.steam())in=in.plus(a);
+        var in=step.feed().plus(step.motive());for(var a:step.steam())in=in.plus(a);
         var out=Account.empty(weights.length);for(var a:products)out=out.plus(a);
         double pumparounds=0;for(double q:step.pumparounds())pumparounds+=q;
         totals=new ColumnUnit.Totals(totals.taken().plus(in),totals.produced().plus(out),totals.reboiler()+step.reboiler(),totals.condenser()+step.condenser(),totals.pumparounds()+pumparounds);
@@ -1805,6 +1835,47 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(trigger!=null&&step.feedMoles()>0)request(r,u,tick,trigger,given);
         publish(r,step.conditions(),unmetered);
     }
+    /** What {@code step} took from station {@code s}, or null where it takes nothing from it. */
+    private static @Nullable Account taken(ColumnCycle.Step step,ColumnUnit.Station s) {
+        return switch(s.port()) {
+            case FEED->s.index()==0?step.feed():null;
+            case STEAM->s.index()<step.steam().size()?step.steam().get(s.index()):null;
+            case MOTIVE->step.motive();
+            default->null;
+        };
+    }
+    /**
+     * The motive steam unit {@code u}'s steam ejector draws while the column runs, mol/s
+     * ({@link com.wormzjl.icheme.science.machine.SteamEjector#ratedSteam} at the design's top pressure), whatever the column
+     * feeds; 0 for a column without one.
+     */
+    private double motiveRate(ColumnUnit u) {
+        var s=u.station(Port.MOTIVE,0);var held=u.members().lifting(Port.OFF_GAS,0);
+        if(s==null||s.device()==0||held.isEmpty())return 0;
+        var design=solves.design(u);int water=axis.indexOf(SplitTable.WATER);
+        return design!=null&&water>=0&&mover(held.getFirst()) instanceof FlowControl.Ejector ejector?ejector.design().ratedSteam(design.topPressurePascal())/weights[water]:0;
+    }
+    /**
+     * Each product's buffer, mol: {@link #bufferSeconds} of its make at the design feed rate, and of the motive steam that
+     * leaves with it (the receiver behind an ejector takes both).
+     */
+    private double[] buffers(ColumnUnit u,SplitTable t) {
+        double design=u.setpoints().designFeedRate()*bufferSeconds();double[] out=new double[t.products().size()];
+        double motive=motiveRate(u);double[][] with=motive>0?t.split(water(motive*bufferSeconds())):null;
+        for(int k=0;k<out.length;k++)out[k]=design*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
+        return out;
+    }
+    /** {@code moles} of water on the axis. */
+    private double[] water(double moles) {
+        var out=new double[weights.length];out[axis.indexOf(SplitTable.WATER)]=moles;
+        return out;
+    }
+    /** What a motive account holding {@code held} gives of the {@code drawn} mol the ejector of {@code u} draws over a cycle, and what the ejector needs, for the status line. */
+    private ColumnCycle.Motive motive(ColumnUnit u,Account held,double drawn) {
+        double share=Math.min(1,held.total()/drawn);
+        return new ColumnCycle.Motive(held.part(share<1?1:drawn/held.total()),share,String.format(Locale.ROOT,"the ejector needs %.2f kg/s of steam at %.0f kPa or more",
+                drawn*weights[axis.indexOf(SplitTable.WATER)]/cycleSeconds(),com.wormzjl.icheme.science.machine.SteamEjector.LEAST_MOTIVE/1000));
+    }
     /** The state a tripped cycle was given: the feed it holds at the set rate, the steam at its ratios (both of {@code set}). */
     private ColumnCycle.Step attempted(Setpoints set,Account feed,List<Account> steam) {
         double seconds=cycleSeconds(),demand=set.feedRate()*seconds;
@@ -1821,7 +1892,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(s.device()==0)continue;
             wakes.computeIfAbsent(tick+fence(),t->new TreeSet<>()).add(s.device());
             if(!s.port().inlet())continue;
-            double rate=!demanding?0:s.port()==Port.FEED?set.feedRate():set.feedRate()*set.steamPerFeed()[s.index()];
+            double rate=!demanding?0:switch(s.port()){case FEED->set.feedRate();case MOTIVE->motiveRate(u);default->set.feedRate()*set.steamPerFeed()[s.index()];};
             // An empty account has no composition yet: its valve meters the design's feed, or water for the steam (not the
             // port's own contents, which before the first arrival are whatever filled the pipe).
             double molarMass=molar(available.get(s.device()).moles());
@@ -2189,7 +2260,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             out.set(i,new Condition.Active(c.condition(),c.value(),c.index(),String.format(Locale.ROOT,
                     "pumparound %d's kettle is in reboiler service, not steam service: it takes %.0f %% of its duty, the condenser the rest",c.index()+1,100*c.value()),c.outlet()));
         }
-        return out==null?step:new ColumnCycle.Step(step.alpha(),step.feed(),step.steam(),step.products(),step.reboiler(),step.pumparounds(),step.condenser(),step.solvedCondenser(),List.copyOf(out));
+        return out==null?step:step.withConditions(out);
     }
     /** A cycle's {@code joule} owed to {@code utility} at {@code tick} (column sign reversed), and each side's heat rate for a valve the column sets (U2). */
     private void owed(Run r,ColumnUnit u,long tick,Utility utility,double joule) {

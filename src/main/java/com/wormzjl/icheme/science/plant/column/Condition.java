@@ -73,7 +73,12 @@ public enum Condition {
      * The wall is through ({@code WallState.Stage.THROUGH}, plan section 13.1): the cycle takes nothing until the Equipment
      * Constructor repairs the stopped column. Derived from the saved wall loss at every cycle.
      */
-    LEAKING(Rank.TRIP, "leaking");
+    LEAKING(Rank.TRIP, "leaking"),
+    /**
+     * The steam ejector of a vacuum column gets less motive steam than it draws (batch 2026-12-22-test-world-vacuum-unit): it
+     * holds that share of its vacuum, so the column takes that share of its feed. The text says what steam it needs.
+     */
+    MOTIVE_SHORT(Rank.LIMIT, "motive steam");
 
     /** The flood fraction from which a cycle reports {@link #HIGH_LOAD}. */
     public static final double HIGH_LOAD_FRACTION = .85;

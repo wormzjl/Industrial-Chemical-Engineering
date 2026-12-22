@@ -62,22 +62,25 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 **The column's blueprint** (`ColumnBlueprint`). Slots in report order: `column`, [`ejector`], `condenser`,
 [`trim_condenser`], `receiver`, [`vacuum_pump`], `offgas_valve`, [`water_pump`], `water_valve`, `reflux_pump`,
 `reflux_tee`, `reflux_valve`, `distillate_valve`, `feed_valve`, `steam_valve` i, `draw_valve` i, `pa_pump` i and
-`pa_cooler` i, [`reboiler`], `bottoms_valve`. Bracketed slots follow the design's flags: a vacuum top takes the ejector,
-or with `ColumnComponents.Vacuum` `LIQUID_RING` or `DRY_SCREW` the vacuum pump and the water pump instead.
+`pa_cooler` i, [`reboiler`], `bottoms_valve`, [`motive_valve`]. Bracketed slots follow the design's flags. A vacuum top
+takes a `draw_pump` i ahead of each `draw_valve` i and a `bottoms_pump` ahead of `bottoms_valve`: no liquid leaves a vacuum
+without a pump. It takes the ejector and its motive steam valve, or with `ColumnComponents.Vacuum` `LIQUID_RING` or
+`DRY_SCREW` the vacuum pump and the water pump (behind an ejector the receiver stands at 120 kPa and needs none).
 
 | Link | From | Steps | Finish |
 |---|---|---|---|
-| overhead | column VAPOUR_OUTLET | [ejector: SUCTION → DISCHARGE, MOTIVE a utility]; condenser: an air cooler's PROCESS_INLET or an exchanger's SHELL_INLET (the other kind is the wrong kind); air then water: the air cooler PROCESS_INLET → PROCESS_OUTLET, then the trim, an exchanger's SHELL_INLET | at the unit (the trim's, with air then water) |
+| overhead | column VAPOUR_OUTLET | [ejector: SUCTION → DISCHARGE]; condenser: an air cooler's PROCESS_INLET or an exchanger's SHELL_INLET (the other kind is the wrong kind); air then water: the air cooler PROCESS_INLET → PROCESS_OUTLET, then the trim, an exchanger's SHELL_INLET | at the unit (the trim's, with air then water) |
 | condensate | after the condenser (the trim) | receiver: a lying drum with a boot at its SIDE connection (any other drum is the wrong kind) | at the unit |
 | offgas | receiver VAPOUR_OUTLET | [the vacuum pump of the design's type: SUCTION → DISCHARGE]; a control valve | outside |
 | water | receiver BOOT_DRAIN | [the water pump, of the reflux pump's kind]; a control valve | outside |
 | oil | receiver LIQUID_OUTLET | the reflux pump (standard or in-line as designed; the other is the wrong kind); the reflux tee: one branch through the reflux valve to the column's REFLUX, one through the distillate valve outside | at the tee |
 | feed (upstream) | column FEED | a control valve | outside |
 | steam i (upstream) | column STEAM i | a control valve | outside |
-| draw i | column DRAW i | a control valve | outside |
+| motive (upstream, with an ejector) | the ejector's MOTIVE | a control valve | outside |
+| draw i | column DRAW i | [the draw pump, of the reflux pump's kind]; a control valve | outside |
 | pumparound i | column PUMPAROUND_DRAW i | the pump and the cooler in either order (`anyOrder`; an exchanger on its shell side, tubes a utility; where the design names a kettle in steam service, `PA_KETTLE`: its TUBE_INLET → TUBE_OUTLET, the shell's FEED, VAPOUR_OUTLET and LIQUID_OUTLET utilities, an exchanger the wrong kind; an exchanger design keeps its single form) | the column's RETURN i |
-| reboiler, vapour_return, bottoms (with a kettle) | column BOTTOMS → kettle FEED; kettle VAPOUR_OUTLET → column VAPOUR_RETURN; kettle LIQUID_OUTLET → a control valve | | outside |
-| bottoms (no kettle) | column BOTTOMS | a control valve | outside (no vapour return) |
+| reboiler, vapour_return, bottoms (with a kettle) | column BOTTOMS → kettle FEED; kettle VAPOUR_OUTLET → column VAPOUR_RETURN; kettle LIQUID_OUTLET → [the bottoms pump]; a control valve | | outside |
+| bottoms (no kettle) | column BOTTOMS | [the bottoms pump, of the reflux pump's kind]; a control valve | outside (no vapour return) |
 
 - **Member counts.** The condenser step takes `units().condenser()` units (air cooler banks or exchanger shells), the
   trim step `units().trim()` shells, the kettle step `units().kettle()` kettles and each pumparound's cooler step
@@ -85,8 +88,8 @@ or with `ColumnComponents.Vacuum` `LIQUID_RING` or `DRY_SCREW` the vacuum pump a
   between a split and a merge on their link; where the condenser's banks and the trim's shells are both several, the
   banks' outlet header may split straight into the trim's shells. A link that starts after such a slot starts where its
   units' ports join.
-- The reflux line is in every design, also at a zero reflux ratio. An upstream link (feed, steam) is walked from the
-  column against the stream.
+- The reflux line is in every design, also at a zero reflux ratio. An upstream link (feed, steam, motive) is walked
+  from the column or the ejector against the stream.
 
 **The exchanger's lines** (`ExchangerBlueprint`). An EXCHANGER or a KETTLE is a master only while a side's control asks
 for lines (`FluidWorldAuthority.asked`: FEED on a side a column serves, a condenser's water side or a kettle's tubes, whatever

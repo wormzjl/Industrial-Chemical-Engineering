@@ -24,26 +24,30 @@ import static org.junit.jupiter.api.Assertions.*;
  * so every slot the assembly checks is one drawn part, a click finds it, and each part reads its check.
  */
 class AssemblyBlockTest {
-    /** Every condenser, both reflux pumps, with and without an ejector and a kettle, on three layouts: bare, every row, rows on near trays. */
+    /** Every condenser, both reflux pumps, atmospheric and on each vacuum, with and without a kettle, on three layouts: bare, every row, rows on near trays. */
     private static List<ColumnTrays> designs() {
         var out = new ArrayList<ColumnTrays>();
         for (var condenser : Condenser.values())
             for (var pump : Pump.values())
-                for (boolean ejector : new boolean[]{false, true})
+                for (var vacuum : new ColumnComponents.Vacuum[]{null, ColumnComponents.Vacuum.EJECTOR, ColumnComponents.Vacuum.LIQUID_RING, ColumnComponents.Vacuum.DRY_SCREW})
                     for (boolean kettle : new boolean[]{false, true}) {
                         var units = condenser == Condenser.AIR_THEN_WATER ? new ColumnComponents.Units(2, kettle ? 2 : 1, List.of(1, 3, 1, 1), 3) : ColumnComponents.Units.ONE;
-                        out.add(new ColumnTrays(20, 10, List.of(), List.of(), List.of(), new ColumnComponents(condenser, pump, List.of(), ejector, kettle, ColumnComponents.Units.ONE)));
+                        out.add(new ColumnTrays(20, 10, List.of(), List.of(), List.of(), under(vacuum, new ColumnComponents(condenser, pump, List.of(), vacuum != null, kettle, ColumnComponents.Units.ONE))));
                         out.add(new ColumnTrays(20, 10, List.of(3, 6, 9, 12), List.of(18, 21), List.of(new Pumparound(4, 2), new Pumparound(8, 6), new Pumparound(12, 10), new Pumparound(16, 14)),
-                                new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.IN_LINE, Pump.STANDARD, Pump.IN_LINE), ejector, kettle, units)));
+                                under(vacuum, new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.IN_LINE, Pump.STANDARD, Pump.IN_LINE), vacuum != null, kettle, units))));
                         out.add(new ColumnTrays(14, 7, List.of(10, 11, 12), List.of(15), List.of(new Pumparound(10, 8), new Pumparound(11, 9)),
-                                new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.STANDARD), ejector, kettle, ColumnComponents.Units.ONE)));
+                                under(vacuum, new ColumnComponents(condenser, pump, List.of(Pump.STANDARD, Pump.STANDARD), vacuum != null, kettle, ColumnComponents.Units.ONE))));
                     }
         return out;
     }
 
+    private static ColumnComponents under(ColumnComponents.Vacuum vacuum, ColumnComponents c) {
+        return vacuum == null ? c : c.withVacuum(vacuum);
+    }
+
     private static String label(ColumnTrays t) {
         var c = t.components();
-        return c.condenser() + " " + c.refluxPump() + (c.ejector() ? " ejector" : "") + (c.kettle() ? " kettle" : "") + " trays " + t.trays() + " draws " + t.draws() + " steam " + t.steam() + " PAs " + t.pumparounds();
+        return c.condenser() + " " + c.refluxPump() + (c.ejector() ? " " + c.vacuum() : "") + (c.kettle() ? " kettle" : "") + " trays " + t.trays() + " draws " + t.draws() + " steam " + t.steam() + " PAs " + t.pumparounds();
     }
 
     /** One drawn part for each slot of the assembly's blueprint, no more: the block reads the design by the same numbers. */
@@ -57,7 +61,7 @@ class AssemblyBlockTest {
             assertEquals(slots.size(), drawn.size(), "one part each: " + label(trays));
             for (var slot : slots) seen.add(slot.part());
         }
-        assertTrue(seen.containsAll(List.of("ejector", "reboiler", "pa_cooler", "pa_pump", "steam_valve", "draw_valve", "trim_condenser")), "every optional slot: " + seen);
+        assertTrue(seen.containsAll(List.of("ejector", "motive_valve", "vacuum_pump", "water_pump", "draw_pump", "bottoms_pump", "reboiler", "pa_cooler", "pa_pump", "steam_valve", "draw_valve", "trim_condenser")), "every optional slot: " + seen);
     }
 
     /**

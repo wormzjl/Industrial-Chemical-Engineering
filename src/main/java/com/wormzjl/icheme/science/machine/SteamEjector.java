@@ -19,6 +19,12 @@ public record SteamEjector(double suction) {
      * there (their 120 kPa): {@code EjectorUnit}'s defaults read them.
      */
     public static final double RATED_MOTIVE = 1e6, RATED_DISCHARGE = 1.2e5;
+    /** The ambient pressure, Pa ({@code PhaseLayout.AMBIENT_PRESSURE}): what a set must discharge to. */
+    private static final double AMBIENT = 101325;
+    /** The least motive pressure on which a set still discharges to the ambient, Pa: {@link #maximumDischarge} read backwards, 844 kPa. */
+    public static final double LEAST_MOTIVE = RATED_MOTIVE * AMBIENT / RATED_DISCHARGE;
+    /** The temperature of the dry air a set is rated on, K (20 °C, the vendors' air equivalent), and the gas constant, J/(mol K). */
+    private static final double RATED_AIR = 293.15, GAS_CONSTANT = 8.314462618;
     /**
      * The vacuum suction speed, m/s, from {@link #SPEED_EDGE} bara up, and below it {@code SPEED (SPEED_EDGE / P_s)^SPEED_EXPONENT}
      * ([KARM]; batch 2026-11-10-steam-ejector-flow, owner "Yes, correlation"): the numbers of the sheet's {@code Limit.VACUUM_SPEED}
@@ -66,6 +72,16 @@ public record SteamEjector(double suction) {
     public double capacity(double suctionPressure, double motivePressure, double delivered) {
         if (!(suctionPressure > 0) || !(delivered > 0)) return 0;
         return Math.min(1, delivered) * motiveShare(motivePressure) * area() * speed(suctionPressure);
+    }
+
+    /**
+     * The motive steam a set in service draws, kg/s, at suction pressure {@code suctionPressure} Pa: the sheet's law on dry air
+     * filling the set's whole curve, from the suction to the rated discharge on rated steam. A nozzle passes its steam whatever
+     * the set lifts, so a set that lifts little draws no less (batch 2026-12-22-test-world-vacuum-unit).
+     */
+    public double ratedSteam(double suctionPressure) {
+        double air = capacity(suctionPressure, RATED_MOTIVE, 1) * suctionPressure * 1e-3 * EjectorLaw.AIR / (GAS_CONSTANT * RATED_AIR);
+        return EjectorLaw.steam(air, 0, RATED_MOTIVE, suctionPressure, Math.max(RATED_DISCHARGE, suctionPressure), Double.POSITIVE_INFINITY);
     }
 
     /** The motive nozzle's bore, m. */

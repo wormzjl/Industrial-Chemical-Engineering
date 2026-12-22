@@ -44,7 +44,8 @@ public final class ColumnPower implements ColumnOperation.Power {
     @Override
     public boolean pump(long mover, double share, double volumeFlow, double density, long tick) {
         var r = topology.active().get(mover);
-        if (r == null || !(r.device().control() instanceof FlowControl.Mover m)) return true;
+        // A steam ejector has no shaft: its motive steam is the column's own inlet.
+        if (r == null || !(r.device().control() instanceof FlowControl.Mover m) || m instanceof FlowControl.Ejector) return true;
         // A held casing has no slice of its own: its column books its rated shaft power at the share it runs, read on the
         // liquid it pumps (owner decision D5 of the Codex GUI/runtime review: rho g Q_r H_r / eta at the rated head and flow,
         // InlineMovers.ratedShaftPower, through the shaft power function every driver's charge reads); with no density yet

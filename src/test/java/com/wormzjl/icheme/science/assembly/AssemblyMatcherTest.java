@@ -91,6 +91,7 @@ class AssemblyMatcherTest {
             var ejector = g.unit(Kind.EJECTOR, SUCTION, DISCHARGE, MOTIVE);
             units.put("ejector", ejector);
             g.pipe(overhead, port(ejector, SUCTION));
+            g.outside(port(ejector, MOTIVE), valveBack());
             overhead = port(ejector, DISCHARGE);
         }
         Unit condenser;
@@ -122,7 +123,9 @@ class AssemblyMatcherTest {
             g.pipe(port(receiver, VAPOUR_OUTLET), port(vacuum, SUCTION));
             g.outside(port(vacuum, DISCHARGE), valve());
         } else g.outside(port(receiver, VAPOUR_OUTLET), valve());
-        product(g, c, units, "water_pump", port(receiver, BOOT_DRAIN));
+        // Behind an ejector the receiver stands at the ejector's discharge: its water needs no pump.
+        if (c.vacuumPump()) product(g, c, units, "water_pump", port(receiver, BOOT_DRAIN));
+        else g.outside(port(receiver, BOOT_DRAIN), valve());
 
         var refluxBranches = new Out[]{new Out(List.of(valve()), port(column, REFLUX)), new Out(List.of(valve()), null)};
         if (c.refluxPump() == Pump.STANDARD) {
@@ -167,9 +170,9 @@ class AssemblyMatcherTest {
         return new Plant(trays, g, units);
     }
 
-    /** A liquid product's line out through its valve, under a vacuum pump behind a pump of the reflux pump's kind. */
+    /** A liquid product's line out through its valve, under a vacuum behind a pump of the reflux pump's kind. */
     private static void product(TestGraph g, ColumnComponents c, Map<String, Unit> units, String name, Port from) {
-        if (!c.vacuumPump()) g.outside(from, valve());
+        if (!c.ejector()) g.outside(from, valve());
         else if (c.refluxPump() == Pump.IN_LINE) g.outside(from, inlinePump(), valve());
         else {
             var pump = g.unit(Kind.PUMP, SUCTION, DISCHARGE);
@@ -208,6 +211,34 @@ class AssemblyMatcherTest {
         var asked = trays(Condenser.EXCHANGER, true, false, List.of(SUMP), Pump.STANDARD, 1, List.of());
         var report = AssemblyMatcher.match(ColumnBlueprint.of(asked.withComponents(asked.components().withVacuum(ColumnComponents.Vacuum.LIQUID_RING))), built.graph(), built.unit("column"), Set.of());
         for (var slot : List.of(VACUUM_PUMP, WATER_PUMP, drawPump(1), BOTTOMS_PUMP)) assertSlot(report, slot, State.MISSING);
+    }
+
+    /**
+     * A column on a steam ejector (batch 2026-12-22-test-world-vacuum-unit): complete with the ejector's motive steam through a
+     * valve and a pump before the valve of every draw and of the bottoms; the receiver's water leaves through its valve alone. A
+     * steam line without a valve leaves the motive valve missing alone, and a valve that points away from the nozzle is backwards.
+     */
+    @Test
+    void aColumnOnAnEjectorTakesItsMotiveSteamThroughAValve() {
+        for (var condenser : Condenser.values())
+            for (boolean kettle : new boolean[]{false, true})
+                for (int draws = 0; draws <= 2; draws++) {
+                    var trays = trays(condenser, true, kettle, kettle ? List.of() : List.of(SUMP), Pump.STANDARD, draws, List.of(Pump.STANDARD));
+                    var plant = ideal(trays);
+                    var report = plant.match();
+                    assertTrue(report.complete(), () -> trays + " -> " + report.slots());
+                    assertEquals(plant.units().size(), report.members().size(), trays::toString);
+                    for (var slot : List.of(MOTIVE_VALVE, BOTTOMS_PUMP, WATER_VALVE)) assertEquals(State.OK, report.slot(slot).state());
+                    if (draws == 2) assertEquals(State.OK, report.slot(drawPump(2)).state());
+                    assertFalse(report.slots().stream().anyMatch(s -> s.slot().equals(WATER_PUMP) || s.slot().equals(VACUUM_PUMP)));
+                }
+        var trays = trays(Condenser.EXCHANGER, true, false, List.of(SUMP), Pump.STANDARD, 1, List.of());
+        var bare = ideal(trays);
+        bare.graph().outside(port(bare.unit("ejector"), MOTIVE));
+        assertOnly(bare.match(), MOTIVE_VALVE, State.MISSING);
+        var turned = ideal(trays);
+        turned.graph().outside(port(turned.unit("ejector"), MOTIVE), valve());
+        assertOnly(turned.match(), MOTIVE_VALVE, State.VALVE_REVERSED);
     }
 
     private static void assertSlot(AssemblyReport report, Slot slot, State state) {

@@ -45,6 +45,7 @@ public final class ColumnStarts {
             case "distillate_valve" -> Port.DISTILLATE;
             case "draw_valve" -> Port.DRAW;
             case "bottoms_valve" -> Port.BOTTOMS;
+            case "motive_valve" -> Port.MOTIVE;
             default -> null;
         };
     }
@@ -57,9 +58,6 @@ public final class ColumnStarts {
         var trays = shape.trays();
         var point = trays.operating();
         if (point == null) return refused(Refusal.NO_SAVED_POINT.text());
-        // A vacuum pump on the receiver holds a vacuum top that runs; a steam ejector's motive steam has no port of the column yet.
-        boolean pumped = trays.components().vacuumPump();
-        if (trays.components().ejector() && !pumped) return refused(Refusal.VACUUM.text());
         var entry = AssemblyStore.of(level).entry(origin.asLong());
         if (entry == null || entry.status() != Status.COMPLETE || entry.report() == null) return refused(Refusal.INCOMPLETE.text());
         String dimension = master.dimension();
@@ -69,12 +67,12 @@ public final class ColumnStarts {
             var front = NozzlePorts.front(p);
             nozzles.add(Positions.of(level, origin.offset(front.x(), front.y(), front.z())));
         }
-        // The powered members (W5): under vacuum, the pumps the products leave through too, which their ports stand behind.
+        // The powered members (W5): under vacuum, what holds it and the pumps the products leave through too, which their ports stand behind.
         var pumps = new ArrayList<java.util.List<Long>>();
         for (int i = 1; i <= trays.pumparounds().size(); i++) pumps.add(movers(level, world, entry, ColumnBlueprint.pumparoundPump(i)));
         var products = new ArrayList<ColumnUnit.ProductPump>();
-        if (pumped) {
-            product(products, Port.OFF_GAS, 0, movers(level, world, entry, ColumnBlueprint.VACUUM_PUMP));
+        if (trays.components().ejector()) {
+            product(products, Port.OFF_GAS, 0, movers(level, world, entry, trays.components().vacuumPump() ? ColumnBlueprint.VACUUM_PUMP : ColumnBlueprint.EJECTOR));
             product(products, Port.SOUR_WATER, 0, movers(level, world, entry, ColumnBlueprint.WATER_PUMP));
             for (int i = 1; i <= trays.draws().size(); i++) product(products, Port.DRAW, i - 1, movers(level, world, entry, ColumnBlueprint.drawPump(i)));
             product(products, Port.BOTTOMS, 0, movers(level, world, entry, ColumnBlueprint.BOTTOMS_PUMP));
@@ -95,9 +93,10 @@ public final class ColumnStarts {
             var back = net.minecraft.core.Direction.valueOf(toward.name()).getOpposite();
             var cell = new PhysicalFluidTopology.Position(dimension, at.getX() + back.getStepX(), at.getY() + back.getStepY(), at.getZ() + back.getStepZ());
             var c = PortConditions.estimate(point, trays, port, index);
-            var lifting = lifted.lifting(port, index);
-            var lift = lifting.isEmpty() ? null : world.registrations().get(lifting.getFirst());
-            double pressure = lift != null && lift.device().control() instanceof FlowControl.Mover mover ? ProductDelivery.pressure(c.pressure(), mover, Double.NaN) : c.pressure();
+            double pressure = ProductDelivery.pressure(lifted, id -> {
+                var lift = world.registrations().get(id);
+                return lift != null && lift.device().control() instanceof FlowControl.Mover mover ? mover : null;
+            }, port, index, c.pressure(), Double.NaN);
             spots.add(new FluidWorldAuthority.PortSpot(port, index, valve.device().id(), cell, toward, pressure, c.temperature()));
         }
         // A water-cooled condenser's sides: the column holds its process side, its water side stays in the network (C6b);

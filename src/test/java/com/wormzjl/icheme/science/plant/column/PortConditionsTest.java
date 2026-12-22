@@ -60,5 +60,6 @@ class PortConditionsTest {
 
     @Test void theCondensersPortsStandAtTheTopPressure() {
         for (var port : List.of(Port.OFF_GAS, Port.SOUR_WATER, Port.DISTILLATE)) assertEquals(TOP, pressure(port, 0), port.name());
+        assertEquals(844_375, pressure(Port.MOTIVE, 0), 1, "an ejector's steam where it still discharges to the ambient, whatever the top");
     }
 }

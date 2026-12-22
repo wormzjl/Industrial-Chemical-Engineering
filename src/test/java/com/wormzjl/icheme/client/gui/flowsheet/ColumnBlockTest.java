@@ -100,6 +100,8 @@ class ColumnBlockTest {
                                         json.addProperty("condenser_units", 1 + r.nextInt(ColumnComponents.MAX_UNITS));
                                         json.addProperty("kettle_units", 1 + r.nextInt(ColumnComponents.MAX_UNITS));
                                         for (var row : pumparounds) row.getAsJsonObject().addProperty("units", 1 + r.nextInt(ColumnComponents.MAX_UNITS));
+                                        // What draws a vacuum top: the ejector, or a pump of either kind on the receiver.
+                                        json.addProperty(ColumnDoor.VACUUM, ColumnComponents.Vacuum.values()[r.nextInt(ColumnComponents.Vacuum.values().length)].name());
                                         check.accept(new Params(json));
                                     }
         assertTrue(count > 5000, "the sweep ran: " + count);
@@ -237,7 +239,7 @@ class ColumnBlockTest {
             assertEquals(slots.size(), drawn.size(), "one part each: " + label(door));
             for (var slot : slots) seen.add(slot.part());
         });
-        assertTrue(seen.containsAll(List.of("ejector", "reboiler", "pa_cooler", "pa_pump", "steam_valve", "draw_valve")), "the sweep reached every optional slot: " + seen);
+        assertTrue(seen.containsAll(List.of("ejector", "motive_valve", "vacuum_pump", "water_pump", "draw_pump", "bottoms_pump", "reboiler", "pa_cooler", "pa_pump", "steam_valve", "draw_valve")), "the sweep reached every optional slot: " + seen);
     }
 
     @Test

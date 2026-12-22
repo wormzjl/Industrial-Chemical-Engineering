@@ -38,7 +38,7 @@ import java.util.Objects;
  */
 public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean running,Setpoints setpoints,List<Station> stations,Totals totals,List<Long> condensers,State state,boolean leaving,double airSurface,Utilities utilities,Members members,
                          double trayFouling,double wallLoss,Metallurgy material) {
-    /** The most stations a saved unit may hold. A column has at most eleven today (ColumnTrays): a feed, two steams, an off-gas, a sour water, a distillate, four draws, a bottoms. */
+    /** The most stations a saved unit may hold. A column has at most twelve today (ColumnTrays): a feed, two steams, an ejector's motive steam, an off-gas, a sour water, a distillate, four draws, a bottoms. */
     public static final int MAXIMUM_STATIONS=16;
     /** The most condenser water sides: one a shell, as many as a design's condenser count allows. */
     public static final int MAXIMUM_CONDENSERS=com.wormzjl.icheme.science.equipment.ColumnComponents.MAX_UNITS;
@@ -158,6 +158,8 @@ public record ColumnUnit(long id,PhysicalFluidTopology.Position master,boolean r
      * The pump product {@code port} number {@code index} (from 0) leaves a column under vacuum through, before its boundary valve
      * (batch 2026-12-22-test-world-vacuum-unit): the vacuum pump for the off gas, the water pump for the sour water, a side
      * draw's and the bottoms' own; its movers, one a casing in parallel. The distillate leaves through the reflux pump.
+     * On a steam ejector, the ejector for the off gas: it stands before the condenser, so the receiver's gas and water leave at its
+     * discharge ({@link ProductDelivery}).
      */
     public record ProductPump(Port port,int index,List<Long> movers) {
         public ProductPump {

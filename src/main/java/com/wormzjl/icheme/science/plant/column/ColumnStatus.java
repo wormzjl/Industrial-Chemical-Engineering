@@ -62,8 +62,10 @@ public final class ColumnStatus {
         if (passing == null || binding != null)
             out.append(passing == null ? "" : "; ").append(binding == null ? "RUNNING" : String.format(Locale.ROOT, "LIMITED: %s, %.0f %%", binding.condition().word, 100 * alpha));
         if (!Double.isNaN(fans)) out.append(String.format(Locale.ROOT, "; air fans %.0f %%, %.1f kW", 100 * fans, fanPower / 1000));
-        var steam = Condition.find(conditions, Condition.STEAM_SHORT);
-        if (steam != null && !steam.text().isEmpty()) out.append(", ").append(steam.text());
+        for (var inlet : List.of(Condition.STEAM_SHORT, Condition.MOTIVE_SHORT)) {
+            var steam = Condition.find(conditions, inlet);
+            if (steam != null && !steam.text().isEmpty()) out.append(", ").append(steam.text());
+        }
         String line = pending == null ? out.toString() : "RE-SOLVING: " + pending.text() + "; " + out;
         var notes = new StringBuilder(line);
         // The notices and refusals, after the line, in the order they matter: a refusal, then what the solve or the plan said.
