@@ -384,7 +384,7 @@ class PlantSourcesTest {
             assertEquals(ports.get(nozzle.ordinal()), endpoint.port());
             assertEquals(PlantSheet.Node.open(id, ""), desalterNode(id, Map.of()));
             assertNull(desalterNode(DesalterCut.identity(1, nozzle, false), Map.of(1L, "a")));
-            var boundary = PlantSheet.Node.open(10 + nozzle.ordinal(), nozzle.inlet ? PlantSheet.SOURCE : PlantSheet.SINK);
+            var boundary = PlantSheet.Node.open(10 + nozzle.ordinal(), nozzle.inlet() ? PlantSheet.SOURCE : PlantSheet.SINK);
             islands.add(new PlantSheet.Island(List.of(endpoint, boundary),
                     List.of(new PlantSheet.Run(100 + nozzle.ordinal(), 0, 1, null, null, Double.NaN))));
         }

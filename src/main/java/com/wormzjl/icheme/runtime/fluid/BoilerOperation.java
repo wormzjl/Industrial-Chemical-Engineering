@@ -36,7 +36,7 @@ import java.util.function.LongFunction;
  * Mass, components, tags and energy move between the drum and the accounts, or arrive as heat: exact by construction, since
  * each credit is debited at the very enthalpy it states. The table's error shows only in the drum's pressure and temperature.
  */
-public final class BoilerOperation {
+public final class BoilerOperation implements LoggedUnitCut.Cycles {
     /** A cycle each 5 s of online time, the desalter's. */
     public static final int CYCLE_TICKS=PortAccounts.CYCLE_TICKS;
     /** The notices a unit's status names. */
@@ -149,20 +149,20 @@ public final class BoilerOperation {
 
     // ---------------- runs ----------------
 
-    Run unit(long boiler) {
+    @Override public Run unit(long boiler) {
         var r=runs.get(boiler);if(r!=null)return r;
         r=restore(boiler);runs.put(boiler,r);schedule();
         return r;
     }
-    boolean cycledThrough(long boiler,long tick){return unit(boiler).nextCycle>tick;}
-    long nextCycle(long boiler){var r=runs.get(boiler);return r==null?Long.MAX_VALUE:r.nextCycle;}
+    @Override public boolean cycledThrough(long boiler,long tick){return unit(boiler).nextCycle>tick;}
+    @Override public long nextCycle(long boiler){var r=runs.get(boiler);return r==null?Long.MAX_VALUE:r.nextCycle;}
     /**
      * Unit {@code boiler}'s next cycle's tick for a replay's bound (BoilerCut#replayThrough), read without restoring its run:
      * the run's, else its saved state's (what a restore gives), else none. A certified port island has one of them (a slice
      * restores the run first), and the value moves only at a cycle, which re-weighs the port islands.
      */
-    long cycleDue(long boiler){var r=runs.get(boiler);if(r!=null)return r.nextCycle;var u=topology.boiler(boiler);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
-    void forget(long boiler){runs.remove(boiler);kettles.forget(boiler);}
+    @Override public long cycleDue(long boiler){var r=runs.get(boiler);if(r!=null)return r.nextCycle;var u=topology.boiler(boiler);var s=u==null?null:u.state();return s==null?Long.MAX_VALUE:s.nextCycle();}
+    @Override public void forget(long boiler){runs.remove(boiler);kettles.forget(boiler);}
     /** Inlet {@code nozzle}'s plan in force for boiler {@code boiler}, kg/s: the feed's target, or the fuel's. */
     double inletPlan(long boiler,BoilerCut.Nozzle nozzle){var r=unit(boiler);return nozzle==BoilerCut.Nozzle.FEEDWATER?r.feed:nozzle==BoilerCut.Nozzle.FUEL?r.fuel:0;}
     private Run restore(long boiler) {
@@ -184,8 +184,8 @@ public final class BoilerOperation {
         for(var r:runs.values())next=Math.min(next,r.nextCycle>now?r.nextCycle:now+CYCLE_TICKS);
         coordinator.schedule(IslandScheduler.Kind.BOILER_CYCLE,next,this::due);
     }
-    void booked(){booked=true;}
-    void decide() {
+    @Override public void booked(){booked=true;}
+    @Override public void decide() {
         if(cycling)return;
         drain();
         if(booked){booked=false;due();}

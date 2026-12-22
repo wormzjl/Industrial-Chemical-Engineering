@@ -1223,13 +1223,13 @@ final class FluidFacts {
         }
         // A desalter unit's outlet generators deliver what the unit holds anywhere, and water (DesalterCut.compounds).
         for(var u:desalters.values())for(var n:DesalterCut.Nozzle.values()) {
-            var p=new DesalterCut.Port(u.id(),n,true);if(!p.generator())continue;
+            var p=DesalterCut.port(u.id(),n);if(!p.generator())continue;
             var outlet=delivers.computeIfAbsent(p.id(),ignored->new HashSet<>());outlet.add("Water");
             for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));}
         }
         // A boiler unit's steam and blowdown generators deliver what the unit holds anywhere, and water (BoilerCut.compounds).
         for(var u:boilers.values())for(var n:BoilerCut.Nozzle.values()) {
-            var p=new BoilerCut.Port(u.id(),n,true);if(!p.generator())continue;
+            var p=BoilerCut.port(u.id(),n);if(!p.generator())continue;
             var outlet=delivers.computeIfAbsent(p.id(),ignored->new HashSet<>());outlet.add("Water");
             for(var h:u.holdings()){var held=h.account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));}
         }
@@ -1239,7 +1239,7 @@ final class FluidFacts {
             var held=u.held(u.account(port)).account().moles();for(int i=0;i<held.length;i++)if(held[i]>0)outlet.add(basis.components().get(i));
         }
         // A reactor's effluent generator delivers what the unit holds and the compounds a bed makes (ReactorCut.compounds).
-        for(var u:reactors.values()){var p=new ReactorCut.Port(u.id(),ReactorCut.Nozzle.EFFLUENT,true);delivers.computeIfAbsent(p.id(),ignored->new HashSet<>()).addAll(ReactorCut.delivers(u,basis.components()));}
+        for(var u:reactors.values()){var p=ReactorCut.port(u.id(),ReactorCut.Nozzle.EFFLUENT);delivers.computeIfAbsent(p.id(),ignored->new HashSet<>()).addAll(ReactorCut.delivers(u,basis.components()));}
         PhysicalRegistry.addBurnerSinks(registrations.values(),stock,model);
         DesalterCut.boundaries(registrations.values(),stock,model);
         BoilerCut.boundaries(registrations.values(),stock,model);

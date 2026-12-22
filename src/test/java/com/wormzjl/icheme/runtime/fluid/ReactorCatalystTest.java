@@ -38,7 +38,7 @@ class ReactorCatalystTest {
         var faces = Map.of(ReactorCut.Nozzle.FEED, PhysicalFluidTopology.Direction.WEST, ReactorCut.Nozzle.HYDROGEN, PhysicalFluidTopology.Direction.EAST,
                 ReactorCut.Nozzle.QUENCH, PhysicalFluidTopology.Direction.SOUTH, ReactorCut.Nozzle.EFFLUENT, PhysicalFluidTopology.Direction.NORTH);
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
-        for (var n : ReactorCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
+        for (var n : ReactorCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port()));
         var x = facts(outletSet);
         long id = w.placeReactor(node, ports, ReactorWorldClosureTest.SHELL, x);
         w.runTo(w.ledger.onlineTick() + 20);

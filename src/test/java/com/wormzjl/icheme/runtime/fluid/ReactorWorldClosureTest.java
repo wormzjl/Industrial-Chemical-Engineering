@@ -92,7 +92,7 @@ class ReactorWorldClosureTest {
             for (var b : result.boundaries()) {
                 if (b.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE) continue;
                 var p = ReactorCut.port(b.nodeId());
-                if (p == null || p.reactor() != reactor) continue;
+                if (p == null || p.unit() != reactor) continue;
                 var n = PortAccounts.onWorld(island, own, axis, b.moles());
                 var sum = sums.computeIfAbsent(b.nodeId(), k -> new double[axis.size()]);
                 for (int i = 0; i < n.length; i++) {
@@ -185,7 +185,7 @@ class ReactorWorldClosureTest {
         var faces = Map.of(ReactorCut.Nozzle.FEED, PhysicalFluidTopology.Direction.WEST, ReactorCut.Nozzle.HYDROGEN, PhysicalFluidTopology.Direction.EAST,
                 ReactorCut.Nozzle.QUENCH, PhysicalFluidTopology.Direction.SOUTH, ReactorCut.Nozzle.EFFLUENT, PhysicalFluidTopology.Direction.NORTH);
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
-        for (var n : ReactorCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
+        for (var n : ReactorCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port()));
         long id = w.placeReactor(node, ports, SHELL, x);
         w.runTo(w.ledger.onlineTick() + 20);
         if (kg > 0) {

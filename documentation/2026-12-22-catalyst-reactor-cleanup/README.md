@@ -15,6 +15,7 @@ interactions".
 | Document | Holds |
 |---|---|
 | [CATALYST_REACTOR_CLEANUP_REVIEW.md](CATALYST_REACTOR_CLEANUP_REVIEW.md) | The result, the owner's questions, the choices open to a veto, the findings |
+| [UNIT_CUT_REVIEW.md](UNIT_CUT_REVIEW.md) | One port-account class for the desalter, boiler, reactor and tower: what merged, what differed |
 
 ## Code areas
 
@@ -23,6 +24,7 @@ interactions".
 - The reactor's pages: `ReactorColumn`, `FluidDeviceScreen` (page Controls), `FluidNetwork.reactorSets`.
 - The designer: `TrickleBedDoor`, `ReactorGlass`, `ReactorElevation`, `ReactorFigure`.
 - The engine: `ReactorOperation`, `ReactorCatalyst`, `ViewBuilder.reactorView`, `BedCycle`, `BedBands`, `BedTable`, `ReactorDesign.standardValveCapacity`.
+- The cut units' line side: `UnitCut`, `LoggedUnitCut`, `UnitPorts`; `DesalterCut`, `BoilerCut`, `ReactorCut`, `TowerCut` on them.
 - Pages follow an engine edit: `FluidPresentation.consumers`, `FluidWorldAuthority.engineEdit`.
 
 ## Verification
@@ -36,6 +38,10 @@ interactions".
 - GameTest batches `catalyst` and `reactor`: 7 of 7, on the final code.
 - Renders of the shop, the loading menu, the reactor's pages and the designer (`tools/heat-gui-renders`), light and dark, at
   464 by 254 and in the 320 by 240 window, before and after (`tmp/merge-review/`, not tracked).
+- The shared cut-unit class (`select --since 8dc667746`, no FULL line): `test` 363 classes, `holdGates` 5, `equipmentGates` 1, all
+  passed on the first run, every reference exact; GameTest batches `reactor`, `catalyst`, `shell-boiler`, `shell-boiler-ports`,
+  `kettle-steam`, `kettle-steam-later`, `cooling-tower`, `plant-sheet`, `plant-sheet-boiler`, `plant-sheet-tower`: 15 of 15. No
+  batch is named after the desalter; its unit tests cover it.
 - Not run: the final lane, a campaign, a client check.
 
 ## Results that moved
@@ -48,9 +54,9 @@ interactions".
 ## Open
 
 - The owner's questions Q1 to Q7 in the review.
-- The port-account machinery written three times (`ReactorCut`, `DesalterCut`, `BoilerCut`) and in part a fourth (`TowerCut`): about 500 lines, its own batch.
 - Not seen in a client: judged by tests and software renders.
 
 ## History
 
 - 2026-12-22: review and fixes `138d686bb`, translations `49321a04e`, cleanup `be3349959`, the tour stop `923cabb9f`.
+- 2026-12-22: one port-account class for the cut units (owner: "Do this task here"); no result moved.

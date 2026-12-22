@@ -47,7 +47,7 @@ import java.util.function.LongFunction;
  * tags and energy move between the accounts or are booked as made: exact by construction. The reactor only simulates:
  * nothing here searches for a temperature, a flow or a size.
  */
-public final class ReactorOperation {
+public final class ReactorOperation implements LoggedUnitCut.Cycles {
     /** A cycle each 5 s of online time, the column's. */
     public static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
     /** A table applies at the second cycle after it was asked, as a desalter's does. */
@@ -315,7 +315,7 @@ public final class ReactorOperation {
     // ---------------- runs ----------------
 
     /** Unit {@code reactor}'s run, made where it has none: from its saved state where it holds one this world can use. */
-    Run unit(long reactor) {
+    @Override public Run unit(long reactor) {
         var r = runs.get(reactor);
         if (r != null) return r;
         r = restore(reactor);
@@ -325,17 +325,17 @@ public final class ReactorOperation {
         return r;
     }
 
-    boolean cycledThrough(long reactor, long tick) {
+    @Override public boolean cycledThrough(long reactor, long tick) {
         return unit(reactor).nextCycle > tick;
     }
 
-    long nextCycle(long reactor) {
+    @Override public long nextCycle(long reactor) {
         var r = runs.get(reactor);
         return r == null ? Long.MAX_VALUE : r.nextCycle;
     }
 
     /** Unit {@code reactor}'s next cycle for a replay's bound, read without restoring its run (as {@link DesalterOperation#cycleDue}). */
-    long cycleDue(long reactor) {
+    @Override public long cycleDue(long reactor) {
         var r = runs.get(reactor);
         if (r != null) return r.nextCycle;
         var u = topology.reactor(reactor);
@@ -343,7 +343,7 @@ public final class ReactorOperation {
         return s == null ? Long.MAX_VALUE : s.nextCycle();
     }
 
-    void forget(long reactor) {
+    @Override public void forget(long reactor) {
         var r = runs.remove(reactor);
         if (r != null) {
             unsent.remove(r);
@@ -432,11 +432,11 @@ public final class ReactorOperation {
         coordinator.schedule(IslandScheduler.Kind.REACTOR_CYCLE, next, this::due);
     }
 
-    void booked() {
+    @Override public void booked() {
         booked = true;
     }
 
-    void decide() {
+    @Override public void decide() {
         if (cycling) return;
         resend();
         if (booked) {
@@ -638,7 +638,7 @@ public final class ReactorOperation {
 
     /** What an account gave a cycle: moles on the world list, energy, inert solids and tags (null untagged). */
     private record Take(double[] moles, double energy, SolidInventory solids, TagSet tags) {
-        static Take of(ReactorCut.Held h, double share, TagModel model) {
+        static Take of(UnitCut.Contents h, double share, TagModel model) {
             return new Take(h.moles(), h.energy(), h.solids(), h.tags()).times(share, model);
         }
 
@@ -679,9 +679,9 @@ public final class ReactorOperation {
         Long effluent = owner.apply(ReactorCut.identity(r.unit, ReactorCut.Nozzle.EFFLUENT, true));
         double share = Math.max(0, Math.min(1, cut.room(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, effluent == null ? 0 : sliceSeconds(effluent))));
         if (share < 1) notices.add(EFFLUENT_FULL + ": the effluent line takes less than the bed gives; its account fills");
-        var feed = Take.of(cut.held(r.unit, ReactorCut.Nozzle.FEED, tick), share, tags);
-        var hydrogen = Take.of(cut.held(r.unit, ReactorCut.Nozzle.HYDROGEN, tick), share, tags);
-        var quenchHeld = Take.of(cut.held(r.unit, ReactorCut.Nozzle.QUENCH, tick), share, tags);
+        var feed = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.FEED, tick), share, tags);
+        var hydrogen = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.HYDROGEN, tick), share, tags);
+        var quenchHeld = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.QUENCH, tick), share, tags);
 
         // Oxygen in the intake: with anything that burns it is refused, the intake passing unconverted; alone, it burns
         // the catalyst's coke and sulfide. Neither runs the bed's table. Read on what the cycle takes, the quench at its sets,

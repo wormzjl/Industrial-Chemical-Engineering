@@ -126,7 +126,7 @@ class DesalterOperationTest {
                 else if (nitrogen >= 0) assertEquals(0, node.inventory().moles()[nitrogen], 0, n + ": junction " + node.id() + " holds no nitrogen");
             }
             System.out.println("PORT_ISLAND nozzle=" + n + " compounds=" + w.coordinator.model(island).components() + " junctions=" + junctions + " placeholders=" + placeholders);
-            if (!n.inlet) {
+            if (!n.inlet()) {
                 assertTrue(junctions > 0, n + ": the outlet's line has a junction");
                 assertEquals(junctions, placeholders, n + ": nothing has reached the outlet's line, its junctions placeholders");
             }
@@ -167,7 +167,7 @@ class DesalterOperationTest {
             for (var e : w.cut.logs(id)) {
                 if (e.start() == e.end()) continue;
                 if (!seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()))) continue;
-                assertEquals(e.nozzle().inlet, e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
+                assertEquals(e.nozzle().inlet(), e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
                 double[] into = e.arrival() ? in : out, nozzle = by[e.nozzle().ordinal()];
                 var m = e.moles();
                 for (int i = 0; i < m.length; i++) { into[i] += m[i]; nozzle[i] += m[i]; }

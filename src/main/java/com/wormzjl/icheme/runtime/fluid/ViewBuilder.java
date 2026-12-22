@@ -586,7 +586,7 @@ final class ViewBuilder {
             int index=seen.merge(port.port(),1,Integer::sum)-1;
             var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
             var nozzle=DesalterCut.Nozzle.of(port.port(),index);
-            long node=nozzle==null?0:new DesalterCut.Port(id,nozzle,true).id();
+            long node=nozzle==null?0:DesalterCut.port(id,nozzle).id();
             Long island=nozzle==null?null:authority.registry.portOwner(node);
             FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
             Integer at=ix==null?null:ix.nodes.get(node);
@@ -789,7 +789,7 @@ final class ViewBuilder {
         if(nozzle==null||sample==null)return null;
         String role=switch(nozzle){case FEEDWATER->"FEED";case STEAM->"VAPOUR_OUTLET";case BLOWDOWN->"LIQUID_OUTLET";case FUEL,RELIEF->null;};
         if(role==null)return null;
-        var along=nozzle.inlet?sample.entering():sample.leaving();var against=nozzle.inlet?sample.leaving():sample.entering();
+        var along=nozzle.inlet()?sample.entering():sample.leaving();var against=nozzle.inlet()?sample.leaving():sample.entering();
         var p=along!=null?along:against;if(p==null)return null;
         double rate=along!=null?p.massFlow():-p.massFlow();
         return new FluidView.Port(role,p.temperature(),p.pressure(),rate,p.phaseMoles(),p.phaseVolumes(),p.solids(),p.contents());

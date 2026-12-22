@@ -17,7 +17,7 @@ import java.util.*;
  * mass logs) and its cycle's table and readings (on {@link ReactorOperation}). Shared data goes by reference; the solve's
  * working arrays are the worker's.
  */
-public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> zones, State state) {
+public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> zones, State state) implements LoggedUnitCut.Unit<ReactorCut.Nozzle, ReactorUnit.Entry, ReactorUnit> {
     /**
      * A zone's catalyst: its mass, kg; its design (null with none); its state (null with none). A zone with no catalyst passes
      * its stream.
@@ -93,7 +93,7 @@ public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> 
      * {@code end} (a cycle's take or credit is at one tick), by its mass. A reader asks a mass as of an earlier tick, or a rate;
      * the composition is read from the account itself ({@link ReactorCut}).
      */
-    public record Entry(ReactorCut.Nozzle nozzle, long start, long end, boolean arrival, double mass) {
+    public record Entry(ReactorCut.Nozzle nozzle, long start, long end, boolean arrival, double mass) implements LoggedUnitCut.Booking<ReactorCut.Nozzle> {
         public Entry {
             Objects.requireNonNull(nozzle);
             if (end < start || !(mass >= 0) || Double.isInfinite(mass)) throw new IllegalArgumentException("Invalid reactor booking");
@@ -116,11 +116,11 @@ public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> 
         return new ReactorUnit(id, list, Collections.nCopies(zones, Zone.EMPTY), null);
     }
 
-    DesalterUnit.Held held(ReactorCut.Nozzle nozzle) {
+    @Override public DesalterUnit.Held held(ReactorCut.Nozzle nozzle) {
         return accounts.get(nozzle.ordinal());
     }
 
-    ReactorUnit with(ReactorCut.Nozzle nozzle, DesalterUnit.Held held) {
+    @Override public ReactorUnit with(ReactorCut.Nozzle nozzle, DesalterUnit.Held held) {
         var list = new ArrayList<>(accounts);
         list.set(nozzle.ordinal(), held);
         return new ReactorUnit(id, list, zones, state);
@@ -130,12 +130,16 @@ public record ReactorUnit(long id, List<DesalterUnit.Held> accounts, List<Zone> 
         return new ReactorUnit(id, accounts, value, state);
     }
 
+    @Override public ReactorUnit withLogs(List<Entry> logs) {
+        return state == null ? this : withState(new State(state.nextCycle(), state.inForce(), state.pending(), state.lastAsked(), logs));
+    }
+
     ReactorUnit withState(State value) {
         return new ReactorUnit(id, accounts, zones, value);
     }
 
     /** The accounts: every place the unit holds fluid, for the world's totals (the catalyst's holdings are its facts', outside the fluid books). */
-    List<DesalterUnit.Held> holdings() {
+    @Override public List<DesalterUnit.Held> holdings() {
         return accounts;
     }
 }

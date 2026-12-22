@@ -259,7 +259,7 @@ class FluidFactsCompatTest {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-130);
         var faces=List.of(Direction.WEST,Direction.EAST,Direction.SOUTH,Direction.NORTH);
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
-        for(var n:ReactorCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        for(var n:ReactorCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port()));
         var x=new FluidDeviceSpec.Reactor(.6,new double[]{1.5,2},new double[]{150,200},1,new double[]{.02},new int[]{0,1},new double[]{.5,.75},true,60e5,new double[]{.015},2e4,4e4);
         long id=world.placeReactor(node,ports,ReactorWorldClosureTest.SHELL,x);
         world.runTo(world.ledger.onlineTick()+20);
@@ -302,7 +302,7 @@ class FluidFactsCompatTest {
         var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-100);
         var faces=List.of(Direction.WEST,Direction.NORTH,Direction.SOUTH,Direction.EAST);
         var ports=new ArrayList<PhysicalFluidTopology.Port>();
-        for(var n:BoilerCut.Nozzle.values())if(n.declared())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port));
+        for(var n:BoilerCut.Nozzle.values())if(n.declared())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port()));
         // Its safety valve (batch 2026-12-09-boiler-revision, D4): its outlet a relief port on the top, at its default set.
         ports.add(new PhysicalFluidTopology.Port(node,Direction.UP,PassiveNetwork.PhasePort.VAPOR,PhysicalFluidTopology.ConnectionRole.RELIEF));
         long id=world.placeBoiler(node,ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_CYLINDER,1.2,4,0,0).withInternals(0,.9,.522),
