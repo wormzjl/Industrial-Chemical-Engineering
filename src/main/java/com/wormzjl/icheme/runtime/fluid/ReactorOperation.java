@@ -203,8 +203,6 @@ public final class ReactorOperation {
         Shown shown;
         /** A load or an unload since the last table asked: the {@code catalyst loaded} band. */
         boolean catalystMoved;
-        /** The layout the unit's zones were last fitted to ({@link #fit}); null: not yet. */
-        FluidDeviceSpec.Reactor fitted;
 
         Run(long unit, long nextCycle) {
             this.unit = unit;
@@ -331,6 +329,7 @@ public final class ReactorOperation {
             byCycle.remove(r);
         }
         steps.remove(reactor);
+        fitted.remove(reactor);
     }
 
     private long firstCycle(long unit) {
@@ -665,7 +664,7 @@ public final class ReactorOperation {
         if (!ReactorCut.cut(reg)) return;
         // the control loops' planned quench sets replace the stored ones for the cycle and the tables it asks (W4.3)
         var x = cut.planned(r.unit, reg.spec().reactor());
-        fit(r, reg.spec().reactor());
+        fit(r.unit, reg.spec().reactor());
         cut.replanned(r.unit, tick);
         double C = time().seconds(CYCLE_TICKS);
         var notices = new ArrayList<String>();
@@ -857,18 +856,25 @@ public final class ReactorOperation {
         if (x.designed() && catalyst && !oxidizing && flowing) request(r, tick, x, unit, feed, hydrogen, quench, valves, C, result);
     }
 
+    /** By unit, the layout its zones were last fitted to ({@link #fit}): the registration's own facts, by reference. */
+    private final Map<Long, FluidDeviceSpec.Reactor> fitted = new HashMap<>();
+
     /**
-     * The unit's zones and tables on the registration's layout {@code x} (review FR-04). A table, in force or in flight, solved on
+     * Unit {@code reactor}'s zones and tables on its registration's layout {@code x} (review FR-04), at each of its cycles and, for
+     * one that has no line and so no cycle, at {@link ReactorCut}'s pass over the units. A table, in force or in flight, solved on
      * another zone count is dropped, once: the cycle asks one on {@code x}. A zone {@code x} adds is an empty one. A zone it no longer
      * has, and the whole items a shortened zone has no room for, leave as items ({@link CatalystDrop}); where they cannot now
-     * (the vessel's chunk is not loaded), they stay the unit's and the next cycle asks again.
+     * (the vessel's chunk is not loaded), they stay the unit's and the next call asks again.
      */
-    private void fit(Run r, FluidDeviceSpec.Reactor x) {
-        if (r.fitted == x) return;
-        if (r.table != null && r.table.table().zones().size() != x.zones()) r.table = null;
-        r.pending.removeIf(p -> p.layout.zones() != x.zones());
-        if (r.pending.isEmpty()) unsent.remove(r);
-        var unit = cut.unit(r.unit);
+    void fit(long reactor, FluidDeviceSpec.Reactor x) {
+        if (fitted.get(reactor) == x) return;
+        var r = runs.get(reactor);
+        if (r != null) {
+            if (r.table != null && r.table.table().zones().size() != x.zones()) r.table = null;
+            r.pending.removeIf(p -> p.layout.zones() != x.zones());
+            if (r.pending.isEmpty()) unsent.remove(r);
+        }
+        var unit = cut.unit(reactor);
         var zones = new ArrayList<>(unit.zones());
         var out = new ArrayList<ReactorUnit.Zone>();
         if (zones.size() < x.zones()) {
@@ -889,12 +895,12 @@ public final class ReactorOperation {
             out.add(new ReactorUnit.Zone(kg, zone.design(), zone.state()));
             zones.set(z, left > 0 ? new ReactorUnit.Zone(left, zone.design(), zone.state()) : ReactorUnit.Zone.EMPTY);
         }
-        if (!out.isEmpty() && !catalystDrop.drop(r.unit, out)) return;
+        if (!out.isEmpty() && !catalystDrop.drop(reactor, out)) return;
         if (!zones.equals(unit.zones())) {
             topology.reactor(unit.withZones(zones));
-            r.catalystMoved = true;
+            catalystMoved(reactor);
         }
-        r.fitted = x;
+        fitted.put(reactor, x);
     }
 
     /** The items zone {@code z} of {@code x} has room for ({@link ReactorCatalyst#capacity}); no bound for a design the catalog refuses, whose bulk is not known. */

@@ -668,7 +668,7 @@ final class ViewBuilder {
             var zone=unit==null||z>=unit.zones().size()?null:unit.zones().get(z);
             var design=zone==null||!zone.holds()?null:zone.design();
             designNames.add(design==null?"":design.name());
-            if(zone!=null){sulfided[z]=zone.state().sulfided();sintered[z]=zone.state().sintered();coke[z]=zone.state().coke();}
+            if(zone!=null&&zone.holds()){sulfided[z]=zone.state().sulfided();sintered[z]=zone.state().sintered();coke[z]=zone.state().coke();}
             if(design!=null){
                 capacity[z]=ReactorCatalyst.capacity(x,z,design)*com.wormzjl.icheme.world.item.CatalystItem.KILOGRAMS;
                 try{double crush=com.wormzjl.icheme.science.catalyst.Pellet.of(design,com.wormzjl.icheme.science.material.MaterialRuntime.active().catalysts()).crushStrength();

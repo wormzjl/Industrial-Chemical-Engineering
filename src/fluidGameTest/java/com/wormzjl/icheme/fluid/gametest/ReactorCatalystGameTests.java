@@ -216,6 +216,124 @@ public final class ReactorCatalystGameTests {
         return world.reactorCatalystItems(unit, 0) == held ? null : "the zone holds " + world.reactorCatalystItems(unit, 0) + " at the end, not " + held;
     }
 
+    /** Whether every shell cell of {@code shape} at {@code origin} stands as that reactor's. */
+    private static boolean stands(net.minecraft.server.level.ServerLevel level, BlockPos origin, EquipmentShape shape) {
+        for (var c : ShapeRasterizer.layout(shape).shell())
+            if (!(level.getBlockEntity(origin.offset(c.x(), c.y(), c.z())) instanceof com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity shell)
+                    || !origin.equals(shell.origin()) || !shape.equals(shell.shape())) return false;
+        return true;
+    }
+
+    /**
+     * Rebuilds the reactor standing at {@code origin} as {@code shape} in place, by the registry's own path: its record states the
+     * shape, and its chunks' load re-aligns the cells to the record and restates the registration on the new layout.
+     */
+    private static void rebuild(net.minecraft.server.level.ServerLevel level, com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, BlockPos origin,
+                                com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Position at, EquipmentShape shape) {
+        var old = world.structure(at);
+        world.structure(at, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Structure.of(shape, old.paint(), old.name()));
+        var chunks = new java.util.TreeSet<Long>();
+        for (var s : new EquipmentShape[]{old.shape(), shape})
+            for (var c : ShapeRasterizer.layout(s).shell()) chunks.add(new net.minecraft.world.level.ChunkPos(origin.offset(c.x(), c.y(), c.z())).toLong());
+        for (long chunk : chunks) world.loadedChunk(level.dimension(), chunk);
+    }
+
+    /**
+     * A reactor rebuilt on another zone count (final review FR-04): three zones as two, the catalyst of zone 3 drops as items at its
+     * state and the others keep theirs; two as three, the third zone stands empty and takes a load. The registration is the
+     * same one throughout.
+     */
+    @GameTest(template = "empty", timeoutTicks = 6000, batch = "reactor")
+    public static void aRebuiltReactorDropsALostZonesCatalystAndLoadsANewOne(GameTestHelper helper) {
+        var plant = AssemblyGameTests.plant(helper, helper.absolutePos(new BlockPos(8, 4, 140)), new BlockPos(-8, -3, -18), new BlockPos(32, 22, 14));
+        var world = plant.world;
+        var level = helper.getLevel();
+        int support = Math.max(com.wormzjl.icheme.science.equipment.ProcessUnit.defaultSupport(Kind.TRICKLE_BED_REACTOR, .6, 2),
+                com.wormzjl.icheme.science.equipment.ProcessUnit.defaultSupport(Kind.TRICKLE_BED_REACTOR, .6, 3));
+        var three = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .6, 3, EquipmentShape.Heading.NORTH, support);
+        var two = EquipmentShape.unit(Kind.TRICKLE_BED_REACTOR, .6, 2, EquipmentShape.Heading.NORTH, support);
+        String[] failure = {null};
+        Vessel[] reactor = {null};
+        long[] id = {0};
+        BlockPos[] node = {null};
+        int[] top = {0}, bottom = {0};
+        var design = MaterialRuntime.active().catalysts().designs().get("cobalt_molybdenum_1994").design();
+        // a used catalyst: the state the stack must carry
+        var used = CatalystStateCodec.normal(new CatalystState(.05, .001, .002, 0, 0, .1, .95, 1234));
+        java.util.function.Supplier<AABB> around = () -> new AABB(node[0]).inflate(16);
+        try {
+            plant.hold();
+            reactor[0] = plant.place(three, 0, 3, 0);
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("reactor build failed", e);
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    var cell = ShapeRasterizer.fluidCell(three);
+                    node[0] = reactor[0].origin().offset(cell.x(), cell.y(), cell.z());
+                    var held = world.at(plant.position(node[0])).orElse(null);
+                    helper.assertTrue(held != null && world.reactorZones(held.device().id()) == 3 && world.reactorCatalystRefusal(held.device().id()) == null, "Waiting for the reactor of three zones");
+                    id[0] = held.device().id();
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    top[0] = 64 - world.reactorCatalyst(id[0], 0).insertItem(0, CatalystItem.stack(design, CatalystState.fresh(1), 64), false).getCount();
+                    bottom[0] = 64 - world.reactorCatalyst(id[0], 2).insertItem(0, CatalystItem.stack(design, used, 64), false).getCount();
+                    if (top[0] <= 0 || bottom[0] <= 0) {failure[0] = "zones 1 and 3 took " + top[0] + " and " + bottom[0] + " items";return;}
+                    // zone 2 stands empty: the page shows it so
+                    var page = world.view(id[0]).reactor();
+                    if (!page.zoneDesigns().equals(java.util.List.of(design.name(), "", design.name())) || page.zoneCoke()[2] != used.coke()) {
+                        failure[0] = "the page of a reactor with an empty zone: " + page.zoneDesigns() + " " + java.util.Arrays.toString(page.zoneCoke());
+                        return;
+                    }
+                    rebuild(level, world, reactor[0].origin(), plant.position(reactor[0].origin()), two);
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    helper.assertTrue(stands(level, reactor[0].origin(), two) && world.reactorZones(id[0]) == 2, "Waiting for the reactor of two zones: " + world.reactorZones(id[0]) + " zones, registered " + world.registrations().get(id[0]).spec().reactor().zones());
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    int dropped = 0;
+                    for (var e : level.getEntitiesOfClass(ItemEntity.class, around.get())) {
+                        var s = e.getItem();
+                        if (!CatalystItem.whole(s)) continue;
+                        dropped += s.getCount();
+                        if (!design.equals(s.get(ModItems.CATALYST_DESIGN.get())) || !used.equals(s.get(ModItems.CATALYST_STATE.get())))
+                            failure[0] = "zone 3 dropped " + s.get(ModItems.CATALYST_DESIGN.get()) + " at " + s.get(ModItems.CATALYST_STATE.get()) + ", not " + used;
+                        e.discard();
+                    }
+                    IChemE.LOGGER.info("reactor rebuild: zone 3 held {} items, {} dropped; zone 1 holds {} of {}", bottom[0], dropped, world.reactorCatalystItems(id[0], 0), top[0]);
+                    if (failure[0] != null) return;
+                    if (dropped != bottom[0]) {failure[0] = "the lost zone dropped " + dropped + " items, not " + bottom[0];return;}
+                    if (world.reactorCatalystItems(id[0], 0) != top[0]) {failure[0] = "zone 1 holds " + world.reactorCatalystItems(id[0], 0) + " items, not " + top[0];return;}
+                    if (world.at(plant.position(node[0])).map(r -> r.device().id()).orElse(0L) != id[0]) {failure[0] = "the reactor's registration changed";return;}
+                    rebuild(level, world, reactor[0].origin(), plant.position(reactor[0].origin()), three);
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    helper.assertTrue(stands(level, reactor[0].origin(), three) && world.reactorZones(id[0]) == 3, "Waiting for three zones again: " + world.reactorZones(id[0]) + " zones");
+                })
+                .thenExecute(() -> {
+                    if (failure[0] != null) return;
+                    if (world.reactorCatalystItems(id[0], 2) != 0) {failure[0] = "the new zone holds " + world.reactorCatalystItems(id[0], 2) + " items";return;}
+                    int taken = 64 - world.reactorCatalyst(id[0], 2).insertItem(0, CatalystItem.stack(design, used, 64), false).getCount();
+                    if (taken != bottom[0] || world.reactorCatalystItems(id[0], 2) != taken) {failure[0] = "the new zone took " + taken + " items, not " + bottom[0];return;}
+                    if (world.reactorCatalystItems(id[0], 0) != top[0]) failure[0] = "zone 1 holds " + world.reactorCatalystItems(id[0], 0) + " items, not " + top[0];
+                    if (!level.getEntitiesOfClass(ItemEntity.class, around.get(), e -> CatalystItem.whole(e.getItem())).isEmpty()) failure[0] = "a zone added dropped catalyst";
+                })
+                .thenExecute(plant::remove)
+                .thenWaitUntil(() -> helper.assertTrue(plant.removed(), "Waiting for the reactor to leave"))
+                .thenExecute(() -> {
+                    plant.release();
+                    if (node[0] != null) for (var e : level.getEntitiesOfClass(ItemEntity.class, around.get())) if (CatalystItem.whole(e.getItem())) e.discard();
+                    if (failure[0] != null) helper.fail(failure[0]);
+                })
+                .thenSucceed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 4000, batch = "reactor")
     public static void aZoneLoadsAndUnloadsWholeItemsAndARemovedReactorDropsThem(GameTestHelper helper) {
         var plant = AssemblyGameTests.plant(helper);

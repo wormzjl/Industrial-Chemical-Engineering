@@ -195,6 +195,9 @@ final class StructureRegistration {
             if(level.hasChunkAt(node)&&record.device().position().equals(held)&&!record.device().ports().isEmpty()
                     &&level.getBlockEntity(node) instanceof EquipmentShellBlockEntity shell&&EquipmentStructure.ours(shell,vessel.origin(),vessel.shape())) {
                 if(vessel.shape().reservoir()&&!record.spec().geometry().equals(vessel.shape().fluidGeometry()))reregister(level,vessel,node,List.of());
+                // A trickle-bed reactor whose drawing lays out other zones, distributors or thermowells than its facts (final review
+                // FR-04) takes the drawing's, keeping its sets by place; its cycle moves the catalyst.
+                if(vessel.shape().kind()==EquipmentShape.Kind.TRICKLE_BED_REACTOR&&!com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(record.spec().reactor(),vessel.shape()).equals(record.spec().reactor()))reregister(level,vessel,node,List.of());
                 // A converter missing its facts or a hidden port (W3) is restated whole onto its vessel, which keeps what it holds.
                 if(converter&&world.converterDevices(record.device().id()).size()<3)reregister(level,vessel,node,List.of());
                 // So is a cooling tower missing a hidden port its layout serves (WP7).
