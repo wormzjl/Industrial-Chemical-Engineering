@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-22-model-texture-review/](2026-12-22-model-texture-review/README.md) | A review of every 3D model and texture: faults, finish, live state on the equipment, models still bare | Concluded 2026-12-22 (review only; the owner picks what is built) |
 | [2026-12-12-catalyst-item-shop/](2026-12-12-catalyst-item-shop/README.md) | Package C1 of the catalyst work: the catalyst item with its design and wear, and the catalyst shop block that keeps designs, makes and regenerates | Merged into `main` as 0.44.0 (2026-12-22) with the catalyst batch |
 | [2026-12-12-test-fork-heap/](2026-12-12-test-fork-heap/README.md) | A test JVM of task `test` ran out of Gradle's default 512 MiB on large picked runs (geometry cache, test statics, thread-locals, a film's peak, measured); every `Test` task gets 1 GB | Merged into `main` as 0.44.0 (2026-12-22) with the catalyst batch |
 | [2026-12-12-catalyst-records/](2026-12-12-catalyst-records/README.md) | Packages K1 and K2 of the catalyst work: the pellet, activity and wear classes; the catalytic law, the catalyst bed site, catalytic reaction records, part tags, catalyst supports, phases and designs | Merged into `main` as 0.44.0 (2026-12-22) with the catalyst batch |
