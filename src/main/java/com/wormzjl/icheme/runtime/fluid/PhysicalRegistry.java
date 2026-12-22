@@ -143,12 +143,12 @@ public final class PhysicalRegistry {
         // A boiler unit's four (steam generation batch, WP3): feedwater and fuel inward, steam and blowdown outward, each on its
         // nozzle's class and index (BoilerCut.Nozzle) at its slot.
         for(var r:records)if(BoilerCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
-            for(var n:BoilerCut.Nozzle.values())if(n.declared())list.add(new PhysicalFluidTopology.OutletValve(n.port,n.index,FlowControl.ControlValve.port(),n.inlet,n.ordinal()));
+            for(var n:BoilerCut.Nozzle.values())if(n.declared())list.add(new PhysicalFluidTopology.OutletValve(n.port(),n.index(),FlowControl.ControlValve.port(),n.inlet(),n.ordinal()));
             outlets.put(r.device().id(),List.copyOf(list));}
         // A trickle-bed reactor's four (batch 2026-12-11-catalyst-trickle-bed, W2.2): feed, hydrogen and quench inward, the
         // effluent outward, each on its nozzle's class and index (ReactorCut.Nozzle) at its slot.
         for(var r:records)if(ReactorCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
-            for(var n:ReactorCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port,n.index,FlowControl.ControlValve.port(),n.inlet,n.ordinal()));
+            for(var n:ReactorCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port(),n.index(),FlowControl.ControlValve.port(),n.inlet(),n.ordinal()));
             outlets.put(r.device().id(),List.copyOf(list));}
         for(var r:records)if(DesalterCut.cut(r))
             outlets.put(r.device().id(),List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_HC,FlowControl.ControlValve.port()),

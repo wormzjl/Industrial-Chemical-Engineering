@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
@@ -27,9 +26,8 @@ import org.jetbrains.annotations.Nullable;
  * and writes the zone's facts before the menu answers. A player puts whole catalyst items in the input slot; the zone takes
  * what it has room for and what may enter now, and what it does not take stays in the slot for the player (and returns to
  * the player when the menu closes). The output slot shows the zone's items as one stack. A menu button selects the zone.
- * The data slots carry the selected zone, the zone count, the zone's items and why a move is refused now (0 none, else
- * the {@code ReactorCatalyst.Refusal}'s ordinal + 1: running, hot, pressure), for the page that opens it (W4.6). Nothing here
- * forces a process update.
+ * The data slots carry the selected zone, the zone count, the zone's items and capacity, and whether the reactor runs (no move
+ * then), for the page that opens it (W4.6). Nothing here forces a process update.
  *
  * <p><b>How a click reaches the two slots</b> (final review FR-01; vanilla's {@code doClick}, every {@code ClickType}). The
  * output's stack is a picture of the zone, so an item leaves it only through {@link OutputSlot#remove}, which takes it from
@@ -43,18 +41,17 @@ import org.jetbrains.annotations.Nullable;
  * <li>QUICK_CRAFT (a drag): places only, so never the output.</li>
  * <li>CLONE (a creative player's middle click): copies onto the cursor as from any slot; nothing leaves the zone.</li>
  * </ul>
- * The input is an ordinary one-slot container: every type is vanilla's, and what is set in it is offered to the zone.
+ * The input is an ordinary one-slot container: every type is vanilla's, and what it holds is offered to the selected zone, as
+ * it is set and at every broadcast after, so items that waited for the reactor to stop or for another zone go in by themselves.
  */
-public final class ReactorCatalystMenu extends AbstractContainerMenu {
+public final class ReactorCatalystMenu extends OwnSlotsMenu {
     /** The menu's slots: the zone's input and output, then the player's 36. */
-    public static final int INPUT = 0, OUTPUT = 1, UNIT_SLOTS = 2, PLAYER_SLOTS = 36;
+    public static final int INPUT = 0, OUTPUT = 1, UNIT_SLOTS = 2;
     /**
-     * The data slots: the selected zone, the zone count, the selected zone's items, the refusal (0 none, else 1 running, 2
-     * hot, 3 pressure), and the selected zone's capacity in items at the design it holds (0 for an empty zone).
+     * The data slots: the selected zone, the zone count, the selected zone's items, whether the reactor runs (1, else 0), and
+     * the selected zone's capacity in items at the design it holds (0 for an empty zone).
      */
-    public static final int DATA_ZONE = 0, DATA_ZONES = 1, DATA_ITEMS = 2, DATA_REFUSAL = 3, DATA_CAPACITY = 4, DATA = 5;
-    /** The refusals in the data slot's order (after 0, none): the names {@code FluidWorldAuthority#reactorCatalystRefusal} gives. */
-    public static final String[] REFUSALS = {"running", "hot", "pressure"};
+    public static final int DATA_ZONE = 0, DATA_ZONES = 1, DATA_ITEMS = 2, DATA_RUNNING = 3, DATA_CAPACITY = 4, DATA = 5;
 
     private final BlockPos origin;
     private final double reach;
@@ -72,7 +69,7 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
 
     /** The server's menu of reactor {@code unit}, its structure at {@code origin}, valid within {@code reach}, over the zones {@code zones} gives. */
     public ReactorCatalystMenu(int id, Inventory inventory, BlockPos origin, double reach, long unit, @Nullable IntFunction<IItemHandler> zones, ContainerData data) {
-        super(ModMenus.REACTOR_CATALYST.get(), id);
+        super(ModMenus.REACTOR_CATALYST.get(), id, UNIT_SLOTS, 1);
         this.origin = origin.immutable();
         this.reach = reach;
         this.unit = unit;
@@ -83,14 +80,13 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         // Each slot's item 1 px inside its well ({@link ReactorCatalystGeometry}).
         addSlot(new InputSlot(ReactorCatalystGeometry.x(INPUT) + 1, ReactorCatalystGeometry.y(INPUT) + 1));
         addSlot(new OutputSlot(selected, ReactorCatalystGeometry.x(OUTPUT) + 1, ReactorCatalystGeometry.y(OUTPUT) + 1));
-        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, 9 + i, ReactorCatalystGeometry.x(UNIT_SLOTS + i) + 1, ReactorCatalystGeometry.y(UNIT_SLOTS + i) + 1));
-        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, ReactorCatalystGeometry.x(UNIT_SLOTS + 27 + i) + 1, ReactorCatalystGeometry.y(UNIT_SLOTS + 27 + i) + 1));
+        addPlayerSlots(inventory, ReactorCatalystGeometry::x, ReactorCatalystGeometry::y, Slot::new);
         addDataSlots(data);
     }
 
     /**
      * The server's menu of reactor {@code unit} in {@code world}, its data read from the engine at each broadcast (the zone's
-     * items, the refusal), its slots the selected zone's.
+     * items, whether the reactor runs), its slots the selected zone's.
      */
     public static ReactorCatalystMenu of(int id, Inventory inventory, BlockPos origin, double reach, long unit, FluidWorldAuthority world) {
         int[] zone = {0};
@@ -101,12 +97,7 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
                     case DATA_ZONES -> world.reactorZones(unit);
                     case DATA_ITEMS -> world.reactorCatalystItems(unit, zone[0]);
                     case DATA_CAPACITY -> world.reactorCatalystCapacity(unit, zone[0]);
-                    case DATA_REFUSAL -> {
-                        String r = world.reactorCatalystRefusal(unit);
-                        int code = 0;
-                        for (int i = 0; i < REFUSALS.length; i++) if (REFUSALS[i].equals(r)) code = i + 1;
-                        yield code;
-                    }
+                    case DATA_RUNNING -> world.reactorRunning(unit) ? 1 : 0;
                     default -> 0;
                 };
             }
@@ -183,6 +174,12 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         if (left.getCount() != stack.getCount()) input.setItem(0, left);
     }
 
+    /** What waits in the input goes into the selected zone as soon as it can. */
+    @Override public void broadcastChanges() {
+        offer();
+        super.broadcastChanges();
+    }
+
     /** The output: the zone's items as one stack; taken only, from the zone. */
     private static final class OutputSlot extends SlotItemHandler {
         private final Selected selected;
@@ -237,7 +234,7 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         return unit;
     }
 
-    /** The selected zone, the zone count, its items, and why a move is refused now (null for none): the page's reads. */
+    /** The selected zone, the zone count, its items, and whether the reactor runs (no move then): the page's reads. */
     public int zone() {
         return data.get(DATA_ZONE);
     }
@@ -255,9 +252,8 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         return data.get(DATA_CAPACITY);
     }
 
-    public @Nullable String refusal() {
-        int code = data.get(DATA_REFUSAL);
-        return code <= 0 || code > REFUSALS.length ? null : REFUSALS[code - 1];
+    public boolean running() {
+        return data.get(DATA_RUNNING) != 0;
     }
 
     @Override public boolean stillValid(Player player) {
@@ -267,36 +263,22 @@ public final class ReactorCatalystMenu extends AbstractContainerMenu {
         return FluidWorldAuthority.find(server.server).map(world -> world.reactorZones(unit) > 0).orElse(false);
     }
 
-    /** A shift-click: the zone's items to the player's inventory; a player's catalyst into the input; else between inventory and hotbar. */
+    /**
+     * A shift-click on the output: the zone gives up what the player's inventory has room for (its shown stack is a picture, so
+     * the items leave through {@link OutputSlot#remove}); every other slot as {@link OwnSlotsMenu} moves it.
+     */
     @Override public ItemStack quickMoveStack(Player player, int index) {
-        var slot = slots.get(index);
-        if (!slot.hasItem()) return ItemStack.EMPTY;
-        int inventory = UNIT_SLOTS, hotbar = UNIT_SLOTS + 27, end = UNIT_SLOTS + PLAYER_SLOTS;
-        if (index == OUTPUT) {
-            var offered = slot.getItem().copy();
-            if (offered.isEmpty() || !slot.mayPickup(player)) return ItemStack.EMPTY;
-            var probe = offered.copy();
-            if (!moveItemStackTo(probe, inventory, end, true)) return ItemStack.EMPTY;
-            int moved = offered.getCount() - probe.getCount();
-            // The probe placed the items in the inventory; the zone now gives up the same count.
-            var given = slot.remove(moved);
-            if (given.getCount() != moved) throw new IllegalStateException("The reactor zone gave " + given.getCount() + " of " + moved);
-            return ItemStack.EMPTY;
-        }
-        var stack = slot.getItem();
-        var before = stack.copy();
-        if (index == INPUT) {
-            if (!moveItemStackTo(stack, inventory, end, true)) return ItemStack.EMPTY;
-        } else if (CatalystItem.whole(stack)) {
-            if (!moveItemStackTo(stack, INPUT, INPUT + 1, false)) return ItemStack.EMPTY;
-        } else if (index < hotbar) {
-            if (!moveItemStackTo(stack, hotbar, end, false)) return ItemStack.EMPTY;
-        } else if (!moveItemStackTo(stack, inventory, hotbar, false)) return ItemStack.EMPTY;
-        if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
-        else slot.setChanged();
-        if (stack.getCount() == before.getCount()) return ItemStack.EMPTY;
-        slot.onTake(player, stack);
-        return before;
+        if (index != OUTPUT) return super.quickMoveStack(player, index);
+        var slot = slots.get(OUTPUT);
+        if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
+        var offered = slot.getItem().copy();
+        var probe = offered.copy();
+        if (!moveItemStackTo(probe, UNIT_SLOTS, UNIT_SLOTS + PLAYER_SLOTS, true)) return ItemStack.EMPTY;
+        int moved = offered.getCount() - probe.getCount();
+        // The probe placed the items in the inventory; the zone now gives up the same count.
+        var given = slot.remove(moved);
+        if (given.getCount() != moved) throw new IllegalStateException("The reactor zone gave " + given.getCount() + " of " + moved);
+        return ItemStack.EMPTY;
     }
 
     /** What the input slot still holds goes back to the player. */

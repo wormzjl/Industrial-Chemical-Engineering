@@ -125,6 +125,10 @@ public final class ShapeRasterizer {
      * at {@code cell + (dx, dy, dz)}), its port class and its index among the shape's nozzles.
      */
     public record Port(Cell cell, int dx, int dy, int dz, EquipmentShape.PortClass port, int nozzle) {
+        /** The box direction by its block face's name; null where the port has none. */
+        public @org.jetbrains.annotations.Nullable String face() {
+            return dy < 0 ? "DOWN" : dy > 0 ? "UP" : dz < 0 ? "NORTH" : dz > 0 ? "SOUTH" : dx < 0 ? "WEST" : dx > 0 ? "EAST" : null;
+        }
     }
 
     /**

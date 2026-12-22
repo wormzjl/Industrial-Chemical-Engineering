@@ -13,8 +13,7 @@ import static com.wormzjl.icheme.science.reactor.FixedPlug.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * {@link BedLife} looping {@link BedSolve} against the law check's {@code standingRun} through the harness (K3 part 2, the main
- * thread's decision 4): the residue on pellet B, one zone of one state (the owner, 2026-12-12; the fixture's {@code slices} 1), steps of 20 h to 2000 h, the isothermal thermo at the
+ * {@link BedLife} looping {@link BedSolve} against the law check's {@code standingRun} through the harness: the residue on pellet B, one zone of one state (the fixture's {@code slices} 1), steps of 20 h to 2000 h, the isothermal thermo at the
  * case's properties. The harness runs at the solve's wetting (the law check's {@code o.wet}): the bed's hydraulics wet the
  * residue's pellets about half, which the law check's life does not count. The metal, coke and mouth-pore columns at the
  * solve's band; the sulfur and nitrogen columns measured at each mark (both on the zone's one state; the gas's hydrogen falls
@@ -58,7 +57,7 @@ class BedLifeSolveTest {
         var pellets = new ArrayList<Pellet>();
         var start = new ArrayList<CatalystState>();
         pellets.add(pellet);
-        start.add(new CatalystState(CokeLaw.start(level.level()), 0, 0, 0, 0, 0, 1, 0));
+        start.add(new CatalystState(CokeLaw.FAST * level.level(), 0, 0, 0, 0, 0, 1, 0));
         assertEquals(1, slices, "the harness's bed is one state, as the solve's zone");
         var life = BedLife.run(pellets, start, solve, MARKS[MARKS.length - 1], stepHours, MARKS, com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(records));
         var harness = FixedPlug.life(feed, pellet, op.with(op.mode(), wetting[0]), properties, cokeReference, metals, slices, stepHours, MARKS[MARKS.length - 1], MARKS);

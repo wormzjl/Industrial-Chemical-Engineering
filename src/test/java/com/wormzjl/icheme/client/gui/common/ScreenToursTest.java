@@ -409,7 +409,7 @@ public class ScreenToursTest {
     /** The reactor catalyst screen's fixed door, empty and holding catalyst, at one zone and at four: the title and the door's frame. */
     public static List<Variant> reactorCatalyst(Measure m) {
         var out = new ArrayList<Variant>();
-        for (var in : List.of(new ReactorCatalystLayout.Input(0, 1, null, 0, 0, null), new ReactorCatalystLayout.Input(3, 4, "Nickel molybdenum, 1994", 31, 42, "hot"))) {
+        for (var in : List.of(new ReactorCatalystLayout.Input(0, 1, null, 0, 0, ReactorCatalystLayout.Message.READY), new ReactorCatalystLayout.Input(3, 4, "Nickel molybdenum, 1994", 31, 42, ReactorCatalystLayout.Message.FULL))) {
             var frame = new LinkedHashMap<>(ReactorCatalystLayout.tourFrame());
             frame.put("title", TitleStrip.placeKeys(ReactorCatalystLayout.WIDTH, 2, "Reactor Catalyst", m).plate());
             out.add(new Variant(in.zones() + " zones", ReactorCatalystLayout.WIDTH, ReactorCatalystLayout.HEIGHT, frame,

@@ -14,7 +14,7 @@ import java.util.*;
  * tags; null on a world of none). {@code state}: the unit cycle's engine state ({@link State}), saved apart from the facts
  * and dropped on any mismatch; null for none.
  */
-public record DesalterUnit(long id,List<Held> accounts,Held contents,State state) {
+public record DesalterUnit(long id,List<Held> accounts,Held contents,State state) implements LoggedUnitCut.Unit<DesalterCut.Nozzle,DesalterUnit.Entry,DesalterUnit> {
     /** One nozzle's account, or the contents. */
     public record Held(Account account,SolidInventory solids,AccountTags tags) {
         public Held{Objects.requireNonNull(account);Objects.requireNonNull(solids);if(!solids.crystals().isEmpty())throw new IllegalArgumentException("A desalter account holds inert solids only");}
@@ -49,7 +49,7 @@ public record DesalterUnit(long id,List<Held> accounts,Held contents,State state
      * {@code end} (a cycle's take or credit is at one tick, {@code start == end}); its moles on the world list, energy, inert
      * solids, tags by id (null: none stated) and mass.
      */
-    public record Entry(DesalterCut.Nozzle nozzle,long start,long end,boolean arrival,double[] moles,double energy,SolidInventory solids,AccountTags tags,double mass) {
+    public record Entry(DesalterCut.Nozzle nozzle,long start,long end,boolean arrival,double[] moles,double energy,SolidInventory solids,AccountTags tags,double mass) implements LoggedUnitCut.Booking<DesalterCut.Nozzle> {
         public Entry{Objects.requireNonNull(nozzle);moles=moles.clone();Objects.requireNonNull(solids);if(end<start)throw new IllegalArgumentException("A desalter booking ends before it starts");}
         @Override public double[] moles(){return moles.clone();}
     }
@@ -67,10 +67,11 @@ public record DesalterUnit(long id,List<Held> accounts,Held contents,State state
         var list=new ArrayList<Held>();for(var ignored:DesalterCut.Nozzle.values())list.add(Held.empty(components));
         return new DesalterUnit(id,list);
     }
-    Held held(DesalterCut.Nozzle nozzle){return accounts.get(nozzle.ordinal());}
-    DesalterUnit with(DesalterCut.Nozzle nozzle,Held held){var list=new ArrayList<>(accounts);list.set(nozzle.ordinal(),held);return new DesalterUnit(id,list,contents,state);}
+    @Override public Held held(DesalterCut.Nozzle nozzle){return accounts.get(nozzle.ordinal());}
+    @Override public DesalterUnit with(DesalterCut.Nozzle nozzle,Held held){var list=new ArrayList<>(accounts);list.set(nozzle.ordinal(),held);return new DesalterUnit(id,list,contents,state);}
     DesalterUnit withContents(Held value){return new DesalterUnit(id,accounts,value,state);}
+    @Override public DesalterUnit withLogs(List<Entry> logs){return state==null?this:withState(new State(state.nextCycle(),state.inForce(),state.pending(),state.sample(),logs));}
     DesalterUnit withState(State value){return new DesalterUnit(id,accounts,contents,value);}
     /** The accounts and the contents: every place the unit holds material, for the world's totals. */
-    List<Held> holdings(){var all=new ArrayList<>(accounts);all.add(contents);return all;}
+    @Override public List<Held> holdings(){var all=new ArrayList<>(accounts);all.add(contents);return all;}
 }

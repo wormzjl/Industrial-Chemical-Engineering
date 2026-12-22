@@ -13,27 +13,34 @@ public final class BedBands {
     private BedBands() {
     }
 
-    /** The bands: the composition's summed share moves, the hydrogen partial pressure's, the inlet temperature's (K), the flow's, a quench's and a zone's activity's. */
+    /**
+     * The bands: the composition's summed share moves (the feed's by mass, the hydrogen stream's by moles), the hydrogen per kg
+     * of oil's, the inlet temperature's (K), the oil flow's, a quench's and a zone's activity's. The hydrogen stream's 1 % is half a
+     * per cent of hydrogen sulfide for hydrogen: at 60 bar it takes about 9 % of the sulfur's rate, as 3 K of the inlet do.
+     */
     public static final double COMPOSITION = .01, HYDROGEN = .03, INLET_KELVIN = 3, FLOW = .2, QUENCH = .05, ACTIVITY = .02;
 
     /**
-     * The bed now: the components it holds, the feed's mole shares, the hydrogen's partial pressure at the inlet (Pa), the
-     * mixed inlet's temperature (K), the feed flow (kg/s), each quench valve's flow (kg/s), each zone's activity, whether
-     * a set point changed and whether a catalyst was loaded since the table.
+     * The bed now: the components it holds, the feed's mass shares, the hydrogen stream's mole shares, the hydrogen that both
+     * bring per kg of oil (mol/kg), the mixed inlet's temperature (K), the oil's flow (kg/s, {@link BedCycle#oil}), each quench
+     * valve's flow (kg/s), each zone's activity, and whether a set point changed since the table.
      */
-    public record Now(Set<String> components, double[] feedShares, double hydrogenPascal, double inletKelvin, double feedKilogramsPerSecond,
-                      List<Double> quenchKilogramsPerSecond, double[] zoneActivity, boolean setChanged, boolean catalystLoaded) {
+    public record Now(Set<String> components, double[] feedShares, double[] gasShares, double hydrogenPerKilogram, double inletKelvin, double feedKilogramsPerSecond,
+                      List<Double> quenchKilogramsPerSecond, double[] zoneActivity, boolean setChanged) {
     }
 
-    /** The first band {@code now} leaves against {@code reference}, as a reason; empty inside every band. */
-    public static Optional<String> check(BedTable.Reference reference, Now now) {
-        if (now.catalystLoaded) return Optional.of("a catalyst was loaded");
+    /**
+     * The first band {@code now} leaves against {@code reference} and {@code gasShares}, the mole shares of the hydrogen stream the
+     * table was solved on, as a reason; empty inside every band.
+     */
+    public static Optional<String> check(BedTable.Reference reference, double[] gasShares, Now now) {
         if (now.setChanged) return Optional.of("a set point changed");
         for (String c : now.components) if (!reference.holds(c)) return Optional.of("a new component: " + c);
-        double moved = 0;
-        for (int i = 0; i < now.feedShares.length; i++) moved += Math.abs(now.feedShares[i] - (i < reference.feedShares().length ? reference.feedShares()[i] : 0));
-        if (moved >= COMPOSITION) return Optional.of("the composition moved " + moved);
-        if (relative(now.hydrogenPascal, reference.hydrogenPascal(), HYDROGEN)) return Optional.of("the hydrogen partial pressure moved to " + now.hydrogenPascal + " Pa");
+        double feed = moved(now.feedShares, reference.feedShares()), gas = moved(now.gasShares, gasShares);
+        if (feed >= COMPOSITION) return Optional.of("the composition moved " + feed);
+        if (gas >= COMPOSITION) return Optional.of("the hydrogen stream's composition moved " + gas);
+        double per = reference.feedKilogramsPerSecond() > 0 ? reference.hydrogenMolesPerSecond() / reference.feedKilogramsPerSecond() : 0;
+        if (relative(now.hydrogenPerKilogram, per, HYDROGEN)) return Optional.of("the hydrogen moved to " + now.hydrogenPerKilogram + " mol/kg of oil");
         if (Math.abs(now.inletKelvin - reference.inletKelvin()) >= INLET_KELVIN) return Optional.of("the inlet temperature moved to " + now.inletKelvin + " K");
         if (relative(now.feedKilogramsPerSecond, reference.feedKilogramsPerSecond(), FLOW)) return Optional.of("the flow moved to " + now.feedKilogramsPerSecond + " kg/s");
         var quench = reference.quenchKilogramsPerSecond();
@@ -47,6 +54,13 @@ public final class BedBands {
             if (relative(now.zoneActivity[z], was, ACTIVITY)) return Optional.of("zone " + (z + 1) + "'s activity moved to " + now.zoneActivity[z]);
         }
         return Optional.empty();
+    }
+
+    /** The shares' moves, summed. */
+    private static double moved(double[] now, double[] was) {
+        double sum = 0;
+        for (int i = 0; i < now.length; i++) sum += Math.abs(now[i] - (i < was.length ? was[i] : 0));
+        return sum;
     }
 
     /** Whether {@code now} is {@code band} or more of {@code reference} away from it; from 0, any amount. */

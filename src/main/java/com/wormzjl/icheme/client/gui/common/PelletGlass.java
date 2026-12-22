@@ -6,6 +6,7 @@ import com.wormzjl.icheme.client.gui.common.kit.Palette;
 import com.wormzjl.icheme.client.gui.common.kit.Rect;
 import com.wormzjl.icheme.science.catalyst.CatalystDesign;
 import com.wormzjl.icheme.science.catalyst.Pellet;
+import com.wormzjl.icheme.science.reactor.BedLife;
 import com.wormzjl.icheme.science.reactor.CatalystTrial;
 import java.util.ArrayList;
 import java.util.List;
@@ -361,7 +362,7 @@ public final class PelletGlass {
                         Double.isNaN(d.sulfurAfter()) ? "-" : percent(d.sulfurAfter())));
                 String plug = !Double.isNaN(d.pluggedHours()) ? t.get(k + "plugged_at", String.format(Locale.ROOT, "%.0f", d.pluggedHours()))
                         : !Double.isNaN(d.stoppedHours()) ? t.get(k + "stopped_at", String.format(Locale.ROOT, "%.0f", d.stoppedHours()))
-                        : t.get(k + "not_plugged", String.format(Locale.ROOT, "%.0f", CatalystTrial.SPAN_HOURS));
+                        : t.get(k + "not_plugged", String.format(Locale.ROOT, "%.0f", BedLife.SPAN_HOURS));
                 cells.add(new Property(t.get(k + "plugged"), plug));
                 out.add(new Entry(name, cells, d.stoppedWhy().isEmpty() ? "" : t.get(k + "stopped_why", d.stoppedWhy()), Palette.WARN));
             }

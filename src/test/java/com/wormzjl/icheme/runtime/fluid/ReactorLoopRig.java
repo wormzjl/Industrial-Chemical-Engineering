@@ -3,7 +3,7 @@ package com.wormzjl.icheme.runtime.fluid;
 import java.util.List;
 
 /**
- * A running trickle-bed reactor for the control system's tests (batch 2026-12-11-catalyst-trickle-bed, W4.3): the closure rig's
+ * A running trickle-bed reactor for the control system's tests: the closure rig's
  * reactor of two zones on its lines, one quench valve between them, three thermowells listed out of their depths' order, its
  * control plans the test's. What a controller reads and writes, across the package: the page's thermowells, the quench
  * taken, the facts.
@@ -14,7 +14,7 @@ public final class ReactorLoopRig {
     /** The reactor, converting on its table with the stored quench set. */
     public ReactorLoopRig() {
         var x = ReactorWorldClosureTest.facts(true, 150);
-        rig = ReactorWorldClosureTest.rig(new FluidDeviceSpec.Reactor(x.diameter(), x.zoneHeights(), x.zoneCapacities(), x.quenchMask(), x.valveCapacities(),
+        rig = ReactorWorldClosureTest.rig(new FluidDeviceSpec.Reactor(x.diameter(), x.zoneHeights(), x.quenchMask(), x.valveCapacities(),
                 new int[]{1, 0, 0}, new double[]{.5, .8, .2}, true, x.outletSet(), x.quenchSets(), 0, 0), 150);
         rig.w().runTo(3000);
         if (!shown().converting()) throw new AssertionError("the bed converts: " + shown().notices());
@@ -60,8 +60,9 @@ public final class ReactorLoopRig {
     public FluidView.Reactor page() {
         var s = shown();
         var wells = s.readings() == null ? new double[0] : s.readings().wellKelvin();
-        return new FluidView.Reactor(facts().outletSet(), facts().quenchSets(), true, new double[2], s.feedKilogramsPerSecond(), s.hydrogenKilogramsPerSecond(), wells, new double[0],
-                new double[0], null, null, s.quenchKilogramsPerSecond(), null, null, List.of(), List.of(), s.notices(), s.converting());
+        double[] none = new double[0];
+        return new FluidView.Reactor(facts().outletSet(), facts().quenchSets(), new double[2], s.feedKilogramsPerSecond(), s.hydrogenKilogramsPerSecond(), wells, none, none, null, null,
+                s.quenchKilogramsPerSecond(), null, null, List.of(), List.of(), List.of(), none, none, none, none, none, none, none, none, null, null, null, null, false, none);
     }
 
     /** The unit is sound: no hold, no account overdrawn, nothing clamped. */

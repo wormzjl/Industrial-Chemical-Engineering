@@ -24,15 +24,12 @@ public final class ReactorCatalystGeometry {
     public static int x(int index) {
         if (index == 0) return LOAD_X + FeederGeometry.IN_X;
         if (index == 1) return UNLOAD_X + FeederGeometry.IN_X;
-        int i = index - UNIT;
-        return 10 + (i < 27 ? i % 9 : i - 27) * SLOT;
+        return FeederGeometry.playerX(index - UNIT);
     }
 
     /** The well of the menu's slot {@code index}: y. */
     public static int y(int index) {
         if (index < UNIT) return TOP + FeederGeometry.IN_Y;
-        int i = index - UNIT;
-        int top = INVENTORY + FeederGeometry.LABEL;
-        return i < 27 ? top + (i / 9) * SLOT : top + 3 * SLOT + FeederGeometry.HOTBAR_GAP;
+        return FeederGeometry.playerY(index - UNIT, INVENTORY);
     }
 }

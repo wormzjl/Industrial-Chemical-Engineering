@@ -81,7 +81,7 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     }
 
     /**
-     * The zone under a distributor that only redistributes the liquid (no quench injected), m (plan W1.5): a redistribution
+     * The zone under a distributor that only redistributes the liquid (no quench injected), m: a redistribution
      * tray and its vapour space, where an injecting distributor takes {@link #quenchZone}.
      */
     static final double REDISTRIBUTION_ZONE = .4;
@@ -93,11 +93,11 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     static final double HEADER_OVER_PORT = .9, HEADER_UNDER_DECK = .9;
 
     /**
-     * The pilot sizes below the 1 m grid, m (plan T11; batch 2026-12-12-reactor-shape-fields, W1.4): their look is
+     * The pilot sizes below the 1 m grid, m: their look is
      * {@link PilotReactorLook}'s, a flanged vessel hung in an open steel frame. From 1 m up every size, row and layout is the
      * grid's, as before them.
      */
-    static final List<Double> PILOT_SIZES = List.of(.4, .6, .8);
+    static final List<Double> PILOT_SIZES = List.of(EquipmentShape.MIN_REACTOR_DIAMETER, .6, .8);
 
     /** Whether inside diameter {@code d} is a pilot size, drawn by {@link PilotReactorLook}. */
     static boolean pilot(double d) {
@@ -110,7 +110,7 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     }
 
     /**
-     * What the fluid engine reads of a trickle-bed reactor's shape (batch 2026-12-11-catalyst-trickle-bed, W2.1): each zone's
+     * What the fluid engine reads of a trickle-bed reactor's shape: each zone's
      * height, m, top first; whether the distributor under each zone but the last injects quench; each thermowell's zone (from
      * 0, top first) and its depth below that zone's top, m. A thermowell above the top zone's catalyst reads its top (depth 0);
      * one in a distributor's gap or below a zone's catalyst belongs to the zone above it, deeper than its height (it reads the
@@ -136,10 +136,10 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     }
 
     /**
-     * The vessel's vertical layout, read from its shape (shape fields 21, W1.5), in metres above the bottom tangent line:
+     * The vessel's vertical layout, read from its shape (shape fields 21), in metres above the bottom tangent line:
      * the tangent length, the top zone's height, each zone's top and bottom (zone 1 the top one), each distributor's height
      * (the one under zone {@code k} at index {@code k - 1}, the middle of its zone) and whether it injects quench, the
-     * thermowells, each zone's catalyst volume, m³. A zone's height is the height its catalyst fills (plan T14, T15: the
+     * thermowells, each zone's catalyst volume, m³. A zone's height is the height its catalyst fills (the
      * inert layers are no zone). With no stated zones and every distributor injecting ({@code computed}) every figure is
      * the one before the fields, by the same expressions in the same order; the drawing evaluates them from its own top
      * tangent ({@link #zoneTop(double, int)}, {@link #distributor(double, int)}, {@link #wells(double, double)}) so its
@@ -271,11 +271,11 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     TrickleBedReactorDesign() {
         // Computed in its overrides: minSupport.
         // Layout 2 kept (shape fields 21, W1): a shape with nothing stated lays the cells, box and nozzles it laid; a stated
-        // field is a new shape, none placed before it, and the pilot sizes are off. Layout 3 (W2): the registration's cell on
+        // field is a new shape, none placed before it, and the pilot sizes are off. Layout 3: the registration's cell on
         // the axis over the bottom tangent line is a shell cell (one interior cell fewer on the full-size look).
         // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
-        super(new Sizes(1, 5, .5,
-                1, 4,
+        super(new Sizes(1, EquipmentShape.MAX_REACTOR_DIAMETER, .5,
+                1, EquipmentShape.MAX_ZONES,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
                 4));
@@ -340,7 +340,7 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     /**
      * The quench risers and the platforms of a reactor of zones {@code z} on a skirt {@code s} high: a riser at each injecting
      * distributor (none at one that only redistributes), a deck wanted 1.2 m under each injection (no rest platforms: owner
-     * 2026-12-01). One deck serves close injections (stated zones; the main thread's rule A of 2026-12-12): the wanted levels
+     * 2026-12-01). One deck serves close injections (stated zones): the wanted levels
      * are taken rising, the lowest kept, and each next one joins the last kept deck when it is less than 2 m over it, else it
      * is kept as its own deck (5, 6, 7 gives 5 and 7; 5, 6, 8 gives 5 and 8). None then on the bottom tangent, where its
      * brackets would hang off the skirt's top: a metre lower onto the skirt, or higher where the level under it is in the way.
@@ -394,8 +394,7 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     }
 
     /**
-     * The least support of a reactor of these sizes, zones (empty: computed) and quench mask, in both looks (main thread
-     * 2026-12-12): the smallest skirt, not under {@link #baseSupport}, at which its lowest valve deck stands
+     * The least support of a reactor of these sizes, zones (empty: computed) and quench mask, in both looks: the smallest skirt, not under {@link #baseSupport}, at which its lowest valve deck stands
      * {@link #HEADER_OVER_PORT} and {@link #HEADER_UNDER_DECK} over the port row. In the large look the quench header then
      * fits between the effluent's row and that deck, whose knee-braced brackets stand clear of the effluent's line; in the
      * pilot look a player walks under the lowest valve floor's beams into the frame, and the header has room between the port
@@ -465,8 +464,8 @@ public final class TrickleBedReactorDesign extends UnitDesign {
     @Override
     void build(ProcessUnit u) {
         var zones = Zones.of(u.shape);
-        // A pilot size (plan T11) has its own look: flanged heads in an open steel frame.
-        // The registration's cell (batch 2026-12-11-catalyst-trickle-bed, W2): on the axis just over the bottom tangent line,
+        // A pilot size has its own look: flanged heads in an open steel frame.
+        // The registration's cell: on the axis just over the bottom tangent line,
         // inside the shell. The reactor is a cut unit, no island node: the cell names the vessel, and no head is read from it.
         if (pilot(u.shape.diameter())) {
             PilotReactorLook.build(u, zones);

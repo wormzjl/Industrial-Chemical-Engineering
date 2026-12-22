@@ -42,7 +42,7 @@ class ReactorWorldClosureTest {
 
     /** The reactor's facts: two zones of 1 m holding {@code kg} each (0: none), one quench valve of 0.02 kg/s at {@link #QUENCH_SET}. */
     static FluidDeviceSpec.Reactor facts(boolean designed, double kg) {
-        return new FluidDeviceSpec.Reactor(.6, new double[]{1, 1}, new double[]{kg, kg}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.5, .5},
+        return new FluidDeviceSpec.Reactor(.6, new double[]{1, 1}, 1, new double[]{.02}, new int[]{0, 1}, new double[]{.5, .5},
                 designed, SET, new double[]{QUENCH_SET}, 0, 0);
     }
 
@@ -92,7 +92,7 @@ class ReactorWorldClosureTest {
             for (var b : result.boundaries()) {
                 if (b.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE) continue;
                 var p = ReactorCut.port(b.nodeId());
-                if (p == null || p.reactor() != reactor) continue;
+                if (p == null || p.unit() != reactor) continue;
                 var n = PortAccounts.onWorld(island, own, axis, b.moles());
                 var sum = sums.computeIfAbsent(b.nodeId(), k -> new double[axis.size()]);
                 for (int i = 0; i < n.length; i++) {
@@ -132,28 +132,22 @@ class ReactorWorldClosureTest {
 
     /** What every cycle of a world's reactors booked (the operation's observer): made moles on the world list, J, tag kg consumed, moles minted at the effluent's clamp. */
     static final class Totals implements ReactorOperation.Observer {
-        private final double[] made, coke;
+        private final double[] made;
         private double heat, negative;
 
         Totals(int components) {
             made = new double[components];
-            coke = new double[components];
         }
         private final java.util.TreeMap<String, Double> consumed = new java.util.TreeMap<>();
 
-        @Override public void booked(long unit, double[] m, double h, Map<String, Double> c, double[] clamped, double[] minted) {
-            for (int i = 0; i < m.length; i++) {
-                made[i] += m[i];
-                coke[i] += minted[i];
-            }
+        @Override public void booked(long unit, double[] m, double h, Map<String, Double> c, double[] clamped) {
+            for (int i = 0; i < m.length; i++) made[i] += m[i];
             heat += h;
             c.forEach((tag, kg) -> consumed.merge(tag, kg, Double::sum));
             for (double v : clamped) negative += v;
         }
 
         double[] made() { return made.clone(); }
-        /** The burnt coke's products minted (W3.5), by component. */
-        double[] coke() { return coke.clone(); }
         double heat() { return heat; }
         Map<String, Double> consumed() { return Map.copyOf(consumed); }
         double negative() { return negative; }
@@ -185,7 +179,7 @@ class ReactorWorldClosureTest {
         var faces = Map.of(ReactorCut.Nozzle.FEED, PhysicalFluidTopology.Direction.WEST, ReactorCut.Nozzle.HYDROGEN, PhysicalFluidTopology.Direction.EAST,
                 ReactorCut.Nozzle.QUENCH, PhysicalFluidTopology.Direction.SOUTH, ReactorCut.Nozzle.EFFLUENT, PhysicalFluidTopology.Direction.NORTH);
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
-        for (var n : ReactorCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port));
+        for (var n : ReactorCut.Nozzle.values()) ports.add(new PhysicalFluidTopology.Port(node, faces.get(n), n.port()));
         long id = w.placeReactor(node, ports, SHELL, x);
         w.runTo(w.ledger.onlineTick() + 20);
         if (kg > 0) {
@@ -228,12 +222,17 @@ class ReactorWorldClosureTest {
 
     /** Shuts the flow-controlled valve at {@code x} on the reactor's axis (the feed's at -2, the hydrogen's at 2). */
     static void shut(Rig rig, int x) {
+        flow(rig, x, 0);
+    }
+
+    /** Sets the flow-controlled valve at {@code x} on the reactor's axis to {@code kilograms} a second. */
+    static void flow(Rig rig, int x, double kilograms) {
         var w = rig.w();
         for (var e : java.util.List.copyOf(w.registry.registrations().entrySet())) {
             var r = e.getValue();
             if (!(r.device().control() instanceof FlowControl.ControlValve v) || r.device().position().x() != x) continue;
-            var shut = new FlowControl.ControlValve(v.source(), v.targetPressure(), 0, v.volumeTarget(), v.sensor(), v.revision() + 1);
-            w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device().withControl(shut), r.spec(), r.revision() + 1))),
+            var moved = new FlowControl.ControlValve(v.source(), v.targetPressure(), kilograms, v.volumeTarget(), v.sensor(), v.revision() + 1);
+            w.registry.submit(java.util.List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device().withControl(moved), r.spec(), r.revision() + 1))),
                     w.ledger.nextIdentity(), null);
         }
     }
@@ -288,15 +287,12 @@ class ReactorWorldClosureTest {
      * what its cycles booked as made (moles, the heat, the tags less those consumed), to rounding. Returns the moles that
      * entered by the feed nozzle's island and the largest relative residue.
      */
-    /** The last {@link #close}'s largest relative residue with the burnt coke's MINT records left out. */
-    static volatile double LAST_UNMINTED;
-
     static boolean close(Rig rig, int cycles, String label) {
         var w = rig.w();
         var op = rig.cuts().operation();
         var tm = w.model.tagModel();
         int n = w.model.components().size(), q = tm.tagCount();
-        double[] start = held(rig), made0 = totals(op).made(), coke0 = totals(op).coke();
+        double[] start = held(rig), made0 = totals(op).made();
         double heat0 = totals(op).heat();
         var consumed0 = totals(op).consumed();
         var b = rig.booked();
@@ -314,21 +310,16 @@ class ReactorWorldClosureTest {
             }
         }
         var ledger1 = w.ledger.snapshot();
-        double[] end = held(rig), made = totals(op).made(), coke = totals(op).coke();
+        double[] end = held(rig), made = totals(op).made();
         double heat = totals(op).heat() - heat0;
         var consumed = totals(op).consumed();
-        double scale = b.grossMoles, worst = 0, booked = 0, unminted = 0;
+        double scale = b.grossMoles, worst = 0, booked = 0;
         for (int i = 0; i < n; i++) {
-            // the burnt coke's products are minted (one MINT record a burn cycle): they close the holdings with what was made
-            double minted = coke[i] - coke0[i];
-            double residue = end[i] - start[i] - b.moles[i] - (made[i] - made0[i]) - minted;
-            worst = Math.max(worst, Math.abs(residue) / scale);
-            unminted = Math.max(unminted, Math.abs(residue + minted) / scale);
-            // The world's books: what the ledger constructed less what it destroyed moved by what the cycles made and minted.
+            worst = Math.max(worst, Math.abs(end[i] - start[i] - b.moles[i] - (made[i] - made0[i])) / scale);
+            // The world's books: what the ledger constructed less what it destroyed moved by what the cycles made.
             double ledger = ledger1.constructed().moles()[i] - ledger0.constructed().moles()[i] - ledger1.destroyed().moles()[i] + ledger0.destroyed().moles()[i];
-            booked = Math.max(booked, Math.abs(ledger - (made[i] - made0[i]) - minted) / scale);
+            booked = Math.max(booked, Math.abs(ledger - (made[i] - made0[i])) / scale);
         }
-        LAST_UNMINTED = unminted;
         double energyScale = Math.max(b.gross, Math.abs(heat));
         double energy = Math.abs(end[n] - start[n] - b.energy - heat) / energyScale;
         double ledgerEnergy = ledger1.constructed().totalEnergy() - ledger0.constructed().totalEnergy() - ledger1.destroyed().totalEnergy() + ledger0.destroyed().totalEnergy();
@@ -408,21 +399,21 @@ class ReactorWorldClosureTest {
     }
 
     /**
-     * A reactor with no design sent registers from its shape alone and passes its intake unconverted, saying so: nothing made,
-     * no heat, no table asked; its components, energy and tags close on its port islands' bookings alone.
+     * A reactor with no catalyst passes its intake unconverted, saying so by name and in words: nothing made, no heat, no table asked; its components, energy and tags close on its port islands' bookings alone.
      */
     @Test
-    void aReactorWithNoDesignPassesItsIntake() {
+    void aReactorWithNoCatalystPassesItsIntake() {
         var rig = rig(false, 0);
         rig.w().runTo(2000);
-        close(rig, 20, "no design");
+        close(rig, 20, "no catalyst");
         var op = rig.cuts().operation();
         var shown = op.shown(rig.id());
         assertFalse(shown.converting(), "nothing converts");
-        assertTrue(shown.notices().stream().anyMatch(s -> s.startsWith(ReactorOperation.NO_DESIGN)), "it says no design came: " + shown.notices());
+        assertTrue(shown.notices().stream().anyMatch(s -> s.startsWith(ReactorOperation.NO_CATALYST)), "it says no catalyst is in it: " + shown.notices());
+        assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.NO_CATALYST), "and by name: " + shown.conditions());
         assertEquals(0, totals(op).heat(), "no heat");
         assertNull(op.table(rig.id()), "no table");
         assertEquals(0, op.pending(rig.id()), "no table asked");
-        sound(rig, "no design");
+        sound(rig, "no catalyst");
     }
 }

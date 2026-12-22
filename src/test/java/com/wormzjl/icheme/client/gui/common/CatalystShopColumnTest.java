@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The catalyst shop's door (batch 2026-12-12-catalyst-item-shop, C2): every text of the four pages and the glass has its
  * English line; at the door's width and that width less the bar, at the design size and the smallest, every text fits and the
- * boxes of a group stand in line; the rows above the last keep their slots while a refusal, a wait or an answer comes and goes;
+ * boxes of a group stand in line; the rows above the last keep their slots while a wait or an answer comes and goes;
  * an editor sees keys to press and a reader none; the slots fit the smallest screen; the draft reads the catalog's designs
  * back exactly and refuses a bad entry by its field; the glass draws inside its box for every form.
  */
@@ -36,11 +36,16 @@ class CatalystShopColumnTest {
         return ids.stream().map(id -> new CatalystShopColumn.Entry(id, id)).toList();
     }
 
-    private static CatalystShopColumn.Design design(String refusal, boolean editable, boolean zeolite, boolean picking) {
+    private static CatalystShopColumn.Design design(boolean valid, boolean editable, boolean zeolite, boolean picking) {
         var d = reference();
         return new CatalystShopColumn.Design(d.form(), "Gamma alumina", picking, entries(List.of("none", "gamma_alumina", "silica_alumina", "zeolite_y_alumina")),
                 zeolite, false, entries(List.of("molybdenum", "nickel")), picking, entries(List.of("cobalt", "tungsten")), entries(List.of("phosphorus_pentoxide")),
-                picking, entries(List.of("boron", "fluorine")), d.preparation(), d.delivery(), refusal, editable);
+                picking, entries(List.of("boron", "fluorine")), d.preparation(), d.delivery(), valid, editable, d.name());
+    }
+
+    private static CatalystShopColumn.Shown shown(CatalystShopColumn.Design in, List<String> saved, HeatControlColumn.Texts t) {
+        return CatalystShopColumn.design(in, saved, CATALOG.catalysts().designs().entrySet().stream()
+                .map(d -> new CatalystShopColumn.Entry(d.getKey(), d.getValue().design().name())).toList(), t);
     }
 
     /** Every page in its states, the states of one page listed together (the last row the one that changes). */
@@ -49,16 +54,15 @@ class CatalystShopColumnTest {
         for (boolean edit : new boolean[]{true, false})
             for (boolean zeolite : new boolean[]{false, true})
                 for (boolean picking : new boolean[]{false, true})
-                    out.add(List.of(CatalystShopColumn.design(design("", edit, zeolite, picking), t),
-                            CatalystShopColumn.design(design("Pore diameter: 3 to 50 nm, not 800, a value far too large for any pellet", edit, zeolite, picking), t),
-                            CatalystShopColumn.design(design("", edit, zeolite, picking), List.of("Nickel-molybdenum, 1994", "Residue, second bed",
+                    out.add(List.of(shown(design(true, edit, zeolite, picking), List.of(), t),
+                            shown(design(false, edit, zeolite, picking), List.of(), t),
+                            shown(design(true, edit, zeolite, picking), List.of("Nickel-molybdenum, 1994", "Residue, second bed",
                                     "A design named at its whole length of sixty-four characters, long"), t),
-                            CatalystShopColumn.design(design("", edit, zeolite, picking), java.util.stream.IntStream.range(0, com.wormzjl.icheme.world.level.block.entity.CatalystShopTags.MOST)
+                            shown(design(true, edit, zeolite, picking), java.util.stream.IntStream.range(0, com.wormzjl.icheme.world.level.block.entity.CatalystShopTags.MOST)
                                     .mapToObj(i -> "Saved design number " + i).toList(), t)));
         for (var feed : CatalystTrial.Feed.values())
-            out.add(List.of(CatalystShopColumn.test(new CatalystShopColumn.Test(feed, true, "", false), t),
-                    CatalystShopColumn.test(new CatalystShopColumn.Test(feed, false, "Testing feed 2 of 3", true), t),
-                    CatalystShopColumn.test(new CatalystShopColumn.Test(feed, true, "Test done", false), t)));
+            out.add(List.of(CatalystShopColumn.test(new CatalystShopColumn.Test(feed, true), t),
+                    CatalystShopColumn.test(new CatalystShopColumn.Test(feed, false), t)));
         for (var delivery : CatalystDesign.Delivery.values())
             out.add(List.of(CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", delivery, true, true, "", false, false), t),
                     CatalystShopColumn.make(new CatalystShopColumn.Make("", "64", delivery, true, true, "Waiting for the shop's answer", true, false), t),
@@ -90,7 +94,7 @@ class CatalystShopColumnTest {
         for (String id : CATALOG.catalysts().supports().keySet()) t.get(CatalystShopColumn.KEY + "support." + id);
         for (String id : CATALOG.catalysts().phases().keySet()) t.get(CatalystShopColumn.KEY + "phase." + id);
         for (String id : CatalystShopDraft.ADDITIVES) t.get(CatalystShopColumn.KEY + "additive." + id);
-        for (String key : List.of("refusal", "waiting", "copy.none", "test.none", "test.running", "test.done", "test.broken", "regenerate.empty",
+        for (String key : List.of("refusal", "waiting", "ready", "copy.none", "test.none", "test.running", "test.done", "test.broken", "regenerate.empty",
                 "regenerate.blank", "regenerate.input", "input", "output", "inventory", "support.none", "name"))
             t.get(CatalystShopColumn.KEY + key);
         assertTrue(t.missing.isEmpty(), t.missing.toString());
@@ -185,28 +189,28 @@ class CatalystShopColumnTest {
     @Test
     void anEditorSeesKeysToPressAndAReaderNone() {
         var t = new HeatControlColumnTest.Recording("gui.icheme.");
-        var editor = CatalystShopColumn.design(design("", true, false, false), t);
-        var reader = CatalystShopColumn.design(design("", false, false, false), t);
+        var editor = shown(design(true, true, false, false), List.of(), t);
+        var reader = shown(design(true, false, false, false), List.of(), t);
         assertEquals(List.of("close", "copy", "save"), editor.footer().stream().map(Column.Button::key).toList());
         assertEquals("save", editor.primary());
         assertTrue(editor.footer().stream().allMatch(Column.Button::active), "an editor's draft that checks: every key");
         assertEquals(List.of(true, false, false), reader.footer().stream().map(Column.Button::active).toList(), "a reader only closes");
-        assertFalse(CatalystShopColumn.design(design("Refused: size", true, false, false), t).footer().getLast().active(), "a refused draft is not saved");
+        assertFalse(shown(design(false, true, false, false), List.of(), t).footer().getLast().active(), "a refused draft is not saved");
         for (var row : reader.rows())
             if (row instanceof Column.Group g) for (var r : g.rows()) {
                 if (r instanceof Column.Buttons b) assertTrue(b.buttons().stream().noneMatch(Column.Button::active), "a reader presses nothing: " + b);
                 if (r instanceof Column.Selector s) assertFalse(s.on().active() || s.off().active(), "a reader turns nothing");
                 if (r instanceof Column.Choice c) assertNull(c.action(), "a reader picks nothing");
             }
-        assertInstanceOf(Column.Paragraph.class, editor.rows().getLast(), "the refusal's row is the column's last");
+        var references = ((Column.Group) editor.rows().getLast()).rows().stream().map(r -> ((Column.Choice) r).action()).toList();
+        assertEquals(CATALOG.catalysts().designs().keySet().stream().map(id -> "reference:" + id).toList(), references, "every reference design of the catalog is offered");
         var make = CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", CatalystDesign.Delivery.OXIDE, true, true, "Waiting", true, false), t);
-        var makeKey = ((Column.Buttons) ((Column.Group) make.rows().getFirst()).rows().get(2)).buttons().getFirst();
+        var makeKey = ((Column.Buttons) ((Column.Group) make.rows().getFirst()).rows().get(1)).buttons().getFirst();
         assertFalse(makeKey.active(), "a press waiting for its answer is not pressed again");
         var readerMake = (Column.Group) CatalystShopColumn.make(new CatalystShopColumn.Make("Nickel-molybdenum 1994", "1", CatalystDesign.Delivery.OXIDE, false, false, "", false, false), t)
                 .rows().getFirst();
         assertInstanceOf(Column.Reading.class, readerMake.rows().get(0), "a reader types no count");
-        var delivery = (Column.Selector) readerMake.rows().get(1);
-        assertFalse(delivery.on().active() || delivery.off().active(), "a reader turns no delivery");
+        assertEquals(t.get(CatalystShopColumn.KEY + "delivery.oxide"), ((Column.Line) readerMake.rows().getLast()).text(), "the draft's own delivery is what is made");
     }
 
     @Test

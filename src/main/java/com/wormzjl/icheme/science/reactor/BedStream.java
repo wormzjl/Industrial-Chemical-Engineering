@@ -1,7 +1,7 @@
 package com.wormzjl.icheme.science.reactor;
 
 /**
- * An amount of the bed's fluid (K3.9): moles by component on the table's axis, each tag's kilograms on each carrier
+ * An amount of the bed's fluid: moles by component on the table's axis, each tag's kilograms on each carrier
  * ({@code tags[tag][component]}) and the enthalpy (J, the property model's datum). The arrays belong to the record.
  */
 public record BedStream(double[] moles, double[][] tags, double enthalpy) {
@@ -46,10 +46,5 @@ public record BedStream(double[] moles, double[][] tags, double enthalpy) {
             for (int i = 0; i < t[k].length; i++) t[k][i] = tags[k][i] + other.tags[k][i];
         }
         return new BedStream(m, t, enthalpy + other.enthalpy);
-    }
-
-    /** A copy whose arrays the caller may change. */
-    public BedStream copy() {
-        return times(1);
     }
 }

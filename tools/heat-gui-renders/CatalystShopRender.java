@@ -119,10 +119,10 @@ final class CatalystShopRender {
         var shown = switch (page) {
             case DESIGN -> CatalystShopColumn.design(new CatalystShopColumn.Design(draft.form, T.get(CatalystShopColumn.KEY + "support.gamma_alumina"), false,
                     List.of(), false, false, entries(draft.metals, "phase."), picking, entries(List.of("cobalt", "palladium", "platinum", "tungsten"), "phase."),
-                    entries(draft.additives, "additive."), false, entries(List.of("boron", "fluorine"), "additive."), draft.preparation, draft.delivery, refusal, true,
-                    draft.text("name")), List.of(draft.text("name"), "Residue, second bed"), T);
-            case TEST -> CatalystShopColumn.test(new CatalystShopColumn.Test(CatalystTrial.Feed.DIESEL, c == Case.TEST_DONE,
-                    c == Case.TEST_DONE ? T.get(CatalystShopColumn.KEY + "test.done") : T.get(CatalystShopColumn.KEY + "test.running", 2, 3), c == Case.TEST_RUNNING), T);
+                    entries(draft.additives, "additive."), false, entries(List.of("boron", "fluorine"), "additive."), draft.preparation, draft.delivery, refusal.isEmpty(), true,
+                    draft.text("name")), List.of(draft.text("name"), "Residue, second bed"), CATALOG.catalysts().designs().entrySet().stream()
+                    .map(r -> new CatalystShopColumn.Entry(r.getKey(), r.getValue().design().name())).toList(), T);
+            case TEST -> CatalystShopColumn.test(new CatalystShopColumn.Test(CatalystTrial.Feed.DIESEL, c == Case.TEST_DONE), T);
             case MAKE -> CatalystShopColumn.make(new CatalystShopColumn.Make(reference().name(), "16", CatalystDesign.Delivery.PRESULFIDED, true, true,
                     c == Case.MAKE_WAITING ? T.get(CatalystShopColumn.KEY + "waiting") : HeatDiagramRender.tr("message.icheme.catalyst_shop.made"),
                     c == Case.MAKE_WAITING, false), T);
@@ -146,7 +146,13 @@ final class CatalystShopRender {
             d.skin.text(d.c, T.get(CatalystShopColumn.KEY + "inventory"), CatalystShopGeometry.INPUT_X + 2, CatalystShopGeometry.INVENTORY, Palette.MUTED);
             d.skin.vDivider(d.c, CatalystShopColumn.CONTROLS_X - 5, CatalystShopGeometry.TOP, d.h - 40);
         } else {
-            d.skin.status(d.c, CatalystShopColumn.display(d.w), c == Case.DESIGN ? HeatDiagramRender.tr("message.icheme.catalyst_shop.saved") : "", Palette.MUTED);
+            String message = !refusal.isEmpty() ? refusal : switch (c) {
+                case DESIGN -> HeatDiagramRender.tr("message.icheme.catalyst_shop.saved");
+                case TEST_RUNNING -> T.get(CatalystShopColumn.KEY + "test.running", 2, 3);
+                case TEST_DONE -> T.get(CatalystShopColumn.KEY + "test.done");
+                default -> T.get(CatalystShopColumn.KEY + "ready", reference().name());
+            };
+            d.skin.status(d.c, CatalystShopColumn.display(d.w), d.m.cut(message, CatalystShopColumn.display(d.w).w()), refusal.isEmpty() && c != Case.TEST_RUNNING ? Palette.MUTED : Palette.WARN);
             var glass = CatalystShopColumn.glass(d.w, d.h);
             if (compact) {
                 var keys = CatalystShopColumn.showKeys(d.w);

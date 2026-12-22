@@ -37,22 +37,25 @@ enthalpy is a fourth, uncounted TP flash in the solve); the quench enters at its
 
 | Class | Role | Lines |
 |---|---|---|
-| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 804 |
+| [`BedSolve`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedSolve.java) | The table from the setup: quench mixed in, inlet PH flash, hydraulics, a dry zone's notice, the march on `StiffMarch` of `ln(1 + u)` (`u` a sulfur or nitrogen class's or a cut's cracking `-ln(share left)`) and saturation shares, the temperature from a slope set by a half-zone PH flash, metals by one `Wear.pass` at the zone's mean temperature, the outlet by `BedCycle.apply` and a PH flash; notices; counters | 988 |
 | [`BedKinetics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedKinetics.java) | A class's first-order rate on `Activity` and `PoreDiffusion`: intrinsic constant, effectiveness, hydrogen term; `Row.of` a catalytic record | 109 |
-| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the temperatures (inlet, half-way, outlet, mean, wells), each zone's inlet per kg of feed (enthalpy, hydrogen, hydrogen's molar enthalpy, heat capacity), notices in enum order, the shared `BedCycle.Laws`, the reference inlet (primitives and a component mask) | 134 |
-| [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `KernelRows` per catalyst kernel and package cuts; bounded maps of 64, least recently used out | 104 |
-| [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: `Laws` (the indices and refusals, built once a table's axis and records and shared), classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, each zone's own shift, deposits (the only ones the wear reads), readings (the bed's mean weighted by catalyst); exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 490 |
-| [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the account's inlet | 58 |
-| [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 118 |
-| [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 55 |
-| [`ReactorDesign`](../../../src/main/java/com/wormzjl/icheme/science/reactor/ReactorDesign.java) | The setup: diameter, `Zone` (set height, catalyst design or none, items), `Distributor` (quench on or off, valve capacity), thermowell heights, `Sets` (outlet pressure, each quench valve's flow set), `Thermowell(zone, depth)`; `checked` names the refused field; `itemCapacity` (`floor(zone volume × bulk density / 100 kg)`) and `filledHeight` take the pellet's bulk density | 146 |
+| [`BedTable`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedTable.java) | The solve's result: `Axis` (components, molar masses, cuts, tags; `cutIndices`, `kernelIndex`; shared), zones with their `Entries` in columns (a bit per record and component, one `double[]` in the cycle's order, one solve temperature, the shared `KernelRows`), the temperatures (inlet, half-way, outlet, mean, wells), each zone's inlet per kg of feed (enthalpy, hydrogen, hydrogen's molar enthalpy, heat capacity), notices in enum order, the shared `BedCycle.Laws`, the reference inlet (primitives and a component mask) | 269 |
+| [`BedShared`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedShared.java) | What every reactor shares: one `Axis` per component and tag set, one `KernelRows` per catalyst kernel and package cuts; bounded maps of 64, least recently used out | 114 |
+| [`BedCycle`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedCycle.java) | The table on a cycle's take: `Laws` (the indices and refusals, built once a table's axis and records and shared), classes by carrier, cracking by the kernel's rows, quench bounded by valve and account, each zone's own shift, deposits (the only ones the wear reads), readings (the bed's mean weighted by catalyst); exact in mass, components, tags, energy; `apply` is the zone arithmetic the solve shares | 764 |
+| [`Oxidation`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Oxidation.java) | Oxygen in the intake: what it burns, in which order, its heat, and the share converted over the catalyst; one law for the sheet and the world | 213 |
+| [`BedBands`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedBands.java) | When a table stands against the accounts: the feed's and the hydrogen stream's composition 1 %, hydrogen per kg of oil 3 %, inlet 3 K, oil flow 20 %, quench 5 %, activity 2 % | 70 |
+| [`BedLife`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedLife.java) | The life's loop: a solve at each step on the zones' states, a row at the marks, `Wear.lay` on each zone | 111 |
+| [`BedStream`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedStream.java) | Moles, tags by carrier, enthalpy | 50 |
+| [`ReactorDesign`](../../../src/main/java/com/wormzjl/icheme/science/reactor/ReactorDesign.java) | The setup: diameter, `Zone` (set height, catalyst design or none, items), `Distributor` (quench on or off, valve capacity), thermowell heights, `Sets` (outlet pressure, each quench valve's flow set), `Thermowell(zone, depth)`; `checked` names the refused field; `capacityKilograms` (a zone's volume times the bulk density; the loading takes whole items of 100 kg under it) and `filledHeight` take the pellet's bulk density; `standardValveCapacity` (0.5 kg/(s m²)) sizes a quench valve no design sized | 197 |
 | [`BedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedThermo.java) | The only door to properties: `tp`, `ph`, `standardDensity` (the cuts mixed by volume); a flash answers `Phases` or `Refused` | 47 |
 | [`Phases`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Phases.java) | A state's liquid and gas moles, densities, viscosities, enthalpy, temperature, pressure; `partialPressure` (`y_i P`) | 42 |
-| [`EngineBedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/EngineBedThermo.java) | `BedThermo` on `FluidThermodynamics` (`equilibriumTP`, `equilibriumPH`, the phase accessors); a null, an engine refusal or an aqueous phase is `Refused`; `axis(tags)` the bed's axis on the engine's order | 99 |
-| [`Solubility`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Solubility.java) | Korsten and Hoffmann 1996: dissolved hydrogen and hydrogen sulfide (mol/m³) from the gas's partial pressures; a notice above 380 °C or a gravity above 0.97, never a hold; saturation's reference hydrogen | 115 |
+| [`EngineBedThermo`](../../../src/main/java/com/wormzjl/icheme/science/reactor/EngineBedThermo.java) | `BedThermo` on `FluidThermodynamics` (`equilibriumTP`, `equilibriumPH`, the phase accessors); a null, an engine refusal or an aqueous phase is `Refused`; `axis(tags)` the bed's axis on the engine's order | 100 |
+| [`Solubility`](../../../src/main/java/com/wormzjl/icheme/science/reactor/Solubility.java) | Korsten and Hoffmann 1996: dissolved hydrogen and hydrogen sulfide (mol/m³) from the gas's partial pressures; a notice above 380 °C or a gravity above 0.97, never a hold; saturation's reference hydrogen | 81 |
 | [`BedHydraulics`](../../../src/main/java/com/wormzjl/icheme/science/reactor/BedHydraulics.java) | Larachi 1991's gradient and saturation, Al-Dahhan and Dudukovic 1995's wetting; Ergun for one phase; surface tension 0.009 N/m | 73 |
-| [`StangelandKernel`](../../../src/main/java/com/wormzjl/icheme/science/reactor/StangelandKernel.java) | Stangeland 1974's product rows, each summing to 1 to the bit in `Row.total`'s order; the cuts' open edges; eq. 4's rate curve; hydrogen per kg cracked by the carbon balance (Mohanty's form is in the tests) | 144 |
-| [`RateTerms`](../../../src/main/java/com/wormzjl/icheme/science/reactor/RateTerms.java) | The sulfur law's hydrogen terms (plan T13), the Arrhenius factor, a class's rate on a pellet's functions, saturation's equilibrium share; the law check's gas constant 8.314462 | 63 |
+| [`StangelandKernel`](../../../src/main/java/com/wormzjl/icheme/science/reactor/StangelandKernel.java) | Stangeland 1974's product rows, each summing to 1 to the bit in `Row.total`'s order; the cuts' open edges; eq. 4's rate curve; hydrogen per kg cracked by the carbon balance (Mohanty's form is in the tests) | 154 |
+| [`RateTerms`](../../../src/main/java/com/wormzjl/icheme/science/reactor/RateTerms.java) | The sulfur law's hydrogen terms (plan T13), the Arrhenius factor, a class's rate on a pellet's functions, saturation's equilibrium share; the law check's gas constant 8.314462 | 64 |
+| [`WellNumbers`](../../../src/main/java/com/wormzjl/icheme/science/reactor/WellNumbers.java) | The one numbering of thermowells, TI-1 at the bed's top, for the designer, the pages and the channels, and each one's place in the solve's readings | 56 |
+| [`CatalystTrial`](../../../src/main/java/com/wormzjl/icheme/science/reactor/CatalystTrial.java) | A design on three standard feeds through a pilot bed, for the shop's Test page ([catalyst.md](catalyst.md)) | 275 |
 
 The three counters `bedSolves`, `bedFlashes` and `bedMarchSteps` are in `science/fluid/diagnostics/SolverDiagnostics`,
 recorded by `BedSolve`.
@@ -67,25 +70,31 @@ injecting distributors' flow sets, each within its valve. The effluent is a gene
 
 | Class | Role |
 |---|---|
-| [`ReactorCut`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorCut.java) | The line side on the `Ports` hook: port pressures from the facts (the outlet set; the inlets one step above it, `STEP` 0.2 bar with half a step's hysteresis), the plans, the bookings, the accounts' mass logs (`ReactorUnit.Entry`, the same objects the saved state holds), `ahead()` |
+| [`ReactorCut`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorCut.java) | The line side on `LoggedUnitCut` ([runtime-units.md](runtime-units.md)): port pressures from the facts (the outlet set; the inlets one step above it, `STEP` 0.2 bar with half a step's hysteresis), the quench valve's plan, its compare once a cycle and its retire once a period, `inletKelvin`, `ahead()`. The logs hold masses alone (`ReactorUnit.Entry`, the objects the saved state holds) |
 | [`ReactorOperation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorOperation.java) | The cycle every 100 ticks: takes the inlets times the effluent's room, `BedCycle.step` on the table in force (a compound off its axis passes as it came), debits the inlets, credits the effluent, books what was made (`WorldTopologyLedger.converted`); the bands, a table applying 200 ticks after it was asked, the steps as registration revisions; the catalyst's wear, sulfiding and burn |
 | [`ReactorUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorUnit.java) | The facts: four accounts, the zones (catalyst kg, one interned `CatalystDesign`, one `CatalystState`); the state: next cycle, the jobs of the tables in force and in flight, the logs |
 | [`ReactorFacts`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ReactorFacts.java) | The units' facts section, last in `FactsSection.ALL` inside schema 37 |
-| [`ShellReactors`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShellReactors.java) | A registration's `FluidDeviceSpec.Reactor` from the shape alone (no design: it passes its intake unconverted), from a sent design, or kept on a refresh |
+| [`ShellReactors`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShellReactors.java) | A registration's `FluidDeviceSpec.Reactor` from the shape alone (its quench valves are then the standard ones of its diameter, `Reactor.valveCapacity`), from a sent design, or kept on a refresh |
 | [`CatalystDesigns`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/CatalystDesigns.java) | Interns a design by value: one instance a world |
 
 The tables are solved on the workers (`ProcessSolveJobs.ReactorCommand`, `ReactorOperation.solve`), bounded by their own
 step count (`BedSolve.BUDGET` checkpoints), not a wall deadline; a refused table keeps the last and says so. The same worker
 flashes the table's reference effluent at the outlet, and each converting cycle hands that state to the wall
 (`Integrity.unitBooked`). A table applies only to the layout it was solved on: an edit to the layout asks a new one. With
-no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no design, no catalyst or no table yet it passes its
-intake unconverted and says why. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
+no outlet set the reactor takes nothing (`NO SET PRESSURE`); with no catalyst or no table yet it passes its intake
+unconverted and says why, each as a condition of its own (`BedCycle.Condition`). One table is in flight at a time, compared
+with the one in force; after a refusal every reason waits `SPACING_TICKS`. A load, an unload, a burn or a changed layout drops
+the table (`dropTables`): it was solved on another catalyst. The page is `FluidView.Reactor` (`ViewBuilder.reactorView`), cached data only. A loaded
 four-zone reactor keeps 31.4 kB (`ReactorMemoryTest`); a converting cycle allocates about 275 kB on the server thread
 (`SolverDiagnostics.reactorCycleBytes`). A cycle is computed whole and checked finite before it books: one that throws or
 is not finite passes the intake unconverted (`CYCLE FAILED`), never the tick;
 a zone's inlet more than 100 K off its table asks a new one (`INLET SHIFT BOUNDED`). Tests: `ReactorWorldClosureTest` (components, energy and tags close
 on the port islands' bookings and the conversions, and the ledger moves by exactly what was made), `ReactorCutTest`
 (exact save, facts-only rebuild, beside a desalter), GameTest batch `reactor`.
+
+**Gas alone.** A cycle that takes hydrogen and no oil (cuts under `OIL_SHARE`, 1e-4 of the intake by mass, are the trace a recycled hydrogen carries) runs no table (`gassed`): each zone sulfides on the gas's hydrogen
+sulfide or is stripped in its hydrogen, and sinters, at the temperature the gas reaches it at (the quench mixed in under its
+distributor). A fresh bed so sulfides before its first oil. The thermowells read those temperatures.
 
 **The catalyst on stream (W3.4 to W3.6).** Each converting cycle steps every zone that holds the table's catalyst by
 `Wear.zoneStep` on the table's pass and conditions (kept with the table in force, `Wearing`), over the cycle's process hours
@@ -94,21 +103,40 @@ table's reference feed. Sulfiding takes its hydrogen sulfide and hydrogen from t
 never more than the gas holds (a sulfiding front; an oxide makes no H2S of its own, so a plant spikes it); its gases and
 its heat (from the records' formation enthalpies, `MaterialCatalog.formationEnthalpies`, and `Regeneration.SOLID_HEAT`)
 fold into the cycle's one booking. A zone's mass is a fact on the oxide's basis and no wear or burn moves it: the sulfur and
-oxygen it holds are the state's. A zone's activity (`Activity.sites`) moving 2 %, or a load or unload, asks a table. `CATALYST_PLUGGED`:
+oxygen it holds are the state's. A zone's activity (`Activity.sites`) moving 2 % asks a table. `CATALYST_PLUGGED`:
 `Regeneration.plugged` on a zone's state. Tests: `ReactorWearTest`.
 
-**The burn (W3.5).** Oxygen in the cycle's take (`OXYGEN_SHARE` of it by mass or more) with no fuel (under `FUEL_SHARE` of
-compounds with a flammability record and petroleum cuts; carbon monoxide is none) burns the
-zones' coke and sulfide down the bed (`Regeneration.burnStep`): the carbon at the `carbon_oxidation` surface steps' rate on
+**Oxygen in the intake (`Oxidation`).** Oxygen burns what it meets on the catalyst; nothing stops for it. Hydrogen burns
+first, then every other fuel in proportion to its oxygen need, whole, to carbon dioxide, water, sulfur dioxide and nitrogen
+(a cut with the sulfur and nitrogen it carries). The share converted is first order in the gas's time in the catalyst:
+75 % at 250 °C and 22,500 volumes of gas a volume of catalyst an hour (read: a sulfided cobalt-molybdenum catalyst,
+Fraunhofer UMSICHT 2022), its activation energy 60 kJ/mol (assumed). A hydrotreater's bed is far longer, so it converts
+all of it. The feed's and the hydrogen's oxygen burns at the top and heats the bed's inlet; the quench's burns on the
+quench's own hydrogen, and what it brings beyond that burns the bed's stream at the foot (`foot`): the zones under that
+distributor do not see that heat (a simplification). The reactor's page names it (`OXYGEN_BURNS`) from a 1 K rise. The
+sheet's bed uses the same law. Tests: `OxidationTest`, `ReactorBurnTest`, `TrickleBedUnitTest`.
+
+**The burn (W3.5).** Oxygen the intake's fuels leave over burns the zones' coke and sulfide down the bed
+(`Regeneration.burnStep`): the carbon at the `carbon_oxidation` surface steps' rate on
 the pellets' outer surface over the catalyst hours, never more than the oxygen the gas still holds, so a cold bed does not
 light off and the burn moves down the bed as a front. A zone sinters at its inlet temperature (the node beyond each inlet
-port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. The coke has
-no mass in the zone's mass, so its products are one MINT record a burn cycle; a burn cycle books no wall wear. Where the
-oxygen is short, the share of the zone it reaches burns and is mixed with the rest. A cycle with no feed still wears (gas-phase sulfiding). Oxygen with a fuel is refused
-(`OXYGEN_WITH_FUEL`), the intake passing unconverted. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
+port, read at booking: `ReactorCut.inletKelvin`) plus its burn's heat over the gas's ideal-gas heat capacity. A burn cycle
+books no wall wear. Where the
+oxygen is short, the share of the zone it reaches burns and is mixed with the rest. The zones' temperatures in the burn are the cycle's
+readings, and one over its catalyst's limit is an `EXCURSION`. A zone burnt to its end is `Regeneration.burn`'s catalyst (a
 chelated preparation standard again). Tests: `ReactorBurnTest`.
 
-**Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat.
+**The coke's mass.** Coke is carbon taken from the oil: the cycle that lays it takes its mass from the cuts of the effluent
+in proportion to their mass, with the tags they carry, and never more than there is (`ReactorOperation.coked`). A burn gives
+that carbon back as carbon dioxide, so neither mints mass. Coke lost another way returns to the oil. Test: `ReactorWearTest`.
+
+**A late table.** A cycle never waits for the worker: with its table late it passes the intake unconverted, and the next
+cycle after the table is in converts. Only a table asked again after a load is waited for, so a saved run goes on as it
+was. A slow server therefore converts less for the cycles after a large change. Test:
+`ReactorOperationTest.aLateTableHoldsNoCycle`.
+
+**Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat. A
+trace under `ReactorCut.TRACE_KG` a cycle is booked and is no flow, so the reactor counts as stopped.
 A changed layout is taken at the next cycle (`ReactorOperation.fit`): new zones empty, a lost zone's catalyst and what a
 shortened one has no room for dropped as items, tables on another zone count dropped once.
 
@@ -117,8 +145,10 @@ its valve's stored set for the cycle and its tables (`ReactorCut.planned`); the 
 the conditions by name, `NOT_SULFIDED` below a share of 0.9 (`ReactorOperation.SULFIDED_LEVEL`). The page
 (`FluidView.Reactor`) carries per zone its design, activity, mouth fill, sulfided and sintered shares, coke, capacity and
 inlet temperature; per valve its opening; the bed's inlet and outlet temperatures (the channels `inlet_temperature` and
-`outlet_temperature`), the allowed pressure drop (the weakest crush strength), the hydrogen used per kg of feed and the
-loading refusal.
+`outlet_temperature`), the allowed pressure drop (the weakest crush strength), the hydrogen used per kg of feed and
+whether the reactor runs, so nothing loads. The player types the outlet set and each valve's flow set on the Controls page
+and Apply sends them (`FluidNetwork.reactorSets` refuses a flow past the valve, by its number). A thermowell and a valve carry
+one number everywhere, from the top down (`WellNumbers`): the designer, the page, the channels.
 
 ## The laws, with their numbers
 

@@ -113,7 +113,7 @@ public final class Regeneration {
      * promoter NiS + 1.5 O2 → NiO + SO2 ({@code held}, {@link Wear#sulfurByRole}); the reduced metal turns to its oxide in the
      * same proportion (Mo + 1.5 O2 → MoO3, Ni + 0.5 O2 → NiO). Sintering at {@code kelvin} as in {@link #burn}. Oxygen is
      * taken for all of it. A burn to its end leaves the state {@link #burn} gives; a carbon within {@link #LAST} of what the
-     * coke holds is the end (a caller that cuts its carbon to what is held lands an ulp to either side: final review FR-17).
+     * coke holds is the end (a caller that cuts its carbon to what is held lands an ulp to either side).
      */
     public static BurnStep burnStep(Pellet pellet, CatalystState state, double catalystKilograms, double carbonDioxide, double carbonMonoxide, double kelvin,
                                     double hours, Wear.SulfurHeld held, java.util.function.ToDoubleFunction<String> gasFormation, SolidHeats solids) {

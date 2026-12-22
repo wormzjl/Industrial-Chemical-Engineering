@@ -104,7 +104,7 @@ class DesalterOperationTest {
             if (island == null) continue;
             var graph = w.coordinator.observe(island).graph();
             assertEquals(next, w.cut.replayThrough(island, graph, next - 1), n + ": to the next cycle");
-            assertEquals(DesalterOperation.cycleAfter(id, next + 1), w.cut.replayThrough(island, graph, next + 1), n + ": from past it, to the cycle after");
+            assertEquals(com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(id, next + 1), w.cut.replayThrough(island, graph, next + 1), n + ": from past it, to the cycle after");
         }
     }
 
@@ -126,7 +126,7 @@ class DesalterOperationTest {
                 else if (nitrogen >= 0) assertEquals(0, node.inventory().moles()[nitrogen], 0, n + ": junction " + node.id() + " holds no nitrogen");
             }
             System.out.println("PORT_ISLAND nozzle=" + n + " compounds=" + w.coordinator.model(island).components() + " junctions=" + junctions + " placeholders=" + placeholders);
-            if (!n.inlet) {
+            if (!n.inlet()) {
                 assertTrue(junctions > 0, n + ": the outlet's line has a junction");
                 assertEquals(junctions, placeholders, n + ": nothing has reached the outlet's line, its junctions placeholders");
             }
@@ -167,7 +167,7 @@ class DesalterOperationTest {
             for (var e : w.cut.logs(id)) {
                 if (e.start() == e.end()) continue;
                 if (!seen.add(e.nozzle() + ":" + e.start() + ":" + e.end() + ":" + e.arrival() + ":" + Double.doubleToLongBits(e.mass()))) continue;
-                assertEquals(e.nozzle().inlet, e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
+                assertEquals(e.nozzle().inlet(), e.arrival(), "an island's booking enters an inlet account or leaves an outlet account");
                 double[] into = e.arrival() ? in : out, nozzle = by[e.nozzle().ordinal()];
                 var m = e.moles();
                 for (int i = 0; i < m.length; i++) { into[i] += m[i]; nozzle[i] += m[i]; }
@@ -833,7 +833,7 @@ class DesalterOperationTest {
         var reading = operation.reading(id);
         var state = shown.state();
         assertNotNull(state, "a table in force");
-        assertTrue(shown.tick() > 0 && shown.tick() <= w.ledger.onlineTick() && (shown.tick() - DesalterOperation.cycleAfter(id, 0)) % DesalterOperation.CYCLE_TICKS == 0,
+        assertTrue(shown.tick() > 0 && shown.tick() <= w.ledger.onlineTick() && (shown.tick() - com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(id, 0)) % DesalterOperation.CYCLE_TICKS == 0,
                 "the tick of a cycle on the unit's grid: " + shown.tick());
         assertEquals(SET, state.pressure(), 0, "the state at the set");
         assertEquals(reading.temperature(), state.temperature(), 0, "at the table's temperature");

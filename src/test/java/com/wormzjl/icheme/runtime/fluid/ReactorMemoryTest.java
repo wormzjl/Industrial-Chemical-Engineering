@@ -82,7 +82,7 @@ class ReactorMemoryTest {
      */
     @Test
     void aLoadedFourZoneReactorKeepsItsFactsItsStateAndOneTable() {
-        var x = new FluidDeviceSpec.Reactor(.6, new double[]{.5, .5, .5, .5}, new double[]{75, 75, 75, 75}, 0b111, new double[]{.02, .02, .02},
+        var x = new FluidDeviceSpec.Reactor(.6, new double[]{.5, .5, .5, .5}, 0b111, new double[]{.02, .02, .02},
                 new int[]{0, 1, 2, 3}, new double[]{.25, .25, .25, .25}, true, ReactorWorldClosureTest.SET, new double[]{.001, .001, .001}, 0, 0);
         long clean = kept(ReactorWorldClosureTest.rig(x, 75), "no metals"), metals = kept(ReactorWorldClosureTest.rig(x, 75, 20e-6, 60e-6), "nickel and vanadium");
         assertTrue(clean <= 32 * 1024, "a loaded four-zone reactor within 32 kB, got " + clean);

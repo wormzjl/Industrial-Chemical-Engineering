@@ -326,17 +326,11 @@ public final class ShapeRepair {
     }
 
     /**
-     * Checks a trickle-bed reactor's stated zones, thermowells and quench mask against {@code shape}'s diameter and beds
-     * (shape fields 21, W1.2), as the shape itself would; throws {@link IllegalArgumentException} with the reason. The
-     * shell's reader checks a saved field here before it makes the shape, so a refused one is dropped with a repair line.
-     */
-    public static void checkReactor(EquipmentShape shape, List<Double> zones, List<Double> wells, int mask) {
-        checkReactor(shape, shape.support(), zones, wells, mask);
-    }
-
-    /**
-     * {@link #checkReactor(EquipmentShape, List, List, int)} on a skirt {@code support} m high: the stated zones may allow a lower
-     * skirt than {@code shape}'s computed beds, so the skirt and the zones are checked together.
+     * Checks a trickle-bed reactor's stated zones, thermowells and quench mask (shape fields 21) against {@code shape}'s
+     * diameter and beds on a skirt {@code support} m high, as the shape itself would; throws {@link IllegalArgumentException}
+     * with the reason. The stated zones may allow a lower skirt than {@code shape}'s computed beds, so the skirt and the zones are
+     * checked together. The shell's reader checks a saved field here before it makes the shape, so a refused one is dropped
+     * with a repair line.
      */
     public static void checkReactor(EquipmentShape shape, int support, List<Double> zones, List<Double> wells, int mask) {
         TrickleBedReactorDesign.checkStated(shape.diameter(), (int) shape.tangentLength(), zones, wells, mask);
@@ -349,7 +343,7 @@ public final class ShapeRepair {
     }
 
     /**
-     * The skirt a saved trickle-bed reactor's zones and quench mask take (shape fields 21; the main thread, 2026-12-12):
+     * The skirt a saved trickle-bed reactor's zones and quench mask take (shape fields 21):
      * {@code support}, the skirt as saved, where they allow it, though their reactor's computed beds would need a taller
      * one; a skirt under their least support ({@link ProcessUnit#minSupport(Kind, double, double, List, int)}) is raised
      * to it, with a repair line, so the zones, wells and mask are kept. Zones {@link TrickleBedReactorDesign#checkStated}

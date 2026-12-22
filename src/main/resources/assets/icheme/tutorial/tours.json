@@ -383,7 +383,7 @@
     "stops": [
       { "anchor": "tab:make" },
       { "anchor": "count" },
-      { "anchor": "make_delivery:presulfided" },
+      { "anchor": "group:catalyst_shop.group.make" },
       { "anchor": "make" },
       { "anchor": "output" }
     ]
@@ -667,7 +667,7 @@
       { "anchor": "status" }
     ]
   },
-  "fluid_device.quench": {
+  "fluid_device.reactor_controls": {
     "stops": [
       { "anchor": "group:device_group.reactor_outlet" },
       { "anchor": "group:2" },

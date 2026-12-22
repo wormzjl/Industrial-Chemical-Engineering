@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The trickle bed on a sheet (batch 2026-12-11-catalyst-trickle-bed, S1.1): a straight-run diesel and its hydrogen through one zone
  * of the reference catalyst at 60 bar. The bed removes sulfur, takes hydrogen and heats its effluent; mass closes to the bit's
  * order and the energy closes on the reactions' heat the unit books; an aged catalyst leaves more sulfur; an unwired hydrogen
- * inlet refuses the sheet; a quench with no injecting distributor refuses the door.
+ * inlet refuses the sheet; the quench sets are flows, and what is wired beyond them goes round the bed.
  */
 final class TrickleBedUnitTest {
     private static final MaterialCatalog CATALOG = MaterialCatalog.bundled();
@@ -238,10 +238,62 @@ final class TrickleBedUnitTest {
         assertTrue(notes(shut).noneMatch(note -> note.key().equals("trickle_bed.quench_unwired")));
     }
 
-    @Test void aQuenchNeedsADistributorThatInjects() {
-        String door = "{\"diameter\": 1, \"pressure\": 6e6, \"zones\": [{\"height\": 3, \"catalyst\": \"" + TrickleBedUnit.REFERENCE_CATALYST + "\"}, {\"height\": 3, \"catalyst\": \""
-                + TrickleBedUnit.REFERENCE_CATALYST + "\"}], \"quench\": [{\"on\": \"off\"}], \"thermowells\": []}";
-        var run = run(sheet(door, true, new Flowsheet.Feed(353.15, INLET, Map.of("Hydrogen", 2.), List.of())));
-        assertTrue(notes(run).anyMatch(note -> note.key().equals("unit.setting") && note.arguments().equals(List.of("quench"))), () -> "log " + run.log());
+    private static String twoBeds(String quench) {
+        return "{\"diameter\": 1, \"pressure\": 6e6, \"zones\": [{\"height\": 1.5, \"catalyst\": \"" + TrickleBedUnit.REFERENCE_CATALYST + "\"}, {\"height\": 1.5, \"catalyst\": \""
+                + TrickleBedUnit.REFERENCE_CATALYST + "\"}], \"quench\": [" + quench + "], \"thermowells\": []}";
+    }
+
+    /** {@code kilograms} a second of cold hydrogen. */
+    private static Flowsheet.Feed cold(double kilograms) {
+        return new Flowsheet.Feed(353.15, INLET, Map.of("Hydrogen", kilograms / MODEL.molecularWeights()[AXIS.indexOf("Hydrogen")]), List.of());
+    }
+
+    private static FlowsheetRun quenched(String quench, double wired) {
+        var run = run(sheet(twoBeds(quench), true, cold(wired)));
+        assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+        var out = run.streams().get("P");
+        double in = run.streams().get("F").mass() + run.streams().get("H").mass() + wired;
+        assertEquals(in, out.mass(), 1e-9 * in, "mass closes with the quench that goes round");
+        return run;
+    }
+
+    /**
+     * A quench set is the flow the distributor takes, as on the built reactor: more quench wired moves nothing in the bed and goes
+     * round it to the effluent, less leaves the distributor short, and a plain distributor takes none. The unit says each.
+     */
+    @Test void aQuenchSetIsAFlow() {
+        String set = "{\"on\": \"on\", \"flow\": 0.004, \"capacity\": 0.02}", taken = TrickleBedUnit.quenchFlow(0), zone = TrickleBedUnit.zone(1, TrickleBedUnit.INLET);
+        var even = quenched(set, .004);
+        assertTrue(notes(even).noneMatch(note -> note.key().startsWith("trickle_bed.quench")), () -> "log " + notes(even).toList());
+        var r = even.reports().get("R").readings();
+        assertEquals(.004, r.get(taken), 1e-12);
+        var more = quenched(set, .008);
+        assertTrue(notes(more).anyMatch(note -> note.key().equals("trickle_bed.quench_round") && note.arguments().equals(List.of("0.004", "0.008"))), () -> "log " + notes(more).toList());
+        assertEquals(.004, more.reports().get("R").readings().get(taken), 1e-12);
+        assertEquals(r.get(zone), more.reports().get("R").readings().get(zone), 1e-6, "the bed is as with the set alone");
+        var less = quenched(set, .002);
+        assertTrue(notes(less).anyMatch(note -> note.key().equals("trickle_bed.quench_short")), () -> "log " + notes(less).toList());
+        assertEquals(.002, less.reports().get("R").readings().get(taken), 1e-12);
+        var plain = quenched("{\"on\": \"off\"}", .004);
+        assertTrue(notes(plain).anyMatch(note -> note.key().equals("trickle_bed.quench_round")), () -> "log " + notes(plain).toList());
+        assertEquals(0, plain.reports().get("R").readings().get(taken), 0);
+    }
+
+    /** Oxygen in the sheet's hydrogen burns on the catalyst as in the built reactor: water in the effluent, the mixed inlet hotter, mass closed. */
+    @Test void oxygenInTheHydrogenBurnsOnTheSheet() {
+        double clean = steady(door(0)).reports().get("R").readings().get(TrickleBedUnit.MIXED_INLET_TEMPERATURE);
+        var sheet = sheet(door(0), true, null);
+        var streams = new ArrayList<Flowsheet.Stream>();
+        for (var stream : sheet.streams())
+            streams.add(stream.id().equals("H") ? new Flowsheet.Stream("H", "hydrogen", null, new Flowsheet.End("R", TrickleBedUnit.HYDROGEN), new Flowsheet.Feed(HOT, INLET, Map.of("Hydrogen", 15., "Oxygen", .15), List.of())) : stream);
+        var run = run(new Flowsheet(sheet.basis(), sheet.units(), streams, sheet.settings(), sheet.sizing(), new JsonObject(), sheet.catalysts()));
+        assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+        var out = run.streams().get("P");
+        double in = run.streams().get("F").mass() + run.streams().get("H").mass(), hot = run.reports().get("R").readings().get(TrickleBedUnit.MIXED_INLET_TEMPERATURE);
+        System.out.printf(Locale.ROOT, "BAND trickle bed oxygen: mixed inlet %.1f -> %.1f K%n", clean, hot);
+        assertEquals(in, out.mass(), 1e-5 * in, "the mass closes to the molar masses' rounding");
+        assertEquals(.3, out.amountsView()[AXIS.indexOf("Water")], 1e-9, "the oxygen's water");
+        assertEquals(0, out.amountsView()[AXIS.indexOf("Oxygen")], 1e-9);
+        assertTrue(hot - clean > 15 && hot - clean < 35, "0.15 mol/s of oxygen gives 73 kW: " + (hot - clean));
     }
 }

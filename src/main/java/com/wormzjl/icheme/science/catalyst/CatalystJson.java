@@ -133,7 +133,8 @@ public final class CatalystJson {
     }
     /** The JSON name of an enum constant: its name in lower case. */
     public static String name(Enum<?> constant) { return constant.name().toLowerCase(Locale.ROOT); }
-    static <E extends Enum<E>> E parse(Class<E> type, String field, String name) {
+    /** The constant of {@code type} whose JSON name is {@code name}; a refusal names the field. */
+    public static <E extends Enum<E>> E parse(Class<E> type, String field, String name) {
         for (E constant : type.getEnumConstants()) if (name(constant).equals(name)) return constant;
         var allowed = new StringBuilder();
         for (E constant : type.getEnumConstants()) allowed.append(allowed.isEmpty() ? "" : ", ").append(name(constant));
