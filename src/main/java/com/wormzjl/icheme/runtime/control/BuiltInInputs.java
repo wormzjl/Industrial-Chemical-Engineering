@@ -498,9 +498,11 @@ final class BuiltInInputs {
                 value = page.conditions().contains(name) || page.tableNotices().contains(name) ? 1.0 : 0.0;
             } else if (role.startsWith("THERMOWELL:")) {
                 int n = Integer.parseInt(role.substring(11));
-                // A temperature of 0 K is the page's mark of a value that was not finite.
-                if (facts != null && n <= facts.wellZones().length && n <= page.wellKelvin().length && page.wellKelvin()[n - 1] > 0)
-                    value = page.wellKelvin()[n - 1];
+                // thermowell_<n> reads the well tagged TI-n on the pages (from the bed's top, down: WellNumbers), at its place in
+                // the solve's readings. A temperature of 0 K is the page's mark of a value that was not finite.
+                int at = facts == null || n > facts.wellZones().length ? -1
+                        : com.wormzjl.icheme.science.reactor.WellNumbers.reading(n, facts.zoneHeights(), facts.wellZones(), facts.wellDepths());
+                if (at >= 0 && at < page.wellKelvin().length && page.wellKelvin()[at] > 0) value = page.wellKelvin()[at];
             } else value = switch (role) {
                 case "AVERAGE_TEMPERATURE" -> page.averageKelvin();
                 case "PRESSURE_DROP" -> page.pressureDrop();
