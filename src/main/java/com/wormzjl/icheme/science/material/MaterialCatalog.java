@@ -403,6 +403,8 @@ public final class MaterialCatalog {
     private final Map<String, Combustion> combustion;
     /** Each dataset's and water model's formula, from its {@code thermochemistry} sub-record (C, H, N, O, S atoms per molecule), by its record key. */
     private final Map<String, Map<String, Double>> formulas;
+    /** Each record's formation enthalpy at 298.15 K, J/mol, from its {@code thermochemistry}, keyed as {@link #formulas} is. */
+    private final Map<String, Double> formations;
     /** Each dataset's {@link Flammability} and {@link Hazard} by record key ({@code properties/<id>}): what a release puts in the air. */
     private final Map<String, Flammability> flammability;
     private final Map<String, Hazard> hazards;
@@ -448,8 +450,10 @@ public final class MaterialCatalog {
             Map<String, ReferenceSpine> spines, Map<String, CrystalReference> crystals, Map<String, Combustion> combustion, Map<String, Map<String, Double>> formulas,
             Map<String, Flammability> flammability, Map<String, Hazard> hazards, Map<String, Corrosion> corrosion, Map<String, Content> contents, SolidMaterialCatalog solids,
             List<TagKind> tags, List<Reaction> reactions, SolidFuelCatalog fuels, Records records, Map<String, Definition> definitions, GroupData groupData, DerivedPairs.Cache derivedPairs,
-            Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements, com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts) {
+            Map<String, IdealGasThermo> idealGas, Map<String, Map<String, Double>> idealGasElements, com.wormzjl.icheme.science.catalyst.CatalystCatalog catalysts,
+            Map<String, Double> formations) {
         this.catalysts = Objects.requireNonNull(catalysts);
+        this.formations = Map.copyOf(formations);
         this.idealGas = Map.copyOf(idealGas); this.idealGasElements = Map.copyOf(idealGasElements);
         this.flammability = Map.copyOf(flammability); this.hazards = Map.copyOf(hazards); this.corrosion = Map.copyOf(corrosion); this.contents = Map.copyOf(contents);
         this.groupData = Objects.requireNonNull(groupData);
@@ -476,7 +480,7 @@ public final class MaterialCatalog {
     /** This catalog with its packages, liquid-mixture corrections and definitions replaced; a view, never published. */
     private MaterialCatalog derived(Map<String, Package> packages, Map<String, LiquidMixtureCorrection> liquidMixtures, Map<String, Definition> definitions) {
         return new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,presets,
-                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts);
+                fluidData,propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,fuels,records,definitions,groupData,derivedPairs,idealGas,idealGasElements,catalysts,formations);
     }
     public Package requirePackage(String id) {
         Package p = packages.get(id);
@@ -769,6 +773,7 @@ public final class MaterialCatalog {
         var crystals = new HashMap<String, CrystalReference>();
         var combustion = new HashMap<String, Combustion>();
         var formulas = new HashMap<String, Map<String, Double>>();
+        var formations = new HashMap<String, Double>();
         var flammability = new HashMap<String, Flammability>();
         var hazards = new HashMap<String, Hazard>();
         var corrosion = new HashMap<String, Corrosion>();
@@ -909,7 +914,11 @@ public final class MaterialCatalog {
             // Data for later models: each sub-record is validated as it is read; the catalog keeps the formula (a flare's flame
             // temperature, batch 2026-11-09-flare-stack), the heating value (the burners) and the flammability and hazard (the
             // pollution field, batch 2026-11-15-pollution-system), nothing else.
-            if (o.has("thermochemistry")) formulas.put("properties/"+id,Map.copyOf(readThermochemistry(object(o,"thermochemistry")).elements()));
+            if (o.has("thermochemistry")) {
+                var thermochemistry=readThermochemistry(object(o,"thermochemistry"));
+                formulas.put("properties/"+id,Map.copyOf(thermochemistry.elements()));
+                formations.put("properties/"+id,thermochemistry.formationEnthalpy());
+            }
             if (o.has("ideal_gas_thermochemistry")) {
                 putIdealGas(idealGas,component,IdealGasThermo.of(readThermochemistry(object(o,"thermochemistry")).formationEnthalpy(),
                         readIdealGasThermochemistry(object(o,"ideal_gas_thermochemistry"),"ideal_gas_thermochemistry")));
@@ -949,7 +958,11 @@ public final class MaterialCatalog {
                     o.has("datum_vaporization_enthalpy")?positive(o,"datum_vaporization_enthalpy"):Double.NaN);
             range(w.triplePoint(),w.boilingTemperature(),"water boiling"); range(w.boilingTemperature(),w.criticalTemperature(),"water critical");
             range(w.triplePoint(),w.maximumTemperature(),"water enthalpy"); require(names,"Water","component"); waters.put(text(o,"id"),w);
-            if (o.has("thermochemistry")) formulas.put("water/"+text(o,"id"),Map.copyOf(readThermochemistry(object(o,"thermochemistry")).elements()));
+            if (o.has("thermochemistry")) {
+                var thermochemistry=readThermochemistry(object(o,"thermochemistry"));
+                formulas.put("water/"+text(o,"id"),Map.copyOf(thermochemistry.elements()));
+                formations.put("water/"+text(o,"id"),thermochemistry.formationEnthalpy());
+            }
             if (o.has("ideal_gas_thermochemistry")) {
                 putIdealGas(idealGas,"Water",IdealGasThermo.of(readThermochemistry(object(o,"thermochemistry")).formationEnthalpy(),
                         readIdealGasThermochemistry(object(o,"ideal_gas_thermochemistry"),"ideal_gas_thermochemistry")));
@@ -1005,7 +1018,7 @@ public final class MaterialCatalog {
         if(packages.isEmpty()) throw new IllegalArgumentException("Material catalog has no packages");
         var result=new MaterialCatalog(names,packages,resources,viscosities,waterModels,assayAppearances,componentAppearances,liquidMixtures,MaterialPresets.read(group(groups,"presets"),group(groups,"networks"),origins,packages,names.keySet()),fluidData,
                 propertyValidity,packageValidity,spines,crystals,combustion,formulas,flammability,hazards,corrosion,contents,solids,tags,reactions,SolidFuelCatalog.parse(resources),records,definitions,
-                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts);
+                new GroupData(groupCounts,henry,activityTables,homomorphs),new DerivedPairs.Cache(),idealGas,gasElements,catalysts,formations);
         // The column's check of each column preset runs above this layer, before a catalog is published
         // (V3ColumnPresets.validate, called by the reload listener; codebase review C2, F5).
         for(var row:group(groups,"networks").values())checked(origins,row,()->{
@@ -1165,6 +1178,16 @@ public final class MaterialCatalog {
         var p=requirePackage(packageId);var names=conservedComponents(packageId);var out=new double[names.size()][];
         for(int k=0;k<names.size()-1;k++)out[k]=atoms(formulas.get("properties/"+p.properties().get(p.components().indexOf(names.get(k))).id()));
         out[out.length-1]=atoms(formulas.get("water/"+waterModels.get(packageId)));
+        return out;
+    }
+    /**
+     * Package {@code packageId}'s formation enthalpies at 298.15 K, J/mol, in {@link #formulas}' order, from each record's
+     * {@code thermochemistry}; NaN for a record without one (batch 2026-12-11-catalyst-trickle-bed, W3.6: the sulfiding's heat).
+     */
+    public double[] formationEnthalpies(String packageId) {
+        var p=requirePackage(packageId);var names=conservedComponents(packageId);var out=new double[names.size()];
+        for(int k=0;k<names.size()-1;k++)out[k]=formations.getOrDefault("properties/"+p.properties().get(p.components().indexOf(names.get(k))).id(),Double.NaN);
+        out[out.length-1]=formations.getOrDefault("water/"+waterModels.get(packageId),Double.NaN);
         return out;
     }
     /** The elements {@link #formulas} counts, in its order; chlorine last (WP4b-1 of batch 2026-11-16-solute-reaction-system), so

@@ -437,7 +437,7 @@ public final class TrickleBedUnit implements UnitModel {
         double stopped = Double.NaN;
         String why = "";
         try {
-            BedLife.run(pellets, worn, solve, LIFE_HOURS, LIFE_STEP_HOURS, new double[0]);
+            BedLife.run(pellets, worn, solve, LIFE_HOURS, LIFE_STEP_HOURS, new double[0], carrier);
         } catch (FlowsheetFailure refused) {
             stopped = steps.isEmpty() ? age : steps.getLast().hours() + LIFE_STEP_HOURS;
             why = refused.arguments().isEmpty() ? refused.key() : String.join(", ", refused.arguments());
@@ -521,7 +521,7 @@ public final class TrickleBedUnit implements UnitModel {
             var solved = (BedSolve.Solved) outcome;
             return new BedLife.Solved(solved.passes(), solved.conditions(), solved.classes(), solved.readings());
         };
-        var life = BedLife.run(pellets, start, solve, age - step, step, new double[0]);
+        var life = BedLife.run(pellets, start, solve, age - step, step, new double[0], com.wormzjl.icheme.science.catalyst.Regeneration.freeCarrier(bed.records()));
         var out = new ArrayList<>(Collections.nCopies(zones, CatalystState.fresh(1)));
         for (int k = 0; k < holding.size(); k++) out.set(holding.get(k), life.states().get(k));
         return out;

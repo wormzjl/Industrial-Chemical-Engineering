@@ -374,7 +374,8 @@ final class FixedPlug {
                     part(classes, metal, metal0, Wear.Metal.VANADIUM), 1 - asphaltenes, 0);
             return new BedLife.Solved(passes, conditions, classes, readings);
         };
-        return BedLife.run(pellets, start, solve, hours, stepHours, marks);
+        // the law check's own metal classes, no catalytic records: no free carrier (a zone is spent with no pore volume open)
+        return BedLife.run(pellets, start, solve, hours, stepHours, marks, 0);
     }
 
     /** The share of a metal's feed the bed removed: the law check's {@code part}. */

@@ -142,6 +142,7 @@ class ReactorOperationTest {
         assertNotNull(wall, "its wall");
         System.out.println("REACTOR_WALL mechanism=" + wall.mechanism() + " rate=" + wall.rate() + " mm/y");
         assertTrue(wall.rate() > 0, "the wall corrodes on the bed's hot hydrogen sulfide: " + wall);
+        assertNotEquals(com.wormzjl.icheme.science.integrity.Mechanism.HYDROGEN_ATTACK, wall.mechanism(), "a chrome steel wall stands the bed's hydrogen");
     }
 
     /**
@@ -211,5 +212,30 @@ class ReactorOperationTest {
         // A saved job on the old layout, restored on the new one, is dropped and nothing escapes.
         op.forget(rig.id());
         assertDoesNotThrow(() -> op.cycledThrough(rig.id(), w.ledger.onlineTick()));
+    }
+
+    /**
+     * A control loop's planned quench set (W4.3, {@link ReactorCut#controlPlans}) replaces the stored set: the quench valve
+     * passes the plan, the facts keep the stored set, and a plan of NaN hands the valve back to it.
+     */
+    @Test
+    void aQuenchPlanDrivesTheValve() {
+        var rig = rig(true, 150);
+        var w = rig.w();
+        var op = rig.cuts().operation();
+        w.runTo(3000);
+        double stored = op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0];
+        double[] plan = {2 * QUENCH_SET};
+        rig.cuts().controlPlans((id, k) -> k == 0 ? plan[0] : Double.NaN);
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        double planned = op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0];
+        System.out.println("REACTOR_QUENCH_PLAN stored " + stored + " planned " + planned + " kg/s");
+        assertEquals(QUENCH_SET, stored, .1 * QUENCH_SET, "the stored set");
+        assertEquals(2 * QUENCH_SET, planned, .1 * QUENCH_SET, "the plan in force");
+        assertEquals(QUENCH_SET, w.registry.registrations().get(rig.id()).spec().reactor().quenchSets()[0], 0, "the facts keep the stored set");
+        plan[0] = Double.NaN;
+        w.runTo(w.ledger.onlineTick() + 20L * ReactorOperation.CYCLE_TICKS);
+        assertEquals(QUENCH_SET, op.shown(rig.id()).readings().quenchKilogramsPerSecond()[0], .1 * QUENCH_SET, "no plan: the stored set again");
+        sound(rig, "quench plan");
     }
 }

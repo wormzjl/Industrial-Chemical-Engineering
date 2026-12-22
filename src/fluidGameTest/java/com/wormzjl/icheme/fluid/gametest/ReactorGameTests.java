@@ -112,7 +112,9 @@ public final class ReactorGameTests {
                     if (world.reactors().operation().shown(id[0]).feedKilogramsPerSecond() != 0) {failure[0] = "a reactor with no set took its feed";return;}
                     var r = world.registrations().get(id[0]);
                     var facts = r.spec().reactor();
-                    var event = world.edit(id[0], r.revision(), r.device(), r.spec().withReactor(facts.withSets(30e5, facts.quenchSets())));
+                    // a hot hydrotreater's wall is chrome steel (9Cr-1Mo): carbon steel suffers hydrogen attack at 350 °C and 30 bar
+                    var event = world.edit(id[0], r.revision(), r.device(), r.spec().withMetallurgy(com.wormzjl.icheme.science.integrity.Metallurgy.CHROME_STEEL)
+                            .withReactor(facts.withSets(30e5, facts.quenchSets())));
                     IChemE.LOGGER.info("reactor set edit at revision {}: {}", r.revision(), event);
                 })
                 .thenWaitUntil(() -> {

@@ -486,8 +486,8 @@ final class BuiltInInputs {
      * A reactor channel's reading from its vessel's published page {@code page} (null before its view exists) and its facts
      * {@code facts} (null: none), at online tick {@code tick}: the last cycle's values. A thermowell or a zone past the facts'
      * count, a value the cycle has not given (the page's arrays are empty before the first cycle, and hold 0 where a value was
-     * not finite), or no page reads 0 and unavailable. The inlet and outlet temperatures have no value on the page yet: they
-     * read unavailable. An alarm reads 1 while the page's conditions or its table's notices name it, else 0.
+     * not finite), or no page reads 0 and unavailable. The inlet and outlet temperatures are the page's (the bed's inlet,
+     * and the last zone's inlet plus its rise). An alarm reads 1 while the page's conditions or its table's notices name it, else 0.
      */
     static Sensor.Reading reactorReading(ControlInput input, FluidView.Reactor page, FluidDeviceSpec.Reactor facts, long tick) {
         Double value = null;
@@ -506,7 +506,8 @@ final class BuiltInInputs {
             } else value = switch (role) {
                 case "AVERAGE_TEMPERATURE" -> page.averageKelvin();
                 case "PRESSURE_DROP" -> page.pressureDrop();
-                // No inlet or outlet temperature on the page (FluidView.Reactor): unavailable.
+                case "INLET_TEMPERATURE" -> page.inletKelvin();
+                case "OUTLET_TEMPERATURE" -> page.outletKelvin();
                 default -> null;
             };
         }

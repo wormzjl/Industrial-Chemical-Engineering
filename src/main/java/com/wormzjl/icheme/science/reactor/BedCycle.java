@@ -44,7 +44,7 @@ public final class BedCycle {
      * A cycle's conditions; {@code SHIFT_BOUNDED}: a zone's inlet left the table's by more than {@link #SHIFT_BOUND}, and its rates
      * took the bound.
      */
-    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED }
+    public enum Condition { HYDROGEN_SHORT, EFFLUENT_FULL, QUENCH_SHORT, SHIFT_BOUNDED, CATALYST_PLUGGED, BURNING, OXYGEN_WITH_FUEL, NOT_SULFIDED }
 
     /** The largest shift of a zone's inlet temperature its rates take from the table's, K (the main thread's, review K3R-05). */
     public static final double SHIFT_BOUND = 100;
@@ -399,6 +399,11 @@ public final class BedCycle {
      * cracking on what they leave, all scaled to the hydrogen held. Returns the metals removed by class (kg). The planned
      * conversions are kept in primitive columns, at most one a value (a record on a carrier).
      */
+    private static boolean none(long[] mask) {
+        for (long m : mask) if (m != 0) return false;
+        return true;
+    }
+
     private static double[] zone(Laws laws, BedTable.Entries entries, Work work, double flowRatio, double shift, Set<Condition> conditions) {
         double[] mass = laws.mass;
         int H = laws.axis.hydrogen();
@@ -407,6 +412,9 @@ public final class BedCycle {
         int nr = records.size(), n = mass.length, words = BedTable.words(n);
         long[] mask = entries.mask();
         double[] values = entries.values();
+        // no entry (a table solved with no oil, a zone with no catalyst: BedTable.Entries.none, no bit and no value): the zone
+        // converts nothing. Bits with no values are a broken table, and fail the cycle.
+        if (values.length == 0 && none(mask)) return new double[BedTable.METAL_CLASSES];
         double kelvin = entries.kelvin();
         int capacity = values.length + n * laws.metals.length;
         int[] planCarrier = new int[capacity], planRecord = new int[capacity];
