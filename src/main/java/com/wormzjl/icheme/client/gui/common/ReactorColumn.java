@@ -123,33 +123,92 @@ public final class ReactorColumn {
                 new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"), valves));
     }
 
+    /** A step of a quench valve's flow set, kg/s (Shift: five). */
+    public static final double FLOW_STEP = .1;
+
     /**
-     * The Quench page's rows: the outlet pressure set, then each valve's flow set with its flow over the last cycle, as
-     * {@link Column.Setting} rows on the door's LCDs.
-     *
-     * <p>Read-only for now ({@code canEdit} is not read yet). TODO W4.4: the sets' edit. Then a setting steps where the player may
-     * edit ({@code steps} = {@code canEdit}), its − and + keys ({@code key + "-"}, {@code key + "+"}) send a queued engine event
-     * through {@code FluidDeviceScreen.submit}, the setting shows the drafted value as pending until the engine's reply, and a
-     * refusal is the column's last row (the panel sized with it).
+     * The sets a queued edit asks (W4.4), shown on the Quench page's LCDs until the engine's reply: the outlet set, Pa absolute;
+     * each distributor's quench flow set, kg/s, top first (0 for one that does not inject).
      */
+    public record Sets(double outlet, double[] quench) {
+        public Sets {
+            quench = quench.clone();
+        }
+
+        @Override public double[] quench() { return quench.clone(); }
+    }
+
+    /**
+     * The sets after a press of stepper {@code action} (a Quench page setting's key with its {@code -} or {@code +}) on
+     * {@code from}, {@code valves} the distributors' tags' numbers ({@link Input#valves}); five steps with {@code shift}. A flow
+     * set stays at 0 or more (the engine cuts it to its valve's capacity). The outlet set is typed, not stepped ({@link #quench}).
+     * Null where {@code action} is no stepper of this page.
+     */
+    public static @Nullable Sets step(String action, Sets from, int[] valves, boolean shift) {
+        if (action.length() < 2) return null;
+        char sign = action.charAt(action.length() - 1);
+        if (sign != '-' && sign != '+') return null;
+        String key = action.substring(0, action.length() - 1);
+        int steps = (sign == '+' ? 1 : -1) * (shift ? 5 : 1);
+        double[] quench = from.quench();
+        if (!key.startsWith(VALVE_SET)) return null;
+        int tag;
+        try {
+            tag = Integer.parseInt(key.substring(VALVE_SET.length()));
+        } catch (NumberFormatException notAValve) {
+            return null;
+        }
+        for (int k = 0; k < valves.length && k < quench.length; k++)
+            if (valves[k] == tag && tag > 0) {
+                quench[k] = Math.max(0, Math.round((quench[k] + steps * FLOW_STEP) * 1e3) / 1e3);
+                return new Sets(from.outlet(), quench);
+            }
+        return null;
+    }
+
+    /** The Quench page's rows with no edit queued. */
     public static List<Column.Row> quench(Input in, boolean canEdit, Units u, HeatControlColumn.Texts t) {
+        return quench(in, canEdit, null, u, t);
+    }
+
+    /**
+     * The Quench page's rows: the outlet pressure set, typed (a {@link Column.Field} keyed {@link #OUTLET_SET}, its draft the
+     * screen's, sent on Apply or Enter) where the player may edit and a meter where not; then each valve's flow set with its flow
+     * over the last cycle, as {@link Column.Setting} rows on the door's LCDs. Where the player may edit each flow set steps: its − and +
+     * keys ({@code key + "-"}, {@code key + "+"}) send a queued engine event (W4.4), and {@code pending} (null: none) the sets the
+     * latest queued edit asks, shown on the LCDs, the hover saying it waits, until the engine's reply. A reader sees the same rows,
+     * in line, with no steppers. The rows and their slots depend only on the facts and {@code canEdit}.
+     */
+    public static List<Column.Row> quench(Input in, boolean canEdit, @Nullable Sets pending, Units u, HeatControlColumn.Texts t) {
         var page = in.page();
         var rows = new ArrayList<Column.Row>();
-        rows.add(new Column.Group(t.get("device_group.reactor_outlet"), null, List.of(new Column.Setting(OUTLET_SET, t.get("reactor.outlet_set"),
-                page == null ? "—" : u.pressure(page.outletSet()), u.pressureSymbol(), t.get("reactor.outlet_set.hint"), false))));
+        String waits = pending == null ? null : t.get("reactor.set_pending");
+        Double outlet = pending != null ? Double.valueOf(pending.outlet()) : page == null ? null : page.outletSet();
+        String outletHint = hint(t.get("reactor.outlet_set.hint"), waits);
+        rows.add(new Column.Group(t.get("device_group.reactor_outlet"), null, List.of(canEdit
+                ? new Column.Field(OUTLET_SET, t.get("reactor.outlet_set"), u.pressureSymbol(), outletHint)
+                : new Column.Reading("meter:" + OUTLET_SET, t.get("reactor.outlet_set"), outlet == null ? "—" : u.pressure(outlet), u.pressureSymbol(), outletHint))));
         int[] tags = in.valves();
         boolean any = false;
         for (int k = 0; k < tags.length; k++) {
             if (tags[k] == 0) continue;
             any = true;
-            Double set = page == null ? null : at(page.quenchSets(), k), flow = page == null ? null : at(page.quenchTakes(), k);
+            Double set = pending != null ? at(pending.quench(), k) : page == null ? null : at(page.quenchSets(), k);
+            Double flow = page == null ? null : at(page.quenchTakes(), k);
             rows.add(new Column.Group(t.get("device_group.reactor_valve", tag(tags[k]), k + 1), t.get("device_group.reactor_valve.hint"), List.of(
-                    new Column.Setting(VALVE_SET + tags[k], t.get("reactor.flow_set"), set == null ? "—" : u.flow(set), u.flowSymbol(), t.get("reactor.flow_set.hint"), false),
+                    new Column.Setting(VALVE_SET + tags[k], t.get("reactor.flow_set"), set == null ? "—" : u.flow(set), u.flowSymbol(),
+                            hint(t.get("reactor.flow_set.hint"), waits), canEdit),
                     new Column.Reading("reactor:flow_" + tags[k], t.get("reactor.flow"), flow == null ? "—" : u.flow(flow), u.flowSymbol(), t.get("reactor.flow.hint")))));
         }
         if (!any) rows.add(new Column.Group(t.get("device_group.reactor_quench"), t.get("device_group.reactor_quench.hint"),
                 List.of(new Column.Line(t.get("reactor.no_quench"), Palette.MUTED))));
-        return VesselOverview.alignedUnits(rows);
+        // The standard unit width in every group: a stepping group and the typed outlet's clamp it alike at every width, so
+        // their boxes stand in one line.
+        return rows;
+    }
+
+    private static String hint(String hint, @Nullable String waits) {
+        return waits == null ? hint : hint + " " + waits;
     }
 
     /**

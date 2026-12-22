@@ -11,6 +11,7 @@ Up: [code guide](README.md) · the sheet and its run: [process-simulator.md](pro
 - A batch still on the sheet gives the wrong cuts, or a still refuses its charge.
 - A mover's power, a turbine's work, an ejector's or vacuum pump's duty, a flare's or chimney's readings look wrong.
 - A shell boiler's or a steam kettle's steam, blowdown, heat or scale, or a cooling tower's makeup and blowdown, read wrong.
+- A trickle bed on the sheet refuses, reads wrong sulfur, temperatures or pressure drop, or its catalyst life ends at the wrong hour.
 - You add a unit model or a door row.
 
 ## What it does
@@ -20,7 +21,7 @@ the calculations a wired unit gives the run. Each unit closes its own mass and e
 where the world has the device: the pump's and compressor's closures, the steam turbine's shaft power, the ejector's
 correlation, the vacuum pump's curve, the flare's and chimney's laws, the prime mover's Willans line, the batch still's
 law, the cooling tower's spray exchange, the boiler drum's blowdown law (`BoilerLaws`, the world's boiler unit averaged over its
-cycle: [steam-generation.md](steam-generation.md)). The column is one BLOCK calculation that calls the world's V3 solver, with one calculation per heat side. A heat
+cycle: [steam-generation.md](steam-generation.md)), the trickle bed's solve and cycle ([trickle-bed.md](trickle-bed.md)). The column is one BLOCK calculation that calls the world's V3 solver, with one calculation per heat side. A heat
 side whose inlet is a sheet feed of water alone sets that feed's flow, as a plant's controller opens its valve.
 
 ## Class map
@@ -52,6 +53,7 @@ snapshot. "pp" = package-private.
 | [`StillBatch`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/StillBatch.java) | One batch, start to end, on the world's law (`BatchStill.step`): the recorded points, `Finish` (`SETTLED` among them) | 262 |
 | [`VesselUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/VesselUnit.java) | A drum or storage tank: a flash with one outlet per phase, optionally held at a set temperature; a saved duty mode is refused (`unit.setting heat`). | 81 |
 | [`DesalterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/DesalterUnit.java) | An electric desalter: crude in through `in` and its wash water through its own optional port `wash` (a crude that carries its wash water leaves it unwired), the two joined at the vessel's pressure (`feed`; a wash water below it is noted, `desalter.wash`, as its valve cannot pass it), oil and brine out, liquid-full at the crude's pressure less a drop or a set pressure; the door's `diameter` and `length` (`shape`, the constructor's 3.5 by 16 m by default) and `field` (on by default). The field draws `DesalterField.power` at the vessel's temperature (settled to 1e-9 in at most 6 flashes), which enters the liquid as the unit's duty; with the field off or gas in the vessel (a notice) no power and `NO_FIELD` drops. The oil carries the water its layer does not settle and the brine the oil its water layer does not (`Separation.carried` on `DesalterField.numbers`); gas leaves with the oil; the water's ions with the brine. The salt law at entry (`Desalting.removal`) at the unit's own N and W (`washRatio`, the law's free water over the oil): the oil's `salt` and `hydrolysable_chloride` lose `X_salt` and `X_hyd` to the brine's water, kg for kg (`land`); readings `chloride_in`, `chloride_removed`, `salt_removed` | 221 |
+| [`TrickleBedUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/TrickleBedUnit.java) | The `trickle_bed` tile: ports `feed` and `hydrogen` (required), `quench` (optional), `effluent`; settings `diameter`, `zones` (`height`, `catalyst` by the sheet library's name), `quench` (`on`, `capacity`, `flow`), `thermowells` (`zone`, `depth`), `pressure` (the outlet set), `age_hours`; `design(params, library)` (the setup as Send to block carries it, catalyst at 0 kg), `filled` (each named zone filled to its height), `life`, `pluggedAt`; `COMPOUNDS` the sheet adds; the readings' names (`zone`, `well`, `quenchFlow`) | 626 |
 | [`ValveUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/ValveUnit.java) | A control valve, isenthalpic to a set outlet or a set drop | 35 |
 | [`MixerUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/MixerUnit.java) | Adds amounts and enthalpy at the lowest inlet pressure, warning if they differ | 59 |
 | [`SplitterUnit`](../../../src/main/java/com/wormzjl/icheme/science/flowsheet/unit/SplitterUnit.java) | Every outlet at the inlet's state; each row of outlets has its own id, which names its port | 83 |
@@ -212,6 +214,39 @@ The column block, the one unit with more than one calculation:
   kind travels in the door's choices (`ColumnDoor.choices`), and sizing and Send to block read it
   ([simulator-sizing.md](simulator-sizing.md)). An unknown name fails `unit.setting cooler`; a pressure not above 0 or above
   `BoilerLaws.MAX_SET` (101 bar) fails `unit.setting steam_pressure`.
+- **Trickle bed** (`TrickleBedUnit`; the laws: [trickle-bed.md](trickle-bed.md)). It simulates the setup the door states and
+  searches nothing: no temperature, flow or size. The feed brings its temperature. Each zone naming a catalyst of the sheet's
+  library (the sheet's `catalysts`, `WiredUnit.Utilities.catalyst(name)`: a design by value under a name;
+  [process-simulator.md](process-simulator.md)) is filled with it to its height (`ReactorDesign.capacityKilograms`). One
+  calculation: one `BedSolve` on fresh sulfided catalyst, or on catalyst worn over `age_hours` of this feed and setup
+  (`BedLife`, steps of at least `AGE_STEP_HOURS` 100 h, at most `MOST_AGE_STEPS` 40), then one steady cycle, `BedCycle.step`
+  on that table over one second with no limit on the outlet, so everything taken leaves. The quench's whole flow is shared
+  by the injecting distributors' flow sets (a quench with none injecting fails `unit.setting quench`; a distributor's share
+  above its valve's capacity warns `trickle_bed.quench_capacity`, and the run still takes the whole wired quench). The effluent stands at the outlet set whatever the inlets bring; an
+  inlet below the set plus the bed's drop warns `trickle_bed.inlet_pressure`. Mass and each component close by the cycle's
+  balance; the reactions' heat is booked as entering the sheet (`Report.enters`, reading `reaction_heat`), the duty 0. The
+  table's notices and the cycle's conditions but `QUENCH_SHORT` warn as `trickle_bed.<name>`; a refused solve
+  fails `unit.solve`; a library name the sheet lacks, or a setting out of `ReactorDesign.checked`'s range, fails
+  `unit.setting` with its field. A sheet with a trickle bed carries `COMPOUNDS` (hydrogen, hydrogen sulfide, ammonia,
+  n-butane, n-pentane). Readings: the effluent's sulfur and nitrogen (kg per kg of its cuts) and the shares removed,
+  `conversion` (the cuts at or above 370 °C that left lighter), `hydrogen_consumed`, `pressure_drop`, `least_wetting`, the
+  inlet, mixed inlet and mean temperatures, the effluent's temperature and pressure, the hydrogen's partial pressures in
+  and out, each zone's rise, mean, outlet, inlet, half-way temperature, drop and wetting (`zone_<n>_<what>`), each
+  thermowell (`well_<n>`), each distributor's quench taken (`quench_<n>_flow`), and the top zone's fluxes, liquid density
+  and viscosity for the sizing.
+  - **The catalyst life** (`TrickleBedUnit.life`): after a run, on the runner's thread (`SimulatorRunner.Lives`,
+    [simulator-screen.md](simulator-screen.md)), never on the tick or render thread: from `age_hours` over `LIFE_HOURS`
+    20 000 h in `LIFE_STEP_HOURS` 500 h steps, one `BedSolve` a step on the run's inlets as they stand (`BedLife.run`). A
+    step gives the product's sulfur, the bed's drop and the mean working share of sites. A zone's end hour is the first step
+    at which its pore mouth is plugged in service (`pluggedAt`, on `Regeneration.plugged`; the record names it
+    `spentHours`); whether a burn opens it again is the shop's (`Regeneration.spent`, [catalyst.md](catalyst.md)). A refused
+    step ends the life there with its hour and reason.
+  - **Sizing** (`sizing/ReactorSizing`, [simulator-sizing.md](simulator-sizing.md)) rates the reactor as its door sets it and
+    never sizes it: Auto proposes nothing and Size all leaves it. Must rows: the drop at each zone's bottom under its
+    catalyst's crush strength, each zone's outlet under its limit temperature, a liquid and a gas in every zone with
+    catalyst; Should rows: the least wetting at least 0.8, each zone's rise at most `RISE` 30 K (`RISE_ACID` 20 K on an acid
+    catalyst), each quench flow within its valve (`Limit.REACTOR_QUENCH`). Its `Size` is what Send to block carries
+    (`SentDesign.reactor`) and the constructor builds (`ReactorLayout`, [equipment-designs.md](equipment-designs.md)).
 - **Refusals.** Each unit refuses what the world's device refuses, as a `FlowsheetFailure` whose note key the solver
   shows.
 
@@ -245,6 +280,7 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 | The release pressures a storage vessel reads | `VesselUnit`, `FlowThermo` | `ReleasePressureTest` |
 | A fired heater's coils | `FiredHeaterUnit` | `PassageEndsTest`, `SampleReactionsTest` (`anUnsizedConvectionCoilReactsInTheSizedHeatersCoil`), `FlowsheetExamplesTest` |
 | A cooling tower tile | `CoolingTowerUnit`, `SheetCompounds` | `CoolingTowerCompoundsTest`, `SheetSizingTest` (`aCoolingTowerIsSizedAtItsTilesGeometry`), `SteamGeneratorUnitTest` (`aTowersBlowdownHoldsItsTarget`, `planThreeEightsTowerAgreesWithTheWorld`), `CoolingTowerBasinTest` (the basin's ports, the closed loop, Size all's circulation) |
+| A trickle bed on the sheet, its life and its rating | `TrickleBedUnit`, `ReactorSizing` | `TrickleBedUnitTest` (a diesel loses its sulfur and the balances close; rated and sent with its setup; a heater, bed and drum sheet solves, sizes and lands its reactor; an aged catalyst leaves more sulfur; no hydrogen, no run; a quench needs an injecting distributor), `TrickleBedLifeTest` (a zone ends at the first step `Regeneration.plugged` names, and the life reads that rule alone), `ReactorSizingTest` |
 | A boiler drum, the shell boiler, a kettle in steam service | `SteamDrum`, `ShellBoilerUnit`, `ExchangerUnit` | `SteamGeneratorUnitTest` (the blowdown share, mass and energy closed, the sheet's hardness, a fixed feed, a refused feed, a tagged water, `aKettleInSteamServiceRaisesSteamFromItsTubesHeat`, `aDrumFedShortBoilsDryAndClosesEnergy`) |
 
 ## Traps
@@ -259,4 +295,4 @@ A unit's settings are the file's `Params` ([process-simulator.md](process-simula
 - A kettle in steam service has no tile of its own: it is the `kettle` tile with `service` `steam`. Its drum's readings
   are on its shell calculation's report (`<id>/shell`), not the unit's.
 
-**Snapshot:** `969ede73b`, 2026-12-11.
+**Snapshot:** `792646e36`, 2026-12-22.
