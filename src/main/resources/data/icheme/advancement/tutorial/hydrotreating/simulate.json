@@ -15,16 +15,16 @@
     "announce_to_chat": false
   },
   "criteria": {
-    "done": {
-      "trigger": "icheme:guide_step",
+    "ran": {
+      "trigger": "icheme:sheet_run",
       "conditions": {
-        "step": "hydrotreating/simulate"
+        "unit_type": "trickle_bed"
       }
     }
   },
   "requirements": [
     [
-      "done"
+      "ran"
     ]
   ]
 }

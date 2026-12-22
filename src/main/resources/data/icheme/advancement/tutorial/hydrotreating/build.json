@@ -15,16 +15,16 @@
     "announce_to_chat": false
   },
   "criteria": {
-    "done": {
-      "trigger": "icheme:guide_step",
+    "built": {
+      "trigger": "icheme:equipment_built",
       "conditions": {
-        "step": "hydrotreating/build"
+        "kind": "TRICKLE_BED_REACTOR"
       }
     }
   },
   "requirements": [
     [
-      "done"
+      "built"
     ]
   ]
 }
