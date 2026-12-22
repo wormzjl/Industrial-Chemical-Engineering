@@ -504,16 +504,21 @@ final class BuiltInInputs {
                         : com.wormzjl.icheme.science.reactor.WellNumbers.reading(n, facts.zoneHeights(), facts.wellZones(), facts.wellDepths());
                 if (at >= 0 && at < page.wellKelvin().length && page.wellKelvin()[at] > 0) value = page.wellKelvin()[at];
             } else value = switch (role) {
-                case "AVERAGE_TEMPERATURE" -> page.averageKelvin();
+                case "AVERAGE_TEMPERATURE" -> kelvin(page.averageKelvin());
                 case "PRESSURE_DROP" -> page.pressureDrop();
-                case "INLET_TEMPERATURE" -> page.inletKelvin();
-                case "OUTLET_TEMPERATURE" -> page.outletKelvin();
+                case "INLET_TEMPERATURE" -> kelvin(page.inletKelvin());
+                case "OUTLET_TEMPERATURE" -> kelvin(page.outletKelvin());
                 default -> null;
             };
         }
         boolean known = value != null && Double.isFinite(value);
         return new Sensor.Reading(input.instance(), input.kind(), input.channel(), known ? value : 0, 0, 0, Math.max(0, tick),
                 known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
+    }
+
+    /** A published temperature, or null where the page gives none: null, not finite, or its mark of 0 K. */
+    private static Double kelvin(Double published) {
+        return published != null && Double.isFinite(published) && published > 0 ? published : null;
     }
 
     /** A tower channel's reading: {@code tds} the basin's dissolved solids, kg/kg (NaN: not known, unavailable). */

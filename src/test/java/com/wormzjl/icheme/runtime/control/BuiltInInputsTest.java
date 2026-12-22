@@ -493,7 +493,7 @@ class BuiltInInputsTest {
 
     /**
      * W4.2, W4.3: the readings are the page's last cycle's: five thermowells read five values; a point past the facts' count, a
-     * value the page marks 0 (not finite), the inlet and outlet (no value on the page), and every channel before the first
+     * value the page marks 0 (not finite), an inlet or outlet it gives none of, and every channel before the first
      * cycle or with no page read 0 and unavailable. An alarm reads 1 while the conditions or the table's notices name it.
      */
     @Test
@@ -531,6 +531,19 @@ class BuiltInInputsTest {
             if (input.kind() != Sensor.Kind.ALARM)
                 assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.reactorReading(input, waiting, facts, 600).availability(), input.channel());
         for (var input : inputs) assertEquals(Instrument.Availability.UNAVAILABLE, BuiltInInputs.reactorReading(input, null, facts, 600).availability());
+        // The bed's ends, once the page gives them; a value that is null, not finite or 0 K is no reading, never absolute zero.
+        for (Double kelvin : new Double[]{632.5, null, Double.NaN, 0.0}) {
+            var ends = new FluidView.Reactor(30e5, new double[]{1, 1}, true, new double[3], 0.0, 0.0, new double[5], new double[3], new double[3], kelvin, null, new double[2], null, null,
+                    List.of(), List.of(), List.of(), true, List.of("", "", ""), new double[3], new double[3], new double[3], new double[3], new double[3], new double[3], new double[2],
+                    new double[3], kelvin, kelvin, null, null, null, new double[]{-1, -1});
+            boolean known = kelvin != null && kelvin == 632.5;
+            for (var input : inputs) {
+                if (!List.of("inlet_temperature", "outlet_temperature", "average_temperature").contains(input.channel())) continue;
+                var reading = BuiltInInputs.reactorReading(input, ends, facts, 600);
+                assertEquals(known ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE, reading.availability(), input.channel() + " at " + kelvin);
+                assertEquals(known ? 632.5 : 0, reading.value(), 0);
+            }
+        }
     }
 
     /** WP8: a tower's dissolved solids channel reads unavailable until its basin's value is known (WP7). */
