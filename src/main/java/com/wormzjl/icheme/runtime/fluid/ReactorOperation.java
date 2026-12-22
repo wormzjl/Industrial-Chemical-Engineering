@@ -128,7 +128,8 @@ public final class ReactorOperation {
 
     /** What a cycle booked: what it made (moles on the world list), the heat (J), the tags consumed (kg by id), and the moles its effluent's clamp at 0 minted. */
     interface Observer {
-        void booked(long unit, double[] made, double heat, Map<String, Double> consumed, double[] minted);
+        /** {@code clamped}: moles minted at the effluent's clamp; {@code coke}: the burnt coke's products, minted (W3.5). */
+        void booked(long unit, double[] made, double heat, Map<String, Double> consumed, double[] clamped, double[] coke);
     }
 
     /**
@@ -759,7 +760,7 @@ public final class ReactorOperation {
         }
         // A component the bed's rounding leaves below 0 in the effluent is raised to 0, and those moles are booked as minted
         // (as ReactorCut.moved books its own clamp), so the totals stay exact (review W2R-02).
-        double[] outMoles = b.moles(), minted = new double[outMoles.length];
+        double[] outMoles = b.moles(), minted = new double[outMoles.length], cokeMinted = new double[outMoles.length];
         boolean mint = false;
         for (int i = 0; i < outMoles.length; i++)
             if (outMoles[i] < 0) {
@@ -767,14 +768,26 @@ public final class ReactorOperation {
                 outMoles[i] = 0;
                 mint = true;
             }
-        if (mint) topology.minted(minted);
+        // The burnt coke's products: the elements no account gave, one MINT record at the reactor a burn cycle (W3.5).
+        boolean burnt = burning && worn != null;
+        if (burnt) for (int i = 0; i < minted.length; i++)
+            if (worn.minted()[i] > 0) {
+                cokeMinted[i] = worn.minted()[i];
+                mint = true;
+            }
+        if (mint) {
+            var all = minted.clone();
+            for (int i = 0; i < all.length; i++) all[i] += cokeMinted[i];
+            topology.minted(all);
+        }
         if (PortAccounts.mass(weights, outMoles) > 0 || !solids.empty())
             cut.moved(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, true, outMoles, b.energy(), solids, b.tags() == null ? null : tags.set(b.tags()));
         if (b.made() != null) topology.converted(b.made(), b.heat(), b.consumed());
-        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), b.consumed(), minted);
+        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), b.consumed(), minted, cokeMinted);
         // The wall reads the bed's outlet state as the table states it (W2.11, review W2R-14), on a cycle that took a feed: a
         // value, never a solve (as the desalter's, option O-j (j1)).
-        if (integrity != null && r.table != null && r.table.wall() != null && b.made() != null) integrity.unitBooked(r.unit, r.table.wall(), r.table.model(), tick, 0);
+        // A burn cycle books no wall wear: the burn gas's own attack on the wall is not modelled, and the table's is the oil's.
+        if (integrity != null && r.table != null && r.table.wall() != null && b.made() != null && !burnt) integrity.unitBooked(r.unit, r.table.wall(), r.table.model(), tick, 0);
         // The zones' wear: their states and the catalyst's own mass (the sulfur taken less the oxygen given) are facts.
         if (worn != null) topology.reactor(cut.unit(r.unit).withZones(worn.zones()));
         boolean plug = r.table != null && catalyst && plugged(r.table, cut.unit(r.unit));
@@ -828,7 +841,7 @@ public final class ReactorOperation {
             var m = moles.clone();
             var d = made == null ? new double[m.length] : made.clone();
             for (int i = 0; i < m.length; i++) {
-                m[i] += w.made()[i];
+                m[i] += w.made()[i] + w.minted()[i];
                 d[i] += w.made()[i];
             }
             return new Booking(quench, valves, m, energy + w.heat(), tags, d, heat + w.heat(), consumed);
@@ -967,11 +980,21 @@ public final class ReactorOperation {
     }
 
     /** A cycle's wear: each zone after it (its catalyst kg and state), the sulfiding's gases on the world list (mol, signed), and its heat, J (released above 0). */
-    private record Worn(List<ReactorUnit.Zone> zones, double[] made, double heat) {
+    /**
+     * A cycle's wear or burn: the zones after it, the moles it made (a conversion), its heat, and the moles it minted: the
+     * burnt coke's products (its carbon, hydrogen and sulfur, which no account gave: the coke is laid with no mass), booked
+     * as the cycle's one MINT record at the reactor.
+     */
+    private record Worn(List<ReactorUnit.Zone> zones, double[] made, double heat, double[] minted) {
+        Worn(List<ReactorUnit.Zone> zones, double[] made, double heat) {
+            this(zones, made, heat, new double[made.length]);
+        }
+
         /** The first of the wear's values that is not finite, by name; null where all are. */
         String notFinite() {
             if (!Double.isFinite(heat)) return "the sulfiding's heat";
             for (double v : made) if (!Double.isFinite(v)) return "the sulfiding's gases";
+            for (double v : minted) if (!Double.isFinite(v) || v < 0) return "the burnt coke's products";
             for (var z : zones) if (!Double.isFinite(z.catalystKilograms())) return "a zone's catalyst mass";
             return null;
         }
@@ -1136,6 +1159,7 @@ public final class ReactorOperation {
         double hours = C / 3600 * 8760 / yearHours.getAsDouble();
         var catalog = world.catalog().catalysts();
         var made = new double[axis.size()];
+        var minted = new double[axis.size()];
         var left = gas.clone();
         double heat = 0;
         var zones = new ArrayList<>(unit.zones());
@@ -1172,10 +1196,18 @@ public final class ReactorOperation {
             var next = step.state();
             if (from != s)
                 next = new CatalystState(next.coke(), next.nickel(), next.vanadium(), next.mouthMetal(), next.mouthShare(), next.sintered(), s.sulfided() * (1 - share), next.processHours());
+            double cokeBurnt = (s.coke() - next.coke()) * kg;
+            // the coke's products (its carbon as CO2 and CO, its hydrogen as water, its sulfur as SO2) are minted; the oxygen
+            // they took and the sulfide's burn stay the conversion
+            var cokeMade = new java.util.TreeMap<String, Double>();
+            for (String id : List.of("CarbonDioxide", "CarbonMonoxide", "Water")) cokeMade.put(id, step.conversion().made().getOrDefault(id, 0.0));
+            cokeMade.put("SulfurDioxide", cokeBurnt * Regeneration.COKE_SULFUR / Wear.SULFUR);
             for (var e : step.conversion().made().entrySet()) {
                 int i = axis.indexOf(e.getKey());
                 if (i < 0) throw new IllegalArgumentException(e.getKey() + " is not on the world's list");
-                made[i] += e.getValue();
+                double coke = Math.min(Math.max(0, e.getValue()), cokeMade.getOrDefault(e.getKey(), 0.0));
+                minted[i] += coke;
+                made[i] += e.getValue() - coke;
                 left[i] += e.getValue();
             }
             // the oxygen's share takes the gas's oxygen exactly: the rounding of the share's arithmetic is not left as a debit
@@ -1185,13 +1217,12 @@ public final class ReactorOperation {
             }
             heat += step.heat();
             kelvin = hot;
-            double cokeBurnt = (s.coke() - next.coke()) * kg;
             // a zone burnt to its end is the burnt catalyst (Regeneration.burn): a chelated preparation is standard again
             var design = next.coke() == 0 && next.sulfided() == 0 ? Regeneration.burn(pellet, next, hot, 0).design() : zone.design();
             zones.set(z, new ReactorUnit.Zone(kg + step.conversion().solid() + cokeBurnt, design, next));
             any = true;
         }
-        return any ? new Worn(zones, made, heat) : null;
+        return any ? new Worn(zones, made, heat, minted) : null;
     }
 
     /** The combustion mechanism, read once: the carbon oxidation surface steps the burn runs. */

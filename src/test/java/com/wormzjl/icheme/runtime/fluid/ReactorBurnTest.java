@@ -63,7 +63,15 @@ class ReactorBurnTest {
         assertEquals(700, rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.FEED), 5, "the feed nozzle's gas");
         assertEquals(700, rig.cuts().inletKelvin(rig.id(), ReactorCut.Nozzle.HYDROGEN), 5, "the hydrogen nozzle's gas");
         var before = w.ledger.reactor(rig.id()).zones();
+        double[] coke0 = totals(rig.cuts().operation()).coke();
         close(rig, 20, "burn");
+        // The burnt coke's products are minted, one MINT record a burn cycle: the holdings and the ledger close with it, and
+        // without it they do not.
+        double[] coke1 = totals(rig.cuts().operation()).coke();
+        int co2i = w.model.components().indexOf("CarbonDioxide");
+        System.out.println("REACTOR_BURN mint CO2 " + (coke1[co2i] - coke0[co2i]) + " mol, residue without the mint " + LAST_UNMINTED);
+        assertTrue(coke1[co2i] > coke0[co2i], "the coke's carbon is minted as carbon dioxide");
+        assertTrue(LAST_UNMINTED > 1e-6, "without the MINT record the unit does not close: " + LAST_UNMINTED);
         var after = w.ledger.reactor(rig.id()).zones();
         for (int z = 0; z < after.size(); z++)
             System.out.println("REACTOR_BURN zone " + (z + 1) + " coke " + before.get(z).state().coke() + " -> " + after.get(z).state().coke()
@@ -76,7 +84,7 @@ class ReactorBurnTest {
         assertTrue(lost > 0 && lost < held.total() * 150 * burnt * (1 + 1e-9), "its mass falls by less than the sulfur burnt: " + lost);
         assertTrue(after.get(1).state().coke() >= after.get(0).state().coke() - 1e-15, "the front moves down: the lower zone holds at least as much coke");
         int co2 = w.model.components().indexOf("CarbonDioxide"), so2 = w.model.components().indexOf("SulfurDioxide");
-        assertTrue(totals(op).made()[co2] > 0, "carbon dioxide made");
+        assertEquals(0, totals(op).made()[co2], 0, "the coke's carbon dioxide is minted, not made");
         assertTrue(totals(op).made()[so2] > 0, "sulfur dioxide made");
         assertTrue(totals(op).heat() > 0, "the burn releases heat");
         // As the burn starts, the oxygen the effluent's account held empties: its line's planned share of it overshoots by
