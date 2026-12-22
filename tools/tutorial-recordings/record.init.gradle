@@ -5,6 +5,7 @@
 //   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordStillTrays [-Pwrite]
 //   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordSmallUnit [-Pwrite] [-Ptries=643.15,653.15] [-Psecond=K]
 //   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordCrudeContents [-Pwrite]
+//   ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordPoreLife [-Pwrite]
 // recordCrudeBarrel writes src/main/resources/assets/icheme/tutorial/recordings/crude_barrel.json from the material data.
 // recordStillRun writes src/main/resources/assets/icheme/tutorial/recordings/still_run.json from the still law
 // (StillRunRecorder lives in the test sources, so StillRunRecordingTest reruns the same code).
@@ -53,6 +54,16 @@ gradle.projectsEvaluated {
         dependsOn p.tasks.named(sources.classesTaskName)
         classpath = sources.runtimeClasspath
         mainClass = 'CrudeContents'
+        workingDir = p.projectDir
+        args(p.projectDir.absolutePath)
+        if (p.hasProperty('write')) args('-write')
+    }
+    p.tasks.register('recordPoreLife', JavaExec) {
+        group = 'documentation'
+        description = 'Prints and (with -Pwrite) records the pores of the tutorial card pore over the shop residue test (PoreLife).'
+        dependsOn p.tasks.named(sources.classesTaskName)
+        classpath = sources.runtimeClasspath
+        mainClass = 'PoreLife'
         workingDir = p.projectDir
         args(p.projectDir.absolutePath)
         if (p.hasProperty('write')) args('-write')

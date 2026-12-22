@@ -152,6 +152,18 @@ public final class CatalystShopColumn {
         }
     }
 
+    /** The footer's push buttons of {@code shown} on a screen {@code height} high, left to right, each as wide as its text asks. */
+    public static List<Rect> footer(Shown shown, int height, com.wormzjl.icheme.client.gui.common.kit.Measure m) {
+        var out = new ArrayList<Rect>();
+        int x = 10;
+        for (var spec : shown.footer()) {
+            int w = Math.max(50, m.width(spec.text()) + 14);
+            out.add(new Rect(x, height - 27, w, 18));
+            x += w + 6;
+        }
+        return out;
+    }
+
     private static Column.Button position(String key, String text, boolean current, boolean editable, @Nullable String hint) {
         return new Column.Button(key, text, editable && !current, hint, current);
     }

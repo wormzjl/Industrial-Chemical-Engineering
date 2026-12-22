@@ -51,16 +51,16 @@ class HelpCoverageTest {
                     .collect(java.util.stream.Collectors.toSet())), Map.entry("VesselScreen", Set.of(ScreenTours.VESSEL)),
             Map.entry("MachineScreen", Set.of(ScreenTours.MACHINE)), Map.entry("SubstationScreen", Set.of(ScreenTours.SUBSTATION)),
             Map.entry("FeederScreen", Set.of(ScreenTours.FEEDER)), Map.entry("ReactorCatalystScreen", Set.of(ScreenTours.REACTOR_CATALYST)),
+            Map.entry("CatalystShopScreen", java.util.Arrays.stream(com.wormzjl.icheme.client.gui.common.CatalystShopColumn.Page.values()).map(ScreenTours::catalystShop)
+                    .collect(java.util.stream.Collectors.toSet())),
             Map.entry("AlarmBeaconScreen", Set.of(ScreenTours.ALARM_BEACON)),
             Map.entry("ControlPanelScreen", java.util.stream.Stream.concat(ScreenTours.CONTROL_PAGES.stream().map(ScreenTours::control), java.util.stream.Stream.of(ScreenTours.CONSOLE, ScreenTours.WALL))
                     .collect(java.util.stream.Collectors.toSet())),
             Map.entry("EquipmentConstructorScreen", java.util.Arrays.stream(ScreenTours.Constructor.values()).map(ScreenTours.Constructor::page).collect(java.util.stream.Collectors.toSet())));
     /**
      * The screens that need no tour: a film is itself the help, and its three keys (Back, Next, Close) are the film player's standard ones.
-     * The catalyst shop's plain screen has two slots and no key (batch 2026-12-12-catalyst-item-shop, C1.4); its real screen and tour are
-     * package C2's, which takes it off this list.
      */
-    static final Set<String> EXEMPT = Set.of("FilmScreen", "CatalystShopScreen");
+    static final Set<String> EXEMPT = Set.of("FilmScreen");
 
     private static Set<String> simulatorPages() {
         var pages = new TreeSet<String>();

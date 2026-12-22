@@ -7,7 +7,9 @@ import com.wormzjl.icheme.client.gui.common.CatalystTestRunner;
 import com.wormzjl.icheme.client.gui.common.FluidGuiLayout;
 import com.wormzjl.icheme.client.gui.common.PelletGlass;
 import com.wormzjl.icheme.client.gui.common.ProcessUi;
+import com.wormzjl.icheme.client.gui.common.ScreenTours;
 import com.wormzjl.icheme.client.gui.common.TitleStrip;
+import com.wormzjl.icheme.client.gui.common.TourAnchors;
 import com.wormzjl.icheme.client.gui.common.kit.Column;
 import com.wormzjl.icheme.client.gui.common.kit.DoorInput;
 import com.wormzjl.icheme.client.gui.common.kit.GuiCanvas;
@@ -19,6 +21,7 @@ import com.wormzjl.icheme.client.gui.common.kit.ScrollView;
 import com.wormzjl.icheme.client.gui.common.kit.Skin;
 import com.wormzjl.icheme.client.gui.common.kit.SkinButton;
 import com.wormzjl.icheme.client.gui.common.kit.SkinField;
+import com.wormzjl.icheme.client.gui.tutorial.TourHost;
 import com.wormzjl.icheme.network.CatalystShopNetwork;
 import com.wormzjl.icheme.registry.ModItems;
 import com.wormzjl.icheme.science.catalyst.CatalystCatalog;
@@ -67,19 +70,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     private boolean showGlass;
     /** Whether the next layout scrolls the door to its end: a press or an answer on a page whose last row says it. */
     private boolean toEnd;
-    /** The shop has no help tour: nothing takes the input before the door. */
-    private static final DoorInput.Overlay NO_TOUR = new DoorInput.Overlay() {
-        @Override public boolean isOpen() {
-            return false;
-        }
-
-        @Override public boolean mouseClicked(net.minecraft.client.gui.Font font, int width, int height, double x, double y) {
-            return false;
-        }
-
-        @Override public void render(GuiGraphics g, net.minecraft.client.gui.Font font, int width, int height, int mouseX, int mouseY) {
-        }
-    };
+    /** Each page's help tour, opened by the ? key left of the theme key. */
+    private final TourHost tour = new TourHost(() -> ScreenTours.catalystShop(page), this::anchor);
     private String count = "1";
     private CatalystDesign.Delivery makeDelivery = CatalystDesign.Delivery.OXIDE;
     /** The draft read and checked, or its refusal; the last valid design's pellet for the glass. */
@@ -200,8 +192,30 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
         return doorShown() ? shown.rows() : List.of();
     }
 
+    /**
+     * A tour's anchor on the screen: the page's frame ({@link ScreenTours#catalystShop}), else the door's rows. A compact
+     * screen's glass and entries share one pane: showing a stop brings its side forward.
+     */
+    private @Nullable Rect anchor(String key, boolean reveal) {
+        var m = GuiCanvas.measure(font);
+        var shown = shown();
+        boolean paned = !page.slots() && CatalystShopColumn.compact(imageWidth);
+        var at = ScreenTours.catalystShop(page, imageWidth, imageHeight, strip().plate(), shown, m).get(key);
+        if (at == null && paned && showGlass) {
+            var area = CatalystShopColumn.area(page, imageWidth, imageHeight);
+            var r = TourAnchors.find(key, Column.place(shown.rows(), area.x(), area.y(), CatalystShopColumn.width(area), m, Column.Metrics.COMPACT), k -> tr(k));
+            if (r == null || !reveal) return r == null ? null : r.moved(leftPos, topPos);
+        }
+        boolean glass = key.equals("glass");
+        if (reveal && paned && (glass || at == null) && showGlass != glass) {
+            showGlass = glass;
+            rebuildWidgets();
+        }
+        return TourHost.resolve(at, door, key, reveal, k -> tr(k), leftPos, topPos);
+    }
+
     private TitleStrip.Strip strip() {
-        return TitleStrip.placeKeys(imageWidth, 1, title.getString(), GuiCanvas.measure(font));
+        return TitleStrip.placeKeys(imageWidth, 2, title.getString(), GuiCanvas.measure(font));
     }
 
     @Override
@@ -253,19 +267,20 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
             }
         }
         String theme = tr(ClientConfig.theme() == ClientConfig.Theme.DARK ? "fluid.theme.dark" : "fluid.theme.light");
-        var keys = FluidGuiLayout.titleKeys(imageWidth, false);
+        var keys = FluidGuiLayout.titleKeys(imageWidth, true);
         push(theme, keys.get(0), () -> {
             ClientConfig.toggleTheme();
             rebuildWidgets();
         }).icon(Skin.Icon.THEME).setTooltip(Tooltip.create(Component.literal(theme + "\n").append(Component.translatable("gui.icheme.fluid.theme.hint"))));
-        int x = 10, by = imageHeight - 27;
-        for (var spec : shown.footer()) {
-            int w = Math.max(50, font.width(spec.text()) + 14);
-            var b = push(spec.text(), new Rect(x, by, w, 18), () -> act(spec.key()));
+        var help = tour.key(keys.get(1).moved(leftPos, topPos), CatalystShopScreen::skin);
+        if (help != null) addRenderableWidget(help);
+        var footer = CatalystShopColumn.footer(shown, imageHeight, m);
+        for (int i = 0; i < footer.size(); i++) {
+            var spec = shown.footer().get(i);
+            var b = push(spec.text(), footer.get(i), () -> act(spec.key()));
             b.active = spec.active();
             if (spec.key().equals(shown.primary())) b.primary(true);
             if (spec.hint() != null) b.setTooltip(Tooltip.create(Component.literal(spec.hint())));
-            x += w + 6;
         }
         door.place(leftPos, topPos);
     }
@@ -440,7 +455,8 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
 
     @Override
     public void removed() {
-        runner.close();
+        // A tour's Show me opens the guide over this screen and comes back: the tester lives on.
+        if (!tour.presenting()) runner.close();
         super.removed();
     }
 
@@ -448,9 +464,11 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         door.place(leftPos, topPos);
         hovered = null;
-        GuiCanvas.of(g, font).batch(() -> super.render(g, mouseX, mouseY, partialTick));
-        renderTooltip(g, mouseX, mouseY);
-        DoorInput.overlay(this, g, font, NO_TOUR, hovered, mouseX, mouseY);
+        // An open tour takes the pointer: the page under it shows no hover.
+        int px = tour.pointer(mouseX), py = tour.pointer(mouseY);
+        GuiCanvas.of(g, font).batch(() -> super.render(g, px, py, partialTick));
+        if (!tour.isOpen()) renderTooltip(g, px, py);
+        DoorInput.overlay(this, g, font, tour, hovered, mouseX, mouseY);
     }
 
     @Override
@@ -534,7 +552,7 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
-        if (DoorInput.press(this, font, NO_TOUR, door, x, y, leftPos, topPos, button)) return true;
+        if (DoorInput.press(this, font, tour, door, x, y, leftPos, topPos, button)) return true;
         if (glassShown() && glassScroll.press(x - leftPos, y - topPos, button)) return true;
         var action = door.action(x - leftPos, y - topPos);
         if (action != null) {
@@ -558,12 +576,18 @@ public final class CatalystShopScreen extends AbstractContainerScreen<CatalystSh
 
     @Override
     public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
-        return DoorInput.wheel(NO_TOUR, door, x, y, leftPos, topPos, vertical) || glassShown() && glassScroll.wheel(x - leftPos, y - topPos, vertical)
+        return DoorInput.wheel(tour, door, x, y, leftPos, topPos, vertical) || glassShown() && glassScroll.wheel(x - leftPos, y - topPos, vertical)
                 || super.mouseScrolled(x, y, horizontal, vertical);
     }
 
     @Override
+    public boolean charTyped(char c, int modifiers) {
+        return tour.isOpen() || super.charTyped(c, modifiers);
+    }
+
+    @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (tour.keyPressed(key)) return true;
         if (ProcessUi.textKeyPressed(this, key, scan, modifiers)) return true;
         return super.keyPressed(key, scan, modifiers);
     }

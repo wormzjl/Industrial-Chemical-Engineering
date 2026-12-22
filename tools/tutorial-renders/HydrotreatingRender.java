@@ -23,7 +23,31 @@ final class HydrotreatingRender {
                 GuideRender.tr.apply("gui.icheme.fluid.theme.light"));
     }
 
+    /** The terms the owner's additions define; the slider's steps the card is drawn at (hours), in service and after a burn. */
+    static final List<String> TERMS = List.of("presulfided", "activity", "pore_mouth", "sintering");
+
+    private static void pore(Path out) throws Exception {
+        var card = new com.wormzjl.icheme.client.gui.tutorial.cards.PoreCard();
+        for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {
+            var images = new ArrayList<BufferedImage>();
+            var titles = new ArrayList<String>();
+            for (var s : SoluteRender.SIZES) {
+                if (s.skin() != skin) continue;
+                for (int option = 0; option < 2; option++)
+                    for (int step : new int[]{0, 11, 22, 28}) {
+                        images.add(ControlRender.card(s, "hydrotreating/wear", Card.State.of(.5, step / (card.steps() - 1.0)).withOption(option)));
+                        titles.add(s.title() + ": " + 500 * step + " h, " + (option == 0 ? "in service" : "after a burn"));
+                    }
+            }
+            HeatDiagramRender.grid(out.resolve("hydrotreating-card-pore-" + (skin == PanelSkin.LIGHT ? "light" : "dark") + ".png"), titles, images);
+        }
+    }
+
     static void render(Path out) throws Exception {
+        CoverageRender.catalystShop(out);
+        pore(out);
+        for (var step : List.of("start", "control", "alarm", "wear", "burn")) SoluteRender.step(out, "hydrotreating/" + step, "hydrotreating-step-");
+        SoluteRender.terms(out, TERMS, "hydrotreating-terms.png");
         for (var skin : List.of(PanelSkin.LIGHT, PanelSkin.DARK)) {
             String theme = skin == PanelSkin.LIGHT ? "Light" : "Dark";
             var pages = new ArrayList<BufferedImage>();

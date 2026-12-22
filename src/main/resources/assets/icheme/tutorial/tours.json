@@ -357,6 +357,47 @@
       { "anchor": "inventory" }
     ]
   },
+  "catalyst_shop.design": {
+    "show": "hydrotreating/shop",
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "group:catalyst_shop.group.form" },
+      { "anchor": "group:catalyst_shop.group.texture" },
+      { "anchor": "group:catalyst_shop.group.metals" },
+      { "anchor": "glass" },
+      { "anchor": "group:catalyst_shop.group.saved" },
+      { "anchor": "save" }
+    ]
+  },
+  "catalyst_shop.test": {
+    "show": "hydrotreating/test",
+    "stops": [
+      { "anchor": "tab:test" },
+      { "anchor": "run" },
+      { "anchor": "group:catalyst_shop.group.feed" },
+      { "anchor": "glass" }
+    ]
+  },
+  "catalyst_shop.make": {
+    "show": "hydrotreating/make",
+    "stops": [
+      { "anchor": "tab:make" },
+      { "anchor": "count" },
+      { "anchor": "make_delivery:presulfided" },
+      { "anchor": "make" },
+      { "anchor": "output" }
+    ]
+  },
+  "catalyst_shop.regenerate": {
+    "show": "hydrotreating/regenerate",
+    "stops": [
+      { "anchor": "tab:regenerate" },
+      { "anchor": "input" },
+      { "anchor": "burn_temperature" },
+      { "anchor": "regenerate" },
+      { "anchor": "output" }
+    ]
+  },
   "substation.overview": {
     "show": "control/reserve",
     "stops": [

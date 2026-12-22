@@ -49,6 +49,22 @@ final class CoverageRender {
     static final List<String> DARK = List.of("fluid_device.vessel", "fluid_device.natural_tower",
             "fluid_device.desalter", "control.loop", "control.program", "control.wall", "pipeline_tool.settings.paint");
 
+    /** The Catalyst Shop's four tours on the design panel and the smallest one, both themes (HydrotreatingRender's run). */
+    static void catalystShop(Path out) throws Exception {
+        var m = measure();
+        var all = TourFile.load();
+        for (var page : com.wormzjl.icheme.client.gui.common.CatalystShopColumn.Page.values()) {
+            String name = ScreenTours.catalystShop(page);
+            for (int[] size : new int[][]{{464, 254}, {304, 224}}) {
+                var tours = new LinkedHashMap<String, List<Page>>();
+                add(tours, name, ScreenToursTest.catalystShop(page, size[0], size[1], m), "Catalyst Shop", true);
+                String small = size[0] == 304 ? "-small" : "";
+                sheet(out, name, all.get(name), tours.get(name), PanelSkin.LIGHT, small);
+                sheet(out, name, all.get(name), tours.get(name), PanelSkin.DARK, small + "-dark");
+            }
+        }
+    }
+
     static void render(Path out) throws Exception {
         var m = measure();
         var tours = new LinkedHashMap<String, List<Page>>();
@@ -144,6 +160,7 @@ final class CoverageRender {
             // The constructor's title key reads Change on a design page and Back on the others.
             if (constructor && !tour.startsWith("constructor.design")) labels.put("title_key", GuideRender.tr.apply("gui.icheme.equipment_constructor.back"));
             if (tour.equals("control.controllers")) labels.put("controller_list", GuideRender.tr.apply("gui.icheme.control.back"));
+            if (tour.startsWith("catalyst_shop.")) labels.putAll(Map.of("input", "Input", "output", "Output"));
             if (tour.equals(ScreenTours.CONSOLE)) labels.put("tabs", "Flowsheet      Tags      Trends");
             tours.computeIfAbsent(tour, k -> new ArrayList<>()).add(new Page(v.name(), v.width(), v.height(), v.frame(), v.door(), v.viewBottom(), help,
                     theme ? TitleStrip.keys(v.width(), 2).get(0) : null, labels, "gui.icheme."));

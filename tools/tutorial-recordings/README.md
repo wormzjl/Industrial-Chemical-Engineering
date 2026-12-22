@@ -90,6 +90,16 @@ file equal within 1e-9.
 ./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordCrudeContents -Pwrite   # and write
 ```
 
+## PoreLife (batch 2026-12-11-catalyst-trickle-bed)
+
+Records the card `pore`: `pore_life.json`. `PoreLifeRecorder` (test source, `science/reactor`) runs the shipped NiMo design
+(`nickel_molybdenum_1994`) on the Catalyst Shop's residue test, its bed and conditions, past the plug to 14 000 h, and writes
+every 500 h the core's and the mouth's pore and the mouth after the shop's burn. `PoreLifeRecordingTest` reruns it (1e-9).
+
+```
+./gradlew --offline --init-script tools/tutorial-recordings/record.init.gradle recordPoreLife [-Pwrite]
+```
+
 ## History
 
 - 2026-11-12, P2a: CrudeBarrel and `crude_barrel.json` (3450240c6).
@@ -100,3 +110,4 @@ file equal within 1e-9.
   recording moved (1cfca0ab0).
 - 2026-11-13, merge preparation: entry points and this history.
 - 2026-11-18, batch 2026-11-16-solute-reaction-system (WP9 P6): CrudeContents and `crude_contents.json`.
+- 2026-12-22, batch 2026-12-11-catalyst-trickle-bed: PoreLife and `pore_life.json`.
