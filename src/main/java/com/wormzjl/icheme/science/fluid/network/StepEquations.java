@@ -1703,6 +1703,8 @@ final class StepEquations implements SparseNewton.Equations {
         passLines[edge][end]=passCurves[edge][end]==null?null:solver.setLine(pipe,node);
         passRamps[edge][end]=passCurves[edge][end]==null?null:solver.setRamp(pipe,node);
     }
+    /** The curve this pass read end {@code end} of heat side {@code edge} on, null where it read none. */
+    @org.jetbrains.annotations.Nullable HeatCurve passCurve(int edge,int end){return passCurves[edge]==null?null:passCurves[edge][end];}
     /** Samples end {@code end} of heat side {@code edge} outside every evaluation, keeping a refusal as the end's. */
     private void sample(int edge,int end) {
         var pipe=graph.pipes().get(edge);

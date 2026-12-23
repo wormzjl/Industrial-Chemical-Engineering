@@ -251,7 +251,10 @@ public final class TangentPlaneStability {
         // The vapour trial (0) that ends on a liquid root duplicates the liquid trial and tells nothing; it is repeated
         // with every iterate held on the vapour root (W3b). A water-rich feed seeds it water-rich, where below 373 K the
         // lower-Gibbs root is the liquid, so the substitution never left the liquid basin: a cut with 30 mol of water
-        // per mol at 369 K and 1 bar, above its three-phase point, answered two liquids.
+        // per mol at 369 K and 1 bar, above its three-phase point, answered two liquids. The repeat decides only where it
+        // proves a phase or converges: where a composition has one root, a dense one, it takes that, and far above the first
+        // bubble it goes round between such compositions and gases for ever, which says no more than the trial it repeats
+        // (oil and water at 420 K and 40 bar, first bubble under 12 bar; fault 10 of batch 2026-12-23-test-world-hydroprocessing).
         boolean held = false;
         for (int trial = 0; trial < trialCount; trial++) {
             w.heldRoot = held;
@@ -260,6 +263,7 @@ public final class TangentPlaneStability {
             Point end = w.current;
             held = trial == 0 && !held && outcome != Outcome.PROVEN && end.root == PengRobinsonKernel.Root.LIQUID;
             if (held) trial--;
+            if (w.heldRoot && outcome == Outcome.UNRESOLVED) continue;
             if (filter != null && (outcome == Outcome.PROVEN || outcome == Outcome.UNRESOLVED)) {
                 // runTrial ends such a trial at its stationary point or its budget, so the current point is the trial's.
                 for (int i = 0; i < w.count; i++) w.shares[i] = end.amounts[i] / end.total;

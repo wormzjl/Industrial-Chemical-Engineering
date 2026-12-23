@@ -49,7 +49,9 @@ class OpenTankTraceVapourTest {
                 InventoryEquilibrium.regime(closed), closed.temperature(), closed.pressure(), held, held / all, closed.volume()));
         assertEquals("LGA", InventoryEquilibrium.regime(closed), "oil, water and the trace of vapour its equilibrium holds");
         assertTrue(held > share, "the vapour stands above the vanishing share");
-        assertEquals(.643, held, .643 * .01, "the vapour the tank's own split found in the replay, 0.643 mol");
+        // What the closure gives with no cutoff at all. The replay's 0.643 was the cutoff's own error: measured on the phase it left, a
+        // compound left out was more than the vapour could miss (fault 12 of batch 2026-12-23-test-world-hydroprocessing).
+        assertEquals(.41443, held, .41443 * .001, "the vapour of the untruncated tank");
         assertArrayEquals(MOLES, PhaseLayout.totalAmounts(closed), 1e-12 * all, "the amounts are the inventory's");
         assertEquals(ENERGY, closed.internalEnergy(), 1e-9 * Math.abs(ENERGY), "the energy is the inventory's");
         assertEquals(P, closed.pressure(), 1e-9 * P, "an open tank stands at its ambient");
