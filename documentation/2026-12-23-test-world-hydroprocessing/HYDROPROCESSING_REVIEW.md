@@ -587,7 +587,67 @@ Run once on the final law: the 741 lines `affected.mjs select` named since `391c
 
 - `EquipmentInfoCoverageTest`: the adsorber set is modelled in the simulator and still stood on the shape-only list. Taken off (`EquipmentInfo.SHAPE_ONLY`); the classes that reaches passed. Between step 1 and
   step 2 its item no longer says "shape only", while an adsorber in the world still passes nothing.
-- **`HydroLoopWorldTest` (P4a's rig) holds an island and still fails.** Not a file of this package, left as it is. Measured with a copy of the rig: with the old stored case, only the make-up moved from 30 to
-  26.75 mol/s holds it while the loop fills ("Liquid root absent: a liquid of a node with a vapour has only a vapour-like root at 422 K, 46 bar"); only the small lines at 0.025 m for 0.05 m hold it at once
-  ("Newton line search stalled", "Singular Newton Jacobian"). The new air cooler is not the cause. A fault of the fluid step at a start, reported to the main thread.
+- **`HydroLoopWorldTest` (P4a's rig) holds an island and still fails.** Not a file of this package, left as it is. Measured with a copy of the rig, which passes on the old
+  stored case, 30 mol/s of make-up, small lines of 0.05 m and the old air cooler: any one of the four moved alone holds it. The new case, the new cooler and 26.75 mol/s each hold it while it fills ("Liquid root
+  absent: a liquid of a node with a vapour has only a vapour-like root" near 422 K and 46 bar); small lines of 0.025 m hold it at once ("Singular Newton Jacobian"). The new cooler and 26.75 mol/s together do not.
+  With the new case and cooler it holds at 30 mol/s and 0.05 m too, so numbers of its own would not mend the test. Fault 12 of the plan. A fault of the fluid step at a start, reported to the main thread.
 - `HydroReactorWorldTest` (R-301 alone) passes on the new streams. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit, where "adsorber" joins `SimulatorColumnsTest`'s list of types.
+
+## PG, step 2: the gas purifier in the world
+
+An adsorber set built in the world is now a gas purifier. It takes a feed, a product pressure the player sets, and makes the split of the sheet's block. Alone at U-400's full rate it gives the sheet's
+numbers, headless and in the game, and holds nothing. With a drum, a compressor of a set flow and a purge valve it behaves as the plan says: what the compressor leaves goes out by the purge.
+
+### How it works
+
+- **A cut unit on `LoggedUnitCut`**, three nozzles, three accounts, a cycle every 100 ticks. No vessel stands on an island. The feed enters 0.5 bar over the product's set, the off gas leaves at 5 bar.
+- **One temperature.** Each cycle splits what its feed's account took and finds the outlets' temperature on a table: both outlets' energy as lines in temperature, solved on a worker. What the product does
+  not carry leaves with the off gas, so nothing is lost to the table.
+- **At rest it solves nothing.** The table is asked again only when the feed's shares move by more than 1e-4 or its temperature by 0.05 K.
+- **A full product account throttles the feed.** An outlet whose line takes under 98 % of what it is offered bounds the feed to what that line takes. The feed opens at most twofold a cycle, from 0.01 kg/s.
+- **No set pressure:** the unit takes nothing and says so. A new adsorber set starts there.
+
+### Measured
+
+Alone, the feed metered to the sheet's 2.664 kg/s (`PurifierWorldTest`, headless; GameTest batch `hydro-purifier`, the structure placed in the game):
+
+| | Sheet | Headless | In the game |
+|---|---|---|---|
+| Feed, product, off gas | 2.6638, 1.9160, 0.7478 kg/s | 2.6638, 1.9160, 0.7478 | 2.6638, 1.9160, 0.7478 |
+| Outlets' temperature | 317.79 K | 317.83 K | 317.83 K |
+| Hydrogen lost | 9.6 mol/s | 9.6 | 9.6 |
+| Hydrogen sulfide, feed to product | 20,792 to 21.5 ppm | the same | the same |
+
+- Tables solved: 1 from the start to the end of the run, 0 of them at rest. Closure over 20 cycles: 1e-18 of the moles that passed, 7e-18 of the energy.
+- The product's and the off gas's lines rest. **The feed's line does not** ("the interval flushed a trace component"): the engine certifies no line in which a trace is being flushed. Candidate cause: the
+  traces in the sheet's stream. A rule of the engine, left as it is; it costs one line's plain step an interval.
+
+With the drum and the purge set to 146 bar, the compressor's flow set as a share of the sheet's product:
+
+| Compressor | Feed taken | Purge | Drum |
+|---|---|---|---|
+| 90 % | 2.37 kg/s | 0.25 kg/s | 146.000 bar |
+| 70 % | 1.86 kg/s | 0.80 kg/s | 146.000 bar |
+| back to 90 % | 2.40 kg/s | 0.27 kg/s | 146.000 bar |
+
+No hold and no swing in any of the three.
+
+### The page, the plant sheet and the saves
+
+- **Page:** the product pressure first, then flows, hydrogen kept and lost, and hydrogen sulfide in and out; a figure of two beds with the three working nozzles; the streams' compositions at the right.
+  Rendered at 464 by 254 and at the 320 by 240 window in both themes (`-Donly=process-equipment-overview-remaining-purifier`); not seen in a client.
+- **DCS:** the set is an "Adsorber" tile with its three ports on the plant sheet, for a placeholder before.
+- **Saves:** the unit and its set are appended inside facts schema 37 and its cycle state inside state format 58, no new number; corpus image `schema-37-purifiers`. A save, a load and a load from the facts alone all run on.
+- **Wire:** `icheme-49`, one field in the fluid menu's controls.
+
+### Choices open to veto
+
+- **The purifier's wall does not wear.** Its page shows no Corrosion. A placeholder; the reactors' and columns' walls do wear.
+- **`UnitPorts` accepts a unit of three ports.** It asked for four before; the purifier has three. No other unit changes.
+- **The adsorber's layout revision rises from 2 to 3.** The set registers at the foot of its first bed, so one cell turns from inside to shell; nozzles and boxes stay. A placed set refreshes itself.
+- **The regeneration gas inlet carries nothing** and is not on the page. A pipe laid to it stays closed.
+- **The set pressure is a stored fact, not yet a controller's handle.** A control loop cannot move it.
+
+### Tests
+
+@TESTS@

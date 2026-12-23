@@ -44,7 +44,7 @@ final class AdsorberDesign extends UnitDesign {
                 1, 4,
                 Sizes.COMPUTED, 4,
                 Orientation.VERTICAL, "adsorber.diameter", "adsorber.beds", "adsorber.skirt", false,
-                2));
+                3));
     }
 
     /** A new set: two beds, one adsorbing while the other regenerates (survey default 1 + 1). */
