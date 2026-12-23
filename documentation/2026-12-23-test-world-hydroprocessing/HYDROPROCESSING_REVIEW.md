@@ -259,23 +259,18 @@ streams at R-301's nozzles are those of the stored U-300 case.
 
 ## P4a, step 1: the high-pressure gas loop headless, and fault 8
 
-The rig, its start and the review worlds are P4r's (another thread).
-
-### The rig
-
 `HydroLoopWorldTest` on `EventPathWorld`, time factor 1: oil and wash water through A-301 to D-301 on its built geometry, its gas
 through K-301 back to the oil ahead of the wash water, make-up into the discharge, the purge valve on its own pressure mode. The oil
 leaves on the level law of the game's controllers (`InventoryControl`), the water on the on/off rule with a metered valve behind it.
 
-Three differences from the brief:
-
+Differences from the brief:
 - The source is the stored sheet's `effluent 4` less the treat gas. The whole effluent already carries that gas, so with the recycle
   back in the drum about 297 mol/s would be purged. The make-up is 13.24 mol/s: the sheet's 30 less what its reactor takes.
-- A stored sheet's streams keep no tags. The oil's sulfur (50 and 100 mg/kg) and nitrogen (20 mg/kg) are chosen in the test.
+- A stored sheet's streams keep no tags. The oil carries what the sheet's reactor reads as left in it, 0.07 mg/kg sulfur and
+  28.9 mg/kg nitrogen, on its two large cuts.
 - A narrow line stands for the pressure drop of the exchanger, the heater and the reactor.
 
 ### Results (measured)
-
 | | Sheet | Loop |
 |---|---|---|
 | Drum pressure, bar | 47 | 47.00 |
@@ -295,29 +290,52 @@ falls to 34.5 bar and is back at 47.0 about 14,000 ticks later. That fall is not
   The series rule let one of the two regulate, so the meter opened and regulated in turn.
 - **Built:** the rule counts only a flow regulator downstream of the pressure valve (`ControlConstraints.opposes`). Upstream, both
   regulate. `MeterBeforePressureValveTest`: a meter, a set-flow pump and a compressor ahead of the valve hold it at 54.00 bar; a meter
-  behind it shares its flow as before, and so do meters on both sides.
+  behind it shares its flow as before, and so do meters on both sides. A meter asked for more than its source gives stands open. In
+  a line valve, meter, valve, meter the first valve yields to either meter, the second to the last meter alone.
+  The relation is read pair by pair where a mode changes, not stored with the solve's constants.
 
-### Open fault: a junction's buffer keeps its mass (owner's or main thread's decision)
+### Fault 9, open: a junction's buffer keeps its mass (owner's decision, D46)
 
 - **Expected:** with the oil stopped and the make-up on, the drum stays at 47 bar.
-- **Found:** a junction's buffer is sized once, on the fluid it is minted with. Four junctions minted on oil hold 17.5 to 20.9 kg each
-  and fill with that mass of hydrogen: the drum gives up 5,200 mol in 600 ticks, and the junctions go from 354 to 6,890 mol. The next edit
-  mints them again and 6,400 mol leaves unbooked (owner decision D46). The buffer grows with the time factor (**read**), so at the
-  game's factor 4 it should be about four times larger.
-- **Options:** let the pinned mass follow the fluid, the excess leaving with the flow; or cap the buffer at what the line's own volume
-  holds; or leave it. None is prototyped.
+- **Found:** a buffer is sized once, on the fluid it is minted with. Four junctions minted on oil hold 17.5 to 20.9 kg each and fill with
+  that mass of hydrogen. The next edit mints them again, and 6,386 mol of hydrogen leaves unbooked.
+- **Prototype** (`scratch/junction-buffer-mass`, `8d19e16b4`, not merged): a buffer more than twice as heavy as its content fills shrinks
+  to that edge as the inflow turns it over, `m1 = (m0 + T x)/(1 + x)`, `x = dt In / T`. The mixing and enthalpy rows do not change.
+  The volume is kept in the junction's volume field, which nothing reads today. That field is saved, so its meaning changes: a
+  junction saved before holds another number there, and must be sized again when it is loaded.
+- **Forms that failed:** the mass changed in the booking alone (the equation gate refuses, the solved flows do not carry the drain); a
+  drain that does not depend on the inflow (a fitting pushes back on its supply and shuts it); a mass that also grows again (the loop's
+  start is held, and a line of water behind nitrogen falls from 38 to 13 kg/s for a second).
+
+| Oil off for 600 ticks | Now | To the band's edge (picks run) | To the fit |
+|---|---|---|---|
+| Lowest pressure, factor 1 / 4, bar | 34.5 / 15.1 | 40.9 / 30.1 | 43.5 / 35.7 |
+| Hydrogen in the junctions at the end, factor 1 / 4, mol | 6,888 / 20,342 | 3,106 / 10,319 | 1,859 / 9,209 |
+| Hydrogen lost at the next edit, factor 1, mol | 6,386 | 1,335 | about 220 |
+| Steps accepted / rejected, whole run, factor 1 | 554 / 14 | 557 / 17 | 558 / 17 |
+| 200 turns between oil and hydrogen: accepted / rejected | 603 / 0 | 674 / 74 | 901 / 298 |
+| 200 turns between water and nitrogen: accepted / rejected | 603 / 0 | 609 / 6 | 702 / 99 |
+
+- Component sums over the turns close to 6e-16, no drift. Gas, then 33 to 38 kg/s of liquid through a 0.2 m line, runs as now.
+- **Picks of the prototype:** 4,371 of 4,374 pass, `HoldClassWorldsTest` and `JunctionSeedingGateTest` among them. The three below pass
+  without it:
+  - `SetPointPlateauTest`, a coil boiling water: a step stalls. **Measured:** it passes when a fired coil's fitting keeps its mass; the
+    set-point law reads that mass as the fitting's heat store.
+  - `PortLineFirstOpeningTest`, the burners-out opening: a slice books 11 % more heat than the coil's duty (8 % with the coil's fitting
+    kept). **Candidate:** a fitting ahead of the coil gives up oil within the step, above the flow the duty was planned on.
+  - `ColumnTagsTest`, the 700 K sump: 640,210 to 622,581 J/kg (-2.75 %), a pin its own comment calls a transient.
+- **Left to do if it is taken:** the coil's two cases, the choice between edge and fit, and the pin. The resize at an edit then loses
+  little, but it is still needed: an edit mints the junctions anew.
 
 ### Smaller points
-
-- A valve moved by a player's edit that changes nothing costs the settled loop 0.25 bar, by the same minting. A controller's output is
-  a slice input and costs nothing.
-- **Open, cause not diagnosed:** oil and wash water with no hydrogen are refused in a narrow band ("a further fluid phase is not
-  excluded"): about 380 K at 30 bar, 415 to 430 K at 40 bar, 440 to 450 K at 47 bar; the island is then held. 9 of 330 points of a grid, 8
-  with P1's fault 7 in. With 1 mol/s of hydrogen or more, and on the sheet's effluent, none. Without hydrogen sulfide the band is wider
-  (39 points). U-300 meets it where oil and wash water stand in a line with no hydrogen.
+- A valve moved by a player's edit that changes nothing costs the settled loop 0.25 bar, by the same minting at the edit (fault 9's
+  prototype does not address it). A controller's output is a slice input and costs nothing.
+- **Open, cause not diagnosed:** oil and wash water with no hydrogen are refused ("a further fluid phase is not excluded") near 380 K at
+  30 bar, 415 to 430 K at 40 bar, 440 to 450 K at 47 bar, and the island is held: 9 of 330 grid points, 8 with P1 in; none with 1 mol/s
+  of hydrogen or more, or on the sheet's effluent. U-300 meets it where oil and wash water stand without hydrogen.
 - The loop test runs 34,000 ticks. It is a candidate for `slowGateClasses`: `'runtime.fluid.HydroLoopWorldTest'`.
 
 ### References that moved
-
-None. Picks at `be27f8d97` since `7e0a76fe8`: `test` 3,304, `holdGates` 105, `columnGates` 9 passed, 0 failed, 0 skipped. The picker also
+None. Picks at `be27f8d97` since `7e0a76fe8`: `test` 3,304, `holdGates` 105, `columnGates` 9 passed, 0 failed, 0 skipped. The two
+later cases of `MeterBeforePressureValveTest` and the loop test with the sheet's contents pass on the merged tree. The picker also
 names `fluidSolverRegression`, the GameTests and the campaign as due; they were not run and wait for the final lane.

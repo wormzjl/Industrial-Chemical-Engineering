@@ -5,7 +5,9 @@ import com.wormzjl.icheme.runtime.control.InventoryControl;
 import com.wormzjl.icheme.science.equipment.HeatSides;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
@@ -46,8 +48,6 @@ class HydroLoopWorldTest {
     private static final double OIL_BORE = HydroUnit.SIZED.bore("separator oil"), GAS_BORE = HydroUnit.SIZED.bore("separator gas"), FEED_BORE = HydroUnit.SIZED.bore("effluent 6"),
             SMALL_BORE = HydroUnit.SIZED.bore(HydroUnit.PURGE);
 
-    /** What the oil carries, kg/kg: a hydrotreated diesel's own order of size, chosen here (a stored sheet's streams keep no tags). */
-    private static final Map<String, Map<String, Double>> CONTENTS = Map.of("sulfur", Map.of("crude_pc04", 5e-5, "crude_pc05", 1e-4), "nitrogen", Map.of("crude_pc05", 2e-5));
     /** The bore at which one block of line takes about the 7 bar between the compressor's discharge and the drum at the treat gas's flow. */
     private static final double LOOP_BORE = .047;
 
@@ -153,7 +153,8 @@ class HydroLoopWorldTest {
                 }
                 return outputs.isEmpty() ? graph : new PassiveNetwork(graph.reservoirs(), pipes);
             });
-            var sheet = sheet();
+            var run = sheet();
+            var sheet = run.streams();
             var out = sheet.get("effluent 4");
             var gas = sheet.get(HydroUnit.TREAT_GAS);
             double[] oil = out.amounts().clone();
@@ -164,7 +165,7 @@ class HydroLoopWorldTest {
             effluent = mass(oil);
 
             pipe(1, Y + 1, 0, EAST, FEED_BORE);
-            source("effluent", 0, Y + 1, 0, EAST, new FluidDeviceSpec(1, out.temperature(), out.pressure(), oil).withContents(CONTENTS), FEED_BORE);
+            source("effluent", 0, Y + 1, 0, EAST, new FluidDeviceSpec(1, out.temperature(), out.pressure(), oil).withContents(contents(run.reports().get(HydroUnit.REACTOR).readings())), FEED_BORE);
             valve("effluent valve", 2, Y + 1, 0, EAST, FlowControl.ValveSource.MASS_FLOW, 0, FEED_BORE);
             for (int x = 3; x <= 5; x++) pipe(x, Y + 1, 0, EAST, FEED_BORE);
             pipe(4, Y + 1, 1, NORTH, SMALL_BORE);
@@ -209,15 +210,22 @@ class HydroLoopWorldTest {
         }
 
         /** The settled sheet's streams, as the mod stores them. */
-        private Map<String, FlowStream> sheet() {
+        private FlowsheetRun sheet() {
             try {
                 var body = SheetBody.unpack(HydroUnit.simulatorCase());
                 var stored = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), w.model);
                 assertNotNull(stored, "the stored case reads");
-                return stored.run().streams();
+                return stored.run();
             } catch (SheetBody.Refused damaged) {
                 throw new AssertionError(damaged);
             }
+        }
+
+        /** What the reactor leaves in the oil by the sheet's own readings, kg/kg of oil, on its two large cuts alike (a stored sheet's streams keep no tags). */
+        private static Map<String, Map<String, Double>> contents(Map<String, Double> readings) {
+            double sulfur = readings.get(TrickleBedUnit.SULFUR_OUT), nitrogen = readings.get(TrickleBedUnit.NITROGEN_OUT);
+            System.out.printf(Locale.ROOT, "HYDRO_LOOP the oil's sulfur %.4f and nitrogen %.4f mg/kg%n", sulfur * 1e6, nitrogen * 1e6);
+            return Map.of("sulfur", Map.of("crude_pc04", sulfur, "crude_pc05", sulfur), "nitrogen", Map.of("crude_pc04", nitrogen, "crude_pc05", nitrogen));
         }
 
         private double suctionVolume(FlowStream s) {
