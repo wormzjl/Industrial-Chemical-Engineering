@@ -17,8 +17,12 @@ anything's drifting abnormally"). Not a gate; never committed under `src/`.
     text), and its hold report (`/icheme report`'s content) to `soak-hold-<tick>/`, both in the `out` folder.
   - A start that stops logs the drive units (`column_soak stopped`: each shaft unit, its block, block entity and data
     port) and fails the run, unless `continueStopped=true`.
+  - The vacuum unit east of the crude unit is built with it and started after it, as the preset does; its column's phase
+    is in `soak-vacuum.csv`. Every run before 2026-12-23's engine rest rhythm batch soaked the crude unit and the yard alone.
   - Settings, optional, in `run/review-world/column-soak.properties`: `ticks` (length, default 24 000), `out` (the hold
-    folder, default the game directory), `continueStopped` (default `false`).
+    folder, default the game directory), `continueStopped` (default `false`), `vacuum` (default `true`), `clock` (default
+    `true`; `false`: a tick waits for the solves instead of the clock, so 12 000 ticks take one to three minutes; processor
+    samples of two such runs compare, wall times do not).
   - Not proven yet: the hold capture runs only when a hold occurs, and none has occurred in a run of this version.
     `soak-control.csv`'s rows are proven by the control batch's long run (72 000 ticks, 17 panels: the yard's 8
     controllers and 9 stations).
@@ -77,3 +81,4 @@ The five follow-up fixes have an isolated review group, `-PreviewBatch=chunk-dep
 - 2026-12-03: control system batch, long run (72 000 ticks with the yard, no hold; `documentation/2026-12-01-control-system/LONG_RUN_REVIEW.md`).
 - 2026-12-03: control system batch, brief 24: length setting, `soak-control.csv`, first-hold capture, stopped-start diagnostics and `continueStopped`. Proof run (2400 ticks, `continueStopped`, the batch branch at c13ed3c79 with this thread's perfs 1 to 10): all six files written, 336 island rows all STEADY, no hold; `soak-control.csv` header only (no controllers in the test world yet). The start stops at DRIVE: two charge-pump motors register at an origin cell that is air, so their data ports never bind (sent to the main thread).
 - 2026-12-23: codebase optimization batch: `profile.gradle`, `JfrInclusive.java`, `histogram.sh` and `compare.py` (section "Profile").
+- 2026-12-23: engine rest rhythm batch: the vacuum unit, `soak-vacuum.csv`, the settings `vacuum` and `clock` (`-PbenchClock=false` with `profile.gradle`).

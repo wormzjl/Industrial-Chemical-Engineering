@@ -6,7 +6,7 @@ Six reviews (column solver and flowsheet; server, world and control; client; flu
 
 ## Result
 
-The column test world (39 islands, about 1,950 devices, 20,824 equipment cells), 6,000 ticks on a dedicated server, `tools/column-soak`. CPU and garbage over the 300 s after its start; live heap by class histogram at tick 5,000. One pair, machine otherwise idle.
+The column test world (39 islands, about 1,950 devices, 20,824 equipment cells), 6,000 ticks on a dedicated server, `tools/column-soak`. CPU and garbage over the 300 s after its start; live heap by class histogram at tick 5,000. One pair, machine otherwise idle. The world held the crude unit and the control yard, not the vacuum unit; the same comparison with it is in [the engine rest rhythm review](../2026-12-23-engine-rest-rhythm/ENGINE_REST_RHYTHM_REVIEW.md).
 
 | | Before (0.44.5) | After | Change |
 |---|---|---|---|

@@ -145,12 +145,14 @@ a product or a utility side after one cycle plus how late its island is. The bat
   (`UnitCut.moved`). A plan's read is state of its island (`IslandCoordinator.portRead`, saved with it), so a rest
   outlives a load and slow drift adds up against the plan the island rests on. What is compared:
   - an inlet: its mass target (`inletTarget`);
-  - an outlet: its give rate (`giveRate`), and whether its account still has the makeup of what the cycle credited
-    (`settled`: each component, tag and the energy per mole; any solid counts as moved);
+  - an outlet: its give rate (`giveRate`), and whether the generator its island holds may stand for the plan of the coming
+    cycle (`stands`, by the solver's own `PassiveStepSolver.stands`, below; any solid counts as moved);
   - a utility side: the heat the cycle hands it (`handed`, the arithmetic of `heatRead` and `owed` as of the cycle).
   A new table, an island that read nothing yet and a side whose unit stopped (`refresh`) wake without a comparison.
 - A resting line's flow is frozen within a thousandth of the column's, so an account drifts slowly and wakes its island
-  every 20 to 100 cycles; it settles and rests again.
+  every 20 to 100 cycles; it settles and rests again. What a start leaves in an outlet's account washes out at 8 % of
+  itself a cycle (the account holds twelve cycles of its give), so a product's line rests first after about a hundred
+  cycles (8 minutes), and a column fed by another later still.
 - Each wake is dated at its cycle's tick (`portWake`, `flushPortWakes`, `IslandCoordinator.movedAt`): a certified island is
   materialised to that tick and its certificate ended there; an awake one behind it keeps the wake until it gets there.
   `due` acts on the wakes first and again after each cycle, and so does every `decide`. A certified neighbour replays to the
@@ -192,8 +194,12 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
 - `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature).
   `PassiveStepSolver.ports` runs after `sizeJunctionHoldups` and before `couple`: it restates an outlet's generator
-  unless its shares match to 1e-12, neither side holds solids and (by enthalpy) it stands within `ENTHALPY_DEADBAND` of
-  the plan; by enthalpy it flashes at the PH equilibrium's temperature (the planned one where that does not converge), and sets the valve to `ControlValve(MASS_FLOW, …, COLUMN_SENSOR, …)`. A target within
+  unless it `stands`: no solids, and its shares, tags and enthalpy the plan's. For a plan its unit does not watch that is
+  to 1e-12 and `ENTHALPY_DEADBAND`. A column's is `watched` (asked again after every cycle), so it stands within
+  `VALVE_DEADBAND`: a component within a thousandth of itself or one part in a million of the moles (`TRACE_SHARE`), a tag
+  on a carrier within a thousandth or 1e-9 of the mass (`StockContents.TRACE`), the enthalpy within a thousandth of R T,
+  while the account holds twice over what the slice takes of each part. The account is debited by what the island books, so
+  the difference stays in the account. By enthalpy it flashes at the PH equilibrium's temperature (the planned one where that does not converge), and sets the valve to `ControlValve(MASS_FLOW, …, COLUMN_SENSOR, …)`. A target within
   `VALVE_DEADBAND` of the standing one stays; a target of 0 always applies. A valve that bounds two columns takes the
   lower plan. `IslandCoordinator.sameControl` counts a planned regulator and the valve's own `FlowControl.Valve` of the
   same target pressure as one control.
@@ -501,4 +507,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `43cffbebb`, 2026-12-22.
+**Snapshot:** `43cffbebb`, 2026-12-22. The wakes and the standing outlet (batch 2026-12-23-engine-rest-rhythm): `a020a85a2`, 2026-12-23.

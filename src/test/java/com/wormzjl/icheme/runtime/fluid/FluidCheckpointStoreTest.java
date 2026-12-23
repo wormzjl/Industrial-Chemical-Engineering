@@ -196,6 +196,10 @@ class FluidCheckpointStoreTest extends CertifyingRig.Islands {
         assertEquals(savedClock,loaded.checkpoint().islands().stream().filter(e->e.snapshot().id()==2).findFirst().orElseThrow().snapshot().clock(),"the restart reads the previous checkpoint");
         assertEquals(3,restarted.cleanOrphans(),"the orphan pack and both temporaries");
         assertEquals(Set.of("fluid-1.pack"),packs(folder));assertFalse(Files.exists(folder.resolve(FluidCheckpointStore.CORE_NAME+".4410.tmp")));
+        // A world opened a second time cleans nothing once it was saved: its new pack is live, not an orphan.
+        loaded.bindCapture(()->new FluidSavedData.Capture(rig.checkpoint(),world(rig.epoch[0])));loaded.save(new CompoundTag(),null);
+        var live=packs(folder);assertTrue(live.size()>1,"the save wrote a pack: "+live);
+        assertEquals(0,restarted.cleanOrphans(),"no orphan after a save");assertEquals(live,packs(folder));
         failing.failCore=false;
         data.save(new CompoundTag(),null);
         assertTrue(data.lastSave().stats().full(),"after a failed commit every unit is written afresh");assertEquals(2,data.lastSave().payloadsEncoded());
