@@ -379,86 +379,86 @@ and runs at 2.9 m/s where 3 is wanted, on fresh catalyst. At 1,000 h, with 39 % 
 - The sheet of a stored case was written in another order in each JVM where an estimate used `Map.of`. The estimates now have a fixed order.
 - Not verified: anything in a world. T-501's rig options were built and its design solved at the sheet's feed; no rig was placed.
 
-## P4a, step 1: the high-pressure gas loop headless, and faults 8 to 10
+## P4a, step 1: the high-pressure gas loop headless, and faults 8, 9, 11, 15 and 17
 
 `HydroLoopWorldTest` on `EventPathWorld`, time factor 1: oil and wash water through A-301 to D-301 on its built geometry, its gas
 through K-301 back to the oil, make-up into the discharge, the purge on its own pressure mode, the levels on the game's controllers.
-Differences from the brief:
-- The source is the stored sheet's `effluent 4` less the treat gas, which it already carries. The make-up is 13.24 mol/s: the sheet's 30
-  less what its reactor takes. The oil carries the sulfur and nitrogen the sheet's reactor leaves in it.
+Different from the brief: the source is the stored sheet's `effluent 4` less the treat gas it carries, with its sulfur and nitrogen; the make-up is 13.24 mol/s, the sheet's 30 less what its reactor takes.
 
-### Results (measured)
-| | Sheet | Loop |
+| Measured | Sheet | Loop |
 |---|---|---|
 | Drum pressure, bar | 47 | 47.00 |
 | Recycle, mol/s; hydrogen | 260; 98.3 % | 260; 98.3 % |
 | Purge, mol/s | 6.92 | 6.67 (mean of 2,400 ticks) |
-| Water out of the boot, mol/s | 39.8 | 39.99 |
-| Oil level, boot level | 50 % | 50.0 %, 49 to 52 % |
+| Water out of the boot, mol/s; oil, boot level | 39.8; 50 % | 39.99; 50.0 %, 49 to 52 % |
 
-Gas, oil and water each leave by their own nozzle. Closure over 390 intervals: components 4e-16, energy 8e-16, tags 2e-15. No held
-island. Half the make-up for 3,600 ticks: 46.7 to 46.8 bar with the purge shut, then back to 47.0. No oil for 600 ticks: the pressure
-falls to 34.5 bar and is back at 47.0 about 14,000 ticks later. That fall is not physical; see the open fault.
+Closure over 390 intervals: components 4e-16, energy 8e-16, tags 2e-15. No held island. Half the make-up for 3,600 ticks: 46.7 to 46.8 bar
+with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, which is not physical (fault 9).
 
 ### Fault 8, fixed: a flow set upstream of a pressure valve
-- **Expected:** the meter sets the flow, the valve the pressure of the pipe between them.
-- **Found:** the island was held on its first step in 12 of 12 cases. The series rule let only one of the two regulate, in turn.
+- **Expected:** the meter sets the flow, the valve the pressure between them. **Found:** held on the first step in 12 of 12 cases.
 - **Built:** the rule counts only a flow regulator downstream of the pressure valve (`ControlConstraints.opposes`), read pair by pair where
   a mode changes. `MeterBeforePressureValveTest`: a meter, a set-flow pump and a compressor ahead of the valve hold it at 54.00 bar. A
   meter behind it shares its flow as before. A meter asked for more than its source gives stands open.
 
 ### Fault 9, open: a junction's buffer keeps its mass and is minted anew at every edit (owner's decisions D45, D46)
-- **Expected:** with the oil stopped and the make-up on, the drum stays at 47 bar. A pipe end added to a running loop changes nothing.
-- **Found:** an edit mints every junction of the island anew and books nothing. A buffer is sized once, on the fluid it is minted with: four
-  junctions minted on oil then fill with 17.5 to 20.9 kg of hydrogen each, taken from the drum, and lose it at the next edit.
-- **Prototype** (`scratch/junction-buffer-mass`, `fb7419383`, not merged). **K:** junctions that stand before and after an edit keep their
-  contents. **S:** as K, but one whose own connections changed is minted. A buffer whose content gets lighter shrinks to twice the rule's
-  volume (**F0**) or to the rule's volume (**F1**), or follows the volume of its own lines up and down (**F2**).
+- **Expected:** with the oil stopped the drum stays at 47 bar. **Found:** a buffer is sized once. Minted on oil, it then fills with that mass of hydrogen, taken from the line, and loses it at the next
+  edit, which mints every junction anew and books nothing. A valve's new target is such an edit.
+- **Prototypes** (scratch). **K:** junctions keep their contents over an edit. **R** (`2c04d3243`): as an interval starts, a buffer more
+  than twice too heavy for what it holds is sized on it by the mint's rule; what that takes back is one `MINT` record.
 
-| Lowest pressure, bar (factor 1 / 4) | Now | K | S | F0 | F1 | F2 |
-|---|---|---|---|---|---|---|
-| Oil off for 600 ticks | 34.5 / 15.1 | 46.7 / 45.8 | 46.7 / 45.8 | 40.9 / 30.1 | 43.5 / 35.7 | held / no start |
-| Wash supply switched on | 34.2 / 21.6 | 35.4 / 39.1 | 29.4 / 24.1 | 34.9 / 33.8 | 35.0 / 36.7 | held / 43.4 |
-| Then a dead-end pipe added | 33.5 / 5.3 | 35.2 / 41.7 | 29.2 / 25.0 | 34.5 / 31.6 | 34.7 / 41.1 | held / 47.0 |
+| Loop on the old case, lowest bar at factor 1 / 4 | Today | R | 0.1 of the size | 0.1, R | 0.05, R |
+|---|---|---|---|---|---|
+| Oil off (R and 0.1, R: the same from buffers just sized on the oil) | 34.5 / 15.1 | 37.4 / 20.7 | 43.3 / 34.4 | 45.5 / 41.5 | 46.1 / 43.7 |
+| Wash supply on | 34.2 / 21.6 | 34.5 / 30.0 | not run | 35.0 / 36.0 | 34.9 / 33.9 |
+| Then a dead-end pipe | 33.5 / 5.3 | 34.0 / 21.2 | not run | 34.8 / 36.7 | 34.7 / 36.6 |
+| `OilOff`, factor 4: most hydrogen in the junctions, mol | 23,523 | 2,854 | 2,356 | 172 | 89 |
+| Hydrogen R deletes over the oil-off, mol, factor 1 / 4 | none | 13,507 at 4 | none | 472 / 1,807 | 233 / 874 |
+| Slugs oil/hydrogen, steps taken / rejected, factor 1 | 603 / 0 | not run | 1,048 / 445 | 606 / 3 | 606 / 3 |
+| Seed 145's world, least lag, ms; no hold | 207 | not run | not run | 20.7 | 10.4 |
+| Sump rig held at tick | none to 90,000 | 19,668 | 97,668 | 2,969 | 2,369 |
+| Watch seeds clean, of 68 (0.44.9 lane: 60) | 60 | 61 | not run | not run | not run |
 
-- **K alone brings the oil-off case near 47 bar**; F0 or F1 beside it adds nothing on the loop. The wash switch starts from 39.5 bar and
-  still falls: its tee is a new junction (read). At the dead-end pipe, factor 4, 16,891 mol of hydrogen vanish unbooked now, none with K.
-- **Hydrogen, oil off, factor 4, mol:** now make-up 1,589, oil and purge -248, drum -13,630, junctions +18,921, unbooked at the edit +3,951.
-  With K: drum +567, junctions +49, unbooked 0.
-- **A line of water that turns to gas** (`WashOnGas`, wet, factor 4): K changes nothing. The mint puts 1,875 kg of water into three
-  junctions, unbooked, where the lines themselves hold about 280 kg. Now 338 kg of it have left after 600 s; F1 sends out all but
-  9 kg within 200 s. Option, not built: size a liquid mint on the junction's own lines.
-- **Picks with K** on the batch branch merged in (0.44.9), since `6369655c2`: 4,367 tests, 0 failed, no moved pin among them.
-  `JunctionSeedingGateTest` passes whole, bundled 145 and its left-out cases too. Its bundled 188 prints 6.15 kg of water created
-  unbooked, 1.29 kg in the stored records; the gate's bound holds.
-- **Watch seeds with K against the 0.44.9 lane:** 58 of 68 clean, 60 before. The seven stored lanes of December agree on the baseline.
-  - New: cold 6, coking 4, coking 678 (a wall deadline, the same when replayed alone). Gone: coking 431.
-    Cold 6 connects 56 bar LNG to junctions that keep nitrogen at 1 atm. **Candidate:** the mint starts that line balanced on the LNG,
-    with K the opening itself is solved. Coking 4 and 678 are not diagnosed.
-- **Picks with F0** (`8d19e16b4`): 3 of 4,374 fail: `SetPointPlateauTest`, `PortLineFirstOpeningTest`, `ColumnTagsTest`.
-- The loop test runs 34,000 ticks: a candidate for `slowGateClasses`, `'runtime.fluid.HydroLoopWorldTest'`.
-- **Recommendation:** K alone, merged only after the three new holds are diagnosed.
+- **A smaller buffer fails on the sump rig (measured), with R soonest.** The off-gas junction washes toward pure steam, and the smaller its buffer the
+  sooner: 50,468 at 0.05 of the size, 97,668 at 0.1, so about a million today (extrapolated). At 5e-9 of oil the flash fails there.
+- **The flash's fault is today's (measured).** Alone, at 2.5 bar, steam with 1e-5 or less of oil is refused within 0.05 K of its dew
+  point. The merged fixes of faults 10 and 12 do not change it, nor does a damped substitution step. Case: `FAULT19.md`, shared notes.
+- **A line started on gas keeps its small buffer under oil:** a lag of 1.7 ms at 0.1, 0.8 at 0.05, factor 1; no hold, no rejected step.
+  Letting R grow it too costs up to 364 rejected steps in 2,173 on the slugs.
+- **K is withdrawn:** its 46.7 / 45.8 came from buffers sized on the starting gas; sized on the oil it falls to 37.4 / 20.7.
+- **Seeds against the 0.44.9 lane.** R: new cold 629; gone coking 431, 908. None traced. No picks yet on R or a smaller size.
+- **Final lane:** the main checkout's `steps.json`, key `campaign`, holds scratch stamps dated 2026-12-23: `fb7419383`, `0df14408e`, `2c04d3243`.
 
-### Open: a heat side reads its inlet too hot while the composition changes
-- **Expected:** an air cooler in 25 °C air never cools below 25 °C.
-- **Found (measured, `WashOnGas`):** its outlet junction reaches 6.9 °C with F1, 11.9 °C with F0. For the plant's -94 °C the same cause is a **candidate**.
-- **Cause (measured):** the heat curve is sampled on the inlet's composition at the start of a step and read with its enthalpy at the end.
-  As water gives way to hydrogen the enthalpy per kg rises, so a stream at 39 °C is read at up to 62.7 °C and gives up that heat too.
-  Today's code reads it up to 1.1 K too hot. Every heat side uses the same code (read; not measured on the others).
-- **Options, not built:** (a) enter the curve at the inlet's solved temperature, preferred; (b) limit the step by the change of composition.
+### Fault 11, fixed: a heat side read its inlet too hot while the composition changed
+- **Found (measured):** the curve was sampled on the inlet's composition at the start of a step and read with its enthalpy at the end. Water
+  giving way to hydrogen at 39 °C was read at up to 62.7 °C; the cooler's outlet fell to 6.9 °C (`WashOnGas`, form F1).
+- **Built:** where a converged pass's donor moved its composition (mass share over 1e-4, reading over 0.1 K off), its curve is sampled on the
+  pass's own end state and the pass solved again, three times at most, then the step is refused. A composition that stands never samples
+  again. No outlet guard: `HeatCurve.march` never crosses the wall's temperature.
+- **After:** 25.4 °C at the lowest. `MovingInletCurveTest`: a 2 s step books a cooler 36.8 kW where the start's curve gives 103, a wall 108
+  for 19, a fired coil 261 for 124; wet steam into a condenser takes no new sample.
+- **Cost:** passes solved again per step solved, factor 1 / 4: steady 0 of 117 / 0 of 239, filling 0 / 0, oil off 20 of 25 / 33 of 38.
+  Picks since `be8288b71`: 3,510 tests, 0 failed.
 
-### Fault 10, traced: oil and wash water without hydrogen refused
-- **Expected:** two liquids. The mixture's first bubble forms at 2.5 bar (380 K) to 12 bar (450 K).
-- **Found (measured):** refused at 30 bar (380 K) and in bands between 36 and 51.5 bar (415 to 450 K). The refusal is false: no vapour is near.
-- **Cause (measured):** the stability test repeats its vapour trial held on the vapour root. Where the cubic has one root that root is
-  the dense one (Z 0.05 to 0.15); the next step is water-rich, has three roots and lands on the gas root (Z 0.62), and so on for all
-  1,000 iterations. The distance stays above +0.4. Neighbouring states pass where the trial happens to settle.
-- **Options, not built:** (a) end the held trial as "no vapour" where the cubic has only a dense root, preferred: the liquid trials cover
-  that side; (b) halve its steps so that it stays where a gas root exists.
+### Fault 15, fixed: a line's first fill carried the default contents
+- **Built:** in the tag pass a junction with a `MINT` record holds, per mole of each carrier, the mean of what arrives; the record books it. With
+  nothing arriving the defaults stay. An atmosphere keeps them, and so does a scheduled injection (read).
+- `TagTransportTest`: a supply with 0.001 of the default nitrogen and twice the sulfur fills two empty fittings with exactly that. Picks since
+  `cbdd848e9`: 3,151 tests, 1 failed on the moved reference below, green after its test was restated.
+- **Not cured:** a junction the compile itself mints on the supply's fluid keeps the default contents (left so by the brief; nothing booked,
+  D46). In `ConvertersTest` 9.8 kg of such water at the fill port keeps the tank at 90 mg/kg for a supply of 110.
+
+### Fault 17, traced, nothing built: a make-up valve that asks for more than its line passes
+- **Expected:** the line passes 0.22 kg/s, its cap, and runs.
+- **Found (measured):** the valve is opened as it should be, but the pass starts from the shut line: no flow, 1 bar everywhere. The open line needs
+  about 16 bar ahead of the loop's 47 mm run. The first Newton steps throw the loop's flows far past their caps, where a flow's row no longer
+  depends on it, and the matrix is singular. The second start the step has (valves shut first) ends at the same place.
+- **On a small line:** from the shut line's point 1 to 9 passes fail before it runs; from the network's balance none does.
+- **Proposed:** where both starts fail, one more from the balance with the valve open. Tried on scratch: used once, and run D's loop test passes.
+  It does not help fault 12's hold at tick 3103.
 
 ### References that moved
-None. Fault 8's picks at `be27f8d97`: `test` 3,304, `holdGates` 105, `columnGates` 9 passed, 0 failed. `fluidSolverRegression`, the
-GameTests and the campaign are due and wait for the final lane.
+Faults 8 and 11: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
 ## PG, step 1: a placeholder gas purifier, and the three sheets on it
 

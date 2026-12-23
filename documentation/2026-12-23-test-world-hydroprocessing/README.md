@@ -62,3 +62,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-24: a band for the oil's sulfur (5 %, where a zone treats). R-502 asked 9 tables for 4 while its line filled; a floor of 10 ppm ends that.
 - 2026-12-24: faults 12 and 10 built (a layout leaves out what the smallest phase would not miss; the held gas trial decides where it proves or converges); the loop test measures its own balance and is green. Open: coking seed 621 holds earlier.
 - 2026-12-24: faults 12 and 10 merged (`ca41ccb26`): `HydroLoopWorldTest` is green, no test is known red on this branch. Of the 68 watch seeds 5 hold, 8 on main 0.44.10.
+- 2026-12-24: U-400's rig stands, joins and is cabled (`b4eba2f71`), not started. Fault 15 (a first fill with default contents) fixed (`72ebc1e3a`). Fault 9: a tenth of the size, sized on what it holds, is the best form so far; it meets fault 19, steam with a trace of oil refused at its dew point.
