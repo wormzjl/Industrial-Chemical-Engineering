@@ -78,6 +78,12 @@ final class HydroChecks {
         }
     }
 
+    /** The gas {@code stream} to a reactor holds hydrogen sulfide, which keeps its catalyst sulfided, and at most 0.05 %. */
+    static void sulfide(HydroSizing.Case at, String stream) {
+        double share = at.moles(stream, "HydrogenSulfide") / at.stream(stream).total();
+        assertTrue(share > 0 && share <= 5e-4, () -> stream + " holds " + share * 1e6 + " ppm of hydrogen sulfide");
+    }
+
     static Set<String> warnings(FlowsheetRun run) {
         var out = new TreeSet<String>();
         run.reports().values().forEach(report -> report.notes().stream().filter(n -> n.severity() != Note.Severity.INFO).forEach(n -> out.add(n.subject() + " " + n.key())));

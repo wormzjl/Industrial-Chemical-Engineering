@@ -46,3 +46,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: P2b merged: U-400 and U-500 as sheets, catalysts and sizes in code, both steady fresh and at 1,000 h; the bed solve two to five times faster with equal bits.
 - 2026-12-23: fault 8 (a flow set upstream of a pressure valve) fixed and merged with the headless gas loop. Main 0.44.9 merged in.
 - 2026-12-23: owner: a placeholder purifier in the recycle loops (package PG), and "merge when fully done and optimized": the merge into main needs no further word.
+- 2026-12-24: PG step 1 built, for review: the adsorber set is a gas purifier in the simulator (99 % of the hydrogen, 0.1 % of the rest), and the three sheets, sizes and stored cases stand on it. U-400 runs 16 to 18 K cooler; the hydrogen lost falls to 3.4, 19.6 and 20.6 mol/s. Step 2, the unit in the world, waits for the owner.

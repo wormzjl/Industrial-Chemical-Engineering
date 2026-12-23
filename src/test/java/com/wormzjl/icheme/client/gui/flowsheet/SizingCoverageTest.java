@@ -70,6 +70,7 @@ public class SizingCoverageTest {
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(EquipmentShape.Kind.STEEL_STACK, 1, 30));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(EquipmentShape.Kind.BRICK_CHIMNEY, 2.5, 60));
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(3.5, 16));
+        out.add(new com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size(1.8, 2));
         // The shell boiler's rating (batch 2026-12-04-steam-generation WP9), built as WP4's SHELL_BOILER.
         out.add(new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(3.5e6));
         out.add(new StillSizing.Size(StillSizing.pots().get(4), new BatchStillOptions(BatchStillOptions.Heater.LIQUID, BatchStillOptions.Condenser.BUILT_IN, 4)));
