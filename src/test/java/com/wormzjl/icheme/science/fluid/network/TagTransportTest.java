@@ -395,7 +395,7 @@ class TagTransportTest {
             double dt = ratio * tau, supplied = inflow * flow * dt;
             var rows = new TagTransport.Rows(3, new boolean[]{true, false, true}, new boolean[3], new double[]{0, held, 0}, new double[kinds][3], new int[]{0, 1}, new int[]{1, 2},
                     new double[]{flow * dt, flow * dt}, new double[]{0, held, 0}, new double[kinds][3], new double[]{flow * dt, flow * dt}, TagTransport.outgoing(3, new int[]{0, 1}),
-                    new double[]{0, k * dt * held, 0}, null);
+                    new double[]{0, k * dt * held, 0}, null, null);
             double end = 0; TagTransport.Solved solved = null;
             for (int interval = 0; interval < 5000; interval++) {
                 solved = solve(rows, new double[][]{{0, end + supplied, 0}});
@@ -1298,5 +1298,55 @@ class TagTransportTest {
         assertTrue(arrived > 0 && kept < load, "the junction passed the hardness on: kept " + kept + " of " + load + ", arrived " + arrived);
         assertEquals(load, kept + arrived + result.graph().reservoirs().get(0).inventory().tags().total(h), 1e-12 * load, "nothing lost");
         assertTrue(result.tagBoundaries().stream().noneMatch(b -> b.kg().total(h) != 0), "nothing crossed a boundary");
+    }
+
+    /**
+     * Fault 15 of batch 2026-12-23-test-world-hydroprocessing: a line's first fill is the stream that arrives, with its sulfur
+     * and nitrogen, not the package's default crude. A supply that states a thousandth of the default nitrogen and twice the
+     * sulfur opens onto two empty fittings: each holds the supply's contents at once, and the {@code MINT} record books them.
+     */
+    @Test void aLinesFirstFillCarriesWhatArrivesInPlaceOfTheDefaults() {
+        var crude = vessel(350, 3e5, .9, 0); var air = MODEL.initialNitrogenCharge(1, 350, 101325, NOOP);
+        var supply = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR);
+        var kg = scaled(supply.inventory().moles(), "nitrogen", 1e-3).kg(); int n = tag("nitrogen"), s = tag("sulfur");
+        for (int c = 0; c < kg[s].length; c++) kg[s][c] *= 2;
+        supply = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR, supply.inventory().withTags(TagSet.of(kg, mw.length)));
+        var sensor = new UUID(0x15, 1); var shut = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 0, sensor, 1);
+        // Minted while a void stood in the supply's place: both fittings are empty, on the ambient.
+        var built = PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, air, NodeKind.VOID), PassiveNetwork.placeholderJunction(2, 0, air),
+                PassiveNetwork.placeholderJunction(3, 0, air), new PassiveNetwork.Reservoir(4, 0, air, NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, List.of(LINE), shut), new PassiveNetwork.Pipe(11, 1, 2, LINE), new PassiveNetwork.Pipe(12, 2, 3, LINE))), MODEL);
+        var nodes = new ArrayList<>(built.reservoirs()); nodes.set(0, supply);
+        var pipes = new ArrayList<>(built.pipes()); pipes.set(0, pipes.getFirst().withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 2, sensor, 2)));
+        var graph = new PassiveNetwork(nodes, pipes);
+        for (int j = 1; j <= 2; j++) assertTrue(graph.reservoirs().get(j).inventory().placeholder(), "fitting " + j + " is empty at the opening");
+        var result = solve(graph, .1);
+        assertBalanced(tags, graph, result);
+        for (int j = 1; j <= 2; j++) {
+            var node = result.graph().reservoirs().get(j); var moles = node.inventory().moles();
+            assertFalse(node.inventory().placeholder(), "fitting " + j + " filled");
+            for (int c : new int[]{pc05, pc11}) {
+                double full = tags.profileAt(n, c) * moles[c] * mw[c], heavy = tags.profileAt(s, c) * moles[c] * mw[c];
+                assertTrue(full > 0 && heavy > 0);
+                assertEquals(1e-3 * full, node.inventory().tags().get(n, c), 1e-12 * full, "fitting " + j + ": the supply's nitrogen on carrier " + c);
+                assertEquals(2 * heavy, node.inventory().tags().get(s, c), 1e-9 * heavy, "fitting " + j + ": the supply's sulfur on carrier " + c);
+                double filled = 0;
+                for (var b : result.boundaries()) if (b.nodeId() == node.id()) { assertEquals(BoundaryTransfer.Kind.MINT, b.kind()); filled += b.moles()[c]; }
+                assertTrue(filled > 0, "the fill is booked at the fitting");
+                assertEquals(1e-3 * tags.profileAt(n, c) * filled * mw[c], booked(result, node.id(), 1, n, c), 1e-9 * full, "its record's nitrogen is the supply's");
+            }
+        }
+    }
+
+    /** Two fittings that fill and pass some of it back and forth end on the supply's content, whatever part of each is fill. */
+    @Test void aFirstFillInACycleTakesTheContentThatReachesIt() {
+        // 0 the supply (fixed), 1 and 2 the fittings, 3 a void; 1 received 10 + 4 and filled with 6, 2 received 12 and filled with 8.
+        var rows = new TagTransport.Rows(4, new boolean[]{true, false, false, true}, new boolean[]{false, true, true, false}, new double[]{1, 8, 5, 1}, new double[TagTransport.REMOVALS.size()][4],
+                new int[]{0, 1, 2, 2}, new int[]{1, 2, 1, 3}, new double[]{10, 12, 4, 11}, new double[4], new double[TagTransport.REMOVALS.size()][4], new double[4],
+                TagTransport.outgoing(4, new int[]{0, 1, 2, 2}), null, null, new double[]{1, 1 + 6. / 14, 1 + 8. / 12, 1});
+        var solved = solve(rows, new double[][]{{0, 10 * .25, 0, 0}});
+        assertEquals(8 * .25, solved.end()[0][1], 1e-14); assertEquals(5 * .25, solved.end()[0][2], 1e-14);
+        assertEquals(11 * .25, solved.toFixed()[0][3], 1e-14);
+        assertEquals(6 * .25, solved.minted()[0][1], 1e-14); assertEquals(8 * .25, solved.minted()[0][2], 1e-14);
     }
 }

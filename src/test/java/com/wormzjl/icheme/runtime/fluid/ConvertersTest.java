@@ -37,6 +37,8 @@ class ConvertersTest {
         double drainMass,drainEnergy,fillMass,fillEnergy;int drainSlices,fillSlices;final List<Long> booked=new ArrayList<>();
         /** The tags booked at the fill port, kg by tag id, signed (entered positive). */
         final Map<String,Double> fillTags=new HashMap<>();
+        /** The tags the lines' first fills booked ({@code MINT}), kg by tag id. */
+        final Map<String,Double> mintTags=new HashMap<>();
         Counting(IslandCoordinator.Ports inner,EventPathWorld world,Set<Long> nodes){this.inner=inner;this.world=world;this.nodes=nodes;}
         long drain,fill;
         public boolean ready(long island,PassiveNetwork graph,long start){return inner.ready(island,graph,start);}
@@ -51,6 +53,7 @@ class ConvertersTest {
             }
             var axis=world.coordinator.model(island).tagModel();
             for(var tb:result.tagBoundaries())if(tb.nodeId()==fill)for(int t=0;t<axis.tagCount();t++)if(tb.kg().total(t)!=0)fillTags.merge(axis.tags().get(t).id(),tb.direction()*tb.kg().total(t),Double::sum);
+            for(var tb:result.tagBoundaries())if(tb.kind()==ConservativeTransport.BoundaryTransfer.Kind.MINT)for(int t=0;t<axis.tagCount();t++)mintTags.merge(axis.tags().get(t).id(),tb.direction()*tb.kg().total(t),Double::sum);
             booked.add(end);inner.booked(island,graph,start,end,result);
         }
         public void decide(){inner.decide();}
@@ -175,10 +178,11 @@ class ConvertersTest {
 
     /**
      * WP1 (batch 2026-12-04-steam-generation, plan 3.2): a fill on a rule that states contents gives them on its water. Every kg
-     * booked at the fill port carried 0.11 g of each tag, booked as entered there; the island holds exactly what entered (the
-     * tank and the lines); and the Forge side still loses exactly the litres the engine booked. The tank reads less than
-     * 110 mg/kg: the lines' junctions were filled at their first flow with water at the default contents (the mint, no tags),
-     * and that water went on into the tank.
+     * booked at the fill port carried 0.11 g of each tag, booked as entered there; the lines' first fill carries what
+     * arrives, booked at the fittings (fault 15 of batch 2026-12-23-test-world-hydroprocessing); the island holds exactly the
+     * two; and the Forge side still loses exactly the litres the engine booked. The tank reads less than 110 mg/kg: the
+     * compile minted the fitting at the fill port with water at the default contents (no tags, nothing booked, D46), and that
+     * water went on into the tank.
      */
     @Test void aFillOnARuleWithContentsGivesItsWaterTheirTags() throws IOException {
         var hard=rules(true);
@@ -198,9 +202,10 @@ class ConvertersTest {
         for(var tag:List.of("hardness","dissolved_salts")) {
             int t=axis.indexOf(tag);
             assertEquals(1.1e-4*rig.counting.fillMass,rig.counting.fillTags.getOrDefault(tag,0.),1e-9*1.1e-4*rig.counting.fillMass,tag+": booked as entered with the fill's water");
-            double held=0;
+            double held=0,filled=rig.counting.mintTags.getOrDefault(tag,0.);
             for(var nd:world.coordinator.observe(rig.island()).graph().reservoirs())if(!nd.fixed()&&nd.inventory().tags()!=null)held+=nd.inventory().tags().total(t);
-            assertEquals(rig.counting.fillTags.get(tag),held,1e-9*held,tag+": the island holds what entered");
+            assertTrue(filled>0,tag+": the lines' first fill carried what arrived");
+            assertEquals(rig.counting.fillTags.get(tag)+filled,held,1e-9*held,tag+": the island holds what entered and what its lines' fill brought");
             double kg=tags.get(t,axis.water());
             assertTrue(kg/water>.7*1.1e-4&&kg/water<=1.1e-4*(1+1e-9),tag+" per kg of the tank's water: "+kg/water);
         }
