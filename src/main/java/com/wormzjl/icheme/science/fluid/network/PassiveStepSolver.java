@@ -151,6 +151,20 @@ public final class PassiveStepSolver {
     long heatCurveSamples(){return heatCurveSamples;}
     long heatCurvesInResidual(){return heatCurvesInResidual;}
     /**
+     * The donor states this solve samples its curves on in place of the step's start states, per connection id and end: a heat
+     * side takes the stream that leaves in the step, and where that stream's composition moves within the step the start's
+     * curve reads its enthalpy at another temperature ({@link #resampledDonors}; fault 11 of batch
+     * 2026-12-23-test-world-hydroprocessing: water giving way to hydrogen at 39 °C was read at 63 °C, and an air cooler in
+     * 25 °C air sent it out at 7 °C). Empty outside a solve and wherever the compositions stand.
+     */
+    private final Map<Long,FluidThermodynamics.State[]> movedDonors=new HashMap<>();
+    /** How many samples of one solve's curves on its own end states it may take before the step is refused. */
+    private static final int DONOR_SAMPLES=3;
+    /** The mass share a donor's composition may move, and the temperature (K) its curve may be off by it, without a new sample. */
+    private static final double DONOR_SHARE=1e-4,DONOR_KELVIN=.1;
+    private long donorSamples;
+    long donorSamples(){return donorSamples;}
+    /**
      * The heat curves this solver's slice plans ({@link #couple}: each coupled side's own and other stream, a paired trim's
      * feed, other and mixer curves, a kettle's tube stream) have asked for where the stream draws something, and of them those
      * sampled; the rest each took the curve an earlier request of the same {@link #couple} call got for the same inputs
@@ -490,13 +504,14 @@ public final class PassiveStepSolver {
             finally{valvesShut=false;balanceFor=null;}
         }
         catch(RuntimeException failed){carry=entry;throw failed;}
+        finally{movedDonors.clear();}
     }
     /** Whether the solve in progress is a second start, its flow valves closed at first ({@link #solve}). */
     boolean valvesShut;
     private Result solvePasses(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         // A junction minted by its constructor and not yet sized to its connections is sized here (no-op otherwise).
         inputGraph=PassiveNetwork.sizeJunctionHoldups(inputGraph,model);
-        this.rateOnly=rateOnly;
+        this.rateOnly=rateOnly;movedDonors.clear();int donorRounds=0;
         // The solve's constants (S-02), set here once: its input states, the valves' held openings, standing set and series
         // (functions of the graph and the accepted openings alone), its supply graph and slice; then, written into them, the
         // suction readings before the lock: the zone edge the lock reads is read on the stream they find (InletPhase.drawn).
@@ -962,6 +977,13 @@ public final class PassiveStepSolver {
             if(PhaseActiveSet.recordFolds(graph,states,projection.states(),foldedPhases,equations.dry)){SolverDiagnostics.count(SolverDiagnostics.traceFoldPasses);seeds=projection.states();continue;}
             var changedSeeds=phaseSet.phaseCorrection(graph,projection.states(),checkpoint,equations.cachedPrepared,foldedPhases);
             if(changedSeeds!=null){var flashed=seeding.flashSeeds(graph,modes,boundaryClosed,projection.states(),changedSeeds,checkpoint);changedSeeds=flashed.states();passStart=new PassStart(null,false,flashed.flashRestated());proposal=Proposal.of(projection.states(),changedSeeds);seeds=changedSeeds;continue;}
+            // A heat side's curve belongs to the stream that leaves in this step: where a donor's composition moved, the pass is
+            // solved again from its own point on a curve of the composition it ended with. The restart is counted in the pass's key.
+            if(!rateOnly&&resampledDonors(graph,equations,flows,projection.states())) {
+                if(++donorRounds>DONOR_SAMPLES)throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");
+                restarts++;seeds=projection.states();
+                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}
             SolverDiagnostics.count(SolverDiagnostics.verificationResiduals);
@@ -1649,7 +1671,7 @@ public final class PassiveStepSolver {
      * cooler's planned fans, W4).
      */
     HeatCurve sideCurve(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node,Runnable checkpoint) {
-        var start=graph.reservoirs().get(node).state();int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
+        var start=curveState(graph,pipe,node);int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
         var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node);var particles=particles(node);
         if(keeps(old,start,pressure,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
@@ -1666,6 +1688,39 @@ public final class PassiveStepSolver {
         }
         kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp());
         return curve;
+    }
+    /** The state {@code node}'s end of {@code pipe} is sampled at: the donor's as the step starts, or the one this solve moved it to. */
+    private FluidThermodynamics.State curveState(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
+        var moved=movedDonors.get(pipe.id());var state=moved==null?null:moved[node==pipe.first()?0:1];
+        return state!=null?state:graph.reservoirs().get(node).state();
+    }
+    /**
+     * Whether a converged pass's heat sides drew a stream of another composition than their curves': each such donor's curve is
+     * then sampled on {@code states}, the pass's own. Moved is a mass share by more than {@link #DONOR_SHARE} that also puts the
+     * temperature the curve reads more than {@link #DONOR_KELVIN} further off the donor's than on the state it was sampled at (the
+     * curve's own interpolation is not the composition's error). A composition that stands never samples again.
+     */
+    private boolean resampledDonors(PassiveNetwork graph,StepEquations equations,double[] flows,List<FluidThermodynamics.State> states) {
+        boolean any=false;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);if(pipe.heat()==null||flows[edge]==0)continue;
+            int end=flows[edge]>0?0:1,node=end==0?pipe.first():pipe.second();if(graph.reservoirs().get(node).fixed())continue;
+            var curve=equations.passCurve(edge,end);if(curve==null)continue;
+            var port=pipe.portAt(node);var base=curveState(graph,pipe,node);var now=states.get(node);
+            if(!(PortStreams.endMass(model,base,port,pipe.volume())>0)||!(PortStreams.endMass(model,now,port,pipe.volume())>0))continue;
+            if(!(shareMoved(PortStreams.endMoles(model,base,port,pipe.volume()),PortStreams.endMoles(model,now,port,pipe.volume()))>DONOR_SHARE))continue;
+            double read=curve.temperatureAt(PortStreams.endSpecificEnthalpy(model,now,port,pipe.volume()))-now.temperature();
+            double own=curve.temperatureAt(PortStreams.endSpecificEnthalpy(model,base,port,pipe.volume()))-base.temperature();
+            if(!(Math.abs(read-own)>DONOR_KELVIN))continue;
+            movedDonors.computeIfAbsent(pipe.id(),id->new FluidThermodynamics.State[2])[end]=now;donorSamples++;any=true;
+        }
+        return any;
+    }
+    /** The largest change of a compound's mass share between two streams, by their moles. */
+    private double shareMoved(double[] a,double[] b) {
+        double ma=0,mb=0,moved=0;for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);ma+=a[c]*w;mb+=b[c]*w;}
+        for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);moved=Math.max(moved,Math.abs(a[c]*w/ma-b[c]*w/mb));}
+        return moved;
     }
     /**
      * A set point's enthalpy along its outlet's pressure (P2 for a fired coil; HEAT_CONTROL_PLAN.md section 9 for an air cooler
@@ -1791,8 +1846,8 @@ public final class PassiveStepSolver {
      * starts; the step reads the set enthalpy at the outlet's pressure in its own iterate, on the parabola sampled about this
      * one ({@link #setParabola}, P2 of batch 2026-11-23-drum-island-hold).
      */
-    static double curvePressure(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
-        double inlet=graph.reservoirs().get(node).state().pressure();
+    double curvePressure(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
+        double inlet=curveState(graph,pipe,node).pressure();
         if(!(pipe.heat() instanceof FiredCoil))return inlet;
         double outlet=graph.reservoirs().get(node==pipe.first()?pipe.second():pipe.first()).state().pressure();
         return outlet>0&&Double.isFinite(outlet)?outlet:inlet;
@@ -1804,7 +1859,7 @@ public final class PassiveStepSolver {
     /** Whether {@link #sideCurve} gives {@code node}'s end of {@code pipe} without a flash march: a curve kept for its
      * stream and span (new films are applied without one), or an end that draws nothing. */
     boolean curveKept(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
-        var start=graph.reservoirs().get(node).state();int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
+        var start=curveState(graph,pipe,node);int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
         var kept=sideCurves.get(pipe.id());
         if(keeps(kept==null?null:kept[end],start,curvePressure(graph,pipe,node),port,volume,pipe.heat()))return true;
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
