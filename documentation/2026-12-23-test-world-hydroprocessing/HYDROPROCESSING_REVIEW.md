@@ -256,3 +256,125 @@ streams at R-301's nozzles are those of the stored U-300 case.
 (a stream that states no contents; the flowmeter above).
 
 **Not verified.** The 1,000 h catalyst in the game. The start's length in play time: that server runs its ticks faster than the table's worker, so its 2,700 ticks say nothing of a player's world.
+
+## P2b. U-400's and U-500's sheets, catalysts and sizes in code
+
+Branch `claude/hydro-p1-engine-c5d66e`, from `cade71a9e`. The bed solve is faster with the same bits, so no reference moves.
+
+**Added.** `testworld/HydroResidueUnit` and `testworld/HydroCrackerUnit` (tags, streams, set points, `SIZED`, `BYPASSES`, reactors, stored case; U-500 also T-501's design and
+rig options), `HydroUnitSheets.residue`, `residueCharge`, `cracker`, `crackerCharge`, the resources `u400.case` and `u500.case`. Tests: `HydroResidueUnitTest`,
+`HydroCrackerUnitTest` (both in `slowGateClasses`) and `HydroChecks`, what the three units' tests check alike. `HydroUnit.options` and `design` now take any of these
+columns; U-300's values did not change.
+
+**Against the plan's table** (measured at the built sizes):
+
+| | Plan | Fresh | 1,000 h |
+|---|---|---|---|
+| U-400 sulfur, vanadium, nickel removed, % | 84, 85, 69; 83, 81, 59 | 84, 85, 69 | 83, 81, 59 |
+| Rises of the four beds, K | 28, 44, 45, 42 | 28, 44, 45, 42 | 36, 40, 31, 33 |
+| Make-up = reacted + dissolved + purge, mol/s | 350 = 266 + 25 + 59 | 350 = 267 + 24 + 59 | 350 = 234 + 25 + 91 |
+| Hydrogen sulfide in the recycle, % | 10.5 | 10.5 | 8.8 |
+| Fuel oil and its hydrogen sulfide; distillate | 28.1 kg/s, 18 ppm; 3.67 kg/s | 28.1 kg/s, 18 ppm; 3.66 kg/s | 27.9 kg/s, 16 ppm; 3.83 kg/s |
+| U-500 converted in R-502, % | 58; about 36 | 58 | 30 |
+| Organic nitrogen to R-502, ppm | 0.4; 1.5 | 0.3 | 1.5 |
+| Largest rise in R-501, R-502, K | 52, 7 | 52, 7 | 45, 4 |
+| Make-up = reacted + dissolved + purge, mol/s | 360 = 275 + 35 + 50 | 360 = 276 + 35 + 49 | 360 = 225 + 32 + 103 |
+| Hydrogen sulfide in the recycles, % | 2.8; 0.07 | 2.8; 0.07 | 2.5; 0.06 |
+| Naphtha, jet, diesel, unconverted, kg/s | 4.9, 4.3, 5.4, 11.5 | 4.8, 4.2, 5.4, 11.6 | 2.9, 5.1, 6.1, 11.8 |
+
+**U-500 at 1,000 h.** It has a steady state, and settles from the fresh sheet's streams and from the code's own first estimates. At the plan's temperatures (oil to R-501 336 °C,
+hydrogen to R-502 460 °C) R-502 converts 23 %, under P6's 25 %. Six cases, all steady:
+
+| Oil to R-501, °C | Hydrogen to R-502, °C | Converted, % | N to R-502, ppm | Purge, mol/s |
+|---|---|---|---|---|
+| 330 | 460 | 19.6 | 2.8 | 119 |
+| 336 | 460 | 23.3 | 2.0 | 114 |
+| 341 | 460 | 26.3 | 1.5 | 110 |
+| 336 | 480 | 26.3 | 2.0 | 111 |
+| 336 | 490 | 27.8 | 2.0 | 109 |
+| **341** | **480** | **29.7** | **1.5** | **106** |
+
+The last is in the code (`COKED_INLET`, `COKED_HYDROGEN_INLET`) and accepted; the plan is changed.
+What a player sees of it: with the side draws unchanged the 1,000 h jet boils as fresh diesel does (half of it over 304 °C, fresh 254 °C) and the diesel as a light gas oil (half over 350 °C, fresh 313 °C; a tenth over 389 °C, fresh 361 °C). The plan's 36 % was for the reactor alone. Its sheet had never finished because an aged reactor is worn in ten steps of
+whole bed solves on every pass: 11 times a fresh pass.
+
+**P6's conversion is read from R-502, not from T-501.** The plan's first test, now changed, reads T-501's bottoms against its feed, but both side draws are set flows, so the bottoms stay between 11.5 and 11.9 kg/s: 56 %
+fresh, 55 % at 23 % converted. The tests here read R-502's own conversion (oil boiling over 370 °C that leaves lighter). P6's limits stand: 45 to 70 % fresh, at least 25 % aged, no zone outlet over 420 °C.
+
+**The solve's cost** (item 6; mean of 4 solves after 4 warm-up, one other Java process on the machine):
+
+| Bed solve, s | R-301 | R-401 | R-501 | R-502 |
+|---|---|---|---|---|
+| Before | 0.115 | 0.97 | 1.09 | 2.69 |
+| After | 0.063 | 0.20 | 0.24 | 0.53 |
+
+87 % of a solve was the march's rate field, and over half of that `pow` for pore hindrance that is constant for a boiling class (measured, JFR). Each class's constants are now taken once a
+march and the field at an accepted state is shared between the full step and its first half. 11 one-reactor sheets, fresh, aged, hot, cold and lean, give the same bits before and after:
+a 64-bit digest over the raw bits of every stream's temperature, pressure, enthalpy, mass, amounts and contents and of every reading of the unit, zone by zone, is equal in all 11 (R-301 at 0 and 300 h; R-401 at 0 and 300 h and hot; R-501 at 0 and 300 h, cold
+and lean; R-502 at 0 and 300 h). The march's inner profile is not in the digest. The reactor, march and catalyst tests also pass. The change also
+touches `science/catalyst` and `science/math`. The evidence sheet of U-500 went from 130 s to 23 s, one aged pass takes 8 to 10 s. What is left is the effectiveness factors and the dense solves; keeping a Jacobian over
+steps would move results and is not done.
+
+**Exchangers with a bypass.** On the sheet each holds its oil outlet's temperature at a fixed bypass share, so what is downstream does not depend on the share. The share the valve really passes on the built
+surface is data, `BYPASSES`:
+
+| Share round the shell | Set | Fresh, clean / fouled | 1,000 h, clean / fouled |
+|---|---|---|---|
+| E-401 | oil 290 °C | 71 / 65 % | 72 / 66 % |
+| E-501 | oil 290 °C | 83 / 82 % | 85 / 84 % |
+| E-505 | D-502's feed 250 °C | 52 / 43 % | 55 / 49 % |
+| E-503 | R-502's oil 340 °C | 67 / 58 % | 65 / 55 % |
+
+Every set is reached in all four states, so H-401 always adds 30 K and H-501 20 K. The evidence sheet let E-501 bring the oil to 303 °C, which left H-501 7 K; it is held at 290 °C here.
+
+**Sizes: the larger of fresh and 1,000 h.** Where the cases differ:
+
+| Item | Fresh | 1,000 h | Taken |
+|---|---|---|---|
+| H-401 | 3.5 x 7 m | 4.5 x 9 m | 1,000 h |
+| V-405 | 0.05 m | 0.075 m | 1,000 h |
+| H-501 | 2.5 x 5 m | 4.0 x 8 m | 1,000 h |
+| E-504 | 1.25 x 4 m | 1.0 x 6 m | fresh |
+| E-503, E-506 | 0.75 x 7 m crossflow | 1.0 x 4 m | 1,000 h |
+| A-501 | 2.5 x 5 m, 5 x 3 bays | 4.5 x 9 m, 1 x 4 | 1,000 h |
+| A-502 | 2.5 x 5 m, 6 x 3 bays | 3.5 x 7 m, 2 x 4 | fresh |
+| D-503 | 2.0 x 7 m | 2.0 x 6 m | fresh |
+| H-503 | 6.5 x 13 m | 6.0 x 12 m | fresh |
+| T-501's condenser; reflux pump | 1.25 x 4 m; 0.125 m | 1.0 x 3 m; 0.1 m | fresh |
+
+Heaters, MW fired at most: H-401 5.4 (cold start 4.8), H-501 3.8 (cold start 1.7), H-502 9.1, all at 1,000 h; H-503 12.3, fresh. Each size holds that with 10 % design flow and 20 % spare. H-502 has two sets, 460 °C fresh
+(8.2 MW) and 480 °C at 1,000 h (9.1 MW, 10.9 with 20 %); its 5.5 x 11 m holds 12.7 MW. H-501 needs
+5.0 MW rated where the plan has 3.7, because E-501 is held at 290 °C, so at 1,000 h it adds 51 K.
+
+Off green, each named in the tests: R-401 and R-501 (a rise over 30 K), E-501 and T-501's condenser (the least shells). New: "product oil 2", the half-boiled feed of H-503, takes two lines
+and runs at 2.9 m/s where 3 is wanted, on fresh catalyst. At 1,000 h, with 39 % less naphtha, T-501's reflux pump runs at 46 % of its rating and the column's feed line at 2.5 m/s. E-402 is green, not yellow.
+
+**Choices open to veto**
+
+- The sheets send 40 % (E-401), 60 % (E-501) and 30 % (E-505, E-503) round. Closer to the real shares Size all would take a larger shell than the unit needs.
+- The ammonia balance is held to 0.6 % of the feed's nitrogen for U-400 and U-500 (0.3 % for U-300): the loops close to 1e-4 of their whole flow, and their ammonia is a trace of it.
+- U-400's reactor takes `residue_desulfurisation` from the bundled catalog, not from a data pack.
+
+**Interface note for P3b, P5 and P6**
+
+1. `SIZED.shape(tag)`, `count`, `bore(stream)`, `fires`, `pumps` as for U-300. Valves have no shape: lay them at their line's bore.
+2. Reactors: `HydroResidueUnit.reactor()`, `HydroCrackerUnit.treater()` and `cracker()`, catalyst not loaded; `TrickleBedUnit.filled` loads it.
+3. T-501: `HydroCrackerUnit.options(catalog, SIZED)`, product lines `offgas`, `distillate`, `water`, `draw1` (jet), `draw2` (diesel), `bottoms`. Its feed line stays open for H-503.
+4. Each bypass is a splitter and a mixer on the sheet, two tees in the plant; the cascade starts from `BYPASSES.get(tag)`, set in K, share by state.
+5. Aged start: `COKED_HOURS`, `COKED_INLET`, and for U-500 `COKED_HYDROGEN_INLET`.
+6. Purge, bleed and quench splitters are the sheet's: in the plant a valve passes what the compressor leaves, and the quench valves take their sets.
+7. The quench lines carry more than the sets on the sheet; what the valves do not take joins the effluent there. (0.41 kg/s at R-401, 0.65 at R-501, 0.07 at R-502). In the plant that gas stays in the hydrogen line to the top bed.
+8. P-402 and P-502 take boiling liquid: their drums must stand over them (P-502 at least 5 m).
+9. The wash waters of U-500 stand 1.5 to 2 bar under their lines on the sheet, as U-300's does. In the plant set them over the line.
+10. **H-502's fuel must shut on loss of oil.** With no oil R-502's bed takes the gas's temperature, 460 °C fresh and up to 480 °C aged, over the 420 °C limit. Shut the fuel when P-502 stops or its flow is
+    lost, for P6's upset test as well as the stop.
+11. Dry at the set points, but pipe or cap them: the water outlets of D-401, D-403, D-404, D-405, D-502 and D-504.
+
+**Tests**
+
+- The picks since `cade71a9e` on `98243402c`: 297 classes (292 in `test`, 4 in `holdGates`, 1 in `columnGates`), 1,974 tests, 0 failed, 0 skipped. No `FULL` line. `LanguageFilesTest` and
+  `UnitTextTest` were not picked. The picker also calls the GameTests and the campaign due, because the bed solve changed; both wait for the final lane.
+- The two 1,000 h tests, run once by name, passed: 28 s for U-400, 6.5 min for U-500. Each sizes its unit again on both catalyst ages, gets `SIZED` and `BYPASSES`, and holds the products' limits at the built sizes.
+  Both are in `left-out.txt`.
+- The sheet of a stored case was written in another order in each JVM where an estimate used `Map.of`. The estimates now have a fixed order.
+- Not verified: anything in a world. T-501's rig options were built and its design solved at the sheet's feed; no rig was placed.
