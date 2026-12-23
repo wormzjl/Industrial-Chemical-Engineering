@@ -1,7 +1,7 @@
 # Hydroprocessing units in a reaction test world: plan
 
-2026-12-23, on main 0.44.8 (`f0954ba31`), branch `claude/agitated-jepsen-92d960`. Status: planned, not approved. No source code is
-changed yet. Third form: six reviews of the first two forms found faults in the control loops, heaters, exchangers, gas balances and package
+2026-12-23, on main 0.44.8 (`f0954ba31`), branch `claude/agitated-jepsen-92d960`. Status: approved by the owner on 2026-12-23,
+in progress. Third form: six reviews of the first two forms found faults in the control loops, heaters, exchangers, gas balances and package
 order. They are worked in here.
 
 Owner's request: "add packed bed hydroprocessing (light-HDS, medium-HDS/HDM, heavy-HCK) to different cuts with appropriate
@@ -10,7 +10,9 @@ wiring it to the main world, start with reactor alone, then expand to the full p
 encountered on the way; plan first."
 
 The owner changed the place on 2026-12-23: "these should be put into a new reaction test world and separated from the column test world".
-So the three units get a world type of their own, and the column test world stays as it is.
+So the three units get a world type of their own, and the column test world stays as it is. On approval: "keep all in the reactor test world (not 3
+worlds)". **There is one new world type, and it holds all three units.** The review batches named below (`review-hydro-*`) are automated test
+runs of one part each on the test server; none is a world type a player can pick.
 
 Marks: **PROBE** = calculated for this plan with the mod's own laws on the test world's own cuts (nothing run in a game);
 **READ** = seen in code; **LIT** = open literature; **EXPECTED** = my inference, to be proved in the step that names it. The sheets
