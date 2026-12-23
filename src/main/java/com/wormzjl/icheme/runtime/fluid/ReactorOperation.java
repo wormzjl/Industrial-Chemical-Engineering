@@ -1792,9 +1792,11 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             double perKilogram = oil > 0 && bedAxis.hydrogen() >= 0 ? (onFeed.moles()[bedAxis.hydrogen()] + onHydrogen.moles()[bedAxis.hydrogen()]) / oil : 0;
             var quenchFlows = new ArrayList<Double>();
             for (double v : valves) quenchFlows.add(v);
-            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.cracking(t.table(), records, onFeed, onHydrogen), setChanged);
+            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.cracking(t.table(), records, onFeed, onHydrogen),
+                    BedBands.sulfur(t.table(), records, onFeed, onHydrogen), setChanged);
             // the streams the table was solved on are its job's, on the table's own list
-            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.cracking(t.table(), records, stream(job.feed(), bedAxis), stream(job.hydrogen(), bedAxis)), now);
+            BedStream wasFeed = stream(job.feed(), bedAxis), wasHydrogen = stream(job.hydrogen(), bedAxis);
+            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.cracking(t.table(), records, wasFeed, wasHydrogen), BedBands.sulfur(t.table(), records, wasFeed, wasHydrogen), now);
             boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
             if (moved.isEmpty() && !bounded) {
                 r.refusal = null;
