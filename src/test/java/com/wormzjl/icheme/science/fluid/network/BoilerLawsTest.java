@@ -161,4 +161,14 @@ final class BoilerLawsTest {
         assertEquals(353, scaled - 273.15, 1.5);
         assertEquals(100, scaled - clean, 1e-9);
     }
+
+    /** A fuel burner's plan (batch 2026-12-23-boiler-rest): within a hundredth of its buffer what the firing asks, past it the whole difference over the refill. */
+    @Test
+    void aFuelPlanLeavesItsBufferAloneWithinAHundredth() {
+        assertEquals(.1, BoilerLaws.fuel(.1, 5.95, 6, 60), "under by less than a hundredth");
+        assertEquals(.1, BoilerLaws.fuel(.1, 6.05, 6, 60), "over by less");
+        assertEquals(.1 + .5 / 60, BoilerLaws.fuel(.1, 5.5, 6, 60), 1e-15, "under by more");
+        assertEquals(0, BoilerLaws.fuel(0, 6.5, 6, 60), "over by more, no firing: none, never below");
+        assertEquals(6. / 60, BoilerLaws.fuel(0, 0, 6, 60), 1e-15, "an empty account fills with no firing");
+    }
 }

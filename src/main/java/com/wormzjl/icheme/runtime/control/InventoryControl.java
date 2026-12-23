@@ -57,10 +57,11 @@ public final class InventoryControl {
     public static final double BAND = 1e-3;
 
     /**
-     * {@link #target} for an inventory that is large against what its stream moves in a cadence (a tower basin's water and its
-     * salts), so that the stream stands at a steady load; {@code standing} is the flow in force, 0 for none. Within {@link #BAND}
-     * of the set the flow is the balance alone, and the flow in force stands while a valve could not tell the two apart
-     * ({@link PassiveStepSolver#VALVE_DEADBAND}) or no sample tells the balance. Past the band the law takes the whole error back.
+     * {@link #target} for an inventory that is large against what its stream moves in a cadence (a tower basin's or a boiler
+     * drum's water and its salts), so that the stream stands at a steady load; {@code standing} is the flow in force, 0 for
+     * none. Within {@link #BAND} of the set the flow is the balance alone, and the flow in force stands while a valve could not
+     * tell the two apart ({@link PassiveStepSolver#VALVE_DEADBAND}) or no sample tells the balance. Past the band the law takes
+     * the whole error back.
      *
      * <p>A valve holds its set within a thousandth, so {@link #target} always leaves an error of that order, and its next plan is
      * off the balance by as much the other way: a tower's makeup at a constant evaporation went round between 9.415 and 9.456 kg/s

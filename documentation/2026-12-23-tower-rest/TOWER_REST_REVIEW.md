@@ -51,5 +51,5 @@ Ruled out by measurement: a correction spread over many cycles (2 % of the balan
 
 ## Open
 
-- **A boiler's feedwater, drum and blowdown lines** rest about half the time, for the reason of item 1: its level law takes the whole error back each cycle (0.13 % every four to five cycles). `InventoryControl.steady` could serve it.
+- **A boiler's feedwater, drum and blowdown lines** rest about half the time, for the reason of item 1: its level law takes the whole error back each cycle (0.13 % every four to five cycles). `InventoryControl.steady` could serve it. Done after this batch: [boiler rest](../2026-12-23-boiler-rest/BOILER_REST_REVIEW.md).
 - The other items of the desalter review stand: the steam line to the crude column, a reactor's effluent, the status text of a woken line.
