@@ -6,6 +6,8 @@ import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
 import com.wormzjl.icheme.runtime.fluid.FluidView;
+import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
+import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
@@ -33,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -699,17 +702,51 @@ public class HydroUnitRig {
         return reading == null ? 0 : Math.abs(reading.massFlow());
     }
 
-    /** What passes the boundary {@code stream}, kg/s. */
+    private long crossedAt = -1;
+    private final Map<Long, Double> crossed = new HashMap<>();
+
+    /** What crossed the boundary {@code stream}, kg/s, the mean the engine booked over its last interval: a valve at work moves the flow within one. */
     public double crossing(String stream) {
-        var at = ends.get(stream);
-        for (var d : Direction.values()) if (lines.values().stream().anyMatch(path -> path.getFirst().equals(at.relative(d)) || path.getLast().equals(at.relative(d)))) return passing(at.relative(d));
-        return Double.NaN;
+        if (crossedAt != plant.world.onlineTick()) {
+            crossedAt = plant.world.onlineTick();
+            crossed.clear();
+            for (var snapshot : plant.world.diagnosticSnapshots()) {
+                var result = snapshot.lastResult().orElse(null);
+                if (result == null || !(result.advancedSeconds() > 0)) continue;
+                var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+                for (var b : result.boundaries()) {
+                    var n = b.moles();
+                    double kilograms = 0;
+                    for (int c = 0; c < n.length; c++) kilograms += n[c] * mass[c];
+                    crossed.merge(b.nodeId(), kilograms / result.advancedSeconds(), Double::sum);
+                }
+            }
+        }
+        return Math.abs(crossed.getOrDefault(tools.id(ends.get(stream)), 0.0));
+    }
+
+    /** The reading of line {@code name} at its end: its last pipe that has one, as the pipe at an equipment's nozzle may have none; null before the first. */
+    FluidWorldAuthority.@Nullable InstrumentReading reading(String name) {
+        for (var at : lines.get(name).reversed()) {
+            var reading = plant.world.instrumentPipeReading(tools.id(at));
+            if (reading != null) return reading;
+        }
+        return null;
     }
 
     /** The temperature of what passes the end of line {@code name}, K; NaN where nothing does. */
     public double temperature(String name) {
-        var reading = plant.world.instrumentPipeReading(tools.id(lines.get(name).getLast()));
+        var reading = reading(name);
         return reading == null || !reading.flowing() ? Double.NaN : reading.temperature();
+    }
+
+    /** Air cooler {@code tag}'s own control on its outlet's temperature, K, as its page sets it: its louvers and fans hold it. */
+    public void cools(String tag, double outlet) {
+        for (long id : com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, unit(tag))) {
+            var r = plant.world.registrations().get(id);
+            if (r == null || r.device().heat() == null) throw new IllegalStateException(tag + " is not registered");
+            plant.world.edit(id, r.revision(), r.device().withHeat(r.device().heat().withControl(new HeatUnit.Control(HeatUnit.Mode.OUTLET_TEMPERATURE, outlet, 0, 1))), r.spec());
+        }
     }
 
     /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */

@@ -230,12 +230,17 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double MAIN = 3e5, TANK = 2e5;
     /** The share of a set a step counts as reached; K the beds may have on gas alone; K a heated stream may lack. */
     static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10;
+    /** The most sulfur the oil may carry, kg/kg. */
+    static final double SULFUR_LIMIT = 10e-6;
     /** Online ticks a step may stand still. */
     static final int PATIENCE = 6000;
 
     private final Map<String, FlowStream> streams = new LinkedHashMap<>();
 
-    /** The supplies at the settled sheet's own streams, all shut, and the products' voids. */
+    /**
+     * The supplies at the settled sheet's own streams and the products' voids. The make-up and the wash water stand open behind
+     * their shut valves, as a unit's supplies do; the feed and the fuel gas, which have none, are shut.
+     */
     public void boundaries() {
         try {
             var body = SheetBody.unpack(HydroUnit.simulatorCase());
@@ -245,7 +250,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         } catch (SheetBody.Refused e) {
             throw new IllegalStateException("The stored sheet of U-300 is refused", e);
         }
-        for (var stream : List.of(HydroUnit.FEED, HydroUnit.WASH_WATER, HydroUnit.MAKEUP)) supply(stream, source(streams.get(stream)), sized.bore(stream), false);
+        for (var stream : List.of(HydroUnit.FEED, HydroUnit.WASH_WATER, HydroUnit.MAKEUP)) supply(stream, source(streams.get(stream)), sized.bore(stream), !stream.equals(HydroUnit.FEED));
         var catalog = MaterialRuntime.active();
         supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HydroUnit.HEATER).fuelBore(), false);
         sink(HydroUnit.PURGE, sized.bore(HydroUnit.PURGE), MAIN, tools.only(catalog, "Hydrogen"));
@@ -263,6 +268,11 @@ public final class HydroDieselRig extends HydroUnitRig {
     public double hottest() {
         var shown = reactor();
         return shown == null || shown.readings() == null ? Double.NaN : Arrays.stream(shown.readings().wellKelvin()).max().orElse(Double.NaN);
+    }
+
+    private double drumTemperature() {
+        var held = state(HydroUnit.HP_SEPARATOR);
+        return held == null ? Double.NaN : held.temperature();
     }
 
     private double charged() {
@@ -288,20 +298,20 @@ public final class HydroDieselRig extends HydroUnitRig {
             var open = unjoined();
             if (open != null) throw new IllegalStateException(open);
             boundaries();
+            cools(HydroUnit.EFFLUENT_COOLER, HydroUnit.SEPARATOR_TEMPERATURE);
             load(HydroUnit.REACTOR, HydroUnit.reactor(), HydroCatalysts.LOADED);
             controls();
         }, () -> true, () -> "", null, PATIENCE));
-        out.add(new HydroUnitStart.Step("loop filled with hydrogen", () -> {
-            flow(HydroUnit.MAKEUP, FILLING);
-            supply(HydroUnit.MAKEUP, true);
-        }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, () -> pressure(HydroUnit.HP_SEPARATOR) / 1e5, PATIENCE));
-        // The gas is filled in hot, some 140 C from its own compression, and loses a quarter of its pressure as the cooler takes that heat: the make-up tops it up until it is cool.
-        out.add(new HydroUnitStart.Step("recycle compressor on its flow, the gas cooled", () -> {
+        out.add(new HydroUnitStart.Step("loop filled with hydrogen", () -> flow(HydroUnit.MAKEUP, FILLING), () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE,
+                this::status, () -> pressure(HydroUnit.HP_SEPARATOR) / 1e5, PATIENCE));
+        // Filling heats the gas in the drum to some 140 C by compression. Cooled in a closed loop it would lose a quarter of its pressure and stall the compressor,
+        // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
+        out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
+        }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
+        out.add(new HydroUnitStart.Step("recycle compressor on its flow, wash water on", () -> {
             drive(HydroUnit.COMPRESSOR, RECYCLE_VOLUME, true);
             flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
-            supply(HydroUnit.WASH_WATER, true);
-        }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * RECYCLE_VOLUME && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE
-                && state(HydroUnit.HP_SEPARATOR).temperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, null, PATIENCE));
+        }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * RECYCLE_VOLUME && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, null, PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
@@ -316,7 +326,10 @@ public final class HydroDieselRig extends HydroUnitRig {
                 () -> charged() >= REACHED * feed() && temperature(HydroUnit.CHARGE) >= HydroUnit.REACTOR_INLET - WITHIN, this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
         }, () -> atLevel(HydroUnit.HP_SEPARATOR) && atLevel(HydroUnit.LP_SEPARATOR) && Math.abs(pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE - 1) <= .02,
-                this::status, null, PATIENCE));
+                this::status, () -> levelPercent(HydroUnit.LP_SEPARATOR, false), PATIENCE));
+        // The separator still holds the start's oil: it washes out with what follows, by half in some 280 s of the process.
+        out.add(new HydroUnitStart.Step("the separator's oil on its specification", () -> {
+        }, () -> boundSulfur(HydroUnit.HP_SEPARATOR) <= SULFUR_LIMIT, this::status, () -> -1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), PATIENCE));
         return out;
     }
 
@@ -329,11 +342,11 @@ public final class HydroDieselRig extends HydroUnitRig {
     public String status() {
         var shown = reactor();
         var wells = shown == null || shown.readings() == null ? "none" : Arrays.stream(shown.readings().wellKelvin()).mapToObj(k -> String.format(Locale.ROOT, "%.0f", k - 273.15)).toList().toString();
-        return String.format(Locale.ROOT, "D-301 %.2f bar %.0f C level %.1f boot %.1f; D-302 %.2f bar level %.1f; K-301 %.4f m3/s; P-301 %.4f m3/s %s; feed 2 %.0f C charge %.0f C; R-301 feed %.2f hydrogen %.3f converting %s wells %s conditions %s; H2 %.2f%%; S %.2f ppm; kg/s feed %.2f wash %.3f makeup %.4f purge %.4f water %.3f flash %.4f oil %.2f",
-                pressure(HydroUnit.HP_SEPARATOR) / 1e5, state(HydroUnit.HP_SEPARATOR) == null ? Double.NaN : state(HydroUnit.HP_SEPARATOR).temperature() - 273.15, levelPercent(HydroUnit.HP_SEPARATOR, false), levelPercent(HydroUnit.HP_SEPARATOR, true), pressure(HydroUnit.LP_SEPARATOR) / 1e5, levelPercent(HydroUnit.LP_SEPARATOR, false),
+        return String.format(Locale.ROOT, "D-301 %.2f bar %.0f C level %.1f boot %.1f; D-302 %.2f bar level %.1f; K-301 %.4f m3/s; P-301 %.4f m3/s %s; feed 2 %.0f C charge %.0f C; R-301 feed %.2f hydrogen %.3f converting %s wells %s conditions %s; H2 %.2f%%; S %.2f, D-302 %.2f ppm; kg/s feed %.2f wash %.3f makeup %.4f purge %.4f water %.3f flash %.4f oil %.2f",
+                pressure(HydroUnit.HP_SEPARATOR) / 1e5, drumTemperature() - 273.15, levelPercent(HydroUnit.HP_SEPARATOR, false), levelPercent(HydroUnit.HP_SEPARATOR, true), pressure(HydroUnit.LP_SEPARATOR) / 1e5, levelPercent(HydroUnit.LP_SEPARATOR, false),
                 driven(HydroUnit.COMPRESSOR), driven(HydroUnit.CHARGE_PUMP), plant.world.view(tools.fluidId(unit(HydroUnit.CHARGE_PUMP))).status(), temperature("feed 2") - 273.15, temperature(HydroUnit.CHARGE) - 273.15,
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
-                100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
+                100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? Double.NaN : crossing(LOOP_OIL));
     }
 
@@ -341,9 +354,12 @@ public final class HydroDieselRig extends HydroUnitRig {
     public String trace() {
         var out = new StringBuilder();
         for (var name : List.of("feed 1", "feed 2", HydroUnit.CHARGE, HydroUnit.EFFLUENT, "effluent 3", "effluent 6", HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH, "separator oil", "flashed oil")) {
-            var at = lines.get(name).getLast();
-            var r = plant.world.instrumentPipeReading(tools.id(at));
+            var r = reading(name);
             out.append(r == null ? String.format(Locale.ROOT, "%s none; ", name) : String.format(Locale.ROOT, "%s %.3f %.2f %.0f; ", name, r.massFlow(), r.pressure() / 1e5, r.temperature() - 273.15));
+        }
+        for (long id : com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, unit(HydroUnit.HEATER))) {
+            var heat = plant.world.view(id).heat();
+            if (heat != null) out.append(String.format(Locale.ROOT, "H-301 %s %.2f MW to %.0f C; ", heat.side(), heat.heatWatt() / 1e6, heat.outletTemperature() - 273.15));
         }
         for (var tag : List.of(HydroUnit.COMPRESSOR, HydroUnit.CHARGE_PUMP)) {
             long id = tools.fluidId(unit(tag));
@@ -354,40 +370,24 @@ public final class HydroDieselRig extends HydroUnitRig {
         return out.toString();
     }
 
-    /** The nodes of the high-pressure drum's network and each exchanger side's duty, for a fault's log. */
-    public List<String> nodes() {
-        var out = new ArrayList<String>();
-        long drum = tools.fluidId(unit(HydroUnit.HP_SEPARATOR));
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
-            if (snapshot.graph().reservoirs().stream().noneMatch(n -> n.id() == drum)) continue;
-            var model = plant.world.diagnosticModel(snapshot.id());
-            for (var node : snapshot.graph().reservoirs()) {
-                var s = node.state();
-                var r = plant.world.registrations().get(node.id());
-                var mix = new StringBuilder();
-                var n = node.inventory().moles();
-                for (int c = 0; c < n.length; c++) if (n[c] > 1e-3) mix.append(String.format(Locale.ROOT, "%s %.3g ", model.components().get(c), n[c]));
-                out.add(String.format(Locale.ROOT, "node %d %s at %s %.1f C %.2f bar vapour %.4g aqueous %.4g h %.0f J/kg: %s", node.id(), node.kind(), r == null ? "-" : new BlockPos(r.device().position().x(), r.device().position().y(), r.device().position().z()).subtract(plant.base).toShortString(),
-                        s.temperature() - 273.15, s.pressure() / 1e5, Arrays.stream(s.vaporAmounts()).sum(), Arrays.stream(s.aqueousAmounts()).sum(), s.enthalpy() / s.mass(), mix));
-            }
-            snapshot.lastResult().ifPresent(result -> result.boundaries().forEach(b -> out.add("boundary " + b.nodeId() + " W " + b.totalEnergyJoule() / result.advancedSeconds())));
-        }
-        for (var tag : List.of(HydroUnit.FEED_EXCHANGER, HydroUnit.HYDROGEN_EXCHANGER, HydroUnit.STRIPPER_EXCHANGER, HydroUnit.EFFLUENT_COOLER))
-            for (long id : com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, unit(tag))) {
-                var heat = plant.world.view(id).heat();
-                if (heat != null) out.add(tag + " " + heat.side() + " side " + id + " W " + heat.heatWatt() + " outlet K " + heat.outletTemperature() + " fans " + heat.fans() + " ua " + heat.ua() + " limit " + heat.limit() + " actuator " + heat.actuator() + " effort " + heat.effort());
-            }
-        return out;
-    }
-
     /** What the unit takes less what it gives, kg/s, its fuel gas aside. */
     public double imbalance() {
         return crossing(HydroUnit.FEED) + crossing(HydroUnit.WASH_WATER) + crossing(HydroUnit.MAKEUP) - crossing(HydroUnit.PURGE) - crossing(HydroUnit.SOUR_WATER) - crossing(HydroUnit.FLASH_GAS) - crossing(LOOP_OIL);
     }
 
-    /** What the two drums hold, kg. */
-    public double held() {
+    /** The coke on the catalyst, kg. */
+    public double coke() {
+        var reactor = plant.world.view(tools.fluidId(unit(HydroUnit.REACTOR))).reactor();
+        if (reactor == null) return 0;
+        double[] share = reactor.zoneCoke(), catalyst = reactor.catalystKilograms();
         double sum = 0;
+        for (int z = 0; z < Math.min(share.length, catalyst.length); z++) sum += share[z] * catalyst[z];
+        return sum;
+    }
+
+    /** What the unit keeps, kg: the two drums' contents and the coke on the catalyst, which the oil gives and which a fresh bed takes up fast. */
+    public double held() {
+        double sum = coke();
         for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) sum += state(tag) == null ? 0 : state(tag).mass();
         return sum;
     }

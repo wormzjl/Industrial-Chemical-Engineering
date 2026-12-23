@@ -82,15 +82,16 @@ public final class HydroReviewWorld {
 
     /** What a run watches between its reports. */
     private static final class Watch {
-        double in, taken, held, highest, hottest;
+        double in, taken, held, highest, hottest, coke;
         int good, reports;
-        long next, begun, last;
+        long next, begun, last, traced;
         /** 0 the start, 1 the first reports, 2 the outage, 3 the return. */
         int phase;
 
         void open(HydroDieselRig rig, long now) {
             in = taken = 0;
             held = rig.held();
+            coke = rig.coke();
             next = now + REPORT;
         }
     }
@@ -134,7 +135,6 @@ public final class HydroReviewWorld {
             if (now >= w.next && !start.state().startsWith("valves")) {
                 w.next = now + 100;
                 IChemE.LOGGER.info("hydro_trace t={} {}", now, rig.trace());
-                if (Boolean.getBoolean("hydro.nodes") || rig.tools.heldIslands().isEmpty()) rig.nodes().forEach(line -> IChemE.LOGGER.info("hydro_node t={} {}", now, line));
                 IChemE.LOGGER.info("hydro_review t={} step=\"{}\" {} held={}", now, start.state(), rig.status(), rig.tools.heldIslands());
             }
             extremes(rig, w, failure);
@@ -150,7 +150,14 @@ public final class HydroReviewWorld {
         w.last = now;
         w.in += t * rig.imbalance();
         w.taken += t * rig.crossing(HydroUnit.FEED);
-        if (now < w.next) return false;
+        if (now < w.next) {
+            if (now >= w.traced) {
+                w.traced = now + 100;
+                IChemE.LOGGER.info("hydro_trace t={} {}", now, rig.trace());
+                IChemE.LOGGER.info("hydro_review t={} phase={} {} held={}", now, w.phase, rig.status(), rig.tools.heldIslands());
+            }
+            return false;
+        }
         var misses = misses(rig, w);
         IChemE.LOGGER.info("hydro_review t={} phase={} report={} misses={} {} held={}", now, w.phase, w.reports++, misses, rig.status(), rig.tools.heldIslands());
         w.open(rig, now);
@@ -201,7 +208,7 @@ public final class HydroReviewWorld {
         if (!(hydrogen >= .95)) out.add("hydrogen " + hydrogen);
         if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
         double closure = (w.in - (rig.held() - w.held)) / w.taken;
-        IChemE.LOGGER.info("hydro_review closure={} of the feed", closure);
+        IChemE.LOGGER.info("hydro_review closure={} of the feed, kept {} kg of which coke {} kg", closure, rig.held() - w.held, rig.coke() - w.coke);
         if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
         return out;
     }

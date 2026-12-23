@@ -69,7 +69,7 @@ public final class HydroUnitStart {
             var step = steps.get(at);
             double progress = step.progress() == null ? Double.NaN : step.progress().getAsDouble();
             // A thousandth is a rise: a reading's last digits are not.
-            if (progress > best + 1e-3 * Math.max(1, Math.abs(best))) {
+            if (best == Double.NEGATIVE_INFINITY ? !Double.isNaN(progress) : progress > best + 1e-3 * Math.max(1, Math.abs(best))) {
                 best = progress;
                 since = now;
             }
