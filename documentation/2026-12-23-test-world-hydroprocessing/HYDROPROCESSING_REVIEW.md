@@ -655,3 +655,45 @@ Run on this package with the batch branch (main 0.44.10) merged in: the 1,085 li
 
 The first run also found the adsorber's layout without its new revision (`EquipmentLayoutGoldenTest`) and a tutorial line of over 14 words (`TutorialTextTest`). Both are fixed and passed in the second.
 GameTest batches `hydro-purifier` and `hydro-reactor` pass, before the merge. `PurifierWorldTest` (12 s) runs in `holdGates`. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit.
+
+## P3b. R-401, R-501 and R-502 alone, headless and in the game
+
+Branch `claude/hydro-p1-engine-c5d66e`, commit `3b6b554c8`. No engine code changed. R-401 and R-501 make what their sheets say. R-502 is red headless on a fault in the engine (below).
+
+**Added.** Four headless cases in `HydroReactorWorldTest` (fresh, and 1,000 h old at the sheet's hotter inlets), three GameTests in batches of their own (`hydro-reactor-residue`, `-treater`,
+`-cracker`). A stored sheet keeps no contents, so R-502's oil carries what R-501's bed leaves in it, and the recycle gases' trace of cuts carries nothing. On that, the test's own solve of
+each fresh bed equals the stored sheet's (rises within 0.02 K, sulfur within 1 %).
+
+**Measured** (rises by zone, K)
+
+| | Sheet | Headless | Game |
+|---|---|---|---|
+| R-401 fresh | 38.8 / 52.3 / 44.8 / 32.3 | 38.5 / 50.4 / 44.1 / 34.1 | 38.8 / 52.2 / 44.8 / 32.4 |
+| R-401, 1,000 h | 54.1 / 51.7 / 31.0 / 21.8 | 53.5 / 50.8 / 30.8 / 22.0 | not run |
+| R-501 fresh | 49.3 / 47.3 / 25.1 / 6.5 | 49.2 / 47.3 / 25.1 / 6.5 | 48.9 / 47.4 / 25.3 / 6.5 |
+| R-501, 1,000 h | 55.3 / 34.9 / 20.6 / 8.4 | 55.3 / 34.8 / 20.6 / 8.4 | not run |
+| R-502 fresh | 7.7 / 6.7 / 5.4 / 3.9 | **3.0 / 3.2 / 3.1 / 2.9** | 7.5 / 6.5 / 5.3 / 3.9 |
+| R-502, 1,000 h | 5.7 / 5.0 / 4.4 / 3.5 | **2.5 / 2.6 / 2.4 / 2.3** | not run |
+
+Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.021), R-502 0.003 (0.003). No held island, no account overdrawn or clamped, no `DRY_ZONE`, `TABLE_REFUSED` or
+`EFFLUENT_FULL`. Closure over 20 cycles, per unit of what passed: at most 3e-16 on moles and energy, 5e-14 on tags.
+
+**Fault found, not fixed here: the bed's table does not see the oil's nitrogen**
+
+- Expected: at 0.19 ppm nitrogen R-502's cracking runs at 0.90 of its clean rate, `1 / (1 + 0.6 N)`.
+- Found (measured): the table was asked at tick 737, when the oil still held 5.5 ppm (0.23). The oil went on falling and no other table was asked up to tick 6,000.
+- Cause (read): `BedBands.check` compares moles, temperature, flow, quench and activity, no contents.
+- The game's run passes because another band moved later there. So the result depends on how the unit was started.
+- The 575 ppm at the start is the line's first fill at the cuts' default contents (candidate, not checked).
+
+**Smaller points**
+
+- R-401 headless stands up to 1.9 K off its sheet. Its table was asked at 34.7 kg/s of oil and the feed settled at 32.0, inside the 20 % flow band. The limit is 2 K.
+- The game test now waits until the bed reads the sheet's rises for 30 cycles in a row. The test server ticks far faster than a table is solved, so the start's table can stay for thousands of
+  ticks there; watched too early, R-401 read 57 K for 52.
+- The tag closure is now per unit of each tag's gross flow, as for moles and energy. Before it was per unit of the net flow, and R-502 at 1,000 h read 1.3e-12. What is missed is 3e-12 kg of
+  refractory sulfur. `UnitCut.shiftedTags` raises a tag below 0 to 0 without booking it (read); that this is the cause here is a candidate.
+- Kept between two cycles, without the logs (measured): R-301 19,624 B, R-401 39,024 B, R-501 31,984 B. `ReactorMemoryTest` gates its own reactor at 32,768 B; these are printed, not gated.
+
+**Tests.** `HydroReactorWorldTest`: 4 of 6 pass, R-502's two are red. GameTests `hydro-purifier` and the four reactor batches: 5 of 5. The picks are not run yet: they wait for the decision on
+the fault.
