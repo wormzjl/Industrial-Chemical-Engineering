@@ -41,11 +41,13 @@ public final class PipePresentation {
     public static FluidView.PipeInfo inspect(PhysicalFluidTopology.Device device,PassiveNetwork graph,
             List<PhysicalFluidTopology.View> mappings,List<PipeTransfer> history,double seconds,int components){
         if(!Double.isFinite(seconds)||seconds<0)throw new IllegalArgumentException("Invalid history interval");
-        var pipes=new HashMap<Long,PassiveNetwork.Pipe>();for(var p:graph.pipes())pipes.put(p.id(),p);
+        // The mapped pipes alone, in the mappings' order: an island has hundreds, a device lies on one to three.
+        var ids=new LinkedHashSet<Long>();for(var mapping:mappings)ids.add(mapping.pipeId());
+        var pipes=new HashMap<Long,PassiveNetwork.Pipe>();if(!ids.isEmpty())for(var p:graph.pipes())if(ids.contains(p.id()))pipes.put(p.id(),p);
+        ids.retainAll(pipes.keySet());
         var transfers=new HashMap<Long,PipeTransfer>();for(var t:history)transfers.put(t.pipeId(),t);
         int node=-1;for(int i=0;i<graph.reservoirs().size();i++)if(graph.reservoirs().get(i).id()==device.id())node=i;
         boolean junction=device.hydraulicKind()==TopologyCompiler.Kind.PIPE&&node>=0&&graph.reservoirs().get(node).junction();
-        var ids=new LinkedHashSet<Long>();for(var mapping:mappings)if(pipes.containsKey(mapping.pipeId()))ids.add(mapping.pipeId());
         double divisor=junction?1:Math.max(1,ids.size());
         var total=new Sum(components);var metrics=new ArrayList<FluidView.PipeConnection>();boolean reversal=false;
         double netMass=0,netMoles=0;

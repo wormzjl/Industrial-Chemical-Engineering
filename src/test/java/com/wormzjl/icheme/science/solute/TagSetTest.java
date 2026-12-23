@@ -46,6 +46,27 @@ class TagSetTest {
         assertEquals(2, set.get(0, 1), "kg() is a copy");
     }
 
+    /**
+     * A row of zeros is one shared array (batch 2026-12-23-codebase-optimization): no array given in or out is it, a zero of
+     * the other sign keeps its bit, and every operation gives what a row of its own gives.
+     */
+    @Test void aSharedRowOfZerosIsNeverTheCallersAndKeepsEveryBit() {
+        var source = new double[][]{{0, 0}, {1, 2}};
+        var set = TagSet.of(source); source[0][1] = 9;
+        assertEquals(0, set.get(0, 1), "of copies a row of zeros too");
+        set.kg()[0][1] = 9;
+        assertEquals(TagSet.of(new double[][]{{0, 0}, {1, 2}}), set, "kg() gives a row of its own");
+        assertEquals(TagSet.of(new double[][]{{0, 0}, {3, 4}}), TagSet.adopt(new double[][]{null, {3, 4}}, 2, null), "a null row is zeros");
+        assertThrows(IllegalArgumentException.class, () -> TagSet.adopt(new double[][]{{0, 0, 0}}, 2, null));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.adopt(new double[][]{{0, -1}}, 2, null));
+        assertThrows(IllegalArgumentException.class, () -> TagSet.of(new double[][]{{0, 0}, {0}}), "a ragged row of zeros");
+        assertEquals(Double.doubleToRawLongBits(-0.), Double.doubleToRawLongBits(TagSet.of(new double[][]{{-0., 0}}).get(0, 0)));
+        assertEquals(TagSet.of(new double[][]{{0, 0, 0}, {2, 0, 1}}), set.mapped(new int[]{2, 0}, 3));
+        assertEquals(TagSet.of(new double[][]{{0, 0}, {2, 4}}), set.plus(set));
+        assertThrows(IllegalStateException.class, () -> set.mapped(new int[]{0, -1}, 1), "an amount of a compound the list lacks");
+        assertEquals(TagSet.of(new double[][]{{0, 0}, {.5, 0}}), TagSet.defaults(new double[][]{{0, 0}, {.5, 0}}, new double[]{1, 1}, new double[]{1, 1}));
+    }
+
     @Test void equalityIsOnTheBits() {
         assertEquals(TagSet.of(new double[][]{{1, 2}}), TagSet.of(new double[][]{{1, 2}}));
         assertEquals(TagSet.of(new double[][]{{1, 2}}).hashCode(), TagSet.of(new double[][]{{1, 2}}).hashCode());

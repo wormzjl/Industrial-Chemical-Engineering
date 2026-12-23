@@ -280,7 +280,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
     /** Unit {@code unit}'s active alarms at its last cycle. */
     public Set<EquipmentAlarm> alarms(long unit){var r=runs.get(unit);return r==null?Set.of():Set.copyOf(r.alarms);}
 
-    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.set(kg);}
+    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.adopt(kg);}
     private double waterTag(TagSet held,int tag){return held==null||tag<0||waterIndex<0?0:Math.max(0,held.kg()[tag][waterIndex]);}
     /** The dissolved salts the blowdown law holds, kg: {@code dissolved_salts} plus 1.648 times the chlorine of {@code salt} and {@code hydrolysable_chloride}, on the water. */
     private double salts(TagSet held){return waterTag(held,dissolved)+TagUnits.SODIUM_CHLORIDE_PER_CHLORINE*(waterTag(held,salt)+waterTag(held,hydrolysable));}
@@ -333,7 +333,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             if(feed.tags()!=null) {
                 var kg=feed.tags().kg();var passing=new double[kg.length][kg.length==0?0:kg[0].length];
                 if(passes)for(int q=0;q<kg.length;q++)for(int w=0;w<kg[q].length;w++)if(w!=waterIndex){passing[q][w]=kg[q][w];kg[q][w]=0;}
-                held=held==null?tags.set(kg):held.plus(tags.set(kg));otherTags=tags.set(passing);
+                var rest=tags.adopt(kg);held=held==null?rest:held.plus(rest);otherTags=tags.adopt(passing);
             }
             if(passes) {
                 // The rest of the feed's enthalpy, so the drum's share and this one sum to it exactly.
@@ -417,7 +417,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             // 5. The scale: κ of the hardness the released steam (and the relieved) leaves behind, at most what the drum holds.
             if(steam+relieved>0&&held!=null&&hardness>=0) {
                 double h=waterTag(held,hardness),land=BoilerLaws.scale(steam+relieved,h,closed.liquidMass());
-                if(land>0){var kg=held.kg();kg[hardness][waterIndex]=Math.max(0,kg[hardness][waterIndex]-land);held=tags.set(kg);scale+=land;}
+                if(land>0){var kg=held.kg();kg[hardness][waterIndex]=Math.max(0,kg[hardness][waterIndex]-land);held=tags.adopt(kg);scale+=land;}
             }
             // 6. The blowdown: drum liquid at h_f with its share of every tag and solid, by the law on the salts held.
             double liquid=closed.liquidMass(),tSalts=salts(held),conc=liquid>0?tSalts/liquid:0;
@@ -441,7 +441,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
                 var s=solids.empty()?SolidInventory.EMPTY:solids.scale(Math.min(1,share));
                 if(!s.empty())joule+=s.moments().enthalpy(closed.temperature(),closed.pressure());
                 TagSet tg=null;
-                if(held!=null){var kg=held.kg();var draw=new double[kg.length][kg.length==0?0:kg[0].length];for(int q=0;q<kg.length;q++)draw[q][waterIndex]=kg[q][waterIndex]*Math.min(1,share);tg=tags.set(draw);held=tags.set(tags.less(held.kg(),draw));}
+                if(held!=null){var kg=held.kg();var draw=new double[kg.length][kg.length==0?0:kg[0].length];for(int q=0;q<kg.length;q++)draw[q][waterIndex]=kg[q][waterIndex]*Math.min(1,share);tg=tags.adopt(draw);held=tags.adopt(tags.less(held.kg(),draw));}
                 cut.moved(r.unit,BoilerCut.Nozzle.BLOWDOWN,tick,true,moles,joule,s,tg);
                 n[waterIndex]=Math.max(0,n[waterIndex]-moles[waterIndex]);energy-=joule;solids=solids.less(s);drumWater=n[waterIndex]*mw;out+=joule;outKg+=blow;
                 drawn=tSalts*Math.min(1,share);

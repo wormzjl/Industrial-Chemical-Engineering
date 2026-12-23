@@ -40,6 +40,16 @@ class WorldTopologyLedgerTest {
         assertEquals(Set.of(1L,2L),restored.latest().keySet());restored.commit(applyFirst(restored,List.of(),List.of(),new double[com.wormzjl.icheme.science.material.MaterialTestBasis.NETWORK+1],3));assertEquals(Set.of(1L,2L),restored.active().keySet());
         assertThrows(IllegalStateException.class,()->ledger.commit(applied));
     }
+    /** The version moves with the registrations alone, so what a reader derived from them stands through queued events and bookings (batch 2026-12-23-codebase-optimization). */
+    @Test void theVersionMovesOnlyWhenAnEventIsApplied() {
+        var ledger=new WorldTopologyLedger(WorldTopologyLedger.Snapshot.empty());ledger.tick();long version=ledger.version();
+        double[] weights=new double[com.wormzjl.icheme.science.material.MaterialTestBasis.NETWORK+1];
+        ledger.commit(ledger.queue(List.of(new WorldTopologyLedger.Edit(1,at(1,0))),Set.of(1L),2));ledger.reserve(1);
+        double[] minted=new double[ledger.snapshot().constructed().moles().length];minted[0]=1;ledger.minted(minted);
+        assertTrue(ledger.active().isEmpty());assertEquals(version,ledger.version());
+        ledger.commit(applyFirst(ledger,List.of(),List.of(),weights,3));
+        assertEquals(Set.of(1L),ledger.active().keySet());assertNotEquals(version,ledger.version());
+    }
     @Test void sharedIslandDependenciesAndRemovalReplacementPositionsCannotBeReordered() {
         var ledger=new WorldTopologyLedger(new WorldTopologyLedger.Snapshot(0,3,Map.of(1L,at(1,0),2L,at(2,20)),List.of(),WorldTopologyLedger.MaterialTotal.empty(),WorldTopologyLedger.MaterialTotal.empty(),current()));
         var remove=ledger.queue(List.of(new WorldTopologyLedger.Edit(1,null)),Set.of(1L),3);ledger.commit(remove);

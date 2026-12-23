@@ -53,7 +53,8 @@ class EventPathWorld {
     /** The checkpoint entries of this world's islands, each on its own compound list (what FluidWorldAuthority saves). */
     List<FluidCheckpointCodec.IslandEntry> entries(){return coordinator.snapshots().stream().map(s->coordinator.entry(DIM,FluidPresetCatalog.NETWORK_PACKAGE,s)).toList();}
     /** Snapshot {@code s} of a live island on the world list, its amounts mapped by compound id (zero compounds are inert), as the presentation reads it. */
-    IslandCoordinator.Snapshot onWorld(IslandCoordinator.Snapshot s){return IslandSets.presented(s,coordinator.model(s.id()),model);}
+    IslandCoordinator.Snapshot onWorld(IslandCoordinator.Snapshot s){return presented.of(s,coordinator.model(s.id()),model);}
+    private final IslandSets.Presented presented=new IslandSets.Presented();
     /** The graph of live island {@code s} evaluated on the world list, to solve on the world model (a state zero outside the island's compounds evaluates bit for bit alike). */
     PassiveNetwork worldGraph(IslandCoordinator.Snapshot s){return IslandSets.graph(s.graph(),coordinator.model(s.id()),model);}
     /** Snapshots built on the whole network package's axis as checkpoint entries. */

@@ -314,8 +314,24 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         double sum=0;for(double amount:composition){if(!Double.isFinite(amount)||amount<0)throw new IllegalArgumentException("Invalid composition");sum+=amount;}
         if(!Double.isFinite(sum)||sum<=0)throw new IllegalArgumentException("Empty composition");
         if(Math.abs(sum-1)>1e-12)for(int i=0;i<composition.length;i++)composition[i]/=sum;
+        composition=shared(composition);
+    }
+    /**
+     * The pure compositions, one array for each length and compound (batch 2026-12-23-codebase-optimization): nearly every
+     * pipe and nozzle states one, on an axis of some 48 entries. None is written or handed out ({@link #composition} copies).
+     */
+    private static final Map<Long,double[]> PURE=new java.util.concurrent.ConcurrentHashMap<>();
+    private static double[] shared(double[] composition) {
+        int pure=-1;
+        for(int i=0;i<composition.length;i++) {
+            if(pure<0&&composition[i]==1)pure=i;
+            else if(Double.doubleToRawLongBits(composition[i])!=0)return composition;
+        }
+        return pure<0?composition:PURE.computeIfAbsent((long)composition.length<<32|pure,key->composition);
     }
     @Override public double[] composition(){return composition.clone();}
+    /** The length of {@link #composition}, read without a copy. */
+    public int components(){return composition.length;}
     public static FluidDeviceSpec nitrogen(){return nitrogen(com.wormzjl.icheme.science.material.MaterialRuntime.current());}
     public static FluidDeviceSpec water(){return water(com.wormzjl.icheme.science.material.MaterialRuntime.current());}
     public static FluidDeviceSpec nitrogen(com.wormzjl.icheme.science.material.MaterialCatalog catalog){return pure(catalog,"Nitrogen");}

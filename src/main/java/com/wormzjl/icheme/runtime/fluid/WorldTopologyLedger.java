@@ -322,8 +322,8 @@ public final class WorldTopologyLedger {
             active=Map.copyOf(active);events=List.copyOf(events);Objects.requireNonNull(constructed);Objects.requireNonNull(destroyed);Objects.requireNonNull(restated);
             Objects.requireNonNull(basis);int count=basis.components().size();
             if(constructed.moles().length!=count||destroyed.moles().length!=count)throw new IllegalArgumentException("Topology accounting axis mismatch");
-            for(var registration:active.values())if(registration.spec().composition().length!=count)throw new IllegalArgumentException("Topology device axis mismatch");
-            for(var event:events)for(var edit:event.edits())if(edit.replacement()!=null&&edit.replacement().spec().composition().length!=count)throw new IllegalArgumentException("Topology event axis mismatch");
+            for(var registration:active.values())if(registration.spec().components()!=count)throw new IllegalArgumentException("Topology device axis mismatch");
+            for(var event:events)for(var edit:event.edits())if(edit.replacement()!=null&&edit.replacement().spec().components()!=count)throw new IllegalArgumentException("Topology event axis mismatch");
             for(var retired:builds.ruptures().values())for(long id:retired)if(id>=nextIdentity)throw new IllegalArgumentException("Unallocated rupture identity "+id);
             var positions=new HashSet<PhysicalFluidTopology.Position>();
             for(var entry:active.entrySet()){if(entry.getKey()!=entry.getValue().device.id()||entry.getKey()>=nextIdentity)throw new IllegalArgumentException("Invalid active physical identity/position");for(var cell:entry.getValue().device.cells())if(!positions.add(cell))throw new IllegalArgumentException("Invalid active physical identity/position");}
@@ -406,6 +406,8 @@ public final class WorldTopologyLedger {
     // on demand, validated as a restored one is, and shared (the same immutable parts) until the ledger changes.
     private final Thread owner=Thread.currentThread();
     private long onlineTick,nextIdentity,version;
+    /** Moves only when {@link #active} does: with every applied event. */
+    private long appliedVersion;
     private final FluidBasis basis;
     private MaterialTotal constructed,destroyed;
     private final Restated restated;
@@ -440,6 +442,13 @@ public final class WorldTopologyLedger {
     private final LinkedHashMap<Long,ReactorUnit> reactors=new LinkedHashMap<>();
     // The substations' buffer units (batch 2026-12-01-control-system, brief 18), by identity, and each origin to its identity.
     private final LinkedHashMap<Long,BufferUnit> buffers=new LinkedHashMap<>();
+    // The units' read-only live views (batch 2026-12-23-codebase-optimization: read at every decision point, no copy). A
+    // reader that takes units out of the ledger while it goes through one goes through a copy.
+    private final Map<Long,ColumnUnit> columnsView=Collections.unmodifiableMap(columns);
+    private final Map<Long,StillUnit> stillsView=Collections.unmodifiableMap(stills);
+    private final Map<Long,DesalterUnit> desaltersView=Collections.unmodifiableMap(desalters);
+    private final Map<Long,BoilerUnit> boilersView=Collections.unmodifiableMap(boilers);
+    private final Map<Long,ReactorUnit> reactorsView=Collections.unmodifiableMap(reactors);
     private final HashMap<PhysicalFluidTopology.Position,Long> bufferAt=new HashMap<>();
     private final Map<Long,Registration> activeView=Collections.unmodifiableMap(active),latestView=Collections.unmodifiableMap(latest);
     private final List<Event> eventsView=Collections.unmodifiableList(events);
@@ -486,8 +495,9 @@ public final class WorldTopologyLedger {
     void forgetRupture(PhysicalFluidTopology.Position pos){owned();if(ruptures.remove(pos)!=null)builds=null;}
     /** The build facts as the next snapshot holds them. */
     public Builds builds(){owned();if(builds==null)builds=new Builds(paints,structures,racks,names,ruptures);return builds;}
-    /** A count that moves with every change of the registry's facts (a commit, an identity, a recovery, a column), so a reader can tell when what it derived is stale. Build facts leave it alone. */
-    public long version(){owned();return version;}
+    /** A count that moves with every change of {@link #active()} (an applied event), so a reader can tell when what it derived
+     * from the registrations is stale. A unit's booking, an identity, a queued event and the build facts leave it alone. */
+    public long version(){owned();return appliedVersion;}
     /** The paint of line {@code id}, or null for a bare line: a live read, no copy. */
     public LinePaint paint(long id){owned();return paints.get(id);}
     /** The structure whose origin is {@code origin}, or null: a live read, no copy. */
@@ -566,7 +576,7 @@ public final class WorldTopologyLedger {
         int count=basis.components().size();
         for(var edit:edits)if(edit.replacement!=null) {
             if(edit.id>=nextIdentity)throw new IllegalArgumentException("New identity was not reserved");
-            if(edit.replacement.spec().composition().length!=count)throw new IllegalArgumentException("Topology event axis mismatch");
+            if(edit.replacement.spec().components()!=count)throw new IllegalArgumentException("Topology event axis mismatch");
         }
         var event=new Event(UUID.randomUUID(),onlineTick,edits,touched,recovery);
         return new Prepared(version,onlineTick,nextIdentity,event,List.of(),null,null,Map.of());
@@ -642,7 +652,7 @@ public final class WorldTopologyLedger {
         destroyed=new MaterialTotal(minus,destroyed.totalEnergy(),destroyed.solidMasses(),tags);version++;
     }
     /** The column units (batch 2026-10-28-column-operation): a copy, by identity. */
-    public Map<Long,ColumnUnit> columns(){owned();return Map.copyOf(columns);}
+    public Map<Long,ColumnUnit> columns(){owned();return columnsView;}
     /** The column unit {@code id}, or null. */
     public ColumnUnit column(long id){owned();return columns.get(id);}
     /** Installs or replaces a column unit's facts. A new one takes an identity reserved below {@link #nextIdentity()}. */
@@ -671,7 +681,7 @@ public final class WorldTopologyLedger {
         destroyed=new MaterialTotal(moles,energy,solids,tags);version++;
     }
     /** The cut desalters' accounts (batch 2026-11-24-test-world-desalter): a copy, by their vessels' identities. */
-    public Map<Long,DesalterUnit> desalters(){owned();return Map.copyOf(desalters);}
+    public Map<Long,DesalterUnit> desalters(){owned();return desaltersView;}
     /** Desalter {@code id}'s accounts, or null (none booked yet). */
     public DesalterUnit desalter(long id){owned();return desalters.get(id);}
     /** Installs or replaces a desalter's accounts, keyed by its vessel's identity, on the basis. */
@@ -686,7 +696,7 @@ public final class WorldTopologyLedger {
         destroyed=destroyedPlus(unit.holdings(),Map.of());version++;
     }
     /** The boiler units (steam generation batch, WP3): a copy, by their vessels' identities. */
-    public Map<Long,BoilerUnit> boilers(){owned();return Map.copyOf(boilers);}
+    public Map<Long,BoilerUnit> boilers(){owned();return boilersView;}
     /** Boiler {@code id}'s unit, or null (none booked yet). */
     public BoilerUnit boiler(long id){owned();return boilers.get(id);}
     /** Installs or replaces a boiler's unit, keyed by its vessel's identity, on the basis. */
@@ -747,7 +757,7 @@ public final class WorldTopologyLedger {
         towers.put(unit.id(),unit);version++;
     }
     /** The trickle-bed reactor units (W2.8): a copy, by their vessels' identities. */
-    public Map<Long,ReactorUnit> reactors(){owned();return Map.copyOf(reactors);}
+    public Map<Long,ReactorUnit> reactors(){owned();return reactorsView;}
     /** Reactor {@code id}'s unit, or null (none booked yet). */
     public ReactorUnit reactor(long id){owned();return reactors.get(id);}
     /** Installs or replaces a reactor's unit, keyed by its vessel's identity, on the basis. */
@@ -860,7 +870,7 @@ public final class WorldTopologyLedger {
     /** Removes shaft unit {@code id}; a part holds no stock, so nothing is booked. */
     public void removeShaft(long id){owned();var old=shafts.remove(id);if(old!=null){shaftAt.remove(old.position());version++;}}
     /** The batch stills (batch 2026-11-09-batch-distiller): a copy, by their pots' identities. */
-    public Map<Long,StillUnit> stills(){owned();return Map.copyOf(stills);}
+    public Map<Long,StillUnit> stills(){owned();return stillsView;}
     /** Drops batch still {@code id}'s facts without booking them (they moved to its new pot). */
     public void forgetStill(long id){owned();if(stills.remove(id)!=null)version++;}
     /** The batch still whose pot is {@code id}, or null. */
@@ -918,6 +928,7 @@ public final class WorldTopologyLedger {
         else {
             var applied=Collections.newSetFromMap(new IdentityHashMap<Event,Boolean>());applied.addAll(prepared.applied);events.removeIf(applied::contains);
             for(var event:prepared.applied)apply(active,activeAt,event.edits);
+            appliedVersion++;
             // A removed identity is never given again, so its line paint and its rack frame leave with it: one place for every removal path.
             for(var event:prepared.applied)for(var edit:event.edits)if(edit.replacement==null&&(paints.remove(edit.id)!=null|racks.remove(edit.id)!=null|names.remove(edit.id)!=null))builds=null;
             constructed=prepared.constructed;destroyed=prepared.destroyed;recoveries.putAll(prepared.recoveries);

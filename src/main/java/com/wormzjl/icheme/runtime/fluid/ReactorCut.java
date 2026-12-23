@@ -330,7 +330,7 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
      * registration's layout ({@link ReactorOperation#fit}), with a line or none.
      */
     @Override void retire() {
-        for (long id : topology.reactors().keySet()) {
+        for (long id : List.copyOf(topology.reactors().keySet())) {
             var x = facts(topology.active().get(id));
             if (x != null) {
                 operation.fit(id, x);

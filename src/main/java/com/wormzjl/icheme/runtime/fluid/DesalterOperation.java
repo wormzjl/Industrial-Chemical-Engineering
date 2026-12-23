@@ -359,7 +359,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
                 double[] oilIn=taken.clone();oilIn[water]=0;
                 reading=new SaltEntry.Reading(saltIn,salt<0?0:landing.moved()[salt],hydIn,hyd<0?0:landing.moved()[hyd],r.wash,oilIn);
             }
-            held=held.plus(tags.set(kg));
+            held=held.plus(tags.adopt(kg));
         }
 
         // 4. The field's heat over the cycle, from its store: the store's loss is the contents' gain.
@@ -454,12 +454,12 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
                     boolean ion=free&&cls!=TagKind.TagClass.BOUND;
                     for(int w=0;w<row.length;w++)row[w]=ion&&w==water?row[w]*aqueous:n[w]>0?row[w]*Math.min(1,moles[w]/n[w]):0;
                 }
-                tg=tags.set(kg);
+                tg=tags.adopt(kg);
             }
             cut.moved(r.unit,nozzle,tick,true,moles,joule,s,tg);
             for(int w=0;w<n.length;w++)n[w]=Math.max(0,n[w]-moles[w]);
             energy-=joule;solids=solids.less(s);
-            if(tg!=null)held=tags.set(tags.less(held.kg(),tg.kg()));
+            if(tg!=null)held=tags.adopt(tags.less(held.kg(),tg.kg()));
         }
         var contents=new DesalterUnit.Held(new Account(n,energy),solids,held==null?null:AccountTags.of(held,c.tags(),tags));
         topology.desalter(cut.unit(r.unit).withContents(contents));
@@ -489,7 +489,7 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
         double left=1-drawn;
         return new Draw(moles,left>0?Math.min(1,aqueous/left):0);
     }
-    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.set(kg);}
+    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.adopt(kg);}
     /** The process seconds of island {@code island}'s slice: its cadence. */
     private double sliceSeconds(long island) {
         var i=coordinator.islands.get(island);

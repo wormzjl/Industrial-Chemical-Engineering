@@ -235,7 +235,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     private TagSet times(TagSet set, double share) {
         var kg = set.kg();
         for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= share;
-        return tags.set(kg);
+        return tags.adopt(kg);
     }
 
     /** Account {@code nozzle} of {@code unit}'s mass as of {@code t}, kg. */
@@ -587,7 +587,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
 
     /** A unit no longer registered as one leaves with its accounts and contents, booked as destroyed. */
     void retire() {
-        for (long id : ledger.all.get().keySet()) if (!kind.cut().test(topology.active().get(id))) remove(id);
+        for (long id : List.copyOf(ledger.all.get().keySet())) if (!kind.cut().test(topology.active().get(id))) remove(id);
     }
 
     void remove(long unit) {

@@ -95,8 +95,10 @@ public final class FiredHeaters {
     /** The formulas, atoms of C, H, N, O, S per molecule, for the flue's water; null: methane's. */
     private final double[][] formulas;
     private final Map<Long,Heater> heaters=new TreeMap<>();
-    /** The burners of each radiant coil: rebuilt on the cadence and when a lookup misses. */
+    /** The burners of each radiant coil: rebuilt when a lookup misses and the registrations moved since. */
     private final Map<Long,Long> byRadiant=new HashMap<>();
+    /** The registrations' version ({@link WorldTopologyLedger#version}) at the last rebuild: a coil with no burners misses at every decision. */
+    private long synced=-1;
 
     /**
      * @param heatingValues the network's lower heating values, J/mol, in its conserved order ({@link com.wormzjl.icheme.science.material.MaterialCatalog#heatingValues})
@@ -118,8 +120,9 @@ public final class FiredHeaters {
         this.worldAxis=worldAxis==null?null:List.copyOf(worldAxis);
     }
 
-    /** Follows the registrations: a heater for every burners registration, keyed by it; a gone one leaves. On the cadence and on a missed lookup. */
+    /** Follows the registrations: a heater for every burners registration, keyed by it; a gone one leaves. On a missed lookup. */
     void sync() {
+        synced=topology.version();
         var present=new HashSet<Long>();byRadiant.clear();
         for(var r:topology.active().values()){var d=r.device();if(!d.burner())continue;present.add(d.id());byRadiant.put(d.heat().partner(),d.id());
             heaters.computeIfAbsent(d.id(),Heater::new).radiant=d.heat().partner();}
@@ -132,7 +135,7 @@ public final class FiredHeaters {
     }
     private Heater ofRadiant(long id) {
         Long burners=byRadiant.get(id);
-        if(burners==null){sync();burners=byRadiant.get(id);}
+        if(burners==null&&synced!=topology.version()){sync();burners=byRadiant.get(id);}
         return burners==null?null:heaters.get(burners);
     }
 

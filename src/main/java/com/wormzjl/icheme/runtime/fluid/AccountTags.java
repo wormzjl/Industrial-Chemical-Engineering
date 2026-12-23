@@ -44,14 +44,14 @@ public record AccountTags(SortedMap<String,double[]> byId) {
      */
     public static TagSet onAxis(AccountTags t,TagModel axis) {
         if(t==null)return null;
-        var kg=new double[axis.tagCount()][axis.carrierCount()];
+        var kg=new double[axis.tagCount()][];
         for(var e:t.byId().entrySet()) {
             int q=index(axis,e.getKey());
             if(q<0){if(UNKNOWN.add(e.getKey()))com.wormzjl.icheme.IChemE.LOGGER.warn("account status=UNKNOWN_TAG tag={}: kept in the account, not moved",e.getKey());continue;}
             var a=e.getValue();if(a.length!=axis.carrierCount())throw new IllegalArgumentException("Account tag "+e.getKey()+" of "+a.length+" compounds on a list of "+axis.carrierCount());
             kg[q]=a;
         }
-        return axis.set(kg);
+        return axis.adopt(kg);
     }
     /** {@code set} on {@code axis} by tag id, a tag of all zeros left out; the ids of {@code previous} the catalog lacks kept as they were. */
     public static AccountTags of(TagSet set,AccountTags previous,TagModel axis) {

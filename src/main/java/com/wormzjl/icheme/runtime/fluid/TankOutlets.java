@@ -140,7 +140,7 @@ public final class TankOutlets {
         // A scope's moles are the stock's own, split by its state's phases (the tag pass's rule, TagTransport): a junction's
         // state is its buffer's property state, on another amount than the buffer the tags stand on.
         var buffer=node.inventory().moles();var total=state.totals();
-        var kg=new double[model.tagCount()][n];
+        var kg=new double[model.tagCount()][];
         for(int t=0;t<model.tagCount();t++) {
             var kind=model.tags().get(t).tagClass();
             for(int c=0;c<n;c++) {
@@ -151,12 +151,12 @@ public final class TankOutlets {
                 else if(kind==com.wormzjl.icheme.science.solute.TagKind.TagClass.DISSOLVED||oil[c]+aq[c]>0){sent=rows[0][c]+rows[1][c];share=(oil[c]+aq[c])/total[c];}
                 else{sent=rows[2][c];share=gas[c]/total[c];}
                 double scope=buffer[c]*share;
-                if(scope>0&&sent>0)kg[t][c]=have*sent/scope;
+                if(scope>0&&sent>0){if(kg[t]==null)kg[t]=new double[n];kg[t][c]=have*sent/scope;}
             }
         }
         var moles=new double[n];double oilMoles=0,aqueousMoles=0;
         for(int c=0;c<n;c++){moles[c]=rows[0][c]+rows[1][c]+rows[2][c];oilMoles+=rows[0][c];aqueousMoles+=rows[1][c];}
-        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.set(kg),moles,oilMoles,
+        var stock=new com.wormzjl.icheme.science.solute.StockContents.Stock(model.adopt(kg),moles,oilMoles,
                 aqueousMoles,rows[1][water]*model.molarMassAt(water),axis.kw(state.temperature()),state.temperature());
         var reading=com.wormzjl.icheme.science.solute.StockContents.of(axis,stock);
         if(reading==null)return null;

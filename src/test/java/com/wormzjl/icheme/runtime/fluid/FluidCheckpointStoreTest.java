@@ -155,6 +155,7 @@ class FluidCheckpointStoreTest extends CertifyingRig.Islands {
         var folder=temporary.resolve("dirty");var data=new FluidSavedData(rig.checkpoint(),topology.get(),key->key.on(model),directory(folder));
         data.bindCapture(()->new FluidSavedData.Capture(rig.checkpoint(),topology.get()));
         data.save(new CompoundTag(),null);
+        assertTrue(data.checkpoint().islands().isEmpty(),"a bound authority's saved islands are not kept");
         assertEquals(3,data.lastSave().payloadsEncoded());var first=files(folder);
         data.save(new CompoundTag(),null);var second=data.lastSave();
         assertEquals(0,second.payloadsEncoded(),"nothing changed: no unit written");assertEquals(0,second.stats().pack(),"no pack written");

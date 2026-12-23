@@ -414,11 +414,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** Whether this operation carries tags (WP7a): its axis has tag records. */
     private boolean tagged(){return tags.tagCount()>0;}
     /** {@code a} less {@code b} on the world tag axis: an account's row keeps its sign, every other row is never below 0. */
-    private TagSet less(TagSet a,TagSet b){return tags.set(tags.less(a.kg(),b.kg()));}
+    private TagSet less(TagSet a,TagSet b){return tags.adopt(tags.less(a.kg(),b.kg()));}
     /** {@code set} times {@code share} on the world tag axis. */
-    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.set(kg);}
+    private TagSet times(TagSet set,double share){var kg=set.kg();for(var row:kg)for(int c=0;c<row.length;c++)row[c]*=share;return tags.adopt(kg);}
     /** No tags on the world tag axis. */
-    private TagSet none(){return tags.set(new double[tags.tagCount()][axis.size()]);}
+    private TagSet none(){return tags.adopt(new double[tags.tagCount()][]);}
 
     /**
      * Stops unit {@code unit} (plan 4.1): one queued event ({@code submit}) releases what it holds and takes its ports out.
@@ -464,7 +464,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** An event committed: a running unit whose ports have all left stops. */
     public void committed() {
-        for(var u:topology.columns().values())if(u.running()&&!standing(u))stopped(u);
+        for(var u:List.copyOf(topology.columns().values()))if(u.running()&&!standing(u))stopped(u);
     }
     /** Whether a port of {@code u} stands in its island, or a queued event still places or removes one. */
     private boolean standing(ColumnUnit u) {

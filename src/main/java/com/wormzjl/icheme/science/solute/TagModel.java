@@ -131,6 +131,8 @@ public record TagModel(List<TagKind> tags, double[][] profile, double[] molarMas
     public boolean accountAt(int t) { return accounts[t]; }
     /** {@code kg} on this axis, a negative value accepted on an account only ({@link TagSet#of(double[][], int, boolean[])}). */
     public TagSet set(double[][] kg) { return TagSet.of(kg, carrierCount(), accounts); }
+    /** {@link #set} of an array made for this call and given up: not copied, a null row a row of zeros ({@link TagSet#adopt}). */
+    public TagSet adopt(double[][] kg) { return TagSet.adopt(kg, carrierCount(), accounts); }
     /**
      * The heaviest cut that may carry tag {@code t} and holds {@code amounts[c] > 0} (plan 5.4, decision D-e): the compound with
      * the largest {@link #cutLowerKelvinAt} (ties: the higher index) among those; a compound without a cut bound (the water,

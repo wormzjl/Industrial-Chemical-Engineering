@@ -307,21 +307,47 @@ public final class IslandSets {
         for(var p:solids.populations()){var crystal=p.material().crystal();if(crystal!=null)into.add(crystal.component());}
     }
     /**
-     * An island snapshot on the world list for presentation (V2 stage 5): the views, sight glasses, tank displays, heat
+     * Island snapshots on the world list for presentation (V2 stage 5): the views, sight glasses, tank displays, heat
      * presentation and instruments read every island on the world list, so the wire format (fluid-17) and the pickers do not
      * change. The island itself never sees it.
+     *
+     * <p>An island's stored graph and last interval are immutable and many readers present them (each bucket, a partner's
+     * bucket, a control scan, an instrument), so each is padded once and kept while the island holds that very object (batch
+     * 2026-12-23-codebase-optimization). The rest of a snapshot moves without them, so it is made at each read, and so is a
+     * certified island's preview graph, which is another at every tick. The owner lets an island go when it publishes or
+     * leaves ({@link #forget}). Server thread only.</p>
      */
-    static IslandCoordinator.Snapshot presented(IslandCoordinator.Snapshot s,FluidThermodynamics from,FluidThermodynamics world) {
-        if(same(from,world))return s;
-        // One axis map for the whole island (code base review R1), not one per node, boundary and stream.
-        int[] map=map(from,world);int width=world.componentCount();
-        var graph=paddedGraph(s.graph(),map,world);
-        var result=s.lastResult().map(r->{
-            var boundaries=new ArrayList<ConservativeTransport.BoundaryTransfer>(r.boundaries().size());for(var b:r.boundaries())boundaries.add(boundary(b,map,width));
-            var transfers=new ArrayList<PipeTransfer>(r.pipeTransfers().size());for(var t:r.pipeTransfers())transfers.add(new PipeTransfer(t.pipeId(),stream(t.forward(),map,width),stream(t.reverse(),map,width)));
-            return new PassiveIntervalSolver.Result(paddedGraph(r.graph(),map,world),r.advancedSeconds(),r.averageMassFlows(),r.acceptedSubsteps(),r.rejectedSubsteps(),r.pumpWorkJoule(),boundaries,
-                    r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),transfers,r.observations(),r.towers(),tagBoundaries(r.tagBoundaries(),map,width));
-        });
-        return new IslandCoordinator.Snapshot(s.id(),s.revision(),graph,s.clock(),result,s.status(),s.fences(),s.certificate(),s.payloadGeneration());
+    static final class Presented {
+        private record Padded(FluidThermodynamics from,FluidThermodynamics world,PassiveNetwork graph,PassiveNetwork shownGraph,
+                              PassiveIntervalSolver.Result last,Optional<PassiveIntervalSolver.Result> shownLast) {}
+        private final Map<Long,Padded> kept=new HashMap<>();
+
+        IslandCoordinator.Snapshot of(IslandCoordinator.Snapshot s,FluidThermodynamics from,FluidThermodynamics world) {
+            if(same(from,world))return s;
+            var held=kept.get(s.id());if(held!=null&&(held.from!=from||held.world!=world))held=null;
+            var last=s.lastResult().orElse(null);
+            boolean sameGraph=held!=null&&held.graph==s.graph(),sameLast=held!=null&&held.last==last;
+            var graph=sameGraph?held.shownGraph:null;var shownLast=sameLast?held.shownLast:null;
+            if(!sameGraph||!sameLast) {
+                // One axis map for the whole island (code base review R1), not one per node, boundary and stream.
+                int[] map=map(from,world);
+                if(!sameGraph)graph=paddedGraph(s.graph(),map,world);
+                // The interval an island last accepted ends on the graph it stands on.
+                if(!sameLast)shownLast=last==null?Optional.empty():Optional.of(paddedResult(last,last.graph()==s.graph()?graph:paddedGraph(last.graph(),map,world),map,world.componentCount()));
+                // A preview (payload generation 0) gives its interval alone.
+                boolean stored=s.payloadGeneration()!=0;
+                kept.put(s.id(),new Padded(from,world,stored?s.graph():held==null?null:held.graph,stored?graph:held==null?null:held.shownGraph,last,shownLast));
+            }
+            return new IslandCoordinator.Snapshot(s.id(),s.revision(),graph,s.clock(),shownLast,s.status(),s.fences(),s.certificate(),s.payloadGeneration());
+        }
+        void forget(long island){kept.remove(island);}
+        void clear(){kept.clear();}
+    }
+    /** Interval {@code r} padded onto the axis {@code map} of {@code width} entries, ending on {@code graph}, its own graph padded. */
+    private static PassiveIntervalSolver.Result paddedResult(PassiveIntervalSolver.Result r,PassiveNetwork graph,int[] map,int width) {
+        var boundaries=new ArrayList<ConservativeTransport.BoundaryTransfer>(r.boundaries().size());for(var b:r.boundaries())boundaries.add(boundary(b,map,width));
+        var transfers=new ArrayList<PipeTransfer>(r.pipeTransfers().size());for(var t:r.pipeTransfers())transfers.add(new PipeTransfer(t.pipeId(),stream(t.forward(),map,width),stream(t.reverse(),map,width)));
+        return new PassiveIntervalSolver.Result(graph,r.advancedSeconds(),r.averageMassFlows(),r.acceptedSubsteps(),r.rejectedSubsteps(),r.pumpWorkJoule(),boundaries,
+                r.rejectionReasons(),r.endpointModes(),r.endpointHeads(),r.endpointFlows(),transfers,r.observations(),r.towers(),tagBoundaries(r.tagBoundaries(),map,width));
     }
 }
