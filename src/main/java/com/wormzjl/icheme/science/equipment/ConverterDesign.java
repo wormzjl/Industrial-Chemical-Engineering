@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Orientation;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.Mesh.Frame;
 import com.wormzjl.icheme.science.equipment.Mesh.Material;
+import com.wormzjl.icheme.science.math.DeterministicMath;
 
 import java.util.List;
 
@@ -25,7 +26,7 @@ import java.util.List;
  * smaller an atmospheric shell under a cone roof with an open vent at its apex; either with the optional level gauge's
  * place on its front ({@link #gauge}); on a gas converter a pressure vessel on a skirt under a 2:1 head with stiffening
  * rings, and on its apex a flanged stub where a pressure safety valve mounts (owner 2026-11-12: "for gas variant, a PSV
- * needs to be installable").
+ * needs to be installable"). From {@link #WALKED_ROOF} across a player climbs to the roofs ({@link #access}).
  */
 final class ConverterDesign extends UnitDesign {
     /**
@@ -45,11 +46,13 @@ final class ConverterDesign extends UnitDesign {
         // layout 3: its process tank from 4 m is the floating-roof tank (same batch); layout 4: the slab reaches under that
         // tank's ladder (batch 2026-12-03-performance-mod-compat, posted-case follow-up).
         // Layout 5 (liquid) and 3 (gas): the closed service conduit joints (34a2b899b, batch 2026-12-04-test-world-pump-control).
+        // Layout 6 (liquid) and 4 (gas): the ladder, roof rails and ways over of {@link #access} in place of the catwalk
+        // (batch 2026-12-22-model-texture-review, structural faults). No nozzle moved.
         super(new Sizes(1, 20, 1,
                 2, 24,
                 0, 0,
                 Orientation.VERTICAL, "converter.diameter", null, null, false,
-                gas ? 3 : 5));
+                gas ? 4 : 6));
         this.gas = gas;
     }
 
@@ -238,25 +241,7 @@ final class ConverterDesign extends UnitDesign {
             TubeSupport.draw(u.mesh, clip, Math.sqrt(2) * .02, 4, new double[]{0, 1, 0}, run - SLAB);
         }
 
-        // A catwalk from roof to roof where the shells stand 4 m or more: its deck, two rails each side on posts. A floating-roof
-        // process tank takes it at its top angle onto its rim's safety grating; one whose rim is open to its rolling ladder
-        // takes none (the catwalk would end over the open tank).
-        if (h >= 4 && (floating == null || !floating.rollingLadder())) {
-            double w = .4, x0 = xl + r - .05, edge = r + FloatingRoofParts.TOP_ANGLE;
-            double x1 = floating == null ? xr - Math.sqrt(r * r - w * w) + .05 : xr - Math.sqrt(edge * edge - w * w);
-            // Its grating lies 5 mm over the roofs it overlaps: in their plane it would flicker.
-            u.box(new double[]{x0, top - .05, zc - w}, new double[]{x1, top + .005, zc + w}, Material.GRATING, true);
-            int posts = Math.max(2, (int) Math.ceil((x1 - x0) / 1.5) + 1);
-            for (int s = -1; s <= 1; s += 2) {
-                u.mesh.bar(new double[]{x0, top - .12, zc + s * (w - .05)}, new double[]{x1, top - .12, zc + s * (w - .05)}, .1, new double[]{0, 1, 0}, Material.STEELWORK);
-                for (double rail : new double[]{.55, 1.05})
-                    u.mesh.bar(new double[]{x0, top + rail, zc + s * w}, new double[]{x1, top + rail, zc + s * w}, .04, new double[]{0, 1, 0}, Material.HANDRAIL);
-                for (int i = 0; i < posts; i++) {
-                    double x = x0 + (x1 - x0) * i / (posts - 1);
-                    u.mesh.bar(new double[]{x, top, zc + s * w}, new double[]{x, top + 1.05, zc + s * w}, .04, new double[]{1, 0, 0}, Material.HANDRAIL);
-                }
-            }
-        }
+        access(u, d, r, xl, xr, zc, top, floating);
 
         // The Forge fluid's port: a square flanged pad low on the Forge tank's front, its face on the nearest block face in
         // front of the wall (flush with it on a tank an odd number of metres across).
@@ -300,10 +285,88 @@ final class ConverterDesign extends UnitDesign {
                 strip(u, axis, sign, wall, .05, lo - .05, hi + .05, SLAB, SLAB + .12);
                 strip(u, axis, sign, wall, .05, lo - .05, hi + .05, top - .08, top);
             }
-        var up = Frame.of(new double[]{x, 0, z}, 1, 1);
+        // The hatch: beside the way across on a roof that is walked on ({@link #access}).
         double hatch = ProcessUnit.clamp(.15 * 2 * r, .12, .45);
+        var up = Frame.of(new double[]{x, 0, 2 * r < WALKED_ROOF ? z : z + Math.max(1.1, .5 * r)}, 1, 1);
         u.mesh.cylinder(up, hatch, top, top + .12, 12, Material.FLANGE);
         u.mesh.bolts(up, 2 * hatch, .7 * hatch, hatch, top + .12, 1, Material.BOLT);
+    }
+
+    /** The least tank whose roof a player walks on, m: a smaller one's hatch is reached from the ground beside it. */
+    static final double WALKED_ROOF = 4;
+
+    /**
+     * The access from {@link #WALKED_ROOF} across, on shells of 4 m or more: a caged ladder up the Forge tank's side in the
+     * bay, a handrail round its roof, and the way over to the process tank. A compact floating-roof tank takes a catwalk onto
+     * its rim's safety grating. A gas converter's vessel takes a stair on the Forge tank's roof up to a bridge over the head,
+     * and a railed platform round the safety valve on its apex.
+     */
+    private void access(ProcessUnit u, double d, double r, double xl, double xr, double zc, double top, FloatingRoofParts.Plan floating) {
+        if (d < WALKED_ROOF || u.shape.tangentLength() < 4) return;
+        double wall = xl + r, up = top - Access.DECK, over = floating == null ? 0 : r + FloatingRoofParts.TOP_ANGLE, half = .5;
+        boolean catwalk = floating != null && !floating.rollingLadder();
+        // The ladder stands behind the way over, from the slab to the roof.
+        double zl = zc + 1.25;
+        var side = new Access.Line(new double[]{wall, 0, zc - r}, new double[]{0, 0, 1}, new double[]{1, 0, 0}, 2 * r);
+        u.climb(side, SLAB, top, zl - (zc - r));
+        double[] ladder = {zl - (zc - r) - Access.WALK_THROUGH, zl - (zc - r) + Access.WALK_THROUGH};
+        // The roof's rails, along its edges: each side's runs corner to corner.
+        for (int s = 0; s < 4; s++) {
+            double[] out = s == 0 ? new double[]{1, 0, 0} : s == 1 ? new double[]{0, 0, 1} : s == 2 ? new double[]{-1, 0, 0} : new double[]{0, 0, -1};
+            double[] along = {-out[2], 0, out[0]};
+            var edge = new Access.Line(new double[]{xl + r * (out[0] - along[0]), 0, zc + r * (out[2] - along[2])}, along, out, 2 * r);
+            if (s > 0) u.rails(edge, up, 0, false, false);
+            else if (catwalk) u.rails(edge, up, 0, false, false, r - half, r + half, ladder[0], ladder[1]);
+            else u.rails(edge, up, 0, false, false, ladder[0], ladder[1]);
+        }
+        if (catwalk) {
+            double x1 = xr - Math.sqrt(over * over - half * half);
+            bridge(u, wall - .1, x1, zc, up + .01, half);
+            return;
+        }
+        if (!gas) return;
+        // The platform round the apex: its hole clears the safety valve and the blanketing valve in front of it.
+        // A vessel under 8 m across takes the half towards the bridge: the whole ring would reach past its shell.
+        double crown = top + r / 2, level = crown + .15, deck = level + Access.DECK, hole = 1.4, edge = hole + 1.15, sweep = r < 4 ? Math.PI / 2 : Math.PI;
+        var ring = new Access.Arc(xr, zc, hole - Access.GAP, Math.PI - sweep, Math.PI + sweep, edge, Access.Arc.step(edge));
+        double mid = sweep * edge, gap = half + .05;
+        u.platform(ring, level, edge - hole + Access.GAP, Access.RAILED | Access.WALL_EDGE, r < 4, r < 4, mid - gap, mid + gap);
+        // Its inner edge is railed too: past it a player would walk down over the open side of the dome.
+        if (r < 4) u.rails(ring, level, Access.GAP + Access.RAIL_BAND, false, false);
+        int legs = r < 4 ? 4 : 6;
+        for (int k = 0; k < legs; k++) stand(u, xr, zc, r, top, Math.min(edge - .25, .85 * r), Math.PI - sweep + 2 * sweep * (k + .5) / legs, level);
+        // The stair on the Forge tank's roof, its head over the roof's edge; the bridge from it over the head.
+        double rise = deck - top, run = Math.ceil(rise / ProcessUnit.STAIR_RISE - 1e-9) * ProcessUnit.STAIR_GOING, head = wall - .4;
+        u.stair(head - run, zc, 0, 1, 2 * half, top, deck);
+        bridge(u, head, xr - Math.sqrt(edge * edge - half * half), zc, level, half);
+        for (int s = -1; s <= 1; s += 2) u.post(head - .05, zc + s * (half - .06), top, level, .1, true);
+        // Posts from the head under the bridge, every 4 m or less.
+        double first = xr - .93 * r, last = xr - edge;
+        int bents = last - first < 1 ? 0 : (int) Math.ceil((last - first) / 4);
+        for (int k = 0; k < bents; k++) {
+            double x = first + (last - first) * k / bents, rho = xr - x;
+            for (int s = -1; s <= 1; s += 2) stand(u, xr, zc, r, top, Math.sqrt(rho * rho + .44 * .44), Math.PI + s * DeterministicMath.atan2(-.44, rho), level);
+        }
+    }
+
+    /** A post from the 2:1 head at radius {@code rho} and angle {@code t} up to a deck's underside at {@code level}, on a pad lying on the head. */
+    private static void stand(ProcessUnit u, double x, double z, double r, double top, double rho, double t, double level) {
+        double c = DeterministicMath.cos(t), s = DeterministicMath.sin(t), h = Math.sqrt(r * r - rho * rho), foot = top + h / 2;
+        double[] at = {x + rho * c, foot, z + rho * s}, normal = Mesh.unit(rho * c, 2 * h, rho * s), across = {-s, 0, c};
+        u.mesh.bar(new double[]{at[0], foot - .05, at[2]}, new double[]{at[0], level + .01, at[2]}, .09, across, Material.STEELWORK);
+        u.mesh.block(at, Mesh.scale(across, .12), Mesh.scale(normal, .03), Mesh.scale(Mesh.cross(across, normal), .12), Material.STEELWORK);
+    }
+
+    /** A bridge along x from {@code x0} to {@code x1} on {@code z}, {@code half} wide either side, railed both sides, on two stringers. */
+    private static void bridge(ProcessUnit u, double x0, double x1, double z, double level, double half) {
+        double width = 2 * half + Access.GAP;
+        var far = new Access.Line(new double[]{x1, 0, z - half - Access.GAP}, new double[]{-1, 0, 0}, new double[]{0, 0, 1}, x1 - x0);
+        u.platform(far, level, width, Access.RAILED | Access.NARROW_SIDE, false, false);
+        var near = new Access.Line(new double[]{x0, 0, z + half + Access.GAP}, new double[]{1, 0, 0}, new double[]{0, 0, -1}, x1 - x0);
+        u.rails(near, level, width, Access.NARROW_SIDE, false, false);
+        Access.toeBoard(u.mesh, near, level, width);
+        for (int s = -1; s <= 1; s += 2)
+            u.mesh.bar(new double[]{x0, level - .08, z + s * (half - .06)}, new double[]{x1 + .05, level - .08, z + s * (half - .06)}, .16, new double[]{0, 1, 0}, Material.STEELWORK);
     }
 
     /** A painted strip {@code proud} of the wall at {@code wall} on frame axis {@code axis} towards {@code sign}, from a0 to a1 across and y0 to y1. */

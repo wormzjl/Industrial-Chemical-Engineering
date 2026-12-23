@@ -92,19 +92,72 @@ arrows gone from 14 short necks; necks and stair feet that ran out of their cell
 example the steam turbine's bare pipe 4,141 to 2,875 polygons because its crossover is jacketed, the pumps' fittings 1,440 to
 2,140 because their flanges are bolted pairs).
 
-**Left for the owner**, each adds or removes structure or moves a port:
+**Left for the owner**, each adds or removes structure or moves a port (six more were here; they are built, next section):
 
 | Where | What is wrong |
 |---|---|
-| Fluidized-bed gasifier | The feed hoppers' lugs end in the air 2 m from the nearest beam; the syngas cooler's two beams end in the air; the ash lock stands on four thin legs without foot plates or a ring beam. |
-| Fluid and gas converter | The catwalk ends against the bare dome; the tank's roof has no rail or ladder. |
-| Combustion engine | The fuel line ends on the bare crankcase wall, with no valve or fitting. |
-| Storage sphere | The wound stair has no bracket to a leg between grade and the top landing. |
-| Grate boiler | The flue duct's wall is set forward of the duct. |
-| Tandem condensing steam turbine | The exhaust port stands behind the casing's end. |
 | Outfall headwall and apron, intake bell | Drawn, but not in the game. |
 | Motors from 1,400 kW, generators, combustion engines | Their boxes keep empty rows of cells on one side, a 7 MW engine four. `ProcessUnitTest.everyNozzleLeavesAFreeBlockForItsPipe`, which the lane leaves out, fails on them on `main` too. Taking the rows away moves ports. |
 | Air cooler, 5 m tubes | It carries no safety sign, on `main` neither. |
+
+### Built (owner, 2026-12-23: "All six machines", then "All, turbine A")
+
+Six structural faults, drawn first as before and after sheets the owner picked from. The turbine had two forms: A, the
+port one block forward; B, the port kept and an exhaust chest round it.
+
+| Machine | Fault | What changed |
+|---|---|---|
+| Fluidized-bed gasifier | The feed hoppers' lugs ended in the air 2 m from a beam; the syngas cooler's and the cyclones' beams ended in the air; the ash lock stood on four thin legs. | Each hopper and cyclone stands on four brackets on two beams that frame into girders between the columns (`bracket`, `stackFloor`, `cycloneFloor`); the cooler's beams have girders at both ends; the ash lock has a stand with footings, base plates, a ring beam and crossed rods. Guides hold the stack's vent and nitrogen lines. The dipleg's end lies whole inside the shell (a slit of 286 cm² on the 6 m unit). |
+| Fluid and gas converter | The catwalk ended against the bare dome; the tank's roof had no rail or ladder. | From 4 m across (`WALKED_ROOF`, `access`): a caged ladder in the bay and a rail round the Forge tank's roof. A compact floating-roof tank keeps a catwalk to its rim. A gas vessel gets a stair on the roof, a bridge over its head and a railed platform at the safety valve. Under 4 m the catwalk is gone. The roof hatch stands beside the stair. |
+| Combustion engine | The fuel line ended on the bare crankcase. | `engineFuel`: an isolating valve on a bolted pad, a duplex filter, a rail along each bank with a branch into every cylinder. |
+| Storage sphere | The wound stair had no support between grade and the landing. | `stairSupports`: an arm with a knee brace at each leg it passes, then a crossbeam on two struts to the shell every 3 m. |
+| Grate boiler | The flue duct's back wall stood forward of the duct on wide units. | The wall closes the duct at every size; its special case is gone. |
+| Tandem condensing steam turbine | The exhaust port stood behind the LP hood's crown. | Form A: the port stands on the last cell centre the crown reaches, one block forward for HP and VHP steam above 45 MW and for MP steam above 100 MW. **A placed one's exhaust pipe parts by one block** (approved with the pick). No other port moves. |
+
+**Cells.** 275 layouts (every size of the seven kinds at their least and greatest length and support; 24 turbine duties)
+against `96706a704`. Layout revisions raised on all seven kinds.
+
+| Kind | Shell cells, net | Most added, most dropped | Ports moved |
+|---|---|---|---|
+| Fluidized-bed gasifier | +3.0 to +15.2 % | 435, 88 | none |
+| Gas converter | -1.4 to +12.3 % | 342, 10 | none |
+| Fluid converter | -1.9 to +8.4 % | 178, 8 | none |
+| Combustion engine | 0 to +1.5 % | 3, 0 | none |
+| Grate boiler | 0 to +0.4 % | 12, 0 | none |
+| Storage sphere | 0 to +0.2 % | 4, 0 | none |
+| Steam turbine | 0 | 0, 0 | the exhaust, 10 of 24 duties, one block |
+
+The fault search over 39 scenes of the seven kinds, their smallest and largest sizes among them, finds two slits of 60 cm² on
+the gasifier, both there before.
+
+**Faults of the drafts, found and fixed before they were kept.**
+
+- The ash lock's footings stood in the block of the ash outlet's pipe on units up to 3 m (the layout test); its legs stand
+  0.11 m further out.
+- A player could walk round a converter's roof outside its rail, 0.1 m in from the edge; and from the half platform of a gas
+  vessel under 8 m down over the open side of the dome (a walk of the collision from the ladder's landing, nine sizes). The rail
+  stands on the edge and the half platform's inner side is railed. The stair, bridge and platform are walked from end to end
+  at every size tried, and the only way down from a gas converter's roof is its ladder.
+- A compact floating-roof tank's rim has no rail, as on the storage tank it is drawn from; not changed.
+
+**References moved.** `layouts.txt`: 27 rows, 11 with other cells and 16 with only the revision; of the ports, the exhaust of
+the 300 MW HP turbine, z 21 to 20. `pipe-reflections.csv` (polygons at normal detail; the low detail moves alike):
+
+| Kind | Pipe | Fittings | Clad pipe | Body |
+|---|---|---|---|---|
+| Combustion engine | 3,968 to 4,984 | 216 | 0 | 7,881 to 8,667 |
+| Steam turbine | 2,875 to 2,867 | 2,721 | 0 | 15,223 |
+| Fluid converter | 136 | 14 | 0 | 22,278 to 28,183 |
+| Gas converter | 162 | 302 | 0 | 21,934 to 32,617 |
+| Grate boiler | 1,572 | 72 | 84 | 30,562 to 30,548 |
+| Fluidized-bed gasifier | 7,730 | 825 to 1,113 | 911 to 937 | 48,782 to 49,837 |
+
+Each row is the sum of the kind's recorded sizes. `ProcessUnitTest.walkedAndClimbed` now also takes a roof one stands on as a
+stair's foot (the gas converter's stair starts on the Forge tank).
+
+**References looked at.** Engine: fuel hoses with isolating valves and duplex filters in the makers' manuals (Cummins,
+Caterpillar D379 to D399). Sphere: photos of spheres in Pforzheim, Gelsenkirchen and Omera's plant. No photo was found of a sphere's stair
+brackets, of a hopper stack on beams or of a hood with its exhaust on top: those three follow ordinary steelwork.
 
 ## Finish: sprites and paint, no polygons
 
