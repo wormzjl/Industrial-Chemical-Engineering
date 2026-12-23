@@ -306,6 +306,6 @@ compounds its network does not list gives itself a new revision (`UnitCut.grow`)
   the mass that passed (measured).
 - Tried, not built: the balance in mass, and the plan that makes the valve pass what the loop asks. Feed 227 to 230 C, steam 0.35 kg/s, no solve pending. The mass balance alone does not cure it.
 
-**Tests.** Picks since `390581dd6`: 74 tests in 21 classes, all passed; the three picked again after the last code change passed too. No `FULL` line.
+**Tests.** Picks since `390581dd6`: 74 tests in 20 classes, all passed; the three picked again after the last code change passed too. No `FULL` line.
 
 **Not verified.** Both reviews on the final engine changes. A closed bypass was built and joined once, never opened. The sheet here has no gas purifier; the batch branch's has. Nothing was seen in a client.
