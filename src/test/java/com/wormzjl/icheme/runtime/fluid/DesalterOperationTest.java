@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.equipment.ReliefValveGeometry;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.world.level.block.VesselPorts;
 import net.minecraft.core.BlockPos;
@@ -353,12 +354,12 @@ class DesalterOperationTest {
         for (int i = 0; i < n; i++) worst = Math.max(worst, Math.abs(end[i] - start[i] - bookings.in[i] + bookings.out[i]) / through);
         double energy = Math.abs(end[n] - start[n] - bookings.in[n] + bookings.out[n] - given) / Math.max(Math.abs(bookings.in[n]), Math.abs(given));
         var reading = w.cut.operation().reading(id);
-        System.out.println("UNIT_FILL firstOilCredit=" + first + " volumeBefore=" + before + " capacity=" + capacity + " volume=" + volume(w, id) + " gas=" + reading.gas() + " T=" + reading.temperature()
+        System.out.println("UNIT_FILL firstOilCredit=" + first + " volumeBefore=" + before + " capacity=" + capacity + " volume=" + volume(w, id) + " gas=" + reading.volumes()[0] + " T=" + reading.temperature()
                 + " moles=" + worst + " energy=" + energy + " heat=" + given);
         assertTrue(first > 0, "the oil outlet is credited once the vessel is full");
         assertTrue(before >= capacity - .5, "no oil credit before the vessel is full: " + before + " of " + capacity);
         assertEquals(capacity, volume(w, id), .5, "the vessel full");
-        assertFalse(reading.gas(), "no gas on a gas-free feed");
+        assertEquals(0, reading.volumes()[0], "no gas on a gas-free feed");
         assertTrue(worst <= 1e-9, "the fill's moles close: " + worst);
         assertTrue(energy <= 1e-9, "the fill's energy closes: " + energy);
         assertEquals(0, w.cut.overdrawn(), "no account overdrawn");
@@ -751,12 +752,61 @@ class DesalterOperationTest {
     }
 
     /**
+     * Batch 2026-12-23-desalter-rest: a desalter at a steady load leaves its lines at rest. This one's oil turns over in 128
+     * cycles, so 800 cycles in, the start is down to two thousandths of itself: over sixty cycles its inlets' lines stand
+     * certified at every one, and its outlets' at nine tenths of them at least (measured: two wakes, a cycle apart, as the
+     * account's drift passes the deadband). When an outlet took its account's makeup at every wake, that makeup swung about the
+     * credit's by the deadband, and the line woke every two to five cycles for good.
+     */
+    @Test
+    void aSteadyDesaltersLinesRest() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .06, 14e5, 20, .05, 14e5);
+        w.runTo(80000);
+        var awake = new java.util.EnumMap<DesalterCut.Nozzle, Integer>(DesalterCut.Nozzle.class);
+        for (var n : DesalterCut.Nozzle.values()) awake.put(n, 0);
+        for (int k = 0; k < 60; k++) {
+            w.runTo(w.ledger.onlineTick() + DesalterOperation.CYCLE_TICKS);
+            for (var n : DesalterCut.Nozzle.values())
+                if (!w.coordinator.certified(w.registry.portOwner(DesalterCut.identity(id, n, true)))) awake.merge(n, 1, Integer::sum);
+        }
+        System.out.println("DESALTER_REST awake of 60 cycles " + awake);
+        for (var n : DesalterCut.Nozzle.values()) assertTrue(awake.get(n) <= (n.inlet() ? 0 : 6), n + " line awake " + awake.get(n) + " of 60 cycles");
+    }
+
+    /**
+     * Batch 2026-12-23-desalter-rest: an inlet whose line brings less than its valve allows rests through a change of what the
+     * valve allows, since the valve stands wide open under both, and wakes where the new rate is below what the line brings. A
+     * column's feed limit fell slowly from 283 to 242 kg/s over a line that brought 159, and woke it (measured).
+     */
+    @Test
+    void anInletWithItsValveWideOpenRestsThroughAChangeOfItsSet() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .06, 1.02e6, 60, 0, 14e5);
+        long port = DesalterCut.identity(id, DesalterCut.Nozzle.CRUDE, true);
+        w.runTo(1000);
+        while (w.ledger.onlineTick() < 40000 && !w.coordinator.certified(w.registry.portOwner(port))) w.runTo(w.ledger.onlineTick() + DesalterOperation.CYCLE_TICKS);
+        long island = w.registry.portOwner(port), now = w.ledger.onlineTick();
+        double brought = w.cut.rate(w.cut.portOf(id, DesalterCut.Nozzle.CRUDE), w.cut.operation().nextCycle(id) - DesalterOperation.CYCLE_TICKS, true);
+        System.out.printf(java.util.Locale.ROOT, "DESALTER_WIDE_OPEN certified by %d; the line brings %.3f of 60 kg/s%n", now, brought);
+        assertTrue(w.coordinator.certified(island), "the crude line rests");
+        assertTrue(brought > 1 && brought < 45, "the line sets the flow: " + brought);
+        for (double set : new double[]{50, 70, brought / 2}) {
+            w.coordinator.portPlanned(island, port, false, now, n -> new PortPlan(n.id(), n.id(), set, 0, null));
+            w.coordinator.flushPortWakes();
+            assertEquals(set > brought, w.coordinator.certified(island), "at rest under a set of " + set + " kg/s");
+        }
+    }
+
+    /**
      * Gate 8: a feed with gas at the set. The crude carries 5 % nitrogen by mole, of which about 3.6 % stands as gas at the
      * set (computed: nitrogen dissolves in an alkane at about 1.4e-3 mole fraction per atm at 298 K, so 1 % dissolved whole
-     * at 10 bar, measured at the build). Each cycle
-     * the table holds a gas phase (the status's GASSING) and the field gives no power (its drops NO_FIELD). The gas leaves
-     * with the oil: after each cycle's draw the contents hold less gas than two cycles of the nitrogen that entered would make
-     * as an ideal gas at the set; at least 99 % of the nitrogen that leaves leaves by the oil outlet (computed from Henry's
+     * at 10 bar, measured at the build). The field runs (owner, 2026-12-23: the oil outlet is on the top, so the gas leaves
+     * there and liquid stands between the grids). The gas leaves
+     * with the oil: after each cycle's draw the contents hold less than a tenth of the gas the nitrogen of a cycle would make
+     * as an ideal gas at the set, and each cycle's oil credit carries the same nitrogen to 1 %; at least 99 % of the nitrogen that leaves leaves by the oil outlet (computed from Henry's
      * law: about 0.3 % dissolves in the brine's water at 10 bar); and the nitrogen closes on the bookings, 1e-9 relative.
      */
     @Test
@@ -775,7 +825,7 @@ class DesalterOperationTest {
         bookings.read(w, id);
         bookings.reset();
         double start = held(w, id)[nitrogen], gas = 0, field = 0, temperature = 0;
-        boolean gassing = true;
+        double least = Double.POSITIVE_INFINITY, most = 0;
         long cycle = w.cut.operation().nextCycle(id), from = w.ledger.onlineTick();
         int cycles = 0;
         while (w.ledger.onlineTick() < from + 20L * DesalterOperation.CYCLE_TICKS) {
@@ -787,19 +837,21 @@ class DesalterOperationTest {
                 cycles++;
                 var r = w.cut.operation().reading(id);
                 gas = Math.max(gas, r.volumes()[0]);
-                gassing &= r.gas();
-                field = Math.max(field, r.field());
+                field = field == 0 ? r.field() : Math.min(field, r.field());
+                double credit = w.cut.lastCredit(w.cut.portOf(id, DesalterCut.Nozzle.OIL), next).moles()[nitrogen];
+                least = Math.min(least, credit);
+                most = Math.max(most, credit);
                 temperature = r.temperature();
             }
         }
         double in = bookings.in[nitrogen], oil = bookings.by[DesalterCut.Nozzle.OIL.ordinal()][nitrogen], brine = bookings.by[DesalterCut.Nozzle.BRINE.ordinal()][nitrogen];
         double closes = Math.abs(held(w, id)[nitrogen] - start - in + oil + brine) / in;
-        double bound = 2 * in / cycles * 8.314462618 * temperature / SET;
-        System.out.println("UNIT_GAS cycles=" + cycles + " gas=" + gas + " bound=" + bound + " gassing=" + gassing + " field=" + field + " in=" + in + " oil=" + oil + " brine=" + brine
+        double bound = .1 * in / cycles * 8.314462618 * temperature / SET;
+        System.out.println("UNIT_GAS cycles=" + cycles + " gas=" + gas + " bound=" + bound + " credit=" + least + ".." + most + " field=" + field + " in=" + in + " oil=" + oil + " brine=" + brine
                 + " oilShare=" + oil / (oil + brine) + " closes=" + closes + " T=" + temperature + " notices=" + w.cut.operation().reading(id).notices());
         assertTrue(cycles >= 19, "the cycles ran: " + cycles);
-        assertTrue(gassing, "the table holds gas at every cycle (GASSING)");
-        assertEquals(0, field, 0, "no field power while the contents hold gas (NO_FIELD)");
+        assertEquals(com.wormzjl.icheme.science.fluid.network.DesalterField.power(SMALL.gridArea(), temperature), field, 1e-3 * field, "the field runs at every cycle");
+        assertTrue(most - least < .01 * most, "the gas leaves evenly: " + least + ".." + most + " mol a cycle");
         assertTrue(gas < bound, "the gas leaves with the oil: " + gas + " m³ against " + bound);
         assertTrue(oil >= .99 * (oil + brine), "the nitrogen leaves by the oil outlet: " + oil + " of " + (oil + brine));
         assertTrue(closes <= 1e-9, "the nitrogen closes: " + closes);

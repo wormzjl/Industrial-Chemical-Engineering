@@ -475,15 +475,13 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                         com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycleBytes.add(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() - bytes);
                     }
                     byCycle.remove(r);
+                    long tick = r.nextCycle;
                     r.nextCycle += CYCLE_TICKS;
                     // a run the cycle forgot (its unit gone) stays out of the index
                     if (runs.get(r.unit) != r) break;
                     byCycle.add(r);
                     save(r);
-                    cut.cycled(r.unit);
-                    cut.flushWakes();
-                    cut.growOutlets(r.unit);
-                    cut.reweigh(r.unit);
+                    cut.cycled(r.unit, tick);
                 }
             }
         } finally {
@@ -673,7 +671,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         // the control loops' planned quench sets replace the stored ones for the cycle and the tables it asks
         var x = cut.planned(r.unit, reg.spec().reactor());
         fit(r.unit, reg.spec().reactor());
-        cut.replanned(r.unit, tick);
         double C = time().seconds(CYCLE_TICKS);
         var notices = new ArrayList<String>();
         var conditions = EnumSet.noneOf(BedCycle.Condition.class);
@@ -687,8 +684,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             r.shown = new Shown(tick, null, BedTable.enums(conditions, BedCycle.Condition.class), Set.of(), List.copyOf(notices), 0, 0, false);
             return;
         }
-        Long effluent = owner.apply(ReactorCut.identity(r.unit, ReactorCut.Nozzle.EFFLUENT, true));
-        double share = Math.max(0, Math.min(1, cut.room(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, effluent == null ? 0 : sliceSeconds(effluent))));
+        double share = cut.room(r.unit, ReactorCut.Nozzle.EFFLUENT, tick);
         if (share < 1) notices.add(EFFLUENT_FULL + ": the effluent line takes less than the bed gives; its account fills");
         var feed = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.FEED, tick), share, tags);
         var hydrogen = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.HYDROGEN, tick), share, tags);
@@ -1871,11 +1867,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 out[z] = Activity.of(w.pellets().get(z), zone.state(), w.conditions().get(z).cokeReference()).sites();
         }
         return out;
-    }
-
-    private double sliceSeconds(long island) {
-        var i = coordinator.islands.get(island);
-        return i == null ? 0 : time().seconds(i.clock.snapshot().cadenceTicks());
     }
 
     // ---------------- reads ----------------

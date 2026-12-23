@@ -29,8 +29,8 @@ import java.util.List;
  * below that pressure is noted, as its valve cannot pass it. A liquid-full lying vessel ({@code diameter} by {@code length}, the constructor's 3.5 by 16 m by
  * default) at its inlet's pressure less a drop, or at a set pressure. Its field ({@code field} "on", the default) draws
  * {@link DesalterField#power} over its plan area at the vessel's temperature, and that power enters the liquid; the drops
- * settle as {@link DesalterField#field} gives them at the oil's carrier viscosity. With the field off, or a gas phase in the vessel (gas shorts the grids, the world's
- * rule, with a notice), there is no power and the drops are {@link Separation#NO_FIELD}. The oil outlet carries the water
+ * settle as {@link DesalterField#field} gives them at the oil's carrier viscosity. With the field off, or no liquid in the vessel,
+ * there is no power and the drops are {@link Separation#NO_FIELD}. The oil outlet carries the water
  * the oil layer does not settle and the brine the oil its water layer does not (the world's {@link Separation#carried}, on
  * {@link DesalterField#numbers}); a gas leaves with the oil. The water's ions leave with the brine.
  */
@@ -111,7 +111,6 @@ public final class DesalterUnit implements UnitModel {
                 if (DesalterField.holds(heated.state())) held = heated;
                 else power = 0;
             }
-            if (on && power == 0) report.note(Note.warning(u.id(), "desalter.gas"));
             report.duty(held.enthalpy() - in.enthalpy());
             report.reading("power", power);
             report.reading("temperature", held.temperature());

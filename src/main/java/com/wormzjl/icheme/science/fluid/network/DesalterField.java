@@ -6,8 +6,9 @@ import com.wormzjl.icheme.science.math.DeterministicMath;
 /**
  * An electric desalter's field (batch 2026-11-16-solute-reaction-system, WP6 P2): the power its grids draw and the drops
  * the field leaves to settle. The field's current rises with the oil's conductivity, so its power rises with temperature:
- * {@link #AREA_POWER} per m² of plan area at {@link #REFERENCE}, doubling every {@link #DOUBLING}. Gas between the grids
- * shorts them: no field.
+ * {@link #AREA_POWER} per m² of plan area at {@link #REFERENCE}, doubling every {@link #DOUBLING}. Gas in the vessel rises to
+ * its top and leaves there with the oil, so liquid stands between the grids whatever the crude brings (owner, 2026-12-23;
+ * before, any gas shorted them).
  */
 public final class DesalterField {
     /** The field's power per m² of plan area at {@link #REFERENCE}, W/m². */
@@ -52,9 +53,9 @@ public final class DesalterField {
         return power(area, RATED);
     }
 
-    /** Whether a desalter in {@code committed} state holds a field: liquid between its grids and no gas phase. */
+    /** Whether a desalter in {@code committed} state holds a field: liquid between its grids. */
     public static boolean holds(FluidThermodynamics.State committed) {
-        return committed != null && committed.volume() > 0 && !FluidThermodynamics.holdsPhase(committed, FluidThermodynamics.GAS);
+        return committed != null && committed.volume() > 0 && (FluidThermodynamics.holdsPhase(committed, FluidThermodynamics.OIL) || FluidThermodynamics.holdsPhase(committed, FluidThermodynamics.AQUEOUS));
     }
 
     /**

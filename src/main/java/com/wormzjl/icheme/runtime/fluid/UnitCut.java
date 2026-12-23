@@ -15,8 +15,8 @@ import com.wormzjl.icheme.science.solute.TagModel;
 import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.DoubleFunction;
 import java.util.function.LongFunction;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The line side of a unit that meets its islands at ports of its own ({@link DesalterCut}, {@link BoilerCut},
@@ -178,31 +178,43 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         return plans == null ? Map.of() : plans;
     }
 
-    /** A generator's rate, kg/s, and the most its valve may take, kg/s ({@link PortPlan#most}). */
-    record Rate(double kilogramsPerSecond, double most) {
-    }
-
     /**
-     * A generator's plan: account {@code c} at its composition and energy per mole, at the rate {@code law} gives from the most
-     * the account covers over the slice of {@code seconds} (its mass less the shared margin, {@link PortAccounts#TAKE_MARGIN}:
-     * a valve standing within its deadband above the whole account took 0.088 % more than it held). A trace gives nothing. A
+     * A generator's plan: account {@code c} at its composition and energy per mole, at {@code rate} kg/s and at most what the
+     * account covers over the slice of {@code seconds} (its mass less the shared margin, {@link PortAccounts#TAKE_MARGIN}: a
+     * valve standing within its deadband above the whole account took 0.088 % more than it held). A trace gives nothing. A
      * compound the island does not carry first grows it: {@code device} is queued ({@link #grow}) and the port gives nothing.
+     * {@code asked}: whether the unit asks again after every cycle that the generator may stand ({@link PortPlan#taken}).
+     *
+     * <p>{@code made} (null for none): what the unit's last cycle credited. Where the account is within the deadband of it
+     * ({@link PassiveStepSolver#stands(PortPlan, double, PortPlan)}), the port gives that instead. A line at rest gives the
+     * makeup it was set to, and what that differs by from the credits adds up in the account: set to the account at its wake, it
+     * gave the same difference the other way, and a steady unit's line woke every two to five cycles for good (measured on a
+     * desalter's oil: its water swung by 0.15 %). Set to what the unit makes, it stands while the unit does.
      */
-    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, double seconds, DoubleFunction<Rate> law) {
-        double total = 0;
-        for (double n : c.moles) total += n;
+    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, @Nullable Contents made, double seconds, double rate, boolean asked) {
         double m = mass(c.moles);
-        if (!(m > TRACE_KG) || !(total > 0) || !(seconds > 0)) return PortAccounts.idle(node, node.id());
-        var model = coordinator.model(island);
-        var mine = PortAccounts.onIsland(model, axis, c.moles);
-        if (mine == null) {
+        if (!(m > TRACE_KG) || !(seconds > 0)) return PortAccounts.idle(node, node.id());
+        double most = m / seconds * PortAccounts.TAKE_MARGIN, target = Math.min(most, rate), taken = asked ? target * seconds / m : 1;
+        var plan = makeup(island, node, c, target, most, taken);
+        if (plan == null) {
             growth.add(device);
             return PortAccounts.idle(node, node.id());
         }
-        var rate = law.apply(m / seconds * PortAccounts.TAKE_MARGIN);
-        var planned = c.tags == null ? null : PortAccounts.tagsOnIsland(model.components(), axis, c.tags, model.tagModel());
+        double credited = made == null ? 0 : mass(made.moles);
+        var given = credited > TRACE_KG ? makeup(island, node, made, target, most, taken) : null;
+        return given != null && PassiveStepSolver.stands(given, credited, plan) ? given : plan;
+    }
+
+    /** The plan of an outlet that gives {@code c}'s makeup, or null where the island lacks a compound of it. */
+    private @Nullable PortPlan makeup(long island, PassiveNetwork.Reservoir node, Contents c, double target, double most, double taken) {
+        var model = coordinator.model(island);
+        var mine = PortAccounts.onIsland(model, axis, c.moles);
+        if (mine == null) return null;
+        double total = 0;
+        for (double n : c.moles) total += n;
         double h = c.energy / total;
-        return new PortPlan(node.id(), node.id(), rate.kilogramsPerSecond, node.state().temperature(), mine, c.solids, Double.isFinite(h) ? h : Double.NaN, planned, rate.most);
+        var planned = c.tags == null ? null : PortAccounts.tagsOnIsland(model.components(), axis, c.tags, model.tagModel());
+        return new PortPlan(node.id(), node.id(), target, node.state().temperature(), mine, c.solids, Double.isFinite(h) ? h : Double.NaN, planned, most, taken);
     }
 
     /** Queues, through {@code submit}, a new revision of each device in {@link #growth}, which recompiles its islands with what its ports may give. */

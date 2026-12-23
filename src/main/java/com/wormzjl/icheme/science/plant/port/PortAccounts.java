@@ -129,7 +129,7 @@ public final class PortAccounts {
      * Takes {@code given} (mol by component; a negative entry takes nothing) from {@code held}, in place, each component never
      * below 0, and returns the moles that clamp made: what was given beyond what was held, summed. A booking is what the
      * island moved, so a clamp makes moles from nothing; the units count them and their gates assert 0. A component given
-     * beyond {@code held·(1+1e-9)+1e-12} is reported to {@code overdrawn}.
+     * beyond {@code held·(1+1e-9)} and {@link PortPlan#DUST} is reported to {@code overdrawn}.
      */
     public static double take(double[] held,double[] given,Overdrawn overdrawn){return take(held,given,overdrawn,null);}
     /**
@@ -138,7 +138,7 @@ public final class PortAccounts {
      */
     public static double take(double[] held,double[] given,Overdrawn overdrawn,double[] minted) {
         double clamped=0;
-        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+1e-12)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
+        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+PortPlan.DUST)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
         return clamped;
     }
     /** What a void port's booking {@code n} (mol by component, below 0 into the void) sent back into its island: its entries above 0, which no account gave (REVERSED; booked as the port's MINT record, batch review F5). */
@@ -258,8 +258,7 @@ public final class PortAccounts {
      * An outlet's give rate, kg/s: what the last cycle produced, {@code produced} kg/s, times the account's fill against its
      * aim, clamp({@code held}/{@code aim}, 0, 2) with {@code held} and {@code aim} in kg, and never more than {@code cap}
      * kg/s (what the account holds over the slice). {@code cap} where there is no aim. A column's outlet aims at half its
-     * buffer ({@code ColumnOperation.outletPlan}); a desalter unit's at one cycle, read as of its credit (batch
-     * 2026-11-26-desalter-unit, plan section 3.5).
+     * buffer ({@code ColumnOperation.outletPlan}); a cut unit's outlet has its own law ({@code LoggedUnitCut.outletRate}).
      */
     public static double outletRate(double produced,double held,double aim,double cap) {
         double rate=cap;

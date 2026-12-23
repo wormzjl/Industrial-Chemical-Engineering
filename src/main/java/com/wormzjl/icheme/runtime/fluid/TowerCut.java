@@ -140,17 +140,14 @@ public final class TowerCut extends UnitCut {
             coordinator.portRead(island,id,rate);
             return new PortPlan(id,id,rate,0,null);
         }
-        read(island,id,0,0);
-        if(!live)return PortAccounts.idle(node,id);
+        if(!live){read(island,id,0,0);return PortAccounts.idle(node,id);}
         var c=contents(u.held(u.account(id)));double cycle=time.seconds(CYCLE_TICKS);
-        return give(island,node,id,c,slice.seconds(time),cap->{
-            // The account as the last cycle left it, given over a cycle under the shared margin: every slice of the cycle plans
-            // the same rate, so a certified island's replay repeats it, and a cycle that refills the account as much keeps it.
-            double basis=id==u.makeupGive()?run.giveBasis:run.outBasis;if(!(basis>0))basis=mass(c.moles());
-            double rate=Math.min(cap,PortAccounts.TAKE_MARGIN*basis/cycle);
-            read(island,id,rate,rate*cycle);
-            return new Rate(rate,cap);
-        });
+        // The account as the last cycle left it, given over a cycle under the shared margin: every slice of the cycle plans
+        // the same rate, so a certified island's replay repeats it, and a cycle that refills the account as much keeps it.
+        double basis=id==u.makeupGive()?run.giveBasis:run.outBasis;if(!(basis>0))basis=mass(c.moles());
+        var plan=give(island,node,id,c,null,slice.seconds(time),PortAccounts.TAKE_MARGIN*basis/cycle,false);
+        read(island,id,plan.massTarget(),plan.massTarget()*cycle);
+        return plan;
     }
     /** What island {@code island}'s generator plan read: its rate (kg/s, on the port's identity) and its take over a cycle (kg, on its negation). */
     private void read(long island,long port,double rate,double take){coordinator.portRead(island,port,rate);coordinator.portRead(island,-port,take);}
@@ -207,7 +204,7 @@ public final class TowerCut extends UnitCut {
     }
     /**
      * After the cycle at {@code tick}, each island whose last plan read a port value the cycle moved past the deadband acts on
-     * its new plan from the tick, as a boiler's ({@code BoilerCut#woken}): a void's rate in force; a generator's rate on its
+     * its new plan from the tick, as a boiler's ({@link IslandCoordinator#portPlanned}): a void's rate in force; a generator's rate on its
      * new basis, or a take over a cycle its account no longer covers (a certified island would replay it and overdraw). The
      * others keep replaying between moves. Every port island is re-weighed: its replay may now reach the next cycle.
      */

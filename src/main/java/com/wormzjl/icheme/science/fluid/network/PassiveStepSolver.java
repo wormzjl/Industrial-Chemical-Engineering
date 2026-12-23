@@ -2320,35 +2320,52 @@ public final class PassiveStepSolver {
     /**
      * Whether outlet port {@code n}'s generator may stand as it is for {@code plan} (batch 2026-12-23-engine-rest-rhythm), so
      * that a steady plant keeps its graph and its islands rest: its composition, its enthalpy or temperature and its tags are
-     * the plan's. Exactly (1e-12; {@link #ENTHALPY_DEADBAND}) for a plan nobody watches. For a watched one within the valves'
-     * own deadband ({@link #VALVE_DEADBAND}): each component's share of the moles and each tag on each carrier within a
-     * thousandth of itself or a trace ({@link #TRACE_SHARE}), the enthalpy within a thousandth of R T (5 J/mol at 600 K, 0.01 to
-     * 0.07 K of a liquid); but only of what the account holds twice over against the slice's take, part by part, so what the
-     * generator gives is never more than the account has and what it leaves there keeps its makeup. The account is debited by
-     * what the island books, so what the two makeups differ by stays in the account and moves it, until this says no.
+     * the plan's. Exactly (1e-12; {@link #ENTHALPY_DEADBAND}) for a plan that takes its whole account or that nobody asks
+     * again ({@link PortPlan#taken}). For any other within the valves' own deadband ({@link #VALVE_DEADBAND}): each
+     * component's share of the moles and each tag on each carrier within a thousandth of itself or a trace ({@link
+     * #TRACE_SHARE}), the enthalpy within a thousandth of R T (5 J/mol at 600 K, 0.01 to 0.07 K of a liquid); but only where the
+     * account covers the slice's take part by part, the valve's deadband on top and {@link PortPlan#DUST} aside, so the
+     * generator never gives more than the account has. The account is debited by what the island books, so what the two makeups
+     * differ by stays in the account and moves it, until this says no.
      */
     public static boolean stands(PassiveNetwork.Reservoir n,PortPlan plan) {
         return plan.moles()==null||stateStands(n,plan)&&tagsStand(n,plan);
     }
+    /** As {@link #stands(PassiveNetwork.Reservoir, PortPlan)}, for a generator set to {@code given}, an outlet's plan of another makeup, whose moles weigh {@code mass} kg. */
+    public static boolean stands(PortPlan given,double mass,PortPlan plan) {
+        return plan.moles()==null||given.solids().empty()&&makeupStands(given.moles(),given.enthalpy(),given.temperature(),plan)&&tagsStand(given.moles(),given.tags(),mass,plan);
+    }
     private static boolean stateStands(PassiveNetwork.Reservoir n,PortPlan plan) {
-        if(!plan.solids().empty()||!n.state().solids().empty()||!sameShares(PhaseLayout.totalAmounts(n.state()),plan.moles(),take(plan)))return false;
-        return plan.byEnthalpy()?atEnthalpy(n.state(),plan.enthalpy(),plan.temperature(),take(plan)<=.5?VALVE_DEADBAND:ENTHALPY_DEADBAND):plan.temperature()==n.state().temperature();
+        if(!n.state().solids().empty())return false;
+        var x=PhaseLayout.totalAmounts(n.state());
+        return makeupStands(x,n.state().enthalpy()/total(x),n.state().temperature(),plan);
+    }
+    /** Whether {@code moles} of {@code h} J/mol at {@code t} K, no solids among them, may stand for {@code plan} ({@link #stands}). */
+    private static boolean makeupStands(double[] moles,double h,double t,PortPlan plan) {
+        if(!plan.solids().empty()||!sameShares(moles,plan.moles(),plan.taken()))return false;
+        return plan.byEnthalpy()?nearEnthalpy(h,plan.enthalpy(),Math.max(plan.temperature(),t),spared(plan.taken())<=1?VALVE_DEADBAND:ENTHALPY_DEADBAND):plan.temperature()==t;
     }
     /** The plan's tags on generator {@code n}'s own moles; null untagged. */
     private static @Nullable com.wormzjl.icheme.science.solute.TagSet ownTags(PassiveNetwork.Reservoir n,PortPlan plan){return plan.tags()==null?null:plan.tags().rescaled(plan.moles(),n.inventory().moles());}
-    private static boolean tagsStand(PassiveNetwork.Reservoir n,PortPlan plan){return sameTags(n.inventory().tags(),ownTags(n,plan),com.wormzjl.icheme.science.solute.StockContents.TRACE*n.state().mass(),take(plan));}
-    /** The share of its account a watched plan takes over its slice; 1, all of it, for any other: nothing stands within the deadband. */
-    private static double take(PortPlan plan){return plan.watched()&&plan.most()>0?Math.min(1,plan.massTarget()/plan.most()):1;}
-    /** Whether a part of which the generator holds {@code held} and the account, on the same amount, {@code planned} may stand, {@code take} of the account given ({@link #stands}). */
-    private static boolean stands(double held,double planned,double trace,double take) {
-        return take<=.5&&Math.abs(held-planned)<=VALVE_DEADBAND*Math.max(Math.abs(held),Math.abs(planned))+trace&&2*take*Math.abs(held)<=planned*Math.signum(held);
+    private static boolean tagsStand(PassiveNetwork.Reservoir n,PortPlan plan){return tagsStand(n.inventory().moles(),n.inventory().tags(),n.state().mass(),plan);}
+    /** Whether {@code tags} on {@code moles} of {@code mass} kg may stand for the plan's ({@link #stands}). */
+    private static boolean tagsStand(double[] moles,@Nullable com.wormzjl.icheme.science.solute.TagSet tags,double mass,PortPlan plan) {
+        return sameTags(tags,plan.tags()==null?null:plan.tags().rescaled(plan.moles(),moles),com.wormzjl.icheme.science.solute.StockContents.TRACE*mass,plan.taken(),PortPlan.DUST*total(moles)/total(plan.moles()));
+    }
+    private static double total(double[] n){double sum=0;for(double v:n)sum+=v;return sum;}
+    /** The share {@code taken} of an account with the deadband a valve may stand above its target: over 1 for a whole account. */
+    private static double spared(double taken){return taken*(1+VALVE_DEADBAND);}
+    /** Whether a part of which the generator holds {@code held} and the account, on the same amount, {@code planned} may stand, {@code take} of the account given and {@code dust} of it no matter ({@link #stands}). */
+    private static boolean stands(double held,double planned,double trace,double take,double dust) {
+        return spared(take)<=1&&Math.abs(held-planned)<=VALVE_DEADBAND*Math.max(Math.abs(held),Math.abs(planned))+trace&&spared(take)*Math.abs(held)-planned*Math.signum(held)<=dust;
     }
     /** Whether {@code state}'s enthalpy per mole is the plan's {@code enthalpy} (J/mol) within {@link #ENTHALPY_DEADBAND} at {@code t}. */
-    private static boolean atEnthalpy(FluidThermodynamics.State state,double enthalpy,double t){return atEnthalpy(state,enthalpy,t,ENTHALPY_DEADBAND);}
-    private static boolean atEnthalpy(FluidThermodynamics.State state,double enthalpy,double t,double deadband) {
-        double total=0;for(double n:PhaseLayout.totalAmounts(state))total+=n;
-        return total>0&&Math.abs(state.enthalpy()/total-enthalpy)<=deadband*com.wormzjl.icheme.science.thermo.PengRobinsonKernel.GAS_CONSTANT*Math.max(t,state.temperature());
+    private static boolean atEnthalpy(FluidThermodynamics.State state,double enthalpy,double t) {
+        double total=total(PhaseLayout.totalAmounts(state));
+        return total>0&&nearEnthalpy(state.enthalpy()/total,enthalpy,Math.max(t,state.temperature()),ENTHALPY_DEADBAND);
     }
+    /** Whether two enthalpies, J/mol, agree within {@code deadband} of R {@code t}. */
+    private static boolean nearEnthalpy(double a,double b,double t,double deadband){return Math.abs(a-b)<=deadband*com.wormzjl.icheme.science.thermo.PengRobinsonKernel.GAS_CONSTANT*t;}
     /**
      * The temperature at which {@code x} holds the plan's enthalpy per mole at pressure {@code p}: the PH equilibrium's,
      * guessed at the plan's temperature; the plan's temperature where it does not converge (a rejected trial, never a hold: the
@@ -2367,18 +2384,18 @@ public final class PassiveStepSolver {
         try{var at=model.equilibriumPH(t,p,plan.enthalpy()*total,x.clone(),checkpoint);return at!=null&&at.temperature()>0&&Double.isFinite(at.temperature())?at:null;}
         catch(IllegalArgumentException refused){return null;}
     }
-    /** Whether two generators' tags agree to 1e-12 relative per (tag, carrier), both null included (WP7a), or stand: {@code trace} kg, {@code take} ({@link #stands}). */
-    static boolean sameTags(com.wormzjl.icheme.science.solute.TagSet a,com.wormzjl.icheme.science.solute.TagSet b,double trace,double take) {
+    /** Whether two generators' tags agree to 1e-12 relative per (tag, carrier), both null included (WP7a), or stand: {@code trace} kg, {@code take}, {@code dust} kg ({@link #stands}). */
+    static boolean sameTags(com.wormzjl.icheme.science.solute.TagSet a,com.wormzjl.icheme.science.solute.TagSet b,double trace,double take,double dust) {
         if(a==null||b==null)return a==b;
         if(a.tags()!=b.tags()||a.carriers()!=b.carriers())return false;
-        for(int t=0;t<a.tags();t++)for(int c=0;c<a.carriers();c++){double x=a.get(t,c),y=b.get(t,c);if(Math.abs(x-y)>1e-12*Math.max(Math.abs(x),Math.abs(y))&&!stands(x,y,trace,take))return false;}
+        for(int t=0;t<a.tags();t++)for(int c=0;c<a.carriers();c++){double x=a.get(t,c),y=b.get(t,c);if(Math.abs(x-y)>1e-12*Math.max(Math.abs(x),Math.abs(y))&&!stands(x,y,trace,take,dust))return false;}
         return true;
     }
     /** Whether {@code a} and {@code b} hold the same shares of their totals, to 1e-12, or {@code a} stands for {@code take} of {@code b} ({@link #stands}). */
     private static boolean sameShares(double[] a,double[] b,double take) {
         double ta=0,tb=0;for(double v:a)ta+=v;for(double v:b)tb+=v;
         if(!(ta>0)||!(tb>0)||a.length!=b.length)return false;
-        for(int c=0;c<a.length;c++)if(Math.abs(a[c]/ta-b[c]/tb)>1e-12&&!stands(a[c]/ta,b[c]/tb,TRACE_SHARE,take))return false;
+        for(int c=0;c<a.length;c++)if(spared(take)>1?Math.abs(a[c]/ta-b[c]/tb)>1e-12:!stands(a[c]/ta,b[c]/tb,TRACE_SHARE,take,PortPlan.DUST/tb))return false;
         return true;
     }
     /** The index of the connection the control valve at node {@code valve} drives, or -1 where the island has none. */
