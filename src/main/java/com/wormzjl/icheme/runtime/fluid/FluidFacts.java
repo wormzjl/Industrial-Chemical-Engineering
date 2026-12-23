@@ -50,7 +50,7 @@ final class FluidFacts {
     /** Renamed or removed enum constants, per enum: the saved name to the current one. None at schema 37. */
     private static final Map<Class<?>,Map<String,String>> ALIASES=Map.of();
     private static final int MAXIMUM_FIELDS=256,MAXIMUM_ITEMS=1<<22,MAXIMUM_TEXTS=1<<20,MAXIMUM_ARRAY=4096,MAXIMUM_CHANNELS=1<<20;
-    /** The cadence an island rebuilt from facts starts at (ticks): the shortest the clock allows, as after a merge. */
+    /** The cadence an island rebuilt from facts starts at (ticks): the shortest the clock allows, as after a merge; an adapting world raises it to its minimum. */
     static final int REBUILT_CADENCE=20;
     private FluidFacts() {}
 

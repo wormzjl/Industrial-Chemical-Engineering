@@ -802,7 +802,8 @@ public final class IslandCoordinator {
      * read the change), else it ends where it stands;</li>
      * <li>awake and committed through the tick, held (a hold or a capability limit), parked, suspended or gone: nothing to do
      * (its next dispatch reads it);</li>
-     * <li>awake and behind the tick: false, ask again at the next decision point (it may certify before it gets there).</li>
+     * <li>awake and behind the tick: false, ask again at the next decision point (it may certify before it gets there);</li>
+     * <li>certified behind the tick with a cycle of its unit still to run before it: false as well, its replay stops there.</li>
      * </ul>
      * So what it does depends on the island's own committed ticks, not on when this is called.
      */
@@ -815,6 +816,8 @@ public final class IslandCoordinator {
         }
         if(island.clock.committedTick()<=tick) {
             certificates.materialise(island,tick);
+            // It stands at a cycle its unit has not run yet (Ports#replayThrough): that cycle comes first, whenever it runs.
+            if(island.certificate!=null&&ports.replayThrough(id,island.graph,island.clock.committedTick())<tick)return false;
             if(island.certificate!=null)certificates.end(island);
             else certificates.inputsChangedAt(island,tick);
         }

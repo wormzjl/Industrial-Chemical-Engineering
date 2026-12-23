@@ -165,7 +165,8 @@ final class ExchangerCoupling {
     /**
      * The coupling fence (owner Q16, form C): each of the island's exchangers' other sides has committed through the
      * island's committed tick, or can be materialised there (certified, with no dated wake before it: that side solves
-     * again from its wake, R-ST4), or is stopped, or has no island, or is this one. A pure read: nothing is materialised here.
+     * again from its wake, R-ST4; and no cycle of a unit it is a port of still to run before it, whose tick its replay does not
+     * pass: {@link IslandCoordinator.Ports#replayThrough}), or is stopped, or has no island, or is this one. A pure read: nothing is materialised here.
      */
     boolean coupledThrough(Island island) {
         long start=island.clock.committedTick();
@@ -174,7 +175,8 @@ final class ExchangerCoupling {
             var side=coordinator.coupled.get(pipe);if(side==null||side.kind==SideKind.RADIANT)continue;
             var other=other(side);if(other==null||other==island||stoppedSide(other)||other.clock.committedTick()>=start)continue;
             var certificate=other.certificate;
-            if(certificate!=null&&Math.min(Math.min(other.clock.onlineTick(),other.fence()),Math.min(other.holdTick,certificate.horizonTick()))>=start&&!wokenBefore(other.id,start))continue;
+            if(certificate!=null&&Math.min(Math.min(other.clock.onlineTick(),other.fence()),Math.min(other.holdTick,certificate.horizonTick()))>=start
+                    &&coordinator.ports.replayThrough(other.id,other.graph,other.clock.committedTick())>=start&&!wokenBefore(other.id,start))continue;
             return false;
         }
         return true;
