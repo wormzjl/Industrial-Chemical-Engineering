@@ -583,4 +583,11 @@ Measured on the simulator's block, the feed at 45 °C:
 
 ### Tests
 
-@TESTS@
+Run once on the final law: the 741 lines `affected.mjs select` named since `391cd1393`, with the three units' 1,000 h tests added; 3,912 tests, two failures.
+
+- `EquipmentInfoCoverageTest`: the adsorber set is modelled in the simulator and still stood on the shape-only list. Taken off (`EquipmentInfo.SHAPE_ONLY`); the classes that reaches passed. Between step 1 and
+  step 2 its item no longer says "shape only", while an adsorber in the world still passes nothing.
+- **`HydroLoopWorldTest` (P4a's rig) holds an island and still fails.** Not a file of this package, left as it is. Measured with a copy of the rig: with the old stored case, only the make-up moved from 30 to
+  26.75 mol/s holds it while the loop fills ("Liquid root absent: a liquid of a node with a vapour has only a vapour-like root at 422 K, 46 bar"); only the small lines at 0.025 m for 0.05 m hold it at once
+  ("Newton line search stalled", "Singular Newton Jacobian"). The new air cooler is not the cause. A fault of the fluid step at a start, reported to the main thread.
+- `HydroReactorWorldTest` (R-301 alone) passes on the new streams. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit, where "adsorber" joins `SimulatorColumnsTest`'s list of types.
