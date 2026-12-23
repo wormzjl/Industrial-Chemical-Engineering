@@ -730,9 +730,8 @@ failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counte
 
 ## P4r. U-300's plant in the game
 
-Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself, runs to the sheet's numbers and takes three upsets, **but only on a scratch
-engine**: fault 9's prototype K+R (`04ecf9332`) and a one-line form of fault 18. On the committed engine the start stalls. The level loop on a column's feed (fault 14) is built here; no other
-engine code is changed.
+Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself, runs to the sheet's numbers and takes two upsets, with no held island. One part of that is still
+**scratch**: fault 9's prototype K+R (`0df14408e`). Faults 14, 16 and 18 are built here. On the committed engine, before faults 16 and 18, the start stalled; it was not run again with them and without K+R.
 
 **Added**
 - `HydroUnitRig`: the pieces a unit is laid from (equipment, lines, tees, valves with their meters, level loops, boots, bypasses, a purifier, supplies, readings, the booked mass balance).
@@ -743,38 +742,51 @@ engine code is changed.
 - A test: a steady R-301 keeps as many bytes at tick 18,000 as at tick 6,000. It passes.
 
 **X-301 in the gas line.** D-301's gas gives the purge, then feeds X-301; X-301's product (46 bar) goes to K-301, its off gas to the fuel gas main. Every line is joined, with and without T-301.
-- The purge's bore is 0.05 m, not the sheet's 0.025: the start sweeps 0.6 kg/s and more of hot gas through it.
+- The purge's bore is 0.05 m. The sheet's 0.025 is for the steady flow only; the start sweeps 0.6 kg/s and more of hot gas through it.
 - X-301's vent, drain, nitrogen and regeneration inlet stay blind: the unit does not work them.
 - D-301 rests at 46.50 or at 47.00 bar. X-301 takes gas from half a bar over its product's 46, so it holds the drum at 46.50 where the loop makes no more gas than X-301 takes; the purge's valve holds 47.00 otherwise.
 
 **Controls that differ from the plan**
 - The recycle motor is 160 kW at 480 rpm, not 800. A piston frame needs torque, and a motor gives its full power only above its base speed: at 800 rpm it had 95 kW at 478 rpm and stalled.
-  The motors of K-401, K-501 and K-502 need the same check. With X-301 it gives 104 kW at 493 rpm (83 kW without).
+  The motors of K-401, K-501 and K-502 need the same check. It gives 104 kW at 493 rpm (83 kW without X-301). With 20 % spare that is 125 kW, so 160 kW stays.
 - A-301 holds 45 C by its own outlet control. With none it cooled to 33 C.
 - The make-up and the wash water stand open behind shut valves from the start. Hot gas from the filling (140 C) is swept out through the purge before K-301 starts.
+- K-301 is raised in steps, 1/32 of its flow and then twofold, each time X-301 gives the share; the oil waits for the whole. X-301 opens twofold a cycle from 0.01 kg/s. Asked for all of its flow at once,
+  K-301 starved, ran up to 1,200 rpm and tripped at 709 kW on the first full gas. The steps take as long (2,270 ticks), and it does not trip.
 - D-302's level is held by what T-301 takes, from a controller box cabled to both.
 
-**Measured** (factor 4, scratch engine as above, `review-hydro-diesel`, one run)
+**Measured** (factor 4, faults 16 and 18 built, K+R as scratch, `review-hydro-diesel`, one run)
 
 | | Asked | Steady | After the feed's return | After the wash's return |
 |---|---|---|---|---|
-| D-301, bar / level, % | 47 / 50 | 46.50 / 50.0 | 47.00 / 50.0 | 46.50 / 50.0 |
+| D-301, bar | 47, within 2 % | 47.00 | 47.00 | 47.00 |
 | Recycle hydrogen in D-301, % | at least 95 | 99.1 | 99.1 | 99.1 |
-| Diesel, kg/s | 21.3 | 20.7 to 21.1 | 20.8 to 21.1 | 20.8 |
-| Diesel's sulfur, ppm | at most 10 | 4.6 to 7.6 | 9.4, falling to 3.7 | 2.9, falling to 0.9 |
-| Naphtha, kg/s | 1.4 | 1.32 to 1.33 | 1.31 to 1.34 | 1.17 to 1.26 |
-| Off gas of X-301, kg/s | 0.080 | 0.081 | 0.080 | 0.080 |
-| Mass in less out, kept and laid as coke | within 1 % | within 0.07 % | within 0.35 % | within 0.2 % |
+| Diesel, kg/s | 21.3 | 21.0 to 21.1 | 20.8 to 21.1 | 20.9 to 21.2 |
+| Diesel's sulfur, ppm | at most 10 | 7.6, falling to 4.6 | 583, under 10 after 8,400 ticks | at most 9.7 |
+| Naphtha, kg/s | 1.4 | 1.31 to 1.34 | 1.32 to 1.34 | 1.21 to 1.28 |
+| Off gas of X-301, kg/s | 0.080 | 0.080 | 0.080 | 0.080 |
+| Mass in less out, kept and laid as coke | within 1 % | within 0.05 % | within 0.31 % | within 0.32 % |
 
-- No held island in the run. D-302 at most 7.01 bar, no bed over 341 C.
-- **Feed off for 1,200 ticks and back:** D-301 no lower than 46.50 bar, K-301 at full flow. T-301 passes off its table for some 1,500 ticks. All readings are in band again about 11,000 ticks after the return;
-  the last is the diesel's sulfur, because the outage's oil washes out D-301, D-302 and T-301's accounts in turn.
-- **Wash water off and back:** D-301 no lower than 46.50 bar, K-301 at full flow, the boot at most 86 %. Without X-301, and on the engine before the merge, the same upset took D-301 to 43.15 bar (K+F2s) and to
-  40.84 bar with K-301 at its current limit (K+R). Why it is milder now was not looked into.
-- **One report does not close:** the first with the feed's return misses 21 % of that report's feed. Not explained.
+- Drums' levels on their sets. D-302 at most 7.01 bar, no bed over 319 C in the review, the boot at most 72 %. The make-up passes 0.600 kg/s for a set of 0.6 (0.785 before fault 18).
+- **Feed off for 1,200 ticks and back:** D-301 no lower than 46.50 bar, K-301 at full flow. T-301 passes off its table at first. All readings are in band 8,400 ticks after the return; the last is the diesel's sulfur,
+  because the outage's oil washes out D-301, D-302 and T-301's accounts in turn.
+- **Wash water off and back:** D-301 no lower than 46.84 bar, K-301 at full flow. After the return D-301's oil holds up to 22 ppm of sulfur for some 1,800 ticks, over the 10 asked; the diesel stays under it. Why was not
+  looked into.
+- **One report does not close:** the first with the feed's return misses 22 % of that report's feed, some 600 kg. Candidate, not measured: `held` counts the drums, T-301 and the coke but not the accounts at
+  R-301's ports, which fill again then; one cycle of feed is 456 kg.
 - **Coke.** Fresh catalyst takes 0.33 kg/s of the oil at first, because the catalyst ages some 17 times faster than the process. That is why the products are 1.5 % under the sheet. The mass balance counts it.
-- **Sulfur at R-301's nozzle:** 0.07 ppm fresh against the sheet's 0.06. It rises over the run (0.18 ppm at the end here); ageing is a candidate. The diesel has more because the start's oil washes out slowly: half in
-  some 270 s of process in D-301 and 320 s in the diesel.
+- **Sulfur at R-301's nozzle rises with the catalyst's age, not with hydrogen sulfide.** Measured: from tick 7,400 to 21,300 the oil's sulfur goes from 0.05 to 0.085 ppm (sheet: 0.06), the zones' activity from 0.985 to
+  0.899, and the hydrogen sulfide in D-301's gas stands at 6,000 ppm, then 5,800. At the run's end it is 0.145 ppm at an activity of 0.83.
+
+**The wash water's upset on the two forms of fault 9** (whole unit before X-301 and before faults 16 and 18, factor 4)
+
+| | K+R | K+F2s |
+|---|---|---|
+| D-301 lowest, feed off, bar | 46.89 | 46.90 |
+| D-301 lowest, wash back, bar | 40.84 | 43.15 |
+| K-301 at most, kW | 190, at its current limit | 150 |
+| Ticks to 47 bar | 1,843 | 743 |
+| Boot at most, % | 96 | 106 |
 
 **Fault 14, built: a level loop on a column's feed never settled**
 - Expected: D-302 gets 22.09 kg/s, T-301 takes 22.09 kg/s at 230 C. Found: the feed valve swung from 16.5 to 26.8 kg/s every 430 ticks.
@@ -782,15 +794,33 @@ engine code is changed.
 - Built (`2fb1b1753`): the loop balances mass, and its plan is the one at which the valve passes what the loop asks. Headless the feed stands within 0.1 % at first and within 0.005 % after 50 cycles, and D-302's level at 50.0 %
   in the plant.
 
-**Fault 18, found here, not built here: the make-up valve stands open beside a purifier**
-- Expected: 0.6 kg/s, its set. Measured: 0.785 kg/s, for the whole run.
-- Cause, read and confirmed headless: with X-301's port at one end and R-301's two at the other, every end of that gas line has a flow row, one too many. `ControlConstraints.standing` puts a unit's inlet, set to
-  10,000 kg/s, in before a player's valve, so the make-up valve gives way. It does so at full product too.
+**Fault 16, built (`c32f1403f`, `616576797`): a rebuilt island fills on the laws it last ran**
+- Expected: a side line of 0.72 kg/s of water, switched on again, gives R-301's effluent line its share. Found: its tee filled with water alone, 156 kg, which then surged out at 21 kg/s.
+- Cause, read: a compile knows the facts only. A unit's port stands shut, a shaft-driven machine is at rest, and a controller's valve is at its page's set. The fill saw no reactor giving anything.
+- Built: `RanPlans`. The fill reads each outlet port's fluid, and the law of each device the edit leaves alone, as they last ran. Only the junctions come back from it. A port that never ran gives nothing.
+- Measured (`HydroReactorWorldTest`): the line's junctions hold at most 23.0 kg against 20.6 before, and the void gets 0.5 kg less than the water's own flow.
 
-**Faults 9 and 16 on the plant.** On the committed engine the wash water's edit fills four junctions with some 3,500 kg of water. The make-up's hydrogen then pushes that water into D-301 kilogram for kilogram;
-the drum stays at 46.4 bar, under the 46.5 at which X-301 takes gas, and K-301 starves.
+**Fault 18, built (`6e022c7b7`): a flow valve never stands open above its set**
+- Expected: the make-up passes 0.6 kg/s, its set. Found: 0.785.
+- Cause, read and confirmed headless: with X-301's port at one end and R-301's two at the other, every end of that gas line has a flow row, one too many. The make-up valve gave way, though R-301's inlet, set to
+  10,000 kg/s, should.
+- Built, in `ControlConstraints.settled`: the row that gives way is one that then ends under its own set, and it is a port's inlet or of the same rank. A column's outlet yields to its own rank alone, as before.
+- One case more than the brief: a player's valve that the others would fix below zero goes in before the inlet that asks for more than comes. Without it a branched outlet left that valve at a negative flow.
+
+**Open: a dead-end pipe added to the running loop** (`HydroLoopWorldTest`'s rig, factor 4; it has no unit port)
+- The fill's balance runs every flow valve wide open: 233 kg/s of oil for a set of 22.7. The feed line fills with 1.5 mol of hydrogen per kg; it carries 11.
+- Form V, scratch, not built: in that balance, a valve that passes more than its set regulates. It would go in `PassiveStepSolver.balanceStarts`. It had no test run.
+
+| D-301 lowest, bar | Before | Fault 16 | Fault 16 and V | Fault 16 and K+R |
+|---|---|---|---|---|
+| Dead-end pipe added | 28.9 | 28.9 | 42.2 | 42.1 |
+| Wash water off and on | 42.0 | 42.0 | 42.0 | 42.6 |
+| Oil off | 12.3 | 12.3 | 12.3 | 41.1 |
+
+At factor 1 fault 12 holds the rig at tick 5,303, before any upset, so nothing is measured there.
 
 **Tests.** Since `390581dd6`: 74 tests in 20 classes. For fault 14: 390 classes, 2,762 tests; one failed on its own bound, which was too tight, and passed when mended. Since the merge `1a60c76fa`: 33 tests in
-14 classes, of which `HydroLoopWorldTest` fails with fault 12's message, as before. No `FULL` line. The merge itself had no run of its own.
+14 classes, of which `HydroLoopWorldTest` fails with fault 12's message, as before. For faults 16 and 18 together: 578 classes, all pass but `HydroLoopWorldTest`, with the same message. No reference moved. No `FULL` line.
+The merge itself had no run of its own.
 
-**Not verified.** The reviews on the final engine changes. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
+**Not verified.** The reviews on the final form of fault 9. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
