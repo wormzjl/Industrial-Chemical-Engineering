@@ -28,6 +28,7 @@ class SpeedWindowTotaliserTest {
         assertEquals(227, window.through());
         assertEquals(3.75, window.total(7), 1e-15);
         assertEquals(1, window.total(8), 1e-15);
+        assertEquals(3750, window.totalMass(7), 1e-9);
         assertEquals(0, window.total(9));
         window.accepted(300, 350, List.of(transfer(7, .5, 0)));
         assertEquals(300, window.origin());

@@ -3,7 +3,7 @@ package com.wormzjl.icheme.runtime.control;
 import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 
 /**
- * Volume balance inversion, m³ and seconds. The hydraulic solve still enforces attainable flow and
+ * Inventory balance inversion: volumes in m³, or masses in kg on a column's feed, and seconds. The hydraulic solve still enforces attainable flow and
  * all conservation.
  *
  * <p>The law is a balance over the interval between two samples, and a correction over the time its output stays in
@@ -20,7 +20,7 @@ public final class InventoryControl {
     private InventoryControl() {}
 
     /**
-     * The actuated volume flow that brings {@code volume} to {@code desired} over {@code horizon}. {@code previous} is the
+     * The actuated flow, in {@code volume}'s unit per second, that brings {@code volume} to {@code desired} over {@code horizon}. {@code previous} is the
      * volume at the earlier sample, {@code elapsed} (> 0) seconds before; NaN when there is no earlier sample.
      * {@code meanFlow} is the actuated stream's net mean volume flow over those {@code elapsed} seconds, in its actuated
      * direction: below 0 where the stream ran back on net (a cooling tower's makeup whose port took flow back). A reading that has

@@ -2075,6 +2075,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** The molar mass column unit {@code unit}'s feed inlet meters by, kg/mol, or NaN (W6.3). */
     public double columnFeedMolarMass(long unit){owned();return columns.feedMolarMass(unit);}
+    /** The feed rate to plan so that column unit {@code unit}'s feed valve passes {@code asked} mol/s, or NaN (ColumnOperation.feedPlan). */
+    public double columnFeedPlan(long unit,double asked){owned();return columns.feedPlan(unit,asked);}
     /** The feed boundary valve of column unit {@code unit}, or 0 (W6.3). */
     public long columnFeedValve(long unit){owned();var u=topology.column(unit);var s=u==null?null:u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);return s==null?0:s.valve();}
     /** The alarms of the column at {@code master} (W6.1): a read of its run's last conditions; none where it does not run. */

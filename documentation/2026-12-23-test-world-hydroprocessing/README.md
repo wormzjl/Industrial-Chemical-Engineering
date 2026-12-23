@@ -58,3 +58,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-24: fault 16 found and its cause read: a recompile fills the junctions with every unit port shut. Being built (form P); fault 9's question to the owner waits for its numbers.
 - 2026-12-24: faults 12 and 10 traced, nothing built: two separate faults, each with a small change proposed in the review; the 0.025 m start (run D) is a third.
 - 2026-12-24: a band for the oil's sulfur (5 %, where a zone treats). Open: R-502 asks 9 tables for 4 while its line fills; a floor of 10 ppm would end that.
+- 2026-12-24: U-300 whole merged (`c34b7d019`): the diesel unit with its purifier builds, joins and starts by itself, and passes three upsets on the scratch forms of faults 9 and 18. Fault 14 (a level loop on a column's feed) is fixed. On the committed engine its reviews wait for faults 9, 16 and 18. Faults 12, 10, 16, 18 and 11 are being built. Red on this branch: `HydroLoopWorldTest` (fault 12).

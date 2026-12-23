@@ -668,17 +668,15 @@ class ControlSystemTest {
         }
     }
 
-    /** A feed-rate loop's plan (W6.3): a flow target over the feed's molar mass; a level loop's volume flow at the feed's density over it. */
+    /** A feed-rate loop's plan (W6.3): a mass flow over the feed's molar mass. */
     @Test
     void aColumnLoopPlansTheFeedInMolesPerSecond() {
         assertEquals(100, ControlLaw.flowFeed(25, .25), 1e-12, "25 kg/s of a 250 g/mol feed is 100 mol/s");
         assertEquals(0, ControlLaw.flowFeed(-1, .25), 0, "no negative plan");
-        assertEquals(80, ControlLaw.levelFeed(.025, 800, .25), 1e-12, "0.025 m³/s at 800 kg/m³ of a 250 g/mol feed is 80 mol/s");
-        assertEquals(0, ControlLaw.levelFeed(-.1, 800, .25), 0);
     }
 
     /**
-     * A level loop on a column reads its feed valve's density from the pipe whatever the pipe run's sense (batch
+     * A loop reads a pipe's density whatever the pipe run's sense (batch
      * 2026-11-10-column-failure-modes, stage 5 case 12: a run compiled against the flow read -9.6 kg/s, and the loop
      * answered NO LEVEL BALANCE while the feed ran).
      */

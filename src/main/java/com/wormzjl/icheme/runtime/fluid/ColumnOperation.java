@@ -1221,6 +1221,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** The molar mass the feed inlet of unit {@code unit} meters by, kg/mol, or NaN: its last level's (W6.3: a flow loop's planned feed). */
     public double feedMolarMass(long unit){var r=runs.get(unit);var u=topology.column(unit);if(r==null||u==null)return Double.NaN;var s=u.station(Port.FEED,0);var log=s==null?null:r.levels.get(s.device());var last=log==null?null:log.peekLast();return last==null||!(last.molarMass()>0)?Double.NaN:last.molarMass();}
+    /**
+     * The feed rate a level loop plans for unit {@code unit}, mol/s, so that its feed valve passes {@code asked} mol/s
+     * ({@link #inletPlan}): on the account's level after its last cycle, the one the valve reads. Never over the set rate; NaN
+     * without a run.
+     */
+    public double feedPlan(long unit,double asked){
+        var r=runs.get(unit);var u=topology.column(unit);var s=u==null?null:u.station(Port.FEED,0);if(r==null||s==null)return Double.NaN;
+        var log=r.levels.get(s.device());var last=log==null?null:log.peekLast();
+        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds()));
+    }
     /** The condenser temperature the column runs at: the accepted set point where a table stands, the requested one before (a finding of stage 1: the water's ceiling follows the table in force). */
     private double condenserTemperature(ColumnUnit u){var r=runs.get(u.id());return running(u,r==null?null:r.table).condenserTemperature();}
     /**
@@ -2057,6 +2067,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double target=level.rate()*gain*level.molarMass();
         return target<LEAST_CYCLES*designFeedRate*level.molarMass()?0:target;
     }
+    /**
+     * {@link #inletTarget} the other way: the demanded rate, mol/s, at which an inlet's valve passes {@code asked} mol/s on an
+     * account that holds {@code held} mol. The gain's two bounds never act on it: a rate r passes 2 r − held/{@code aimSeconds},
+     * at most 2 r on an empty account and never under 0 for {@code asked} of 0 or more. A plan taken as the flow itself would
+     * reach the valve with its changes doubled.
+     */
+    static double inletPlan(double asked,double held,double aimSeconds){return (Math.max(0,asked)+held/aimSeconds)/2;}
     /**
      * An outlet's generator and valve (plan 4.3, LC): the account's moles booked through the slice start less the fence, at
      * the account's own enthalpy per mole as of the fence (L0 of batch 2026-11-17-column-cold-feed: a product leaves at the

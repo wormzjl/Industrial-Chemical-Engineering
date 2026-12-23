@@ -27,10 +27,11 @@ import java.util.*;
  */
 final class HoldLaws implements Scan.Regulator {
     /**
-     * A level controller's last sample: its sensor and output, the reading's tick and inventory volume, the actuator's
-     * booked volume at that tick (null where none is), and the volume flow it asked for (the output in force).
+     * A level controller's last sample: its sensor and output, the reading's tick and inventory, what the island booked
+     * through the actuator at that tick (null where none is), and the flow it asked for (the output in force). The inventory
+     * and the flow are a volume, or a mass where {@code mass} holds (a column's feed); a sample of the other is no history.
      */
-    record LevelSample(UUID sensor, long output, long tick, double volume, IslandCoordinator.Transported booked, double requested) {}
+    record LevelSample(UUID sensor, long output, boolean mass, long tick, double inventory, IslandCoordinator.Transported booked, double requested) {}
 
     /** A still controller's last correction: its pot, handle and target, the reading's tick and the setpoint. */
     record StillSample(long output, boolean firing, double target, long tick, double value) {}
@@ -283,34 +284,45 @@ final class HoldLaws implements Scan.Regulator {
         if (s.action() != ControlSettings.Action.OUTLET) return refusal("LEVEL: OUTLET ACTION");
         var level = world.levelRead(sensor.key().host());
         var valve = world.instrumentPipeReading(world.columnFeedValve(unit));
-        if (level == null || valve == null || valve.volumeFlow() == null || sensor.key().mount().equals("level_boot"))
+        if (level == null || valve == null || sensor.key().mount().equals("level_boot"))
             return refusal("NO LEVEL BALANCE");
         double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
         if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
-        double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
-        double flow = Math.abs(valve.volumeFlow()), density = ControlLaw.feedDensity(valve.massFlow(), valve.volumeFlow());
-        // The feed's density from its valve's pipe; with nothing flowing, none to turn a volume into mass.
-        if (!(flow > 1e-12) || !(density > 0)) return refusal("NO LEVEL BALANCE");
-        // The valve's loop's law (level(...)): the balance over the booked volume through the feed valve between two samples.
-        double requested = level(world.columnFeedValve(unit), volume, level.geometry().volumeAt(height), flow, true);
-        return Scan.Regulated.of(Signal.of(ControlLaw.levelFeed(requested, density, molarMass), Dimension.NUMBER));
+        double weight = world.denseWeight(sensor.key().host());
+        double volume = DenseReadings.levelVolume(level.state(), weight);
+        // An empty vessel has nothing to give.
+        if (!(volume > 0)) return Scan.Regulated.of(Signal.of(0, Dimension.NUMBER));
+        // The valve's loop's law (level(...)) on mass: a preheater or a flash may stand between the vessel and the feed valve, so
+        // a volume at the valve is not the volume that left the vessel. The target height at the vessel's own liquid density.
+        double held = DenseReadings.levelMass(level.state(), weight, world.model().molecularWeights());
+        double asked = level(world.columnFeedValve(unit), held, held * level.geometry().volumeAt(height) / volume,
+                Math.abs(valve.massFlow()), true, true);
+        // The column's account stands between the plan and its valve: the plan at which the valve passes what is asked.
+        double plan = world.columnFeedPlan(unit, ControlLaw.flowFeed(asked, molarMass));
+        return Double.isNaN(plan) ? refusal("NO FEED DATA") : Scan.Regulated.of(Signal.of(plan, Dimension.NUMBER));
+    }
+
+    /** {@link #level(long, double, double, double, boolean, boolean)} on volumes, m³ and m³/s. */
+    private double level(long actuator, double volume, double desired, double flowNow, boolean outlet) {
+        return level(actuator, volume, desired, flowNow, outlet, false);
     }
 
     /**
-     * A level loop's volume flow, m³/s, for its actuator {@code actuator} on the reading ({@link InventoryControl}):
-     * {@code volume} the inventory, {@code desired} its target, {@code flowNow} the actuator's flow at the reading. The
-     * balance's mean flow is the volume the island booked through the actuator between the two samples; where that
-     * history does not span them (a new island, a rebuilt one, an actuator on another island's clock) it is the flow at the
-     * reading, as before. A reading that has not advanced since the last decision holds that decision: the balance over a
-     * zero interval is undefined, and the output already in force is the best estimate there is. It stores its sample: one
-     * call a decision.
+     * A level loop's flow for its actuator {@code actuator} on the reading ({@link InventoryControl}): {@code inventory}
+     * what the vessel holds, {@code desired} its target, {@code flowNow} the actuator's flow at the reading: m³ and m³/s,
+     * or kg and kg/s where {@code mass} holds. The balance's mean flow is what the island booked through the actuator
+     * between the two samples; where that history does not span them (a new island, a rebuilt one, an actuator on another
+     * island's clock) it is the flow at the reading, as before. A reading that has not advanced since the last decision
+     * holds that decision: the balance over a zero interval is undefined, and the output already in force is the best
+     * estimate there is. It stores its sample: one call a decision.
      */
-    private double level(long actuator, double volume, double desired, double flowNow, boolean outlet) {
+    private double level(long actuator, double inventory, double desired, double flowNow, boolean outlet, boolean mass) {
         var s = settings;
         var levels = state.levels();
         var levelDecisions = state.levelDecisions();
         var previous = levels.get(key);
-        boolean same = previous != null && previous.sensor().equals(sensor.instance()) && previous.output() == s.output();
+        boolean same = previous != null && previous.sensor().equals(sensor.instance()) && previous.output() == s.output()
+                && previous.mass() == mass;
         if (same && reading.tick() == previous.tick()) {
             var last = levelDecisions.get(key);
             levelDecisions.put(key, new ControlService.LevelDecision(world.onlineTick(), previous.tick(),
@@ -318,22 +330,23 @@ final class HoldLaws implements Scan.Regulator {
             return previous.requested();
         }
         var booked = world.transported(actuator);
-        // A booked volume that stands at another tick than the reading's is not this sample's.
+        // A booking that stands at another tick than the reading's is not this sample's.
         if (booked != null && booked.tick() != reading.tick()) booked = null;
         double prior = Double.NaN, elapsed = 0, mean = flowNow;
         boolean exact = false;
         if (same && reading.tick() > previous.tick()) {
-            prior = previous.volume();
+            prior = previous.inventory();
             elapsed = world.time().seconds(reading.tick() - previous.tick());
             if (booked != null && booked.continues(previous.booked())) {
-                mean = Math.max(0, (booked.volume() - previous.booked().volume()) / elapsed);
+                double passed = mass ? booked.mass() - previous.booked().mass() : booked.volume() - previous.booked().volume();
+                mean = Math.max(0, passed / elapsed);
                 exact = true;
             }
         }
         double horizon = InventoryControl.horizon(world.time().seconds(ControlService.CADENCE), elapsed,
                 booked == null ? Double.NaN : world.time().seconds(booked.sliceTicks()));
-        double requested = Math.max(0, InventoryControl.target(volume, desired, mean, prior, elapsed, horizon, outlet));
-        levels.put(key, new LevelSample(sensor.instance(), s.output(), reading.tick(), volume, booked, requested));
+        double requested = Math.max(0, InventoryControl.target(inventory, desired, mean, prior, elapsed, horizon, outlet));
+        levels.put(key, new LevelSample(sensor.instance(), s.output(), mass, reading.tick(), inventory, booked, requested));
         levelDecisions.put(key, new ControlService.LevelDecision(world.onlineTick(), reading.tick(), horizon, false, exact));
         return requested;
     }

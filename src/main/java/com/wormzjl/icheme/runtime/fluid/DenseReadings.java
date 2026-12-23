@@ -45,6 +45,17 @@ public final class DenseReadings {
     }
 
     /**
+     * The mass that fills {@link #levelVolume}, kg: the contents less their vapour row, plus {@code w} times that row where
+     * {@code w} is above 0. {@code weights}: the molar masses of the state's compounds, kg/mol.
+     */
+    public static double levelMass(FluidView.State state, double w, double[] weights) {
+        double[] vapor = state.phaseMoles()[2];
+        double gas = 0;
+        for (int c = 0; c < vapor.length; c++) gas += vapor[c] * weights[c];
+        return Math.max(0, state.mass() - (w > 0 ? 1 - w : 1) * gas);
+    }
+
+    /**
      * The moved stream's {@code w} over pipe {@code pipe}'s transfer {@code moved}: its forward stream left the pipe's first
      * node and its reverse stream the second; the two weighted by their masses. NaN where a side that carried mass left a node
      * that is not one dense fluid, or nothing moved. {@code sums} gathers {@code [Σ m w, Σ m, refused]} over several pipes.

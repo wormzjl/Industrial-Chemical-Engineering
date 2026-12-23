@@ -731,12 +731,12 @@ public final class IslandCoordinator {
         return Map.copyOf(rates);
     }
     /**
-     * The volume an actuator's controlled pipes carried, m³ gross, from the totaliser's {@code origin} through {@code tick}
+     * The volume, m³, and the mass, kg, an actuator's controlled pipes carried, gross, from the totaliser's {@code origin} through {@code tick}
      * (the tick a view of the island shows); {@code island}, {@code revision} and {@code origin} say which history it counts,
      * {@code sliceTicks} the island's cadence. A level loop takes the difference of two as its valve's mean flow between two
      * samples (LEVEL_LOOP_REVIEW.md option A2).
      */
-    public record Transported(long island,long revision,long origin,long tick,double volume,int sliceTicks) {
+    public record Transported(long island,long revision,long origin,long tick,double volume,double mass,int sliceTicks) {
         /** Whether {@code earlier} counts the same history, so the two differ by what flowed between their ticks. */
         public boolean continues(Transported earlier){return earlier!=null&&island==earlier.island&&revision==earlier.revision&&origin==earlier.origin&&tick>=earlier.tick;}
     }
@@ -754,12 +754,12 @@ public final class IslandCoordinator {
         var pipes=new HashSet<Long>();
         for(var pipe:island.graph.pipes())if(island.graph.reservoirs().get(pipe.first()).id()==device&&!(pipe.control() instanceof FlowControl.Passive))pipes.add(pipe.id());
         if(pipes.isEmpty())return Optional.empty();
-        double volume=0;for(long pipe:pipes)volume+=window.total(pipe);
+        double volume=0,mass=0;for(long pipe:pipes){volume+=window.total(pipe);mass+=window.totalMass(pipe);}
         if(target>committed) {
             var summary=island.certificate.summary();double g=(target-committed)/(double)summary.durationTicks;
-            for(var t:summary.result.pipeTransfers())if(pipes.contains(t.pipeId()))volume+=g*(PipePresentation.volume(t.forward())+PipePresentation.volume(t.reverse()));
+            for(var t:summary.result.pipeTransfers())if(pipes.contains(t.pipeId())){volume+=g*(PipePresentation.volume(t.forward())+PipePresentation.volume(t.reverse()));mass+=g*PipePresentation.mass(t);}
         }
-        return Optional.of(new Transported(island.id,island.revision,window.origin(),target,volume,island.clock.snapshot().cadenceTicks()));
+        return Optional.of(new Transported(island.id,island.revision,window.origin(),target,volume,mass,island.clock.snapshot().cadenceTicks()));
     }
 
     /** Every island, certified ones materialised first; see {@link #snapshot(long)}. */

@@ -354,6 +354,11 @@ public final class YardKit {
         world.controls().facts().panel(p.edit(p.settings(), program));
     }
 
+    /** Controller box {@code id} holding {@code settings}, as its Control tab's Apply sets them. */
+    static void loop(FluidWorldAuthority world, UUID id, ControlSettings settings) {
+        world.controls().facts().panel(panelFacts(world, id).edit(settings, null));
+    }
+
     /**
      * Valve {@code valve}'s own controller (at {@code at}) holding {@code settings}: made as its Control tab makes it at the first
      * open (off, the simple form, acting on its valve), then edited as its Apply does. Refused where the valve may hold none.
