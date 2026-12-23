@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.science.catalyst;
 
+import java.util.function.DoubleUnaryOperator;
+
 /**
  * What a bed section's wear leaves of its pellet (batch 2026-12-12-catalyst-records, K2.5; CATALYST_REACTOR_PLAN.md 3.3): the law
  * check's bed state in {@code life} ({@code tools/catalyst-law/law.mjs}). SI.
@@ -48,7 +50,15 @@ public record Activity(double cokeActivity, double mouthFill, double corePore, d
      * the mouth layer's and the core's in series, each by its share of the pellet.
      */
     public double effective(double bulk, Pellet pellet, double diameter) {
-        double a = PoreDiffusion.effective(bulk, pellet, diameter, mouthPore), b = PoreDiffusion.effective(bulk, pellet, diameter, corePore);
-        return a <= 0 ? 1e-30 : 1 / (mouthShare / a + (1 - mouthShare) / b);
+        return effective(pellet, diameter).applyAsDouble(bulk);
+    }
+
+    /** {@link #effective(double, Pellet, double)} as a function of the bulk diffusivity, the pores' hindrance taken once. */
+    public DoubleUnaryOperator effective(Pellet pellet, double diameter) {
+        double mouth = PoreDiffusion.open(pellet, diameter, mouthPore), core = PoreDiffusion.open(pellet, diameter, corePore);
+        return bulk -> {
+            double a = PoreDiffusion.effective(bulk, mouth), b = PoreDiffusion.effective(bulk, core);
+            return a <= 0 ? 1e-30 : 1 / (mouthShare / a + (1 - mouthShare) / b);
+        };
     }
 }
