@@ -280,32 +280,32 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
   meter behind it shares its flow as before. A meter asked for more than its source gives stands open.
 
 ### Fault 9, open: a junction's buffer keeps its mass and is minted anew at every edit (owner's decisions D45, D46)
-- **Expected:** with the oil stopped the drum stays at 47 bar and a line passes its gas on; an added pipe end changes nothing.
-- **Found:** a buffer is sized once. Minted on oil, it then fills with that mass of hydrogen, taken from the line, and loses it at the next
+- **Expected:** with the oil stopped the drum stays at 47 bar. **Found:** a buffer is sized once. Minted on oil, it then fills with that mass of hydrogen, taken from the line, and loses it at the next
   edit, which mints every junction anew and books nothing. A valve's new target is such an edit.
-- **Prototypes** (scratch, not merged). **K:** junctions that stand before and after an edit keep their contents. **R:** as an interval
-  starts, a buffer more than twice too heavy for what it holds is sized on it by the mint's rule; what that takes back is one `MINT`
-  record. Commits: K with R `0df14408e`, R alone `2c04d3243`.
+- **Prototypes** (scratch). **K:** junctions keep their contents over an edit. **R** (`2c04d3243`): as an interval starts, a buffer more
+  than twice too heavy for what it holds is sized on it by the mint's rule; what that takes back is one `MINT` record.
 
-| Loop on the old case, lowest bar at factor 1 / 4 | Today | K | K, R | R | 0.1 of the size | 0.1, R |
-|---|---|---|---|---|---|---|
-| Oil off | 34.5 / 15.1 | 46.7 / 45.8 | 46.7 / 45.8 | 37.4 / 20.7 | 43.3 / 34.4 | 45.5 / 41.5 |
-| Oil off, buffers just sized on the flowing oil | as above | not run | 37.4 / 20.7 | as above | as above | 45.5 / 41.5 |
-| Wash supply on | 34.2 / 21.6 | 35.4 / 39.1 | 35.2 / 39.1 | 34.5 / 30.0 | not run | not run |
-| Then a dead-end pipe | 33.5 / 5.3 | 35.2 / 41.7 | 35.1 / 41.7 | 34.0 / 21.2 | not run | not run |
-| `OilOff`, factor 4: most hydrogen in the junctions, mol | 23,523 | 56,641 | 2,912 | 2,854 | 2,356 | 172 |
-| Slugs oil/hydrogen, factor 1: steps taken / rejected | 603 / 0 | 603 / 0 | 1,380 / 513 | not run | 1,048 / 445 | not run |
-| Watch seeds clean, of 68 (0.44.9 lane: 60) | 60 | 58 | 59 | 61 | not run | not run |
+| Loop on the old case, lowest bar at factor 1 / 4 | Today | R | 0.1 of the size | 0.1, R | 0.05, R |
+|---|---|---|---|---|---|
+| Oil off (R and 0.1, R: the same from buffers just sized on the oil) | 34.5 / 15.1 | 37.4 / 20.7 | 43.3 / 34.4 | 45.5 / 41.5 | 46.1 / 43.7 |
+| Wash supply on | 34.2 / 21.6 | 34.5 / 30.0 | not run | 35.0 / 36.0 | 34.9 / 33.9 |
+| Then a dead-end pipe | 33.5 / 5.3 | 34.0 / 21.2 | not run | 34.8 / 36.7 | 34.7 / 36.6 |
+| `OilOff`, factor 4: most hydrogen in the junctions, mol | 23,523 | 2,854 | 2,356 | 172 | 89 |
+| Hydrogen R deletes over the oil-off, mol, factor 1 / 4 | none | 13,507 at 4 | none | 472 / 1,807 | 233 / 874 |
+| Slugs oil/hydrogen, steps taken / rejected, factor 1 | 603 / 0 | not run | 1,048 / 445 | 606 / 3 | 606 / 3 |
+| Seed 145's world, least lag, ms; no hold | 207 | not run | not run | 20.7 | 10.4 |
+| Sump rig held at tick | none to 90,000 | 19,668 | 97,668 | 2,969 | 2,369 |
+| Watch seeds clean, of 68 (0.44.9 lane: 60) | 60 | 61 | not run | not run | not run |
 
-- **K's good rows are history (measured).** The loop starts on gas, so its line junctions hold 1.7 kg; the rule gives them 71 kg on the
-  flowing oil and gas. Sized so once, K with R falls as far as R alone.
-- **R loses gas (measured).** The heavy buffers fill with the loop's gas before R cuts them: 13,507 mol of hydrogen at factor 4, booked.
-- **The size is the lever.** The rule holds 0.05 s x factor at the 100 m/s cap: 20 m of pipe in every junction at factor 4. 0.1 of it with R
-  gives the same result from either start. It moves references in every network with a junction; not measured.
-- **Out:** forms that push the excess down the line (F0, F1, F2). They starve a column's off-gas line and the column stops.
-- **Seeds against the 0.44.9 lane.** R: new cold 629; gone coking 431, 908. K with R: new cold 6, coking 157; gone coking 431. None traced.
-- **Moved references, K with R:** none by value in 4,526 tests; two tests fail on assumptions of their own. R alone had no picks.
-- **For the final lane:** the main checkout's `steps.json`, key `campaign`, holds scratch stamps dated 2026-12-23: `fb7419383`, `0df14408e`, `2c04d3243`.
+- **A smaller buffer fails on the sump rig (measured), with R soonest.** The off-gas junction washes toward pure steam, and the smaller its buffer the
+  sooner: 50,468 at 0.05 of the size, 97,668 at 0.1, so about a million today (extrapolated). At 5e-9 of oil the flash fails there.
+- **The flash's fault is today's (measured).** Alone, at 2.5 bar, steam with 1e-5 or less of oil is refused within 0.05 K of its dew
+  point. The merged fixes of faults 10 and 12 do not change it, nor does a damped substitution step. Case: `FAULT19.md`, shared notes.
+- **A line started on gas keeps its small buffer under oil:** a lag of 1.7 ms at 0.1, 0.8 at 0.05, factor 1; no hold, no rejected step.
+  Letting R grow it too costs up to 364 rejected steps in 2,173 on the slugs.
+- **K is withdrawn:** its 46.7 / 45.8 came from buffers sized on the starting gas; sized on the oil it falls to 37.4 / 20.7.
+- **Seeds against the 0.44.9 lane.** R: new cold 629; gone coking 431, 908. None traced. No picks yet on R or a smaller size.
+- **Final lane:** the main checkout's `steps.json`, key `campaign`, holds scratch stamps dated 2026-12-23: `fb7419383`, `0df14408e`, `2c04d3243`.
 
 ### Fault 11, fixed: a heat side read its inlet too hot while the composition changed
 - **Found (measured):** the curve was sampled on the inlet's composition at the start of a step and read with its enthalpy at the end. Water
