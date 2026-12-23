@@ -341,18 +341,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
         out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
         }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
-        // The purifier's feed opens twofold a cycle from 0.01 kg/s once its product is taken. Asked for its whole flow at once the compressor starves, runs up to its
-        // highest speed and trips on the first full gas; and the beds would take the oil on a fraction of their hydrogen. So it is raised by the same factor, each
-        // time the purifier gives the share, and the oil waits for the whole.
-        for (int part = 32; part >= 1; part /= 2) {
-            double share = 1.0 / part;
-            boolean first = part == 32;
-            out.add(new HydroUnitStart.Step(first ? "wash water on, recycle compressor on 1/32 of its flow" : part == 1 ? "recycle compressor on its flow" : "recycle compressor on 1/" + part + " of its flow", () -> {
-                drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true);
-                if (first) flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
-            }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && product() >= REACHED * share * streams.get(HydroUnit.RECYCLE).mass()
-                    && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this::product, PATIENCE));
-        }
+        out.add(new HydroUnitStart.Step("wash water on", () -> flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS), () -> true, this::status, null, PATIENCE));
+        out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true), () -> driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME, () -> product() / streams.get(HydroUnit.RECYCLE).mass(),
+                () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> reactor() == null ? 0 : reactor().hydrogenKilogramsPerSecond(), () -> REACHED * streams.get(HydroUnit.HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {

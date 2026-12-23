@@ -855,6 +855,16 @@ public class HydroUnitRig {
         return sum;
     }
 
+    /** The sulfur bound in what the lines' junctions hold, kg. */
+    public double sulfurInLines() {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var tags = plant.world.diagnosticModel(snapshot.id()).tagModel();
+            for (var node : snapshot.graph().reservoirs()) if (node.junction()) sum += (node.inventory().tags() != null ? node.inventory().tags() : tags.defaults(node.inventory().moles())).total(tags.indexOf("sulfur"));
+        }
+        return sum;
+    }
+
     /** By kind, what the networks booked anywhere but at a supply, a sink or a unit's port, kg: a junction's mint, a vent, a flush. */
     public Map<String, Double> elsewhere() {
         return elsewhere;
