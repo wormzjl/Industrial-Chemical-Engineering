@@ -1,10 +1,13 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.machine.Motor;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -91,6 +94,19 @@ final class HydroResidueUnitTest {
     @Test
     void theStoredCaseIsTheSettledSheet() throws Exception {
         HydroChecks.stored(HydroResidueUnit.CASE, fresh.sheet(), fresh.run());
+    }
+
+    /** K-401's motor turns the frame at its set flow with a fifth to spare: a motor based at the frame's rated 800 rpm would stall there. */
+    @Test
+    void theCompressorsMotorTurnsItAtItsSetFlow() {
+        var frame = HydroResidueUnit.SIZED.shape(HydroResidueUnit.COMPRESSOR);
+        double rated = UnitRatings.compressorSpeed(frame.diameter()), rpm = rated * HydroResidueRig.RECYCLE_VOLUME / UnitDesign.displacement(frame);
+        double needs = fresh.run().reports().get(HydroResidueUnit.COMPRESSOR).readings().get("power"), motor = 1000 * HydroResidueRig.COMPRESSOR_KILOWATTS;
+        assertEquals(800, rated, 1e-6);
+        assertEquals(601.5, rpm, 1);
+        assertEquals(5950, Motor.torque(needs, rpm), 60);
+        assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.15 * needs, () -> "needs " + needs + " W");
+        assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
     }
 
     /** Size all on the unsized sheet, on fresh and on 1,000 h old catalyst, gives the constants; and the unit at these sizes stays in specification with the old catalyst. */

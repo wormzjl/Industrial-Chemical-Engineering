@@ -2,6 +2,8 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.client.gui.control.ProgramTemplates;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
@@ -96,6 +98,17 @@ public class HydroUnitRig {
     private record FeedLevel(String drum, double percent, BlockPos box) {
     }
 
+    /** A drum level's loop on a pump behind it: the pump's drive passes the flow that holds the drum's level, percent of the height, from a controller box. */
+    private record DriveLevel(String drum, String pump, double percent, BlockPos box) {
+    }
+
+    /** A cascade: the temperature read on the pipe {@code probe} sets the flow of valve {@code valve}, 0 to {@code most} kg/s, more flow for a higher temperature; from a controller box. */
+    private record Cascade(String valve, BlockPos probe, double kelvin, double most, BlockPos box) {
+        String reading() {
+            return valve + " temperature";
+        }
+    }
+
     /** A drum's boot, drained by a program on a shutoff valve: open over {@code high} percent of the boot's depth, shut under {@code low}. */
     private record Boot(String drum, String shutoff, double low, double high, BlockPos box) {
     }
@@ -115,6 +128,8 @@ public class HydroUnitRig {
     private final List<Level> levels = new ArrayList<>();
     private final List<Boot> boots = new ArrayList<>();
     private final List<FeedLevel> feeds = new ArrayList<>();
+    private final List<DriveLevel> driveLevels = new ArrayList<>();
+    private final List<Cascade> cascades = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
 
     public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
@@ -183,6 +198,14 @@ public class HydroUnitRig {
         double d = built.diameter(), length = built.tangentLength();
         return place(tag, EquipmentShape.drum(d, length, EquipmentShape.Orientation.HORIZONTAL, head, support,
                 EquipmentShape.defaultConnections(d, length, EquipmentShape.Orientation.HORIZONTAL, support, boot), boot), x, 0, z);
+    }
+
+    /** A standing drum on a skirt {@code support} m high: its inlet high on its left as {@code head} looks, its gas outlet on top, its oil outlet at its foot to {@code head}. */
+    public Vessel standing(String tag, Heading head, int support, int x, int z) {
+        var built = sized.shape(tag);
+        double d = built.diameter(), length = built.tangentLength();
+        return place(tag, EquipmentShape.drum(d, length, EquipmentShape.Orientation.VERTICAL, head, support,
+                EquipmentShape.defaultConnections(d, length, EquipmentShape.Orientation.VERTICAL, support, false)), x, 0, z);
     }
 
     /** A pump at its duty with a motor on FE beyond its coupling, rated for it ({@link PlantBuilder#motor(Vessel)}). */
@@ -486,6 +509,59 @@ public class HydroUnitRig {
         }
     }
 
+    private BlockPos box(int x, int z) {
+        var at = plant.base.offset(x, 0, z);
+        for (var d : Direction.values()) plant.reserved.add(at.relative(d));
+        plant.reserved.add(at);
+        return at;
+    }
+
+    /**
+     * Drum {@code drum}'s body level held at {@code percent} of its height by the flow its pump {@code pump} takes: a controller box
+     * at the offset ({@code x}, 0, {@code z}), cabled to the drum and the pump's drive. On by {@link #driveLevels}, once the drive runs.
+     */
+    public void driveLevel(String drum, String pump, double percent, int x, int z) {
+        driveLevels.add(new DriveLevel(drum, pump, percent, box(x, z)));
+    }
+
+    /** The loops of {@link #driveLevel}, on or off. */
+    public void driveLevels(boolean on) {
+        for (var l : driveLevels) {
+            var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(l.box());
+            var driver = plant.world.shafts().driverOf(tools.fluidId(unit(l.pump())));
+            YardKit.loop(plant.world, panel.identity(), new ControlSettings(l.drum() + " level", on, readings.get(l.drum() + " level"), driver.id(), Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
+        }
+    }
+
+    /**
+     * Metered valve {@code valve} worked by a cascade: a temperature probe on the line {@code line}, on the clear pipe nearest its
+     * start, is held at {@code kelvin} by the valve's flow, 0 to {@code most} kg/s; more flow lowers the temperature. A controller box
+     * at the offset ({@code x}, 0, {@code z}). On by {@link #cascades}.
+     */
+    public void cascade(String valve, String line, double kelvin, double most, int x, int z) {
+        if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
+        var path = lines.get(line);
+        for (int i = 1; i < path.size() - 1; i++) {
+            if (!clear(path, i) || !open(path, i)) continue;
+            tees.add(path.get(i));
+            cascades.add(new Cascade(valve, path.get(i), kelvin, most, box(x, z)));
+            return;
+        }
+        throw new IllegalStateException("No clear pipe for a probe on " + line);
+    }
+
+    /** The programs of {@link #cascade}, on or off. The control yard's cascade: its outer hold's set flow within the valve's range, its inner on the valve's own meter. */
+    public void cascades(boolean on) {
+        for (var c : cascades) {
+            var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(c.box());
+            var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", readings.get(c.reading()), "flow", readings.get(c.valve())),
+                    Map.of("out", ControlOutput.of(tools.id(valves.get(c.valve()).at()), ControlOutput.Kind.VALVE_MASS_FLOW)));
+            draft = ControlExamples.hold(draft, "outer", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
+            draft = ControlExamples.hold(draft, "inner", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.DIRECT);
+            YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(ControlExamples.set(draft, "sp", c.kelvin()), on));
+        }
+    }
+
     /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
     public void install() {
         valves.forEach((name, v) -> {
@@ -521,11 +597,26 @@ public class HydroUnitRig {
                 sensor(l.drum() + " level", l.drum(), "level_body");
                 YardKit.panel(plant, l.box(), Direction.NORTH, false);
             }
+            for (var l : driveLevels) {
+                sensor(l.drum() + " level", l.drum(), "level_body");
+                YardKit.panel(plant, l.box(), Direction.NORTH, false);
+            }
+            for (var c : cascades) {
+                var probe = YardKit.fit(plant, c.probe(), Sensor.Kind.TEMPERATURE, c.reading());
+                if (probe == null) throw new IllegalStateException("No temperature probe for " + c.valve());
+                readings.put(c.reading(), probe);
+                YardKit.panel(plant, c.box(), Direction.NORTH, false);
+            }
             fitted = true;
         }
         for (var l : levels) if (!wired(l.drum() + " level", unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
         for (var l : feeds) if (!wired(l.drum() + " level", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
         for (var b : boots) if (!wired(b.drum() + " boot", unit(b.drum()).controller(), valves.get(b.shutoff()).at(), b.box())) return false;
+        for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
+        for (var l : driveLevels) {
+            var driver = plant.world.shafts().driverOf(tools.fluidId(unit(l.pump())));
+            if (!wired(l.drum() + " level", driver == null ? null : tools.drivePort(driver.id()), l.pump() + "'s drive", unit(l.drum()).controller(), l.box())) return false;
+        }
         return true;
     }
 
@@ -575,8 +666,20 @@ public class HydroUnitRig {
 
     /** One data cable through the sockets at {@code hosts}, laid once they are all bound. */
     private boolean wired(String what, BlockPos... hosts) {
+        return cabled.contains(what) || cabled(what, new ArrayList<>(), hosts);
+    }
+
+    /** {@link #wired(String, BlockPos...)} from the socket {@code first}, {@code name}'s; null: not yet bound. */
+    private boolean wired(String what, com.wormzjl.icheme.runtime.control.@Nullable DataPort first, String name, BlockPos... hosts) {
         if (cabled.contains(what)) return true;
-        var ports = new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();
+        if (first == null) {
+            unbound = what + "'s at " + name;
+            return false;
+        }
+        return cabled(what, new ArrayList<>(List.of(first)), hosts);
+    }
+
+    private boolean cabled(String what, List<com.wormzjl.icheme.runtime.control.DataPort> ports, BlockPos... hosts) {
         for (var at : hosts) {
             var port = socket(at);
             if (port == null) {
@@ -689,9 +792,14 @@ public class HydroUnitRig {
 
     /** Reactor {@code tag}'s beds filled with their design's catalyst in state {@code state}, a zone's limit of 64 items a call. Before a supply opens: a running reactor takes none. */
     public void load(String tag, ReactorDesign design, CatalystState state) {
+        load(tag, design, Collections.nCopies(design.zones().size(), state));
+    }
+
+    /** {@link #load(String, ReactorDesign, CatalystState)}, each zone's catalyst in its own state of {@code states}. */
+    public void load(String tag, ReactorDesign design, List<CatalystState> states) {
         long id = tools.fluidId(unit(tag));
         for (int z = 0; z < design.zones().size(); z++) {
-            var stack = CatalystItem.stack(design.zones().get(z).catalyst().orElseThrow(), state, 64);
+            var stack = CatalystItem.stack(design.zones().get(z).catalyst().orElseThrow(), states.get(z), 64);
             for (int left = 0; left == 0; ) left = plant.world.reactorCatalyst(id, z).insertItem(0, stack.copy(), false).getCount();
             int items = plant.world.reactorCatalystItems(id, z), room = plant.world.reactorCatalystCapacity(id, z);
             if (items != room || items == 0) throw new IllegalStateException(tag + "'s zone " + (z + 1) + " holds " + items + " of " + room + " items");
@@ -783,11 +891,60 @@ public class HydroUnitRig {
         crossed.keySet().retainAll(bookedTo.keySet());
     }
 
+    /** By boundary, each tag it gave the plant (above 0) or took since the first {@link #book}, kg. */
+    private final Map<Long, Map<String, Double>> tagged = new HashMap<>();
+
+    /** The tag {@code tag} (vanadium, sulfur bound in the oil) that crossed the boundary {@code stream} since the first {@link #book}, kg: above 0 into the plant. */
+    public double booked(String stream, String tag) {
+        return tagged.getOrDefault(tools.id(ends.get(stream)), Map.of()).getOrDefault(tag, 0.0);
+    }
+
+    /** {@code tag}'s last cycle as a reactor, or null before its first. */
+    public com.wormzjl.icheme.runtime.fluid.ReactorOperation.@Nullable Shown cycle(String tag) {
+        return plant.world.reactors().operation().shown(tools.fluidId(unit(tag)));
+    }
+
+    /** Reactor {@code tag}'s hottest thermowell, K; NaN where its last cycle reads none. */
+    public double hottest(String tag) {
+        var shown = cycle(tag);
+        return shown == null || shown.readings() == null ? Double.NaN : java.util.Arrays.stream(shown.readings().wellKelvin()).max().orElse(Double.NaN);
+    }
+
+    /** The ground the unit's equipment, pipes and fittings take, from the base: west, east, north, south, and its height. */
+    public String footprint() {
+        int west = Integer.MAX_VALUE, east = Integer.MIN_VALUE, north = Integer.MAX_VALUE, south = Integer.MIN_VALUE, top = 0;
+        var cells = new ArrayList<BlockPos>(plant.devices);
+        for (var unit : units.values()) for (var c : com.wormzjl.icheme.science.equipment.ShapeRasterizer.layout(unit.shape()).shell()) cells.add(unit.origin().offset(c.x(), c.y(), c.z()));
+        for (var cell : cells) {
+            var at = cell.subtract(plant.base);
+            west = Math.min(west, at.getX());
+            east = Math.max(east, at.getX());
+            north = Math.min(north, at.getZ());
+            south = Math.max(south, at.getZ());
+            top = Math.max(top, at.getY());
+        }
+        return "x " + west + ".." + east + " z " + north + ".." + south + " height " + top;
+    }
+
+    /** The coke on reactor {@code tag}'s catalyst, kg. */
+    public double coke(String tag) {
+        var reactor = plant.world.view(tools.fluidId(unit(tag))).reactor();
+        if (reactor == null) return 0;
+        double[] share = reactor.zoneCoke(), catalyst = reactor.catalystKilograms();
+        double sum = 0;
+        for (int z = 0; z < Math.min(share.length, catalyst.length); z++) sum += share[z] * catalyst[z];
+        return sum;
+    }
+
     private void carried(long network, com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result, Map<Long, Double> rates) {
         var model = plant.world.diagnosticModel(network);
         int tag = model.tagModel().indexOf("sulfur"), gas = model.components().indexOf("HydrogenSulfide");
         var bound = new HashMap<Long, Double>();
-        for (var b : result.tagBoundaries()) bound.merge(b.nodeId(), b.direction() * b.kg().total(tag), Double::sum);
+        for (var b : result.tagBoundaries()) {
+            bound.merge(b.nodeId(), b.direction() * b.kg().total(tag), Double::sum);
+            var by = tagged.computeIfAbsent(b.nodeId(), id -> new HashMap<>());
+            for (int t = 0; t < b.kg().tags(); t++) by.merge(model.tagModel().tags().get(t).id(), b.direction() * b.kg().total(t), Double::sum);
+        }
         var free = new HashMap<Long, Double>();
         if (gas >= 0) for (var b : result.boundaries()) free.merge(b.nodeId(), b.moles()[gas] * SULFUR, Double::sum);
         rates.forEach((node, rate) -> {

@@ -942,3 +942,42 @@ Only these four left their bounds. How far others moved inside theirs was not me
 ### Tests
 
 The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a text test, left out): 5,353 tests, two failed, the first two rows of the table; both classes green after it (25 tests). `HydroLoopWorldTest` is green.
+
+## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
+
+**The rig is built and every nozzle joins; its start is written and compiled, not run.** The start waits for faults 9, 16 and 18, which are not on this branch.
+
+**Built**
+- `HydroResidueRig`: U-400 from `HydroResidueUnit.SIZED`, 16 units, 36 lines, 17 valves, its controls, its start (11 steps) and its readings. The class text holds the ground plan.
+- `HydroResidueReviewWorld`: `review-hydro-residue-rig` (builds, joins, cables), `review-hydro-residue-loop` (the start up to all of the oil, let down to D-403 and D-404),
+  `review-hydro-residue` (whole unit, feed off for 1,200 ticks and back), `review-hydro-residue-aged` (1,000 h catalyst, 605.15 K, 289 mol/s of make-up). They are not gates.
+- Footprint: 168 by 73 blocks (x 0..167, z -32..40 from the base), 38 high. U-300's box is 158 by 73. U-400 fits south or north of it with the same depth, 10 blocks wider.
+
+**Added to the shared rig** (`HydroUnitRig`; nothing U-300 uses changed)
+- `standing`: a drum on a skirt with a side inlet (D-404, D-405).
+- `driveLevel`: a drum's level held by its pump's drive (P-402 on D-406).
+- `cascade`: a temperature probe on a line sets a metered valve's flow, the control yard's cascade (E-401's bypass, on 274 C of heated oil).
+- `load` with one catalyst state a zone (the aged start). Readings: `cycle`, `hottest`, `coke` for any reactor; `booked(stream, tag)` for sulfur and vanadium; `footprint`.
+
+**K-401's motor** (read and computed; `HydroResidueUnitTest.theCompressorsMotorTurnsItAtItsSetFlow`)
+
+| | Value |
+|---|---|
+| Frame, 2 throws of 0.2 m | 0.01885 m3 a turn, rated 800 rpm |
+| Speed at the set flow, 0.189 m3/s | 601 rpm |
+| Shaft power and torque there (sheet) | 375 kW, 5,950 N m |
+| 450 kW based at 800 rpm | 5,370 N m: 0.90 of the need, it would stall |
+| 450 kW based at 600 rpm (built) | 7,160 N m: 1.20 of the need |
+
+**Choices, open to veto**
+- No drum stands above another. Each oil is moved by the pressure it is let down from. Only D-406 is raised, on 5 m legs, for P-402's suction (1.2 m of NPSH needed).
+- The purge's bore is 0.1 m, not the sheet's 0.05: the start sweeps 4 kg/s of hot gas through it, some 55 m/s.
+- The wash water is supplied at 155 bar, the steam at 4 bar. The fuel oil, the overhead water, the sour water, the distillate and D-406's off gas leave to 1.05 bar, because D-405 and D-406 stand at 1.6 and 1.4 bar. The other gases leave to 3 bar.
+- The level sets are 50 %. A boot's drain opens at 70 % and shuts at 30 %, at 1.5 times its water.
+
+**Expected of the start.** D-401 and D-402 hold 92 m3: 930 kg of hydrogen at 145 bar and 45 C. At 4 kg/s that is 233 s of process time, some 1,200 online ticks at factor 4, and a few hundred more while the 0.15 m lines cap the
+flow at low pressure.
+**What the first run must show, candidate risks:** the 8 m rise of `overhead 2` from A-402 into D-406 has only the 0.2 bar between D-405 and D-406 to work with, less A-402's 0.1 bar.
+
+**Checked:** `review-hydro-residue-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascade's and P-402's settings are accepted, R-401 takes the 1,000 h catalyst.
+The affected tests since `3d392ab70`: 16 classes, 78 tests, all pass. U-300's own rig world was not built again. **Not run:** any step of the start that admits gas or oil; the readings and the counters of a run.
