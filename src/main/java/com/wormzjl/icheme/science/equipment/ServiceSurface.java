@@ -38,10 +38,16 @@ final class ServiceSurface {
         int u = (axis + 1) % 3, v = (axis + 2) % 3;
         double best = sign > 0 ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY,
                 bestDistance = Double.POSITIVE_INFINITY;
-        for (var polygon : polygons) {
-            if (!materials.contains(polygon.material())) continue;
-            var p = polygon.positions();
-            for (int i = 1; i + 1 < polygon.size(); i++) {
+        // Only a face whose box the line crosses can be met; in the surface's order, for two as near the datum.
+        var faces = of(materials);
+        double[] lo = wanted.clone(), hi = wanted.clone();
+        lo[axis] = Double.NEGATIVE_INFINITY;
+        hi[axis] = Double.POSITIVE_INFINITY;
+        faces.boxes().find(lo, hi, EquipmentServices.BOX_MARGIN);
+        faces.boxes().sort();
+        for (int f = 0; f < faces.boxes().count; f++) {
+            var p = faces.positions()[faces.boxes().found[f]];
+            for (int i = 1; 3 * (i + 1) < p.length; i++) {
                 int a = 3 * i, b = 3 * (i + 1);
                 double x = p[a + u] - p[u],
                         y = p[a + v] - p[v],

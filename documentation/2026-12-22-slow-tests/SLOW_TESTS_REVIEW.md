@@ -66,3 +66,40 @@ The 23 methods of `left-out.txt` recorded at 28 s or more, run by name (3 JVMs):
 
 - The cold feed stays the longest case. It is one column solve that fails at the set pumparounds and is solved again at half of them, as the check asks; another feed temperature is no shorter (470, 490, 525 K tried).
 - `left-out.txt` is as it was.
+
+## Second part: the ten tests the lane leaves out
+
+Code commit `7adf28732`, on `main` at 0.44.4.
+
+| Test | Mostly spent in | Change |
+|---|---|---|
+| The three furnace and pumparound sheets | 26 of 31 s in column solves whose free-water search was refused: a parametric solve that does not converge runs its 24 steps, each on a full finite-difference Jacobian (10 ms a step) | The parametric solve takes stage-local block steps, as a continuation rung does (3 ms a step); the finite-difference Jacobian still certifies the last step |
+| Slow control on the hydraulic correction | A 1 ms sleep at every poll of the whole solve, 26,195 of them; the correction's 1,676 took about 3.5 s, less than the 10 s of the wall clock the test guards against | One wait of 11 s in the middle of the correction, checked to fall in it: shorter, and it now outlasts the old limit |
+| Four equipment sweeps | The outermost face behind a sign plate and its brackets, every face asked | `BoxIndex` bins along two axes; the plates' search and `ServiceSurface.ray` ask it; a face behind the best one found is not tested |
+| The still's tour | The English language file parsed again for every label | Read once |
+| Size all from a new diameter | The coils' march | None needed: 14 s with few JVMs, 39 s only on a busy machine |
+
+Results:
+
+- Free water: the cold furnace sheet's 291 parametric solves and the pumparound sheet's 289 end the same way as before, with the same steps. 24 columns (the default crude and the five tower templates, as authored, 15 K colder at the condenser, and with twice the steam): the same paths and failures, dry columns equal to the bit, wet ones within 2.6e-12 K and 4e-14 of a flow.
+- Equipment: the plates, service cases and drawn bodies of 933 shapes are equal to the bit. `NearestFaceTest.aLineMeetsTheFacesAScanMeets` is new: the ray through the index meets the point a scan of every face meets.
+- Tests: the classes `select --since 96706a704` picks passed (8 JVMs, none over 17.5 s), then the ten and the edited classes by name. No final lane, GameTest or campaign run for this part.
+
+Seconds by JUnit's clock, 3 JVMs both times; the machine also ran other sessions the first time:
+
+| Method | Before | Now |
+|---|---|---|
+| `aFurnaceAtItsLimitClosesColdAsFromAFirstEstimate` | 116.5 | 22.5 |
+| `aPumparoundOnAStreamOfItsOwnTakesItsDutyFromIt` | 69.5 | 19.9 |
+| `aSlowControlPublishesTheSameProfileAsAnUnboundedOne` | 56.9 | 11.4 |
+| `aFurnaceAtItsFiringLimitCloses` | 49.3 | 17.1 |
+| `everyStorageSizeIsWalkedAndKeepsItsPipesApart` | 46.6 | 21.5 |
+| `everyShaftEndMeetsAFreeBlockForItsShaft` | 41.6 | 10.1 |
+| `movingPartsAreTheStillOnesSetGoing` | 40.3 | 18.5 |
+| `aNewDiameterMovesTheProcessOnlyThroughTheColumn` | 39.0 | 14.4 |
+| `everyAnchorOfTheStillsTourStandsOnItsPageAtEveryWidth` | 35.5 | under 1 |
+| `aPlayerClimbsEveryLadderAndGetsOffAtItsLanding` | 31.5 | 18.5 |
+
+Side by side on an idle machine, old code and new: the cold furnace sheet 33.3 and 17.0 s, the pumparound sheet 23.1 and 12.9 s, the shaft ends 22.0 and 11.3 s, the ladders 19.6 and 14.0 s.
+
+Seen, not changed: on the Tia Juana column the free-water search is refused at almost every pass because its solves run out of 24 steps, some within a step or two of converging, so the column publishes dry with its dew-point warning. A longer budget could find a wet tray there; that would change published columns, so it is a matter of its own.

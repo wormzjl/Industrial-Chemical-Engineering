@@ -194,22 +194,34 @@ class V3TrayHydraulicsColumnTest {
     }
 
     /**
-     * The correction's budget counts control polls, not time (D2 of batch 2026-11-13-codebase-review): a control whose
-     * checkpoint sleeps 1 ms publishes the same pressure profile, bit for bit, as an unbounded one.
+     * The correction's budget counts control polls, not time (D2 of batch 2026-11-13-codebase-review): a control that holds
+     * one checkpoint of the correction for longer than the 10 s the old wall clock allowed publishes the same pressure
+     * profile, bit for bit, as one that never waits.
      */
     @Test
     void aSlowControlPublishesTheSameProfileAsAnUnboundedOne() {
         V3ColumnInput input = smallColumn(0.0, 8.0);
-        V3ColumnOutcome.Success fast = assertInstanceOf(V3ColumnOutcome.Success.class, V3TestInputs.calculate(input));
+        long[] polls = new long[1];
+        V3ColumnOutcome.Success fast = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculate(input, () -> polls[0]++,
+                0.0, 0.0, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO));
+        // The correction ends the calculation, so its middle poll is half its own count before the last.
+        List<Long> correction = correctionPolls(fast);
+        assertEquals(1, correction.size(), "the case runs one correction");
+        long held = polls[0] - correction.getFirst() / 2;
+        polls[0] = 0;
         V3SolveControl slow = () -> {
+            if (++polls[0] != held) return;
+            boolean correcting = StackWalker.getInstance().walk(frames -> frames.anyMatch(f -> f.getMethodName().equals("hydraulicCorrection")));
+            assertTrue(correcting, "the wait falls in the correction");
             try {
-                Thread.sleep(1);
+                Thread.sleep(11_000);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 throw new java.util.concurrent.CancellationException("interrupted");
             }
         };
         V3ColumnOutcome outcome = V3ColumnCalculator.calculate(input, slow, 0.0, 0.0, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO);
+        assertTrue(polls[0] > held, "the control waited");
         V3ColumnOutcome.Success slowed = assertInstanceOf(V3ColumnOutcome.Success.class, outcome, outcome::toString);
         assertTrue(fast.result().trayHydraulics().orElseThrow().correctionApplied(), "the case runs a correction");
         double[] expected = fast.result().problem().nodePressuresPascal(), published = slowed.result().problem().nodePressuresPascal();
@@ -251,18 +263,9 @@ class V3TrayHydraulicsColumnTest {
                 System.out.println("V3 hydraulic correction polls, " + entry.getKey() + ": no success (" + outcome + ")");
                 continue;
             }
-            String event = success.diagnostics().events().stream().filter(e -> e.startsWith("tray hydraulics: ")).findFirst().orElse("no hydraulics event");
-            int at = event.indexOf("correction polls ");
-            if (at < 0) {
-                System.out.println("V3 hydraulic correction polls, " + entry.getKey() + ": no correction (" + event + ")");
-                continue;
-            }
-            String polls = event.substring(at + 17);
-            int factorizations = polls.indexOf(", correction band factorizations ");
-            if (factorizations >= 0) polls = polls.substring(0, factorizations);
-            System.out.println("V3 hydraulic correction polls, " + entry.getKey() + ": " + polls);
-            for (String count : polls.split("/")) {
-                long value = Long.parseLong(count.trim());
+            List<Long> polls = correctionPolls(success);
+            System.out.println("V3 hydraulic correction polls, " + entry.getKey() + ": " + (polls.isEmpty() ? "no correction" : polls));
+            for (long value : polls) {
                 counts.add(value);
                 if (value > largest) {
                     largest = value;
@@ -276,6 +279,13 @@ class V3TrayHydraulicsColumnTest {
                 + ", largest " + largest + " (" + largestCase + "), budget " + V3HydraulicPublish.HYDRAULIC_CORRECTION_BUDGET_POLLS);
         assertTrue(8 * largest <= V3HydraulicPublish.HYDRAULIC_CORRECTION_BUDGET_POLLS,
                 "eight times the largest correction, " + largest + " polls, fits the budget");
+    }
+
+    /** The control polls of each hydraulic correction {@code success} ran, from its hydraulics event; none where it ran none. */
+    private static List<Long> correctionPolls(V3ColumnOutcome.Success success) {
+        String event = success.diagnostics().events().stream().filter(e -> e.startsWith("tray hydraulics: ")).findFirst().orElse("");
+        var polls = java.util.regex.Pattern.compile("correction polls ([\\d/]+)").matcher(event);
+        return polls.find() ? java.util.Arrays.stream(polls.group(1).split("/")).map(Long::valueOf).toList() : List.of();
     }
 
     private static String digest(V3ColumnInput input) {

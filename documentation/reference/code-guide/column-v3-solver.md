@@ -44,7 +44,7 @@ snapshot.
 | `V3DryMeshCoordinateMap` (pp) | Log-flow and kelvin Newton coordinates in ledger order | 151 |
 | `V3MeshResidualEvaluator`, `V3MeshResidual` (pp) | MESH residual assembly; the scaled vector held flat (`size`, `equation(i)`, `scaledValue(i)`; `rows()` for tests); `Reference`: a state's stage properties, equilibrium terms and phase energies, which an evaluation of a state beside it takes for every phase left as it was | 759, 104 |
 | `V3StageEquilibriumRatios` (pp) | Per-node K = exp(ln φ_L − ln φ_V) of a candidate, for deciding and auditing an absent phase | 136 |
-| `V3WetTraySet`, `V3FreeWaterContinuation` (pp) | The trays with free water, frozen for one solve; the parametric free-water search | 303, 461 |
+| `V3WetTraySet`, `V3FreeWaterContinuation` (pp) | The trays with free water, frozen for one solve; the parametric free-water search | 303, 464 |
 | [`V3CondenserPhaseBranch`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3CondenserPhaseBranch.java), `V3CondenserComponentPhases`, `V3CondenserPhaseTransition` (pp) | The hydrocarbon condenser branch (`TWO_PHASE`, `LIQUID_ONLY`, `VAPOR_ONLY`); its component rule; the request-local condenser flash projection | 8, 42, 119 |
 | `V3TruncationSupport` (pp) | Per-phase support (`BOTH`, `LIQUID_ONLY`, `VAPOR_ONLY`, `ABSENT`), `TRACE_FLOOR_FRACTION`, the floor refresh decisions, `Reachability`, `SupportPoints.sank` | 817 |
 | `V3FloorLift` (pp) | Before an attempt derives its support (`liftFloorSupport`): restores a removed point its neighbours deliver to (`deliveredInflow`, `reinsertRemovedPoint`), a one-phase point's absent phase (`liftAbsentPhase`), caps a retained point far above its inflow (`capOversizedPoint`, `OVERSIZED_SEED_FACTOR`); `componentFloor` | 247 |
@@ -119,7 +119,8 @@ One rung, inside `V3AttemptLoop.solveSingleProblem` ([column-v3.md](column-v3.md
 - **Wet trays.** A tray whose vapour is supersaturated in water gains a free-water unknown F_n and a saturation row; the
   telescoped balance W_n = steam at or below n + F_(n−1) keeps the Jacobian banded. The sump is never wet.
   `V3FreeWaterContinuation` holds F_n as parameters (4 sweeps, 12 solves per tray, 6 admitted trays) before a certifying
-  simultaneous solve; parametric states never publish. A side draw takes S/L of the tray's liquid; free water is not
+  simultaneous solve; each parametric solve takes stage-local block steps, as a continuation rung does, and parametric
+  states never publish. A side draw takes S/L of the tray's liquid; free water is not
   drawn with it.
 - **Condenser.** The hydrocarbon branch and the water regime (`NONE`, `FREE_WATER`, `ALL_VAPOR`) are separate; one warm
   correction per rung (`V3AttemptLoop.correctCondenserPhase`).
@@ -189,4 +190,4 @@ Column tests run on the game's medium crude preset (`V3TestInputs.mediumCrudeInp
   network together (both gate groups list the module in `build.gradle`).
 - The Rust column library (a band LU through JNI, default off) was archived on 2026-11-17: `tools/rust-column-archive/`.
 
-**Snapshot:** `7df9f690b`, 2026-12-22 (residual, FD Jacobian, Newton loop and band LU; the rest `410c37fcb`, 2026-11-16).
+**Snapshot:** `7adf28732`, 2026-12-23 (residual, FD Jacobian, Newton loop, band LU and free-water search; the rest `410c37fcb`, 2026-11-16).
