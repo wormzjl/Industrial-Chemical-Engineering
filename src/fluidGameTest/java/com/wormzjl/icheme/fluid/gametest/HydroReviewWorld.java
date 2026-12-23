@@ -91,7 +91,7 @@ public final class HydroReviewWorld {
     private static final class Watch {
         double in, taken, held, highest, hottest, coke;
         int good, reports;
-        long next, begun, traced;
+        long next, begun, logged;
         /** 0 the start, 1 the first reports, 2 the outage, 3 the return. */
         int phase;
 
@@ -143,7 +143,6 @@ public final class HydroReviewWorld {
             boolean over = start.tick();
             if (now >= w.next && !start.state().startsWith("valves")) {
                 w.next = now + 100;
-                IChemE.LOGGER.info("hydro_trace t={} {}", now, rig.trace());
                 IChemE.LOGGER.info("hydro_review t={} step=\"{}\" {} held={}", now, start.state(), rig.status(), rig.tools.heldIslands());
             }
             extremes(rig, w, failure);
@@ -155,9 +154,8 @@ public final class HydroReviewWorld {
         rig.tools.paced();
         extremes(rig, w, failure);
         if (now < w.next) {
-            if (now >= w.traced) {
-                w.traced = now + 100;
-                IChemE.LOGGER.info("hydro_trace t={} {}", now, rig.trace());
+            if (now >= w.logged) {
+                w.logged = now + 100;
                 IChemE.LOGGER.info("hydro_review t={} phase={} {} held={}", now, w.phase, rig.status(), rig.tools.heldIslands());
             }
             return false;

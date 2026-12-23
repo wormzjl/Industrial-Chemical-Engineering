@@ -373,26 +373,6 @@ public final class HydroDieselRig extends HydroUnitRig {
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + (stripper ? stripped() : "");
     }
 
-    /** The loop line by line, for a run's log: what passes each line's end, kg/s, its pressure there, bar, and its temperature, degrees C; then the two machines' own words. */
-    public String trace() {
-        var out = new StringBuilder();
-        for (var name : List.of("feed 1", "feed 2", HydroUnit.CHARGE, HydroUnit.EFFLUENT, "effluent 3", "effluent 6", HydroUnit.RECYCLE, HydroUnit.TREAT_GAS, HydroUnit.HYDROGEN, HydroUnit.QUENCH, "separator oil", "flashed oil")) {
-            var r = reading(name);
-            out.append(r == null ? String.format(Locale.ROOT, "%s none; ", name) : String.format(Locale.ROOT, "%s %.3f %.2f %.0f; ", name, r.massFlow(), r.pressure() / 1e5, r.temperature() - 273.15));
-        }
-        for (long id : com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, unit(HydroUnit.HEATER))) {
-            var heat = plant.world.view(id).heat();
-            if (heat != null) out.append(String.format(Locale.ROOT, "H-301 %s %.2f MW to %.0f C; ", heat.side(), heat.heatWatt() / 1e6, heat.outletTemperature() - 273.15));
-        }
-        for (var tag : List.of(HydroUnit.COMPRESSOR, HydroUnit.CHARGE_PUMP)) {
-            long id = tools.fluidId(unit(tag));
-            var driver = plant.world.shafts().driverOf(id);
-            var machine = driver == null ? null : plant.world.shafts().machine(driver.id());
-            out.append(String.format(Locale.ROOT, "%s %.0f rpm %s %s; ", tag, plant.world.shafts().speed(id), machine == null ? "none" : machine.word(), plant.world.view(id).status()));
-        }
-        return out.toString();
-    }
-
     private String stripped() {
         var view = plant.world.columnView(plant.position(plant.column.origin()));
         return String.format(Locale.ROOT, "; T-301 %s %s %s; diesel %.3f kg/s S %.2f ppm, %.2f of it as H2S; naphtha %.3f off-gas %.4f water %.3f steam %.3f kg/s", view == null ? "stands" : view.phase(),
