@@ -1,5 +1,9 @@
 package com.wormzjl.icheme.testworld;
 
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.ProgramCompiler;
+import com.wormzjl.icheme.science.control.Scan;
+import com.wormzjl.icheme.science.control.Signal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
@@ -11,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -31,6 +36,74 @@ final class ControlExamplesTest {
         var tank = com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM, 1, 1, 0, 0);
         assertEquals(1.047, tank.capacity(), .005);
         assertEquals(337, 972 * tank.volumeAt(ControlExamples.Rig.SWITCH_ON / 100 * tank.height()), 5);
+    }
+
+    /**
+     * The make-up program: its usual flow at the drum's set, more for a lower pressure and for what the compressor lacks, nothing for a compressor that
+     * stands, within 0 and its most; and a loop of one inventory comes to rest on it, short of gas or not, on numbers wrong by a factor of 2 too.
+     */
+    @Test
+    void theMakeupProgramRefillsAGasLoopAndRests() {
+        var u300 = HydroDieselRig.makeup();
+        double set = u300.pressure(), full = u300.suctionFlow();
+        assertEquals(u300.usual(), makeup(u300, set, full, 493), 1e-12);
+        assertEquals(u300.usual() + 1.4 * .1 / 60, makeup(u300, set - 1e4, full, 493), 1e-12);
+        assertEquals(u300.usual() + 3.4 * .01 * 67 / 60, makeup(u300, set, full - .01, 493), 1e-12);
+        assertEquals(u300.usual(), makeup(u300, set, 0, 0), 1e-12, "a compressor that stands");
+        assertEquals(u300.most(), makeup(u300, set - 5e5, full / 4, 120), 1e-12);
+        assertEquals(0, makeup(u300, set + 3e5, full, 493), 1e-12);
+        for (double wrong : new double[]{.5, 1, 2}) {
+            double drum = 46.5e5, missing = 24, need = u300.usual(), flow = 0, hold = 67 * 3.4 * wrong, bar = 1.4e-5 * wrong, vented = 0;
+            for (int cycle = 0; cycle < 400; cycle++) {
+                flow = makeup(u300, drum, full - missing / hold, 493);
+                missing -= (flow - need) * 20;
+                if (missing < 0) {
+                    drum -= missing / bar;
+                    missing = 0;
+                }
+                if (drum > 47e5) {
+                    vented += (drum - 47e5) * bar;
+                    drum = 47e5;
+                }
+            }
+            assertEquals(need, flow, 1e-4 * need, "at rest");
+            assertEquals(set, drum, 100);
+            assertTrue(vented < 5, "vented " + vented + " kg");
+        }
+    }
+
+    private static double makeup(ControlExamples.Makeup numbers, double pressure, double suction, double rpm) {
+        var tags = new UUID[4];
+        for (int i = 0; i < 4; i++) tags[i] = new UUID(1, i);
+        var read = Map.of(tags[0], pressure, tags[1], suction, tags[2], rpm, tags[3], 0.0);
+        var facts = ControlExamples.programFacts(ControlExamples.makeup(tags[0], tags[1], tags[2], tags[3], 7, numbers), true);
+        var compiled = ProgramCompiler.compile(facts.program(), new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID tag, Dimension dimension) {
+                return dimension;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                return Dimension.MASS_FLOW;
+            }
+        });
+        double[] asked = {Double.NaN};
+        Scan.run(compiled, new Scan.Inputs() {
+            @Override
+            public Signal tag(UUID tag, Dimension dimension) {
+                return Signal.of(read.get(tag), dimension);
+            }
+
+            @Override
+            public Scan.Regulator regulator() {
+                return (block, pv, sp, cells) -> {
+                    asked[0] = sp.value();
+                    return Scan.Regulated.of(sp);
+                };
+            }
+        }, Scan.Memory.EMPTY, 20);
+        return asked[0];
     }
 
     /**

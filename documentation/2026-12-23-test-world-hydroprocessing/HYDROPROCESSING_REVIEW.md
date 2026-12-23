@@ -905,7 +905,39 @@ withdrawn) both upsets pass at once.
   stays at 51.4 bar.
 - It stays short because the make-up is a set flow, 0.0539 kg/s, with only 0.004 to spare over what the unit uses.
 - Where the gas went (measured): some 10 kg more into R-301 than out of D-301, 21 kg out of X-301's accounts, 8 kg through the purge at the return. What starts it, a candidate: the buffers' oil replaced by gas (fault 9).
-- Decided 2026-12-24, being built: the make-up follows D-301's pressure and K-301's shortfall (plan, "Why it is built this way").
+- On a set flow the loop comes back only with its spare. Where the unit needs the whole set flow or more, it never comes back (simulated).
+
+**Built: the make-up by D-301's pressure and by what K-301 lacks** (`ControlExamples.makeup`, `HydroUnitRig.refill`)
+- Make-up = usual flow + missing gas / 60 s, held to 0 and 4 times the sheet's flow. The missing gas has two parts: D-301's pressure under 46.8 bar times the loop's kilograms a bar, and K-301's flow under its set times the
+  suction's density times the loop's hold-up in seconds.
+- Each unit gives its own numbers. U-300: usual 0.93 of the sheet's flow, 1.4 kg a bar, 3.4 kg/m3, 67 s. The 67 s and the 1.4 are read from earlier runs; 60 s is three cycles.
+- K-301's part counts only while its shaft turns, and against the flow its drive is asked for at that moment: `drive` writes a new set into the program too. A compressor that stands asks for nothing.
+- It is a program of 20 blocks in a controller box called "Make-up hydrogen". The blocks are named in words (`pressure_lack`, `refill_drum`, `compressor_set`, `if_running`). It has no memory, so nothing winds up. No engine
+  change; new is only `ControlFacts.builtInTag`, the tag of a reading a machine gives by itself.
+- **Not the cascade first ordered:** its outer hold is a secant search for a reading that answers at once. A drum's pressure adds up the flow's error. One cycle of one sheet flow too much is some 0.8 bar, and the band has 0.5.
+  Simulated, it swings from 46.5 to 47 bar and never rests.
+- **The band:** X-301 takes gas from 46.5 bar, the make-up holds 46.8, the purge opens at 47.
+- **Low need, left so:** where the unit needs much less than usual (oil off for long), the program still gives some 0.85 of the sheet's flow at 47 bar, and the purge takes the rest.
+
+| U-300, whole unit | Set flow | By pressure and shortfall | The same with fault 20 in |
+|---|---|---|---|
+| Start, ticks | 28,662 | 28,562 | 28,662 |
+| Feed off 1,200 ticks: D-301 lowest, bar | 46.50 | 46.50 | 46.50 |
+| K-301 at 98 % of its flow, ticks after the return | some 26,000 | 584 | 614 |
+| Make-up at most, kg/s | 0.054 | 0.216, its limit | 0.216, its limit |
+| Diesel's highest sulfur, ppm | 2,130 | 1,704 | 1,719 |
+| Diesel over 10 ppm, ticks from the feed's stop | not counted | 16,800 | 16,800 |
+| Wash water off 1,200 ticks: D-301 lowest, bar; K-301 | 46.50; full flow | 46.50; full flow | 46.50; full flow |
+| Diesel's highest sulfur, ppm; over 10 ppm, ticks | 1,075; some 19,000 | 1,049; 14,600 | 578; 14,600 |
+
+- No trip, no hold. D-302 at most 7.00 bar, a bed at most 324 C. All 59 reports of each run close within 9e-7 of the feed.
+- **At rest** the purge is shut and D-301 stands at 46.77 to 46.92 bar. Hydrogen 99.12 %, methane to propane 0.0100 %, the same in the last three reports. The make-up is 0.047 to 0.051 kg/s.
+- A ripple of some 0.1 bar and 5 % of the make-up stays, with a period of some 1,200 ticks. It goes with the boot's drain, which opens and shuts (seen in the log; a candidate, not proven).
+- **The gas network does not rest in the engine's sense.** Counted over 600 ticks, at the start's end and at the run's: 12 solves, 30 substeps, none rejected, no certificate. Its flows move by a little each cycle. Whether it rested on a set flow was
+  never counted. A world has one listener, and the rig's `book` takes it; `HydroUnitRig.work` counts there. `HydroResidueReviewWorld` sets its own before that, so its counts read 0 (read).
+- **The 22 ppm after the wash water's return is still there, and larger.** Measured: D-301's oil goes from 0.3 to 229 ppm in 300 ticks after the wash is shut, and from 151 to 386 after it returns, while R-301's effluent holds
+  0.2 ppm before and at most 3.4 after. That keeps the diesel off its specification for 14,600 ticks. With fault 20 in it is the same: 0.3 to 234 and 155 to 389 ppm. Fault 15's fix is in both runs. Candidate: the part it leaves, where a junction the compile itself fills keeps the default
+  contents.
 
 **Found, not built: an edit fills its lines with untreated oil's sulfur**
 - Expected: a line filled again beside a drum of treated oil holds treated oil. Found: when the wash water is shut, the lines' sulfur goes from 7.2 to 14.2 kg in that tick, and D-301's oil from 6 to 188 ppm two cycles later. Neither the
@@ -1102,12 +1134,12 @@ The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's ow
 **The rig is built and every nozzle joins; its start is written and compiled, not run.** The start waits for faults 17, 20 and 22.
 
 **Built**
-- `HydroCrackerRig`: U-500 from `HydroCrackerUnit.SIZED` with T-501's own rig: 22 units beside the column's, 53 lines, 18 valves, 2,396 pipes, its controls, its start (31 steps) and its readings. The class text holds the ground plan.
+- `HydroCrackerRig`: U-500 from `HydroCrackerUnit.SIZED` with T-501's own rig: 22 units beside the column's, 53 lines, 18 valves, 2,584 pipes, its controls, its start (31 steps) and its readings. The class text holds the ground plan.
 - `HydroCrackerReviewWorld`: `review-hydro-cracker-rig` alone. The four worlds that run oil come with their items.
 - **Footprint: 147 by 153 blocks** (x -137..9, z -112..40 from T-501), 33 high. It stands in two rows, treating north and cracking south; one row would be some 220 long. U-300's box is 158 by 73, U-400's 168 by 73.
 
 **Added to the shared rig** (nothing U-300 or U-400 uses changed)
-- `trip`, `arm`: a flowmeter on a line shuts an automated shutoff valve under a set flow. The valve stays shut until the operator switches the trip off. H-502's fuel has one, on the clean oil's flow.
+- `trip`, `arm`: a flowmeter on a line shuts an automated shutoff valve under a set flow. The valve stays shut until the operator switches the trip off. H-502's fuel has one, on the clean oil's flow, in a box called "Fuel off if the clean oil stops".
 - `link`: a line between two lines, with no valve; `bypass` is now a `link` with a flow valve. The bleed to the treating loop is one.
 - `product`, `bound`: a purifier's product, and a tag's share in a drum's oil (organic nitrogen in D-502). `HydroUnitStart.standing` is open to the units' own steps.
 - `footprint` counts every structure of the plant, so a column too.
@@ -1123,6 +1155,18 @@ The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's ow
 | The motor as built | 400 kW at 410 rpm: 9,320 N m, 1.2 of the need | 500 kW at 640 rpm: 7,460 N m, 1.3 of the need |
 
 Each motor and heater has a creative power source of its own, which gives without limit. H-502's load is fuel gas.
+
+**The make-up: two drums in a row.** It enters loop 2 but holds D-501 of loop 1 at 130.8 bar, with K-501's shortfall, by U-300's program. V-503 passes on what D-503 has over 142 bar. X-501 takes gas from 130.5 bar, the purge
+opens at 131. Simulated with both drums (not the engine), 60 kg short, one cycle's delay; the kilograms a bar and the hold-up are estimates:
+
+| Unit's need, of the sheet's make-up | K-501 at its flow, ticks | D-501 at rest, bar | Make-up at rest |
+|---|---|---|---|
+| 0.93 | 500 | 131.00, purge open | 0.95 |
+| 0.97 (the sheet with the purge shut) | 500 | 130.80 | 0.97 |
+| 1.00 | 500 | 130.50 | 1.00 |
+| 1.05 | 500 | 130.50, K-501 at 0.99 of its flow | 1.05 |
+
+It does not swing, with D-503 found 4 bar low either, nor with the estimates wrong by a factor of 2. The band is narrow for this unit: a need 2 % off already moves D-501 by some 0.2 bar.
 
 **P-502's suction.** D-502 stands on 8 m saddles; the rig refuses to build with less than 5 m from its oil nozzle to the pump's suction. The pump needs 3.8 m.
 
@@ -1141,4 +1185,11 @@ Each motor and heater has a creative power source of its own, which gives withou
 - R-502's catalyst is slow to lose nitrogen, so the off-spec step's 5 ppm matters.
 
 **Checked:** `review-hydro-cracker-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascades', D-502's and the trip's settings are accepted, both catalysts load. The affected tests since
-`95b531136`: 20 classes, all pass. **Not run:** any step of the start; aged catalyst in this rig. U-300's and U-400's rig worlds were not built again.
+`95b531136`: 20 classes, all pass. With the make-up's program and its flowmeter the rig was built once more and joins; since `e0db0d239` 165 classes, all pass. **Not run:** any step of the start; aged catalyst in this rig. U-300's and U-400's rig worlds were not built again.
+
+**Found on the merge `ff6a3e223`, not built: one set still decides for the others**
+- `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot` fails: at node 1 the effluent alone stands at 145.18 bar, in the plant at 149.24. The solver's code is the batch branch's own; its merge `9bbad06ee` joined fault 20 with the
+  fill's valve rule of fault 16, and no result of the test after that merge was found.
+- Cause (read): `PassiveStepSolver.balanceStarts` takes a balance with the valves at their sets only if `converged()`, and that means every set of the island. The idle set never converges. So in the plant the fill keeps the first
+  balance, with the flow valves wide open; alone it takes the second.
+- Proposal: the choice is made by set, like everything else of fault 20. The states of a set come from its own last balance that converged.
