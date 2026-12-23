@@ -17,6 +17,11 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - [HYDROPROCESSING_REVIEW.md](HYDROPROCESSING_REVIEW.md): what each merged package did, measured, moved and left open.
 - [HYDROPROCESSING_SHEETS.md](HYDROPROCESSING_SHEETS.md): the process simulator's sheets of the three units, the catalyst designs, the sizes.
 
+## Waits for main
+
+- `claude/desalter-rest` rewrites the ports of cut units (`LoggedUnitCut`, `ReactorCut`, `PassiveStepSolver`). When it is on main: merge main here, run R-301's
+  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a).
+
 ## For the owner, nothing waits on these
 
 - Column solver: the gas on a tray is evaluated at the whole tray pressure, with stripping steam only as a dilution. At its own partial pressure more strippers
