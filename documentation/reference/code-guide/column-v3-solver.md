@@ -190,4 +190,4 @@ Column tests run on the game's medium crude preset (`V3TestInputs.mediumCrudeInp
   network together (both gate groups list the module in `build.gradle`).
 - The Rust column library (a band LU through JNI, default off) was archived on 2026-11-17: `tools/rust-column-archive/`.
 
-**Snapshot:** `7adf28732`, 2026-12-23 (residual, FD Jacobian, Newton loop, band LU and free-water search; the rest `410c37fcb`, 2026-11-16).
+**Snapshot:** `7adf28732`, 2026-12-23 (residual, FD Jacobian, Newton loop, band LU and free-water search; the rest `410c37fcb`, 2026-11-16). Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

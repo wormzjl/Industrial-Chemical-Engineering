@@ -42,6 +42,20 @@ python -I tools/column-soak/drift.py run/review-world
 rm src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/ColumnSoakReviewWorld.java
 ```
 
+## Profile
+
+CPU, garbage and live heap of the running plant, before and after a change (batch `2026-12-23-codebase-optimization`). Copy
+the soak in as above, then run it in a folder of its own and take the class histogram while it runs (a full collection):
+
+```
+./gradlew runReviewWorldServer -I tools/column-soak/profile.gradle -PbenchDir=tmp/bench/before -PbenchTicks=6000 -PreviewBatch=review-column-soak --max-workers=4 > tmp/bench/before.log
+bash tools/column-soak/histogram.sh tmp/bench/before 5000
+java -Dfrom=<epoch ms> -Dto=<epoch ms> tools/column-soak/JfrInclusive.java tmp/bench/before/soak.jfr 30
+python -I tools/column-soak/compare.py tmp/bench/before tmp/bench/after tmp/bench/again
+```
+
+`from` is the log's "column_soak started", `to` 300 s later. `-Dunder=Class.method` keeps the stacks that hold a method.
+
 ## Unloaded plant review
 
 The unloaded save review uses a fresh, disposable game directory. Put a copy of the two-heater save in its `world/` subdirectory and run the command below from the worktree. The review prepares spawn outside the plant, checks both creative sources, the heater nodes and the column shell every tick, changes the column condenser set point by 0.01 K, and checks for an accepted table and actual FE receipts during 6,000 ticks.
@@ -62,3 +76,4 @@ The five follow-up fixes have an isolated review group, `-PreviewBatch=chunk-dep
 - 2026-11-18: save batch `review-column-soak-save` (6 000 ticks, nothing built): soaks the world in `run/review-world/world`, a copy of a client's save (`run/saves/<name>`, copied fresh before each run, since the run saves over it). The columns are found by their members' status, and every chunk with a device (plus one around) is force-loaded, as a player standing at the plant would. The owner's save without forced chunks: the creative power sources did not tick, so `NO POWER` at tick 2000 (batch `2026-11-18-unloaded-chunks`).
 - 2026-12-03: control system batch, long run (72 000 ticks with the yard, no hold; `documentation/2026-12-01-control-system/LONG_RUN_REVIEW.md`).
 - 2026-12-03: control system batch, brief 24: length setting, `soak-control.csv`, first-hold capture, stopped-start diagnostics and `continueStopped`. Proof run (2400 ticks, `continueStopped`, the batch branch at c13ed3c79 with this thread's perfs 1 to 10): all six files written, 336 island rows all STEADY, no hold; `soak-control.csv` header only (no controllers in the test world yet). The start stops at DRIVE: two charge-pump motors register at an origin cell that is air, so their data ports never bind (sent to the main thread).
+- 2026-12-23: codebase optimization batch: `profile.gradle`, `JfrInclusive.java`, `histogram.sh` and `compare.py` (section "Profile").

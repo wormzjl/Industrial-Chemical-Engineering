@@ -79,4 +79,4 @@ The Overview reads accepted stream and basin conditions. `BuiltInInputs` supplie
 
 Tower data and fan-power ports join the shared service-port and conduit framework, including rack routes and FE capabilities. Tower fan rotation uses the common nonlinear animation clock. The engine accounts for the fan's FE budget and natural draught. See [wired-control-power.md](wired-control-power.md).
 
-**Snapshot:** `27164dec6`, 2026-12-11 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `27164dec6`, 2026-12-11 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md). Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

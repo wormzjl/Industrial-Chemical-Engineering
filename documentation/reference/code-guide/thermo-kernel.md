@@ -215,4 +215,4 @@ in `test` only.
   the network's sensible datum (zero at 298.15 K and 1e5 Pa).
 - `SteamVirial` is the column's steam and the engine's gas gap (`WaterShare`), not a free-water model.
 
-**Snapshot:** `9195b5161`, 2026-11-16.
+**Snapshot:** `9195b5161`, 2026-11-16. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

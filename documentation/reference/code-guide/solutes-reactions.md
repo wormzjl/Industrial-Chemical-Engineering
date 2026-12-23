@@ -313,4 +313,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `2c4b598c6`, 2026-12-09 · **Updated:** 2026-12-12 (batch 2026-12-12-catalyst-records, K1: part tags, the `catalytic` law and site `CATALYST_BED`, five tags, `saturable_hydrogen`).
+**Snapshot:** `2c4b598c6`, 2026-12-09 · **Updated:** 2026-12-12 (batch 2026-12-12-catalyst-records, K1: part tags, the `catalytic` law and site `CATALYST_BED`, five tags, `saturable_hydrogen`). Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

@@ -131,4 +131,4 @@ Gradle: `fluidScienceTest` (all of `science.fluid.*`). A change to the model's n
 - **A solid population below `Double.MIN_NORMAL` kg is roundoff zero** and is dropped: no double states its volume or heat capacity.
 - **`initialNitrogenCharge` is a placement initializer only**; persistence never calls it again, and its first argument is a volume (m³).
 
-**Snapshot:** `673ead927`, 2026-11-24.
+**Snapshot:** `673ead927`, 2026-11-24. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

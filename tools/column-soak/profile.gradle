@@ -1,0 +1,11 @@
+// The column soak in a game directory of its own, with a flight recording (README.md, "Profile"): -PbenchDir=<folder> [-PbenchTicks=6000].
+gradle.beforeProject { p ->
+    p.afterEvaluate {
+        def dir = p.file(p.property('benchDir'))
+        dir.mkdirs()
+        new File(dir, 'column-soak.properties').text = "ticks=${p.findProperty('benchTicks') ?: '6000'}\n"
+        def run = p.neoForge.runs.getByName('reviewWorldServer')
+        run.gameDirectory.set(dir)
+        run.jvmArguments.addAll('-Xms4g', '-Xmx4g', "-XX:StartFlightRecording=filename=${new File(dir, 'soak.jfr').absolutePath},settings=profile,dumponexit=true".toString(), '-XX:FlightRecorderOptions=stackdepth=128')
+    }
+}
