@@ -14,6 +14,7 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.thermo.TestPhases;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.science.reactor.BedCycle;
 import com.wormzjl.icheme.science.reactor.BedLife;
@@ -220,8 +221,11 @@ final class HydroReactorWorldTest {
 
     // ---- The checks ----
 
-    /** What a watched run read: the last cycle, the conditions and notices of every cycle, the cycles, the tables asked in it, the port islands seen at rest. */
-    private record Watched(ReactorOperation.Shown last, TreeSet<String> conditions, int cycles, int asked, TreeSet<String> resting) {
+    /**
+     * What a watched run read: the last cycle, the conditions and notices of every cycle, the cycles, the tables asked in it, the port islands seen at rest,
+     * the least and the most of the feed (kg/s) and of the gas's share of the effluent's volume at its nozzle, by cycle.
+     */
+    private record Watched(ReactorOperation.Shown last, TreeSet<String> conditions, int cycles, int asked, TreeSet<String> resting, double[] feed, double[] gas) {
     }
 
     /** Runs {@code cycles} cycles and closes the unit's moles, energy and tags over them, each to 1e-12 of what passed its nozzles. */
@@ -238,6 +242,7 @@ final class HydroReactorWorldTest {
         for (var row : b.tags) Arrays.fill(row, 0);
         var conditions = new TreeSet<String>();
         var resting = new TreeSet<String>();
+        double[] feed = {Double.POSITIVE_INFINITY, 0}, gas = {Double.POSITIVE_INFINITY, 0};
         int seen = 0, asked = 0;
         long lastCycle = -1, lastAsked = w.ledger.reactor(rig.id()).state().lastAsked(), from = w.ledger.onlineTick();
         while (w.ledger.onlineTick() < from + (long) cycles * ReactorOperation.CYCLE_TICKS) {
@@ -248,6 +253,8 @@ final class HydroReactorWorldTest {
                 seen++;
                 shown.conditions().forEach(c -> conditions.add(c.name()));
                 shown.table().forEach(c -> conditions.add(c.name()));
+                spread(feed, shown.feedKilogramsPerSecond());
+                spread(gas, gasShare(rig));
             }
             long now = w.ledger.reactor(rig.id()).state().lastAsked();
             if (now != lastAsked) {
@@ -274,7 +281,20 @@ final class HydroReactorWorldTest {
         assertTrue(moles <= 1e-12, label + ": the components close: " + moles);
         assertTrue(energy <= 1e-12, label + ": the energy closes: " + energy);
         assertTrue(tags <= 1e-12, label + ": the tags close: " + tags);
-        return new Watched(rig.operation().shown(rig.id()), conditions, seen, asked, resting);
+        return new Watched(rig.operation().shown(rig.id()), conditions, seen, asked, resting, feed, gas);
+    }
+
+    private static void spread(double[] range, double value) {
+        range[0] = Math.min(range[0], value);
+        range[1] = Math.max(range[1], value);
+    }
+
+    /** The gas's share of the volume at the effluent's port node. */
+    private static double gasShare(Rig rig) {
+        long port = ReactorCut.identity(rig.id(), ReactorCut.Nozzle.EFFLUENT, true);
+        for (var node : rig.w().coordinator.observe(rig.w().registry.portOwner(port)).graph().reservoirs())
+            if (node.id() == port) return node.state().vaporVolume() / (node.state().vaporVolume() + TestPhases.liquidVolume(node.state()) + TestPhases.waterVolume(node.state()));
+        throw new AssertionError("no effluent node");
     }
 
     /** The bench on {@code states} in the engine makes what the bed makes on the sheet, and nothing on it holds or falls short. */
@@ -296,7 +316,8 @@ final class HydroReactorWorldTest {
                 + " drop=" + sheet.readings().pressureDrop() + " hydrogen=" + sheet.hydrogenTaken());
         System.out.println("HYDRO_REACTOR " + label + " engine: rise=" + Arrays.toString(shown.readings().zoneRise()) + " removed=" + shown.readings().sulfurRemoved() + " sulfur=" + sulfur / oil + " mean=" + shown.readings().averageKelvin()
                 + " drop=" + shown.readings().pressureDrop() + " feed=" + shown.feedKilogramsPerSecond() + " hydrogen=" + shown.hydrogenKilogramsPerSecond() + " quench=" + Arrays.toString(shown.quenchKilogramsPerSecond())
-                + " cycles=" + watched.cycles() + " tables=" + watched.asked() + " conditions=" + watched.conditions() + " notices=" + shown.notices() + " resting=" + watched.resting());
+                + " cycles=" + watched.cycles() + " tables=" + watched.asked() + " conditions=" + watched.conditions() + " notices=" + shown.notices() + " resting=" + watched.resting()
+                + " feed_range=" + Arrays.toString(watched.feed()) + " effluent_gas_volume=" + Arrays.toString(watched.gas()));
         for (var nozzle : ReactorCut.Nozzle.values()) System.out.println("HYDRO_REACTOR_LINE " + label + " " + rig.line(nozzle));
 
         assertTrue(rig.w().held.isEmpty(), label + ": no held island: " + rig.w().held);

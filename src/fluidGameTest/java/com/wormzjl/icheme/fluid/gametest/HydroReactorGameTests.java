@@ -8,6 +8,7 @@ import com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority;
 import com.wormzjl.icheme.runtime.fluid.ReactorCut;
 import com.wormzjl.icheme.runtime.fluid.ReactorOperation;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
+import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -33,6 +34,7 @@ import com.wormzjl.icheme.testworld.PlantBuilder;
 import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
+import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -266,6 +268,8 @@ public final class HydroReactorGameTests {
                     bench.supplies().forEach((role, supply) -> {
                         if (!supply.metered()) return;
                         long valve = rig.device(rig.lines.get(role).valve());
+                        world.instruments().legacyInstalled(valve, Instrument.Type.PRESSURE_VALVE);
+                        if (plant.level.getBlockEntity(rig.lines.get(role).valve()) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), true);
                         var meter = world.instruments().installLocalFlowmeter(valve);
                         var r = world.registrations().get(valve);
                         var law = (FlowControl.ControlValve) r.device().control();
@@ -274,6 +278,11 @@ public final class HydroReactorGameTests {
                     });
                     rig.boundary(rig.lines.get(Role.EFFLUENT).end(), bench.effluentBore(), new FluidDeviceSpec(1, 298.15, bench.voidPressure(), bench.supplies().get(Role.HYDROGEN).stream().amounts()), false);
                     bench.supplies().forEach((role, supply) -> rig.boundary(rig.lines.get(role).end(), supply.bore(), source(supply.stream()), true));
+                    for (var e : rig.lines.entrySet())
+                        for (var at : e.getValue().pipes()) {
+                            double bore = world.registrations().get(rig.device(at)).device().geometry().diameter();
+                            if (bore != rig.bore(e.getKey())) throw new IllegalStateException("A pipe of " + e.getKey() + "'s line is " + bore + " m, not " + rig.bore(e.getKey()));
+                        }
                     from[0] = plant.level.getGameTime();
                 }))
                 .thenWaitUntil(() -> rig.until(() -> {
