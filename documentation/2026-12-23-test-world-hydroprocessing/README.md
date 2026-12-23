@@ -55,3 +55,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
   Red on this branch: `HydroLoopWorldTest` (fault 12) and R-502 headless (fault 13), both being worked on.
 - 2026-12-24: fault 13 fixed (a bed's table is asked again when the nitrogen moves its cracking rate by 5 %) and P3b complete: R-401, R-501 and R-502 alone make what their sheets say. Open: a band for sulfur, and a line's first fill at default contents.
 - 2026-12-24: P3b complete (`506733b1f`): R-401, R-501 and R-502 alone match their sheets fresh, at 1,000 h and in the game. Fault 13: the nitrogen band is in, the sulfur band follows. Red on this branch: `HydroLoopWorldTest` (fault 12) alone.
+- 2026-12-24: fault 16 found and its cause read: a recompile fills the junctions with every unit port shut. Being built (form P); fault 9's question to the owner waits for its numbers.
