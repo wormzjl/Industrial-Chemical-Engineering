@@ -20,6 +20,8 @@ public final class LoadedEquipment {
     public static final class Structure {
         private final BlockPos origin;
         private EquipmentShape shape;
+        /** The shape's box, held here: {@link EquipmentShape#size} hashes the whole design at each call. */
+        private int sizeX, sizeY, sizeZ;
         private Paint paint;
         private int cells;
 
@@ -35,6 +37,14 @@ public final class LoadedEquipment {
             return shape;
         }
 
+        /** The squared distance from a point to the structure's box, 0 inside it. */
+        public double distanceSqr(double x, double y, double z) {
+            double dx = Math.max(Math.max(origin.getX() - x, 0), x - origin.getX() - sizeX);
+            double dy = Math.max(Math.max(origin.getY() - y, 0), y - origin.getY() - sizeY);
+            double dz = Math.max(Math.max(origin.getZ() - z, 0), z - origin.getZ() - sizeZ);
+            return dx * dx + dy * dy + dz * dz;
+        }
+
         public Paint paint() {
             return paint;
         }
@@ -48,7 +58,13 @@ public final class LoadedEquipment {
      */
     public Structure add(BlockPos origin, EquipmentShape shape, Paint paint) {
         var structure = structures.computeIfAbsent(origin.immutable(), Structure::new);
-        structure.shape = shape;
+        if (structure.shape != shape) {
+            int[] size = shape.size();
+            structure.shape = shape;
+            structure.sizeX = size[0];
+            structure.sizeY = size[1];
+            structure.sizeZ = size[2];
+        }
         structure.paint = paint;
         structure.cells++;
         return structure;

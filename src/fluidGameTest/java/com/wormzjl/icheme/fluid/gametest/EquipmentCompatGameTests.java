@@ -166,7 +166,8 @@ public final class EquipmentCompatGameTests {
     /**
      * A shell cell's layout across a save (batch 2026-11-13-codebase-review, E20). A new cell saves its design's layout
      * revision under {@code LayoutRevision}, and reads back current; a cell saved with another revision, or with the 0 a
-     * blocked refresh leaves, reads stale. The cells are read, never loaded into the world, so nothing refreshes; the drum
+     * blocked refresh leaves, reads stale. Cells read back share one shape, and a cell's collision follows its key (batch
+     * 2026-12-23-codebase-optimization). The cells are read, never loaded into the world, so nothing refreshes; the drum
      * leaves with its registration.
      */
     @GameTest(template="empty",timeoutTicks=200,batch="equipment-compat-revision")
@@ -177,7 +178,8 @@ public final class EquipmentCompatGameTests {
         var node=ShapeRasterizer.fluidCell(shape);var nodeAt=origin.offset(node.x(),node.y(),node.z());
         var position=new PhysicalFluidTopology.Position(level.dimension().location().toString(),nodeAt.getX(),nodeAt.getY(),nodeAt.getZ());
         int revision=ShapeRasterizer.layoutRevision(shape);
-        String[] failure={null};
+        String[] failure={null};EquipmentShape[] shared={null};
+        long codes=com.wormzjl.icheme.science.equipment.PipeSizes.code(com.wormzjl.icheme.science.equipment.PipeSizes.outside(.2));
         EquipmentStructure.place(level,origin,shape,Paint.DEFAULT,Integer.MAX_VALUE);
         helper.startSequence().thenWaitUntil(()->helper.assertTrue(world.at(position).isPresent(),"Waiting for the drum's registration"))
         .thenExecute(()->{
@@ -198,6 +200,12 @@ public final class EquipmentCompatGameTests {
                     if(failure[0]==null&&shell.stale()!=stale.get(entry.getKey()))failure[0]=entry.getKey()+" reads "+(shell.stale()?"stale":"current")+", at "+c;
                 }
                 shell.loadWithComponents(saved,registries);
+                if(shared[0]==null)shared[0]=shell.shape();
+                if(failure[0]==null&&shell.shape()!=shared[0])failure[0]="a cell read back holds a shape of its own, at "+c;
+                for(long nozzles:new long[]{shell.nozzles(),codes,shell.nozzles()}) {
+                    shell.nozzles(nozzles);var solid=shell.collision();
+                    if(failure[0]==null&&(solid!=shell.collision()||solid!=EquipmentStructure.collision(shell.key())))failure[0]="the collision is not the key's, at "+c;
+                }
             }
             EquipmentTestCleanup.remove(level,nodeAt);
         }).thenWaitUntil(()->helper.assertTrue(world.at(position).isEmpty(),"Waiting for the drum's registration to leave"))

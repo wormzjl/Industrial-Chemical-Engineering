@@ -30,16 +30,19 @@ import org.jetbrains.annotations.Nullable;
  */
 @EventBusSubscriber(modid=IChemE.MOD_ID,value=Dist.CLIENT)
 public final class DriverSounds {
-    private static final Set<EquipmentShellBlockEntity> CELLS=Collections.newSetFromMap(new WeakHashMap<>());
+    /** The drivers loaded, by controller cell; weak, so an unloaded level frees them. */
+    private static final Map<EquipmentShellBlockEntity,Driver> CELLS=new WeakHashMap<>();
+    /** A driver's structure: its origin and the centre of its cells, world coordinates. */
+    private record Driver(BlockPos origin,double x,double y,double z){}
     /** The watched drivers by origin and their speed shares (C11: the one client watch, {@link ClientWatch}). */
     private static final ClientWatch<BlockPos,Double> WATCH=new ClientWatch<>(FluidNetwork.MAXIMUM_WATCHED,DriverSounds::request);
     private static ClientLevel world;
     private static int age;
     private DriverSounds(){}
     /** Lifecycle callers must be on the client thread. A driver is tracked only at its controller cell. */
-    public static void track(BlockEntity entity){if(entity instanceof EquipmentShellBlockEntity shell){if(origin(shell)!=null)CELLS.add(shell);else CELLS.remove(shell);}}
+    public static void track(BlockEntity entity){if(entity instanceof EquipmentShellBlockEntity shell){var driver=driver(shell);if(driver!=null)CELLS.put(shell,driver);else CELLS.remove(shell);}}
     public static void forget(BlockEntity entity){
-        if(!(entity instanceof EquipmentShellBlockEntity shell)||!CELLS.remove(shell))return;
+        if(!(entity instanceof EquipmentShellBlockEntity shell)||CELLS.remove(shell)==null)return;
         var gone=WATCH.forget(o->shell(o)==null);if(!gone.isEmpty())request(List.of(),gone);
     }
     /**
@@ -68,42 +71,39 @@ public final class DriverSounds {
             default->null;
         };
         if(sound==null)return;
-        var c=centre(shell);
-        level.playLocalSound(c[0],c[1],c[2],sound.get(),net.minecraft.sounds.SoundSource.BLOCKS,(float)Math.max(.5,Math.min(2,UnitDesign.soundGain(shape,1))),1F,false);
-    }
-    /** The centre of a structure's cells, world coordinates. */
-    private static double[] centre(EquipmentShellBlockEntity shell) {
-        var origin=shell.origin();var cells=ShapeRasterizer.layout(shell.shape()).shell();double cx=0,cy=0,cz=0;
-        for(var cell:cells){cx+=cell.x();cy+=cell.y();cz+=cell.z();}
-        int n=Math.max(1,cells.size());
-        return new double[]{origin.getX()+cx/n+.5,origin.getY()+cy/n+.5,origin.getZ()+cz/n+.5};
+        var at=CELLS.get(shell);
+        level.playLocalSound(at.x(),at.y(),at.z(),sound.get(),net.minecraft.sounds.SoundSource.BLOCKS,(float)Math.max(.5,Math.min(2,UnitDesign.soundGain(shape,1))),1F,false);
     }
     /** The driver watch request (W3): the drivers near the player in, the ones out of reach out. */
     private static void request(List<BlockPos> watch,List<BlockPos> unwatch){FluidNetwork.requestDrivers(watch,unwatch);}
     public static void clear(){WATCH.clear();CELLS.clear();world=null;age=0;}
-    /** A driver structure's origin, where this is its controller cell; otherwise null. */
-    private static @Nullable BlockPos origin(EquipmentShellBlockEntity shell) {
+    /** The driver whose controller cell this is; otherwise null. */
+    private static @Nullable Driver driver(EquipmentShellBlockEntity shell) {
         var shape=shell.shape();var origin=shell.origin();
         if(shell.isRemoved()||shape==null||origin==null||!UnitDesign.driver(shape.kind()))return null;
-        var cell=ShapeRasterizer.layout(shape).controller();
-        return origin.offset(cell.x(),cell.y(),cell.z()).equals(shell.getBlockPos())?origin:null;
+        var layout=ShapeRasterizer.layout(shape);var controller=layout.controller();
+        if(!origin.offset(controller.x(),controller.y(),controller.z()).equals(shell.getBlockPos()))return null;
+        double cx=0,cy=0,cz=0;
+        for(var cell:layout.shell()){cx+=cell.x();cy+=cell.y();cz+=cell.z();}
+        int n=Math.max(1,layout.shell().size());
+        return new Driver(origin,origin.getX()+cx/n+.5,origin.getY()+cy/n+.5,origin.getZ()+cz/n+.5);
     }
     private static @Nullable EquipmentShellBlockEntity shell(BlockPos origin) {
         var level=Minecraft.getInstance().level;
-        for(var cell:CELLS)if(cell.getLevel()==level&&origin.equals(origin(cell)))return cell;
+        for(var e:CELLS.entrySet()){var cell=e.getKey();if(cell.getLevel()==level&&!cell.isRemoved()&&origin.equals(e.getValue().origin()))return cell;}
         return null;
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var mc=Minecraft.getInstance();
         if(world!=mc.level){
             WATCH.reset(mc.getConnection()!=null);
-            CELLS.removeIf(cell->cell.getLevel()!=mc.level);world=mc.level;age=0;
+            CELLS.keySet().removeIf(cell->cell.getLevel()!=mc.level);world=mc.level;age=0;
         }
         if(mc.level==null||mc.player==null||mc.getConnection()==null||age++%20!=0)return;
         var point=mc.player.position();var near=new ArrayList<BlockPos>();
-        for(var cell:List.copyOf(CELLS)) {
-            var origin=origin(cell);
-            if(origin!=null&&cell.getLevel()==mc.level&&cell.getBlockPos().distToCenterSqr(point)<=(FluidNetwork.MOVER_RANGE-8)*(FluidNetwork.MOVER_RANGE-8))near.add(origin);
+        for(var e:CELLS.entrySet()) {
+            var cell=e.getKey();var origin=e.getValue().origin();
+            if(!cell.isRemoved()&&cell.getLevel()==mc.level&&cell.getBlockPos().distToCenterSqr(point)<=(FluidNetwork.MOVER_RANGE-8)*(FluidNetwork.MOVER_RANGE-8))near.add(origin);
         }
         // Registration is queued: the watch asks again until a newly placed driver's first speed publication arrives.
         WATCH.request(near,Comparator.comparingDouble((BlockPos o)->o.distToCenterSqr(point)).thenComparingLong(BlockPos::asLong));
@@ -117,9 +117,7 @@ public final class DriverSounds {
         for(var e:WATCH.states().entrySet()) {
             var origin=e.getKey();double speed=e.getValue();var shell=speed>0&&WATCH.watches(origin)?shell(origin):null;
             if(shell==null||shell.shape()==null)continue;
-            var cells=ShapeRasterizer.layout(shell.shape()).shell();double cx=0,cy=0,cz=0;
-            for(var cell:cells){cx+=cell.x();cy+=cell.y();cz+=cell.z();}
-            int n=Math.max(1,cells.size());var kind=shell.shape().kind();
+            var at=CELLS.get(shell);var kind=shell.shape().kind();
             String loop=switch(kind){
                 case STEAM_TURBINE->"turbine_running";
                 case GENERATOR->"generator_running";
@@ -128,7 +126,7 @@ public final class DriverSounds {
                 default->"motor_running";
             };
             into.add(new com.wormzjl.icheme.client.fx.sound.SoundBudget.Emitter(loop,
-                    origin.asLong(),origin.getX()+cx/n+.5,origin.getY()+cy/n+.5,origin.getZ()+cz/n+.5,
+                    origin.asLong(),at.x(),at.y(),at.z(),
                     com.wormzjl.icheme.client.fx.sound.SoundBudget.level(UnitDesign.soundGain(shell.shape(),speed)),UnitDesign.soundPitch(shell.shape(),speed)));
         }
     }

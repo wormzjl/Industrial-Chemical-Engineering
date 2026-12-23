@@ -65,7 +65,12 @@ public final class MachineAnimation {
     /** A sprite the buffers hold texture coordinates of: a resource reload makes them stale. */
     private static @Nullable TextureAtlasSprite builtWith;
 
-    private record Key(Object geometry, int part, int light) {
+    /** A part of {@code geometry} (a value) at a light. A shape's hash walks its whole design, so a unit's parts take it from one computation. */
+    private record Key(Object geometry, int geometryHash, int part, int light) {
+        @Override
+        public int hashCode() {
+            return 31 * (31 * geometryHash + part) + light;
+        }
     }
 
     /** Zero output sign is a full-length shaft block. A signed output is a motor's short shaft. */
@@ -97,20 +102,19 @@ public final class MachineAnimation {
         if (!sprites()) return;
         var camera = event.getCamera().getPosition();
         var frustum = event.getFrustum();
-        double rotationSeconds = (level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false)) / 20.0;
+        double ticks = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        double rotationSeconds = ticks / 20.0;
         try (var draws = new Draws(event)) {
             for (var cell : cells) {
                 var shape = cell.shape();
                 var origin = cell.origin();
                 if (cell.isRemoved() || cell.getLevel() != level || shape == null || origin == null) continue;
+                // The cell holds its parts' pivots, so one past the range by the cell's own size has no part in it.
+                if (cell.getBlockPos().distToCenterSqr(camera) > (RANGE + 2) * (RANGE + 2)) continue;
                 boolean liveRotation = RotationAnimation.live(shape);
-                double speedScale = running ? MoverSounds.motionScale(cell) : 0;
-                if(shape.kind()==EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER){
-                    var node=ShapeRasterizer.fluidCell(shape);
-                    double ticks=level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
-                    var display=TankRenderer.get(origin.offset(node.x(),node.y(),node.z()),ticks);
-                    speedScale=running&&display!=null?display.fanSpeed():0;
-                }
+                // Both worked out for the unit's first part in view.
+                double speedScale = Double.NaN;
+                int shapeHash = 0;
                 var parts = ShapeRasterizer.moving(shape, EquipmentShellModel.detail());
                 double unitPhase = Math.floorMod(31L * origin.getX() + 7L * origin.getY() + origin.getZ(), 97) / 97.0;
                 for (int index : cell.moving()) {
@@ -122,6 +126,10 @@ public final class MachineAnimation {
                     double dx = px - camera.x, dy = py - camera.y, dz = pz - camera.z, reach = part.reach() + 1.2 * motion.crank();
                     if (dx * dx + dy * dy + dz * dz > RANGE * RANGE) continue;
                     if (!frustum.isVisible(new AABB(px - reach, py - reach, pz - reach, px + reach, py + reach, pz + reach))) continue;
+                    if (Double.isNaN(speedScale)) {
+                        speedScale = running ? speedScale(cell, shape, origin, ticks) : 0;
+                        shapeHash = shape.hashCode();
+                    }
                     boolean shaftMotion = liveRotation && !motion.drivenAuxiliary();
                     double turns;
                     if (shaftMotion) {
@@ -142,7 +150,7 @@ public final class MachineAnimation {
                         double direction = shaftMotion ? Math.signum(axis[0] + axis[1] + axis[2]) : 1;
                         pose.rotate((float) (2 * Math.PI * (turns - Math.floor(turns)) * direction), (float) axis[0], (float) axis[1], (float) axis[2]);
                     }
-                    draws.draw(new Key(shape, index, LevelRenderer.getLightColor(level, BlockPos.containing(px, py, pz))), part.polygons(), pose);
+                    draws.draw(new Key(shape, shapeHash, index, LevelRenderer.getLightColor(level, BlockPos.containing(px, py, pz))), part.polygons(), pose);
                 }
             }
             for (var position : rotatingBlocks) {
@@ -161,9 +169,17 @@ public final class MachineAnimation {
                 var pose = new Matrix4f(event.getModelViewMatrix()).translate((float) (position.getX() + .5 - camera.x),
                         (float) (position.getY() + .5 - camera.y), (float) (position.getZ() + .5 - camera.z));
                 pose.rotate((float) (2 * Math.PI * RotationAnimation.turns(position, rotationSeconds)), axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0);
-                draws.draw(new Key(look, 0, LevelRenderer.getLightColor(level, position)), polygons, pose);
+                draws.draw(new Key(look, look.hashCode(), 0, LevelRenderer.getLightColor(level, position)), polygons, pose);
             }
         }
+    }
+
+    /** The share of its authored speed a unit's own motion runs at: an induced-draft tower's fans as its display gives them, any other as {@link MoverSounds#motionScale}. */
+    private static double speedScale(EquipmentShellBlockEntity cell, EquipmentShape shape, BlockPos origin, double ticks) {
+        if (shape.kind() != EquipmentShape.Kind.INDUCED_DRAFT_COOLING_TOWER) return MoverSounds.motionScale(cell);
+        var node = ShapeRasterizer.fluidCell(shape);
+        var display = TankRenderer.get(origin.offset(node.x(), node.y(), node.z()), ticks);
+        return display != null ? display.fanSpeed() : 0;
     }
 
     /**
@@ -204,7 +220,7 @@ public final class MachineAnimation {
 
         /** Part {@code part} of {@code geometry} (a value key) at light {@code light}, uploaded once and drawn at {@code pose}. */
         void draw(Object geometry, int part, int light, List<Mesh.Polygon> polygons, Matrix4f pose) {
-            draw(new Key(geometry, part, light), polygons, pose);
+            draw(new Key(geometry, geometry.hashCode(), part, light), polygons, pose);
         }
 
         void draw(Key key, List<Mesh.Polygon> polygons, Matrix4f pose) {

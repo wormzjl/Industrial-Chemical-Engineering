@@ -9,7 +9,6 @@ import com.wormzjl.icheme.world.level.block.entity.*;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
@@ -35,16 +34,31 @@ public final class DataControlRenderer {
     private static final RenderType SOLID = RenderType.entitySolid(WHITE),
             GHOST = RenderType.entityTranslucent(WHITE);
 
-    private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, List<Mesh.Polygon>> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
+    private static final com.wormzjl.icheme.science.equipment.BoundedCache<DataPort, QuadMesh> PORTS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(2048);
     private static RenderDetail detail = RenderDetail.NORMAL;
 
     /**
      * The ports drawn, gathered every {@link #HOST_TICKS} ticks, on a new level, or after socket-host changes.
-     * Each keeps its frustum box, so a frame tests the boxes and draws.
+     * Each keeps its frustum box and, once in view, its gland, so a frame tests the boxes and draws.
      */
     private static final int HOST_TICKS = 5;
 
-    private record Shown(DataPort port, AABB box) {}
+    private static final class Shown {
+        final DataPort port;
+        final AABB box;
+        private QuadMesh gland;
+
+        Shown(DataPort port) {
+            this.port = port;
+            box = new AABB(port.centre(), port.centre()).inflate(.3);
+        }
+
+        QuadMesh gland(Level level) {
+            if (gland == null)
+                gland = PORTS.computeIfAbsent(port, p -> QuadMesh.of(portMesh(level, p), DataControlRenderer::colour));
+            return gland;
+        }
+    }
 
     private static List<Shown> shown = List.of();
     private static long shownAt = Long.MIN_VALUE;
@@ -123,8 +137,7 @@ public final class DataControlRenderer {
         long now = level.getGameTime();
         if (shownIn != level || now < shownAt || now - shownAt >= HOST_TICKS) {
             var gathered = new ArrayList<Shown>();
-            for (var port : ports(level, centre, 96).values())
-                gathered.add(new Shown(port, new AABB(port.centre(), port.centre()).inflate(.3)));
+            for (var port : ports(level, centre, 96).values()) gathered.add(new Shown(port));
             shown = List.copyOf(gathered);
             shownAt = now;
             shownIn = level;
@@ -213,6 +226,7 @@ public final class DataControlRenderer {
         var selected = com.wormzjl.icheme.client.model.EquipmentShellModel.detail();
         if (selected != detail) {
             PORTS.clear();
+            shownIn = null;
             detail = selected;
         }
         var pose = event.getPoseStack();
@@ -223,12 +237,11 @@ public final class DataControlRenderer {
                         event.getProjectionMatrix().m11(), mc.getWindow().getHeight());
         var frustum = event.getFrustum();
         for (var seen : shown(mc.level, mc.player.position())) {
-            var port = seen.port();
+            var port = seen.port;
             var at = port.centre();
             if (GLANDS.of(port.id(), view.pixels(GLAND, at.distanceToSqr(camera))) != 0
-                    || !frustum.isVisible(seen.box())) continue;
-            var mesh = PORTS.computeIfAbsent(port, p -> portMesh(mc.level, p));
-            draw(pose, buffers, camera, port.centre(), mesh, 0, 255);
+                    || !frustum.isVisible(seen.box)) continue;
+            draw(pose, buffers, camera, at, seen.gland(mc.level), 0, 255);
         }
         CableLayingClient.draw(pose, buffers, camera);
         buffers.endBatch(SOLID);
@@ -283,6 +296,17 @@ public final class DataControlRenderer {
             List<Mesh.Polygon> polygons,
             int tint,
             int alpha) {
+        draw(pose, buffers, camera, origin, QuadMesh.of(polygons, DataControlRenderer::colour), tint, alpha);
+    }
+
+    private static void draw(
+            PoseStack pose,
+            MultiBufferSource buffers,
+            Vec3 camera,
+            Vec3 origin,
+            QuadMesh mesh,
+            int tint,
+            int alpha) {
         var consumer = buffers.getBuffer(alpha == 255 ? SOLID : GHOST);
         var shift = origin.subtract(camera);
         pose.pushPose();
@@ -292,38 +316,19 @@ public final class DataControlRenderer {
                         ? LevelRenderer.getLightColor(
                                 Minecraft.getInstance().level, BlockPos.containing(origin))
                         : LightTexture.FULL_BRIGHT;
-        for (var q : polygons) {
-            int colour =
-                    tint != 0
-                            ? tint
-                            : switch (q.material()) {
-                                case OPENING -> 0x17282d;
-                                case GUARD -> CableMedium.DATA.colour();
-                                case ACTUATOR -> CableMedium.POWER.colour();
-                                case FLANGE -> 0x747a7d;
-                                case BOLT, BOLT_FACE -> 0x555b60;
-                                default -> 0xa0a6a8;
-                            };
-            var p = q.positions();
-            var n = q.normals();
-            for (int first = 1; first + 1 < q.size(); first += 2)
-                for (int corner :
-                        new int[] {0, first, first + 1, Math.min(first + 2, q.size() - 1)})
-                    consumer.addVertex(
-                                    pose.last(),
-                                    (float) p[corner * 3],
-                                    (float) p[corner * 3 + 1],
-                                    (float) p[corner * 3 + 2])
-                            .setColor(colour >> 16 & 255, colour >> 8 & 255, colour & 255, alpha)
-                            .setUv(0, 0)
-                            .setOverlay(OverlayTexture.NO_OVERLAY)
-                            .setLight(light)
-                            .setNormal(
-                                    pose.last(),
-                                    (float) n[corner * 3],
-                                    (float) n[corner * 3 + 1],
-                                    (float) n[corner * 3 + 2]);
-        }
+        mesh.write(pose.last(), consumer, tint, alpha, 0, 0, light);
         pose.popPose();
+    }
+
+    /** The colour of a socket's or a cable's part by its material. */
+    private static int colour(Mesh.Polygon polygon) {
+        return switch (polygon.material()) {
+            case OPENING -> 0x17282d;
+            case GUARD -> CableMedium.DATA.colour();
+            case ACTUATOR -> CableMedium.POWER.colour();
+            case FLANGE -> 0x747a7d;
+            case BOLT, BOLT_FACE -> 0x555b60;
+            default -> 0xa0a6a8;
+        };
     }
 }

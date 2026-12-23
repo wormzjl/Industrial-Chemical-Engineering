@@ -145,6 +145,9 @@ public final class RegistryFirstGameTests {
         var level = helper.getLevel();
         var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         var pipe = ModBlocks.FLUID_PIPE.get().defaultBlockState();
+        // The game keeps every state of a block in memory, about 2 kB each: a pipe has its facing, its six faces and one fitting.
+        helper.assertTrue(pipe.getBlock().getStateDefinition().getPossibleStates().size() == 6 * 64 * FluidDeviceBlock.Fitting.values().length, "A pipe has more states than its facing, faces and one fitting");
+        helper.assertTrue(ModBlocks.FLUID_RESERVOIR.get().getStateDefinition().getPossibleStates().size() == 6 * 64, "A device block has more states than its facing and faces");
         var placed = List.of(
                 ModBlocks.FLUID_RESERVOIR.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.NORTH),
                 ModBlocks.FLUID_GENERATOR.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.EAST),

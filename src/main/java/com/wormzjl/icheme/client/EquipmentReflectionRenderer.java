@@ -180,7 +180,7 @@ public final class EquipmentReflectionRenderer {
         for (var structure : structures) {
             var shape = structure.shape();
             var origin = structure.origin();
-            if (shape == null || !near(origin, shape, camera.x, camera.y, camera.z, keep)) continue;
+            if (shape == null || structure.distanceSqr(camera.x, camera.y, camera.z) > keep * keep) continue;
             hash = (hash * 31 + origin.asLong()) * 31 + System.identityHashCode(shape);
             count++;
         }
@@ -291,14 +291,6 @@ public final class EquipmentReflectionRenderer {
         }
     }
 
-    private static boolean near(BlockPos origin, EquipmentShape shape, double x, double y, double z, double reach) {
-        var size = shape.size();
-        double dx = Math.max(Math.max(origin.getX() - x, 0), x - origin.getX() - size[0]);
-        double dy = Math.max(Math.max(origin.getY() - y, 0), y - origin.getY() - size[1]);
-        double dz = Math.max(Math.max(origin.getZ() - z, 0), z - origin.getZ() - size[2]);
-        return dx * dx + dy * dy + dz * dz <= reach * reach;
-    }
-
     private static double distanceSqr(BlockPos corner, double x, double z) {
         double dx = corner.getX() + REGION / 2.0 - x, dz = corner.getZ() + REGION / 2.0 - z;
         return dx * dx + dz * dz;
@@ -311,7 +303,7 @@ public final class EquipmentReflectionRenderer {
         for (var structure : structures) {
             var shape = structure.shape();
             var origin = structure.origin();
-            if (shape == null || !near(origin, shape, x, y, z, keep)) continue;
+            if (shape == null || structure.distanceSqr(x, y, z) > keep * keep) continue;
             long id = ReflectionMesh.region(origin.getX(), origin.getZ());
             now.computeIfAbsent(id, k -> new ArrayList<>()).add(new Member(origin, shape));
         }

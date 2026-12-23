@@ -9,7 +9,6 @@ import com.wormzjl.icheme.network.FluidNetwork;
 import com.wormzjl.icheme.network.FluidNetwork.Target;
 import com.wormzjl.icheme.runtime.fluid.PipePresentation;
 import net.minecraft.core.BlockPos;
-import com.wormzjl.icheme.science.equipment.Mesh;
 import com.wormzjl.icheme.science.equipment.SightGlassGeometry;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
@@ -40,7 +39,7 @@ public final class SightGlassRenderer {
     private static final double RANGE=120;
     private static final RenderType LIQUID=RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS);
     private static final ResourceLocation WHITE=ResourceLocation.withDefaultNamespace("block/white_concrete");
-    private record Surface(List<Mesh.Polygon> liquid,SightGlassGeometry.Window window){}
+    private record Surface(QuadMesh liquid,SightGlassGeometry.Window window){}
     private static final com.wormzjl.icheme.science.equipment.BoundedCache<SightGlassGeometry.Key,Surface> SURFACES=new com.wormzjl.icheme.science.equipment.BoundedCache<>(256);
     /**
      * Level of detail (batch 2026-11-09-lod-rendering, A3), by the window's diameter in pixels: liquid and bubbles at
@@ -81,24 +80,19 @@ public final class SightGlassRenderer {
         boolean shader=com.wormzjl.icheme.client.fx.FxShaders.path(com.wormzjl.icheme.client.fx.FxShaderProgram.SIGHT_GLASS)==com.wormzjl.icheme.client.fx.FxPath.SHADER;
         var jobs=new ArrayList<Job>();
         for(var entity:FluidDeviceBlockEntity.clientSightGlasses()) {
-            var sample=display(entity);int argb=sample.argb();var pos=entity.getBlockPos();
-            if(argb>>>24==0||entity.isRemoved()||entity.getLevel()!=level||!FluidDeviceBlock.hasSightGlass(entity.getBlockState())
-                    ||pos.distToCenterSqr(camera)>128*128||!event.getFrustum().isVisible(new AABB(pos).inflate(.15)))continue;
+            var pos=entity.getBlockPos();
+            if(entity.isRemoved()||entity.getLevel()!=level||pos.distToCenterSqr(camera)>128*128||!FluidDeviceBlock.hasSightGlass(entity.getBlockState())
+                    ||!event.getFrustum().isVisible(new AABB(pos).inflate(.15)))continue;
+            var sample=display(entity);int argb=sample.argb();if(argb>>>24==0)continue;
             var key=FluidDeviceModel.sightGlassKey(entity.getBlockState(),entity.getModelData());
             if(!SightGlassGeometry.supports(key.pipe().connections()))continue;
-            var surface=SURFACES.computeIfAbsent(key,k->new Surface(SightGlassGeometry.build(k,false,selected).liquid(),SightGlassGeometry.window(k)));
+            var surface=SURFACES.computeIfAbsent(key,k->new Surface(QuadMesh.of(SightGlassGeometry.build(k,false,selected).liquid(),polygon->0),SightGlassGeometry.window(k)));
             int tier=GLASSES.of(pos,view.pixels(2*surface.window().radius(),pos.distToCenterSqr(camera)));
             if(tier==GLASSES.hidden())continue;
             int light=LevelRenderer.getLightColor(level,pos);
             if(consumer==null)consumer=buffers.getBuffer(LIQUID);
             pose.pushPose();pose.translate(pos.getX()-camera.x,pos.getY()-camera.y,pos.getZ()-camera.z);
-            for(var polygon:surface.liquid())for(int first=1;first+1<polygon.size();first+=2)
-                for(int corner:new int[]{0,first,first+1,Math.min(first+2,polygon.size()-1)}) {
-                    var p=polygon.positions();var n=polygon.normals();
-                    consumer.addVertex(pose.last(),(float)p[3*corner],(float)p[3*corner+1],(float)p[3*corner+2])
-                            .setColor(argb>>16&255,argb>>8&255,argb&255,argb>>>24).setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
-                            .setNormal(pose.last(),(float)n[3*corner],(float)n[3*corner+1],(float)n[3*corner+2]);
-                }
+            surface.liquid().write(pose.last(),consumer,argb&0xFFFFFF,argb>>>24,u,v,light);
             if(tier==0&&sample.bubbles()>0){
                 double ticks=level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
                 var direction=sample.flowDirection();var window=surface.window();

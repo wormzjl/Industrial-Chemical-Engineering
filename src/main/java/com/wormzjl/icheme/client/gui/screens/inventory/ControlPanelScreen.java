@@ -75,6 +75,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
     private List<CompoundTag> tagList = List.of();
     private DcsColumns.Frame frame;
     private DcsColumns.Table table;
+    private TagPage tagPageShown;
     private final Map<Long, UUID> submittedPresses = new HashMap<>();
     private static final HeatControlColumn.Texts T = ControlPanelScreen::tr;
 
@@ -865,7 +866,11 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** The Flowsheet page's panel data from the last view. */
     private ControlFlowsheetPage.Data sheetData() {
-        return new ControlFlowsheetPage.Data(faces(), alarms, recordedList, columns, converters);
+        return sheetData(faces());
+    }
+
+    private ControlFlowsheetPage.Data sheetData(List<DcsColumns.Face> faces) {
+        return new ControlFlowsheetPage.Data(faces, alarms, recordedList, columns, converters);
     }
 
     /** The canvas inside the Flowsheet page's glass, as the well will give it. */
@@ -897,16 +902,16 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             }
             case TAGS -> {
                 int width = frame.wide().w();
-                var view = tagView();
-                table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
-                yield List.of(DcsColumns.tags(view, table, width, m, T));
+                var shown = tagPage(m);
+                table = shown.table();
+                yield List.of(DcsColumns.tags(shown.view(), table, width, m, T));
             }
             case TRENDS -> {
                 int width = frame.wide().w();
                 if (picking && menu.player().mayBuild()) {
-                    var view = tagView();
-                    table = DcsColumns.table(view, DcsColumns.tableWidth(width), m, T);
-                    yield List.of(DcsColumns.picker(view, table, width, m, T));
+                    var shown = tagPage(m);
+                    table = shown.table();
+                    yield List.of(DcsColumns.picker(shown.view(), table, width, m, T));
                 }
                 trendTable = trendTable(trendCursor, m);
                 boolean answered = !trendReply.isBlank() && submittedTrends.isEmpty();
@@ -1143,12 +1148,31 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
 
     /** The Tags table's height at the page's width: the page keys under it stand where it ends. */
     private int tagShape() {
-        return frame == null ? 0 : DcsColumns.table(tagView(), DcsColumns.tableWidth(frame.wide().w()), GuiCanvas.measure(font), T).height();
+        return frame == null ? 0 : tagPage(GuiCanvas.measure(font)).table().height();
     }
 
-    /** The Tags page as the last view gave it, in the client's units; the kind key as the player pressed it. */
-    private DcsColumns.Tags tagView() {
-        var u = units();
+    /** What the Tags page's text and wrapping depend on besides the view's tags. */
+    private record TagInputs(ProgramUnits units, int kind, int page, int requested, int pages, int count, int total, int silent,
+                             Set<UUID> plotted, int width, Measure measure, net.minecraft.locale.Language language) {
+    }
+
+    /** The Tags page and its table as made from {@code tags} and {@code inputs}. */
+    private record TagPage(List<CompoundTag> tags, TagInputs inputs, DcsColumns.Tags view, DcsColumns.Table table) {
+    }
+
+    /** The Tags page and its table at the page's width, made again only when a view or an input changes (each row's text and wrapping). */
+    private TagPage tagPage(Measure m) {
+        var inputs = new TagInputs(units(), kind, tagPage, requestedTagPage, tagPages, tagCount, tagTotal, tagSilent,
+                picking && tab == DcsView.Tab.TRENDS ? Set.copyOf(plotted()) : Set.of(), DcsColumns.tableWidth(frame.wide().w()), m,
+                net.minecraft.locale.Language.getInstance());
+        var last = tagPageShown;
+        if (last != null && last.tags() == tagList && last.inputs().equals(inputs)) return last;
+        var view = tagView(inputs.units(), inputs.plotted());
+        return tagPageShown = new TagPage(tagList, inputs, view, DcsColumns.table(view, inputs.width(), m, T));
+    }
+
+    /** The Tags page as the last view gave it, in the units {@code u}, the readings in {@code plotted} marked; the kind key as the player pressed it. */
+    private DcsColumns.Tags tagView(ProgramUnits u, Set<UUID> plotted) {
         var list = new ArrayList<DcsColumns.Tag>();
         for (var t : tagList) {
             boolean has = t.contains("value", Tag.TAG_DOUBLE);
@@ -1159,7 +1183,7 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
             quality = tr("control.dcs.quality." + (!has || quality.isEmpty() ? "unavailable" : quality.toLowerCase(Locale.ROOT)));
             var readers = t.getList("readBy", Tag.TAG_STRING).stream().map(Tag::getAsString).toList();
             String on = t.getString("on");
-            boolean plottedHere = picking && tab == DcsView.Tab.TRENDS && t.hasUUID("instance") && plotted().contains(t.getUUID("instance"));
+            boolean plottedHere = t.hasUUID("instance") && plotted.contains(t.getUUID("instance"));
             list.add(new DcsColumns.Tag(t.getString("id"), t.getString("name"), now, quality, DcsView.signal(t), on.isBlank() ? tr("control.dcs.pipe") : on,
                     readers.isEmpty() ? "—" : String.join(", ", readers), plottedHere));
         }
@@ -2078,7 +2102,8 @@ public final class ControlPanelScreen extends AbstractContainerScreen<ControlPan
         // The Flowsheet page's status line and glass under its widgets (the zoom keys, the find entry, the panel's keys).
         if (sheetPage())
             flowsheet.drawGlass(new GuiCanvas(g, font, leftPos, topPos), skin(), com.wormzjl.icheme.client.gui.control.PlantGlass.status(frame), com.wormzjl.icheme.client.gui.control.PlantGlass.glass(frame), sheetPanel(),
-                    sheetData(), T);
+                    // The glass shows no controller's face.
+                    sheetData(List.of()), T);
         g.pose().popPose();
     }
 
