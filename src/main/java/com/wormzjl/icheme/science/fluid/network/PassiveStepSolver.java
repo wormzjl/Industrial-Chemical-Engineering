@@ -491,14 +491,17 @@ public final class PassiveStepSolver {
      * valves closed ({@link DeviceModes#initialModes}), so its first pass is the line at rest, pressed by its pump, and the
      * valve opens from there onto its target. The first start lays the line out wide open, at 151 to 168 kg/s for a vacuum
      * column's feed set to 64, with its high point boiled empty: from there some fills reached no root at any step size.
+     * A second start must differ from the first to find what it missed. Where the first already had such a valve shut (carried
+     * from a line at rest), shutting it again was the same start twice, so there the second leaves the valves open (fault 17 of
+     * batch 2026-12-23-test-world-hydroprocessing: a loop's make-up opened onto a line at 1 bar).
      */
     private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
-        var entry=carry;var kept=keepOpen;
+        var entry=carry;var kept=keepOpen;startedShut=false;
         try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);}
         catch(SparseNewton.Nonconvergence failed) {
             carry=entry;
             if(!devices.opensValves(inputGraph))throw failed;
-            carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=true;
+            carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=!startedShut;
             try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,null);}
             catch(RuntimeException again){carry=entry;throw failed;}
             finally{valvesShut=false;balanceFor=null;}
@@ -506,8 +509,10 @@ public final class PassiveStepSolver {
         catch(RuntimeException failed){carry=entry;throw failed;}
         finally{movedDonors.clear();}
     }
-    /** Whether the solve in progress is a second start, its flow valves closed at first ({@link #solve}). */
+    /** Whether the solve in progress is a second start that closes its flow valves at first ({@link #solve}). */
     boolean valvesShut;
+    /** Whether the last start had a flow valve shut that asks for flow ({@link DeviceModes#startsShut}). */
+    private boolean startedShut;
     private Result solvePasses(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         // A junction minted by its constructor and not yet sized to its connections is sized here (no-op otherwise).
         inputGraph=PassiveNetwork.sizeJunctionHoldups(inputGraph,model);
@@ -617,7 +622,7 @@ public final class PassiveStepSolver {
         if(!keepOpen.isEmpty()&&!rateOnly){var ids=identitiesOf(graph);keep=new boolean[ids.size()];for(int i=0;i<keep.length;i++)keep[i]=keepOpen.contains(ids.get(i));keepOpen=Set.of();}
         keep=devices.suppliesOfOpening(graph,modes,boundaryClosed,keep);
         closures.closeDeadHeads(graph,boundaryClosed,keep);
-        balanceLawFlows=null;
+        balanceLawFlows=null;startedShut=devices.startsShut(graph,modes,boundaryClosed);
         if(needsBalance(graph)) {
             // Owner decision of 2026-10-19 (junction seeding): a solve without a carried point ({@link #carriedPoint}) starts from
             // the island's quasi-steady balance ({@link BalanceStart#balanceStart}), the pump modes it decides included: the cold rate seed's
