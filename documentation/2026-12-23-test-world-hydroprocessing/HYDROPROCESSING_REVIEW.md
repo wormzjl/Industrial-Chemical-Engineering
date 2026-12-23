@@ -975,10 +975,10 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
-**The rig is built and every nozzle joins; its start is written and compiled, not run.** The start waits for faults 9, 16 and 18, which are not on this branch.
+**The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.
 
 **Built**
-- `HydroResidueRig`: U-400 from `HydroResidueUnit.SIZED`, 16 units, 36 lines, 17 valves, its controls, its start (11 steps) and its readings. The class text holds the ground plan.
+- `HydroResidueRig`: U-400 from `HydroResidueUnit.SIZED`, 16 units, 36 lines, 17 valves, its controls, its start (17 steps) and its readings. The class text holds the ground plan.
 - `HydroResidueReviewWorld`: `review-hydro-residue-rig` (builds, joins, cables), `review-hydro-residue-loop` (the start up to all of the oil, let down to D-403 and D-404),
   `review-hydro-residue` (whole unit, feed off for 1,200 ticks and back), `review-hydro-residue-aged` (1,000 h catalyst, 605.15 K, 289 mol/s of make-up). They are not gates.
 - Footprint: 168 by 73 blocks (x 0..167, z -32..40 from the base), 38 high. U-300's box is 158 by 73. U-400 fits south or north of it with the same depth, 10 blocks wider.
@@ -987,6 +987,7 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 - `standing`: a drum on a skirt with a side inlet (D-404, D-405).
 - `driveLevel`: a drum's level held by its pump's drive (P-402 on D-406).
 - `cascade`: a temperature probe on a line sets a metered valve's flow, the control yard's cascade (E-401's bypass, on 274 C of heated oil).
+- `cooler` at a height (A-402). `accounts`, `buffers`, `purified`: what the ports' accounts and the junctions hold, what a purifier gives. The mass balance's `held` now counts the accounts.
 - `load` with one catalyst state a zone (the aged start). Readings: `cycle`, `hottest`, `coke` for any reactor; `booked(stream, tag)` for sulfur and vanadium; `footprint`.
 
 **K-401's motor** (read and computed; `HydroResidueUnitTest.theCompressorsMotorTurnsItAtItsSetFlow`)
@@ -1000,14 +1001,37 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 | 450 kW based at 600 rpm (built) | 7,160 N m: 1.20 of the need |
 
 **Choices, open to veto**
-- No drum stands above another. Each oil is moved by the pressure it is let down from. Only D-406 is raised, on 5 m legs, for P-402's suction (1.2 m of NPSH needed).
+- No drum stands above another. Each oil is moved by the pressure it is let down from. D-406 is raised on 4 m legs for P-402's suction (1.2 m of NPSH needed), and A-402 on 12 m legs so that `overhead 2` does not rise 8 m on the 0.2 bar between D-405 and D-406.
 - The purge's bore is 0.1 m, not the sheet's 0.05: the start sweeps 4 kg/s of hot gas through it, some 55 m/s.
 - The wash water is supplied at 155 bar, the steam at 4 bar. The fuel oil, the overhead water, the sour water, the distillate and D-406's off gas leave to 1.05 bar, because D-405 and D-406 stand at 1.6 and 1.4 bar. The other gases leave to 3 bar.
 - The level sets are 50 %. A boot's drain opens at 70 % and shuts at 30 %, at 1.5 times its water.
 
 **Expected of the start.** D-401 and D-402 hold 92 m3: 930 kg of hydrogen at 145 bar and 45 C. At 4 kg/s that is 233 s of process time, some 1,200 online ticks at factor 4, and a few hundred more while the 0.15 m lines cap the
 flow at low pressure.
-**What the first run must show, candidate risks:** the 8 m rise of `overhead 2` from A-402 into D-406 has only the 0.2 bar between D-405 and D-406 to work with, less A-402's 0.1 bar.
+
+**The first start, committed engine** (measured, two runs, the same): 145 bar after some 1,010 ticks (1,200 expected). Then D-402 holds for good, at the edit by which X-401 grows an outlet's compound list.
+**Fault 20** (read, then measured): `BalanceStart` has one Newton, one merit and one sweep budget for all the junctions of an island, although vessels and shut valves split them into sets that nothing couples.
+An idle set in the fractionation keeps 90 kg/s of residual, so the merit refuses the effluent line's good steps, and its junctions are filled at 70 to 139 bar between a 150 bar port and a 145 bar drum. Newton stalls at its first point.
+The same nine lines filled alone give 149.2 bar; with the unconnected rest 32 bar. Smallest case: 16 nodes, 14 lines. Proposal: each coupled set solved by itself. The roots do not change.
+
+**The compressor's steps** (measured, scratch). X-401 opens twofold a cycle past what its line takes, then falls back to a fifth of it. A step taken on that spike starved K-401: 1,075 kW on a 450 kW motor, a trip on NO POWER,
+again and again. A step now waits until the product has stood for three cycles at no more than 1.15 times what K-401 takes. At 1/32 and 1/16 of its flow K-401 stands at its lowest speed, 80 rpm, and takes 0.0251 m3/s, 1/7.5 of its flow.
+
+**`review-hydro-residue-loop`** (measured, scratch): passes in both runs, all of the oil at ticks 10,795 and 10,903.
+
+| | Value |
+|---|---|
+| K-401 at its set, 0.189 m3/s | 602 rpm, 188 kW (sheet at the design ratio: 375 kW) |
+| R-401's inlet, hottest bed over the start | 304 C, 368 and 349 C |
+| D-401's highest, D-402's lowest pressure after the sweep | 174 and 170 C, 144.51 bar |
+| Junction buffers before the oil, at their most (fault 9) | 26 kg, 154 kg: D-402 dips by at most 0.49 bar |
+| Short holds, cleared by themselves | ticks 7,887 and 8,081, as the oil starts; not traced |
+
+**`review-hydro-residue`** (measured, scratch): stopped before the first report, twice.
+- Fault 21: steam into the empty D-405, A-402 and D-406. No solve comes back within the 45 s limit. For 20 s, D-405 alone takes 8,830 solver checks; with A-402 and D-406 166,557; with D-406's outlets 1,245,688.
+- Fault 22, with the oil first: D-403 reaches 6.00 bar and V-404 opens onto a line that holds nothing. The matrix is singular in every step that crosses 6.00 bar. Smallest case: 5 nodes, 4 lines, the same without the scratch form.
+  The gas island waits behind that solve, R-401 loses its hydrogen and a bed reaches 468 C.
+- The start now waits for oil in D-405 before the steam: an operator strips oil, not an empty drum. This does not cure fault 21.
 
 **Checked:** `review-hydro-residue-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascade's and P-402's settings are accepted, R-401 takes the 1,000 h catalyst.
-The affected tests since `3d392ab70`: 16 classes, 78 tests, all pass. U-300's own rig world was not built again. **Not run:** any step of the start that admits gas or oil; the readings and the counters of a run.
+The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's own rig world was not built again. **Not run:** the whole unit's reports, the outage, the aged start, the counters at rest. They need fault 22.
