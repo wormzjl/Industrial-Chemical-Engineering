@@ -1779,9 +1779,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             boolean setChanged = job.outletSet() != x.outletSet() || !sameLayout(t.layout, x);
             var bedAxis = t.table().axis();
             var mass = bedAxis.molarMass();
-            // the band reads moles only: the streams on the axis carry no tags here
-            var onFeed = onAxis(feed, t.world, 0);
-            var onHydrogen = onAxis(hydrogen, t.world, 0);
+            var onFeed = onAxis(feed, t.world, tags.tagCount());
+            var onHydrogen = onAxis(hydrogen, t.world, tags.tagCount());
             double feedMass = onFeed.mass(mass);
             var shares = new double[mass.length];
             for (int k = 0; k < shares.length; k++) shares[k] = feedMass > 0 ? onFeed.moles()[k] * mass[k] / feedMass : 0;
@@ -1793,9 +1792,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             double perKilogram = oil > 0 && bedAxis.hydrogen() >= 0 ? (onFeed.moles()[bedAxis.hydrogen()] + onHydrogen.moles()[bedAxis.hydrogen()]) / oil : 0;
             var quenchFlows = new ArrayList<Double>();
             for (double v : valves) quenchFlows.add(v);
-            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), setChanged);
-            // the hydrogen stream the table was solved on is its job's, on the table's own list
-            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), now);
+            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.cracking(t.table(), records, onFeed, onHydrogen), setChanged);
+            // the streams the table was solved on are its job's, on the table's own list
+            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.cracking(t.table(), records, stream(job.feed(), bedAxis), stream(job.hydrogen(), bedAxis)), now);
             boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
             if (moved.isEmpty() && !bounded) {
                 r.refusal = null;
