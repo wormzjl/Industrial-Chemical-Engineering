@@ -341,10 +341,13 @@ public final class HydroDieselRig extends HydroUnitRig {
         // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
         out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
         }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
+        // The purifier's feed opens twofold a cycle from 0.01 kg/s once its product is taken, and the compressor runs on what comes of it until then:
+        // the oil waits for the product, or the beds take it on a fraction of their hydrogen.
         out.add(new HydroUnitStart.Step("recycle compressor on its flow, wash water on", () -> {
             drive(HydroUnit.COMPRESSOR, RECYCLE_VOLUME, true);
             flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
-        }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * RECYCLE_VOLUME && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, null, PATIENCE));
+        }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * RECYCLE_VOLUME && product() >= REACHED * streams.get(HydroUnit.RECYCLE).mass() && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE,
+                this::status, this::product, PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
@@ -395,6 +398,12 @@ public final class HydroDieselRig extends HydroUnitRig {
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
                 crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm; K-301 %s", 1e6 * effluentSulfur(), duty(HydroUnit.COMPRESSOR)) + purified() + (stripper ? stripped() : "");
+    }
+
+    /** What the purifier gives the compressor, kg/s. */
+    private double product() {
+        var view = plant.world.view(tools.fluidId(unit(HydroUnit.PURIFIER)));
+        return view == null || view.purifier() == null ? 0 : view.purifier().product();
     }
 
     private String purified() {
