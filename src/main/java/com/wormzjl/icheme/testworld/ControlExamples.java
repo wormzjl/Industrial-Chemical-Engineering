@@ -973,6 +973,72 @@ public final class ControlExamples {
         return new ProgramDraft(true, nodes, wires);
     }
 
+    /**
+     * What a make-up gas program works with. The gas a loop lacks is made good over {@code seconds}: what its drum lacks in pressure times the loop's
+     * kilograms a pascal, and what its compressor lacks in flow, m³/s, times the suction's density and the loop's hold-up in seconds of flow.
+     *
+     * @param usual             what the loop uses at rest, kg/s
+     * @param most              the most the valve may pass, kg/s
+     * @param pressure          the drum's set, Pa
+     * @param kilogramsPerPascal the gas the loop takes up for a pascal more in its drum
+     * @param suctionFlow       what the compressor is asked for at suction, m³/s
+     * @param suctionDensity    the gas's density there, kg/m³
+     * @param holdUpSeconds     the gas the loop holds outside its drum, in seconds of the compressor's flow
+     * @param seconds           the process time a lack is made good in: some three of the controllers' cycles, or more
+     */
+    record Makeup(double usual, double most, double pressure, double kilogramsPerPascal, double suctionFlow, double suctionDensity, double holdUpSeconds, double seconds) {
+        public Makeup {
+            for (double v : new double[]{usual, most, pressure, kilogramsPerPascal, suctionFlow, suctionDensity, holdUpSeconds, seconds})
+                if (!(v > 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid make-up: " + v);
+        }
+
+        Makeup asked(double flow) {
+            return new Makeup(usual, most, pressure, kilogramsPerPascal, flow, suctionDensity, holdUpSeconds, seconds);
+        }
+    }
+
+    /** The least speed at which a compressor counts as running, rpm. */
+    private static final double RUNNING = 10;
+
+    /**
+     * The make-up of a gas loop, from two readings an operator watches: the drum's pressure and the compressor's flow at suction. A drum's pressure adds up the
+     * error of the flow, so the search law of a {@code Hold} would swing on it; and while the loop is short of gas a purifier holds the drum at its own inlet's
+     * pressure, so that the pressure no longer says how much is missing. The compressor's flow does. The program has no memory: nothing winds up, and it is
+     * switched on at any time. A compressor that stands ({@code speed}) asks for nothing.
+     */
+    static ProgramDraft makeup(UUID pressure, UUID suction, UUID speed, UUID meter, long valve, Makeup m) {
+        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
+        var nodes = List.of(
+                new ProgramDraft.Node(new Block.Entry("pressure_set", Dimension.PRESSURE, m.pressure()), 0, 0, null),
+                new ProgramDraft.Node(new Block.Tag("drum_pressure", pressure, Dimension.PRESSURE), 0, 45, null),
+                new ProgramDraft.Node(new Block.Subtract("pressure_lack"), 120, 15, null),
+                new ProgramDraft.Node(new Block.Linear("refill_drum", m.kilogramsPerPascal() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 15, null),
+                new ProgramDraft.Node(new Block.Entry("usual_flow", Dimension.MASS_FLOW, m.usual()), 230, 70, null),
+                new ProgramDraft.Node(new Block.Add("drum_and_usual"), 350, 35, null),
+                new ProgramDraft.Node(new Block.Entry("compressor_set", Dimension.VOLUME_FLOW, m.suctionFlow()), 0, 100, null),
+                new ProgramDraft.Node(new Block.Tag("compressor_flow", suction, Dimension.VOLUME_FLOW), 0, 145, null),
+                new ProgramDraft.Node(new Block.Subtract("flow_lack"), 120, 115, null),
+                new ProgramDraft.Node(new Block.Linear("refill_loop", m.suctionDensity() * m.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 115, null),
+                new ProgramDraft.Node(new Block.Tag("speed", speed, Dimension.SPEED), 0, 200, null),
+                new ProgramDraft.Node(new Block.Constant("least_speed", Dimension.SPEED, RUNNING), 0, 245, null),
+                new ProgramDraft.Node(new Block.Compare("running", Block.Compare.Mode.ABOVE, 0, false), 120, 215, null),
+                new ProgramDraft.Node(new Block.Constant("no_flow", Dimension.MASS_FLOW, 0), 230, 215, null),
+                new ProgramDraft.Node(new Block.Select("if_running"), 350, 130, null),
+                new ProgramDraft.Node(new Block.Add("wanted"), 460, 70, null),
+                new ProgramDraft.Node(new Block.Limit("valve_range", 0, m.most()), 570, 70, null),
+                new ProgramDraft.Node(new Block.Tag("valve_flow", meter, Dimension.MASS_FLOW), 570, 120, null),
+                new ProgramDraft.Node(new Block.Hold("hold_flow", 0, m.most(), Block.Hold.Action.DIRECT, Dimension.MASS_FLOW), 680, 85, null),
+                new ProgramDraft.Node(new Block.Handle("make_up_valve", out.id(), Block.Handle.Fail.HOLD, 0), 790, 95, out));
+        var wires = List.of(new Wire("pressure_set", 0, "pressure_lack", 0), new Wire("drum_pressure", 0, "pressure_lack", 1), new Wire("pressure_lack", 0, "refill_drum", 0),
+                new Wire("refill_drum", 0, "drum_and_usual", 0), new Wire("usual_flow", 0, "drum_and_usual", 1),
+                new Wire("compressor_set", 0, "flow_lack", 0), new Wire("compressor_flow", 0, "flow_lack", 1), new Wire("flow_lack", 0, "refill_loop", 0),
+                new Wire("speed", 0, "running", 0), new Wire("least_speed", 0, "running", 1),
+                new Wire("running", 0, "if_running", 0), new Wire("refill_loop", 0, "if_running", 1), new Wire("no_flow", 0, "if_running", 2),
+                new Wire("drum_and_usual", 0, "wanted", 0), new Wire("if_running", 0, "wanted", 1), new Wire("wanted", 0, "valve_range", 0),
+                new Wire("valve_flow", 0, "hold_flow", 0), new Wire("valve_range", 0, "hold_flow", 1), new Wire("hold_flow", 0, "make_up_valve", 0));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
     /** The program of {@code draft} for a check: its pure blocks and wires. */
     static Program program(ProgramDraft draft) {
         return draft.program();

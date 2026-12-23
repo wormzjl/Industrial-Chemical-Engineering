@@ -354,6 +354,13 @@ public final class YardKit {
         world.controls().facts().panel(p.edit(p.settings(), program));
     }
 
+    /** {@link #program(FluidWorldAuthority, UUID, ProgramFacts)} in a box called {@code name}. */
+    static void program(FluidWorldAuthority world, UUID id, ProgramFacts program, String name) {
+        var p = panelFacts(world, id);
+        var s = p.settings();
+        world.controls().facts().panel(p.edit(new ControlSettings(name, s.enabled(), s.sensor(), s.output(), s.unit(), s.target(), s.action(), s.hand()), program));
+    }
+
     /** Controller box {@code id} holding {@code settings}, as its Control tab's Apply sets them. */
     static void loop(FluidWorldAuthority world, UUID id, ControlSettings settings) {
         world.controls().facts().panel(panelFacts(world, id).edit(settings, null));

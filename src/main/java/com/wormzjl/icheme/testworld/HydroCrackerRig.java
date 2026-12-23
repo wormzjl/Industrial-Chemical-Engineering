@@ -58,7 +58,7 @@ import static net.minecraft.core.Direction.*;
  * heat enters the tubes from the south, where the bundles are drawn. D-501's oil is let down at E-505 and boils in D-502 beside it, which
  * stands on 8 m saddles for P-502's suction: the oil boils at 2 bar and 250 °C. P-502 lifts it to the cracking stage; its start-up line
  * leads the oil off the unit while it still holds nitrogen. All make-up hydrogen enters behind K-502. What that loop leaves over goes
- * through V-503 to D-501's gas, ahead of the purifier: the treating loop lives on it.
+ * through V-503 to D-501's gas, ahead of the purifier: the treating loop lives on it. The make-up holds D-501's pressure, two volumes away.
  *
  * <p>The offsets below are from T-501. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder, or not at all: both loops then
  * run alone, the cracked oil ending in a void behind H-503, which is not fired.
@@ -380,6 +380,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(FEED_BYPASS, "feed 2", FEED_PREHEAT, TREATED_BYPASS_MOST, -89, TREATING + 14);
         cascade(LETDOWN_BYPASS, DRUM_FEED, GAS_DRUM_TEMPERATURE, TREATED_BYPASS_MOST, -62, TREATING + 14);
         cascade(OIL_BYPASS, CLEAN_CHARGE, OIL_INLET, CRACKED_BYPASS_MOST, -116, 14);
+        refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, -104, 30);
         // With no oil R-502 takes its gas's heat, 460 °C: H-502 goes out with the oil's flow.
         trip(FUEL_SHUTOFF, "clean oil 2", TRIP_SHARE * CLEAN_KILOGRAMS, -120, 14);
     }
@@ -428,6 +429,16 @@ public final class HydroCrackerRig extends HydroUnitRig {
     /** R-502's hydrogen's, K. */
     public double gasInlet() {
         return aged ? COKED_HYDROGEN_INLET : CRACKER_HYDROGEN_INLET;
+    }
+
+    /**
+     * What works the make-up once the beds are on gas. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
+     * make-up does not hold D-503, whose bleed it would shut, but D-501, at 130.8 bar: X-501 takes gas from 130.5, the purge opens at 131. A treating loop
+     * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. With the purge shut the unit uses 0.97 of the sheet's make-up.
+     * Estimated, for the first run to correct: the treating loop takes up 3.3 kg a bar and holds 60 s of K-501's flow outside D-501.
+     */
+    ControlExamples.Makeup makeup() {
+        return new ControlExamples.Makeup(.97 * makeupKilograms(), 4 * makeupKilograms(), 130.8e5, 3.3e-5, TREATER_VOLUME, 9.2, 60, 60);
     }
 
     double makeupKilograms() {
@@ -531,6 +542,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
                 this::filled, this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, H-502 at 220 C", () -> {
             flow(MAKEUP, makeupKilograms());
+            makeup(MAKEUP, makeup());
             tools.fire(unit(GAS_HEATER), GAS_INLET);
             supply(GAS_HEATER_FUEL, true);
         }, () -> hottest(TREATER) <= GAS_LIMIT && hottest(CRACKER) <= GAS_LIMIT && temperature(CRACKER_HYDROGEN) >= GAS_INLET - WITHIN, this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
