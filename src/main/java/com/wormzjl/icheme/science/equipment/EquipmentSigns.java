@@ -199,18 +199,18 @@ public final class EquipmentSigns {
     /** A facet in the frame: its points, unit normal, plane offset and bounds. */
     private record Face(double[][] points, double[] normal, double offset, double[] min, double[] max) {}
 
-    /** The faces a line along axis a can cross, in the shape's order, and four numbers each: its span along b and along y, widened by 1e-9. */
-    private record Across(Face[] faces, double[] spans) {
+    /** The faces a line along axis a can cross, and their boxes seen along it (flat along a). */
+    private record Across(Face[] faces, BoxIndex boxes) {
         static Across of(List<Face> all, int a, int b) {
             var faces = all.stream().filter(f -> !(Math.abs(f.normal[a]) < 1e-6)).toArray(Face[]::new);
-            var spans = new double[4 * faces.length];
-            for (int i = 0; i < faces.length; i++) {
-                spans[4 * i] = faces[i].min[b] - 1e-9;
-                spans[4 * i + 1] = faces[i].max[b] + 1e-9;
-                spans[4 * i + 2] = faces[i].min[1] - 1e-9;
-                spans[4 * i + 3] = faces[i].max[1] + 1e-9;
-            }
-            return new Across(faces, spans);
+            return new Across(faces, new BoxIndex(Arrays.stream(faces).map(f -> {
+                var box = new double[6];
+                for (int k : new int[] {b, 1}) {
+                    box[k] = f.min[k];
+                    box[k + 3] = f.max[k];
+                }
+                return box;
+            }).toList()));
         }
     }
 
@@ -804,19 +804,19 @@ public final class EquipmentSigns {
 
         /** The outermost facet crossing the line along axis a (sign outward) at (b = u, y = y), or null. */
         Double outermost(int a, int b, double sign, double u, double y) {
-            Double best = null;
             if (across[a] == null) across[a] = Across.of(faces, a, b);
-            var spans = across[a].spans();
-            for (int i = 0, k = 0; k < spans.length; i++, k += 4) {
-                if (u < spans[k] || u > spans[k + 1] || y < spans[k + 2] || y > spans[k + 3]) continue;
-                var f = across[a].faces()[i];
+            var boxes = across[a].boxes();
+            var p = new double[3];
+            p[b] = u;
+            p[1] = y;
+            boxes.find(p, p, 1e-9);
+            Double best = null;
+            for (int i = 0; i < boxes.count; i++) {
+                var f = across[a].faces()[boxes.found[i]];
                 double at = (f.offset - f.normal[b] * u - f.normal[1] * y) / f.normal[a];
-                var p = new double[3];
+                if (best != null && !(at * sign > best * sign)) continue;
                 p[a] = at;
-                p[b] = u;
-                p[1] = y;
-                if (!inPolygon(f, p)) continue;
-                if (best == null || at * sign > best * sign) best = at;
+                if (inPolygon(f, p)) best = at;
             }
             return best;
         }

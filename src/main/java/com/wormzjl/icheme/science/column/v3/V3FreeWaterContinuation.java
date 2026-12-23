@@ -412,7 +412,11 @@ final class V3FreeWaterContinuation {
             }
         }
 
-        /** Solves the dry-shaped system with the current free water frozen, warm-started from the last state. */
+        /**
+         * Solves the dry-shaped system with the current free water frozen, warm-started from the last state. Its steps
+         * take the stage-local Jacobian, as a continuation rung's do: the full finite-difference one gives the same steps
+         * at three times the cost, and it still certifies the last (batch 2026-12-22-slow-tests).
+         */
         private boolean solveParametric() {
             control.checkpoint();
             V3WetTraySet parametric = V3WetTraySet.parametric(untruncated.topology(), wet, freeWater);
@@ -429,10 +433,9 @@ final class V3FreeWaterContinuation {
             solves++;
             V3SimultaneousColumnSolver.Attempt attempt;
             try {
-                attempt = V3SimultaneousColumnSolver.solve(parametricProblem, evaluator, coordinates, seed,
-                        thermo::newWorkspace, V3ConvergenceEvidence.unavailable(closureTolerance),
-                        PARAMETRIC_NEWTON_ITERATIONS, closureTolerance,
-                        V3FiniteDifferenceJacobian.DifferenceScale.FINE, control);
+                attempt = V3SimultaneousColumnSolver.solveWithContinuationLocalBlocks(parametricProblem, evaluator,
+                        coordinates, seed, thermo::newWorkspace, PARAMETRIC_NEWTON_ITERATIONS, closureTolerance,
+                        control, V3SimultaneousColumnSolver.NewtonTrace.NONE);
             } catch (IllegalArgumentException | com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException unavailable) {
                 return false;
             }

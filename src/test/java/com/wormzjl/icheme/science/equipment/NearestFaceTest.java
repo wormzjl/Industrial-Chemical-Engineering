@@ -74,4 +74,64 @@ class NearestFaceTest {
         }
         assertTrue(met > rays / 5, met + " of " + rays + " rays met a face");
     }
+
+    /** Where the line through {@code wanted} meets the faces of {@code materials}, every face asked: the outermost, or the nearest to {@code datum}. */
+    private static double[] line(ServiceSurface surface, int axis, double[] wanted, int sign, Set<Material> materials, Double datum) {
+        int u = (axis + 1) % 3, v = (axis + 2) % 3;
+        double best = sign > 0 ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY, away = Double.POSITIVE_INFINITY;
+        for (var polygon : surface.polygons) {
+            if (!materials.contains(polygon.material())) continue;
+            var p = polygon.positions();
+            for (int i = 1; i + 1 < polygon.size(); i++) {
+                int a = 3 * i, b = 3 * (i + 1);
+                double x = p[a + u] - p[u], y = p[a + v] - p[v], X = p[b + u] - p[u], Y = p[b + v] - p[v], det = x * Y - y * X;
+                if (Math.abs(det) < 1e-11) continue;
+                double dx = wanted[u] - p[u], dy = wanted[v] - p[v], s = (dx * Y - dy * X) / det, t = (x * dy - y * dx) / det;
+                if (s < -1e-8 || t < -1e-8 || s + t > 1 + 1e-8) continue;
+                double at = p[axis] + s * (p[a + axis] - p[axis]) + t * (p[b + axis] - p[axis]);
+                if (datum == null) best = sign > 0 ? Math.max(best, at) : Math.min(best, at);
+                else if (Math.abs(at - datum) < away) {
+                    away = Math.abs(at - datum);
+                    best = at;
+                }
+            }
+        }
+        if (!Double.isFinite(best)) return null;
+        var point = wanted.clone();
+        point[axis] = best;
+        return point;
+    }
+
+    /** {@link ServiceSurface#ray} and {@link ServiceSurface#rayNear} ask the index too: the same point, to the bit, as the scan. */
+    @Test
+    void aLineMeetsTheFacesAScanMeets() {
+        var random = new Random(20261223);
+        int met = 0, lines = 0;
+        for (var shape : List.of(EquipmentShape.unit(Kind.MOTOR, 355, UnitDesign.of(Kind.MOTOR).minLength(355), Heading.NORTH, ProcessUnit.minSupport(Kind.MOTOR, 355, UnitDesign.of(Kind.MOTOR).minLength(355))),
+                EquipmentShape.unit(Kind.EXCHANGER, 1.25, 7, Heading.EAST, 5), EquipmentShape.storage(Kind.TANK, 12, 8, Heading.NORTH, 0))) {
+            var surface = new ServiceSurface(ShapeRasterizer.renderBody(shape, RenderDetail.NORMAL));
+            var box = surface.bounds(EnumSet.allOf(Material.class));
+            var corners = surface.polygons.stream().map(Mesh.Polygon::positions).toList();
+            for (int k = 0; k < 2000; k++) {
+                var corner = corners.get(random.nextInt(corners.size()));
+                int at = 3 * random.nextInt(corner.length / 3), axis = random.nextInt(3), sign = random.nextBoolean() ? 1 : -1;
+                var wanted = new double[3];
+                for (int a = 0; a < 3; a++) wanted[a] = k % 2 == 0 ? box[a] - .5 + random.nextDouble() * (box[a + 3] - box[a] + 1) : corner[at + a];
+                double datum = wanted[axis];
+                for (Double near : new Double[] {null, datum}) {
+                    var expected = line(surface, axis, wanted, sign, EnumSet.allOf(Material.class), near);
+                    double[] found;
+                    try {
+                        found = near == null ? surface.ray(axis, wanted, sign, EnumSet.allOf(Material.class)) : surface.rayNear(axis, wanted, sign, EnumSet.allOf(Material.class), near);
+                    } catch (IllegalArgumentException none) {
+                        found = null;
+                    }
+                    assertArrayEquals(expected, found, () -> shape + " axis " + axis + " through " + Arrays.toString(wanted) + " near " + near);
+                    lines++;
+                    if (expected != null) met++;
+                }
+            }
+        }
+        assertTrue(met > lines / 3, met + " of " + lines + " lines met a face");
+    }
 }

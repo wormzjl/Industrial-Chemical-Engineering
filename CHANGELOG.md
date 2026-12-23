@@ -15,9 +15,17 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.6] - 2026-12-23
+
 ### Changed
 
 - Six machines get the structure they lacked (batch `2026-12-22-model-texture-review`; owner 2026-12-23: "All, turbine A"). The fluidized-bed gasifier's hoppers, cyclones and cooler rest on beams that reach its frame, and its ash lock has a braced stand. A fluid or gas converter from 4 m across has a caged ladder and a railed roof, and a gas converter a stair, a bridge and a railed platform to its safety valve; a smaller one loses its catwalk. A combustion engine's fuel line feeds a valve, a duplex filter and a rail along each bank. A storage sphere's stair stands on brackets. A wide grate boiler's flue duct is closed. **The exhaust port of a large condensing steam turbine moves one block forward, onto its hood** (HP and VHP steam above 45 MW, MP steam above 100 MW): the exhaust pipe of a placed one must be joined again. No other port moves; placed machines refresh on load (layout revisions raised on seven kinds).
+
+## [0.44.5] - 2026-12-23
+
+### Changed
+
+- A column whose upper trays are wet but whose search for free water finds no answer solves faster, a crude unit's flowsheet with one in about half the time; other columns gain little (batch `2026-12-22-slow-tests`, second part; owner 2026-12-23: "Speed them up"): the search for the trays' free water takes the stage-local Jacobian the rest of the solver's continuation takes, on the same path. A dry column's result is the same to the bit; one with free water moves by at most 3e-12 K and 4e-14 of a flow. Safety sign plates and service cases are placed faster, in the same places (commit 7adf28732).
 
 ## [0.44.4] - 2026-12-23
 

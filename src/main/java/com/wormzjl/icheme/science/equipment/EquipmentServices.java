@@ -899,7 +899,7 @@ public final class EquipmentServices {
     }
 
     /** How far outside a face's box a ray may still count as meeting the face, m: more than the face test's own tolerance (1e-8 of an edge). */
-    private static final double BOX_MARGIN = 1e-5;
+    static final double BOX_MARGIN = 1e-5;
 
     /**
      * The point where the ray from {@code from} along {@code direction} (a unit axis) first meets a face of
