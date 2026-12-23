@@ -730,53 +730,67 @@ failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counte
 
 ## P4r. U-300's plant in the game
 
-Branch `claude/hydro-p2a-u300-2b648c`, from `390581dd6`. The whole diesel unit stands, starts by itself and runs to the sheet's numbers, **but only with two engine
-changes that are not on this branch**: fault 9's form K, and a new form of the level loop on a column's feed (fault 13 below). On the committed engine neither review passes.
-No engine code is changed here.
+Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself, runs to the sheet's numbers and takes three upsets, **but only on a scratch
+engine**: fault 9's prototype K+R (`04ecf9332`) and a one-line form of fault 18. On the committed engine the start stalls. The level loop on a column's feed (fault 14) is built here; no other
+engine code is changed.
 
 **Added**
-- `HydroUnitRig`: the pieces a unit is laid from (equipment, lines, tees, valves with their meters, level loops, boots, bypasses, supplies, readings, the booked mass balance).
+- `HydroUnitRig`: the pieces a unit is laid from (equipment, lines, tees, valves with their meters, level loops, boots, bypasses, a purifier, supplies, readings, the booked mass balance).
   U-400 and U-500 can use them as they are. `HydroDieselRig`: U-300 from them, with or without T-301. `HydroUnitStart`: a start as a list of steps; a step not reached names what is missing and stops.
 - `PlantBuilder`, `RouteSearch`, `YardKit`, `CrudeUnitPlant`, `ControlExamples`: the shutoff valve's mount, a drive that holds a flow over a data cable, a controller box's own loop,
   routes that keep nozzles and sockets free.
 - Review worlds: `review-hydro-rig` (builds and joins), `review-hydro-loop` (no column), `review-hydro-diesel` (whole unit). They are not gates.
+- A test: a steady R-301 keeps as many bytes at tick 18,000 as at tick 6,000. It passes.
+
+**X-301 in the gas line.** D-301's gas gives the purge, then feeds X-301; X-301's product (46 bar) goes to K-301, its off gas to the fuel gas main. Every line is joined, with and without T-301.
+- The purge's bore is 0.05 m, not the sheet's 0.025: the start sweeps 0.6 kg/s and more of hot gas through it.
+- X-301's vent, drain, nitrogen and regeneration inlet stay blind: the unit does not work them.
+- D-301 rests at 46.50 or at 47.00 bar. X-301 takes gas from half a bar over its product's 46, so it holds the drum at 46.50 where the loop makes no more gas than X-301 takes; the purge's valve holds 47.00 otherwise.
 
 **Controls that differ from the plan**
 - The recycle motor is 160 kW at 480 rpm, not 800. A piston frame needs torque, and a motor gives its full power only above its base speed: at 800 rpm it had 95 kW at 478 rpm and stalled.
-  The motors of K-401, K-501 and K-502 need the same check.
+  The motors of K-401, K-501 and K-502 need the same check. With X-301 it gives 104 kW at 493 rpm (83 kW without).
 - A-301 holds 45 C by its own outlet control. With none it cooled to 33 C.
 - The make-up and the wash water stand open behind shut valves from the start. Hot gas from the filling (140 C) is swept out through the purge before K-301 starts.
 - D-302's level is held by what T-301 takes, from a controller box cabled to both.
 
-**Measured** (factor 4, both changes in, `review-hydro-diesel`)
+**Measured** (factor 4, scratch engine as above, `review-hydro-diesel`, one run)
 
-| | Asked | Steady | After the outage |
-|---|---|---|---|
-| D-301, bar / level, % | 47 / 50 | 47.00 / 50.0 | 47.00 / 50.0 |
-| D-302, bar / level, % | 7 (under 9) / 50 | 7.00 / 49.5 | 7.00 / 49.5 |
-| Recycle hydrogen, % | at least 95 | 98.3 | 98.3 |
-| Diesel, kg/s | 21.3 | 20.9 to 21.1 | 20.9 |
-| Diesel's sulfur, ppm | at most 10 | under 8 | under 10 |
-| Naphtha, kg/s | 1.4 | 1.30 to 1.33 | 1.31 |
-| Mass in less out, kept and laid as coke | within 1 % | within 0.02 % | within 0.02 % |
+| | Asked | Steady | After the feed's return | After the wash's return |
+|---|---|---|---|---|
+| D-301, bar / level, % | 47 / 50 | 46.50 / 50.0 | 47.00 / 50.0 | 46.50 / 50.0 |
+| Recycle hydrogen in D-301, % | at least 95 | 99.1 | 99.1 | 99.1 |
+| Diesel, kg/s | 21.3 | 20.7 to 21.1 | 20.8 to 21.1 | 20.8 |
+| Diesel's sulfur, ppm | at most 10 | 4.6 to 7.6 | 9.4, falling to 3.7 | 2.9, falling to 0.9 |
+| Naphtha, kg/s | 1.4 | 1.32 to 1.33 | 1.31 to 1.34 | 1.17 to 1.26 |
+| Off gas of X-301, kg/s | 0.080 | 0.081 | 0.080 | 0.080 |
+| Mass in less out, kept and laid as coke | within 1 % | within 0.07 % | within 0.35 % | within 0.2 % |
 
-- Feed off for 1,200 ticks and back: no bed over 317 C, D-302 at most 7.01 bar, no held island.
-- The diesel is on its specification again some 13,000 ticks after the feed returns. The start's and the outage's oil washes out D-301, D-302 and T-301's accounts (7.8 t) in turn.
-- **Coke.** Fresh catalyst takes 0.33 kg/s of the oil at first (0.25 kg/s after 15,000 ticks), because the catalyst ages some 17 times faster than the process. That is why the products are 1.5 % under the
-  sheet. The mass balance counts it.
-- With K alone: the loop's review passes; the whole unit starts and holds, but its naphtha is 1.17 kg/s.
+- No held island in the run. D-302 at most 7.01 bar, no bed over 341 C.
+- **Feed off for 1,200 ticks and back:** D-301 no lower than 46.50 bar, K-301 at full flow. T-301 passes off its table for some 1,500 ticks. All readings are in band again about 11,000 ticks after the return;
+  the last is the diesel's sulfur, because the outage's oil washes out D-301, D-302 and T-301's accounts in turn.
+- **Wash water off and back:** D-301 no lower than 46.50 bar, K-301 at full flow, the boot at most 86 %. Without X-301, and on the engine before the merge, the same upset took D-301 to 43.15 bar (K+F2s) and to
+  40.84 bar with K-301 at its current limit (K+R). Why it is milder now was not looked into.
+- **One report does not close:** the first with the feed's return misses 21 % of that report's feed. Not explained.
+- **Coke.** Fresh catalyst takes 0.33 kg/s of the oil at first, because the catalyst ages some 17 times faster than the process. That is why the products are 1.5 % under the sheet. The mass balance counts it.
+- **Sulfur at R-301's nozzle:** 0.07 ppm fresh against the sheet's 0.06. It rises over the run (0.18 ppm at the end here); ageing is a candidate. The diesel has more because the start's oil washes out slowly: half in
+  some 270 s of process in D-301 and 320 s in the diesel.
 
-**Fault 9 on the plant.** Today's engine: D-301 falls to 28 bar when the feed starts, K-301 starves, two islands are held. With junctions that keep their contents but are sized again, D-301 falls to 17 bar in the
-outage. With K it stays over 46 bar. A line changes without a player's edit too: the junctions were minted again between ticks 1,900 and 2,100 of one run. **Candidate**, read: a reactor whose outlet brings
-compounds its network does not list gives itself a new revision (`UnitCut.grow`), which rebuilds the network.
+**Fault 14, built: a level loop on a column's feed never settled**
+- Expected: D-302 gets 22.09 kg/s, T-301 takes 22.09 kg/s at 230 C. Found: the feed valve swung from 16.5 to 26.8 kg/s every 430 ticks.
+- Causes: the feed valve passes `2 x plan - held / 120 s`, so a change of plan arrived doubled; and the loop balanced volumes, cold oil in the drum against hot, partly boiling oil at the valve.
+- Built (`2fb1b1753`): the loop balances mass, and its plan is the one at which the valve passes what the loop asks. Headless the feed stands within 0.1 % at first and within 0.005 % after 50 cycles, and D-302's level at 50.0 %
+  in the plant.
 
-**Fault 13 (my number), open: a level loop on a column's feed never settles**
-- Expected: D-302 gets 22.09 kg/s, T-301 takes 22.09 kg/s at 230 C.
-- Found: the feed valve swings from 16.5 to 26.8 kg/s every 430 ticks, the feed's temperature from 204 to 237 C, D-302's level by 0.4 %. A solve is pending in a quarter of the samples.
-- Causes: the feed valve passes `2 x plan - held / 120 s` (read), so a change of plan arrives doubled. The loop balances volumes, cold oil in the drum against hot, partly boiling oil at the valve: up to 10 % off
-  the mass that passed (measured).
-- Tried, not built: the balance in mass, and the plan that makes the valve pass what the loop asks. Feed 227 to 230 C, steam 0.35 kg/s, no solve pending. The mass balance alone does not cure it.
+**Fault 18, found here, not built here: the make-up valve stands open beside a purifier**
+- Expected: 0.6 kg/s, its set. Measured: 0.785 kg/s, for the whole run.
+- Cause, read and confirmed headless: with X-301's port at one end and R-301's two at the other, every end of that gas line has a flow row, one too many. `ControlConstraints.standing` puts a unit's inlet, set to
+  10,000 kg/s, in before a player's valve, so the make-up valve gives way. It does so at full product too.
 
-**Tests.** Picks since `390581dd6`: 74 tests in 20 classes, all passed; the three picked again after the last code change passed too. No `FULL` line.
+**Faults 9 and 16 on the plant.** On the committed engine the wash water's edit fills four junctions with some 3,500 kg of water. The make-up's hydrogen then pushes that water into D-301 kilogram for kilogram;
+the drum stays at 46.4 bar, under the 46.5 at which X-301 takes gas, and K-301 starves.
 
-**Not verified.** Both reviews on the final engine changes. A closed bypass was built and joined once, never opened. The sheet here has no gas purifier; the batch branch's has. Nothing was seen in a client.
+**Tests.** Since `390581dd6`: 74 tests in 20 classes. For fault 14: 390 classes, 2,762 tests; one failed on its own bound, which was too tight, and passed when mended. Since the merge `1a60c76fa`: 33 tests in
+14 classes, of which `HydroLoopWorldTest` fails with fault 12's message, as before. No `FULL` line. The merge itself had no run of its own.
+
+**Not verified.** The reviews on the final engine changes. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
