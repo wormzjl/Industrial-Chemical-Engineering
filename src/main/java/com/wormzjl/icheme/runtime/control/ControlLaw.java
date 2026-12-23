@@ -579,22 +579,17 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     /**
-     * A column feed valve's density, kg/m³, from its pipe reading's mass and volume flow; NaN where nothing flows. The
-     * magnitudes: a reading's sign is its pipe run's compiled sense, and a running column's feed flows only into it.
+     * A pipe reading's density, kg/m³, from its mass and volume flow; NaN where nothing flows. The magnitudes: a reading's
+     * sign is its pipe run's compiled sense.
      */
     static double feedDensity(double massFlow, double volumeFlow) {
         double v = Math.abs(volumeFlow), m = Math.abs(massFlow);
         return v > 1e-12 && m > 1e-12 ? m / v : Double.NaN;
     }
 
-    /** A flow loop's planned feed, mol/s: the target mass flow, kg/s, over the feed's molar mass, kg/mol (W6.3). */
+    /** A mass flow on a column's feed, kg/s, in mol/s: over the feed's molar mass, kg/mol (W6.3). */
     static double flowFeed(double massTarget, double molarMass) {
         return Math.max(0, massTarget) / molarMass;
-    }
-
-    /** A level loop's planned feed, mol/s: the volume flow, m³/s, at the feed's density, kg/m³, over its molar mass, kg/mol (W6.3). */
-    static double levelFeed(double volumeFlow, double density, double molarMass) {
-        return Math.max(0, volumeFlow) * density / molarMass;
     }
 
     /** The reading in the settings' unit: its primary value, or its secondary one. */

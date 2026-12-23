@@ -83,6 +83,8 @@ public final class PipePresentation {
             c.pressureDropPascalPerMetre(),c.reverse())).toList();
         return info.withConnections(connections);
     }
+    /** The gross mass, kg, of a transfer: forward plus reverse. */
+    static double mass(PipeTransfer transfer){return transfer.forward().massKg()+transfer.reverse().massKg();}
     static double volume(PipeTransfer.Stream stream){return Arrays.stream(stream.phaseVolumes()).sum()+stream.solids().volume();}
     private static final class Sum {
         private double mass;
@@ -106,11 +108,11 @@ public final class PipePresentation {
         private long cachedAt = Long.MIN_VALUE;
         private Map<Long, Double> cached = Map.of();
         /**
-         * Each pipe's gross volume (forward plus reverse, m³) over every interval accepted since {@link #origin}, through
+         * Each pipe's gross volume, m³, and mass, kg (forward plus reverse), over every interval accepted since {@link #origin}, through
          * {@link #through}: a level loop's totaliser of its valve (code base review, LEVEL_LOOP_REVIEW.md option A2). State,
          * never a fact: it starts again with the window.
          */
-        private final Map<Long, Double> totals = new HashMap<>();
+        private final Map<Long, double[]> totals = new HashMap<>();
         private long origin = -1, through = -1;
 
         void accepted(long start, long end, List<PipeTransfer> transfers) {
@@ -126,7 +128,9 @@ public final class PipePresentation {
             for (var transfer : transfers) {
                 double volume = volume(transfer.forward()) + volume(transfer.reverse());
                 rates.put(transfer.pipeId(), volume / (end - start));
-                totals.merge(transfer.pipeId(), volume, Double::sum);
+                var total = totals.computeIfAbsent(transfer.pipeId(), id -> new double[2]);
+                total[0] += volume;
+                total[1] += mass(transfer);
             }
             through = end;
             spans.addLast(new Span(start, end, Map.copyOf(rates)));
@@ -146,7 +150,14 @@ public final class PipePresentation {
 
         /** Pipe {@code pipe}'s gross volume from {@link #origin} through {@link #through}, m³. */
         double total(long pipe) {
-            return totals.getOrDefault(pipe, 0.0);
+            var total = totals.get(pipe);
+            return total == null ? 0 : total[0];
+        }
+
+        /** Pipe {@code pipe}'s gross mass from {@link #origin} through {@link #through}, kg. */
+        double totalMass(long pipe) {
+            var total = totals.get(pipe);
+            return total == null ? 0 : total[1];
         }
 
         /** Accepted gross volume within the previous 100 online ticks, divided by five seconds.
