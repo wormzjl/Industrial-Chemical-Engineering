@@ -50,4 +50,6 @@ The status of a woken island reads "WAITING: an exchanger's other side changed" 
 - New tests: `aWatchedOutletStandsWhileItsAccountStaysNearItsMakeup`, `aSteadyColumnsNeighboursRestOverItsCyclesAndWakeWhereACycleMovesThem`, `aRestingNeighbourStaysAtRestOverALoad`, `aMinimumCadenceRaisesASavedClockAndBoundsTheRecovery`, `aCoupledSideWaitsForTheCycleItsRestingPartnerStandsAt`.
 - The save guard's classes (258 picks): 1,151 results, none failed.
 - Server tests by name: 23 in 20 batches (column, boilers, tower, converters, reactor, control loops, kettles, saves; the scheduler checked from scratch at every step), all passed; 3 of them again after the save guard.
-- Not run: the final lane; a client.
+- The final lane, once, on `cb8ba2abf` (this batch, the optimization batch and `main` 0.44.6): 5,339 tests and 199 server tests, none failed; chain-100 exact; the watch seeds hold where the last stored lane (2026-12-23) held (cold 226 and 514; coking 6, 246, 279, 431, 621 and 908), at the same ticks.
+- Tutorial: no change. Translations: none needed. Tools: none retired.
+- Not seen: a client.
