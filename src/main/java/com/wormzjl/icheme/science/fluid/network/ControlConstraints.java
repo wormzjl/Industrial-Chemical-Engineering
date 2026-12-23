@@ -146,11 +146,8 @@ public final class ControlConstraints {
     /**
      * The series each regulator stands in (batch 2026-11-11-valve-followups, item 3): for each connection that is a
      * regulating valve (not bare) or a set-flow pump or compressor, the index of the group of such connections that junction
-     * balances make one flow with it, where that group holds both a pressure valve and a flow regulator (a flow valve or a
-     * set-flow mover); -1 elsewhere. In such a series only one can regulate (owner decision 2026-11-02, "Lower target wins"):
-     * the pressure valve holds its first node and the flow regulator the flow, and with both regulating their junction's
-     * pressure is in no row (a safety valve's relief run into a firebox's fuel valve, a blanketed vessel's pad or a recovery
-     * compressor). Null when no connection stands in one.
+     * balances make one flow with it, where that group holds a pressure valve and a flow regulator (a flow valve or a
+     * set-flow mover) it {@link #opposes}; -1 elsewhere. Null when no connection stands in one.
      */
     public static int[] series(PassiveNetwork graph){
         int edges=graph.pipes().size();var regulators=new ArrayList<Integer>();
@@ -166,11 +163,37 @@ public final class ControlConstraints {
         int[] series=null;
         for(int g=0;g<groups.size();g++){
             var group=groups.get(g);
-            if(group.stream().noneMatch(e->pressureRegulator(graph,e))||group.stream().noneMatch(e->flowRegulator(graph,e)))continue;
+            if(group.stream().noneMatch(p->pressureRegulator(graph,p)&&group.stream().anyMatch(f->flowRegulator(graph,f)&&opposes(graph,p,f))))continue;
             if(series==null){series=new int[edges];Arrays.fill(series,-1);}
             for(int e:group)series[e]=g;
         }
         return series;
+    }
+    /**
+     * Whether only one of pressure valve {@code valve} and flow regulator {@code regulator}, which carry one flow ({@link
+     * #series}), can regulate (owner decision 2026-11-02, "Lower target wins"): the regulator stands downstream of the valve,
+     * so junctions join it to the valve's second node. The valve then holds its first node and the regulator the flow, and
+     * with both regulating the pressure of the junctions between them is in no row (a safety valve's relief run into a
+     * firebox's fuel valve, a blanketed vessel's pad or a recovery compressor). A regulator upstream of the valve leaves the
+     * held node between the two: it sets the flow and the valve that node's pressure, and both regulate (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 8: a metered valve ahead of a pressure valve opened and regulated in turn,
+     * and the island held on its first step).
+     */
+    static boolean opposes(PassiveNetwork graph,int valve,int regulator){
+        var seen=new BitSet(graph.reservoirs().size());var queue=new ArrayDeque<Integer>();
+        int start=graph.pipes().get(valve).second();seen.set(start);queue.add(start);
+        while(!queue.isEmpty()){
+            int node=queue.remove();
+            if(!graph.reservoirs().get(node).junction())continue;
+            for(int e=0;e<graph.pipes().size();e++){
+                var pipe=graph.pipes().get(e);
+                if(e==valve||pipe.first()!=node&&pipe.second()!=node)continue;
+                if(e==regulator)return true;
+                int next=pipe.first()==node?pipe.second():pipe.first();
+                if(!seen.get(next)){seen.set(next);queue.add(next);}
+            }
+        }
+        return false;
     }
     /** Whether connections {@code a} and {@code b} carry one flow by the junction balances: the test {@link #series} and
      * {@link #moverBounds} group regulators by (option E1 of START_HOLD_REVIEW.md reads it for a flow valve and a pump). */
