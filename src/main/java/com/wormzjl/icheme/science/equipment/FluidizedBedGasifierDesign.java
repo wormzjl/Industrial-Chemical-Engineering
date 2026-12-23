@@ -56,11 +56,13 @@ final class FluidizedBedGasifierDesign extends UnitDesign {
     FluidizedBedGasifierDesign() {
         // Computed in its overrides: minSupport.
         // Layout 3: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 4: brackets on beams that reach the frame carry the stack, the cyclones and the cooler; the ash lock's braced
+        // stand (batch 2026-12-22-model-texture-review, structural faults). No nozzle moved.
         super(new Sizes(1.5, 6, .25,
                 1, 1,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "fluidized_bed_gasifier.diameter", null, "fluidized_bed_gasifier.elevation", true,
-                3));
+                4));
     }
 
     /**

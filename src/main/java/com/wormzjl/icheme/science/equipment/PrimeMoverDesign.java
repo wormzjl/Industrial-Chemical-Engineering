@@ -46,11 +46,12 @@ final class PrimeMoverDesign extends UnitDesign {
         // The fuel family determines the model catalogue and exhaust selections.
         // Engine layout 8 (batch 2026-12-22-model-texture-review): the exhaust neck is no wider than its pipe and the exhaust
         // headers end at the turbocharger, so three models drop the shell cells only those reached. No nozzle moved.
+        // Engine layout 9: the valve, filter and rails its fuel line feeds (batch 2026-12-22-model-texture-review, structural faults). No nozzle moved.
         super(new Sizes(1, Sizes.COMPUTED, 1,
                 1, Sizes.COMPUTED,
                 0, 0,
                 Orientation.HORIZONTAL, "prime_mover.model", null, null, true,
-                family == PrimeMover.Family.ENGINE ? 8 : TURBINE_LAYOUT_REVISION));
+                family == PrimeMover.Family.ENGINE ? 9 : TURBINE_LAYOUT_REVISION));
         this.family = family;
     }
 
@@ -369,6 +370,61 @@ final class PrimeMoverDesign extends UnitDesign {
         u.solids.add(Solid.box(new double[]{x - crown, shoulder, start}, new double[]{x + crown, top, end}));
     }
 
+    /**
+     * The engine's own fuel line from the connection: an isolating valve on a pad on the crankcase, its lever along the line; the
+     * duplex filter hung on the wall between two doors, its two bowls under the change-over head; the riser to the right
+     * bank's rail, below its heads, a branch into each cylinder; the left bank's rail fed across the front of the banks.
+     */
+    private static void engineFuel(ProcessUnit u, double x, double width, double crank, double top, double y, double z, double od,
+                                   double start, double end, int cylinders) {
+        double wall = x + .5 * width, pitch = (end - start - .4) / cylinders, k = Math.max(.6, Math.min(1.15, pitch / .8));
+        double r = Math.max(.014, .32 * od), run = wall + .06, rv = od / 2 + .05;
+        var m = u.mesh;
+        // The pad with its bolts, the valve's body on it, the stem and the lever.
+        u.box(new double[]{wall - .01, y - rv - .04, z - rv - .04}, new double[]{wall + .02, y + rv + .04, z + rv + .04}, Material.MACHINE, false);
+        for (int a = -1; a <= 1; a += 2)
+            for (int b = -1; b <= 1; b += 2)
+                m.nut(Frame.of(new double[]{wall + .02, y + a * (rv + .01), z + b * (rv + .01)}, 0, 1), .014, 0, .012, 6, Material.BOLT);
+        u.box(new double[]{wall + .02, y - rv, z - rv}, new double[]{wall + .1, y + rv, z + rv}, Material.VALVE_BODY, true);
+        m.cylinder(Frame.of(new double[]{run, 0, z}, 1, 1), .012, y + rv, y + rv + .04, 8, Material.SHAFT);
+        u.box(new double[]{run - .012, y + rv + .035, z - .02}, new double[]{run + .012, y + rv + .05, z + .17 * k + .05}, Material.ACTUATOR, false);
+        // The filter: in the first gap between two doors far enough behind the valve.
+        double zf = start + .2 + pitch;
+        while (zf < z + rv + .3 * k + .08) zf += pitch;
+        double head = .055 * k, half = .2 * k, bowl = .07 * k, depth = Math.min(.17 * k, .22), drop = .36 * k, xb = wall + depth - bowl - .005;
+        u.smoothPipe(r, 8, new double[]{run, y, z + rv - .01}, new double[]{run, y, zf - half + .01});
+        m.cylinder(Frame.of(new double[]{run, y, 0}, 2, 1), r + .016, z + rv, z + rv + .03, 6, Material.BOLT);
+        m.cylinder(Frame.of(new double[]{run, y, 0}, 2, 1), r + .016, zf - half - .03, zf - half, 6, Material.BOLT);
+        u.box(new double[]{wall - .01, y - head, zf - half}, new double[]{wall + depth, y + head, zf + half}, Material.STRAINER_BODY, true);
+        for (int side = -1; side <= 1; side += 2) {
+            var down = Frame.of(new double[]{xb, y - head, zf + side * .52 * half}, 1, -1);
+            m.cylinder(down, bowl, 0, drop, 12, Material.STRAINER_BODY);
+            m.hoop(down, bowl, bowl + .008, .01, .035, 12, Material.BOLT);
+            m.cylinder(down, .3 * bowl, drop, drop + .03, 8, Material.BOLT);
+            u.solids.add(Solid.rod(new double[]{xb, 0, zf + side * .52 * half}, 1, y - head - drop, y - head, bowl, 0));
+        }
+        // The change-over lever on the head's front.
+        m.cylinder(Frame.of(new double[]{0, y, zf}, 0, 1), .02 * k, wall + depth, wall + depth + .02, 8, Material.SHAFT);
+        u.box(new double[]{wall + depth + .015, y - .012, zf - .012}, new double[]{wall + depth + .027, y + .012, zf + .12 * k}, Material.ACTUATOR, false);
+        // The rails, below the heads' overhang and clear of the cylinders ({@link #engineCylinderBank}), a branch with its union
+        // into each; the riser to the right one, the line across to the left one.
+        double sn = DeterministicMath.sin(CYLINDER_BANK_ANGLE), cs = DeterministicMath.cos(CYLINDER_BANK_ANGLE);
+        double rise = top - crank, base = crank - .06 * rise, stem = (top - base) / cs;
+        double rr = Math.max(.018, .5 * od), cylinder = .105 * width, out = cylinder + .035 + rr, along = .73 * stem - .036 * width - rr;
+        double railX = .12 * width + along * sn + out * cs, railY = base + along * cs - out * sn, front = start + .08 - 2 * rr, back = end - .2 - .3 * pitch;
+        for (int side = -1; side <= 1; side += 2) {
+            m.pipework().cylinder(Frame.of(new double[]{x + side * railX, railY, 0}, 2, 1), rr, front, back, 8, Material.PIPE);
+            double[] into = {-side * cs, sn, 0};
+            for (int c = 0; c < cylinders; c++) {
+                var branch = new Frame(new double[]{x + side * railX, railY, start + .2 + pitch * (c + .5)}, into, new double[]{0, 0, 1});
+                m.pipework().prism(branch, .6 * rr, 0, out - cylinder + .01, 8, Material.PIPE);
+                m.cylinder(branch, rr + .004, out - cylinder - .02, out - cylinder + .005, 6, Material.BOLT);
+            }
+        }
+        u.smoothPipe(r, 8, new double[]{run, y + head - .01, zf}, new double[]{run, railY, zf}, new double[]{x + railX, railY, zf});
+        u.smoothPipe(r, 8, new double[]{x - railX, railY, front + rr}, new double[]{x + railX, railY, front + rr});
+    }
+
     /** Inclined cylinder castings with beveled covers and runners from their inner shoulders to the exhaust header. */
     private static void engineCylinderBank(ProcessUnit u, double x, double width, double crank, double top,
                                            double start, double end, int cylinders, int side, double[] header, double pipeRadius) {
@@ -518,8 +574,10 @@ final class PrimeMoverDesign extends UnitDesign {
         u.coupling(ax, ys, zl, face, 1, shaft, deck, ProcessUnit.shown(m.speed()), EquipmentShape.ShaftEnd.Role.DRIVER_OUTPUT);
         // The torsional damper turning on the crankshaft's free end.
         u.damper(ax, ys, zb0 - .08 - .05 * s, zb0, .22 * width, ProcessUnit.shown(m.speed()));
-        // The fuel connection on the right, near the front of the block.
-        side(u, Role.FUEL, ax + width / 2, ys, medium ? 1.5 : Math.floor(zb0 + 1) + .5, fuelNozzle(m));
+        // The fuel connection on the right, near the front of the block, and what it feeds.
+        double fuelZ = medium ? 1.5 : Math.floor(zb0 + 1) + .5;
+        side(u, Role.FUEL, ax + width / 2, ys, fuelZ, fuelNozzle(m));
+        engineFuel(u, ax, width, crank, blockTop, ys, fuelZ, fuelNozzle(m), zb0, zb1, perBank);
         exhaustOutlet(u, outlet, flangeY, discharge);
         // The base frame on the plinth, out to under the coupling guard's end.
         double xl = ax - half;

@@ -10,3 +10,4 @@ Owner, 2026-12-23: "Build both", on the two changes proposed in [the codebase op
 ## History
 
 - 2026-12-23: built on branch `claude/engine-rest-rhythm`, on top of `claude/funny-kapitsa-11e901`; the test world measured over 12,000 ticks with both columns, against that branch and `main` 0.44.5. Not merged; it follows that branch.
+- 2026-12-23: the optimization batch at 0.44.7 (with `main` at 0.44.6) merged in, version 0.44.8 (owner: "Merge both").
