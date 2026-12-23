@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.9] - 2026-12-23
+
 ### Changed
 
 - A desalter runs with gas in its crude (batch `2026-12-23-desalter-rest`; owner 2026-12-23: "the desalter should be able to operate with gas, the oil outlet is on the top anyway"): gas that comes with the crude, or forms at the held pressure, leaves with the oil through the top outlet, and the electric field stays on. Before, any gas switched the field off and the status read "Gassing".
