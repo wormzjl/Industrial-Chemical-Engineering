@@ -76,3 +76,24 @@ Each moves results or drops a check, so none was built. Shares are of the engine
 | Take the coupling's heat curve as the step's own | 2 to 4 % | Temperatures within the curve's 0.2 K tolerance |
 | Start a warm column solve on its own tray pressures | up to one Newton solve of two | Last digits, and which solves fall back to the cold start; needs a campaign |
 | Build a device page's data only when its menu opens | about an eighth of the server thread | The first frame would read values at the opening, up to 5 s fresher than the last publication ("a replay only reads cached data") |
+
+## Next restructuring, from a longer run
+
+The test world again on this branch's code for 12,000 ticks, with `fluid.adaptiveCadence=false` (every island solves each 5 s, the default starting rhythm) and the reason each island does not rest logged every 100 ticks. No island held. First 300 s against the run above:
+
+| | Adaptive rhythm (today) | Fixed 5 s |
+|---|---|---|
+| Engine CPU samples, 300 s | 2,958 | 1,387 |
+| Flow solver samples a minute, minutes 3 to 5 | 467 to 507 | 221 to 238 |
+| Engine allocation, 300 s | 9.6 GB | 4.0 GB |
+
+1. **The rhythm falls to 1 s where the load is light** (`IslandClock.performanceSample`, floor 20 ticks): 24 of 33 islands solve every 1 to 1.1 s while the engine publishes every 5 s. Proposed: a floor of 5 s, and a saved clock below it raised at load. Longer rhythms for slow computers stay. Results move: at tick 6,000 the product flows by up to 0.6 %, the crude to the heaters by 0.9 K (0.1 K after their convection coils). An effect of an edit shows up to 5 s later instead of 1 s.
+2. **A running column wakes its neighbours every cycle** (`ColumnOperation.levels` and `owe`, no threshold), so the evidence for rest is dropped each 5 s (`Certificates.inputsChangedAt`). 12 islands read "first qualifying interval" in every sample from tick 8,000 to 12,000, with product flows moving 2e-6 to 4e-6 a cycle. The other cut units wake an island only where what its plan read moved by more than `DEADBAND` (1e-3; `LoggedUnitCut.woken`). Proposed: the column's ports on `LoggedUnitCut`. Which of the 12 the column alone keeps awake was not traced one by one; the saving is not measured.
+3. Heat curves are 38 to 41 % of the engine's CPU: the first row of the table above (a flash seeded from its neighbour).
+
+Read from the same runs:
+
+- The slow approach to steady in the first 5 minutes is the plant's own: outlet buffers of 480 s of production drained about half full (240 s; 213 to 264 s measured), the fuel drums (495 s; 454 to 473), the cooling basin (531 s; 528 to 552).
+- E-101's sides read 32.7 and 30.6 MW at the adaptive rhythm and 31.03 and 31.03 MW at 5 s. The heat in transit is constant from tick 6,000 at 5 s. At the adaptive rhythm the sampled slice is always the same one of the column's cycle; the transit there was not logged.
+- Two control examples' islands (no flow) rest and are woken at every second solve. Candidate, not traced: `ControlPlans` reports a plan as changed by equality, without a threshold.
+- "WAITING: an exchanger's other side changed" is shown for every cause of a wake (`Certificates.end`).

@@ -10,3 +10,4 @@ Owner, 2026-12-23: "Expand this code review to the whole codebase, optimize thin
 ## History
 
 - 2026-12-23: profile of the column test world at 0.44.5, six reviews, seven packages built on branch `claude/funny-kapitsa-11e901` on `main` at 0.44.5 (`44f44c0d5`), the test world measured again. Not merged.
+- 2026-12-23: the test world for 10 minutes at a fixed 5 s rhythm: engine CPU 53 % lower, and why islands do not rest (review, "Next restructuring"). Owner: this batch merges after `claude/youthful-wing-08fd19`.
