@@ -107,7 +107,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 9 | A pipe junction keeps a fixed mass of fluid. Where hydrogen follows oil, it fills with as many kilograms of hydrogen as it held of oil, a hundred times the moles. | Met in P4a, measured: with the oil off for 600 ticks, four junctions took about 6,500 mol out of D-301, which fell from 47 to 34.5 bar. The next edit drops them unbooked. In the plant (P4r) three junctions round A-301 hold 627 kg of water each and hand it on in place of the gas: the start fails. That water came from an edit: a supply switched on, or a pipe added, mints every junction of the running network again from a guess (`TopologyChange`, line 113). | The mass follows what the junction holds, booked on its outflow. And a junction that stands before and after an edit keeps what it holds. Two decisions of the owner of 2026-10-13 stand against these: D46 ("no re-size rule") and D45 ("Everything except keep contents"). So: prototype both, numbers, then the owner decides. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
-partly); no amine absorber, so U-400's recycle gas holds about 10 % hydrogen sulfide; the cracking law makes no C1 to C3.
+partly); no amine absorber and no pressure swing adsorption: one placeholder purifier stands for both (package PG); the cracking law makes no C1 to C3.
 
 ## 3. Packages and order
 
@@ -121,13 +121,14 @@ PC  column faults 2, 3: beside everything; nothing waits for it
 |---|---|---|
 | P1 engine and sheet faults | sub-thread, Opus high (a physics defect in the shared equilibrium engine) | approval |
 | P2a, P2b sheets, catalysts, sizes | sub-thread, Opus high (design against laws) | P2a approval; P2b P1 |
-| P3a, P3b reactors alone | sub-thread, Opus high | P2a; P2b |
+| PG placeholder purifier | P1's thread, Opus high (three sheets it wrote, a new cut unit) | P2b |
+| P3a, P3b reactors alone | sub-thread, Opus high | P2a; P2b and PG step 1 |
 | P4a loop, P4b U-300 whole | P3a's thread, context reused | P3a; P4a |
 | P5 U-400 | sub-thread, Opus high | P3b and P4a |
 | P6 U-500 | sub-thread, Opus high | P3b and P4b |
 | PC column solver faults | sub-thread, Opus high | approval |
 | P7 reaction world, P8 performance | one sub-thread, Opus high | P5 and P6 |
-| P9 documents and merge preparation | main thread; Sonnet low for the translation pass | P8, on the owner's word |
+| P9 documents, merge preparation and the merge | main thread; Sonnet low for the translation pass | P8. Owner, 2026-12-23: "merge when fully done and optimized" |
 
 Rules for every package:
 
@@ -185,6 +186,27 @@ U-400 and U-500, after P1 and P2a. Its files: `HydroUnitSheets`, `HydroCatalysts
    minutes a sheet: they go to `left-out.txt` and run by name, once in P2. U-500's has never finished: it must
    settle, with at least 5 % of the make-up left as purge, before P6 starts.
 7. Done: section 1's table reproduced within 10 %, or this plan corrected with the reason.
+
+### PG. A placeholder gas purifier in the recycle loops
+
+Owner, 2026-12-23: "PSA and amine absorber will be necessary to get the recycle working. Maybe just put a placeholder purifier for now".
+
+- **Today** the loops lose their hydrogen sulfide by the purge and with the oil alone: it settles at 1.3 % in U-300's recycle, 10.5 % in U-400's and 2.8 % in
+  U-500's first loop, and the purge takes 7, 59 and 50 mol/s of gas, nearly all hydrogen.
+- **What stands for both units:** the adsorber set (`EquipmentShape.Kind.ADSORBER`), which players can build today and which does nothing. No new block, kind or model.
+- **Law, fixed and stated on its page:** 99 % of the hydrogen leaves by PRODUCT, with 0.1 % of everything else. The rest leaves by REGENERATION_OUTLET, the off gas.
+  1 % is what an amine wash of the whole recycle (a few tenths of a percent) and a pressure swing unit on its purge (12 % of about 5 %) lose together (RECALLED).
+  The 0.1 % keeps about 100 ppm of hydrogen sulfide in U-400's gas, as a real amine wash does; the catalyst's sulfide needs some.
+- **Balance:** the unit holds no fluid. The product leaves at the feed's temperature, the off gas takes the rest of the energy. No heat of regeneration, no bed
+  saturation, no switching beds, no steam. Drop from FEED to PRODUCT 0.5 bar.
+- **What the player sets:** the pressure at PRODUCT. Off gas leaves at 5 bar.
+- **Where:** between the cold separator's gas and the recycle compressor of U-300, U-400 and U-500's loop 1. Loop 2 holds 0.07 % and gets none: its excess goes to loop 1.
+  The purge valve moves to the separator's gas, ahead of the purifier, and still holds the separator's pressure: when the compressor takes less than the purifier
+  gives, the purifier takes less, the separator rises and the valve opens.
+- **Make-up** falls to what reacts, dissolves and leaves with the off gas, plus a small margin that the purge valve passes.
+- Steps: 1 the law, the simulator's block and the three sheets again; 2 the unit in the world, alone; 3 its place in each plant (P4b, P5, P6).
+- Passes at: hydrogen sulfide in the gas to each reactor at most 0.05 %; purge plus off gas hydrogen under half of today's; removals not lower than today's;
+  closure to rounding; the sheet's numbers in the world within 1 %.
 
 ### P3. Each reactor alone
 
@@ -340,7 +362,7 @@ the recycle and its controls; `review-hydro-diesel`, `-residue`, `-cracker` a wh
    U-400 falls from 84 to 61 % sulfur and from 85 to 56 % vanadium removed in 14 h of play, and R-501 lets 8 ppm nitrogen through to R-502.
    U-500 asks for two sets: R-501's oil from 310 to 341 °C and R-502's hydrogen from 460 to 480 °C. At the first plan's 336 and 460 °C it converts 23 % (P2b).
 8. Stainless steel on the reactors and on everything hot or wet with hydrogen sulfide.
-9. No amine unit, flare or safety valves on these units; no control yard.
+9. No flare or safety valves on these units; no control yard. The amine absorber and the pressure swing adsorption are one placeholder (PG, owner 2026-12-23).
 10. Three dirt layers under the grass instead of two, so that the game can tell the two worlds apart.
 11. Choices inside the fixes: a short splitter serves its rows in order while a recycle settles (alternative: in proportion); the column's pressure
    rung applies above 2.5 bar, starts at 2 bar and rises by a factor 1.25.

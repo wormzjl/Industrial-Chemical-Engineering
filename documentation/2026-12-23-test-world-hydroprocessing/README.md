@@ -43,3 +43,6 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: P1 merged: the five engine and sheet faults (1, 4, 5, 6, 7) are fixed, all three sheets run steady on the code. P2b (U-400 and U-500 in code) started.
 - 2026-12-23: P3a merged: R-301 alone at full size gives the sheet's numbers headless and in the game (0.077 ppm sulfur, first bed +8.39 K).
 - 2026-12-23: P4r, first of three proofs merged (`9864ad592`): U-300 stands in a test plot, 10 units and 23 lines, every nozzle joined. Nothing has flowed.
+- 2026-12-23: P2b merged: U-400 and U-500 as sheets, catalysts and sizes in code, both steady fresh and at 1,000 h; the bed solve two to five times faster with equal bits.
+- 2026-12-23: fault 8 (a flow set upstream of a pressure valve) fixed and merged with the headless gas loop. Main 0.44.9 merged in.
+- 2026-12-23: owner: a placeholder purifier in the recycle loops (package PG), and "merge when fully done and optimized": the merge into main needs no further word.
