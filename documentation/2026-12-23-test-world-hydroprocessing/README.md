@@ -51,3 +51,5 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-24: PG step 2 built, for review: an adsorber set in the world is the gas purifier. Alone at U-400's full rate it gives the sheet's streams headless and in the game; with a compressor that takes less, the purge opens and the drum stands at 146 bar. Page, DCS tile, facts, GameTest `hydro-purifier`.
 - 2026-12-24: P3b built: R-401 and R-501 alone make what their sheets say, headless and in the game. R-502 is red headless: the bed table does not see the oil's nitrogen (decision open).
 - 2026-12-24: PG step 2, the review's findings fixed: Apply sends the product pressure, a compound that boils on its way gets its table, a refused feed shuts its valve; the plant sheet's tile is taken out.
+- 2026-12-24: PG step 2 merged (`48c980e32`) after a review with two blockers fixed: the adsorber set purifies gas in the world. P3b's tests are in: R-401 and R-501 match their sheets fresh, aged and in the game; R-502 matches in the game.
+  Red on this branch: `HydroLoopWorldTest` (fault 12) and R-502 headless (fault 13), both being worked on.
