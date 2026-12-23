@@ -19,13 +19,13 @@ The column test world (39 islands, about 1,950 devices, 20,824 equipment cells),
 | Server thread, allocated | 13.5 GB | 6.6 GB (6.7) | −51 % |
 | Garbage collections, total pause | 17, 246 ms | 9, 101 ms (9, 33 ms) | |
 
-The client was not measured. Its share of the block states is the same saving again, since an integrated client holds the same tables once with the server and a remote one its own.
+The client was not measured. Block states are shared where client and server run in one process; a separate client saves the same amount for itself.
 
 ## What changed
 
 | Where | What was done twice, or kept for nothing | Now |
 |---|---|---|
-| Block states (`5a2f6a02a`) | Six fitting properties of a pipe multiplied into 165,888 block states, each with its tables in memory; 2,304 for each of nine devices | One `FITTING` property of the 26 combinations that exist: 4,992 and 384 |
+| Block states (`5a2f6a02a`) | Six fitting properties of a pipe multiplied into 165,888 block states, each with its tables in memory; 2,304 for each of nine devices | One `FITTING` property of the 13 fittings that exist: 4,992 and 384 |
 | Column solver (`e3514a0a0`) | A finite-difference probe decoded the whole column; the accepted trial was evaluated again by the next step; each free-water problem built its ledger and layout; the column block flashed each product about three times | A probe decodes what it moved; the accepted residual and its properties go on with the state; one layout a solve and one ledger a search; each product flashed once |
 | Flow solver (`a7f3a77b0`) | A set point's pressure line took 66 flashes to read two numbers; every smooth part of a heat curve flashed the middle of its 16 divisions; a cooling tower's exchange was solved for every Jacobian column; a solver at rest held its last graph and command | Two flashes; a middle flash only where the even points do not already prove the chord; the exchange kept for a pass; nothing of the job at rest |
 | Thermodynamics (`5749c83c6`) | A flash formed every temperature derivative and read none; trial points were differentiated before a Newton step needed it; the other root mixed again; a three-slot feed's stability test converged a point it threw away; `StrictMath.cos` allocated; workspaces were kept per thread and per node | Outputs without temperature terms; derivatives where a step starts; mixing sums kept for a composition; the test ends at the proof; `FdlibmCos`; workspaces lent by the model |
@@ -58,7 +58,7 @@ Tried and dropped: the kernel's loops written by hand for vector instructions we
 ## Checks
 
 - The affected classes `select` picks since 0.44.5 (1,362 picks: `test`, `holdGates`, `columnGates`, `equipmentGates`): 6,404 results, none failed.
-- 191 GameTests in 166 batches by name on the final source, all passed.
+- 191 GameTests in 158 batches by name on the final source, all passed.
 - The test world three times (above), no island held.
 - Not run: the final lane with its chain-100 regression and campaign. Not seen: the client in game (Tags page and trend picker, a flowsheet with an alarm, sight glasses, cable glands, fans, nameplates).
 - Kernel bench, old against new: stability test 33 to 38 % faster on a crude or a full list and 12 % on two compounds; a plain evaluation 3 to 9 % slower; evaluation with derivatives 3 to 5 % faster on the lists and 24 % slower on two compounds (0.06 µs).
