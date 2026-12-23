@@ -109,6 +109,8 @@ public final class PlantBuilder {
     public final List<Vessel> structures = new ArrayList<>();
     public final LinkedHashSet<BlockPos> devices = new LinkedHashSet<>();
     public final Set<BlockPos> reserved = new HashSet<>();
+    /** The units' service spaces ({@link #keep}): no line runs through them, though one may run beside them. */
+    public final Set<BlockPos> kept = new HashSet<>();
     public final Map<BlockPos, Direction> valves = new LinkedHashMap<>();
     /**
      * Each bend a route makes costs as many pipes as this: 0, the shortest line of any shape (the plants' own); above 0, the
@@ -518,13 +520,68 @@ public final class PlantBuilder {
      * heading), the first pipe off {@code from} free to leave any way ({@link RouteSearch}).
      */
     public List<BlockPos> route(BlockPos from, BlockPos to, Set<BlockPos> joins) {
+        var path = path(from, to, joins, false);
+        for (var at : path) pipe(at);
+        return path;
+    }
+
+    /** The cells of {@link #route(BlockPos, BlockPos, Set)}, no pipe placed; {@code laid}: of a line {@link #lay} is to lay, whose cells in {@code joins} may stand beside other lines. */
+    public List<BlockPos> path(BlockPos from, BlockPos to, Set<BlockPos> joins, boolean laid) {
         var allowed = new HashSet<BlockPos>(joins);
         allowed.add(from);
         allowed.add(to);
-        var search = new RouteSearch(this, from, to, allowed);
-        var path = bendCost > 0 ? search.leastCost(bendCost) : search.shortest();
-        for (var at : path) pipe(at);
-        return path;
+        var search = new RouteSearch(this, from, to, allowed, laid);
+        return bendCost > 0 ? search.leastCost(bendCost) : search.shortest();
+    }
+
+    /** Keeps the box between the corners {@code a} and {@code b} clear of the lines laid from now on: a unit's service space. */
+    public void keep(BlockPos a, BlockPos b) {
+        for (var at : BlockPos.betweenClosed(a, b)) kept.add(at.immutable());
+    }
+
+    /**
+     * A line laid as the pipe laying tool lays one: a pipe of bore {@code bore}, m, in each of {@code cells}, each joined only to
+     * the next and the last, so a line beside it does not join it. {@code before} and {@code after} are what its ends meet: a
+     * nozzle's cell, a boundary block, or a pipe, which makes a tee and takes the joint too.
+     */
+    public void lay(List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
+        var laid = new ArrayList<FluidWorldAuthority.Laid>();
+        for (int i = 0; i < cells.size(); i++) {
+            var at = cells.get(i);
+            var last = toward(at, i == 0 ? before : cells.get(i - 1));
+            var next = toward(at, i == cells.size() - 1 ? after : cells.get(i + 1));
+            laid.add(new FluidWorldAuthority.Laid(position(at), PhysicalFluidTopology.Direction.valueOf(next.name()), 1 << last.ordinal() | 1 << next.ordinal(), 0, 0));
+        }
+        var hosts = new HashMap<Long, Integer>();
+        var tees = new ArrayList<BlockPos>();
+        for (var end : List.of(new BlockPos[]{before, cells.getFirst()}, new BlockPos[]{after, cells.getLast()})) {
+            var host = world.at(position(end[0])).map(r -> r.device()).orElse(null);
+            if (host == null || host.kind() != TopologyCompiler.Kind.PIPE) continue;
+            tees.add(end[0]);
+            int joints = host.joints() | 1 << toward(end[0], end[1]).ordinal();
+            if (joints != host.joints()) hosts.put(host.id(), joints);
+        }
+        var records = world.lay(laid, bore, hosts, pipePaint == null ? Paint.BARE : pipePaint.primary(), pipePaint == null ? Paint.BARE : pipePaint.secondary());
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        // Registered already: the blocks bind to what the registry holds.
+        FluidDeviceBlock.quietly(() -> {
+            for (int i = 0; i < cells.size(); i++) {
+                var state = ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.valueOf(laid.get(i).facing().name()));
+                level.setBlock(cells.get(i), state, flags);
+                if (!(level.getBlockEntity(cells.get(i)) instanceof FluidDeviceBlockEntity pipe)) throw new IllegalStateException("No pipe at " + cells.get(i).toShortString());
+                pipe.bindIdentity(records.get(i).device().id());
+                devices.add(cells.get(i).immutable());
+            }
+        });
+        for (var at : cells) if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(bore, true);
+        for (var at : tees) if (level.getBlockEntity(at) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), true);
+    }
+
+    /** The way from {@code at} to the cell {@code to} beside it. */
+    static Direction toward(BlockPos at, BlockPos to) {
+        var d = Direction.fromDelta(to.getX() - at.getX(), to.getY() - at.getY(), to.getZ() - at.getZ());
+        if (d == null) throw new IllegalStateException(at.toShortString() + " does not meet " + to.toShortString());
+        return d;
     }
 
     /**
@@ -589,6 +646,15 @@ public final class PlantBuilder {
         long id = world.at(position(at)).orElseThrow(() -> new IllegalStateException("No pipe at " + at.toShortString())).device().id();
         if (!world.installPipePressureValve(id, PhysicalFluidTopology.Direction.valueOf(outlet.name())))
             throw new IllegalStateException("The valve at " + at.toShortString() + " did not install");
+    }
+
+    /** An automated shutoff valve on the pipe at {@code at}, its outlet {@code outlet}, as the fitting item installs one. */
+    public void installShutoff(BlockPos at, Direction outlet) {
+        var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.ACTUATED);
+        level.setBlock(at, FluidDeviceBlock.connectedState(state, level, at), Block.UPDATE_ALL);
+        long id = world.at(position(at)).orElseThrow(() -> new IllegalStateException("No pipe at " + at.toShortString())).device().id();
+        if (!world.installPipeActuatedValve(id, PhysicalFluidTopology.Direction.valueOf(outlet.name())))
+            throw new IllegalStateException("The shutoff valve at " + at.toShortString() + " did not install");
     }
 
     public PhysicalFluidTopology.Position position(BlockPos at) {

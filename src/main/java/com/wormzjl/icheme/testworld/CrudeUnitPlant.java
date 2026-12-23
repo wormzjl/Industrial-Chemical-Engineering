@@ -1411,6 +1411,15 @@ public final class CrudeUnitPlant {
          * {@code openFeed}: the feed line ends at a pipe ({@link #feedLine}) for the caller to feed, else at a generator.
          */
         public void layout(boolean openFeed) {
+            layout(openFeed, false);
+        }
+
+        /**
+         * {@link #layout(boolean)}; {@code wired}: a column with no preheat train and no vacuum pump has its motors' power laid
+         * too ({@link #motorsWired}), as those have, and its reflux drive prepared ({@link #prepareColumnDrives}). Else its
+         * caller wires them.
+         */
+        public void layout(boolean openFeed, boolean wired) {
             plant.hold();
             plant.bendCost = options.bendCost();
             MaterialCatalog catalog = MaterialRuntime.active();
@@ -1564,6 +1573,7 @@ public final class CrudeUnitPlant {
                 sinks.add(line(tower, Role.BLOWDOWN, 0, true, sink, "tower blowdown", false));
                 power(tower);
             }
+            if (wired && preheat == null && vacuum == null) for (var m : motors) cabled(m);
             if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
             if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             if (vacuum == null) {
@@ -1788,7 +1798,7 @@ public final class CrudeUnitPlant {
         }
 
         /** {@code vessel}'s own power source nearby, a power cable to its socket laid once both are bound ({@link #motorsWired}). */
-        private void cabled(Vessel vessel) {
+        void cabled(Vessel vessel) {
             cabled.add(vessel);
             motorSources.add(source(vessel.origin(), 3));
         }
@@ -1880,7 +1890,8 @@ public final class CrudeUnitPlant {
             return options.vacuum() == null ? input.feedTemperatureKelvin() : options.vacuum().coilOutlet();
         }
 
-        private void fire(Vessel heater, double outlet) {
+        /** {@code heater}'s coils fire to {@code outlet}, K (FIRING), once their registrations have applied. */
+        void fire(Vessel heater, double outlet) {
             var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, heater);
             var sides = com.wormzjl.icheme.science.equipment.HeatSides.of(heater.shape());
             for (int i = 0; i < Math.min(ids.length, sides.size()); i++) {
@@ -2216,7 +2227,7 @@ public final class CrudeUnitPlant {
         }
 
         /** The data socket of drive {@code unit} (a motor's or a creative motor's, its shaft unit the host), or null before its bind. */
-        private @Nullable DataPort drivePort(long unit) {
+        @Nullable DataPort drivePort(long unit) {
             for (var p : plant.world.controls().facts().ports().values())
                 if (p.host() == unit && p.kind().medium() == CableMedium.DATA) return p;
             return null;
@@ -2321,6 +2332,47 @@ public final class CrudeUnitPlant {
                     pumpMode(), String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.1f", pressure / 1000), String.format(Locale.ROOT, "%.5f", m.law().ratedFlow()), String.format(Locale.ROOT, "%.2f", m.law().ratedHead()),
                     m.law() instanceof com.wormzjl.icheme.science.machine.CentrifugalPump c ? String.format(Locale.ROOT, "%.2f", c.head(0, 1)) : "-",
                     plant.world.shafts().unitOfDevice(pump) == null ? "-" : plant.world.shafts().unitOfDevice(pump).designSpeed(), options.motors());
+        }
+
+        /** The machines whose drive's data cable {@link #regulate} has laid. */
+        private final java.util.Set<BlockPos> regulated = new HashSet<>();
+
+        /**
+         * {@code machine}, a pump on its curve or a compressor frame, held by its drive on a target of its own: its flow
+         * {@code flow}, m³/s at suction, or its discharge pressure {@code pressure}, Pa (0: none). As a player sets it: the target
+         * on the machine's page, its drive in the regulating mode, the drive's data cable to the machine. The drive stays stopped
+         * until {@link #drive}. Asked again each tick until it returns true: the train has compiled and the drive's queued stop is
+         * the first thing it does with power, so ask before {@link #motorsWired}, then again after it for the cable.
+         */
+        boolean regulate(Vessel machine, double flow, double pressure) {
+            long id = fluidId(machine);
+            var driver = plant.world.shafts().driverOf(id);
+            if (plant.world.registrations().get(id) == null || driver == null) return false;
+            var mode = flow > 0 ? ShaftTrain.Mode.REGULATE_FLOW : ShaftTrain.Mode.REGULATE_PRESSURE;
+            if (target(machine, flow, pressure)) {
+                var s = driver.settings();
+                plant.world.shafts().queue(new ShaftTrains.Configure(driver.id(), new ShaftUnit.Settings(false, mode, s.setPoint(), s.powerLimit(), s.ratio())));
+            }
+            var from = drivePort(driver.id());
+            var to = PlantBuilder.port(plant, machine.origin(), CableMedium.DATA);
+            if (from == null || to == null) return false;
+            if (regulated.add(machine.origin())) PlantBuilder.lay(plant, List.of(from, to), CableMedium.DATA);
+            return plant.world.controls().connectedHosts(driver.id()).contains(id) && driver.settings().mode() == mode;
+        }
+
+        /** The flow, m³/s at suction, or the discharge pressure, Pa (0: none), {@code machine}'s drive holds, as its page's Apply sets it; whether it was another. */
+        boolean target(Vessel machine, double flow, double pressure) {
+            if (flow > 0 == pressure > 0) throw new IllegalArgumentException("A drive holds a flow or a pressure");
+            long id = fluidId(machine);
+            var r = plant.world.registrations().get(id);
+            var wanted = switch (r.device().control()) {
+                case com.wormzjl.icheme.science.fluid.network.FlowControl.Machine m -> new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), flow, pressure);
+                case com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor k -> new com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor(k.requestedVolumeFlow(), k.maximumPressureRatio(), k.enabled(), flow, pressure);
+                default -> throw new IllegalStateException("No drive regulates a " + machine.shape().kind() + ": " + r.device().control());
+            };
+            if (wanted.equals(r.device().control())) return false;
+            plant.world.edit(id, r.revision(), r.device().withControl(wanted), r.spec());
+            return true;
         }
 
         /**
