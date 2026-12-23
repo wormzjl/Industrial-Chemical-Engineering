@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.runtime.control;
 
+import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
+
 /**
  * Volume balance inversion, m³ and seconds. The hydraulic solve still enforces attainable flow and
  * all conservation.
@@ -49,6 +51,38 @@ public final class InventoryControl {
         // the level error alone.
         double balance = !sampled ? 0 : Math.max(0, meanFlow + direction * (volume - previous) / elapsed);
         return Math.max(0, balance + direction * (volume - desired) / horizon);
+    }
+
+    /** The share of its set an inventory may stand off it before {@link #steady} corrects it. */
+    public static final double BAND = 1e-3;
+
+    /**
+     * {@link #target} for an inventory that is large against what its stream moves in a cadence (a tower basin's water and its
+     * salts), so that the stream stands at a steady load; {@code standing} is the flow in force, 0 for none. Within {@link #BAND}
+     * of the set the flow is the balance alone, and the flow in force stands while a valve could not tell the two apart
+     * ({@link PassiveStepSolver#VALVE_DEADBAND}) or no sample tells the balance. Past the band the law takes the whole error back.
+     *
+     * <p>A valve holds its set within a thousandth, so {@link #target} always leaves an error of that order, and its next plan is
+     * off the balance by as much the other way: a tower's makeup at a constant evaporation went round between 9.415 and 9.456 kg/s
+     * for good, and its lines solved nearly every cycle (batch 2026-12-23-tower-rest, measured). With hard water the makeup's
+     * swing moved the salts, the salts the blowdown and the blowdown the makeup. Nothing is gained by it: a thousandth of a
+     * basin's level is a millimetre. A correction spread over many cadences keeps the basin drifting, and a basin that drifts
+     * keeps its network from resting ({@code CertificatePolicy}; measured with 2 % of the balance).
+     */
+    public static double steady(
+            double volume,
+            double desired,
+            double meanFlow,
+            double previous,
+            double elapsed,
+            double horizon,
+            boolean outlet,
+            double standing) {
+        if (Math.abs(volume - desired) > BAND * desired) return target(volume, desired, meanFlow, previous, elapsed, horizon, outlet);
+        if (Double.isNaN(previous)) return standing;
+        // The balance: the law at no error.
+        double balance = target(volume, volume, meanFlow, previous, elapsed, horizon, outlet);
+        return Math.abs(standing - balance) <= PassiveStepSolver.VALVE_DEADBAND * balance ? standing : balance;
     }
 
     /**

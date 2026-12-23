@@ -153,7 +153,8 @@ import java.util.function.Function;
  * <p>58 (batch 2026-12-11-catalyst-trickle-bed, W2.9): the topology's state ends, after the tower units', with each
  * trickle-bed reactor unit's cycle state ({@code ReactorUnit.State}: its next cycle, the jobs of its tables in force and in
  * flight, its last non-urgent request's tick and its accounts' mass logs); a reactor's vessel is no island node, so no island
- * state holds it. A state below 58 is refused whole.</p>
+ * state holds it. A state below 58 is refused whole. Batch 2026-12-23-tower-rest appends to each tower unit's state the last
+ * credit to its two give accounts, absent for none known, with no new number.</p>
  */
 public final class FluidCheckpointCodec {
     /** The state format: the core record's {@code StateFormat} and every unit's state section. */

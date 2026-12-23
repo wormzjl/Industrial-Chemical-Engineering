@@ -15,6 +15,8 @@ Status words:
 | Batch | Purpose | Status |
 |---|---|---|
 | [2026-12-23-test-world-hydroprocessing/](2026-12-23-test-world-hydroprocessing/README.md) | A reaction test world with three hydroprocessing units: diesel desulfurisation, residue demetallation and desulfurisation, vacuum gas oil hydrocracking, each with reactor and separation | In progress since 2026-12-23 |
+| [2026-12-23-tower-rest/](2026-12-23-tower-rest/README.md) | A steady cooling tower's makeup, blowdown and water loop come to rest | Merged 2026-12-23 (0.44.9) |
+| [2026-12-23-desalter-rest/](2026-12-23-desalter-rest/README.md) | A steady desalter's lines come to rest, as a boiler's steam and a reactor's effluent do, and a desalter runs with gas in its crude | Merged 2026-12-23 (0.44.9) |
 | [2026-12-23-engine-rest-rhythm/](2026-12-23-engine-rest-rhythm/README.md) | Islands solve every 5 s instead of every 1 s, and a running column wakes only the islands it affects | Merged 2026-12-23 (0.44.8) |
 | [2026-12-23-codebase-optimization/](2026-12-23-codebase-optimization/README.md) | A performance review of the whole codebase, measured on the column test world: less memory and less processor time with the same results | Merged 2026-12-23 (0.44.7) |
 | [2026-12-22-test-world-vacuum-unit/](2026-12-22-test-world-vacuum-unit/README.md) | Columns under vacuum run in the world, on a steam ejector or a vacuum pump, and the column test world gets a vacuum distillation unit beside the crude unit | Merged into `main` as 0.44.4 (2026-12-23) |

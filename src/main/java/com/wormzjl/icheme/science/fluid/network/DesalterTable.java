@@ -79,10 +79,10 @@ public final class DesalterTable {
      * {@code share}, {@code enthalpy} (J/mol) and {@code volume} (m³/mol) are indexed by phase
      * ({@link FluidThermodynamics#GAS}, {@link FluidThermodynamics#OIL}, {@link FluidThermodynamics#AQUEOUS}) then by
      * component; a phase the state does not hold has zero rows. {@code density}: each phase's own density, kg/m³, 0 where
-     * not held. {@code fieldPower}: W. {@code gas}: whether the contents hold a gas phase.
+     * not held. {@code fieldPower}: W.
      */
     public record Table(FluidThermodynamics.State state, double[][] share, double[][] enthalpy, double[][] volume, double[] density,
-                        Separation.Drops drops, double fieldPower, Separation.Carried carried, Desalting.Removal removal, boolean gas) implements Outcome {
+                        Separation.Drops drops, double fieldPower, Separation.Carried carried, Desalting.Removal removal) implements Outcome {
         public Table {
             Objects.requireNonNull(state);
             Objects.requireNonNull(drops);
@@ -136,7 +136,6 @@ public final class DesalterTable {
         double[] particles = model.particles(job.tags(), moles);
         var oil = Separation.layer(model, fluid, FluidThermodynamics.OIL, job.oilOut(), job.oilIn(), scratch, particles);
         var water = Separation.layer(model, fluid, FluidThermodynamics.AQUEOUS, job.waterOut(), job.waterIn(), scratch, particles);
-        boolean gas = FluidThermodynamics.holdsPhase(fluid, FluidThermodynamics.GAS);
         double power = job.powered() && DesalterField.holds(fluid) ? DesalterField.power(job.gridArea(), fluid.temperature()) : 0;
         var drops = power > 0 ? oil.held() ? DesalterField.field(oil.viscosity()) : Separation.FIELD : Separation.NO_FIELD;
         var carried = Separation.of(job.geometry(), drops, oil, water, true, 0, 0);
@@ -146,7 +145,59 @@ public final class DesalterTable {
             removal = Desalting.removal(Separation.numbers(job.geometry(), drops, flowing, water)[0], job.wash());
         }
         var state = job.solids().empty() ? fluid : fluid.withSolids(job.solids());
-        return new Table(state, share, enthalpy, volume, density, drops, power, carried, removal, gas);
+        return new Table(state, share, enthalpy, volume, density, drops, power, carried, removal);
+    }
+
+    /** The bisections the gas's share of the moles takes to its last bit. */
+    private static final int HALVINGS = 60;
+
+    /**
+     * The share of each component of {@code moles} in each phase, by a table whose phases held the shares {@code share} of
+     * {@code asked}: a cycle reads a table two cycles old, on contents that have moved since. A gas over a liquid keeps its
+     * concentrations, not its share: each component's ratio between them (its K-value, from the table) holds, and the gas
+     * they leave of {@code moles} is Rachford and Rice's root. So the gas a feed brings leaves with each cycle's draw and the
+     * liquid keeps what it dissolves. Taken by its old share instead, the draw answered two cycles late: the gas came and
+     * went over eight cycles, from none to twice its mean (measured, batch 2026-12-23-desalter-rest). The liquid's share
+     * divides between oil and water as the table's; a table of one of the two alone states its shares.
+     */
+    public static double[][] split(double[][] share, double[] asked, double[] moles) {
+        int n = moles.length, gas = FluidThermodynamics.GAS, oil = FluidThermodynamics.OIL, aq = FluidThermodynamics.AQUEOUS;
+        double g = 0, l = 0;
+        for (int w = 0; w < n; w++) {
+            g += share[gas][w] * asked[w];
+            l += (share[oil][w] + share[aq][w]) * asked[w];
+        }
+        if (!(g > 0) || !(l > 0)) return share;
+        double[] excess = new double[n];
+        for (int w = 0; w < n; w++) {
+            double in = share[oil][w] + share[aq][w];
+            excess[w] = (in > 0 ? Math.min(1e12, share[gas][w] / g / (in / l)) : 1e12) - 1;
+        }
+        double low = 0, high = 1;
+        if (!(rachfordRice(moles, excess, 0) > 0)) high = 0;
+        else if (!(rachfordRice(moles, excess, 1) < 0)) low = 1;
+        else for (int k = 0; k < HALVINGS; k++) {
+            double middle = .5 * (low + high);
+            if (rachfordRice(moles, excess, middle) > 0) low = middle;
+            else high = middle;
+        }
+        double vapour = .5 * (low + high);
+        double[][] out = new double[3][n];
+        for (int w = 0; w < n; w++) {
+            double in = share[oil][w] + share[aq][w];
+            out[gas][w] = vapour * (1 + excess[w]) / (1 + vapour * excess[w]);
+            double left = 1 - out[gas][w];
+            out[oil][w] = in > 0 ? left * (share[oil][w] / in) : left;
+            out[aq][w] = in > 0 ? left * (share[aq][w] / in) : 0;
+        }
+        return out;
+    }
+
+    /** Rachford and Rice's sum at a gas share {@code v} of the moles, {@code excess} each component's K less one: it falls from above 0 to below 0 where both stand. */
+    private static double rachfordRice(double[] moles, double[] excess, double v) {
+        double sum = 0;
+        for (int w = 0; w < moles.length; w++) if (moles[w] > 0) sum += moles[w] * excess[w] / (1 + v * excess[w]);
+        return sum;
     }
 
     /** The PH flashes did not settle on the contents' internal energy within {@link #PASSES}. */

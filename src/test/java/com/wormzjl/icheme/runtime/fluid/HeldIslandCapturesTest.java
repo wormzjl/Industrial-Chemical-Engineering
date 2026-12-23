@@ -79,9 +79,11 @@ class HeldIslandCapturesTest {
         var after=retry(world,1801);
         assertEquals(8840,after.clock().committedTick(),"the slice 8 800 to 8 840 commits whole");
         assertEquals(8.0,after.lastResult().orElseThrow().advancedSeconds(),1e-9,"8 s of process at factor 4");
-        // The desalter's outlet plan feeds the heater 161.0 kg/s (the whole world's retry: 161.009); a capture without the
-        // desalter's facts or its nozzle logs fed 0 or 338.7 kg/s and committed too.
-        assertEquals(161.009,flow(after,-72057594037927740L,13),.161,"the feed runs at the desalter's planned outlet rate");
+        // The desalter's outlet plan feeds the heater 128.81 kg/s: its account holds the one cycle's credit of 161.009 kg/s it was
+        // saved with, and an outlet gives at most what leaves a quarter of a cycle behind (batch 2026-12-23-desalter-rest; the
+        // whole account, 161.0 kg/s, before). A capture without the desalter's facts or its nozzle logs fed 0 or 338.7 kg/s and
+        // committed too.
+        assertEquals(161.009/1.25,flow(after,-72057594037927740L,13),.129,"the feed runs at the desalter's planned outlet rate");
     }
 
     /** Island 1808, probe run 1's fired heater (FEED_STOP_REVIEW.md section 10): its first pass started with both coil inlets
@@ -107,9 +109,10 @@ class HeldIslandCapturesTest {
         var world=reload("run1-1808-stopped");
         var after=retry(world,1808);
         assertEquals(0,ExchangerCoupling.heat(after.lastResult().orElseThrow(),-4611686018427387888L),"the exchanger's crude side moves no heat");
-        // The cut desalter's plan, read back on the logs as the cut holds them, sets the feed valve's target at 155.21 kg/s (the whole
-        // world's retry: 63.40); the held pass regulated at it too.
-        assertEquals(155.213,flow(after,-72057594037927740L,13),.155,"the feed runs at the feed valve's target");
+        // The cut desalter's plan, read back on the logs as the cut holds them, sets the feed valve's target at 77.61 kg/s: the logs
+        // hold no credit, so the account of 155.213 kg/s over a cycle leaves over two (batch 2026-12-23-desalter-rest; over one
+        // before, at which the held pass regulated too).
+        assertEquals(155.213/2,flow(after,-72057594037927740L,13),.078,"the feed runs at the feed valve's target");
         assertTrue(flow(after,-715,19)>0&&flow(after,-717,22)>0,"both coils run forward");
     }
 

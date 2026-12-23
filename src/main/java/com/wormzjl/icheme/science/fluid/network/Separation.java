@@ -41,7 +41,7 @@ public final class Separation {
      * oil's viscosity.
      */
     public static final Drops FIELD=new Drops(2.2e-3,2e-4,2.2e-3);
-    /** An unpowered or gassing desalter's drops (owner, 2026-11-18): the mixing valve's fine 0.1 mm water and brine. */
+    /** An unpowered desalter's drops (owner, 2026-11-18): the mixing valve's fine 0.1 mm water and brine. */
     public static final Drops NO_FIELD=new Drops(1e-4,2e-4,1e-4);
     /** Souders and Brown's K of a standing vessel without a demister, m/s (GPSA's 0.107 m/s halved). */
     public static final double GAS_K=.107/2;
