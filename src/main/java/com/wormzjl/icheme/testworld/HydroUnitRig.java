@@ -216,6 +216,11 @@ public class HydroUnitRig {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
 
+    /** A gas purifier: an adsorber set, its feed and product headers' ends to {@code front}, its off gas behind. */
+    public Vessel purifier(String tag, Heading front, int x, int z) {
+        return place(tag, sized.shape(tag).withFront(front), x, 0, z);
+    }
+
     /** A trickle bed with its design's sets; its catalyst goes in later. */
     public Vessel reactor(String tag, ReactorDesign design, Heading front, int x, int z) {
         return place(tag, ReactorLayout.shape(design, front, ReactorLayout.leastSupport(design), 0), design, x, 0, z);
@@ -854,6 +859,14 @@ public class HydroUnitRig {
         }
     }
 
+    /** Purifier {@code tag}'s product pressure, Pa, as its page sets it: it takes gas from half a bar over it. */
+    public void purifies(String tag, double pressure) {
+        long id = tools.fluidId(unit(tag));
+        var r = plant.world.registrations().get(id);
+        if (r == null || r.spec().purifier() == null) throw new IllegalStateException(tag + " is not registered");
+        plant.world.edit(id, r.revision(), r.device(), r.spec().withPurifier(new FluidDeviceSpec.Purifier(pressure)));
+    }
+
     /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */
     public double driven(String tag) {
         var driver = plant.world.shafts().driverOf(tools.fluidId(unit(tag)));
@@ -868,6 +881,8 @@ public class HydroUnitRig {
         return shown == null ? "no drive" : String.format(java.util.Locale.ROOT, "%.0f rpm %.1f kW %s", shown.driverSpeed(), shown.shaftPower() / 1e3, shown.status());
     }
 
+    private static final Set<Role> PURIFIER_NOZZLES = Set.of(Role.FEED, Role.PRODUCT, Role.REGENERATION_OUTLET);
+
     /**
      * Why the plant is not joined as drawn, or null: a nozzle with no pipe, a pipe that does not meet its nozzle ({@link
      * PlantBuilder#unjoined}), or a pipe of a line that is not joined to the next.
@@ -876,6 +891,8 @@ public class HydroUnitRig {
         var wrong = new ArrayList<String>();
         units.forEach((tag, vessel) -> {
             for (var p : ShapeRasterizer.ports(vessel.shape())) {
+                // A gas purifier works three of its adsorber set's nozzles; the others stay blind.
+                if (vessel.shape().kind() == EquipmentShape.Kind.ADSORBER && !PURIFIER_NOZZLES.contains(vessel.shape().nozzles().get(p.nozzle()).role())) continue;
                 var at = vessel.origin().offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz());
                 if (!plant.devices.contains(at)) wrong.add(tag + "'s " + vessel.shape().nozzles().get(p.nozzle()).role() + " has no pipe");
             }
