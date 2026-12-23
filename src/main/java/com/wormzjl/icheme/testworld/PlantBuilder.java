@@ -340,8 +340,18 @@ public final class PlantBuilder {
     }
 
     public Vessel place(EquipmentShape shape, int dx, int dy, int dz) {
+        return place(shape, null, dx, dy, dz);
+    }
+
+    /**
+     * {@link #place(EquipmentShape, int, int, int)}, a trickle bed taking its valves, its outlet's set and its quench sets from
+     * {@code design} (null: none). The design's catalyst is not loaded: it goes in as items. A design {@code shape} is not drawn
+     * from is refused, for the reactor would register without its sets.
+     */
+    public Vessel place(EquipmentShape shape, com.wormzjl.icheme.science.reactor.@Nullable ReactorDesign design, int dx, int dy, int dz) {
+        if (design != null && !com.wormzjl.icheme.science.equipment.ReactorLayout.builds(design, shape)) throw new IllegalArgumentException("The shape is not the reactor design's");
         var origin = base.offset(dx, dy, dz);
-        EquipmentStructure.place(level, origin, shape, equipmentPaint, Integer.MAX_VALUE);
+        EquipmentStructure.place(level, origin, shape, equipmentPaint, com.wormzjl.icheme.science.equipment.DeviceName.NONE, Integer.MAX_VALUE, null, design);
         var vessel = new Vessel(origin, shape);
         structures.add(vessel);
         for (var p : ShapeRasterizer.ports(shape)) reserved.add(origin.offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz()));
