@@ -469,6 +469,14 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 
 - Picks since `5de24f10c`: 3,651 tests, 0 failed. No reference moved. The 68 watch seeds run once with faults 17 and 22.
 
+### Fault 20's form gave up on a plateau (cold seed 6), fixed
+- **Expected:** a line with a 56 bar supply and open ends balances at 9 to 10 bar in its fittings and passes 89.8 kg/s.
+- **What the code did (measured):** with the fittings still at 56 bar every open end stands at its flow cap. No small Newton step and no single
+  sweep leaves the set lower, and the search ended there. Before the sets were split it went on only because a set beside it fell in the same sweep.
+- **Built:** the Newton goes on from the swept point whether it is better or not; a set that ends unbalanced keeps the best point it stood at.
+- **After (measured):** of 4,000 random sets of four fittings 998 ended unbalanced, 186 now. Cold seed 6 runs through, at 89.84 kg/s as before.
+- **`CoupledSetsTest.aSetAtItsCapsWalksOn`:** one of those sets. Picks since `9bbfc726e`: 3657 tests, 0 failed. No reference moved.
+
 ### Faults 17 and 22, fixed with one rule: a valve that opens starts the next pass from the balance
 - **Expected, 22:** D-403 fills to 6.00 bar, V-404 opens, and the gas above the set flows into the empty fittings and drum behind it.
 - **Expected, 17:** a make-up valve asked for more than its line carries stands wide open; the line passes 0.22 kg/s, its cap.

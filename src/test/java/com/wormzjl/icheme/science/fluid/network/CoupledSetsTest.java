@@ -123,4 +123,17 @@ class CoupledSetsTest extends PortFixture {
         assertTrue(start.converged());assertEquals(FlowControl.Mode.VALVE_REGULATING,start.modes().get(1));
         for(double q:start.lawFlows())assertEquals(1,q,1e-3);
     }
+
+    /** Four fittings that start at the supply's 100 bar, each outlet at its flow cap: no small step and no single sweep leaves the set nearer its root. */
+    @Test void aSetAtItsCapsWalksOn() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(100*BAR),PassiveNetwork.NodeKind.GENERATOR),capped(2),capped(3),capped(4),capped(5),
+                new PassiveNetwork.Reservoir(6,0,nitrogenAt(BAR),PassiveNetwork.NodeKind.VOID),new PassiveNetwork.Reservoir(7,0,nitrogenAt(BAR),PassiveNetwork.NodeKind.VOID),new PassiveNetwork.Reservoir(8,0,nitrogenAt(BAR),PassiveNetwork.NodeKind.VOID));
+        var pipes=List.of(pipe(11,0,1,line(1,.25)),pipe(12,1,2,line(2,.15)),pipe(13,1,3,line(5,.35)),pipe(14,2,3,line(5,.02)),pipe(15,2,4,line(1,.1)),pipe(16,2,5,line(5,.05)),pipe(17,3,6,line(2,.25)),pipe(18,4,7,line(5,.1)));
+        var net=balance(new PassiveNetwork(nodes,pipes),Collections.nCopies(8,FlowControl.Mode.PASSIVE));
+        double[] p=net.solve(NOOP);
+        assertTrue(net.converged,Arrays.toString(p));
+        double in=net.flow(0,100*BAR,p[1]),out=0;for(int e=5;e<8;e++)out+=net.flow(e,p[pipes.get(e).first()],BAR);
+        assertEquals(in,out,1e-4*in);
+    }
+    private PassiveNetwork.Reservoir capped(long id){return PassiveNetwork.placeholderJunction(id,0,nitrogenAt(100*BAR));}
 }

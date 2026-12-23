@@ -634,9 +634,9 @@ final class BalanceStart {
         }
         /**
          * Moves every pressure of set {@code of} by one amount, where only stated flows cross its bounds at {@code p}: bisected on the
-         * sign of the set's net inflow, which falls as they rise. A let-down line's three fittings at 0.23 bar, fed 0.11 kg/s and emptying into drums at 1.01 bar that send nothing
-         * back, have no outflow until all three stand over the drums: the Newton's matrix has no ground there, and one junction at
-         * a time they rose 2 Pa a sweep (batch 2026-12-23-test-world-hydroprocessing, fault 22).
+         * sign of the set's net inflow, which falls as they rise. A let-down line's three fittings at 0.23 bar, fed 0.11 kg/s and
+         * emptying into drums at 1.01 bar that send nothing back, have no outflow until all three stand over the drums: the
+         * Newton's matrix has no ground there, and one junction at a time they rose 2 Pa a sweep (batch 2026-12-23-test-world-hydroprocessing, fault 22).
          */
         private void shift(CoupledSet of,double[] p) {
             boolean fed=false;
@@ -710,7 +710,7 @@ final class BalanceStart {
             return p;
         }
         private void solve(CoupledSet of,double[] p,Runnable checkpoint) {
-            int count=of.members.length,band=of.band,sweeps=0;double[] residual=new double[count];double merit=residual(of,p,residual,null);
+            int count=of.members.length,band=of.band,sweeps=0;double[] residual=new double[count],best=null;double merit=residual(of,p,residual,null),bestMerit=Double.POSITIVE_INFINITY;
             // 1e-6 of the island's largest cap flow: a start, above the floor of a Newton on finite-difference slopes (1e-9 relative).
             double tolerance=1e-6*Math.max(1,scale);
             for(int iteration=0;iteration<30;iteration++) {
@@ -731,15 +731,17 @@ final class BalanceStart {
                         if(trialMerit<(1-1e-4*fraction)*merit){System.arraycopy(trial,0,p,0,nodes);System.arraycopy(trialResidual,0,residual,0,count);merit=trialMerit;accepted=true;took=fraction;break;}
                     }
                 }
-                // Where the Newton step does not descend (a cap or a one-way kink), one Gauss-Seidel sweep, kept only where it
-                // improves on the Newton's point: a sweep across a choked junction's flat range can walk away from a root the
-                // Newton has all but reached, and then neither method improves on the other.
-                if(!accepted){if(++sweeps>12)break;this.sweeps++;double[] was=p.clone(),wasResidual=residual.clone();double wasMerit=merit;sweep(of,p);merit=residual(of,p,residual,null);
-                    if(!(merit<wasMerit)){System.arraycopy(was,0,p,0,nodes);System.arraycopy(wasResidual,0,residual,0,count);merit=wasMerit;break;}
+                // Where the Newton step does not descend (a cap or a one-way kink), one Gauss-Seidel sweep, and the Newton goes on
+                // from there whether it improved or not: a set that starts with its outlets at their caps lies on a plateau no single
+                // sweep leaves lower (of 4,000 random sets of four fittings 998 stopped there, 186 now; cold seed 6, whose lines stood
+                // at 56 bar where they balance at 9 to 10). A sweep across a choked junction's flat range can also walk away from a
+                // root the Newton has all but reached: a set that ends unbalanced keeps the best point it stood at.
+                if(!accepted){if(++sweeps>12)break;this.sweeps++;double[] was=p.clone();if(merit<bestMerit){bestMerit=merit;best=was;}sweep(of,p);merit=residual(of,p,residual,null);
                     double moved=0;for(int i:of.members)moved=Math.max(moved,Math.abs(p[i]-was[i])/Math.max(1,Math.abs(was[i])));
                     if(moved<1e-12)break;}
             }
             of.converged=maximum(residual)<=tolerance;
+            if(!of.converged&&bestMerit<merit)for(int i:of.members)p[i]=best[i];
             rest(of,p);
         }
         /**
