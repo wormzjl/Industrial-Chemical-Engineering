@@ -14,6 +14,7 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 
 - [HYDROPROCESSING_PLAN.md](HYDROPROCESSING_PLAN.md): the units and their numbers, seven faults found while planning, the packages and
   their order, my choices open to veto.
+- [HYDROPROCESSING_REVIEW.md](HYDROPROCESSING_REVIEW.md): what each merged package did, measured, moved and left open.
 - [HYDROPROCESSING_SHEETS.md](HYDROPROCESSING_SHEETS.md): the process simulator's sheets of the three units, the catalyst designs, the sizes.
 
 ## History
@@ -24,3 +25,7 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: a second check of the plan (exchanger bypasses, controls of the low-pressure drums, a start-up line on U-500). The owner moved the units
   into a reaction test world of their own.
 - 2026-12-23: approved. Packages P1 (engine and sheet faults), P2a (U-300 in code) and PC (column solver faults) started side by side.
+- 2026-12-23: P2a merged (`870695920`): U-300's catalysts, sheet, sizes and stored simulator case in code, within 10 % of the plan.
+- 2026-12-23: PC merged (`f69c5f7b2`): a column whose trays hold one fluid as both phases is refused; a column over 2.5 bar that fails its cold start is solved at 2 bar
+  and raised. 26 of 32 diesel strippers at 4 to 8 bar start, from 4. Its GameTests are due and wait for the final lane.
+- 2026-12-23: P3a (R-301 alone) and P4a (the high-pressure loop) started.
