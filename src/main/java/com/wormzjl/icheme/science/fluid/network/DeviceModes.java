@@ -30,7 +30,8 @@ final class DeviceModes {
      */
     /**
      * Owner decision of 2026-11-02 ("Lower target wins") where a pressure valve and a flow regulator carry one flow ({@link
-     * ControlConstraints#series}; batch 2026-11-11-valve-followups, item 3): with both regulating, the pressure valve holding
+     * ControlConstraints#series}; batch 2026-11-11-valve-followups, item 3) and the regulator stands downstream of the valve
+     * ({@link ControlConstraints#opposes}): with both regulating, the pressure valve holding
      * its first node and the flow regulator the flow, their junction's pressure is in no row and the pass is singular. So
      * the lower flow wins one change at a time (decision A272): where connection {@code edge} would move to {@code next} and
      * regulate while a connection of the other kind in its series regulates, that one stands open instead. A pressure valve
@@ -43,7 +44,8 @@ final class DeviceModes {
         if(series==null||series.length!=modes.size()||series[edge]<0||!regulating(graph,edge,next)||regulating(graph,edge,modes.get(edge)))return -1;
         boolean pressure=ControlConstraints.pressureRegulator(graph,edge);
         for(int e=0;e<modes.size();e++) {
-            if(e==edge||series[e]!=series[edge]||ControlConstraints.pressureRegulator(graph,e)==pressure||!regulating(graph,e,modes.get(e)))continue;
+            if(e==edge||series[e]!=series[edge]||ControlConstraints.pressureRegulator(graph,e)==pressure||!regulating(graph,e,modes.get(e))
+                    ||!ControlConstraints.opposes(graph,pressure?edge:e,pressure?e:edge))continue;
             return graph.pipes().get(e).control() instanceof FlowControl.Valve?e:pressure?edge:-1;
         }
         return -1;
