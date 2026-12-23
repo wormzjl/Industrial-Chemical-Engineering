@@ -570,7 +570,7 @@ public final class PhysicalRegistry {
         var originalGraphs=new HashMap<Long,PassiveNetwork>();
         // A junction's buffer is not inventory (owner decision D46): the junctions of an island the batch replaces leave
         // with it and the recompile mints new ones, and the ledger books neither. A junction's composition therefore
-        // resets at a topology edit.
+        // resets at a topology edit, to the balance on the laws it last ran ({@link RanPlans}).
         for(long island:affected) {
             var graph=coordinator.snapshot(island).graph();var islandModel=coordinator.model(island);originalGraphs.put(island,graph);
             for(var node:graph.reservoirs())if(!node.junction()&&node.id()>0){stock.put(node.id(),node);models.put(node.id(),islandModel);}
@@ -693,6 +693,7 @@ public final class PhysicalRegistry {
         var replacementContacts = new HashMap<Long, Map<PhysicalFluidTopology.BoundaryEnd, PhysicalFluidTopology.Contact>>();
         var replacementDiverters=new HashMap<Long,Map<Long,List<PhysicalFluidTopology.DiverterWaypoint>>>();
         var replacementPorts=new HashMap<Long,Long>();
+        var ran=new ArrayList<RanPlans.Ran>();for(var original:originalGraphs.entrySet())ran.add(new RanPlans.Ran(original.getValue(),coordinator.model(original.getKey())));
         for(var island:compiled.islands())if(island.physicalIds().stream().anyMatch(selected::contains)) {
             // A fixed boundary the compile left alone (no connection in the part it compiled) keeps any island of it the
             // batch does not replace, and gets no island of its own; one with no such island is an island of one, as ever.
@@ -712,7 +713,7 @@ public final class PhysicalRegistry {
             String held=carried>compoundCap?"an island carries at most "+compoundCap+" compounds and water; joined, this one would carry "+carried
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
-            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,PassiveNetwork.mintJunctions(IslandSets.onto(island.graph(),model,own,origins),own),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
+            long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,RanPlans.mint(IslandSets.onto(island.graph(),model,own,origins),own,ran,changed.keySet()),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
             for(var node:island.graph().reservoirs())if(desalterPortOwner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());

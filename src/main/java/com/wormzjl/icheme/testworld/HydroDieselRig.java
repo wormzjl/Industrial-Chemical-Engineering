@@ -341,10 +341,18 @@ public final class HydroDieselRig extends HydroUnitRig {
         // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
         out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
         }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
-        out.add(new HydroUnitStart.Step("recycle compressor on its flow, wash water on", () -> {
-            drive(HydroUnit.COMPRESSOR, RECYCLE_VOLUME, true);
-            flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
-        }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * RECYCLE_VOLUME && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, null, PATIENCE));
+        // The purifier's feed opens twofold a cycle from 0.01 kg/s once its product is taken. Asked for its whole flow at once the compressor starves, runs up to its
+        // highest speed and trips on the first full gas; and the beds would take the oil on a fraction of their hydrogen. So it is raised by the same factor, each
+        // time the purifier gives the share, and the oil waits for the whole.
+        for (int part = 32; part >= 1; part /= 2) {
+            double share = 1.0 / part;
+            boolean first = part == 32;
+            out.add(new HydroUnitStart.Step(first ? "wash water on, recycle compressor on 1/32 of its flow" : part == 1 ? "recycle compressor on its flow" : "recycle compressor on 1/" + part + " of its flow", () -> {
+                drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true);
+                if (first) flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
+            }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && product() >= REACHED * share * streams.get(HydroUnit.RECYCLE).mass()
+                    && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this::product, PATIENCE));
+        }
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
@@ -394,7 +402,14 @@ public final class HydroDieselRig extends HydroUnitRig {
                 driven(HydroUnit.COMPRESSOR), driven(HydroUnit.CHARGE_PUMP), plant.world.view(tools.fluidId(unit(HydroUnit.CHARGE_PUMP))).status(), temperature("feed 2") - 273.15, temperature(HydroUnit.CHARGE) - 273.15,
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
-                crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm; K-301 %s", 1e6 * effluentSulfur(), duty(HydroUnit.COMPRESSOR)) + purified() + (stripper ? stripped() : "");
+                crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm, D-301's gas %.0f ppm H2S, R-301's activity %s; K-301 %s", 1e6 * effluentSulfur(), 1e6 * gasShare(HydroUnit.HP_SEPARATOR, "HydrogenSulfide"),
+                shown == null ? "none" : Arrays.stream(shown.zoneActivity()).mapToObj(a -> String.format(Locale.ROOT, "%.4f", a)).toList(), duty(HydroUnit.COMPRESSOR)) + purified() + (stripper ? stripped() : "");
+    }
+
+    /** What the purifier gives the compressor, kg/s. */
+    private double product() {
+        var view = plant.world.view(tools.fluidId(unit(HydroUnit.PURIFIER)));
+        return view == null || view.purifier() == null ? 0 : view.purifier().product();
     }
 
     private String purified() {

@@ -26,7 +26,7 @@ public final class ControlConstraints {
      * port keeps its row. An outlet ranks first because only its valve bounds what its account gives; an inlet given more
      * only holds more. Actual-volume rows depend on the local density, so they fix no constant mass flow and stay out.
      *
-     * <p>A row stands open behind rows of its own rank only where the flow their targets fix for it is at most its own target
+     * <p>A row stands open behind others only where the flow their targets fix for it is at most its own target
      * (batch 2026-12-10-test-world-utilities, D14, {@link #settled}): in a plain series that flow is one lower target, as
      * before; where it is a sum of parallel targets it can be more. Two shell boilers' steam ports at 4.083 kg/s each into
      * one header fixed the column's steam inlet at their sum, so its valve, set to 4.26 kg/s, stood open and passed 7.94; at
@@ -50,31 +50,44 @@ public final class ControlConstraints {
         return result;
     }
     /**
-     * {@code regulators}, in {@link #standing}'s order, rearranged so that no row stands open behind rows of its own rank whose
-     * targets fix it a flow above its own (D14): such a row moves to just before the last row of its rank whose removal frees
-     * it, and the order is tried again. Each move puts a row earlier; with no order settled within the square of their count,
-     * the order given. {@code junctions} is not changed.
+     * {@code regulators}, in {@link #standing}'s order, rearranged so that no row stands open above its own target: a valve
+     * passes at most its set, and the one that cannot be served stands open with less. A row its predecessors fix a flow
+     * above its target moves to just before the last of them that yields to it: one that carries the row's flow with it
+     * ({@link #share} above 0), so that it ends under its own target, and whose rank is a port's inlet or the row's own (D14;
+     * batch 2026-12-23-test-world-hydroprocessing, fault 18: between a purifier's port and a reactor's two every end of a gas
+     * line had a row, and the make-up valve, set to 0.6 kg/s, stood open behind the bed's inlet of 10,000 and passed 0.785).
+     * A column's outlet yields to its own rank alone, since only its valve bounds what its account gives. A player's valve
+     * fixed below nothing goes the same way before the inlet that asks for more than comes (a share below 0). Then the order is
+     * tried again. Each move puts a row earlier; with no order settled within the square of their count, the order given.
+     * {@code junctions} is not changed.
      */
     private static List<Integer> settled(PassiveNetwork graph,double[][] junctions,List<Integer> regulators){
         int edges=graph.pipes().size();var order=new ArrayList<>(regulators);
         for(int round=0;round<=order.size()*order.size();round++){
-            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int over=-1;
+            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int over=-1,side=0;
             for(int e:order){
                 double t=target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
                 if(Double.isNaN(implied)){placed.add(e);continue;}
-                if(implied>t+OVER*Math.max(t,implied)+1e-12){over=e;break;}
+                if(implied>t+OVER*Math.max(t,implied)+1e-12)side=1;
+                else if(implied<-OVER*t-1e-12&&rank(graph,e)==2&&placed.stream().anyMatch(p->rank(graph,p)==1&&share(junctions,placed,p,e)<-1e-9))side=-1;
+                if(side!=0){over=e;break;}
             }
             if(over<0)return order;
             int moved=-1;
             for(int k=placed.size()-1;k>=0&&moved<0;k--){
-                int p=placed.get(k);if(rank(graph,p)!=rank(graph,over))continue;
-                var without=copy(junctions);for(int q:placed)if(q!=p)insert(without,unit(edges,q));
-                if(Double.isNaN(fixed(without,new double[edges],unit(edges,over),0)))moved=p;
+                int p=placed.get(k),rank=rank(graph,p);
+                if((rank==1||side>0&&rank==rank(graph,over))&&side*share(junctions,placed,p,over)>1e-9)moved=p;
             }
             if(moved<0)return regulators;
             order.remove(Integer.valueOf(over));order.add(order.indexOf(moved),over);
         }
         return regulators;
+    }
+    /** What connection {@code over} carries more, kg/s, for each kg/s more through row {@code p} of {@code placed}, the other rows held: the junction balances fix it. */
+    private static double share(double[][] junctions,List<Integer> placed,int p,int over){
+        var basis=copy(junctions);double[] fixed=new double[junctions.length];
+        for(int q:placed)fixed(basis,fixed,unit(junctions.length,q),q==p?1:0);
+        return fixed(basis,fixed,unit(junctions.length,over),0);
     }
     /** The share of a row's target by which the flow its predecessors fix may exceed it before the row keeps its own (D14). */
     private static final double OVER=1e-9;
@@ -221,7 +234,7 @@ public final class ControlConstraints {
         return basis;
     }
     private static double target(PassiveNetwork graph,int e){return ((FlowControl.Valve)graph.pipes().get(e).control()).targetMassFlow(1);}
-    /** 0 a column's outlet valve (a generator feeds the node it stands on), 1 its inlet valve, 2 any other. */
+    /** 0 a column's outlet valve (a generator feeds the node it stands on), 1 its inlet valve or a cut unit's port, whose valve stands on its boundary, 2 any other. */
     private static int rank(PassiveNetwork graph,int e){
         var pipe=graph.pipes().get(e);
         if(!(pipe.control() instanceof FlowControl.ControlValve v)||!PortPlan.COLUMN_SENSOR.equals(v.sensor()))return 2;
