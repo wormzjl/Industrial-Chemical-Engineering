@@ -424,26 +424,57 @@ class NetworkPhaseEngineTest {
     /**
      * The design review's E9 (cold fuzz seed 55 under its form A): a junction's arrival mixture, methane with 5.3 mol of CO2
      * per 17.8 of methane and traces of nitrogen and ethane, at 186 K and 2.86 MPa under the CO2 crystal's competition. The
-     * engine converges a two-phase split, but the stability re-check leaves both products unresolved: a third fluid phase is
-     * not excluded, so the split is no answer. That is the proved indication's typed hold short of the proof
-     * ({@code THREE_PHASES}), never a plain refusal: a seed that meets it keeps its guess, a substep counts it under its key,
-     * and an island holding on it names the node. The third phase there is a crystal's stand-in, so a step, which carries its
-     * crystals, answers vapour and one liquid; the fluid phases alone still reach the hold.
+     * engine converges a two-phase split; until batch 2026-12-23 the fluid phases alone left both products unresolved, their
+     * trials out of steps. On the longer budget both are stable (tangent-plane distance -1.7e-15), so the fluid phases alone answer
+     * vapour and one liquid, as a step that carries its crystals does. A re-check still unresolved after it keeps the proved
+     * indication's typed hold short of the proof ({@code THREE_PHASES}), never a plain refusal: a seed that meets it keeps its guess, a
+     * substep counts it under its key, and an island holding on it names the node.
      */
     @Test
     void aSplitWhoseProductStabilityIsUnresolvedIsHeldTyped() {
         var pilot = FluidTestSupport.model(com.wormzjl.icheme.science.material.PilotCryogenicTestCatalog.withPilot(), PILOT);
         double t = 185.98296668278303, p = 2861811.264201872;
         double[] arrival = {0.3324767803012572, 17.82807635831462, 0.2742249567265616, 5.342048217743187, 0};
-        var answer = pilot.phaseEngine().tp(t, p, arrival, false);
-        assertEquals(EquilibriumResult.Status.NOT_CONVERGED, answer.status(), answer.toString());
-        assertFalse(answer.diagnostics().criticalBand(), "outside the band");
-        assertTrue(answer.detail().startsWith(EquilibriumResult.UNRESOLVED_PRODUCT), answer.detail());
+        var fluids = pilot.phaseEngine().tp(t, p, arrival, false);
+        assertTrue(fluids.converged(), fluids.toString());
+        assertEquals(EquilibriumResult.Classification.VAPOR_LIQUID, fluids.classification());
+        assertEquals(0, fluids.diagnostics().productTangentPlaneDistance(), 1e-12, "each product's least trial is the other product");
+        assertFalse(fluids.diagnostics().criticalBand(), "outside the band");
+        var answer = EquilibriumResult.notConverged(fluids.specification(), fluids.identity(), fluids.competition(), EquilibriumResult.FailureKind.UNRESOLVED_PRODUCT, false,
+                EquilibriumResult.UNRESOLVED_PRODUCT + ": a product phase is not stable", fluids.diagnostics());
         assertEquals(EquilibriumResult.Classification.VAPOR_LIQUID, pilot.phaseEngine().tp(t, p, arrival, pilot.stepCompetition(t, arrival)).classification());
         var hold = assertThrows(FluidThermodynamics.UnsupportedPhases.class, () -> pilot.adopt(t, p, arrival, answer, null));
         assertEquals(FluidThermodynamics.UnsupportedPhases.Kind.THREE_PHASES, hold.kind());
         assertTrue(hold.getMessage().contains("not excluded"), hold.getMessage());
         assertEquals(22, hold.at(22).node(), "a caller that knows the node names it");
+    }
+
+    /**
+     * The effluent of the residue hydrotreater's bed (batch 2026-12-23, fault 7), mol/s, on its way cold in an exchanger at 14.9 MPa: a gas
+     * and an oil, both stable, and water at a fifth of what a water phase needs. The re-check's water-rich trial starts beside pure water, a
+     * saddle at a distance of +0.80, and leaves it so slowly that between 361.73 and 361.76 K it ran out of its 100 steps: the split
+     * was refused as "a further fluid phase is not excluded". A product is now re-tested on the longer budget, as a feed is.
+     */
+    @Test
+    void aGasAndAnOilWithLittleWaterAreAnsweredThroughTheColdEndOfAnExchanger() {
+        double[] feed = new double[n];
+        String[] ids = {"crude_pc01", "crude_pc02", "crude_pc03", "crude_pc04", "crude_pc05", "crude_pc06", "crude_pc07", "crude_pc08", "crude_pc09", "crude_pc10",
+                "crude_pc11", "crude_pc12", "Hydrogen", "HydrogenSulfide", "Ammonia"};
+        double[] moles = {2.713e-6, 5.639e-5, 9.32e-4, .01938, .44, 14.19, 18.74, 16.93, 13.13, 6.922, 3.353, 1.875, 931.6, 119.2, 5.889};
+        for (int i = 0; i < ids.length; i++) feed[model.components().indexOf(ids[i])] = moles[i];
+        feed[water] = 1.197;
+        double gas = Double.NaN;
+        for (int k = 0; k <= 60; k++) {
+            double t = 361.5 + .01 * k;
+            var answer = model.phaseEngine().tp(t, 1.49e7, feed, model.stepCompetition(t, feed));
+            assertTrue(answer.converged(), t + " K: " + answer.detail());
+            assertEquals(EquilibriumResult.Classification.VAPOR_LIQUID, answer.classification(), t + " K");
+            double vapour = Arrays.stream(answer.phases().getFirst().amountsView()).sum();
+            assertEquals(PhaseKind.VAPOR, answer.phases().getFirst().kind());
+            if (k > 0) assertEquals(gas, vapour, 1e-5 * gas, t + " K: the split runs on evenly through the states that were refused");
+            gas = vapour;
+        }
+        assertEquals(1018.1, gas, .2, "nine tenths of it gas");
     }
 
     /**
