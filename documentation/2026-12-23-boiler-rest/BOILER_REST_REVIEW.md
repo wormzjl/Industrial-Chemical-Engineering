@@ -38,7 +38,7 @@ No test's reference or bound changed. At a steady load a drum may stand up to a 
 - The affected classes since `c35691bf5`: 3,760 results, none failed (`test` 3,351, `holdGates` 83, `equipmentGates` 326).
 - New tests: `BoilerOperationTest.aSteadyBoilersLinesRest` (a fuel boiler at 80 % of its capacity: over 200 cycles the feedwater, steam and fuel lines are never awake, the blowdown in 9) and `BoilerLawsTest.aFuelPlanLeavesItsBufferAloneWithinAHundredth`.
 - Server tests by name: 30 in 24 batches (the tower batch's list), all passed.
-- LANE_RESULT
+- The final lane, once, on `632c10975`: 725 tests (the classes changed since the lane of 0.44.9) and 199 server tests, none failed; chain-100 not due; the campaign's watch seeds hold where the lane of 0.44.9 held, at the same ticks (cold 16 of 18 clean, bundled 14 of 14, coking 30 of 36).
 - Not done: a look in a client. Tutorial: no change. Translations: none. Single-use tools: none added.
 
 ## My choices, open to veto
@@ -48,6 +48,6 @@ No test's reference or bound changed. At a steady load a drum may stand up to a 
 
 ## Open
 
-- **The steam header never rests**: the two boilers' cycles and the crude column's fall on different ticks, so no two of its intervals are alike.
+- **The steam header never rests**: the two boilers' cycles and the crude column's fall on different ticks, so its intervals differ in length from one to the next, and a network is certified on equal ones.
 - A blowdown whose hardness still drifts wakes its line each time it has moved a thousandth. A drum turns its salts over in some thousands of cycles, so a new boiler on hard water settles late.
 - The other items of the desalter review stand: a reactor's effluent, the status text of a woken line.

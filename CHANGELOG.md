@@ -15,7 +15,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
-## [0.44.10] - 2026-12-23
+## [0.44.10] - 2026-12-24
 
 ### Fixed
 
