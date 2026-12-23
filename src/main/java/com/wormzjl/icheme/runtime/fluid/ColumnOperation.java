@@ -496,8 +496,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         left.removeAll(utilitySides.keySet());
         for(long id:left) {
             long side=id-PhysicalFluidTopology.sideIdentity(0);Long island=registry.owner(side);if(island==null)continue;
-            coordinator.portRead(island,side,0);coordinator.portWake(island,coordinator.now());
+            coordinator.portRead(island,side,0);coordinator.portWake(island,coordinator.now());reweigh(side);
         }
+        // What a certified neighbour may replay to follows its unit's run ({@link #replayThrough}), which begins or ends here.
+        for(var r:runs.values())reweigh(r);
         schedule();
     }
     /**
@@ -1301,13 +1303,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** See {@link #differs}: 1e-12 of a give over a cycle, the {@link #BUFFER_CYCLES}/2 cycles of it an outlet holds. */
     private static final double LEAST_AMOUNT=1e-12*BUFFER_CYCLES/2;
-    /** After {@code r}'s cycle, each certified island of its ports and sides is weighed again: its replay may now reach the next cycle ({@link #replayThrough}). */
+    /** After {@code r}'s cycle, or its start, each certified island of its ports and sides is weighed again: its replay may now reach the next cycle ({@link #replayThrough}). */
     private void reweigh(Run r) {
         var u=topology.column(r.unit);if(u==null)return;
         for(var s:u.stations())if(s.device()!=0)reweigh(s.device());
         for(var utility:utilities(u))for(long side:sideList(u,utility))reweigh(side);
     }
-    private void reweigh(long device){Long island=registry.owner(device);if(island!=null&&coordinator.certified(island))coordinator.reconsiderShaftInput(island);}
+    private void reweigh(long device){Long owner=registry.owner(device);var island=owner==null?null:coordinator.islands.get(owner);if(island!=null&&island.certificate!=null)coordinator.reconsider(island);}
 
     // ---------------- solves (plan section 6) ----------------
 
