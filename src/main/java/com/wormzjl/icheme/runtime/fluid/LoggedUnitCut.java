@@ -29,8 +29,6 @@ import org.jetbrains.annotations.Nullable;
 abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut.Booking<N>, U extends LoggedUnitCut.Unit<N, E, U>> extends UnitCut {
     /** The window, online ticks, over which an account's arrival and gift rates are read (longer than any slice and four cycles). */
     static final long RATE_TICKS = 400;
-    /** The cycles of its credit an outlet's account holds after one, at least and at most ({@link #outletRate}). */
-    private static final double LEAST_HELD = 1.25, MOST_HELD = 2;
 
     /** A unit's facts as this class reads and changes them. */
     interface Unit<N, E, U> {
@@ -355,26 +353,10 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return moles == null ? null : new Contents(moles, credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
     }
 
-    /**
-     * What outlet {@code p} gives from {@code t}, kg/s: the last cycle's credit over one cycle, as long as the account that
-     * credit left holds {@link #LEAST_HELD} to {@link #MOST_HELD} cycles of it; outside, what brings it back there, the account
-     * over the bound it passed. The flow is the unit's own and the account floats: a line that stands within the valves'
-     * deadband of it drifts the account by at most a thousandth of a cycle's credit a cycle, so it rests for hundreds of
-     * cycles, and what the account keeps covers the replays.
-     *
-     * <p>Until batch 2026-12-23-desalter-rest an outlet gave its whole account each cycle, so a credit two millionths below the
-     * last was already short of what the line's replay would take, and the line solved every cycle (measured). Nor does the rate
-     * follow the account inside the bounds, as a boiler's steam did (half of it a cycle): a flow the deadband leaves off the
-     * credit would move the account, and the account the flow, past the deadband again and again.
-     *
-     * <p>Read as of the last credit, every slice of a cycle plans the same rate. With no credit in the log (a load's first
-     * slices), the account over the longer bound.
-     */
+    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit in the log (a load's first slices), on the account at {@code t}. */
     private double outletRate(UnitPorts.Port<N> p, long t) {
-        double cycle = time.seconds(CYCLE_TICKS);
         var credit = lastCredit(p, t);
-        double held = massAsOf(p.unit(), p.nozzle(), credit == null ? t : credit.end()), made = credit == null ? 0 : credit.mass() / cycle;
-        return Math.max(held / (MOST_HELD * cycle), Math.min(held / (LEAST_HELD * cycle), made));
+        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? t : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
     }
 
     /**

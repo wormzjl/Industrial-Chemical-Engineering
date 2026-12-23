@@ -40,6 +40,9 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     /** A value within this share of the one a plan read leaves the plan where it stands (no wake): the valves' own. */
     static final double DEADBAND = PassiveStepSolver.VALVE_DEADBAND;
 
+    /** The cycles of its credit an outlet's account holds after one, at least and at most ({@link #outletRate}). */
+    static final double LEAST_HELD = 1.25, MOST_HELD = 2;
+
     /** Whether {@code now} is past the deadband, and {@code trace} in the value's unit, from the value {@code was} a plan read. */
     static boolean moved(double was, double now, double trace) {
         return Math.abs(now - was) > DEADBAND * Math.max(Math.abs(now), Math.abs(was)) + trace;
@@ -203,6 +206,26 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         double credited = made == null ? 0 : mass(made.moles);
         var given = credited > TRACE_KG ? makeup(island, node, made, target, most, taken) : null;
         return given != null && PassiveStepSolver.stands(given, credited, plan) ? given : plan;
+    }
+
+    /**
+     * What an outlet gives, kg/s: {@code made}, the last cycle's credit over one cycle, as long as the account that credit left,
+     * {@code held} kg, is {@link #LEAST_HELD} to {@link #MOST_HELD} cycles of it; outside, what brings it back there, the account
+     * over the bound it passed. The flow is the unit's own and the account floats: a line that stands within the valves'
+     * deadband of it drifts the account by at most a thousandth of a cycle's credit a cycle, so it rests for hundreds of
+     * cycles, and what the account keeps covers the replays.
+     *
+     * <p>Until batch 2026-12-23-desalter-rest an outlet gave its whole account each cycle, so a credit two millionths below the
+     * last was already short of what the line's replay would take, and the line solved every cycle (measured). Nor does the rate
+     * follow the account inside the bounds, as a boiler's steam did (half of it a cycle): a flow the deadband leaves off the
+     * credit would move the account, and the account the flow, past the deadband again and again.
+     *
+     * <p>Read as of the last credit, every slice of a cycle plans the same rate. With no credit known ({@code made} 0), the
+     * account over the longer bound.
+     */
+    final double outletRate(double held, double made) {
+        double cycle = time.seconds(CYCLE_TICKS);
+        return Math.max(held / (MOST_HELD * cycle), Math.min(held / (LEAST_HELD * cycle), made));
     }
 
     /** The plan of an outlet that gives {@code c}'s makeup, or null where the island lacks a compound of it. */

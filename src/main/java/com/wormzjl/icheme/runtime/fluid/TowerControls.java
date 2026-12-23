@@ -55,10 +55,12 @@ public final class TowerControls {
     /**
      * Tower {@code id}'s decision on {@code now}: the makeup by the level law to {@link TowerLaws#level} (inward), the blowdown
      * by the salts law to {@code target} kg/kg (outward), each over the horizon of {@code cadence} s and the samples' spacing.
+     * {@code makeupInForce}, {@code blowdownInForce}: the rates in force, kg/s, which stand while they keep the basin at its
+     * sets ({@link InventoryControl#steady}).
      * {@code blowdownHeld}: the blowdown line takes nothing (BLOWDOWN_HELD; its rate is then 0, judged for HIGH_TDS first).
      * {@code makeupBuilt}: the tower has a makeup to plan; without one its rate is 0 and its level is the player's.
      */
-    public Decision decide(long id,CoolingTower tower,double target,Sample now,Booked booked,double cadence,boolean makeupBuilt,boolean blowdownHeld) {
+    public Decision decide(long id,CoolingTower tower,double target,Sample now,Booked booked,double makeupInForce,double blowdownInForce,double cadence,boolean makeupBuilt,boolean blowdownHeld) {
         var before=last.get(id);
         boolean sampled=before!=null&&before.tick()<now.tick()&&now.seconds()>before.seconds();
         double elapsed=sampled?now.seconds()-before.seconds():cadence;
@@ -67,8 +69,8 @@ public final class TowerControls {
         // The blowdown: the salts' flow over their concentration, paired with the salts the blowdown took since the last sample.
         double c=now.concentration(),blowdown=0;
         if(now.liquidWater()>0) {
-            double flow=InventoryControl.target(Math.max(0,now.salts()),target*now.liquidWater(),sampled?Math.max(0,booked.blowdownSalts())/elapsed:0,
-                    sampled?Math.max(0,before.salts()):Double.NaN,elapsed,horizon,true);
+            double flow=InventoryControl.steady(Math.max(0,now.salts()),target*now.liquidWater(),sampled?Math.max(0,booked.blowdownSalts())/elapsed:0,
+                    sampled?Math.max(0,before.salts()):Double.NaN,elapsed,horizon,true,blowdownInForce*c);
             blowdown=TowerLaws.blowdown(flow,c,tower);
         }
         if(TowerLaws.high(blowdown,c,target,tower))alarms.add(EquipmentAlarm.HIGH_TDS);
@@ -78,13 +80,14 @@ public final class TowerControls {
         // holds: both samples shift by it, the balance (the outflow estimate) stays the basin's, and only the error sees it. A
         // law that left it out asked the deficit again each cycle until the water arrived, and a line that outran the give
         // port's run piled it in GIVE: an empty 432 m³ basin on a 0.2 m line stood 82 % over its level, 185 mm under the spill
-        // (batch 2026-12-10-test-world-utilities, WP1). At a steady load the basin stands one cycle of makeup under its level.
+        // (batch 2026-12-10-test-world-utilities, WP1). At a steady load the basin stands what GIVE keeps, one
+        // and a quarter to two cycles of makeup, under its level.
         double makeup=0;
         if(makeupBuilt) {
             double transit=Double.isFinite(booked.transit())?Math.max(0,booked.transit()):0;
-            double decision=InventoryControl.target(Math.max(0,now.liquidVolume())+transit,TowerLaws.level(tower),sampled?booked.makeupVolume()/elapsed:0,
-                    sampled?Math.max(0,before.liquidVolume())+transit:Double.NaN,elapsed,horizon,false);
             double density=now.density()>0?now.density():1000;
+            double decision=InventoryControl.steady(Math.max(0,now.liquidVolume())+transit,TowerLaws.level(tower),sampled?booked.makeupVolume()/elapsed:0,
+                    sampled?Math.max(0,before.liquidVolume())+transit:Double.NaN,elapsed,horizon,false,makeupInForce/density);
             makeup=TowerLaws.makeup(decision,density);
             // LEVEL_LOW, a plain level alarm (the owner's decision D2, batch 2026-12-10-test-world-utilities): the liquid below
             // 0.9 of its level's volume, whatever flows in. A tower without a makeup line holds the player's level and raises none.

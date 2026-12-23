@@ -5,6 +5,7 @@ import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.network.TowerLaws;
+import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
@@ -26,8 +27,11 @@ import java.util.function.LongFunction;
  * <li>it moves the MAKEUP account whole into GIVE and the BLOWDOWN account whole into OUT, then decides the makeup (the level
  * law, with no bound of its own, on the basin and the water in transit in GIVE) and the blowdown (the salts law) on the basin's
  * state at the tick ({@link TowerControls}), paired with what the makeup gave and the blowdown took since the last decision;</li>
- * <li>a void takes its rate in force; a generator gives what its account holds over the time left to the next cycle, at the
- * account's composition and energy per mole, never more than it holds.</li>
+ * <li>a void takes its rate in force; a generator gives what the last cycle credited to its account, at that credit's makeup,
+ * while the account keeps {@link #LEAST_HELD} to {@link #MOST_HELD} cycles of it ({@link #outletRate}, {@link #give}: every cut
+ * unit's outlet law), never more than it holds;</li>
+ * <li>after the cycle each port is asked whether it may stand as it is ({@link IslandCoordinator#portPlanned}), so a steady
+ * tower's lines rest.</li>
  * </ul>
  * BLOWDOWN_HELD: the OUT account holds more than {@link #HELD_CYCLES} cycles of the blowdown's most (the line takes less than
  * the tower gives); the blowdown then stops. GIVE above {@link #HELD_CYCLES} cycles of the makeup's plan in force, at least the
@@ -41,11 +45,11 @@ public final class TowerCut extends UnitCut {
      */
     public static final double VOID_PRESSURE=.8e5,GENERATOR_PRESSURE=5e5;
     /**
-     * A give account above this many cycles of what fills it stops that stream: OUT, of the most blowdown, stops the blowdown
-     * (BLOWDOWN_HELD); GIVE, of the makeup's plan in force and at least the steady makeup, stops the makeup (batch review F2;
+     * A give account above this many cycles of what fills it, one more than an outlet keeps, stops that stream: OUT, of the
+     * most blowdown, stops the blowdown (BLOWDOWN_HELD); GIVE, of the makeup's plan in force and at least the steady makeup, stops the makeup (batch review F2;
      * batch 2026-12-10-test-world-utilities, WP1).
      */
-    public static final double HELD_CYCLES=2;
+    public static final double HELD_CYCLES=MOST_HELD+1;
 
     /** Whether {@code r} is a cooling tower: a vessel with tower facts. */
     public static boolean tower(WorldTopologyLedger.Registration r){return r!=null&&r.device().kind()==TopologyCompiler.Kind.RESERVOIR&&r.spec().tower()!=null;}
@@ -57,8 +61,8 @@ public final class TowerCut extends UnitCut {
     private static final class Run {
         final long unit;long nextCycle;
         double makeup,blowdown,given,taken;
-        /** The GIVE and OUT accounts' mass as the last cycle left them, kg: each generator gives its basis over a cycle. */
-        double giveBasis,outBasis;
+        /** The GIVE and OUT accounts' mass as the last cycle left them, kg, and the last credit to each (null for none yet). */
+        double giveBasis,outBasis;DesalterUnit.Held giveCredit,outCredit;
         /** The basin's state at the last cycle tick its island booked through (engine state; the decided one is saved). */
         TowerControls.Sample sample;
         /** Whether the makeup's void meets a line (its island holds a pipe); without one the level is the player's. */
@@ -105,12 +109,14 @@ public final class TowerCut extends UnitCut {
         var r=runs.get(tower);if(r!=null)return r;
         var u=topology.tower(tower);var s=u==null?null:u.state();
         if(s==null)r=new Run(tower,PortAccounts.cycleAfter(tower,coordinator.now()));
-        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();controls.restore(tower,s.sample());}
+        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();r.giveCredit=listed(s.giveCredit());r.outCredit=listed(s.outCredit());controls.restore(tower,s.sample());}
         runs.put(tower,r);return r;
     }
+    /** A saved credit on the world list, or null (another list: none known). */
+    private DesalterUnit.Held listed(DesalterUnit.Held credit){return credit!=null&&credit.account().moles().length==axis.size()?credit:null;}
     private void save(Run r) {
         var u=topology.tower(r.unit);if(u==null)return;
-        topology.tower(u.withState(new TowerUnit.State(r.nextCycle,r.makeup,r.blowdown,controls.last(r.unit),r.given,r.taken,r.giveBasis,r.outBasis)));
+        topology.tower(u.withState(new TowerUnit.State(r.nextCycle,r.makeup,r.blowdown,controls.last(r.unit),r.given,r.taken,r.giveBasis,r.outBasis,r.giveCredit,r.outCredit)));
     }
 
     // ---------------- reads ----------------
@@ -118,13 +124,20 @@ public final class TowerCut extends UnitCut {
     private double tag(double[][] kg,int tag,int component){return tag<0||component<0?0:Math.max(0,kg[tag][component]);}
     /** The dissolved solids a tag set holds on its water, kg ({@link TowerLaws#tds}). */
     private double tds(double[][] kg,int component){return TowerLaws.tds(tag(kg,hardness,component),tag(kg,dissolved,component),tag(kg,salt,component),tag(kg,hydrolysable,component));}
-    /** The basin's state at tick {@code tick} from its node on an island of {@code model}. */
+    /**
+     * The basin's state at tick {@code tick} from its node on an island of {@code model}. A resting island advances its nodes'
+     * inventories and keeps their solved states ({@link IslandCertificate}), so the water the inventory gained or lost since is
+     * read off the inventory, at the state's density. Read from the state alone, the level stood still through a rest and then
+     * dropped by all of it in one cycle, which the level law took for an outflow (batch 2026-12-23-tower-rest).
+     */
     private TowerControls.Sample sample(PassiveNetwork.Reservoir node,FluidThermodynamics model,long tick) {
         var state=node.state();double volume=Math.max(0,state.liquidSlotVolume())+Math.max(0,state.aqueousSlotVolume());
         double liquid=model.liquidMass(state);int w=model.components().indexOf(CubicPhaseEvaluator.WATER);
         double waterKg=w<0?0:(state.liquidAmountsView()[w]+state.aqueousAmounts()[w])*model.molecularWeights()[w];
+        double density=volume>0&&liquid>0?liquid/volume:0,rested=w<0?0:(node.inventory().moles()[w]-PhaseLayout.totalAmounts(state)[w])*model.molecularWeights()[w];
+        if(density>0){volume=Math.max(0,volume+rested/density);waterKg=Math.max(0,waterKg+rested);}
         var held=node.inventory().tags();double salts=held==null||w<0?0:tds(held.kg(),w);
-        return new TowerControls.Sample(tick,time.seconds(tick),volume,waterKg,salts,volume>0&&liquid>0?liquid/volume:0);
+        return new TowerControls.Sample(tick,time.seconds(tick),volume,waterKg,salts,density);
     }
 
     // ---------------- the islands' ports ----------------
@@ -133,24 +146,22 @@ public final class TowerCut extends UnitCut {
     @Override boolean cycledThrough(long unit,long tick){return run(unit).nextCycle>tick;}
     @Override long cycleDue(long unit){return run(unit).nextCycle;}
     @Override PortPlan plan(long island,PassiveNetwork graph,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
-        long id=node.id();var u=unitOf(id);var run=run(u.id());boolean live=tower(topology.active().get(u.id()));
-        if(id==u.makeupIn())run.makeupLine=!graph.pipes().isEmpty();
-        if(!u.gives(id)) {
-            double rate=!live?0:id==u.makeupIn()?run.makeup:run.blowdown;rate=Double.isFinite(rate)&&rate>0?rate:0;
-            coordinator.portRead(island,id,rate);
-            return new PortPlan(id,id,rate,0,null);
-        }
-        if(!live){read(island,id,0,0);return PortAccounts.idle(node,id);}
-        var c=contents(u.held(u.account(id)));double cycle=time.seconds(CYCLE_TICKS);
-        // The account as the last cycle left it, given over a cycle under the shared margin: every slice of the cycle plans
-        // the same rate, so a certified island's replay repeats it, and a cycle that refills the account as much keeps it.
-        double basis=id==u.makeupGive()?run.giveBasis:run.outBasis;if(!(basis>0))basis=mass(c.moles());
-        var plan=give(island,node,id,c,null,slice.seconds(time),PortAccounts.TAKE_MARGIN*basis/cycle,false);
-        read(island,id,plan.massTarget(),plan.massTarget()*cycle);
+        var u=unitOf(node.id());var run=run(u.id());
+        if(node.id()==u.makeupIn())run.makeupLine=!graph.pipes().isEmpty();
+        var plan=planned(island,node,u,run,slice.seconds(time));
+        coordinator.portRead(island,node.id(),plan.massTarget());
         return plan;
     }
-    /** What island {@code island}'s generator plan read: its rate (kg/s, on the port's identity) and its take over a cycle (kg, on its negation). */
-    private void read(long island,long port,double rate,double take){coordinator.portRead(island,port,rate);coordinator.portRead(island,-port,take);}
+    /** The plan of port {@code node} of tower {@code u} over {@code seconds}, its cycles run through there. */
+    private PortPlan planned(long island,PassiveNetwork.Reservoir node,TowerUnit u,Run run,double seconds) {
+        long id=node.id();boolean live=tower(topology.active().get(u.id()));
+        if(!u.gives(id)){double rate=!live?0:id==u.makeupIn()?run.makeup:run.blowdown;return new PortPlan(id,id,Double.isFinite(rate)&&rate>0?rate:0,0,null);}
+        if(!live)return PortAccounts.idle(node,id);
+        boolean give=id==u.makeupGive();var held=contents(u.held(u.account(id)));
+        var credit=give?run.giveCredit:run.outCredit;var made=credit==null?null:contents(credit);
+        double basis=give?run.giveBasis:run.outBasis;if(!(basis>0))basis=mass(held.moles());
+        return give(island,node,id,held,made,seconds,outletRate(basis,made==null?0:mass(made.moles())/time.seconds(CYCLE_TICKS)),true);
+    }
     /** The compounds port node {@code node} may give, for its island's list: Water, and those its account holds. */
     public Set<String> compounds(long node) {
         var u=unitOf(node);if(u==null||!u.gives(node))return Set.of();
@@ -203,27 +214,21 @@ public final class TowerCut extends UnitCut {
         return true;
     }
     /**
-     * After the cycle at {@code tick}, each island whose last plan read a port value the cycle moved past the deadband acts on
-     * its new plan from the tick, as a boiler's ({@link IslandCoordinator#portPlanned}): a void's rate in force; a generator's rate on its
-     * new basis, or a take over a cycle its account no longer covers (a certified island would replay it and overdraw). The
-     * others keep replaying between moves. Every port island is re-weighed: its replay may now reach the next cycle.
+     * After the cycle at {@code tick}, each port's island whose plan the cycle moved solves against it from the tick
+     * ({@link IslandCoordinator#portPlanned}); the others keep replaying. Every port island is re-weighed: its replay may now
+     * reach the next cycle.
      */
     private void moved(TowerUnit u,Run r,long tick) {
-        boolean live=tower(topology.active().get(u.id()));double cycle=time.seconds(CYCLE_TICKS);
+        double cycle=time.seconds(CYCLE_TICKS);
         for(long port:u.ports()) {
-            double now,held=Double.POSITIVE_INFINITY;
-            if(!u.gives(port))now=!live?0:port==u.makeupIn()?r.makeup:r.blowdown;
-            else{held=mass(u.held(u.account(port)).account().moles());now=!live||!(held>TRACE_KG)?0:PortAccounts.TAKE_MARGIN*held/cycle;}
-            var takes=u.gives(port)?coordinator.portReaders(-port):Map.<Long,Double>of();
-            for(var read:coordinator.portReaders(port).entrySet()) {
-                double was=read.getValue();Double take=takes.get(read.getKey());
-                if(moved(was,now,TRACE_KG/cycle)||take!=null&&held<take)coordinator.portWake(read.getKey(),tick);
-            }
-            Long island=owner.apply(port);if(island!=null)coordinator.reconsiderShaftInput(island);
+            Long island=owner.apply(port);if(island==null)continue;
+            coordinator.portPlanned(island,port,false,tick,node->planned(island,node,u,r,cycle));
+            coordinator.reconsiderShaftInput(island);
         }
     }
     private void cycle(Run r,long tick) {
         var u=topology.tower(r.unit);var spec=topology.active().get(r.unit).spec();var tower=spec.tower();
+        if(!u.held(TowerUnit.Account.MAKEUP).empty())r.giveCredit=u.held(TowerUnit.Account.MAKEUP);if(!u.held(TowerUnit.Account.BLOWDOWN).empty())r.outCredit=u.held(TowerUnit.Account.BLOWDOWN);
         u=move(u,TowerUnit.Account.MAKEUP,TowerUnit.Account.GIVE);u=move(u,TowerUnit.Account.BLOWDOWN,TowerUnit.Account.OUT);topology.tower(u);
         r.giveBasis=mass(u.held(TowerUnit.Account.GIVE).account().moles());r.outBasis=mass(u.held(TowerUnit.Account.OUT).account().moles());
         // The give accounts' bound (batch review F2), one rule for both and before the sample test, so it also holds while the
@@ -239,8 +244,8 @@ public final class TowerCut extends UnitCut {
         // A decision needs the basin's state at this tick: its island held or gone, the other rates in force stand.
         if(sample==null||sample.tick()!=tick||last!=null&&last.tick()>=tick)return;
         double density=sample.density()>0?sample.density():1000;
-        // The makeup's water in transit at the tick: GIVE after the move, given into the basin over the next cycle.
-        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken,r.giveBasis/density),cycle,r.makeupLine,blowdownHeld);
+        // The makeup's water in transit at the tick: GIVE after the move, on its way into the basin.
+        var d=controls.decide(r.unit,tower,tdsSet(controlPlans,r.unit,spec),sample,new TowerControls.Booked(r.given/density,r.taken,r.giveBasis/density),r.makeup,r.blowdown,cycle,r.makeupLine,blowdownHeld);
         r.makeup=makeupHeld?0:d.makeup();r.blowdown=d.blowdown();r.alarms=d.alarms();r.given=0;r.taken=0;
     }
     /** Whether a give account holding {@code kg} stops the stream that fills it: above {@link #HELD_CYCLES} cycles of {@code rate} kg/s. */
