@@ -1,0 +1,193 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.network.SimulatorResults;
+import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
+import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.equipment.ColumnComponents;
+import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
+import com.wormzjl.icheme.science.flowsheet.Note;
+import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.flowsheet.sizing.ExchangerSizing;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.plant.column.ColumnSolve;
+import com.wormzjl.icheme.science.plant.column.DriftBands;
+import com.wormzjl.icheme.science.plant.column.Setpoints;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** What the tests of the reaction test world's units check alike (batch 2026-12-23-test-world-hydroprocessing, P2). */
+final class HydroChecks {
+    private HydroChecks() {}
+
+    /**
+     * A unit's edge: its oil feed, its hydrogen make-up, mol/s, its reactors, and every stream that carries a flow out. {@code ammonia} is
+     * the share of the feed's nitrogen the balance may miss: a loop closes to 1e-4 of its whole flow, which is much beside its trace of ammonia.
+     */
+    record Edge(String feed, double makeup, double ammonia, List<String> reactors, List<String> out) {
+        double moles(HydroSizing.Case at, String component) {
+            return out.stream().mapToDouble(s -> at.moles(s, component)).sum();
+        }
+
+        double tag(HydroSizing.Case at, String id) {
+            return out.stream().mapToDouble(s -> at.tag(s, id)).sum();
+        }
+
+        /** The hydrogen its reactors take up, mol/s. */
+        double reacted(HydroSizing.Case at) {
+            return reactors.stream().mapToDouble(r -> at.reading(r, TrickleBedUnit.HYDROGEN_CONSUMED)).sum() / HydroSizing.MODEL.molecularWeights()[HydroSizing.MODEL.components().indexOf("Hydrogen")];
+        }
+    }
+
+    /** Mass, heat, hydrogen, sulfur and nitrogen in are out, to what the recycle's tolerance (1e-4 of its flow) leaves; the metals the catalysts keep are the mass that stays. */
+    static void closes(HydroSizing.Case at, Edge edge) {
+        var run = at.run();
+        assertEquals(FlowsheetRun.Status.STEADY, run.status());
+        double kept = 0;
+        for (String metal : List.of("vanadium", "nickel")) kept += at.tag(edge.feed(), metal) - edge.tag(at, metal);
+        assertEquals(kept, run.massGap(), 1e-5 * run.massIn(), "mass");
+        assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
+        assertEquals(edge.makeup(), edge.reacted(at) + edge.moles(at, "Hydrogen"), 1e-3 * edge.makeup(), "hydrogen");
+        double sulfur = at.tag(edge.feed(), "sulfur") / .032065, nitrogen = at.tag(edge.feed(), "nitrogen") / .014007;
+        assertEquals(sulfur, edge.moles(at, "HydrogenSulfide") + edge.tag(at, "sulfur") / .032065, 1e-3 * sulfur, "sulfur");
+        // A column's water holds its ammonia as ammonium, counted as nitrogen. Each unit closes nitrogen exactly.
+        assertEquals(nitrogen, edge.moles(at, "Ammonia") + (edge.tag(at, "nitrogen") + edge.tag(at, "ammonium")) / .014007, edge.ammonia() * nitrogen, "nitrogen");
+    }
+
+    /** Every bed of {@code reactor} warms, by at most {@code most} K, and leaves under 420 °C. */
+    static void rises(HydroSizing.Case at, String reactor, int beds, double most) {
+        for (int bed = 0; bed < beds; bed++) {
+            double rise = at.reading(reactor, TrickleBedUnit.zone(bed, TrickleBedUnit.RISE)), outlet = at.reading(reactor, TrickleBedUnit.zone(bed, TrickleBedUnit.OUTLET));
+            assertTrue(rise > 0 && rise <= most, reactor + " bed " + (bed + 1) + " rises " + rise + " K");
+            assertTrue(outlet < 693.15, reactor + " bed " + (bed + 1) + " leaves at " + outlet + " K");
+        }
+    }
+
+    static Set<String> warnings(FlowsheetRun run) {
+        var out = new TreeSet<String>();
+        run.reports().values().forEach(report -> report.notes().stream().filter(n -> n.severity() != Note.Severity.INFO).forEach(n -> out.add(n.subject() + " " + n.key())));
+        run.log().forEach(n -> out.add(n.subject() + " " + n.key()));
+        return out;
+    }
+
+    static void products(Map<String, HydroUnit.Product> held, Map<String, HydroUnit.Product> now) {
+        assertEquals(held.keySet(), now.keySet());
+        held.forEach((name, product) -> {
+            var is = now.get(name);
+            assertEquals(product.mass(), is.mass(), .01 * product.mass(), name);
+            assertEquals(product.temperature(), is.temperature(), .5, name);
+            assertEquals(product.pressure(), is.pressure(), .01 * product.pressure(), name);
+            assertEquals(product.sulfur(), is.sulfur(), .02 * product.sulfur() + 1e-9, name);
+        });
+    }
+
+    /** {@code again}, sized now, is {@code held}. */
+    static void sizes(HydroUnit.Sized held, HydroUnit.Sized again) {
+        assertEquals(held.units(), again.units());
+        assertEquals(held.lines(), again.lines());
+        assertEquals(held.pumps().keySet(), again.pumps().keySet());
+        held.pumps().forEach((tag, pump) -> {
+            assertEquals(pump.flow(), again.pumps().get(tag).flow(), .01 * pump.flow(), tag);
+            assertEquals(pump.head(), again.pumps().get(tag).head(), .01 * pump.head(), tag);
+        });
+        assertEquals(held.fires().keySet(), again.fires().keySet());
+        held.fires().forEach((tag, fire) -> {
+            assertEquals(fire.duty(), again.fires().get(tag).duty(), .01 * fire.duty(), tag);
+            assertEquals(fire.fuelBore(), again.fires().get(tag).fuelBore(), tag);
+        });
+        if (held.column() != null) {
+            assertEquals(held.column().diameter(), again.column().diameter());
+            assertEquals(held.column().condenserWater(), again.column().condenserWater());
+            assertEquals(held.column().feedTemperature(), again.column().feedTemperature(), .5);
+            assertEquals(held.column().feed().keySet(), again.column().feed().keySet());
+            held.column().feed().forEach((id, n) -> assertEquals(n, again.column().feed().get(id), .01 * n + 1e-4, id));
+        }
+        products(held.fresh(), again.fresh());
+        products(held.coked(), again.coked());
+    }
+
+    /** An exchanger's bypass shares, worked out again on its built surface: {@code hot} parts round it, {@code in} leaves its tubes as {@code out} at the set temperature. */
+    static void bypass(HydroUnit.Bypass held, HydroUnit.Sized sized, String tag, HydroSizing.Case fresh, HydroSizing.Case coked, String hot, String in, String out) {
+        var size = (ExchangerSizing.Size) sized.size(tag);
+        assertEquals(held.set(), fresh.stream(out).temperature(), .01, tag);
+        assertEquals(held.set(), coked.stream(out).temperature(), .01, tag);
+        assertEquals(held.freshClean(), HydroSizing.bypass(fresh, size, hot, in, out, false), .01, tag + " fresh, clean");
+        assertEquals(held.freshFouled(), HydroSizing.bypass(fresh, size, hot, in, out, true), .01, tag + " fresh, fouled");
+        assertEquals(held.cokedClean(), HydroSizing.bypass(coked, size, hot, in, out, false), .01, tag + " coked, clean");
+        assertEquals(held.cokedFouled(), HydroSizing.bypass(coked, size, hot, in, out, true), .01, tag + " coked, fouled");
+    }
+
+    /**
+     * The case stored at {@code path} is {@code sheet}, settled, on the catalog's data; {@code run}, where it is given, is what the sheet
+     * gives now, and a stale case is then made again in the build folder, to copy over the resource once its change is understood.
+     */
+    static void stored(String path, Flowsheet sheet, FlowsheetRun run) throws Exception {
+        if (HydroUnit.class.getResource(path) == null) throw stale(path, "resource is missing", sheet, run);
+        var body = SheetBody.unpack(HydroUnit.simulatorCase(path));
+        if (!Arrays.equals(FlowsheetFile.write(sheet), body.sheet())) throw stale(path, "sheet is not the unit's at its sizes", sheet, run);
+        var stored = SimulatorResults.read(body.results(), sheet, HydroSizing.MODEL);
+        if (stored == null) throw stale(path, "results do not read", sheet, run);
+        assertEquals(RevisionNotice.tokens(sheet, HydroSizing.CATALOG), stored.ranOn());
+        assertEquals(FlowsheetRun.Status.STEADY, stored.run().status());
+        if (run == null) return;
+        for (var stream : run.streams().entrySet()) {
+            double was = stored.run().streams().get(stream.getKey()).mass(), is = stream.getValue().mass();
+            if (Math.abs(was - is) > 2e-3 * is) throw stale(path, "stream " + stream.getKey() + " was " + was + " kg/s and is " + is, sheet, run);
+        }
+    }
+
+    private static AssertionError stale(String path, String why, Flowsheet sheet, FlowsheetRun run) throws IOException {
+        if (run == null) return new AssertionError("The stored case's " + why + ". The test that runs the sheet makes it again.");
+        var at = Path.of("build", "hydro-cases", Path.of(path).getFileName().toString());
+        Files.createDirectories(at.getParent());
+        Files.write(at, HydroSizing.on(() -> CrudeUnitPlant.simulatorCase(sheet, run, HydroSizing.thermo())));
+        return new AssertionError("The stored case's " + why + ". Made again: " + at.toAbsolutePath());
+    }
+
+    /** A column's design solves at the sheet's feed, which is {@link HydroUnit#DESIGN_MARGIN} under the most it takes. */
+    static void solvesAtTheSheetsFeed(V3ColumnInput input, HydroUnit.Column column) {
+        var set = Setpoints.of(ColumnOperatingPoint.of(input));
+        double feed = column.feed().values().stream().mapToDouble(n -> n).sum();
+        assertEquals(HydroUnit.DESIGN_MARGIN * feed, set.designFeedRate(), 1e-9 * feed);
+        assertEquals(feed, set.withFeedRate(feed).feedRate());
+        var solved = assertInstanceOf(ColumnSolve.Solved.class, solve(input, feed / set.designFeedRate(), set));
+        assertEquals("", solved.note());
+        assertArrayEquals(new double[0], solved.table().reference().pumparounds());
+    }
+
+    private static ColumnSolve.Outcome solve(V3ColumnInput design, double share, Setpoints set) {
+        var basis = design.componentBasis();
+        var ids = basis.componentIds().stream().filter(id -> !id.equals("Water")).toList();
+        var model = HydroSizing.MODEL.on(ids, true);
+        var axis = model.whole().components();
+        double[] feed = new double[axis.size()];
+        double total = 0;
+        for (int c = 0; c < basis.componentCount(); c++) {
+            double n = share * design.feedComponentMolarFlowsMolPerSecond()[c];
+            if (n > 0) feed[axis.indexOf(basis.componentId(c))] = n;
+            total += n;
+        }
+        double pressure = ColumnSolve.Job.stagePressure(design, design.feedStageNumber());
+        double enthalpy = model.whole().flashTP(design.feedTemperatureKelvin(), pressure, feed.clone(), () -> {
+        }).enthalpy() / total;
+        var steam = design.steamFeeds().stream().map(s -> new ColumnSolve.Steam(share * s.molarFlowMolPerSecond(), s.temperatureKelvin(), Double.NaN)).toList();
+        return ColumnSolve.run(new ColumnSolve.Job(DriftBands.Trigger.ENTHALPY, design, set, new ColumnSolve.Taken(feed, enthalpy, steam), null, ColumnComponents.Condenser.EXCHANGER,
+                set.pumparoundsPerFeed(), pressure, ColumnSolve.Job.steamPressures(design), List.of()), model, V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, () -> {
+        });
+    }
+}
