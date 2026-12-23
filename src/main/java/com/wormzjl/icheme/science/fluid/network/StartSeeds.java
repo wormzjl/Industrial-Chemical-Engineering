@@ -130,7 +130,8 @@ final class StartSeeds {
      * pressure (14.63 kPa, its saturation at 326.606 K) is liquid beside 6.6e-6 of its mass as steam, where the TP flash
      * at the mixed temperature made all of it steam, and the suction limit's row then had no vapour pressure to stand at
      * (bundled fuzz seed 889, hold E9). Where the seed is not laid out for that mixture ({@link #laidOutFor}), the seed
-     * becomes the mixture at the seed's mass; a junction donor delivers its own updated seed, so a phase reaches a run of
+     * becomes the mixture at the seed's mass; one that already is that mixture ({@link BalanceStart#holdsMixture}) is laid
+     * out for it and is not flashed; a junction donor delivers its own updated seed, so a phase reaches a run of
      * junctions in one stage. A seed laid out for its mixture is kept to the bit; a rate-only solve holds a junction's
      * composition at its stock and this does nothing there.
      *
@@ -280,15 +281,17 @@ final class StartSeeds {
                 // The stock as the junction's rows mix it (D46): the buffer's amounts and its energy field (enthalpy form), fluid only.
                 var buffer=node.inventory();var at=node.state();
                 double stock=buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
+                // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
+                // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
+                // whatever it is laid out for (stocked). Any other that already is its mixture, as every junction of a
+                // settled line is, is laid out for it.
+                boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
+                if(!stocked&&BalanceStart.holdsMixture(seed,n,mass,stock+heat,seed.pressure()))continue;
                 double scale=seed.mass()/mass,enthalpy=(stock+heat)*scale;
                 for(int c=0;c<n.length;c++)n[c]*=scale;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
                 catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
-                // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
-                // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
-                // whatever it is laid out for (stocked).
-                boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
                 if(!stocked&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
                 // The engine's answer is the start of the junction's own split, not its verdict (D26): its rows decide the phase.
                 var own=StepPhaseRules.junctionSplit(model,n,enthalpy,solver.molarMass(n),seed.pressure(),engine,checkpoint);
