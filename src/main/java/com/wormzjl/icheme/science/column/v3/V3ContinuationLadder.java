@@ -227,7 +227,7 @@ final class V3ContinuationLadder {
         if (!isLogCoordinateFeasible(problem, projected)) return previousState;
         try {
             double h = feedFlash(problem, thermo, control, V3SolvePolicy.OFF).referenceMolarEnthalpyJoulesPerMol();
-            if (!new V3AcceptanceAuditor(problem, thermo, h).interiorPhaseIdentity(previousState, workspace, control).passed()) return previousState;
+            if (!new V3AcceptanceAuditor(problem, thermo, h).interiorPhaseIdentity(previousState, workspace, control, false).passed()) return previousState;
             if (problem.topology().dryTopTrayCount() == 0) return projected;
             V3MeshResidualEvaluator evaluator = new V3MeshResidualEvaluator(problem, thermo, h);
             V3MeshResidual before = evaluator.evaluate(previousState, workspace);

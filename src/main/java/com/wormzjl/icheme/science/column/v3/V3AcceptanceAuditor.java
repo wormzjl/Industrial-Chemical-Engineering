@@ -253,9 +253,24 @@ final class V3AcceptanceAuditor {
                         Double.isFinite(magnitude) ? magnitude : Double.MAX_VALUE, limit, detail);
     }
 
-    /** A trivial same-root split satisfies fugacity equality but is not two distinct phases. */
+    /**
+     * A trivial same-root split satisfies fugacity equality but is not two distinct phases. A tray whose liquid and vapour
+     * are one fluid on one root is refused whatever a flash of that fluid says: where the fluid is one phase, the tray is at
+     * or above its mixture's critical point; where it splits in two, the tray is not at equilibrium and the solver has found
+     * the trivial root (fault 2 of batch 2026-12-23-test-world-hydroprocessing).
+     */
     V3AcceptanceAudit.Check interiorPhaseIdentity(
             V3DryMeshState state, V3ThermoWorkspace workspace, V3SolveControl control) {
+        return interiorPhaseIdentity(state, workspace, control, true);
+    }
+
+    /**
+     * The same check, where {@code refuseSplittingFluid} false passes a collapsed tray whose fluid a flash splits in two: the
+     * continuation ladder's seed rule ({@link V3ContinuationLadder#projectedSeedOrPrevious}), which projects such a seed
+     * rather than keep it, since the projection may separate the tray.
+     */
+    V3AcceptanceAudit.Check interiorPhaseIdentity(
+            V3DryMeshState state, V3ThermoWorkspace workspace, V3SolveControl control, boolean refuseSplittingFluid) {
         for (int node = 1; node < state.nodeCount(); node++) {
             control.checkpoint();
             double liquidTotal = 0.0, vaporTotal = 0.0;
@@ -287,7 +302,11 @@ final class V3AcceptanceAuditor {
                 for (int c = 0; c < x.length; c++) overall[c] = (liquidTotal * x[c] + vaporTotal * y[c]) / (liquidTotal + vaporTotal);
                 V3FlashResult flash = thermo.flashTP(t, p, overall, workspace);
                 control.checkpoint();
-                if (flash.phase() == V3FeedPhase.TWO_PHASE) continue;
+                if (flash.phase() == V3FeedPhase.TWO_PHASE) {
+                    if (!refuseSplittingFluid) continue;
+                    return V3AcceptanceAudit.Check.fail(V3AuditFamily.INTERIOR_PHASE_IDENTITY, 1.0, 0.0,
+                            trivialRootText(node, flash.vaporFraction(), distance, separation));
+                }
                 return V3AcceptanceAudit.Check.fail(V3AuditFamily.INTERIOR_PHASE_IDENTITY, 1.0, 0.0,
                         interiorPhaseIdentityText(node, flash.detail(), distance, separation));
             }
@@ -305,6 +324,17 @@ final class V3AcceptanceAuditor {
         return "tray " + (node + 1) + " has no liquid and vapour to separate: it is at or above its mixture's critical point"
                 + " (" + flashDetail + "); lower the pressure or change the cut; x-y=" + distance
                 + ", Z separation=" + separation;
+    }
+
+    /**
+     * The text of a tray whose liquid and vapour are one fluid though a flash of that fluid at the tray's temperature and
+     * pressure splits it in two (vapour fraction {@code vaporFraction}): not a capability limit but a trivial root, a state
+     * that closes the equations without separating anything. The start is refused and the solve goes on to its next rung.
+     */
+    static String trivialRootText(int node, double vaporFraction, double distance, double separation) {
+        return String.format(Locale.ROOT, "tray %d holds the same fluid as liquid and vapour, though this fluid splits in two"
+                + " at the tray's temperature and pressure (vapour fraction %.4g): a trivial root, not a separated tray;"
+                + " x-y=%s, Z separation=%s", node + 1, vaporFraction, distance, separation);
     }
 
     /** Total hydrocarbon phase enthalpy rate of one node from a direct property call on the candidate flows. */
