@@ -61,18 +61,26 @@ class ReactorWorldClosureTest {
     }
 
     /** What the port islands booked at the reactor's nodes: the moles, energy and tags into its accounts (signed). */
-    static final class Booked implements IslandCoordinator.Ports {
+    static class Booked implements IslandCoordinator.Ports {
         final EventPathWorld w;
         final long reactor;
         final double[] moles;
         double energy, gross, grossMoles;
         double[][] tags;
+        /** Each tag that crossed the nozzles either way, kg. */
+        final double[] grossTags;
 
         Booked(EventPathWorld w, long reactor) {
             this.w = w;
             this.reactor = reactor;
             moles = new double[w.model.components().size()];
             tags = new double[w.model.tagModel().tagCount()][moles.length];
+            grossTags = new double[tags.length];
+        }
+
+        /** The unit's port node {@code node} is, or null. */
+        UnitPorts.Port<?> port(long node) {
+            return ReactorCut.port(node);
         }
 
         @Override public boolean ready(long island, PassiveNetwork graph, long start) {
@@ -91,7 +99,7 @@ class ReactorWorldClosureTest {
             var sums = new TreeMap<Long, double[]>();
             for (var b : result.boundaries()) {
                 if (b.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE) continue;
-                var p = ReactorCut.port(b.nodeId());
+                var p = port(b.nodeId());
                 if (p == null || p.unit() != reactor) continue;
                 var n = PortAccounts.onWorld(island, own, axis, b.moles());
                 var sum = sums.computeIfAbsent(b.nodeId(), k -> new double[axis.size()]);
@@ -106,7 +114,7 @@ class ReactorWorldClosureTest {
             if (sums.isEmpty() || tm.tagCount() == 0) return;
             var moved = PortAccounts.tagsMoved(island, own, axis, tm, result, sums);
             for (var e : moved.entrySet()) {
-                var p = ReactorCut.port(e.getKey());
+                var p = port(e.getKey());
                 var t = e.getValue();
                 if (!p.generator()) add(PortAccounts.arrived(tm, t, axis.size()), 1);
                 else {
@@ -119,7 +127,10 @@ class ReactorWorldClosureTest {
         private void add(TagSet set, double sign) {
             if (set == null) return;
             var kg = set.kg();
-            for (int g = 0; g < kg.length; g++) for (int c = 0; c < kg[g].length; c++) tags[g][c] += sign * kg[g][c];
+            for (int g = 0; g < kg.length; g++) for (int c = 0; c < kg[g].length; c++) {
+                tags[g][c] += sign * kg[g][c];
+                grossTags[g] += Math.abs(kg[g][c]);
+            }
         }
     }
 

@@ -142,7 +142,7 @@ public final class DesalterCut extends LoggedUnitCut<DesalterCut.Nozzle,Desalter
      * Only boilers, reactors and desalters name their ports by slot ({@link UnitPorts}), so a slot port that is not a boiler's or a
      * reactor's is a desalter's.
      */
-    @Override boolean holds(long unit){return !BoilerCut.boiler(topology,unit)&&!ReactorCut.reactor(topology,unit);}
+    @Override boolean holds(long unit){return !BoilerCut.boiler(topology,unit)&&!ReactorCut.reactor(topology,unit)&&!PurifierCut.purifier(topology,unit);}
     @Override DesalterUnit empty(long unit){return DesalterUnit.empty(unit,axis.size());}
     @Override DesalterUnit.Entry entry(Nozzle nozzle,long start,long end,boolean arrival,Contents c) {
         return new DesalterUnit.Entry(nozzle,start,end,arrival,c.moles(),c.energy(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags),mass(c.moles()));

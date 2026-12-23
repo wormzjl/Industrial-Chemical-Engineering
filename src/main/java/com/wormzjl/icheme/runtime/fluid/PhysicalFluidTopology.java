@@ -606,10 +606,10 @@ public final class PhysicalFluidTopology {
      */
     static boolean unitVessel(Device device,Map<Long,List<OutletValve>> outlets) {
         var valves=outlets.get(device.id);if(valves==null||device.kind!=TopologyCompiler.Kind.RESERVOIR)return false;
-        // Every slot of a cut unit (a desalter's four nozzles, a boiler's four; steam generation batch, WP3).
+        // A cut unit's nozzles: a desalter's, a boiler's and a reactor's four, a gas purifier's three.
         var seen=new java.util.HashSet<Integer>();
         for(var valve:valves)if(valve.slot()>=0)seen.add(valve.slot());
-        return seen.size()==UnitPorts.SLOTS;
+        return seen.size()>=UnitPorts.FEWEST;
     }
     /** Books link {@code link} as the outlet of {@code device}'s built-in valve where it leaves {@code cell} towards {@code face} ({@link #guardLaw}); false where none does. */
     private static boolean guard(Device device,Position cell,Direction face,Map<Long,Relief> reliefs,Map<Long,List<OutletValve>> outlets,long link,Map<Long,Long> links,Map<Long,FlowControl.Valve> laws,Set<Long> piped,Set<Long> inward) {

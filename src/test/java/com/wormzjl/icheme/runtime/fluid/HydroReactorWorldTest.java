@@ -23,7 +23,10 @@ import com.wormzjl.icheme.science.reactor.BedStream;
 import com.wormzjl.icheme.science.reactor.BedTable;
 import com.wormzjl.icheme.science.reactor.EngineBedThermo;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
+import com.wormzjl.icheme.science.solute.TagSet;
 import com.wormzjl.icheme.testworld.HydroCatalysts;
+import com.wormzjl.icheme.testworld.HydroCrackerUnit;
+import com.wormzjl.icheme.testworld.HydroResidueUnit;
 import com.wormzjl.icheme.testworld.HydroUnit;
 import org.junit.jupiter.api.Test;
 
@@ -67,6 +70,17 @@ final class HydroReactorWorldTest {
         ReactorDesign filled() {
             return TrickleBedUnit.filled(design, EventPathWorld.CATALOG.catalysts());
         }
+
+        /** This bench with its oil and its hydrogen heated to {@code oil} and {@code gas}, K. */
+        Bench heated(double oil, double gas) {
+            return new Bench(name, design, new Supply(at(feed.stream(), oil), feed.bore()), new Supply(at(hydrogen.stream(), gas), hydrogen.bore()), quench, effluentBore, voidPressure, sulfurLimit);
+        }
+
+        /** This bench on the oil {@code before}'s bed leaves on {@code states}: its own flow and compounds, each with what that bed leaves on it. */
+        Bench after(Bench before, List<CatalystState> states) {
+            var oil = feed.stream();
+            return new Bench(name, design, new Supply(oil.withTags(carried(oil, cycle(before, states).effluent())), feed.bore()), hydrogen, quench, effluentBore, voidPressure, sulfurLimit);
+        }
     }
 
     /** What the sheet's own solve reads of a bench: the bed table's cycle, the sulfur in the oil that leaves (kg/kg). */
@@ -75,21 +89,68 @@ final class HydroReactorWorldTest {
 
     /** R-301 on the streams of the settled U-300 sheet the simulator at spawn opens. */
     private static Bench diesel() throws Exception {
-        var body = SheetBody.unpack(HydroUnit.simulatorCase());
+        return bench(HydroUnit.REACTOR, HydroUnit.reactor(), HydroUnit.simulatorCase(), HydroUnit.SIZED, List.of(HydroUnit.CHARGE, HydroUnit.HYDROGEN, HydroUnit.QUENCH, HydroUnit.EFFLUENT), 10e-6, null);
+    }
+
+    /** R-401 on the settled U-400 sheet. */
+    private static Bench residue() throws Exception {
+        return bench(HydroResidueUnit.REACTOR, HydroResidueUnit.reactor(), HydroResidueUnit.simulatorCase(), HydroResidueUnit.SIZED,
+                List.of(HydroResidueUnit.CHARGE, HydroResidueUnit.HYDROGEN, HydroResidueUnit.QUENCH, HydroResidueUnit.EFFLUENT), 1500e-6, null);
+    }
+
+    /** R-501 on the settled U-500 sheet. */
+    private static Bench treater() throws Exception {
+        return bench(HydroCrackerUnit.TREATER, HydroCrackerUnit.treater(), HydroCrackerUnit.simulatorCase(), HydroCrackerUnit.SIZED,
+                List.of(HydroCrackerUnit.CHARGE, HydroCrackerUnit.TREATER_HYDROGEN, HydroCrackerUnit.TREATER_QUENCH, HydroCrackerUnit.TREATED), 50e-6, null);
+    }
+
+    /** R-502 on the settled U-500 sheet, its oil with what {@code treater}'s bed leaves in it. */
+    private static Bench cracker(Bench treater) throws Exception {
+        return bench(HydroCrackerUnit.CRACKER, HydroCrackerUnit.cracker(), HydroCrackerUnit.simulatorCase(), HydroCrackerUnit.SIZED,
+                List.of(HydroCrackerUnit.CLEAN_CHARGE, HydroCrackerUnit.CRACKER_HYDROGEN, HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.CRACKED), 50e-6, treater);
+    }
+
+    /**
+     * Reactor {@code name} on the stored run of its unit's sheet.
+     *
+     * @param lines  the sheet's feed, hydrogen, quench and effluent
+     * @param before the reactor whose oil it takes, null where it takes the unit's own feed: a stored sheet keeps no contents, so each cut
+     *               carries what that reactor's bed leaves on it, not its own default
+     */
+    private static Bench bench(String name, ReactorDesign design, byte[] simulatorCase, HydroUnit.Sized sized, List<String> lines, double sulfurLimit, Bench before) throws Exception {
+        var body = SheetBody.unpack(simulatorCase);
         var run = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), MODEL).run();
-        var bench = new Bench(HydroUnit.REACTOR, HydroUnit.reactor(), supply(run.streams().get(HydroUnit.CHARGE), HydroUnit.CHARGE), supply(run.streams().get(HydroUnit.HYDROGEN), HydroUnit.HYDROGEN),
-                supply(run.streams().get(HydroUnit.QUENCH), HydroUnit.QUENCH), HydroUnit.SIZED.bore(HydroUnit.EFFLUENT), 49e5, 10e-6);
+        var feed = run.streams().get(lines.get(0));
+        if (before != null) feed = feed.withTags(carried(feed, cycle(before, fresh(before)).effluent()));
+        var bench = new Bench(name, design, new Supply(feed, sized.bore(lines.get(0))), gas(run.streams().get(lines.get(1)), sized.bore(lines.get(1))),
+                gas(run.streams().get(lines.get(2)), sized.bore(lines.get(2))), sized.bore(lines.get(3)), design.sets().outletPascal() - 1e5, sulfurLimit);
         // The bed below, solved apart, is the sheet's: it reads what the stored run reads.
         var fresh = sheet(bench, fresh(bench));
-        var stored = run.reports().get(HydroUnit.REACTOR).readings();
+        var stored = run.reports().get(name).readings();
         for (int z = 0; z < bench.design().zones().size(); z++)
-            assertEquals(stored.get(TrickleBedUnit.zone(z, TrickleBedUnit.RISE)), fresh.readings().zoneRise()[z], .02, "zone " + (z + 1) + "'s rise on the sheet");
-        assertEquals(stored.get(TrickleBedUnit.SULFUR_OUT), fresh.sulfurOut(), .01 * fresh.sulfurOut(), "the sheet's sulfur");
+            assertEquals(stored.get(TrickleBedUnit.zone(z, TrickleBedUnit.RISE)), fresh.readings().zoneRise()[z], .02, name + ": zone " + (z + 1) + "'s rise on the sheet");
+        assertEquals(stored.get(TrickleBedUnit.SULFUR_OUT), fresh.sulfurOut(), .01 * fresh.sulfurOut(), name + ": the sheet's sulfur");
         return bench;
     }
 
-    private static Supply supply(FlowStream stream, String line) {
-        return new Supply(stream, HydroUnit.SIZED.bore(line));
+    /** A gas supply: the trace of cuts a recycle carries came through the reactors, so it carries nothing; a cut's own default would be a raw oil's sulfur. */
+    private static Supply gas(FlowStream stream, double bore) {
+        return new Supply(stream.withTags(TagSet.of(new double[MODEL.tagModel().tagCount()][stream.amounts().length], stream.amounts().length, null)), bore);
+    }
+
+    /** {@code stream} at {@code kelvin}, its pressure and contents kept. */
+    private static FlowStream at(FlowStream stream, double kelvin) {
+        var state = MODEL.equilibriumTP(kelvin, stream.pressure(), stream.amounts(), () -> {
+        }, null);
+        return new FlowStream(kelvin, stream.pressure(), stream.amounts(), state.fluidEnthalpy(), stream.mass(), state).withTags(stream.tags());
+    }
+
+    /** What {@code stream}'s compounds carry where each holds what it holds in {@code left}, kg of a tag a mole of its carrier. */
+    private static TagSet carried(FlowStream stream, BedStream left) {
+        var moles = stream.amounts();
+        var kg = new double[left.tags().length][moles.length];
+        for (int g = 0; g < kg.length; g++) for (int c = 0; c < moles.length; c++) if (left.moles()[c] > 0) kg[g][c] = left.tags()[g][c] / left.moles()[c] * moles[c];
+        return TagSet.of(kg, moles.length, null);
     }
 
     private static List<CatalystState> fresh(Bench bench) {
@@ -118,16 +179,22 @@ final class HydroReactorWorldTest {
     }
 
     private static Sheet sheet(Bench bench, List<CatalystState> states) {
+        var axis = new EngineBedThermo(MODEL).axis(MODEL.tagModel().tags());
+        var cycle = cycle(bench, states);
+        double oil = 0;
+        for (int i : axis.cutIndices()) oil += cycle.effluent().moles()[i] * axis.molarMass(i);
+        return new Sheet(cycle.readings(), cycle.effluent().tag(axis.tag("sulfur")) / oil, cycle.hydrogen().consumed());
+    }
+
+    /** A second of {@code bench}'s bed on {@code states}, as the sheet makes it. */
+    private static BedCycle.CycleResult cycle(Bench bench, List<CatalystState> states) {
         var table = solve(bench, states, TrickleBedUnit.AGE_STEP_HOURS).table();
         var axis = table.axis();
         var design = bench.filled();
         var quench = bed(bench.quench().stream());
         double set = 0;
         for (double q : design.sets().quenchKilogramsPerSecond()) set += q;
-        var cycle = BedCycle.step(table, new BedCycle.Taken(bed(bench.feed().stream()), bed(bench.hydrogen().stream()), quench.times(set / quench.mass(axis.molarMass())), 1), Double.POSITIVE_INFINITY, design);
-        double oil = 0;
-        for (int i : axis.cutIndices()) oil += cycle.effluent().moles()[i] * axis.molarMass(i);
-        return new Sheet(cycle.readings(), cycle.effluent().tag(axis.tag("sulfur")) / oil, cycle.hydrogen().consumed());
+        return BedCycle.step(table, new BedCycle.Taken(bed(bench.feed().stream()), bed(bench.hydrogen().stream()), quench.times(set / quench.mass(axis.molarMass())), 1), Double.POSITIVE_INFINITY, design);
     }
 
     /** The catalyst after {@code hours} at these inlets, laid as the sheet's {@code age_hours} lays it: a bed solve every 100 h. */
@@ -202,7 +269,7 @@ final class HydroReactorWorldTest {
     }
 
     /** {@code stream} as a generator's charge: its temperature, pressure and composition, each tag stated by carrier. */
-    private static FluidDeviceSpec source(EventPathWorld w, FlowStream stream) {
+    static FluidDeviceSpec source(EventPathWorld w, FlowStream stream) {
         var ids = w.model.components();
         var mass = w.model.molecularWeights();
         var moles = stream.amounts();
@@ -210,12 +277,15 @@ final class HydroReactorWorldTest {
         var shares = Arrays.stream(moles).map(n -> n / total).toArray();
         var contents = new LinkedHashMap<String, Map<String, Double>>();
         var tags = stream.tags();
-        if (tags != null)
+        if (tags != null) {
+            // A compound that holds less than its default says so: a tag left out would stand at the default.
+            var defaults = w.model.tagModel().defaults(moles).kg();
             for (int g = 0; g < tags.kg().length; g++) {
                 var by = new LinkedHashMap<String, Double>();
-                for (int c = 0; c < moles.length; c++) if (tags.kg()[g][c] > 0 && moles[c] > 0) by.put(ids.get(c), tags.kg()[g][c] / (moles[c] * mass[c]));
+                for (int c = 0; c < moles.length; c++) if ((tags.kg()[g][c] > 0 || defaults[g][c] > 0) && moles[c] > 0) by.put(ids.get(c), tags.kg()[g][c] / (moles[c] * mass[c]));
                 if (!by.isEmpty()) contents.put(w.model.tagModel().tags().get(g).id(), by);
             }
+        }
         return new FluidDeviceSpec(1, stream.temperature(), stream.pressure(), shares).withContents(contents);
     }
 
@@ -240,6 +310,7 @@ final class HydroReactorWorldTest {
         Arrays.fill(b.moles, 0);
         b.energy = b.gross = b.grossMoles = 0;
         for (var row : b.tags) Arrays.fill(row, 0);
+        Arrays.fill(b.grossTags, 0);
         var conditions = new TreeSet<String>();
         var resting = new TreeSet<String>();
         double[] feed = {Double.POSITIVE_INFINITY, 0}, gas = {Double.POSITIVE_INFINITY, 0};
@@ -270,7 +341,7 @@ final class HydroReactorWorldTest {
         double heat = rig.totals().heat() - heat0, moles = 0, tags = 0, through = 0;
         for (int i = 0; i < n; i++) moles = Math.max(moles, Math.abs(end[i] - start[i] - b.moles[i] - (made[i] - made0[i])) / b.grossMoles);
         double energy = Math.abs(end[n] - start[n] - b.energy - heat) / Math.max(b.gross, Math.abs(heat));
-        for (var row : b.tags) for (double v : row) through = Math.max(through, Math.abs(v));
+        for (double v : b.grossTags) through = Math.max(through, v);
         for (int g = 0; g < q; g++) {
             String id = w.model.tagModel().tags().get(g).id();
             double left = rig.totals().consumed().getOrDefault(id, 0d) - consumed0.getOrDefault(id, 0d);
@@ -318,6 +389,9 @@ final class HydroReactorWorldTest {
                 + " drop=" + shown.readings().pressureDrop() + " feed=" + shown.feedKilogramsPerSecond() + " hydrogen=" + shown.hydrogenKilogramsPerSecond() + " quench=" + Arrays.toString(shown.quenchKilogramsPerSecond())
                 + " cycles=" + watched.cycles() + " tables=" + watched.asked() + " conditions=" + watched.conditions() + " notices=" + shown.notices() + " resting=" + watched.resting()
                 + " feed_range=" + Arrays.toString(watched.feed()) + " effluent_gas_volume=" + Arrays.toString(watched.gas()));
+        var job = rig.w().ledger.reactor(rig.id()).state().inForce();
+        System.out.println("HYDRO_REACTOR_TABLE " + label + " asked at " + job.tick() + " on feed " + mass(rig, job, job.feed()) + " hydrogen " + mass(rig, job, job.hydrogen()) + " quench "
+                + job.quench().stream().map(q -> mass(rig, job, q)).toList() + " kg/s; now " + rig.w().ledger.onlineTick());
         for (var nozzle : ReactorCut.Nozzle.values()) System.out.println("HYDRO_REACTOR_LINE " + label + " " + rig.line(nozzle));
 
         assertTrue(rig.w().held.isEmpty(), label + ": no held island: " + rig.w().held);
@@ -334,6 +408,13 @@ final class HydroReactorWorldTest {
         assertTrue(sulfur / oil <= bench.sulfurLimit(), label + ": the oil leaves with " + sulfur / oil * 1e6 + " ppm sulfur");
         for (int z = 0; z < states.size(); z++) assertEquals(sheet.readings().zoneRise()[z], shown.readings().zoneRise()[z], 2, label + ": zone " + (z + 1) + "'s rise");
         return rig;
+    }
+
+    private static double mass(Rig rig, ReactorUnit.Job job, ReactorUnit.Flow flow) {
+        double kg = 0;
+        var moles = flow.moles();
+        for (int i = 0; i < moles.length; i++) kg += moles[i] * MODEL.molecularWeights()[MODEL.components().indexOf(job.compounds().get(i))];
+        return kg;
     }
 
     /** R-301 on fresh catalyst; what it keeps between two cycles is printed as {@link ReactorMemoryTest} counts it. */
@@ -355,6 +436,42 @@ final class HydroReactorWorldTest {
         var states = aged(bench, 1000);
         for (var state : states) assertTrue(state.coke() > 0 && Math.abs(state.processHours() - 1000) < 1, "worn 1,000 h: " + state);
         proven(bench, states, "R-301 at 1,000 h");
+    }
+
+    /** R-401 on fresh catalyst. */
+    @Test
+    void theResidueReactorMakesItsProduct() throws Exception {
+        var bench = residue();
+        kept(proven(bench, fresh(bench), "R-401 fresh"), "R-401");
+    }
+
+    /** R-501, then R-502 on the oil it leaves, on fresh catalyst. */
+    @Test
+    void theCrackersReactorsMakeTheirProducts() throws Exception {
+        var treater = treater();
+        kept(proven(treater, fresh(treater), "R-501 fresh"), "R-501");
+        var cracker = cracker(treater);
+        kept(proven(cracker, fresh(cracker), "R-502 fresh"), "R-502");
+    }
+
+    /** R-401 on 1,000 h old catalyst, its oil as hot as the sheet then sets it. */
+    @Test
+    void theResidueReactorHoldsItsProductOnCokedCatalyst() throws Exception {
+        var bench = residue();
+        var states = aged(bench, 1000);
+        proven(bench.heated(HydroResidueUnit.COKED_INLET, bench.hydrogen().stream().temperature()), states, "R-401 at 1,000 h");
+    }
+
+    /** R-501, then R-502 on the oil it leaves, on 1,000 h old catalyst and as hot as the sheet then sets them. */
+    @Test
+    void theCrackersReactorsHoldTheirProductsOnCokedCatalyst() throws Exception {
+        var fresh = treater();
+        var old = aged(fresh, 1000);
+        var treater = fresh.heated(HydroCrackerUnit.COKED_INLET, fresh.hydrogen().stream().temperature());
+        proven(treater, old, "R-501 at 1,000 h");
+        var clean = cracker(fresh);
+        var cracker = clean.after(treater, old).heated(clean.feed().stream().temperature(), HydroCrackerUnit.COKED_HYDROGEN_INLET);
+        proven(cracker, aged(clean, 1000), "R-502 at 1,000 h");
     }
 
     /** Prints what the reactor keeps between two cycles, by part; the parts share objects, {@code all} counts each once. */

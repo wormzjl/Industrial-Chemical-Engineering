@@ -1,0 +1,436 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.network.SimulatorResults;
+import com.wormzjl.icheme.science.flowsheet.FlowStream;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.fluid.network.PipeResistance;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
+import com.wormzjl.icheme.testworld.HydroResidueUnit;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The gas purifier as a cut unit in the fluid engine (batch 2026-12-23-test-world-hydroprocessing, PG), at the full rate of the residue
+ * unit's settled sheet: alone, its feed metered to the sheet's stream; and with the drum its gas comes from, a compressor of a set flow on
+ * its product and a purge valve on the drum. Its tables are solved at once.
+ */
+final class PurifierWorldTest {
+    private static final int Y = 64, CYCLE = PurifierOperation.CYCLE_TICKS;
+    private static final FluidThermodynamics MODEL = FluidTestSupport.networkModel();
+    private static final PhysicalFluidTopology.Direction NORTH = PhysicalFluidTopology.Direction.NORTH, SOUTH = PhysicalFluidTopology.Direction.SOUTH, EAST = PhysicalFluidTopology.Direction.EAST,
+            WEST = PhysicalFluidTopology.Direction.WEST;
+
+    /** The residue unit's streams at its purifier, on the settled sheet the simulator at spawn opens. */
+    private record Sheet(FlowStream feed, FlowStream product, FlowStream offGas) {
+        static Sheet read() throws Exception {
+            var body = SheetBody.unpack(HydroResidueUnit.simulatorCase());
+            var streams = SimulatorResults.read(body.results(), FlowsheetFile.read(body.sheet()), MODEL).run().streams();
+            return new Sheet(streams.get(HydroResidueUnit.PURIFIER_FEED), streams.get(HydroResidueUnit.RECYCLE), streams.get(HydroResidueUnit.PURIFIER_OFF_GAS));
+        }
+    }
+
+    private static double bore(String line) {
+        return HydroResidueUnit.SIZED.bore(line);
+    }
+
+    // ---- The rig ----
+
+    /** A purifier at {@code node}, its feed to the south, its product to the north, its off gas to the east, with what its lines booked. */
+    private static final class Rig {
+        final EventPathWorld w;
+        final long id;
+        final ReactorWorldClosureTest.Booked booked;
+
+        Rig(EventPathWorld w, PhysicalFluidTopology.Position node, double set) {
+            this.w = w;
+            w.purifiers();
+            var shape = HydroResidueUnit.SIZED.shape(HydroResidueUnit.PURIFIER);
+            var ports = List.of(new PhysicalFluidTopology.Port(node, SOUTH, PassiveNetwork.PhasePort.BULK), new PhysicalFluidTopology.Port(node, NORTH, PassiveNetwork.PhasePort.BULK),
+                    new PhysicalFluidTopology.Port(node, EAST, PassiveNetwork.PhasePort.BULK));
+            id = w.placePurifier(node, ports, shape.fluidGeometry(), set);
+            booked = new ReactorWorldClosureTest.Booked(w, id) {
+                @Override UnitPorts.Port<?> port(long at) {
+                    return PurifierCut.port(at);
+                }
+            };
+            w.coordinator.ports(IslandCoordinator.Ports.both(IslandCoordinator.Ports.both(w.cut, w.purifiers), booked));
+        }
+
+        PurifierOperation operation() {
+            return w.purifiers.operation();
+        }
+
+        PurifierOperation.Shown shown() {
+            return operation().shown(id);
+        }
+
+        void cycles(int n) {
+            w.runTo(w.ledger.onlineTick() + (long) n * CYCLE);
+        }
+
+        /** Runs {@code n} cycles and gives the unit's readings after each. */
+        List<PurifierOperation.Shown> watch(int n) {
+            var out = new ArrayList<PurifierOperation.Shown>();
+            for (int i = 0; i < n; i++) {
+                cycles(1);
+                out.add(shown());
+            }
+            return out;
+        }
+
+        Long island(PurifierCut.Nozzle nozzle) {
+            return w.registry.portOwner(PurifierCut.identity(id, nozzle, true));
+        }
+
+        /** What the unit's accounts hold: the moles by component, the energy, then each tag by carrier. */
+        double[] held() {
+            int n = w.model.components().size(), q = w.model.tagModel().tagCount();
+            double[] out = new double[n + 1 + q * n];
+            for (var h : w.ledger.purifier(id).holdings()) {
+                for (int i = 0; i < n; i++) out[i] += h.account().moles()[i];
+                out[n] += h.account().energy();
+                var kg = (h.tags() == null ? w.model.tagModel().defaults(h.account().moles()) : AccountTags.onAxis(h.tags(), w.model.tagModel())).kg();
+                for (int g = 0; g < q; g++) for (int c = 0; c < n; c++) out[n + 1 + g * n + c] += kg[g][c];
+            }
+            return out;
+        }
+
+        /** Every component, the energy and every tag over {@code n} cycles: what the lines brought less what they took is what the accounts gained, to 1e-12 of what passed. */
+        void closes(int n, String label) {
+            Arrays.fill(booked.moles, 0);
+            booked.energy = booked.gross = booked.grossMoles = 0;
+            for (var row : booked.tags) Arrays.fill(row, 0);
+            double[] before = held();
+            cycles(n);
+            double[] after = held();
+            int size = w.model.components().size();
+            double moles = 0, tags = 0, through = 0;
+            for (int i = 0; i < size; i++) moles = Math.max(moles, Math.abs(after[i] - before[i] - booked.moles[i]) / booked.grossMoles);
+            double energy = Math.abs(after[size] - before[size] - booked.energy) / booked.gross;
+            for (int g = 0; g < booked.tags.length; g++)
+                for (int c = 0; c < size; c++) {
+                    tags = Math.max(tags, Math.abs(after[size + 1 + g * size + c] - before[size + 1 + g * size + c] - booked.tags[g][c]));
+                    through = Math.max(through, Math.abs(booked.tags[g][c]));
+                }
+            System.out.println("PURIFIER_CLOSURE " + label + " moles=" + moles + " energy=" + energy + " tags_kg=" + tags + " of " + through);
+            assertTrue(moles <= 1e-12, label + ": the components close: " + moles);
+            assertTrue(energy <= 1e-12, label + ": the energy closes: " + energy);
+            assertTrue(tags <= 1e-12 * booked.grossMoles, label + ": the tags close: " + tags);
+        }
+
+        void sound(String label) {
+            for (var nozzle : PurifierCut.Nozzle.values()) if (island(nozzle) != null && !w.held.isEmpty()) System.out.println("PURIFIER_LINE " + nozzle + " " + w.describe(island(nozzle)));
+            assertTrue(w.held.isEmpty(), label + ": no held island: " + w.held);
+            assertEquals(0, w.purifiers.overdrawn(), label + ": no account overdrawn");
+            assertEquals(0, w.purifiers.clamped(), 1e-12, label + ": no account clamped");
+        }
+    }
+
+    private static void line(EventPathWorld w, int x, int z, PhysicalFluidTopology.Direction in, double bore) {
+        w.place(x, Y, z, Kind.PIPE, in, bore);
+    }
+
+    private static void sink(EventPathWorld w, int x, int z, PhysicalFluidTopology.Direction in, double pressure, double bore) {
+        w.place(x, Y, z, Kind.VOID, in, new FluidDeviceSpec(1, 298.15, pressure, FluidDeviceSpec.nitrogen(w.catalog).composition()), bore);
+    }
+
+    /** The purifier with the sheet's feed at {@code rate} kg/s, a void a bar under its product and one a bar under its off gas. */
+    private static Rig alone(Sheet sheet, double rate) {
+        return alone(sheet, rate, HydroResidueUnit.PURIFIER_PRESSURE);
+    }
+
+    /** {@link #alone(Sheet, double)} at product set pressure {@code set}, Pa. */
+    private static Rig alone(Sheet sheet, double rate, double set) {
+        return alone(sheet.feed(), 2e5, rate, set);
+    }
+
+    /** The purifier alone on {@code gas} at {@code rate} kg/s from a generator {@code over} Pa above the gas's own pressure; the product's void a bar under {@code set}, or under the sheet's where it has none. */
+    private static Rig alone(FlowStream gas, double over, double rate, double set) {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), set);
+        double feed = bore(HydroResidueUnit.PURIFIER_FEED), product = bore(HydroResidueUnit.RECYCLE), offGas = bore(HydroResidueUnit.PURIFIER_OFF_GAS);
+        line(w, 0, 1, NORTH, feed);
+        w.place(0, Y, 2, Kind.VALVE, NORTH, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, rate, new UUID(8, 1), 1), null, feed);
+        line(w, 0, 3, NORTH, feed);
+        var from = HydroReactorWorldTest.source(w, gas);
+        w.place(0, Y, 4, Kind.GENERATOR, NORTH, new FluidDeviceSpec(1, from.temperature(), from.pressure() + over, from.composition()).withContents(from.contents()), feed);
+        line(w, 0, -1, NORTH, product);
+        sink(w, 0, -2, NORTH, (set > 0 ? set : HydroResidueUnit.PURIFIER_PRESSURE) - 1e5, product);
+        line(w, 1, 0, EAST, offGas);
+        sink(w, 2, 0, EAST, 4e5, offGas);
+        return rig;
+    }
+
+    private static double mass(double[] moles) {
+        double kg = 0;
+        for (int i = 0; i < moles.length; i++) kg += moles[i] * MODEL.molecularWeights()[i];
+        return kg;
+    }
+
+    private static void print(String label, PurifierOperation.Shown s) {
+        System.out.printf(Locale.ROOT, "PURIFIER %s feed=%.5f product=%.5f off=%.5f kg/s T=%.3f K H2=%.3f lost=%.3f mol/s H2S %.1f -> %.2f ppm %s%n", label, s.feed(), s.product(), s.offGas(), s.temperature(), s.hydrogen(), s.hydrogenLost(),
+                s.sulfideIn() * 1e6, s.sulfideOut() * 1e6, s.notices());
+    }
+
+    // ---- The tests ----
+
+    /** The world makes what the sheet makes; at rest the unit solves nothing. */
+    @Test
+    void theUnitMakesTheSheetsStreams() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(sheet, sheet.feed().mass());
+        rig.cycles(40);
+        for (int i = 0; i < 4; i++) print("alone", rig.watch(1).getFirst());
+        rig.closes(20, "alone");
+        long solved = rig.operation().solved();
+        var shown = rig.watch(20).getLast();
+        print("alone, at rest", shown);
+        System.out.println("PURIFIER tables=" + solved + ", at rest " + (rig.operation().solved() - solved) + "; certified " + Arrays.stream(PurifierCut.Nozzle.values()).filter(n -> rig.w.coordinator.certified(rig.island(n))).toList());
+        rig.sound("alone");
+        assertEquals(solved, rig.operation().solved(), "no table is asked for an unchanged feed");
+        for (var outlet : List.of(PurifierCut.Nozzle.PRODUCT, PurifierCut.Nozzle.REGENERATION_OUTLET)) assertTrue(rig.w.coordinator.certified(rig.island(outlet)), outlet + "'s line rests");
+        assertEquals(sheet.feed().mass(), shown.feed(), .01 * sheet.feed().mass(), "the feed");
+        assertEquals(sheet.product().mass(), shown.product(), .01 * sheet.product().mass(), "the product");
+        assertEquals(sheet.offGas().mass(), shown.offGas(), .01 * sheet.offGas().mass(), "the off gas");
+        assertEquals(sheet.product().temperature(), shown.temperature(), .5, "the outlets' temperature");
+        double hydrogen = sheet.product().amounts()[MODEL.components().indexOf("Hydrogen")];
+        assertEquals(hydrogen, shown.hydrogen(), .01 * hydrogen, "the hydrogen kept");
+    }
+
+    /** A save carries the unit whole, its accounts, its set and its cycle; loaded, it runs on without a stop. */
+    @Test
+    void aSaveCarriesTheUnit() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(sheet, sheet.feed().mass());
+        rig.cycles(20);
+        var before = rig.shown();
+        var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> MODEL);
+        var was = rig.w.ledger.purifier(rig.id);
+        var now = saved.purifiers().get(rig.id);
+        assertNotNull(now, "the unit is saved");
+        for (var nozzle : PurifierCut.Nozzle.values()) {
+            assertArrayEquals(was.held(nozzle).account().moles(), now.held(nozzle).account().moles(), nozzle + "'s moles");
+            assertEquals(was.held(nozzle).account().energy(), now.held(nozzle).account().energy(), nozzle + "'s energy");
+        }
+        assertEquals(HydroResidueUnit.PURIFIER_PRESSURE, saved.active().get(rig.id).spec().purifier().productSet(), "the set pressure");
+        assertEquals(was.state().nextCycle(), now.state().nextCycle(), "the next cycle");
+        assertArrayEquals(was.state().inForce().moles(), now.state().inForce().moles(), "the table's feed");
+        assertEquals(was.state().logs().size(), now.state().logs().size(), "the logs");
+
+        var w = new EventPathWorld(1, saved, rig.w.entries());
+        w.purifiers();
+        w.runTo(w.ledger.onlineTick() + 10L * CYCLE);
+        assertTrue(w.held.isEmpty(), "no held island after the load: " + w.held);
+        var after = w.purifiers.operation().shown(rig.id);
+        print("loaded", after);
+        assertEquals(before.product(), after.product(), 1e-3 * before.product(), "the product after the load");
+        assertEquals(1, w.purifiers.operation().solved(), "the table in force is solved again, and no other");
+
+        // Its facts alone (a state of another format): the accounts stand, the cycle starts again.
+        var store = FluidCheckpointStore.memory();
+        store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(rig.w.entries()), java.util.Optional.of(rig.w.ledger.snapshot()), rig.w.ledger.onlineTick(), key -> key.on(MODEL)));
+        var core = store.image().core().copy();
+        core.putInt("StateFormat", FluidCheckpointCodec.VERSION + 1);
+        CheckpointImages.reseal(core);
+        var loaded = FluidCheckpointStore.memory(new FluidCheckpointCodec.Image(core, store.image().packs())).load(core, key -> key.on(MODEL), EventPathWorld.CATALOG);
+        assertEquals(FluidCheckpointStore.Route.FACTS, loaded.route(), loaded.reason());
+        var facts = new EventPathWorld(1, loaded.world().orElseThrow(), loaded.checkpoint().islands());
+        facts.purifiers();
+        assertArrayEquals(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles(), facts.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles(), "the product's account from the facts");
+        facts.runTo(facts.ledger.onlineTick() + 30L * CYCLE);
+        assertTrue(facts.held.isEmpty(), "no held island on the facts: " + facts.held);
+        assertEquals(before.product(), facts.purifiers.operation().shown(rig.id).product(), .01 * before.product(), "the product on the facts");
+    }
+
+    /** With no set pressure the unit takes nothing and says so; the set given to it starts it. */
+    @Test
+    void aUnitWithNoSetPressureTakesNothing() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(sheet, sheet.feed().mass(), 0);
+        rig.cycles(10);
+        assertEquals(0, rig.shown().feed(), "no feed is taken");
+        assertTrue(rig.shown().notices().getFirst().startsWith(PurifierOperation.NO_SET), "it says why: " + rig.shown().notices());
+        assertEquals(0, rig.operation().solved(), "no table is asked");
+        var r = rig.w.registry.registrations().get(rig.id);
+        rig.w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id, new WorldTopologyLedger.Registration(r.device(), r.spec().withPurifier(new FluidDeviceSpec.Purifier(HydroResidueUnit.PURIFIER_PRESSURE)), r.revision() + 1))),
+                rig.w.ledger.nextIdentity(), null);
+        rig.cycles(30);
+        rig.sound("set given");
+        assertEquals(sheet.product().mass(), rig.shown().product(), .01 * sheet.product().mass(), "the product once it has a set");
+    }
+
+    /** {@code compound} alone at {@code kelvin} and {@code pressure}. */
+    private static FlowStream pure(String compound, double kelvin, double pressure) {
+        var moles = new double[MODEL.components().size()];
+        moles[MODEL.components().indexOf(compound)] = 1;
+        var state = MODEL.flashTP(kelvin, pressure, moles, FluidTestSupport.NEVER::throwIfCancellationRequested);
+        return new FlowStream(kelvin, pressure, moles, state.enthalpy(), mass(moles), state);
+    }
+
+    /** A pure compound that boils between the feed and the off gas has a step in its enthalpy: its table serves it, and the lines run on. */
+    @Test
+    void aPureCompoundThatBoilsOnItsWayRunsOn() {
+        boils("liquid propane", pure("Propane", 298, 11.5e5), 2, 10e5);
+        boils("water that flashes to wet steam", pure("Water", 470, 20.5e5), 2, 19e5);
+    }
+
+    private static void boils(String label, FlowStream feed, double rate, double set) {
+        var rig = alone(feed, 0, rate, set);
+        rig.cycles(20);
+        long before = rig.w.purifiers.operation().nextCycle(rig.id);
+        rig.cycles(20);
+        print(label, rig.shown());
+        System.out.println("PURIFIER " + label + " tables=" + rig.operation().solved());
+        assertEquals(before + 20L * CYCLE, rig.operation().nextCycle(rig.id), label + ": twenty cycles ran");
+        for (var nozzle : PurifierCut.Nozzle.values())
+            assertTrue(rig.w.coordinator.through(rig.island(nozzle), rig.w.ledger.onlineTick() - CYCLE), label + ": " + nozzle + "'s line runs: " + rig.w.describe(rig.island(nozzle)));
+        assertEquals(rate, rig.shown().feed(), .01 * rate, label + ": the feed is taken");
+        assertEquals(rate, rig.shown().product() + rig.shown().offGas(), .01 * rate, label + ": and leaves");
+        assertTrue(rig.shown().notices().isEmpty(), label + ": " + rig.shown().notices());
+        assertTrue(rig.operation().solved() <= 10, label + ": " + rig.operation().solved() + " tables for one feed");
+        rig.closes(10, label);
+        rig.sound(label);
+    }
+
+    /** A feed whose table is refused runs its cycles, says so, and is let in no further than its account's room. */
+    @Test
+    void aRefusedTableShutsTheFeed() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(sheet, sheet.feed().mass());
+        rig.operation().solves((unit, model, job, done) -> {
+            done.accept(new com.wormzjl.icheme.science.purifier.PurifierTable.Refused("the test's"));
+            return true;
+        });
+        rig.cycles(20);
+        double held = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.FEED).account().moles());
+        long asked = rig.operation().solved();
+        rig.cycles(40);
+        double after = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.FEED).account().moles());
+        System.out.println("PURIFIER refused: the feed's account " + held + " kg, 40 cycles later " + after + " kg, tables asked in them " + (rig.operation().solved() - asked));
+        assertTrue(rig.shown().notices().getFirst().startsWith(PurifierOperation.TABLE_REFUSED), "it says why: " + rig.shown().notices());
+        assertEquals(held, after, 1e-6, "the account stands");
+        assertTrue(after <= 4 * sheet.feed().mass() * rig.w.coordinator.time().seconds(CYCLE), "within its room: " + after);
+        assertEquals(asked, rig.operation().solved(), "the same feed is not asked again");
+        rig.sound("refused");
+    }
+
+    /**
+     * The drum, the purifier, a compressor that moves a set flow of its product, and a purge valve that holds the drum. The compressor takes
+     * less than the gas would give it: the product's account fills, the purifier takes less feed, the drum rises to the purge valve's
+     * pressure, and what the compressor leaves goes out there. A slower compressor opens the purge further; its speed back closes it again.
+     */
+    @Test
+    void aCompressorThatTakesLessOpensThePurge() throws Exception {
+        var sheet = Sheet.read();
+        var w = new EventPathWorld();
+        w.runTo(100);
+        double feed = bore(HydroResidueUnit.PURIFIER_FEED), product = bore(HydroResidueUnit.RECYCLE), offGas = bore(HydroResidueUnit.PURIFIER_OFF_GAS), hold = 146e5, gas = sheet.feed().mass();
+        var drum = ReactorWorldClosureTest.at(0, Y, 3);
+        long vessel = w.placeVessel(drum, List.of(new PhysicalFluidTopology.Port(drum, WEST, PassiveNetwork.PhasePort.BULK), new PhysicalFluidTopology.Port(drum, NORTH, PassiveNetwork.PhasePort.VAPOR),
+                new PhysicalFluidTopology.Port(drum, EAST, PassiveNetwork.PhasePort.VAPOR)), 12, 3);
+        // The gas into the drum, metered.
+        line(w, -1, 3, EAST, feed);
+        w.place(-2, Y, 3, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, gas, new UUID(8, 1), 1), null, feed);
+        line(w, -3, 3, EAST, feed);
+        var from = HydroReactorWorldTest.source(w, sheet.feed());
+        w.place(-4, Y, 3, Kind.GENERATOR, EAST, new FluidDeviceSpec(1, from.temperature(), 150e5, from.composition()).withContents(from.contents()), feed);
+        // The purge: a valve that holds the drum.
+        line(w, 1, 3, EAST, .1);
+        long purge = w.place(2, Y, 3, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE, hold, new UUID(8, 2), 1), null, .1);
+        line(w, 3, 3, EAST, .1);
+        sink(w, 4, 3, EAST, 101325, .1);
+        // The purifier, its off gas to fuel, its product through the compressor.
+        line(w, 0, 2, NORTH, feed);
+        line(w, 0, 1, NORTH, feed);
+        var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), HydroResidueUnit.PURIFIER_PRESSURE);
+        line(w, 1, 0, EAST, offGas);
+        sink(w, 2, 0, EAST, 4e5, offGas);
+        line(w, 0, -1, NORTH, product);
+        double full = MODEL.flashTP(sheet.product().temperature(), HydroResidueUnit.PURIFIER_PRESSURE, sheet.product().amounts(), FluidTestSupport.NEVER::throwIfCancellationRequested).vaporVolume();
+        long compressor = compressor(w, .9 * full, product);
+        line(w, 0, -4, NORTH, product);
+        sink(w, 0, -5, NORTH, HydroResidueUnit.LOOP_PRESSURE, product);
+
+        double share = sheet.product().mass() / gas;
+        settled(rig, 45, vessel, purge, hold, gas, .9 * sheet.product().mass(), share, "at 90 %");
+        speed(w, compressor, .7 * full);
+        settled(rig, 20, vessel, purge, hold, gas, .7 * sheet.product().mass(), share, "at 70 %");
+        speed(w, compressor, .9 * full);
+        settled(rig, 20, vessel, purge, hold, gas, .9 * sheet.product().mass(), share, "back at 90 %");
+        rig.closes(10, "with the drum");
+        rig.sound("with the drum");
+    }
+
+    /** After {@code cycles} cycles the compressor takes {@code wanted} kg/s, the purifier's feed is what that needs, the drum stands at {@code hold}, and the purge takes the rest; none of them swings. */
+    private static void settled(Rig rig, int cycles, long vessel, long purge, double hold, double gas, double wanted, double share, String label) {
+        var w = rig.w;
+        for (int i = 0; i < cycles; i++) {
+            rig.cycles(1);
+            if (i % 5 == 4) System.out.printf(Locale.ROOT, "PURIFIER_DRUM %s cycle=%d P=%.4f bar feed=%.4f product=%.4f held=%.3f kg purge=%.4f kg/s %s%n", label, i + 1, pressure(w, vessel) / 1e5, rig.shown() == null ? 0 : rig.shown().feed(),
+                    rig.shown() == null ? 0 : rig.shown().product(), mass(w.ledger.purifier(rig.id) == null ? new double[MODEL.components().size()] : w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles()), purged(w, purge), w.held.isEmpty() ? "" : "HELD " + w.held.getFirst());
+        }
+        double[] feed = {Double.POSITIVE_INFINITY, 0}, vented = {Double.POSITIVE_INFINITY, 0};
+        for (int i = 0; i < 6; i++) {
+            rig.cycles(1);
+            double f = rig.shown().feed(), p = purged(w, purge);
+            feed = new double[]{Math.min(feed[0], f), Math.max(feed[1], f)};
+            vented = new double[]{Math.min(vented[0], p), Math.max(vented[1], p)};
+        }
+        System.out.println("PURIFIER_DRUM " + label + " feed " + Arrays.toString(feed) + " purge " + Arrays.toString(vented) + " kg/s, P=" + pressure(w, vessel) + ", tables " + rig.operation().solved());
+        rig.sound(label);
+        assertEquals(hold, pressure(w, vessel), .2e5, label + ": the purge holds the drum");
+        for (double f : feed) assertEquals(wanted / share, f, .03 * wanted / share, label + ": the feed is what the compressor needs");
+        for (double p : vented) assertEquals(gas - wanted / share, p, .03 * gas, label + ": the purge takes the rest");
+    }
+
+    private static double pressure(EventPathWorld w, long vessel) {
+        return w.coordinator.observe(w.registry.owner(vessel)).graph().reservoirs().stream().filter(n -> n.id() == vessel).findFirst().orElseThrow().state().pressure();
+    }
+
+    /** The purge valve's flow over its island's last step, kg/s. */
+    private static double purged(EventPathWorld w, long valve) {
+        var last = w.coordinator.observe(w.registry.owner(valve)).lastResult().orElse(null);
+        if (last == null) return 0;
+        var graph = last.graph();
+        for (int e = 0; e < graph.pipes().size(); e++) {
+            var pipe = graph.pipes().get(e);
+            if (pipe.control() instanceof FlowControl.ControlValve v && v.source() == FlowControl.ValveSource.PRESSURE) return last.averageMassFlows()[e];
+        }
+        throw new AssertionError("no purge valve");
+    }
+
+    /** A compressor of a set suction flow, m³/s, north of the product's line. */
+    private static long compressor(EventPathWorld w, double flow, double bore) {
+        PhysicalFluidTopology.Position in = ReactorWorldClosureTest.at(0, Y, -2), out = ReactorWorldClosureTest.at(0, Y, -3);
+        var ports = List.of(new PhysicalFluidTopology.Port(in, SOUTH, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.SUCTION),
+                new PhysicalFluidTopology.Port(out, NORTH, PassiveNetwork.PhasePort.BULK, PhysicalFluidTopology.ConnectionRole.DISCHARGE));
+        long id = w.ledger.nextIdentity();
+        var device = PhysicalFluidTopology.Device.builder(id, in, Kind.COMPRESSOR, NORTH, new PipeResistance.Geometry(1, bore, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0), new FlowControl.Compressor(flow, 3)).ports(ports).build();
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(id, new WorldTopologyLedger.Registration(device, FluidDeviceSpec.nitrogen(w.catalog), 0))), id + 1, null);
+        return id;
+    }
+
+    private static void speed(EventPathWorld w, long compressor, double flow) {
+        var r = w.registry.registrations().get(compressor);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(compressor, new WorldTopologyLedger.Registration(r.device().withControl(((FlowControl.Compressor) r.device().control()).withDisplacement(flow)), r.spec(), r.revision() + 1))),
+                w.ledger.nextIdentity(), null);
+    }
+}

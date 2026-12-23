@@ -35,8 +35,10 @@ public final class IslandScheduler {
         BOILER_CYCLE,
         /** A certified island's horizon (rest and steady-flow certificates). */
         CERTIFICATE_HORIZON,
-        /** The trickle-bed reactor units' next cycle (batch 2026-12-11-catalyst-trickle-bed, W2.7): appended last. */
-        REACTOR_CYCLE
+        /** The trickle-bed reactor units' next cycle (batch 2026-12-11-catalyst-trickle-bed, W2.7): then appended last. */
+        REACTOR_CYCLE,
+        /** The gas purifier units' next cycle (batch 2026-12-23-test-world-hydroprocessing, PG): appended last. */
+        PURIFIER_CYCLE
         // Presentation buckets are not entries here: FluidPresentation keeps its one next-bucket tick, checked in
         // O(1) at the end of the world tick so that a bucket sees the events applied in its own tick.
     }

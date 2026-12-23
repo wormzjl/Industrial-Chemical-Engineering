@@ -150,6 +150,10 @@ public final class PhysicalRegistry {
         for(var r:records)if(ReactorCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
             for(var n:ReactorCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port(),n.index(),FlowControl.ControlValve.port(),n.inlet(),n.ordinal()));
             outlets.put(r.device().id(),List.copyOf(list));}
+        // A gas purifier's three: its feed inward, its product and its off gas outward (PurifierCut.Nozzle).
+        for(var r:records)if(PurifierCut.cut(r)){var list=new ArrayList<PhysicalFluidTopology.OutletValve>();
+            for(var n:PurifierCut.Nozzle.values())list.add(new PhysicalFluidTopology.OutletValve(n.port(),n.index(),FlowControl.ControlValve.port(),n.inlet(),n.ordinal()));
+            outlets.put(r.device().id(),List.copyOf(list));}
         for(var r:records)if(DesalterCut.cut(r))
             outlets.put(r.device().id(),List.of(new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_HC,FlowControl.ControlValve.port()),
                     new PhysicalFluidTopology.OutletValve(PassiveNetwork.PhasePort.BOOT_WATER,FlowControl.ControlValve.port()),
@@ -204,7 +208,7 @@ public final class PhysicalRegistry {
         for(var r:topology.latest().values())if(r.device().filter())cakes.putIfAbsent(r.device().id(),emptyFilter);
         var active=topology.active();
         for(var entry:stock.entrySet()){var r=active.get(entry.getKey());if(r!=null&&r.device().fixed()){fixedStates.put(entry.getKey(),entry.getValue());fixedModels.put(entry.getKey(),stockModels.get(entry.getKey()));}}
-        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);
+        addBurnerSinks(active.values(),stock,model);DesalterCut.boundaries(active.values(),stock,model);BoilerCut.boundaries(active.values(),stock,model);ReactorCut.boundaries(active.values(),stock,model);PurifierCut.boundaries(active.values(),stock,model);
         var devices=active.values().stream().map(WorldTopologyLedger.Registration::device).toList();
         // A disconnected filter's ports stand at the ambient (NetworkReduction.ambient), as an empty vessel does.
         var ambient=com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model);
@@ -663,7 +667,7 @@ public final class PhysicalRegistry {
                 componentCakes.put(id,cake);
             }
         }
-        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);
+        addBurnerSinks(component.values(),componentStock,model);DesalterCut.boundaries(component.values(),componentStock,model);BoilerCut.boundaries(component.values(),componentStock,model);ReactorCut.boundaries(component.values(),componentStock,model);PurifierCut.boundaries(component.values(),componentStock,model);
         var compiled=PhysicalFluidTopology.compile(component.values().stream().map(WorldTopologyLedger.Registration::device).toList(),componentStock,componentCakes,
                 com.wormzjl.icheme.science.fluid.network.NetworkReduction.ambient(model),flowmeters,reliefs(component.values()),closedSides(component.values()),fouling(component.values()),outlets(component.values()));
         FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyBatches);FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.topologyEvents,events.size());

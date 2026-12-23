@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A cut unit's line side ({@link DesalterCut}, {@link BoilerCut}, {@link ReactorCut}): its vessel is no node of any island; each
+ * A cut unit's line side ({@link DesalterCut}, {@link BoilerCut}, {@link ReactorCut}, {@link PurifierCut}): its vessel is no node of any island; each
  * of its valved nozzles ends its line at one fixed boundary node ({@link UnitPorts}) with an account behind it, and the unit's
  * cycle takes the inlets' accounts and credits the outlets'. Beyond {@link UnitCut} the three share dated logs: each account
  * keeps what was booked into and out of it (state), so a plan or a cycle reads it as of its own tick, whatever another island

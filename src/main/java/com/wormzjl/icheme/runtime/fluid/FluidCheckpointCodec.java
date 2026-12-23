@@ -267,7 +267,7 @@ public final class FluidCheckpointCodec {
      * totals, recoveries and identity counter) and its state (the queued events, the running columns' engine state), as a unit's two sections. It changes
      * only when the ledger commits, so a save keeps the unit of an unchanged ledger.
      */
-    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters(),world.boilers(),world.towers(),world.reactors()));}
+    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters(),world.boilers(),world.towers(),world.reactors(),world.purifiers()));}
     /**
      * A topology {@link #encodeTopology} wrote, at {@code onlineTick}, validated as the ledger itself validates it. Its
      * pending recoveries' solids are read as records of its basis package, whose model {@code models} gives (asked only
@@ -287,7 +287,7 @@ public final class FluidCheckpointCodec {
         });
         // A running unit takes its engine state back; a state for a unit that is gone or stopped is dropped. A driver takes its
         // speed back (W3); one for a unit that is gone is dropped.
-        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty()&&state.boilers().isEmpty()&&state.towers().isEmpty()&&state.reactors().isEmpty())return snapshot;
+        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty()&&state.boilers().isEmpty()&&state.towers().isEmpty()&&state.reactors().isEmpty()&&state.purifiers().isEmpty())return snapshot;
         var columns=new HashMap<>(snapshot.columns());
         state.columns().forEach((id,saved)->{var u=columns.get(id);if(u!=null&&u.running())columns.put(id,u.withState(saved));});
         var shafts=new HashMap<>(snapshot.shafts());
@@ -304,6 +304,9 @@ public final class FluidCheckpointCodec {
         // A reactor unit takes its cycle state back (state format 58, W2.9); one for a unit that is gone is dropped.
         var reactors=new HashMap<>(snapshot.reactors());
         state.reactors().forEach((id,saved)->{var u=reactors.get(id);if(u!=null)reactors.put(id,u.withState(saved));});
+        // A gas purifier unit likewise.
+        var purifiers=new HashMap<>(snapshot.purifiers());
+        state.purifiers().forEach((id,saved)->{var u=purifiers.get(id);if(u!=null)purifiers.put(id,u.withState(saved));});
         // A held device or shaft part is held again (decision S11, W5c C1): the islands and trains were compiled with it apart.
         var active=snapshot.active();
         if(!state.held().isEmpty()) {
@@ -316,7 +319,7 @@ public final class FluidCheckpointCodec {
             active=Map.copyOf(holding);
         }
         return new WorldTopologyLedger.Snapshot(snapshot.onlineTick(),snapshot.nextIdentity(),active,snapshot.events(),snapshot.constructed(),snapshot.destroyed(),snapshot.basis(),
-                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters),snapshot.buffers(),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors));
+                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters),snapshot.buffers(),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors),Map.copyOf(purifiers));
     }
     /** The facts of a topology unit; facts this build cannot read refuse the world. */
     static FluidFacts.World worldFacts(byte[] data,Sections s) {

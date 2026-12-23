@@ -97,6 +97,7 @@ class EventPathWorld {
                     if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                     if(DesalterCut.cut(unit))return cut==null?Set.of():cut.compoundsOf(port);
                     if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
+                    if(PurifierCut.cut(unit))return purifiers==null?Set.of():purifiers.compoundsOf(port);
                     return Set.of();
                 }
                 var column=columns==null?Set.<String>of():columns.compounds(port);var converter=converters==null?Set.<String>of():converters.compounds(port);
@@ -127,6 +128,22 @@ class EventPathWorld {
         reactors=new ReactorCut(ledger,coordinator,registry::portOwner,model);
         coordinator.ports(boilers==null?IslandCoordinator.Ports.both(cut,reactors):IslandCoordinator.Ports.both(cut,IslandCoordinator.Ports.both(boilers,reactors)));
         return reactors;
+    }
+    /** The gas purifier units, where a test runs them ({@link #purifiers()}; batch 2026-12-23-test-world-hydroprocessing, PG). */
+    PurifierCut purifiers;
+    /** Runs the purifier units beside the desalters, as FluidWorldAuthority wires them; tables solved at once. */
+    PurifierCut purifiers() {
+        purifiers=new PurifierCut(ledger,coordinator,registry::portOwner,model);
+        coordinator.ports(IslandCoordinator.Ports.both(cut,purifiers));
+        return purifiers;
+    }
+    /** A gas purifier as a structure registers it: an empty reservoir of {@code geometry} with its ports and its product's set pressure, Pa. */
+    long placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,double set) {
+        long id=ledger.nextIdentity();
+        var device=PhysicalFluidTopology.Device.builder(id,node,Kind.RESERVOIR,PhysicalFluidTopology.Direction.NORTH,new PipeResistance.Geometry(1,.05,PipeResistance.DEFAULT_ROUGHNESS_METRES,0),new FlowControl.Passive()).ports(ports).build();
+        var spec=new FluidDeviceSpec(geometry.capacity(),298.15,101325,FluidDeviceSpec.nitrogen(catalog).composition(),SlurryFeed.NONE,geometry.height(),false,geometry,null).withPurifier(new FluidDeviceSpec.Purifier(set));
+        registry.submit(List.of(new WorldTopologyLedger.Edit(id,new WorldTopologyLedger.Registration(device,spec,0))),id+1,null);
+        return id;
     }
     /** A trickle-bed reactor as a structure registers it (W2.1): an empty reservoir of {@code geometry} with its ports and its reactor facts. */
     long placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor) {
@@ -260,6 +277,7 @@ class EventPathWorld {
         if(cut!=null)cut.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(boilers!=null)boilers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(reactors!=null){reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));reactors.operation().submitSteps(edits->registry.submit(edits,ledger.nextIdentity(),null));}
+        if(purifiers!=null)purifiers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();
         if(ledger.hasPendingEvents()){registry.applyPending();coordinator.pumpIfUseful();}

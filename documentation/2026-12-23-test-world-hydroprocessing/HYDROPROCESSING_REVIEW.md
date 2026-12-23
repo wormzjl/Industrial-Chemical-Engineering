@@ -587,7 +587,127 @@ Run once on the final law: the 741 lines `affected.mjs select` named since `391c
 
 - `EquipmentInfoCoverageTest`: the adsorber set is modelled in the simulator and still stood on the shape-only list. Taken off (`EquipmentInfo.SHAPE_ONLY`); the classes that reaches passed. Between step 1 and
   step 2 its item no longer says "shape only", while an adsorber in the world still passes nothing.
-- **`HydroLoopWorldTest` (P4a's rig) holds an island and still fails.** Not a file of this package, left as it is. Measured with a copy of the rig: with the old stored case, only the make-up moved from 30 to
-  26.75 mol/s holds it while the loop fills ("Liquid root absent: a liquid of a node with a vapour has only a vapour-like root at 422 K, 46 bar"); only the small lines at 0.025 m for 0.05 m hold it at once
-  ("Newton line search stalled", "Singular Newton Jacobian"). The new air cooler is not the cause. A fault of the fluid step at a start, reported to the main thread.
+- **`HydroLoopWorldTest` (P4a's rig) holds an island and still fails.** Not a file of this package, left as it is. Measured with a copy of the rig, which passes on the old
+  stored case, 30 mol/s of make-up, small lines of 0.05 m and the old air cooler: any one of the four moved alone holds it. The new case, the new cooler and 26.75 mol/s each hold it while it fills ("Liquid root
+  absent: a liquid of a node with a vapour has only a vapour-like root" near 422 K and 46 bar); small lines of 0.025 m hold it at once ("Singular Newton Jacobian"). The new cooler and 26.75 mol/s together do not.
+  With the new case and cooler it holds at 30 mol/s and 0.05 m too, so numbers of its own would not mend the test. Fault 12 of the plan. A fault of the fluid step at a start, reported to the main thread.
 - `HydroReactorWorldTest` (R-301 alone) passes on the new streams. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit, where "adsorber" joins `SimulatorColumnsTest`'s list of types.
+
+## PG, step 2: the gas purifier in the world
+
+An adsorber set built in the world is now a gas purifier. It takes a feed, a product pressure the player sets, and makes the split of the sheet's block. Alone at U-400's full rate it gives the sheet's
+numbers, headless and in the game, and holds nothing. With a drum, a compressor of a set flow and a purge valve it behaves as the plan says: what the compressor leaves goes out by the purge.
+
+### How it works
+
+- **A cut unit on `LoggedUnitCut`**, three nozzles, three accounts, a cycle every 100 ticks. No vessel stands on an island. The feed enters 0.5 bar over the product's set, the off gas leaves at 5 bar.
+- **One temperature.** Each cycle splits what its feed's account took and finds the outlets' temperature on a table: both outlets' energy as lines in temperature, solved on a worker. What the product does
+  not carry leaves with the off gas, so nothing is lost to the table.
+- **At rest it solves nothing.** The table is asked again only when the feed's shares move by more than 1e-4 or its energy by 1.5 J/mol, which is 0.05 K of a gas.
+- **A pure compound that boils on its way** has a step in its enthalpy. The table stands at the step, the off gas carries the energy that is open there, and the slopes are read beside the step.
+- **One answer a feed.** A cycle that got an answer for its feed runs on it, a table or a refusal. A refused feed is not asked again, and the room of its account shuts its valve.
+- **A full product account throttles the feed.** An outlet whose line takes under 98 % of what it is offered bounds the feed to what that line takes. The feed opens at most twofold a cycle, from 0.01 kg/s.
+- **No set pressure:** the unit takes nothing and says so. A new adsorber set starts there.
+
+### Measured
+
+Alone, the feed metered to the sheet's 2.664 kg/s (`PurifierWorldTest`, headless; GameTest batch `hydro-purifier`, the structure placed in the game):
+
+| | Sheet | Headless | In the game |
+|---|---|---|---|
+| Feed, product, off gas | 2.6638, 1.9160, 0.7478 kg/s | 2.6638, 1.9160, 0.7478 | 2.6638, 1.9160, 0.7478 |
+| Outlets' temperature | 317.79 K | 317.83 K | 317.83 K |
+| Hydrogen lost | 9.6 mol/s | 9.6 | 9.6 |
+| Hydrogen sulfide, feed to product | 20,792 to 21.5 ppm | the same | the same |
+
+- Tables solved: 1 from the start to the end of the run, 0 of them at rest. Closure over 20 cycles: 1e-18 of the moles that passed, 7e-18 of the energy.
+- The product's and the off gas's lines rest. **The feed's line does not** ("the interval flushed a trace component"): the engine certifies no line in which a trace is being flushed. The trace is
+  `crude_pc11` and `crude_pc12`, 2e-26 and 5e-41 of the feed's moles, about 6e-24 and 1.6e-38 mol a flush; the rule is `PassiveIntervalSolver.TRACE_FLUSH_FRACTION`, 1e-24 of a node's amount (measured). A rule of the engine, left as it is; it costs one line's plain step an interval.
+
+With the drum and the purge set to 146 bar, the compressor's flow set as a share of the sheet's product:
+
+| Compressor | Feed taken | Purge | Drum |
+|---|---|---|---|
+| 90 %, still settling | 2.37 kg/s | 0.26 kg/s | 146.000 bar |
+| 70 % | 1.86 kg/s | 0.80 kg/s | 146.000 bar |
+| back to 90 % | 2.40 kg/s | 0.27 kg/s | 146.000 bar |
+
+No hold and no swing in any of the three. While the drum still settles its gas moves a little every cycle, so most cycles ask a table (24 in 26 cycles at 70 %, 11 in 26 back at 90 %).
+
+### The page and the saves
+
+- **Page:** the product pressure first, then flows, hydrogen kept and lost, and hydrogen sulfide in and out; a figure of two beds with the three working nozzles; the streams' compositions at the right.
+  Rendered at 464 by 254 and at the 320 by 240 window in both themes (`-Donly=process-equipment-overview-remaining-purifier`); not seen in a client.
+- **DCS:** none. The kind has no data socket (`EquipmentServices.serviced`), so no tile of it can appear on the plant sheet.
+- **Saves:** the unit and its set are appended inside facts schema 37 and its cycle state inside state format 58, no new number; corpus image `schema-37-purifiers`. A save, a load and a load from the facts alone all run on.
+- **Wire:** `icheme-49`, one field in the fluid menu's controls.
+
+### Choices open to veto
+
+- **The purifier's wall does not wear.** Its page shows no Corrosion. A placeholder; the reactors' and columns' walls do wear.
+- **`UnitPorts` accepts a unit of three ports.** It asked for four before; the purifier has three. No other unit changes.
+- **The adsorber's layout revision rises from 2 to 3.** The set registers at the foot of its first bed, so one cell turns from inside to shell; nozzles and boxes stay. A placed set refreshes itself.
+- **The regeneration gas inlet carries nothing** and is not on the page. A pipe laid to it stays closed.
+- **The set pressure is a stored fact, not yet a controller's handle.** A control loop cannot move it.
+- **No tile on the plant sheet** until the adsorber gets a data socket. The tile written first was taken out again.
+
+### Tests
+
+Run on this package with the batch branch (main 0.44.10) merged in: the 1,085 lines `affected.mjs select` named since `3daa57b23`, after a first run of the 1,127 since `b7af8d499`. One test fails:
+`HydroLoopWorldTest`, fault 12, red until the step is mended.
+
+The first run also found the adsorber's layout without its new revision (`EquipmentLayoutGoldenTest`) and a tutorial line of over 14 words (`TutorialTextTest`). Both are fixed and passed in the second.
+**The review's findings, fixed after that:**
+
+| Finding | What was wrong | Now | Test |
+|---|---|---|---|
+| Apply never sent the product pressure | the screen's rule listed the sets by hand and lacked this one, so no player could start the unit | `Controls.sentByApply` answers for every set | `ControlsApplyTest` goes over the record's own components: a new one with no answer fails it |
+| Liquid propane, flashing water or liquid carbon dioxide stopped the three lines for good | the table read its own feed up to 1 K off, over its 0.05 K, and was asked for ever | the table serves its own job exactly; one answer a feed | `PurifierTableTest`; `PurifierWorldTest`: propane leaves at 274.9 K, water at 425.0 K, one table each |
+| With a table refused the feed's account grew without a bound | the intake read the outlets alone | times the account's own room | `PurifierWorldTest`: the account stands over 40 cycles, no table asked in them |
+
+Picks after these fixes: the 326 lines named since `7c1a2cefe`, which hold P3b's tests too, all of them in `test`, `holdGates` and `columnGates`; two fail, both R-502 headless on
+fault 13 (P3b below). `HydroLoopWorldTest` was named and left out of the run: it is red on fault 12, which nothing here touches. The page's Apply was not seen in a client.
+
+GameTest batches `hydro-purifier` and `hydro-reactor` pass. `PurifierWorldTest` (12 s) runs in `holdGates`. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit.
+
+## P3b. R-401, R-501 and R-502 alone, headless and in the game
+
+Branch `claude/hydro-p1-engine-c5d66e`, commit `3b6b554c8`. No engine code changed. R-401 and R-501 make what their sheets say. R-502 is red headless on a fault in the engine (below).
+
+**Added.** Four headless cases in `HydroReactorWorldTest` (fresh, and 1,000 h old at the sheet's hotter inlets), three GameTests in batches of their own (`hydro-reactor-residue`, `-treater`,
+`-cracker`). A stored sheet keeps no contents, so R-502's oil carries what R-501's bed leaves in it, and the recycle gases' trace of cuts carries nothing. On that, the test's own solve of
+each fresh bed equals the stored sheet's (rises within 0.02 K, sulfur within 1 %).
+
+**Measured** (rises by zone, K)
+
+| | Sheet | Headless | Game |
+|---|---|---|---|
+| R-401 fresh | 38.8 / 52.3 / 44.8 / 32.3 | 38.5 / 50.4 / 44.1 / 34.1 | 38.8 / 52.2 / 44.8 / 32.4 |
+| R-401, 1,000 h | 54.1 / 51.7 / 31.0 / 21.8 | 53.5 / 50.8 / 30.8 / 22.0 | not run |
+| R-501 fresh | 49.3 / 47.3 / 25.1 / 6.5 | 49.2 / 47.3 / 25.1 / 6.5 | 48.9 / 47.4 / 25.3 / 6.5 |
+| R-501, 1,000 h | 55.3 / 34.9 / 20.6 / 8.4 | 55.3 / 34.8 / 20.6 / 8.4 | not run |
+| R-502 fresh | 7.7 / 6.7 / 5.4 / 3.9 | **3.0 / 3.2 / 3.1 / 2.9** | 7.5 / 6.5 / 5.3 / 3.9 |
+| R-502, 1,000 h | 5.7 / 5.0 / 4.4 / 3.5 | **2.5 / 2.6 / 2.4 / 2.3** | not run |
+
+Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.021), R-502 0.003 (0.003). No held island, no account overdrawn or clamped, no `DRY_ZONE`, `TABLE_REFUSED` or
+`EFFLUENT_FULL`. Closure over 20 cycles, per unit of what passed: at most 3e-16 on moles and energy, 5e-14 on tags.
+
+**Fault found, not fixed here: the bed's table does not see the oil's nitrogen**
+
+- Expected: at 0.19 ppm nitrogen R-502's cracking runs at 0.90 of its clean rate, `1 / (1 + 0.6 N)`.
+- Found (measured): the table was asked at tick 737, when the oil still held 5.5 ppm (0.23). The oil went on falling and no other table was asked up to tick 6,000.
+- Cause (read): `BedBands.check` compares moles, temperature, flow, quench and activity, no contents.
+- The game's run passes because another band moved later there. So the result depends on how the unit was started.
+- The 575 ppm at the start is the line's first fill at the cuts' default contents (candidate, not checked).
+
+**Smaller points**
+
+- R-401 headless stands up to 1.9 K off its sheet. Its table was asked at 34.7 kg/s of oil and the feed settled at 32.0, inside the 20 % flow band. The limit is 2 K.
+- The game test now waits until the bed reads the sheet's rises for 30 cycles in a row. The test server ticks far faster than a table is solved, so the start's table can stay for thousands of
+  ticks there; watched too early, R-401 read 57 K for 52.
+- The tag closure is now per unit of each tag's gross flow, as for moles and energy. Before it was per unit of the net flow, and R-502 at 1,000 h read 1.3e-12. What is missed is 3e-12 kg of
+  refractory sulfur. `UnitCut.shiftedTags` raises a tag below 0 to 0 without booking it (read); that this is the cause here is a candidate.
+- Kept between two cycles, without the logs (measured): R-301 19,624 B, R-401 39,024 B, R-501 31,984 B. `ReactorMemoryTest` gates its own reactor at 32,768 B; these are printed, not gated.
+
+**Tests.** `HydroReactorWorldTest`: 4 of 6 pass, R-502's two are red. GameTests `hydro-purifier` and the four reactor batches: 5 of 5. The picks are not run yet: they wait for the decision on
+the fault.

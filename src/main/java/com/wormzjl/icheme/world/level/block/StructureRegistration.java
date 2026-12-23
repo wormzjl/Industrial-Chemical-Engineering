@@ -150,6 +150,9 @@ final class StructureRegistration {
             var record = shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR
                     ? world.placeReactor(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(),
                     com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(shape, sent))
+                    // An adsorber set is a gas purifier unit, with no set pressure until the player gives it one.
+                    : shape.kind() == EquipmentShape.Kind.ADSORBER
+                    ? world.placePurifier(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), FluidDeviceSpec.Purifier.NONE)
                     : shape.kind() == EquipmentShape.Kind.SHELL_BOILER
                     ? world.placeBoiler(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(), shape.fluidGeometry(), com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(shape))
                     : world.placeVessel(Positions.of(level, node), ports(level, vessel), shape.volume(), shape.levelHeight(),
@@ -396,8 +399,10 @@ final class StructureRegistration {
     static List<PhysicalFluidTopology.Port> ports(EquipmentShape shape, BlockPos origin, java.util.function.Function<BlockPos, PhysicalFluidTopology.Position> at) {
         var ports = new ArrayList<PhysicalFluidTopology.Port>();
         // A trickle-bed reactor's four ports by role (W2.2): FEED, HYDROGEN and QUENCH the first, second and third BULK port, the
-        // EFFLUENT its LIQUID port, whatever order the drawing lists its nozzles in.
-        var reactorPorts = new java.util.TreeMap<Integer, PhysicalFluidTopology.Port>();
+        // EFFLUENT its LIQUID port, whatever order the drawing lists its nozzles in. A gas purifier's three likewise, all BULK:
+        // FEED, PRODUCT and REGENERATION_OUTLET, its off gas (PurifierCut.Nozzle); its other nozzles register no port.
+        boolean purifier = shape.kind() == EquipmentShape.Kind.ADSORBER;
+        var unitPorts = new java.util.TreeMap<Integer, PhysicalFluidTopology.Port>();
         var nozzles = shape.nozzles();
         var passages = new java.util.HashSet<EquipmentShape.Role>();
         for (var side : HeatSides.of(shape)) { passages.add(side.inlet()); passages.add(side.outlet()); }
@@ -440,19 +445,31 @@ final class StructureRegistration {
             if (shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
                 int rank = switch (nozzles.get(port.nozzle()).role()) { case FEED -> 0; case HYDROGEN -> 1; case QUENCH -> 2; case EFFLUENT -> 3; default -> -1; };
                 if (rank < 0) continue;
-                reactorPorts.put(rank, new PhysicalFluidTopology.Port(at.apply(cell), face, rank == 3 ? PassiveNetwork.PhasePort.LIQUID : PassiveNetwork.PhasePort.BULK, role));
+                unitPorts.put(rank, new PhysicalFluidTopology.Port(at.apply(cell), face, rank == 3 ? PassiveNetwork.PhasePort.LIQUID : PassiveNetwork.PhasePort.BULK, role));
+                continue;
+            }
+            if (purifier) {
+                int rank = switch (nozzles.get(port.nozzle()).role()) { case FEED -> 0; case PRODUCT -> 1; case REGENERATION_OUTLET -> 2; default -> -1; };
+                if (rank >= 0) unitPorts.put(rank, new PhysicalFluidTopology.Port(at.apply(cell), face, PassiveNetwork.PhasePort.BULK, role));
                 continue;
             }
             ports.add(new PhysicalFluidTopology.Port(at.apply(cell), face, phase, role));
         }
+        if (purifier) {
+            if (unitPorts.size() != 3) {
+                com.wormzjl.icheme.IChemE.LOGGER.error("purifier status=NOZZLE_MISSING roles={}: a gas purifier needs FEED, PRODUCT and REGENERATION_OUTLET; it registers no ports", unitPorts.keySet());
+                return List.of();
+            }
+            return List.copyOf(unitPorts.values());
+        }
         if (shape.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR) {
             // The engine reads a reactor's nozzles by their class and order (ReactorCut.Nozzle): with one role missing a later
             // port would take its place, so a drawing without all four registers none (review W2R-13).
-            if (reactorPorts.size() != 4) {
-                com.wormzjl.icheme.IChemE.LOGGER.error("reactor status=NOZZLE_MISSING roles={}: a trickle bed needs FEED, HYDROGEN, QUENCH and EFFLUENT; it registers no ports", reactorPorts.keySet());
+            if (unitPorts.size() != 4) {
+                com.wormzjl.icheme.IChemE.LOGGER.error("reactor status=NOZZLE_MISSING roles={}: a trickle bed needs FEED, HYDROGEN, QUENCH and EFFLUENT; it registers no ports", unitPorts.keySet());
                 return List.of();
             }
-            return List.copyOf(reactorPorts.values());
+            return List.copyOf(unitPorts.values());
         }
         return ports;
     }
@@ -827,7 +844,8 @@ final class StructureRegistration {
                         // A shell boiler (WP4) keeps its set points, its area, rating and heater the drawing's; any other vessel its own.
                         .withBoiler(vessel.shape().kind() == EquipmentShape.Kind.SHELL_BOILER ? com.wormzjl.icheme.runtime.fluid.ShellBoilers.boiler(spec.boiler(), vessel.shape()) : spec.boiler())
                         // A trickle-bed reactor (W2.1) keeps its design, sets and pressure steps, its layout the drawing's.
-                        .withReactor(vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(spec.reactor(), vessel.shape()) : spec.reactor()));
+                        .withReactor(vessel.shape().kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? com.wormzjl.icheme.runtime.fluid.ShellReactors.reactor(spec.reactor(), vessel.shape()) : spec.reactor())
+                        .withPurifier(spec.purifier()));
         if (oldNode != null && !oldNode.equals(node) && level.getBlockEntity(oldNode) instanceof EquipmentShellBlockEntity old && old.fluidIdentity() == device.id()) old.releaseIdentity();
         if (level.getBlockEntity(node) instanceof EquipmentShellBlockEntity entity && entity.fluidIdentity() != device.id()) entity.bindIdentity(device.id());
         ShaftParts.structure(level, vessel.origin(), vessel.shape(), device.id());
