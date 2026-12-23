@@ -956,6 +956,23 @@ public final class ControlExamples {
         return new ProgramDraft(true, nodes, wires);
     }
 
+    /** A trip on one shutoff valve: a flow under {@code low}, kg/s, while {@code armed}, shuts it, and it stays shut until the switch goes off; the switch off, it stands open. */
+    static ProgramDraft trip(UUID flow, long valve, double low, boolean armed) {
+        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_SWITCH);
+        var nodes = List.of(
+                new ProgramDraft.Node(new Block.Tag("flow", flow, Dimension.MASS_FLOW), 0, 0, null),
+                new ProgramDraft.Node(new Block.Constant("low", Dimension.MASS_FLOW, low), 0, 40, null),
+                new ProgramDraft.Node(new Block.Toggle("armed", armed), 0, 90, null),
+                new ProgramDraft.Node(new Block.Compare("below", Block.Compare.Mode.BELOW, 0, false), 120, 0, null),
+                new ProgramDraft.Node(new Block.Not("off"), 120, 90, null),
+                new ProgramDraft.Node(new Block.Latch("tripped"), 230, 30, null),
+                new ProgramDraft.Node(new Block.Not("run"), 340, 30, null),
+                new ProgramDraft.Node(new Block.Handle("fuel", out.id(), Block.Handle.Fail.HOLD, 0), 440, 42, out));
+        var wires = List.of(new Wire("flow", 0, "below", 0), new Wire("low", 0, "below", 1), new Wire("armed", 0, "off", 0), new Wire("below", 0, "tripped", 0),
+                new Wire("off", 0, "tripped", 1), new Wire("tripped", 0, "run", 0), new Wire("run", 0, "fuel", 0));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
     /** The program of {@code draft} for a check: its pure blocks and wires. */
     static Program program(ProgramDraft draft) {
         return draft.program();

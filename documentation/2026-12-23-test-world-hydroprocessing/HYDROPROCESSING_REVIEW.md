@@ -836,7 +836,7 @@ The runs used patched copies of the engine's classes under `tmp/p1/f12/`; `src` 
 ## P4r. U-300's plant in the game
 
 Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself and runs to the sheet's numbers. Faults 14, 16 and 18 are built here. With them the
-**committed engine** runs the whole review for the first time, but after the feed's outage K-301 needs some 19,000 ticks to come back: fault 9 is still open. With its prototype K+R (`0df14408e`, scratch, since
+**committed engine** runs the whole review for the first time, but after the feed's outage K-301 needs some 26,000 ticks to come back: fault 9 is still open. With its prototype K+R (`0df14408e`, scratch, since
 withdrawn) both upsets pass at once.
 
 **Added**
@@ -857,12 +857,13 @@ withdrawn) both upsets pass at once.
   The motors of K-401, K-501 and K-502 need the same check. It gives 104 kW at 493 rpm (83 kW without X-301). With 20 % spare that is 125 kW, so 160 kW stays.
 - A-301 holds 45 C by its own outlet control. With none it cooled to 33 C.
 - The make-up and the wash water stand open behind shut valves from the start. Hot gas from the filling (140 C) is swept out through the purge before K-301 starts.
-- K-301 is raised in steps, 1/32 of its flow and then twofold, each time X-301 gives the share. Asked for all of its flow at once, K-301 starved, ran up to 1,200 rpm and tripped at 709 kW on the first full gas.
+- K-301 is raised in steps, 1/32 of its flow and then twofold (`HydroUnitStart.compressorBehindPurifier`, for U-400 too). Asked for all of its flow at once, K-301 starved, ran up to 1,200 rpm and tripped at 709 kW on
+  the first full gas. X-301 gives up to 2.7 times its share for a cycle or two before it falls back, so a step waits until K-301 takes its share and X-301 gives that and at most 15 % more for three cycles on end.
 - **The reading that serves is X-301's product flow, for each step, not for the start itself.** X-301 gives nothing while nothing takes its product (read: its feed's bound is what its line takes), so K-301 has to
   turn first.
-- **What holds the start:** the steps take some 2,000 ticks (2,270 with K+R). X-301's own law needs 600 of them. The rest is K-301: some 400 ticks until the first gas comes, then its speed, and X-301 cuts its feed back at
-  each step to what K-301 took. The drum's pressure is not it: D-301 stands at its set throughout. K-301 shows its current limit meanwhile, mostly at 15 to 80 kW.
-- **Oil goes in only on hydrogen**, a step every unit can take (`HydroUnitStart.hydrogenBeforeOil`): the reactor's hydrogen port has 90 % of the sheet's flow for three cycles on end, read at the port. The
+- **What holds the start:** the steps take 4,670 ticks, 2,070 without the wait. X-301's own law needs 600 of them. The rest is K-301: some 400 ticks until the first gas comes, then its speed, and X-301 cuts its feed back at
+  each step to what K-301 took. The drum's pressure is not it: D-301 stands at its set throughout.
+- **Oil goes in only on hydrogen**, a step every unit can take (`HydroUnitStart.hydrogenBeforeOil`): the reactor's hydrogen port has 95 % of the sheet's flow for three cycles on end, read at the port. The
   make-up stands at its running set before it, since the filling's larger make-up alone gives 0.55 kg/s for the 0.51 needed.
 - D-302's level is held by what T-301 takes, from a controller box cabled to both.
 
@@ -890,11 +891,28 @@ withdrawn) both upsets pass at once.
 - **Sulfur at R-301's nozzle rises with the catalyst's age, not with hydrogen sulfide.** Measured: from tick 7,400 to 21,300 the oil's sulfur goes from 0.05 to 0.085 ppm (sheet: 0.06), the zones' activity from 0.985 to
   0.899, and the hydrogen sulfide in D-301's gas stands at 6,000 ppm, then 5,800. At the run's end it is 0.145 ppm at an activity of 0.83.
 
-**The same review on the committed engine** (no K+R, one run)
-- Start: one hold at tick 4,646, as the first oil goes in; the network runs again at the next try. D-301 47.00 bar, diesel 20.9 to 21.0 kg/s, 7.7 falling to 4.5 ppm, naphtha 1.32.
-- Feed off and back: D-301 no lower than 46.50 bar, but K-301 falls to 135 rpm at its current limit. R-301 gets 0.12 to 0.2 kg/s of hydrogen for its 0.51, and creeps back over some 19,000 ticks. The diesel's sulfur reaches
-  1,750 ppm. No bed over 341 C.
-- Wash water off and back: D-301 no lower than 46.50 bar.
+**The same review on the committed engine** (no K+R; the last of two runs, with the settled steps)
+- **It passes:** the unit starts by itself and takes both upsets with no trip and no stall. Start: one hold at tick 7,246, as the first oil goes in; the network runs again at the next try. Bed at most 333 C, D-302 at most 7.00 bar, recycle
+  98.9 % hydrogen or more. At its end 20.96 kg/s of diesel at 5.6 ppm and 1.35 of naphtha.
+- **D-301's lowest:** 46.50 bar in the feed's outage and in the wash water's.
+- **But the feed's outage costs it some 26,000 ticks of hydrogen.** K-301 falls to 120 rpm at its current limit, R-301 gets 0.12 kg/s for its 0.51, and creeps back. The diesel reaches 2,130 ppm and is back at 5 ppm after 18,600
+  ticks. The wash water's outage adds 1,075 ppm for some 19,000 ticks, by the next paragraph's cause.
+- All 68 reports close within 5.2e-7 of the feed, both outages included.
+
+**Why K-301 stays at its current limit: the loop is short of gas** (measured on a replay from the run's end save, within 2 % of the logged powers)
+- Expected: D-301 at 47 bar feeds X-301, whose feed end stands at 46.5 bar, and K-301 takes all of X-301's product at 46 bar.
+- Found: the outage left D-301 at 46.5 bar. X-301 then gives only what comes round. K-301 asks for more, so it pulls its own suction down to 42.5 to 42.7 bar, 3.4 below the set, until its motor is at its limit. Its discharge
+  stays at 51.4 bar.
+- It stays short because the make-up is a set flow, 0.0539 kg/s, with only 0.004 to spare over what the unit uses.
+- Where the gas went (measured): some 10 kg more into R-301 than out of D-301, 21 kg out of X-301's accounts, 8 kg through the purge at the return. What starts it, a candidate: the buffers' oil replaced by gas (fault 9).
+- Decided 2026-12-24, being built: the make-up follows D-301's pressure and K-301's shortfall (plan, "Why it is built this way").
+
+**Found, not built: an edit fills its lines with untreated oil's sulfur**
+- Expected: a line filled again beside a drum of treated oil holds treated oil. Found: when the wash water is shut, the lines' sulfur goes from 7.2 to 14.2 kg in that tick, and D-301's oil from 6 to 188 ppm two cycles later. Neither the
+  separator's temperature nor the beds changed.
+- Cause (read, and a small case, `MintContents`): `PassiveNetwork.mintJunctions` sizes a junction from the balance's state and gives it no contents, so it holds its compounds' default ones. A supply of crude at 150 ppm fills its two
+  fittings at 15,000.
+- It explains the 22 ppm after the wash water's return with K+R. There is one more rise at tick 56,100 of this run, with no edit of the review; not traced.
 
 **The wash water's upset on the two forms of fault 9** (whole unit before X-301 and before faults 16 and 18, factor 4)
 
@@ -950,7 +968,7 @@ Then once more over the merge `1a60c76fa`, the batch's faults 10 to 12, and faul
 **The 68 watch seeds, once, at `11d694447`:** 63 run clean; 60 on the stored lane of `main`. Cold 226 and 514 and coking 6, 279 and 621 hold, the same five as with faults 10 and 12 alone. No fill reached the bound of four
 rounds.
 
-**Not verified.** The reviews on the final form of fault 9. Why the oil in D-301 holds up to 22 ppm of sulfur after the wash water's return. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
+**Not verified.** The reviews on the final form of fault 9. What fills the lines anew at tick 56,100. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
 
 ## Faults 12 and 10, built, and the floor of the sulfur band (P1's thread, 2026-12-24)
 
@@ -1078,3 +1096,49 @@ again and again. A step now waits until the product has stood for three cycles a
 
 **Checked:** `review-hydro-residue-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascade's and P-402's settings are accepted, R-401 takes the 1,000 h catalyst.
 The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's own rig world was not built again. **Not run:** the whole unit's reports, the outage, the aged start, the counters at rest. They need fault 22.
+
+## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
+
+**The rig is built and every nozzle joins; its start is written and compiled, not run.** The start waits for faults 17, 20 and 22.
+
+**Built**
+- `HydroCrackerRig`: U-500 from `HydroCrackerUnit.SIZED` with T-501's own rig: 22 units beside the column's, 53 lines, 18 valves, 2,396 pipes, its controls, its start (31 steps) and its readings. The class text holds the ground plan.
+- `HydroCrackerReviewWorld`: `review-hydro-cracker-rig` alone. The four worlds that run oil come with their items.
+- **Footprint: 147 by 153 blocks** (x -137..9, z -112..40 from T-501), 33 high. It stands in two rows, treating north and cracking south; one row would be some 220 long. U-300's box is 158 by 73, U-400's 168 by 73.
+
+**Added to the shared rig** (nothing U-300 or U-400 uses changed)
+- `trip`, `arm`: a flowmeter on a line shuts an automated shutoff valve under a set flow. The valve stays shut until the operator switches the trip off. H-502's fuel has one, on the clean oil's flow.
+- `link`: a line between two lines, with no valve; `bypass` is now a `link` with a flow valve. The bleed to the treating loop is one.
+- `product`, `bound`: a purifier's product, and a tag's share in a drum's oil (organic nitrogen in D-502). `HydroUnitStart.standing` is open to the units' own steps.
+- `footprint` counts every structure of the plant, so a column too.
+
+**The compressors' motors** (computed; `HydroCrackerUnitTest.theCompressorsMotorsTurnThemAtTheirSetFlows`)
+
+| | K-501 | K-502 |
+|---|---|---|
+| Frame | 2 throws of 0.25 m, 0.0319 m3 a turn | 6 throws of 0.15 m, 0.0292 m3 a turn |
+| Speed at the set flow (the brief's estimate) | 412 rpm (360) | 642 rpm (790) |
+| Shaft power and torque there | 328 kW, 7,600 N m | 392 kW, 5,820 N m |
+| The motor at the frame's rated speed | 738 rpm: 5,180 N m, it would stall | 873 rpm: 5,470 N m, it would stall |
+| The motor as built | 400 kW at 410 rpm: 9,320 N m, 1.2 of the need | 500 kW at 640 rpm: 7,460 N m, 1.3 of the need |
+
+Each motor and heater has a creative power source of its own, which gives without limit. H-502's load is fuel gas.
+
+**P-502's suction.** D-502 stands on 8 m saddles; the rig refuses to build with less than 5 m from its oil nozzle to the pump's suction. The pump needs 3.8 m.
+
+**Choices, open to veto**
+- The bleed through V-503 joins D-501's gas ahead of X-501, as the brief says. The sheet has it at K-501's suction.
+- **H-502's trip is at 40 % of the clean oil's flow, not at half:** the start runs R-502 in at half its oil, and a trip at half would go off there.
+- The clean oil's start-up line leaves P-502's discharge to a void at 1.05 bar, bore 0.15 m. The trip's flowmeter stands behind that branch.
+- "product oil 2" is one line of 0.15 m for the sheet's two of 0.1 m. The purge's bore is 0.1 m, not 0.05, for the start's sweep.
+- D-502's gas goes to 1.05 bar, because D-502 stands at 2 bar. The wash waters are supplied at 140 and 150 bar.
+
+**Expected of the start.** D-503 and D-501 hold 24.5 and 65 m3: 243 and 597 kg of hydrogen at 142 and 131 bar and 45 C. At 3 kg/s of make-up that is some 400 and 1,000 online ticks at factor 4, plus the sweep of the hot gas.
+
+**What the first runs must show, candidate risks**
+- V-501 lets the oil down 65-fold beside E-505; what flashes there has not been seen in the engine.
+- D-501's level lost would blow 131 bar into D-502. Its gas valve is the only way out.
+- R-502's catalyst is slow to lose nitrogen, so the off-spec step's 5 ppm matters.
+
+**Checked:** `review-hydro-cracker-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascades', D-502's and the trip's settings are accepted, both catalysts load. The affected tests since
+`95b531136`: 20 classes, all pass. **Not run:** any step of the start; aged catalyst in this rig. U-300's and U-400's rig worlds were not built again.

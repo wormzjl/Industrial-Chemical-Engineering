@@ -2,10 +2,12 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
@@ -35,17 +37,45 @@ public final class HydroUnitStart {
      * unit's hydrogen lines stand at their running sets before it: a flow that a start's larger make-up gives does not last.
      */
     public static Step hydrogenBeforeOil(DoubleSupplier port, DoubleSupplier needed, Supplier<String> missing, HydroUnitRig rig, int patience) {
-        long[] from = {-1};
-        return new Step("the reactor's hydrogen port on its flow, before any oil", () -> from[0] = -1, () -> {
-            long now = rig.plant.world.onlineTick();
-            if (!(port.getAsDouble() >= needed.getAsDouble())) from[0] = -1;
-            else if (from[0] < 0) from[0] = now;
-            return from[0] >= 0 && now - from[0] >= STANDS;
-        }, () -> "hydrogen " + port.getAsDouble() + " of " + needed.getAsDouble() + " kg/s; " + missing.get(), port, patience);
+        return new Step("the reactor's hydrogen port on its flow, before any oil", () -> {
+        }, standing(rig, () -> port.getAsDouble() >= needed.getAsDouble()), () -> "hydrogen " + port.getAsDouble() + " of " + needed.getAsDouble() + " kg/s; " + missing.get(), port, patience);
     }
 
-    /** Three cycles of a unit: the port's reading is a cycle's. */
+    /**
+     * The steps that bring a compressor to its flow behind a gas purifier: 1/32 of it, then twofold. A purifier opens its feed twofold a cycle once its
+     * product is taken, and gives nothing before: asked for its whole flow at once the compressor starves, runs up to its highest speed and trips on the
+     * first full gas. The purifier overshoots its share, too, before it falls back to what its line takes, and a step taken on that spike starves the next.
+     * So each step waits until the compressor takes its share and the purifier gives that and no more, over {@link #STANDS} ticks on end.
+     *
+     * @param drive  sets the compressor to a share of its flow; called once a step
+     * @param driven the share the compressor takes
+     * @param given  the purifier's product, as a share of what the compressor takes at its whole flow
+     * @param ready  what else has to stand: the loop's pressure
+     */
+    public static List<Step> compressorBehindPurifier(DoubleConsumer drive, DoubleSupplier driven, DoubleSupplier given, BooleanSupplier ready, Supplier<String> missing, HydroUnitRig rig, int patience) {
+        var out = new ArrayList<Step>();
+        for (int part = 32; part >= 1; part /= 2) {
+            double share = 1.0 / part;
+            out.add(new Step("recycle compressor on " + (part == 1 ? "" : "1/" + part + " of ") + "its flow", () -> drive.accept(share), standing(rig, () -> driven.getAsDouble() >= REACHED * share
+                    && given.getAsDouble() >= REACHED * share && given.getAsDouble() <= SETTLED * driven.getAsDouble() && ready.getAsBoolean()), missing, given, patience));
+        }
+        return out;
+    }
+
+    /** Whether {@code stands} has held for {@link #STANDS} online ticks on end; asked each tick. */
+    static BooleanSupplier standing(HydroUnitRig rig, BooleanSupplier stands) {
+        long[] from = {-1};
+        return () -> {
+            long now = rig.plant.world.onlineTick();
+            if (!stands.getAsBoolean()) from[0] = -1;
+            else if (from[0] < 0) from[0] = now;
+            return from[0] >= 0 && now - from[0] >= STANDS;
+        };
+    }
+
+    /** Three cycles of a unit: its readings are a cycle's. The share of its asked flow a machine has reached it at, and what a settled purifier gives at most over what is taken. */
     private static final int STANDS = 300;
+    private static final double REACHED = .95, SETTLED = 1.15;
 
     private final String unit;
     private final List<Step> steps;
