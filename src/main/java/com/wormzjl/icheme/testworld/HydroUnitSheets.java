@@ -120,12 +120,12 @@ public final class HydroUnitSheets {
     private static final Flowsheet.Crude CONTENTS = new Flowsheet.Crude("crude unit product", Map.of());
 
     /**
-     * U-300 on {@code oil}, its catalyst {@code hours} process hours old. The diesel goes through the charge pump, the
+     * U-300 on {@code oil}, its catalyst {@code hours} process hours old, with {@code makeup} mol/s of make-up hydrogen. The diesel goes through the charge pump, the
      * feed-effluent exchanger and the fired heater to the reactor. The effluent heats the feed, the hydrogen and the stripper's
      * feed, takes its wash water and is cooled into the cold high-pressure separator; its gas goes back through the
      * purifier and the compressor with the make-up, less the purge; its oil through the low-pressure drum to the steam stripper.
      */
-    public static Flowsheet diesel(MaterialCatalog catalog, Oil oil, double hours) {
+    public static Flowsheet diesel(MaterialCatalog catalog, Oil oil, double hours, double makeup) {
         var s = new Sheet();
         s.feed(HydroUnit.FEED, HydroUnit.CHARGE_PUMP, "in", new Flowsheet.Feed(oil.temperature(), HydroUnit.FEED_PRESSURE, oil.amounts(), List.of(), new JsonObject(), CONTENTS));
         charge(s);
@@ -164,7 +164,7 @@ public final class HydroUnitSheets {
         s.stream(HydroUnit.PURIFIER_OFF_GAS, HydroUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroUnit.RECYCLE, HydroUnit.PURIFIER, PurifierUnit.PRODUCT, HydroUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroUnit.COMPRESSOR, "out", HydroUnit.MAKEUP_MIXER, "in/1");
-        s.feed(HydroUnit.MAKEUP, HydroUnit.MAKEUP_MIXER, "in/2", pure(HydroUnit.LOOP_PRESSURE, "Hydrogen", HydroUnit.MAKEUP_FLOW));
+        s.feed(HydroUnit.MAKEUP, HydroUnit.MAKEUP_MIXER, "in/2", pure(HydroUnit.LOOP_PRESSURE, "Hydrogen", makeup));
         s.stream(HydroUnit.TREAT_GAS, HydroUnit.MAKEUP_MIXER, "out", HydroUnit.QUENCH_SPLIT, "in");
         s.stream(HydroUnit.QUENCH, HydroUnit.QUENCH_SPLIT, "out/quench", HydroUnit.REACTOR, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", HydroUnit.QUENCH_SPLIT, "out/top", HydroUnit.HYDROGEN_EXCHANGER, "tube_a");
@@ -228,13 +228,13 @@ public final class HydroUnitSheets {
     }
 
     /**
-     * U-400 on {@code oil}, its catalysts {@code hours} process hours old and the oil at {@code inlet} K into the reactor. The residue
+     * U-400 on {@code oil}, its catalysts {@code hours} process hours old the oil at {@code inlet} K into the reactor, with {@code makeup} mol/s of make-up hydrogen. The residue
      * goes through the charge pump, the feed-effluent exchanger and the fired heater to the reactor. The effluent heats the
      * feed, part of it round the exchanger, then the hydrogen, and parts hot; the hot gas takes its wash water and is cooled
      * into the cold separator, whose gas goes back through the purifier and the compressor with the make-up, less the purge. Both oils are let down
      * apart and flashed together with steam.
      */
-    public static Flowsheet residue(MaterialCatalog catalog, Oil oil, double hours, double inlet) {
+    public static Flowsheet residue(MaterialCatalog catalog, Oil oil, double hours, double inlet, double makeup) {
         var s = new Sheet();
         residueCharge(s, oil, inlet);
         s.stream("feed 1", HydroResidueUnit.CHARGE_PUMP, "out", HydroResidueUnit.FEED_EXCHANGER, "tube_a");
@@ -275,7 +275,7 @@ public final class HydroUnitSheets {
         s.stream(HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.PURIFIER, PurifierUnit.OFF_GAS, null, null);
         s.stream(HydroResidueUnit.RECYCLE, HydroResidueUnit.PURIFIER, PurifierUnit.PRODUCT, HydroResidueUnit.COMPRESSOR, "in");
         s.stream("recycle 2", HydroResidueUnit.COMPRESSOR, "out", HydroResidueUnit.MAKEUP_MIXER, "in/1");
-        s.feed(HydroResidueUnit.MAKEUP, HydroResidueUnit.MAKEUP_MIXER, "in/2", pure(HydroResidueUnit.LOOP_PRESSURE, "Hydrogen", HydroResidueUnit.MAKEUP_FLOW));
+        s.feed(HydroResidueUnit.MAKEUP, HydroResidueUnit.MAKEUP_MIXER, "in/2", pure(HydroResidueUnit.LOOP_PRESSURE, "Hydrogen", makeup));
         s.stream(HydroResidueUnit.TREAT_GAS, HydroResidueUnit.MAKEUP_MIXER, "out", HydroResidueUnit.QUENCH_SPLIT, "in");
         s.stream(HydroResidueUnit.QUENCH, HydroResidueUnit.QUENCH_SPLIT, "out/quench", HydroResidueUnit.REACTOR, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 1", HydroResidueUnit.QUENCH_SPLIT, "out/top", HydroResidueUnit.HYDROGEN_EXCHANGER, "tube_a");
@@ -341,12 +341,12 @@ public final class HydroUnitSheets {
     }
 
     /**
-     * U-500 on {@code oil}, its catalysts {@code hours} process hours old, the oil at {@code inlet} K into R-501 and R-502's hydrogen at {@code gasInlet} K. The treating stage is
+     * U-500 on {@code oil}, its catalysts {@code hours} process hours old, the oil at {@code inlet} K into R-501 R-502's hydrogen at {@code gasInlet} K, with {@code makeup} mol/s of make-up hydrogen. The treating stage is
      * U-300's with a bypass round its feed exchanger, its oil let down and warmed for D-502, where the ammonia leaves. The clean oil is
      * pumped to R-502 with the second loop's gas, which a fired heater brings to the bed's heat; what that loop's separator does
      * not recycle feeds the treating loop. The cracked oil goes through a low-pressure drum and a fired heater to the fractionator.
      */
-    public static Flowsheet cracker(MaterialCatalog catalog, Oil oil, double hours, double inlet, double gasInlet) {
+    public static Flowsheet cracker(MaterialCatalog catalog, Oil oil, double hours, double inlet, double gasInlet, double makeup) {
         var s = new Sheet();
         crackerCharge(s, oil, inlet);
         s.stream("feed 1", HydroCrackerUnit.CHARGE_PUMP, "out", HydroCrackerUnit.FEED_EXCHANGER, "tube_a");
@@ -442,7 +442,7 @@ public final class HydroUnitSheets {
         s.stream(HydroCrackerUnit.BLEED, HydroCrackerUnit.BLEED_SPLIT, "out/bleed", HydroCrackerUnit.BLEED_VALVE, "a");
         s.stream("bleed 2", HydroCrackerUnit.BLEED_VALVE, "b", HydroCrackerUnit.SUCTION_MIXER, "in/2");
         s.stream("recycle 3", HydroCrackerUnit.CRACKER_COMPRESSOR, "out", HydroCrackerUnit.MAKEUP_MIXER, "in/1");
-        s.feed(HydroCrackerUnit.MAKEUP, HydroCrackerUnit.MAKEUP_MIXER, "in/2", pure(HydroCrackerUnit.CRACKER_LOOP_PRESSURE, "Hydrogen", HydroCrackerUnit.MAKEUP_FLOW));
+        s.feed(HydroCrackerUnit.MAKEUP, HydroCrackerUnit.MAKEUP_MIXER, "in/2", pure(HydroCrackerUnit.CRACKER_LOOP_PRESSURE, "Hydrogen", makeup));
         s.stream(HydroCrackerUnit.TREAT_GAS_2, HydroCrackerUnit.MAKEUP_MIXER, "out", HydroCrackerUnit.QUENCH_SPLIT_2, "in");
         s.stream(HydroCrackerUnit.CRACKER_QUENCH, HydroCrackerUnit.QUENCH_SPLIT_2, "out/quench", HydroCrackerUnit.CRACKER, TrickleBedUnit.QUENCH);
         s.stream("hydrogen 3", HydroCrackerUnit.QUENCH_SPLIT_2, "out/top", HydroCrackerUnit.CRACKER_GAS_EXCHANGER, "tube_a");

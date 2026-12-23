@@ -33,9 +33,10 @@ test world's own cuts, held in generators.
 | Oil inlet, fresh / 1,000 h | 335 °C / same | 304 / 332 °C | 310 / 341 °C; 340 °C with hydrogen at 460 / 480 °C |
 | Gas to the reactor, quench included | 287 mol/s, 240 Nm³/m³ | 1,267 mol/s, 830 | 1,220 mol/s, 930; 1,880 mol/s, 1,430 |
 | Space velocity (LIT) | 2.0 /h (1.5 to 3.5) | 0.47 (0.2 to 0.3) | 0.79 (0.6 to 1.5); 1.5 (1.0 to 1.4) |
-| Result fresh / after 1,000 catalyst hours, loops closed (PROBE) | S 0.03 / 1.5 ppm | S removed 99 / 97 %, V 86 / 82 %, Ni 71 / 62 % (LIT 83 to 88 % of S and metals) | organic N to R-502 0.2 / 0.9 ppm; converted per pass 59 / 34 % (PG, whole sheet) |
-| Largest rise in one bed, fresh / 1,000 h (PG) | 9 / 7 K | 52 / 47 K | 49 / 51 K; 8 / 4 K |
+| Result fresh / after 1,000 catalyst hours, loops closed (PROBE) | S 0.03 / 1.4 ppm | S removed 99 / 98 %, V 86 / 82 %, Ni 71 / 62 % (LIT 83 to 88 % of S and metals) | organic N to R-502 0.2 / 0.9 ppm; converted per pass 59 / 34 % (PG, whole sheet) |
+| Largest rise in one bed, fresh / 1,000 h (PG) | 9 / 7 K | 52 / 47 K | 49 / 52 K; 8 / 5 K |
 | Hydrogen, mol/s: make-up = reacted + dissolved + off gas + purge | 26.75 = 17 + 6.4 + 2.6 + 0.75 | 317 = 272 + 25 + 9.6 + 10 | 333 = 278 + 34 + 10 + 10.5 |
+| The same at 1,000 h | 22.7 = 13 + 6.4 + 2.6 + 0.6 | 289 = 245 + 25.5 + 9.6 + 8.7 | 281 = 232 + 31.5 + 10 + 7.6 |
 | Hydrogen sulfide in the separator's gas; in the gas to the reactor | 0.58 %; 5 ppm | 2.1 %; 16 ppm | 0.83 %; 57 ppm, R-502 230 ppm |
 
 The design point is the coked catalyst: coke takes 35 to 45 % of the activity in the first 1,000 catalyst hours, about 14 h of play.
@@ -197,7 +198,7 @@ Owner, 2026-12-23: "PSA and amine absorber will be necessary to get the recycle 
 - **Law, fixed and stated on its page:** 99 % of the hydrogen leaves by PRODUCT, with 0.1 % of everything else. The rest leaves by REGENERATION_OUTLET, the off gas.
   1 % is what an amine wash of the whole recycle (a few tenths of a percent) and a pressure swing unit on its purge (12 % of about 5 %) lose together (RECALLED).
   The 0.1 % keeps about 100 ppm of hydrogen sulfide in U-400's gas, as a real amine wash does; the catalyst's sulfide needs some.
-- **Balance:** the unit holds no fluid. The product leaves at the feed's temperature, the off gas takes the rest of the energy. No heat of regeneration, no bed
+- **Balance:** the unit holds no fluid. Both outlets leave at the one temperature that closes the energy. No heat of regeneration, no bed
   saturation, no switching beds, no steam. Drop from FEED to PRODUCT 0.5 bar.
 - **What the player sets:** the pressure at PRODUCT. Off gas leaves at 5 bar.
 - **Where:** between the cold separator's gas and the recycle compressor of U-300, U-400 and U-500's loop 1. Loop 2 holds 0.07 % and gets none: its excess goes to loop 1.

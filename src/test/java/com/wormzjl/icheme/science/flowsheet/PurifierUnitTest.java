@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The adsorber set as a gas purifier on a sheet (batch 2026-12-23-test-world-hydroprocessing, PG): a sour recycle of 1,000 mol/s at
- * 45 °C and 145 bar. Each compound, the mass, the contents and the energy close, the product leaves at the feed's temperature, and
+ * 45 °C and 145 bar. Each compound, the mass, the contents and the energy close, both outlets leave at one temperature, and
  * Size all takes two beds of the diameter that carries the gas at 0.1 m/s.
  */
 final class PurifierUnitTest {
@@ -59,14 +59,30 @@ final class PurifierUnitTest {
         int sulfur = MODEL.tagModel().indexOf("sulfur");
         assertTrue(gas.tags().total(sulfur) > 0);
         assertEquals(gas.tags().total(sulfur), off.tags().total(sulfur), 1e-15, "what the liquid carries leaves with the off gas");
-        assertEquals(TEMPERATURE, product.temperature(), 1e-9);
+        assertEquals(product.temperature(), off.temperature(), 1e-4);
+        assertEquals(TEMPERATURE, product.temperature(), 2, "the gas is let down by little");
         assertEquals(PRESSURE - GasPurifier.PRESSURE_DROP, product.pressure());
         assertEquals(GasPurifier.OFF_GAS_PRESSURE, off.pressure());
         var read = run.reports().get("X").readings();
+        assertEquals(product.temperature(), read.get(PurifierUnit.TEMPERATURE));
         assertEquals(.02, read.get(PurifierUnit.SULFIDE_IN), 1e-12);
         assertEquals(20.7e-6, read.get(PurifierUnit.SULFIDE_OUT), 1e-7);
         assertEquals(9.75, read.get(PurifierUnit.HYDROGEN_LOST), 1e-9);
         assertTrue(run.reports().get("X").notes().isEmpty());
+    }
+
+    /** A start: the product's set far under the feed. Hydrogen warms a little as it is let down, and the gas warms as a whole. */
+    @Test
+    void aGasLetDownFarWarmsAsAWhole() {
+        for (double sulfide : new double[]{0, 20}) {
+            var run = run(sheet("{\"pressure_mode\":\"set\",\"pressure\":10e5}", Map.of("Hydrogen", 995 - sulfide, "HydrogenSulfide", sulfide)));
+            var product = run.streams().get("product");
+            var off = run.streams().get("off");
+            assertEquals(product.temperature(), off.temperature(), 1e-4);
+            assertEquals(320.8, product.temperature(), 1);
+            double in = run.streams().get("gas").enthalpy();
+            assertEquals(in, product.enthalpy() + off.enthalpy(), 1e-9 * (Math.abs(product.enthalpy()) + Math.abs(off.enthalpy())));
+        }
     }
 
     @Test

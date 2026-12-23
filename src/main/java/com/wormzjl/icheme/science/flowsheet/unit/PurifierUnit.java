@@ -16,14 +16,14 @@ import java.util.List;
 
 /**
  * The adsorber set as a gas purifier on a sheet (batch 2026-12-23-test-world-hydroprocessing, PG), by {@link GasPurifier}: gas in, purified
- * gas out at the feed's temperature, the rest out as off gas with what energy is left. The product leaves at the feed's pressure less
+ * gas and off gas out at the one temperature that keeps the energy. The product leaves at the feed's pressure less
  * {@link GasPurifier#PRESSURE_DROP}, or at the door's set pressure; the off gas at {@link GasPurifier#OFF_GAS_PRESSURE}, or at the
  * feed's pressure where that is lower.
  */
 public final class PurifierUnit implements UnitModel {
     public static final String TYPE = "adsorber", IN = "in", PRODUCT = "product", OFF_GAS = "off_gas";
-    /** The hydrogen sulfide in the feed and in the product, mole shares; the hydrogen in the product and in the off gas, mol/s. */
-    public static final String SULFIDE_IN = "sulfide_in", SULFIDE_OUT = "sulfide_out", HYDROGEN = "hydrogen_out", HYDROGEN_LOST = "hydrogen_lost";
+    /** The hydrogen sulfide in the feed and in the product, mole shares; the hydrogen in the product and in the off gas, mol/s; the temperature both leave at, K. */
+    public static final String TEMPERATURE = "temperature", SULFIDE_IN = "sulfide_in", SULFIDE_OUT = "sulfide_out", HYDROGEN = "hydrogen_out", HYDROGEN_LOST = "hydrogen_lost";
     private static final String H2 = "Hydrogen", H2S = "HydrogenSulfide";
 
     @Override public List<Port> ports(Params params) {
@@ -47,18 +47,18 @@ public final class PurifierUnit implements UnitModel {
             double pressure = pressure(u.params(), in.pressure());
             if (!(pressure > 0)) throw new FlowsheetFailure("unit.pressure");
             if (in.pressure() < pressure + GasPurifier.PRESSURE_DROP * (1 - 1e-9)) report.note(Note.warning(u.id(), "purifier.pressure"));
-            var product = new FlowStream[1];
-            var split = GasPurifier.split(in.amountsView(), in.enthalpy(), thermo.axis().indexOf(H2), moles -> {
-                product[0] = thermo.atTemperature(in.temperature(), pressure, moles, SolidInventory.EMPTY, SheetTags.share(thermo, in.tags(), 0));
-                return product[0].enthalpy();
-            });
-            var offGas = thermo.atEnthalpy(Math.min(GasPurifier.OFF_GAS_PRESSURE, in.pressure()), split.offGasEnergy(), split.offGas(), in.temperature(), in.solids(), in.tags());
+            double vent = Math.min(GasPurifier.OFF_GAS_PRESSURE, in.pressure());
+            var split = GasPurifier.split(in.amountsView(), in.enthalpy(), thermo.axis().indexOf(H2), in.temperature(),
+                    (moles, kelvin) -> thermo.atTemperature(kelvin, pressure, moles, SolidInventory.EMPTY).enthalpy(), (moles, kelvin) -> thermo.atTemperature(kelvin, vent, moles, in.solids()).enthalpy());
+            var product = thermo.atTemperature(split.temperature(), pressure, split.product(), SolidInventory.EMPTY, SheetTags.share(thermo, in.tags(), 0));
+            var offGas = thermo.atEnthalpy(vent, split.offGasEnergy(), split.offGas(), split.temperature(), in.solids(), in.tags());
             int sulfide = thermo.axis().indexOf(H2S), hydrogen = thermo.axis().indexOf(H2);
+            report.reading(TEMPERATURE, split.temperature());
             report.reading(SULFIDE_IN, share(in, sulfide));
-            report.reading(SULFIDE_OUT, share(product[0], sulfide));
+            report.reading(SULFIDE_OUT, share(product, sulfide));
             report.reading(HYDROGEN, hydrogen < 0 ? 0 : split.product()[hydrogen]);
             report.reading(HYDROGEN_LOST, hydrogen < 0 ? 0 : split.offGas()[hydrogen]);
-            u.write(board, report, PRODUCT, product[0]);
+            u.write(board, report, PRODUCT, product);
             u.write(board, report, OFF_GAS, offGas);
         }));
     }

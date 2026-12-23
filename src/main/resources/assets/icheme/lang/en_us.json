@@ -3948,7 +3948,7 @@
   "gui.icheme.flowsheet.door.sulfide_out": "Hydrogen sulfide out",
   "gui.icheme.flowsheet.door.hydrogen_product": "Hydrogen in the product",
   "gui.icheme.flowsheet.door.hydrogen_off_gas": "Hydrogen in the off gas",
-  "gui.icheme.flowsheet.door.purifier_hint": "A fixed figure. This unit stands for an amine absorber and a pressure swing adsorption unit together.",
+  "gui.icheme.flowsheet.door.purifier_hint": "A fixed figure. This unit stands for an amine absorber and a pressure swing adsorption unit together. Both outlets leave at one temperature.",
   "gui.icheme.flowsheet.door.pressure": "Pressure",
   "gui.icheme.flowsheet.door.discharge": "Discharge",
   "gui.icheme.flowsheet.door.motive": "Motive",

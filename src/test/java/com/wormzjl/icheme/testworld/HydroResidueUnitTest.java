@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class HydroResidueUnitTest {
     /** The most a bed may rise, K. */
     private static final double RISE = 55;
-    private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroResidueUnit.FEED, HydroResidueUnit.MAKEUP_FLOW, 6e-3, List.of(HydroResidueUnit.REACTOR), List.of(HydroResidueUnit.FUEL_OIL,
+    private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroResidueUnit.FEED, HydroResidueUnit.MAKEUP, 6e-3, List.of(HydroResidueUnit.REACTOR), List.of(HydroResidueUnit.FUEL_OIL,
             HydroResidueUnit.DISTILLATE, HydroResidueUnit.OFF_GAS, HydroResidueUnit.FLASH_GAS, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, HydroResidueUnit.SOUR_WATER, HydroResidueUnit.OVERHEAD_WATER));
     private static final HydroUnitSheets.Oil OIL = HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE);
 
@@ -36,7 +36,7 @@ final class HydroResidueUnitTest {
     }
 
     private static Flowsheet sheet(double hours, double inlet) {
-        return HydroUnitSheets.residue(HydroSizing.CATALOG, OIL, hours, inlet);
+        return HydroUnitSheets.residue(HydroSizing.CATALOG, OIL, hours, inlet, hours > 0 ? HydroResidueUnit.COKED_MAKEUP_FLOW : HydroResidueUnit.MAKEUP_FLOW);
     }
 
     @Test
@@ -72,6 +72,7 @@ final class HydroResidueUnitTest {
         double[] rises = {39, 52, 45, 32};
         for (int bed = 0; bed < rises.length; bed++)
             assertEquals(rises[bed], fresh.reading(HydroResidueUnit.REACTOR, TrickleBedUnit.zone(bed, TrickleBedUnit.RISE)), .1 * rises[bed], "bed " + (bed + 1));
+        HydroChecks.loses(fresh, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 29.5);
         inSpecification(fresh);
         HydroChecks.products(HydroResidueUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
@@ -106,6 +107,7 @@ final class HydroResidueUnitTest {
         HydroChecks.closes(coked, EDGE);
         removes(coked, .97, .82, .62);
         HydroChecks.sulfide(coked, HydroResidueUnit.TREAT_GAS);
+        HydroChecks.loses(coked, HydroResidueUnit.PURGE, HydroResidueUnit.PURIFIER_OFF_GAS, 45.5);
         inSpecification(coked);
         assertEquals(Set.of(HydroResidueUnit.REACTOR, "cold oil 4"), coked.offGreen().keySet(), () -> coked.offGreen().toString());
     }

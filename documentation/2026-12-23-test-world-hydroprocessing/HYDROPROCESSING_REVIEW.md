@@ -456,36 +456,36 @@ off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-40
 | U-300 | Fresh, old | Fresh, new | 1,000 h, old | 1,000 h, new |
 |---|---|---|---|---|
 | Oil inlet, °C | 335 | 335 | 335 | 335 |
-| Make-up = reacted + dissolved + off gas + purge, mol/s | 30 = 16.8 + 6.4 + 0 + 6.8 | 26.75 = 17.0 + 6.4 + 2.63 + 0.75 | 30 | 26.75 = 13.0 + 6.4 + 2.63 + 4.68 |
-| Hydrogen lost: purge and off gas, mol/s | 6.8 | 3.4 | about 10.6 | 7.3 |
-| Hydrogen sulfide: separator gas; gas to the reactor | 1.3 %; 1.2 % | 0.58 %; 5 ppm | 1.3 % | 0.57 %; 5 ppm |
-| Sulfur in the diesel, ppm | 0.06 | 0.03 | 4.1 | 1.5 |
+| Make-up = reacted + dissolved + off gas + purge, mol/s | 30 = 16.8 + 6.4 + 0 + 6.8 | 26.75 = 17.0 + 6.4 + 2.63 + 0.75 | 30 | **22.7** = 13.0 + 6.4 + 2.63 + 0.62 |
+| Hydrogen lost: purge and off gas, mol/s | 6.8 | 3.4 | about 10.6 | 3.3 |
+| Hydrogen sulfide: separator gas; gas to the reactor | 1.3 %; 1.2 % | 0.58 %; 5 ppm | 1.3 % | 0.58 %; 5 ppm |
+| Sulfur in the diesel, ppm | 0.06 | 0.03 | 4.1 | 1.4 |
 | Largest rise, K | 8.4 | 8.6 | | 7.1 |
 | Diesel; naphtha, kg/s | 21.27; 1.39 | 21.28; 1.37 | 21.26; 1.38 | 21.27; 1.37 |
 
 | U-400 | Fresh, old | Fresh, new | 1,000 h, old | 1,000 h, new |
 |---|---|---|---|---|
 | **Oil inlet, °C** | 320 | **304** | 350 | **332** |
-| Sulfur, vanadium, nickel removed, % | 84, 85, 69 | 99, 86, 71 | 83, 81, 59 | 97, 82, 62 |
-| Rises of the four beds, K | 28, 44, 45, 42 | 39, 52, 45, 32 | 36, 40, 31, 33 | 47, 42, 30, 31 |
-| Hottest zone outlet, °C | 411 | 409 | 414 | 414 |
-| Make-up = reacted + dissolved + off gas + purge, mol/s | 350 = 267 + 24 + 0 + 59 | 317 = 272 + 25 + 9.6 + 10.0 | 350 = 234 + 25 + 0 + 91 | 317 = 245 + 25 + 9.6 + 36.8 |
-| Hydrogen lost, mol/s | 59 | 19.6 | 91 | 46.4 |
-| Hydrogen sulfide: separator gas; gas to the reactor | 10.5 %; 7.7 % | 2.1 %; 16 ppm | 8.8 % | 2.0 %; 15 ppm |
-| Fuel oil and its hydrogen sulfide; distillate | 28.1 kg/s, 18 ppm; 3.66 | 27.6 kg/s, 4 ppm; 4.10 | 27.9 kg/s, 16 ppm; 3.83 | 27.3 kg/s, 4 ppm; 4.31 |
-| Sulfur in the fuel oil, ppm | 4,070 | 275 | 4,420 | 665 |
+| Sulfur, vanadium, nickel removed, % | 84, 85, 69 | 99, 86, 71 | 83, 81, 59 | 98, 82, 62 |
+| Rises of the four beds, K | 28, 44, 45, 42 | 39, 52, 45, 32 | 36, 40, 31, 33 | 47, 42, 31, 31 |
+| Hottest zone outlet, °C | 411 | 409 | 414 | 415 |
+| Make-up = reacted + dissolved + off gas + purge, mol/s | 350 = 267 + 24 + 0 + 59 | 317 = 272 + 25 + 9.6 + 10.0 | 350 = 234 + 25 + 0 + 91 | **289** = 245 + 25.5 + 9.6 + 8.7 |
+| Hydrogen lost, mol/s | 59 | 19.6 | 91 | 18.3 |
+| Hydrogen sulfide: separator gas; gas to the reactor | 10.5 %; 7.7 % | 2.1 %; 16 ppm | 8.8 % | 2.0 %; 16 ppm |
+| Fuel oil and its hydrogen sulfide; distillate | 28.1 kg/s, 18 ppm; 3.66 | 27.6 kg/s, 4 ppm; 4.10 | 27.9 kg/s, 16 ppm; 3.83 | 27.2 kg/s, 4 ppm; 4.43 |
+| Sulfur in the fuel oil, ppm | 4,070 | 276 | 4,420 | 669 |
 
 | U-500 | Fresh, old | Fresh, new | 1,000 h, old | 1,000 h, new |
 |---|---|---|---|---|
 | Oil to R-501; hydrogen to R-502, °C | 310; 460 | 310; 460 | 341; 480 | 341; 480 |
 | Converted in R-502, % | 58 | 59 | 30 | 34 |
-| Organic nitrogen to R-502, ppm | 0.3 | 0.19 | 1.5 | 0.95 |
-| Largest rise in R-501; R-502, K | 52; 7 | 49; 8 | 45; 4 | 51; 4 |
-| Make-up = reacted + dissolved + off gas + purge, mol/s | 360 = 276 + 35 + 0 + 49 | 333 = 278 + 34 + 10.1 + 10.5 | 360 = 225 + 32 + 0 + 103 | 333 = 231 + 31 + 10.1 + 60.2 |
-| Hydrogen lost, mol/s | 49 | 20.6 | 103 | 70.3 |
-| Hydrogen sulfide in loop 1: separator gas; gas to R-501 | 2.8 %; 2.2 % | 0.83 %; 57 ppm | 2.5 % | 0.81 %; 65 ppm |
-| Hydrogen sulfide in loop 2; gas to R-502 | 700 ppm | 280 ppm; 230 ppm | 600 ppm | 280 ppm; 230 ppm |
-| Naphtha, jet, diesel, unconverted, kg/s | 4.8, 4.2, 5.4, 11.6 | 4.9, 4.2, 5.3, 11.7 | 2.9, 5.1, 6.1, 11.8 | 3.2, 5.0, 6.0, 11.9 |
+| Organic nitrogen to R-502, ppm | 0.3 | 0.19 | 1.5 | 0.90 |
+| Largest rise in R-501; R-502, K | 52; 7 | 49; 8 | 45; 4 | 52; 5 |
+| Make-up = reacted + dissolved + off gas + purge, mol/s | 360 = 276 + 35 + 0 + 49 | 333 = 278 + 34 + 10.1 + 10.5 | 360 = 225 + 32 + 0 + 103 | **281** = 232 + 31.5 + 10.1 + 7.6 |
+| Hydrogen lost, mol/s | 49 | 20.5 | 103 | 17.7 |
+| Hydrogen sulfide in loop 1: separator gas; gas to R-501 | 2.8 %; 2.2 % | 0.83 %; 57 ppm | 2.5 % | 0.84 %; 61 ppm |
+| Hydrogen sulfide in loop 2; gas to R-502 | 700 ppm | 280 ppm; 230 ppm | 600 ppm | 310 ppm; 266 ppm |
+| Naphtha, jet, diesel, unconverted, kg/s | 4.8, 4.2, 5.4, 11.6 | 4.9, 4.2, 5.3, 11.7 | 2.9, 5.1, 6.1, 11.8 | 3.3, 5.0, 6.0, 11.9 |
 
 **Set points that moved**
 
@@ -493,7 +493,7 @@ off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-40
 |---|---|---|---|
 | Oil inlet, fresh; 1,000 h, °C | no change | 320; 350 → 304; 332 | no change |
 | Oil out of the feed exchanger, °C | no change | 290 → 274, so the heater still adds 30 K | no change |
-| Make-up, mol/s | 30 → 26.75 | 350 → 317 | 360 → 333 |
+| Make-up, fresh; 1,000 h, mol/s | 30 → 26.75; 22.7 | 350 → 317; 289 | 360 → 333; 281 |
 | Quench sets, kg/s | 0.085 → 0.072 | 0.3, 1.2, 1.9 → 0.135, 0.54, 0.855 | R-501 0.3, 0.5, 0.5 → 0.22, 0.36, 0.36 |
 | Gas to the purifier, mol/s; its product's pressure, bar | 265; 46 | 982; 144 | 1,020; 130 |
 | Compressor's set flow, mol/s | 260, no change | 950, no change | 1,000 and 1,550, no change |
@@ -502,7 +502,7 @@ off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-40
 - U-300 stays at 335 °C: its rises are far under the limit, and one set still serves both catalyst ages.
 - U-400's inlet is set by the metals: 304 and 332 °C are the lowest that remove no less vanadium and nickel than before. It then removes 97 to 99 % of the sulfur for the same
   hydrogen, because hydrogen sulfide held the desulfurisation beds back. No catalyst was added.
-- U-500's inlets stay: R-501 rises 49 K on fresh catalyst (52 before) and 51 K at 1,000 h (45 before), under the 55 K limit.
+- U-500's inlets stay: R-501 rises 49 K on fresh catalyst (52 before) and 52 K at 1,000 h (45 before), under the 55 K limit.
 - **R-502's gas holds less hydrogen sulfide too**, 230 ppm for about 570: R-501's cleaner oil brings less into loop 2. `Wear.sulfide` needs some, not an amount: every reactor's gas still
   holds it, U-300's 5 ppm on top of what its own oil makes in the first bed.
 
@@ -510,9 +510,9 @@ off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-40
 
 | Mark | Result |
 |---|---|
-| Hydrogen sulfide in the gas to each reactor at most 0.05 % | 5, 16, 65 and 230 ppm at most. Met |
-| Purge and off gas hydrogen under half of today's | fresh: 3.4 of 6.8, 19.6 of 59, 20.6 of 49. Met, U-300 by 0.02 mol/s only: 2.6 of its 3.4 is the purifier's 1 % |
-| The same at 1,000 h | U-300 69 %, U-400 51 %, U-500 68 % of the old loss. **Not met**: the make-up is one set for both ages and the old catalyst takes less |
+| Hydrogen sulfide in the gas to each reactor at most 0.05 % | 5, 16, 61 and 266 ppm at most. Met |
+| Purge and off gas hydrogen under half of today's | fresh: 3.4 of 6.8, 19.6 of 59, 20.5 of 49. Met, U-300 by 0.02 mol/s only: 2.6 of its 3.4 is the purifier's 1 % |
+| The same at 1,000 h | 3.3 of 10.6, 18.3 of 91, 17.7 of 103. Met, with a second make-up set for old catalyst (`COKED_MAKEUP_FLOW`, decided on 2026-12-24) |
 | Removals not lower than today's | met, all four |
 | Closure | mass, heat, hydrogen, sulfur and nitrogen to the tests' bounds, which did not change |
 
@@ -521,10 +521,11 @@ off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-40
 | | Old | New |
 |---|---|---|
 | X-301, X-401, X-501 | | 2 beds of 1.6, 1.8, 1.8 m |
-| U-300: E-303 | 1.0 x 4 m | 0.75 x 7 m |
+| U-300: E-303; A-301 | 1.0 x 4 m; 5.5 x 11 m, one bay | 0.75 x 7 m; 3.0 x 6 m, 4 bays in series |
 | U-300 lines: purge; stripper off gas; stripper feed | 0.05; 0.075; 3 x 0.075 m | 0.025; 0.05; 0.15 m |
-| U-300 new lines: purifier feed; purifier off gas | | 0.15; 0.075 m |
+| U-300 new lines: purifier feed; purifier off gas | | 0.15; 0.025 m |
 | U-400: E-401; E-402 | 0.75 x 5; 1.0 x 5 m | 0.75 x 4; 0.75 x 8 m crossflow |
+| U-400: A-401 | 4.5 x 9 m, 3 bays in series | 3.5 x 7 m, 5 bays side by side |
 | U-400: H-401 fires at most | 5.4 MW | 5.1 MW, same heater |
 | U-400 lines: separator gas to K-401's discharge, quench | 0.2 m | 0.15 m |
 | U-400 lines: hot gas 1, 2; hot oil 2; bypass | 0.25, 0.2; 0.25; 0.2 m | 0.2, 0.15; 0.2; 0.15 m |
@@ -532,12 +533,14 @@ off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-40
 | U-400 new lines: purifier feed; purifier off gas | | 0.15; 0.15 m |
 | U-500: E-504 | 1.25 x 4 m | 1.0 x 6 m |
 | U-500: E-503, E-506 | 1.0 x 4 m | 0.75 x 7 m crossflow |
+| U-500: E-502, R-502's gas exchanger | 2.0 x 6 m | 1.5 x 10 m |
 | U-500: A-501; T-501's receiver | 4.5 x 9 m, 1 x 4; 2.0 x 5 m | 3.0 x 6 m, 5 x 2; 2.0 x 6 m |
-| U-500: H-502; H-503 fire at most | 9.1; 12.3 MW | 9.0; 12.4 MW, same heaters |
+| U-500: H-502; H-503 fire at most | 9.1; 12.3 MW | 8.8; 12.4 MW, same heaters |
+| U-500 lines: separator gas 1; purge | 0.2; 0.075 m | 0.15; 0.05 m |
 | U-500 lines: recycle; treated 10; flashing oil 1; product oil 2 | 0.2; 0.25; 0.25; 0.15 m | 0.15; 0.2; 0.2; 2 x 0.1 m |
 | U-500 new lines: purifier feed; purifier off gas | | 0.15; 0.1 m |
 
-Bypass shares on the built surfaces (`BYPASSES`), fresh clean / fouled, 1,000 h clean / fouled: E-401 76 / 72, 76 / 73 % (was 71 / 65, 72 / 66); E-503 62 / 52, 61 / 50 % (was 67 / 58, 65 / 55); E-501 and E-505
+Bypass shares on the built surfaces (`BYPASSES`), fresh clean / fouled, 1,000 h clean / fouled: E-401 76 / 72, 77 / 73 % (was 71 / 65, 72 / 66); E-503 62 / 52, 61 / 49 % (was 67 / 58, 65 / 55); E-501 and E-505
 within 1 point. No column, separator drum, compressor frame, reactor or fired heater changed size.
 
 ### What the rigs must change
@@ -545,11 +548,11 @@ within 1 point. No column, separator drum, compressor frame, reactor or fired he
 **U-300, being built now (`hydro-p2a-u300`).** All of it comes through the constants except the first three lines.
 
 1. X-301, `HydroUnit.SIZED.shape(PURIFIER)`: FEED, PRODUCT and REGENERATION_OUTLET piped; stream names `PURIFIER_FEED`, `RECYCLE` (now from the purifier's PRODUCT to K-301), `PURIFIER_OFF_GAS`.
-2. A new edge for the off gas: 4.9 mol/s, 0.080 kg/s at 5 bar and 81 °C, more than half of its mass hydrogen sulfide.
+2. A new edge for the off gas: 4.9 mol/s, 0.080 kg/s at 5 bar and 48 °C, more than half of its mass hydrogen sulfide, with about 0.6 mol/s of water of which most is liquid.
 3. The purge's tee moves from `RECYCLE` to the separator's gas, ahead of X-301. `HydroDieselRig` ties it to `RECYCLE` now.
 4. The purge falls from 7 to 0.8 mol/s, its line from 0.05 to 0.025 m. A start-up that vents more than that needs its own look at the valve's size.
-5. E-303 is 0.75 x 7 m for 1.0 x 4 m, so its nozzles and plot length move. The stripper feed is one 0.15 m line, as the rig already lays it.
-6. Make-up 26.75 mol/s, R-301's quench set 0.072 kg/s, stripper feed at 226.5 °C for 225.1 with less than half of the hydrogen sulfide (0.89 for 2.07 mol/s).
+5. E-303 is 0.75 x 7 m for 1.0 x 4 m and A-301 is four 3.0 x 6 m bays in series for one of 5.5 x 11 m, so their nozzles and plots move. The stripper feed is one 0.15 m line, as the rig already lays it.
+6. Make-up 26.75 mol/s, 22.7 on 1,000 h old catalyst (`COKED_MAKEUP_FLOW`); R-301's quench set 0.072 kg/s, stripper feed at 226.5 °C for 225.1 with less than half of the hydrogen sulfide (0.89 for 2.07 mol/s).
 7. Until step 2 the adsorber passes nothing in the world, so the whole unit cannot close its loop on these streams. Its open tests can.
 
 **U-400 and U-500 (P5, P6)** are not started: they take the constants. P3b runs R-401, R-501 and R-502 on the new streams.
@@ -558,24 +561,25 @@ within 1 point. No column, separator drum, compressor frame, reactor or fired he
 
 - **0.1 m/s over one open bed** at the largest case with 10 % design flow, two beds, next size up. A figure for a placeholder, no source.
 - **The product stands 1 bar under its separator:** 0.5 bar is the purifier's, 0.5 bar is left for its feed line and valve.
-- **The compressor's flow is a result on the sheet:** the splitter sets the gas to the purifier, so K-301, K-401 and K-501 take 260.1, 950.1 and 999.7 mol/s fresh, up to 0.11 % off at 1,000 h.
+- **The compressor's flow is a result on the sheet:** the splitter sets the gas to the purifier, so K-301, K-401 and K-501 take 260.1, 950.1 and 999.7 mol/s fresh, up to 0.05 % off their sets at 1,000 h.
 - **U-500's sheet** limits a recycle's accelerated step to twice the plain one (`lowestFactor` -1 for -5). With the longer step the fresh loop fell under the purifier's set gas in some starts, then
   gained only the purge's 10 mol/s a pass, and the solver called that no steady state (measured: 4 of 6 runs failed; with -1, -0.3 and 0 it settles, on the same answer).
 
-### For the owner, before step 2
+### The outlets' temperature
 
-1. **The off gas's temperature.** The law gives the product the feed's temperature and the off gas all the energy that is left. At these set points the off gas leaves at 40 to 81 °C. With the product set far below the feed,
-   as at start-up, the off gas takes what the whole hydrogen gives up on expanding (measured, feed at 145 bar and 45 °C):
+Decided on 2026-12-24: both outlets leave at the one temperature that closes the energy. Before, the product kept the feed's temperature and the off gas took all the energy that was
+left, up to 373 °C at a start. The product's energy is read at the root and the off gas is the feed less the product, so the search's last residual is in the off gas and nothing is lost.
+Measured on the simulator's block, the feed at 45 °C:
 
-   | Product set at | 2 % hydrogen sulfide in the feed | Almost pure hydrogen |
-   |---|---|---|
-   | 144 bar | 15 °C | 46 to 52 °C |
-   | 100 bar | 54 °C | 166 to 186 °C |
-   | 40 bar | 94 °C | 289 to 325 °C |
-   | 10 bar | 108 °C | 332 to 373 °C |
+| Feed | Product at 1 bar under the feed | At 40 bar | At 10 bar |
+|---|---|---|---|
+| 145 bar, 2 % hydrogen sulfide, dry | 44.0 °C | 46.7 °C | 47.2 °C |
+| 145 bar, almost pure hydrogen, dry | 45.0 °C | 47.8 °C | 48.3 °C |
+| 145 bar, 2 % hydrogen sulfide, 0.10 % water | 44.5 °C, off gas 1.3 % liquid | 47.0 °C, 1.1 % | 47.5 °C, 1.0 % |
+| 47 bar, 0.6 % hydrogen sulfide, 0.23 % water | 47.7 °C, off gas 10.7 % liquid | 47.8 °C, 10.7 % | 48.3 °C, 10.6 % |
 
-   A: as it is. B, recommended: both outlets leave at one temperature that closes the energy. It is 44 to 48 °C in all these cases, a real unit's behaviour, and it moves the product by about 1 K at the set points.
-2. **The make-up at 1,000 h.** One set serves both ages. A: keep it. B: a second set for old catalyst, as the inlets have: 22.7, 289 and 281 mol/s would leave 3 % for the purge and bring the loss under half everywhere.
+**A wet feed gives a wet off gas.** Nearly all of the feed's water leaves in 2 to 3 % of its gas, more than that gas can carry at 5 bar. The off gas line carries two phases in every running unit and at a start:
+**whoever lays it slopes it to its outlet or lets a separator take it, and does not end it at a compressor.** The condensing water is also what warms U-300's outlets to 48 °C.
 
 ### Tests
 

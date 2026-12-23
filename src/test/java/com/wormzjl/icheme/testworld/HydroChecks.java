@@ -36,10 +36,10 @@ final class HydroChecks {
     private HydroChecks() {}
 
     /**
-     * A unit's edge: its oil feed, its hydrogen make-up, mol/s, its reactors, and every stream that carries a flow out. {@code ammonia} is
+     * A unit's edge: its oil feed, its hydrogen make-up, its reactors, and every stream that carries a flow out. {@code ammonia} is
      * the share of the feed's nitrogen the balance may miss: a loop closes to 1e-4 of its whole flow, which is much beside its trace of ammonia.
      */
-    record Edge(String feed, double makeup, double ammonia, List<String> reactors, List<String> out) {
+    record Edge(String feed, String makeup, double ammonia, List<String> reactors, List<String> out) {
         double moles(HydroSizing.Case at, String component) {
             return out.stream().mapToDouble(s -> at.moles(s, component)).sum();
         }
@@ -62,7 +62,8 @@ final class HydroChecks {
         for (String metal : List.of("vanadium", "nickel")) kept += at.tag(edge.feed(), metal) - edge.tag(at, metal);
         assertEquals(kept, run.massGap(), 1e-5 * run.massIn(), "mass");
         assertEquals(0, run.heatGap(), 1e-4 * run.duties(), "heat");
-        assertEquals(edge.makeup(), edge.reacted(at) + edge.moles(at, "Hydrogen"), 1e-3 * edge.makeup(), "hydrogen");
+        double makeup = at.moles(edge.makeup(), "Hydrogen");
+        assertEquals(makeup, edge.reacted(at) + edge.moles(at, "Hydrogen"), 1e-3 * makeup, "hydrogen");
         double sulfur = at.tag(edge.feed(), "sulfur") / .032065, nitrogen = at.tag(edge.feed(), "nitrogen") / .014007;
         assertEquals(sulfur, edge.moles(at, "HydrogenSulfide") + edge.tag(at, "sulfur") / .032065, 1e-3 * sulfur, "sulfur");
         // A column's water holds its ammonia as ammonium, counted as nitrogen. Each unit closes nitrogen exactly.
@@ -82,6 +83,12 @@ final class HydroChecks {
     static void sulfide(HydroSizing.Case at, String stream) {
         double share = at.moles(stream, "HydrogenSulfide") / at.stream(stream).total();
         assertTrue(share > 0 && share <= 5e-4, () -> stream + " holds " + share * 1e6 + " ppm of hydrogen sulfide");
+    }
+
+    /** The hydrogen {@code purge} and the purifier's {@code off} gas lose, mol/s, is at most {@code most}: half of what the purge alone lost before the purifier. */
+    static void loses(HydroSizing.Case at, String purge, String off, double most) {
+        double lost = at.moles(purge, "Hydrogen") + at.moles(off, "Hydrogen");
+        assertTrue(at.moles(purge, "Hydrogen") > 0 && lost <= most, () -> "the unit loses " + lost + " mol/s of hydrogen");
     }
 
     static Set<String> warnings(FlowsheetRun run) {

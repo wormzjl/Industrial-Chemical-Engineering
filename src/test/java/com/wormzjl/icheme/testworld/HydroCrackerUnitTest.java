@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class HydroCrackerUnitTest {
     /** The most a bed may rise, K: the treater's, and the cracker's, which would run away on more. */
     private static final double RISE = 55, CRACKER_RISE = 20;
-    private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroCrackerUnit.FEED, HydroCrackerUnit.MAKEUP_FLOW, 6e-3, List.of(HydroCrackerUnit.TREATER, HydroCrackerUnit.CRACKER),
+    private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroCrackerUnit.FEED, HydroCrackerUnit.MAKEUP, 6e-3, List.of(HydroCrackerUnit.TREATER, HydroCrackerUnit.CRACKER),
             List.of(HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS, HydroCrackerUnit.SOUR_WATER, HydroCrackerUnit.SOUR_WATER_2, HydroCrackerUnit.DRUM_GAS, HydroCrackerUnit.FLASH_GAS, HydroCrackerUnit.OFF_GAS, HydroCrackerUnit.NAPHTHA,
                     HydroCrackerUnit.COLUMN_WATER, HydroCrackerUnit.JET, HydroCrackerUnit.DIESEL, HydroCrackerUnit.UNCONVERTED));
 
@@ -36,11 +36,11 @@ final class HydroCrackerUnitTest {
     }
 
     private static Flowsheet young() {
-        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, 0, HydroCrackerUnit.TREATER_INLET, HydroCrackerUnit.CRACKER_HYDROGEN_INLET);
+        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, 0, HydroCrackerUnit.TREATER_INLET, HydroCrackerUnit.CRACKER_HYDROGEN_INLET, HydroCrackerUnit.MAKEUP_FLOW);
     }
 
     private static Flowsheet old() {
-        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, HydroUnitSheets.COKED_HOURS, HydroCrackerUnit.COKED_INLET, HydroCrackerUnit.COKED_HYDROGEN_INLET);
+        return HydroUnitSheets.cracker(HydroSizing.CATALOG, HydroUnitSheets.GAS_OIL, HydroUnitSheets.COKED_HOURS, HydroCrackerUnit.COKED_INLET, HydroCrackerUnit.COKED_HYDROGEN_INLET, HydroCrackerUnit.COKED_MAKEUP_FLOW);
     }
 
     @Test
@@ -77,6 +77,7 @@ final class HydroCrackerUnitTest {
         assertEquals(11.5, fresh.stream(HydroCrackerUnit.UNCONVERTED).mass(), 1.15);
         assertEquals(48, fresh.reading(HydroCrackerUnit.TREATER, TrickleBedUnit.zone(1, TrickleBedUnit.RISE)), 4.8);
         assertEquals(7, fresh.reading(HydroCrackerUnit.CRACKER, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .7);
+        HydroChecks.loses(fresh, HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS, 24.5);
         inSpecification(fresh, .45);
         HydroChecks.products(HydroCrackerUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
@@ -117,6 +118,7 @@ final class HydroCrackerUnitTest {
     void theUnitHoldsCokedCatalystAndIsSizedAgain() {
         var coked = HydroSizing.rated(HydroSizing.holding(old(), HydroCrackerUnit.COLUMN, HydroCrackerUnit.SIZED));
         HydroChecks.closes(coked, EDGE);
+        HydroChecks.loses(coked, HydroCrackerUnit.PURGE, HydroCrackerUnit.PURIFIER_OFF_GAS, 51.5);
         inSpecification(coked, .25);
         // A third less naphtha turns the reflux pump down to 52 % of its rating; the feed of H-503 takes two lines, as on fresh catalyst.
         assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.COLUMN + "/reflux pump", "product oil 2"),
@@ -142,7 +144,7 @@ final class HydroCrackerUnitTest {
         double nitrogen = at.tag(HydroCrackerUnit.CLEAN_OIL, "nitrogen") / at.stream(HydroCrackerUnit.CLEAN_OIL).mass();
         assertTrue(nitrogen <= 3e-6, () -> "R-502's oil holds " + nitrogen * 1e6 + " ppm nitrogen");
         assertTrue(at.moles(HydroCrackerUnit.RECYCLE_2, "Ammonia") / HydroCrackerUnit.RECYCLE_FLOW_2 <= 10e-6);
-        assertTrue(at.moles(HydroCrackerUnit.PURGE, "Hydrogen") >= .025 * HydroCrackerUnit.MAKEUP_FLOW);
+        assertTrue(at.moles(HydroCrackerUnit.PURGE, "Hydrogen") >= .025 * at.moles(HydroCrackerUnit.MAKEUP, "Hydrogen"));
         HydroChecks.sulfide(at, HydroCrackerUnit.TREAT_GAS);
         HydroChecks.sulfide(at, HydroCrackerUnit.TREAT_GAS_2);
         HydroChecks.rises(at, HydroCrackerUnit.TREATER, HydroCrackerUnit.TREATER_BEDS.size(), RISE);

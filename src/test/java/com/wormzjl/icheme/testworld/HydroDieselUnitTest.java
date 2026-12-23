@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class HydroDieselUnitTest {
     /** The sulfur a diesel may hold, and the most a bed may rise, K. */
     private static final double SPECIFICATION = 10e-6, RISE = 55;
-    private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroUnit.FEED, HydroUnit.MAKEUP_FLOW, 3e-3, List.of(HydroUnit.REACTOR), List.of(HydroUnit.PRODUCT, HydroUnit.NAPHTHA, HydroUnit.OFF_GAS,
+    private static final HydroChecks.Edge EDGE = new HydroChecks.Edge(HydroUnit.FEED, HydroUnit.MAKEUP, 3e-3, List.of(HydroUnit.REACTOR), List.of(HydroUnit.PRODUCT, HydroUnit.NAPHTHA, HydroUnit.OFF_GAS,
             HydroUnit.FLASH_GAS, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, HydroUnit.SOUR_WATER, HydroUnit.STRIPPER_WATER));
 
     private static HydroSizing.Case fresh;
@@ -34,8 +34,12 @@ final class HydroDieselUnitTest {
         fresh = HydroSizing.rated(built(0));
     }
 
+    private static Flowsheet sheet(double hours) {
+        return HydroUnitSheets.diesel(HydroSizing.CATALOG, HydroUnitSheets.DIESEL, hours, hours > 0 ? HydroUnit.COKED_MAKEUP_FLOW : HydroUnit.MAKEUP_FLOW);
+    }
+
     private static Flowsheet built(double hours) {
-        return HydroSizing.holding(HydroUnitSheets.diesel(HydroSizing.CATALOG, HydroUnitSheets.DIESEL, hours), HydroUnit.STRIPPER, HydroUnit.SIZED);
+        return HydroSizing.holding(sheet(hours), HydroUnit.STRIPPER, HydroUnit.SIZED);
     }
 
     @Test
@@ -74,6 +78,7 @@ final class HydroDieselUnitTest {
         assertEquals(21.3, fresh.stream(HydroUnit.PRODUCT).mass(), 2.13);
         assertEquals(1.4, fresh.stream(HydroUnit.NAPHTHA).mass(), .14);
         assertEquals(8.6, fresh.reading(HydroUnit.REACTOR, TrickleBedUnit.zone(0, TrickleBedUnit.RISE)), .86, "the first bed's rise");
+        HydroChecks.loses(fresh, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 3.4);
         inSpecification(fresh);
         HydroChecks.products(HydroUnit.SIZED.fresh(), HydroSizing.products(fresh));
     }
@@ -126,13 +131,14 @@ final class HydroDieselUnitTest {
     @Test
     void theUnitIsSizedAgainAndHoldsCokedCatalyst() {
         double hours = 1000;
-        var young = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(HydroUnitSheets.diesel(HydroSizing.CATALOG, HydroUnitSheets.DIESEL, 0)));
-        var old = HydroSizing.sizedAll(HydroUnitSheets.diesel(HydroSizing.CATALOG, HydroUnitSheets.DIESEL, hours));
+        var young = CompletableFuture.supplyAsync(() -> HydroSizing.sizedAll(sheet(0)));
+        var old = HydroSizing.sizedAll(sheet(hours));
         var again = HydroSizing.on(() -> HydroSizing.sized(HydroSizing.Plant.DIESEL, young.join(), old));
         HydroChecks.sizes(HydroUnit.SIZED, again);
 
         var coked = HydroSizing.rated(built(hours));
         HydroChecks.closes(coked, EDGE);
+        HydroChecks.loses(coked, HydroUnit.PURGE, HydroUnit.PURIFIER_OFF_GAS, 5.3);
         inSpecification(coked);
         assertEquals(1.5e-6, coked.tag(HydroUnit.PRODUCT, "sulfur") / coked.stream(HydroUnit.PRODUCT).mass(), .15e-6);
         HydroChecks.sulfide(coked, HydroUnit.TREAT_GAS);

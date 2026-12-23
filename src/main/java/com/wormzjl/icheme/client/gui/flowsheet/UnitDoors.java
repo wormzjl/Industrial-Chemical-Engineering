@@ -307,7 +307,7 @@ public final class UnitDoors {
                 r.group("purifier", new Column.Reading("hydrogen_recovery", x.text("door.hydrogen_recovery"), SheetUnits.number(1, 100 * com.wormzjl.icheme.science.purifier.GasPurifier.HYDROGEN_RECOVERY), "%", stands),
                         new Column.Reading("purifier_slip", x.text("door.purifier_slip"), SheetUnits.number(1, 100 * com.wormzjl.icheme.science.purifier.GasPurifier.SLIP), "%", stands),
                         new Column.Reading("off_gas_pressure", x.text("door.off_gas_pressure"), u.p(com.wormzjl.icheme.science.purifier.GasPurifier.OFF_GAS_PRESSURE), u.pressure().symbol(), stands));
-                r.readings(Door.meter(x.text("door.sulfide_in"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_IN, 1e-6, 0), "ppm"),
+                r.readings(Door.meter(x.text("door.outlet_temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.sulfide_in"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_IN, 1e-6, 0), "ppm"),
                         Door.meter(x.text("door.sulfide_out"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_OUT, 1e-6, 0), "ppm"),
                         Door.meter(x.text("door.hydrogen_product"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.HYDROGEN, 1, 1), "mol/s"),
                         Door.meter(x.text("door.hydrogen_off_gas"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.HYDROGEN_LOST, 1, 1), "mol/s"));
