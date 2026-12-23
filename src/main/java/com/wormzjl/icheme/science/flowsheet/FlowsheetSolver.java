@@ -168,6 +168,13 @@ public final class FlowsheetSolver {
             steady = false;
         }
         if (status == FlowsheetRun.Status.STEADY && !steady) status = FlowsheetRun.Status.NOT_STEADY;
+        // A unit may solve on less than it needs while a loop fills; one whose last solve still did is named, and a settled run with it fails.
+        if (!stopped) for (var c : calculations) {
+            var report = reports.get(c.id());
+            if (report == null || report.unsettled() == null || outcomes.get(c.id()) != FlowsheetRun.Outcome.SOLVED) continue;
+            fail(c, new Note(Note.Severity.ERROR, c.unit(), report.unsettled().key(), report.unsettled().arguments()));
+            if (status == FlowsheetRun.Status.STEADY) status = FlowsheetRun.Status.FAILED;
+        }
         return new FlowsheetRun(status, board.streams(), outcomes, reports, loops, log, massIn, massOut, heatIn, heatOut, duties, order, passes);
     }
 

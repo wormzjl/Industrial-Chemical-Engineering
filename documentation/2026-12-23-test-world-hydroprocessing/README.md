@@ -29,3 +29,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: PC merged (`f69c5f7b2`): a column whose trays hold one fluid as both phases is refused; a column over 2.5 bar that fails its cold start is solved at 2 bar
   and raised. 26 of 32 diesel strippers at 4 to 8 bar start, from 4. Its GameTests are due and wait for the final lane.
 - 2026-12-23: P3a (R-301 alone) and P4a (the high-pressure loop) started.
+- 2026-12-23: P1 merged: the five engine and sheet faults (1, 4, 5, 6, 7) are fixed, all three sheets run steady on the code. P2b (U-400 and U-500 in code) started.

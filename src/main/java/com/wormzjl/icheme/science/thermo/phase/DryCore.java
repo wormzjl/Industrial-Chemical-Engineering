@@ -83,8 +83,8 @@ final class DryCore {
         polar = new boolean[count];
         if (evaluator.derivation() != null) for (int i = 0; i < count; i++) polar[i] = evaluator.derivation().polar(i);
         carried = new CarriedCrystals(this, kernel, evaluator, count, basis, crystalSet, criticalBand);
-        twoPhaseFlash = new TwoPhaseFlash(this, carried, kernel, evaluator, settings, stability, count, crystalSet.crystalSpecies);
-        threeSlotFlash = new ThreeSlotFlash(this, twoPhaseFlash, kernel, evaluator, settings, stability, count, polar, cubicWater);
+        twoPhaseFlash = new TwoPhaseFlash(this, carried, kernel, evaluator, settings, count, crystalSet.crystalSpecies);
+        threeSlotFlash = new ThreeSlotFlash(this, twoPhaseFlash, kernel, evaluator, settings, count, polar, cubicWater);
     }
 
     // The dry calculation: hydrocarbon phases at one pressure.
@@ -246,11 +246,9 @@ final class DryCore {
         w.ownSplit = false;
         w.carriedTemperature = t;
         TangentPlaneStability.Result feed = feedStability(stability, t, material, w);
-        if (feed.verdict() == TangentPlaneStability.Verdict.UNRESOLVED) {
-            // A trial ran out of its budget without proving anything (P3 WP7d: next to a mixture critical point a trial can
-            // crawl towards the trivial solution on a root whose own Hessian is indefinite): once more on the longer budget.
-            feed = feedStability(patientStability, t, material, w);
-        }
+        // A trial ran out of its budget without proving anything (P3 WP7d: next to a mixture critical point a trial can crawl
+        // towards the trivial solution on a root whose own Hessian is indefinite): once more on the longer budget.
+        if (feed.verdict() == TangentPlaneStability.Verdict.UNRESOLVED) feed = feedStability(patientStability, t, material, w);
         w.feedResult = feed;
         switch (feed.verdict()) {
             case UNRESOLVED -> {
@@ -295,6 +293,17 @@ final class DryCore {
                 : test.test(t, w.pressure, amounts, w.stability), w);
     }
 
+    /**
+     * The re-check of a split's product {@code amounts}, counted: {@link #stabilityOf}, once more on the longer budget where a trial
+     * ran out of its own, as for a feed. A water-rich trial of a fluid with little water starts beside a saddle (water with
+     * traces of oil at a positive distance) and leaves it slowly for the trivial solution: residue effluent at 361.76 K and
+     * 14.9 MPa was refused so, its gas and its oil both stable (batch 2026-12-23, fault 7).
+     */
+    TangentPlaneStability.Result productStability(double t, double[] amounts, Feed material, Workspace w) {
+        TangentPlaneStability.Result check = stabilityOf(stability, t, amounts, material, w);
+        return check.verdict() == TangentPlaneStability.Verdict.UNRESOLVED ? stabilityOf(patientStability, t, amounts, material, w) : check;
+    }
+
     private static TangentPlaneStability.Result counted(TangentPlaneStability.Result result, Workspace w) {
         w.kernelEvaluations += result.kernelEvaluations();
         w.derivativeEvaluations += result.derivativeEvaluations();
@@ -317,9 +326,11 @@ final class DryCore {
     }
 
     /**
-     * Three fluid phases (W3a D3): {@link Classification#VAPOR_LIQUID_LIQUID}, the lightest (largest molar volume) the
-     * vapour, then the two liquids lighter first, as {@link Classification#LIQUID_LIQUID} lists them. No liquid is named
-     * aqueous: a threshold on the water fraction would flip.
+     * Three fluid phases (W3a D3): {@link Classification#VAPOR_LIQUID_LIQUID}, the phase of least mass density the vapour, as
+     * {@link CubicPhaseEvaluator#liquidOfTwo} names two; then the two liquids larger molar volume first, as
+     * {@link Classification#LIQUID_LIQUID} lists them. Molar volume names no vapour: above about 8 MPa a gas oil's or a
+     * residue's molar volume exceeds that of the hydrogen beside it. No liquid is named aqueous: a threshold on the water
+     * fraction would flip.
      */
     private EquilibriumResult threePhaseResult(double t, double p, PhaseCompetition competition, Feed material, Workspace w) {
         Slots s = w.slots;
@@ -333,6 +344,11 @@ final class DryCore {
                 }
             }
         }
+        int vapour = 0;
+        for (int a = 1; a < 3; a++) if (evaluator.massDensity(s.states[order[a]]) < evaluator.massDensity(s.states[order[vapour]])) vapour = a;
+        int gas = order[vapour];
+        for (int a = vapour; a > 0; a--) order[a] = order[a - 1];
+        order[0] = gas;
         List<PhaseAmounts> phases = new ArrayList<>(3);
         for (int a = 0; a < 3; a++) {
             int k = order[a];

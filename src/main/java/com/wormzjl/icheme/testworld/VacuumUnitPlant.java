@@ -202,7 +202,11 @@ public final class VacuumUnitPlant {
                 + RADIANT_DROP + ",\"convection_drop\":" + CONVECTION_DROP + ",\"" + FiredHeaterUnit.PRESSURE + "\":" + COIL_PRESSURE + "}")));
         var amounts = new LinkedHashMap<String, Double>();
         residue.amounts().forEach((id, n) -> amounts.put(id, SHARE * n));
-        streams.add(new Flowsheet.Stream(FEED, FEED, null, new Flowsheet.End(CHARGE_PUMP, "in"), new Flowsheet.Feed(residue.temperature(), CrudeUnitPlant.CRUDE_SUPPLY, amounts, List.of())));
+        // The residue's own contents (sulfur, nitrogen, metals, the salt the desalter left), each on the compound it came on, as the world's residue carries them.
+        var contents = residue.contents().isEmpty() ? null
+                : new Flowsheet.Crude(CrudeUnitPlant.RESIDUE, Map.of(), new com.google.gson.JsonObject(), Map.of(), residue.contents());
+        streams.add(new Flowsheet.Stream(FEED, FEED, null, new Flowsheet.End(CHARGE_PUMP, "in"),
+                new Flowsheet.Feed(residue.temperature(), CrudeUnitPlant.CRUDE_SUPPLY, amounts, List.of(), new com.google.gson.JsonObject(), contents)));
         streams.add(stream(PUMPED, new Flowsheet.End(CHARGE_PUMP, "out"), new Flowsheet.End(HEATER, "a")));
         streams.add(stream(CrudeUnitPlant.CHARGE, new Flowsheet.End(HEATER, "b"), new Flowsheet.End(TOWER, ColumnUnit.FEED)));
         streams.add(stream("VENT", new Flowsheet.End(TOWER, ColumnUnit.OVERHEAD), null));

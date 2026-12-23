@@ -343,12 +343,16 @@ public final class CrudeUnitPlant {
     }
 
     /**
-     * The residue as the sized run sends it out of the residue exchanger: mol/s by compound and K. A vacuum unit's feed is a share
-     * of it ({@link VacuumUnitPlant}).
+     * The residue as the sized run sends it out of the residue exchanger: mol/s by compound, its contents by tag on each compound
+     * (kg/kg, every tag of the run named, one the residue holds none of with no compound; empty: contents not known), and K. A
+     * vacuum unit's feed is a share of it ({@link VacuumUnitPlant}).
      */
-    public record Residue(Map<String, Double> amounts, double temperature) {
+    public record Residue(Map<String, Double> amounts, Map<String, Map<String, Double>> contents, double temperature) {
         public Residue {
             amounts = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(amounts));
+            var tags = new LinkedHashMap<String, Map<String, Double>>();
+            contents.forEach((tag, on) -> tags.put(tag, java.util.Collections.unmodifiableMap(new LinkedHashMap<>(on))));
+            contents = java.util.Collections.unmodifiableMap(tags);
         }
     }
 
@@ -804,7 +808,7 @@ public final class CrudeUnitPlant {
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
                 chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump,
                 startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase,
-                utilities, residue(streamsRun.get(RESIDUE), thermo.model().components()));
+                utilities, residue(streamsRun.get(RESIDUE), thermo));
     }
 
     /**
@@ -1024,11 +1028,20 @@ public final class CrudeUnitPlant {
         return size;
     }
 
-    private static Residue residue(com.wormzjl.icheme.science.flowsheet.FlowStream stream, List<String> components) {
+    /** {@code stream} as the vacuum unit's feed states it: its amounts and, where the run carries tags, each tag's content of each compound. */
+    static Residue residue(com.wormzjl.icheme.science.flowsheet.FlowStream stream, FlowThermo thermo) {
+        var components = thermo.model().components();
         var amounts = new LinkedHashMap<String, Double>();
         double[] n = stream.amounts();
         for (int i = 0; i < n.length; i++) if (n[i] > 0) amounts.put(components.get(i), n[i]);
-        return new Residue(amounts, stream.temperature());
+        var contents = new LinkedHashMap<String, Map<String, Double>>();
+        var tags = stream.tags();
+        if (tags != null) for (int t = 0; t < tags.tags(); t++) {
+            var on = new LinkedHashMap<String, Double>();
+            for (int i = 0; i < n.length; i++) if (n[i] > 0 && tags.get(t, i) > 0) on.put(components.get(i), tags.get(t, i) / (n[i] * thermo.molarMass(i)));
+            contents.put(thermo.tagModel().tags().get(t).id(), on);
+        }
+        return new Residue(amounts, contents, stream.temperature());
     }
 
     /** The crude unit's sheet names (owner, 2026-11-17): its feed, units and the streams between them. */
