@@ -3,7 +3,7 @@ package com.wormzjl.icheme.science.fluid.network;
 /**
  * A boiler unit's laws (steam generation batch, plan section 3.3 "Laws", "Scale and its effects"; WP3 step 5): dead-beat on the
  * unit's own contents, no PID, arithmetic only. The level's and the blowdown's decisions are the inventory law's
- * ({@code InventoryControl.target}, which the unit's cycle calls); this class holds their bounds and conversions, the steam
+ * ({@code InventoryControl.steady}, which the unit's cycle calls); this class holds their bounds and conversions, the steam
  * release, the firing, the scale and the wall's temperatures, with the constants of the plan ([cand] marks a candidate value).
  */
 public final class BoilerLaws {
@@ -148,8 +148,19 @@ public final class BoilerLaws {
         double q=out-in+(target-energy)/tau;
         return Double.isFinite(q)?Math.max(0,Math.min(most,q)):0;
     }
+    /** The share of its buffer a fuel burner's account may stand off it before its plan corrects it ({@link #fuel}): 0.6 s of rated firing. */
+    public static final double FUEL_BAND=.01;
     /**
-     * The feed rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³,
+     * A fuel burner's plan, kg/s: what its next firing asks, {@code asked}, and, where its account {@code held} (kg) stands off
+     * its {@code buffer} by more than {@link #FUEL_BAND}, the whole difference over {@code refill} s; never below 0. A valve
+     * holds its set within a thousandth, so a plan that answers every gram goes round for good and its line never rests (batch
+     * 2026-12-23-boiler-rest, measured: a wake every six cycles).
+     */
+    public static double fuel(double asked,double held,double buffer,double refill) {
+        return Math.max(0,Math.abs(buffer-held)>FUEL_BAND*buffer?asked+(buffer-held)/refill:asked);
+    }
+    /**
+     * The feed rate, kg/s, of a volume decision ({@code InventoryControl.steady}, m³/s) on liquid of {@code density} kg/m³,
      * from 0 up, with no bound of its own (batch 2026-12-10-test-world-utilities, WP1): the feed's line sets what arrives. The
      * feed's void regulates its valve to this target; a line that cannot carry it leaves the valve fully open and the flow
      * short, as a column's feed port at FEED_SHORT.
@@ -159,7 +170,7 @@ public final class BoilerLaws {
         return Double.isFinite(kg)?Math.max(0,kg):0;
     }
     /**
-     * The blowdown rate, kg/s: the dissolved salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s)
+     * The blowdown rate, kg/s: the dissolved salts' flow decision ({@code InventoryControl.steady} on the salts held, kg/s)
      * over their concentration {@code c} (kg per kg of liquid water), from 0 to {@code B_max}.
      */
     public static double blowdown(double tagFlow,double concentration,double capacity){return blowdownAtMost(tagFlow,concentration,BLOWDOWN_BOUND*capacity);}
