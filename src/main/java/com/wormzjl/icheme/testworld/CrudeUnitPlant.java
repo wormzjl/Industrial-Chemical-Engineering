@@ -343,12 +343,16 @@ public final class CrudeUnitPlant {
     }
 
     /**
-     * The residue as the sized run sends it out of the residue exchanger: mol/s by compound and K. A vacuum unit's feed is a share
-     * of it ({@link VacuumUnitPlant}).
+     * The residue as the sized run sends it out of the residue exchanger: mol/s by compound, its contents by tag on each compound
+     * (kg/kg, every tag of the run named, one the residue holds none of with no compound; empty: contents not known), and K. A
+     * vacuum unit's feed is a share of it ({@link VacuumUnitPlant}).
      */
-    public record Residue(Map<String, Double> amounts, double temperature) {
+    public record Residue(Map<String, Double> amounts, Map<String, Map<String, Double>> contents, double temperature) {
         public Residue {
             amounts = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(amounts));
+            var tags = new LinkedHashMap<String, Map<String, Double>>();
+            contents.forEach((tag, on) -> tags.put(tag, java.util.Collections.unmodifiableMap(new LinkedHashMap<>(on))));
+            contents = java.util.Collections.unmodifiableMap(tags);
         }
     }
 
@@ -804,7 +808,7 @@ public final class CrudeUnitPlant {
         return new SizedPlant(withDiameter(input, diameter), diameter, condenser.shape(), condenser.shells(), receiver.shape(), refluxPump, coolers, pumps, bores, lines,
                 chargePump, exchanger.shape(), heater.shape(), heater.count(), fuel(heaterDuty), chargeSetFlow, desalter, washPump,
                 startup.shape(), fuel(startupCold * 1e6 / DesignBasis.DEFAULT.designFlow()), example, designSpecs, simulatorCase,
-                utilities, residue(streamsRun.get(RESIDUE), thermo.model().components()));
+                utilities, residue(streamsRun.get(RESIDUE), thermo));
     }
 
     /**
@@ -1024,11 +1028,20 @@ public final class CrudeUnitPlant {
         return size;
     }
 
-    private static Residue residue(com.wormzjl.icheme.science.flowsheet.FlowStream stream, List<String> components) {
+    /** {@code stream} as the vacuum unit's feed states it: its amounts and, where the run carries tags, each tag's content of each compound. */
+    static Residue residue(com.wormzjl.icheme.science.flowsheet.FlowStream stream, FlowThermo thermo) {
+        var components = thermo.model().components();
         var amounts = new LinkedHashMap<String, Double>();
         double[] n = stream.amounts();
         for (int i = 0; i < n.length; i++) if (n[i] > 0) amounts.put(components.get(i), n[i]);
-        return new Residue(amounts, stream.temperature());
+        var contents = new LinkedHashMap<String, Map<String, Double>>();
+        var tags = stream.tags();
+        if (tags != null) for (int t = 0; t < tags.tags(); t++) {
+            var on = new LinkedHashMap<String, Double>();
+            for (int i = 0; i < n.length; i++) if (n[i] > 0 && tags.get(t, i) > 0) on.put(components.get(i), tags.get(t, i) / (n[i] * thermo.molarMass(i)));
+            contents.put(thermo.tagModel().tags().get(t).id(), on);
+        }
+        return new Residue(amounts, contents, stream.temperature());
     }
 
     /** The crude unit's sheet names (owner, 2026-11-17): its feed, units and the streams between them. */
@@ -1398,6 +1411,15 @@ public final class CrudeUnitPlant {
          * {@code openFeed}: the feed line ends at a pipe ({@link #feedLine}) for the caller to feed, else at a generator.
          */
         public void layout(boolean openFeed) {
+            layout(openFeed, false);
+        }
+
+        /**
+         * {@link #layout(boolean)}; {@code wired}: a column with no preheat train and no vacuum pump has its motors' power laid
+         * too ({@link #motorsWired}), as those have, and its reflux drive prepared ({@link #prepareColumnDrives}). Else its
+         * caller wires them.
+         */
+        public void layout(boolean openFeed, boolean wired) {
             plant.hold();
             plant.bendCost = options.bendCost();
             MaterialCatalog catalog = MaterialRuntime.active();
@@ -1551,6 +1573,7 @@ public final class CrudeUnitPlant {
                 sinks.add(line(tower, Role.BLOWDOWN, 0, true, sink, "tower blowdown", false));
                 power(tower);
             }
+            if (wired && preheat == null && vacuum == null) for (var m : motors) cabled(m);
             if (vacuum == null) for (int j = 0; j < input.sideDraws().size(); j++) sinks.add(line(column, Role.DRAW, j, true, sink, "draw" + (j + 1)));
             if (preheat == null && vacuum == null) sinks.add(kettle == null ? line(column, Role.BOTTOMS, 0, true, sink, "bottoms") : line(kettle, Role.LIQUID_OUTLET, 0, true, sink, "bottoms"));
             if (vacuum == null) {
@@ -1775,7 +1798,7 @@ public final class CrudeUnitPlant {
         }
 
         /** {@code vessel}'s own power source nearby, a power cable to its socket laid once both are bound ({@link #motorsWired}). */
-        private void cabled(Vessel vessel) {
+        void cabled(Vessel vessel) {
             cabled.add(vessel);
             motorSources.add(source(vessel.origin(), 3));
         }
@@ -1867,7 +1890,8 @@ public final class CrudeUnitPlant {
             return options.vacuum() == null ? input.feedTemperatureKelvin() : options.vacuum().coilOutlet();
         }
 
-        private void fire(Vessel heater, double outlet) {
+        /** {@code heater}'s coils fire to {@code outlet}, K (FIRING), once their registrations have applied. */
+        void fire(Vessel heater, double outlet) {
             var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, heater);
             var sides = com.wormzjl.icheme.science.equipment.HeatSides.of(heater.shape());
             for (int i = 0; i < Math.min(ids.length, sides.size()); i++) {
@@ -2203,7 +2227,7 @@ public final class CrudeUnitPlant {
         }
 
         /** The data socket of drive {@code unit} (a motor's or a creative motor's, its shaft unit the host), or null before its bind. */
-        private @Nullable DataPort drivePort(long unit) {
+        @Nullable DataPort drivePort(long unit) {
             for (var p : plant.world.controls().facts().ports().values())
                 if (p.host() == unit && p.kind().medium() == CableMedium.DATA) return p;
             return null;
@@ -2308,6 +2332,47 @@ public final class CrudeUnitPlant {
                     pumpMode(), String.format(Locale.ROOT, "%.5f", flow), String.format(Locale.ROOT, "%.1f", pressure / 1000), String.format(Locale.ROOT, "%.5f", m.law().ratedFlow()), String.format(Locale.ROOT, "%.2f", m.law().ratedHead()),
                     m.law() instanceof com.wormzjl.icheme.science.machine.CentrifugalPump c ? String.format(Locale.ROOT, "%.2f", c.head(0, 1)) : "-",
                     plant.world.shafts().unitOfDevice(pump) == null ? "-" : plant.world.shafts().unitOfDevice(pump).designSpeed(), options.motors());
+        }
+
+        /** The machines whose drive's data cable {@link #regulate} has laid. */
+        private final java.util.Set<BlockPos> regulated = new HashSet<>();
+
+        /**
+         * {@code machine}, a pump on its curve or a compressor frame, held by its drive on a target of its own: its flow
+         * {@code flow}, m³/s at suction, or its discharge pressure {@code pressure}, Pa (0: none). As a player sets it: the target
+         * on the machine's page, its drive in the regulating mode, the drive's data cable to the machine. The drive stays stopped
+         * until {@link #drive}. Asked again each tick until it returns true: the train has compiled and the drive's queued stop is
+         * the first thing it does with power, so ask before {@link #motorsWired}, then again after it for the cable.
+         */
+        boolean regulate(Vessel machine, double flow, double pressure) {
+            long id = fluidId(machine);
+            var driver = plant.world.shafts().driverOf(id);
+            if (plant.world.registrations().get(id) == null || driver == null) return false;
+            var mode = flow > 0 ? ShaftTrain.Mode.REGULATE_FLOW : ShaftTrain.Mode.REGULATE_PRESSURE;
+            if (target(machine, flow, pressure)) {
+                var s = driver.settings();
+                plant.world.shafts().queue(new ShaftTrains.Configure(driver.id(), new ShaftUnit.Settings(false, mode, s.setPoint(), s.powerLimit(), s.ratio())));
+            }
+            var from = drivePort(driver.id());
+            var to = PlantBuilder.port(plant, machine.origin(), CableMedium.DATA);
+            if (from == null || to == null) return false;
+            if (regulated.add(machine.origin())) PlantBuilder.lay(plant, List.of(from, to), CableMedium.DATA);
+            return plant.world.controls().connectedHosts(driver.id()).contains(id) && driver.settings().mode() == mode;
+        }
+
+        /** The flow, m³/s at suction, or the discharge pressure, Pa (0: none), {@code machine}'s drive holds, as its page's Apply sets it; whether it was another. */
+        boolean target(Vessel machine, double flow, double pressure) {
+            if (flow > 0 == pressure > 0) throw new IllegalArgumentException("A drive holds a flow or a pressure");
+            long id = fluidId(machine);
+            var r = plant.world.registrations().get(id);
+            var wanted = switch (r.device().control()) {
+                case com.wormzjl.icheme.science.fluid.network.FlowControl.Machine m -> new com.wormzjl.icheme.science.fluid.network.FlowControl.Machine(m.law(), m.speed(), m.enabled(), flow, pressure);
+                case com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor k -> new com.wormzjl.icheme.science.fluid.network.FlowControl.Compressor(k.requestedVolumeFlow(), k.maximumPressureRatio(), k.enabled(), flow, pressure);
+                default -> throw new IllegalStateException("No drive regulates a " + machine.shape().kind() + ": " + r.device().control());
+            };
+            if (wanted.equals(r.device().control())) return false;
+            plant.world.edit(id, r.revision(), r.device().withControl(wanted), r.spec());
+            return true;
         }
 
         /**

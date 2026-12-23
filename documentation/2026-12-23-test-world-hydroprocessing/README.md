@@ -17,6 +17,17 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - [HYDROPROCESSING_REVIEW.md](HYDROPROCESSING_REVIEW.md): what each merged package did, measured, moved and left open.
 - [HYDROPROCESSING_SHEETS.md](HYDROPROCESSING_SHEETS.md): the process simulator's sheets of the three units, the catalyst designs, the sizes.
 
+## Waits for main
+
+- `claude/desalter-rest` rewrites the ports of cut units (`LoggedUnitCut`, `ReactorCut`, `PassiveStepSolver`). When it is on main: merge main here, run R-301's
+  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a, `tmp/hydroprocessing-plan/waiting/hydro-kept-bytes.patch`).
+
+## For the owner, nothing waits on these
+
+- Column solver: the gas on a tray is evaluated at the whole tray pressure, with stripping steam only as a dilution. At its own partial pressure more strippers
+  over 5 bar would start. The change moves every column's result, so it is not made here.
+- A splitter on set flows whose inlet is empty now fails its sheet and names itself; before, it was silent.
+
 ## History
 
 - 2026-12-23: planned on main 0.44.8. The laws were run on the test world's own streams (`tmp/hydroprocessing-plan/`).
@@ -29,3 +40,6 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: PC merged (`f69c5f7b2`): a column whose trays hold one fluid as both phases is refused; a column over 2.5 bar that fails its cold start is solved at 2 bar
   and raised. 26 of 32 diesel strippers at 4 to 8 bar start, from 4. Its GameTests are due and wait for the final lane.
 - 2026-12-23: P3a (R-301 alone) and P4a (the high-pressure loop) started.
+- 2026-12-23: P1 merged: the five engine and sheet faults (1, 4, 5, 6, 7) are fixed, all three sheets run steady on the code. P2b (U-400 and U-500 in code) started.
+- 2026-12-23: P3a merged: R-301 alone at full size gives the sheet's numbers headless and in the game (0.077 ppm sulfur, first bed +8.39 K).
+- 2026-12-23: P4r, first of three proofs merged (`9864ad592`): U-300 stands in a test plot, 10 units and 23 lines, every nozzle joined. Nothing has flowed.

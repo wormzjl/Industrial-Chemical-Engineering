@@ -77,6 +77,11 @@ public final class YardKit {
      * instance, or null with a log line where no mount takes it.
      */
     static @Nullable UUID fit(PlantBuilder plant, BlockPos host, Sensor.Kind kind, String what) {
+        return fit(plant, host, kind, null, what);
+    }
+
+    /** {@link #fit(PlantBuilder, BlockPos, Sensor.Kind, String)} on the mount {@code mount} alone, as {@code level_boot} for the water in a drum's boot (null: the first that takes it). */
+    static @Nullable UUID fit(PlantBuilder plant, BlockPos host, Sensor.Kind kind, @Nullable String mount, String what) {
         var level = plant.level;
         level.getChunk(host);
         var h = InstrumentHosts.at(level, host);
@@ -85,18 +90,19 @@ public final class YardKit {
             return null;
         }
         for (var s : plant.world.instruments().allSensors())
-            if (s.key().host() == h.identity() && s.kind() == kind) return s.instance();
+            if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) return s.instance();
         var fitter = FakePlayerFactory.get(level, new GameProfile(new UUID(0x6963686d79617264L, 21), "ControlYardFitter"));
         fitter.setGameMode(GameType.CREATIVE);
         fitter.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item(kind)));
         var tried = new ArrayList<String>();
         for (var m : Sensor.mounts(h, kind)) {
+            if (mount != null && !m.id().equals(mount)) continue;
             var eye = m.centre().add(m.normal().scale(1.6));
             fitter.moveTo(eye.x, eye.y - fitter.getEyeHeight(), eye.z);
             fitter.lookAt(EntityAnchorArgument.Anchor.EYES, m.centre());
             plant.world.instruments().requestSensor(fitter, InteractionHand.MAIN_HAND, kind);
             for (var s : plant.world.instruments().allSensors())
-                if (s.key().host() == h.identity() && s.kind() == kind) {
+                if (s.key().host() == h.identity() && s.kind() == kind && (mount == null || s.key().mount().equals(mount))) {
                     IChemE.LOGGER.info("control_yard sensor={} kind={} at={} mount={} instance={}", what, kind, host.toShortString(), s.key().mount(), s.instance());
                     return s.instance();
                 }

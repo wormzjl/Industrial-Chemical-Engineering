@@ -1,0 +1,638 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.runtime.control.ControlSettings;
+import com.wormzjl.icheme.runtime.control.ValveSignal;
+import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.instrument.Instrument;
+import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
+import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
+import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
+import com.wormzjl.icheme.science.equipment.ReactorLayout;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.science.reactor.ReactorDesign;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
+import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The pieces a hydroprocessing unit's plant is built from (batch 2026-12-23-test-world-hydroprocessing, P4r), each unit's own
+ * layout in a class of its own ({@link HydroDieselRig}). The pieces take their sizes from a unit's {@link HydroUnit.Sized} by tag
+ * and name no unit.
+ *
+ * <p>A layout goes in three passes, so a line laid early never walls in a later one:
+ * <ol>
+ * <li>the units: {@link #exchanger}, {@link #drum}, {@link #pump}, {@link #compressor}, {@link #heater}, {@link #cooler},
+ *     {@link #reactor}. Each keeps its own box clear of lines, an exchanger the space its tube bundle is drawn into too;
+ * <li>the leads: {@link #lead} takes a nozzle's straight run, and where the nozzle looks down under its unit the way out
+ *     from under it; {@link #edge} the straight run off a generator or a void at the unit's edge. A lead's cells are held;
+ * <li>the lines: {@link #line} from lead to lead, {@link #tee} from a lead onto a line, each laid at its bore as the pipe
+ *     laying tool lays it, so two lines may pass side by side.
+ * </ol>
+ * Then the valves ({@link #valve}) and, once they stand, their meters, probes, cables and settings ({@link #fitted}).
+ */
+public class HydroUnitRig {
+    /** What works a valve. */
+    public enum Duty {
+        /** Its own flowmeter, on a set flow, kg/s; shut until {@link #flow} sets one. */
+        FLOW,
+        /** Its own pressure probe, on the pressure it holds upstream, Pa. */
+        PRESSURE,
+        /** Its own controller on a drum's body level, by {@link #level}; shut until then. */
+        LEVEL,
+        /** An automated shutoff valve, by a program or by hand. */
+        SHUTOFF
+    }
+
+    /** The straight pipes a nozzle or a boundary's line runs before its first bend, at the least. */
+    static final int RUN = 2;
+
+    /** A line's end: its pipes from what it meets, {@code meets}, outward. */
+    public record Lead(BlockPos meets, List<BlockPos> cells) {
+        public Lead {
+            cells = List.copyOf(cells);
+        }
+    }
+
+    /** A valve of the plant: where it stands, its outlet's side, what works it, its set at the start (kg/s or Pa; 0: shut). */
+    public record Valve(BlockPos at, Direction outlet, Duty duty, double set) {
+    }
+
+    /** A drum level's loop: the valve that works it, its set, percent of the height. */
+    private record Level(String drum, String valve, double percent) {
+    }
+
+    /** A drum's boot, drained by a program on a shutoff valve: open over {@code high} percent of the boot's depth, shut under {@code low}. */
+    private record Boot(String drum, String shutoff, double low, double high, BlockPos box) {
+    }
+
+    public final PlantBuilder plant;
+    /** The column rig whose helpers the pieces share: power, drives, heaters, supplies. A unit with a column lays it on the same rig. */
+    public final CrudeUnitPlant.Rig tools;
+    public final HydroUnit.Sized sized;
+    public final Map<String, Vessel> units = new LinkedHashMap<>(), motors = new LinkedHashMap<>();
+    public final Map<String, List<BlockPos>> lines = new LinkedHashMap<>();
+    public final Map<String, Double> bores = new LinkedHashMap<>();
+    public final Map<String, Valve> valves = new LinkedHashMap<>();
+    /** Each generator and void at the unit's edge by its stream. */
+    public final Map<String, BlockPos> ends = new LinkedHashMap<>();
+    /** Each reading by what it reads: a valve's own, a drum's level. */
+    public final Map<String, UUID> readings = new LinkedHashMap<>();
+    private final List<Level> levels = new ArrayList<>();
+    private final List<Boot> boots = new ArrayList<>();
+    private final Set<BlockPos> held = new HashSet<>();
+
+    public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
+        this.plant = plant;
+        this.tools = tools;
+        this.sized = sized;
+        plant.bendCost = CrudeUnitPlant.BEND_COST;
+    }
+
+    // ---- the units -------------------------------------------------------------------------------------------------------
+
+    /** {@code shape} at the offset ({@code x}, {@code y}, {@code z}) from the plant's base, of stainless steel, its box clear of the lines. */
+    public Vessel place(String tag, EquipmentShape shape, int x, int y, int z) {
+        return place(tag, shape, null, x, y, z);
+    }
+
+    private Vessel place(String tag, EquipmentShape shape, @Nullable ReactorDesign design, int x, int y, int z) {
+        var vessel = plant.place(shape.withMaterial(Metallurgy.STAINLESS_STEEL), design, x, y, z);
+        units.put(tag, vessel);
+        int[] e = body(shape);
+        plant.keep(vessel.origin().offset(e[0], -y, e[4]), vessel.origin().offset(e[1], e[3], e[5]));
+        // Where its data cable comes to its socket.
+        for (var at : CrudeUnitPlant.Rig.dataLead(vessel)) {
+            held.add(at);
+            plant.kept.add(at);
+        }
+        IChemE.LOGGER.info("hydro_unit_rig {} {} at {} box x {}..{} y {}..{} z {}..{}", tag, CrudeUnitPlant.describe(shape), new BlockPos(x, y, z).toShortString(), x + e[0], x + e[1], y + e[2], y + e[3], z + e[4], z + e[5]);
+        return vessel;
+    }
+
+    /** The box of {@code shape}'s own cells, its nozzles' pipes left out: {min x, max x, min y, max y, min z, max z}. */
+    static int[] body(EquipmentShape shape) {
+        int[] e = {Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE};
+        var layout = ShapeRasterizer.layout(shape);
+        var cells = new ArrayList<>(layout.shell());
+        cells.addAll(layout.interior());
+        for (var c : cells) {
+            int[] at = {c.x(), c.y(), c.z()};
+            for (int k = 0; k < 3; k++) {
+                e[2 * k] = Math.min(e[2 * k], at[k]);
+                e[2 * k + 1] = Math.max(e[2 * k + 1], at[k]);
+            }
+        }
+        return e;
+    }
+
+    /** An exchanger with its channel to {@code channel}, high enough that a line leaves its bottom nozzles straight down; beyond its channel the ground its bundle is drawn over stays clear. */
+    public Vessel exchanger(String tag, Heading channel, int x, int z) {
+        var built = sized.shape(tag);
+        int length = (int) Math.round(built.tangentLength());
+        var shape = EquipmentShape.designed(built.kind(), built.diameter(), length, channel, built.support() + RUN, built.bank()).withExchangerType(built.exchangerType());
+        var vessel = place(tag, shape, x, 0, z);
+        int[] e = body(shape);
+        var way = Direction.valueOf(channel.name());
+        // The bundle comes out at the shell's height, between the tube side's two lines.
+        var low = vessel.origin().offset(e[0], shape.support(), e[4]);
+        var high = vessel.origin().offset(e[1], e[3] - 1, e[5]);
+        plant.keep(low.relative(way, length), high.relative(way, length));
+        return vessel;
+    }
+
+    /** A lying drum with its head to {@code head} on saddles {@code support} m high: its inlet, gas outlet and oil outlet, and its boot's drain where the size has a boot. */
+    public Vessel drum(String tag, Heading head, int support, int x, int z) {
+        var built = sized.shape(tag);
+        boolean boot = built.boot();
+        double d = built.diameter(), length = built.tangentLength();
+        return place(tag, EquipmentShape.drum(d, length, EquipmentShape.Orientation.HORIZONTAL, head, support,
+                EquipmentShape.defaultConnections(d, length, EquipmentShape.Orientation.HORIZONTAL, support, boot), boot), x, 0, z);
+    }
+
+    /** A pump at its duty with a motor on FE beyond its coupling, rated for it ({@link PlantBuilder#motor(Vessel)}). */
+    public Vessel pump(String tag, Heading front, int x, int z) {
+        var vessel = place(tag, sized.shape(tag).withFront(front), x, 0, z);
+        motor(tag, plant.motor(vessel));
+        return vessel;
+    }
+
+    /** A compressor frame with a motor on FE of {@code kilowatts} beyond its coupling, of the frame's speed {@code speed}, rpm. */
+    public Vessel compressor(String tag, Heading front, double kilowatts, double speed, int x, int z) {
+        var vessel = place(tag, sized.shape(tag).withFront(front), x, 0, z);
+        motor(tag, plant.motor(vessel, kilowatts, speed > 2000 ? 2 : speed > 1200 ? 4 : speed > 900 ? 6 : 8, speed));
+        return vessel;
+    }
+
+    private void motor(String tag, Vessel motor) {
+        motors.put(tag, motor);
+        plant.plinth(motor);
+        int[] e = body(motor.shape());
+        plant.keep(motor.origin().offset(e[0] - 1, plant.base.getY() - motor.origin().getY(), e[4] - 1), motor.origin().offset(e[1] + 1, e[3] + 1, e[5] + 1));
+    }
+
+    /** A fired heater; its fuel line's bore is the sizes' ({@link HydroUnit.Fire}). */
+    public Vessel heater(String tag, Heading front, int x, int z) {
+        return place(tag, sized.shape(tag).withFront(front), x, 0, z);
+    }
+
+    /** An air cooler. */
+    public Vessel cooler(String tag, Heading front, int x, int z) {
+        return place(tag, sized.shape(tag).withFront(front), x, 0, z);
+    }
+
+    /** A trickle bed with its design's sets; its catalyst goes in later. */
+    public Vessel reactor(String tag, ReactorDesign design, Heading front, int x, int z) {
+        return place(tag, ReactorLayout.shape(design, front, ReactorLayout.leastSupport(design), 0), design, x, 0, z);
+    }
+
+    /** The power of the motors, the heaters' burners and the coolers' fans: each a source beside its terminal box, or nearby on a cable. */
+    public void powered(String... tags) {
+        for (var motor : motors.values()) tools.cabled(motor);
+        for (var tag : tags) tools.power(unit(tag));
+    }
+
+    public Vessel unit(String tag) {
+        var vessel = units.get(tag);
+        if (vessel == null) throw new IllegalArgumentException("No " + tag + ": " + units.keySet());
+        return vessel;
+    }
+
+    // ---- the leads -------------------------------------------------------------------------------------------------------
+
+    /**
+     * The run out of {@code tag}'s nozzle {@code role}: {@link #RUN} pipes straight, then, where {@code turns} name a way, that
+     * way until it is clear of the unit's box.
+     */
+    public Lead lead(String tag, Role role, Direction... turns) {
+        return lead(unit(tag), role, turns);
+    }
+
+    Lead lead(Vessel vessel, Role role, Direction... turns) {
+        var out = CrudeUnitPlant.out(vessel, role, 0);
+        var at = CrudeUnitPlant.front(vessel, role, 0);
+        var meets = at.relative(out.getOpposite());
+        var cells = new ArrayList<BlockPos>();
+        for (int k = 0; k < RUN; k++) cells.add(at.relative(out, k));
+        for (var turn : turns) {
+            var last = cells.getLast();
+            do cells.add(last = last.relative(turn)); while (plant.kept.contains(last));
+        }
+        return hold(new Lead(meets, cells), vessel.shape().kind() + " " + role);
+    }
+
+    /** The run off the boundary block {@code end} (a generator or a void) at the offset ({@code x}, {@code y}, {@code z}), {@code way} into the unit, {@code pipes} long. */
+    public Lead edge(String stream, BlockState end, int x, int y, int z, Direction way, int pipes) {
+        var at = plant.base.offset(x, y, z);
+        if (!plant.level.getBlockState(at).isAir()) throw new IllegalStateException("No room for " + stream + "'s end at " + at.toShortString());
+        plant.level.setBlock(at, end, Block.UPDATE_ALL);
+        plant.devices.add(at);
+        ends.put(stream, at);
+        var cells = new ArrayList<BlockPos>();
+        for (int k = 1; k <= pipes; k++) cells.add(at.relative(way, k));
+        return hold(new Lead(at, cells), stream);
+    }
+
+    private Lead hold(Lead lead, String what) {
+        for (var at : lead.cells()) {
+            if (!plant.inside(at) || !plant.level.getBlockState(at).isAir() || held.contains(at)) throw new IllegalStateException("The run out of " + what + " is blocked at " + at.subtract(plant.base).toShortString() + " from the base");
+            held.add(at);
+            plant.reserved.add(at);
+        }
+        return lead;
+    }
+
+    /** The feed line a column's rig left open ({@link CrudeUnitPlant.Rig#feedLine}), as an end to lay to. */
+    Lead open(BlockPos last, Direction out) {
+        plant.reserved.remove(last.relative(out));
+        plant.reserved.remove(last);
+        return hold(new Lead(last.relative(out.getOpposite()), List.of(last, last.relative(out))), "the open feed line");
+    }
+
+    static BlockState generator() {
+        return ModBlocks.FLUID_GENERATOR.get().defaultBlockState();
+    }
+
+    static BlockState sink() {
+        return ModBlocks.FLUID_VOID.get().defaultBlockState();
+    }
+
+    // ---- the lines -------------------------------------------------------------------------------------------------------
+
+    /** The line {@code name} from {@code from} to {@code to} at bore {@code bore}, m. */
+    public void line(String name, Lead from, Lead to, double bore) {
+        var joins = new HashSet<>(from.cells());
+        joins.addAll(to.cells());
+        joins.add(from.meets());
+        joins.add(to.meets());
+        lay(name, between(name, from.cells().getLast(), to.cells().getLast(), joins, from, to), from.meets(), to.meets(), bore);
+    }
+
+    /** {@code from}'s cells, the route from its last to {@code to}'s last, and {@code to}'s cells back. */
+    private List<BlockPos> between(String name, BlockPos a, BlockPos b, Set<BlockPos> joins, Lead from, Lead to) {
+        List<BlockPos> route;
+        try {
+            route = plant.path(a, b, joins, true);
+        } catch (IllegalStateException none) {
+            throw new IllegalStateException(name + ": no route from " + a.subtract(plant.base).toShortString() + " to " + b.subtract(plant.base).toShortString() + " from the base");
+        }
+        var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
+        cells.addAll(route);
+        var back = new ArrayList<>(to.cells().subList(0, to.cells().size() - 1));
+        Collections.reverse(back);
+        cells.addAll(back);
+        if (new HashSet<>(cells).size() != cells.size()) throw new IllegalStateException(name + " crosses its own run");
+        return cells;
+    }
+
+    private void lay(String name, List<BlockPos> cells, BlockPos before, BlockPos after, double bore) {
+        for (var at : cells) if (tools.largest(at) < bore) throw new IllegalStateException(name + " at " + bore + " m is over its nozzle's " + tools.largest(at));
+        plant.lay(cells, before, after, bore);
+        lines.put(name, List.copyOf(cells));
+        bores.put(name, bore);
+        int bends = 0;
+        for (int i = 1; i < cells.size() - 1; i++) if (!PlantBuilder.straight(cells, i)) bends++;
+        IChemE.LOGGER.info("hydro_unit_rig line=\"{}\" bore={} pipes={} bends={} from {} to {}", name, bore, cells.size(), bends, cells.getFirst().subtract(plant.base).toShortString(), cells.getLast().subtract(plant.base).toShortString());
+    }
+
+    /**
+     * The line {@code name} from {@code from} onto the line {@code host}, a tee: on the straight pipe nearest the host's start
+     * ({@code first}) or its end that a route reaches, clear of its bends, its valves and its nozzles' runs. The order of a line's
+     * tees is the order its stream meets them in.
+     */
+    public void tee(String name, Lead from, String host, boolean first, double bore) {
+        var path = lines.get(host);
+        for (int k = RUN; k < path.size() - RUN; k++) {
+            int i = first ? k : path.size() - 1 - k;
+            if (!clear(path, i)) continue;
+            var at = path.get(i);
+            var along = PlantBuilder.toward(at, path.get(i + 1)).getAxis();
+            for (var side : Direction.values()) {
+                var t = at.relative(side);
+                if (side.getAxis() == along || !plant.free(t, PlantBuilder.around(at))) continue;
+                var joins = new HashSet<>(from.cells());
+                joins.add(from.meets());
+                joins.add(at);
+                List<BlockPos> route;
+                try {
+                    route = plant.path(from.cells().getLast(), t, joins, true);
+                } catch (IllegalStateException none) {
+                    continue;
+                }
+                var cells = new ArrayList<>(from.cells().subList(0, from.cells().size() - 1));
+                cells.addAll(route);
+                lay(name, cells, from.meets(), at, bore);
+                // A line to a void runs from the host: its stream's order.
+                if (plant.level.getBlockState(from.meets()).is(ModBlocks.FLUID_VOID.get())) lines.put(name, cells.reversed());
+                tees.add(at);
+                return;
+            }
+        }
+        throw new IllegalStateException("No tee for " + name + " on " + host);
+    }
+
+    private final Set<BlockPos> tees = new HashSet<>();
+
+    /** Whether pipe {@code i} of {@code path} is straight, no nozzle's run, and it and its neighbours carry no valve and no tee. */
+    private boolean clear(List<BlockPos> path, int i) {
+        if (i < 1 || i > path.size() - 2 || !PlantBuilder.straight(path, i)) return false;
+        for (int k = i - 1; k <= i + 1; k++) {
+            var at = path.get(k);
+            if (tees.contains(at) || valves.values().stream().anyMatch(v -> v.at().equals(at))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * A bypass round one side of exchanger {@code tag}: a line {@code name} of bore {@code bore} from its inlet's line onto its
+     * outlet's, with a metered valve on it, shut until {@link #flow} sets it. The two lines stand already.
+     */
+    public void bypass(String name, String inlet, String outlet, double bore) {
+        var from = lines.get(inlet);
+        for (int i = from.size() - 1 - RUN; i >= RUN; i--) {
+            if (!clear(from, i)) continue;
+            var at = from.get(i);
+            var along = PlantBuilder.toward(at, from.get(i + 1)).getAxis();
+            for (var side : Direction.values()) {
+                if (side.getAxis() == along) continue;
+                var cells = new ArrayList<BlockPos>();
+                boolean free = true;
+                for (int k = 1; k <= 3 && free; k++) {
+                    var cell = at.relative(side, k);
+                    free = plant.free(cell, PlantBuilder.around(at.relative(side, k - 1), at.relative(side, k + 1))) && !plant.kept.contains(cell);
+                    cells.add(cell);
+                }
+                if (!free) continue;
+                try {
+                    tee(name, new Lead(at, cells), outlet, true, bore);
+                } catch (IllegalStateException none) {
+                    continue;
+                }
+                tees.add(at);
+                valve(name, name, at.relative(side, 2), Duty.FLOW, 0);
+                return;
+            }
+        }
+        throw new IllegalStateException("No bypass " + name + " from " + inlet + " to " + outlet);
+    }
+
+    // ---- the valves and their controls ----------------------------------------------------------------------------------
+
+    /** Valve {@code name} on the line {@code line}, its outlet along the stream, on the clear pipe nearest the line's start ({@code first}) or its end, its nozzle's straight run left out. */
+    public void valve(String name, String line, boolean first, Duty duty, double set) {
+        var path = lines.get(line);
+        for (int k = 1; k < path.size() - 1; k++) {
+            int i = first ? k : path.size() - 1 - k;
+            if (!clear(path, i) || !open(path, i)) continue;
+            valve(name, line, path.get(i), duty, set);
+            return;
+        }
+        throw new IllegalStateException("No straight pipe for " + name + " on " + line);
+    }
+
+    /** Whether a valve on pipe {@code i} of {@code path} can be reached: the cells beside it are free, where its probe and its data socket stand. */
+    private boolean open(List<BlockPos> path, int i) {
+        var at = path.get(i);
+        for (var side : Direction.values()) {
+            var beside = at.relative(side);
+            if (beside.equals(path.get(i - 1)) || beside.equals(path.get(i + 1)) || side == Direction.DOWN && beside.getY() < plant.base.getY()) continue;
+            if (!plant.level.getBlockState(beside).isAir() || plant.kept.contains(beside)) return false;
+        }
+        return true;
+    }
+
+    private void valve(String name, String line, BlockPos at, Duty duty, double set) {
+        var path = lines.get(line);
+        int i = path.indexOf(at);
+        valves.put(name, new Valve(at, PlantBuilder.toward(at, path.get(i + 1)), duty, set));
+    }
+
+    /** Drum {@code drum}'s body level held at {@code percent} of its height by valve {@code valve} on its liquid's way out, shut below it. */
+    public void level(String drum, String valve, double percent) {
+        if (valves.get(valve).duty() != Duty.LEVEL) throw new IllegalArgumentException(valve + " is no level valve");
+        levels.add(new Level(drum, valve, percent));
+    }
+
+    /**
+     * Drum {@code drum}'s boot drained by the automated shutoff valve {@code shutoff}: a controller box at the offset ({@code x},
+     * 0, {@code z}) opens it over {@code high} percent of the boot's depth and shuts it under {@code low}. A metered valve in
+     * series sets the flow while it is open: no modulating law takes a boot's level.
+     */
+    public void boot(String drum, String shutoff, double low, double high, int x, int z) {
+        if (valves.get(shutoff).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(shutoff + " is no shutoff valve");
+        var at = plant.base.offset(x, 0, z);
+        for (var d : Direction.values()) plant.reserved.add(at.relative(d));
+        plant.reserved.add(at);
+        boots.add(new Boot(drum, shutoff, low, high, at));
+    }
+
+    /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
+    public void install() {
+        valves.forEach((name, v) -> {
+            if (v.duty() == Duty.SHUTOFF) plant.installShutoff(v.at(), v.outlet());
+            else plant.install(v.at(), v.outlet());
+            IChemE.LOGGER.info("hydro_unit_rig valve=\"{}\" duty={} at {} outlet={}", name, v.duty(), v.at().subtract(plant.base).toShortString(), v.outlet());
+        });
+    }
+
+    public boolean installed() {
+        for (var v : valves.values())
+            if (!plant.world.committedDevice(tools.id(v.at())).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false)) return false;
+        return plant.valvesInstalled();
+    }
+
+    private boolean fitted;
+    private final Set<String> cabled = new HashSet<>();
+
+    /**
+     * Every valve's meter or probe with its set, every drum's level sensors, the data cables and the loops on them, once the
+     * valves stand; asked again each tick until it returns true, as the sockets bind.
+     */
+    public boolean fitted() {
+        if (!installed()) return false;
+        if (!fitted) {
+            valves.forEach(this::fit);
+            for (var l : levels) sensor(l.drum() + " level", l.drum(), "level_body");
+            for (var b : boots) {
+                sensor(b.drum() + " boot", b.drum(), "level_boot");
+                YardKit.panel(plant, b.box(), Direction.NORTH, false);
+            }
+            fitted = true;
+        }
+        for (var l : levels) if (!wired(l.drum() + " level", unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
+        for (var b : boots) if (!wired(b.drum() + " boot", unit(b.drum()).controller(), valves.get(b.shutoff()).at(), b.box())) return false;
+        return true;
+    }
+
+    /** The flow, m³/s at suction, each pump's and each frame's drive holds: {@link CrudeUnitPlant.Rig#regulate}. */
+    private final Map<String, Double> flows = new LinkedHashMap<>();
+
+    /** {@code tag}'s drive to hold {@code flow}, m³/s at suction, once it is started ({@link #drive}). */
+    public void holds(String tag, double flow) {
+        flows.put(tag, flow);
+    }
+
+    /** {@code tag}'s drive on or off, and the flow it holds while on, m³/s at suction. */
+    public void drive(String tag, double flow, boolean on) {
+        tools.target(unit(tag), flow, 0);
+        tools.drive(unit(tag), on);
+    }
+
+    private boolean built;
+
+    /** Whether the plant stands as it is to be started: its fittings, its drives' stop and set, its power and its cables. Asked again each tick until it is so. */
+    public boolean ready() {
+        if (built) return true;
+        // The drives are told to stand before they have power, then cabled to their machines.
+        for (var f : flows.entrySet()) if (tools.plant.world.shafts().driverOf(tools.fluidId(unit(f.getKey()))) == null) return false;
+        boolean driven = true;
+        for (var f : flows.entrySet()) driven &= tools.regulate(unit(f.getKey()), f.getValue(), 0);
+        return built = fitted() & tools.motorsWired() & driven;
+    }
+
+    /** What {@link #ready} waits for. */
+    public String missing() {
+        var out = new ArrayList<String>();
+        if (!installed()) out.add("the valves");
+        else if (!fitted()) out.add("the instruments' sockets, " + cabled + " cabled");
+        if (!tools.motorsWired()) out.add("the motors' power");
+        for (var f : flows.entrySet()) if (!tools.regulate(unit(f.getKey()), f.getValue(), 0)) out.add(f.getKey() + "'s drive");
+        return String.join(", ", out);
+    }
+
+    /** One data cable through the sockets at {@code hosts}, laid once they are all bound. */
+    private boolean wired(String what, BlockPos... hosts) {
+        if (cabled.contains(what)) return true;
+        var ports = new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();
+        for (var at : hosts) {
+            var port = YardKit.port(plant, at);
+            if (port == null) return false;
+            ports.add(port);
+        }
+        if (YardKit.cable(plant, ports, what) != ports.size()) throw new IllegalStateException("The data cable of " + what + " does not reach every socket");
+        cabled.add(what);
+        return true;
+    }
+
+    private void sensor(String reading, String drum, String mount) {
+        var id = YardKit.fit(plant, unit(drum).controller(), Sensor.Kind.LEVEL, mount, reading);
+        if (id == null) throw new IllegalStateException("No level sensor on " + drum + "'s " + mount);
+        readings.put(reading, id);
+    }
+
+    private void fit(String name, Valve v) {
+        long id = tools.id(v.at());
+        var instruments = plant.world.instruments();
+        instruments.legacyInstalled(id, v.duty() == Duty.SHUTOFF ? Instrument.Type.ACTUATED_VALVE : Instrument.Type.PRESSURE_VALVE);
+        if (plant.level.getBlockEntity(v.at()) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), true);
+        switch (v.duty()) {
+            case FLOW, LEVEL -> {
+                readings.put(name, instruments.installLocalFlowmeter(id));
+                flow(name, v.set());
+            }
+            case PRESSURE -> {
+                var probe = YardKit.fit(plant, v.at(), Sensor.Kind.PRESSURE, name);
+                if (probe == null) throw new IllegalStateException("No pressure probe on " + name);
+                readings.put(name, probe);
+                var r = plant.world.registrations().get(id);
+                var law = (FlowControl.ControlValve) r.device().control();
+                plant.world.edit(id, r.revision(), r.device().withControl(ValveSignal.select(law, probe, Sensor.Kind.PRESSURE, law.source(), v.set(), law.massTarget(), law.volumeTarget())), r.spec());
+            }
+            case SHUTOFF -> {
+            }
+        }
+    }
+
+    /** Valve {@code name} on the set flow {@code kilogramsPerSecond}, as its page's Apply sets it; 0 shuts it. */
+    public void flow(String name, double kilogramsPerSecond) {
+        long id = tools.id(valves.get(name).at());
+        var r = plant.world.registrations().get(id);
+        var law = (FlowControl.ControlValve) r.device().control();
+        plant.world.edit(id, r.revision(), r.device().withControl(ValveSignal.select(law, readings.get(name), Sensor.Kind.FLOW, FlowControl.ValveSource.MASS_FLOW, law.targetPressure(),
+                kilogramsPerSecond, law.volumeTarget())), r.spec());
+    }
+
+    /** The level loops and the boots' programs switched on, on their valves' own controllers and their boxes. */
+    public void controls() {
+        var dimension = plant.level.dimension().location().toString();
+        for (var l : levels) {
+            var v = valves.get(l.valve());
+            long id = tools.id(v.at());
+            YardKit.hosted(plant.world, id, v.at(), dimension, new ControlSettings(l.drum() + " level", true, readings.get(l.drum() + " level"), id, Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
+        }
+        for (var b : boots) {
+            var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(b.box());
+            var draft = ControlExamples.drain(readings.get(b.drum() + " boot"), tools.id(valves.get(b.shutoff()).at()), b.low(), b.high());
+            YardKit.program(plant.world, box.identity(), ControlExamples.programFacts(draft, true));
+        }
+    }
+
+    // ---- the boundaries -------------------------------------------------------------------------------------------------
+
+    /** The supply {@code stream} at its line's bore, holding {@code spec}, on or off. */
+    public void supply(String stream, FluidDeviceSpec spec, double bore, boolean on) {
+        tools.supply(ends.get(stream), bore, spec, on);
+    }
+
+    public void supply(String stream, boolean on) {
+        tools.supply(ends.get(stream), on);
+    }
+
+    /** The void {@code stream} at its line's bore, at {@code pressure}, Pa. */
+    public void sink(String stream, double bore, double pressure, double[] composition) {
+        var at = ends.get(stream);
+        tools.connect(at, bore);
+        long id = tools.id(at);
+        var r = plant.world.registrations().get(id);
+        plant.world.edit(id, r.revision(), r.device(), new FluidDeviceSpec(1, 298.15, pressure, composition));
+    }
+
+    /**
+     * Why the plant is not joined as drawn, or null: a nozzle with no pipe, a pipe that does not meet its nozzle ({@link
+     * PlantBuilder#unjoined}), or a pipe of a line that is not joined to the next.
+     */
+    public @Nullable String unjoined() {
+        var wrong = new ArrayList<String>();
+        units.forEach((tag, vessel) -> {
+            for (var p : ShapeRasterizer.ports(vessel.shape())) {
+                var at = vessel.origin().offset(p.cell().x() + p.dx(), p.cell().y() + p.dy(), p.cell().z() + p.dz());
+                if (!plant.devices.contains(at)) wrong.add(tag + "'s " + vessel.shape().nozzles().get(p.nozzle()).role() + " has no pipe");
+            }
+        });
+        var nozzles = plant.unjoined();
+        if (nozzles != null) wrong.add(nozzles);
+        lines.forEach((name, path) -> {
+            for (int i = 0; i < path.size(); i++) {
+                var r = plant.world.at(plant.position(path.get(i))).orElse(null);
+                if (r == null) wrong.add(name + " has no pipe at " + path.get(i).toShortString());
+                else if (r.device().geometry().diameter() != bores.get(name)) wrong.add(name + " is " + r.device().geometry().diameter() + " m at " + path.get(i).toShortString());
+                else if (i > 0 && (r.device().joints() & 1 << PlantBuilder.toward(path.get(i), path.get(i - 1)).ordinal()) == 0) wrong.add(name + " is open at " + path.get(i).toShortString());
+            }
+        });
+        return wrong.isEmpty() ? null : String.join("; ", wrong);
+    }
+
+    /** What instrument host {@code tag}'s vessel is, 0 while none is bound. */
+    public long vessel(String tag) {
+        var host = InstrumentHosts.at(plant.level, unit(tag).controller());
+        return host == null ? 0 : host.identity();
+    }
+}

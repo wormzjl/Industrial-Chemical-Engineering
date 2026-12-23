@@ -30,10 +30,10 @@ test world's own cuts, held in generators.
 | Reactor | R-301: 2.5 m, beds 3.5 + 6.5 m | R-401: 4.0 m, beds 7 + 4 + 3 + 7 m | R-501 treating: 3.5 m, beds 1 + 2 + 4 + 7 m; R-502 cracking: 3.0 m, 4 beds of 2.5 m |
 | Catalyst, top to bottom | chelated Co-Mo | open-pore Ni-Mo guard, active HDM, 2 x bundled `residue_desulfurisation` | R-501 chelated Ni-Mo; R-502 Ni-W on alumina with 20 % zeolite Y |
 | Outlet pressure | 50 bar | 150 bar | 135 bar; 145 bar |
-| Oil inlet, fresh / 1,000 h | 335 °C / same | 320 / 350 °C | 310 / 336 °C; 340 °C with hydrogen at 460 °C |
+| Oil inlet, fresh / 1,000 h | 335 °C / same | 320 / 350 °C | 310 / 341 °C; 340 °C with hydrogen at 460 / 480 °C |
 | Gas to the reactor, quench included | 290 mol/s, 240 Nm³/m³ | 1,300 mol/s, 850 | 1,250 mol/s, 950; 1,910 mol/s, 1,450 |
 | Space velocity (LIT) | 2.0 /h (1.5 to 3.5) | 0.47 (0.2 to 0.3) | 0.79 (0.6 to 1.5); 1.5 (1.0 to 1.4) |
-| Result fresh / after 1,000 catalyst hours, loops closed (PROBE) | S 0.1 / 4.1 ppm | S removed 84 / 83 %, V 85 / 81 %, Ni 69 / 59 % (LIT 83 to 88 % of S and metals) | organic N to R-502 0.4 / 1.5 ppm; converted per pass 58 % / about 36 % (the reactor alone) |
+| Result fresh / after 1,000 catalyst hours, loops closed (PROBE) | S 0.1 / 4.1 ppm | S removed 84 / 83 %, V 85 / 81 %, Ni 69 / 59 % (LIT 83 to 88 % of S and metals) | organic N to R-502 0.4 / 1.5 ppm; converted per pass 58 / 30 % (P2b, whole sheet) |
 | Largest rise in one bed (PROBE) | 8 K | 45 K | 52 K; 7 K |
 | Hydrogen, mol/s: make-up = reacted + dissolved + purge | 30 = 17 + 6 + 7 | 350 = 266 + 25 + 59 | 360 = 275 + 35 + 50 |
 | Hydrogen sulfide in the recycle gas | 1.3 % | 10.5 % | 2.8 %; 0.07 % |
@@ -103,6 +103,8 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 5 | A reactor's outlet tag of -7.5e-37 kg/s fails the sheet. | PROBE, seen again in every U-500 run (to -3e-27). | Find the subtraction; rounding residue goes to zero with its counterpart, so the balance stays exact. |
 | 6 | A sizing sheet loses the feed's sulfur: vacuum products carry no tags (`tags=false`) on the sheet, though the world's do. | PROBE + READ. | Not needed by these units any more, but wrong for a player who reads the sheet: `CrudeUnitPlant.Residue` gains the crude sheet's tags per carrier; the vacuum sheet's feed states them, without the crude's salt targets. |
 | 7 | The equilibrium engine refuses residue effluent at 149 bar and 89 °C ("a further fluid phase is not excluded"). No stream stands there: E-402's rating asks for it on its way to the coldest temperature possible. | PROBE, a warning on 2 of 5 U-400 sheets. In the world the exchanger's heat law may ask the same and hold the unit (EXPECTED). | Trace first: a real third liquid, or a wrong answer beside fault 1. Then the engine answers it, or the rating stops at the last answered state. |
+| 8 | A metered valve or a set-flow compressor, then a valve that holds its upstream pressure: the network is held on its first step. | Met in P4a, measured: 12 of 12 cases hold; the reverse order runs. `ControlConstraints.series` lets one of the two regulate, a rule made for a flow regulator downstream of the pressure valve. | The rule keeps to the order it was made for. With the meter upstream both regulate: two valves, two unknowns. Built in P4a. |
+| 9 | A pipe junction keeps a fixed mass of fluid. Where hydrogen follows oil, it fills with as many kilograms of hydrogen as it held of oil, a hundred times the moles. | Met in P4a, measured: with the oil off for 600 ticks, four junctions took about 6,500 mol out of D-301, which fell from 47 to 34.5 bar. The next edit drops them unbooked. | The mass follows what the junction holds, booked on its outflow. The owner's decision D46 (2026-10-13, "no re-size rule") stands against it, so: prototype, numbers, then the owner decides. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
 partly); no amine absorber, so U-400's recycle gas holds about 10 % hydrogen sulfide; the cracking law makes no C1 to C3.
@@ -239,8 +241,8 @@ for 1,200 ticks and back, no bed over 420 °C.
   start: the 1,000 h catalyst and inlet temperature.
 - U-400 passes at: sulfur removed at least 75 %, vanadium at least 75 %, fuel oil and distillate at least 97 % of the feed, hydrogen sulfide in
   the fuel oil under 50 ppm by mass, recycle gas over 85 % hydrogen, D-403 and D-404 under 8 bar at all times. P5 reports C1 to C3 in the gas.
-- U-500 passes at: conversion 45 to 70 % in one pass on fresh catalyst and at least 25 % aged, measured from the T-501
-  bottoms against its feed; organic nitrogen to R-502 at most 3 ppm; ammonia in loop 2 at most 10 ppm; no bed over 420 °C; D-502 under 3 bar and D-504 under 10 bar at all times.
+- U-500 passes at: conversion 45 to 70 % in one pass on fresh catalyst and at least 25 % aged, read from R-502
+  itself (the share of the oil boiling over 370 °C that leaves it lighter: T-501's side draws are fixed flows, so its bottoms hardly move); organic nitrogen to R-502 at most 3 ppm; ammonia in loop 2 at most 10 ppm; no bed over 420 °C; D-502 under 3 bar and D-504 under 10 bar at all times.
 - U-500 starts in order: loop 2 on hydrogen, H-502 at 220 °C; loop 1; R-501 on oil, which leaves D-502 by the start-up line to an off-spec void
   until it holds under 5 ppm nitrogen; then that line shuts, R-502 takes oil at 50 %, and H-502 goes to 460 °C. On gas alone the bed takes the
   gas's temperature, so H-502 goes out when the oil stops. Upset test: P-502 off for 1,200 ticks and back, no zone of R-502 over 420 °C.
@@ -294,6 +296,9 @@ for 1,200 ticks and back, no bed over 420 °C.
    And reactor lines that never rest, from two separate causes (READ). A reactor outlet gives its whole account every cycle, so the
    tolerance column outlets have cannot apply to it (`PassiveStepSolver.stands`, `LoggedUnitCut.woken`). And an island that touches two units
    with different cycle ticks (R-501 and R-502 through D-502, or R-301 and T-301 through D-302) never compares two equal slices.
+   Update, 2026-12-23: the batch on `claude/desalter-rest` changes the first cause. An outlet of a cut unit gives its last cycle's credit while its
+   account holds 1.25 to 2 cycles of it, so its line can rest. The same batch stops a second fault met in P3a: the account logs of a unit whose lines
+   rest grew by 4.3 kB per 1,000 ticks (measured on R-301; about 0.9 MB after 2.8 h of play, computed). Both arrive here with main, before P7.
 3. Measure first. If their cost breaks a limit, the owner chooses: leave them awake; or an effluent account of two cycles, which moves
    results and delays the recycle; or one common cycle tick for the units of one island.
 4. Limits: the engine keeps its 5 s rhythm with one worker; and the three units together cost no more than the column test world's two (stored for main
@@ -332,6 +337,7 @@ the recycle and its controls; `review-hydro-diesel`, `-residue`, `-cracker` a wh
 6. Unconverted oil leaves U-500; it is not recycled to R-502.
 7. Heaters start at the fresh-catalyst temperature. Raising it as the catalyst cokes is the player's job; nothing does it by itself. Left alone,
    U-400 falls from 84 to 61 % sulfur and from 85 to 56 % vanadium removed in 14 h of play, and R-501 lets 8 ppm nitrogen through to R-502.
+   U-500 asks for two sets: R-501's oil from 310 to 341 °C and R-502's hydrogen from 460 to 480 °C. At the first plan's 336 and 460 °C it converts 23 % (P2b).
 8. Stainless steel on the reactors and on everything hot or wet with hydrogen sulfide.
 9. No amine unit, flare or safety valves on these units; no control yard.
 10. Three dirt layers under the grass instead of two, so that the game can tell the two worlds apart.
