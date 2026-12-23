@@ -256,3 +256,56 @@ streams at R-301's nozzles are those of the stored U-300 case.
 (a stream that states no contents; the flowmeter above).
 
 **Not verified.** The 1,000 h catalyst in the game. The start's length in play time: that server runs its ticks faster than the table's worker, so its 2,700 ticks say nothing of a player's world.
+
+## P4r. U-300's plant in the game
+
+Branch `claude/hydro-p2a-u300-2b648c`, from `390581dd6`. The whole diesel unit stands, starts by itself and runs to the sheet's numbers, **but only with two engine
+changes that are not on this branch**: fault 9's form K, and a new form of the level loop on a column's feed (fault 13 below). On the committed engine neither review passes.
+No engine code is changed here.
+
+**Added**
+- `HydroUnitRig`: the pieces a unit is laid from (equipment, lines, tees, valves with their meters, level loops, boots, bypasses, supplies, readings, the booked mass balance).
+  U-400 and U-500 can use them as they are. `HydroDieselRig`: U-300 from them, with or without T-301. `HydroUnitStart`: a start as a list of steps; a step not reached names what is missing and stops.
+- `PlantBuilder`, `RouteSearch`, `YardKit`, `CrudeUnitPlant`, `ControlExamples`: the shutoff valve's mount, a drive that holds a flow over a data cable, a controller box's own loop,
+  routes that keep nozzles and sockets free.
+- Review worlds: `review-hydro-rig` (builds and joins), `review-hydro-loop` (no column), `review-hydro-diesel` (whole unit). They are not gates.
+
+**Controls that differ from the plan**
+- The recycle motor is 160 kW at 480 rpm, not 800. A piston frame needs torque, and a motor gives its full power only above its base speed: at 800 rpm it had 95 kW at 478 rpm and stalled.
+  The motors of K-401, K-501 and K-502 need the same check.
+- A-301 holds 45 C by its own outlet control. With none it cooled to 33 C.
+- The make-up and the wash water stand open behind shut valves from the start. Hot gas from the filling (140 C) is swept out through the purge before K-301 starts.
+- D-302's level is held by what T-301 takes, from a controller box cabled to both.
+
+**Measured** (factor 4, both changes in, `review-hydro-diesel`)
+
+| | Asked | Steady | After the outage |
+|---|---|---|---|
+| D-301, bar / level, % | 47 / 50 | 47.00 / 50.0 | 47.00 / 50.0 |
+| D-302, bar / level, % | 7 (under 9) / 50 | 7.00 / 49.5 | 7.00 / 49.5 |
+| Recycle hydrogen, % | at least 95 | 98.3 | 98.3 |
+| Diesel, kg/s | 21.3 | 20.9 to 21.1 | 20.9 |
+| Diesel's sulfur, ppm | at most 10 | under 8 | under 10 |
+| Naphtha, kg/s | 1.4 | 1.30 to 1.33 | 1.31 |
+| Mass in less out, kept and laid as coke | within 1 % | within 0.02 % | within 0.02 % |
+
+- Feed off for 1,200 ticks and back: no bed over 317 C, D-302 at most 7.01 bar, no held island.
+- The diesel is on its specification again some 13,000 ticks after the feed returns. The start's and the outage's oil washes out D-301, D-302 and T-301's accounts (7.8 t) in turn.
+- **Coke.** Fresh catalyst takes 0.33 kg/s of the oil at first (0.25 kg/s after 15,000 ticks), because the catalyst ages some 17 times faster than the process. That is why the products are 1.5 % under the
+  sheet. The mass balance counts it.
+- With K alone: the loop's review passes; the whole unit starts and holds, but its naphtha is 1.17 kg/s.
+
+**Fault 9 on the plant.** Today's engine: D-301 falls to 28 bar when the feed starts, K-301 starves, two islands are held. With junctions that keep their contents but are sized again, D-301 falls to 17 bar in the
+outage. With K it stays over 46 bar. A line changes without a player's edit too: the junctions were minted again between ticks 1,900 and 2,100 of one run. **Candidate**, read: a reactor whose outlet brings
+compounds its network does not list gives itself a new revision (`UnitCut.grow`), which rebuilds the network.
+
+**Fault 13 (my number), open: a level loop on a column's feed never settles**
+- Expected: D-302 gets 22.09 kg/s, T-301 takes 22.09 kg/s at 230 C.
+- Found: the feed valve swings from 16.5 to 26.8 kg/s every 430 ticks, the feed's temperature from 204 to 237 C, D-302's level by 0.4 %. A solve is pending in a quarter of the samples.
+- Causes: the feed valve passes `2 x plan - held / 120 s` (read), so a change of plan arrives doubled. The loop balances volumes, cold oil in the drum against hot, partly boiling oil at the valve: up to 10 % off
+  the mass that passed (measured).
+- Tried, not built: the balance in mass, and the plan that makes the valve pass what the loop asks. Feed 227 to 230 C, steam 0.35 kg/s, no solve pending. The mass balance alone does not cure it.
+
+**Tests.** Picks since `390581dd6`: 74 tests in 21 classes, all passed; the three picked again after the last code change passed too. No `FULL` line.
+
+**Not verified.** Both reviews on the final engine changes. A closed bypass was built and joined once, never opened. The sheet here has no gas purifier; the batch branch's has. Nothing was seen in a client.
