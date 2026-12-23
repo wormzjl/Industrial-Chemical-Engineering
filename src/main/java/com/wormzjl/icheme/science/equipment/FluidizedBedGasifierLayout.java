@@ -201,7 +201,7 @@ final class FluidizedBedGasifierLayout {
     /**
      * Each cyclone ({@link FluidizedBedParts#cyclone}) on the vessel's left with its inlet duct from the vessel's top shell
      * (tangential, on the side towards the vessel's middle), its dipleg (0.2 dc) straight down and at 45° into the bed
-     * 2.5 m over the distributor; two beams carrying it from the structure's left. The hot gas duct over its outlet runs
+     * 2.5 m over the distributor; four brackets on the two beams either side of it. The hot gas duct over its outlet runs
      * back over the vessel's left, then across into the syngas cooler's top.
      */
     void cyclones() {
@@ -213,15 +213,15 @@ final class FluidizedBedGasifierLayout {
             double z0 = side > 0 ? zc - rcy + .05 : zc + rcy - .05 - wd, z1 = z0 + wd, mid = (z0 + z1) / 2;
             double shell = a + Math.sqrt(Math.max(0, r * r - (mid - za) * (mid - za))) - .15;
             closedBox(u, new double[]{shell, roof - hdu - .15, z0}, new double[]{xcy, roof - .15, z1}, Material.CLADDING);
-            // The dipleg: down from the cone's standpipe, then at 45° into the bed.
-            double xin = a + Math.sqrt(Math.max(0, r * r - (zc - za) * (zc - za))) - .1, bend = entry + (xcy - xin);
-            u.line(rs, Material.CLADDING, new double[]{xcy, foot - .5, zc}, new double[]{xcy, bend, zc}, new double[]{xin, entry, zc});
+            // The dipleg: down from the cone's standpipe, then at 45° into the bed, its whole end inside the shell.
+            double xin = a + Math.sqrt(Math.max(0, r * r - (zc - za) * (zc - za))) - .1, bend = entry + (xcy - xin), in = 1.15 * rs;
+            u.line(rs, Material.CLADDING, new double[]{xcy, foot - .5, zc}, new double[]{xcy, bend, zc}, new double[]{xin - in, entry - in, zc});
             u.solids.add(Solid.rod(new double[]{xcy, 0, zc}, 1, bend, foot, rs, 0));
             u.mesh.pipework().hoop(Frame.of(new double[]{xcy, 0, zc}, 1, 1), rs, rs + .1, bend + 1, bend + 1.15, 12, Material.FLANGE);
-            // The beams it hangs from.
-            double yb0 = roof - 1.25 * dcy - .45;
-            for (int s = -1; s <= 1; s += 2)
-                u.box(new double[]{xcy - rcy - .2, yb0, zc + s * .4 * rcy - .12}, new double[]{a + xp, yb0 + .35, zc + s * .4 * rcy + .12}, Material.STEELWORK, true);
+            // Its four brackets on the two beams either side of it.
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    bracket(xcy + sx * Math.sqrt(1 - .4 * .4) * rcy, zc + sz * .4 * rcy, 0, sx, cycloneBeam() + .1 - Math.sqrt(1 - .4 * .4) * rcy, cycloneFloor());
         }
         // The hot gas duct: back over the cyclones' outlets to the cooler's line, across to its top, down into it.
         double y0 = stubTop, y1 = stubTop + dd, zfirst = zcy[0] - dd / 2;
@@ -230,6 +230,16 @@ final class FluidizedBedGasifierLayout {
         double rdrop = Math.min(dd, dsc) / 2 - .05;
         u.mesh.cylinder(Frame.of(new double[]{a, 0, zs}, 1, 1), rdrop, ysc1 + dsc / 4 - .1, y0, ProcessUnit.sides(2 * rdrop), Material.CLADDING);
         u.solids.add(Solid.rod(new double[]{a, 0, zs}, 1, ysc1, y0, rdrop, 0));
+    }
+
+    /** The top of the beams the cyclones stand on: under the brackets on their barrels' feet. */
+    double cycloneFloor() {
+        return roof - 1.25 * dcy + .15;
+    }
+
+    /** The cyclones' beams' distance either side of their axis. */
+    double cycloneBeam() {
+        return rcy + .25;
     }
 
     /**
@@ -252,7 +262,9 @@ final class FluidizedBedGasifierLayout {
         // Its beams.
         double mid = (ysc0 + ysc1) / 2;
         u.mesh.hoop(up, rc, rc + .3, mid, mid + .15, n, Material.SHELL);
-        for (int s = -1; s <= 1; s += 2) u.box(new double[]{a - xm, mid - .45, zs + s * (rc + .35) - .12}, new double[]{a + xp, mid, zs + s * (rc + .35) + .12}, Material.STEELWORK, true);
+        for (int s = -1; s <= 1; s += 2) u.box(new double[]{a - xm + .12, mid - .45, zs + s * (rc + .35) - .12}, new double[]{a + xp - .12, mid, zs + s * (rc + .35) + .12}, Material.STEELWORK, true);
+        // The girders they frame into, column to column.
+        for (double x : new double[]{a - xm, a + xp}) u.box(new double[]{x - .12, mid - .5, zm + hc / 2}, new double[]{x + .12, mid, zr - hc / 2}, Material.STEELWORK, true);
         // The drum on its beams and saddles, its safety valve.
         double x0 = a - lr / 2, x1 = a + lr / 2, rd = ddr / 2;
         var f = Frame.of(new double[]{0, ydr, zs}, 0, 1);
@@ -303,7 +315,7 @@ final class FluidizedBedGasifierLayout {
 
     /**
      * The lock-hopper stack: the feed bin, the lock hopper and the charge hopper, each a 60° cone, a cylinder and a 2:1
-     * top head, hung from the floors round them on four lugs; a lock valve between each two (a Class 300 ball valve's
+     * top head, on four brackets on two beams of its floor ({@link #stackFloor}); a lock valve between each two (a Class 300 ball valve's
      * body with its bonnet, a hydraulic cylinder whose rod strokes); the charge hopper's outlet split to the screws.
      */
     void stack() {
@@ -323,12 +335,9 @@ final class FluidizedBedGasifierLayout {
             u.volumes.add(Solid.cone(axis, 1, y0 + .15, y1, .6 * rn, rv - .15, 0));
             u.volumes.add(Solid.rod(axis, 1, y1 - .05, y2, rv - .15, dv / 4 - .15));
             u.round(a, zl, y1, y2, rv, 1);
-            // Four lugs at the top tangent.
-            for (int j = 0; j < 4; j++) {
-                double t = Math.PI / 4 + Math.PI / 2 * j, c = DeterministicMath.cos(t), s = DeterministicMath.sin(t);
-                u.mesh.block(new double[]{a + (rv + .12) * c, y2 - .25, zl + (rv + .12) * s}, new double[]{.12 * c, 0, .12 * s}, new double[]{0, .2, 0},
-                        new double[]{-.08 * s, 0, .08 * c}, Material.SHELL);
-            }
+            // Its four brackets on the two beams either side of it.
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2) bracket(a + sx * .4 * rv, zl + sz * Math.sqrt(1 - .4 * .4) * rv, 2, sz, stackBeam() + .1 - Math.sqrt(1 - .4 * .4) * rv, stackFloor(k));
             if (k < 2) valve(a, zl, y2 + dv / 4, hval, rn, 1, .25 * k);
         }
         // The charge hopper's outlet: a neck into one screw, or a breeches piece into two.
@@ -339,6 +348,36 @@ final class FluidizedBedGasifierLayout {
             u.box(new double[]{a - s - rn, y0 - .35, zl - rn}, new double[]{a + s + rn, y0, zl + rn}, Material.SHELL, true);
             for (int k = -1; k <= 1; k += 2) u.mesh.cylinder(Frame.of(new double[]{a + k * s, 0, zl}, 1, 1), .7 * rn, top, y0 - .35, 12, Material.SHELL);
         }
+    }
+
+    /** The top of the beams that carry stack vessel {@code k}: under its brackets, which end at its top tangent line. */
+    double stackFloor(int k) {
+        return tangentTop(k) - .5;
+    }
+
+    /** The stack's beams' distance from its axis: clear of the vessels and of the climb zone of the ladders on its right. */
+    double stackBeam() {
+        double rv = dv / 2;
+        return Math.max(rv + .3, .435 * (rv + 1) + .5);
+    }
+
+    /**
+     * A standing vessel's support bracket at (x, z) on its wall, {@code out} m along frame axis {@code axis} (0 for x, 2 for z)
+     * towards {@code side}, over a beam whose top is at {@code y}: a base plate on the beam, two gussets up the wall and the
+     * plate over them.
+     */
+    void bracket(double x, double z, int axis, int side, double out, double y) {
+        double wall = (axis == 0 ? x : z) - side * .12, across = axis == 0 ? z : x, tip = wall + side * (.12 + out), inner = tip - side * .08;
+        plate(axis, wall, tip, across - .19, across + .19, y, y + .04, Mesh.ALL_FACES);
+        plate(axis, wall, inner, across - .19, across + .19, y + .36, y + .4, Mesh.ALL_FACES);
+        for (int s = -1; s <= 1; s += 2)
+            plate(axis, wall, inner, across + s * .13 - .015, across + s * .13 + .015, y + .04, y + .36, Mesh.ALL_FACES & ~12);
+    }
+
+    /** A bracket's plate from {@code from} to {@code to} along frame axis {@code axis}, c0 to c1 across it, y0 to y1 high. */
+    private void plate(int axis, double from, double to, double c0, double c1, double y0, double y1, int faces) {
+        double w0 = Math.min(from, to), w1 = Math.max(from, to);
+        u.box(axis == 0 ? new double[]{w0, y0, c0} : new double[]{c0, y0, w0}, axis == 0 ? new double[]{w1, y1, c1} : new double[]{c1, y1, w1}, faces, Material.SHELL, false);
     }
 
     /**
@@ -427,14 +466,28 @@ final class FluidizedBedGasifierLayout {
         u.round(a, zal, yc, y2, rl, 1);
         valve(a, zal, y1 - .5, .5, rn, 1, 0);
         u.mesh.cylinder(Frame.of(new double[]{a, 0, zal}, 1, 1), rn, y1 - .8, y1 - .5, 12, Material.SHELL);
-        // The legs, clear of the outlet's pipe block.
-        double lx = Math.max(.62, .42 * dl), legTop = yc + .3;
+        // Its frame, clear of the outlet's pipe block: four legs on plates and footings, a ring of beams at its cylinder's foot
+        // that its four brackets stand on, rods crossed in the front and back bays.
+        double pad = .22, lx = Math.max(.5 + pad + .01, .42 * dl + .06), legTop = yc + .1, hs = .08, foot = .15;
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sz = -1; sz <= 1; sz += 2) {
                 double x = a + sx * lx, z = zal + sz * lx;
-                u.post(x, z, 0, legTop, .12, false);
-                u.mesh.bar(new double[]{x, legTop - .1, z}, new double[]{a + sx * .7 * rl, legTop - .1, zal + sz * .7 * rl}, .1, new double[]{0, 1, 0}, Material.STEELWORK);
+                u.box(new double[]{x - pad, 0, z - pad}, new double[]{x + pad, foot, z + pad}, Mesh.ALL_FACES & ~4, Material.CONCRETE, true);
+                u.box(new double[]{x - .16, foot, z - .16}, new double[]{x + .16, foot + .03, z + .16}, Mesh.ALL_FACES & ~4, Material.STEELWORK, false);
+                u.box(new double[]{x - hs, foot + .03, z - hs}, new double[]{x + hs, legTop, z + hs}, Mesh.ALL_FACES & ~4, Material.STEELWORK, true);
             }
+        for (int s = -1; s <= 1; s += 2) {
+            u.box(new double[]{a - lx + hs, legTop - .2, zal + s * lx - hs}, new double[]{a + lx - hs, legTop, zal + s * lx + hs}, Mesh.ALL_FACES & ~3, Material.STEELWORK, true);
+            u.box(new double[]{a + s * lx - hs, legTop - .2, zal - lx + hs}, new double[]{a + s * lx + hs, legTop, zal + lx - hs}, Mesh.ALL_FACES & ~48, Material.STEELWORK, true);
+            for (int k = -1; k <= 1; k += 2)
+                u.mesh.bar(new double[]{a - k * (lx - hs), foot + .25, zal + s * lx}, new double[]{a + k * (lx - hs), legTop - .3, zal + s * lx}, .04, new double[]{0, 1, 0}, Material.STEELWORK);
+        }
+        for (int j = 0; j < 4; j++) {
+            double c = j == 0 ? 1 : j == 2 ? -1 : 0, s = j == 1 ? 1 : j == 3 ? -1 : 0, in = rl - .03, out = lx + .05;
+            if (out - in < .05) continue;
+            u.mesh.block(new double[]{a + (in + out) / 2 * c, legTop + .1, zal + (in + out) / 2 * s}, new double[]{(out - in) / 2 * c, 0, (out - in) / 2 * s}, new double[]{0, .1, 0},
+                    new double[]{-.08 * s, 0, .08 * c}, Material.SHELL);
+        }
     }
 
     /** The ash lock's outlet's flange face height: the outlet's bottom. */
@@ -453,7 +506,7 @@ final class FluidizedBedGasifierLayout {
         return out;
     }
 
-    /** The stack's floors: under each lock valve, at the lower vessel's top tangent line. */
+    /** The stack's ladder landings: under each lock valve, at the lower vessel's top tangent line. */
     List<Double> stackLevels() {
         return List.of(tangentTop(0) - Access.DECK, tangentTop(1) - Access.DECK);
     }
@@ -461,8 +514,9 @@ final class FluidizedBedGasifierLayout {
     /**
      * The open structure: six columns (the stack's bay in front, the vessel's and the cooler's behind), fireproofed in
      * concrete up to the support floor (survey: a syngas fire area); girders round both bays at the support floor and the
-     * top, round the stack's bay at its floors; beams from the support ring out to the corner columns; X-bracing in the
-     * vessel bay's sides and back under the support floor.
+     * top, round the stack's bay under each of its vessels, round the vessel's bay under the cyclones; the pairs of beams the
+     * stack's vessels and the cyclones stand on; beams from the support ring out to the corner columns; X-bracing in the vessel
+     * bay's sides and back under the support floor.
      */
     void frame() {
         double[] xs = {a - xm, a + xp}, zs3 = {zf, zm, zr};
@@ -477,11 +531,12 @@ final class FluidizedBedGasifierLayout {
                 u.mesh.box(slo, shi, Mesh.ALL_FACES & ~4, Material.STEELWORK);
                 u.solids.add(Solid.box(slo, shi));
             }
-        // Girders: round both bays at the support floor and the top, round the stack's bay at its floors.
+        // Girders: round both bays at the support floor and the top, round each bay at the floors of what stands in it.
         var levels = new ArrayList<double[]>();
         levels.add(new double[]{ring, zf, zr});
         levels.add(new double[]{frameTop, zf, zr});
-        for (double level : stackLevels()) levels.add(new double[]{level, zf, zm});
+        for (int k = 0; k < 3; k++) levels.add(new double[]{stackFloor(k), zf, zm});
+        levels.add(new double[]{cycloneFloor(), zm, zr});
         for (var lv : levels) {
             double y1 = lv[0], y0 = y1 - .5;
             for (double z : zs3)
@@ -495,9 +550,12 @@ final class FluidizedBedGasifierLayout {
                 u.mesh.bar(new double[]{a + dx / l * (r + .3), ring - .8, za + dz / l * (r + .3)}, new double[]{x - Math.signum(dx) * half, ring - .8, z - Math.signum(dz) * half},
                         .3, new double[]{0, 1, 0}, Material.STEELWORK);
             }
-        // The cyclones' beams' girder on the left.
-        double yc0 = roof - 1.25 * dcy - .45;
-        u.box(new double[]{a + xp - .12, yc0, zm + half}, new double[]{a + xp + .12, yc0 + .35, zr - half}, Material.STEELWORK, true);
+        // The stack's vessels between two beams at each of its floors, the cyclones between two at theirs.
+        for (int k = 0; k < 3; k++)
+            for (int s = -1; s <= 1; s += 2)
+                u.box(new double[]{a - xm + .12, stackFloor(k) - .45, zl + s * stackBeam() - .12}, new double[]{a + xp - .12, stackFloor(k), zl + s * stackBeam() + .12}, Material.STEELWORK, true);
+        for (int s = -1; s <= 1; s += 2)
+            u.box(new double[]{xcy + s * cycloneBeam() - .12, cycloneFloor() - .45, zm + .12}, new double[]{xcy + s * cycloneBeam() + .12, cycloneFloor(), zr - .12}, Material.STEELWORK, true);
         // X-bracing in the vessel bay's sides and back, under the support floor.
         for (double x : xs) u.brace(new double[]{x, zm + fire}, new double[]{x, zr - fire}, .5, ring - .6);
         u.brace(new double[]{a - xm + fire, zr}, new double[]{a + xp - fire, zr}, .5, ring - .6);
@@ -580,6 +638,14 @@ final class FluidizedBedGasifierLayout {
         double xv = Math.ceil(a + reach - .5) + .5, zn = Math.floor(zl - reach - .5) + .5;
         u.line(.05, Material.PIPE, new double[]{a + dv / 2 - .05, yl, zl}, new double[]{xv, yl, zl}, new double[]{xv, top, zl});
         u.line(.04, Material.PIPE, new double[]{a, yl, zl - dv / 2 + .05}, new double[]{a, yl, zn}, new double[]{a, top, zn});
+        // Their guides on the stack's beams: a light bar across both beams beside the one, an arm out to the other.
+        for (int k = 1; k < 3; k++) {
+            double y = stackFloor(k) + .04;
+            u.mesh.bar(new double[]{xv - .1, y, zl - stackBeam() - .1}, new double[]{xv - .1, y, zl + stackBeam() + .1}, .08, new double[]{0, 1, 0}, Material.STEELWORK);
+            u.mesh.bar(new double[]{a - .09, y, zl - stackBeam() + .1}, new double[]{a - .09, y, zn - .08}, .08, new double[]{0, 1, 0}, Material.STEELWORK);
+            u.mesh.pipework().hoop(Frame.of(new double[]{xv, 0, zl}, 1, 1), .05, .075, y - .02, y + .02, 8, Material.FLANGE);
+            u.mesh.pipework().hoop(Frame.of(new double[]{a, 0, zn}, 1, 1), .04, .065, y - .02, y + .02, 8, Material.FLANGE);
+        }
         u.nozzles.add(ProcessUnit.end(Role.VENT, new double[]{xv, top - .03, zl}, 1, 1, .1));
         u.nozzles.add(ProcessUnit.end(Role.NITROGEN, new double[]{a, top - .03, zn}, 1, 1, .08));
         // The solids: up out of the bin's head (rooted under the head where a pipe's largest neck's edge meets it) and down
