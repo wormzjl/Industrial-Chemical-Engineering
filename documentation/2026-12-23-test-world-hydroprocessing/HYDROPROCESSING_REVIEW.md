@@ -379,7 +379,7 @@ and runs at 2.9 m/s where 3 is wanted, on fresh catalyst. At 1,000 h, with 39 % 
 - The sheet of a stored case was written in another order in each JVM where an estimate used `Map.of`. The estimates now have a fixed order.
 - Not verified: anything in a world. T-501's rig options were built and its design solved at the sheet's feed; no rig was placed.
 
-## P4a, step 1: the high-pressure gas loop headless, and faults 8, 9, 11, 15 and 17
+## P4a, step 1: the high-pressure gas loop headless, and faults 8, 9, 11, 15, 17, 20 and 22
 
 `HydroLoopWorldTest` on `EventPathWorld`, time factor 1: oil and wash water through A-301 to D-301 on its built geometry, its gas
 through K-301 back to the oil, make-up into the discharge, the purge on its own pressure mode, the levels on the game's controllers.
@@ -448,15 +448,6 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **Not cured:** a junction the compile itself mints on the supply's fluid keeps the default contents (left so by the brief; nothing booked,
   D46). In `ConvertersTest` 9.8 kg of such water at the fill port keeps the tank at 90 mg/kg for a supply of 110.
 
-### Fault 17, traced, nothing built: a make-up valve that asks for more than its line passes
-- **Expected:** the line passes 0.22 kg/s, its cap, and runs.
-- **Found (measured):** the valve is opened as it should be, but the pass starts from the shut line: no flow, 1 bar everywhere. The open line needs
-  about 16 bar ahead of the loop's 47 mm run. The first Newton steps throw the loop's flows far past their caps, where a flow's row no longer
-  depends on it, and the matrix is singular. The second start the step has (valves shut first) ends at the same place.
-- **On a small line:** from the shut line's point 1 to 9 passes fail before it runs; from the network's balance none does.
-- **Proposed:** where both starts fail, one more from the balance with the valve open. Tried on scratch: used once, and run D's loop test passes.
-  It does not help fault 12's hold at tick 3103.
-
 ### Fault 20, fixed: sets of junctions that nothing couples shared one Newton
 - **Built:** `BalanceStart.BalanceNet` splits the island's unknown junctions into coupled sets: two belong together where an open connection's flow
   depends on both pressures. A vessel, a fixed node, an anchored junction and a shut line end a set. The sets are found again at each renumbering, so a
@@ -477,6 +468,46 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 | 11,582 | 923 / 241 | 665 / 219 | 11,252 / 7,606 | 3,905 / 1,384 | 4,419,604 / 742,712 | 2 / 0 |
 
 - Picks since `5de24f10c`: 3,651 tests, 0 failed. No reference moved. The 68 watch seeds run once with faults 17 and 22.
+
+### Fault 20's form gave up on a plateau (cold seed 6), fixed
+- **Expected:** a line with a 56 bar supply and open ends balances at 9 to 10 bar in its fittings and passes 89.8 kg/s.
+- **What the code did (measured):** with the fittings still at 56 bar every open end stands at its flow cap. No small Newton step and no single
+  sweep leaves the set lower, and the search ended there. Before the sets were split it went on only because a set beside it fell in the same sweep.
+- **Built:** the Newton goes on from the swept point whether it is better or not; a set that ends unbalanced keeps the best point it stood at.
+- **After (measured):** of 4,000 random sets of four fittings 998 ended unbalanced, 186 now. Cold seed 6 runs through, at 89.84 kg/s as before.
+- **`CoupledSetsTest.aSetAtItsCapsWalksOn`:** one of those sets. Picks since `9bbfc726e`: 3657 tests, 0 failed. No reference moved.
+
+### Faults 17 and 22, fixed with one rule: a valve that opens starts the next pass from the balance
+- **Expected, 22:** D-403 fills to 6.00 bar, V-404 opens, and the gas above the set flows into the empty fittings and drum behind it.
+- **Expected, 17:** a make-up valve asked for more than its line carries stands wide open; the line passes 0.22 kg/s, its cap.
+- **What the code did (measured):** the pass that opens the valve converged with it shut, so it holds no flow behind the valve. The next pass started
+  from that point. In 22 the line behind V-404 had also been closed for the whole solve, because its fitting at 0.84 bar read as a flow out of the
+  empty drum at 1.01: the matrix was singular at every step size. In 17 the flows were thrown far past their caps, with the same end.
+- **Built:** the branch that restarts a flow valve on its regulated balance now takes every valve that leaves `CLOSED`, of flow or pressure. No
+  second branch and no third start. What the balance needed for it:
+  - `OneWayClosures.reopenLine` takes back the closures the solve read off its start pressures, on the opened valve's own line.
+  - The balance stands on the vessels at the end of the pass that opened the valve. A pressure valve passes what those vessels hold above its set
+    over the step (`DeviceModes.relief`): 0.113 kg/s, where the open pipe at that pressure would pass 17.7.
+  - A flow valve whose target its own sets cannot balance is balanced wide open.
+  - A regulating pressure valve is reported at what arrives at its inlet, not at what its open pipe would pass from the set (854 kg/s for 1).
+  - A set that only stated flows enter, and nothing leaves, is moved as one (`shift`): one junction at a time it rose 2 Pa a sweep.
+  - A vessel that pass left dry stays dry at the opening; what a converged pass brings it lays it out, as before.
+  - The valve's own sets decide whether the balance is used; a connection of a set that did not converge keeps the pass's flow.
+- **After (measured):**
+
+| Case | Before | Now |
+|---|---|---|
+| U-400, the 5 s in which D-403 crosses 6.00 bar | no end after 1.7 million checks | 347,831 checks, 3 steps, one retry, no failed pass |
+| The same, each 5 s after it | not reached | 53,600 checks |
+| Small drum, failed passes | 74 | 0 |
+| 168 small make-up lines, lines with a failed pass / with no solution | 12 / 8 | 0 / 0 |
+| A meter before a pressure valve, failed passes | 2 | 0 |
+
+- **`OpeningValveTest`:** the small drum (full step, the gas fills the fitting, mass closes); 12 make-up lines; a valve that opens and shuts within
+  one solve. **`CoupledSetsTest`** gains the set that rises as one and the pressure valve behind a meter.
+- **Second start:** still reached, on cold starts. It stays.
+- Picks since `be9b0ccb0`: 3,735 tests, 0 failed. No reference moved. The 68 watch seeds, once for faults 20, 17 and 22
+  together: 6 held, against 5 before them. The new one, cold seed 6, comes from fault 20's form (it holds on `be9b0ccb0` alone, and not on `5de24f10c`).
 
 ### References that moved
 Faults 8 and 11: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.

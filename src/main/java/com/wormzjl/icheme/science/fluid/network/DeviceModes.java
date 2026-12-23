@@ -293,6 +293,28 @@ final class DeviceModes {
         }
         return keep;
     }
+    /**
+     * The flow (kg/s) at which pressure valve {@code edge}, which the pass that converged to {@code states} opens, lets out over
+     * {@code dt} what the vessels behind it hold above its set pressure: their gas volume by the overshoot over the pressure,
+     * of what stands at the valve's inlet. NaN where no vessel or a source of fixed pressure stands behind it. The balance holds
+     * a vessel at its pressure, so a drum of 17 m3 of steam 0.09 bar over the set gave 17.7 kg/s through the open valve where
+     * the step passes under 1, and the empty drum beyond was laid out for the condensate of the first
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 22).
+     */
+    static double relief(PassiveNetwork graph,List<FluidThermodynamics.State> states,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int edge,double dt) {
+        int inlet=graph.pipes().get(edge).first();var at=states.get(inlet);double over=at.pressure()-((FlowControl.Valve)graph.pipes().get(edge).control()).targetPressure(),volume=0;
+        int[][] nodeEdges=PassiveStepSolver.incidence(graph);boolean[] seen=new boolean[states.size()];var open=new ArrayDeque<Integer>();open.add(inlet);
+        while(!open.isEmpty()) {
+            int node=open.poll();if(seen[node])continue;seen[node]=true;var reservoir=graph.reservoirs().get(node);
+            if(reservoir.kind()==PassiveNetwork.NodeKind.RESERVOIR){var s=states.get(node);if(!reservoir.empty())volume+=Math.max(0,s.volume()-s.condensedVolume())*over/s.pressure();continue;}
+            if(!reservoir.junction()||reservoir.fixed())return Double.NaN;
+            for(int e:nodeEdges[node]) {
+                var pipe=graph.pipes().get(e);if(e==edge||boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||!OneWayClosures.plain(pipe,modes.get(e)))continue;
+                open.add(pipe.first()==node?pipe.second():pipe.first());
+            }
+        }
+        return over>0&&volume>0?at.mass()/at.volume()*volume/dt:Double.NaN;
+    }
     /** Whether {@code graph} holds a flow valve that asks for flow and does not stand open behind a lower target: one a second start opens ({@link PassiveStepSolver#solve}). */
     boolean opensValves(PassiveNetwork graph) {
         var stands=ControlConstraints.standing(graph);
