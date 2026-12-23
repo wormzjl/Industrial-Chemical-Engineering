@@ -5,6 +5,7 @@ import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.ValveSignal;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.fluid.FluidView;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
@@ -14,8 +15,14 @@ import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.equipment.ReactorLayout;
 import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.flowsheet.FlowStream;
+import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.integrity.Metallurgy;
+import com.wormzjl.icheme.science.material.MaterialRuntime;
+import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.reactor.ReactorDesign;
+import com.wormzjl.icheme.world.item.CatalystItem;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.entity.FluidDeviceBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -603,6 +610,113 @@ public class HydroUnitRig {
         long id = tools.id(at);
         var r = plant.world.registrations().get(id);
         plant.world.edit(id, r.revision(), r.device(), new FluidDeviceSpec(1, 298.15, pressure, composition));
+    }
+
+    /** {@code stream} as a generator's charge at its own temperature and pressure, each tag it states by carrier; one that states none holds its cuts' own contents. */
+    public static FluidDeviceSpec source(FlowStream stream) {
+        var model = model();
+        var ids = model.components();
+        var mass = model.molecularWeights();
+        var moles = stream.amounts();
+        double total = stream.total();
+        var contents = new LinkedHashMap<String, Map<String, Double>>();
+        if (stream.tags() != null) {
+            var kg = stream.tags().kg();
+            for (int g = 0; g < kg.length; g++) {
+                var by = new LinkedHashMap<String, Double>();
+                for (int c = 0; c < moles.length; c++) if (kg[g][c] > 0 && moles[c] > 0) by.put(ids.get(c), kg[g][c] / (moles[c] * mass[c]));
+                if (!by.isEmpty()) contents.put(model.tagModel().tags().get(g).id(), by);
+            }
+        }
+        return new FluidDeviceSpec(1, stream.temperature(), stream.pressure(), java.util.Arrays.stream(moles).map(n -> n / total).toArray()).withContents(contents);
+    }
+
+    private static FluidThermodynamics model() {
+        var catalog = MaterialRuntime.active();
+        return FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
+    }
+
+    /** Reactor {@code tag}'s beds filled with their design's catalyst in state {@code state}, a zone's limit of 64 items a call. Before a supply opens: a running reactor takes none. */
+    public void load(String tag, ReactorDesign design, CatalystState state) {
+        long id = tools.fluidId(unit(tag));
+        for (int z = 0; z < design.zones().size(); z++) {
+            var stack = CatalystItem.stack(design.zones().get(z).catalyst().orElseThrow(), state, 64);
+            for (int left = 0; left == 0; ) left = plant.world.reactorCatalyst(id, z).insertItem(0, stack.copy(), false).getCount();
+            int items = plant.world.reactorCatalystItems(id, z), room = plant.world.reactorCatalystCapacity(id, z);
+            if (items != room || items == 0) throw new IllegalStateException(tag + "'s zone " + (z + 1) + " holds " + items + " of " + room + " items");
+        }
+    }
+
+    // ---- the readings ---------------------------------------------------------------------------------------------------
+
+    /** Drum {@code tag}'s contents as published, or null before its first. */
+    @Nullable FluidView.State state(String tag) {
+        return plant.world.view(tools.fluidId(unit(tag))).state();
+    }
+
+    /** Drum {@code tag}'s pressure, Pa; NaN before its first reading. */
+    public double pressure(String tag) {
+        var state = state(tag);
+        return state == null ? Double.NaN : state.pressure();
+    }
+
+    /** Drum {@code tag}'s body level, or its boot's ({@code boot}), percent, as its sensor reads it. */
+    public double levelPercent(String tag, boolean boot) {
+        long id = tools.fluidId(unit(tag));
+        var reading = plant.world.instruments().sensorReadings(id, plant.world.view(id)).stream().filter(r -> r.mount().equals(boot ? "level_boot" : "level_body")).findFirst().orElse(null);
+        return reading == null ? Double.NaN : reading.secondary();
+    }
+
+    /** The share of {@code component} in drum {@code tag}'s gas, by moles. */
+    public double gasShare(String tag, String component) {
+        var state = state(tag);
+        if (state == null) return Double.NaN;
+        var gas = state.phaseMoles()[2];
+        double total = java.util.Arrays.stream(gas).sum();
+        return total > 0 ? gas[model().components().indexOf(component)] / total : Double.NaN;
+    }
+
+    /** The sulfur bound in drum {@code tag}'s oil, a mass share of its liquid oil; NaN where none is held. */
+    public double boundSulfur(String tag) {
+        long id = tools.fluidId(unit(tag));
+        for (var snapshot : plant.world.diagnosticSnapshots())
+            for (var node : snapshot.graph().reservoirs()) {
+                if (node.id() != id || node.empty()) continue;
+                var model = plant.world.diagnosticModel(snapshot.id()).tagModel();
+                var held = node.inventory().tags() != null ? node.inventory().tags() : model.defaults(node.inventory().moles());
+                var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+                var oil = node.state().liquidAmounts();
+                double kilograms = 0;
+                for (int c = 0; c < oil.length; c++) kilograms += oil[c] * mass[c];
+                return kilograms > 0 ? held.total(model.indexOf("sulfur")) / kilograms : Double.NaN;
+            }
+        return Double.NaN;
+    }
+
+    /** What passes the pipe at {@code at}, kg/s; 0 where nothing has yet. */
+    public double passing(BlockPos at) {
+        var reading = plant.world.instrumentPipeReading(tools.id(at));
+        return reading == null ? 0 : Math.abs(reading.massFlow());
+    }
+
+    /** What passes the boundary {@code stream}, kg/s. */
+    public double crossing(String stream) {
+        var at = ends.get(stream);
+        for (var d : Direction.values()) if (lines.values().stream().anyMatch(path -> path.getFirst().equals(at.relative(d)) || path.getLast().equals(at.relative(d)))) return passing(at.relative(d));
+        return Double.NaN;
+    }
+
+    /** The temperature of what passes the end of line {@code name}, K; NaN where nothing does. */
+    public double temperature(String name) {
+        var reading = plant.world.instrumentPipeReading(tools.id(lines.get(name).getLast()));
+        return reading == null || !reading.flowing() ? Double.NaN : reading.temperature();
+    }
+
+    /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */
+    public double driven(String tag) {
+        var driver = plant.world.shafts().driverOf(tools.fluidId(unit(tag)));
+        var machine = driver == null ? null : plant.world.shafts().machine(driver.id());
+        return machine == null || !Double.isFinite(machine.flow()) ? 0 : machine.flow();
     }
 
     /**

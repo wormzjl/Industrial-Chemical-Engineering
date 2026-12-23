@@ -3,6 +3,8 @@ package com.wormzjl.icheme.fluid.gametest;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroDieselRig;
+import com.wormzjl.icheme.testworld.HydroUnit;
+import com.wormzjl.icheme.testworld.HydroUnitStart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -64,6 +66,144 @@ public final class HydroReviewWorld {
             if (rig[0] != null) rig[0].plant.release();
             helper.assertTrue(failure[0] == null, failure[0]);
         }).thenSucceed();
+    }
+
+    /** Online ticks between two reports, and of the feed's outage; reports a pass takes; ticks the loop may take to come back. */
+    private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, RETURN = 12000;
+    /** The most a bed may reach, K: 420 C. The most the low-pressure drum may, Pa. */
+    private static final double BED_LIMIT = 693.15, DRUM_LIMIT = 9e5;
+
+    /** The high-pressure loop with its reactor: started, three reports at its sets, the feed off and back, three reports again. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-loop")
+    public static void theDieselLoopRuns(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-hydro-loop")) return;
+        runs(helper, false);
+    }
+
+    /** What a run watches between its reports. */
+    private static final class Watch {
+        double in, taken, held, highest, hottest;
+        int good, reports;
+        long next, begun, last;
+        /** 0 the start, 1 the first reports, 2 the outage, 3 the return. */
+        int phase;
+
+        void open(HydroDieselRig rig, long now) {
+            in = taken = 0;
+            held = rig.held();
+            next = now + REPORT;
+        }
+    }
+
+    private static void runs(GameTestHelper helper, boolean stripper) {
+        String[] failure = {null};
+        boolean[] done = {false};
+        HydroDieselRig[] rig = {null};
+        HydroUnitStart[] start = {null};
+        var w = new Watch();
+        try {
+            rig[0] = rig(helper, stripper);
+            rig[0].build();
+            start[0] = new HydroUnitStart("U-300", rig[0], rig[0].steps(), true, reached -> {
+                if (!reached) failure[0] = "the start ended at its step: " + rig[0].status();
+            });
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("hydro_review build failed", e);
+        }
+        helper.startSequence().thenWaitUntil(() -> {
+            if (failure[0] == null && !done[0]) try {
+                done[0] = watch(rig[0], start[0], w, failure);
+            } catch (RuntimeException e) {
+                failure[0] = e.toString();
+                IChemE.LOGGER.error("hydro_review step failed", e);
+            }
+            helper.assertTrue(failure[0] != null || done[0], "Waiting for the plant");
+        }).thenExecute(() -> {
+            IChemE.LOGGER.info("hydro_review run stripper={} phase={} drum_max_bar={} bed_max_C={} failure={}", stripper, w.phase, w.highest / 1e5, w.hottest - 273.15, failure[0]);
+            if (rig[0] != null) rig[0].plant.release();
+            helper.assertTrue(failure[0] == null, failure[0]);
+        }).thenSucceed();
+    }
+
+    /** One tick of a run; whether it is over. */
+    private static boolean watch(HydroDieselRig rig, HydroUnitStart start, Watch w, String[] failure) {
+        long now = rig.plant.world.onlineTick();
+        if (w.phase == 0) {
+            boolean over = start.tick();
+            if (now >= w.next && !start.state().startsWith("valves")) {
+                w.next = now + 100;
+                IChemE.LOGGER.info("hydro_trace t={} {}", now, rig.trace());
+                if (Boolean.getBoolean("hydro.nodes") || rig.tools.heldIslands().isEmpty()) rig.nodes().forEach(line -> IChemE.LOGGER.info("hydro_node t={} {}", now, line));
+                IChemE.LOGGER.info("hydro_review t={} step=\"{}\" {} held={}", now, start.state(), rig.status(), rig.tools.heldIslands());
+            }
+            extremes(rig, w, failure);
+            if (!over || failure[0] != null) return false;
+            w.phase = 1;
+            w.last = now;
+            w.open(rig, now);
+            return false;
+        }
+        rig.tools.paced();
+        extremes(rig, w, failure);
+        double t = (now - w.last) / 20.0 * SCALE;
+        w.last = now;
+        w.in += t * rig.imbalance();
+        w.taken += t * rig.crossing(HydroUnit.FEED);
+        if (now < w.next) return false;
+        var misses = misses(rig, w);
+        IChemE.LOGGER.info("hydro_review t={} phase={} report={} misses={} {} held={}", now, w.phase, w.reports++, misses, rig.status(), rig.tools.heldIslands());
+        w.open(rig, now);
+        w.good = misses.isEmpty() ? w.good + 1 : 0;
+        switch (w.phase) {
+            case 1 -> {
+                if (!misses.isEmpty()) failure[0] = "a report after the start: " + misses;
+                else if (w.good == REPORTS) {
+                    rig.supply(HydroUnit.FEED, false);
+                    w.phase = 2;
+                    w.begun = now;
+                    w.next = now + OUTAGE;
+                }
+            }
+            case 2 -> {
+                rig.supply(HydroUnit.FEED, true);
+                w.phase = 3;
+                w.begun = now;
+                w.good = 0;
+            }
+            default -> {
+                if (w.good == REPORTS) return true;
+                if (now - w.begun > RETURN) failure[0] = "the loop did not come back: " + misses;
+            }
+        }
+        return false;
+    }
+
+    /** The game's process seconds an online second. */
+    private static final double SCALE = 4;
+
+    private static void extremes(HydroDieselRig rig, Watch w, String[] failure) {
+        double drum = rig.pressure(HydroUnit.LP_SEPARATOR), bed = rig.hottest();
+        if (drum > w.highest) w.highest = drum;
+        if (bed > w.hottest) w.hottest = bed;
+        if (w.highest >= DRUM_LIMIT) failure[0] = "D-302 reached " + w.highest / 1e5 + " bar";
+        if (w.hottest > BED_LIMIT) failure[0] = "a bed reached " + (w.hottest - 273.15) + " C";
+    }
+
+    /** What a report finds away from the unit's sets. */
+    private static java.util.List<String> misses(HydroDieselRig rig, Watch w) {
+        var out = new java.util.ArrayList<>(rig.tools.heldIslands());
+        double p = rig.pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE;
+        if (!(Math.abs(p - 1) <= .02)) out.add("D-301 at " + p + " of its pressure");
+        for (var tag : java.util.List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR))
+            if (!rig.atLevel(tag)) out.add(tag + " level " + rig.levelPercent(tag, false));
+        double hydrogen = rig.gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), sulfur = rig.boundSulfur(HydroUnit.HP_SEPARATOR);
+        if (!(hydrogen >= .95)) out.add("hydrogen " + hydrogen);
+        if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
+        double closure = (w.in - (rig.held() - w.held)) / w.taken;
+        IChemE.LOGGER.info("hydro_review closure={} of the feed", closure);
+        if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
+        return out;
     }
 
     /** The unit on clear ground north of the test's own structure block, as {@link ColumnOperationReviewWorld#rig(GameTestHelper)} finds it. */
