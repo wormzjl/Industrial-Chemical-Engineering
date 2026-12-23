@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.10] - 2026-12-23
+
+### Fixed
+
+- A steady boiler's lines come to rest (batch `2026-12-23-boiler-rest`; owner 2026-12-23: "Do the boiler"): in the column test world the feedwater lines stood at rest about half the time and now rest nearly all of it. Within a thousandth of its level and its salts target a boiler's feed and blowdown follow its steam alone, and a burner's fuel follows its firing while its one-minute buffer is within a hundredth of full; before, each corrected every last trace and never stood still.
+
 ## [0.44.9] - 2026-12-23
 
 ### Changed
