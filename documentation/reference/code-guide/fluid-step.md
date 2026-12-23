@@ -53,7 +53,7 @@ All under `src/main/java/com/wormzjl/icheme/science/fluid/network/`. Lines at th
    5. a repeated `PassKey` throws `Phase/device active-set cycle` where the earlier pass with that key converged, or where this one starts from the earlier one's origin (`PassRecord`, `PassOrigin`: the carried point, the seeds, the balance's law flows and the pass start, by identity): a failed pass gave no verdict on its active set, so its key is solved once more from a new start. The pass limit throws `Device active-set limit`.
 6. `ConservativeTransport.reconstruct` books the converged flows; `InventoryEquilibrium.close` closes each vessel. A dry vessel the booking filled (`filled`), an appeared phase (`phaseAppeared`) or a fold (`recordFolds`) sends the loop back; `phaseCorrection` on the booked point may make a new pending `Proposal`.
 7. Equation gate: the booked point's largest residual at most 1e-8 (a literal in `solve`), else `polishRefusedPoint` gets one try; then `StepObservations.checkConservation`.
-8. `Result`: states, transported flows, modes, heads, inventories, boundary transfers, `PipeTransfer` samples. The interval keeps the accepted pass (`acceptedEquations`) and the bundles the next pass takes over (`preparedPass`).
+8. `Result`: states, transported flows, modes, heads, inventories, boundary transfers, `PipeTransfer` samples. The interval keeps the accepted pass (`acceptedEquations`) and the bundles the next pass takes over (`preparedPass`); at rest it lends their kernel workspaces to the model (`rest`, `Prepared.giveUp`).
 
 The slice planners run before the step, called by `PassiveIntervalSolver`: `ports` (a running column's plans, [column-operation.md](column-operation.md)), `couple` (the coupled heat sides, once per slice) and `plan` (the local heat actuators, per step), described in [fluid-laws.md](fluid-laws.md).
 
@@ -194,4 +194,4 @@ Several gates run on placed worlds in `runtime/fluid` (see [verification.md](ver
 - **`columnDensity` and "static column"** mean the fluid standing in a line or port, not the distillation column.
 - **Find the parts of `PassiveStepSolver` by name**, in file order: the private `solve` (a failed solve leaves `carry` as it found it, so a retry at a shorter interval starts from the point the failed attempt started from) and `solvePasses` (the pass loop, ending at the `Device active-set limit` throw), the slice planners `plan`, `couple` and `ports`, and the mint's `balanceStarts`. All row assembly is `StepEquations` (layout, draws, rows and block Jacobian in one class: its constructor sets the fields all three read). Most constants carry their measurement history in Javadoc: read it before changing one.
 
-**Snapshot:** `43cffbebb` with `7df9f690b` (suction limit, observations and release search), 2026-12-22.
+**Snapshot:** `43cffbebb` with `7df9f690b` (suction limit, observations and release search), 2026-12-22. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

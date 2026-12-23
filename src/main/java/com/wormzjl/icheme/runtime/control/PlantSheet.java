@@ -831,11 +831,13 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
         private @Nullable List<?> key = null;
         private List<Object> entries = null;
         private PlantSheet sheet = EMPTY;
+        private @Nullable CompoundTag saved;
         private int builds;
 
         public PlantSheet get(List<?> key, List<?> entries, java.util.function.Supplier<PlantSheet> build) {
             if (!key.equals(this.key) || !same(entries)) {
                 sheet = build.get();
+                saved = null;
                 builds++;
                 this.key = List.copyOf(key);
                 this.entries = new ArrayList<>(entries);
@@ -855,6 +857,12 @@ public record PlantSheet(List<Tile> tiles, List<Stream> streams, int hidden, Lis
 
         public int builds() {
             return builds;
+        }
+
+        /** The last built sheet's tag ({@link PlantSheet#save}), written once a build: shared by the views, never written after. */
+        public CompoundTag saved() {
+            if (saved == null) saved = sheet.save();
+            return saved;
         }
 
         /** The sheet last built. */

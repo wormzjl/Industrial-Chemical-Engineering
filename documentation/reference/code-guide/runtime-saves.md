@@ -50,7 +50,7 @@ Load (`FluidSavedData.open` → `FluidCheckpointStore.load(core, models, catalog
 6. Route **FACTS**: `FluidFacts.rebuild`, logged `fluid_checkpoint status=FACTS reason=… saved_islands=… islands=… vessels=… restated=…`; nothing stored is reused, the data marks itself dirty and the next save writes every unit afresh.
 7. Certificates are restored where their `Signature` holds (`Certificates.restore`), else discarded (`CERTIFICATE_DISCARDED`), the materialised inventory kept. `fluid_world status=LOADED format=… route=… online_tick=… islands=… certificates_saved=… certificates_restored=… awake=…[ reason=…]` summarises the load.
 
-Save: `FluidWorldAuthority.capture` (on the server thread; it materialises certified islands and refuses an island with no device) → `FluidSavedData` → the IO worker writes one new pack (more only past 256 MiB) holding only the units whose island revision or payload generation changed, plus units moved out of mostly-dead packs; the pack first and the core second, both atomically.
+Save: `FluidWorldAuthority.capture` (on the server thread; it materialises certified islands and refuses an island with no device) → `FluidSavedData` → the IO worker writes one new pack (more only past 256 MiB) holding only the units whose island revision or payload generation changed, plus units moved out of mostly-dead packs; the pack first and the core second, both atomically. The saved islands are not kept: once the authority is bound (`bindCapture`) `FluidSavedData` holds no checkpoint, neither the loaded one nor the last save's.
 
 ## Contracts
 
@@ -127,4 +127,4 @@ Tests edit images with `CheckpointImages`.
 - **The state format is not compatibility**: a mismatch drops the state and the engine rebuilds it; never write a migration for it.
 - **Do not test against player worlds**: the corpus images are the gates.
 
-**Snapshot:** `8c9145330`, 2026-12-22.
+**Snapshot:** `8c9145330`, 2026-12-22. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

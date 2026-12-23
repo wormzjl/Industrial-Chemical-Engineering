@@ -45,7 +45,7 @@ public final class PipelineFittingItem extends Item {
         if(type==Instrument.Type.SIGHT_GLASS)return sightGlass(stack,player,level,pos,state);
         boolean duplicate=switch(type){case PUMP->FluidDeviceBlock.hasPump(state);case COMPRESSOR->FluidDeviceBlock.hasCompressor(state);case FILTER->FluidDeviceBlock.hasFilter(state);case PRESSURE_VALVE->FluidDeviceBlock.hasPressureValve(state);case SHUTOFF->FluidDeviceBlock.hasShutoff(state);case ORIFICE->FluidDeviceBlock.hasOrifice(state);case ACTUATED_VALVE->FluidDeviceBlock.hasActuatedValve(state);default->FluidDeviceBlock.cutoff(state)==installed;};
         if(duplicate)return InteractionResult.sidedSuccess(level.isClientSide());
-        if(state.getValue(FluidDeviceBlock.SIGHT_GLASS)||FluidDeviceBlock.hasAxialAccessory(state)) {
+        if(FluidDeviceBlock.fitting(state)!=FluidDeviceBlock.Fitting.NONE) {
             if(!level.isClientSide())player.displayClientMessage(Component.translatable(translation+"one_accessory"),true);
             return InteractionResult.FAIL;
         }
@@ -69,7 +69,7 @@ public final class PipelineFittingItem extends Item {
                 if(along<0)facing=facing.getOpposite();
             }
             var changed=state.setValue(FluidDeviceBlock.FACING,facing);
-            changed=mover()?changed.setValue(FluidDeviceBlock.INLINE_MOVER,type==Instrument.Type.PUMP?FluidDeviceBlock.InlineMover.PUMP:FluidDeviceBlock.InlineMover.COMPRESSOR):type==Instrument.Type.FILTER?changed.setValue(FluidDeviceBlock.INLINE_FILTER,true):type==Instrument.Type.PRESSURE_VALVE?changed.setValue(FluidDeviceBlock.PRESSURE_CONTROL,true):type==Instrument.Type.ORIFICE?changed.setValue(FluidDeviceBlock.SHUTOFF,FluidDeviceBlock.Shutoff.ORIFICE):type==Instrument.Type.ACTUATED_VALVE?changed.setValue(FluidDeviceBlock.SHUTOFF,FluidDeviceBlock.Shutoff.ACTUATED):changed.setValue(FluidDeviceBlock.SHUTOFF,FluidDeviceBlock.Shutoff.of(installed));
+            changed=changed.setValue(FluidDeviceBlock.FITTING,switch(type){case PUMP->FluidDeviceBlock.Fitting.PUMP;case COMPRESSOR->FluidDeviceBlock.Fitting.COMPRESSOR;case FILTER->FluidDeviceBlock.Fitting.FILTER;case PRESSURE_VALVE->FluidDeviceBlock.Fitting.PRESSURE_VALVE;case ORIFICE->FluidDeviceBlock.Fitting.ORIFICE;case ACTUATED_VALVE->FluidDeviceBlock.Fitting.ACTUATED;default->FluidDeviceBlock.Fitting.of(installed);});
             changed=FluidDeviceBlock.connectedState(changed,level,pos);
             if(!level.setBlock(pos,changed,Block.UPDATE_ALL))return InteractionResult.FAIL;
             var axis=PhysicalFluidTopology.Direction.valueOf(facing.name());
@@ -103,7 +103,7 @@ public final class PipelineFittingItem extends Item {
             if(world==null||world.instruments().occupied(entity.fluidIdentity()))return InteractionResult.FAIL;
             var eye=player.getEyePosition().subtract(pos.getCenter());
             var window=SightGlassGeometry.towards(FluidDeviceBlock.connectionMask(state),state.getValue(FluidDeviceBlock.FACING).ordinal(),eye.x,eye.y,eye.z);
-            var installed=state.setValue(FluidDeviceBlock.SIGHT_GLASS,true).setValue(FluidDeviceBlock.SIGHT_GLASS_AXIS,Direction.Axis.valueOf(window.name()));
+            var installed=state.setValue(FluidDeviceBlock.FITTING,FluidDeviceBlock.Fitting.sightGlass(Direction.Axis.valueOf(window.name())));
             if(!level.setBlock(pos,installed,Block.UPDATE_ALL))return InteractionResult.FAIL;
             world.instruments().legacyInstalled(entity.fluidIdentity(),Instrument.Type.SIGHT_GLASS);
             entity.refreshGeometry(entity.bore(),true);

@@ -821,6 +821,11 @@ final class ControlPublication {
                     .sorted(Comparator.comparingLong(r -> r.device().id()))
                     .toList();
         }
+        // An input's and an output's row is the same for every controller that reaches it: built once, shared by their lists
+        // (batch 2026-12-23-codebase-optimization), and never written after.
+        var inputRows = new HashMap<UUID, CompoundTag>();
+        var driveRows = new HashMap<Long, CompoundTag>();
+        var columnRows = new HashMap<Long, CompoundTag>();
         for (var p : visible) {
             // A box's saved record: its settings and, where it holds one, its program's saved form ("program").
             var row = p.save();
@@ -852,26 +857,7 @@ final class ControlPublication {
             var inputs = new ListTag();
             for (var s : allInputs) {
                 if (!hostIds.contains(s.key().host())) continue;
-                var in = new CompoundTag();
-                in.putUUID("id", s.instance());
-                in.putString("label", labels.get(s.instance()));
-                sensorLocation(in, s);
-                in.putString("kind", s.kind().name());
-                in.putString("unit", Sensor.primaryUnit(s.kind()).name());
-                Sensor.secondaryUnit(s.kind()).ifPresent(u -> in.putString("secondUnit", u.name()));
-                var r = readings.get(s.instance());
-                if (r != null) {
-                    in.putDouble("value", r.value());
-                    in.putDouble("secondary", r.secondary());
-                    in.putDouble("span", r.span());
-                    in.putString("quality", r.availability().name());
-                    in.putString("unit", r.unit().name());
-                    if (r.secondaryUnit().isPresent())
-                        in.putString("secondUnit", r.secondaryUnit().get().name());
-                }
-                if (s.physical() == null && !BuiltInInputs.volumeAvailable(s))
-                    in.remove("secondUnit");
-                inputs.add(in);
+                inputs.add(inputRows.computeIfAbsent(s.instance(), id -> inputRow(s, labels.get(id), readings.get(id))));
             }
             row.put("inputs", inputs);
             // A faceplate's data (brief 10), built from what this snapshot already holds: no program, no list added.
@@ -886,29 +872,17 @@ final class ControlPublication {
             var outputs = new ListTag();
             for (var r : allOutputs) {
                 if (!hostIds.contains(r.device().id())) continue;
-                var out = new CompoundTag();
-                out.putLong("id", r.device().id());
-                out.putString("label", label(r.device().id()));
-                out.put("handles", handles(ControlOutputs.channels(world, hosts, r.device().id()), holders, this::name));
-                outputs.add(out);
+                outputs.add(driveRows.computeIfAbsent(r.device().id(), id -> outputRow(id, label(id), holders)));
             }
             // A drive and a generator the box reaches are outputs too (brief 8), and a built-in controller's own unit.
             for (long host : hostIds.stream().sorted().toList()) {
                 var unit = world.registrations().containsKey(host) ? null : world.shafts().unit(host);
                 if (unit == null || !BuiltInHosts.drive(unit.kind())) continue;
-                var out = new CompoundTag();
-                out.putLong("id", host);
-                out.putString("label", label(host));
-                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
-                outputs.add(out);
+                outputs.add(driveRows.computeIfAbsent(host, id -> outputRow(id, label(id), holders)));
             }
             // A column's host is an output too (W6.3): a loop on it plans the column's feed rate.
             for (long host : hosts.columns(p.id())) {
-                var out = new CompoundTag();
-                out.putLong("id", host);
-                out.putString("label", String.format(Locale.ROOT, "COL-%04d", host));
-                out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
-                outputs.add(out);
+                outputs.add(columnRows.computeIfAbsent(host, id -> outputRow(id, String.format(Locale.ROOT, "COL-%04d", id), holders)));
             }
             row.put("outputs", outputs);
             controllers.add(row);
@@ -951,17 +925,18 @@ final class ControlPublication {
                         var built = PlantSources.sheet(world, hosts, reached, this::label, station.places(), station.streams());
                         return built.with(PlantBubbles.of(built, instruments, listed, world::pipeIds));
                     });
-            root.put("plant", sheet.save());
+            root.put("plant", cache.saved());
             // What the cached sheet does not hold, each publication: the movers' state words and the structures' names.
             root.put("tileWords", PlantSources.words(world, hosts, sheet));
             // Who holds each handle of every drawn host (brief 14, 6.4), so a replay reads the picked equipment's from the cache.
             var hostOutputs = new CompoundTag();
             var hostAdd = new ArrayList<Long>();
+            var seenHosts = new HashSet<Long>();
             for (var t : sheet.tiles()) {
                 var drawn = new ArrayList<>(t.hosts());
                 for (var part : t.parts()) drawn.addAll(part.devices());
                 for (long h : drawn) {
-                    if (hostOutputs.contains(Long.toString(h)) || hostAdd.contains(h)) continue;
+                    if (!seenHosts.add(h)) continue;
                     var offered = ControlOutputs.offered(world, hosts, h);
                     if (!offered.isEmpty()) hostOutputs.put(Long.toString(h), outputRows(offered, holders, this::bubbleId, hosts.workedBy(h)));
                     // A host that may hold its own controller and has none: the panel's Add controller.
@@ -987,6 +962,38 @@ final class ControlPublication {
             root.put("bubbles", values);
         }
         return root;
+    }
+
+    /** The row of input {@code s}, labelled {@code label}, with its reading {@code r} (null: none), as every controller that reaches it lists it. */
+    private CompoundTag inputRow(ControlInput s, String label, @Nullable Sensor.Reading r) {
+        var in = new CompoundTag();
+        in.putUUID("id", s.instance());
+        in.putString("label", label);
+        sensorLocation(in, s);
+        in.putString("kind", s.kind().name());
+        in.putString("unit", Sensor.primaryUnit(s.kind()).name());
+        Sensor.secondaryUnit(s.kind()).ifPresent(u -> in.putString("secondUnit", u.name()));
+        if (r != null) {
+            in.putDouble("value", r.value());
+            in.putDouble("secondary", r.secondary());
+            in.putDouble("span", r.span());
+            in.putString("quality", r.availability().name());
+            in.putString("unit", r.unit().name());
+            if (r.secondaryUnit().isPresent())
+                in.putString("secondUnit", r.secondaryUnit().get().name());
+        }
+        if (s.physical() == null && !BuiltInInputs.volumeAvailable(s))
+            in.remove("secondUnit");
+        return in;
+    }
+
+    /** The row of output host {@code host}, labelled {@code label}: its handles and who holds each. */
+    private CompoundTag outputRow(long host, String label, Map<ControlService.Claim, ControlFacts.Panel> holders) {
+        var out = new CompoundTag();
+        out.putLong("id", host);
+        out.putString("label", label);
+        out.put("handles", handles(ControlOutputs.channels(world, hosts, host), holders, this::name));
+        return out;
     }
 
     /**

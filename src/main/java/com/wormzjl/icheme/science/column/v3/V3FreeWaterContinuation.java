@@ -125,6 +125,7 @@ final class V3FreeWaterContinuation {
         private final boolean[] wet;
         private final double searchCap;
         private V3DryMeshState state;
+        /** The parametric problem {@link #state} solves; null before the first solve. */
         private V3ColumnProblem problem;
         private int solves;
         private int admitted;
@@ -422,7 +423,9 @@ final class V3FreeWaterContinuation {
             V3WetTraySet parametric = V3WetTraySet.parametric(untruncated.topology(), wet, freeWater);
             V3ColumnProblem parametricProblem;
             try {
-                parametricProblem = V3ColumnProblemResolver.withTruncation(untruncated, support, parametric);
+                // Every later problem differs from the first in its frozen water alone, so it keeps the first's ledger.
+                parametricProblem = problem == null ? V3ColumnProblemResolver.withTruncation(untruncated, support, parametric)
+                        : V3ColumnProblemResolver.withParametricWater(problem, parametric);
             } catch (IllegalArgumentException invalidLedger) {
                 return false;
             }

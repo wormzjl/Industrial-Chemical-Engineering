@@ -304,7 +304,7 @@ final class YardStation implements ControlYard.Job {
     private boolean plain(BlockPos at) {
         var level = rig.plant.level;
         var state = level.getBlockState(at);
-        if (!state.is(ModBlocks.FLUID_PIPE.get()) || state.getValue(FluidDeviceBlock.PRESSURE_CONTROL)) return false;
+        if (!state.is(ModBlocks.FLUID_PIPE.get()) || FluidDeviceBlock.hasPressureValve(state)) return false;
         int joined = 0;
         for (var d : Direction.values()) if (state.getValue(FluidDeviceBlock.connection(d))) joined++;
         return joined == 2;

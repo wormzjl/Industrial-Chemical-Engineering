@@ -29,6 +29,29 @@ class SparseNewtonTest {
         double root=(-1+Math.sqrt(21))/2;assertArrayEquals(new double[]{root,root},result.variables(),1e-8);
         assertArrayEquals(new double[]{1,1},initial);assertTrue(result.residualNorm()<1e-8);
     }
+    /** Equations that say they are dense are solved on the shared pattern of their size, never asked for their rows, with the
+     * result of the same equations declared row by row; two sizes do not meet. */
+    @Test void denseEquationsSolveOnTheSharedPatternOfTheirSize() {
+        for(int size:new int[]{2,3,2}) {
+            double[] start=new double[size];Arrays.fill(start,1);
+            var declared=new SparseNewton.Equations(){
+                public int size(){return size;}
+                public double[] residual(double[] x){double sum=0;for(double value:x)sum+=value;double[] f=new double[size];for(int i=0;i<size;i++)f[i]=x[i]*x[i]+sum-5-i;return f;}
+            };
+            var dense=new SparseNewton.Equations(){
+                public int size(){return size;}
+                public boolean dense(){return true;}
+                public int[][] columnRows(){throw new AssertionError("A dense pattern is a function of the size");}
+                public double[] residual(double[] x){return declared.residual(x);}
+            };
+            var expected=SparseNewton.solve(declared,start,SparseNewton.Settings.defaults(),()->{});
+            for(int repeat=0;repeat<2;repeat++) {
+                var result=SparseNewton.solve(dense,start,SparseNewton.Settings.defaults(),()->{});
+                assertArrayEquals(expected.variables(),result.variables());assertEquals(size,result.colors());
+                assertEquals(expected.colors(),result.colors());assertEquals(expected.iterations(),result.iterations());assertEquals(expected.jacobianNonzeros(),result.jacobianNonzeros());
+            }
+        }
+    }
     @Test void structuralColoringBatchesIndependentEquationsAndCancellationPropagates() {
         var equations=new SparseNewton.Equations(){
             public int size(){return 100;}

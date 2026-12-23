@@ -358,11 +358,7 @@ public final class InstrumentService {
         var level = entity.getLevel();
         var pos = entity.getBlockPos();
         var old = entity.getBlockState();
-        var state = old.setValue(FluidDeviceBlock.SIGHT_GLASS, false)
-                .setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.NONE)
-                .setValue(FluidDeviceBlock.PRESSURE_CONTROL, false)
-                .setValue(FluidDeviceBlock.INLINE_FILTER, false)
-                .setValue(FluidDeviceBlock.INLINE_MOVER, FluidDeviceBlock.InlineMover.NONE);
+        var state = old.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.NONE);
         state = FluidDeviceBlock.connectedState(state, level, pos);
         if (level.setBlock(pos, state, Block.UPDATE_ALL)
                 && FluidDeviceBlock.hasMover(old) && level instanceof ServerLevel serverLevel) {

@@ -46,7 +46,7 @@ public final class DrawnJointGameTests {
         try {
             var entity=(FluidDeviceBlockEntity)level.getBlockEntity(middle);
             // The item's steps: the state with its pump on the straight pipe, the registration's edit, then the redraw.
-            var state=level.getBlockState(middle).setValue(FluidDeviceBlock.FACING,Direction.EAST).setValue(FluidDeviceBlock.INLINE_MOVER,FluidDeviceBlock.InlineMover.PUMP);
+            var state=level.getBlockState(middle).setValue(FluidDeviceBlock.FACING,Direction.EAST).setValue(FluidDeviceBlock.FITTING,FluidDeviceBlock.Fitting.PUMP);
             level.setBlock(middle,FluidDeviceBlock.connectedState(state,level,middle),Block.UPDATE_ALL);
             helper.assertTrue(world.installPipeMover(entity.fluidIdentity(),PhysicalFluidTopology.Direction.EAST,TopologyCompiler.Kind.PUMP),"The straight pipe took no pump");
             entity.refreshGeometry(entity.bore(),true);

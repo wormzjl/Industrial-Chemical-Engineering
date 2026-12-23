@@ -45,7 +45,7 @@ the snapshot.
 | [`PairInteractions`](../../../src/main/java/com/wormzjl/icheme/science/thermo/PairInteractions.java) | The pair model of the quadratic part: per declared pair a constant k_ij or E-PPR78 group terms; `evaluate` and `evaluatePair` fill k, dk/dT, d²k/dT² and allocate nothing (one overload on a caller power table under a temperature stamp, each distinct exponent once per temperature); `Builder`, `temperatureDependent()`, `REFERENCE_TEMPERATURE_KELVIN` | 333 |
 | [`TranslatedCubic`](../../../src/main/java/com/wormzjl/icheme/science/thermo/TranslatedCubic.java) | The residual half of the constant volume-translated PR78: the kernel on its pairs (or a prebuilt kernel), the translation, the analytic fixed-composition volumetric block (`Values`: dv/dT, dv/dP, d²v/dT², c_p, dh/dP, compressibility, partial volumes, the PIP inputs), `Workspace`, `Phase`; `residualOnly` (three forms) for the engine; `countPreparationsWith` (a diagnostics counter the network installs). The network's `TranslatedPengRobinson` extends it with the ideal-gas terms | 438 |
 | [`ThermoComponent`](../../../src/main/java/com/wormzjl/icheme/science/thermo/ThermoComponent.java) | Record: id, Tc (K), Pc (Pa), omega, M (kg/mol) | 29 |
-| [`TangentPlaneStability`](../../../src/main/java/com/wormzjl/icheme/science/thermo/TangentPlaneStability.java) | Michelsen's tangent-plane test of one feed at one pressure on the kernel: `test` (with or without a `TrialFilter`), `Verdict` (`STABLE`, `UNSTABLE`, `UNRESOLVED`), `Settings` (`DEFAULT`), `Result`, `Workspace`; `SEED_TRACE`; an optional water-rich trial (the constructor's `waterRichTrial`) | 729 |
+| [`TangentPlaneStability`](../../../src/main/java/com/wormzjl/icheme/science/thermo/TangentPlaneStability.java) | Michelsen's tangent-plane test of one feed at one pressure on the kernel: `test` (with or without a `TrialFilter`), `verdict` (a trial ends at the first point that proves the instability: for a caller that reads the verdict and the feed's root alone), `Verdict` (`STABLE`, `UNSTABLE`, `UNRESOLVED`), `Settings` (`DEFAULT`), `Result`, `Workspace`; `SEED_TRACE`; an optional water-rich trial (the constructor's `waterRichTrial`) | 729 |
 | [`PhaseIdentification`](../../../src/main/java/com/wormzjl/icheme/science/thermo/PhaseIdentification.java) | The Venkatarathnam-Oellrich phase identification parameter on the untranslated cubic (`parameter`), the label rules (`liquidLike`, `vapourLike`, `denseLiquidLike`, `denserThanCriticalVolume`, `VAPOUR_BRANCH_VOLUME_RATIO`, `SUPERCRITICAL_ATTRACTION_RATIO`), the same rules on a root's `PhaseTraits`, `singleLabel` and the kernel's `Label` (`VAPOR`, `LIQUID`, `FLUID`) | 192 |
 | [`PhaseTraits`](../../../src/main/java/com/wormzjl/icheme/science/thermo/PhaseTraits.java) | Record: physical root count, untranslated Z, v/b, the identification parameter and the attraction `a/(b R T)` of one evaluated root (`of`); `supercriticalIsotherm()` (attraction below the kernel's `Omega_a/Omega_b`: one root at every pressure, for a pure component `T > Tc`), `reducedDensity()` (`v_c/v` on the cubic) | 63 |
 | [`SubstitutionAcceleration`](../../../src/main/java/com/wormzjl/icheme/science/thermo/SubstitutionAcceleration.java) | The dominant-eigenvalue extrapolation of successive substitution: `factor` λ/(1 − λ), `admissible` (0 < λ < 1), `scale`, `MAXIMUM_EXTRAPOLATION` | 39 |
@@ -76,6 +76,7 @@ maps from the catalog's water record; no cache, hot callers hold the constants)
 | [`DeterministicMath`](../../../src/main/java/com/wormzjl/icheme/science/math/DeterministicMath.java) | The only entry of science and runtime code for log, log10, log1p, exp, expm1, cbrt, cos, sin, acos, asin, atan, atan2, tanh and pow; `StrictMath` bits except `pow` | 96 |
 | [`DeterministicPow`](../../../src/main/java/com/wormzjl/icheme/science/math/DeterministicPow.java) | Table-driven `pow` in plain IEEE arithmetic, no FMA, within 1 ulp of fdlibm, no allocation | 259 |
 | [`FdlibmPow`](../../../src/main/java/com/wormzjl/icheme/science/math/FdlibmPow.java) | fdlibm `e_pow.c` transliterated with its tables hoisted: bitwise `StrictMath.pow` (`DeterministicMath.strictPow`) | 322 |
+| [`FdlibmCos`](../../../src/main/java/com/wormzjl/icheme/science/math/FdlibmCos.java) | fdlibm's cosine below `END`, its reduced argument in locals: bitwise `StrictMath.cos` without its allocation (`DeterministicMath.cos`) | 152 |
 | [`SmallDenseSolve`](../../../src/main/java/com/wormzjl/icheme/science/math/SmallDenseSolve.java) | Small dense solves on row-major blocks: `cholesky`, `solveCholesky`, `factorShifted`, `solve3`, `solvePivoted`; read by the stability test and the engine's flashes and balance steps | 94 |
 
 `PengRobinson78` and `PhaseProperties` in `src/test/.../science/thermo/` are an independent PR78 oracle for tests; the
@@ -95,7 +96,8 @@ One phase evaluation, as every engine calls it:
    derivatives (`PairInteractions.evaluatePair`, `HuronVidalExcess.held`) and the excess energies; a stamp per compound,
    pair and cell keeps what is already prepared at that temperature.
 4. `evaluate(T, P, x, root, workspace, evaluation)` mixes, solves the cubic (`selectRoot`) and writes Z, ln phi, the
-   residual enthalpy, a_mix, b_mix and the root count into the `Evaluation`.
+   residual enthalpy, a_mix, b_mix and the root count into the `Evaluation`. The mixing sums stay in the workspace, so the
+   other root, another pressure and the derivatives of the same composition form none.
 5. `evaluateDerivatives` (or `differentiatePrepared` after an evaluation) fills d ln phi/dT, d ln phi/dn and the partial
    molar residual enthalpies into `Derivatives`.
 6. Above the kernel: `TranslatedCubic.evaluateValues` adds the translation and the volumetric block;
@@ -117,7 +119,11 @@ One phase evaluation, as every engine calls it:
   derivative-monotonic interval, so it cannot jump branch; in the coalescence band (|discriminant| at most 1e-16) no
   refinement happens. No root above B is `NoPhysicalRoot`.
 - **Derivatives.** `evaluateDerivatives` refuses a root whose cubic slope is below 1e-10 relative to its terms
-  (`RootCoalescence`); callers fall back to differencing.
+  (`RootCoalescence`; `differentiable` asks beforehand); callers fall back to differencing.
+- **Temperature terms.** An output made by `newEvaluationWithoutTemperatureTerms` or
+  `newDerivativesWithoutTemperatureTerms` carries no da/dT, residual enthalpy, d ln phi/dT or partial enthalpy; reading one
+  is an `IllegalStateException`, and every other value has the full output's bits. The stability test and the flashes'
+  iterations use them; a phase that is labelled or becomes an answer needs the full output.
 - **Refusals.** `ThermoRefusal` is a refused trial, never a hold: the solver that formed the trial backtracks, and the
   engine answers it as a refused evaluation. `NoPhysicalRoot` and `RootCoalescence` are `IllegalStateException`s, which
   callers outside the thermodynamics tell apart from it. An argument, layout or invariant failure stays a JDK exception
@@ -209,4 +215,4 @@ in `test` only.
   the network's sensible datum (zero at 298.15 K and 1e5 Pa).
 - `SteamVirial` is the column's steam and the engine's gas gap (`WaterShare`), not a free-water model.
 
-**Snapshot:** `9195b5161`, 2026-11-16.
+**Snapshot:** `9195b5161`, 2026-11-16. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

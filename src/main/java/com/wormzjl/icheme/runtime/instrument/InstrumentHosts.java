@@ -17,8 +17,20 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Loaded host index and shared mount selection. Does not load chunks or inspect process contents. */
 public final class InstrumentHosts {
     private InstrumentHosts(){}
-    private static final Map<Level,Map<BlockPos,Double>> LOADED=new WeakHashMap<>();
-    private static final Map<Level,Map<BlockPos,Double>> INSTALLED=new WeakHashMap<>();
+    private static final Map<Level,Index> LOADED=new WeakHashMap<>();
+    private static final Map<Level,Index> INSTALLED=new WeakHashMap<>();
+    /**
+     * A level's hosts and how far each reaches, guarded by {@link #INDEX_LOCK}. Readers walk an unmodifiable copy outside the
+     * lock; one copy serves them until the index next changes (batch 2026-12-23-codebase-optimization). It is made at a read,
+     * not at a change: a chunk's load changes the index once for every host in it.
+     */
+    private static final class Index {
+        private final Map<BlockPos,Double> hosts=new HashMap<>();
+        private Map<BlockPos,Double> copy;
+        void put(BlockPos position,double extent){var before=hosts.put(position,extent);if(before==null||before!=extent)copy=null;}
+        boolean remove(BlockPos position){if(hosts.remove(position)==null)return false;copy=null;return true;}
+        Map<BlockPos,Double> copy(){if(copy==null)copy=Map.copyOf(hosts);return copy;}
+    }
     public record Host(long identity,BlockEntity entity,List<Instrument.Mount> mounts,boolean pipe) {
         public Host{mounts=List.copyOf(mounts);}
         public Instrument.Metadata metadata(){return ((Instrument.Holder)entity).instruments();}
@@ -46,9 +58,9 @@ public final class InstrumentHosts {
         boolean hadEquipment;
         // The index and its equipped subset are published together; callers inspect hosts outside the lock.
         synchronized(INDEX_LOCK){
-            LOADED.computeIfAbsent(level,l->new HashMap<>()).put(be.getBlockPos().immutable(),extent);
-            var equipped=INSTALLED.computeIfAbsent(level,l->new HashMap<>());
-            hadEquipment = equipped.containsKey(be.getBlockPos());
+            LOADED.computeIfAbsent(level,l->new Index()).put(be.getBlockPos().immutable(),extent);
+            var equipped=INSTALLED.computeIfAbsent(level,l->new Index());
+            hadEquipment = equipped.hosts.containsKey(be.getBlockPos());
             if(be instanceof Instrument.Holder h&&(!h.instruments().installed().isEmpty()||!h.instruments().sensors().isEmpty()||hasSocket||h.instruments().fitting()!=null||h.instruments().safetyValve()))equipped.put(be.getBlockPos().immutable(),extent);else equipped.remove(be.getBlockPos());
         }
         if (level.isClientSide() && (hasSocket || hadEquipment))
@@ -71,7 +83,7 @@ public final class InstrumentHosts {
             if (level.hasChunkAt(cell) && level.getBlockEntity(cell) instanceof FluidDeviceBlockEntity pipe) pipe.refreshFacesAndSync();
         }
     }
-    private static Map<BlockPos,Double> loaded(Level level,boolean installed){synchronized(INDEX_LOCK){return Map.copyOf((installed?INSTALLED:LOADED).getOrDefault(level,Map.of()));}}
+    private static Map<BlockPos,Double> loaded(Level level,boolean installed){synchronized(INDEX_LOCK){var index=(installed?INSTALLED:LOADED).get(level);return index==null?Map.of():index.copy();}}
     public static void unloaded(BlockEntity be) {
         var level = be.getLevel();
         if (level == null) return;
@@ -80,7 +92,7 @@ public final class InstrumentHosts {
             var set = LOADED.get(level);
             if (set != null) set.remove(be.getBlockPos());
             var equipped = INSTALLED.get(level);
-            hadEquipment = equipped != null && equipped.remove(be.getBlockPos()) != null;
+            hadEquipment = equipped != null && equipped.remove(be.getBlockPos());
         }
         if (level.isClientSide() && hadEquipment)
             com.wormzjl.icheme.ClientHooks.client().socketsChanged(level);
@@ -220,12 +232,21 @@ public final class InstrumentHosts {
         for(var entry:loaded(level,installedOnly).entrySet()){
             var pos=entry.getKey();double reach=radius+entry.getValue();
             if(pos.getCenter().distanceToSqr(centre)>reach*reach||!level.hasChunkAt(pos))continue;
-            var h=at(level,pos);if(h==null)continue;
-            var mounts=new ArrayList<>(h.mounts());mounts.addAll(Sensor.mounts(h,Sensor.Kind.LEVEL));mounts.addAll(Sensor.mounts(h,Sensor.Kind.FLOW));mounts.addAll(Sensor.mounts(h,Sensor.Kind.SPEED));mounts.addAll(Sensor.sampleMounts(h));
-            var gauge=vesselFitting(h);if(gauge==null)gauge=ReliefValve.of(h);
-            if(h.entity() instanceof EquipmentShellBlockEntity shell&&shell.cell().equals(ShapeRasterizer.fluidCell(shell.shape()))&&EquipmentInstruments.of(shell.shape()).probes().stream().anyMatch(p->{var q=p.centre();return centre.distanceToSqr(q[0]+shell.origin().getX(),q[1]+shell.origin().getY(),q[2]+shell.origin().getZ())<=radius*radius;})||mounts.stream().anyMatch(m->m.centre().distanceToSqr(centre)<=radius*radius)||gauge!=null&&gauge.bounds().distanceToSqr(centre)<=radius*radius)result.putIfAbsent(h.identity(),h);
+            var h=at(level,pos);if(h!=null&&within(h,centre,radius))result.putIfAbsent(h.identity(),h);
         }
         return List.copyOf(result.values());
+    }
+    /** Whether a probe, a mount or a fitting of {@code h} stands within {@code radius} of {@code centre}; its own mounts are asked first, the others only where none does. */
+    private static boolean within(Host h,Vec3 centre,double radius){
+        if(within(h.mounts(),centre,radius))return true;
+        if(h.entity() instanceof EquipmentShellBlockEntity shell&&shell.cell().equals(ShapeRasterizer.fluidCell(shell.shape()))&&EquipmentInstruments.of(shell.shape()).probes().stream().anyMatch(p->{var q=p.centre();return centre.distanceToSqr(q[0]+shell.origin().getX(),q[1]+shell.origin().getY(),q[2]+shell.origin().getZ())<=radius*radius;}))return true;
+        if(within(Sensor.mounts(h,Sensor.Kind.LEVEL),centre,radius)||within(Sensor.mounts(h,Sensor.Kind.FLOW),centre,radius)||within(Sensor.mounts(h,Sensor.Kind.SPEED),centre,radius)||within(Sensor.sampleMounts(h),centre,radius))return true;
+        var gauge=vesselFitting(h);if(gauge==null)gauge=ReliefValve.of(h);
+        return gauge!=null&&gauge.bounds().distanceToSqr(centre)<=radius*radius;
+    }
+    private static boolean within(List<Instrument.Mount> mounts,Vec3 centre,double radius){
+        for(var m:mounts)if(m.centre().distanceToSqr(centre)<=radius*radius)return true;
+        return false;
     }
     public static Host at(Level level,BlockPos position){if(!level.hasChunkAt(position))return null;var be=level.getBlockEntity(position);
         if(be instanceof FluidDeviceBlockEntity pipe&&pipe.getBlockState().getBlock() instanceof FluidDeviceBlock block&&block.kind()==TopologyCompiler.Kind.PIPE&&pipe.fluidIdentity()>0)return new Host(pipe.fluidIdentity(),pipe,pipe.transition()?List.of():pipeMounts(position,pipe.bore(),pipe.getBlockState()),true);
@@ -503,13 +524,13 @@ public final class InstrumentHosts {
         }
 
     }
-    public static Instrument.Type legacy(net.minecraft.world.level.block.state.BlockState state){if(FluidDeviceBlock.hasPump(state))return Instrument.Type.PUMP;if(FluidDeviceBlock.hasCompressor(state))return Instrument.Type.COMPRESSOR;if(FluidDeviceBlock.hasFilter(state))return Instrument.Type.FILTER;if(FluidDeviceBlock.hasSightGlass(state))return Instrument.Type.SIGHT_GLASS;if(FluidDeviceBlock.hasPressureValve(state))return Instrument.Type.PRESSURE_VALVE;if(FluidDeviceBlock.hasOrifice(state))return Instrument.Type.ORIFICE;if(FluidDeviceBlock.hasActuatedValve(state))return Instrument.Type.ACTUATED_VALVE;if(!state.hasProperty(FluidDeviceBlock.SHUTOFF))return null;return switch(FluidDeviceBlock.cutoff(state)){case NONE->null;case CHECK->Instrument.Type.CHECK;default->Instrument.Type.SHUTOFF;};}
+    public static Instrument.Type legacy(net.minecraft.world.level.block.state.BlockState state){if(FluidDeviceBlock.hasPump(state))return Instrument.Type.PUMP;if(FluidDeviceBlock.hasCompressor(state))return Instrument.Type.COMPRESSOR;if(FluidDeviceBlock.hasFilter(state))return Instrument.Type.FILTER;if(FluidDeviceBlock.hasSightGlass(state))return Instrument.Type.SIGHT_GLASS;if(FluidDeviceBlock.hasPressureValve(state))return Instrument.Type.PRESSURE_VALVE;if(FluidDeviceBlock.hasOrifice(state))return Instrument.Type.ORIFICE;if(FluidDeviceBlock.hasActuatedValve(state))return Instrument.Type.ACTUATED_VALVE;return switch(FluidDeviceBlock.cutoff(state)){case NONE->null;case CHECK->Instrument.Type.CHECK;default->Instrument.Type.SHUTOFF;};}
     /** Wrench hit boxes come from the existing fittings' actual model extents, including tall actuators/handles. */
     public record PipeAccessory(AABB bounds) implements Instrument.Selectable {
         @Override public String id(){return "pipe_accessory";}
         private record Look(LineGeometry.Key key,Instrument.Type type,boolean open,SightGlassGeometry.Axis window){}
         private static final Map<Look,AABB> CACHE=new ConcurrentHashMap<>();
-        public static PipeAccessory of(FluidDeviceBlockEntity pipe){var s=pipe.getBlockState();var type=InstrumentHosts.legacy(s);if(type==null)return null;var drawn=pipe.getModelData().get(FluidDeviceBlockEntity.DRAWN);var key=new LineGeometry.Key(pipe.kind(),s.getValue(FluidDeviceBlock.FACING).ordinal(),FluidDeviceBlock.connectionMask(s),PipeSizes.code(PipeSizes.outside(pipe.bore())),drawn==null?0:drawn.faces(),drawn==null?0:drawn.flanged(),drawn!=null&&drawn.spool());var look=new Look(key,type,FluidDeviceBlock.cutoff(s)==com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Cutoff.OPEN,SightGlassGeometry.Axis.valueOf(s.getValue(FluidDeviceBlock.SIGHT_GLASS_AXIS).name()));return new PipeAccessory(CACHE.computeIfAbsent(look,PipeAccessory::build).move(pipe.getBlockPos()));}
+        public static PipeAccessory of(FluidDeviceBlockEntity pipe){var s=pipe.getBlockState();var type=InstrumentHosts.legacy(s);if(type==null)return null;var drawn=pipe.getModelData().get(FluidDeviceBlockEntity.DRAWN);var key=new LineGeometry.Key(pipe.kind(),s.getValue(FluidDeviceBlock.FACING).ordinal(),FluidDeviceBlock.connectionMask(s),PipeSizes.code(PipeSizes.outside(pipe.bore())),drawn==null?0:drawn.faces(),drawn==null?0:drawn.flanged(),drawn!=null&&drawn.spool());var look=new Look(key,type,FluidDeviceBlock.cutoff(s)==com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Cutoff.OPEN,SightGlassGeometry.Axis.valueOf(FluidDeviceBlock.sightGlassAxis(s).name()));return new PipeAccessory(CACHE.computeIfAbsent(look,PipeAccessory::build).move(pipe.getBlockPos()));}
         private static AABB build(Look look){List<Mesh.Polygon> polygons=switch(look.type){case PUMP,COMPRESSOR->InlineMoverGeometry.polygons(look.key,look.type==Instrument.Type.COMPRESSOR,false);case FILTER->LineGeometry.filterPolygons(look.key);case PRESSURE_VALVE->ValveGeometry.pressure(look.key,false);case SHUTOFF->ValveGeometry.shutoff(look.key,look.open,false);case CHECK->ValveGeometry.check(look.key,false);case ORIFICE->OrificeGeometry.polygons(look.key,false);case ACTUATED_VALVE->ValveGeometry.actuated(look.key,false);case SIGHT_GLASS->{var g=SightGlassGeometry.build(new SightGlassGeometry.Key(look.key,look.window),false);var all=new ArrayList<>(g.metal());all.addAll(g.glass());yield all;}default->throw new IllegalArgumentException("Not a pipe fitting");};double x=Double.POSITIVE_INFINITY,y=x,z=x,X=Double.NEGATIVE_INFINITY,Y=X,Z=X;for(var p:polygons){var v=p.positions();for(int i=0;i<v.length;i+=3){x=Math.min(x,v[i]);y=Math.min(y,v[i+1]);z=Math.min(z,v[i+2]);X=Math.max(X,v[i]);Y=Math.max(Y,v[i+1]);Z=Math.max(Z,v[i+2]);}}return new AABB(x,y,z,X,Y,Z).inflate(.015);}
     }
 }

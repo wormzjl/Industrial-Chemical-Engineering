@@ -161,7 +161,7 @@ public final class HeatMoverControlGameTests {
                     // geometry), discharging down the line, with its own set flow.
                     var towards = Direction.fromDelta(outlet.get(2).getX() - pumpAt.getX(), outlet.get(2).getY() - pumpAt.getY(), outlet.get(2).getZ() - pumpAt.getZ());
                     var state = level.getBlockState(pumpAt).setValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.FACING, towards)
-                            .setValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.INLINE_MOVER, com.wormzjl.icheme.world.level.block.FluidDeviceBlock.InlineMover.PUMP);
+                            .setValue(com.wormzjl.icheme.world.level.block.FluidDeviceBlock.FITTING, com.wormzjl.icheme.world.level.block.FluidDeviceBlock.Fitting.PUMP);
                     level.setBlock(pumpAt, com.wormzjl.icheme.world.level.block.FluidDeviceBlock.connectedState(state, level, pumpAt), Block.UPDATE_ALL);
                     if (!world.installPipeMover(pump, com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.valueOf(towards.name()),
                             com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PUMP))

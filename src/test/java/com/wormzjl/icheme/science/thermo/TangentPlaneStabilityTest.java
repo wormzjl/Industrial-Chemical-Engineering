@@ -245,6 +245,48 @@ class TangentPlaneStabilityTest {
         assertBitwiseEqual(first.get(0), scaled.test().test(scaled.t(), scaled.p(), new double[] {3.0, 3.0}));
     }
 
+    /**
+     * {@code verdict} (batch 2026-12-23-codebase-optimization) answers what the full test answers on every feed, stable or
+     * not, on one workspace shared with it: the same verdict and the feed's own root, a distance below the threshold where
+     * the feed is unstable, no more evaluations than the full test, and the full result bit for bit where it is not.
+     */
+    @Test
+    void theVerdictAloneIsTheFullTests() {
+        var binary = new TangentPlaneStability(kernel("Methane", "Nitrogen"), TangentPlaneStability.Settings.DEFAULT);
+        var network = new TangentPlaneStability(kernel(), TangentPlaneStability.Settings.DEFAULT);
+        var binarySpace = binary.newWorkspace();
+        var networkSpace = network.newWorkspace();
+        int stable = 0, unstable = 0;
+        for (double t : new double[] {100.0, 110.0, 120.0, 135.0, 150.0, 170.0}) {
+            for (double p : new double[] {0.1e6, 0.5e6, 1.5e6, 3.0e6, 4.5e6}) {
+                for (double x : new double[] {0.05, 0.3, 0.6, 0.95}) {
+                    if (sameVerdict(binary, t, p, new double[] {1.0 - x, x}, binarySpace)) unstable++; else stable++;
+                }
+            }
+        }
+        for (double t : new double[] {300.0, 350.0, 450.0, 600.0, 900.0}) {
+            for (double p : new double[] {0.1e6, 0.5e6, 5.0e6}) {
+                if (sameVerdict(network, t, p, crudeWithNitrogen(), networkSpace)) unstable++; else stable++;
+            }
+        }
+        assertTrue(stable > 10 && unstable > 10, stable + " stable or unresolved, " + unstable + " unstable");
+    }
+
+    private static boolean sameVerdict(TangentPlaneStability test, double t, double p, double[] feed, TangentPlaneStability.Workspace workspace) {
+        Result full = test.test(t, p, feed, workspace);
+        Result verdict = test.verdict(t, p, feed, workspace);
+        String at = t + " K, " + p + " Pa";
+        if (full.verdict() != Verdict.UNSTABLE) {
+            assertBitwiseEqual(full, verdict);
+            return false;
+        }
+        assertEquals(Verdict.UNSTABLE, verdict.verdict(), at);
+        assertEquals(full.feedRoot(), verdict.feedRoot(), at);
+        assertTrue(verdict.minimumTangentPlaneDistance() < -EPSILON, at);
+        assertTrue(verdict.kernelEvaluations() <= full.kernelEvaluations(), at);
+        return true;
+    }
+
     // (f) Refusal.
 
     @Test

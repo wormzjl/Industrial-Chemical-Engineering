@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.science.column.v3;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -58,6 +59,11 @@ final class V3MeshResidual {
     int size() { return physical.length; }
 
     V3DegreeOfFreedomLedger.EquationId equation(int row) { return equations[row]; }
+
+    /** Whether {@code other} holds the same rows in the same order; residuals of one ledger share its id array. */
+    boolean sameEquations(V3MeshResidual other) {
+        return equations == other.equations || Arrays.equals(equations, other.equations);
+    }
 
     double physicalValue(int row) { return physical[row]; }
 

@@ -595,6 +595,63 @@ class PengRobinsonKernelHuronVidalTest {
         assertTrue(compared > 500, "compared " + compared);
     }
 
+    /**
+     * Batch 2026-12-23-codebase-optimization: an output without temperature terms has the bits of one with them for
+     * everything it carries, and refuses to be read for what it does not. One workspace is asked for both in turn, so the
+     * temperature terms are added to sums a value evaluation formed, at both roots, at a second pressure and after another
+     * composition; each answer is a new workspace's.
+     */
+    @Test void outputsWithoutTemperatureTermsKeepTheOthersBits() {
+        int compared = 0;
+        for (Mixture mixture : polarMixtures()) {
+            var kernel = mixture.kernel();
+            int n = mixture.size();
+            var shared = kernel.newWorkspace();
+            var values = kernel.newEvaluationWithoutTemperatureTerms();
+            var derivatives = kernel.newDerivativesWithoutTemperatureTerms();
+            var full = kernel.newDerivatives();
+            var fresh = kernel.newDerivatives();
+            for (double[] state : POLAR_STATES) {
+                for (double[] x : mixture.compositions) {
+                    for (PengRobinsonKernel.Root root : PengRobinsonKernel.Root.values()) {
+                        for (double p : new double[] {state[1], 1.3 * state[1]}) {
+                            double t = state[0];
+                            String at = mixture.name + " " + t + " K " + p + " Pa " + root;
+                            try {
+                                kernel.evaluateDerivatives(t, p, x, root, kernel.newWorkspace(), fresh);
+                            } catch (IllegalStateException coalescing) { continue; }
+                            var expected = fresh.evaluation();
+                            kernel.evaluate(t, p, x, root, shared, values);
+                            kernel.evaluateDerivatives(t, p, x, root, shared, derivatives);
+                            kernel.evaluateDerivatives(t, p, x, root, shared, full);
+                            for (var actual : List.of(values, derivatives.evaluation(), full.evaluation())) {
+                                assertEquals(bits(expected.compressibility()), bits(actual.compressibility()), at + " Z");
+                                assertEquals(bits(expected.aMix()), bits(actual.aMix()), at + " a");
+                                assertEquals(bits(expected.bMix()), bits(actual.bMix()), at + " b");
+                                assertEquals(expected.physicalRootCount(), actual.physicalRootCount(), at + " roots");
+                                compared += same(expected.logFugacityCoefficientsView(), actual.logFugacityCoefficientsView(), at + " ln phi");
+                            }
+                            for (int i = 0; i < n; i++) {
+                                compared += same(fresh.dLogPhiDnRowView(i), derivatives.dLogPhiDnRowView(i), at + " dn");
+                                compared += same(fresh.dLogPhiDnRowView(i), full.dLogPhiDnRowView(i), at + " dn");
+                            }
+                            assertEquals(bits(expected.daMixDt()), bits(full.evaluation().daMixDt()), at + " da/dT");
+                            assertEquals(bits(expected.residualEnthalpyJoulesPerMol()), bits(full.evaluation().residualEnthalpyJoulesPerMol()), at + " h^R");
+                            assertEquals(bits(fresh.dResidualEnthalpyDt()), bits(full.dResidualEnthalpyDt()), at + " dh/dT");
+                            compared += same(fresh.dLogPhiDtView(), full.dLogPhiDtView(), at + " dT");
+                            compared += same(fresh.partialMolarResidualEnthalpyView(), full.partialMolarResidualEnthalpyView(), at + " h_i");
+                        }
+                    }
+                }
+            }
+            assertThrows(IllegalStateException.class, values::daMixDt);
+            assertThrows(IllegalStateException.class, values::residualEnthalpyJoulesPerMol);
+            assertThrows(IllegalStateException.class, derivatives::dLogPhiDtView);
+            assertThrows(IllegalStateException.class, derivatives::partialMolarResidualEnthalpyView);
+        }
+        assertTrue(compared > 500, "compared " + compared);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // P28 (wave B): correctExcess on the prepared ratios and the non-partner lists, against its old operation order
     // ---------------------------------------------------------------------------------------------------------------

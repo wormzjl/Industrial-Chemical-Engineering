@@ -15,8 +15,19 @@ public final class SparseNewton {
         int size();
         /** Must not mutate variables. IllegalArgumentException denotes a trial outside the property domain. */
         double[] residual(double[] variables);
-        /** Sorted unique residual rows influenced by each variable. Include structurally possible zero derivatives. */
-        int[][] columnRows();
+        /** Sorted unique residual rows influenced by each variable. Include structurally possible zero derivatives. The
+         * default: every row, for {@link #dense} equations. */
+        default int[][] columnRows() {
+            int[][] rows=new int[size()][size()];
+            for(int[] column:rows)for(int i=0;i<column.length;i++)column[i]=i;
+            return rows;
+        }
+        /**
+         * Whether every variable influences every row, as in the closure of one vessel or junction. The pattern, its colours
+         * and its ordering are then functions of {@link #size} alone, and one instance per size serves every solve
+         * ({@link Pattern#dense}); {@link #columnRows} is then not asked for.
+         */
+        default boolean dense(){return false;}
         default double differenceScale(int column,double value){return Math.max(1,Math.abs(value));}
         /**
          * The signed step column {@code column} is differenced by at {@code value}: {@code step} is the caller's positive
@@ -146,7 +157,7 @@ public final class SparseNewton {
             private Shared(SolverOwnership ownership){factors=new SparseLuSolver.Storage(ownership);kept=null;}
             private Shared(KeptFactors kept){this.kept=kept;}
             private SparseLuSolver.Storage factors(Pattern pattern) {
-                if(factors==null){key=new KeptFactors.Key(pattern.offsets,pattern.rows);factors=kept.borrow(key);}
+                if(factors==null){key=pattern.key();factors=kept.borrow(key);}
                 return factors;
             }
             private void giveBack(){if(key!=null)kept.giveBack(key,factors);}
@@ -156,7 +167,6 @@ public final class SparseNewton {
         private Pattern pattern;
         private SparseMatrix matrix;
         private SparseLuSolver.Factorization factorization;
-        private SparseLuSolver.Ordering ordering;
         public Workspace(){this(SolverOwnership.confinedToCurrentThread());}
         /** Retained across jobs: the latch, not the creating thread, decides who may use it. */
         public Workspace(SolverOwnership ownership) {
@@ -171,7 +181,7 @@ public final class SparseNewton {
         private double[] jacobianPoint;
         public void invalidate(){owned();matrix=null;factorization=null;jacobianPoint=null;}
         /** Reuse immutable sparsity/coloring/order for another timestep, with fresh numeric factors. */
-        public Workspace forkStructure(){owned();var fork=new Workspace(this);fork.pattern=pattern;fork.ordering=ordering;return fork;}
+        public Workspace forkStructure(){owned();var fork=new Workspace(this);fork.pattern=pattern;return fork;}
         /** Seed modified Newton with the previous timestep's Jacobian. All uses remain sequential
          * on this worker; poor contraction, a failed line search or a sibling's refactorization
          * refreshes from current equations. The current nonlinear residual, not this approximation,
@@ -216,8 +226,9 @@ public final class SparseNewton {
      *
      * <p>State, never saved: dropped with the island's solver and rebuilt freely. Bit for bit: a storage carries nothing
      * numeric from one factorization to the next ({@link com.wormzjl.icheme.science.fluid.linalg.UpLookingLu}: only the
-     * arrays' capacity and the reach, a function of the pattern and the pivots); each solve has its own workspace (pattern,
-     * colouring, ordering, Jacobian, derivative buffers: all new, as before), and the factorizations it makes in the
+     * arrays' capacity and the reach, a function of the pattern and the pivots); each solve has its own workspace (Jacobian,
+     * derivative buffers: all new; the pattern with its colouring and ordering is a function of the structure, shared
+     * between {@link Equations#dense dense} closures of one size), and the factorizations it makes in the
      * borrowed storage are consumed inside it. A storage is out of the cache while a solve holds it, so a nested solve of
      * the same pattern gets another one. The cache is bound to the worker thread for one job ({@link #around}) and used only
      * while that thread holds the island's latch; elsewhere a solve builds its own storage as before.</p>
@@ -257,7 +268,7 @@ public final class SparseNewton {
         Objects.requireNonNull(equations);Objects.requireNonNull(settings);Objects.requireNonNull(checkpoint);
         Objects.requireNonNull(workspace).owned();SolverDiagnostics.count(SolverDiagnostics.newtonSolves);
         int n=equations.size();if(n==0||initial.length!=n)throw new IllegalArgumentException("Invalid equation dimension");
-        if(workspace.pattern==null)workspace.pattern=new Pattern(n,equations.columnRows());
+        if(workspace.pattern==null)workspace.pattern=equations.dense()?Pattern.dense(n):new Pattern(n,equations.columnRows());
         if(workspace.pattern.offsets.length!=n+1)throw new IllegalArgumentException("Newton workspace structure changed");
         var pattern=workspace.pattern;int calls=1,lastNonzeros=0,iterationsSinceRefresh=0;boolean refresh=!workspace.preconditioned();double[] x=initial.clone();
         boolean openedPreconditioned=!refresh;
@@ -384,7 +395,7 @@ public final class SparseNewton {
         // The pattern is fixed and valid, so the values are all the matrix can refuse.
         try{numeric=pattern.numericMatrix(derivatives);}
         catch(IllegalArgumentException nonFinite){workspace.invalidate();throw new Nonconvergence("Non-finite Newton Jacobian",x);}
-        try{if(workspace.ordering==null)workspace.ordering=SparseLuSolver.prepareOrdering(pattern.symbolicMatrix());workspace.factorization=workspace.shared.factors(pattern).factor(numeric,workspace.ordering);workspace.matrix=numeric;workspace.jacobianPoint=x.clone();}
+        try{workspace.factorization=workspace.shared.factors(pattern).factor(numeric,pattern.ordering());workspace.matrix=numeric;workspace.jacobianPoint=x.clone();}
         catch(SparseLuSolver.SolveFailure failure){workspace.invalidate();throw new Nonconvergence("Singular Newton Jacobian: "+failure.getMessage(),x);}
         return calls;
     }
@@ -401,10 +412,36 @@ public final class SparseNewton {
     }
     private static double norm(double[] f){double maximum=0;for(double value:f)maximum=Math.max(maximum,Math.abs(value));return maximum;}
 
-    /** Greedy structural coloring avoids one full property sweep for each individual unknown. */
+    /** Greedy structural coloring avoids one full property sweep for each individual unknown. Nothing writes a pattern after
+     * its construction but {@link #ordering} and {@link #key}, each formed at its first use from the pattern alone and
+     * immutable: threads that share a {@link #dense} pattern at worst form one twice. */
     private static final class Pattern {
+        /** The dense patterns formed, by size (batch 2026-12-23-codebase-optimization): every vessel closure formed its own. */
+        private static final java.util.concurrent.ConcurrentHashMap<Integer,Pattern> DENSE=new java.util.concurrent.ConcurrentHashMap<>();
         final int[] offsets,rows;
         final List<int[]> groups;
+        private SparseLuSolver.Ordering ordering;
+        private KeptFactors.Key key;
+        /** The pattern of {@code size} rows and columns that declares every entry, one instance for all solves. */
+        static Pattern dense(int size) {
+            var formed=DENSE.get(size);
+            return formed!=null?formed:DENSE.computeIfAbsent(size,n->new Pattern(n,new Equations(){
+                @Override public int size(){return n;}
+                @Override public double[] residual(double[] variables){throw new UnsupportedOperationException("A pattern alone");}
+            }.columnRows()));
+        }
+        /** The fill-reducing ordering of the declared pattern. */
+        SparseLuSolver.Ordering ordering() {
+            var formed=ordering;
+            if(formed==null)ordering=formed=SparseLuSolver.prepareOrdering(symbolicMatrix());
+            return formed;
+        }
+        /** This pattern by value, for the kept storages. */
+        KeptFactors.Key key() {
+            var formed=key;
+            if(formed==null)key=formed=new KeptFactors.Key(offsets,rows);
+            return formed;
+        }
         Pattern(int size,int[][] input) {
             if(input.length!=size)throw new IllegalArgumentException("Jacobian pattern dimension mismatch");
             offsets=new int[size+1];var colorRows=new ArrayList<BitSet>();var columns=new ArrayList<List<Integer>>();

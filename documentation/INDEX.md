@@ -14,6 +14,7 @@ Status words:
 
 | Batch | Purpose | Status |
 |---|---|---|
+| [2026-12-23-codebase-optimization/](2026-12-23-codebase-optimization/README.md) | A performance review of the whole codebase, measured on the column test world: less memory and less processor time with the same results | Merged 2026-12-23 (0.44.7) |
 | [2026-12-22-test-world-vacuum-unit/](2026-12-22-test-world-vacuum-unit/README.md) | Columns under vacuum run in the world, on a steam ejector or a vacuum pump, and the column test world gets a vacuum distillation unit beside the crude unit | Merged into `main` as 0.44.4 (2026-12-23) |
 | [2026-12-22-model-texture-review/](2026-12-22-model-texture-review/README.md) | A review of every 3D model and texture: faults, finish, live state on the equipment, models still bare | Implemented 2026-12-23 (0.44.3: five faults, structure sprites, default paint by family, a critical pass over every machine), not pushed; six structural repairs merged as 0.44.6 (2026-12-23), not pushed |
 | [2026-12-22-slow-tests/](2026-12-22-slow-tests/README.md) | No test case of the final lane over 30 s by itself: the pump suction search, the step's readings, the column solver and the equipment geometry made faster with the same results; then the ten slowest tests the lane leaves out | Merged into `main` as 0.44.2 and, the second part, 0.44.5 (2026-12-23) |

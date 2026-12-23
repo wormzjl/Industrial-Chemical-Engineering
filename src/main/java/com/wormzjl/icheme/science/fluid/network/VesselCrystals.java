@@ -395,7 +395,7 @@ final class VesselCrystals {
             double alpha=1;for(int c=0;c<fluidSize;c++)if(layout.totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);
             return alpha;
         }
-        @Override public int[][] columnRows(){int[][] rows=new int[size()][size()];for(int[] column:rows)for(int i=0;i<column.length;i++)column[i]=i;return rows;}
+        @Override public boolean dense(){return true;}
         @Override public void linearising(double[] x){built=sweeping=PhaseLayout.wall(trial(fluid(x),x),capacity);}
         @Override public void linearised(){sweeping=null;}
         @Override public boolean linearisationHolds(double[] builtAt,double[] now){return built==null||built.equals(PhaseLayout.wall(trial(fluid(now),now),capacity));}

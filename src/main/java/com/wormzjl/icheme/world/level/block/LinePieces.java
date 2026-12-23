@@ -14,6 +14,7 @@ import net.minecraft.world.level.*;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.shapes.*;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -57,7 +58,25 @@ public final class LinePieces {
         void linePieces(List<Piece> pieces);
     }
 
-    private record Bucket(List<Piece> pieces, VoxelShape shape) {}
+    /** A cell's leads and their shape, replaced whole when they change; it keeps its last join with the cell's own shape. */
+    private static final class Bucket {
+        private record Joined(VoxelShape base, VoxelShape shape) {}
+
+        final List<Piece> pieces;
+        private final VoxelShape shape;
+        private volatile Joined joined;
+
+        Bucket(List<Piece> pieces, VoxelShape shape) {
+            this.pieces = pieces;
+            this.shape = shape;
+        }
+
+        VoxelShape with(VoxelShape base) {
+            var kept = joined;
+            if (kept == null || kept.base() != base) joined = kept = new Joined(base, Shapes.or(base, shape));
+            return kept.shape();
+        }
+    }
 
     private static final class Index {
         // Main-thread ownership for sources/refcounts. Buckets alone are read by collision/model
@@ -81,7 +100,7 @@ public final class LinePieces {
                 }
                 refs.remove(p);
                 for (var cell : geometry.get(p).keySet())
-                    touched.computeIfAbsent(cell, k -> new HashSet<>(cells.get(k).pieces()))
+                    touched.computeIfAbsent(cell, k -> new HashSet<>(cells.get(k).pieces))
                             .remove(p);
             }
             if (next.isEmpty()) sources.remove(source);
@@ -96,7 +115,7 @@ public final class LinePieces {
                                     k ->
                                             new HashSet<>(
                                                     cells.containsKey(k)
-                                                            ? cells.get(k).pieces()
+                                                            ? cells.get(k).pieces
                                                             : List.of()))
                             .add(p);
             }
@@ -126,10 +145,26 @@ public final class LinePieces {
         final Set<DataBus.Site> proxies = new LinkedHashSet<>();
     }
 
+    /** The index last asked for on a side, read without {@link #INDEX}'s lock: every block shape query asks. Weak, as the map is. */
+    private record Last(WeakReference<Level> level, WeakReference<Index> index) {}
+
+    private static volatile Last lastClient;
+    private static volatile Last lastServer;
+
     private static Index index(Level level) {
-        synchronized (INDEX) {
-            return INDEX.computeIfAbsent(level, k -> new Index());
+        var last = level.isClientSide() ? lastClient : lastServer;
+        if (last != null && last.level().refersTo(level)) {
+            var index = last.index().get();
+            if (index != null) return index;
         }
+        Index index;
+        synchronized (INDEX) {
+            index = INDEX.computeIfAbsent(level, k -> new Index());
+        }
+        var next = new Last(new WeakReference<>(level), new WeakReference<>(index));
+        if (level.isClientSide()) lastClient = next;
+        else lastServer = next;
+        return index;
     }
 
     private LinePieces() {}
@@ -161,12 +196,12 @@ public final class LinePieces {
     public static VoxelShape shape(BlockGetter getter, BlockPos cell, VoxelShape base) {
         if (!(getter instanceof Level level)) return base;
         var bucket = index(level).cells.get(cell);
-        return bucket == null ? base : Shapes.or(base, bucket.shape());
+        return bucket == null ? base : bucket.with(base);
     }
 
     public static List<Piece> at(Level level, BlockPos cell) {
         var bucket = index(level).cells.get(cell);
-        return bucket == null ? List.of() : bucket.pieces();
+        return bucket == null ? List.of() : bucket.pieces;
     }
 
     public static List<Piece> visible(Level level) {
@@ -280,7 +315,7 @@ public final class LinePieces {
         }
         if (state.isAir() || state.canBeReplaced())
             level.setBlock(cell, ModBlocks.LINE_PIECE.get().defaultBlockState(), 3);
-        if (level.getBlockEntity(cell) instanceof LinePieceBlockEntity copy) copy.linePieces(bucket.pieces());
+        if (level.getBlockEntity(cell) instanceof LinePieceBlockEntity copy) copy.linePieces(bucket.pieces);
     }
 
     public static ListTag save(List<Piece> pieces) {

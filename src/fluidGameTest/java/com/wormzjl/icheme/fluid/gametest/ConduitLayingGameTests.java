@@ -609,7 +609,7 @@ public final class ConduitLayingGameTests {
                         ModBlocks.FLUID_PIPE
                                 .get()
                                 .defaultBlockState()
-                                .setValue(FluidDeviceBlock.INLINE_MOVER, mover)
+                                .setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.of(mover))
                                 .setValue(FluidDeviceBlock.FACING, face),
                         3);
                 var pipe = (FluidDeviceBlockEntity) level.getBlockEntity(at);

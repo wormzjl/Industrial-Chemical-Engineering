@@ -203,10 +203,15 @@ public final class Ignition {
         Map<Long, List<BlockPos>> flames = null;
         for (int k = 0; k < n; k++) {
             int i = (start + k) % n;
+            double amount = field.amount(i, Channel.COMBUSTIBLE);
+            // No air share gives a cube a larger index than none does: most cubes end here, their cell not looked up.
+            if (!ignites(PollutionField.index(amount, 0, settings))) {
+                continue;
+            }
             long cube = field.key(i);
             var cell = service.cell(key, cube);
             if (!cell.loaded()
-                    || !ignites(PollutionField.index(field.amount(i, Channel.COMBUSTIBLE), cell.airShare(), settings))
+                    || !ignites(PollutionField.index(amount, cell.airShare(), settings))
                     || blasts.waits(key, cube)) {
                 continue;
             }

@@ -93,7 +93,7 @@ final class FuelBoilerHeat implements BoilerOperation.Heat {
         if(share<1) {
             moles=moles.clone();for(int i=0;i<moles.length;i++)moles[i]*=share;
             energy*=share;solids=solids.empty()?solids:solids.scale(share);
-            if(tagged!=null){var t=tagged.kg();for(var row:t)for(int i=0;i<row.length;i++)row[i]*=share;tagged=tags.set(t);}
+            if(tagged!=null){var t=tagged.kg();for(var row:t)for(int i=0;i<row.length;i++)row[i]*=share;tagged=tags.adopt(t);}
         }
         cut.moved(unit,BoilerCut.Nozzle.FUEL,tick,false,moles,energy,solids,tagged);
         topology.destroyed(new DesalterUnit.Held(new Account(moles,energy),solids,tagged==null?null:AccountTags.of(tagged,null,tags)));

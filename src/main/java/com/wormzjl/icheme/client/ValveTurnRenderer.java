@@ -99,7 +99,7 @@ public final class ValveTurnRenderer {
      */
     private static int shown(ValveTurns.Kind kind, BlockState state) {
         if (kind == ValveTurns.Kind.SHUTOFF) {
-            var shutoff = state.getValue(FluidDeviceBlock.SHUTOFF);
+            var shutoff = FluidDeviceBlock.fitting(state).shutoff();
             return shutoff == FluidDeviceBlock.Shutoff.OPEN ? 0 : shutoff == FluidDeviceBlock.Shutoff.CLOSED ? 1 : -1;
         }
         var inlet = PhysicalFluidTopology.Direction.valueOf(state.getValue(FluidDeviceBlock.FACING).name());

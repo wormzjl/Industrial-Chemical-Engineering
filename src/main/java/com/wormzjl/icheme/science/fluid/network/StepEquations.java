@@ -124,12 +124,22 @@ final class StepEquations implements SparseNewton.Equations {
      * at its first decode as a new one, and builds no workspace where a bundle is kept (batch 2026-11-15-fluid-step-cost, S2).
      */
     private void adoptPrepared() {
-        var previous=solver.preparedPass;solver.preparedPass=this;
-        if(previous==null||previous==this)return;
+        var previous=solver.preparedPass;if(previous==this)return;
+        solver.preparedPass=this;if(previous==null)return;
         System.arraycopy(previous.cachedPrepared,0,cachedPrepared,0,Math.min(cachedPrepared.length,previous.cachedPrepared.length));
         System.arraycopy(previous.probePrepared,0,probePrepared,0,Math.min(probePrepared.length,previous.probePrepared.length));
-        Arrays.fill(previous.cachedStates,null);Arrays.fill(previous.cachedTransport,null);
-        Arrays.fill(previous.cachedPrepared,null);Arrays.fill(previous.probePrepared,null);
+        previous.dropPrepared();
+    }
+    /** This pass holds neither its bundles nor the decode cache formed on them. */
+    private void dropPrepared() {
+        Arrays.fill(cachedStates,null);Arrays.fill(cachedTransport,null);
+        Arrays.fill(cachedPrepared,null);Arrays.fill(probePrepared,null);
+    }
+    /** {@link #dropPrepared}, each bundle's kernel workspace lent back to the model: the solver is at rest ({@link PassiveStepSolver#rest}). */
+    void giveUpPrepared() {
+        for(var bundle:cachedPrepared)if(bundle!=null)bundle.giveUp();
+        for(var bundle:probePrepared)if(bundle!=null)bundle.giveUp();
+        dropPrepared();
     }
     /** Whether this island carries the three aggregate solid moment unknowns on every node;
      * the whole-island predicate {@link PhaseLayout} is built with, evaluated once. */
@@ -359,7 +369,7 @@ final class StepEquations implements SparseNewton.Equations {
                 heldMelt[node][crystal.component()]+=p.massKg()/model.molecularWeight(crystal.component());heldMeltEnergy[node]+=p.massKg()*p.material().crystal().energyOffset();}
             heldKept[node]=melting.kept(node,stock).moments().values();
         }
-        transfersAt=transfersAt(graph);edgeFlow=new double[graph.pipes().size()];edgeDonor=new Transport[edgeFlow.length];edgeSuction=new Transport[edgeFlow.length];
+        transfersAt=transfersAt(graph);towers=new TowerExchange.Reading[graph.reservoirs().size()];edgeFlow=new double[graph.pipes().size()];edgeDonor=new Transport[edgeFlow.length];edgeSuction=new Transport[edgeFlow.length];
         donorMoles=new double[edgeFlow.length][];suctionMoles=new double[edgeFlow.length][];
         energy=new double[count];incomingMass=new double[count];incomingEnergy=new double[count];netMass=new double[count];
         for(int node=0;node<count;node++)if(layout[node]!=null)cachedVariables[node]=new double[layout[node].size()];
@@ -1178,7 +1188,8 @@ final class StepEquations implements SparseNewton.Equations {
      * solver's next pass to take over ({@link #adoptPrepared}) or for this pass's next decode: either refills each at its
      * first use as a new bundle, so no value and no preparation count changes, and no workspace is built again each step
      * (batch 2026-11-15-fluid-step-cost, S2; before, review 8.7 (c) E2 dropped them, about two kernel workspaces a laid-out
-     * node a step). The retained last solve keeps those workspaces between steps.
+     * node a step). The solver's last pass keeps those workspaces between steps; between jobs the model has them
+     * ({@link PassiveStepSolver#rest}).
      */
     void releaseDecodeCache() {
         Arrays.fill(cachedStates,null);Arrays.fill(cachedTransport,null);
@@ -1316,6 +1327,8 @@ final class StepEquations implements SparseNewton.Equations {
      * evaluation, read through {@code edgeDonor} and {@code edgeSuction} only while {@code edgesRead}. One slot,
      * {@code capMoles}, for the mixtures a cap reads its density, velocity limit and solids off (it reads no amounts). */
     private final double[][] donorMoles,suctionMoles,capMoles=new double[1][];
+    /** Per tower's basin, its last exchanges in this pass ({@link TowerExchange.Reading}); null for every other node. */
+    private final TowerExchange.Reading[] towers;
     /** Per node, the indices of the scheduled transfers that name it, in the graph's order (finding P-14): the node
      * accumulation reads them in place of a scan of every transfer per node and evaluation. */
     private final int[][] transfersAt;
@@ -1384,14 +1397,16 @@ final class StepEquations implements SparseNewton.Equations {
         // A kettle's pool (W7): the bundle's heat into the vessel over the step, on its start state.
         double pooled=poolHeat(graph.reservoirs().get(node));stored+=dt*pooled;heat+=pooled;
         if(graph.reservoirs().get(node).inventory().tower()!=null) {
-            double[] flows;if(edgesRead)flows=edgeFlow;else{flows=new double[graph.pipes().size()];for(int e=0;e<flows.length;e++)flows[e]=flow(e,x[edgeOffset+e],tr);}
+            // Only its own connections' flows are read.
+            double[] flows;if(edgesRead)flows=edgeFlow;else{flows=new double[graph.pipes().size()];for(int e:nodeEdges[node])flows[e]=flow(e,x[edgeOffset+e],tr);}
             // The stream each spray edge delivers, as this point's transport draws it (COOLING_TOWER_PLAN.md 3.1).
             double[][] drawn=null;
             for(int edge:nodeEdges[node]){var pipe=graph.pipes().get(edge);boolean first=pipe.first()==node;
                 if(pipe.portAt(node)!=PassiveNetwork.PhasePort.SPRAY||!((first?-flows[edge]:flows[edge])>0))continue;
                 int donor=first?pipe.second():pipe.first();var rates=drawRates(edge,flows[edge],st[donor],tr[donor]);
                 if(rates!=null){if(drawn==null)drawn=new double[flows.length][];drawn[edge]=rates;}}
-            var exchange=TowerExchange.at(graph,node,Arrays.asList(st),flows,drawn,model);
+            if(towers[node]==null)towers[node]=new TowerExchange.Reading();
+            var exchange=towers[node].at(graph,node,Arrays.asList(st),flows,drawn,model,edgesRead);
             for(int c=0;c<target.length;c++)target[c]-=dt*exchange.loss(c)/model.molecularWeight(c);
             stored-=dt*exchange.energyWatt();heat-=exchange.energyWatt();net-=exchange.massLoss();
         }

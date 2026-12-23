@@ -357,7 +357,7 @@ public final class HeatCurve {
      * The curve of a fluid of total amounts {@code amounts} (mol, the order {@link FluidThermodynamics#flashTP} reads) at
      * {@code pressure} Pa, from {@code low} to {@code high} K. Knots start evenly in temperature (16 divisions), a phase
      * change is bisected to {@link #BOUNDARY_KELVIN}, other segments are refined while the midpoint's temperature lies more than 0.2 K off
-     * the chord, and knots at the vapour fractions {@link #LIQUID_UNTIL} and {@link #GAS_FROM} are placed along h, where
+     * the chord ({@link #refined}), and knots at the vapour fractions {@link #LIQUID_UNTIL} and {@link #GAS_FROM} are placed along h, where
      * the vapour fraction is linear: a pure component's plateau, which has no other inner knot, so takes the two-phase
      * film between them. Solids, if any, are not on the curve. Each point where the liquid film has weight reads its liquid's
      * viscosity once and its conductivity from its temperature, and takes its heat capacity from the curve's own enthalpy
@@ -367,13 +367,36 @@ public final class HeatCurve {
     public static HeatCurve sample(FluidThermodynamics model,double[] amounts,double pressure,double low,double high,Films films,double[] particles,Runnable checkpoint) {
         java.util.Objects.requireNonNull(particles,"particles");
         if(!(low>0)||!(high>low)||!Double.isFinite(high))throw new IllegalArgumentException("Invalid curve span");
+        return through(refined(model,amounts,pressure,low,high,particles,checkpoint),films);
+    }
+    /**
+     * The sampled points of {@link #sample}, ascending in temperature: the 17 even ones and what {@link #refine} adds.
+     *
+     * <p>A division is refined only where the even points leave its chord open (batch 2026-12-23-codebase-optimization): each
+     * even point between two others is tested against the chord of its two neighbours by {@link #refine}'s own test
+     * ({@link #straight}), and a division whose ends all pass takes no midpoint. That reads no flash, where a midpoint costs
+     * one and is thrown away when it passes. It is the stricter test. Of a smooth curve the chord over two divisions stands
+     * four times as far off as the chord over one; a kink or a step inside the division lies in the chords of both its ends,
+     * and stands at least as far off one of them as off the division's own; and a peak of the heat capacity centred on one
+     * end, which that end's chord cancels, stands in the other end's. So a division it leaves out is one whose midpoint would
+     * have passed, and the points are those a midpoint in every division gives; only features of several neighbouring
+     * divisions that cancel in every chord could hide one.</p>
+     */
+    private static List<Point> refined(FluidThermodynamics model,double[] amounts,double pressure,double low,double high,double[] particles,Runnable checkpoint) {
         var points=new TreeMap<Double,Point>();
         for(int i=0;i<=DIVISIONS;i++){double temperature=low+(high-low)*i/DIVISIONS;points.put(temperature,point(model,amounts,pressure,temperature,particles,checkpoint));}
-        var initial=new ArrayList<>(points.values());
-        for(int i=0;i<initial.size()-1;i++)refine(model,amounts,pressure,initial.get(i),initial.get(i+1),points,0,particles,checkpoint);
+        var even=new ArrayList<>(points.values());int last=even.size()-1;
+        boolean[] straight=new boolean[last+1];straight[0]=straight[last]=last>1;
+        for(int i=1;i<last;i++)straight[i]=straight(even.get(i-1),even.get(i),even.get(i+1));
+        for(int i=0;i<last;i++)if(!straight[i]||!straight[i+1])refine(model,amounts,pressure,even.get(i),even.get(i+1),points,0,particles,checkpoint);
+        return new ArrayList<>(points.values());
+    }
+    /** The curve through the sampled {@code points}, ascending in temperature: the liquid film resistances ({@link #resisted}),
+     * the inserted knots of {@link #sample} and the films. */
+    static HeatCurve through(List<Point> points,Films films) {
         var knots=new ArrayList<Point>();
         Point previous=null;
-        for(var point:resisted(new ArrayList<>(points.values()))) {
+        for(var point:resisted(points)) {
             if(previous!=null)for(double x:new double[]{LIQUID_UNTIL,GAS_FROM}) {
                 double lo=Math.min(previous.vapour,point.vapour),hi=Math.max(previous.vapour,point.vapour);
                 if(x>lo&&x<hi) {
@@ -443,7 +466,8 @@ public final class HeatCurve {
     private static boolean oneLiquid(Point a,Point b) {
         return Double.isNaN(a.w)&&Double.isNaN(b.w)?a.vapour==0&&b.vapour==0:continuous(a,b);
     }
-    private static final int DIVISIONS=16,MAXIMUM_KNOTS=512;
+    static final int DIVISIONS=16;
+    private static final int MAXIMUM_KNOTS=512;
     /** How closely a phase boundary is bisected, K: the plateau's edge is then out by cp times this, about 4 J/kg against a
      * latent heat of megajoules per kilogram (L-F11 of the 2026-11-13 simplifications; 1e-5 K before, seven more flashes per boundary). */
     static final double BOUNDARY_KELVIN=1e-3;
@@ -454,12 +478,21 @@ public final class HeatCurve {
      * NaN where the liquid film has no weight (and for an inserted knot); {@code resistance} its liquid film resistance
      * ({@link #liquidResistance(double,double,double)}), 0 until {@link #resisted} gives it and where the liquid film has no
      * weight. */
-    private record Point(double t,double h,double vapour,double w,int slot,boolean dense,double mu,double k,double resistance) {}
+    record Point(double t,double h,double vapour,double w,int slot,boolean dense,double mu,double k,double resistance) {}
     /** Whether one fluid runs continuously from {@code a} to {@code b}: both of one fluid, in the same slot or both dense. */
     private static boolean continuous(Point a,Point b) {
         return !Double.isNaN(a.w)&&!Double.isNaN(b.w)&&(a.slot>=0&&a.slot==b.slot||a.dense&&b.dense);
     }
-    private static Point point(FluidThermodynamics model,double[] amounts,double pressure,double temperature,double[] particles,Runnable checkpoint) {
+    /**
+     * The specific enthalpy (J/kg) of the fluid of total amounts {@code amounts} at one temperature and pressure, from one
+     * flash: what {@link #enthalpyAt} and {@link #lowestEnthalpyAt} read off a curve sampled with a knot at {@code temperature}.
+     */
+    static double specificEnthalpy(FluidThermodynamics model,double[] amounts,double pressure,double temperature,Runnable checkpoint) {
+        checkpoint.run();
+        var state=model.flashTP(temperature,pressure,amounts,checkpoint);
+        return state.enthalpy()/state.mass();
+    }
+    static Point point(FluidThermodynamics model,double[] amounts,double pressure,double temperature,double[] particles,Runnable checkpoint) {
         checkpoint.run();
         var state=model.flashTP(temperature,pressure,amounts,checkpoint);
         double w=liquidLikeWeight(state),vapour=Double.isNaN(w)?model.vaporMass(state)/state.mass():1-w;
@@ -515,14 +548,19 @@ public final class HeatCurve {
             return Double.NaN;
         }
     }
-    private static void refine(FluidThermodynamics model,double[] amounts,double pressure,Point a,Point b,TreeMap<Double,Point> points,int depth,double[] particles,Runnable checkpoint) {
+    /** Whether the segment from {@code a} to {@code b} needs no point between them: no phase change (a vapour fraction moved by
+     * more than 0.1), and {@code mid}, a point at its middle temperature, within 0.2 K of its chord. */
+    private static boolean straight(Point a,Point mid,Point b) {
+        if(Math.abs(a.vapour-b.vapour)>.1)return false;
+        double chord=a.t+(b.t-a.t)*(mid.h-a.h)/(b.h-a.h);
+        return Math.abs(chord-mid.t)<=.2;
+    }
+    /** Adds to {@code points} the midpoints between {@code a} and {@code b} until every segment is {@link #straight}, or a phase
+     * change is held within {@link #BOUNDARY_KELVIN}. */
+    static void refine(FluidThermodynamics model,double[] amounts,double pressure,Point a,Point b,TreeMap<Double,Point> points,int depth,double[] particles,Runnable checkpoint) {
         if(depth>=24||b.t-a.t<BOUNDARY_KELVIN||points.size()>=MAXIMUM_KNOTS)return;
-        boolean phase=Math.abs(a.vapour-b.vapour)>.1;
         var mid=point(model,amounts,pressure,(a.t+b.t)/2,particles,checkpoint);
-        if(!phase) {
-            double chord=a.t+(b.t-a.t)*(mid.h-a.h)/(b.h-a.h);
-            if(Math.abs(chord-mid.t)<=.2)return;
-        }
+        if(straight(a,mid,b))return;
         points.put(mid.t,mid);
         refine(model,amounts,pressure,a,mid,points,depth+1,particles,checkpoint);
         refine(model,amounts,pressure,mid,b,points,depth+1,particles,checkpoint);

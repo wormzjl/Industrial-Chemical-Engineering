@@ -137,8 +137,8 @@ class V3TruncationNumericsTest {
                     fixture.thermo()::newWorkspace, scale).values();
             double[][] colored = V3JacobianOracle.evaluateStageColored(evaluator, coordinates, state,
                     fixture.thermo()::newWorkspace, scale).values();
-            var compact = V3FiniteDifferenceJacobian.evaluateCompact(evaluator, coordinates, state,
-                    fixture.thermo()::newWorkspace, scale, V3SolveControl.UNBOUNDED);
+            var compact = V3FiniteDifferenceJacobian.evaluate(evaluator, coordinates, state,
+                    fixture.thermo()::newWorkspace, scale, V3SolveControl.UNBOUNDED, true, false);
             V3BlockJacobian local = V3BlockJacobianAssembler.assembleLocal(problem, evaluator, coordinates, state,
                     fixture.thermo()::newWorkspace, scale, V3SolveControl.UNBOUNDED);
             V3BandedMatrix banded = local.toBandedMatrix();

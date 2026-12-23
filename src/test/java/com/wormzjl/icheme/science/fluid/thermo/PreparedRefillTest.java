@@ -32,8 +32,16 @@ class PreparedRefillTest {
         return mask;
     }
     private FluidThermodynamics.State evaluate(double t,double p,double[][] slots,FluidThermodynamics.Prepared prepared) {
+        return evaluate(model,t,p,slots,prepared);
+    }
+    private static FluidThermodynamics.State evaluate(FluidThermodynamics model,double t,double p,double[][] slots,FluidThermodynamics.Prepared prepared) {
         prepared.carry(mask(slots));
         return model.state(t,p,slots[0],slots[1],slots[2],prepared);
+    }
+    /** The state from a model of the same list that evaluated nothing before it. */
+    private static FluidThermodynamics.State alone(double t,double p,double[][] slots) {
+        var other=FluidTestSupport.networkModel();
+        return evaluate(other,t,p,slots,other.prepare(t));
     }
     private static void assertSameBits(FluidThermodynamics.State fresh,FluidThermodynamics.State refilled) {
         for(var component:FluidThermodynamics.State.class.getRecordComponents())try {
@@ -106,12 +114,38 @@ class PreparedRefillTest {
     }
 
     /**
-     * Batch 2026-11-15-fluid-step-cost, S2b: an evaluation given no bundle takes its thread's kept workspace. States on a
+     * Batch 2026-12-23-codebase-optimization: a bundle that is given up lends its kernel workspace to the model, and the
+     * next bundle, at another temperature on a wider or a narrower support, takes it and gives a new one's bits; the bundle
+     * given up takes or builds one again at its next use.
+     */
+    @Test void aGivenUpBundleLendsItsWorkspaceAndTheBorrowerGivesANewOnesBits() {
+        double p=2e5;
+        for(int[][] uses:new int[][][]{{{2,0},{3,3}},{{3,3},{1,0}}}) {
+            var first=slots(uses[0][0],uses[0][1],.4);var second=slots(uses[1][0],uses[1][1],.7);
+            var lender=model.prepare(320);
+            evaluate(320,p,first,lender);
+            lender.giveUp();
+            assertTrue(lender.retired());
+            long built=FluidThermodynamics.Prepared.workspacesBuilt();
+            var borrower=model.prepare(345);
+            var fromLent=evaluate(345,p,second,borrower);
+            assertEquals(built,FluidThermodynamics.Prepared.workspacesBuilt(),"the borrower builds no kernel workspace");
+            assertSameBits(alone(345,p,second),fromLent);
+            var again=model.prepare(320,lender);
+            assertSame(lender,again);
+            assertNotSame(borrower.pengRobinson(),again.pengRobinson(),"a lent workspace has one holder");
+            assertSameBits(alone(320,p,first),evaluate(320,p,first,again));
+            borrower.giveUp();
+        }
+    }
+
+    /**
+     * Batch 2026-11-15-fluid-step-cost, S2b: an evaluation given no bundle takes a workspace the model has idle. States on a
      * few and on many compounds, interleaved at two temperatures (one repeated with the other composition), each have the
      * bits of the same state from a model of the same list that evaluated nothing before it, and the model builds at most
-     * one workspace on this thread.
+     * one workspace.
      */
-    @Test void aBundleLessStateTakesItsThreadsWorkspaceAndGivesANewOnesBits() {
+    @Test void aBundleLessStateTakesAnIdleWorkspaceAndGivesANewOnesBits() {
         double p=2e5;
         var few=slots(2,0,.4);var many=slots(3,3,.7);
         double[] temperatures={320,345,345,320,320,345};

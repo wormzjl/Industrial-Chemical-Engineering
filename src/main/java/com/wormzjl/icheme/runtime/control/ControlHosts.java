@@ -30,6 +30,27 @@ final class ControlHosts {
     private final Map<Long, Long> aliases = new HashMap<>();
     /** The fixed pollution monitors, by host (WP10): where each reads its cube. */
     private final Map<Long, Monitor> monitors = new HashMap<>();
+
+    /**
+     * Channels as built from {@code of}, all they depend on: built again only when that differs (batch
+     * 2026-12-23-codebase-optimization: each channel's identity is a digest of its name).
+     */
+    private record Offered(Object of, List<ControlInput> channels) {
+        /** {@code held} while it was built from {@code of}, else the channels {@code build} gives. */
+        static Offered of(Offered held, Object of, java.util.function.Supplier<List<ControlInput>> build) {
+            return held != null && held.of.equals(of) ? held : new Offered(of, build.get());
+        }
+    }
+
+    /** A column member's unit by its origin, and the words its channels' names start with. */
+    private record Member(long placed, String prefix) {}
+
+    private final Map<Long, Offered> boundChannels = new HashMap<>();
+    private final Map<Long, Offered> unitChannels = new HashMap<>();
+    private final Map<Long, List<ControlInput>> inlineChannels = new HashMap<>();
+    private final Map<Long, List<ControlInput>> monitorChannels = new HashMap<>();
+    /** By column host: its members' channels, of the units it holds now. */
+    private final Map<Long, Map<Member, Offered>> memberChannels = new HashMap<>();
     private DataBus bus = new DataBus(List.of(), Map.of());
     private long busRevision = -1;
     private boolean restored;
@@ -474,6 +495,7 @@ final class ControlHosts {
             memberInputs.remove(host);
             columnMembers.remove(host);
             memberBindings.remove(host);
+            memberChannels.remove(host);
             return;
         }
         var inputs = new ArrayList<ControlInput>();
@@ -481,6 +503,8 @@ final class ControlHosts {
         var origins = new HashSet<>(report.members());
         var previous = memberBindings.getOrDefault(host, Map.of());
         var present = new HashMap<Long, BuiltInInputs.Binding>();
+        var held = memberChannels.getOrDefault(host, Map.of());
+        var offered = new HashMap<Member, Offered>();
         for (var slot : report.slots())
             for (long placed : slot.units()) {
                 if (!origins.contains(placed)) continue;
@@ -491,8 +515,11 @@ final class ControlHosts {
                 for (long node : binding.nodes()) if (node > 0) members.add(node);
                 remember(binding);
                 String prefix = slot.slot().part() + "_" + (slot.slot().index() + 1) + "_EQ" + binding.host() + "_";
-                for (var input : BuiltInInputs.member(binding))
-                    inputs.add(ControlInput.builtIn(host, input.source(), prefix + input.channel(), input.kind(), input.role()));
+                var unit = binding;
+                var member = new Member(placed, prefix);
+                var channels = Offered.of(held.get(member), unit, () -> memberChannels(host, prefix, unit));
+                offered.put(member, channels);
+                inputs.addAll(channels.channels());
             }
         // The instruments on the column's inner lines: tested against the report's positions, no pipe walked, no chunk loaded.
         var fittings = PlantSources.fittings(report).keySet();
@@ -501,6 +528,14 @@ final class ControlHosts {
         memberInputs.put(host, List.copyOf(inputs));
         columnMembers.put(host, Set.copyOf(members));
         memberBindings.put(host, present);
+        memberChannels.put(host, offered);
+    }
+
+    /** The channels of a column's member {@code unit}, on the column's host {@code host}, their names after {@code prefix}. */
+    private static List<ControlInput> memberChannels(long host, String prefix, BuiltInInputs.Binding unit) {
+        return BuiltInInputs.member(unit).stream()
+                .map(input -> ControlInput.builtIn(host, input.source(), prefix + input.channel(), input.kind(), input.role()))
+                .toList();
     }
 
     /** Connected physical host IDs, independent of chunk loading and menu subscriptions. */
@@ -518,16 +553,21 @@ final class ControlHosts {
 
     void removeHost(long host) {
         bindings.remove(host);
+        boundChannels.remove(host);
         memberInputs.remove(host);
         columnMembers.remove(host);
         memberBindings.remove(host);
+        memberChannels.remove(host);
         monitors.remove(host);
+        monitorChannels.remove(host);
         aliases.entrySet().removeIf(a -> a.getKey() == host || a.getValue() == host);
         removePort(host);
     }
 
     /** Drops {@code host}'s data port alone: its bindings and aliases stay, so a column reads its members through them. */
     private void removePort(long host) {
+        unitChannels.remove(host);
+        inlineChannels.remove(host);
         var port = equipmentPorts.remove(host);
         if (port != null) facts.removePort(port.id());
     }
@@ -640,27 +680,39 @@ final class ControlHosts {
                             for (var input : ControlInput.of(s)) sensors.put(input.instance(), input);
                         });
         for (var binding : bindings.values())
-            for (var input : BuiltInInputs.channels(binding)) sensors.put(input.instance(), input);
+            for (var input : boundChannels(binding)) sensors.put(input.instance(), input);
         // A boiler's group and a cooling tower's dissolved solids channel (steam generation batch, WP8): on their equipment's
         // host, read at the unit's own node (unitChannels), else on the unit's own data port.
         for (var binding : bindings.values())
-            for (var input : unitChannels(binding.host(), binding.nodes(), world.registrations()::get)) sensors.put(input.instance(), input);
+            for (var input : unitChannels(binding.host(), binding.nodes())) sensors.put(input.instance(), input);
         for (long host : equipmentPorts.keySet())
             if (!bindings.containsKey(host))
-                for (var input : unitChannels(host, List.of(host), world.registrations()::get))
+                for (var input : unitChannels(host, List.of(host)))
                     sensors.put(input.instance(), input);
         for (var entry : equipmentPorts.entrySet())
             if (!bindings.containsKey(entry.getKey())) {
                 var r = world.registrations().get(entry.getKey());
                 if (r != null && r.device().control() instanceof FlowControl.Mover)
-                    for (var input : BuiltInInputs.inline(entry.getKey()))
+                    for (var input : inlineChannels.computeIfAbsent(entry.getKey(), BuiltInInputs::inline))
                         sensors.put(input.instance(), input);
             }
         for (var channels : memberInputs.values())
             for (var input : channels) sensors.put(input.instance(), input);
         for (long host : monitors.keySet())
-            for (var input : BuiltInInputs.monitor(host)) sensors.put(input.instance(), input);
+            for (var input : monitorChannels.computeIfAbsent(host, BuiltInInputs::monitor)) sensors.put(input.instance(), input);
         return sensors;
+    }
+
+    /** The built-in channels of {@code binding}, on its host. */
+    List<ControlInput> boundChannels(BuiltInInputs.Binding binding) {
+        return boundChannels.compute(binding.host(), (host, held) -> Offered.of(held, binding, () -> BuiltInInputs.channels(binding))).channels();
+    }
+
+    /** The channels host {@code host} offers for the units among its equipment's {@code nodes} ({@link Units}). */
+    private List<ControlInput> unitChannels(long host, List<Long> nodes) {
+        var units = Units.of(nodes, world.registrations()::get);
+        if (units.equals(Units.NONE)) return List.of();
+        return unitChannels.compute(host, (h, held) -> Offered.of(held, units, () -> units.channels(host))).channels();
     }
 
     /**
@@ -677,7 +729,7 @@ final class ControlHosts {
 
     /**
      * The first of {@code nodes} whose registration ({@code registrations}) {@code unit} accepts, 0 for none: the one
-     * lookup the handles ({@link #unitRecord}) and the boiler and tower channels ({@link #unitChannels}) share, so a unit at a
+     * lookup the handles ({@link #unitRecord}) and the boiler and tower channels ({@link Units}) share, so a unit at a
      * later node (a kettle's shell behind its tube sides, a tower's basin behind its fill) is found for both.
      */
     static long unitNode(List<Long> nodes, LongFunction<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> registrations,
@@ -687,20 +739,32 @@ final class ControlHosts {
     }
 
     /**
-     * The unit channels host {@code host} offers for its equipment's {@code nodes} (WP8): the BOILER group read at the drum a boiler unit runs, and a cooling
-     * tower's dissolved solids read at its basin, and a trickle-bed reactor's REACTOR group at its vessel (W4.2), each the first of the nodes that is one
-     * ({@link #unitNode}).
+     * The units among an equipment's nodes that offer channels on its host (WP8), each the first node that is one
+     * ({@link #unitNode}; 0 for none), with what of its registration its channels depend on: a boiler's {@code drum} and its
+     * {@code heater}, a cooling tower's {@code basin}, a trickle-bed reactor's vessel {@code reactor} and its {@code facts} (W4.2).
      */
-    static List<ControlInput> unitChannels(long host, List<Long> nodes, LongFunction<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> registrations) {
-        var out = new ArrayList<ControlInput>();
-        long drum = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.BoilerCut::cut);
-        if (drum > 0) out.addAll(BuiltInInputs.boiler(host, drum, registrations.apply(drum).spec().boiler().heater()));
-        long basin = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.TowerCut::tower);
-        if (basin > 0) out.add(BuiltInInputs.towerTds(host, basin));
-        // A trickle-bed reactor's group (W4.2, W4.3): read at its vessel, its thermowells and zones counted from its facts.
-        long reactor = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.ReactorCut::cut);
-        if (reactor > 0) out.addAll(BuiltInInputs.reactor(host, reactor, registrations.apply(reactor).spec().reactor()));
-        return out;
+    record Units(long drum, FluidDeviceSpec.Heater heater, long basin, long reactor, FluidDeviceSpec.Reactor facts) {
+        static final Units NONE = new Units(0, null, 0, 0, null);
+
+        static Units of(List<Long> nodes, LongFunction<com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration> registrations) {
+            long drum = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.BoilerCut::cut);
+            long basin = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.TowerCut::tower);
+            long reactor = unitNode(nodes, registrations, com.wormzjl.icheme.runtime.fluid.ReactorCut::cut);
+            return new Units(drum, drum > 0 ? registrations.apply(drum).spec().boiler().heater() : null, basin,
+                    reactor, reactor > 0 ? registrations.apply(reactor).spec().reactor() : null);
+        }
+
+        /**
+         * Their channels on host {@code host}: the BOILER group read at the drum, the tower's dissolved solids at its basin, the
+         * REACTOR group at its vessel, its thermowells and zones counted from its facts (W4.2, W4.3).
+         */
+        List<ControlInput> channels(long host) {
+            var out = new ArrayList<ControlInput>();
+            if (drum > 0) out.addAll(BuiltInInputs.boiler(host, drum, heater));
+            if (basin > 0) out.add(BuiltInInputs.towerTds(host, basin));
+            if (reactor > 0) out.addAll(BuiltInInputs.reactor(host, reactor, facts));
+            return List.copyOf(out);
+        }
     }
 
     /** The host whose handles serve unit {@code unit}'s set points: itself, else the equipment host one of whose nodes it is. */

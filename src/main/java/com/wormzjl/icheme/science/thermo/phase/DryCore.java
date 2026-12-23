@@ -13,6 +13,7 @@ import static com.wormzjl.icheme.science.thermo.phase.FluidTpEquilibrium.diagnos
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
 import com.wormzjl.icheme.science.thermo.PhaseIdentification;
+import com.wormzjl.icheme.science.thermo.PhaseTraits;
 import com.wormzjl.icheme.science.thermo.TangentPlaneStability;
 import com.wormzjl.icheme.science.thermo.phase.EquilibriumRequest.Specification;
 import com.wormzjl.icheme.science.thermo.phase.EquilibriumResult.Classification;
@@ -132,7 +133,7 @@ final class DryCore {
         PhaseState state = evaluator.evaluate(t, p, material.amounts, root, w.phases, w.vaporScratch);
         w.kernelEvaluations++;
         Classification classification = singleClassification(state, t, p, material, w);
-        PhaseKind label = singleLabel(state, classification, t, p, material, w);
+        PhaseKind label = singleLabel(state, classification, w);
         var phase = new PhaseAmounts(label, null, t, p, material.basisAmounts, state.copy(), state.traits());
         return engine.converged(competition, classification, List.of(phase), List.of(), diagnostics(w, feed, band), why);
     }
@@ -153,18 +154,19 @@ final class DryCore {
      * compressibility factor ({@link PhaseIdentification#liquidLike(double, double)}, P3 WP7c: a hot dilute gas has a
      * parameter just above one and its {@code Z} above that).
      */
-    private PhaseKind singleLabel(PhaseState state, Classification classification, double t, double p, Feed material, Workspace w) {
+    private static PhaseKind singleLabel(PhaseState state, Classification classification, Workspace w) {
         return switch (classification) {
             case SINGLE_VAPOR -> PhaseKind.VAPOR;
             case SINGLE_LIQUID -> PhaseKind.LIQUID;
             case SUPERCRITICAL_FLUID -> PhaseKind.FLUID;
             default -> {
-                Root root = state.root() == Root.VAPOR ? Root.VAPOR : Root.LIQUID;
-                kernel.evaluate(t, p, material.amounts, root, w.mixture, w.first);
+                // The state's own identification inputs (PhaseTraits), the numbers an evaluation of its root would give again;
+                // the count stays that of the two readings.
                 w.kernelEvaluations++;
-                double parameter = PhaseIdentification.parameter(w.first, t, p);
+                PhaseTraits traits = state.traits();
+                double parameter = traits.identificationParameter();
                 yield Double.isNaN(parameter) ? PhaseKind.FLUID
-                        : PhaseIdentification.liquidLike(parameter, w.first.compressibility()) ? PhaseKind.LIQUID : PhaseKind.VAPOR;
+                        : PhaseIdentification.liquidLike(parameter, traits.compressibility()) ? PhaseKind.LIQUID : PhaseKind.VAPOR;
             }
         };
     }
@@ -272,10 +274,15 @@ final class DryCore {
         }
     }
 
-    /** The feed's stability test at the workspace's pressure on {@code test}, counted. */
+    /**
+     * The feed's stability test at the workspace's pressure on {@code test}, counted. The three-slot system starts from its
+     * own seeds and reads the verdict and the feed's root alone, so its feed is tested to the proof; the two-slot flash
+     * starts from the converged trial phase.
+     */
     private TangentPlaneStability.Result feedStability(TangentPlaneStability test, double t, Feed material, Workspace w) {
         w.carriedProduct = false;
-        return stabilityOf(test, t, material.amounts, material, w);
+        if (!threeSlotFeed(material, w)) return stabilityOf(test, t, material.amounts, material, w);
+        return counted(test.verdict(t, w.pressure, material.amounts, w.stability), w);
     }
 
     /**
@@ -283,9 +290,12 @@ final class DryCore {
      * path. A feed of the three-slot system is not filtered: a crystal's stand-in is a liquid of its own there.
      */
     TangentPlaneStability.Result stabilityOf(TangentPlaneStability test, double t, double[] amounts, Feed material, Workspace w) {
-        TangentPlaneStability.Result result = w.carrying && !threeSlotFeed(material, w)
+        return counted(w.carrying && !threeSlotFeed(material, w)
                 ? test.test(t, w.pressure, amounts, w.carriedFilter, w.stability)
-                : test.test(t, w.pressure, amounts, w.stability);
+                : test.test(t, w.pressure, amounts, w.stability), w);
+    }
+
+    private static TangentPlaneStability.Result counted(TangentPlaneStability.Result result, Workspace w) {
         w.kernelEvaluations += result.kernelEvaluations();
         w.derivativeEvaluations += result.derivativeEvaluations();
         return result;

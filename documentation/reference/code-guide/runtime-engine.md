@@ -33,9 +33,9 @@ Under `src/main/java/com/wormzjl/icheme/runtime/`. Lines at the snapshot.
 | [`fluid/CertificatePolicy`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/CertificatePolicy.java) | Certificate settings captured at server start: defaults and bounds | 29 |
 | [`fluid/IslandScheduler`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/IslandScheduler.java) | Deadline heap on the online epoch, lazy invalidation by generation, `Kind`; nested `FairQueue` (round-robin among ready islands) | 137 |
 | [`fluid/IslandClock`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/IslandClock.java) | Online, committed and retry ticks and the cadence on the shared epoch: `nextSlice`, `readyAtTick`, `rest`, adaptive cadence | 121 |
-| [`fluid/RetainedSolver`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/RetainedSolver.java) | Per-island solver cache, reset per job to the committed interval (`replayStart`); `solve(…, reads, ports)` | 110 |
+| [`fluid/RetainedSolver`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/RetainedSolver.java) | Per-island solver cache, reset per job to the committed interval (`replayStart`) and at rest after it (`PassiveStepSolver.rest`: no graph, no command, the kernel workspaces lent back to the model; the LU storages and the side curves stay); `solve(…, reads, ports)` | 110 |
 | [`fluid/MinecraftFluidRuntime`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/MinecraftFluidRuntime.java) | Bridges the coordinator to `ProcessSolveServices`: the `Dispatcher`, the readiness pump, island to dimension, `topology`, `failure` | 75 |
-| [`fluid/IslandSets`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/IslandSets.java) | Island compound sets: a new island's list, `MAXIMUM_COMPOUNDS`; arrays moved by id (`amounts`, `state`, `node`, `graph`, `result`, `held`, `onto`, `presented`) | 327 |
+| [`fluid/IslandSets`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/IslandSets.java) | Island compound sets: a new island's list, `MAXIMUM_COMPOUNDS`; arrays moved by id (`amounts`, `state`, `node`, `graph`, `result`, `held`, `onto`, `Presented`) | 327 |
 | [`fluid/FluidPropertyReloadGuard`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidPropertyReloadGuard.java) | Compares the model revision rebuilt from the live catalog with the startup one (`HOLD`); `validateSolids` | 44 |
 | [`fluid/FluidRuntimeDiagnostics`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/FluidRuntimeDiagnostics.java) | Opt-in counters (island visits, pumps, views, packets, `couplingWakes`, `phaseHolds`, `lateJobs`, `heldEventAcceptances`, `droppedHeldTicks`, `realign…`), off by default; nested `Meter` | 158 |
 | [`ProcessSolveCoordinator`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveCoordinator.java) | The one completion router (column unit, still or fluid) and stop routing: `drainCompletedCalculations` | 87 |
@@ -133,4 +133,4 @@ The coordinator's state is saved through the checkpoint ([runtime-saves.md](runt
 - **A certified island's view is a preview**, not a materialisation: no clock, booking, metrics, replay listener or payload moves, so bookings and the heat in transit are the same bits with or without viewers.
 - **`IslandSets` positions are not compound ids** across islands; map by id.
 
-**Snapshot:** `ab852730a`, 2026-12-12.
+**Snapshot:** `ab852730a`, 2026-12-12. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

@@ -323,14 +323,14 @@ class AqueousEquilibriumTest {
             double t = (Double) c[0], p = (Double) c[1];
             double[] z = feed((Object[]) c[2]);
             var request = EquilibriumRequest.tp(t, p, BASIS, z, ICE);
-            String fresh = EngineDigestTest.describe(ENGINE.tp(request, ENGINE.newWorkspace()), z);
+            String fresh = digest(ENGINE.tp(request, ENGINE.newWorkspace()), z);
             List<EquilibriumRequest> primers = new ArrayList<>();
             for (double warm : new double[] {300.0, 340.0, 370.0}) primers.add(EquilibriumRequest.tp(warm, p, BASIS, z, FLUID));
             for (Object[] u : unrelated) primers.add(EquilibriumRequest.tp((Double) u[0], (Double) u[1], BASIS, feed((Object[]) u[2]), FLUID));
             for (EquilibriumRequest primer : primers) {
                 var workspace = ENGINE.newWorkspace();
                 ENGINE.tp(primer, workspace);
-                String after = EngineDigestTest.describe(ENGINE.tp(request, workspace), z);
+                String after = digest(ENGINE.tp(request, workspace), z);
                 assertEquals(fresh, after, "TP " + t + " K, " + p + " Pa after TP " + primer.temperature() + " K, " + primer.pressure()
                         + " Pa of " + Arrays.toString(primer.amounts()));
                 pairs++;
@@ -338,6 +338,8 @@ class AqueousEquilibriumTest {
         }
         System.out.println("pilot_aqueous crystal answers after another request on the same workspace: " + pairs + " pairs equal bit for bit");
     }
+
+    private static String digest(EquilibriumResult r, double[] z) { return EngineDigestTest.describe(r, z) + " | " + EngineDigestTest.cost(r); }
 
     /** TP to PH and UV and back over one, two and three fluid phases and with crystals, to 1e-6 of N R T. */
     @Test void phAndUvRoundTrips() {

@@ -7,6 +7,7 @@ import com.wormzjl.icheme.science.pollution.Exposure;
 import com.wormzjl.icheme.science.pollution.GroundEffects;
 import com.wormzjl.icheme.science.pollution.MapColumns;
 import com.wormzjl.icheme.science.pollution.PollutionField;
+import com.wormzjl.icheme.science.pollution.PollutionSettings;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -120,6 +121,9 @@ public final class PollutionEffects {
         int next = 0;
         for (int k = 0; k < n; k++) {
             int i = (start + k) % n;
+            if (!reaches(field, i, settings)) {
+                continue;
+            }
             long cube = field.key(i);
             var cell = service.cell(key, cube);
             if (!cell.loaded()) {
@@ -163,6 +167,19 @@ public final class PollutionEffects {
             }
         }
         starts.put(key, next);
+    }
+
+    /**
+     * Whether cube {@code i} of {@code field} can have an effect: a channel's index reaches {@link Exposure#LOW} at no air share, the
+     * largest it can have. Most cubes do not, and their cells are not looked up.
+     */
+    static boolean reaches(PollutionField field, int i, PollutionSettings settings) {
+        for (var channel : CHANNELS) {
+            if (Exposure.level(PollutionField.index(field.amount(i, channel), 0, settings)) != Exposure.Level.NONE) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

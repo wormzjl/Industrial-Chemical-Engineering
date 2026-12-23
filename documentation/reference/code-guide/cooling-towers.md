@@ -24,7 +24,7 @@ Airflow balances signed quadratic resistance with `20 speed²` Pa fan pressure a
 
 ## Conservation and hydraulics
 
-`TowerExchange.at` is the canonical exchange for Newton, conservative reconstruction and accepted presentation (`readings`, `atRest`). It takes the mass mean temperature of the liquid water of the spray streams and keeps makeup separate. `PassiveStepSolver` includes net water and energy exchange in node residuals; `ConservativeTransport` applies the same terms to reconstructed inventory and emits an `ATMOSPHERE` boundary. Positive fill evaporation removes water and carried vapor enthalpy. Duty is diagnostic and is never booked again. The existing accepted conservation audit sees the resulting boundary totals.
+`TowerExchange.at` is the canonical exchange for Newton, conservative reconstruction and accepted presentation (`readings`, `atRest`). A pass keeps each tower's last two exchanges (`Reading`), so a Jacobian column that moves neither the sprays nor the basin's temperature reads the residual's. It takes the mass mean temperature of the liquid water of the spray streams and keeps makeup separate. `PassiveStepSolver` includes net water and energy exchange in node residuals; `ConservativeTransport` applies the same terms to reconstructed inventory and emits an `ATMOSPHERE` boundary. Positive fill evaporation removes water and carried vapor enthalpy. Duty is diagnostic and is never booked again. The existing accepted conservation audit sees the resulting boundary totals.
 
 `PhasePort.SPRAY` admits any stream (section "Any liquid, every compound" below). A trace an open vessel's vent takes whole is scaled as a component it does not hold (`StepEquations.kept`): a junction may omit that trace, and the vessel's row must not resolve it.
 
@@ -79,4 +79,4 @@ The Overview reads accepted stream and basin conditions. `BuiltInInputs` supplie
 
 Tower data and fan-power ports join the shared service-port and conduit framework, including rack routes and FE capabilities. Tower fan rotation uses the common nonlinear animation clock. The engine accounts for the fan's FE budget and natural draught. See [wired-control-power.md](wired-control-power.md).
 
-**Snapshot:** `27164dec6`, 2026-12-11 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md).
+**Snapshot:** `27164dec6`, 2026-12-11 (the last commit this chapter was checked against). Earlier snapshots and batch notes: [HISTORY.md](HISTORY.md). Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

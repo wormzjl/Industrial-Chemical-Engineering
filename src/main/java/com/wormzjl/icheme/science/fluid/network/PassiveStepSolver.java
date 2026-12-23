@@ -315,11 +315,6 @@ public final class PassiveStepSolver {
             return new SolveConstants(inputStates,floors,zoneEdges,clearFloors,clearZones,new FluidThermodynamics.State[edges],new InletPhase.Drawn[edges],checkpoint,new boolean[edges],heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
                     new FlowControl[edges],new FlowControl.Mover[edges],new com.wormzjl.icheme.science.machine.Npsh[edges],new double[edges],new double[edges],new double[edges],condensedShares,bubbleShares);
         }
-        /** These constants with the input states {@code next}, every other value the same object. */
-        SolveConstants withInputStates(List<FluidThermodynamics.State> next) {
-            return new SolveConstants(next,suctionFloors,zoneEdges,clearFloors,clearZones,floorSuppliers,drawnStreams,suctionCheckpoint,vapourLocked,heldOpenings,standing,shutLines,series,supplyGraph,supplyDuration,supplyDensities,
-                    readControls,suctionMovers,npshDesigns,liquidDensities,wetShares,vapourShares,condensedShares,bubbleShares);
-        }
     }
     /** The constants of the solve in progress, or of the last one ({@link SolveConstants}); a fresh solver's are empty. */
     SolveConstants constants=SolveConstants.none();
@@ -362,8 +357,8 @@ public final class PassiveStepSolver {
         // carried job refreshed its Jacobian where a fresh one reused it (RetainedSolverTest).
         workspaces.clear();
         for(var entry:structures.entrySet())entry.setValue(entry.getValue().forkStructure());
-        carry=CarriedPoint.none();constants=constants.withInputStates(List.of());
-        keepOpen=Set.of();lastSolve=null;acceptedOpenings.clear();readBackControls.clear();
+        rest();
+        keepOpen=Set.of();acceptedOpenings.clear();readBackControls.clear();
         // The committed interval's graph holds each set point cooler's share as its last step read it back.
         if(committed!=null)for(var pipe:committed.graph().pipes())if(pipe.heat() instanceof AirCooled cooled&&cooled.setPoint())readBackControls.put(pipe.id(),cooled.control());
         if(committed!=null) {
@@ -377,6 +372,20 @@ public final class PassiveStepSolver {
                     committed.endpointFlows(),committed.endpointFlows(),committed.endpointHeads(),committed.endpointModes(),true,null);
             rememberOpenings(graph,carry.flows(),carry.heads(),committed.endpointModes());
         } else {beAcceptedPipes=List.of();beAcceptedNodeIds=new long[0];acceptedPipes=List.of();acceptedNodeIds=new long[0];}
+    }
+    /**
+     * Ends a job: drops what the solver holds of the job's graph and command (its last pass's equations, with their graph,
+     * curves and cancellation check, its solve constants, its carried point and its balance), which the next job's
+     * {@link #replayStart} replaces or drops, and lends that pass's kernel workspaces back to the model
+     * ({@link FluidThermodynamics.Prepared#giveUp}), where the next job on any island takes them. An island's solver waits
+     * far longer than it solves, and held its last graph, command and workspaces all that time (batch
+     * 2026-12-23-codebase-optimization). The LU storages and the side curves stay.
+     */
+    void rest() {
+        ownership.check("Each executing island job needs its own step workspace");
+        if(preparedPass!=null){preparedPass.giveUpPrepared();preparedPass=null;}
+        lastSolve=null;carry=CarriedPoint.none();constants=SolveConstants.none();
+        balanceFor=null;balanceCache=null;balanceClosedFor=null;
     }
     /** The same pipe identities and node ids. */
     static boolean sameStructure(PassiveNetwork a,PassiveNetwork b){return identities(a).equals(identities(b))&&Arrays.equals(nodeIds(a),nodeIds(b));}
@@ -393,7 +402,7 @@ public final class PassiveStepSolver {
     /** The last successful solve, for the block Jacobian check; see {@link #acceptedEquations}. */
     record LastSolve(StepEquations equations,double[] variables) {}
     private LastSolve lastSolve;
-    /** The pass whose node bundles ({@code StepEquations.cachedPrepared}) the next pass takes over (P-18). */
+    /** The pass whose node bundles ({@code StepEquations.cachedPrepared}) the next pass takes over (P-18); null at rest. */
     StepEquations preparedPass;
     /** The node bundles the passes of this solver have built new (P-18): a step's first pass builds them and its later
      * passes refill them; the accepted pass keeps them, retired, so the solver's next step refills them and builds none
@@ -1662,9 +1671,9 @@ public final class PassiveStepSolver {
      * A set point's enthalpy along its outlet's pressure (P2 for a fired coil; HEAT_CONTROL_PLAN.md section 9 for an air cooler
      * on an outlet temperature): {@code {b, c}} of {@code h_set(P) = h0 + b (P − P0) + c (P − P0)²} through {@code P0}
      * ({@code curve}'s pressure) and {@code P0 (1 ± CURVE_SPAN)}, each the enthalpy at the set temperature (the plateau's
-     * liquid end for a cooled side, {@link HeatCurve#lowestEnthalpyAt}; its vapour end for a heated one) of a curve sampled
-     * over the set temperature ± 2 K on the same amounts, films and particles. {0, 0}, the set enthalpy at P0 alone, where a
-     * sample fails or a pressure leaves the numerical box.
+     * liquid end for a cooled side, {@link HeatCurve#lowestEnthalpyAt}; its vapour end for a heated one), off P0 from one flash
+     * at that temperature on the same amounts ({@link HeatCurve#specificEnthalpy}). {0, 0}, the set enthalpy at P0 alone, where
+     * a flash fails or a pressure leaves the numerical box.
      *
      * <p>Section 9: where {@code curve} holds a plateau ({@link HeatCurve#plateau}), the plateau is sampled again a factor
      * {@link SetPointRamp#PLATEAU_SPAN} off P0 each way ({@link #plateauRamp}). Where both hold one and the set temperature
@@ -1689,9 +1698,7 @@ public final class PassiveStepSolver {
         if(!NumericalBox.contains(t-2,below)||!NumericalBox.contains(t+2,above))return SetLine.NONE;
         double lo,hi;
         try {
-            var a=HeatCurve.sample(model,amounts,below,t-2,t+2,films,particles,guarded);
-            var b=HeatCurve.sample(model,amounts,above,t-2,t+2,films,particles,guarded);
-            lo=cools?a.lowestEnthalpyAt(t):a.enthalpyAt(t);hi=cools?b.lowestEnthalpyAt(t):b.enthalpyAt(t);
+            lo=HeatCurve.specificEnthalpy(model,amounts,below,t,guarded);hi=HeatCurve.specificEnthalpy(model,amounts,above,t,guarded);
         } catch(RuntimeException refusal) {
             if(refusal==cancelled[0])throw refusal;
             return SetLine.NONE;

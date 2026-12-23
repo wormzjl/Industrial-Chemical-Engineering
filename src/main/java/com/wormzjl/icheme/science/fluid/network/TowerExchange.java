@@ -62,6 +62,27 @@ public final class TowerExchange {
     public static Rates at(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows,double[][] draws,FluidThermodynamics model) {
         return at(graph,node,states.get(node).temperature(),stream(graph,node,states,flows,draws,model),model);
     }
+    /**
+     * One tower's last two exchanges in one pass's equations (batch 2026-12-23-codebase-optimization): of the last
+     * whole-island residual, and of the last Jacobian column. An exchange is a function of the delivered stream and the
+     * basin's temperature alone ({@link #at(PassiveNetwork,int,double,TowerTransfer.Stream,FluidThermodynamics)}; the tower
+     * and whether its basin holds anything are the graph's), so where both stand to the bit it is the same exchange: the
+     * columns of the basin's own amounts, and of every connection and neighbour that is no spray, read the residual's.
+     */
+    static final class Reading {
+        private final TowerTransfer.Stream[] streams=new TowerTransfer.Stream[2];
+        private final double[] basins=new double[2];
+        private final Rates[] rates=new Rates[2];
+        /** {@link TowerExchange#at(PassiveNetwork,int,List,double[],double[][],FluidThermodynamics)}, kept as the residual's
+         * where {@code whole}, else as the column's. */
+        Rates at(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows,double[][] draws,FluidThermodynamics model,boolean whole) {
+            double basin=states.get(node).temperature();var stream=stream(graph,node,states,flows,draws,model);
+            for(int i=0;i<2;i++)if(rates[i]!=null&&Double.compare(basins[i],basin)==0&&streams[i].same(stream))return rates[i];
+            var read=TowerExchange.at(graph,node,basin,stream,model);
+            int slot=whole?0:1;streams[slot]=stream;basins[slot]=basin;rates[slot]=read;
+            return read;
+        }
+    }
     /** The same spray boundary for steady throughflow, with the feed state expressed per second and no stored basin. */
     public static Rates spray(FluidThermodynamics model,CoolingTower tower,FluidThermodynamics.State feed) {
         var inlet=feed.mass()>0?TowerTransfer.Stream.of(model,feed.mass(),null,feed,feed):TowerTransfer.Stream.none(model.componentCount());

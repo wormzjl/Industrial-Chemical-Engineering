@@ -47,7 +47,7 @@ Outside the package: `network/FluidNetwork` (the `fluid` registrar and the displ
 ## Main flow
 
 **Publication to a bucket.** `FluidWorldAuthority.published` marks the saved data dirty, logs holds (a phase hold through `phaseHeld`, rate-limited per island) and calls `FluidPresentation.markIfLoaded` for each member device. At the island's next bucket (online tick ≡ island id mod 100) `flush`:
-1. builds one `ViewIndex` per presented island (nodes and pipes by identity, each node's pipes in order, the interval's pipe histories by pipe, HEAT bookings by node in booking order, the control constraint sets); `IslandSets.presented` builds one axis map per island;
+1. builds one `ViewIndex` per presented island (nodes and pipes by identity, each node's pipes in order, the interval's pipe histories by pipe, HEAT bookings by node in booking order, the control constraint sets); `IslandSets.Presented` gives each island on the world list, padded once while the island holds the same graph and last interval and kept for every reader (a partner's bucket, a control scan, an instrument); it lets an island go when it publishes, replays or leaves;
 2. `ViewBuilder.view` per device (map lookups and degree-sized loops); `HeatPresentation` completes a heat side's view; an instrument's pipe reading reads the island's stored last result (`IslandCoordinator.lastResult`), only where the host has a sensor;
 3. the presentation host's `present`: for an open tank first the next `TankDisplay.Glide` (before the block entity takes the view), given to `FloatingRoofs` and sent to the tank's watchers; then the block entity and the gauges (`InstrumentService.publish`); a sight glass's `PipePresentation.sightGlass`; a constructed mover's `MoverState`;
 4. caches a `MenuData` per device in `publishedMenuData` and sends the live payload to each subscribed menu (the static payload only when the registration revision changed).
@@ -128,4 +128,4 @@ No automated test sends every watch request: the watch paths of the generic `Dis
 - **`FluidPacketCodecTest`'s protocol test keeps an old name** (`theProtocolIsFluidNineteenWithDistinctStaticAndLivePayloads`); the protocol is `NetworkProtocol.VERSION`.
 - **The sound gain of a mover** is `science/equipment/UnitDesign.soundGain`, not this package's.
 
-**Snapshot:** `969ede73b`, 2026-12-11.
+**Snapshot:** `969ede73b`, 2026-12-11. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

@@ -28,6 +28,7 @@ public final class FluidSavedData extends SavedData {
     private final Thread owner=Thread.currentThread();
     private final Function<FluidCheckpointCodec.PackageKey,FluidThermodynamics> models;
     private final FluidCheckpointStore store;
+    /** What this data was made or read with; none once the live authority is bound ({@link #bindCapture}), so no island's state of the load or of the last save stays in memory. */
     private FluidCheckpointCodec.Checkpoint checkpoint;
     private Optional<WorldTopologyLedger.Snapshot> world=Optional.empty();
     private FluidCheckpointStore.Route route=FluidCheckpointStore.Route.EXACT;private String reason="";
@@ -71,12 +72,9 @@ public final class FluidSavedData extends SavedData {
     /** Empty for a checkpoint saved without its world topology (a core-only fixture). */
     public Optional<WorldTopologyLedger.Snapshot> world(){owned();return world;}
     public FluidCheckpointStore store(){return store;}
-    /** Snapshot live authority only at the server's save boundary, before its asynchronous file write. */
-    public void bindCapture(java.util.function.Supplier<Capture> capture){owned();this.capture=Objects.requireNonNull(capture);}
+    /** Snapshot live authority only at the server's save boundary, before its asynchronous file write. From here on every save takes its islands from {@code capture}: {@link #checkpoint} is let go. */
+    public void bindCapture(java.util.function.Supplier<Capture> capture){owned();this.capture=Objects.requireNonNull(capture);checkpoint=new FluidCheckpointCodec.Checkpoint(List.of());}
     public void replace(FluidCheckpointCodec.Checkpoint next){owned();checkpoint=Objects.requireNonNull(next);setDirty();}
-    public void replace(FluidCheckpointCodec.Checkpoint next,WorldTopologyLedger.Snapshot nextWorld) {
-        owned();Objects.requireNonNull(next);Objects.requireNonNull(nextWorld);checkpoint=next;world=Optional.of(nextWorld);setDirty();
-    }
     /** The cost of the last save, or null before the first. */
     public SaveTiming lastSave(){owned();return lastSave;}
     /** Forgets where every unit is stored, so the next save encodes and writes them all: a cold save. */
@@ -84,11 +82,13 @@ public final class FluidSavedData extends SavedData {
 
     private FluidCheckpointStore.Plan prepare() {
         owned();long started=System.nanoTime();
-        if(capture!=null){var current=capture.get();replace(current.checkpoint,current.world);}
+        var saving=checkpoint;
+        if(capture!=null){var current=capture.get();saving=current.checkpoint;world=Optional.of(current.world);setDirty();}
+        var islands=saving.islands();
         long captured=System.nanoTime();
         // The world epoch: the topology's online tick, or for a core-only checkpoint its most advanced island.
-        long epoch=world.map(WorldTopologyLedger.Snapshot::onlineTick).orElseGet(()->checkpoint.islands().stream().mapToLong(i->i.snapshot().clock().onlineTick()).max().orElse(0));
-        var plan=store.prepare(checkpoint,world,epoch,models);
+        long epoch=world.map(WorldTopologyLedger.Snapshot::onlineTick).orElseGet(()->islands.stream().mapToLong(i->i.snapshot().clock().onlineTick()).max().orElse(0));
+        var plan=store.prepare(saving,world,epoch,models);
         lastSave=new SaveTiming(captured-started,System.nanoTime()-captured,0,plan.stats());
         return plan;
     }

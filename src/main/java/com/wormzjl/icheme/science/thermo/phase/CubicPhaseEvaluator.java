@@ -187,6 +187,7 @@ public final class CubicPhaseEvaluator {
         // One kernel evaluation for the values and, on the same root, d ln phi/dn and the untranslated d ln phi/dT.
         TranslatedCubic.Values values = eos.evaluateValues(temperature, pressure, amounts, preference, w.terms,
                 w.mixtureDerivatives);
+        eos.differentiate(temperature, pressure, preference, w.terms, w.mixtureDerivatives);
         fill(temperature, pressure, preference, values, w, out.state());
         out.begin(family);
         int n = names.size();

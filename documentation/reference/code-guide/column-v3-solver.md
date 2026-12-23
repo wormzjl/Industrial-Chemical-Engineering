@@ -36,15 +36,15 @@ snapshot.
 | [`V3ColumnProblem`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnProblem.java) | The resolved immutable problem: pressures, support, wet set, water profile (`waterVaporFlow`, `nodePressurePascal`); nested `WaterCondenserRegime` | 351 |
 | [`V3ColumnTopology`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnTopology.java) | Node map and condenser branch; `dryTopTrayCount` | 119 |
 | [`V3DegreeOfFreedomLedger`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3DegreeOfFreedomLedger.java) | Enumerates unknowns and rows, checks count and structural rank, fixes the order; int tables (an index table in `UnknownId` order, sorted references, Kuhn's matching); `Equation` records built only when `equations()` is read; `equationIds()`; nested `ContractDiagnostic` | 517 |
-| [`V3StageBlockLayout`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3StageBlockLayout.java) | Validates and exposes the ledger's contiguous per-node block layout | 111 |
+| [`V3StageBlockLayout`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3StageBlockLayout.java) | Validates and exposes the ledger's contiguous per-node block layout, with the index of every row and column; one a solve | 111 |
 | [`V3ComponentBasis`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ComponentBasis.java), `V3ActiveComponentBasis` (pp) | The public axis (at most 64 compounds); the exact-zero elimination to active coordinates | 58, 65 |
 | `V3OperatingDomainValidator` (pp) | The pressure profile against the package envelope; may ask for pressure continuation (`PROPERTY_OUT_OF_RANGE`) | 129 |
 | **State and equations** | | |
-| `V3DryMeshState` (pp) | Internal state: component liquid and vapour flows, temperatures, free water; never leaves the solver | 187 |
+| `V3DryMeshState` (pp) | Internal state: component liquid and vapour flows, temperatures, free water; never leaves the solver; `Neighbour` builds a probe's state from the moved entries alone | 187 |
 | `V3DryMeshCoordinateMap` (pp) | Log-flow and kelvin Newton coordinates in ledger order | 151 |
-| `V3MeshResidualEvaluator`, `V3MeshResidual` (pp) | MESH residual assembly; the scaled vector held flat (`size`, `equation(i)`, `scaledValue(i)`; `rows()` for tests); `Reference`: a state's stage properties, equilibrium terms and phase energies, which an evaluation of a state beside it takes for every phase left as it was | 759, 104 |
+| `V3MeshResidualEvaluator`, `V3MeshResidual` (pp) | MESH residual assembly; the scaled vector held flat (`size`, `equation(i)`, `scaledValue(i)`; `rows()` for tests); `Reference`: a state's stage properties, equilibrium terms and phase energies, which an evaluation of a state beside it takes for every phase left as it was; `Evaluated`: a residual with its `Reference`, handed on with the state a line search takes, so the next iteration works neither out again | 759, 104 |
 | `V3StageEquilibriumRatios` (pp) | Per-node K = exp(ln φ_L − ln φ_V) of a candidate, for deciding and auditing an absent phase | 136 |
-| `V3WetTraySet`, `V3FreeWaterContinuation` (pp) | The trays with free water, frozen for one solve; the parametric free-water search | 303, 464 |
+| `V3WetTraySet`, `V3FreeWaterContinuation` (pp) | The trays with free water, frozen for one solve; the parametric free-water search, every problem of it on the first one's ledger | 303, 464 |
 | [`V3CondenserPhaseBranch`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3CondenserPhaseBranch.java), `V3CondenserComponentPhases`, `V3CondenserPhaseTransition` (pp) | The hydrocarbon condenser branch (`TWO_PHASE`, `LIQUID_ONLY`, `VAPOR_ONLY`); its component rule; the request-local condenser flash projection | 8, 42, 119 |
 | `V3TruncationSupport` (pp) | Per-phase support (`BOTH`, `LIQUID_ONLY`, `VAPOR_ONLY`, `ABSENT`), `TRACE_FLOOR_FRACTION`, the floor refresh decisions, `Reachability`, `SupportPoints.sank` | 817 |
 | `V3FloorLift` (pp) | Before an attempt derives its support (`liftFloorSupport`): restores a removed point its neighbours deliver to (`deliveredInflow`, `reinsertRemovedPoint`), a one-phase point's absent phase (`liftAbsentPhase`), caps a retained point far above its inflow (`capOversizedPoint`, `OVERSIZED_SEED_FACTOR`); `componentFloor` | 247 |
@@ -190,4 +190,4 @@ Column tests run on the game's medium crude preset (`V3TestInputs.mediumCrudeInp
   network together (both gate groups list the module in `build.gradle`).
 - The Rust column library (a band LU through JNI, default off) was archived on 2026-11-17: `tools/rust-column-archive/`.
 
-**Snapshot:** `7adf28732`, 2026-12-23 (residual, FD Jacobian, Newton loop, band LU and free-water search; the rest `410c37fcb`, 2026-11-16).
+**Snapshot:** `7adf28732`, 2026-12-23 (residual, FD Jacobian, Newton loop, band LU and free-water search; the rest `410c37fcb`, 2026-11-16). Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

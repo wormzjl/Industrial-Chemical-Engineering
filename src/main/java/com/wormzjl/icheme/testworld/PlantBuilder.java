@@ -574,7 +574,7 @@ public final class PlantBuilder {
 
     /** A control valve on the pipe at {@code at}, its outlet {@code outlet}, as the fitting item installs one. */
     public void install(BlockPos at, Direction outlet) {
-        var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.PRESSURE_CONTROL, true);
+        var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, outlet).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.PRESSURE_VALVE);
         level.setBlock(at, FluidDeviceBlock.connectedState(state, level, at), Block.UPDATE_ALL);
         long id = world.at(position(at)).orElseThrow(() -> new IllegalStateException("No pipe at " + at.toShortString())).device().id();
         if (!world.installPipePressureValve(id, PhysicalFluidTopology.Direction.valueOf(outlet.name())))

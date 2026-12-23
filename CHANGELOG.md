@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.7] - 2026-12-23
+
+### Changed
+
+- The plant takes about half the memory and half the processor time: the column test world's crude unit holds 435 MB instead of 949 MB, its solver threads do half the work and the server thread a third less (batch `2026-12-23-codebase-optimization`; owner 2026-12-23: "Expand this code review to the whole codebase, optimize things where you see fit", "both ram and cpu is important"): pipes and their fittings hold 4,992 block states instead of 165,888; the cells of a structure share one design and collision shape; heat curves, set points, flashes, stability tests and column probes do no work whose answer is already known; an idle island keeps no graph or workspace, and a finished save no copy of the plant; consoles, the plant sheet, cable glands, sight glasses and nameplates are worked out again only when something changed. Results are the same: every recorded answer to the bit. A background solve of a running column finishes sooner, so its new table comes into use a few seconds of play earlier. In an existing world a pipe's fittings are read from the registry as its chunk loads, and only a sight glass's window direction returns to its default (commits 5a2f6a02a, e3514a0a0, a7f3a77b0, 6bccd0042, e9c54ced2, f9da18261, 5749c83c6).
+
 ## [0.44.6] - 2026-12-23
 
 ### Changed

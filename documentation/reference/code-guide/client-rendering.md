@@ -41,6 +41,7 @@ Paths under [`src/main/java/com/wormzjl/icheme/client/`](../../../src/main/java/
 | `RotationAnimation` | Client-owned shaft speed snapshots and continuous angles on `VisualRotation`, watched through `ClientWatch` ([effects.md](effects.md)) | 252 |
 | `VertexBufferCache` | Uploaded meshes by key (render thread): past its soft size closes only meshes no frame drew for a second, past its hard size the least recently drawn | 69 |
 | `RenderLod` | Drawing only, no Minecraft class: pixels an object covers and its detail tier (`tier`, `HYSTERESIS`, `Tiers`, `View`; `LEAST_SCALE`, `MOST_SCALE`) | 99 |
+| `QuadMesh` | Polygons cut once into the quads a renderer writes each frame, camera-relative, with no object a vertex (cable glands, sight glasses) | 63 |
 | `Outlines` | World outlines by slot (box, line, block cluster) in one colour and width, with a fade and a glide; used by the ghost and the laying tool | 250 |
 | **World-space displays** | | |
 | `TankRenderer` | An open tank's roof (floats on the liquid), rolling ladder and level glass from its published `TankDisplay.Glide`, the same for a liquid converter's floating-roof process tank (its liquid's depth over `ProcessUnit.Floating.floor`, the slab's top); a smaller converter's level glass alone; watches tanks within `WATCH_RANGE`; GPU buffers in a `VertexBufferCache`; `renderGlass` after block entities | 365 |
@@ -135,4 +136,4 @@ Drawing itself (ghosts, animation, renderers, tints on racks) has no automated t
 - Chunk workers read only model data: a lead or a rack cable reaches the mesh only through its host block entity's `getModelData`, and a change of pieces or cables reaches it only through `refreshModelData` (the update packet).
 - `EquipmentShape.sizeX/Y/Z` come from one static box cache keyed by the shape (`BOXES`); a build asks no cache lock, so it may ask other shapes' sizes.
 
-**Snapshot:** `0554a274b`, 2026-12-23.
+**Snapshot:** `0554a274b`, 2026-12-23. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

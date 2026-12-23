@@ -132,6 +132,10 @@ public final class FluidThermodynamics {
         this.tracePolicy=tracePolicy;
         this.maximumVelocity=maximumVelocity;
         hydrocarbon=new HydrocarbonModel(catalog,packageId);
+        var basis=new ArrayList<>(hydrocarbon.components());basis.add(CubicPhaseEvaluator.WATER);conserved=List.copyOf(basis);
+        heatCapacityRanges=conserved.stream().map(name->name+" ideal-gas heat capacity").toArray(String[]::new);
+        liquidViscosityRanges=conserved.stream().map(name->name+" liquid viscosity").toArray(String[]::new);
+        vaporViscosityRanges=conserved.stream().map(name->name+" vapour viscosity").toArray(String[]::new);
         viscosity=new MixtureViscosity(catalog,packageId);solids=catalog.solids();
         int n=hydrocarbon.componentCount();
         waterMolecularWeight=hydrocarbon.molecularWeight(n);
@@ -378,6 +382,8 @@ public final class FluidThermodynamics {
     private int engineIndex(int component){return component;}
     /** The package's data ranges: its envelope, the input box of a device setting ({@link FluidDomain}). */
     public FluidDomain domain(){return domain;}
+    /** The names of {@link #dataRanges}' per-compound ranges, on the conserved basis: every node asks for each at every interval. */
+    private final String[] heatCapacityRanges,liquidViscosityRanges,vaporViscosityRanges;
     /**
      * The data ranges the state at network node {@code node} lies outside, into {@code notices} (every model continues
      * past its data and the island's status line reports it): the package envelope; each carried component's ideal-gas
@@ -389,24 +395,23 @@ public final class FluidThermodynamics {
         var envelope=domain.envelope();
         notices.check("package envelope temperature",t,envelope.minimumTemperature(),envelope.maximumTemperature(),"K",node);
         notices.check("package envelope pressure",p,envelope.minimumPressure(),envelope.maximumPressure(),"Pa",node);
-        var eos=hydrocarbon.translated();var names=components();
+        var eos=hydrocarbon.translated();
         double[] vapor=state.vaporAmountsView(),liquid=state.liquidAmountsView(),aqueous=state.aqueousAmountsView();
         int n=hydrocarbon.componentCount();
         for(int i=0;i<=n;i++) {
             boolean condensed=liquid[i]>0||aqueous[i]>0;
             if(!condensed&&!(vapor[i]>0))continue;
-            String name=names.get(i);
             int kernel=hydrocarbon.wet()||i<n?i:-1;
-            if(kernel>=0)notices.check(name+" ideal-gas heat capacity",t,eos.idealGasMinimumTemperature(kernel),eos.idealGasMaximumTemperature(kernel),"K",node);
+            if(kernel>=0)notices.check(heatCapacityRanges[i],t,eos.idealGasMinimumTemperature(kernel),eos.idealGasMaximumTemperature(kernel),"K",node);
             if(i==n) {
                 var data=viscosity.waterLiquidData();
                 if(condensed&&data!=null)notices.check("liquid water viscosity",t,water.triplePoint(),WaterRegion1.REGION_1_MAXIMUM_TEMPERATURE,"K",node);
                 continue;
             }
             var liquidData=condensed?viscosity.liquidData(i,t):null;
-            if(liquidData!=null)notices.check(name+" liquid viscosity",t,liquidData.minimumTemperatureKelvin(),liquidData.maximumTemperatureKelvin(),"K",node);
+            if(liquidData!=null)notices.check(liquidViscosityRanges[i],t,liquidData.minimumTemperatureKelvin(),liquidData.maximumTemperatureKelvin(),"K",node);
             var vaporData=vapor[i]>0?viscosity.vaporData(i):null;
-            if(vaporData!=null)notices.check(name+" vapour viscosity",t,vaporData.minimumTemperatureKelvin(),vaporData.maximumTemperatureKelvin(),"K",node);
+            if(vaporData!=null)notices.check(vaporViscosityRanges[i],t,vaporData.minimumTemperatureKelvin(),vaporData.maximumTemperatureKelvin(),"K",node);
         }
         for(var population:state.solids().populations()) {
             if(population.material().crystal()==null)continue;
@@ -524,11 +529,8 @@ public final class FluidThermodynamics {
     public int componentCount() { return hydrocarbon.componentCount()+1; }
 
     /** Immutable conserved-component names, including water in the final slot. */
-    public java.util.List<String> components() {
-        var components=new java.util.ArrayList<>(hydrocarbon.components());
-        components.add(CubicPhaseEvaluator.WATER);
-        return java.util.List.copyOf(components);
-    }
+    public java.util.List<String> components() { return conserved; }
+    private final java.util.List<String> conserved;
 
     /** Molecular weight in kg/mol for an index in the complete conserved basis. */
     public double molecularWeight(int component) {
@@ -693,13 +695,13 @@ public final class FluidThermodynamics {
         double[] support=support(prepared,state.vaporAmountsView(),state.liquidAmountsView(),state.aqueousAmountsView());
         for(int slot=0;slot<3;slot++) {
             if(state.phase(slot)==null)continue;
-            if(terms==null){terms=prepared==null?takeStandalone(t):match(prepared,t).pengRobinson();hydrocarbon.carry(terms,support);}
+            if(terms==null)terms=prepared==null?takeStandalone(t):match(prepared,t).pengRobinson(support);
             tangents[slot]=hydrocarbon.tangent(t,p,state.amountsView(slot),slot==State.VAPOR?PengRobinsonKernel.Root.VAPOR:PengRobinsonKernel.Root.LIQUID,
                     terms,slot!=State.VAPOR&&gas,storage==null?null:storage[slot]);
             if(storage!=null&&tangents[slot]!=null)storage[slot]=tangents[slot];
             if(tangents[slot]!=null)SolverDiagnostics.count(SolverDiagnostics.jacobianTangentsBuilt);
         }
-        // No bundle: the thread's kept workspace (S2b) back in its slot; a tangent keeps none (its base phase and arrays).
+        // No bundle: the lent workspace back to the model; a tangent keeps none (its base phase and arrays).
         if(prepared==null&&terms!=null)giveStandalone(terms);
         return tangents;
     }
@@ -720,14 +722,9 @@ public final class FluidThermodynamics {
             return tangent.at(t,p,amounts);
         }
         SolverDiagnostics.count(tangent!=null?SolverDiagnostics.jacobianExactPhases:SolverDiagnostics.jacobianUntangentPhases);
-        if(prepared!=null) {
-            var terms=prepared.pengRobinson();
-            hydrocarbon.carry(terms,support);
-            return hydrocarbon.phase(t,p,amounts,root,terms,vaporCoexists);
-        }
-        // No bundle: the thread's kept workspace (S2b), given back once the phase is evaluated.
+        if(prepared!=null)return hydrocarbon.phase(t,p,amounts,root,prepared.pengRobinson(support),vaporCoexists);
+        // No bundle: a lent workspace, given back once the phase is evaluated.
         var terms=takeStandalone(t);
-        hydrocarbon.carry(terms,support);
         var phase=hydrocarbon.phase(t,p,amounts,root,terms,vaporCoexists);
         giveStandalone(terms);
         return phase;
@@ -744,41 +741,29 @@ public final class FluidThermodynamics {
         for(int i=0;i<support.length;i++)support[i]=named[i]||vapor[i]!=0||liquid[i]!=0||aqueous[i]!=0?1:0;
         return support;
     }
-    /**
-     * Each thread's kept Peng-Robinson workspace for the evaluations given no {@link Prepared} bundle (batch
-     * 2026-11-15-fluid-step-cost, S2b): the reconstruction after a step ({@code ConservativeTransport.repartition},
-     * {@code InventoryEquilibrium.close}) states every node without one, and a new kernel workspace per call was about 30 %
-     * of a step's bytes. One slot per thread and model: a model is read by several workers at once, so the workspace is never
-     * kept in a plain field. An evaluation takes it ({@link #takeStandalone}) and the slot stays empty while it runs, so an
-     * evaluation nested inside it on the same thread finds none and builds its own. It is given back
-     * ({@link #giveStandalone}) only by an evaluation that returned: a refusal can leave a workspace half prepared under
-     * the kernel's stamps ({@link Prepared#pengRobinson}), so one that throws drops it and the next evaluation builds a new
-     * one. A site takes it only where its use ends inside the method: a {@link State}, its {@link HydrocarbonModel.Phase}s
-     * and a {@link HydrocarbonModel.Tangent} keep no reference to a workspace (a phase keeps the support's mask, a new one
-     * per change of the support, never the workspace's own).
-     */
-    private final ThreadLocal<TranslatedPengRobinson.Workspace[]> standalone=ThreadLocal.withInitial(()->new TranslatedPengRobinson.Workspace[1]);
     /** The Peng-Robinson workspaces the evaluations given no bundle have built new (each a whole kernel workspace),
      * process-wide: a test's and the bench's counter beside {@link Prepared#workspacesBuilt} (S2b). */
     private static final java.util.concurrent.atomic.LongAdder STANDALONE_BUILT=new java.util.concurrent.atomic.LongAdder();
     public static long standaloneWorkspacesBuilt(){return STANDALONE_BUILT.sum();}
     /**
-     * A workspace prepared at {@code t} on the whole list for an evaluation given no bundle: the thread's kept one, its
-     * slot emptied, prepared as {@link Prepared#pengRobinson} prepares a kept one (at {@code t} on the support its last
-     * use left, then the whole list carried again), which gives a new workspace's bits and refusals (P-18,
-     * {@code PreparedRefillTest}); a new one where the slot is empty. The caller gives it back with
-     * {@link #giveStandalone} when it returns, and not when it throws.
+     * A workspace prepared at {@code t} on the whole list for an evaluation given no {@link Prepared} bundle (batch
+     * 2026-11-15-fluid-step-cost, S2b): the reconstruction after a step ({@code ConservativeTransport.repartition},
+     * {@code InventoryEquilibrium.close}) states every node without one, and a new kernel workspace per call was about 30 %
+     * of a step's bytes. One the model has idle ({@link HydrocarbonModel#takeTerms}), prepared as a new one is, which gives
+     * a new workspace's bits and refusals (P-18, {@code PreparedRefillTest}), or a new one. An evaluation nested inside it
+     * takes another. The caller gives it back with {@link #giveStandalone} when it returns, and not when it throws. A site
+     * takes it only where its use ends inside the method: a {@link State}, its {@link HydrocarbonModel.Phase}s and a
+     * {@link HydrocarbonModel.Tangent} keep no reference to a workspace (a phase keeps the support's mask, a new one per
+     * change of the support, never the workspace's own).
      */
     private TranslatedPengRobinson.Workspace takeStandalone(double t) {
-        var slot=standalone.get();
-        var kept=slot[0];slot[0]=null;
-        if(kept==null){STANDALONE_BUILT.increment();return hydrocarbon.prepare(t);}
-        hydrocarbon.translated().prepare(t,kept);
-        kept.carryAll();
-        return kept;
+        var terms=hydrocarbon.takeTerms();
+        if(terms==null){STANDALONE_BUILT.increment();terms=hydrocarbon.newTerms();}
+        hydrocarbon.prepare(t,terms,null);
+        return terms;
     }
-    /** {@code terms}, taken by {@link #takeStandalone} and no longer read, back in the thread's slot. */
-    private void giveStandalone(TranslatedPengRobinson.Workspace terms){standalone.get()[0]=terms;}
+    /** {@code terms}, taken by {@link #takeStandalone} and no longer read, back to the model. */
+    private void giveStandalone(TranslatedPengRobinson.Workspace terms){hydrocarbon.giveTerms(terms);}
     private State state(double t,double p,double[] vapor,double[] liquid,double[] aqueous,
                         TranslatedPengRobinson.Workspace terms,Prepared prepared) {
         return state(t,p,vapor,liquid,aqueous,terms,prepared,null);
@@ -796,15 +781,15 @@ public final class FluidThermodynamics {
         // interval's notice reports it); only the numerical box refuses a trial, a plain IllegalArgumentException.
         NumericalBox.require(t,p);
         double nv=sum(vapor),nl=sum(liquid),na=sum(aqueous),volume=0,h=0,mass=0,vv=0,vl=0,va=0;
-        // With no bundle and no caller's workspace, the thread's kept one (S2b), given back when the state is built.
-        boolean taken=false;
-        if(terms==null&&tangents==null&&(nv>0||nl>0||na>0)) {
-            taken=prepared==null;
-            terms=taken?takeStandalone(t):prepared.pengRobinson();
-        }
         // The compounds the node holds and its owner named, or the whole list (KERNEL_COST_PLAN.md Part A).
         double[] support=support(prepared,vapor,liquid,aqueous);
+        // With no bundle and no caller's workspace, a lent one (S2b), given back when the state is built.
+        boolean taken=false;
         if(terms!=null)hydrocarbon.carry(terms,support);
+        else if(tangents==null&&(nv>0||nl>0||na>0)) {
+            taken=prepared==null;
+            terms=taken?takeStandalone(t):prepared.pengRobinson(support);
+        }
         HydrocarbonModel.Phase gp=null,lp=null,ap=null;
         // Every phase at the state pressure; with a vapour beside it, a liquid slot on a single vapour-like root is refused.
         // Beside a base state (tangents), a phase is its tangent's where the step is small for it (slotPhase).
@@ -1144,7 +1129,7 @@ public final class FluidThermodynamics {
             }
             default->throw new IllegalStateException("The network's equilibrium engine refused a request it must answer: "+result.detail());
         }
-        // No caller's workspace: the thread's kept one (S2b), given back once the state is placed.
+        // No caller's workspace: a lent one (S2b), given back once the state is placed.
         boolean taken=terms==null;
         if(taken)terms=takeStandalone(t);
         // The engine's phases are placed on the whole list: no owner names a support here.
@@ -1336,7 +1321,7 @@ public final class FluidThermodynamics {
         private final FluidThermodynamics owner;
         private double temperature;
         private TranslatedPengRobinson.Workspace terms;
-        /** A workspace kept from an earlier temperature, prepared at this one on its first use ({@link #pengRobinson}). */
+        /** A workspace kept from an earlier temperature, prepared at this one on its first use ({@link #prepareTerms}). */
         private TranslatedPengRobinson.Workspace kept;
         /** The Peng-Robinson workspaces bundles have built (each a whole kernel workspace), process-wide: a test's and the
          * bench's counter (P-18). */
@@ -1370,6 +1355,17 @@ public final class FluidThermodynamics {
             if(terms!=null)kept=terms;
             terms=null;transport=null;carried=null;retired=true;
         }
+        /**
+         * {@link #retire}, and this bundle's Peng-Robinson workspace given back to its model for any other evaluation to take
+         * ({@link HydrocarbonModel#giveTerms}): for an owner that keeps its bundles while nothing solves on them, so that a
+         * resting node holds no kernel workspace. The next use takes an idle one again, or builds one. Nothing read from the
+         * workspace may be read after this call ({@code Values}; a state, a phase and a tangent hold none).
+         */
+        public void giveUp() {
+            retire();
+            if(kept!=null)owner.hydrocarbon.giveTerms(kept);
+            kept=null;
+        }
         /** Whether this bundle is {@link #retire retired} and not refilled since. */
         public boolean retired(){return retired;}
         public double temperature() { return temperature; }
@@ -1383,18 +1379,24 @@ public final class FluidThermodynamics {
         private boolean[] carried;
         /** The prepared Peng-Robinson workspace of this temperature. It is mutable scratch, so a
          * {@code Prepared} - like the node cache that holds it - belongs to one solving thread. */
-        TranslatedPengRobinson.Workspace pengRobinson() {
-            if(terms!=null)return terms;
-            var reuse=kept;kept=null;
-            if(reuse==null){BUILT.increment();return terms=owner.hydrocarbon.prepare(temperature);}
-            // A new workspace is prepared on the whole list. A kept one is prepared on the support its last use left, then
-            // carries the whole list again, which prepares the rest at this temperature: each compound's, pair's and cell's
-            // terms are their own arithmetic at this temperature (the kernel's stamps), so the bits are a new workspace's,
-            // and every term a new one would refuse is refused. A refusal leaves the workspace half prepared under the
-            // kernel's stamps, so it is dropped and the next use builds a new one.
-            owner.hydrocarbon.translated().prepare(temperature,reuse);
-            reuse.carryAll();
-            return terms=reuse;
+        TranslatedPengRobinson.Workspace pengRobinson() { return terms!=null?terms:prepareTerms(null); }
+        /** {@link #pengRobinson()} carrying the compounds of {@code support} (conserved basis; null for the whole list). */
+        TranslatedPengRobinson.Workspace pengRobinson(double[] support) {
+            if(terms==null)return prepareTerms(support);
+            owner.hydrocarbon.carry(terms,support);
+            return terms;
+        }
+        /**
+         * The bundle's kept workspace, one its model has idle, or a new one, prepared on {@code support}: each compound's,
+         * pair's and cell's terms are their own arithmetic at this temperature (the kernel's stamps), so the bits are a new
+         * workspace's whichever it is. One whose preparation is refused is dropped.
+         */
+        private TranslatedPengRobinson.Workspace prepareTerms(double[] support) {
+            var next=kept;kept=null;
+            if(next==null)next=owner.hydrocarbon.takeTerms();
+            if(next==null){BUILT.increment();next=owner.hydrocarbon.newTerms();}
+            owner.hydrocarbon.prepare(temperature,next,support);
+            return terms=next;
         }
         /** The pure-component transport terms of this temperature, for the decode's Transport row. */
         public MixtureViscosity.Prepared viscosities() {

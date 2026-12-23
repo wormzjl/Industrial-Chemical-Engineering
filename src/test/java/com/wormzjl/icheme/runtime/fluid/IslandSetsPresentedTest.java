@@ -3,6 +3,8 @@ package com.wormzjl.icheme.runtime.fluid;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import static com.wormzjl.icheme.runtime.fluid.PhysicalFluidTopology.Direction.EAST;
@@ -24,7 +26,7 @@ class IslandSetsPresentedTest {
         long island=w.registry.owner(sink);var from=w.coordinator.model(island);
         assertNotEquals(w.model.compounds(),from.compounds(),"the island carries its own compound list");
         var stored=w.coordinator.observe(island);var last=stored.lastResult().orElseThrow();
-        var shown=IslandSets.presented(stored,from,w.model);
+        var shown=new IslandSets.Presented().of(stored,from,w.model);
         for(int i=0;i<stored.graph().reservoirs().size();i++)
             assertEquals(bits(IslandSets.paddedNode(stored.graph().reservoirs().get(i),from,w.model)),bits(shown.graph().reservoirs().get(i)),"node "+i);
         var result=shown.lastResult().orElseThrow();
@@ -42,6 +44,33 @@ class IslandSetsPresentedTest {
         FluidRuntimeDiagnostics.reset();FluidRuntimeDiagnostics.ENABLED=true;
         w.coordinator.lastResult(island);
         assertEquals(0L,(long)FluidRuntimeDiagnostics.sample().get("islandSnapshots"),"an instrument's read builds no snapshot");
+    }
+    /**
+     * Every read of an island that stands presents the same padded graph and interval (batch 2026-12-23-codebase-optimization);
+     * a preview's own graph does not take their place; a new graph, a new interval or an island let go is padded again.
+     */
+    @Test void anIslandThatStandsIsPaddedOnce() {
+        var w=new EventPathWorld();
+        w.place(0,64,0,Kind.GENERATOR,EAST,FluidDeviceSpec.nitrogen(w.catalog),.05);
+        w.place(1,64,0,Kind.PIPE,EAST,.05);long sink=w.place(2,64,0,Kind.VOID,EAST,FluidDeviceSpec.nitrogen(w.catalog),.05);
+        w.runTo(400);
+        long island=w.registry.owner(sink);var from=w.coordinator.model(island);var presented=new IslandSets.Presented();
+        var stored=w.coordinator.observe(island);var last=stored.lastResult().orElseThrow();
+        assertNotEquals(0,stored.payloadGeneration());
+        var first=presented.of(stored,from,w.model);var again=presented.of(w.coordinator.observe(island),from,w.model);
+        assertSame(first.graph(),again.graph());assertSame(first.lastResult().orElseThrow(),again.lastResult().orElseThrow());
+        assertEquals(last.graph()==stored.graph(),first.lastResult().orElseThrow().graph()==first.graph(),"an interval that ends on the island's graph ends on its padded graph");
+        // A preview: another graph, the stored interval, no payload generation.
+        var moved=new PassiveNetwork(stored.graph().reservoirs(),stored.graph().pipes(),stored.graph().scheduledTransfers());
+        var preview=presented.of(new IslandCoordinator.Snapshot(island,stored.revision(),moved,stored.clock(),stored.lastResult(),"PREVIEW",Map.of(),stored.certificate(),0),from,w.model);
+        assertNotSame(first.graph(),preview.graph());assertEquals("PREVIEW",preview.status());
+        assertSame(first.lastResult().orElseThrow(),preview.lastResult().orElseThrow());
+        assertSame(first.graph(),presented.of(stored,from,w.model).graph(),"the stored graph is still kept");
+        // Another stored graph and no interval.
+        var other=presented.of(new IslandCoordinator.Snapshot(island,stored.revision(),moved,stored.clock(),Optional.empty(),"READY",Map.of(),Optional.empty(),stored.payloadGeneration()+1),from,w.model);
+        assertNotSame(first.graph(),other.graph());assertTrue(other.lastResult().isEmpty());
+        var kept=presented.of(stored,from,w.model);presented.forget(island);
+        assertNotSame(kept.graph(),presented.of(stored,from,w.model).graph(),"an island let go is padded again");
     }
     /** A node's state and inventory, bit for bit. */
     private static String bits(PassiveNetwork.Reservoir n) {

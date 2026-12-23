@@ -182,26 +182,52 @@ class DeterministicMathTest {
         for (double[] c : tanh) assertSameBits(c[1], DeterministicMath.tanh(c[0]), "pinned tanh(" + c[0] + ")");
     }
 
+    /**
+     * {@code cos}, the port whose reduced argument stands in locals (batch 2026-12-23-codebase-optimization), is
+     * {@code StrictMath} bit for bit on the special values, on every double class, on the cubic's angles, over the medium
+     * range past its end, and on the neighbours of the multiples of pi/4, where the reduction takes its second and third round.
+     */
+    @Test void cosIsStrictMathBitForBit() {
+        for (double x : SPECIAL) assertCos(x);
+        for (int i = 0; i < 200_000; i++) {
+            assertCos(Double.longBitsToDouble(next())); // every double class
+            assertCos(((next() >>> 11) * 0x1p-53 - 0.5) * 14); // the cubic's angles and beyond
+            assertCos(((next() >>> 11) * 0x1p-53 - 0.5) * 1.7e6); // the medium range and past its end
+        }
+        for (int n = -200_000; n <= 200_000; n++) {
+            double at = n * (Math.PI / 4);
+            assertCos(at);
+            assertCos(Math.nextUp(at));
+            assertCos(Math.nextDown(at));
+        }
+    }
+
+    private static void assertCos(double x) {
+        assertSameBits(StrictMath.cos(x), DeterministicMath.cos(x), "cos(" + Double.toHexString(x) + ")");
+    }
+
     private static void assertSameBits(double expected, double actual, String where) {
         if (Double.doubleToRawLongBits(expected) != Double.doubleToRawLongBits(actual) && !(Double.isNaN(expected) && Double.isNaN(actual))) {
             fail(where + ": " + Double.toHexString(actual) + ", expected " + Double.toHexString(expected));
         }
     }
 
-    @Test void powAllocatesNothing() {
+    @Test void powAndCosAllocateNothing() {
         var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         long thread = Thread.currentThread().threadId();
         double sink = 0;
         for (int i = 0; i < 20_000; i++) {
             sink += DeterministicMath.pow(1.0 + i * 1e-3, 0.37) + DeterministicMath.strictPow(1.0 + i * 1e-3, 0.37); // warm up
+            sink += DeterministicMath.cos(i * 1e-3);
         }
         long before = threads.getThreadAllocatedBytes(thread);
         for (int i = 0; i < 200_000; i++) {
             sink += DeterministicMath.pow(1.0 + i * 1e-3, 0.37) + DeterministicMath.strictPow(1.0 + i * 1e-3, 0.37);
+            sink += DeterministicMath.cos(i * 1e-3);
         }
         long allocated = threads.getThreadAllocatedBytes(thread) - before;
         assertTrue(sink > 0);
-        // StrictMath.pow on JDK 21 to 27 allocates 96 bytes per call (19 MB here); the two ports allocate none.
-        assertTrue(allocated < 64 * 1024, allocated + " bytes allocated by 200,000 pow and strictPow calls");
+        // StrictMath.pow on JDK 21 to 27 allocates 96 bytes per call (19 MB here) and StrictMath.cos 32 above pi/4; the ports allocate none.
+        assertTrue(allocated < 64 * 1024, allocated + " bytes allocated by 200,000 pow, strictPow and cos calls");
     }
 }

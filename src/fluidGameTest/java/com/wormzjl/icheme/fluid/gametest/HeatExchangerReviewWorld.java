@@ -234,7 +234,7 @@ public final class HeatExchangerReviewWorld {
             if (towards == null || towards.getAxis().isVertical()) throw new IllegalStateException("No horizontal pipe beside the generator at " + end.toShortString());
             var at = end.relative(towards, 2);
             if (!plant.devices.contains(at) || at.equals(front)) throw new IllegalStateException("No pipe for the pump at " + at.toShortString());
-            var state = plant.level.getBlockState(at).setValue(FluidDeviceBlock.FACING, towards).setValue(FluidDeviceBlock.INLINE_MOVER, FluidDeviceBlock.InlineMover.PUMP);
+            var state = plant.level.getBlockState(at).setValue(FluidDeviceBlock.FACING, towards).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.PUMP);
             plant.level.setBlock(at, FluidDeviceBlock.connectedState(state, plant.level, at), Block.UPDATE_ALL);
             long id = id(at);
             if (!world.installPipeMover(id, PhysicalFluidTopology.Direction.valueOf(towards.name()), TopologyCompiler.Kind.PUMP))

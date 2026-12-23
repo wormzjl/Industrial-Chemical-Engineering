@@ -53,6 +53,32 @@ class PassiveStepSolverTest {
         }
     }
     /**
+     * Batch 2026-12-23-codebase-optimization: a solver at rest between two jobs holds no pass, no graph and no carried state
+     * of the last one, and the kernel workspaces it lent back to the model serve the next job: that job builds none anew, and
+     * its step is a fresh solver's to the bit.
+     */
+    @Test void aSolverAtRestKeepsNothingOfItsLastJobAndLendsItsWorkspaces() {
+        for(int component:new int[]{0,model.componentCount()-1}) {
+            var graph=graph(component,false);var solver=new PassiveStepSolver(model);
+            solver.replayStart(graph,null);
+            var next=PassiveIntervalSolver.replace(graph,solver.solve(graph,.1,()->{}));
+            solver.rest();
+            assertNull(solver.preparedPass);assertNull(solver.acceptedEquations());assertNull(solver.constants.supplyGraph);
+            assertTrue(solver.constants.inputStates.isEmpty());assertTrue(solver.carry.inputStates().isEmpty());
+            var fresh=new PassiveStepSolver(model);
+            solver.replayStart(next,null);fresh.replayStart(next,null);
+            long built=FluidThermodynamics.Prepared.workspacesBuilt();
+            var again=solver.solve(next,.1,()->{});
+            assertEquals(built,FluidThermodynamics.Prepared.workspacesBuilt(),"the second job takes the first one's workspaces");
+            var anew=fresh.solve(next,.1,()->{});
+            assertArrayEquals(anew.massFlows(),again.massFlows());
+            for(int i=0;i<2;i++) {
+                assertArrayEquals(anew.inventories().get(i).moles(),again.inventories().get(i).moles());
+                assertEquals(anew.inventories().get(i).internalEnergy(),again.inventories().get(i).internalEnergy());
+            }
+        }
+    }
+    /**
      * Wave B lane S1's counters (batch 2026-11-13-codebase-review), printed for its report: per step of a retained solver,
      * after one warm step, the bytes the thread allocates, the Peng-Robinson workspaces bundles build and the LU
      * factorizations; on two water tanks, and on a generator's water through a cooled heat side into a junction and a void.

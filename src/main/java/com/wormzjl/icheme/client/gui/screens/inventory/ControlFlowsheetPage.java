@@ -39,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -127,7 +128,18 @@ final class ControlFlowsheetPage {
 
     private record DetailsLayout(DcsStreamDetails.Sample sample, ProgramUnits units,
                                  Measure measure, DcsStreamDetails.View view) {}
+    /** The bubbles' values as last drawn, kept while the view, its alarms, the plant and the units stand. */
+    private @Nullable BubbleValues bubbleValues;
+
+    private record BubbleValues(Map<String, CompoundTag> live, List<CompoundTag> alarms, PlantSheet plant, ProgramUnits units,
+                                Map<String, PlantOverlay.Shown> shown) {}
+
     private @Nullable CompoundTag pickTrend;
+    /** The picked reading's line as last drawn, kept while its trend, the units and the language stand. */
+    private @Nullable PickLine pickLine;
+
+    private record PickLine(CompoundTag trend, ProgramUnits units, Language language, TrendPlot.Line line) {}
+
     /** The view's {@code pickReadings}: the picked equipment's own channels and instruments (5.4), null where none came. */
     private @Nullable CompoundTag pickReadings;
     /** The view's {@code pickOutputs} and {@code pickAdd} (brief 14, 6.4): who holds the picked equipment's values; its hosts that may get a controller. */
@@ -1241,18 +1253,7 @@ final class ControlFlowsheetPage {
     void drawGlass(Canvas c, Skin skin, Rect statusLine, Rect glass, boolean panel, Data d, HeatControlColumn.Texts t) {
         PlantGlass.Sheet sheet = null;
         if (layout != null && state != null) {
-            var shown = new HashMap<String, PlantOverlay.Shown>();
-            for (var b : plant.bubbles()) {
-                if (b.controller()) continue;
-                var row = live.get(b.key());
-                var value = row == null ? new String[]{"—", ""} : host.reading(row);
-                // In alarm: 2 not acknowledged (the red fill), 3 acknowledged (the red ring and letters, no fill; brief 15).
-                int alarm = 0;
-                for (var a : d.alarms())
-                    if (a.hasUUID("instance") && a.getUUID("instance").toString().equals(b.key())) alarm = a.getBoolean("acknowledged") ? 3 : 2;
-                shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), alarm > 0 ? alarm : value[0].equals("—") ? 1 : 0));
-            }
-            sheet = new PlantGlass.Sheet(layout, state, overlay, shown, streamMove(), flowDirections);
+            sheet = new PlantGlass.Sheet(layout, state, overlay, bubbleValues(d.alarms()), streamMove(), flowDirections);
         }
         var box = PlantGlass.draw(c, skin, statusLine, status(d), statusTone(d), glass, view, sheet, picked, gestures.moving(), panel, t);
         // The console's values (brief B): the readings it records, in a strip at the glass's left while the sheet keeps its room.
@@ -1261,6 +1262,25 @@ final class ControlFlowsheetPage {
                 : List.<com.wormzjl.icheme.client.gui.control.ValueStrip.Readout>of();
         valueSlots = readouts.isEmpty() ? List.of()
                 : com.wormzjl.icheme.client.gui.control.ValueStrip.drawConsole(c, com.wormzjl.icheme.client.gui.control.ValueStrip.console(box), readouts, t);
+    }
+
+    /** Each instrument bubble's value and tone by its key. */
+    private Map<String, PlantOverlay.Shown> bubbleValues(List<CompoundTag> alarms) {
+        var units = host.units();
+        var last = bubbleValues;
+        if (last != null && last.live() == live && last.alarms() == alarms && last.plant() == plant && last.units().equals(units)) return last.shown();
+        // In alarm: 2 not acknowledged (the red fill), 3 acknowledged (the red ring and letters, no fill; brief 15).
+        var tones = new HashMap<String, Integer>();
+        for (var a : alarms) if (a.hasUUID("instance")) tones.put(a.getUUID("instance").toString(), a.getBoolean("acknowledged") ? 3 : 2);
+        var shown = new HashMap<String, PlantOverlay.Shown>();
+        for (var b : plant.bubbles()) {
+            if (b.controller()) continue;
+            var row = live.get(b.key());
+            var value = row == null ? new String[]{"—", ""} : host.reading(row);
+            shown.put(b.key(), new PlantOverlay.Shown((value[0] + " " + value[1]).strip(), tones.getOrDefault(b.key(), value[0].equals("—") ? 1 : 0)));
+        }
+        bubbleValues = new BubbleValues(live, alarms, plant, units, shown);
+        return shown;
     }
 
     /** Whether the console's values show on the canvas with the panel shown or not: a reading recorded and the sheet's room kept. */
@@ -1275,7 +1295,11 @@ final class ControlFlowsheetPage {
         if (trend == null || picked == null || !trend.hasUUID("pick") || !trend.getUUID("pick").toString().equals(picked.key())) return;
         var readings = trend.getList("readings", Tag.TAG_COMPOUND);
         if (readings.isEmpty()) return;
-        var line = TrendReadings.line(readings.getCompound(0), DcsColumns.TREND_COLOURS.getFirst(), units, t);
+        var language = Language.getInstance();
+        var last = pickLine;
+        if (last == null || last.trend() != trend || !last.units().equals(units) || last.language() != language)
+            pickLine = last = new PickLine(trend, units, language, TrendReadings.line(readings.getCompound(0), DcsColumns.TREND_COLOURS.getFirst(), units, t));
+        var line = last.line();
         var plot = TrendPlot.layout(well, List.of(line), m);
         var hover = viewport.contains(mx, my) ? plot.hover(mx, my, 0) : null;
         int seconds = trend.getInt("seconds");

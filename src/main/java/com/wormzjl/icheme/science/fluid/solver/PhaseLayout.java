@@ -835,7 +835,7 @@ public final class PhaseLayout {
             public int size(){return PhaseLayout.this.size;}
             public double differenceScale(int column,double value){return PhaseLayout.this.differenceStepScale(column,value);}
             public double maximumStep(double[] x,double[] direction){double alpha=1;for(int c=0;c<x.length;c++)if(totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);return alpha;}
-            public int[][] columnRows(){int[][] rows=new int[size()][size()];for(int[] column:rows)for(int i=0;i<column.length;i++)column[i]=i;return rows;}
+            public boolean dense(){return true;}
             public double[] residual(double[] x){
                 double temperature=PhaseLayout.this.temperature(x,0);var local=prepared;
                 if(local==null||local.temperature()!=temperature)prepared=local=model.prepare(temperature,local);
@@ -884,7 +884,7 @@ public final class PhaseLayout {
             public int size(){return PhaseLayout.this.size;}
             public double differenceScale(int column,double value){return PhaseLayout.this.differenceStepScale(column,value);}
             public double maximumStep(double[] x,double[] direction){double alpha=1;for(int c=0;c<x.length;c++)if(totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);return alpha;}
-            public int[][] columnRows(){int[][] rows=new int[size()][size()];for(int[] column:rows)for(int i=0;i<column.length;i++)column[i]=i;return rows;}
+            public boolean dense(){return true;}
             public void linearising(double[] x){built=sweeping=wall(decode(x,0,prepare(x)),capacity);}
             public void linearised(){sweeping=null;}
             public boolean linearisationHolds(double[] builtAt,double[] now){return built==null||built.equals(wall(decode(now,0,prepare(now)),capacity));}

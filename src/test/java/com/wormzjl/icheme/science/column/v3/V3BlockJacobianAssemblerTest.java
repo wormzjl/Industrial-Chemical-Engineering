@@ -11,7 +11,11 @@ import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoModel;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
 import com.wormzjl.icheme.science.column.v3.linalg.V3BandedMatrix;
 import com.wormzjl.icheme.science.thermo.PengRobinsonKernel.Root;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -309,14 +313,14 @@ class V3BlockJacobianAssemblerTest {
         double[] flows = crude.moleFractions();
         double totalFlowMolPerSecond = 2_000.0 * 1_000.0 / 3_600.0;
         for (int component = 0; component < flows.length; component++) flows[component] *= totalFlowMolPerSecond;
-        List<V3SideDrawSpec> draws = feature.equals("draw") ? List.of(new V3SideDrawSpec(10, 40.0)) : List.of();
+        List<V3SideDrawSpec> draws = feature.equals("draw") || feature.equals("everything") ? List.of(new V3SideDrawSpec(10, 40.0)) : List.of();
         List<V3SteamFeedSpec> steam = switch (feature) {
             case "steam" -> List.of(new V3SteamFeedSpec(31, 20.0, 533.15));
-            case "wet", "wet-below" -> List.of(new V3SteamFeedSpec(31, 60.0, 533.15));
+            case "wet", "wet-below", "everything" -> List.of(new V3SteamFeedSpec(31, 60.0, 533.15));
             case "capped-condenser" -> List.of(new V3SteamFeedSpec(31, 2.0, 533.15));
             default -> List.of();
         };
-        List<V3PumparoundSpec> pumparounds = feature.equals("heat")
+        List<V3PumparoundSpec> pumparounds = feature.equals("heat") || feature.equals("everything")
                 ? List.of(new V3PumparoundSpec(8, 10, -3.0e6, V3PumparoundSpec.Split.UNIFORM)) : List.of();
         return new V3ColumnInput(V3ColumnInput.SCHEMA_VERSION, crude.packageId(), crude.assayId(),
                 crude.componentBasis(), flows, 638.15, 30, 24, 250_000.0, 750.0, List.of(
@@ -631,6 +635,290 @@ class V3BlockJacobianAssemblerTest {
                 double temperatureKelvin, double pressurePascal, double[] overallComposition, V3ThermoWorkspace workspace) {
             throw new UnsupportedOperationException("The smooth manufactured model does not implement a flash");
         }
+    }
+
+    /** The real crude with a draw, stage heat and steam, tray one's free water carried over and tray two's falling. */
+    private record Everything(V3PengRobinsonThermo thermo, V3ColumnProblem problem, V3DryMeshState state,
+            V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates) {
+        static Everything of() {
+            V3PengRobinsonThermo thermo = V3TestInputs.mediumCrudeThermo();
+            V3DryMeshState dry = V3ColumnInitializer.initialize(
+                    V3ColumnProblemResolver.resolve(featuredInput("plain"), V3CondenserPhaseBranch.TWO_PHASE), thermo,
+                    thermo.newWorkspace(), V3ColumnInitializer.Mode.SEQUENTIAL_MATERIAL_VLE).state();
+            V3ColumnProblem problem = V3ColumnProblemResolver.resolve(featuredInput("everything"), V3CondenserPhaseBranch.TWO_PHASE);
+            boolean[] wet = new boolean[problem.topology().nodeCount()];
+            wet[1] = wet[2] = true;
+            double[] freeWater = new double[wet.length];
+            freeWater[1] = 3.0;
+            freeWater[2] = 2.0;
+            problem = V3ColumnProblemResolver.withTruncation(problem, problem.truncationSupport(), V3WetTraySet.of(problem.topology(), wet));
+            assertTrue(!problem.freeWaterFalls(1) && problem.freeWaterFalls(2) && problem.hasSideDraws() && problem.hasSteamFeeds());
+            return new Everything(thermo, problem, V3ColumnInitializer.withFreeWater(dry, problem.topology(), freeWater),
+                    new V3MeshResidualEvaluator(problem, thermo, 0.0), new V3DryMeshCoordinateMap(problem));
+        }
+    }
+
+    /** Batch 2026-12-23-codebase-optimization: the layout's tables against the identities they stand for. */
+    @Test
+    void theLayoutFindsEveryRowAndColumnByItsIdentityAndGroupsTheColumnsByColourAndSlot() {
+        V3ColumnProblem problem = Everything.of().problem();
+        V3StageBlockLayout layout = new V3StageBlockLayout(problem);
+        var unknowns = problem.degreeOfFreedomLedger().unknowns();
+        var equations = problem.degreeOfFreedomLedger().equationIds();
+        Map<List<Object>, List<Integer>> groups = new LinkedHashMap<>();
+        int columns = 0;
+        int rows = 0;
+        for (int index = 0; index < equations.length; index++) {
+            var unknown = unknowns.get(index).id();
+            var equation = equations[index];
+            assertEquals(unknown.node(), layout.node(index));
+            assertEquals(equation.node(), layout.node(index));
+            switch (unknown.family()) {
+                case LIQUID_COMPONENT_FLOW -> assertEquals(index, layout.liquidColumn(unknown.node(), unknown.component()));
+                case VAPOR_COMPONENT_FLOW -> assertEquals(index, layout.vaporColumn(unknown.node(), unknown.component()));
+                case FREE_WATER_FLOW -> assertEquals(index, layout.freeWaterColumn(unknown.node()));
+                case TEMPERATURE -> { }
+            }
+            switch (equation.family()) {
+                case VAPOR_LIQUID_EQUILIBRIUM -> assertEquals(index, layout.equilibriumRow(equation.node(), equation.component()));
+                case WATER_SATURATION -> assertEquals(index, layout.saturationRow(equation.node()));
+                case ENERGY_BALANCE -> assertEquals(index, layout.energyRow(equation.node()));
+                case COMPONENT_MATERIAL_BALANCE -> { }
+            }
+            if (unknown.family() != V3DegreeOfFreedomLedger.UnknownFamily.TEMPERATURE) columns++;
+            if (equation.family() != V3DegreeOfFreedomLedger.EquationFamily.COMPONENT_MATERIAL_BALANCE) rows++;
+            groups.computeIfAbsent(List.of(unknown.node() % 3, unknown.family(), unknown.component()), ignored -> new ArrayList<>()).add(index);
+        }
+        // Everything else is -1, so no absent row or column takes the index of one that stands.
+        for (int node = 0; node < layout.nodeCount(); node++) {
+            for (int component = 0; component < problem.activeComponentBasis().componentCount(); component++) {
+                if (layout.liquidColumn(node, component) >= 0) columns--;
+                if (layout.vaporColumn(node, component) >= 0) columns--;
+                if (layout.equilibriumRow(node, component) >= 0) rows--;
+            }
+            if (layout.freeWaterColumn(node) >= 0) columns--;
+            if (layout.saturationRow(node) >= 0) rows--;
+            if (layout.energyRow(node) >= 0) rows--;
+        }
+        assertEquals(0, columns);
+        assertEquals(0, rows);
+        int[][] found = layout.columnGroups();
+        assertEquals(groups.size(), found.length);
+        int group = 0;
+        for (var expected : groups.values()) assertArrayEquals(expected.stream().mapToInt(Integer::intValue).toArray(), found[group++]);
+    }
+
+    /**
+     * Batch 2026-12-23-codebase-optimization: a coloured probe decodes only what it moves, from the base point's state, and
+     * reads the rows near it. Both against probes decoded and evaluated whole.
+     */
+    @Test
+    void everyColouredProbeAndItsJacobianEntriesAreBitwiseTheWholeVectorProbes() {
+        Everything fixture = Everything.of();
+        var coordinates = fixture.coordinates();
+        var evaluator = fixture.evaluator();
+        V3StageBlockLayout layout = new V3StageBlockLayout(fixture.problem());
+        V3MeshResidual residual = evaluator.evaluate(fixture.state(), fixture.thermo().newWorkspace());
+        double[] scales = residual.scales();
+        double[] base = coordinates.encode(fixture.state());
+        V3DryMeshState decodedBase = coordinates.decode(base);
+        var jacobian = V3FiniteDifferenceJacobian.evaluateCompact(evaluator, coordinates, fixture.state(), residual, layout,
+                fixture.thermo()::newWorkspace, V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED);
+        int compared = 0;
+        for (int[] group : layout.columnGroups()) {
+            double[] steps = new double[group.length];
+            double[] higher = base.clone();
+            double[] lower = base.clone();
+            for (int i = 0; i < group.length; i++) {
+                steps[i] = V3FiniteDifferenceJacobian.step(base[group[i]], coordinates.unknowns().get(group[i]).id().family(),
+                        V3FiniteDifferenceJacobian.DifferenceScale.FINE);
+                higher[group[i]] += steps[i];
+                lower[group[i]] -= steps[i];
+            }
+            String location = "group of " + coordinates.unknowns().get(group[0]).id();
+            V3DryMeshState wholeHigher = coordinates.decode(higher);
+            V3DryMeshState wholeLower = coordinates.decode(lower);
+            assertStateBitsEqual(wholeHigher, coordinates.decodePerturbed(decodedBase, higher, group), location);
+            assertStateBitsEqual(wholeLower, coordinates.decodePerturbed(decodedBase, lower, group), location);
+            // A side the property package refuses is differenced another way, which the entry comparison leaves out.
+            if (rejection(() -> evaluator.evaluate(wholeHigher, fixture.thermo().newWorkspace())) != null
+                    || rejection(() -> evaluator.evaluate(wholeLower, fixture.thermo().newWorkspace())) != null) continue;
+            V3MeshResidual above = evaluator.evaluate(wholeHigher, fixture.thermo().newWorkspace());
+            V3MeshResidual below = evaluator.evaluate(wholeLower, fixture.thermo().newWorkspace());
+            for (int i = 0; i < group.length; i++) {
+                int node = coordinates.unknowns().get(group[i]).id().node();
+                for (int row = 0; row < base.length; row++) {
+                    double expected = Math.abs(residual.equation(row).node() - node) > 1 ? 0.0
+                            : (above.physicalValue(row) / scales[row] - below.physicalValue(row) / scales[row]) / (2.0 * steps[i]);
+                    assertBitsEqual(expected, jacobian.value(row, group[i]), location + " row " + residual.equation(row));
+                }
+                compared++;
+            }
+        }
+        assertTrue(compared > base.length / 2, "the fixture must produce admissible probes to compare");
+    }
+
+    /**
+     * Batch 2026-12-23-codebase-optimization: the assembly from the solve's own evaluation, layout and used blocks against
+     * the blocks worked out here from the identities, with every property evaluated again.
+     */
+    @Test
+    void theBlocksOfASteamedWetDrawnColumnAreBitwiseThoseWorkedOutFromTheStateAlone() {
+        Everything fixture = Everything.of();
+        V3ColumnProblem problem = fixture.problem();
+        V3StageBlockLayout layout = new V3StageBlockLayout(problem);
+        var evaluated = fixture.evaluator().evaluated(fixture.state(), fixture.thermo().newWorkspace());
+        V3SolveScratch scratch = new V3SolveScratch();
+        for (int offset = -1; offset <= 1; offset++) {
+            for (double[][] block : scratch.blocks(layout, offset)) for (double[] row : block) java.util.Arrays.fill(row, 7.0);
+        }
+        V3BlockJacobian blocks = V3BlockJacobianAssembler.assembleLocal(problem, fixture.evaluator(), fixture.coordinates(),
+                fixture.state(), evaluated, layout, fixture.thermo()::newWorkspace,
+                V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED, scratch);
+        double[][] expected = blocksFromIdentities(fixture);
+        for (int node = 0; node < layout.nodeCount(); node++) {
+            for (int columnNode = Math.max(0, node - 1); columnNode <= Math.min(layout.nodeCount() - 1, node + 1); columnNode++) {
+                double[][] block = columnNode < node ? blocks.lower(node) : columnNode == node ? blocks.diagonal(node) : blocks.upper(node);
+                for (int row = 0; row < block.length; row++) for (int column = 0; column < block[row].length; column++) {
+                    int globalRow = layout.start(node) + row;
+                    int globalColumn = layout.start(columnNode) + column;
+                    assertBitsEqual(expected[globalRow][globalColumn], block[row][column],
+                            problem.degreeOfFreedomLedger().equationIds()[globalRow] + " by "
+                                    + fixture.coordinates().unknowns().get(globalColumn).id());
+                }
+            }
+        }
+    }
+
+    /** The assembler's sums, in its order, with each row and column found by its identity and no property taken over. */
+    private static double[][] blocksFromIdentities(Everything fixture) {
+        V3ColumnProblem problem = fixture.problem();
+        V3DryMeshState state = fixture.state();
+        V3MeshResidual residual = fixture.evaluator().evaluate(state, fixture.thermo().newWorkspace());
+        Map<V3DegreeOfFreedomLedger.EquationId, Integer> rows = new HashMap<>();
+        Map<V3DegreeOfFreedomLedger.UnknownId, Integer> columns = new HashMap<>();
+        for (int index = 0; index < residual.size(); index++) {
+            rows.put(residual.equation(index), index);
+            columns.put(fixture.coordinates().unknowns().get(index).id(), index);
+        }
+        double[][] values = new double[residual.size()][residual.size()];
+        int components = problem.activeComponentBasis().componentCount();
+        int trays = problem.topology().trayCount();
+        double reflux = 2.0 / (1.0 + 2.0);
+        for (int row = 0; row < values.length; row++) {
+            var id = residual.equation(row);
+            if (id.family() != V3DegreeOfFreedomLedger.EquationFamily.COMPONENT_MATERIAL_BALANCE) continue;
+            int node = id.node();
+            int component = id.component();
+            double scale = residual.scale(row);
+            if (node > 1 && problem.nodeSideDrawMolPerSecond(node - 1) > 0.0) {
+                for (int k = 0; k < components; k++) {
+                    addFlow(values, columns, state, row, scale, true, node - 1, k, problem.liquidWithdrawalFraction(state, node - 1)
+                            * state.liquidFlow(node - 1, component) / V3SideDrawSpec.liquidTotal(state, node - 1));
+                }
+            }
+            if (node > 0) addFlow(values, columns, state, row, scale, true, node - 1, component,
+                    node == 1 ? reflux : 1.0 - problem.liquidWithdrawalFraction(state, node - 1));
+            if (node <= trays) addFlow(values, columns, state, row, scale, false, node + 1, component, 1.0);
+            addFlow(values, columns, state, row, scale, true, node, component, -1.0);
+            addFlow(values, columns, state, row, scale, false, node, component, -1.0);
+        }
+        for (int source = 1; source <= trays; source++) {
+            if (!problem.hasFreeWaterUnknown(source) || !problem.freeWaterFalls(source)) continue;
+            int column = columns.get(new V3DegreeOfFreedomLedger.UnknownId(V3DegreeOfFreedomLedger.UnknownFamily.FREE_WATER_FLOW, source, -1));
+            int node = source + 1;
+            double free = state.freeWaterFlow(source);
+            double water = problem.waterVaporFlow(state, node);
+            double hydrocarbon = V3WetTraySet.hydrocarbonVaporTotal(state, node);
+            double enthalpy = com.wormzjl.icheme.science.column.v3.thermo.V3WaterProperties.steamEnthalpyRateByWater(
+                    state.temperatureKelvin(node), problem.nodePressurePascal(node), water, hydrocarbon);
+            for (int component = 0; component < components; component++) {
+                add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.VAPOR_LIQUID_EQUILIBRIUM, node, component, column,
+                        -free / (hydrocarbon + water));
+            }
+            add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.WATER_SATURATION, node, -1, column,
+                    free * (1.0 / water - 1.0 / (hydrocarbon + water)));
+            add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, node, -1, column, -free * enthalpy);
+            add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, source, -1, column, free * enthalpy);
+        }
+        for (int column = 0; column < values.length; column++) {
+            var id = fixture.coordinates().unknowns().get(column).id();
+            int node = id.node();
+            var derivatives = fixture.evaluator().localDerivatives(state, node, fixture.thermo().newWorkspace());
+            double liquidEnergy = fixture.evaluator().localTerms(state, node, fixture.thermo().newWorkspace()).liquidPhaseEnergy();
+            for (int component = 0; component < components; component++) {
+                add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.VAPOR_LIQUID_EQUILIBRIUM, node, component, column,
+                        derivatives.equilibriumDerivative(id.family(), id.component(), component));
+            }
+            add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.WATER_SATURATION, node, -1, column,
+                    derivatives.waterSaturationDerivative(id.family(), id.component()));
+            double liquid = derivatives.liquidEnergyDerivative(id.family(), id.component());
+            double vapor = derivatives.vaporEnergyDerivative(id.family(), id.component());
+            double freeWater = derivatives.freeWaterEnergyDerivative(id.family());
+            add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, node, -1, column, -(liquid + vapor + freeWater));
+            if (node <= trays) {
+                add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, node + 1, -1, column,
+                        problem.freeWaterFalls(node) ? freeWater : 0.0);
+                double split = problem.nodeSideDrawMolPerSecond(node) > 0.0
+                        && id.family() == V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW
+                        ? problem.liquidWithdrawalFraction(state, node) * state.liquidFlow(node, id.component())
+                                / V3SideDrawSpec.liquidTotal(state, node) * liquidEnergy : 0.0;
+                add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, node + 1, -1, column,
+                        (node == 0 ? reflux : 1.0 - problem.liquidWithdrawalFraction(state, node)) * liquid + split);
+            }
+            if (node >= 2) {
+                add(values, residual, rows, V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, node - 1, -1, column, vapor);
+            }
+        }
+        return values;
+    }
+
+    private static void addFlow(double[][] values, Map<V3DegreeOfFreedomLedger.UnknownId, Integer> columns, V3DryMeshState state,
+            int row, double scale, boolean liquid, int node, int component, double coefficient) {
+        Integer column = columns.get(new V3DegreeOfFreedomLedger.UnknownId(liquid
+                ? V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW
+                : V3DegreeOfFreedomLedger.UnknownFamily.VAPOR_COMPONENT_FLOW, node, component));
+        if (column == null) return;
+        values[row][column] += coefficient * (liquid ? state.liquidFlow(node, component) : state.vaporFlow(node, component)) / scale;
+    }
+
+    private static void add(double[][] values, V3MeshResidual residual, Map<V3DegreeOfFreedomLedger.EquationId, Integer> rows,
+            V3DegreeOfFreedomLedger.EquationFamily family, int node, int component, int column, double derivative) {
+        Integer row = rows.get(new V3DegreeOfFreedomLedger.EquationId(family, node, component));
+        if (row != null) values[row][column] += derivative / residual.scale(row);
+    }
+
+    /**
+     * Batch 2026-12-23-codebase-optimization: an iteration takes the residual its line search evaluated, so each one must
+     * be the residual of the state it stands at.
+     */
+    @Test
+    void everyNewtonIterationReadsTheResidualOfItsOwnState() {
+        V3PengRobinsonThermo thermo = V3TestInputs.mediumCrudeThermo();
+        V3ColumnInput input = featuredInput("draw");
+        V3ColumnProblem problem = V3ColumnProblemResolver.resolve(input, V3CondenserPhaseBranch.TWO_PHASE);
+        V3DryMeshState state = V3ColumnInitializer.initialize(
+                problem, thermo, thermo.newWorkspace(), V3ColumnInitializer.Mode.SEQUENTIAL_MATERIAL_VLE).state();
+        double feed = thermo.flashTP(input.feedTemperatureKelvin(),
+                problem.nodePressurePascal(problem.topology().feedTrayNumber()),
+                input.feedComponentMolarFlowsMolPerSecond(), thermo.newWorkspace()).molarEnthalpyJoulesPerMol();
+        V3MeshResidualEvaluator evaluator = new V3MeshResidualEvaluator(problem, thermo, feed);
+        List<V3DryMeshState> sampled = new ArrayList<>();
+        V3SimultaneousColumnSolver.solveWithContinuationLocalBlocks(problem, evaluator, new V3DryMeshCoordinateMap(problem), state,
+                thermo::newWorkspace, 6, 1.0e-9, V3SolveControl.UNBOUNDED, new V3SimultaneousColumnSolver.NewtonTrace() {
+                    @Override public void sampledIteration(int iteration, V3MeshResidual residual, double scaledMerit) { }
+
+                    @Override public void sampledState(
+                            int iteration, V3DryMeshState at, V3MeshResidual residual, double scaledMerit) {
+                        V3MeshResidual fresh = evaluator.evaluate(at, thermo.newWorkspace());
+                        for (int row = 0; row < fresh.size(); row++) {
+                            assertBitsEqual(fresh.physicalValue(row), residual.physicalValue(row), iteration + " " + fresh.equation(row));
+                            assertBitsEqual(fresh.scale(row), residual.scale(row), iteration + " scale of " + fresh.equation(row));
+                        }
+                        sampled.add(at);
+                    }
+                });
+        assertTrue(sampled.stream().distinct().count() > 1, "the solve must take a step");
     }
 
     // Merged from V3BlockJacobianOwnershipTest.

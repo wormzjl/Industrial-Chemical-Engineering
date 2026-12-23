@@ -157,8 +157,8 @@ liquid, supersaturated. Ice's stand-in is supercooled water in the aqueous liqui
 
 **Threads and determinism.** Fixed arithmetic and trial order; elementary functions through `DeterministicMath`. The
 engine and its stage objects are immutable after construction (final references, built once; no request allocates
-one). A `Workspace` is per thread and belongs to one engine (`own` refuses another engine's); the network keeps one per
-thread in a `ThreadLocal` of `NetworkPhaseEngine`. The dry core solves the `Feed` it is handed (the cubic's amounts, the
+one). A `Workspace` serves one request at a time and belongs to one engine (`own` refuses another engine's); the network
+lends one a request from those its `NetworkPhaseEngine` has idle, and drops one whose request threw. The dry core solves the `Feed` it is handed (the cubic's amounts, the
 basis amounts, the composition and present list `hydrocarbon` sets) and reads no feed of the workspace. The workspace
 holds four preallocated feeds: `request` (never overwritten), `reducedFeed`, `pairFeed`, `standInFeed`; nothing is saved
 or restored. Iterations allocate nothing; results hold frozen `PhaseState` copies. `WaterShare` keeps the liquid gap of

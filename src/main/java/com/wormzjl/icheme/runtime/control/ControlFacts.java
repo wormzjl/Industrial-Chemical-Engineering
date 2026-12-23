@@ -292,7 +292,7 @@ public final class ControlFacts extends SavedData {
                 throw new IllegalArgumentException("Damaged control panel facts");
             return new Panel(
                     t.getUUID("id"),
-                    t.getString("dimension"),
+                    t.getString("dimension").intern(),
                     BlockPos.of(t.getLong("position")),
                     t.getBoolean("dcs"),
                     t.getLong("revision"),
@@ -451,7 +451,7 @@ public final class ControlFacts extends SavedData {
                 throw new IllegalArgumentException("Damaged alarm beacon facts");
             return new Alarm(
                     t.getUUID("id"),
-                    t.getString("dimension"),
+                    t.getString("dimension").intern(),
                     BlockPos.of(t.getLong("position")),
                     t.getLong("revision"),
                     AlarmSettings.load(t.getCompound("settings")));
@@ -847,18 +847,20 @@ public final class ControlFacts extends SavedData {
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
         tag.putInt("format", FORMAT);
         var wires = new ListTag();
+        // In the order of their sites' text, written once a cable.
         cables.values().stream()
-                .sorted(Comparator.comparing(c -> c.site().toString()))
-                .forEach(c -> wires.add(c.save()));
+                .map(c -> Map.entry(c.site().toString(), c))
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(e -> wires.add(e.getValue().save()));
         tag.put("cables", wires);
         var sockets = new ListTag();
         ports.values().stream()
-                .sorted(Comparator.comparing(p -> p.id().toString()))
+                .sorted(IdOrder.by(p -> p.id()))
                 .forEach(p -> sockets.add(p.save()));
         tag.put("ports", sockets);
         var boxes = new ListTag();
         panels.values().stream()
-                .sorted(Comparator.comparing(p -> p.id().toString()))
+                .sorted(IdOrder.by(p -> p.id()))
                 .forEach(p -> {
                     var box = p.save();
                     var held = cells.get(p.id());
@@ -874,7 +876,7 @@ public final class ControlFacts extends SavedData {
         tag.putLong("nextSensorId", nextSensorId);
         var beacons = new ListTag();
         alarms.values().stream()
-                .sorted(Comparator.comparing(a -> a.id().toString()))
+                .sorted(IdOrder.by(a -> a.id()))
                 .forEach(a -> beacons.add(a.save()));
         tag.put("alarms", beacons);
         var sources = new ListTag();
@@ -995,7 +997,7 @@ public final class ControlFacts extends SavedData {
                 var source = (CompoundTag) value;
                 if (!source.getAllKeys().equals(Set.of("dimension", "owner"))
                         || !source.contains("dimension", 8) || !source.contains("owner", 4)
-                        || !facts.creativePower.add(new DataBus.Site(source.getString("dimension"),
+                        || !facts.creativePower.add(new DataBus.Site(source.getString("dimension").intern(),
                                 BlockPos.of(source.getLong("owner")), 0)))
                     throw new IllegalArgumentException("Invalid creative power source");
             }

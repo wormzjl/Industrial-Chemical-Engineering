@@ -890,7 +890,7 @@ public final class Stills implements IslandCoordinator.Ports {
         var t=head?u.headTags():u.ventingTags();var a=head?u.head():u.venting();
         return t==null?tags.defaults(a.moles()):AccountTags.onAxis(t,tags);
     }
-    private TagSet less(TagSet a,TagSet b){return b==null?a:tags.set(tags.less(a.kg(),b.kg()));}
+    private TagSet less(TagSet a,TagSet b){return b==null?a:tags.adopt(tags.less(a.kg(),b.kg()));}
     /**
      * {@code u} with each account of none stated that holds moles made explicit, its moles' default profile on {@code axis}
      * (WP7b): at its first arrival or gift, and as the facts a still leaves with ({@link WorldTopologyLedger#removeStill}

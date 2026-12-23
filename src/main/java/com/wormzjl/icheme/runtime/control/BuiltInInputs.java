@@ -318,7 +318,7 @@ final class BuiltInInputs {
         out.add(ControlInput.builtIn(host, host, "flow_rate", Sensor.Kind.FLOW, "MOVER:OUTLET"));
         // An in-line mover's electric draw, W (control system, brief 2): its own store, keyed by its device.
         out.add(ControlInput.builtIn(host, host, "electric_power", Sensor.Kind.POWER, ELECTRIC_POWER));
-        return out;
+        return List.copyOf(out);
     }
 
     static List<ControlInput> member(Binding binding) {

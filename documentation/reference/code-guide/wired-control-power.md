@@ -190,4 +190,4 @@ shell's first shaft end cell ([shaft-trains.md](shaft-trains.md), "Traps"). Game
 `DriveControlGameTests.aMotorWithNoCellAtItsOriginBindsItsDataSocket` and
 `aMotorBoundAtItsOriginAndThenAtItsFirstShaftEndLeavesOneCopyOfItsPort`.
 
-**Snapshot:** `ae04404f3`, 2026-12-12.
+**Snapshot:** `ae04404f3`, 2026-12-12. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.

@@ -344,7 +344,7 @@ public final class DenseFluidGameTests {
             if(a.getY()!=at.getY()||b.getY()!=at.getY()||b.getX()-at.getX()!=at.getX()-a.getX()||b.getZ()-at.getZ()!=at.getZ()-a.getZ())continue;
             var above=at.above();if(!plant.level.getBlockState(above).isAir()||plant.devices.contains(above)||plant.reserved.contains(above))continue;
             var discharge=Direction.fromDelta(b.getX()-at.getX(),0,b.getZ()-at.getZ());
-            var state=plant.level.getBlockState(at).setValue(FluidDeviceBlock.FACING,discharge).setValue(FluidDeviceBlock.INLINE_MOVER,FluidDeviceBlock.InlineMover.PUMP);
+            var state=plant.level.getBlockState(at).setValue(FluidDeviceBlock.FACING,discharge).setValue(FluidDeviceBlock.FITTING,FluidDeviceBlock.Fitting.PUMP);
             plant.level.setBlock(at,FluidDeviceBlock.connectedState(state,plant.level,at),Block.UPDATE_ALL);
             long id=identity(plant,at);
             if(!plant.world.installPipeMover(id,PhysicalFluidTopology.Direction.valueOf(discharge.name()),TopologyCompiler.Kind.PUMP))
@@ -395,7 +395,7 @@ public final class DenseFluidGameTests {
                         // The source-side pipe and the valve: a dead end on the source until the receiver-side pipe joins them.
                         plant.pipe(line.get(0));plant.pipe(line.get(1));
                         var valve=line.get(1);
-                        var state=plant.level.getBlockState(valve).setValue(FluidDeviceBlock.FACING,Direction.SOUTH).setValue(FluidDeviceBlock.PRESSURE_CONTROL,true);
+                        var state=plant.level.getBlockState(valve).setValue(FluidDeviceBlock.FACING,Direction.SOUTH).setValue(FluidDeviceBlock.FITTING,FluidDeviceBlock.Fitting.PRESSURE_VALVE);
                         plant.level.setBlock(valve,FluidDeviceBlock.connectedState(state,plant.level,valve),Block.UPDATE_ALL);
                         if(!world.installPipePressureValve(identity(plant,valve),PhysicalFluidTopology.Direction.SOUTH))throw new IllegalStateException("The valve did not install");
                     }))

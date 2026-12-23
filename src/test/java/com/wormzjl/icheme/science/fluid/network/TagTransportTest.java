@@ -209,12 +209,12 @@ class TagTransportTest {
     @Test void theCoreKeepsTheDonorsShareConservesAChainAndPassesWhatNothingHolds() {
         // A donor that held 1 and sent 99 keeps 1 %.
         var two = rows(new boolean[2], new boolean[2], new double[]{1, 99}, new int[]{0}, new int[]{1}, new double[]{99});
-        var solved = TagTransport.solve(two, new double[][]{{1, 0}}, "test");
+        var solved = solve(two, new double[][]{{1, 0}});
         assertEquals(.01, solved.end()[0][0], 1e-15); assertEquals(.99, solved.end()[0][1], 1e-15);
         for (double v : solved.end()[0]) assertTrue(v >= 0);
         // A junction of buffer 1 passing 100 keeps 1/101; the chain conserves.
         var chain = rows(new boolean[3], new boolean[]{false, true, false}, new double[]{5, 1, 7}, new int[]{0, 1}, new int[]{1, 2}, new double[]{100, 100});
-        solved = TagTransport.solve(chain, new double[][]{{2, 1, 0}}, "test");
+        solved = solve(chain, new double[][]{{2, 1, 0}});
         double sum = 0; for (double v : solved.end()[0]) sum += v;
         assertEquals(3, sum, 3e-15);
         double through = 1 + 2 * 100. / 105;
@@ -223,7 +223,7 @@ class TagTransportTest {
         // A junction whose scope holds and moved nothing passes its amount with its total flow; a vessel keeps it.
         var dry = new TagTransport.Rows(3, new boolean[3], new boolean[]{false, true, false}, new double[]{0, 0, 0}, new double[TagTransport.REMOVALS.size()][3],
                 new int[]{1, 0}, new int[]{2, 2}, new double[]{0, 0}, new double[]{1, 1, 1}, new double[TagTransport.REMOVALS.size()][3], new double[]{9, 4});
-        solved = TagTransport.solve(dry, new double[][]{{3, 1, 0}}, "test");
+        solved = solve(dry, new double[][]{{3, 1, 0}});
         assertEquals(1. / 10, solved.end()[0][1], 1e-15, "the junction keeps its share of the total flow");
         assertEquals(9. / 10, solved.end()[0][2], 1e-15);
         assertEquals(3, solved.end()[0][0], "the vessel keeps its dry residue");
@@ -235,7 +235,7 @@ class TagTransportTest {
         var removed = new double[TagTransport.REMOVALS.size()][1]; removed[flush][0] = 2;
         var rows = new TagTransport.Rows(1, new boolean[1], new boolean[1], new double[]{0}, removed, new int[0], new int[0], new double[0],
                 new double[]{3}, new double[TagTransport.REMOVALS.size()][1], new double[0]);
-        var solved = TagTransport.solve(rows, new double[][]{{4}, {.5}}, "test");
+        var solved = solve(rows, new double[][]{{4}, {.5}});
         for (int t = 0; t < 2; t++) {
             assertEquals(0, solved.end()[t][0], "nothing stays on the flushed carrier");
             for (int k = 0; k < TagTransport.REMOVALS.size(); k++) assertEquals(k == flush ? new double[]{4, .5}[t] : 0, solved.left()[t][k][0]);
@@ -300,6 +300,10 @@ class TagTransportTest {
         assertBalanced(empty, tagged, moved);
     }
 
+    /** One system alone, on factors of its own. */
+    private static TagTransport.Solved solve(TagTransport.Rows rows, double[][] b) {
+        return TagTransport.solve(rows, b, "test", null, new ConservativeTransport.Workspace(com.wormzjl.icheme.science.fluid.SolverOwnership.confinedToCurrentThread()));
+    }
     private static TagTransport.Rows rows(boolean[] fixed, boolean[] junction, double[] held, int[] donor, int[] receiver, double[] moved) {
         int n = held.length, kinds = TagTransport.REMOVALS.size();
         return new TagTransport.Rows(n, fixed, junction, held, new double[kinds][n], donor, receiver, moved, held.clone(), new double[kinds][n], moved.clone());
@@ -394,7 +398,7 @@ class TagTransportTest {
                     new double[]{0, k * dt * held, 0}, null);
             double end = 0; TagTransport.Solved solved = null;
             for (int interval = 0; interval < 5000; interval++) {
-                solved = TagTransport.solve(rows, new double[][]{{0, end + supplied, 0}}, "test");
+                solved = solve(rows, new double[][]{{0, end + supplied, 0}});
                 double next = solved.end()[0][1];
                 if (Math.abs(next - end) <= 1e-18 * supplied) { end = next; break; }
                 end = next;

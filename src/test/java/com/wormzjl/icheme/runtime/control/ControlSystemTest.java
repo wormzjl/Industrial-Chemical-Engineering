@@ -58,6 +58,26 @@ class ControlSystemTest {
         assertFalse(hosts.wired(controller.id(), second));
     }
 
+    /** An equipment's channels are kept while its binding is equal, and built again when its shape or a node changes or it returns. */
+    @Test
+    void anEquipmentsChannelsAreBuiltAgainOnlyWhenItsBindingChanges() {
+        var hosts = new ControlHosts(null, new ControlFacts());
+        var at = new Position("minecraft:overworld", 32, 70, 0);
+        var two = new BuiltInInputs.Binding(51, EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER, 1.5, 6, EquipmentShape.Heading.NORTH, 2), at, List.of(51L, 52L));
+        var first = hosts.boundChannels(two);
+        assertEquals(BuiltInInputs.channels(two), first);
+        assertSame(first, hosts.boundChannels(new BuiltInInputs.Binding(51, EquipmentShape.unit(EquipmentShape.Kind.EXCHANGER, 1.5, 6, EquipmentShape.Heading.NORTH, 2),
+                at, List.of(51L, 52L))), "an equal binding made anew");
+        var node = new BuiltInInputs.Binding(51, two.shape(), at, List.of(51L, 53L));
+        assertEquals(BuiltInInputs.channels(node), hosts.boundChannels(node), "another node behind the shell side");
+        assertNotEquals(first, hosts.boundChannels(node));
+        var kind = new BuiltInInputs.Binding(51, EquipmentShape.unit(EquipmentShape.Kind.DESALTER, 2, 6, EquipmentShape.Heading.NORTH, 0), at, List.of(51L, 53L));
+        assertEquals(BuiltInInputs.channels(kind), hosts.boundChannels(kind), "another equipment on the host");
+        var kept = hosts.boundChannels(kind);
+        hosts.removeHost(51);
+        assertNotSame(kept, hosts.boundChannels(kind), "a removed host keeps nothing");
+    }
+
     /**
      * "Column brings it" (owner, 2026-12-02): a sensor whose host stands on the column's footprint or at a fitting is reached
      * through the column's cable; one outside the footprint is not; a column the bus does not reach brings nothing.
@@ -1043,7 +1063,7 @@ class ControlSystemTest {
         }
         var nodes = List.of(tube, tubeOut, shell);
         assertEquals(shell, ControlHosts.unitNode(nodes, records::get, com.wormzjl.icheme.runtime.fluid.BoilerCut::cut), "the drum behind the tube sides");
-        var channels = ControlHosts.unitChannels(tube, nodes, records::get);
+        var channels = ControlHosts.Units.of(nodes, records::get).channels(tube);
         assertEquals(BuiltInInputs.boiler(tube, shell, com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec.Heater.PROCESS), channels, "the whole group, on the host");
         var names = channels.stream().map(ControlInput::channel).toList();
         assertTrue(names.containsAll(List.of("drum_level", "drum_pressure", "tds", "steam_flow", "blowdown_flow", "feed_flow", "alarm_boil_dry")), names.toString());
@@ -1052,8 +1072,8 @@ class ControlSystemTest {
         assertEquals("ALARM:BOIL_DRY", dry.role());
         assertEquals(tube, dry.host());
         assertEquals(shell, dry.source(), "read at the shell's page");
-        assertTrue(ControlHosts.unitChannels(tube, List.of(tube, tubeOut), records::get).isEmpty(), "no boiler unit, no group");
-        assertEquals(channels, ControlHosts.unitChannels(shell, List.of(shell), records::get).stream()
+        assertTrue(ControlHosts.Units.of(List.of(tube, tubeOut), records::get).equals(ControlHosts.Units.NONE), "no boiler unit, no group");
+        assertEquals(channels, ControlHosts.Units.of(List.of(shell), records::get).channels(shell).stream()
                 .map(c -> ControlInput.builtIn(tube, c.source(), c.channel(), c.kind(), c.role())).toList(), "the drum's own data port offers the same group");
     }
 

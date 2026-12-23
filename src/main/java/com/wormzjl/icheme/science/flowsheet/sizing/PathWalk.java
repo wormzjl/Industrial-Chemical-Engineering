@@ -268,12 +268,14 @@ final class PathWalk {
             java.util.function.DoubleUnaryOperator first = inlet -> SizedPassages.coils(coils, FiredHeaterUnit.CONVECTION_DROP, at(in, inlet), convected, basis.designFlow(), thermo);
             java.util.function.DoubleUnaryOperator second = inlet -> SizedPassages.coils(coils, FiredHeaterUnit.RADIANT_DROP, at(convected, inlet), out, basis.designFlow(), thermo);
             // A crossover under half the set leaves the radiant coil under it too: counted so without reading a state there.
-            double inlet = inlet(set, in.pressure(), at -> {
-                double cross0 = at - first.applyAsDouble(at) - lineLoss;
-                return cross0 < set / 2 ? cross0 - set : cross0 - second.applyAsDouble(cross0) - set;
+            var found = inlet(set, in.pressure(), at -> {
+                double lost = first.applyAsDouble(at), cross0 = at - lost - lineLoss;
+                if (cross0 < set / 2) return new Held(at, lost, Double.NaN, cross0 - set);
+                double after = second.applyAsDouble(cross0);
+                return new Held(at, lost, after, cross0 - after - set);
             });
-            convection = first.applyAsDouble(inlet);
-            radiant = second.applyAsDouble(inlet - convection - lineLoss);
+            convection = found.first();
+            radiant = Double.isNaN(found.second()) ? second.applyAsDouble(found.inlet() - convection - lineLoss) : found.second();
         }
         steps.add(new PressurePath.Step(id, FiredHeaterUnit.CONVECTION_DROP, convection / 1e5, convectionTyped / 1e5));
         steps.add(new PressurePath.Step(cross, PressurePath.Step.LINE, lineLoss / 1e5, 0));
@@ -294,33 +296,37 @@ final class PathWalk {
     private @Nullable Double heldLoss(@Nullable UnitSize size, String passage, com.wormzjl.icheme.science.flowsheet.FlowStream in, com.wormzjl.icheme.science.flowsheet.FlowStream out, double set) {
         if (!(size instanceof HeaterSizing.Size heater) || UnitSize.built(heater) == null) return null;
         java.util.function.DoubleUnaryOperator loss = inlet -> SizedPassages.coils(heater, passage, at(in, inlet), out, basis.designFlow(), thermo);
-        return loss.applyAsDouble(inlet(set, in.pressure(), inlet -> inlet - loss.applyAsDouble(inlet) - set));
+        return inlet(set, in.pressure(), inlet -> {
+            double lost = loss.applyAsDouble(inlet);
+            return new Held(inlet, lost, Double.NaN, inlet - lost - set);
+        }).first();
     }
 
     /**
-     * The inlet pressure (Pa) at which {@code gap}, what the coils leave over the set, comes within {@link #HELD_SAME} of zero: from
+     * What a held heater's coils do from one inlet pressure: what the first loses, what the second loses (NaN where there is none or
+     * it was not read) and what they leave over the set, Pa. The search hands back the one it ends on, whose coils it has marched.
+     */
+    private record Held(double inlet, double first, double second, double gap) {
+    }
+
+    /**
+     * The coils at the inlet pressure at which their gap, what they leave over the set, comes within {@link #HELD_SAME} of zero: from
      * the set the coils lose something, so it is under zero there; the high end starts at {@code start} (at least twice the set) and
      * grows until the coils leave at or over the set. A secant step inside the bracket, a halving every third round.
      */
-    private static double inlet(double set, double start, java.util.function.DoubleUnaryOperator gap) {
-        double low = set, lowGap = gap.applyAsDouble(low), high = Math.max(start, 2 * set), highGap = gap.applyAsDouble(high);
-        for (int grow = 0; highGap < 0 && grow < HELD_ROUNDS; grow++) {
+    private static Held inlet(double set, double start, java.util.function.DoubleFunction<Held> coils) {
+        Held low = coils.apply(set), high = coils.apply(Math.max(start, 2 * set));
+        for (int grow = 0; high.gap() < 0 && grow < HELD_ROUNDS; grow++) {
             low = high;
-            lowGap = highGap;
-            high = set + 2 * (high - set);
-            highGap = gap.applyAsDouble(high);
+            high = coils.apply(set + 2 * (high.inlet() - set));
         }
-        for (int round = 0; round < HELD_ROUNDS && highGap > HELD_SAME && highGap - lowGap > 0; round++) {
-            double middle = round % 3 == 2 ? 0.5 * (low + high) : high - highGap * (high - low) / (highGap - lowGap);
-            if (!(middle > low && middle < high)) middle = 0.5 * (low + high);
-            double g = gap.applyAsDouble(middle);
-            if (g >= 0) {
-                high = middle;
-                highGap = g;
-            } else {
-                low = middle;
-                lowGap = g;
-            }
+        for (int round = 0; round < HELD_ROUNDS && high.gap() > HELD_SAME && high.gap() - low.gap() > 0; round++) {
+            double from = low.inlet(), to = high.inlet();
+            double middle = round % 3 == 2 ? 0.5 * (from + to) : to - high.gap() * (to - from) / (high.gap() - low.gap());
+            if (!(middle > from && middle < to)) middle = 0.5 * (from + to);
+            var at = coils.apply(middle);
+            if (at.gap() >= 0) high = at;
+            else low = at;
         }
         return high;
     }

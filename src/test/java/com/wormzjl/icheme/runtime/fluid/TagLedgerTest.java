@@ -236,7 +236,7 @@ class TagLedgerTest {
         assertEquals(result.tagBoundaries().size(),there.tagBoundaries().size());
         for(int i=0;i<result.tagBoundaries().size();i++)assertEquals(result.tagBoundaries().get(i),again.tagBoundaries().get(i));
         // And presentation: padded to the longer list.
-        var presented=IslandSets.presented(new IslandCoordinator.Snapshot(1,0,result.graph(),new IslandClock.Snapshot(0,0,0,100),Optional.of(result),"READY"),MODEL,LONG);
+        var presented=new IslandSets.Presented().of(new IslandCoordinator.Snapshot(1,0,result.graph(),new IslandClock.Snapshot(0,0,0,100),Optional.of(result),"READY"),MODEL,LONG);
         assertEquals(moved.reservoirs().get(1).inventory().tags(),presented.graph().reservoirs().get(1).inventory().tags());
         assertEquals(there.tagBoundaries(),presented.lastResult().orElseThrow().tagBoundaries());
         // A tag amount on a compound the target list lacks is refused, never dropped.

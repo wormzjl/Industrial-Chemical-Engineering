@@ -63,6 +63,21 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     private static final int MAX_CELL = 512;
     /** The cell's tag for the layout it was placed by (batch 2026-11-13-codebase-review, E20): {@link ShapeRasterizer#layoutRevision}. */
     private static final String LAYOUT_REVISION = "LayoutRevision";
+    /**
+     * What a cell's tag holds of its own, apart from its structure's design. A name missing here costs a miss of
+     * {@link #DESIGNS}, never a wrong design.
+     */
+    private static final Set<String> CELL_FIELDS = Set.of("id", "x", "y", "z", "keepPacked", "Cell", "Nozzles", "NozzleFinishes", "Paint", DeviceNames.KEY,
+            LAYOUT_REVISION, "Box", "RoofLevel", "FluidIdentity", "Reactor", "Weeping", "PowerPort", "DataPort", "SensorIds", "AccessoryRevision", "Instruments",
+            "Sensors", "Fitting", "Relief", "ReliefFace");
+    /**
+     * The designs read from cell tags, by the tag without {@link #CELL_FIELDS} (batch 2026-12-23-codebase-optimization): the
+     * cells of a structure hold one shape, on both sides, and a cell sent again keeps it. {@link #readShape} is a function of
+     * its tag alone, so nothing here goes stale. Any thread.
+     */
+    private static final com.wormzjl.icheme.science.equipment.BoundedCache<CompoundTag, ShapeRepair.Read> DESIGNS = new com.wormzjl.icheme.science.equipment.BoundedCache<>(512);
+    /** The placed box of a cell saved before the box existed; never written. */
+    private static final int[] NO_BOX = new int[3];
     private @Nullable EquipmentShape shape;
     private int cellX, cellY, cellZ;
     private long nozzles;
@@ -77,6 +92,12 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      */
     private String name = com.wormzjl.icheme.science.equipment.DeviceName.NONE;
     private @Nullable ShapeRasterizer.CellKey key;
+    /** The cell's collision shape with the key it was built for, from the first query on ({@link #collision}). */
+    private @Nullable Solid solid;
+
+    private record Solid(ShapeRasterizer.CellKey key, net.minecraft.world.phys.shapes.VoxelShape shape) {
+    }
+
     /** The equipment's fluid identity, on its node cell only (0 elsewhere and while unregistered). */
     private long identity;
     private final com.wormzjl.icheme.runtime.instrument.Instrument.Metadata instruments=new com.wormzjl.icheme.runtime.instrument.Instrument.Metadata();
@@ -88,7 +109,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      * than the current one on load sends the vessel to {@link EquipmentStructure#refreshLater}.
      */
     private int layoutRevision;
-    private int[] box = new int[3];
+    private int[] box = NO_BOX;
     /**
      * The saved kind of a cell whose kind this build no longer has (owner decision D6, batch 2026-10-26-backward-compat):
      * the cell stays unbound, and its load removes its whole structure ({@link EquipmentStructure#removeRetiredLater}).
@@ -107,9 +128,10 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     private @Nullable FluidView lastView;
     /**
      * Server: the devices at this cell whose walls weep (batch 2026-11-16-fouling-corrosion, WP4), as the walls' cadence
-     * tells them; presentation state, never saved. Its emptiness rides on the update tag, sent only when it changes.
+     * tells them; presentation state, never saved. Its emptiness rides on the update tag, sent only when it changes. A set
+     * of its own only while a wall weeps.
      */
-    private final Set<Long> weeps = new java.util.HashSet<>();
+    private Set<Long> weeps = Set.of();
     /** Client: whether a wall of this cell weeps (its drips and weep loop, {@code WallWeeps}). */
     private boolean weeping;
     /**
@@ -175,8 +197,13 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
      */
     public void weeping(long device, boolean on) {
         boolean before = !weeps.isEmpty();
-        if (on) weeps.add(device);
-        else weeps.remove(device);
+        if (on) {
+            if (!before) weeps = new java.util.HashSet<>();
+            weeps.add(device);
+        } else if (before) {
+            weeps.remove(device);
+            if (weeps.isEmpty()) weeps = Set.of();
+        }
         if (before != !weeps.isEmpty() && level instanceof ServerLevel)
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 2);
     }
@@ -222,6 +249,11 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
     public static java.util.Collection<LoadedEquipment.Structure> clientStructures(Level level) {
         var index = CLIENT_STRUCTURES.get(level);
         return index == null ? List.of() : index.all();
+    }
+
+    /** Client: the structure this cell counts towards; null while the cell is not tracked. */
+    public LoadedEquipment.@Nullable Structure structure() {
+        return structure;
     }
 
     private void leaveStructure() {
@@ -588,6 +620,15 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         return key;
     }
 
+    /** Collision and outline shape of this cell ({@link EquipmentStructure#collision}); a full block while unbound. Any thread. */
+    public net.minecraft.world.phys.shapes.VoxelShape collision() {
+        var now = key;
+        if (now == null) return net.minecraft.world.phys.shapes.Shapes.block();
+        var held = solid;
+        if (held == null || held.key() != now) solid = held = new Solid(now, EquipmentStructure.collision(now));
+        return held.shape();
+    }
+
     public ShapeRasterizer.Cell cell() {
         return new ShapeRasterizer.Cell(cellX, cellY, cellZ);
     }
@@ -691,7 +732,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             if (nozzleFinishes[i] != Paint.BARE) nozzlePaintMask |= 1 << i;
         name = DeviceNames.read(tag, "equipment_compat at=" + worldPosition.toShortString());
         layoutRevision = EquipmentRefresh.STALE;
-        box = new int[3];
+        box = NO_BOX;
         identity = tag.getLong("FluidIdentity");
         lastView = null;
         roofLevel = tag.getFloat("RoofLevel");
@@ -705,7 +746,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         try {
             // A cell outside the box of the current layout stays bound until its vessel is refreshed (it was placed by
             // a larger one); the box it was placed by, when saved, bounds it.
-            int[] cell = tag.getIntArray("Cell"), placed = tag.contains("Box") ? tag.getIntArray("Box") : new int[3];
+            int[] cell = tag.getIntArray("Cell"), placed = tag.contains("Box") ? tag.getIntArray("Box") : NO_BOX;
             if (cell.length != 3 || !validSavedCell(cell[0], cell[1], cell[2]))
                 throw new IllegalArgumentException("Cell outside any vessel");
             if (placed.length != 3 || placed[0] < 0 || placed[1] < 0 || placed[2] < 0 || placed[0] > MAX_CELL || placed[1] > MAX_CELL || placed[2] > MAX_CELL)
@@ -718,7 +759,7 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
             // a retired kind is, its kind named with the first field it lacks.
             var below = !tag.contains("Box", net.minecraft.nbt.Tag.TAG_INT_ARRAY) ? "Box"
                     : !tag.contains(LAYOUT_REVISION, net.minecraft.nbt.Tag.TAG_INT) ? LAYOUT_REVISION : null;
-            var read = below == null ? readShape(tag) : belowBaseline(tag, below);
+            var read = below == null ? design(tag) : belowBaseline(tag, below);
             if (read.retired() != null) {
                 // Kept as saved until its structure is removed, so a save before then loses nothing of it.
                 retired = read.retired();
@@ -897,6 +938,15 @@ public final class EquipmentShellBlockEntity extends ModelledBlockEntity impleme
         } catch (IllegalArgumentException refused) {
             return false;
         }
+    }
+
+    /** A cell tag's design as {@link #readShape} reads it, one instance for every cell of the same design ({@link #DESIGNS}). */
+    static ShapeRepair.Read design(CompoundTag tag) {
+        var fields = new CompoundTag();
+        for (var name : tag.getAllKeys()) if (!CELL_FIELDS.contains(name)) fields.put(name, tag.get(name));
+        var read = DESIGNS.get(fields);
+        // The kept key is a copy: the tag stays its caller's.
+        return read != null ? read : DESIGNS.computeIfAbsent(fields.copy(), EquipmentShellBlockEntity::readShape);
     }
 
     /**

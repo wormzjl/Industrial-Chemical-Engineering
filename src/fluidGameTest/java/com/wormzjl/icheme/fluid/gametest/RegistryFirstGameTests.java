@@ -145,19 +145,22 @@ public final class RegistryFirstGameTests {
         var level = helper.getLevel();
         var world = FluidWorldAuthority.find(level.getServer()).orElseThrow();
         var pipe = ModBlocks.FLUID_PIPE.get().defaultBlockState();
+        // The game keeps every state of a block in memory, about 2 kB each: a pipe has its facing, its six faces and one fitting.
+        helper.assertTrue(pipe.getBlock().getStateDefinition().getPossibleStates().size() == 6 * 64 * FluidDeviceBlock.Fitting.values().length, "A pipe has more states than its facing, faces and one fitting");
+        helper.assertTrue(ModBlocks.FLUID_RESERVOIR.get().getStateDefinition().getPossibleStates().size() == 6 * 64, "A device block has more states than its facing and faces");
         var placed = List.of(
                 ModBlocks.FLUID_RESERVOIR.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.NORTH),
                 ModBlocks.FLUID_GENERATOR.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.EAST),
                 ModBlocks.FLUID_VOID.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.SOUTH),
                 ModBlocks.INLINE_FILTER.get().defaultBlockState().setValue(FluidDeviceBlock.FACING, Direction.WEST),
                 pipe.setValue(FluidDeviceBlock.FACING, Direction.UP),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.EAST).setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.OPEN),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.NORTH).setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.CLOSED),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.DOWN).setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.CHECK),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.EAST).setValue(FluidDeviceBlock.PRESSURE_CONTROL, true),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.WEST).setValue(FluidDeviceBlock.INLINE_FILTER, true),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.NORTH).setValue(FluidDeviceBlock.INLINE_MOVER, FluidDeviceBlock.InlineMover.PUMP),
-                pipe.setValue(FluidDeviceBlock.FACING, Direction.SOUTH).setValue(FluidDeviceBlock.INLINE_MOVER, FluidDeviceBlock.InlineMover.COMPRESSOR));
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.EAST).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.OPEN),
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.NORTH).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.CLOSED),
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.DOWN).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.CHECK),
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.EAST).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.PRESSURE_VALVE),
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.WEST).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.FILTER),
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.NORTH).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.PUMP),
+                pipe.setValue(FluidDeviceBlock.FACING, Direction.SOUTH).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.COMPRESSOR));
         var cells = new ArrayList<BlockPos>();
         String[] failure = {null};
         // Two blocks apart, so none connects.
@@ -209,7 +212,7 @@ public final class RegistryFirstGameTests {
                 .thenWaitUntil(() -> helper.assertTrue(charge.charged() && joined(world, ids[0], ids[3]), "Waiting for the charged line"))
                 .thenExecute(() -> {
                     // As the fitting item installs it: the block draws the glass, the accessory store holds it.
-                    level.setBlock(first, level.getBlockState(first).setValue(FluidDeviceBlock.SIGHT_GLASS, true).setValue(FluidDeviceBlock.SIGHT_GLASS_AXIS, Direction.Axis.Y), 3);
+                    level.setBlock(first, level.getBlockState(first).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.SIGHT_GLASS_Y), 3);
                     world.instruments().legacyInstalled(ids[1], Instrument.Type.SIGHT_GLASS);
                     for (long id : ids) {
                         var check = RegistryRealignment.realign(level, world, id);
@@ -217,7 +220,7 @@ public final class RegistryFirstGameTests {
                     }
                     // The block no longer draws the glass, its record kept: the fitting slot stays taken, and an in-line
                     // filter is refused before it reaches the store.
-                    FluidDeviceBlock.quietly(() -> level.setBlock(first, level.getBlockState(first).setValue(FluidDeviceBlock.SIGHT_GLASS, false), 3));
+                    FluidDeviceBlock.quietly(() -> level.setBlock(first, level.getBlockState(first).setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.NONE), 3));
                     if (failure[0] == null && !world.instruments().occupied(ids[1])) failure[0] = "a pipe whose record holds a sight glass is not occupied";
                     var fitter = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RegistryFirstFitter"));
                     fitter.setGameMode(GameType.SURVIVAL);
@@ -253,7 +256,7 @@ public final class RegistryFirstGameTests {
                     if (failure[0] == null && !level.getBlockState(east).is(ModBlocks.FLUID_RESERVOIR.get())) failure[0] = "the tank was not set back";
                     if (failure[0] == null && !((FluidDeviceBlockEntity) level.getBlockEntity(east)).name().equals("T-1 Charge tank")) failure[0] = "the set-back tank lost its name";
                     var glass = level.getBlockState(first);
-                    if (failure[0] == null && !(FluidDeviceBlock.hasSightGlass(glass) && glass.getValue(FluidDeviceBlock.SIGHT_GLASS_AXIS) != Direction.Axis.X))
+                    if (failure[0] == null && !(FluidDeviceBlock.hasSightGlass(glass) && FluidDeviceBlock.sightGlassAxis(glass) != Direction.Axis.X))
                         failure[0] = "the re-placed pipe does not show its sight glass across its run: " + glass;
                     for (int i = 0; i < ids.length && failure[0] == null; i++)
                         if (world.at(position(level, cells.get(i))).map(r -> r.device().id()).orElse(0L) != ids[i]) failure[0] = "the line's registrations changed at " + cells.get(i).toShortString();

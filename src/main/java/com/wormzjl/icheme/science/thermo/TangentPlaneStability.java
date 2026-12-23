@@ -167,7 +167,7 @@ public final class TangentPlaneStability {
      * @throws IllegalArgumentException for such a feed, or a state outside the kernel's domain
      */
     public Result test(double temperatureKelvin, double pressurePascal, double[] feed, Workspace workspace) {
-        return run(temperatureKelvin, pressurePascal, feed, null, workspace);
+        return run(temperatureKelvin, pressurePascal, feed, null, false, workspace);
     }
 
     /**
@@ -182,10 +182,21 @@ public final class TangentPlaneStability {
             throw new ThermoRefusal("The pressure must be positive and finite");
         }
         Objects.requireNonNull(workspace, "workspace");
-        return run(temperatureKelvin, pressurePascal, feed, filter, workspace);
+        return run(temperatureKelvin, pressurePascal, feed, filter, false, workspace);
     }
 
-    private Result run(double temperatureKelvin, double pressurePascal, double[] feed, TrialFilter filter, Workspace workspace) {
+    /**
+     * {@link #test(double, double, double[], Workspace)} for a caller that reads the verdict and the feed's root alone: a
+     * trial ends at its first point below {@code -instabilityTolerance}, which proves the instability, instead of
+     * converging. The verdict and the feed's root are the full test's, since such a trial can only end proven; the
+     * distance, the trial phase and the counts of an unstable feed are those of the point it stopped at.
+     */
+    public Result verdict(double temperatureKelvin, double pressurePascal, double[] feed, Workspace workspace) {
+        return run(temperatureKelvin, pressurePascal, feed, null, true, workspace);
+    }
+
+    private Result run(double temperatureKelvin, double pressurePascal, double[] feed, TrialFilter filter, boolean verdictOnly,
+                       Workspace workspace) {
         Objects.requireNonNull(workspace, "workspace");
         if (workspace.owner != kernel) throw new IllegalArgumentException("Workspace belongs to another kernel");
         Workspace w = workspace;
@@ -244,7 +255,7 @@ public final class TangentPlaneStability {
         boolean held = false;
         for (int trial = 0; trial < trialCount; trial++) {
             w.heldRoot = held;
-            Outcome outcome = runTrial(w, trial);
+            Outcome outcome = runTrial(w, trial, verdictOnly);
             trials++;
             Point end = w.current;
             held = trial == 0 && !held && outcome != Outcome.PROVEN && end.root == PengRobinsonKernel.Root.LIQUID;
@@ -298,7 +309,8 @@ public final class TangentPlaneStability {
                 w.evaluations, w.derivativeEvaluations, Double.POSITIVE_INFINITY);
     }
 
-    private Outcome runTrial(Workspace w, int trial) {
+    /** @param verdictOnly end the trial at its first point that proves instability ({@link #verdict}) */
+    private Outcome runTrial(Workspace w, int trial, boolean verdictOnly) {
         Point seed = w.current;
         PengRobinsonKernel.Root preferred;
         if (trial < 2) {
@@ -327,6 +339,7 @@ public final class TangentPlaneStability {
         }
         double threshold = -settings.instabilityTolerance();
         boolean proven = seed.distance < threshold;
+        if (proven && verdictOnly) return Outcome.PROVEN;
 
         // The first substitution step leaves the seed, whose absent entries have no finite logarithm.
         Point next = w.candidate;
@@ -346,6 +359,7 @@ public final class TangentPlaneStability {
         while (true) {
             Point p = w.current;
             if (p.distance < threshold) proven = true;
+            if (proven && verdictOnly) return Outcome.PROVEN;
             if (p.error < settings.convergenceTolerance() || newtonConverged) {
                 if (!proven && p.trivial < settings.trivialDistance()) {
                     // A converged trivial trial proves nothing by itself; the feed's own curvature decides.
@@ -362,7 +376,7 @@ public final class TangentPlaneStability {
                 newton = true;
             }
             boolean advanced = false;
-            if (newton && p.differentiated) {
+            if (newton && p.differentiable) {
                 double moved = newtonStep(w);
                 advanced = moved >= 0.0;
                 // Only an undamped step measures the distance to the solution.
@@ -426,13 +440,16 @@ public final class TangentPlaneStability {
     }
 
     /**
-     * One damped Newton step on {@code alpha = 2 sqrt(W)} from the current, differentiated point.
+     * One damped Newton step on {@code alpha = 2 sqrt(W)} from the current point, whose composition derivatives are formed
+     * here: only the points a step starts from need them (its mixing sums are mostly still in the kernel's workspace).
      *
      * @return the largest change of any {@code ln W_i} when a step was accepted, or {@code -1} when the Hessian
      *         is not positive definite or no halving decreased {@code tm}
      */
     private double newtonStep(Workspace w) {
         Point p = w.current;
+        PengRobinsonKernel.Derivatives derivatives = w.derivatives;
+        kernel.evaluateDerivatives(w.temperature, w.pressure, p.amounts, p.root, w.mixture, derivatives);
         int m = w.presentCount;
         double[] h = w.hessian;
         double[] roots = w.roots;
@@ -446,10 +463,10 @@ public final class TangentPlaneStability {
         }
         for (int a = 0; a < m; a++) {
             int i = w.present[a];
-            double[] rowI = p.derivatives.dLogPhiDnRowView(i);
+            double[] rowI = derivatives.dLogPhiDnRowView(i);
             for (int b = 0; b <= a; b++) {
                 int j = w.present[b];
-                double coupling = 0.5 * (rowI[j] + p.derivatives.dLogPhiDnRowView(j)[i]) * roots[a] * roots[b];
+                double coupling = 0.5 * (rowI[j] + derivatives.dLogPhiDnRowView(j)[i]) * roots[a] * roots[b];
                 h[a * m + b] = a == b ? 1.0 + 0.5 * p.gradient[i] + coupling : coupling;
             }
         }
@@ -489,17 +506,17 @@ public final class TangentPlaneStability {
         if (w.localStability == NOT_COMPUTED) {
             try {
                 kernel.evaluateDerivatives(w.temperature, w.pressure, w.feed, w.feedRoot, w.mixture,
-                        w.feedDerivatives);
+                        w.derivatives);
                 w.evaluations++;
                 w.derivativeEvaluations++;
                 int m = w.presentCount;
                 for (int a = 0; a < m; a++) w.roots[a] = Math.sqrt(w.feed[w.present[a]]);
                 for (int a = 0; a < m; a++) {
                     int i = w.present[a];
-                    double[] rowI = w.feedDerivatives.dLogPhiDnRowView(i);
+                    double[] rowI = w.derivatives.dLogPhiDnRowView(i);
                     for (int b = 0; b <= a; b++) {
                         int j = w.present[b];
-                        double coupling = 0.5 * (rowI[j] + w.feedDerivatives.dLogPhiDnRowView(j)[i])
+                        double coupling = 0.5 * (rowI[j] + w.derivatives.dLogPhiDnRowView(j)[i])
                                 * w.roots[a] * w.roots[b];
                         w.hessian[a * m + b] = a == b ? 1.0 + coupling : coupling;
                     }
@@ -518,6 +535,9 @@ public final class TangentPlaneStability {
      * Evaluates a trial point on its lower-Gibbs root (a held trial: on its preferred root) and fills its gradient {@code g_i = ln W_i + ln phi_i - d_i},
      * {@code tm}, the largest {@code |g_i|} and the squared log distance from the feed.
      *
+     * @param differentiate a Newton step may start from the point: note whether its root can be differentiated. The
+     *        derivatives themselves are formed by the step that reads them; the counts are of what was asked for here, a
+     *        derivative evaluation on each root the point stood on and, where the root was refused, the value evaluation
      * @param fromLogarithms take the amounts from {@code logAmounts}; otherwise they are already set
      */
     private void evaluate(Workspace w, Point c, PengRobinsonKernel.Root preferred, boolean differentiate,
@@ -536,24 +556,14 @@ public final class TangentPlaneStability {
         c.total = total;
         double t = w.temperature;
         double pressure = w.pressure;
-        c.differentiated = false;
+        PengRobinsonKernel.Evaluation chosen = c.first;
+        kernel.evaluate(t, pressure, c.amounts, preferred, w.mixture, chosen);
+        w.evaluations++;
+        boolean differentiable = differentiate;
         if (differentiate) {
-            try {
-                w.evaluations++;
-                w.derivativeEvaluations++;
-                kernel.evaluateDerivatives(t, pressure, c.amounts, preferred, w.mixture, c.derivatives);
-                c.differentiated = true;
-            } catch (IllegalStateException coalescing) {
-                // The root is too flat to differentiate; the value path below still evaluates it.
-            }
-        }
-        PengRobinsonKernel.Evaluation chosen;
-        if (c.differentiated) {
-            chosen = c.derivatives.evaluation();
-        } else {
-            kernel.evaluate(t, pressure, c.amounts, preferred, w.mixture, c.first);
-            w.evaluations++;
-            chosen = c.first;
+            w.derivativeEvaluations++;
+            differentiable = PengRobinsonKernel.differentiable(t, pressure, chosen);
+            if (!differentiable) w.evaluations++;
         }
         PengRobinsonKernel.Root root = preferred;
         if (!w.heldRoot && chosen.physicalRootCount() > 1) {
@@ -563,18 +573,14 @@ public final class TangentPlaneStability {
             if (w.residualGibbs(c.second, c.amounts, total) < w.residualGibbs(chosen, c.amounts, total)) {
                 root = other;
                 chosen = c.second;
-                if (c.differentiated) {
-                    try {
-                        w.evaluations++;
-                        w.derivativeEvaluations++;
-                        kernel.evaluateDerivatives(t, pressure, c.amounts, other, w.mixture, c.derivatives);
-                        chosen = c.derivatives.evaluation();
-                    } catch (IllegalStateException coalescing) {
-                        c.differentiated = false;
-                    }
+                if (differentiable) {
+                    w.evaluations++;
+                    w.derivativeEvaluations++;
+                    differentiable = PengRobinsonKernel.differentiable(t, pressure, chosen);
                 }
             }
         }
+        c.differentiable = differentiable;
         c.root = root;
         c.logPhi = chosen.logFugacityCoefficientsView();
         double distance = 1.0 - total;
@@ -609,22 +615,21 @@ public final class TangentPlaneStability {
         final double[] gradient;
         final PengRobinsonKernel.Evaluation first;
         final PengRobinsonKernel.Evaluation second;
-        final PengRobinsonKernel.Derivatives derivatives;
         double[] logPhi;
         double total;
         double distance;
         double error;
         double trivial;
         PengRobinsonKernel.Root root;
-        boolean differentiated;
+        /** Whether a Newton step may start here: asked for, and the root far enough from coalescence. */
+        boolean differentiable;
 
         Point(PengRobinsonKernel kernel, int count) {
             logAmounts = new double[count];
             amounts = new double[count];
             gradient = new double[count];
-            first = kernel.newEvaluation();
-            second = kernel.newEvaluation();
-            derivatives = kernel.newDerivativesWithoutHeatCapacity();
+            first = kernel.newEvaluationWithoutTemperatureTerms();
+            second = kernel.newEvaluationWithoutTemperatureTerms();
         }
     }
 
@@ -634,7 +639,8 @@ public final class TangentPlaneStability {
         private final PengRobinsonKernel.Workspace mixture;
         private final PengRobinsonKernel.Evaluation feedVapor;
         private final PengRobinsonKernel.Evaluation feedLiquid;
-        private final PengRobinsonKernel.Derivatives feedDerivatives;
+        /** The composition derivatives of the point whose Hessian is being built, a trial's or the feed's. */
+        private final PengRobinsonKernel.Derivatives derivatives;
         private final double[] feed;
         private final double[] logFeed;
         private final double[] reference;
@@ -668,9 +674,9 @@ public final class TangentPlaneStability {
             owner = kernel;
             count = kernel.componentCount();
             mixture = kernel.newWorkspace();
-            feedVapor = kernel.newEvaluation();
-            feedLiquid = kernel.newEvaluation();
-            feedDerivatives = kernel.newDerivativesWithoutHeatCapacity();
+            feedVapor = kernel.newEvaluationWithoutTemperatureTerms();
+            feedLiquid = kernel.newEvaluationWithoutTemperatureTerms();
+            derivatives = kernel.newDerivativesWithoutTemperatureTerms();
             feed = new double[count];
             logFeed = new double[count];
             reference = new double[count];

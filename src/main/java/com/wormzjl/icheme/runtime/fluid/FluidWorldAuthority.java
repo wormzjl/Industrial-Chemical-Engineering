@@ -124,6 +124,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** Complete immutable snapshots from the last bucket; bounded by loaded/open devices, never player replies. */
     private record PublishedMenu(com.wormzjl.icheme.network.FluidNetwork.MenuData data,long controlTopology) {}
     private final Map<Long,PublishedMenu> publishedMenuData=new HashMap<>();
+    /** The islands as the presentation reads last showed them on the world list; an island that publishes, replays or leaves is let go. */
+    private final IslandSets.Presented shownIslands=new IslandSets.Presented();
     /** The requested world-space displays, their watchers and what each last published (code base review R8, R9). */
     private final Displays displays=new Displays(this);
     /** What a placed, changed or removed device does to the ledger (code base review R8). */
@@ -3014,7 +3016,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public List<Long> pipeIds(long device){owned();var out=new ArrayList<Long>();for(var v:registry.pipeViews(device))out.add(v.pipeId());return out;}
     /** Diverter valves folded into a compiled pipe, ordered from the pipe's first node toward the second. */
     public List<PhysicalFluidTopology.DiverterWaypoint> pipeDiverters(long island,long pipe){owned();return registry.pipeDiverters(island,pipe);}
-    private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return IslandSets.presented(snapshot,runtime.coordinator().model(island),model);}
+    private IslandCoordinator.Snapshot onWorldList(long island,IslandCoordinator.Snapshot snapshot){return shownIslands.of(snapshot,runtime.coordinator().model(island),model);}
     /** {@code islands} caches island reads, so one bucket reads each island once however many of its devices it presents. */
     /**
      * One presented island's lookups for a bucket's views (code base review R2): its nodes and pipes by identity, each node's
@@ -3272,6 +3274,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         public void topology(String name,Set<UUID> events,Set<Long> affected,List<IslandCoordinator.Replacement> replacements,long committed,long online,
                              Map<Long,PassiveNetwork.Reservoir> additions,Set<Long> removals,Map<Long,InlineFilter> releasedFilters,Runnable commit) {
             runtime.topology(dimension(name),events,affected,replacements,model,committed,online,additions,removals,releasedFilters,commit);
+            affected.forEach(shownIslands::forget);
         }
         public boolean acceptsRecovery(UUID player){var online=server.getPlayerList().getPlayer(player);return online!=null&&online.getInventory().getFreeSlot()>=0;}
         @Override public boolean fouling(){return IChemE.integritySettings().fouling();}
@@ -3323,6 +3326,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** A certified island's materialisation: only accounting (the diagnostic observer) and the save mark need it.
      * It queues no view refresh of its own. */
     private void replayed(List<IslandCoordinator.Snapshot> changed) {
+        for(var island:changed)shownIslands.forget(island.id());
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         data.setDirty();
     }
@@ -3335,6 +3339,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             presentation.markIfLoaded(heat.partner());
     }
     private void published(List<IslandCoordinator.Snapshot> changed) {
+        for(var island:changed)shownIslands.forget(island.id());
         if(observer!=null){var timings=new HashMap<Long,IslandCoordinator.Metrics>();for(var island:changed)runtime.coordinator().metrics(island.id()).ifPresent(m->timings.put(island.id(),m));observer.accept(changed,Map.copyOf(timings));}
         // A phase hold has its own, rate-limited line with the full detail (phaseHeld); every other hold keeps this one.
         data.setDirty();var ids=new HashSet<Long>();for(var snapshot:changed){ids.add(snapshot.id());if(snapshot.status().startsWith("HELD")&&!snapshot.status().startsWith(com.wormzjl.icheme.runtime.ProcessSolveJobs.PHASE_HOLD)){IChemE.LOGGER.warn("fluid_island={} committed_tick={} status={}",snapshot.id(),snapshot.clock().committedTick(),snapshot.status());
@@ -3355,7 +3360,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
             });
         }
     }
-    @Override public void close(){owned();if(closed)return;closed=true;chunks.clear();publishedMenuData.clear();
+    @Override public void close(){owned();if(closed)return;closed=true;chunks.clear();publishedMenuData.clear();shownIslands.clear();
         // The tanks' glides and the chimneys' states are not cleared at close (as before R9); no watcher list is.
         displays.clearPublished();
         noise.clear();displays.clearWatches();runtime.close();data.setDirty();}

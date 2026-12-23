@@ -1,12 +1,31 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
-/** Validates and exposes the ledger's contiguous per-node residual/unknown block layout. */
+/**
+ * Validates and exposes the ledger's contiguous per-node residual/unknown block layout, and where each semantic unknown
+ * and row stands in it. One solve holds one layout, so every Jacobian of the solve reads these tables instead of looking
+ * the same identities up again (batch 2026-12-23-codebase-optimization).
+ */
 final class V3StageBlockLayout {
+    /** Stages of one colour stand this far apart: a residual row touches its own and the adjacent stages only. */
+    private static final int STAGE_COLOR_COUNT = 3;
+
     private final int[] starts;
     private final int[] sizes;
+    /** The node of each index, a row's and a column's alike. */
+    private final int[] nodes;
+    /** By node and component, -1 where the ledger holds no such column or row. */
+    private final int[][] liquidColumns;
+    private final int[][] vaporColumns;
+    private final int[][] equilibriumRows;
+    /** By node, -1 where the ledger holds no such column or row. */
+    private final int[] freeWaterColumns;
+    private final int[] saturationRows;
+    private final int[] energyRows;
+    private final int[][] columnGroups;
 
     V3StageBlockLayout(V3ColumnProblem problem) {
         problem = Objects.requireNonNull(problem, "problem");
@@ -37,11 +56,115 @@ final class V3StageBlockLayout {
             offset += expected;
         }
         if (offset != unknowns.size()) throw new IllegalArgumentException("V3 MESH ledger has trailing non-stage variables or equations");
+        int components = problem.activeComponentBasis().componentCount();
+        nodes = new int[offset];
+        liquidColumns = absent(starts.length, components);
+        vaporColumns = absent(starts.length, components);
+        equilibriumRows = absent(starts.length, components);
+        freeWaterColumns = absent(starts.length);
+        saturationRows = absent(starts.length);
+        energyRows = absent(starts.length);
+        for (int index = 0; index < offset; index++) {
+            V3DegreeOfFreedomLedger.UnknownId unknown = unknowns.get(index).id();
+            nodes[index] = unknown.node();
+            switch (unknown.family()) {
+                case LIQUID_COMPONENT_FLOW -> place(liquidColumns[unknown.node()], unknown.component(), index);
+                case VAPOR_COMPONENT_FLOW -> place(vaporColumns[unknown.node()], unknown.component(), index);
+                case FREE_WATER_FLOW -> place(freeWaterColumns, unknown.node(), index);
+                case TEMPERATURE -> { }
+            }
+            V3DegreeOfFreedomLedger.EquationId equation = equations[index];
+            switch (equation.family()) {
+                case VAPOR_LIQUID_EQUILIBRIUM -> place(equilibriumRows[equation.node()], equation.component(), index);
+                case WATER_SATURATION -> place(saturationRows, equation.node(), index);
+                case ENERGY_BALANCE -> place(energyRows, equation.node(), index);
+                case COMPONENT_MATERIAL_BALANCE -> { }
+            }
+        }
+        columnGroups = columnGroups(unknowns, components);
     }
 
     int nodeCount() { return starts.length; }
     int start(int node) { requireNode(node); return starts[node]; }
     int size(int node) { requireNode(node); return sizes[node]; }
+
+    /** The node a row or a column stands on. */
+    int node(int index) { return nodes[index]; }
+
+    /** The first index of the nodes coupled to {@code node}: its own and the adjacent ones. */
+    int coupledStart(int node) { return start(Math.max(0, node - 1)); }
+
+    /** One past the last index of the nodes coupled to {@code node}. */
+    int coupledEnd(int node) {
+        int last = Math.min(starts.length - 1, node + 1);
+        return start(last) + size(last);
+    }
+
+    /** The column of a liquid flow, or -1 where it is no unknown. */
+    int liquidColumn(int node, int component) { return liquidColumns[node][component]; }
+
+    /** The column of a vapour flow, or -1 where it is no unknown. */
+    int vaporColumn(int node, int component) { return vaporColumns[node][component]; }
+
+    /** The column of a tray's free water, or -1 where it is no unknown. */
+    int freeWaterColumn(int node) { return freeWaterColumns[node]; }
+
+    /** The vapour-liquid equilibrium row of a point, or -1 where it has none. */
+    int equilibriumRow(int node, int component) { return equilibriumRows[node][component]; }
+
+    /** The water-saturation row of a node, or -1 where it has none. */
+    int saturationRow(int node) { return saturationRows[node]; }
+
+    /** The energy row of a node, or -1 where it has none. */
+    int energyRow(int node) { return energyRows[node]; }
+
+    /**
+     * The distance-three stage colouring of the columns: residual rows touch only their own or adjacent stage, so equal
+     * local unknown slots on same-coloured stages have disjoint row support and may share one plus/minus evaluation.
+     * The groups stand in the order of their first column, each group's columns in ledger order. The caller never writes
+     * them.
+     */
+    int[][] columnGroups() { return columnGroups; }
+
+    private static int[][] columnGroups(List<V3DegreeOfFreedomLedger.Unknown> unknowns, int components) {
+        int families = V3DegreeOfFreedomLedger.UnknownFamily.values().length;
+        int[] groupOfSlot = absent(STAGE_COLOR_COUNT * families * (components + 1));
+        int[] groupOfColumn = new int[unknowns.size()];
+        int[] counts = new int[groupOfSlot.length];
+        int groupCount = 0;
+        for (int column = 0; column < groupOfColumn.length; column++) {
+            V3DegreeOfFreedomLedger.UnknownId id = unknowns.get(column).id();
+            int slot = (id.node() % STAGE_COLOR_COUNT * families + id.family().ordinal()) * (components + 1) + id.component() + 1;
+            if (groupOfSlot[slot] < 0) groupOfSlot[slot] = groupCount++;
+            groupOfColumn[column] = groupOfSlot[slot];
+            counts[groupOfColumn[column]]++;
+        }
+        int[][] groups = new int[groupCount][];
+        for (int group = 0; group < groupCount; group++) groups[group] = new int[counts[group]];
+        Arrays.fill(counts, 0);
+        for (int column = 0; column < groupOfColumn.length; column++) {
+            int group = groupOfColumn[column];
+            groups[group][counts[group]++] = column;
+        }
+        return groups;
+    }
+
+    private static int[] absent(int size) {
+        int[] indexes = new int[size];
+        Arrays.fill(indexes, -1);
+        return indexes;
+    }
+
+    private static int[][] absent(int nodeCount, int components) {
+        int[][] indexes = new int[nodeCount][];
+        for (int node = 0; node < nodeCount; node++) indexes[node] = absent(components);
+        return indexes;
+    }
+
+    private static void place(int[] indexes, int slot, int index) {
+        if (indexes[slot] >= 0) throw new IllegalArgumentException("V3 MESH ledger holds one identity twice");
+        indexes[slot] = index;
+    }
 
     private static void validateUnknownBlock(
             List<V3DegreeOfFreedomLedger.Unknown> unknowns, V3ColumnProblem problem, int node, int start, int size) {

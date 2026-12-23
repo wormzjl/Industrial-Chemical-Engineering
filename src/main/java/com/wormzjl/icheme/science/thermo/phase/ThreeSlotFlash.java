@@ -136,11 +136,11 @@ final class ThreeSlotFlash {
         w.tieLine = Double.NaN;
         w.seedDistance = Double.NaN;
         // d_i of the feed on its stability root: the Newton finish's reference.
-        kernel.evaluate(t, w.pressure, material.z, feed.feedRoot(), w.mixture, w.first);
+        kernel.evaluate(t, w.pressure, material.z, feed.feedRoot(), w.mixture, w.valueFirst);
         w.kernelEvaluations++;
         for (int a = 0; a < material.presentCount; a++) {
             int i = material.present[a];
-            w.reference[i] = DeterministicMath.log(material.z[i]) + w.first.logFugacityCoefficient(i);
+            w.reference[i] = DeterministicMath.log(material.z[i]) + w.valueFirst.logFugacityCoefficient(i);
         }
         while (true) {
             if (!slotSubstitution(t, material, w)) return FAILED;
@@ -790,7 +790,7 @@ final class ThreeSlotFlash {
             newtonStep = new double[dimension];
             newtonScale = new double[dimension];
             for (int k = 0; k < SLOT_COUNT; k++) {
-                derivatives[k] = owner.kernel.newDerivativesWithoutHeatCapacity();
+                derivatives[k] = owner.kernel.newDerivativesWithoutTemperatureTerms();
                 states[k] = owner.evaluator.newState();
             }
         }

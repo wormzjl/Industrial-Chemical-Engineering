@@ -41,6 +41,8 @@ import java.util.concurrent.CompletableFuture;
 public final class NameplateRenderer {
     /** Beyond this many blocks no plate is drawn: its text no longer reads. */
     public static final double RANGE = 32;
+    /** How far past {@link #RANGE} a structure's plate is looked for, so it is found before it can be read. */
+    private static final double AHEAD = 32;
     private static final ResourceLocation WHITE = ResourceLocation.fromNamespaceAndPath(IChemE.MOD_ID, "textures/misc/instrument.png");
     private static final RenderType TYPE = RenderType.entitySolid(WHITE);
     /** The look: a light plate, a dark frame and dark text (P1). */
@@ -68,7 +70,9 @@ public final class NameplateRenderer {
         for (var cell : EquipmentShellBlockEntity.clientNamedCells()) {
             var shape = cell.shape();
             var origin = cell.origin();
-            if (cell.getLevel() != level || cell.isRemoved() || shape == null || origin == null || cell.name().isEmpty()) continue;
+            var structure = cell.structure();
+            if (cell.getLevel() != level || cell.isRemoved() || shape == null || origin == null || structure == null || cell.name().isEmpty()) continue;
+            if (structure.distanceSqr(camera.x, camera.y, camera.z) > (RANGE + AHEAD) * (RANGE + AHEAD)) continue;
             var plate = PLATES.computeIfAbsent(shape, s -> CompletableFuture.supplyAsync(() -> Nameplate.of(s), Util.backgroundExecutor())).getNow(Optional.empty());
             if (plate.isEmpty()) continue;
             var p = plate.get();

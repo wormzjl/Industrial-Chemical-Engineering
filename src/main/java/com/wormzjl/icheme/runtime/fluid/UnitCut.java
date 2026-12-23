@@ -362,6 +362,6 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     }
 
     final TagSet less(TagSet a, TagSet b) {
-        return tags.set(tags.less(a.kg(), b.kg()));
+        return tags.adopt(tags.less(a.kg(), b.kg()));
     }
 }

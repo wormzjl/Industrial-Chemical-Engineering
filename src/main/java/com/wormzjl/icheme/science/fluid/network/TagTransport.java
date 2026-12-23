@@ -132,10 +132,10 @@ public final class TagTransport {
      * ({@link IllegalStateException} naming {@code what}); a smaller one is set to 0 and the amount that creates booked as
      * entered at the node ({@code roundoff}), so the balance stays closed. A row {@code t} with {@code signed[t]} (an account,
      * WP4d-1) is linear in its right-hand side, a debt included: its amounts are taken as solved, never set to 0 or booked
-     * as roundoff ({@code signed} null: none).
+     * as roundoff ({@code signed} null: none). {@code factors} keeps the LU storage and ordering of the systems of one pass:
+     * its carriers and tag classes share a few patterns, those of the links their scope moves on.
      */
-    static Solved solve(Rows rows, double[][] b, String what) { return solve(rows, b, what, null); }
-    static Solved solve(Rows rows, double[][] b, String what, boolean[] signed) {
+    static Solved solve(Rows rows, double[][] b, String what, boolean[] signed, ConservativeTransport.Workspace factors) {
         int n = rows.nodes(), links = rows.donor().length, kinds = rows.removed().length;
         var keep = new double[n]; var share = new double[links]; var lost = new double[kinds][n]; var outgoing = rows.outgoing();
         double[] loss = rows.loss(), conversion = rows.conversion(), reactShare = loss == null ? null : new double[n];
@@ -207,7 +207,7 @@ public final class TagTransport {
             }
             at = Arrays.copyOf(at, next); values = Arrays.copyOf(values, next);
             try {
-                amounts = SparseLuSolver.factor(SparseMatrix.adopting(n, offsets, at, values)).solveMultiple(b, SparseLuSolver.Verification.UNTIL_VERIFIED);
+                amounts = factors.factor(SparseMatrix.adopting(n, offsets, at, values)).solveMultiple(b, SparseLuSolver.Verification.UNTIL_VERIFIED);
             } catch (SparseLuSolver.SolveFailure failure) {
                 throw new IllegalStateException("Tag transport of " + what + " failed: " + failure.getMessage(), failure);
             }
@@ -473,7 +473,8 @@ public final class TagTransport {
         boolean[] spent = null;
         if (model.cracking() != null && !plan.passageIds().isEmpty()) { spent = new boolean[tagCount]; for (int t : model.cracking().spent()) spent[t] = true; }
         var pass = new Pass(model, nodes, n, carriers, tagCount, fixed, junction, start, held, donor, receiver, outgoing, moved, removed, added,
-                heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>(), spent, spent == null ? null : new double[carriers][links]);
+                heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>(), spent, spent == null ? null : new double[carriers][links],
+                new ConservativeTransport.Workspace(com.wormzjl.icheme.science.fluid.SolverOwnership.confinedToCurrentThread()));
         // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system. T2: each part
         // reads the vessel's moles as the parts before it left them (the cracking part reads what the solid part left).
         var exchanged = new HashMap<Integer, double[]>();
@@ -532,7 +533,7 @@ public final class TagTransport {
                 var debts = new boolean[tags.size()];
                 for (int m = 0; m < debts.length; m++) debts[m] = signed.get(m);
                 var rows = new Rows(n, fixed, junction, system.held, system.removed, donor, receiver, system.moved, heldTotal, removedTotal, movedTotal, outgoing);
-                var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")", debts);
+                var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")", debts, pass.factors);
                 if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves, tags.size()); }
                 for (int m = 0; m < tags.size(); m++) pass.book(tags.get(m), c, solved, m);
             }
@@ -581,7 +582,8 @@ public final class TagTransport {
     private record Pass(TagModel model, List<PassiveNetwork.Reservoir> nodes, int n, int carriers, int tagCount, boolean[] fixed, boolean[] junction,
                         double[][][] start, double[][][] held, int[] donor, int[] receiver, int[][] outgoing, double[][][] moved, double[][][][] removed,
                         EnumMap<BoundaryTransfer.Kind, double[][]> added, double[] heldTotal, double[][] removedTotal, double[] movedTotal,
-                        double[][][] end, TreeMap<Key, double[][]> booked, boolean[] spent, double[][] spentPassed) {
+                        double[][][] end, TreeMap<Key, double[][]> booked, boolean[] spent, double[][] spentPassed,
+                        ConservativeTransport.Workspace factors) {
         /** The rows of carrier {@code c} in the scope of {@code tagClass}. */
         Scoped system(int c, TagKind.TagClass tagClass) {
             int links = donor.length;
@@ -1020,7 +1022,7 @@ public final class TagTransport {
             if (!holds) { double net = source - lost[0]; if (net >= 0) made[t] += net; else used[t] -= net; return; }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
                     pass.movedTotal, pass.outgoing, loss, conversion);
-            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", cracking)", new boolean[]{false});
+            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", cracking)", new boolean[]{false}, pass.factors);
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);
             double self = lost[0];
@@ -1238,7 +1240,7 @@ public final class TagTransport {
         }
 
         private void solveSalt(SaltSystem s, int t, int c) {
-            s.solved = solve(s.rows, new double[][]{s.b}, "carrier " + c + " (" + pass.model.tags().get(t).id() + ", salt)", new boolean[]{pass.model.accountAt(t)});
+            s.solved = solve(s.rows, new double[][]{s.b}, "carrier " + c + " (" + pass.model.tags().get(t).id() + ", salt)", new boolean[]{pass.model.accountAt(t)}, pass.factors);
             if (s.solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
         }
 
@@ -1326,7 +1328,7 @@ public final class TagTransport {
             }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
                     pass.movedTotal, pass.outgoing, loss, conversion);
-            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", alone)", new boolean[]{model.accountAt(t)});
+            var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", alone)", new boolean[]{model.accountAt(t)}, pass.factors);
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);
             if (solved.reacted() != null) for (int i = 0; i < n; i++) if (solved.reacted()[0][i] > 0) react(t, c, i, solved.reacted()[0][i]);

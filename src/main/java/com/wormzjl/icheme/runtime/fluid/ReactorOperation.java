@@ -662,7 +662,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         static TagSet times(TagSet set, double share, TagModel model) {
             var kg = set.kg();
             for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= share;
-            return model.set(kg);
+            return model.adopt(kg);
         }
     }
 

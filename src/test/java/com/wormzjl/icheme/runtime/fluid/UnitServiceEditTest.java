@@ -43,8 +43,8 @@ final class UnitServiceEditTest {
         var constructed=ledger.snapshot().constructed().moles();
         assertEquals(.5,constructed[0],1e-15,"the overdraw's moles, constructed");
         assertEquals(.25,constructed[1],1e-15,"the reversed void's moles, constructed");
-        long version=ledger.version();ledger.minted(new double[n]);
-        assertEquals(version,ledger.version(),"an empty record books nothing");
+        var before=ledger.snapshot();ledger.minted(new double[n]);
+        assertSame(before,ledger.snapshot(),"an empty record books nothing");
     }
 
     /**

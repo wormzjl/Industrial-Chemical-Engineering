@@ -27,6 +27,17 @@ class FluidDeviceSpecDomainTest {
                 new PipeResistance.Geometry(1,.05,.000045,0),new FlowControl.Passive()).build();
     }
 
+    /** Pure compositions share one array (batch 2026-12-23-codebase-optimization): neither the array given in nor one read out is it. */
+    @Test void aPureCompositionIsNeverTheCallersArray() {
+        var given=nitrogen();for(int i=0;i<given.length;i++)given[i]*=4;
+        var spec=new FluidDeviceSpec(1,300,101325,given);given[0]=7;spec.composition()[0]=7;
+        assertArrayEquals(nitrogen(),spec.composition(),0);assertArrayEquals(nitrogen(),new FluidDeviceSpec(1,300,101325,nitrogen()).composition(),0);
+        assertEquals(new FluidDeviceSpec(1,300,101325,nitrogen()),spec);assertEquals(given.length,spec.components());
+        var mixed=nitrogen();mixed[0]+=1;mixed[1]+=2;double sum=0;for(double x:mixed)sum+=x;
+        var held=new FluidDeviceSpec(1,300,101325,mixed).composition();
+        for(int i=0;i<mixed.length;i++)assertEquals(mixed[i]/sum,held[i]);
+    }
+
     /** A void holds nitrogen at its settings; a reservoir is placed empty (owner decision D54), so its settings name no
      * fluid to check. */
     @Test void aNitrogenVoidAt200KelvinIsValidAndOneAt50KelvinIsRefusedByTheInputBoxWhileAReservoirIsPlacedEmpty() {

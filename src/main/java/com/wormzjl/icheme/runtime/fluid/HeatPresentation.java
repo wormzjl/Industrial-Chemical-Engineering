@@ -54,10 +54,10 @@ final class HeatPresentation {
 
     /** {@code heat}, the view of side {@code id}, with its actuator, effort and limit, the unit's ports and its lines. */
     static FluidView.Heat complete(FluidView.Heat heat,long id,HeatUnit unit,@Nullable HeatLaw law,Source source) {
-        var ports=new ArrayList<FluidView.Port>(ports(id,unit,source));
+        var ownPorts=ports(id,unit,source);var ports=new ArrayList<FluidView.Port>(ownPorts);
         var partner=unit.partner()==0?null:source.registration(unit.partner());
-        if(partner!=null&&partner.device().heat()!=null)
-            for(var p:ports(unit.partner(),partner.device().heat(),source))if(ports.stream().noneMatch(q->q.role().equals(p.role())))ports.add(p);
+        var otherPorts=partner==null||partner.device().heat()==null?List.<FluidView.Port>of():ports(unit.partner(),partner.device().heat(),source);
+        for(var p:otherPorts)if(ports.stream().noneMatch(q->q.role().equals(p.role())))ports.add(p);
         var lines=lines(id,unit,partner==null?null:partner.device().heat(),source);
         String limit=law instanceof HeatSide side?side.limit().name():law instanceof AirCooled cooled?cooled.limit().name():"NONE";
         String actuator;Double effort;
@@ -87,16 +87,16 @@ final class HeatPresentation {
         }
         heat=heat.with(actuator,effort,limit,ports,lines);
         if(unit.unit()!=HeatSides.Unit.EXCHANGER)return heat;
-        var own=exchangerSide(id,unit,source);
+        var own=exchangerSide(id,unit,ownPorts,source);
         var otherHeat=partner==null?null:partner.device().heat();
-        var other=otherHeat==null?null:exchangerSide(unit.partner(),otherHeat,source);
+        var other=otherHeat==null?null:exchangerSide(unit.partner(),otherHeat,otherPorts,source);
         boolean tube=unit.side()==HeatSides.Side.TUBE;
         var settings=unit.fittedBypass()?unit.trim():otherHeat!=null&&otherHeat.fittedBypass()?otherHeat.trim():null;
         return heat.withExchanger(new FluidView.Exchanger(unit.exchangerBypass(),tube?own:other,tube?other:own,settings));
     }
 
-    /** The two plant nozzles are distinct from a fitted bypass's tees. Read all from this side's one accepted interval. */
-    private static FluidView.ExchangerSide exchangerSide(long id,HeatUnit unit,Source source) {
+    /** The two plant nozzles are distinct from a fitted bypass's tees. Read all from this side's one accepted interval; {@code ports} are the side's ({@link #ports}). */
+    private static FluidView.ExchangerSide exchangerSide(long id,HeatUnit unit,List<FluidView.Port> ports,Source source) {
         var island=source.island(id);
         var result=island==null?null:island.lastResult().orElse(null);
         FluidView.Port nozzleIn=null,nozzleOut=null,inlet=null,outlet=null;
@@ -111,8 +111,10 @@ final class HeatPresentation {
             for(int i=0;i<graph.pipes().size();i++) {
                 var pipe=graph.pipes().get(i);
                 if(pipe.id()!=identity)continue;
-                nozzleIn=port(roles[0],graph.reservoirs().get(pipe.first()),flows[i],source);
-                nozzleOut=port(roles[1],graph.reservoirs().get(pipe.second()),flows[i],source);
+                // A side's two ports are its nozzles, at its pipe's flow; a kettle's shell's are its connections.
+                boolean nozzles=!unit.pool()&&graph.reservoirs().get(pipe.first()).id()==id;
+                nozzleIn=nozzles?ports.getFirst():port(roles[0],graph.reservoirs().get(pipe.first()),flows[i],source);
+                nozzleOut=nozzles?ports.getLast():port(roles[1],graph.reservoirs().get(pipe.second()),flows[i],source);
                 duty=ExchangerCoupling.heat(result,identity)/result.advancedSeconds();
                 if(pipe.heat() instanceof HeatSide law&&law.conductance()!=null) {
                     ua=law.conductance().ua();
