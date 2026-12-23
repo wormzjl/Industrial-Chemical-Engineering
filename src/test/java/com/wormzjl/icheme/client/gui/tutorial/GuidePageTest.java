@@ -29,7 +29,14 @@ class GuidePageTest {
     static final Measure M = Measure.fixed(6);
     static final int[][] SIZES = {{GuidePage.DESIGN_WIDTH, GuidePage.DESIGN_HEIGHT}, {312, 232}};
 
+    /** The English lines, read once: a page asks for hundreds. */
+    private static final Function<String, String> ENGLISH = readEnglish();
+
     static Function<String, String> english() {
+        return ENGLISH;
+    }
+
+    private static Function<String, String> readEnglish() {
         try (var in = GuidePageTest.class.getResourceAsStream("/assets/icheme/lang/en_us.json")) {
             var json = JsonParser.parseReader(new InputStreamReader(Objects.requireNonNull(in), StandardCharsets.UTF_8)).getAsJsonObject();
             Map<String, String> lang = new HashMap<>();
