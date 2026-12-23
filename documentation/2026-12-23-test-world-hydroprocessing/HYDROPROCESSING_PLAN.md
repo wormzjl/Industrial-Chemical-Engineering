@@ -104,7 +104,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 6 | A sizing sheet loses the feed's sulfur: vacuum products carry no tags (`tags=false`) on the sheet, though the world's do. | PROBE + READ. | Not needed by these units any more, but wrong for a player who reads the sheet: `CrudeUnitPlant.Residue` gains the crude sheet's tags per carrier; the vacuum sheet's feed states them, without the crude's salt targets. |
 | 7 | The equilibrium engine refuses residue effluent at 149 bar and 89 °C ("a further fluid phase is not excluded"). No stream stands there: E-402's rating asks for it on its way to the coldest temperature possible. | PROBE, a warning on 2 of 5 U-400 sheets. In the world the exchanger's heat law may ask the same and hold the unit (EXPECTED). | Trace first: a real third liquid, or a wrong answer beside fault 1. Then the engine answers it, or the rating stops at the last answered state. |
 | 8 | A metered valve or a set-flow compressor, then a valve that holds its upstream pressure: the network is held on its first step. | Met in P4a, measured: 12 of 12 cases hold; the reverse order runs. `ControlConstraints.series` lets one of the two regulate, a rule made for a flow regulator downstream of the pressure valve. | The rule keeps to the order it was made for. With the meter upstream both regulate: two valves, two unknowns. Built in P4a. |
-| 9 | A pipe junction keeps a fixed mass of fluid. Where hydrogen follows oil, it fills with as many kilograms of hydrogen as it held of oil, a hundred times the moles. | Met in P4a, measured: with the oil off for 600 ticks, four junctions took about 6,500 mol out of D-301, which fell from 47 to 34.5 bar. The next edit drops them unbooked. | The mass follows what the junction holds, booked on its outflow. The owner's decision D46 (2026-10-13, "no re-size rule") stands against it, so: prototype, numbers, then the owner decides. |
+| 9 | A pipe junction keeps a fixed mass of fluid. Where hydrogen follows oil, it fills with as many kilograms of hydrogen as it held of oil, a hundred times the moles. | Met in P4a, measured: with the oil off for 600 ticks, four junctions took about 6,500 mol out of D-301, which fell from 47 to 34.5 bar. The next edit drops them unbooked. In the plant (P4r) three junctions round A-301 hold 627 kg of water each and hand it on in place of the gas: the start fails. | The mass follows what the junction holds, booked on its outflow. The owner's decision D46 (2026-10-13, "no re-size rule") stands against it, so: prototype, numbers, then the owner decides. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
 partly); no amine absorber, so U-400's recycle gas holds about 10 % hydrogen sulfide; the cracking law makes no C1 to C3.
@@ -219,14 +219,15 @@ U-400 and U-500, after P1 and P2a. Its files: `HydroUnitSheets`, `HydroCatalysts
    | water in a boot | an automated shutoff valve, on/off from the `level_boot` sensor, a metered valve in series at 1.5 times the wash water: every modulating level law refuses that sensor (`HoldLaws` 140, 190, 223, 286). `YardKit.fit` gains the mount |
    | D-302 and D-504 | the column's feed valve: hosted level loop on the column, on once the column takes feed |
    | effluent bypass of E-401, E-501, E-503, E-505 | cascade template: temperature of the heated oil sets the bypass flow |
-   | compressor | frame with `PlantBuilder.motor(vessel, kW, poles, speed)`: K-301 160 kW at 800 rpm, K-401 450 at 800, K-501 450 at 738, K-502 500 at 873; its drive on a set flow over a data cable, by a new helper beside `hold`, which takes no frame |
+   | compressor | frame with `PlantBuilder.motor(vessel, kW, poles, speed)`: K-301 160 kW at 480 rpm (P4r: at 800 rpm it stalled, because the set flow needs 478 rpm, where that motor gives 95 kW). K-401, K-501 and K-502, planned at 800, 738 and 873 rpm, are based at their set flow's speed too, checked in P5 and P6; its drive on a set flow over a data cable, by a new helper beside `hold`, which takes no frame |
    | H-502 on loss of oil | an automated shutoff valve in its fuel line, on/off from a flowmeter on P-502: no controller can write a fired heater's set |
    | reflux pump of T-301, T-501 | `Rig.layout` cables its motors by a new option: today only a preheat or vacuum rig does |
 
 4. Review world `review-hydro-loop`: P-301 to D-302 with R-301, no column. The feed is a generator holding the diesel at 3.0 bar, over the 2.6 bar it boils at.
-5. Start: valves; joints; catalyst; pressurise with the make-up valve wide open to 95 % of the set; compressor; beds on hydrogen at no more
+5. Start: valves; joints; catalyst; level loops and boot drains on (P4r: a shutoff valve no program works stands open and lets the hydrogen out);
+   pressurise with the make-up valve wide open to 95 % of the set, held until the drum is within 10 K of 45 °C (filling heats its gas to about 140 °C); compressor; beds on hydrogen at no more
    than 230 °C (above it the gas strips the catalyst's sulfur, about 7 % an hour of play); oil at 50 %; heaters to their set; 100 % once the reactor
-   converts and the feed/effluent exchanger is within 10 K of its duty; levels.
+   converts and the feed/effluent exchanger is within 10 K of its duty.
 
 ### P4b. U-300 whole
 
