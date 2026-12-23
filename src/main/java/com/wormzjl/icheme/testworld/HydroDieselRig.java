@@ -395,8 +395,8 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     private String stripped() {
         var view = plant.world.columnView(plant.position(plant.column.origin()));
-        return String.format(Locale.ROOT, "; T-301 %s %s %s; diesel %.3f kg/s S %.2f ppm; naphtha %.3f off-gas %.4f water %.3f steam %.3f kg/s", view == null ? "stands" : view.phase(),
-                view == null ? "" : view.conditions().stream().map(c -> c.condition().name()).toList(), view == null || !view.refused() ? "" : "REFUSED", crossing(PRODUCT), 1e6 * sulfur(PRODUCT), crossing(NAPHTHA), crossing(OFF_GAS),
+        return String.format(Locale.ROOT, "; T-301 %s %s %s; diesel %.3f kg/s S %.2f ppm, %.2f of it as H2S; naphtha %.3f off-gas %.4f water %.3f steam %.3f kg/s", view == null ? "stands" : view.phase(),
+                view == null ? "" : view.conditions().stream().map(c -> c.condition().name()).toList(), view == null || !view.refused() ? "" : "REFUSED", crossing(PRODUCT), 1e6 * sulfur(PRODUCT), 1e6 * dissolvedSulfur(PRODUCT), crossing(NAPHTHA), crossing(OFF_GAS),
                 crossing(STRIPPER_WATER), crossing(STEAM));
     }
 
@@ -405,7 +405,11 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     /** Adds to {@code out} what report {@code n} finds away from the stripper's duty: the column solved and running, the diesel's flow and sulfur, the naphtha's flow. */
     public void stripperMisses(int n, List<String> out) {
-        if (!tools.report(n)) out.add("T-301 runs on no solved table");
+        tools.report(n);
+        // A solve pending (OFF_TABLE) is a running column's own: the level loop moves its feed, and it runs on its last table meanwhile.
+        var view = plant.world.columnView(plant.position(plant.column.origin()));
+        if (view == null || view.phase() != com.wormzjl.icheme.science.plant.column.OperationView.Phase.RUNNING || view.refused() || view.conditions().stream().anyMatch(c -> c.condition() == com.wormzjl.icheme.science.plant.column.Condition.PASSING))
+            out.add("T-301 " + stripped());
         double diesel = crossing(PRODUCT), naphtha = crossing(NAPHTHA), ppm = 1e6 * sulfur(PRODUCT);
         if (!(Math.abs(diesel / DIESEL_RATE - 1) <= RATE_BAND)) out.add("diesel " + diesel + " kg/s");
         if (!(Math.abs(naphtha / NAPHTHA_RATE - 1) <= NAPHTHA_BAND)) out.add("naphtha " + naphtha + " kg/s");

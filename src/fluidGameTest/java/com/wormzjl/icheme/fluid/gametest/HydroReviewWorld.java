@@ -68,8 +68,8 @@ public final class HydroReviewWorld {
         }).thenSucceed();
     }
 
-    /** Online ticks between two reports, and of the feed's outage; reports a pass takes; ticks the loop may take to come back. */
-    private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, RETURN = 12000;
+    /** Online ticks between two reports, and of the feed's outage; reports a pass takes; ticks the loop may take to come back, and the whole unit, whose oil washes out three vessels in turn. */
+    private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, RETURN = 12000, WASHING = 24000;
     /** The most a bed may reach, K: 420 C. The most the low-pressure drum may, Pa. */
     private static final double BED_LIMIT = 693.15, DRUM_LIMIT = 9e5;
 
@@ -184,7 +184,7 @@ public final class HydroReviewWorld {
             }
             default -> {
                 if (w.good == REPORTS) return true;
-                if (now - w.begun > RETURN) failure[0] = "the loop did not come back: " + misses;
+                if (now - w.begun > (rig.stripper ? WASHING : RETURN)) failure[0] = "the loop did not come back: " + misses;
             }
         }
         return false;

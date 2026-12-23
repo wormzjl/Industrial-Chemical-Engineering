@@ -796,6 +796,12 @@ public class HydroUnitRig {
         return s == null ? Double.NaN : s[0] + s[1];
     }
 
+    /** Of {@link #sulfur}, the dissolved hydrogen sulfide's part, kg/kg. */
+    public double dissolvedSulfur(String stream) {
+        var s = sulfur.get(tools.id(ends.get(stream)));
+        return s == null ? Double.NaN : s[1];
+    }
+
     /** What the plant's column holds in its accounts, kg; 0 while it stands. */
     public double columnHeld() {
         var unit = plant.world.column(plant.position(plant.column.origin()));
