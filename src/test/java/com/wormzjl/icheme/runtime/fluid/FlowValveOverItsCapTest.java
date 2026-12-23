@@ -1,6 +1,5 @@
 package com.wormzjl.icheme.runtime.fluid;
 
-import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
@@ -16,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>Expected: at the velocity cap of 100 m/s the line passes 4.5 kg/m3 x 4.91e-4 m2 x 100 m/s = 0.22 kg/s, so the valve stands
  * open and the line carries that. The law of the open line, without the cap, gives 3.0 kg/s, over the set: read alone it reopened
- * the valve regulating, a pass with no root, and the solve's second start began with the same valve shut as the first.
+ * the valve regulating, a pass with no root, and the solve's second start began with the same valve shut as the first. The third
+ * begins with it open.
  */
 class FlowValveOverItsCapTest {
     private static final int Y = 66;
@@ -53,17 +53,9 @@ class FlowValveOverItsCapTest {
         var before = (FlowControl.ControlValve) was.device().control();
         // The same revision: a control whose settings a controller moves keeps its line, and the solve starts from the point it carries.
         var after = new FlowControl.ControlValve(before.source(), before.targetPressure(), SET, before.volumeTarget(), before.sensor(), before.revision());
-        boolean counted = SolverDiagnostics.ENABLED;
-        SolverDiagnostics.ENABLED = true;
-        try {
-            long failures = SolverDiagnostics.valveFailureOpenings.sum();
-            w.registry.submit(List.of(new WorldTopologyLedger.Edit(valve, new WorldTopologyLedger.Registration(was.device().withControl(after), was.spec(), was.revision() + 1))), w.ledger.nextIdentity(), null);
-            w.runTo(800);
-            assertTrue(w.held.isEmpty(), "the valve opened: " + w.held);
-            assertEquals(0, SolverDiagnostics.valveFailureOpenings.sum() - failures, "no pass tried to regulate more than the line passes");
-        } finally {
-            SolverDiagnostics.ENABLED = counted;
-        }
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(valve, new WorldTopologyLedger.Registration(was.device().withControl(after), was.spec(), was.revision() + 1))), w.ledger.nextIdentity(), null);
+        w.runTo(800);
+        assertTrue(w.held.isEmpty(), "the valve opened: " + w.held);
         double in = 0;
         for (var s : w.coordinator.snapshots()) {
             var result = s.lastResult().orElseThrow();

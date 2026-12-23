@@ -491,9 +491,9 @@ public final class PassiveStepSolver {
      * valves closed ({@link DeviceModes#initialModes}), so its first pass is the line at rest, pressed by its pump, and the
      * valve opens from there onto its target. The first start lays the line out wide open, at 151 to 168 kg/s for a vacuum
      * column's feed set to 64, with its high point boiled empty: from there some fills reached no root at any step size.
-     * A second start must differ from the first to find what it missed. Where the first already had such a valve shut (carried
-     * from a line at rest), shutting it again was the same start twice, so there the second leaves the valves open (fault 17 of
-     * batch 2026-12-23-test-world-hydroprocessing: a loop's make-up opened onto a line at 1 bar).
+     * Where the first start already had such a valve shut (carried from a line at rest), both opened it onto its target the same
+     * way, and there is a third that begins with the valves open (fault 17 of batch 2026-12-23-test-world-hydroprocessing: a loop's
+     * make-up asked for 0.40 kg/s on a line that passes 0.22 at the velocity cap; regulating has no root there, wide open has).
      */
     private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         var entry=carry;var kept=keepOpen;startedShut=false;
@@ -501,10 +501,13 @@ public final class PassiveStepSolver {
         catch(SparseNewton.Nonconvergence failed) {
             carry=entry;
             if(!devices.opensValves(inputGraph))throw failed;
-            carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=!startedShut;
-            try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,null);}
-            catch(RuntimeException again){carry=entry;throw failed;}
-            finally{valvesShut=false;balanceFor=null;}
+            for(boolean shut:startedShut?new boolean[]{true,false}:new boolean[]{true}) {
+                carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=shut;
+                try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,null);}
+                catch(RuntimeException again){carry=entry;}
+                finally{valvesShut=false;balanceFor=null;}
+            }
+            throw failed;
         }
         catch(RuntimeException failed){carry=entry;throw failed;}
         finally{movedDonors.clear();}

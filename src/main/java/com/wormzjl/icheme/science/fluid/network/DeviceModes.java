@@ -125,10 +125,10 @@ final class DeviceModes {
                     // first, a column outlet starting again from 2.5 bar into a header at rest was solved at the 147 kg/s its
                     // open line passes before it might regulate its 5.46 kg/s, and that pass failed at every step size.
                     if(row&&!(target>band))return FlowControl.Mode.CLOSED;
-                    // What it passes is the law's flow up to the velocity cap: a make-up valve set to 0.40 kg/s on a line whose cap
-                    // is 0.22 reopened regulating on a law's 3.06, with no root (fault 17 of batch 2026-12-23-test-world-hydroprocessing).
+                    // The law's flow, not its velocity cap: the cap here is the resting fluid's, and a drum's outlet that stood in froth
+                    // meets a set 10 % over it once it flows. A line whose cap is under the set has the solve's third start.
                     double open=solver.lawFlow(graph,pipe,states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure());
-                    return flowValve(stands,Math.min(open,equations.capLimit(i,0,equations.cachedTransport[pipe.first()])),target);
+                    return flowValve(stands,open,target);
                 }
                 return next;
             }
@@ -302,7 +302,7 @@ final class DeviceModes {
             if(graph.pipes().get(e).control() instanceof FlowControl.Valve valve&&ControlConstraints.flowRegulator(graph,e)&&valve.targetMassFlow(1)>0&&!stands.get(e))return true;
         return false;
     }
-    /** Whether {@code modes} start a flow valve shut that a second start would open ({@link #opensValves}), one closed for the whole solve aside. */
+    /** Whether {@code modes} start a flow valve shut that asks for flow ({@link #opensValves}), one closed for the whole solve aside. */
     boolean startsShut(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
         var stands=ControlConstraints.standing(graph);
         for(int e=0;e<modes.size();e++)
@@ -315,7 +315,7 @@ final class DeviceModes {
      * the fact the carry and a converged pass already state ({@link #nextMode}). Started open, it closed only after an open
      * pass converged, and a cold solve of the level loop's drum had none: the level valve, set to zero by its controller,
      * drew 790 kg/s down the outlet of a drum holding 7.9 L at every step size (batch 2026-11-11-aqueous-solvents,
-     * FINAL_LANE_FIXES_REVIEW.md section 3). On a solve's second start every flow valve does, where the first started them open ({@link PassiveStepSolver#solve}). */
+     * FINAL_LANE_FIXES_REVIEW.md section 3). On a solve's second start every flow valve does ({@link PassiveStepSolver#solve}). */
     List<FlowControl.Mode> initialModes(PassiveNetwork graph) {
         var modes=new ArrayList<FlowControl.Mode>();var stands=ControlConstraints.standing(graph);var heldOpenings=solver.constants.heldOpenings;
         for(var pipe:graph.pipes())modes.add(switch(pipe.control()) {
