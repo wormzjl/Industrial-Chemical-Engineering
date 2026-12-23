@@ -672,7 +672,7 @@ GameTest batches `hydro-purifier` and `hydro-reactor` pass. `PurifierWorldTest` 
 
 ## P3b. R-401, R-501 and R-502 alone, headless and in the game
 
-Branch `claude/hydro-p1-engine-c5d66e`, commit `3b6b554c8`. No engine code changed. R-401 and R-501 make what their sheets say. R-502 is red headless on a fault in the engine (below).
+Branch `claude/hydro-p1-engine-c5d66e`, commits `3b6b554c8` (the cases) and `a1cf3558a` (fault 13). All three make what their sheets say. R-502 did not until its bed's table saw the oil's nitrogen.
 
 **Added.** Four headless cases in `HydroReactorWorldTest` (fresh, and 1,000 h old at the sheet's hotter inlets), three GameTests in batches of their own (`hydro-reactor-residue`, `-treater`,
 `-cracker`). A stored sheet keeps no contents, so R-502's oil carries what R-501's bed leaves in it, and the recycle gases' trace of cuts carries nothing. On that, the test's own solve of
@@ -686,19 +686,35 @@ each fresh bed equals the stored sheet's (rises within 0.02 K, sulfur within 1 %
 | R-401, 1,000 h | 54.1 / 51.7 / 31.0 / 21.8 | 53.5 / 50.8 / 30.8 / 22.0 | not run |
 | R-501 fresh | 49.3 / 47.3 / 25.1 / 6.5 | 49.2 / 47.3 / 25.1 / 6.5 | 48.9 / 47.4 / 25.3 / 6.5 |
 | R-501, 1,000 h | 55.3 / 34.9 / 20.6 / 8.4 | 55.3 / 34.8 / 20.6 / 8.4 | not run |
-| R-502 fresh | 7.7 / 6.7 / 5.4 / 3.9 | **3.0 / 3.2 / 3.1 / 2.9** | 7.5 / 6.5 / 5.3 / 3.9 |
-| R-502, 1,000 h | 5.7 / 5.0 / 4.4 / 3.5 | **2.5 / 2.6 / 2.4 / 2.3** | not run |
+| R-502 fresh | 7.7 / 6.7 / 5.4 / 3.9 | 7.4 / 6.5 / 5.3 / 3.9 (before fault 13: 3.0 / 3.2 / 3.1 / 2.9) | 7.6 / 6.6 / 5.4 / 3.9 |
+| R-502, 1,000 h | 5.7 / 5.0 / 4.4 / 3.5 | 5.5 / 4.9 / 4.3 / 3.5 (before: 2.5 / 2.6 / 2.4 / 2.3) | not run |
 
 Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.021), R-502 0.003 (0.003). No held island, no account overdrawn or clamped, no `DRY_ZONE`, `TABLE_REFUSED` or
 `EFFLUENT_FULL`. Closure over 20 cycles, per unit of what passed: at most 3e-16 on moles and energy, 5e-14 on tags.
 
-**Fault found, not fixed here: the bed's table does not see the oil's nitrogen**
+**Fault 13, fixed: the bed's table did not see the oil's nitrogen**
 
-- Expected: at 0.19 ppm nitrogen R-502's cracking runs at 0.90 of its clean rate, `1 / (1 + 0.6 N)`.
+- Expected: at 0.19 ppm nitrogen R-502's cracking runs at 0.90 of its clean rate, `1 / (1 + 0.6 (N + 0.1 A))`, `N` the organic nitrogen and `A` the ammonia's, ppm of the oil.
 - Found (measured): the table was asked at tick 737, when the oil still held 5.5 ppm (0.23). The oil went on falling and no other table was asked up to tick 6,000.
-- Cause (read): `BedBands.check` compares moles, temperature, flow, quench and activity, no contents.
-- The game's run passes because another band moved later there. So the result depends on how the unit was started.
-- The 575 ppm at the start is the line's first fill at the cuts' default contents (candidate, not checked).
+- Cause (read): `BedBands.check` compared moles, temperature, flow, quench and activity, no contents.
+- Fix: one more band. Where a zone cracks, a new table is asked when that factor, at the inlet of the feed and the hydrogen, is 5 % or more off the one the table was solved on. It is not
+  urgent. `RateTerms.nitrogenInhibition` is the law's and the band's one function. The job in force holds both streams already: no format changes.
+- Now (measured): R-502 asks one table more, at tick 1,337, and stands at most 0.3 K off its sheet. R-301, R-401 and R-501 crack nothing and ask none more.
+- **Limit:** the band reads the bed's inlet. A bed that treats before it cracks sees less nitrogen in its cracking zones than the band does.
+
+**Do the other contents need a band?** Measured without the engine: a table made on the sheet's contents, then asked with others, against a fresh solve on those. Worst bed, K:
+
+| | half | 0.8 | 0.9 | 0.95 | 1.05 | 1.1 | 1.2 | twice |
+|---|---|---|---|---|---|---|---|---|
+| R-501, sulfur | 9.6 | 3.5 | 1.7 | 0.8 | 0.8 | 1.5 | 2.9 | 12.4 |
+| R-401, sulfur | 9.0 | 6.0 | 3.2 | 1.6 | 1.7 | 3.3 | 6.0 | 20.1 |
+| R-401, metals | 0.01 | | | | | | | 0.01 |
+
+The metals need none. **Sulfur does:** 2 K is passed near 6 % on R-401 and 11 % on R-501, though the sulfur removed stays within 0.3 points. Not built: it waits for the main thread's decision.
+
+**Fault found, not fixed here: a line's first fill holds the wrong contents.** The oil's 575 ppm at the start is the line's first fill. R-502's generator states 0.19 ppm; the fill takes the generator's
+moles and the cuts' default contents, 753 ppm (measured at the feed's account, read in the code). The rule is written so: `TagTransport.java`, the comment on `REMOVALS` (lines 69 to 73), and `rhs`
+(line 624), where a boundary's positive moles are booked at `profileAt`. What a supply states is a fact, and the fill should carry it. The file is another thread's.
 
 **Smaller points**
 
@@ -709,5 +725,5 @@ Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.02
   refractory sulfur. `UnitCut.shiftedTags` raises a tag below 0 to 0 without booking it (read); that this is the cause here is a candidate.
 - Kept between two cycles, without the logs (measured): R-301 19,624 B, R-401 39,024 B, R-501 31,984 B. `ReactorMemoryTest` gates its own reactor at 32,768 B; these are printed, not gated.
 
-**Tests.** `HydroReactorWorldTest`: 4 of 6 pass, R-502's two are red. GameTests `hydro-purifier` and the four reactor batches: 5 of 5. The picks are not run yet: they wait for the decision on
-the fault.
+**Tests.** The 247 lines `affected.mjs select` named since `48c980e32` pass; `HydroLoopWorldTest` was named and left out (red on fault 12). GameTests of the four reactor batches: 4 of 4. A run before
+failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counter the whole test world shares. It now reads its own share and allows 1e-12 of the moles a second that pass.

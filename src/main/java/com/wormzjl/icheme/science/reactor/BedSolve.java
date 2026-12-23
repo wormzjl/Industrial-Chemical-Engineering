@@ -1007,15 +1007,13 @@ public final class BedSolve {
                 out[nk + k] = saturationRate[l] * Math.max(0, saturationShare[l] - y[nk + k]) * spaceTime * liquidShare[nk + k];
             }
             if (crackables.isEmpty()) return;
-            double organic = cutMass > 0 ? Math.max(0, nitrogenIn - d.nitrogen) / cutMass : 0;
-            double ammonia = cutMass > 0 ? (ammoniaIn + d.ammonia) * nitrogenAtom / cutMass : 0;
             Reaction.Catalytic law = null;
             double arrhenius = 0, inhibition = 0;
             for (int k = 0; k < crackables.size(); k++) {
                 var cr = crackables.get(k);
                 if (cr.law() != law) {
                     law = cr.law();
-                    inhibition = 1 / (1 + law.nitrogenConstant() * (organic + ammoniaWeight[k] * ammonia));
+                    inhibition = RateTerms.nitrogenInhibition(law.nitrogenConstant(), ammoniaWeight[k], nitrogenIn - d.nitrogen, ammoniaIn + d.ammonia, nitrogenAtom, cutMass);
                     arrhenius = RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin);
                 }
                 double rate = law.constant() * cr.relative() * arrhenius * inhibition * pores.sites() * wetting;

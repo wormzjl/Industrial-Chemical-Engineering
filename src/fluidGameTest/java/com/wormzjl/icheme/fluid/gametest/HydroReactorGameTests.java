@@ -337,6 +337,7 @@ public final class HydroReactorGameTests {
         var rig = new Rig(helper, bench.bores());
         var world = rig.world;
         var plant = rig.plant;
+        double clampedBefore = world.reactors().clamped();
         var conditions = new TreeSet<String>();
         int[] cycles = {0};
         long[] last = {-1}, from = {0};
@@ -417,8 +418,10 @@ public final class HydroReactorGameTests {
                     if (!shown.converting()) throw new IllegalStateException("The bed does not convert: " + shown);
                     for (var bad : List.of(BedTable.Notice.DRY_ZONE.name(), BedCycle.Condition.TABLE_REFUSED.name(), BedCycle.Condition.EFFLUENT_FULL.name()))
                         if (conditions.contains(bad)) throw new IllegalStateException(bad + " in " + conditions);
-                    if (world.reactors().overdrawn() != 0 || world.reactors().clamped() != 0 || world.reactors().ahead() != 0)
-                        throw new IllegalStateException("overdrawn " + world.reactors().overdrawn() + ", clamped " + world.reactors().clamped() + ", ahead " + world.reactors().ahead());
+                    // A clamp within an account's rounding is no overdraft; the counter is the world's, every test's before this one in it.
+                    double through = bench.supplies().values().stream().mapToDouble(supply -> supply.stream().total()).sum(), clamped = world.reactors().clamped() - clampedBefore;
+                    if (world.reactors().overdrawn() != 0 || clamped > 1e-12 * through || world.reactors().ahead() != 0)
+                        throw new IllegalStateException("overdrawn " + world.reactors().overdrawn() + ", clamped " + clamped + " mol, ahead " + world.reactors().ahead());
                     if (Math.abs(shown.readings().sulfurRemoved() - bench.removed()) > .03 || sulfur > bench.limit()) throw new IllegalStateException("The oil leaves with " + sulfur * 1e6 + " ppm sulfur");
                 }))
                 .thenExecute(plant::remove)

@@ -438,7 +438,10 @@ final class HydroReactorWorldTest {
         proven(bench, states, "R-301 at 1,000 h");
     }
 
-    /** R-401 on fresh catalyst. */
+    /**
+     * R-401 on fresh catalyst. Its second bed stands 1.9 K off the sheet's, of the 2 K allowed: its table is asked on 34.7 kg/s while the line
+     * starts, and the feed settles at 32.0, inside the 20 % flow band.
+     */
     @Test
     void theResidueReactorMakesItsProduct() throws Exception {
         var bench = residue();
