@@ -100,4 +100,27 @@ class CoupledSetsTest extends PortFixture {
         assertTrue(p[1]>3*BAR&&p[1]<5*BAR&&p[2]>1.05*BAR&&p[2]<p[1],Arrays.toString(p));
         double q=net.flow(0,p[0],p[1]);assertTrue(q>0);assertEquals(q,net.flow(1,p[1],p[2]),1e-5*q);assertEquals(q,net.flow(2,p[2],p[3]),1e-5*q);
     }
+
+    /** Three fittings at 0.2 bar, 0.1 kg/s metered in, a drum at 1.01 bar that holds nothing behind them: nothing leaves until all three stand over the drum. */
+    @Test void aSetNothingLeavesRisesAsOne() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(5*BAR),PassiveNetwork.NodeKind.GENERATOR),low(2),low(3),low(4),PassiveNetwork.emptyVessel(5,0,20,model));
+        var pipes=List.of(new PassiveNetwork.Pipe(11,0,1,line(5,.1),valve(.1)),pipe(12,1,2,line(2,.35)),pipe(13,2,3,line(2,.35)),pipe(14,3,4,line(2,.35)));
+        var net=balance(new PassiveNetwork(nodes,pipes),List.of(FlowControl.Mode.VALVE_REGULATING,FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE,FlowControl.Mode.PASSIVE));
+        double[] p=net.solve(NOOP);
+        assertTrue(net.converged,Arrays.toString(p));
+        double drum=nodes.get(4).state().pressure();for(int i=1;i<4;i++)assertTrue(p[i]>drum&&p[i]<1.01*drum,"over the drum: "+p[i]);
+        assertEquals(.1,net.flow(3,p[3],drum),1e-3);
+    }
+    private PassiveNetwork.Reservoir low(long id){return PassiveNetwork.placeholderJunction(id,0,nitrogenAt(.2*BAR));}
+
+    /** A pressure valve that regulates behind a meter passes the meter's kilogram, not what its open pipe would from its set. */
+    @Test void aRegulatingPressureValvePassesWhatArrives() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,waterSupply(60*BAR),PassiveNetwork.NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,waterSupply(60*BAR)),PassiveNetwork.placeholderJunction(3,0,waterSupply(20*BAR)),new PassiveNetwork.Reservoir(4,0,waterSupply(2*BAR),PassiveNetwork.NodeKind.VOID));
+        var hold=new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE,20*BAR,SENSOR,0);
+        var pipes=List.of(new PassiveNetwork.Pipe(11,0,1,line(1,.1),valve(1)),new PassiveNetwork.Pipe(12,1,2,line(1,.1),hold),pipe(13,2,3,line(1,.1)));
+        var modes=new ArrayList<>(List.of(FlowControl.Mode.VALVE_REGULATING,FlowControl.Mode.VALVE_REGULATING,FlowControl.Mode.PASSIVE));
+        var start=new PassiveStepSolver(model).balance.balanceStart(new PassiveNetwork(nodes,pipes),modes,new boolean[3],null,NOOP);
+        assertTrue(start.converged());assertEquals(FlowControl.Mode.VALVE_REGULATING,start.modes().get(1));
+        for(double q:start.lawFlows())assertEquals(1,q,1e-3);
+    }
 }

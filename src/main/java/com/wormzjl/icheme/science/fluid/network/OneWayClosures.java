@@ -188,6 +188,27 @@ final class OneWayClosures {
         }
     }
     /**
+     * Takes back the closures {@code startClosed} of the line valve {@code valve} is in, which the solve read off the
+     * pressures it stood at while the valve was shut (batch 2026-12-23-test-world-hydroprocessing, fault 22); the connections
+     * taken back. The line is walked from the valve's ends through junctions, over what is open. An empty fitting at 0.84 bar
+     * before an empty drum at 1.01 read as a flow out of the drum, and the line between them, closed for the whole solve, left
+     * the gas of the pressure valve that opened into it nowhere to go: singular at every step size.
+     */
+    static boolean[] reopenLine(PassiveNetwork graph,int valve,boolean[] startClosed,boolean[] boundaryClosed,List<FlowControl.Mode> modes) {
+        boolean[] reopened=new boolean[startClosed.length],seen=new boolean[graph.reservoirs().size()];var open=new ArrayDeque<Integer>();int[][] nodeEdges=PassiveStepSolver.incidence(graph);
+        open.add(graph.pipes().get(valve).first());open.add(graph.pipes().get(valve).second());
+        while(!open.isEmpty()) {
+            int at=open.poll();if(seen[at]||!graph.reservoirs().get(at).junction()||graph.reservoirs().get(at).fixed())continue;
+            seen[at]=true;
+            for(int e:nodeEdges[at]) {
+                if(startClosed[e]&&boundaryClosed[e]){boundaryClosed[e]=false;reopened[e]=true;if(bareValve(graph.pipes().get(e)))modes.set(e,FlowControl.Mode.VALVE_OPEN);}
+                if(boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED)continue;
+                var pipe=graph.pipes().get(e);open.add(pipe.first()==at?pipe.second():pipe.first());
+            }
+        }
+        return reopened;
+    }
+    /**
      * The {@code illegalDirection} closure of the pass loop, taken once at the start of the solve on the point pass 0
      * starts from: a passive connection whose start-point flow runs in a direction its own boundary forbids
      * ({@link PassiveStepSolver#boundaryAllowed}) is closed for this solve exactly as that rule closes it after a converged pass. The

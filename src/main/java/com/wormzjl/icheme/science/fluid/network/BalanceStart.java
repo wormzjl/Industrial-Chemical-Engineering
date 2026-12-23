@@ -40,9 +40,9 @@ final class BalanceStart {
     static final int BALANCE_ROUNDS=2;
     /** The balance's result for one solve: the graph with its junctions at the balanced states, the law flows of every
      * open connection at the balanced ends, the passive connections the one-way law closes, the device modes it decided, whether
-     * it converged, which junctions it stated (an unknown or an anchored one; the others keep the state they came with), and
+     * all of it converged and which connections' own sets did ({@link BalanceNet#converged(int)}), which junctions it stated (an unknown or an anchored one; the others keep the state they came with), and
      * the receivers of the unknowns no source drives ({@link BalanceNet#rests}), which only the mint states. */
-    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] stated,double[][] rests,double[] transported) {
+    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] balanced,boolean[] stated,double[][] rests,double[] transported) {
         /** The rest pressure of junction {@code node} on its state {@code state} ({@link BalanceNet#rests}): its lowest receiver's
          * end pressure and the head from it, on that state's density; NaN for a junction some source drives. */
         double rest(int node,FluidThermodynamics.State state) {
@@ -212,13 +212,15 @@ final class BalanceStart {
      * then had no outlet, only inflows deep in saturation (slope about 1e-3) set its pressure, and every pass went to 13
      * to 15 MPa.
      */
-    Start balanceStart(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint) {return balanceStart(graph,modes,boundaryClosed,keep,checkpoint,graph);}
+    Start balanceStart(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint) {return balanceStart(graph,modes,boundaryClosed,keep,checkpoint,graph,-1,Double.NaN);}
     /** {@link #balanceStart} with the junctions' buffers {@code buffers}: the solve's input graph; null for the mint, which has none yet. */
-    Start balanceStart(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint,PassiveNetwork buffers) {
+    Start balanceStart(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint,PassiveNetwork buffers) {return balanceStart(graph,modes,boundaryClosed,keep,checkpoint,buffers,-1,Double.NaN);}
+    /** {@link #balanceStart} with pressure valve {@code relief} passing {@code relieved} kg/s ({@link DeviceModes#relief}); -1 where none does. */
+    Start balanceStart(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint,PassiveNetwork buffers,int relief,double relieved) {
         int edges=graph.pipes().size();
         var current=graph;BalanceNet net=null;double[] p=null;
         for(int round=0;round<Math.max(1,BALANCE_ROUNDS);round++) {
-            net=new BalanceNet(current,buffers,modes,boundaryClosed,checkpoint,solver.constants.heldOpenings);
+            net=new BalanceNet(current,buffers,modes,boundaryClosed,checkpoint,solver.constants.heldOpenings,relief,relieved);
             p=net.solve(checkpoint);
             if(net.count==0&&net.anchored==0)break;
             var next=net.seeded(p,checkpoint);
@@ -260,9 +262,10 @@ final class BalanceStart {
         }
         boolean[] stated=new boolean[current.reservoirs().size()];
         for(int i=0;i<stated.length;i++)stated[i]=current.reservoirs().get(i).junction()&&(net.unknown[i]>=0||!Double.isNaN(net.anchor[i]));
+        boolean[] balanced=new boolean[edges];for(int e=0;e<edges;e++)balanced[e]=net.converged(e);
         // Where the balance did not converge, or a connection's law flow is not its own root, the transported flow is the law flow.
-        for(int e=0;e<edges;e++)if(!net.converged(e)||net.suctionLimited[e]||closed[e])transported[e]=law[e];
-        return new Start(current,law,closed,List.copyOf(modes),net.converged,stated,net.rests,transported);
+        for(int e=0;e<edges;e++)if(!balanced[e]||net.suctionLimited[e]||closed[e])transported[e]=law[e];
+        return new Start(current,law,closed,List.copyOf(modes),net.converged,balanced,stated,net.rests,transported);
     }
     /** The balance of one island on its start states (decision D12's one-way estimate promoted, with every connection's mode): the junction pressures
      * at which every junction's net inflow vanishes, and the junctions' upwind mixtures at those pressures. */
@@ -307,7 +310,11 @@ final class BalanceStart {
          * the device modes the balance may revise (a closed valve). */
         final boolean[] hardClosed;double rhoMax,rises,zLow=Double.POSITIVE_INFINITY,zHigh=Double.NEGATIVE_INFINITY;
         double low,high,scale;
-        BalanceNet(PassiveNetwork graph,PassiveNetwork buffers,List<FlowControl.Mode> modes,boolean[] boundaryClosed,Runnable checkpoint,double[] fixedOpenings) {
+        /** The pressure valve whose flow is stated in place of its set pressure, -1 for none, and that flow in kg/s. */
+        final int relief;final double relieved;
+        BalanceNet(PassiveNetwork graph,PassiveNetwork buffers,List<FlowControl.Mode> modes,boolean[] boundaryClosed,Runnable checkpoint,double[] fixedOpenings) {this(graph,buffers,modes,boundaryClosed,checkpoint,fixedOpenings,-1,Double.NaN);}
+        BalanceNet(PassiveNetwork graph,PassiveNetwork buffers,List<FlowControl.Mode> modes,boolean[] boundaryClosed,Runnable checkpoint,double[] fixedOpenings,int relief,double relieved) {
+            this.relief=Double.isNaN(relieved)?-1:relief;this.relieved=relieved;
             this.fixedOpenings=fixedOpenings.length==graph.pipes().size()?fixedOpenings.clone():new double[graph.pipes().size()];if(fixedOpenings.length!=graph.pipes().size())Arrays.fill(this.fixedOpenings,Double.NaN);
             this.buffers=buffers;
             tableP=new double[graph.reservoirs().size()][];tableRho=new double[graph.reservoirs().size()][];tableRhoV=new double[graph.reservoirs().size()][];
@@ -388,7 +395,8 @@ final class BalanceStart {
                 rises+=solver.riseLimit(graph,e,rho[e][0],a.state().pressure());
             } else if(pipe.control() instanceof FlowControl.Valve valve) {
                 if(!valve.bare())allowed[e][1]=false;
-                if(mode==FlowControl.Mode.VALVE_REGULATING&&valve.pressureControl()&&graph.reservoirs().get(pipe.first()).junction())anchor[pipe.first()]=valve.targetPressure();
+                if(e==relief)prescribed[e]=Math.min(relieved,cap[e][0]);
+                else if(mode==FlowControl.Mode.VALVE_REGULATING&&valve.pressureControl()&&graph.reservoirs().get(pipe.first()).junction())anchor[pipe.first()]=valve.targetPressure();
                 else if(mode==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())prescribed[e]=solver.lines.target(e,valve,rho[e][0]);
             }
         }
@@ -481,10 +489,10 @@ final class BalanceStart {
         }
         /** Whether connection {@code e}'s flow depends on the pressures of its ends: neither shut nor prescribed, nor a valve held shut. */
         private boolean couples(int e){return !closed[e]&&Double.isNaN(prescribed[e])&&fixedOpenings[e]!=0;}
-        /** Whether the pressures at connection {@code e}'s ends balance: the coupled set it lies in converged. One between nodes that hold their
-         * pressures is stated by its ends, one with a prescribed flow by that. */
+        /** Whether the pressures at connection {@code e}'s ends balance: the coupled set it lies in converged. A prescribed
+         * flow asks the sets at both its ends; one between nodes that hold their pressures is stated by those. */
         boolean converged(int e) {
-            var pipe=graph.pipes().get(e);if(!Double.isNaN(prescribed[e]))return true;
+            var pipe=graph.pipes().get(e);
             for(int node:new int[]{pipe.first(),pipe.second()})if(set[node]>=0&&!sets.get(set[node]).converged)return false;
             return true;
         }
@@ -609,8 +617,10 @@ final class BalanceStart {
          * one-way supply it stands above has no inflow at any pressure above that supply's, and the bisection put it on the
          * edge of that flat range, a liquid-full fitting at 4.96 MPa seeded as vapour at the supply's 485 kPa, where no step
          * converged. A sealed fitting holds its fluid and its pressure.
+         * A set nothing leaves at its pressures is first moved as one ({@link #shift}).
          */
         void sweep(CoupledSet of,double[] p) {
+            if(of.members.length>1)shift(of,p);
             for(int node:of.byNode) {
                 if(still(node,p))continue;
                 double lo=low,hi=high;
@@ -622,6 +632,29 @@ final class BalanceStart {
                 p[node]=.5*(lo+hi);
             }
         }
+        /**
+         * Moves every pressure of set {@code of} by one amount, where only stated flows cross its bounds at {@code p}: bisected on the
+         * sign of the set's net inflow, which falls as they rise. A let-down line's three fittings at 0.23 bar, fed 0.11 kg/s and emptying into drums at 1.01 bar that send nothing
+         * back, have no outflow until all three stand over the drums: the Newton's matrix has no ground there, and one junction at
+         * a time they rose 2 Pa a sweep (batch 2026-12-23-test-world-hydroprocessing, fault 22).
+         */
+        private void shift(CoupledSet of,double[] p) {
+            boolean fed=false;
+            for(int e:of.edges) {
+                var pipe=graph.pipes().get(e);if(set[pipe.first()]==set[pipe.second()])continue;
+                if(!Double.isNaN(prescribed[e]))fed|=prescribed[e]!=0;else if(flow(e,endAt(e,0,p),endAt(e,1,p))!=0)return;
+            }
+            if(!fed)return;
+            double least=Double.POSITIVE_INFINITY,most=Double.NEGATIVE_INFINITY;for(int i:of.members){least=Math.min(least,p[i]);most=Math.max(most,p[i]);}
+            double lo=low-least,hi=high-most;if(!(hi>lo))return;
+            double[] from=p.clone(),residual=new double[of.members.length];
+            for(int k=0;k<40&&hi-lo>1e-9*high;k++) {
+                double mid=.5*(lo+hi),net=0;for(int i:of.members)p[i]=from[i]+mid;
+                residual(of,p,residual,null);for(double r:residual)net+=r;
+                if(net>0)lo=mid;else hi=mid;
+            }
+            for(int i:of.members)p[i]=from[i]+.5*(lo+hi);
+        }
         /** The junction pressures, set by set: a damped Newton on the banded Jacobian inside the hull, a Gauss-Seidel sweep where a
          * step does not descend; the last iterate when the set's budget runs out (its {@code converged} false). */
         double[] solve(Runnable checkpoint) {
@@ -632,7 +665,8 @@ final class BalanceStart {
             // option D). Deciding it here anchored the suction at the floor and iterated the pump's delivery as what arrived there:
             // on a short crude suction line that swung between 0 and 1070 kg/s, and a round ended on a discharge junction drained
             // to the hull's 0.25 kPa, where a one-way valve passes nothing. The rounds below decide pressure valves only.
-            for(int round=0;round<4;round++) {
+            int rounds=4;for(int e=0;e<edges;e++)if(graph.pipes().get(e).control() instanceof FlowControl.Valve valve&&valve.pressureControl()&&!hardClosed[e])rounds++;
+            for(int round=0;round<rounds;round++) {
                 boolean changed=false;
                 for(int e=0;e<edges;e++) {
                     var pipe=graph.pipes().get(e);int a=pipe.first(),b=pipe.second();var mode=modes.get(e);
@@ -641,17 +675,20 @@ final class BalanceStart {
                     // whose balanced inlet stands above its target with a forward drive regulates, its inlet anchored at the target (271:
                     // minted at 100.9 kPa the valve started closed, the closed network balanced at 1 125 kPa and pass 1 was singular);
                     // one that nothing reaches closes; one the open valve cannot relieve at its target opens; an open one whose inlet
-                    // falls under the target regulates again.
-                    if(pipe.control() instanceof FlowControl.Valve valve&&valve.pressureControl()&&graph.reservoirs().get(a).junction()&&!hardClosed[e]) {
+                    // falls under the target regulates again. One that regulates passes what arrives at its inlet, not what its open pipe
+                    // would from the target: a line metered at 1 kg/s started the pass at 855 through its valve, from which the
+                    // Newton had no root (batch 2026-12-23-test-world-hydroprocessing). Its flow is stated once its inlet's side balances.
+                    if(pipe.control() instanceof FlowControl.Valve valve&&valve.pressureControl()&&graph.reservoirs().get(a).junction()&&!hardClosed[e]&&e!=relief) {
                         double target=valve.targetPressure();
                         if(mode==FlowControl.Mode.CLOSED) {
                             double pa=endAt(e,0,p),pb=endAt(e,1,p),dz=graph.reservoirs().get(b).elevation()-graph.reservoirs().get(a).elevation();
                             double drive=pa-pb-PortStreams.columnDensity(model,graph.reservoirs().get(a).state(),pipe.firstPort(),pipe.volume())*GRAVITY*dz;
                             if(pa>target+.01&&drive>.01){closed[e]=false;modes.set(e,FlowControl.Mode.VALVE_REGULATING);prepare(e,checkpoint);anchor[a]=target;changed=true;}
                         } else if(mode==FlowControl.Mode.VALVE_REGULATING) {
-                            double inflow=inflowExcept(a,e,p),pass=flow(e,target,endAt(e,1,p));
+                            double stated=prescribed[e],inflow=inflowExcept(a,e,p);prescribed[e]=Double.NaN;double pass=flow(e,target,endAt(e,1,p));
                             if(inflow<=0){modes.set(e,FlowControl.Mode.CLOSED);closed[e]=true;anchor[a]=Double.NaN;changed=true;}
                             else if(inflow>pass*(1+1e-9)){modes.set(e,FlowControl.Mode.VALVE_OPEN);anchor[a]=Double.NaN;changed=true;}
+                            else{prescribed[e]=inflow;changed|=!(Math.abs(stated-inflow)<=1e-6*Math.max(1,scale));}
                         } else if(mode==FlowControl.Mode.VALVE_OPEN) {
                             double pa=endAt(e,0,p);
                             if(pa<target-.01&&flow(e,pa,endAt(e,1,p))>1e-10){modes.set(e,FlowControl.Mode.VALVE_REGULATING);anchor[a]=target;changed=true;}
