@@ -370,9 +370,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         return out.toString();
     }
 
-    /** What the unit takes less what it gives, kg/s, its fuel gas aside. */
+    /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */
     public double imbalance() {
-        return crossing(HydroUnit.FEED) + crossing(HydroUnit.WASH_WATER) + crossing(HydroUnit.MAKEUP) - crossing(HydroUnit.PURGE) - crossing(HydroUnit.SOUR_WATER) - crossing(HydroUnit.FLASH_GAS) - crossing(LOOP_OIL);
+        return booked(HydroUnit.FEED) + booked(HydroUnit.WASH_WATER) + booked(HydroUnit.MAKEUP) + booked(HydroUnit.PURGE) + booked(HydroUnit.SOUR_WATER) + booked(HydroUnit.FLASH_GAS) + booked(LOOP_OIL);
     }
 
     /** The coke on the catalyst, kg. */

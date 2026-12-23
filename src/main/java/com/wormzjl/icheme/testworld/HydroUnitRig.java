@@ -702,27 +702,41 @@ public class HydroUnitRig {
         return reading == null ? 0 : Math.abs(reading.massFlow());
     }
 
-    private long crossedAt = -1;
-    private final Map<Long, Double> crossed = new HashMap<>();
+    /** By network, its last booked interval's end and what it moved at each boundary, kg/s. */
+    private final Map<Long, Long> bookedTo = new HashMap<>();
+    private final Map<Long, Map<Long, Double>> crossed = new HashMap<>();
+    private final Map<Long, Double> total = new HashMap<>();
 
-    /** What crossed the boundary {@code stream}, kg/s, the mean the engine booked over its last interval: a valve at work moves the flow within one. */
-    public double crossing(String stream) {
-        if (crossedAt != plant.world.onlineTick()) {
-            crossedAt = plant.world.onlineTick();
-            crossed.clear();
-            for (var snapshot : plant.world.diagnosticSnapshots()) {
-                var result = snapshot.lastResult().orElse(null);
-                if (result == null || !(result.advancedSeconds() > 0)) continue;
-                var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
-                for (var b : result.boundaries()) {
-                    var n = b.moles();
-                    double kilograms = 0;
-                    for (int c = 0; c < n.length; c++) kilograms += n[c] * mass[c];
-                    crossed.merge(b.nodeId(), kilograms / result.advancedSeconds(), Double::sum);
-                }
+    /** Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick. */
+    public void book() {
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var result = snapshot.lastResult().orElse(null);
+            long to = snapshot.clock().committedTick();
+            if (result == null || !(result.advancedSeconds() > 0) || Long.valueOf(to).equals(bookedTo.put(snapshot.id(), to))) continue;
+            var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+            var rates = new HashMap<Long, Double>();
+            for (var b : result.boundaries()) {
+                var n = b.moles();
+                double kilograms = 0;
+                for (int c = 0; c < n.length; c++) kilograms += n[c] * mass[c];
+                rates.merge(b.nodeId(), kilograms / result.advancedSeconds(), Double::sum);
+                total.merge(b.nodeId(), kilograms, Double::sum);
             }
+            crossed.put(snapshot.id(), rates);
         }
-        return Math.abs(crossed.getOrDefault(tools.id(ends.get(stream)), 0.0));
+        bookedTo.keySet().removeIf(id -> plant.world.diagnosticSnapshots().stream().noneMatch(s -> s.id() == id));
+        crossed.keySet().retainAll(bookedTo.keySet());
+    }
+
+    /** What crossed the boundary {@code stream}, kg/s, the mean over its network's last interval: a valve at work moves the flow within one. */
+    public double crossing(String stream) {
+        long id = tools.id(ends.get(stream));
+        return crossed.values().stream().mapToDouble(rates -> Math.abs(rates.getOrDefault(id, 0.0))).sum();
+    }
+
+    /** What crossed the boundary {@code stream} since the first {@link #book}, kg: above 0 into the plant. */
+    public double booked(String stream) {
+        return total.getOrDefault(tools.id(ends.get(stream)), 0.0);
     }
 
     /** The reading of line {@code name} at its end: its last pipe that has one, as the pipe at an equipment's nozzle may have none; null before the first. */

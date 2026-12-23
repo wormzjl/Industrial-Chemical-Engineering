@@ -84,12 +84,13 @@ public final class HydroReviewWorld {
     private static final class Watch {
         double in, taken, held, highest, hottest, coke;
         int good, reports;
-        long next, begun, last, traced;
+        long next, begun, traced;
         /** 0 the start, 1 the first reports, 2 the outage, 3 the return. */
         int phase;
 
         void open(HydroDieselRig rig, long now) {
-            in = taken = 0;
+            in = rig.imbalance();
+            taken = rig.booked(HydroUnit.FEED);
             held = rig.held();
             coke = rig.coke();
             next = now + REPORT;
@@ -130,6 +131,7 @@ public final class HydroReviewWorld {
     /** One tick of a run; whether it is over. */
     private static boolean watch(HydroDieselRig rig, HydroUnitStart start, Watch w, String[] failure) {
         long now = rig.plant.world.onlineTick();
+        rig.book();
         if (w.phase == 0) {
             boolean over = start.tick();
             if (now >= w.next && !start.state().startsWith("valves")) {
@@ -140,16 +142,11 @@ public final class HydroReviewWorld {
             extremes(rig, w, failure);
             if (!over || failure[0] != null) return false;
             w.phase = 1;
-            w.last = now;
             w.open(rig, now);
             return false;
         }
         rig.tools.paced();
         extremes(rig, w, failure);
-        double t = (now - w.last) / 20.0 * SCALE;
-        w.last = now;
-        w.in += t * rig.imbalance();
-        w.taken += t * rig.crossing(HydroUnit.FEED);
         if (now < w.next) {
             if (now >= w.traced) {
                 w.traced = now + 100;
@@ -186,9 +183,6 @@ public final class HydroReviewWorld {
         return false;
     }
 
-    /** The game's process seconds an online second. */
-    private static final double SCALE = 4;
-
     private static void extremes(HydroDieselRig rig, Watch w, String[] failure) {
         double drum = rig.pressure(HydroUnit.LP_SEPARATOR), bed = rig.hottest();
         if (drum > w.highest) w.highest = drum;
@@ -207,7 +201,7 @@ public final class HydroReviewWorld {
         double hydrogen = rig.gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), sulfur = rig.boundSulfur(HydroUnit.HP_SEPARATOR);
         if (!(hydrogen >= .95)) out.add("hydrogen " + hydrogen);
         if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
-        double closure = (w.in - (rig.held() - w.held)) / w.taken;
+        double closure = (rig.imbalance() - w.in - (rig.held() - w.held)) / (rig.booked(HydroUnit.FEED) - w.taken);
         IChemE.LOGGER.info("hydro_review closure={} of the feed, kept {} kg of which coke {} kg", closure, rig.held() - w.held, rig.coke() - w.coke);
         if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
         return out;
