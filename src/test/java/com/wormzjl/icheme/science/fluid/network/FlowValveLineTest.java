@@ -91,7 +91,10 @@ class FlowValveLineTest extends PortFixture {
             System.out.println("FLOW_VALVE_LINE asked="+asked+" pressed="+pressed+" "+describe(run));
             assertEquals(carries,run.endpointFlows()[VALVE],.005*carries,describe(run));
             assertTrue(run.graph().reservoirs().get(TOP).state().pressure()>3170,"the top stands over the water's bubble pressure: "+describe(run));
-            assertEquals(0,run.graph().reservoirs().get(TOP).state().vaporVolume(),0,"the line stays full: "+describe(run));
+            // Regulated on the line's limit it is full; wide open from an empty line, the top stands on its boiling point with a wisp of steam.
+            var high=run.graph().reservoirs().get(TOP).state();
+            assertTrue(Arrays.stream(high.vaporAmounts()).sum()<1e-5*high.mass()/mw[water],"the line stays full: "+describe(run));
+            assertEquals(298.15,high.temperature(),.1,"the fitting's first fill holds the water's own heat: "+describe(run));
         }
     }
 
