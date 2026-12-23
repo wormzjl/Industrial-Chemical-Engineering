@@ -62,11 +62,12 @@ final class GrateBoilerDesign extends UnitDesign {
 
     GrateBoilerDesign() {
         // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 5: a wide boiler's flue duct is closed along its back edges (batch 2026-12-22-model-texture-review, structural faults). No nozzle moved.
         super(new Sizes(2, 12, .5,
                 3, 10,
                 3, 6,
                 Orientation.VERTICAL, "grate_boiler.width", "grate_boiler.length", "grate_boiler.grate", true,
-                4));
+                5));
     }
 
     /** A new grate's length: 1.1 times its width (survey default clamp(1.1 Wg, 3, 10)). */
@@ -715,10 +716,8 @@ final class GrateBoilerDesign extends UnitDesign {
             double rw = clamp(.3 + .1 * w, .5, 1.5), r0 = 1.1 * rw, r1 = 1.55 * rw, rh = .55 * rw, width = .8 * rw + .2, yf = r1 + .35;
             double xf = (ax0 + ax1) / 2, dd = clamp(.6 + .05 * w, .6, 1.2), dw = 2 * rh + .3, z0 = az1 + .4 + dd, z1 = z0 + width, yd0 = ah0 + .1, yd1 = yd0 + dd;
             u.box(new double[]{xf - dw / 2, yd0, az1}, new double[]{xf + dw / 2, yd1, z0 - dd}, Mesh.ALL_FACES & ~16 & ~32, Material.DUCT, true);
-            // Its back wall stands just short of the scroll's front; where that would take blocks between its side walls that the
-            // layout does not hold, it stands in the front wall's block, between the side walls.
+            // Its back wall stands just short of the scroll's front.
             double xl = xf - dw / 2, xr = xf + dw / 2, yl = yf - rh - .1, back = z0 - .002;
-            if (Math.ceil(xr) - Math.floor(xl) > 2) back = Math.min(back, Math.floor(z0 - dd) + 1 - .002);
             u.box(new double[]{xl, yl, z0 - dd}, new double[]{xr, yd1, z0}, Mesh.ALL_FACES & ~32, Material.DUCT, true);
             u.mesh.flat(List.of(new double[]{xl, yl, back}, new double[]{xr, yl, back}, new double[]{xr, yd1, back}, new double[]{xl, yd1, back}), new double[]{0, 0, 1}, Material.DUCT);
             for (double x : new double[]{xl, xr})

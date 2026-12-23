@@ -660,8 +660,13 @@ final class Access {
             return nodes[Math.min(j + 1, steps())][1];
         }
 
+        /** The underside of the stringers at node {@code j}. */
+        double soffit(int j) {
+            return Math.max(base(), nosing(j) - .24);
+        }
+
         /** Node {@code j}'s point {@code off} across the stair at height {@code y}. */
-        private double[] side(int j, double off, double y) {
+        double[] side(int j, double off, double y) {
             var a = acrossAt(j);
             return new double[]{nodes[j][0] + off * a[0], y, nodes[j][2] + off * a[2]};
         }

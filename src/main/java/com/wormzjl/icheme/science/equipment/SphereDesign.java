@@ -17,7 +17,7 @@ import java.util.List;
  * <p>The sphere stands on column legs tangent to it at the equator, an even count of about one per 4.5 m of equator and
  * at least four, 0.05 D wide, their tops 1 m over the equator, with crossed tie rods in each bay below the equator (thin:
  * no collision). One stair wound round it (owner approval 2026-10-21) climbs from grade beside the front-right leg,
- * outside the legs below the equator and over the upper half, to a landing beside the top platform: a ring round the top
+ * outside the legs below the equator and over the upper half, on brackets from the legs and struts from the shell ({@link #stairSupports}), to a landing beside the top platform: a ring round the top
  * nozzle about 0.36 D across with its handrail, two relief valves with 2 m vertical stacks and a manway; a sphere under
  * {@link #STAIR_SIZE} across has a caged ladder up its back and a bridge onto the ring instead (owner change 2026-10-21). Its ports are
  * fixed: N1 VAPOUR at the top pole, its flange facing up over the platform, and N2 LIQUID from the bottom pole, its line
@@ -39,6 +39,8 @@ final class SphereDesign extends UnitDesign {
      * last treads meet the landing square (walk test 2026-10-21: still coming in, they ran into the landing's rail).
      */
     static final double RAMP = 2, LEVEL_RUN = .5;
+    /** The stair's supports over the legs' caps, along the ground, m. */
+    static final double STAIR_BENT = 3;
     /** The landing at the stair's top, along the stair, m. */
     static final double LANDING = 1.4;
     /** The relief valves' stacks over the platform's walking surface, m (photo survey: 2 m vertical stacks). */
@@ -62,11 +64,12 @@ final class SphereDesign extends UnitDesign {
         // minSupport: The clearance under the sphere: 2 to 8 m.
         // Layout 2: the standard service case (K-A, batch 2026-12-01-equipment-visual-refinements).
         // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 5: brackets and struts under the wound stair (batch 2026-12-22-model-texture-review, structural faults). No nozzle moved.
         super(new Sizes(4, 24, 1,
                 1, 1,
                 2, 8,
                 Orientation.VERTICAL, "sphere.diameter", null, "sphere.support", false,
-                4));
+                5));
     }
 
     @Override
@@ -143,6 +146,7 @@ final class SphereDesign extends UnitDesign {
         legs(u, p);
         if (p.stairway()) {
             var stair = u.woundStair(stair(p));
+            stairSupports(u, p, stair);
             double end = stair.angle(stair.steps()), span = LANDING / (p.rp + Access.GAP + Access.WOUND_WIDTH / 2);
             crown(u, p, end - span / 2, span / 2 * p.rp + .05);
             landing(u, p, end, span);
@@ -199,6 +203,44 @@ final class SphereDesign extends UnitDesign {
     static double around(double y, double r, double wl, double yc) {
         double h = y - OVER_SURFACE - yc;
         return Math.max(r + wl - RAMP * Math.max(0, y - yc - LEAVES_LEGS), Math.sqrt(Math.max(0, r * r - h * h)));
+    }
+
+    /**
+     * What carries the stair: on each leg it passes under the leg's cap an arm under its stringers with a knee brace down to
+     * the leg; from the caps up a crossbeam under both stringers every {@link #STAIR_BENT} m on two struts square to the
+     * shell, on pads.
+     */
+    private static void stairSupports(ProcessUnit u, Plan p, Access.WoundStair stair) {
+        double half = stair.width() / 2, cap = p.yc + LEG_TOP - .2;
+        double[] centre = {p.a, p.yc, p.a};
+        int last = 0;
+        for (int j = 1; j <= stair.steps(); j++) {
+            double y = stair.soffit(j) - .05, t = stair.angle(j), before = stair.angle(j - 1);
+            // The leg this tread passes.
+            double pitch = 2 * Math.PI / p.n, at = (t - p.leg(0)) / pitch, was = (before - p.leg(0)) / pitch;
+            boolean passes = Math.floor(at) != Math.floor(was) && Math.abs(at - was) < .5;
+            if (passes && y > .8 && y < cap) {
+                double leg = p.leg(0) + pitch * Math.max(Math.floor(at), Math.floor(was)), low = Math.max(.3, y - .75);
+                double[] out = {DeterministicMath.cos(leg), 0, DeterministicMath.sin(leg)}, across = {-out[2], 0, out[0]};
+                double from = p.legs + p.wl / 2 - .02, to = p.legs + p.wl / 2 + Access.GAP + stair.width();
+                u.mesh.bar(p.at(from - .1, leg, y - .08), p.at(to, leg, y - .08), .14, UP, Mesh.END, Material.STEELWORK);
+                u.mesh.bar(p.at(from - .02, leg, low), p.at(from + .62 * (to - from), leg, y - .13), .09, across, Material.STEELWORK);
+                u.mesh.block(p.at(from + .02, leg, low + .02), Mesh.scale(across, .3 * p.wl), new double[]{0, .14, 0}, Mesh.scale(out, .02), Material.STEELWORK);
+                last = j;
+                continue;
+            }
+            if (y < p.yc - 1 || (j - last) * Access.WOUND_GOING < STAIR_BENT || (stair.steps() - j) * Access.WOUND_GOING < .6) continue;
+            var in = stair.side(j, -half + .03, y);
+            var out = stair.side(j, half - .03, y);
+            u.mesh.bar(in, out, .1, UP, Mesh.START | Mesh.END, Material.STEELWORK);
+            for (var tip : List.of(in, out)) {
+                double[] normal = Mesh.unit(tip[0] - centre[0], tip[1] - centre[1], tip[2] - centre[2]);
+                double[] pad = Mesh.plus(centre, Mesh.scale(normal, p.r)), side = Mesh.unit(Mesh.cross(normal, UP));
+                u.mesh.bar(Mesh.plus(pad, Mesh.scale(normal, -.05)), tip, .08, side, Material.STEELWORK);
+                u.mesh.block(pad, Mesh.scale(side, .13), Mesh.scale(Mesh.cross(side, normal), .13), Mesh.scale(normal, .03), Material.STEELWORK);
+            }
+            last = j;
+        }
     }
 
     static Access.WoundStair stair(Plan p) {

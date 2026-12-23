@@ -1434,10 +1434,11 @@ class ProcessUnitTest {
             assertTrue(in(shape, new double[]{l.x() - .04 * l.outX(), y, l.z() - .04 * l.outZ()}), shape + " the rung plane is pressed against to climb");
             if (l.rungTop() < l.top()) assertFalse(in(shape, new double[]{l.x(), l.rungTop() + .6, l.z()}), shape + " walked through over its landing");
         }
-        // A stair flight (2026-10-18, NEW_UNITS_PLAN.md) runs from a deck or the ground up to a deck; each tread is stepped on
-        // with room over it, between fences either side.
+        // A stair flight (2026-10-18, NEW_UNITS_PLAN.md) runs from a deck, the ground or a roof one stands on in front of it (a
+        // gas converter's Forge tank) up to a deck; each tread is stepped on with room over it, between fences either side.
         for (var st : unit.stairs()) {
-            assertTrue(starts.contains(st.base()) && starts.contains(st.top()), shape + " a stair from " + st.base() + " to " + st.top() + " joins decks or the ground");
+            boolean roof = in(shape, st.at(-.3, 0, st.base() - .03)) && !in(shape, st.at(-.3, 0, st.base() + .3)) && !in(shape, st.at(-.3, 0, st.base() + 1.5));
+            assertTrue((roof || starts.contains(st.base())) && starts.contains(st.top()), shape + " a stair from " + st.base() + " to " + st.top() + " joins decks, a roof or the ground");
             for (int k = 1; k <= st.steps(); k++) {
                 double s = (k - .5) * ProcessUnit.STAIR_GOING, y = st.base() + k * st.rise();
                 assertTrue(in(shape, st.at(s, 0, y - .06)), shape + " stair tread " + k + " at " + y);

@@ -58,11 +58,13 @@ final class SteamTurbineDesign extends UnitDesign {
         // stations, so it drops the cells of its square ends and gains the ones its ribs reach; a tandem turbine's exhaust
         // neck rises from the hood's or casing's crown and drops the cells only its overhang reached. No nozzle moved.
         // Layout 7: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 8 (the same batch, structural faults; owner: "All, turbine A"): the exhaust of a tandem turbine whose port stood
+        // behind its LP hood's crown (HP and VHP steam above 45 MW, MP steam above 100 MW) moves one block forward, onto the crown.
         super(new Sizes(.3, 3, .1,
                 1, 1,
                 0, EquipmentShape.MAX_SUPPORT,
                 Orientation.HORIZONTAL, "steam_turbine.casing", null, "steam_turbine.table", true,
-                7));
+                8));
     }
 
     @Override
@@ -401,16 +403,17 @@ final class SteamTurbineDesign extends UnitDesign {
                 foot = rise;
             }
         }
-        // The exhaust up from the last casing's back end, on a cell centre.
+        // The exhaust up from the last casing's back end, on a cell centre; over an LP hood on the last one its crown reaches.
         var end = sections.getLast();
-        double zLast = start[sections.size() - 1] + end.length() * d, zx = Math.floor(zLast - .3) + .5, yx = shaft + end.top() * d, rx = PipeSizes.flange(oe) / 2;
+        double zLast = start[sections.size() - 1] + end.length() * d, yx = shaft + end.top() * d, rx = PipeSizes.flange(oe) / 2;
+        // The crown ends at an LP hood's rear shoulder, or at an MP casing's end wall, towards which its cone rises.
+        double crownEnd = end.lp() ? SteamTurbineTrain.coverEnd(zLast, d) - SteamTurbineTrain.SHOULDER * d : zLast;
+        double zx = Math.floor(Math.min(zLast - .3, end.lp() ? crownEnd - .5 : zLast)) + .5;
         var rise = Frame.of(new double[]{a, 0, zx}, 1, 1);
         // A short tapered neck (W6), its solid, flange and nozzle as before; its base no wider than the cell columns the
         // casing's crest reaches in that row, less 0.05 m for the facets inside the round (a unit's cells are those its facets reach).
         double crest = Math.floor(yx) > shaft ? Math.sqrt(Math.max(0, end.top() * d * end.top() * d - (Math.floor(yx) - shaft) * (Math.floor(yx) - shaft))) - .05 : end.top() * d;
         double neck = Math.max(rc, Math.min(1.6 * rc, Math.min(a - Math.floor(a - crest), Math.floor(a + crest) + 1 - a) - 1e-3));
-        // The crown ends at an LP hood's rear shoulder, or at an MP casing's end wall, towards which its cone rises.
-        double crownEnd = end.lp() ? SteamTurbineTrain.coverEnd(zLast, d) - SteamTurbineTrain.SHOULDER * d : zLast;
         SteamTurbineTrain.exhaustNeck(u, a, yx, end.top() * d, end.lp() ? 0 : .2 * end.top() / end.length(), crownEnd, zx, neck, rc, yx + .15);
         double xTop = yx + .15 + tf;
         pipework.cylinder(rise, rx, yx + .15, xTop, ProcessUnit.sides(2 * rx), Material.FLANGE);
