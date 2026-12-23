@@ -53,3 +53,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-24: PG step 2, the review's findings fixed: Apply sends the product pressure, a compound that boils on its way gets its table, a refused feed shuts its valve; the plant sheet's tile is taken out.
 - 2026-12-24: fault 13 fixed (a bed's table is asked again when the nitrogen moves its cracking rate by 5 %) and P3b complete: R-401, R-501 and R-502 alone make what their sheets say. Open: a band for sulfur, and a line's first fill at default contents.
 - 2026-12-24: faults 12 and 10 traced, nothing built: two separate faults, each with a small change proposed in the review; the 0.025 m start (run D) is a third.
+- 2026-12-24: a band for the oil's sulfur (5 %, where a zone treats). Open: R-502 asks 9 tables for 4 while its line fills; a floor of 10 ppm would end that.

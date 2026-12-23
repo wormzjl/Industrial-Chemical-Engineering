@@ -710,7 +710,29 @@ Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.02
 | R-401, sulfur | 9.0 | 6.0 | 3.2 | 1.6 | 1.7 | 3.3 | 6.0 | 20.1 |
 | R-401, metals | 0.01 | | | | | | | 0.01 |
 
-The metals need none. **Sulfur does:** 2 K is passed near 6 % on R-401 and 11 % on R-501, though the sulfur removed stays within 0.3 points. Not built: it waits for the main thread's decision.
+The metals need none. **Sulfur does:** 2 K is passed near 6 % on R-401 and 11 % on R-501, though the sulfur removed stays within 0.3 points. So it has one now.
+
+**The sulfur band.** Where a zone treats (its entries hold any catalytic record, and the records a desulfurisation), a new table is asked when the oil's organic sulfur per kg of oil is 5 % or more off
+the job's in force; not urgent. A table solved on an oil with no sulfur asks another at the first that comes. `BedBands.sulfur`; no format changes.
+
+Tables asked in the first 15,000 ticks of the bench, the line filling from empty (measured):
+
+| | before | with the band |
+|---|---|---|
+| R-301 | 3 | 3 |
+| R-401 | 3 | 3 |
+| R-501 | 3 | 3 |
+| **R-502** | 4 | **9** |
+
+- **R-502 asks more than twice as many.** Its oil starts on the default contents (fault 15) and the sulfur falls to 0.02 ppm; each 5 % on the way asks a table, down to amounts that make no heat.
+- Option, not built: a move under 10 ppm of the oil asks nothing. Measured outside the source: R-502 then asks 4 again and R-401 3. On R-401 10 ppm is about 0.01 K (0.12 % sulfur moves its worst bed 1.6 K).
+- `ReactorOperationTest`'s bench drains from 2.3 % to 1.0 % sulfur and asks 8 tables up to tick 6,737. Its test of a refused table started at tick 3,000, before that was over; it now starts at 9,000.
+
+**Is the effluent's energy right while a bed's rise is off?** For what the cycle converts, yes: its energy is the intake's, the quench's and the heat of the amounts converted, to the joule. But an old table also converts
+other amounts, so both are off, the total far less than the beds. Sum of the rises, old table less fresh: R-401 +6.7 K at half the sulfur and +2.1 at twice (its worst bed 20.1), R-501 -4.8 and +6.0; within 0.8 K on
+both at 10 %. Most of the error is heat put in the wrong bed, which drives coking and wear.
+
+**Apply on the reactor's Overview** sends an edit that changes nothing, and the server drops it: `Placement.edit` (`Placement.java:307`) returns before the ledger where device and spec are equal. Left as it is.
 
 **Fault found, not fixed here: a line's first fill holds the wrong contents.** The oil's 575 ppm at the start is the line's first fill. R-502's generator states 0.19 ppm; the fill takes the generator's
 moles and the cuts' default contents, 753 ppm (measured at the feed's account, read in the code). The rule is written so: `TagTransport.java`, the comment on `REMOVALS` (lines 69 to 73), and `rhs`
@@ -727,6 +749,7 @@ moles and the cuts' default contents, 753 ppm (measured at the feed's account, r
 
 **Tests.** The 247 lines `affected.mjs select` named since `48c980e32` pass; `HydroLoopWorldTest` was named and left out (red on fault 12). GameTests of the four reactor batches: 4 of 4. A run before
 failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counter the whole test world shares. It now reads its own share and allows 1e-12 of the moles a second that pass.
+With the sulfur band: the 171 lines named since `506733b1f`, one failure, `ReactorOperationTest`'s refused table, green after the change above (its 22 tests). GameTests of the four batches: 4 of 4.
 
 ## Faults 12 and 10, traced (P1's thread, 2026-12-24; nothing built)
 
