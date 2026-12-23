@@ -475,15 +475,13 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                         com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.reactorCycleBytes.add(com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.allocatedBytes() - bytes);
                     }
                     byCycle.remove(r);
+                    long tick = r.nextCycle;
                     r.nextCycle += CYCLE_TICKS;
                     // a run the cycle forgot (its unit gone) stays out of the index
                     if (runs.get(r.unit) != r) break;
                     byCycle.add(r);
                     save(r);
-                    cut.cycled(r.unit);
-                    cut.flushWakes();
-                    cut.growOutlets(r.unit);
-                    cut.reweigh(r.unit);
+                    cut.cycled(r.unit, tick);
                 }
             }
         } finally {
@@ -673,7 +671,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         // the control loops' planned quench sets replace the stored ones for the cycle and the tables it asks
         var x = cut.planned(r.unit, reg.spec().reactor());
         fit(r.unit, reg.spec().reactor());
-        cut.replanned(r.unit, tick);
         double C = time().seconds(CYCLE_TICKS);
         var notices = new ArrayList<String>();
         var conditions = EnumSet.noneOf(BedCycle.Condition.class);
@@ -687,8 +684,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             r.shown = new Shown(tick, null, BedTable.enums(conditions, BedCycle.Condition.class), Set.of(), List.copyOf(notices), 0, 0, false);
             return;
         }
-        Long effluent = owner.apply(ReactorCut.identity(r.unit, ReactorCut.Nozzle.EFFLUENT, true));
-        double share = Math.max(0, Math.min(1, cut.room(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, effluent == null ? 0 : sliceSeconds(effluent))));
+        double share = cut.room(r.unit, ReactorCut.Nozzle.EFFLUENT, tick);
         if (share < 1) notices.add(EFFLUENT_FULL + ": the effluent line takes less than the bed gives; its account fills");
         var feed = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.FEED, tick), share, tags);
         var hydrogen = Take.of(cut.asOf(r.unit, ReactorCut.Nozzle.HYDROGEN, tick), share, tags);
@@ -1783,9 +1779,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             boolean setChanged = job.outletSet() != x.outletSet() || !sameLayout(t.layout, x);
             var bedAxis = t.table().axis();
             var mass = bedAxis.molarMass();
-            // the band reads moles only: the streams on the axis carry no tags here
-            var onFeed = onAxis(feed, t.world, 0);
-            var onHydrogen = onAxis(hydrogen, t.world, 0);
+            var onFeed = onAxis(feed, t.world, tags.tagCount());
+            var onHydrogen = onAxis(hydrogen, t.world, tags.tagCount());
             double feedMass = onFeed.mass(mass);
             var shares = new double[mass.length];
             for (int k = 0; k < shares.length; k++) shares[k] = feedMass > 0 ? onFeed.moles()[k] * mass[k] / feedMass : 0;
@@ -1797,9 +1792,9 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             double perKilogram = oil > 0 && bedAxis.hydrogen() >= 0 ? (onFeed.moles()[bedAxis.hydrogen()] + onHydrogen.moles()[bedAxis.hydrogen()]) / oil : 0;
             var quenchFlows = new ArrayList<Double>();
             for (double v : valves) quenchFlows.add(v);
-            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), setChanged);
-            // the hydrogen stream the table was solved on is its job's, on the table's own list
-            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), now);
+            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.cracking(t.table(), records, onFeed, onHydrogen), setChanged);
+            // the streams the table was solved on are its job's, on the table's own list
+            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.cracking(t.table(), records, stream(job.feed(), bedAxis), stream(job.hydrogen(), bedAxis)), now);
             boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
             if (moved.isEmpty() && !bounded) {
                 r.refusal = null;
@@ -1871,11 +1866,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 out[z] = Activity.of(w.pellets().get(z), zone.state(), w.conditions().get(z).cokeReference()).sites();
         }
         return out;
-    }
-
-    private double sliceSeconds(long island) {
-        var i = coordinator.islands.get(island);
-        return i == null ? 0 : time().seconds(i.clock.snapshot().cadenceTicks());
     }
 
     // ---------------- reads ----------------

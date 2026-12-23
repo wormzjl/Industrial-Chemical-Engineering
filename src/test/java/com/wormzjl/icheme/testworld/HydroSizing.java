@@ -8,6 +8,7 @@ import com.wormzjl.icheme.science.flowsheet.FlowsheetEngine;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
 import com.wormzjl.icheme.science.flowsheet.RevisionNotice;
+import com.wormzjl.icheme.science.flowsheet.metallurgy.SheetMetallurgy;
 import com.wormzjl.icheme.science.flowsheet.sizing.AirCoolerSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.CompressorSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.DesignBasis;
@@ -23,10 +24,13 @@ import com.wormzjl.icheme.science.flowsheet.sizing.Service;
 import com.wormzjl.icheme.science.flowsheet.sizing.SheetSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.UnitSize;
+import com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing;
+import com.wormzjl.icheme.science.flowsheet.unit.ExchangerRating;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,8 +94,13 @@ final class HydroSizing {
     }
 
     static FlowsheetRun run(Flowsheet sheet) {
+        return run(sheet, null);
+    }
+
+    /** {@code sheet} run from {@code last}'s streams, the sheet's own first estimates where null. */
+    private static FlowsheetRun run(Flowsheet sheet, @Nullable FlowsheetRun last) {
         return on(() -> FlowsheetEngine.run(sheet, CATALOG, () -> {
-        }, null, FlowsheetSolver.Progress.NONE));
+        }, last, FlowsheetSolver.Progress.NONE));
     }
 
     /** {@code sheet} run at the sizes it holds, each rated. */
@@ -104,57 +113,113 @@ final class HydroSizing {
 
     /** {@code sheet} run and sized by Size all. */
     static Case sizedAll(Flowsheet sheet) {
+        return sizedAll(sheet, null);
+    }
+
+    /** {@link #sizedAll(Flowsheet)} from {@code last}'s streams: an aged reactor's every pass is ten steps of its life. */
+    static Case sizedAll(Flowsheet sheet, @Nullable FlowsheetRun last) {
         return on(() -> {
-            var all = Proposal.sizeAll(sheet, CrudeUnitPlant.steady(run(sheet), "hydroprocessing sheet"), thermo(), FlowsheetSolver.Progress.NONE);
+            var all = Proposal.sizeAll(sheet, CrudeUnitPlant.steady(run(sheet, last), "hydroprocessing sheet"), thermo(), FlowsheetSolver.Progress.NONE);
             return new Case(all.sheet(), CrudeUnitPlant.steady(all.run(), "hydroprocessing sheet's sized run"), all.sized());
         });
     }
 
     /** {@code sheet} holding {@code sized}'s sizes, which Size all may still change: its facts, and its column at its diameter. */
-    static Flowsheet holding(Flowsheet sheet, String column, HydroUnit.Sized sized) {
+    static Flowsheet holding(Flowsheet sheet, @Nullable String column, HydroUnit.Sized sized) {
         var units = new LinkedHashMap<String, SheetSizing.SizedUnit>();
         sized.units().forEach((id, size) -> units.put(id, new SheetSizing.SizedUnit(size, Rating.NONE)));
         var lines = new LinkedHashMap<String, SheetSizing.SizedLine>();
         sized.lines().forEach((id, size) -> lines.put(id, new SheetSizing.SizedLine(null, size, Rating.NONE)));
-        return RevisionNotice.stamped(Proposal.applied(HydroUnitSheets.with(sheet, column, door -> {
+        return RevisionNotice.stamped(Proposal.applied(column == null ? sheet : HydroUnitSheets.with(sheet, column, door -> {
             door.addProperty("diameter", sized.column().diameter());
             return door;
         }), new SheetSizing.Sized(lines, units, List.of())), CATALOG);
     }
 
-    /** U-300 as Size all gives it on fresh and on 1,000 h old catalyst: each item the larger of the two, the heater on its hardest case. */
-    static HydroUnit.Sized diesel(Case fresh, Case coked) {
-        var units = new LinkedHashMap<String, UnitSize>();
-        fresh.sized().units().forEach((id, unit) -> {
-            if (unit.size() != null && !id.equals(HydroUnit.STRIPPER)) units.put(id, larger(unit, coked.sized().units().get(id)));
-        });
-        double running = Math.max(fresh.reading(HydroUnit.HEATER, "duty"), coked.reading(HydroUnit.HEATER, "duty"));
-        double cold = rated(HydroUnitSheets.dieselCharge(CATALOG, HydroUnitSheets.DIESEL.times(HydroUnit.START_SHARE))).reading(HydroUnit.HEATER, "duty");
-        // Auto adds its 20 % spare to either load; the cold start's flow is what the operator sets, so it takes no design flow factor.
-        units.put(HydroUnit.HEATER, HeaterSizing.auto(new HeaterSizing.Load(Math.max(running * DesignBasis.DEFAULT.designFlow(), cold) / 1e6, null), null).size());
-        double duty = Math.max(running, cold);
+    /**
+     * What a unit's sizing asks beside its two runs.
+     *
+     * @param chargeHeater the heater whose hardest case may be the cold start
+     * @param coldCharge   the sheet of that case: the pump and the heater alone on {@link HydroUnit#START_SHARE} of the feed
+     * @param column       its column and the stream that feeds it, or null
+     */
+    record Plant(String chargeHeater, Flowsheet coldCharge, @Nullable String column, @Nullable String columnFeed) {
+        static final Plant DIESEL = new Plant(HydroUnit.HEATER, HydroUnitSheets.dieselCharge(CATALOG, HydroUnitSheets.DIESEL.times(HydroUnit.START_SHARE)), HydroUnit.STRIPPER, HydroUnit.STRIPPER_FEED);
+        static final Plant RESIDUE = new Plant(HydroResidueUnit.HEATER, HydroUnitSheets.residueCharge(CATALOG, HydroUnitSheets.RESIDUE.times(HydroResidueUnit.FEED_SHARE * HydroUnit.START_SHARE)), null, null);
+        static final Plant CRACKER = new Plant(HydroCrackerUnit.HEATER, HydroUnitSheets.crackerCharge(CATALOG, HydroUnitSheets.GAS_OIL.times(HydroUnit.START_SHARE)), HydroCrackerUnit.COLUMN,
+                HydroCrackerUnit.COLUMN_FEED);
+    }
 
+    /** A unit as Size all gives it on fresh and on 1,000 h old catalyst: each item the larger of the two, the charge heater on its hardest case. */
+    static HydroUnit.Sized sized(Plant plant, Case fresh, Case coked) {
+        var units = new LinkedHashMap<String, UnitSize>();
+        var pumps = new LinkedHashMap<String, HydroUnit.Pump>();
+        var fires = new LinkedHashMap<String, HydroUnit.Fire>();
+        fresh.sized().units().forEach((id, unit) -> {
+            if (unit.size() == null || id.equals(plant.column())) return;
+            var other = coked.sized().units().get(id);
+            units.put(id, larger(unit, other));
+            if (unit.size() instanceof PumpSizing.Size) {
+                var a = PumpSizing.Duty.of(unit.rating());
+                var b = PumpSizing.Duty.of(other.rating());
+                pumps.put(id, new HydroUnit.Pump(Math.max(a.flow(), b.flow()), Math.max(a.head(), b.head())));
+            }
+            if (!(unit.size() instanceof HeaterSizing.Size)) return;
+            double running = Math.max(fresh.reading(id, "duty"), coked.reading(id, "duty")), duty = running;
+            if (id.equals(plant.chargeHeater())) {
+                double cold = rated(plant.coldCharge()).reading(id, "duty");
+                // Auto adds its 20 % spare to either load; the cold start's flow is what the operator sets, so it takes no design flow factor.
+                units.put(id, HeaterSizing.auto(new HeaterSizing.Load(Math.max(running * DesignBasis.DEFAULT.designFlow(), cold) / 1e6, null), null).size());
+                duty = Math.max(running, cold);
+            }
+            fires.put(id, new HydroUnit.Fire(duty, CrudeUnitPlant.fuel(duty / units.get(id).count())));
+        });
         var lines = new LinkedHashMap<String, LineSizing.Size>();
         fresh.sized().lines().forEach((id, line) -> {
             if (line.size() == null) return;
             var other = coked.sized().lines().get(id).size();
             lines.put(id, other != null && area(other) > area(line.size()) ? other : line.size());
         });
-        var pumps = new LinkedHashMap<String, HydroUnit.Pump>();
-        for (String id : List.of(HydroUnit.CHARGE_PUMP, HydroUnit.REFLUX_PUMP)) {
-            var a = PumpSizing.Duty.of(fresh.sized().units().get(id).rating());
-            var b = PumpSizing.Duty.of(coked.sized().units().get(id).rating());
-            pumps.put(id, new HydroUnit.Pump(Math.max(a.flow(), b.flow()), Math.max(a.head(), b.head())));
-        }
-        double water = Math.max(fresh.reading(HydroUnit.STRIPPER, "condenser_water"), coked.reading(HydroUnit.STRIPPER, "condenser_water"));
+        return new HydroUnit.Sized(units, pumps, lines, fires, plant.column() == null ? null : column(plant.column(), plant.columnFeed(), fresh, coked), products(fresh), products(coked));
+    }
+
+    private static HydroUnit.Column column(String column, String stream, Case fresh, Case coked) {
+        double water = Math.max(fresh.reading(column, "condenser_water"), coked.reading(column, "condenser_water"));
         var feed = new LinkedHashMap<String, Double>();
         for (String id : MODEL.components()) {
-            double n = id.equals("Water") ? 0 : fresh.moles(HydroUnit.STRIPPER_FEED, id);
+            double n = id.equals("Water") ? 0 : fresh.moles(stream, id);
             if (n > 0) feed.put(id, n);
         }
-        double diameter = Math.max(diameter(fresh), diameter(coked));
-        return new HydroUnit.Sized(units, pumps, lines, Map.of(HydroUnit.HEATER, new HydroUnit.Fire(duty, CrudeUnitPlant.fuel(duty / units.get(HydroUnit.HEATER).count()))),
-                new HydroUnit.Column(diameter, fresh.reading(HydroUnit.STRIPPER, "feed_temperature"), feed, water(water)), products(fresh), products(coked));
+        return new HydroUnit.Column(Math.max(diameter(column, fresh), diameter(column, coked)), fresh.reading(column, "feed_temperature"), feed, water(water));
+    }
+
+    /**
+     * The share of {@code hot} that goes round the shell of an exchanger of {@code size} when that surface brings {@code in} to {@code out}, clean or behind
+     * both sides' design deposits; NaN where the whole of it is not enough.
+     */
+    static double bypass(Case at, ExchangerSizing.Size size, String hot, String in, String out, boolean fouled) {
+        return on(() -> {
+            var effluent = at.stream(hot);
+            var oil = at.stream(in);
+            double duty = at.stream(out).enthalpy() - oil.enthalpy();
+            var thermo = thermo();
+            var shell = ExchangerRating.side(thermo, effluent, oil.temperature(), effluent.temperature());
+            var tube = ExchangerRating.side(thermo, oil, oil.temperature(), effluent.temperature());
+            if (fouled) {
+                var standard = SheetMetallurgy.standard(thermo);
+                double hardness = DesignBasis.DEFAULT.waterHardness();
+                shell = shell.fouled(SheetMetallurgy.designFouling(standard, effluent, effluent, thermo, hardness));
+                tube = tube.fouled(SheetMetallurgy.designFouling(standard, oil, at.stream(out), thermo, hardness));
+            }
+            double low = 0, high = 1;
+            if (!(ExchangerRating.required(size.type(), tube, shell, duty).area() <= size.surface())) return Double.NaN;
+            for (int step = 0; step < 40; step++) {
+                double through = (low + high) / 2;
+                if (ExchangerRating.required(size.type(), tube, shell.at(through), duty).area() <= size.surface()) high = through;
+                else low = through;
+            }
+            return 1 - high;
+        });
     }
 
     static Map<String, HydroUnit.Product> products(Case at) {
@@ -166,8 +231,8 @@ final class HydroSizing {
         return out;
     }
 
-    private static double diameter(Case at) {
-        return ((ColumnSizing.Size) at.sized().units().get(HydroUnit.STRIPPER).size()).diameter();
+    private static double diameter(String column, Case at) {
+        return ((ColumnSizing.Size) at.sized().units().get(column).size()).diameter();
     }
 
     private static double area(LineSizing.Size size) {
@@ -188,6 +253,7 @@ final class HydroSizing {
             case AirCoolerSizing.Size a -> new double[]{a.surface()};
             case CompressorSizing.Size c -> new double[]{unit.rating().reading(Limit.COMPRESSOR_DISPLACEMENT).value()};
             case HeaterSizing.Size h -> new double[]{h.held()};
+            case ValveSizing.Size v -> new double[]{v.bore()};
             default -> {
                 var shape = UnitSize.built(unit.size());
                 yield shape == null ? new double[0] : new double[]{shape.diameter(), shape.tangentLength()};

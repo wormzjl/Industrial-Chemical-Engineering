@@ -20,7 +20,7 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 ## Waits for main
 
 - `claude/desalter-rest` rewrites the ports of cut units (`LoggedUnitCut`, `ReactorCut`, `PassiveStepSolver`). When it is on main: merge main here, run R-301's
-  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a).
+  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a, `tmp/hydroprocessing-plan/waiting/hydro-kept-bytes.patch`).
 
 ## For the owner, nothing waits on these
 
@@ -42,3 +42,17 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: P3a (R-301 alone) and P4a (the high-pressure loop) started.
 - 2026-12-23: P1 merged: the five engine and sheet faults (1, 4, 5, 6, 7) are fixed, all three sheets run steady on the code. P2b (U-400 and U-500 in code) started.
 - 2026-12-23: P3a merged: R-301 alone at full size gives the sheet's numbers headless and in the game (0.077 ppm sulfur, first bed +8.39 K).
+- 2026-12-23: P4r, first of three proofs merged (`9864ad592`): U-300 stands in a test plot, 10 units and 23 lines, every nozzle joined. Nothing has flowed.
+- 2026-12-23: P2b merged: U-400 and U-500 as sheets, catalysts and sizes in code, both steady fresh and at 1,000 h; the bed solve two to five times faster with equal bits.
+- 2026-12-23: fault 8 (a flow set upstream of a pressure valve) fixed and merged with the headless gas loop. Main 0.44.9 merged in.
+- 2026-12-23: owner: a placeholder purifier in the recycle loops (package PG), and "merge when fully done and optimized": the merge into main needs no further word.
+- 2026-12-24: PG step 1 built, for review: the adsorber set is a gas purifier in the simulator (99 % of the hydrogen, 0.1 % of the rest), and the three sheets, sizes and stored cases stand on it. U-400 runs 16 to 18 K cooler; the hydrogen lost falls to 3.4, 19.6 and 20.6 mol/s. Step 2, the unit in the world, waits for the owner.
+- 2026-12-24: PG step 1 merged (`b7af8d499`): the adsorber set purifies gas in the simulator and on the three sheets; hydrogen lost falls by half to two thirds. One test is red, `HydroLoopWorldTest`: fault 12.
+- 2026-12-24: PG step 2 built, for review: an adsorber set in the world is the gas purifier. Alone at U-400's full rate it gives the sheet's streams headless and in the game; with a compressor that takes less, the purge opens and the drum stands at 146 bar. Page, DCS tile, facts, GameTest `hydro-purifier`.
+- 2026-12-24: P3b built: R-401 and R-501 alone make what their sheets say, headless and in the game. R-502 is red headless: the bed table does not see the oil's nitrogen (decision open).
+- 2026-12-24: PG step 2, the review's findings fixed: Apply sends the product pressure, a compound that boils on its way gets its table, a refused feed shuts its valve; the plant sheet's tile is taken out.
+- 2026-12-24: PG step 2 merged (`48c980e32`) after a review with two blockers fixed: the adsorber set purifies gas in the world. P3b's tests are in: R-401 and R-501 match their sheets fresh, aged and in the game; R-502 matches in the game.
+  Red on this branch: `HydroLoopWorldTest` (fault 12) and R-502 headless (fault 13), both being worked on.
+- 2026-12-24: fault 13 fixed (a bed's table is asked again when the nitrogen moves its cracking rate by 5 %) and P3b complete: R-401, R-501 and R-502 alone make what their sheets say. Open: a band for sulfur, and a line's first fill at default contents.
+- 2026-12-24: P3b complete (`506733b1f`): R-401, R-501 and R-502 alone match their sheets fresh, at 1,000 h and in the game. Fault 13: the nitrogen band is in, the sulfur band follows. Red on this branch: `HydroLoopWorldTest` (fault 12) alone.
+- 2026-12-24: fault 16 found and its cause read: a recompile fills the junctions with every unit port shut. Being built (form P); fault 9's question to the owner waits for its numbers.

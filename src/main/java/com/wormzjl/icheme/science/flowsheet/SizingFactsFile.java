@@ -116,6 +116,8 @@ final class SizingFactsFile {
                 case "FLARE" -> new FlareSizing.Size(fields.number("tip"));
                 // The shell boiler's rating, W (batch 2026-12-04-steam-generation WP9).
                 case "SHELL_BOILER" -> new com.wormzjl.icheme.science.flowsheet.sizing.SteamGeneratorSizing.Size(fields.number("rating"));
+                // The adsorber set (batch 2026-12-23-test-world-hydroprocessing, PG).
+                case "ADSORBER" -> new com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size(fields.number("diameter"), fields.whole("beds"));
                 // The electric desalter (batch 2026-11-16-solute-reaction-system, WP6 P5a).
                 case "DESALTER" -> new com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size(fields.number("diameter"), fields.whole("length"));
                 case "CHIMNEY" -> new com.wormzjl.icheme.science.flowsheet.sizing.ChimneySizing.Size(fields.name("form", com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.class, com.wormzjl.icheme.science.equipment.EquipmentShape.Kind.STEEL_STACK), fields.number("diameter"), fields.whole("height"));
@@ -239,6 +241,11 @@ final class SizingFactsFile {
             case EjectorSizing.Size ejector -> {
                 json.addProperty("kind", "EJECTOR");
                 json.addProperty("suction", ejector.suction());
+            }
+            case com.wormzjl.icheme.science.flowsheet.sizing.AdsorberSizing.Size adsorber -> {
+                json.addProperty("kind", "ADSORBER");
+                json.addProperty("diameter", adsorber.diameter());
+                json.addProperty("beds", adsorber.beds());
             }
             case com.wormzjl.icheme.science.flowsheet.sizing.DesalterSizing.Size desalter -> {
                 json.addProperty("kind", "DESALTER");

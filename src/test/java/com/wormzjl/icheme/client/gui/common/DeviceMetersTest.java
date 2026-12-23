@@ -154,7 +154,7 @@ class DeviceMetersTest {
         java.util.function.DoubleFunction<FluidView.Desalter> at = wash -> {
             var law = com.wormzjl.icheme.science.solute.Desalting.removal(17.60, 1, 1, wash);
             var reading = new com.wormzjl.icheme.science.fluid.network.SaltEntry.Reading(salt, law.salt() * salt, hydrolysable, law.hydrolysable() * hydrolysable, wash, moles);
-            return com.wormzjl.icheme.runtime.fluid.DesalterStatus.readings(true, false, reading, axis);
+            return com.wormzjl.icheme.runtime.fluid.DesalterStatus.readings(true, reading, axis);
         };
         var design = at.apply(.0496);
         System.out.printf(java.util.Locale.ROOT, "WP6 P4b design point: wash %.4f, salt in %.3f mg/kg, out %.3f mg/kg, removed %.3f %%%n", design.wash(), design.saltIn(), design.saltOut(), 100 * design.removed());
@@ -164,8 +164,8 @@ class DeviceMetersTest {
         assertEquals(design.saltIn() * (1 - design.removed()), design.saltOut(), 1e-12, "out is in less the share removed");
         assertEquals("", com.wormzjl.icheme.runtime.fluid.DesalterStatus.clause(design), "it runs");
         // Nothing entered (the plan holds no entry here, or no oil moved in): nothing read, and no NO WASH WATER.
-        var none = com.wormzjl.icheme.runtime.fluid.DesalterStatus.readings(true, false, com.wormzjl.icheme.science.fluid.network.SaltEntry.Reading.NONE, axis);
-        assertEquals(new FluidView.Desalter(true, false, null, null, null, null), none);
+        var none = com.wormzjl.icheme.runtime.fluid.DesalterStatus.readings(true, com.wormzjl.icheme.science.fluid.network.SaltEntry.Reading.NONE, axis);
+        assertEquals(new FluidView.Desalter(true, null, null, null, null), none);
         assertEquals("", com.wormzjl.icheme.runtime.fluid.DesalterStatus.clause(none));
         // 0.2 % wash water: said.
         assertEquals(com.wormzjl.icheme.runtime.fluid.DesalterStatus.NO_WASH_WATER, com.wormzjl.icheme.runtime.fluid.DesalterStatus.word(com.wormzjl.icheme.runtime.fluid.DesalterStatus.clause(at.apply(.002))));

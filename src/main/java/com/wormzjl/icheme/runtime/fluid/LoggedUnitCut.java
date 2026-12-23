@@ -12,14 +12,15 @@ import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * A cut unit's line side ({@link DesalterCut}, {@link BoilerCut}, {@link ReactorCut}): its vessel is no node of any island; each
+ * A cut unit's line side ({@link DesalterCut}, {@link BoilerCut}, {@link ReactorCut}, {@link PurifierCut}): its vessel is no node of any island; each
  * of its valved nozzles ends its line at one fixed boundary node ({@link UnitPorts}) with an account behind it, and the unit's
  * cycle takes the inlets' accounts and credits the outlets'. Beyond {@link UnitCut} the three share dated logs: each account
  * keeps what was booked into and out of it (state), so a plan or a cycle reads it as of its own tick, whatever another island
- * has booked since. What a plan read is the island's state ({@link IslandCoordinator#portRead}, keyed by the port node's
- * identity), and a booking or a cycle that moves it past the deadband dates a wake for that island.
+ * has booked since. The rate a plan gave is the island's state ({@link IslandCoordinator#portRead}, keyed by the port node's
+ * identity), and after every cycle each port is asked whether it may stand for the plan it would get now ({@link #cycled}).
  *
  * @param <N> the unit's nozzles, in its accounts' order
  * @param <E> a booking as the unit's saved state holds it; the logs hold the same objects
@@ -28,8 +29,6 @@ import java.util.function.Supplier;
 abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut.Booking<N>, U extends LoggedUnitCut.Unit<N, E, U>> extends UnitCut {
     /** The window, online ticks, over which an account's arrival and gift rates are read (longer than any slice and four cycles). */
     static final long RATE_TICKS = 400;
-    /** The most entries a log keeps. */
-    private static final int MOST_ENTRIES = 4096;
 
     /** A unit's facts as this class reads and changes them. */
     interface Unit<N, E, U> {
@@ -39,6 +38,9 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
 
         /** Every place the unit holds material. */
         List<DesalterUnit.Held> holdings();
+
+        /** Its cycle's saved state, or null for a unit that has not run. */
+        Object state();
 
         /** This unit with its state's logs replaced; itself where it has no state. */
         U withLogs(List<E> logs);
@@ -107,11 +109,8 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     private final UnitPorts.Kind<N> kind;
     private final Ledger<U> ledger;
     private final Map<UnitPorts.Port<N>, ArrayDeque<E>> logs = new HashMap<>();
-    /** Per outlet account, the last cycle tick its readers were compared at ({@link #compare}); memory only. */
-    private final Map<UnitPorts.Port<N>, Long> checked = new HashMap<>();
-    /** Per island, the last slice start it planned a port at: the floor the logs keep. */
-    private final Map<Long, Long> asked = new HashMap<>();
-    private long nextSweep = Long.MIN_VALUE;
+    /** Whether the units the world was loaded with run again ({@link #resume}). */
+    private boolean resumed;
 
     LoggedUnitCut(UnitPorts.Kind<N> kind, Ledger<U> ledger, WorldTopologyLedger topology, IslandCoordinator coordinator, LongFunction<Long> owner, FluidThermodynamics world) {
         super(kind.name(), topology, coordinator, owner, world);
@@ -133,36 +132,14 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /** A booking of {@code c} as the unit's state holds it. */
     abstract E entry(N nozzle, long start, long end, boolean arrival, Contents c);
 
-    /** What inlet {@code p}'s valve takes over a slice from {@code start} of {@code seconds}, kg/s; its reads are booked here. */
-    abstract double intake(long island, UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, long start, double seconds);
-
-    /** What outlet {@code p}'s generator gives, its account at {@code m} kg as of {@code start}: the outlet law, which is its bound too. */
-    Rate law(long island, UnitPorts.Port<N> p, long start, double m, double cap) {
-        // An outlet that takes its whole account over a cycle is bound at its own rate, so no valve target standing within the
-        // deadband above it (0.12 % measured) takes more than the account a certified island replays.
-        double rate = outletRate(p, start, m, cap);
-        return new Rate(rate, rate);
-    }
-
-    /** Whether the plans that read {@code nozzle}'s account read its mass (else a value of the cycle's own). */
-    boolean readsMass(N nozzle) {
-        return true;
-    }
-
-    /** The nozzles whose islands' plans read {@code nozzle}'s account. */
-    List<N> readers(N nozzle) {
-        return List.of(nozzle);
-    }
+    /** What inlet {@code p}'s valve takes, kg/s, as its unit's last cycle, at tick {@code cycle}, left the accounts. */
+    abstract double intake(UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, long cycle);
 
     /** The compounds an outlet's island carries whatever the unit holds. */
     abstract Collection<String> always();
 
     /** Told where an island stood as it booked {@code moved} at its ports. */
     void arriving(PassiveNetwork graph, List<Transfer> moved) {
-    }
-
-    /** Wakes the islands whose plans used a set a controller has moved, at a decision. */
-    void setsMoved() {
     }
 
     final U unit(long unit) {
@@ -267,31 +244,18 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /**
      * The room of account {@code nozzle} of {@code unit} as of {@code t}, 0 to 1 (back-pressure by room): 1 while it holds a
      * trace; 0 while it holds more and nothing came or went over the window; else {@code clamp(2 − m / (r T), 0, 1)}, {@code r}
-     * the larger of its arrival and gift rates and {@code T} one cycle plus {@code slice} seconds. An account the cycle empties
-     * or fills each cycle holds at most {@code r (C + slice)} at a reading, so a reader that takes all it plans leaves room 1;
-     * one that stops taking lets its account fill, and the room closes.
+     * the larger of its arrival and gift rates and {@code T} two cycles (a cycle and a slice of its line). Read at a cycle's
+     * tick: an inlet the cycle empties leaves nothing, and an outlet between its bounds ({@link #outletRate}) at most one
+     * cycle's credit, so a reader that takes all it plans leaves room 1; one that stops taking lets its account fill, and the
+     * room closes.
      */
-    final double room(long unit, N nozzle, long t, double slice) {
+    final double room(long unit, N nozzle, long t) {
         var p = portOf(unit, nozzle);
         double m = massAsOf(unit, nozzle, t);
         if (!(m > TRACE_KG)) return 1;
         double r = Math.max(rate(p, t, false), rate(p, t, true));
         if (!(r > 0)) return 0;
-        return Math.max(0, Math.min(1, 2 - m / (r * span(slice))));
-    }
-
-    private double span(double slice) {
-        return time.seconds(CYCLE_TICKS) + Math.max(0, slice);
-    }
-
-    /** {@link #room(long, UnitPorts.Nozzle, long, double)} for island {@code island}'s plan: the mass it read, and the mass past which its own arrivals close it. */
-    final double room(long island, UnitPorts.Port<N> p, long t, double slice) {
-        read(island, p, massAsOf(p.unit(), p.nozzle(), t));
-        double room = room(p.unit(), p.nozzle(), t, slice);
-        // The room stays 1 while the account holds at most r T (above a trace); where it is already below 1 every move counts.
-        double r = Math.max(rate(p, t, false), rate(p, t, true));
-        bound(island, p, room < 1 || !(r > 0) ? 0 : Math.max(TRACE_KG, r * span(slice)));
-        return room;
+        return Math.max(0, Math.min(1, 2 - m / (r * 2 * time.seconds(CYCLE_TICKS))));
     }
 
     /** The last cycle's credit to outlet {@code p} at or before {@code t}, or null for none in the log. */
@@ -303,57 +267,12 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return last;
     }
 
-    // ---------------- what a plan read, and its wakes ----------------
-
-    /** What island {@code island}'s plan read of account {@code p}: its mass, or the cycle's value ({@link #readsMass}). */
-    final void read(long island, UnitPorts.Port<N> p, double value) {
-        coordinator.portRead(island, p.id(), value);
-    }
-
-    /** A plan's bound on its own account, kg (on the near port's identity): an outlet's take over one cycle, an inlet's room threshold. */
-    final void bound(long island, UnitPorts.Port<N> p, double kg) {
-        coordinator.portRead(island, kind.identity(p.unit(), p.nozzle(), false), kg);
-    }
-
-    /** The set inlet {@code p}'s plan used, on its port identity with bit 62 flipped, which no port identity has: a controller's plan moves it with no booking. */
-    final void readSet(long island, UnitPorts.Port<N> p, double set) {
-        coordinator.portRead(island, p.id() ^ 1L << 62, set);
-    }
-
-    /** Each island whose plan of inlet {@code p} used another set than {@code set} solves against it from {@code tick}. */
-    final void setMoved(UnitPorts.Port<N> p, double set, long tick) {
-        for (var read : coordinator.portReaders(p.id() ^ 1L << 62).entrySet()) {
-            double was = read.getValue();
-            if (moved(was, set, 0)) coordinator.portWake(read.getKey(), tick);
-        }
-    }
-
-    /**
-     * Every island but {@code except} (0: none) whose last plan read {@code p} at a value {@code now} moves past the deadband
-     * solves against it from {@code tick}.
-     */
-    final void woken(UnitPorts.Port<N> p, double now, long tick, long except) {
-        var bounds = coordinator.portReaders(kind.identity(p.unit(), p.nozzle(), false));
-        for (var read : coordinator.portReaders(p.id()).entrySet()) {
-            long island = read.getKey();
-            double was = read.getValue();
-            Double bound = bounds.get(island);
-            // The booking island's own move is what its plan gave, not a new input: it is compared for the others only.
-            boolean moved = island != except && moved(was, now, TRACE_KG);
-            // Each plan's bound on its own account: an outlet's take over a cycle, which the account must cover (a certified
-            // island replays it); an inlet's room threshold, past which its own arrivals close the room it planned with.
-            boolean bounded = bound != null && (p.nozzle().inlet() ? now > bound : island != except && now < bound);
-            if (moved || bounded) coordinator.portWake(island, tick);
-        }
-    }
-
     // ---------------- the cycle's bookings ----------------
 
     /**
      * Books a cycle's move at {@code tick} on account {@code nozzle} of {@code unit}: an arrival (a credit to an outlet) or a
      * gift (a take from an inlet) of these moles, energy, inert solids and tags (null: none). The account is a fact, changed
-     * at once; the one-tick entry is in its log for the plans that read it as of an earlier tick; each island whose last plan
-     * read the account at a mass this moves past the deadband solves against it from {@code tick}.
+     * at once; the one-tick entry is in its log for the plans that read it as of an earlier tick.
      */
     final void moved(long unit, N nozzle, long tick, boolean arrival, double[] moles, double energy, SolidInventory solids, TagSet tag) {
         var p = portOf(unit, nozzle);
@@ -362,7 +281,6 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         var held = shifted(unit, nozzle, u.held(nozzle), arrival, c);
         ledger.put.accept(u.with(nozzle, held));
         logs.computeIfAbsent(p, k -> new ArrayDeque<>()).addLast(entry(nozzle, tick, tick, arrival, c));
-        if (readsMass(nozzle)) woken(p, mass(held.account().moles()), tick, 0);
     }
 
     /** The logs of {@code unit}'s accounts as saved state. */
@@ -386,11 +304,24 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
 
     // ---------------- the islands' ports ----------------
 
-    /** After unit {@code unit}'s cycle, each of its port islands is re-weighed: its replay may now reach the next cycle. */
-    final void reweigh(long unit) {
+    /**
+     * After unit {@code unit}'s cycle at {@code tick}, its next one set: each port's island whose plan the cycle moved solves
+     * against it from the tick ({@link IslandCoordinator#portPlanned}); the outlets' islands that lack a compound grow; each
+     * certified one is weighed again, since its replay may now reach the next cycle; and the logs are pruned.
+     */
+    final void cycled(long unit, long tick) {
+        double seconds = time.seconds(CYCLE_TICKS);
         for (var n : kind.nozzles()) {
-            Long island = owner.apply(kind.identity(unit, n, true));
+            var p = portOf(unit, n);
+            Long island = owner.apply(p.id());
+            coordinator.portPlanned(island, p.id(), false, tick, node -> planned(island, node, p, tick, seconds));
+        }
+        coordinator.flushPortWakes();
+        growOutlets(unit);
+        for (var n : kind.nozzles()) {
+            Long island = owner.apply(portOf(unit, n).id());
             if (island != null && coordinator.certified(island)) coordinator.reconsiderShaftInput(island);
+            prune(portOf(unit, n));
         }
     }
 
@@ -398,43 +329,34 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         var p = mine(node.id());
         long start = slice.startTick();
         double seconds = slice.seconds(time);
-        asked.merge(island, start, Math::max);
         operation().unit(p.unit());
+        var plan = planned(island, node, p, start, seconds);
+        coordinator.portRead(island, p.id(), plan.massTarget());
+        return plan;
+    }
+
+    /** Port {@code p}'s plan over {@code seconds} from {@code start}, its unit's cycles run through there. */
+    private PortPlan planned(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         var r = topology.active().get(p.unit());
         if (!p.generator()) {
-            double target = intake(island, p, r, start, seconds);
+            double target = intake(p, r, operation().nextCycle(p.unit()) - CYCLE_TICKS);
             return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null);
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
-        var held = asOf(p.unit(), p.nozzle(), start);
-        double m = mass(held.moles());
-        read(island, p, m);
-        bound(island, p, 0);
-        return give(island, node, p.unit(), held, seconds, cap -> {
-            var rate = law(island, p, start, m, cap);
-            bound(island, p, rate.kilogramsPerSecond() * time.seconds(CYCLE_TICKS));
-            return rate;
-        });
+        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), seconds, outletRate(p, start), true);
     }
 
-    /**
-     * The outlet law (the column's {@code outletPlan} form): the last cycle's credit over one cycle, the produced rate, times
-     * {@code clamp(m_c / aim, 0, 2)} with {@code m_c} the account as of that credit and the aim one cycle's production
-     * ({@link PortAccounts#outletRate}): at steady state each credit leaves flat over the next cycle, and an account the line
-     * could not empty gives up to twice that until it has. Never above {@code cap}. With no credit in the log (a load's first
-     * slices), the account over one cycle. The shared margin ({@link PortAccounts#TAKE_MARGIN}) stays under the whole account:
-     * a certified island replays its interval's take each cycle, and a credit a rounding smaller would otherwise be overdrawn.
-     */
-    private double outletRate(UnitPorts.Port<N> p, long start, double m, double cap) {
-        double cycle = time.seconds(CYCLE_TICKS);
-        var credit = lastCredit(p, start);
-        if (credit == null || !(credit.mass() > 0)) return Math.min(cap, PortAccounts.TAKE_MARGIN * m / cycle);
-        double produced = credit.mass() / cycle, held = massAsOf(p.unit(), p.nozzle(), credit.end());
-        // An account its line did not empty drains over two cycles at least, whatever the credits since (measured: the first full
-        // cycle's 88.6 kg met an oil island that could not yet take pentane, its room shut the next take, the next credit was
-        // 0.007 kg, and the law gave 0.003 kg/s on an open line). At steady state the account at a slice's start is at most one
-        // credit, so m / 2C stays at or below half the law and never sets the rate.
-        return Math.min(cap, PortAccounts.TAKE_MARGIN * Math.max(PortAccounts.outletRate(produced, held, produced * cycle, cap), m / (2 * cycle)));
+    /** What the last cycle at or before {@code t} credited to outlet {@code p}; null for none in the log, or a log of masses alone (a reactor's). */
+    private @Nullable Contents made(UnitPorts.Port<N> p, long t) {
+        var credit = lastCredit(p, t);
+        var moles = credit == null ? null : credit.moles();
+        return moles == null ? null : new Contents(moles, credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
+    }
+
+    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit in the log (a load's first slices), on the account at {@code t}. */
+    private double outletRate(UnitPorts.Port<N> p, long t) {
+        var credit = lastCredit(p, t);
+        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? t : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
     }
 
     /**
@@ -499,7 +421,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         operation().booked();
     }
 
-    /** Books one node's transfer into its nozzle's account, logs it, and dates a wake for each reader whose plan it moves. */
+    /** Books one node's transfer into its nozzle's account, and logs it. */
     private void credit(long island, UnitPorts.Port<N> p, Transfer t, long start, long end) {
         var u = unit(p.unit());
         var s = settle(p.unit(), p.nozzle(), p.generator(), u.held(p.nozzle()), t);
@@ -513,76 +435,35 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         // The saved state's logs follow every booking, not only the cycle's save: a save between two cycles carries what the
         // islands booked since the last one, which the account already holds.
         ledger.put.accept(u.with(p.nozzle(), s.held()).withLogs(logs(p.unit())));
-        // The booking island's own move is what its plan gave: only the other readers are compared. Its plan's inputs move at the
-        // cycle ({@link #moved}, {@link #compare}).
-        if (readsMass(p.nozzle())) woken(p, mass(s.held().account().moles()), end, island);
     }
 
     // ---------------- the decisions ----------------
 
     /**
-     * Outlet {@code p}'s readers compared with its account as its last cycle left it: a cycle that credited nothing books no
-     * move ({@link #moved}), and a certified island would otherwise replay a plan whose account no longer refills until it
-     * overdrew. {@code first}: whether one seen for the first time (a load) is compared too; else it is from its next cycle,
-     * since the saving world had compared it at the same tick.
+     * At the first decision, each unit loaded with its cycle's state runs on from it. A plan restores a run too, but a unit
+     * whose lines were all saved at rest gets none: they replay to its next cycle and wait there for it.
      */
-    final void compare(UnitPorts.Port<N> p, boolean first) {
-        long next = operation().nextCycle(p.unit());
-        if (next == Long.MAX_VALUE) return;
-        long last = next - CYCLE_TICKS;
-        Long was = checked.put(p, last);
-        if (was == null ? first : last > was) woken(p, massAsOf(p.unit(), p.nozzle(), last), last, 0);
+    final void resume() {
+        if (resumed) return;
+        resumed = true;
+        for (var u : List.copyOf(ledger.all.get().entrySet())) if (u.getValue().state() != null) operation().unit(u.getKey());
     }
 
     @Override public void decide() {
+        resume();
         operation().decide();
-        setsMoved();
-        for (var p : List.copyOf(logs.keySet())) if (!p.nozzle().inlet()) compare(p, false);
-        flushWakes();
-        for (var p : logs.keySet()) prune(p);
-        sweep();
         retire();
     }
 
-    /** The dated wakes: each island acts on its new plan as of the wake's tick ({@link IslandCoordinator#movedAt}). */
-    final void flushWakes() {
-        coordinator.flushPortWakes();
-    }
-
     /**
-     * Drops the entries of {@code p}'s log no reader can ask for again: before its readers' lowest planned start and its unit's
-     * next cycle, less the rate window.
+     * Drops the entries of {@code p}'s log no plan can ask for again: a cycle runs once every port has booked through its tick,
+     * so every later plan reads the accounts as of the last cycle or after it, and their rates over the window before that. A
+     * line at rest plans nothing, so what it last planned says nothing of what may go.
      */
     final void prune(UnitPorts.Port<N> p) {
         var log = logs.get(p);
-        if (log == null) return;
-        long floor = operation().nextCycle(p.unit());
-        boolean known = true;
-        for (var n : readers(p.nozzle())) {
-            Long island = owner.apply(kind.identity(p.unit(), n, true));
-            if (island == null) continue;
-            Long a = asked.get(island);
-            if (a == null) {
-                known = false;
-                break;
-            }
-            floor = Math.min(floor, a);
-        }
-        if (known && floor != Long.MAX_VALUE) PortAccounts.keep(log, E::end, floor - RATE_TICKS - CYCLE_TICKS);
-        while (log.size() > MOST_ENTRIES) log.removeFirst();
-    }
-
-    /** Once a cycle period: the islands gone leave what is kept by island. Whether it was due. */
-    final boolean sweep() {
-        long now = coordinator.now();
-        if (now < nextSweep) return false;
-        nextSweep = now + CYCLE_TICKS;
-        swept(island -> !coordinator.islands.containsKey(island));
-        return true;
-    }
-
-    void swept(java.util.function.Predicate<Long> gone) {
-        asked.keySet().removeIf(gone);
+        long next = operation().nextCycle(p.unit());
+        if (log != null && next != Long.MAX_VALUE) PortAccounts.keep(log, E::end, next - CYCLE_TICKS - RATE_TICKS);
     }
 
     /** A unit no longer registered as one leaves with its accounts and contents, booked as destroyed. */
@@ -593,7 +474,6 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     void remove(long unit) {
         ledger.remove.accept(unit);
         logs.keySet().removeIf(p -> p.unit() == unit);
-        checked.keySet().removeIf(p -> p.unit() == unit);
         operation().forget(unit);
     }
 }

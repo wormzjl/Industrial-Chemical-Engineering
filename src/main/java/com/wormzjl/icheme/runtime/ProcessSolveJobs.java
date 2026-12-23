@@ -19,12 +19,12 @@ public final class ProcessSolveJobs {
     private ProcessSolveJobs() {}
 
     /** Immutable worker envelope. Adding a job family extends this sealed protocol, never the executor count. */
-    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,ReactorCommand,PollutionCommand {
+    public sealed interface ProcessSolveCommand permits FluidIslandCommand,ColumnUnitCommand,StillCommand,DesalterCommand,ReactorCommand,PurifierCommand,PollutionCommand {
         ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken);
     }
 
     /** Immutable worker result envelope routed only after main-thread completion draining. */
-    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,ReactorSolveResult,PollutionSolveResult {}
+    public sealed interface ProcessSolveResult permits FluidIslandSolveResult,ColumnUnitSolveResult,StillSolveResult,DesalterSolveResult,ReactorSolveResult,PurifierSolveResult,PollutionSolveResult {}
 
     /** Contains no live level, block entity, callback, or mutable server-owned collection. {@code reads}: each coupled
      * exchanger side's read of its other side, by connection id, made on the server at the dispatch (plan section 5.2).
@@ -169,6 +169,16 @@ public final class ProcessSolveJobs {
     }
     public record ReactorSolveResult(com.wormzjl.icheme.runtime.fluid.ReactorOperation.Answer outcome) implements ProcessSolveResult {
         public ReactorSolveResult {Objects.requireNonNull(outcome);}
+    }
+    /** A gas purifier's table (batch 2026-12-23-test-world-hydroprocessing, PG): the job and its feed's own model, read on the server at admission. */
+    public record PurifierCommand(com.wormzjl.icheme.science.purifier.PurifierTable.Job job,FluidThermodynamics model) implements ProcessSolveCommand {
+        public PurifierCommand {Objects.requireNonNull(job);Objects.requireNonNull(model);}
+        @Override public ProcessSolveResult solve(BoundedCpuSolveService.CancellationToken cancellationToken) {
+            return new PurifierSolveResult(com.wormzjl.icheme.science.purifier.PurifierTable.solve(model,job,cancellationToken::throwIfCancellationRequested));
+        }
+    }
+    public record PurifierSolveResult(com.wormzjl.icheme.science.purifier.PurifierTable.Outcome outcome) implements ProcessSolveResult {
+        public PurifierSolveResult {Objects.requireNonNull(outcome);}
     }
     /**
      * One pass of a dimension's pollution field (batch 2026-11-15-pollution-system, WP3): the step over an immutable

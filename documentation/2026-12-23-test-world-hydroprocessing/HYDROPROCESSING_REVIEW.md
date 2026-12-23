@@ -140,7 +140,7 @@ No other reference moved. Picks at `47a026d27`: `columnGates` 421, `test` 876, `
 - The gas is evaluated at the whole tray pressure, with steam as a dilution term only (**read**). At its own partial pressure
   the root would last longer. That changes every column, so it is a separate decision.
 - A column that cannot be solved now costs more: up to 1.45 M polls, where 0.01 to 0.11 M was enough to fail before.
-- The code guide's `column-v3.md` does not yet describe the rise or the new refusal. The GameTests are due and were not run.
+- The GameTests are due and were not run.
 
 ## P1. Engine and sheet faults
 
@@ -256,6 +256,477 @@ streams at R-301's nozzles are those of the stored U-300 case.
 (a stream that states no contents; the flowmeter above).
 
 **Not verified.** The 1,000 h catalyst in the game. The start's length in play time: that server runs its ticks faster than the table's worker, so its 2,700 ticks say nothing of a player's world.
+
+## P2b. U-400's and U-500's sheets, catalysts and sizes in code
+
+Branch `claude/hydro-p1-engine-c5d66e`, from `cade71a9e`. The bed solve is faster with the same bits, so no reference moves.
+
+**Added.** `testworld/HydroResidueUnit` and `testworld/HydroCrackerUnit` (tags, streams, set points, `SIZED`, `BYPASSES`, reactors, stored case; U-500 also T-501's design and
+rig options), `HydroUnitSheets.residue`, `residueCharge`, `cracker`, `crackerCharge`, the resources `u400.case` and `u500.case`. Tests: `HydroResidueUnitTest`,
+`HydroCrackerUnitTest` (both in `slowGateClasses`) and `HydroChecks`, what the three units' tests check alike. `HydroUnit.options` and `design` now take any of these
+columns; U-300's values did not change.
+
+**Against the plan's table** (measured at the built sizes):
+
+| | Plan | Fresh | 1,000 h |
+|---|---|---|---|
+| U-400 sulfur, vanadium, nickel removed, % | 84, 85, 69; 83, 81, 59 | 84, 85, 69 | 83, 81, 59 |
+| Rises of the four beds, K | 28, 44, 45, 42 | 28, 44, 45, 42 | 36, 40, 31, 33 |
+| Make-up = reacted + dissolved + purge, mol/s | 350 = 266 + 25 + 59 | 350 = 267 + 24 + 59 | 350 = 234 + 25 + 91 |
+| Hydrogen sulfide in the recycle, % | 10.5 | 10.5 | 8.8 |
+| Fuel oil and its hydrogen sulfide; distillate | 28.1 kg/s, 18 ppm; 3.67 kg/s | 28.1 kg/s, 18 ppm; 3.66 kg/s | 27.9 kg/s, 16 ppm; 3.83 kg/s |
+| U-500 converted in R-502, % | 58; about 36 | 58 | 30 |
+| Organic nitrogen to R-502, ppm | 0.4; 1.5 | 0.3 | 1.5 |
+| Largest rise in R-501, R-502, K | 52, 7 | 52, 7 | 45, 4 |
+| Make-up = reacted + dissolved + purge, mol/s | 360 = 275 + 35 + 50 | 360 = 276 + 35 + 49 | 360 = 225 + 32 + 103 |
+| Hydrogen sulfide in the recycles, % | 2.8; 0.07 | 2.8; 0.07 | 2.5; 0.06 |
+| Naphtha, jet, diesel, unconverted, kg/s | 4.9, 4.3, 5.4, 11.5 | 4.8, 4.2, 5.4, 11.6 | 2.9, 5.1, 6.1, 11.8 |
+
+**U-500 at 1,000 h.** It has a steady state, and settles from the fresh sheet's streams and from the code's own first estimates. At the plan's temperatures (oil to R-501 336 °C,
+hydrogen to R-502 460 °C) R-502 converts 23 %, under P6's 25 %. Six cases, all steady:
+
+| Oil to R-501, °C | Hydrogen to R-502, °C | Converted, % | N to R-502, ppm | Purge, mol/s |
+|---|---|---|---|---|
+| 330 | 460 | 19.6 | 2.8 | 119 |
+| 336 | 460 | 23.3 | 2.0 | 114 |
+| 341 | 460 | 26.3 | 1.5 | 110 |
+| 336 | 480 | 26.3 | 2.0 | 111 |
+| 336 | 490 | 27.8 | 2.0 | 109 |
+| **341** | **480** | **29.7** | **1.5** | **106** |
+
+The last is in the code (`COKED_INLET`, `COKED_HYDROGEN_INLET`) and accepted; the plan is changed.
+What a player sees of it: with the side draws unchanged the 1,000 h jet boils as fresh diesel does (half of it over 304 °C, fresh 254 °C) and the diesel as a light gas oil (half over 350 °C, fresh 313 °C; a tenth over 389 °C, fresh 361 °C). The plan's 36 % was for the reactor alone. Its sheet had never finished because an aged reactor is worn in ten steps of
+whole bed solves on every pass: 11 times a fresh pass.
+
+**P6's conversion is read from R-502, not from T-501.** The plan's first test, now changed, reads T-501's bottoms against its feed, but both side draws are set flows, so the bottoms stay between 11.5 and 11.9 kg/s: 56 %
+fresh, 55 % at 23 % converted. The tests here read R-502's own conversion (oil boiling over 370 °C that leaves lighter). P6's limits stand: 45 to 70 % fresh, at least 25 % aged, no zone outlet over 420 °C.
+
+**The solve's cost** (item 6; mean of 4 solves after 4 warm-up, one other Java process on the machine):
+
+| Bed solve, s | R-301 | R-401 | R-501 | R-502 |
+|---|---|---|---|---|
+| Before | 0.115 | 0.97 | 1.09 | 2.69 |
+| After | 0.063 | 0.20 | 0.24 | 0.53 |
+
+87 % of a solve was the march's rate field, and over half of that `pow` for pore hindrance that is constant for a boiling class (measured, JFR). Each class's constants are now taken once a
+march and the field at an accepted state is shared between the full step and its first half. 11 one-reactor sheets, fresh, aged, hot, cold and lean, give the same bits before and after:
+a 64-bit digest over the raw bits of every stream's temperature, pressure, enthalpy, mass, amounts and contents and of every reading of the unit, zone by zone, is equal in all 11 (R-301 at 0 and 300 h; R-401 at 0 and 300 h and hot; R-501 at 0 and 300 h, cold
+and lean; R-502 at 0 and 300 h). The march's inner profile is not in the digest. The reactor, march and catalyst tests also pass. The change also
+touches `science/catalyst` and `science/math`. The evidence sheet of U-500 went from 130 s to 23 s, one aged pass takes 8 to 10 s. What is left is the effectiveness factors and the dense solves; keeping a Jacobian over
+steps would move results and is not done.
+
+**Exchangers with a bypass.** On the sheet each holds its oil outlet's temperature at a fixed bypass share, so what is downstream does not depend on the share. The share the valve really passes on the built
+surface is data, `BYPASSES`:
+
+| Share round the shell | Set | Fresh, clean / fouled | 1,000 h, clean / fouled |
+|---|---|---|---|
+| E-401 | oil 290 °C | 71 / 65 % | 72 / 66 % |
+| E-501 | oil 290 °C | 83 / 82 % | 85 / 84 % |
+| E-505 | D-502's feed 250 °C | 52 / 43 % | 55 / 49 % |
+| E-503 | R-502's oil 340 °C | 67 / 58 % | 65 / 55 % |
+
+Every set is reached in all four states, so H-401 always adds 30 K and H-501 20 K. The evidence sheet let E-501 bring the oil to 303 °C, which left H-501 7 K; it is held at 290 °C here.
+
+**Sizes: the larger of fresh and 1,000 h.** Where the cases differ:
+
+| Item | Fresh | 1,000 h | Taken |
+|---|---|---|---|
+| H-401 | 3.5 x 7 m | 4.5 x 9 m | 1,000 h |
+| V-405 | 0.05 m | 0.075 m | 1,000 h |
+| H-501 | 2.5 x 5 m | 4.0 x 8 m | 1,000 h |
+| E-504 | 1.25 x 4 m | 1.0 x 6 m | fresh |
+| E-503, E-506 | 0.75 x 7 m crossflow | 1.0 x 4 m | 1,000 h |
+| A-501 | 2.5 x 5 m, 5 x 3 bays | 4.5 x 9 m, 1 x 4 | 1,000 h |
+| A-502 | 2.5 x 5 m, 6 x 3 bays | 3.5 x 7 m, 2 x 4 | fresh |
+| D-503 | 2.0 x 7 m | 2.0 x 6 m | fresh |
+| H-503 | 6.5 x 13 m | 6.0 x 12 m | fresh |
+| T-501's condenser; reflux pump | 1.25 x 4 m; 0.125 m | 1.0 x 3 m; 0.1 m | fresh |
+
+Heaters, MW fired at most: H-401 5.4 (cold start 4.8), H-501 3.8 (cold start 1.7), H-502 9.1, all at 1,000 h; H-503 12.3, fresh. Each size holds that with 10 % design flow and 20 % spare. H-502 has two sets, 460 °C fresh
+(8.2 MW) and 480 °C at 1,000 h (9.1 MW, 10.9 with 20 %); its 5.5 x 11 m holds 12.7 MW. H-501 needs
+5.0 MW rated where the plan has 3.7, because E-501 is held at 290 °C, so at 1,000 h it adds 51 K.
+
+Off green, each named in the tests: R-401 and R-501 (a rise over 30 K), E-501 and T-501's condenser (the least shells). New: "product oil 2", the half-boiled feed of H-503, takes two lines
+and runs at 2.9 m/s where 3 is wanted, on fresh catalyst. At 1,000 h, with 39 % less naphtha, T-501's reflux pump runs at 46 % of its rating and the column's feed line at 2.5 m/s. E-402 is green, not yellow.
+
+**Choices open to veto**
+
+- The sheets send 40 % (E-401), 60 % (E-501) and 30 % (E-505, E-503) round. Closer to the real shares Size all would take a larger shell than the unit needs.
+- The ammonia balance is held to 0.6 % of the feed's nitrogen for U-400 and U-500 (0.3 % for U-300): the loops close to 1e-4 of their whole flow, and their ammonia is a trace of it.
+- U-400's reactor takes `residue_desulfurisation` from the bundled catalog, not from a data pack.
+
+**Interface note for P3b, P5 and P6**
+
+1. `SIZED.shape(tag)`, `count`, `bore(stream)`, `fires`, `pumps` as for U-300. Valves have no shape: lay them at their line's bore.
+2. Reactors: `HydroResidueUnit.reactor()`, `HydroCrackerUnit.treater()` and `cracker()`, catalyst not loaded; `TrickleBedUnit.filled` loads it.
+3. T-501: `HydroCrackerUnit.options(catalog, SIZED)`, product lines `offgas`, `distillate`, `water`, `draw1` (jet), `draw2` (diesel), `bottoms`. Its feed line stays open for H-503.
+4. Each bypass is a splitter and a mixer on the sheet, two tees in the plant; the cascade starts from `BYPASSES.get(tag)`, set in K, share by state.
+5. Aged start: `COKED_HOURS`, `COKED_INLET`, and for U-500 `COKED_HYDROGEN_INLET`.
+6. Purge, bleed and quench splitters are the sheet's: in the plant a valve passes what the compressor leaves, and the quench valves take their sets.
+7. The quench lines carry more than the sets on the sheet; what the valves do not take joins the effluent there. (0.41 kg/s at R-401, 0.65 at R-501, 0.07 at R-502). In the plant that gas stays in the hydrogen line to the top bed.
+8. P-402 and P-502 take boiling liquid: their drums must stand over them (P-502 at least 5 m).
+9. The wash waters of U-500 stand 1.5 to 2 bar under their lines on the sheet, as U-300's does. In the plant set them over the line.
+10. **H-502's fuel must shut on loss of oil.** With no oil R-502's bed takes the gas's temperature, 460 °C fresh and up to 480 °C aged, over the 420 °C limit. Shut the fuel when P-502 stops or its flow is
+    lost, for P6's upset test as well as the stop.
+11. Dry at the set points, but pipe or cap them: the water outlets of D-401, D-403, D-404, D-405, D-502 and D-504.
+
+**Tests**
+
+- The picks since `cade71a9e` on `98243402c`: 297 classes (292 in `test`, 4 in `holdGates`, 1 in `columnGates`), 1,974 tests, 0 failed, 0 skipped. No `FULL` line. `LanguageFilesTest` and
+  `UnitTextTest` were not picked. The picker also calls the GameTests and the campaign due, because the bed solve changed; both wait for the final lane.
+- The two 1,000 h tests, run once by name, passed: 28 s for U-400, 6.5 min for U-500. Each sizes its unit again on both catalyst ages, gets `SIZED` and `BYPASSES`, and holds the products' limits at the built sizes.
+  Both are in `left-out.txt`.
+- The sheet of a stored case was written in another order in each JVM where an estimate used `Map.of`. The estimates now have a fixed order.
+- Not verified: anything in a world. T-501's rig options were built and its design solved at the sheet's feed; no rig was placed.
+
+## P4a, step 1: the high-pressure gas loop headless, and fault 8
+
+The rig, its start and the review worlds are P4r's (another thread).
+
+### The rig
+
+`HydroLoopWorldTest` on `EventPathWorld`, time factor 1: oil and wash water through A-301 to D-301 on its built geometry, its gas
+through K-301 back to the oil ahead of the wash water, make-up into the discharge, the purge valve on its own pressure mode. The oil
+leaves on the level law of the game's controllers (`InventoryControl`), the water on the on/off rule with a metered valve behind it.
+
+Three differences from the brief:
+
+- The source is the stored sheet's `effluent 4` less the treat gas. The whole effluent already carries that gas, so with the recycle
+  back in the drum about 297 mol/s would be purged. The make-up is 13.24 mol/s: the sheet's 30 less what its reactor takes.
+- A stored sheet's streams keep no tags. The oil's sulfur (50 and 100 mg/kg) and nitrogen (20 mg/kg) are chosen in the test.
+- A narrow line stands for the pressure drop of the exchanger, the heater and the reactor.
+
+### Results (measured)
+
+| | Sheet | Loop |
+|---|---|---|
+| Drum pressure, bar | 47 | 47.00 |
+| Recycle, mol/s; hydrogen | 260; 98.3 % | 260; 98.3 % |
+| Purge, mol/s | 6.92 | 6.67 (mean of 2,400 ticks) |
+| Water out of the boot, mol/s | 39.8 | 39.99 |
+| Oil level, boot level | 50 % | 50.0 %, 49 to 52 % |
+
+Gas, oil and water each leave by their own nozzle. Closure over 390 intervals: components 4e-16, energy 8e-16, tags 2e-15. No held
+island. Half the make-up for 3,600 ticks: 46.7 to 46.8 bar with the purge shut, then back to 47.0. No oil for 600 ticks: the pressure
+falls to 34.5 bar and is back at 47.0 about 14,000 ticks later. That fall is not physical; see the open fault.
+
+### Fault 8, fixed: a flow set upstream of a pressure valve
+
+- **Expected:** the meter sets the flow, the valve the pressure of the pipe between them.
+- **Found:** the island was held on its first step in 12 of 12 cases (hydrogen, water, oil; 54 and 20 bar; built open, opened later).
+  The series rule let one of the two regulate, so the meter opened and regulated in turn.
+- **Built:** the rule counts only a flow regulator downstream of the pressure valve (`ControlConstraints.opposes`). Upstream, both
+  regulate. `MeterBeforePressureValveTest`: a meter, a set-flow pump and a compressor ahead of the valve hold it at 54.00 bar; a meter
+  behind it shares its flow as before, and so do meters on both sides.
+
+### Open fault: a junction's buffer keeps its mass (owner's or main thread's decision)
+
+- **Expected:** with the oil stopped and the make-up on, the drum stays at 47 bar.
+- **Found:** a junction's buffer is sized once, on the fluid it is minted with. Four junctions minted on oil hold 17.5 to 20.9 kg each
+  and fill with that mass of hydrogen: the drum gives up 5,200 mol in 600 ticks, and the junctions go from 354 to 6,890 mol. The next edit
+  mints them again and 6,400 mol leaves unbooked (owner decision D46). The buffer grows with the time factor (**read**), so at the
+  game's factor 4 it should be about four times larger.
+- **Options:** let the pinned mass follow the fluid, the excess leaving with the flow; or cap the buffer at what the line's own volume
+  holds; or leave it. None is prototyped.
+
+### Smaller points
+
+- A valve moved by a player's edit that changes nothing costs the settled loop 0.25 bar, by the same minting. A controller's output is
+  a slice input and costs nothing.
+- **Open, cause not diagnosed:** oil and wash water with no hydrogen are refused in a narrow band ("a further fluid phase is not
+  excluded"): about 380 K at 30 bar, 415 to 430 K at 40 bar, 440 to 450 K at 47 bar; the island is then held. 9 of 330 points of a grid, 8
+  with P1's fault 7 in. With 1 mol/s of hydrogen or more, and on the sheet's effluent, none. Without hydrogen sulfide the band is wider
+  (39 points). U-300 meets it where oil and wash water stand in a line with no hydrogen.
+- The loop test runs 34,000 ticks. It is a candidate for `slowGateClasses`: `'runtime.fluid.HydroLoopWorldTest'`.
+
+### References that moved
+
+None. Picks at `be27f8d97` since `7e0a76fe8`: `test` 3,304, `holdGates` 105, `columnGates` 9 passed, 0 failed, 0 skipped. The picker also
+names `fluidSolverRegression`, the GameTests and the campaign as due; they were not run and wait for the final lane.
+
+## PG, step 1: a placeholder gas purifier, and the three sheets on it
+
+Branch `claude/hydro-p1-engine-c5d66e`, from `391cd1393`. Nothing in a world yet.
+
+**Added.** `science/purifier/GasPurifier` (the law, one pure method and four constants), `flowsheet/unit/PurifierUnit` (the `adsorber` tile, now modelled: gas in, purified gas,
+off gas), `flowsheet/sizing/AdsorberSizing`, its door and texts, and X-301, X-401 and X-501 on the sheets between the purge splitter and the recycle compressor. U-500's loop 2 has none.
+
+### Old and new values (measured on the sized sheets)
+
+| U-300 | Fresh, old | Fresh, new | 1,000 h, old | 1,000 h, new |
+|---|---|---|---|---|
+| Oil inlet, °C | 335 | 335 | 335 | 335 |
+| Make-up = reacted + dissolved + off gas + purge, mol/s | 30 = 16.8 + 6.4 + 0 + 6.8 | 26.75 = 17.0 + 6.4 + 2.63 + 0.75 | 30 | **22.7** = 13.0 + 6.4 + 2.63 + 0.62 |
+| Hydrogen lost: purge and off gas, mol/s | 6.8 | 3.4 | about 10.6 | 3.3 |
+| Hydrogen sulfide: separator gas; gas to the reactor | 1.3 %; 1.2 % | 0.58 %; 5 ppm | 1.3 % | 0.58 %; 5 ppm |
+| Sulfur in the diesel, ppm | 0.06 | 0.03 | 4.1 | 1.4 |
+| Largest rise, K | 8.4 | 8.6 | | 7.1 |
+| Diesel; naphtha, kg/s | 21.27; 1.39 | 21.28; 1.37 | 21.26; 1.38 | 21.27; 1.37 |
+
+| U-400 | Fresh, old | Fresh, new | 1,000 h, old | 1,000 h, new |
+|---|---|---|---|---|
+| **Oil inlet, °C** | 320 | **304** | 350 | **332** |
+| Sulfur, vanadium, nickel removed, % | 84, 85, 69 | 99, 86, 71 | 83, 81, 59 | 98, 82, 62 |
+| Rises of the four beds, K | 28, 44, 45, 42 | 39, 52, 45, 32 | 36, 40, 31, 33 | 47, 42, 31, 31 |
+| Hottest zone outlet, °C | 411 | 409 | 414 | 415 |
+| Make-up = reacted + dissolved + off gas + purge, mol/s | 350 = 267 + 24 + 0 + 59 | 317 = 272 + 25 + 9.6 + 10.0 | 350 = 234 + 25 + 0 + 91 | **289** = 245 + 25.5 + 9.6 + 8.7 |
+| Hydrogen lost, mol/s | 59 | 19.6 | 91 | 18.3 |
+| Hydrogen sulfide: separator gas; gas to the reactor | 10.5 %; 7.7 % | 2.1 %; 16 ppm | 8.8 % | 2.0 %; 16 ppm |
+| Fuel oil and its hydrogen sulfide; distillate | 28.1 kg/s, 18 ppm; 3.66 | 27.6 kg/s, 4 ppm; 4.10 | 27.9 kg/s, 16 ppm; 3.83 | 27.2 kg/s, 4 ppm; 4.43 |
+| Sulfur in the fuel oil, ppm | 4,070 | 276 | 4,420 | 669 |
+
+| U-500 | Fresh, old | Fresh, new | 1,000 h, old | 1,000 h, new |
+|---|---|---|---|---|
+| Oil to R-501; hydrogen to R-502, °C | 310; 460 | 310; 460 | 341; 480 | 341; 480 |
+| Converted in R-502, % | 58 | 59 | 30 | 34 |
+| Organic nitrogen to R-502, ppm | 0.3 | 0.19 | 1.5 | 0.90 |
+| Largest rise in R-501; R-502, K | 52; 7 | 49; 8 | 45; 4 | 52; 5 |
+| Make-up = reacted + dissolved + off gas + purge, mol/s | 360 = 276 + 35 + 0 + 49 | 333 = 278 + 34 + 10.1 + 10.5 | 360 = 225 + 32 + 0 + 103 | **281** = 232 + 31.5 + 10.1 + 7.6 |
+| Hydrogen lost, mol/s | 49 | 20.5 | 103 | 17.7 |
+| Hydrogen sulfide in loop 1: separator gas; gas to R-501 | 2.8 %; 2.2 % | 0.83 %; 57 ppm | 2.5 % | 0.84 %; 61 ppm |
+| Hydrogen sulfide in loop 2; gas to R-502 | 700 ppm | 280 ppm; 230 ppm | 600 ppm | 310 ppm; 266 ppm |
+| Naphtha, jet, diesel, unconverted, kg/s | 4.8, 4.2, 5.4, 11.6 | 4.9, 4.2, 5.3, 11.7 | 2.9, 5.1, 6.1, 11.8 | 3.3, 5.0, 6.0, 11.9 |
+
+**Set points that moved**
+
+| | U-300 | U-400 | U-500 |
+|---|---|---|---|
+| Oil inlet, fresh; 1,000 h, °C | no change | 320; 350 → 304; 332 | no change |
+| Oil out of the feed exchanger, °C | no change | 290 → 274, so the heater still adds 30 K | no change |
+| Make-up, fresh; 1,000 h, mol/s | 30 → 26.75; 22.7 | 350 → 317; 289 | 360 → 333; 281 |
+| Quench sets, kg/s | 0.085 → 0.072 | 0.3, 1.2, 1.9 → 0.135, 0.54, 0.855 | R-501 0.3, 0.5, 0.5 → 0.22, 0.36, 0.36 |
+| Gas to the purifier, mol/s; its product's pressure, bar | 265; 46 | 982; 144 | 1,020; 130 |
+| Compressor's set flow, mol/s | 260, no change | 950, no change | 1,000 and 1,550, no change |
+
+- The quench sets are in kg/s and the gas is now 45 to 90 % as heavy, so the same moles are fewer kilograms.
+- U-300 stays at 335 °C: its rises are far under the limit, and one set still serves both catalyst ages.
+- U-400's inlet is set by the metals: 304 and 332 °C are the lowest that remove no less vanadium and nickel than before. It then removes 97 to 99 % of the sulfur for the same
+  hydrogen, because hydrogen sulfide held the desulfurisation beds back. No catalyst was added.
+- U-500's inlets stay: R-501 rises 49 K on fresh catalyst (52 before) and 52 K at 1,000 h (45 before), under the 55 K limit.
+- **R-502's gas holds less hydrogen sulfide too**, 230 ppm for about 570: R-501's cleaner oil brings less into loop 2. `Wear.sulfide` needs some, not an amount: every reactor's gas still
+  holds it, U-300's 5 ppm on top of what its own oil makes in the first bed.
+
+### Against the pass marks
+
+| Mark | Result |
+|---|---|
+| Hydrogen sulfide in the gas to each reactor at most 0.05 % | 5, 16, 61 and 266 ppm at most. Met |
+| Purge and off gas hydrogen under half of today's | fresh: 3.4 of 6.8, 19.6 of 59, 20.5 of 49. Met, U-300 by 0.02 mol/s only: 2.6 of its 3.4 is the purifier's 1 % |
+| The same at 1,000 h | 3.3 of 10.6, 18.3 of 91, 17.7 of 103. Met, with a second make-up set for old catalyst (`COKED_MAKEUP_FLOW`, decided on 2026-12-24) |
+| Removals not lower than today's | met, all four |
+| Closure | mass, heat, hydrogen, sulfur and nitrogen to the tests' bounds, which did not change |
+
+### Sizes that changed
+
+| | Old | New |
+|---|---|---|
+| X-301, X-401, X-501 | | 2 beds of 1.6, 1.8, 1.8 m |
+| U-300: E-303; A-301 | 1.0 x 4 m; 5.5 x 11 m, one bay | 0.75 x 7 m; 3.0 x 6 m, 4 bays in series |
+| U-300 lines: purge; stripper off gas; stripper feed | 0.05; 0.075; 3 x 0.075 m | 0.025; 0.05; 0.15 m |
+| U-300 new lines: purifier feed; purifier off gas | | 0.15; 0.025 m |
+| U-400: E-401; E-402 | 0.75 x 5; 1.0 x 5 m | 0.75 x 4; 0.75 x 8 m crossflow |
+| U-400: A-401 | 4.5 x 9 m, 3 bays in series | 3.5 x 7 m, 5 bays side by side |
+| U-400: H-401 fires at most | 5.4 MW | 5.1 MW, same heater |
+| U-400 lines: separator gas to K-401's discharge, quench | 0.2 m | 0.15 m |
+| U-400 lines: hot gas 1, 2; hot oil 2; bypass | 0.25, 0.2; 0.25; 0.2 m | 0.2, 0.15; 0.2; 0.15 m |
+| U-400 lines: purge; flash gas; cold oil 2; cold oil 4 | 0.075; 0.075; 0.075; 0.05 m | 0.05; 0.05; 0.05; 2 x 0.025 m |
+| U-400 new lines: purifier feed; purifier off gas | | 0.15; 0.15 m |
+| U-500: E-504 | 1.25 x 4 m | 1.0 x 6 m |
+| U-500: E-503, E-506 | 1.0 x 4 m | 0.75 x 7 m crossflow |
+| U-500: E-502, R-502's gas exchanger | 2.0 x 6 m | 1.5 x 10 m |
+| U-500: A-501; T-501's receiver | 4.5 x 9 m, 1 x 4; 2.0 x 5 m | 3.0 x 6 m, 5 x 2; 2.0 x 6 m |
+| U-500: H-502; H-503 fire at most | 9.1; 12.3 MW | 8.8; 12.4 MW, same heaters |
+| U-500 lines: separator gas 1; purge | 0.2; 0.075 m | 0.15; 0.05 m |
+| U-500 lines: recycle; treated 10; flashing oil 1; product oil 2 | 0.2; 0.25; 0.25; 0.15 m | 0.15; 0.2; 0.2; 2 x 0.1 m |
+| U-500 new lines: purifier feed; purifier off gas | | 0.15; 0.1 m |
+
+Bypass shares on the built surfaces (`BYPASSES`), fresh clean / fouled, 1,000 h clean / fouled: E-401 76 / 72, 77 / 73 % (was 71 / 65, 72 / 66); E-503 62 / 52, 61 / 49 % (was 67 / 58, 65 / 55); E-501 and E-505
+within 1 point. No column, separator drum, compressor frame, reactor or fired heater changed size.
+
+### What the rigs must change
+
+**U-300, being built now (`hydro-p2a-u300`).** All of it comes through the constants except the first three lines.
+
+1. X-301, `HydroUnit.SIZED.shape(PURIFIER)`: FEED, PRODUCT and REGENERATION_OUTLET piped; stream names `PURIFIER_FEED`, `RECYCLE` (now from the purifier's PRODUCT to K-301), `PURIFIER_OFF_GAS`.
+2. A new edge for the off gas: 4.9 mol/s, 0.080 kg/s at 5 bar and 48 °C, more than half of its mass hydrogen sulfide, with about 0.6 mol/s of water of which most is liquid.
+3. The purge's tee moves from `RECYCLE` to the separator's gas, ahead of X-301. `HydroDieselRig` ties it to `RECYCLE` now.
+4. The purge falls from 7 to 0.8 mol/s, its line from 0.05 to 0.025 m. A start-up that vents more than that needs its own look at the valve's size.
+5. E-303 is 0.75 x 7 m for 1.0 x 4 m and A-301 is four 3.0 x 6 m bays in series for one of 5.5 x 11 m, so their nozzles and plots move. The stripper feed is one 0.15 m line, as the rig already lays it.
+6. Make-up 26.75 mol/s, 22.7 on 1,000 h old catalyst (`COKED_MAKEUP_FLOW`); R-301's quench set 0.072 kg/s, stripper feed at 226.5 °C for 225.1 with less than half of the hydrogen sulfide (0.89 for 2.07 mol/s).
+7. Until step 2 the adsorber passes nothing in the world, so the whole unit cannot close its loop on these streams. Its open tests can.
+
+**U-400 and U-500 (P5, P6)** are not started: they take the constants. P3b runs R-401, R-501 and R-502 on the new streams.
+
+### Choices open to veto
+
+- **0.1 m/s over one open bed** at the largest case with 10 % design flow, two beds, next size up. A figure for a placeholder, no source.
+- **The product stands 1 bar under its separator:** 0.5 bar is the purifier's, 0.5 bar is left for its feed line and valve.
+- **The compressor's flow is a result on the sheet:** the splitter sets the gas to the purifier, so K-301, K-401 and K-501 take 260.1, 950.1 and 999.7 mol/s fresh, up to 0.05 % off their sets at 1,000 h.
+- **U-500's sheet** limits a recycle's accelerated step to twice the plain one (`lowestFactor` -1 for -5). With the longer step the fresh loop fell under the purifier's set gas in some starts, then
+  gained only the purge's 10 mol/s a pass, and the solver called that no steady state (measured: 4 of 6 runs failed; with -1, -0.3 and 0 it settles, on the same answer).
+
+### The outlets' temperature
+
+Decided on 2026-12-24: both outlets leave at the one temperature that closes the energy. Before, the product kept the feed's temperature and the off gas took all the energy that was
+left, up to 373 °C at a start. The product's energy is read at the root and the off gas is the feed less the product, so the search's last residual is in the off gas and nothing is lost.
+Measured on the simulator's block, the feed at 45 °C:
+
+| Feed | Product at 1 bar under the feed | At 40 bar | At 10 bar |
+|---|---|---|---|
+| 145 bar, 2 % hydrogen sulfide, dry | 44.0 °C | 46.7 °C | 47.2 °C |
+| 145 bar, almost pure hydrogen, dry | 45.0 °C | 47.8 °C | 48.3 °C |
+| 145 bar, 2 % hydrogen sulfide, 0.10 % water | 44.5 °C, off gas 1.3 % liquid | 47.0 °C, 1.1 % | 47.5 °C, 1.0 % |
+| 47 bar, 0.6 % hydrogen sulfide, 0.23 % water | 47.7 °C, off gas 10.7 % liquid | 47.8 °C, 10.7 % | 48.3 °C, 10.6 % |
+
+**A wet feed gives a wet off gas.** Nearly all of the feed's water leaves in 2 to 3 % of its gas, more than that gas can carry at 5 bar. The off gas line carries two phases in every running unit and at a start:
+**whoever lays it slopes it to its outlet or lets a separator take it, and does not end it at a compressor.** The condensing water is also what warms U-300's outlets to 48 °C.
+
+### Tests
+
+Run once on the final law: the 741 lines `affected.mjs select` named since `391cd1393`, with the three units' 1,000 h tests added; 3,912 tests, two failures.
+
+- `EquipmentInfoCoverageTest`: the adsorber set is modelled in the simulator and still stood on the shape-only list. Taken off (`EquipmentInfo.SHAPE_ONLY`); the classes that reaches passed. Between step 1 and
+  step 2 its item no longer says "shape only", while an adsorber in the world still passes nothing.
+- **`HydroLoopWorldTest` (P4a's rig) holds an island and still fails.** Not a file of this package, left as it is. Measured with a copy of the rig, which passes on the old
+  stored case, 30 mol/s of make-up, small lines of 0.05 m and the old air cooler: any one of the four moved alone holds it. The new case, the new cooler and 26.75 mol/s each hold it while it fills ("Liquid root
+  absent: a liquid of a node with a vapour has only a vapour-like root" near 422 K and 46 bar); small lines of 0.025 m hold it at once ("Singular Newton Jacobian"). The new cooler and 26.75 mol/s together do not.
+  With the new case and cooler it holds at 30 mol/s and 0.05 m too, so numbers of its own would not mend the test. Fault 12 of the plan. A fault of the fluid step at a start, reported to the main thread.
+- `HydroReactorWorldTest` (R-301 alone) passes on the new streams. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit, where "adsorber" joins `SimulatorColumnsTest`'s list of types.
+
+## PG, step 2: the gas purifier in the world
+
+An adsorber set built in the world is now a gas purifier. It takes a feed, a product pressure the player sets, and makes the split of the sheet's block. Alone at U-400's full rate it gives the sheet's
+numbers, headless and in the game, and holds nothing. With a drum, a compressor of a set flow and a purge valve it behaves as the plan says: what the compressor leaves goes out by the purge.
+
+### How it works
+
+- **A cut unit on `LoggedUnitCut`**, three nozzles, three accounts, a cycle every 100 ticks. No vessel stands on an island. The feed enters 0.5 bar over the product's set, the off gas leaves at 5 bar.
+- **One temperature.** Each cycle splits what its feed's account took and finds the outlets' temperature on a table: both outlets' energy as lines in temperature, solved on a worker. What the product does
+  not carry leaves with the off gas, so nothing is lost to the table.
+- **At rest it solves nothing.** The table is asked again only when the feed's shares move by more than 1e-4 or its energy by 1.5 J/mol, which is 0.05 K of a gas.
+- **A pure compound that boils on its way** has a step in its enthalpy. The table stands at the step, the off gas carries the energy that is open there, and the slopes are read beside the step.
+- **One answer a feed.** A cycle that got an answer for its feed runs on it, a table or a refusal. A refused feed is not asked again, and the room of its account shuts its valve.
+- **A full product account throttles the feed.** An outlet whose line takes under 98 % of what it is offered bounds the feed to what that line takes. The feed opens at most twofold a cycle, from 0.01 kg/s.
+- **No set pressure:** the unit takes nothing and says so. A new adsorber set starts there.
+
+### Measured
+
+Alone, the feed metered to the sheet's 2.664 kg/s (`PurifierWorldTest`, headless; GameTest batch `hydro-purifier`, the structure placed in the game):
+
+| | Sheet | Headless | In the game |
+|---|---|---|---|
+| Feed, product, off gas | 2.6638, 1.9160, 0.7478 kg/s | 2.6638, 1.9160, 0.7478 | 2.6638, 1.9160, 0.7478 |
+| Outlets' temperature | 317.79 K | 317.83 K | 317.83 K |
+| Hydrogen lost | 9.6 mol/s | 9.6 | 9.6 |
+| Hydrogen sulfide, feed to product | 20,792 to 21.5 ppm | the same | the same |
+
+- Tables solved: 1 from the start to the end of the run, 0 of them at rest. Closure over 20 cycles: 1e-18 of the moles that passed, 7e-18 of the energy.
+- The product's and the off gas's lines rest. **The feed's line does not** ("the interval flushed a trace component"): the engine certifies no line in which a trace is being flushed. The trace is
+  `crude_pc11` and `crude_pc12`, 2e-26 and 5e-41 of the feed's moles, about 6e-24 and 1.6e-38 mol a flush; the rule is `PassiveIntervalSolver.TRACE_FLUSH_FRACTION`, 1e-24 of a node's amount (measured). A rule of the engine, left as it is; it costs one line's plain step an interval.
+
+With the drum and the purge set to 146 bar, the compressor's flow set as a share of the sheet's product:
+
+| Compressor | Feed taken | Purge | Drum |
+|---|---|---|---|
+| 90 %, still settling | 2.37 kg/s | 0.26 kg/s | 146.000 bar |
+| 70 % | 1.86 kg/s | 0.80 kg/s | 146.000 bar |
+| back to 90 % | 2.40 kg/s | 0.27 kg/s | 146.000 bar |
+
+No hold and no swing in any of the three. While the drum still settles its gas moves a little every cycle, so most cycles ask a table (24 in 26 cycles at 70 %, 11 in 26 back at 90 %).
+
+### The page and the saves
+
+- **Page:** the product pressure first, then flows, hydrogen kept and lost, and hydrogen sulfide in and out; a figure of two beds with the three working nozzles; the streams' compositions at the right.
+  Rendered at 464 by 254 and at the 320 by 240 window in both themes (`-Donly=process-equipment-overview-remaining-purifier`); not seen in a client.
+- **DCS:** none. The kind has no data socket (`EquipmentServices.serviced`), so no tile of it can appear on the plant sheet.
+- **Saves:** the unit and its set are appended inside facts schema 37 and its cycle state inside state format 58, no new number; corpus image `schema-37-purifiers`. A save, a load and a load from the facts alone all run on.
+- **Wire:** `icheme-49`, one field in the fluid menu's controls.
+
+### Choices open to veto
+
+- **The purifier's wall does not wear.** Its page shows no Corrosion. A placeholder; the reactors' and columns' walls do wear.
+- **`UnitPorts` accepts a unit of three ports.** It asked for four before; the purifier has three. No other unit changes.
+- **The adsorber's layout revision rises from 2 to 3.** The set registers at the foot of its first bed, so one cell turns from inside to shell; nozzles and boxes stay. A placed set refreshes itself.
+- **The regeneration gas inlet carries nothing** and is not on the page. A pipe laid to it stays closed.
+- **The set pressure is a stored fact, not yet a controller's handle.** A control loop cannot move it.
+- **No tile on the plant sheet** until the adsorber gets a data socket. The tile written first was taken out again.
+
+### Tests
+
+Run on this package with the batch branch (main 0.44.10) merged in: the 1,085 lines `affected.mjs select` named since `3daa57b23`, after a first run of the 1,127 since `b7af8d499`. One test fails:
+`HydroLoopWorldTest`, fault 12, red until the step is mended.
+
+The first run also found the adsorber's layout without its new revision (`EquipmentLayoutGoldenTest`) and a tutorial line of over 14 words (`TutorialTextTest`). Both are fixed and passed in the second.
+**The review's findings, fixed after that:**
+
+| Finding | What was wrong | Now | Test |
+|---|---|---|---|
+| Apply never sent the product pressure | the screen's rule listed the sets by hand and lacked this one, so no player could start the unit | `Controls.sentByApply` answers for every set | `ControlsApplyTest` goes over the record's own components: a new one with no answer fails it |
+| Liquid propane, flashing water or liquid carbon dioxide stopped the three lines for good | the table read its own feed up to 1 K off, over its 0.05 K, and was asked for ever | the table serves its own job exactly; one answer a feed | `PurifierTableTest`; `PurifierWorldTest`: propane leaves at 274.9 K, water at 425.0 K, one table each |
+| With a table refused the feed's account grew without a bound | the intake read the outlets alone | times the account's own room | `PurifierWorldTest`: the account stands over 40 cycles, no table asked in them |
+
+Picks after these fixes: the 326 lines named since `7c1a2cefe`, which hold P3b's tests too, all of them in `test`, `holdGates` and `columnGates`; two fail, both R-502 headless on
+fault 13 (P3b below). `HydroLoopWorldTest` was named and left out of the run: it is red on fault 12, which nothing here touches. The page's Apply was not seen in a client.
+
+GameTest batches `hydro-purifier` and `hydro-reactor` pass. `PurifierWorldTest` (12 s) runs in `holdGates`. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit.
+
+## P3b. R-401, R-501 and R-502 alone, headless and in the game
+
+Branch `claude/hydro-p1-engine-c5d66e`, commits `3b6b554c8` (the cases) and `a1cf3558a` (fault 13). All three make what their sheets say. R-502 did not until its bed's table saw the oil's nitrogen.
+
+**Added.** Four headless cases in `HydroReactorWorldTest` (fresh, and 1,000 h old at the sheet's hotter inlets), three GameTests in batches of their own (`hydro-reactor-residue`, `-treater`,
+`-cracker`). A stored sheet keeps no contents, so R-502's oil carries what R-501's bed leaves in it, and the recycle gases' trace of cuts carries nothing. On that, the test's own solve of
+each fresh bed equals the stored sheet's (rises within 0.02 K, sulfur within 1 %).
+
+**Measured** (rises by zone, K)
+
+| | Sheet | Headless | Game |
+|---|---|---|---|
+| R-401 fresh | 38.8 / 52.3 / 44.8 / 32.3 | 38.5 / 50.4 / 44.1 / 34.1 | 38.8 / 52.2 / 44.8 / 32.4 |
+| R-401, 1,000 h | 54.1 / 51.7 / 31.0 / 21.8 | 53.5 / 50.8 / 30.8 / 22.0 | not run |
+| R-501 fresh | 49.3 / 47.3 / 25.1 / 6.5 | 49.2 / 47.3 / 25.1 / 6.5 | 48.9 / 47.4 / 25.3 / 6.5 |
+| R-501, 1,000 h | 55.3 / 34.9 / 20.6 / 8.4 | 55.3 / 34.8 / 20.6 / 8.4 | not run |
+| R-502 fresh | 7.7 / 6.7 / 5.4 / 3.9 | 7.4 / 6.5 / 5.3 / 3.9 (before fault 13: 3.0 / 3.2 / 3.1 / 2.9) | 7.6 / 6.6 / 5.4 / 3.9 |
+| R-502, 1,000 h | 5.7 / 5.0 / 4.4 / 3.5 | 5.5 / 4.9 / 4.3 / 3.5 (before: 2.5 / 2.6 / 2.4 / 2.3) | not run |
+
+Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.021), R-502 0.003 (0.003). No held island, no account overdrawn or clamped, no `DRY_ZONE`, `TABLE_REFUSED` or
+`EFFLUENT_FULL`. Closure over 20 cycles, per unit of what passed: at most 3e-16 on moles and energy, 5e-14 on tags.
+
+**Fault 13, fixed: the bed's table did not see the oil's nitrogen**
+
+- Expected: at 0.19 ppm nitrogen R-502's cracking runs at 0.90 of its clean rate, `1 / (1 + 0.6 (N + 0.1 A))`, `N` the organic nitrogen and `A` the ammonia's, ppm of the oil.
+- Found (measured): the table was asked at tick 737, when the oil still held 5.5 ppm (0.23). The oil went on falling and no other table was asked up to tick 6,000.
+- Cause (read): `BedBands.check` compared moles, temperature, flow, quench and activity, no contents.
+- Fix: one more band. Where a zone cracks, a new table is asked when that factor, at the inlet of the feed and the hydrogen, is 5 % or more off the one the table was solved on. It is not
+  urgent. `RateTerms.nitrogenInhibition` is the law's and the band's one function. The job in force holds both streams already: no format changes.
+- Now (measured): R-502 asks one table more, at tick 1,337, and stands at most 0.3 K off its sheet. R-301, R-401 and R-501 crack nothing and ask none more.
+- **Limit:** the band reads the bed's inlet. A bed that treats before it cracks sees less nitrogen in its cracking zones than the band does.
+
+**Do the other contents need a band?** Measured without the engine: a table made on the sheet's contents, then asked with others, against a fresh solve on those. Worst bed, K:
+
+| | half | 0.8 | 0.9 | 0.95 | 1.05 | 1.1 | 1.2 | twice |
+|---|---|---|---|---|---|---|---|---|
+| R-501, sulfur | 9.6 | 3.5 | 1.7 | 0.8 | 0.8 | 1.5 | 2.9 | 12.4 |
+| R-401, sulfur | 9.0 | 6.0 | 3.2 | 1.6 | 1.7 | 3.3 | 6.0 | 20.1 |
+| R-401, metals | 0.01 | | | | | | | 0.01 |
+
+The metals need none. **Sulfur does:** 2 K is passed near 6 % on R-401 and 11 % on R-501, though the sulfur removed stays within 0.3 points. Not built: it waits for the main thread's decision.
+
+**Fault found, not fixed here: a line's first fill holds the wrong contents.** The oil's 575 ppm at the start is the line's first fill. R-502's generator states 0.19 ppm; the fill takes the generator's
+moles and the cuts' default contents, 753 ppm (measured at the feed's account, read in the code). The rule is written so: `TagTransport.java`, the comment on `REMOVALS` (lines 69 to 73), and `rhs`
+(line 624), where a boundary's positive moles are booked at `profileAt`. What a supply states is a fact, and the fill should carry it. The file is another thread's.
+
+**Smaller points**
+
+- R-401 headless stands up to 1.9 K off its sheet. Its table was asked at 34.7 kg/s of oil and the feed settled at 32.0, inside the 20 % flow band. The limit is 2 K.
+- The game test now waits until the bed reads the sheet's rises for 30 cycles in a row. The test server ticks far faster than a table is solved, so the start's table can stay for thousands of
+  ticks there; watched too early, R-401 read 57 K for 52.
+- The tag closure is now per unit of each tag's gross flow, as for moles and energy. Before it was per unit of the net flow, and R-502 at 1,000 h read 1.3e-12. What is missed is 3e-12 kg of
+  refractory sulfur. `UnitCut.shiftedTags` raises a tag below 0 to 0 without booking it (read); that this is the cause here is a candidate.
+- Kept between two cycles, without the logs (measured): R-301 19,624 B, R-401 39,024 B, R-501 31,984 B. `ReactorMemoryTest` gates its own reactor at 32,768 B; these are printed, not gated.
+
+**Tests.** The 247 lines `affected.mjs select` named since `48c980e32` pass; `HydroLoopWorldTest` was named and left out (red on fault 12). GameTests of the four reactor batches: 4 of 4. A run before
+failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counter the whole test world shares. It now reads its own share and allows 1e-12 of the moles a second that pass.
 
 ## P4r. U-300's plant in the game
 

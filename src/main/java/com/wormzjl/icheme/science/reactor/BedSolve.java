@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.DoubleUnaryOperator;
 import java.util.function.Function;
 
 /**
@@ -222,10 +223,10 @@ public final class BedSolve {
     record Probes(java.util.function.Consumer<HalfProbe> half, List<double[]> quarters) {
     }
 
-    private static HalfProbe probe(Inputs in, BedTable.Axis axis, int z, Pellet pellet, BedKinetics.Pores pores, List<Klass> klasses, List<Saturable> saturables,
-                                   List<Crackable> crackables, double[] rateHydrogen, Half h, double[] y, double liquidMass, double wetting) {
-        var d = derive(axis, klasses, saturables, crackables, rateHydrogen, y);
-        double kelvin = h.startKelvin + h.slope * Math.max(0, d.heat - h.heatAtStart);
+    private static HalfProbe probe(Inputs in, BedTable.Axis axis, int z, Pellet pellet, BedKinetics.Pores pores, List<Klass> klasses, March march, Half h, double[] y,
+                                   double liquidMass, double wetting) {
+        var d = march.derive(y);
+        double kelvin = march.kelvin(d);
         double[] c = dissolved(axis, h, d, kelvin);
         var liquid = new BedKinetics.Liquid(kelvin, h.viscosity, c[0], c[1], wetting);
         var classes = new ArrayList<ProbeClass>();
@@ -675,6 +676,8 @@ public final class BedSolve {
         // the march runs the whole zone: a zone past its catalyst's limit is marked EXCURSION and the wear reads
         // its temperature; a march that cannot complete refuses the solve, and the unit keeps its last table
         double halfMass = catalyst / 2;
+        var march = new March(in, pellet, pores, checkpoint, klasses, saturables, crackables, rateHydrogen, liquidMass, cutMass, done.wetting, nitrogenIn, ammoniaIn, nitrogenAtom, standard);
+        march.on(half);
         var zoneWells = wells(design, z);
         int nw = zoneWells.size();
         double[] wellAt = new double[nw], wellRaw = new double[nw];
@@ -704,30 +707,26 @@ public final class BedSolve {
                 double heatHalf = applied.heat();
                 double measured = heatHalf > 0 ? (midPhases.kelvin() - phases.kelvin()) / heatHalf : Double.NaN;
                 double newSlope = Double.isFinite(measured) && measured >= 0 ? measured : half.slope;
-                var derived = derive(axis, klasses, saturables, crackables, rateHydrogen, y);
+                var derived = march.derive(y);
                 half = half(axis, midPhases, thermo, newSlope, derived.heat, thermo.standardDensity(midPhases.liquidMoles()));
                 half.hydrogenAtStart = derived.hydrogen; half.sulfideAtStart = derived.sulfide; half.ammoniaAtStart = derived.ammonia;
-                if (probes != null && probes.half() != null) probes.half().accept(probe(in, axis, z, pellet, pores, klasses, saturables, crackables, rateHydrogen, half, y, liquidMass, done.wetting));
+                march.on(half);
+                if (probes != null && probes.half() != null) probes.half().accept(probe(in, axis, z, pellet, pores, klasses, march, half, y, liquidMass, done.wetting));
             }
-            final var h = half;
-            final double flowLiquid = liquidMass, flowCut = cutMass;
-            StiffMarch.Field field = (st, out) -> {
-                checkpoint.run();
-                field(in, axis, pellet, pores, klasses, saturables, crackables, rateHydrogen, h, st, out, flowLiquid / h.liquidDensity, flowCut, done.wetting,
-                        nitrogenIn, ammoniaIn, nitrogenAtom, standard);
-            };
-            double t0 = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, y);
-            var track = new Track(wellAt, wellRaw, part * halfMass, t0, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, y), t0));
+            var d0 = march.derive(y);
+            double t0 = march.kelvin(d0);
+            var track = new Track(wellAt, wellRaw, part * halfMass, t0, march.hydrogen(d0, t0));
             var quarters = probes != null ? probes.quarters() : null;
             int pieces = quarters != null ? 2 : 1;
             StiffMarch.Outcome outcome = null;
             for (int piece = 0; piece < pieces; piece++) {
                 final double offset = piece * halfMass / pieces;
                 StiffMarch.Observer observer = (x, st) -> {
-                    double t = kelvin(axis, klasses, saturables, crackables, rateHydrogen, h, st);
-                    track.step(offset + x, t, hydrogenConcentration(axis, h, derive(axis, klasses, saturables, crackables, rateHydrogen, st), t));
+                    var d = march.derive(st);
+                    double t = march.kelvin(d);
+                    track.step(offset + x, t, march.hydrogen(d, t));
                 };
-                outcome = StiffMarch.march(field, y, halfMass / pieces, TOLERANCE, 1, null, observer);
+                outcome = StiffMarch.march(march, y, halfMass / pieces, TOLERANCE, 1, null, observer);
                 steps += outcome.steps();
                 if (SolverDiagnostics.ENABLED) SolverDiagnostics.bedMarchSteps.add(outcome.steps());
                 if (!outcome.complete()) return new RefusedZone("zone " + (z + 1) + "'s march did not complete in its " + (part == 0 ? "first" : "second") + " half (" + outcome.steps() + " steps)");
@@ -814,46 +813,6 @@ public final class BedSolve {
         return h;
     }
 
-    /** The amounts a march state stands for, from the zone's inlet. */
-    private static Derived derive(BedTable.Axis axis, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, double[] y) {
-        var d = new Derived();
-        int nk = klasses.size(), ns = saturables.size();
-        double hydrogenMass = axis.molarMass(axis.hydrogen());
-        for (int k = 0; k < nk; k++) {
-            var kl = klasses.get(k);
-            double gone = -DeterministicMath.expm1(-DeterministicMath.expm1(y[k]));
-            double atoms = kl.amount() * gone / kl.atomMass();
-            double h = atoms * rateHydrogen[k];
-            d.hydrogen += h;
-            d.heat += h * kl.law().heatJoulePerMoleHydrogen();
-            if (kl.product() == axis.hydrogenSulfide()) d.sulfide += atoms;
-            else if (kl.product() == axis.ammonia()) { d.ammonia += atoms; d.nitrogen += kl.amount() * gone; }
-        }
-        for (int k = 0; k < ns; k++) {
-            var s = saturables.get(k);
-            double moles = Math.max(0, y[nk + k] - s.held()) * s.capacity() / hydrogenMass;
-            d.hydrogen += moles;
-            d.heat += moles * s.law().heatJoulePerMoleHydrogen();
-        }
-        for (int k = 0; k < crackables.size(); k++) {
-            var c = crackables.get(k);
-            double moles = y[nk + ns + k] * c.zoneCut() * c.hydrogen() / hydrogenMass;
-            d.hydrogen += moles;
-            d.heat += moles * c.law().heatJoulePerMoleHydrogen();
-        }
-        return d;
-    }
-
-    /** The march's temperature at a state: the half's start plus the slope times the heat since. */
-    private static double kelvin(BedTable.Axis axis, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen, Half h, double[] y) {
-        return h.startKelvin + h.slope * Math.max(0, derive(axis, klasses, saturables, crackables, rateHydrogen, y).heat - h.heatAtStart);
-    }
-
-    /** The dissolved hydrogen at {@code kelvin} on the half's phases moved by {@code d}, mol/m³. */
-    private static double hydrogenConcentration(BedTable.Axis axis, Half h, Derived d, double kelvin) {
-        return dissolved(axis, h, d, kelvin)[0];
-    }
-
     /** The dissolved hydrogen and hydrogen sulfide, mol/m³: the gas's partial pressures over the Henry constants, or with no gas the liquid's amounts over its volume. */
     private static double[] dissolved(BedTable.Axis axis, Half h, Derived d, double kelvin) {
         int H = axis.hydrogen(), S = axis.hydrogenSulfide(), N = axis.ammonia();
@@ -870,45 +829,195 @@ public final class BedSolve {
         return new double[]{lH / h.liquidVolume, lS / h.liquidVolume};
     }
 
-    /** The march's field: each state's rate per kg of catalyst. */
-    private static void field(Inputs in, BedTable.Axis axis, Pellet pellet, BedKinetics.Pores pores, List<Klass> klasses, List<Saturable> saturables,
-                              List<Crackable> crackables, double[] rateHydrogen, Half h, double[] y, double[] out, double liquidVolumeFlow, double cutMass,
-                              double wetting, double nitrogenIn, double ammoniaIn, double nitrogenAtom, double standard) {
-        var d = derive(axis, klasses, saturables, crackables, rateHydrogen, y);
-        double kelvin = h.startKelvin + h.slope * Math.max(0, d.heat - h.heatAtStart);
-        double[] c = dissolved(axis, h, d, kelvin);
-        var liquid = new BedKinetics.Liquid(kelvin, h.viscosity, c[0], c[1], wetting);
-        int nk = klasses.size(), ns = saturables.size();
-        for (int k = 0; k < nk; k++) {
-            var kl = klasses.get(k);
-            var rate = BedKinetics.first(kl.row(), pellet, in.catalysts().reference().apply(kl.law().referenceCatalyst()), pores, liquid, kl.diameter());
-            // only the class's share in the liquid meets the catalyst (vapour-phase hydrotreating is not in the model)
-            out[k] = rate.constant() * liquidShare(h, kl.carrier()) / liquidVolumeFlow * DeterministicMath.exp(-y[k]);
+    /**
+     * A zone's march: its field, and what the march reads of a state. Everything a state cannot change is taken once: a class's pores and
+     * share in the liquid, a record's row and reference catalyst. The two last values of each state keep their exponentials,
+     * because a Newton round moves one state at a time and sets it back.
+     */
+    private static final class March implements StiffMarch.Field {
+        /** A record the zone's classes or cuts react by: what its rate reads that no march state changes. */
+        private record Law(Reaction.Catalytic law, BedKinetics.Row row, Pellet reference) {
         }
-        double spaceTime = standard > 0 && cutMass > 0 ? standard / (pellet.bulkDensity() * cutMass) : 0; // s of space time per kg of catalyst
-        for (int k = 0; k < ns; k++) {
-            var s = saturables.get(k);
-            var sat = s.law().saturation().orElseThrow();
-            var row = BedKinetics.Row.of(s.law());
-            double referenceHydrogen = Solubility.referenceHydrogen(sat.referenceHydrogenPascal(), s.law().referenceKelvin(), standard);
-            double term = referenceHydrogen > 0 ? DeterministicMath.pow(c[0] / referenceHydrogen, s.law().hydrogenOrder()) : 0;
-            var ref = in.catalysts().reference().apply(s.law().referenceCatalyst());
-            double k1 = RateTerms.classRate(row, kelvin, pellet.sites() / ref.sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites() * wetting;
-            double fugacity = h.hasGas ? c[0] * Solubility.henry(Solubility.hydrogenLambda(kelvin, h.gravity), h.liquidDensity) : 0;
-            double equilibrium = RateTerms.saturationShare(sat, kelvin, fugacity);
-            out[nk + k] = k1 * Math.max(0, equilibrium - y[nk + k]) * spaceTime * liquidShare(h, s.cut());
+
+        private final BedTable.Axis axis;
+        private final Pellet pellet;
+        private final BedKinetics.Pores pores;
+        private final Runnable checkpoint;
+        private final List<Klass> klasses;
+        private final List<Saturable> saturables;
+        private final List<Crackable> crackables;
+        private final double[] rateHydrogen;
+        private final double cutMass, wetting, nitrogenIn, ammoniaIn, nitrogenAtom, standard, liquidMass, spaceTime;
+        /** The records of the classes and of the saturations, and each one's of them. */
+        private final List<Law> classLaws = new ArrayList<>(), saturationLaws = new ArrayList<>();
+        private final int[] classLaw, saturationLaw;
+        private final DoubleUnaryOperator[] diffusivity;
+        private final double[] intrinsic, saturationRate, saturationShare, saturationReference, liquidShare, ammoniaWeight;
+        /** For the two last values of a class's state ({@code latest}: which of them it was asked for last): the share gone and {@code exp(-y)}. */
+        private final long[] seen;
+        private final double[] gone, decay;
+        private final int[] latest;
+        private Half h;
+        private double liquidVolumeFlow;
+
+        March(Inputs in, Pellet pellet, BedKinetics.Pores pores, Runnable checkpoint, List<Klass> klasses, List<Saturable> saturables, List<Crackable> crackables, double[] rateHydrogen,
+              double liquidMass, double cutMass, double wetting, double nitrogenIn, double ammoniaIn, double nitrogenAtom, double standard) {
+            axis = in.axis();
+            this.pellet = pellet;
+            this.pores = pores;
+            this.checkpoint = checkpoint;
+            this.klasses = klasses;
+            this.saturables = saturables;
+            this.crackables = crackables;
+            this.rateHydrogen = rateHydrogen;
+            this.liquidMass = liquidMass;
+            this.cutMass = cutMass;
+            this.wetting = wetting;
+            this.nitrogenIn = nitrogenIn;
+            this.ammoniaIn = ammoniaIn;
+            this.nitrogenAtom = nitrogenAtom;
+            this.standard = standard;
+            int nk = klasses.size(), ns = saturables.size();
+            classLaw = new int[nk];
+            diffusivity = new DoubleUnaryOperator[nk];
+            for (int k = 0; k < nk; k++) {
+                classLaw[k] = law(classLaws, in, klasses.get(k).law());
+                diffusivity[k] = pores.effective(klasses.get(k).diameter());
+            }
+            saturationLaw = new int[ns];
+            for (int k = 0; k < ns; k++) saturationLaw[k] = law(saturationLaws, in, saturables.get(k).law());
+            intrinsic = new double[classLaws.size()];
+            saturationRate = new double[saturationLaws.size()];
+            saturationShare = new double[saturationLaws.size()];
+            saturationReference = new double[saturationLaws.size()];
+            for (int l = 0; l < saturationReference.length; l++) {
+                var law = saturationLaws.get(l).law();
+                saturationReference[l] = Solubility.referenceHydrogen(law.saturation().orElseThrow().referenceHydrogenPascal(), law.referenceKelvin(), standard);
+            }
+            liquidShare = new double[nk + ns + crackables.size()];
+            ammoniaWeight = new double[crackables.size()];
+            for (int k = 0; k < ammoniaWeight.length; k++) ammoniaWeight[k] = crackables.get(k).law().kernel().map(Reaction.Catalytic.Kernel::ammoniaWeight).orElse(0.0);
+            spaceTime = standard > 0 && cutMass > 0 ? standard / (pellet.bulkDensity() * cutMass) : 0; // s of space time per kg of catalyst
+            seen = new long[2 * nk];
+            gone = new double[2 * nk];
+            decay = new double[2 * nk];
+            latest = new int[nk];
+            java.util.Arrays.fill(seen, Double.doubleToRawLongBits(Double.NaN));
+            java.util.Arrays.fill(gone, Double.NaN);
+            java.util.Arrays.fill(decay, Double.NaN);
         }
-        if (!crackables.isEmpty()) {
-            double organic = cutMass > 0 ? Math.max(0, nitrogenIn - d.nitrogen) / cutMass : 0;
-            double ammonia = cutMass > 0 ? (ammoniaIn + d.ammonia) * nitrogenAtom / cutMass : 0;
+
+        /** {@code law}'s place in {@code laws}, taken in when it is new. */
+        private static int law(List<Law> laws, Inputs in, Reaction.Catalytic law) {
+            for (int l = 0; l < laws.size(); l++) if (laws.get(l).law() == law) return l;
+            laws.add(new Law(law, BedKinetics.Row.of(law), in.catalysts().reference().apply(law.referenceCatalyst())));
+            return laws.size() - 1;
+        }
+
+        /** The march goes on from {@code half}'s flash. */
+        void on(Half half) {
+            h = half;
+            liquidVolumeFlow = liquidMass / half.liquidDensity;
+            int at = 0;
+            for (var k : klasses) liquidShare[at++] = liquidShare(half, k.carrier());
+            for (var s : saturables) liquidShare[at++] = liquidShare(half, s.cut());
+            for (var c : crackables) liquidShare[at++] = liquidShare(half, c.cut());
+        }
+
+        /** Where class {@code k}'s exponentials at {@code y} stand. */
+        private int exponentials(int k, double y) {
+            long bits = Double.doubleToRawLongBits(y);
+            int at = 2 * k + latest[k];
+            if (seen[at] == bits) return at;
+            at ^= 1;
+            latest[k] ^= 1;
+            if (seen[at] == bits) return at;
+            seen[at] = bits;
+            gone[at] = -DeterministicMath.expm1(-DeterministicMath.expm1(y));
+            decay[at] = DeterministicMath.exp(-y);
+            return at;
+        }
+
+        /** The amounts a march state stands for, from the zone's inlet. */
+        Derived derive(double[] y) {
+            var d = new Derived();
+            int nk = klasses.size(), ns = saturables.size();
+            double hydrogenMass = axis.molarMass(axis.hydrogen());
+            for (int k = 0; k < nk; k++) {
+                var kl = klasses.get(k);
+                double gone = this.gone[exponentials(k, y[k])];
+                double atoms = kl.amount() * gone / kl.atomMass();
+                double h = atoms * rateHydrogen[k];
+                d.hydrogen += h;
+                d.heat += h * kl.law().heatJoulePerMoleHydrogen();
+                if (kl.product() == axis.hydrogenSulfide()) d.sulfide += atoms;
+                else if (kl.product() == axis.ammonia()) { d.ammonia += atoms; d.nitrogen += kl.amount() * gone; }
+            }
+            for (int k = 0; k < ns; k++) {
+                var s = saturables.get(k);
+                double moles = Math.max(0, y[nk + k] - s.held()) * s.capacity() / hydrogenMass;
+                d.hydrogen += moles;
+                d.heat += moles * s.law().heatJoulePerMoleHydrogen();
+            }
+            for (int k = 0; k < crackables.size(); k++) {
+                var c = crackables.get(k);
+                double moles = y[nk + ns + k] * c.zoneCut() * c.hydrogen() / hydrogenMass;
+                d.hydrogen += moles;
+                d.heat += moles * c.law().heatJoulePerMoleHydrogen();
+            }
+            return d;
+        }
+
+        /** The march's temperature at {@code d}: the half's start plus the slope times the heat since. */
+        double kelvin(Derived d) {
+            return h.startKelvin + h.slope * Math.max(0, d.heat - h.heatAtStart);
+        }
+
+        /** The dissolved hydrogen at {@code d} and {@code kelvin}, mol/m³. */
+        double hydrogen(Derived d, double kelvin) {
+            return dissolved(axis, h, d, kelvin)[0];
+        }
+
+        /** Each state's rate per kg of catalyst. */
+        @Override public void apply(double[] y, double[] out) {
+            checkpoint.run();
+            var d = derive(y);
+            double kelvin = kelvin(d);
+            double[] c = dissolved(axis, h, d, kelvin);
+            var liquid = new BedKinetics.Liquid(kelvin, h.viscosity, c[0], c[1], wetting);
+            int nk = klasses.size(), ns = saturables.size();
+            for (int l = 0; l < intrinsic.length; l++) {
+                var law = classLaws.get(l);
+                intrinsic[l] = BedKinetics.intrinsic(law.row(), pellet, law.reference(), pores, liquid);
+            }
+            for (int k = 0; k < nk; k++) {
+                double constant = BedKinetics.constant(intrinsic[classLaw[k]], pellet, diffusivity[k], liquid, klasses.get(k).diameter());
+                // only the class's share in the liquid meets the catalyst (vapour-phase hydrotreating is not in the model)
+                out[k] = constant * liquidShare[k] / liquidVolumeFlow * decay[2 * k + latest[k]]; // derive has just read y[k]
+            }
+            for (int l = 0; l < saturationRate.length; l++) {
+                var law = saturationLaws.get(l);
+                double term = saturationReference[l] > 0 ? DeterministicMath.pow(c[0] / saturationReference[l], law.law().hydrogenOrder()) : 0;
+                saturationRate[l] = RateTerms.classRate(law.row(), kelvin, pellet.sites() / law.reference().sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites() * wetting;
+                double fugacity = h.hasGas ? c[0] * Solubility.henry(Solubility.hydrogenLambda(kelvin, h.gravity), h.liquidDensity) : 0;
+                saturationShare[l] = RateTerms.saturationShare(law.law().saturation().orElseThrow(), kelvin, fugacity);
+            }
+            for (int k = 0; k < ns; k++) {
+                int l = saturationLaw[k];
+                out[nk + k] = saturationRate[l] * Math.max(0, saturationShare[l] - y[nk + k]) * spaceTime * liquidShare[nk + k];
+            }
+            if (crackables.isEmpty()) return;
+            Reaction.Catalytic law = null;
+            double arrhenius = 0, inhibition = 0;
             for (int k = 0; k < crackables.size(); k++) {
                 var cr = crackables.get(k);
-                var law = cr.law();
-                double weight = law.kernel().map(Reaction.Catalytic.Kernel::ammoniaWeight).orElse(0.0);
-                double inhibition = 1 / (1 + law.nitrogenConstant() * (organic + weight * ammonia));
-                double rate = law.constant() * cr.relative() * RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin) * inhibition
-                        * pores.sites() * wetting;
-                out[nk + ns + k] = cutMass > 0 ? rate / cutMass * Math.max(0, available(crackables, nk + ns, k, y)) * liquidShare(h, cr.cut()) : 0;
+                if (cr.law() != law) {
+                    law = cr.law();
+                    inhibition = RateTerms.nitrogenInhibition(law.nitrogenConstant(), ammoniaWeight[k], nitrogenIn - d.nitrogen, ammoniaIn + d.ammonia, nitrogenAtom, cutMass);
+                    arrhenius = RateTerms.arrhenius(law.activationJoulePerMole(), law.referenceKelvin(), kelvin);
+                }
+                double rate = law.constant() * cr.relative() * arrhenius * inhibition * pores.sites() * wetting;
+                out[nk + ns + k] = cutMass > 0 ? rate / cutMass * Math.max(0, available(crackables, nk + ns, k, y)) * liquidShare[nk + ns + k] : 0;
             }
         }
     }

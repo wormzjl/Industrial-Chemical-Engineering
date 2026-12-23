@@ -11,6 +11,7 @@
 
 - **Level loop.**
   - `InventoryControl.target(volume, desired, meanFlow, previous, elapsed, horizon, …)` returns the balance flow plus the inventory error over the horizon.
+  - `InventoryControl.steady` is the same law for an inventory large against its stream, a cooling tower's basin and a boiler's drum ([steam-generation.md](steam-generation.md)): the flow stands on the balance while the inventory is within `BAND` (a thousandth) of its set.
   - The volume is `DenseReadings.levelVolume` on the vessel's view and `FluidWorldAuthority.denseWeight`: both liquids and the solids, plus one dense fluid's vapour row times its liquid-like weight, so a loop on a dense vessel holds a density, monotone in its inventory; every other vessel as before.
   - The balance flow is the actuated stream's mean flow over the interval between two samples, corrected by the volume change over the same interval.
   - `previous` NaN is a first decision (no earlier sample of that sensor and output). Its balance flow is 0, so it acts on the level error alone.
@@ -132,4 +133,4 @@ read of this tick's state needs, and keeps what changes with the facts:
   sensor port chosen at a cell (`ControlHosts`), the listed panels (`ControlPublication`), the sensor IDs assigned at
   load (`ControlService`'s constructor) and its panel lists. Test: `IdOrderTest`.
 
-**Snapshot:** `792646e36`, 2026-12-22.
+**Snapshot:** `792646e36`, 2026-12-22. Tower rest (batch 2026-12-23): `e0c6a65df`, 2026-12-23. Boiler rest: `fda3e60fb`, 2026-12-23.

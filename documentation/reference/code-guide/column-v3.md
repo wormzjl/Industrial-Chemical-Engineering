@@ -111,6 +111,9 @@ book's transcribed tables.
    `solvePressureContinuation` → `V3FeatureRamp.recoverWithDrawRamp` → `V3AttemptLoop.solveSingleProblem` per rung.
    A rung that only solves and corrects its condenser phase goes through `runRung`. Fallbacks: a material-closed cold
    seed, `recoverWithBubblePointProjection`, a coarse-FD recovery; a failed preferred branch tries the alternate once.
+   With both failed (`calculateBranches`) and the top above 250 kPa, `calculatePressureRise` solves the column cold at
+   200 kPa and raises it to the request; where that fails too, the first failure is the outcome. An invalid input, a
+   property range, an infeasible specification and a path-dependent heat bound never reach it.
 5. **A rung** (`solveSingleProblem`, its `RungOptions`): feed flash, `prepareAttempt` (lifts the seed with
    `V3FloorLift.liftFloorSupport`, derives support and wet set), `V3SimultaneousColumnSolver.solve`, the audit, at most 3
    floor-support and 3 wet-set refreshes ([column-v3-solver.md](column-v3-solver.md)).
@@ -150,8 +153,10 @@ book's transcribed tables.
   `INTERIOR_PHASE_IDENTITY`, `CARRY_OVER`; a failure audit uses `UNAVAILABLE`. The three residual families and the
   condenser split are bounded by `max(EQUILIBRIUM_LIMIT, closure)` (`closureLimit`). A dry tray below its water dew
   point passes with a warning; an invalid modelled wet tray fails. `INTERIOR_PHASE_IDENTITY` checks positive
-  liquid/vapour pairs with almost identical compositions, roots and enthalpies; a combined-flow TP flash must support two
-  phases; a failure names the tray as at or above its mixture's critical point (lower the pressure or change the cut). `CARRY_OVER` always passes: under a drum that decants free water, tray 1's free water leaves with the vapour
+  liquid/vapour pairs and refuses a tray whose two are one fluid: compositions, roots and enthalpies alike within the
+  larger of 1e-7 and the closure. A TP flash of the combined flows chooses the text: one phase is a tray at or above its
+  mixture's critical point (lower the pressure or change the cut); two phases is a trivial root (`trivialRootText`). The
+  ladder's seed rule (`projectedSeedOrPrevious`) uses the same check but lets the trivial root pass. `CARRY_OVER` always passes: under a drum that decants free water, tray 1's free water leaves with the vapour
   and decants in the drum (tray 1 books its latent heat, the condenser duty falls by the same); above the entrainment
   limit (`V3TrayHydraulics.entrainmentLimitMolPerSecond`) the column publishes with a warning naming the tray; a
   carry-over seed is not warm-startable.
@@ -190,6 +195,10 @@ book's transcribed tables.
   and stage heat, steam replaced by surrogate reboiler duty. Every grid rung takes stage-local block steps from its seed
   (`STAGE_LOCAL_BLOCKS`). Pressure: a top pressure at most 100 kPa starts from a 150 kPa anchor, 10 kPa steps above
   110 kPa, 5 kPa below (feature cases 5 kPa throughout).
+- **Pressure rise** (`V3ContinuationLadder.solvePressureRise`, path `cold/pressure-rise/from-200kpa`): from the 200 kPa
+  solution the top pressure rises by 1.25 a leg, each leg from the last solution with all features on; a failed leg is
+  halved in ratio at most twice, 24 iterations a leg. Heavy feeds need it: above a few bar at a cold tray's temperature
+  the feed's own fluid has no vapour root, so a cold seed closes on x = y.
 - **Feature ramp** (`V3FeatureRamp`): steam, then heat, then draws; 4 heat increments (subdivided at most 4 times, 2
   per rung), 8 draw increments when heat is authored. Intermediate steam rungs use `INTERMEDIATE_RUNG_BUDGET` (stop if
   the residual has not halved over 12 iterations, floor 1e-3).

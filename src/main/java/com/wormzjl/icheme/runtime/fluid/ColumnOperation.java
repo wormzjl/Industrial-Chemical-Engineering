@@ -22,7 +22,6 @@ import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
-import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
@@ -1274,8 +1273,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     // ---------------- what a cycle moved, and its wakes ----------------
 
     /**
-     * Dates a wake at {@code tick} for the island that holds {@code device} (a port, or a utility side) where its last plan read
-     * another value than {@code now}: past the share the units' valves pass, and {@code trace} in the value's unit. What a
+     * Dates a wake at {@code tick} for the island that holds utility side {@code device} where its last plan read another heat
+     * than {@code now}: past the share the units' valves pass, and {@code trace} in the value's unit. What a
      * plan read is the island's state ({@link IslandCoordinator#portRead}), so a rest outlives a load, and what a cycle moves
      * is measured from the plan the island rests on, however many cycles ago. An island that read nothing yet (a plan before
      * its first cycle, a save of a build before this) solves against it.
@@ -1287,16 +1286,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         Long island=registry.owner(device);if(island==null)return;
         Double was=coordinator.portReaders(device).get(island);
         if(anew||was==null||UnitCut.moved(was,now,trace))coordinator.portWake(island,tick);
-    }
-    /**
-     * Whether the generator that outlet {@code s}'s island holds may stand as it is for the cycle from {@code tick}, by the
-     * solver's own rule for the plan the island would get ({@link PassiveStepSolver#stands}). The account's makeup is what
-     * that plan gives; an island at rest gives its own, and the difference stays in the account until this says no.
-     */
-    private boolean stands(ColumnUnit u,Run r,ColumnUnit.Station s,long tick) {
-        Long owner=registry.owner(s.device());var island=owner==null?null:coordinator.islands.get(owner);if(island==null)return true;
-        for(var n:island.graph.reservoirs())if(n.id()==s.device())return PassiveStepSolver.stands(n,outletPlan(owner,u,r,s,n,new IslandClock.Slice(tick+fence(),tick+fence()+CYCLE_TICKS,1)));
-        return true;
     }
     /** After {@code r}'s cycle, or its start, each certified island of its ports and sides is weighed again: its replay may now reach the next cycle ({@link #replayThrough}). */
     private void reweigh(Run r) {
@@ -1977,7 +1966,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 // Round-off, or what the take margin left, is no stream (outletPlan).
                 boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
                 var level=new Level(tick,held,stream?giveRate(made,held*molarMass)/molarMass:0,molarMass);log.addLast(level);
-                woken(s.device(),level.kilogramsPerSecond(),0,anew||!stands(left,r,s,tick),tick+fence());
+                long start=tick+fence();var owner=registry.owner(s.device());
+                coordinator.portPlanned(owner,s.device(),anew,start,n->outletPlan(owner,left,r,s,n,new IslandClock.Slice(start,start+CYCLE_TICKS,1)));
                 continue;
             }
             double rate=!demanding?0:switch(s.port()){case FEED->set.feedRate();case MOTIVE->motiveRate(u);default->set.feedRate()*set.steamPerFeed()[s.index()];};
@@ -1988,7 +1978,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             // Nothing to meter by (steam on an axis without water): the inlet demands nothing, and the status line says why.
             if(rate>0&&!(molarMass>0)){rate=0;unmetered=new Condition.Active(Condition.UNMETERED,0,s.index(),String.format(Locale.ROOT,"the %s inlet takes nothing: no molar mass to meter it by",s.port().name().toLowerCase(Locale.ROOT)));}
             var level=new Level(tick,available.get(s.device()).total(),rate,molarMass);log.addLast(level);
-            woken(s.device(),inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate()),0,anew,tick+fence());
+            double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+            coordinator.portPlanned(registry.owner(s.device()),s.device(),anew,tick+fence(),n->new PortPlan(n.id(),s.valve(),target,0,null));
         }
         for(var utility:utilities(u))for(long side:sides(u,utility))woken(side,handed(r,u,utility,side,tick),1,anew,tick+fence());
         return unmetered;
@@ -2046,8 +2037,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(s==null)continue;
             if(plans==null)plans=new HashMap<>();
             var level=r==null||s.port().inlet()?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
-            if(level!=null)coordinator.portRead(island,s.device(),level.kilogramsPerSecond());
-            plans.put(node.id(),s.port().inlet()?inletPlan(island,u,r,s,node,slice):outletPlan(island,u,r,s,node,slice));
+            var plan=s.port().inlet()?inletPlan(island,u,r,s,node,slice):outletPlan(island,u,r,s,node,slice);
+            if(level!=null)coordinator.portRead(island,s.device(),plan.massTarget());
+            plans.put(node.id(),plan);
         }
         return plans==null?Map.of():plans;
     }
@@ -2122,7 +2114,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
         double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass);
-        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,true);
+        double target=Math.min(cap,rate);
+        return new PortPlan(node.id(),s.valve(),target,temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,Math.min(1,target/cap));
     }
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over

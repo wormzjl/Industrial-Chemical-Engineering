@@ -174,27 +174,29 @@ class FlowControlTest {
         assertEquals(today.temperature(),unreached.temperature());assertEquals(today.enthalpy(),unreached.enthalpy());
     }
     /**
-     * Batch 2026-12-23-engine-rest-rhythm: a watched outlet's generator stands while its account's makeup is within a
-     * thousandth or a trace of its own and the account holds twice over what the slice takes of every part; any other plan's
-     * stands only where nothing moved.
+     * Batches 2026-12-23-engine-rest-rhythm and -desalter-rest: an outlet that leaves some of its account behind stands while
+     * the account's makeup is within a thousandth or a trace of its generator's and covers what the slice takes of every
+     * part; one that takes all of it stands only where nothing moved.
      */
-    @Test void aWatchedOutletStandsWhileItsAccountStaysNearItsMakeup(){
-        double p=200000;int size=model.componentCount();double[] n=new double[size];n[0]=.6;n[1]=.4;n[2]=5e-7;
+    @Test void anOutletStandsWhileWhatItLeavesCoversItsMakeup(){
+        double p=200000;int size=model.componentCount();double[] n=new double[size];n[0]=.6;n[1]=.4;n[2]=5e-7;n[3]=1e-14;
         var s=model.flashTP(350,p,n,()->{});double h=s.enthalpy()/(n[0]+n[1]+n[2]);
-        double[][] kg=new double[2][size];kg[0][0]=1e-4;kg[1][0]=1e-12;var tags=com.wormzjl.icheme.science.solute.TagSet.of(kg);
+        double[][] kg=new double[2][size];kg[0][0]=1e-4;kg[1][0]=2e-11;var tags=com.wormzjl.icheme.science.solute.TagSet.of(kg);
         var bare=new PassiveNetwork.Reservoir(1,0,s,PassiveNetwork.NodeKind.GENERATOR);
         var node=new PassiveNetwork.Reservoir(1,0,s,PassiveNetwork.NodeKind.GENERATOR,bare.inventory().withTags(tags));
         class Account {
-            double[] moles=n.clone();double enthalpy=h,share=1/12.;double[][] tag=new double[][]{kg[0].clone(),kg[1].clone()};boolean watched=true;
-            boolean stands(){return PassiveStepSolver.stands(node,new PortPlan(1,2,share,350,moles,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,enthalpy,com.wormzjl.icheme.science.solute.TagSet.of(tag),1,watched));}
+            double[] moles=n.clone();double enthalpy=h,taken=1/12.;double[][] tag=new double[][]{kg[0].clone(),kg[1].clone()};
+            boolean stands(){return PassiveStepSolver.stands(node,new PortPlan(1,2,.01,350,moles,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,enthalpy,com.wormzjl.icheme.science.solute.TagSet.of(tag),1,taken));}
         }
-        var a=new Account();assertTrue(a.stands(),"its own makeup");a.watched=false;assertTrue(a.stands(),"and nobody watching");
+        var a=new Account();assertTrue(a.stands(),"its own makeup");a.taken=1;assertTrue(a.stands(),"and the whole account taken");
         a=new Account();a.moles[1]*=1.0005;assertTrue(a.stands(),"half a thousandth of a component");
-        a.watched=false;assertFalse(a.stands(),"nobody watching: moved");
-        a.watched=true;a.share=.6;assertFalse(a.stands(),"over half the account taken: moved");
+        a.taken=.8;assertTrue(a.stands(),"four fifths of the account taken (a cut unit's outlet at its least account)");
+        a.taken=1;assertFalse(a.stands(),"all of it: moved");
+        a.taken=1-.5*PassiveStepSolver.VALVE_DEADBAND;assertFalse(a.stands(),"nor with less left than a valve may stand above its target");
         a=new Account();a.moles[1]*=1.003;assertFalse(a.stands(),"three thousandths");
         a=new Account();a.moles[2]*=.5;assertTrue(a.stands(),"half of a trace");
-        a.moles[2]*=.2;assertFalse(a.stands(),"a trace the account no longer holds twice over");
+        a.moles[2]*=.1;assertFalse(a.stands(),"a trace the account holds less of than the slice takes");
+        a=new Account();a.moles[3]=0;a.taken=.8;assertTrue(a.stands(),"dust the account ran out of");
         a=new Account();a.moles[2]*=2.5;assertTrue(a.stands(),"more of a trace");
         a=new Account();a.enthalpy+=.5*PassiveStepSolver.VALVE_DEADBAND*8.314*350;assertTrue(a.stands(),"half the enthalpy's deadband");
         a.enthalpy=h+2*PassiveStepSolver.VALVE_DEADBAND*8.314*350;assertFalse(a.stands(),"twice it");

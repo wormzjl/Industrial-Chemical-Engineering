@@ -1,14 +1,12 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
-import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
 import com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator;
 import java.util.*;
 import java.util.function.LongFunction;
-import java.util.function.Predicate;
 
 /**
  * A desalter unit's line side (batch 2026-11-26-desalter-unit, {@code DESALTER_UNIT_PLAN.md}; from the island cut of batch
@@ -20,11 +18,11 @@ import java.util.function.Predicate;
  * ratio of the crude account's arrivals), into its account; the unit cycle ({@link DesalterOperation}) takes the account into
  * the vessel's contents;</li>
  * <li>an outlet (oil, brine): the cycle credits its account from the contents; a generator gives it into the downstream
- * line, each cycle's credit flat over the next cycle ({@link LoggedUnitCut}).</li>
+ * line, a cycle's credit flat over a cycle, and keeps between a quarter and one cycle of it ({@link LoggedUnitCut}).</li>
  * </ul>
  * A full downstream pushes back through room ({@link #room}): a reader that stops taking shuts what feeds its account, never a
- * wait. Every plan reads its accounts as of its slice's start (a fence of 0, as a column's), and waits until the cycle and
- * the islands that write them have booked through it. Arithmetic on the server thread; the accounts are facts
+ * wait. Every plan reads its accounts as its unit's last cycle through the slice's start left them (a fence of 0), and waits
+ * for that cycle, which waits for every port's bookings. Arithmetic on the server thread; the accounts are facts
  * ({@link DesalterUnit}), the logs state. The accounts, their logs and their plans are {@link LoggedUnitCut}'s.
  */
 public final class DesalterCut extends LoggedUnitCut<DesalterCut.Nozzle,DesalterUnit.Entry,DesalterUnit> {
@@ -70,12 +68,6 @@ public final class DesalterCut extends LoggedUnitCut<DesalterCut.Nozzle,Desalter
 
     /** The unit cycles (plan section 3.3). */
     private final DesalterOperation operation;
-    /** Per island, the end of its last booking. */
-    private final Map<Long,Long> booked=new HashMap<>();
-    /** The writers a ready check found behind, to ask the coordinator at the next decision point; those it answered. */
-    private record Wait(long island,long tick) {}
-    private final Set<Wait> waits=new LinkedHashSet<>();
-    private final Map<Long,Long> passed=new HashMap<>();
 
     /**
      * @param owner a port node's island ({@link PhysicalRegistry#portOwner}), null for none
@@ -150,68 +142,29 @@ public final class DesalterCut extends LoggedUnitCut<DesalterCut.Nozzle,Desalter
      * Only boilers, reactors and desalters name their ports by slot ({@link UnitPorts}), so a slot port that is not a boiler's or a
      * reactor's is a desalter's.
      */
-    @Override boolean holds(long unit){return !BoilerCut.boiler(topology,unit)&&!ReactorCut.reactor(topology,unit);}
+    @Override boolean holds(long unit){return !BoilerCut.boiler(topology,unit)&&!ReactorCut.reactor(topology,unit)&&!PurifierCut.purifier(topology,unit);}
     @Override DesalterUnit empty(long unit){return DesalterUnit.empty(unit,axis.size());}
     @Override DesalterUnit.Entry entry(Nozzle nozzle,long start,long end,boolean arrival,Contents c) {
         return new DesalterUnit.Entry(nozzle,start,end,arrival,c.moles(),c.energy(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags),mass(c.moles()));
     }
     /** Water: a desalter is wet. */
     @Override Collection<String> always(){return List.of(CubicPhaseEvaluator.WATER);}
-    /** The wash valve reads the crude account's arrivals. */
-    @Override List<Nozzle> readers(Nozzle nozzle){return nozzle==Nozzle.CRUDE?List.of(Nozzle.CRUDE,Nozzle.WASH):List.of(nozzle);}
 
     // ---------------- the inlets' plans ----------------
 
-    /** The set an inlet's plan multiplies by its room: the crude set or the wash ratio, 0 where the unit takes nothing. */
-    private double inletSet(long desalter,Nozzle nozzle,WorldTopologyLedger.Registration r) {
-        if(!cut(r)||!(pressureSet(desalter,r.spec())>0))return 0;
-        return nozzle==Nozzle.CRUDE?feedSet(desalter,r.spec()):ratioSet(desalter,r.spec());
-    }
     /**
-     * An inlet's void: its valve takes the crude set (the wash its ratio of the crude account's arrivals) times its room. The
-     * set it planned with is a read too: a control loop's plan moves it with no booking ({@link #setsMoved}).
+     * An inlet's void: its valve takes the crude set (the wash its ratio of the crude account's arrivals) times its room, each
+     * as the last cycle left it. A cycle runs once every port has booked through its tick, so the wash waits for no other
+     * island, and a control loop's plan acts from the next cycle on, as a boiler's and a reactor's.
      */
-    @Override double intake(long island,UnitPorts.Port<Nozzle> p,WorldTopologyLedger.Registration r,long start,double seconds) {
-        double set=inletSet(p.unit(),p.nozzle(),r);readSet(island,p,set);
+    @Override double intake(UnitPorts.Port<Nozzle> p,WorldTopologyLedger.Registration r,long cycle) {
         if(!cut(r)||!(pressureSet(p.unit(),r.spec())>0))return 0;
-        if(p.nozzle()==Nozzle.CRUDE)return set*room(island,p,start,seconds);
-        var crude=port(p.unit(),Nozzle.CRUDE);double arriving=rate(crude,start,true);read(island,crude,massAsOf(p.unit(),Nozzle.CRUDE,start));
-        return set*arriving*room(island,p,start,seconds);
-    }
-    /** Each inlet island whose plan used another set than the unit's now (a control loop's plan) solves against the new one. */
-    @Override void setsMoved() {
-        if(topology.desalters().isEmpty())return;
-        long now=topology.onlineTick();
-        for(long d:topology.desalters().keySet()) {
-            var r=topology.active().get(d);if(r==null)continue;
-            for(var nozzle:Nozzle.values())if(nozzle.inlet())setMoved(port(d,nozzle),inletSet(d,nozzle,r),now);
-        }
+        double room=room(p.unit(),p.nozzle(),cycle);
+        return p.nozzle()==Nozzle.CRUDE?feedSet(p.unit(),r.spec())*room:ratioSet(p.unit(),r.spec())*rate(port(p.unit(),Nozzle.CRUDE),cycle,true)*room;
     }
 
     // ---------------- the islands' ports (IslandCoordinator.Ports) ----------------
 
-    /** Every cycle through the slice's start has run, and the wash port's plan waits for the crude island's bookings too: it reads the crude account's arrivals. */
-    @Override public boolean ready(long island,PassiveNetwork graph,long start) {
-        boolean ready=super.ready(island,graph,start);
-        for(var node:graph.reservoirs()) {
-            var p=mine(node.id());if(p==null||p.nozzle()!=Nozzle.WASH)continue;
-            Long other=owner.apply(identity(p.unit(),Nozzle.CRUDE,true));
-            if(other==null||other==island||booked.getOrDefault(other,Long.MIN_VALUE)>=start||passed.getOrDefault(other,Long.MIN_VALUE)>=start)continue;
-            // Asked at the next decision point: the coordinator's answer may materialise a certified island.
-            waits.add(new Wait(other,start));ready=false;
-        }
-        return ready;
-    }
-    /** Its outlets' slices alone end at the cycle ticks: an inlet's plan is its set times its room, which no cycle decides. */
+    /** Its outlets' slices alone end at the cycle ticks: an inlet's void takes its set times its room whenever its slice begins. */
     @Override boolean paced(long node){var p=mine(node);return p!=null&&p.generator();}
-    @Override public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result) {
-        if(end>start&&meets(graph))booked.merge(island,end,Math::max);
-        super.booked(island,graph,start,end,result);
-    }
-    @Override public void decide() {
-        // The writers a ready check found behind: the coordinator's answer here (it may materialise a certified island).
-        if(!waits.isEmpty()){var behind=List.copyOf(waits);waits.clear();for(var w:behind)if(coordinator.through(w.island,w.tick))passed.merge(w.island,w.tick,Math::max);}
-        super.decide();
-    }
-    @Override void swept(Predicate<Long> gone){super.swept(gone);booked.keySet().removeIf(gone);passed.keySet().removeIf(gone);}
 }

@@ -249,6 +249,11 @@ public final class SheetEditor {
                 p.addProperty("drop", 0);
                 heat(p);
             }
+            // The gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): its product at the feed's pressure less the drop.
+            case "adsorber" -> {
+                p.addProperty("pressure_mode", "inlet");
+                p.addProperty("pressure", 50e5);
+            }
             // The electric desalter (WP6 P5a): the constructor's 3.5 by 16 m, its field on.
             case "desalter" -> {
                 p.addProperty("diameter", com.wormzjl.icheme.science.flowsheet.unit.DesalterUnit.DIAMETER);

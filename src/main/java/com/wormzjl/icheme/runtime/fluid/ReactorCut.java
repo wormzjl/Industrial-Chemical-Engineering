@@ -267,23 +267,15 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
         return sum;
     }
 
-    /** A cycle's quench plan (its valves' sets or their control plans moved): each island whose plan read another set solves against the new one. */
-    void replanned(long reactor, long tick) {
-        var r = topology.active().get(reactor);
-        if (r != null) setMoved(port(reactor, Nozzle.QUENCH), quenchPlan(reactor, r), tick);
-    }
-
     // ---------------- the islands' ports ----------------
 
     /** The quench's sets, or what the line gives, times the account's room; an account whose room closes takes what it took. */
-    @Override double intake(long island, UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long start, double seconds) {
+    @Override double intake(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long cycle) {
         var x = facts(r);
         if (x == null || !(x.outletSet() > 0)) return 0;
-        double room = room(island, p, start, seconds);
-        if (p.nozzle() != Nozzle.QUENCH) return room >= 1 ? MOST_INTAKE : room * rate(p, start, true);
-        double set = quenchPlan(p.unit(), r);
-        readSet(island, p, set);
-        return set * room;
+        double room = room(p.unit(), p.nozzle(), cycle);
+        if (p.nozzle() == Nozzle.QUENCH) return quenchPlan(p.unit(), r) * room;
+        return room >= 1 ? MOST_INTAKE : room * rate(p, cycle, true);
     }
 
     /**
@@ -309,19 +301,16 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
 
     // ---------------- the decisions ----------------
 
-    /**
-     * After unit {@code reactor}'s cycle: its effluent's readers compared with the account as the cycle left it, and its logs
-     * pruned. Called once a cycle for that unit only, so a decision scans no unit.
-     */
-    void cycled(long reactor) {
-        compare(port(reactor, Nozzle.EFFLUENT), true);
-        for (var n : Nozzle.values()) prune(port(reactor, n));
-    }
+    /** The next decision at or after which gone reactors are looked for. */
+    private long nextLook = Long.MIN_VALUE;
 
     @Override public void decide() {
+        resume();
         operation.decide();
-        flushWakes();
-        if (sweep()) retire();
+        long now = coordinator.now();
+        if (now < nextLook) return;
+        nextLook = now + CYCLE_TICKS;
+        retire();
     }
 
     /**

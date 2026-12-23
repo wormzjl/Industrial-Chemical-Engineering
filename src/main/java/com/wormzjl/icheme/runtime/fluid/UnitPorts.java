@@ -19,6 +19,8 @@ public final class UnitPorts {
     private UnitPorts(){}
     /** The slots a unit's nozzles take. */
     public static final int SLOTS=4;
+    /** The fewest nozzles a unit has. */
+    static final int FEWEST=3;
     static final long BASE=Long.MIN_VALUE/128;
     static final long RELIEF_BASE=BASE/2;
 

@@ -71,7 +71,7 @@ public final class DesalterSizing {
      * @param held      what the vessel holds, at its temperature and pressure; null with no flow
      * @param oil       its oil layer's outflow at design flow, m³/s
      * @param water     its water layer's outflow at design flow, m³/s
-     * @param field     whether its field is on and holds (no gas)
+     * @param field     whether its field is on and holds
      * @param wash      the free water over the oil, by mass, %
      * @param particles the held stream's particles, for its layers' viscosity
      */

@@ -2,7 +2,7 @@ package com.wormzjl.icheme.science.fluid.network;
 
 /**
  * A cooling tower basin's makeup and blowdown laws (steam generation batch, plan section 3.8; WP7): the boiler unit's laws
- * (plan section 3.3, {@link BoilerLaws}) on the basin. The decisions are the inventory law's ({@code InventoryControl.target}),
+ * (plan section 3.3, {@link BoilerLaws}) on the basin. The decisions are the inventory law's ({@code InventoryControl.steady}),
  * called by the runtime's loop: makeup on the basin's liquid volume, inward; blowdown on the dissolved salts the basin holds,
  * outward, the salts' flow over their concentration. This class holds the targets, the blowdown's bound and the conversions
  * ([cand] marks a candidate value). The makeup has no bound of its own (batch 2026-12-10-test-world-utilities, WP1): its line
@@ -59,12 +59,12 @@ public final class TowerLaws {
     /** The basin's level-low alarm volume, m³: {@link BoilerLaws#LEVEL_LOW_SHARE} of its level's (D2). */
     public static double levelLow(CoolingTower tower){return BoilerLaws.LEVEL_LOW_SHARE*level(tower);}
     /**
-     * The blowdown rate, kg/s: the salts' flow decision ({@code InventoryControl.target} on the salts held, kg/s) over their
+     * The blowdown rate, kg/s: the salts' flow decision ({@code InventoryControl.steady} on the salts held, kg/s) over their
      * concentration {@code c} (kg per kg of liquid water), from 0 to {@link #mostBlowdown} ({@link BoilerLaws#blowdown}).
      */
     public static double blowdown(double tagFlow,double concentration,CoolingTower tower){return BoilerLaws.blowdownAtMost(tagFlow,concentration,mostBlowdown(tower));}
     /**
-     * The makeup rate, kg/s, of a volume decision ({@code InventoryControl.target}, m³/s) on liquid of {@code density} kg/m³,
+     * The makeup rate, kg/s, of a volume decision ({@code InventoryControl.steady}, m³/s) on liquid of {@code density} kg/m³,
      * from 0 up ({@link BoilerLaws#feed}): the makeup's void regulates its valve to it, and a line that cannot carry it leaves
      * the valve fully open and the flow short.
      */

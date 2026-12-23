@@ -198,7 +198,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             for(var r:List.copyOf(runs.values())) {
                 if(runs.get(r.unit)!=r)continue;
                 // A kettle's cycle waits for its tube island too, and restates the bath its tube side reads (WP5, KettleHeat).
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);cut.reweigh(r.unit);}
+                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){long tick=r.nextCycle;cycle(r,tick);kettles.cycled(r.unit,tick,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.cycled(r.unit,tick);}
             }
         } finally{cycling=false;}
         schedule();
@@ -297,7 +297,6 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
         if(!(stored>0)) {
             // A refused set: the unit takes and fires nothing; its drum keeps its state, shown as it stands.
             if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);r.notices=List.copyOf(notices);r.alarms=alarms;r.feed=0;r.firing=0;r.fuel=0;r.out=0;r.in=0;
-            cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,0,tick);
             var u=cut.unit(r.unit);var m=u.contents().account().moles();
             var shown=table.closure(waterIndex<0?0:m[waterIndex]*mw,u.contents().account().energy(),volume);
             r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),BoilerLaws.level(geometry),0,0,0,0,
@@ -423,7 +422,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             double liquid=closed.liquidMass(),tSalts=salts(held),conc=liquid>0?tSalts/liquid:0;
             double previous=Double.NaN,elapsed=C,mean=0;
             if(r.salts!=null&&r.salts.tick()<tick){elapsed=time().seconds(tick-r.salts.tick());previous=r.salts.value();mean=r.salts.drawn()/elapsed;}
-            double flow=InventoryControl.target(tSalts,target*liquid,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),true);
+            double flow=InventoryControl.steady(tSalts,target*liquid,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),true,mean);
             double rate=BoilerLaws.blowdown(flow,conc,capacity),law=rate;
             double blowAccount=cut.massAsOf(r.unit,BoilerCut.Nozzle.BLOWDOWN,tick);
             boolean heldLine=blowAccount>2*C*bMax&&bMax>0;
@@ -462,7 +461,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
         double feedVolume=density>0?(feedKg>BoilerCut.TRACE_KG?(waterIndex<0?0:feed.moles()[waterIndex]*mw):0)/density:0;
         double previous=Double.NaN,elapsed=C,mean=0;
         if(r.level!=null&&r.level.tick()<tick){elapsed=time().seconds(tick-r.level.tick());previous=r.level.value();mean=feedVolume/elapsed;}
-        double decision=InventoryControl.target(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false);
+        double decision=InventoryControl.steady(liquidVolume,levelVolume,mean,previous,elapsed,InventoryControl.horizon(C,elapsed,2*C),false,density>0?r.feed/density:0);
         double feedPlan=BoilerLaws.feed(decision,density);
         r.level=new BoilerUnit.Sample(tick,liquidVolume,decision,feedVolume);
         // LEVEL_LOW, a plain level alarm (the owner's decisions D2 and D10, batch 2026-12-10-test-world-utilities): the liquid
@@ -481,17 +480,16 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             nextFiring=BoilerLaws.firing(outAbove,inAbove,table.energyAt(drumWater,volume,set),energy,2*C,b.on()?rating:0);
         // The fuel the next firing asks (a fuel heater's, WP4): it arrives over the cycle and the next cycle burns what its firing
         // asks. A fuel burner (D9) keeps its FUEL account as its buffer, one minute of rated firing: it asks what its firing needs
-        // plus what the buffer lacks over a minute (less what it holds over its buffer), never below 0, firing or not; a trip
+        // plus what the buffer lacks over a minute (less what it holds over its buffer) once it stands off it by more than
+        // BoilerLaws.FUEL_BAND, never below 0, firing or not; a trip
         // (BOIL_DRY, DRUM_PRESSURE_HIGH) shuts its fuel train's safety valves, so it asks none. The difference is paid over a
         // minute or the cycle, whichever is longer: its loop gain C/T per cycle stays at most 1 at any time factor (C 5 s times
         // the factor, up to 72: over a minute it settled at a factor of 12 and diverged from 24).
         double fuelPlan=nextFiring>0?Math.max(0,heat.fuel(r.unit,b.heater(),nextFiring)):0;
         double refill=Math.max(com.wormzjl.icheme.science.fluid.network.Burners.RESERVE_SECONDS,C);
-        if(burner)fuelPlan=dry||overpressure?0:Math.max(0,fuelPlan+(buffer-fuelAfter)/refill);
+        if(burner)fuelPlan=dry||overpressure?0:BoilerLaws.fuel(fuelPlan,fuelAfter,buffer,refill);
         if(!Double.isFinite(fuelPlan))fuelPlan=0;
         r.feed=feedPlan;r.firing=nextFiring;r.fuel=fuelPlan;r.out=outAbove;r.in=inAbove;
-        cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,feedPlan,tick);
-        cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,fuelPlan,tick);
         if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);
         r.notices=List.copyOf(notices);r.alarms=alarms;
 
