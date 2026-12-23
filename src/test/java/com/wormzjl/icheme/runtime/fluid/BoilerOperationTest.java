@@ -944,6 +944,50 @@ class BoilerOperationTest {
         sound(rig, "a certified steam island");
     }
 
+    /**
+     * A steady boiler's lines rest (batch 2026-12-23-boiler-rest): with a load that does not move, its feedwater, steam, blowdown
+     * and fuel lines stand at rest in nine cycles of ten once the drum has settled, each of them flowing, with the drum at its
+     * level, its salts at their target and the fuel account at its buffer.
+     */
+    @Test
+    void aSteadyBoilersLinesRest() {
+        var w0 = new EventPathWorld();
+        double cap = capacity(w0);
+        var h = heated(LARGE, .8 * cap, Set.of(), FluidDeviceSpec.Heater.FUEL, true);
+        var rig = h.rig();
+        var w = rig.w;
+        // The drum starts at the hardness it settles at, f (1 + r) / (r + κ) with r the blowdown over the steam: the drum turns its
+        // salts over in some 3000 cycles, and a blowdown whose hardness still drifts wakes its line each time it moved a thousandth.
+        double r0 = FEED_SALTS / (TDS - FEED_SALTS);
+        prefill(w, rig.id, LARGE, OUTLET, TDS, FEED_HARDNESS * (1 + r0) / (r0 + BoilerLaws.KAPPA));
+        w.runTo(6000 + 100L * BoilerOperation.CYCLE_TICKS);
+        var nozzles = List.of(BoilerCut.Nozzle.FEEDWATER, BoilerCut.Nozzle.STEAM, BoilerCut.Nozzle.BLOWDOWN, BoilerCut.Nozzle.FUEL);
+        int[] awake = new int[nozzles.size()];
+        long last = w.boilers.operation().nextCycle(rig.id);
+        int cycles = 0;
+        while (cycles < 200) {
+            w.tick();
+            long cycle = w.boilers.operation().nextCycle(rig.id);
+            if (cycle == last) continue;
+            last = cycle;
+            cycles++;
+            for (int k = 0; k < awake.length; k++) {
+                Long island = w.registry.portOwner(BoilerCut.identity(rig.id, nozzles.get(k), true));
+                assertNotNull(island, nozzles.get(k) + " has its line");
+                if (!w.coordinator.certified(island)) awake[k]++;
+            }
+        }
+        var r = rig.reading();
+        double buffer = h.heaters().buffer(rig.id, FluidDeviceSpec.Heater.FUEL, RATING);
+        System.out.println("BOILER_REST awake of " + cycles + " cycles " + nozzles + "=" + java.util.Arrays.toString(awake) + " fuel=" + account(rig, BoilerCut.Nozzle.FUEL) / buffer + " " + line(rig));
+        for (int k = 0; k < awake.length; k++) assertTrue(awake[k] <= .1 * cycles, nozzles.get(k) + " rests: awake in " + awake[k] + " of " + cycles + " cycles");
+        assertTrue(r.feed() > 0 && r.steam() > 0 && r.blowdown() > 0 && w.boilers.operation().inletPlan(rig.id, BoilerCut.Nozzle.FUEL) > 0, "every line flows");
+        assertEquals(r.levelVolume(), r.liquidVolume(), 2e-3 * r.levelVolume(), "the level");
+        assertEquals(TDS, r.tds() - r.hardness(), 3e-3 * TDS, "the salts");
+        assertEquals(1, account(rig, BoilerCut.Nozzle.FUEL) / buffer, 2 * BoilerLaws.FUEL_BAND, "the fuel's buffer");
+        sound(rig, "a boiler at rest");
+    }
+
     // ---------------- WP4: the shell boiler's heaters ----------------
 
     /** One coal item's heat, J: 833 kg/m³ over 9 items a cubic metre, at 25 MJ/kg (the bundled coal record). */
