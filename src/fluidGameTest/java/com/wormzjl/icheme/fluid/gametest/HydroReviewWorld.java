@@ -89,9 +89,9 @@ public final class HydroReviewWorld {
 
     /** What a run watches between its reports. */
     private static final class Watch {
-        double in, taken, held, highest, hottest, coke;
+        double in, taken, held, highest, hottest, coke, diesel, naphtha;
         int good, reports;
-        long next, begun, logged;
+        long next, begun, logged, opened;
         /** 0 the start, 1 the first reports, 2 the outage, 3 the return. */
         int phase;
 
@@ -100,6 +100,11 @@ public final class HydroReviewWorld {
             taken = rig.booked(HydroUnit.FEED);
             held = rig.held();
             coke = rig.coke();
+            if (rig.stripper) {
+                diesel = rig.booked(HydroDieselRig.PRODUCT);
+                naphtha = rig.booked(HydroDieselRig.NAPHTHA);
+            }
+            opened = now;
             next = now + REPORT;
         }
     }
@@ -209,7 +214,11 @@ public final class HydroReviewWorld {
         double closure = (rig.imbalance() - w.in - (rig.held() - w.held)) / (rig.booked(HydroUnit.FEED) - w.taken);
         IChemE.LOGGER.info("hydro_review closure={} of the feed, kept {} kg of which coke {} kg", closure, rig.held() - w.held, rig.coke() - w.coke);
         if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
-        if (rig.stripper) rig.stripperMisses(w.reports, out);
+        if (rig.stripper) {
+            double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - w.opened), diesel = (w.diesel - rig.booked(HydroDieselRig.PRODUCT)) / seconds, naphtha = (w.naphtha - rig.booked(HydroDieselRig.NAPHTHA)) / seconds;
+            IChemE.LOGGER.info("hydro_review diesel={} naphtha={} kg/s over the report", diesel, naphtha);
+            rig.stripperMisses(w.reports, diesel, naphtha, out);
+        }
         return out;
     }
 
