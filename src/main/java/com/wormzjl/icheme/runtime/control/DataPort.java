@@ -146,7 +146,7 @@ public record DataPort(
                 t.getUUID("id"),
                 Kind.valueOf(t.getString("kind")),
                 t.getLong("host"),
-                t.getString("dimension"),
+                t.getString("dimension").intern(),
                 BlockPos.of(t.getLong("owner")),
                 new Vec3(t.getDouble("x"), t.getDouble("y"), t.getDouble("z")),
                 BlockPos.of(t.getLong("cell")),

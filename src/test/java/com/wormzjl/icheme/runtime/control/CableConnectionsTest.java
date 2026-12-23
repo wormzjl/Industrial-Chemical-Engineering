@@ -114,6 +114,27 @@ class CableConnectionsTest {
                         id -> null));
     }
 
+    /** A rack cell's cables: every lane of that cell and no other's, in the facts' order; and the facts save cables by their sites' text. */
+    @Test
+    void aRackCellsCablesAreTheFactsOfItsLanes() {
+        var facts = new ControlFacts();
+        var cell = new BlockPos(-7, 70, 12);
+        for (int x = -9; x < 9; x++)
+            for (int lane : new int[] {2, 11, 5}) facts.cable(cable(new BlockPos(x, 70, 12), lane, 0, 48, CableMedium.DATA, Map.of()));
+        facts.cable(cable(cell.above(), 3, 0, 48, CableMedium.DATA, Map.of()));
+        facts.cable(cable(cell.below(), 0, 0, 0, CableMedium.DATA, Map.of()));
+        facts.cable(cable(new BlockPos(40, 70, 12), 4, 0, 48, CableMedium.DATA, Map.of()));
+        for (var at : List.of(cell, cell.above(), cell.below(), new BlockPos(40, 70, 12), BlockPos.ZERO))
+            assertEquals(
+                    facts.cables().stream().filter(c -> c.site().lane() > 0 && c.site().cell().equals(at)).toList(),
+                    ControlService.rackCables(facts, "minecraft:overworld", at));
+        assertTrue(ControlService.rackCables(facts, "minecraft:the_nether", cell).isEmpty());
+
+        var text = facts.cables().stream().map(c -> c.site().toString()).sorted().toList();
+        var saved = facts.save(new net.minecraft.nbt.CompoundTag(), null).getList("cables", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEquals(text, saved.stream().map(t -> DataBus.Cable.load((net.minecraft.nbt.CompoundTag) t).site().toString()).toList());
+    }
+
     private static DataBus.Cable cable(
             BlockPos cell,
             int lane,

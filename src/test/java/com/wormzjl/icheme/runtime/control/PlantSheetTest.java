@@ -2,6 +2,7 @@ package com.wormzjl.icheme.runtime.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
@@ -440,6 +441,21 @@ class PlantSheetTest {
         cache.get(List.of(4L, 9L), List.of(), () -> PlantSheet.EMPTY);
         cache.get(List.of(4L, 9L), List.of(), () -> PlantSheet.EMPTY);
         assertEquals(5, cache.builds());
+    }
+
+    /** The sheet's tag is written once a build: the same object while the key holds, the new sheet's after a rebuild. */
+    @Test
+    void theCacheWritesASheetsTagOnceABuild() {
+        var cache = new PlantSheet.Cache();
+        var sheet = new PlantSheet(List.of(new PlantSheet.Tile("V-0001", "4", "", "drum", null, Params.none(), List.of(4L), "", 0, 0, false, List.of())), List.of(), 0);
+        cache.get(List.of(1L), () -> PlantSheet.EMPTY);
+        var empty = cache.saved();
+        assertEquals(PlantSheet.EMPTY.save(), empty);
+        cache.get(List.of(1L), () -> sheet);
+        assertSame(empty, cache.saved());
+        cache.get(List.of(2L), () -> sheet);
+        assertEquals(sheet.save(), cache.saved());
+        assertSame(cache.saved(), cache.saved());
     }
 
     /** The words a publication sends replace a tile's state and name and its parts' states; a tile they do not name keeps its own. */

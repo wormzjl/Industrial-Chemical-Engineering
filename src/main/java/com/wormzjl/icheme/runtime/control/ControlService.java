@@ -401,21 +401,21 @@ public final class ControlService {
                     server.getServer(), cable.cable().site());
     }
 
+    /**
+     * The cables in the lanes of the rack cell {@code cell}, looked up lane by lane; several in the facts' own order
+     * ({@link ControlFacts#cables}), the one the cell's copy is saved and sent in.
+     */
+    static List<DataBus.Cable> rackCables(ControlFacts facts, String dimension, BlockPos cell) {
+        var wires = new ArrayList<DataBus.Cable>();
+        for (int lane = 1; lane <= com.wormzjl.icheme.science.equipment.RackGeometry.OPTIONS; lane++) {
+            var cable = facts.cable(new DataBus.Site(dimension, cell, lane));
+            if (cable != null) wires.add(cable);
+        }
+        return wires.size() < 2 ? wires : facts.cables().stream().filter(wires::contains).toList();
+    }
+
     public void loaded(PipeRackBlockEntity rack) {
-        var wires =
-                facts.cables().stream()
-                        .filter(
-                                c ->
-                                        c.site().lane() > 0
-                                                && c.site()
-                                                        .dimension()
-                                                        .equals(
-                                                                rack.getLevel()
-                                                                        .dimension()
-                                                                        .location()
-                                                                        .toString())
-                                                && c.site().cell().equals(rack.getBlockPos()))
-                        .toList();
+        var wires = rackCables(facts, rack.getLevel().dimension().location().toString(), rack.getBlockPos());
         // Registry first (format 4, W5c C2): a lane whose fact holds no frame learns this cell's (a world saved
         // before), unless another lane of the cell holds another: then this is not the cell the facts know.
         var frame = com.wormzjl.icheme.world.level.block.PipeRackBlock.frame(rack.getBlockState());

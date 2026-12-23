@@ -166,7 +166,8 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
     private List<com.wormzjl.icheme.runtime.control.DataBus.Cable> cables=List.of();
     public List<com.wormzjl.icheme.runtime.control.DataBus.Cable> cables(){return cables;}
     public void cables(List<com.wormzjl.icheme.runtime.control.DataBus.Cable> value){
-        cables=List.copyOf(value);shape=null;setChanged();
+        shape=null;if(cables.equals(value))return; // A cell that loads as its facts hold it is neither saved nor sent again.
+        cables=List.copyOf(value);setChanged();
         if(level!=null&&!level.isClientSide())level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);
     }
     private void writeCables(CompoundTag tag){var list=new ListTag();cables.forEach(c->list.add(c.save()));tag.put("DataCables",list);}
@@ -451,8 +452,7 @@ public final class PipeRackBlockEntity extends ModelledBlockEntity implements Li
             if (nextJoined != null) joined[i] = nextJoined[i];
             else for (int j = 0; j < previous.size(); j++) if (previous.get(j).identity == lanes.get(i).identity) joined[i] = previousJoined[j];
         shape = null;
-        setChanged();
-        // The server sends the copy whenever it changes, as a client draws only what it is sent: a lane with no joint (a
+        // The server saves and sends the copy whenever it changes, as a client draws only what it is sent: a lane with no joint (a
         // one-block line, open at both faces) changes nothing that refresh draws.
         if (level instanceof ServerLevel && !lanes.equals(previous)) {
             sync();

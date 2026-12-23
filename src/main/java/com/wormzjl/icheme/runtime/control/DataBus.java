@@ -110,7 +110,8 @@ public final class DataBus {
             var ends = loadEndpoints((ListTag) t.get("endpoints"));
             return new Cable(
                     new Site(
-                            t.getString("dimension"),
+                            // Thousands of facts name the same few dimensions: one string each.
+                            t.getString("dimension").intern(),
                             BlockPos.of(t.getLong("cell")),
                             t.getInt("lane")),
                     new ConduitGeometry.Key(
