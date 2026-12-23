@@ -68,9 +68,9 @@ U-500  feed, 1.5 bar -> P-501 -> E-501 -> H-501 fired -> R-501 -> E-501 -> E-504
 Why it is built this way:
 
 - **Pressure is held at both ends** (changed 2026-12-24 after U-300's outage). A valve on the purge holds its separator from above with its own
-  pressure mode, which holds the vessel upstream (READ, `ValveSource.PRESSURE`). The make-up holds it from below, 0.2 bar under the purge: a cascade program
-  on the control yard's template lets the drum's pressure set the make-up valve's flow, since a hosted loop there is refused (`HoldLaws`, "PRESSURE:
-  OUTLET ACTION"). The first plan's make-up on a set flow left a loop that had lost gas to refill with its spare alone, some 19,000 ticks. The compressor
+  pressure mode, which holds the vessel upstream (READ, `ValveSource.PRESSURE`). The make-up holds it from below, 0.2 bar under the purge: a program
+  gives the sheet's flow, more as the drum's pressure falls and more by what the recycle compressor lacks of its set flow, 0 to 4 times the sheet's. A
+  hosted loop there is refused (`HoldLaws`, "PRESSURE: OUTLET ACTION"), and the cascade template never rests on a drum, which adds up the flow's error (simulated). The first plan's make-up on a set flow left a loop that had lost gas to refill with its spare alone, some 19,000 ticks. The compressor
   keeps a set flow. U-500's make-up enters loop 2 but holds D-501 of loop 1, which lives on loop 2's bleed. The purifiers keep the hydrogen sulfide
   down and take the light ends out.
 - **E-401, E-501, E-503 and E-505 each have a piped bypass on the effluent side.** The smallest shell passes 3 to 5 times the duty wanted. Left
@@ -251,7 +251,7 @@ Owner, 2026-12-23: "PSA and amine absorber will be necessary to get the recycle 
 
    | What | How |
    |---|---|
-   | pressure of the HP separators | the purge valve's own pressure mode from above; from below the make-up, by a cascade program: D-301 47 and 46.8 bar, D-402 145 and 144.8, D-501 131 and 130.8 (D-503's own is V-503) |
+   | pressure of the HP separators | the purge valve's own pressure mode from above; from below the make-up, by its program: D-301 47 and 46.8 bar, D-402 145 and 144.8, D-501 131 and 130.8 (D-503's own is V-503) |
    | pressure of D-302, D-403, D-404, D-405 with D-406, D-502, D-504 | a valve on each gas outlet, its own pressure mode |
    | wash water | metered valve on a set flow |
    | oil level of D-301, D-401, D-402, D-501, D-503 | hosted level loop on that drum's oil valve, shut below its target, so no gas blows through |
