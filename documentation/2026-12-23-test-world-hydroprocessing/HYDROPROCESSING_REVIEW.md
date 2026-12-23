@@ -64,7 +64,7 @@ The test keeps its check of the typed hold on a result built for it. No number o
 | `U500e` | STEADY | 18 | the same |
 
 ### Tests
-The picker named 913 classes against `cbada79a8` (no `FULL` line), run once on `4eb74bf8d`: 5728 tests, 0 failed, 0 skipped.
+The picker's classes against `cbada79a8` (no `FULL` line), without `LanguageFilesTest` as the brief asks, run once on `4eb74bf8d`: 913 classes, 5728 tests, 0 failed, 0 skipped.
 By task, classes and tests: `columnGates` 78 and 440; `equipmentGates` 1 and 35; `holdGates` 16 and 104; `test` 818 and 5149.
 New tests: two each in `PhaseNamingTest`, `FlowsheetUnitsTest` and `BedCycleConservationTest`, one each in `NetworkPhaseEngineTest` and `VacuumUnitPlantTest`.
 
