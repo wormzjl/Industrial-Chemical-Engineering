@@ -90,7 +90,7 @@ public final class UnloadedPollutionGameTests {
             level.setBlock(at, ModBlocks.FLUID_PIPE.get().defaultBlockState(), Block.UPDATE_ALL);
         }
         level.setBlock(protectedValve, ModBlocks.FLUID_PIPE.get().defaultBlockState()
-                .setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.OPEN), Block.UPDATE_ALL);
+                .setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.OPEN), Block.UPDATE_ALL);
         level.setBlock(tank, ModBlocks.FLUID_RESERVOIR.get().defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(lineSource, ModBlocks.FLUID_GENERATOR.get().defaultBlockState(), Block.UPDATE_ALL);
         level.setBlock(lineSink, ModBlocks.FLUID_VOID.get().defaultBlockState(), Block.UPDATE_ALL);

@@ -26,12 +26,8 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     public static final MapCodec<FluidDeviceBlock> CODEC=RecordCodecBuilder.mapCodec(instance->instance.group(
             Codec.STRING.xmap(TopologyCompiler.Kind::valueOf,TopologyCompiler.Kind::name).fieldOf("device_kind").forGetter(block->block.kind),propertiesCodec()).apply(instance,FluidDeviceBlock::create));
     public static final DirectionProperty FACING=BlockStateProperties.FACING;
-    /** Static pipe accessory, with no hydraulic meaning. Changing it keeps this block and its entity. */
-    public static final BooleanProperty SIGHT_GLASS=BooleanProperty.create("sight_glass");
-    public static final EnumProperty<Direction.Axis> SIGHT_GLASS_AXIS=EnumProperty.create("sight_glass_axis",Direction.Axis.class);
-    public enum InlineMover implements net.minecraft.util.StringRepresentable {
+    public enum InlineMover {
         NONE,PUMP,COMPRESSOR;
-        @Override public String getSerializedName(){return name().toLowerCase(java.util.Locale.ROOT);}
         public TopologyCompiler.Kind kind(){return this==NONE?TopologyCompiler.Kind.PIPE:TopologyCompiler.Kind.valueOf(name());}
         /**
          * The mover a pipe of hydraulic kind {@code kind} carries ({@link PhysicalFluidTopology.Device#hydraulicKind}): the
@@ -40,15 +36,11 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
          */
         public static InlineMover of(TopologyCompiler.Kind kind){return switch(kind){case PUMP->PUMP;case COMPRESSOR->COMPRESSOR;default->NONE;};}
     }
-    public static final EnumProperty<InlineMover> INLINE_MOVER=EnumProperty.create("inline_mover",InlineMover.class);
-    public static final BooleanProperty INLINE_FILTER=BooleanProperty.create("inline_filter");
-    public static final BooleanProperty PRESSURE_CONTROL=BooleanProperty.create("pressure_control");
     /**
-     * The pipe's in-line body: a hand valve's committed lever position (a newly installed accessory initially draws open),
-     * a check valve, or (batch 2026-11-15-fluid-interfaces) an orifice plate, which cuts nothing off. The fittings share this
-     * one slot, as only one fits a pipe: a property of their own would multiply the pipe's block states again.
+     * A pipe's in-line body: a hand valve's committed lever position (a newly installed accessory initially draws open),
+     * a check valve, or (batch 2026-11-15-fluid-interfaces) an orifice plate, which cuts nothing off.
      */
-    public enum Shutoff implements net.minecraft.util.StringRepresentable {
+    public enum Shutoff {
         NONE(PhysicalFluidTopology.Cutoff.NONE),OPEN(PhysicalFluidTopology.Cutoff.OPEN),CLOSED(PhysicalFluidTopology.Cutoff.CLOSED),CHECK(PhysicalFluidTopology.Cutoff.CHECK),
         /** A restriction orifice plate (W6): drawn from its fitting record, the store's fact; the pipe stays passive. */
         ORIFICE(PhysicalFluidTopology.Cutoff.NONE),
@@ -57,24 +49,44 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         private final PhysicalFluidTopology.Cutoff cutoff;
         Shutoff(PhysicalFluidTopology.Cutoff cutoff){this.cutoff=cutoff;}
         public PhysicalFluidTopology.Cutoff cutoff(){return cutoff;}
-        @Override public String getSerializedName(){return name().toLowerCase(java.util.Locale.ROOT);}
-        public static Shutoff of(PhysicalFluidTopology.Cutoff cutoff){return switch(cutoff){case NONE->NONE;case OPEN->OPEN;case CLOSED->CLOSED;case CHECK->CHECK;};}
     }
-    public static final EnumProperty<Shutoff> SHUTOFF=EnumProperty.create("shutoff",Shutoff.class);
+    /**
+     * The one fitting a pipe carries, drawn from its registration and its accessory record. Every fitting is a value of this
+     * one property, as only one fits a pipe: Minecraft keeps a state of some 2 kB in memory for every combination of a
+     * block's properties, on the server and on the client, and six properties of their own made 165,888 states of the pipe
+     * (batch 2026-12-23-codebase-optimization). A sight glass is static and visual; its value is its window's axis.
+     */
+    public enum Fitting implements net.minecraft.util.StringRepresentable {
+        NONE(Shutoff.NONE),OPEN(Shutoff.OPEN),CLOSED(Shutoff.CLOSED),CHECK(Shutoff.CHECK),ORIFICE(Shutoff.ORIFICE),ACTUATED(Shutoff.ACTUATED),
+        PRESSURE_VALVE(Shutoff.NONE),FILTER(Shutoff.NONE),PUMP(Shutoff.NONE),COMPRESSOR(Shutoff.NONE),
+        SIGHT_GLASS_X(Shutoff.NONE),SIGHT_GLASS_Y(Shutoff.NONE),SIGHT_GLASS_Z(Shutoff.NONE);
+        private final Shutoff shutoff;
+        Fitting(Shutoff shutoff){this.shutoff=shutoff;}
+        /** The in-line valve or plate this fitting is, or {@link Shutoff#NONE}. */
+        public Shutoff shutoff(){return shutoff;}
+        public InlineMover mover(){return this==PUMP?InlineMover.PUMP:this==COMPRESSOR?InlineMover.COMPRESSOR:InlineMover.NONE;}
+        public boolean sightGlass(){return this==SIGHT_GLASS_X||this==SIGHT_GLASS_Y||this==SIGHT_GLASS_Z;}
+        @Override public String getSerializedName(){return name().toLowerCase(java.util.Locale.ROOT);}
+        public static Fitting of(PhysicalFluidTopology.Cutoff cutoff){return switch(cutoff){case NONE->NONE;case OPEN->OPEN;case CLOSED->CLOSED;case CHECK->CHECK;};}
+        public static Fitting of(InlineMover mover){return switch(mover){case NONE->NONE;case PUMP->PUMP;case COMPRESSOR->COMPRESSOR;};}
+        /** A sight glass whose window lies along {@code window}. */
+        public static Fitting sightGlass(Direction.Axis window){return switch(window){case X->SIGHT_GLASS_X;case Y->SIGHT_GLASS_Y;case Z->SIGHT_GLASS_Z;};}
+    }
+    /** Only pipes carry it ({@link Pipe}). */
+    public static final EnumProperty<Fitting> FITTING=EnumProperty.create("fitting",Fitting.class);
     private static final java.util.Map<Direction,BooleanProperty> CONNECTIONS=java.util.Map.of(
             Direction.DOWN,BlockStateProperties.DOWN,Direction.UP,BlockStateProperties.UP,Direction.NORTH,BlockStateProperties.NORTH,
             Direction.SOUTH,BlockStateProperties.SOUTH,Direction.WEST,BlockStateProperties.WEST,Direction.EAST,BlockStateProperties.EAST);
     private final TopologyCompiler.Kind kind;
-    /** Only pipes carry cutoff blockstates; other devices retain their existing state space. */
     public static FluidDeviceBlock create(TopologyCompiler.Kind kind,BlockBehaviour.Properties properties){return kind==TopologyCompiler.Kind.PIPE?new Pipe(properties):new FluidDeviceBlock(kind,properties);}
     private FluidDeviceBlock(TopologyCompiler.Kind kind,BlockBehaviour.Properties properties) {
-        super(properties);this.kind=kind;var state=stateDefinition.any().setValue(FACING,Direction.NORTH).setValue(SIGHT_GLASS,false).setValue(SIGHT_GLASS_AXIS,Direction.Axis.Z);
-        if(kind==TopologyCompiler.Kind.PIPE)state=state.setValue(SHUTOFF,Shutoff.NONE).setValue(PRESSURE_CONTROL,false).setValue(INLINE_FILTER,false).setValue(INLINE_MOVER,InlineMover.NONE);
+        super(properties);this.kind=kind;var state=stateDefinition.any().setValue(FACING,Direction.NORTH);
+        if(kind==TopologyCompiler.Kind.PIPE)state=state.setValue(FITTING,Fitting.NONE);
         for(var property:CONNECTIONS.values())state=state.setValue(property,false);registerDefaultState(state);
     }
     private static final class Pipe extends FluidDeviceBlock {
         private Pipe(BlockBehaviour.Properties properties){super(TopologyCompiler.Kind.PIPE,properties);}
-        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){super.createBlockStateDefinition(builder);builder.add(SHUTOFF,PRESSURE_CONTROL,INLINE_FILTER,INLINE_MOVER);}
+        @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){super.createBlockStateDefinition(builder);builder.add(FITTING);}
     }
     /** A gas intake (batch 2026-11-15-fluid-interfaces, W2): a generator block that registers the atmosphere ({@code FluidDeviceSpec.ambient}). */
     public static FluidDeviceBlock intake(BlockBehaviour.Properties properties){return new Intake(properties);}
@@ -139,39 +151,34 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
     }
     public TopologyCompiler.Kind kind(){return kind;}
     @Override public MapCodec<FluidDeviceBlock> codec(){return CODEC;}
-    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING,SIGHT_GLASS,SIGHT_GLASS_AXIS);for(var property:CONNECTIONS.values())builder.add(property);}
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING);for(var property:CONNECTIONS.values())builder.add(property);}
     /** Connected faces in Minecraft Direction order, shared by installation and model geometry. */
     public static int connectionMask(BlockState state){int mask=0;for(var direction:Direction.values())if(state.getValue(CONNECTIONS.get(direction)))mask|=1<<direction.ordinal();return mask;}
     public static boolean supportsSightGlass(BlockState state) {
         if(!(state.getBlock() instanceof FluidDeviceBlock block)||block.kind!=TopologyCompiler.Kind.PIPE)return false;
         return com.wormzjl.icheme.science.equipment.SightGlassGeometry.supports(connectionMask(state));
     }
-    public static boolean hasSightGlass(BlockState state){return supportsSightGlass(state)&&state.getValue(SIGHT_GLASS);}
-    public static boolean hasPressureValve(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE&&state.getValue(PRESSURE_CONTROL);}
-    public static boolean hasFilter(BlockState s){return s.hasProperty(INLINE_FILTER)&&s.getValue(INLINE_FILTER);}
-    public static boolean hasMover(BlockState s){return s.hasProperty(INLINE_MOVER)&&s.getValue(INLINE_MOVER)!=InlineMover.NONE;}
-    public static boolean hasPump(BlockState s){return hasMover(s)&&s.getValue(INLINE_MOVER)==InlineMover.PUMP;}
-    public static boolean hasCompressor(BlockState s){return hasMover(s)&&s.getValue(INLINE_MOVER)==InlineMover.COMPRESSOR;}
-    public static boolean hasAxialAccessory(BlockState s){return hasPipeValve(s)||hasFilter(s)||hasMover(s)||hasOrifice(s)||hasActuatedValve(s);}
-    public static boolean hasShutoff(BlockState state){return hasPipeValve(state)&&(state.getValue(SHUTOFF)==Shutoff.OPEN||state.getValue(SHUTOFF)==Shutoff.CLOSED);}
-    public static boolean hasPipeValve(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE&&(state.getValue(SHUTOFF)!=Shutoff.NONE&&state.getValue(SHUTOFF)!=Shutoff.ORIFICE&&state.getValue(SHUTOFF)!=Shutoff.ACTUATED||state.getValue(PRESSURE_CONTROL));}
+    /** The fitting {@code state} draws: {@link Fitting#NONE} for a bare pipe and for every block that is no pipe. */
+    public static Fitting fitting(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE?state.getValue(FITTING):Fitting.NONE;}
+    /** The axis {@code state}'s sight glass window lies along; Z where it has none. */
+    public static Direction.Axis sightGlassAxis(BlockState state){return switch(fitting(state)){case SIGHT_GLASS_X->Direction.Axis.X;case SIGHT_GLASS_Y->Direction.Axis.Y;default->Direction.Axis.Z;};}
+    public static boolean hasSightGlass(BlockState state){return fitting(state).sightGlass()&&supportsSightGlass(state);}
+    public static boolean hasPressureValve(BlockState state){return fitting(state)==Fitting.PRESSURE_VALVE;}
+    public static boolean hasFilter(BlockState state){return fitting(state)==Fitting.FILTER;}
+    public static boolean hasMover(BlockState state){return fitting(state).mover()!=InlineMover.NONE;}
+    public static boolean hasPump(BlockState state){return fitting(state)==Fitting.PUMP;}
+    public static boolean hasCompressor(BlockState state){return fitting(state)==Fitting.COMPRESSOR;}
+    /** Whether the pipe carries a fitting along its axis: any but a sight glass. */
+    public static boolean hasAxialAccessory(BlockState state){var fitting=fitting(state);return fitting!=Fitting.NONE&&!fitting.sightGlass();}
+    public static boolean hasShutoff(BlockState state){return switch(fitting(state)){case OPEN,CLOSED->true;default->false;};}
+    public static boolean hasPipeValve(BlockState state){return switch(fitting(state)){case OPEN,CLOSED,CHECK,PRESSURE_VALVE->true;default->false;};}
     /** A pipe carrying a restriction orifice plate (batch 2026-11-15-fluid-interfaces, W6). */
-    public static boolean hasOrifice(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE&&state.getValue(SHUTOFF)==Shutoff.ORIFICE;}
+    public static boolean hasOrifice(BlockState state){return fitting(state)==Fitting.ORIFICE;}
     /** A pipe carrying an automated shutoff valve (batch 2026-11-15-fluid-interfaces, W7). */
-    public static boolean hasActuatedValve(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE&&state.getValue(SHUTOFF)==Shutoff.ACTUATED;}
+    public static boolean hasActuatedValve(BlockState state){return fitting(state)==Fitting.ACTUATED;}
     /** Whether registration {@code d} is an automated shutoff valve (W7): its control the source {@code ON_OFF}. */
     public static boolean actuated(PhysicalFluidTopology.Device d){return d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve v&&v.onOffValve();}
-    /**
-     * The in-line body pipe {@code state} draws for registration {@code d}: its cutoff where it has one; else an orifice
-     * plate {@code state} already shows on a pipe that stays passive (the plate comes from its fitting record, never from
-     * the registration); else none.
-     */
-    public static Shutoff body(BlockState state,PhysicalFluidTopology.Device d){
-        if(d.cutoff()!=PhysicalFluidTopology.Cutoff.NONE)return Shutoff.of(d.cutoff());
-        if(actuated(d))return Shutoff.ACTUATED;
-        return state.getValue(SHUTOFF)==Shutoff.ORIFICE&&!d.inlineFilter()&&d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Passive?Shutoff.ORIFICE:Shutoff.NONE;
-    }
-    public static PhysicalFluidTopology.Cutoff cutoff(BlockState state){return state.getBlock() instanceof FluidDeviceBlock block&&block.kind==TopologyCompiler.Kind.PIPE?state.getValue(SHUTOFF).cutoff():PhysicalFluidTopology.Cutoff.NONE;}
+    public static PhysicalFluidTopology.Cutoff cutoff(BlockState state){return fitting(state).shutoff().cutoff();}
     public static boolean hasFitting(BlockState state){return hasSightGlass(state)||hasAxialAccessory(state);}
     /**
      * Small movers carry compact internal joints, and a small filter bolts to spools welded to the line
@@ -247,14 +254,14 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         // updates), so every face is drawn from the network's rule; a client keeps its state until the server's arrives.
         var connected=connectedState(state,level,position);
         // Defer removal until the new connection state is installed. Several neighbour updates share one scheduled tick.
-        if(level instanceof ServerLevel&&kind==TopologyCompiler.Kind.PIPE&&connected.getValue(SIGHT_GLASS)&&!supportsSightGlass(connected))level.scheduleTick(position,this,1);
+        if(level instanceof ServerLevel&&kind==TopologyCompiler.Kind.PIPE&&fitting(connected).sightGlass()&&!supportsSightGlass(connected))level.scheduleTick(position,this,1);
         // The drawn faces follow the new connections once the state is in the world.
         if(level instanceof ServerLevel server)server.getServer().execute(()->{if(server.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity)entity.refreshFacesAndSync();});
         return super.updateShape(connected,direction,neighbor,level,position,neighborPosition);
     }
     @Override protected void tick(BlockState state,ServerLevel level,BlockPos position,net.minecraft.util.RandomSource random) {
-        if(kind!=TopologyCompiler.Kind.PIPE||!state.getValue(SIGHT_GLASS)||supportsSightGlass(state))return;
-        if(level.setBlock(position,state.setValue(SIGHT_GLASS,false),Block.UPDATE_ALL)) {
+        if(kind!=TopologyCompiler.Kind.PIPE||!fitting(state).sightGlass()||supportsSightGlass(state))return;
+        if(level.setBlock(position,state.setValue(FITTING,Fitting.NONE),Block.UPDATE_ALL)) {
             if(level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity)entity.refreshGeometry(entity.bore(),true);
             if(level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity)FluidWorldAuthority.find(level.getServer()).ifPresent(w->w.instruments().recoverLegacy(entity.fluidIdentity(),level,position));
         }
@@ -291,23 +298,24 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         return block==null?null:fittings(block.defaultBlockState(),d);
     }
     /**
-     * {@code state} with {@code d}'s facing and, on a pipe, its fittings: cutoff, pressure valve, filter, in-line mover.
-     * Connections and sight glass are kept. The fittings are the engine's classification of the registration
-     * ({@link #fitted}), so an in-line machine stands as the pump or compressor it is, whatever law it runs.
+     * {@code state} with {@code d}'s facing and, on a pipe, its fitting ({@link #fitted}). Connections are kept.
      */
     public static BlockState fittings(BlockState state,PhysicalFluidTopology.Device d) {
         state=state.setValue(FACING,Direction.valueOf(d.facing().name()));
-        return state.hasProperty(INLINE_MOVER)?fitted(state,d).setValue(SHUTOFF,body(state,d)):state;
+        return state.hasProperty(FITTING)?fitted(state,d):state;
     }
     /**
-     * A pipe {@code state} with the pressure valve, filter and mover that registration {@code d} compiles as
+     * A pipe {@code state} with the fitting that registration {@code d} compiles as
      * ({@link PhysicalFluidTopology.Device#hydraulicKind}): what the network does there is what the block draws (batch
-     * 2026-11-09-drawn-connections). The cutoff and facing are left to the caller.
+     * 2026-11-09-drawn-connections), so an in-line machine stands as the pump or compressor it is, whatever law it runs. A
+     * passive pipe keeps the orifice plate or sight glass it shows: those come from its accessory record, never from the
+     * registration. The facing is left to the caller.
      */
     public static BlockState fitted(BlockState state,PhysicalFluidTopology.Device d) {
-        var hydraulic=d.hydraulicKind();
-        return state.setValue(PRESSURE_CONTROL,hydraulic==TopologyCompiler.Kind.VALVE&&!actuated(d)).setValue(INLINE_FILTER,hydraulic==TopologyCompiler.Kind.FILTER)
-                .setValue(INLINE_MOVER,InlineMover.of(hydraulic));
+        var shown=state.getValue(FITTING);
+        return state.setValue(FITTING,switch(d.hydraulicKind()){
+            case VALVE->actuated(d)?Fitting.ACTUATED:Fitting.PRESSURE_VALVE;case FILTER->Fitting.FILTER;case PUMP->Fitting.PUMP;case COMPRESSOR->Fitting.COMPRESSOR;
+            default->d.cutoff()!=PhysicalFluidTopology.Cutoff.NONE?Fitting.of(d.cutoff()):shown.sightGlass()||shown==Fitting.ORIFICE&&d.control() instanceof com.wormzjl.icheme.science.fluid.network.FlowControl.Passive?shown:Fitting.NONE;});
     }
     @Override protected void onPlace(BlockState state,Level level,BlockPos position,BlockState previous,boolean moved) {
         super.onPlace(state,level,position,previous,moved);
@@ -316,7 +324,7 @@ public sealed class FluidDeviceBlock extends BaseEntityBlock {
         FluidWorldAuthority.find(serverLevel.getServer()).ifPresent(world->{
             var p=Positions.of(level,position);
             if(previous.getBlock()!=this) {
-                var record=ambient()?world.placeIntake(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())):waterIntake()?world.placeWaterIntake(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name()),touchesWaterBody(serverLevel,position)):outfall()?world.placeOutfall(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())):hopper()?world.placeHopper(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())):world.place(p,kind,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name()),cutoff(state),hasPressureValve(state),hasFilter(state),hasMover(state)?state.getValue(INLINE_MOVER).kind():TopologyCompiler.Kind.PIPE);
+                var record=ambient()?world.placeIntake(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())):waterIntake()?world.placeWaterIntake(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name()),touchesWaterBody(serverLevel,position)):outfall()?world.placeOutfall(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())):hopper()?world.placeHopper(p,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())):world.place(p,kind,PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name()),cutoff(state),hasPressureValve(state),hasFilter(state),fitting(state).mover().kind());
                 if(level.getBlockEntity(position) instanceof FluidDeviceBlockEntity entity)entity.bindIdentity(record.device().id());
             } else if(!hasAxialAccessory(state)&&!hasAxialAccessory(previous)&&previous.getValue(FACING)!=state.getValue(FACING)) {
                 world.at(p).ifPresent(old->{var d=old.device();world.edit(d.id(),old.revision(),d.withFacing(PhysicalFluidTopology.Direction.valueOf(state.getValue(FACING).name())),old.spec());});

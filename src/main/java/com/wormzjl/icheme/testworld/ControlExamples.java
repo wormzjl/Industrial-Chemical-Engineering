@@ -545,10 +545,10 @@ public final class ControlExamples {
             var level = plant.level;
             var state = level.getBlockState(at).setValue(FluidDeviceBlock.FACING, f.outlet);
             state = switch (f.kind) {
-                case FLOW_VALVE -> state.setValue(FluidDeviceBlock.PRESSURE_CONTROL, true);
-                case SHUTOFF -> state.setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.ACTUATED);
-                case HAND_VALVE -> state.setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.OPEN);
-                case FILTER -> state.setValue(FluidDeviceBlock.INLINE_FILTER, true);
+                case FLOW_VALVE -> state.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.PRESSURE_VALVE);
+                case SHUTOFF -> state.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.ACTUATED);
+                case HAND_VALVE -> state.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.OPEN);
+                case FILTER -> state.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.FILTER);
             };
             level.setBlock(at, FluidDeviceBlock.connectedState(state, level, at), net.minecraft.world.level.block.Block.UPDATE_ALL);
             long id = id(f.at);

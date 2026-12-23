@@ -200,10 +200,10 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
         else if (accessories.orifice() || state != null && FluidDeviceBlock.hasOrifice(state)) shutoff = FluidDeviceBlock.Shutoff.ORIFICE;
         else if (accessories.check()) shutoff = FluidDeviceBlock.Shutoff.CHECK;
         else if (accessories.shutoff()) shutoff = FluidDeviceBlock.Shutoff.OPEN;
-        else if (state != null && FluidDeviceBlock.hasPipeValve(state)) shutoff = state.getValue(FluidDeviceBlock.SHUTOFF);
+        else if (state != null && FluidDeviceBlock.hasPipeValve(state)) shutoff = FluidDeviceBlock.fitting(state).shutoff();
         var drawn = state == null ? null : data.get(FluidDeviceBlockEntity.DRAWN);
         int painted = drawn == null ? 0 : EquipmentShellModel.painted(drawn.paint(), drawn.secondary());
-        var mover = state != null && FluidDeviceBlock.hasMover(state) ? state.getValue(FluidDeviceBlock.INLINE_MOVER).kind()
+        var mover = state != null && FluidDeviceBlock.hasMover(state) ? FluidDeviceBlock.fitting(state).mover().kind()
                 : accessories.mover() ? kind : TopologyCompiler.Kind.PIPE;
         return new LineLook(geometry, accessories.sightGlass() || state != null && FluidDeviceBlock.hasSightGlass(state),
                 shutoff, accessories.pressure() || state != null && FluidDeviceBlock.hasPressureValve(state),
@@ -261,7 +261,7 @@ public final class FluidDeviceModel implements IDynamicBakedModel {
 
     /** Installation orientation is part of both the chunk-model and liquid-surface cache key. */
     public static SightGlassGeometry.Key sightGlassKey(BlockState state,ModelData data) {
-        return new SightGlassGeometry.Key(blockKey(state,data),SightGlassGeometry.Axis.valueOf(state.getValue(FluidDeviceBlock.SIGHT_GLASS_AXIS).name()));
+        return new SightGlassGeometry.Key(blockKey(state,data),SightGlassGeometry.Axis.valueOf(FluidDeviceBlock.sightGlassAxis(state).name()));
     }
 
     /** The same diameter/connection key for chunk geometry and the transient liquid overlay. */

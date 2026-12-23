@@ -103,7 +103,7 @@ final class EquipmentBypass {
                 var position = at(origin, pipe.cell());
                 var state = ModBlocks.FLUID_PIPE.get().defaultBlockState()
                         .setValue(FluidDeviceBlock.FACING, Direction.valueOf(pipe.facing().name()))
-                        .setValue(FluidDeviceBlock.PRESSURE_CONTROL, route.valveAt(i));
+                        .setValue(FluidDeviceBlock.FITTING, route.valveAt(i) ? FluidDeviceBlock.Fitting.PRESSURE_VALVE : FluidDeviceBlock.Fitting.NONE);
                 level.setBlock(position, state, FLAGS);
                 var entity = (FluidDeviceBlockEntity) level.getBlockEntity(position);
                 entity.bindIdentity(records.get(i).device().id());

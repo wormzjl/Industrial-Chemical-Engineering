@@ -460,7 +460,7 @@ public final class RegistryRealignment {
     private static boolean restate(ServerLevel level, FluidWorldAuthority world, BlockPos at, BlockState present, PhysicalFluidTopology.Device d) {
         var fitted = plate(sightGlass(FluidDeviceBlock.fittings(present, d), world, d.id()), world, d);
         // A lever's drawn position follows the commit, not a queued toggle (FluidDeviceBlockEntity.refreshGeometry).
-        if (FluidDeviceBlock.hasShutoff(present) && FluidDeviceBlock.hasShutoff(fitted)) fitted = fitted.setValue(FluidDeviceBlock.SHUTOFF, present.getValue(FluidDeviceBlock.SHUTOFF));
+        if (FluidDeviceBlock.hasShutoff(present) && FluidDeviceBlock.hasShutoff(fitted)) fitted = fitted.setValue(FluidDeviceBlock.FITTING, present.getValue(FluidDeviceBlock.FITTING));
         // Its joints too, as the registry draws them: a block whose saved state predates a drawn face (a pipe in front of a
         // column's nozzle, NOZZLE_JOIN_REVIEW.md) in a chunk loaded before the fluid world opened takes it here.
         var connected = FluidDeviceBlock.connectedState(fitted, level, at);
@@ -504,15 +504,15 @@ public final class RegistryRealignment {
      * stays as it is, and the record stays for the break to refund.
      */
     private static BlockState plate(BlockState state, FluidWorldAuthority world, PhysicalFluidTopology.Device d) {
-        if (!state.hasProperty(FluidDeviceBlock.SHUTOFF) || FluidDeviceBlock.hasFitting(state) || FluidDeviceBlock.hasOrifice(state)) return state;
+        if (!state.hasProperty(FluidDeviceBlock.FITTING) || FluidDeviceBlock.hasFitting(state)) return state;
         if (world.instruments().fitting(d.id()) != Instrument.Type.ORIFICE || !FluidDeviceBlock.supportsSightGlass(state)) return state;
-        return state.setValue(FluidDeviceBlock.SHUTOFF, FluidDeviceBlock.Shutoff.ORIFICE).setValue(FluidDeviceBlock.FACING, Direction.valueOf(d.facing().name()));
+        return state.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.ORIFICE).setValue(FluidDeviceBlock.FACING, Direction.valueOf(d.facing().name()));
     }
 
     private static BlockState sightGlass(BlockState state, FluidWorldAuthority world, long id) {
-        if (state.getValue(FluidDeviceBlock.SIGHT_GLASS) || !FluidDeviceBlock.supportsSightGlass(state)) return state;
+        if (FluidDeviceBlock.fitting(state) != FluidDeviceBlock.Fitting.NONE || !FluidDeviceBlock.supportsSightGlass(state)) return state;
         if (world.instruments().fitting(id) != Instrument.Type.SIGHT_GLASS) return state;
         var window = SightGlassGeometry.towards(FluidDeviceBlock.connectionMask(state), state.getValue(FluidDeviceBlock.FACING).ordinal(), 0, 0, 0);
-        return state.setValue(FluidDeviceBlock.SIGHT_GLASS, true).setValue(FluidDeviceBlock.SIGHT_GLASS_AXIS, Direction.Axis.valueOf(window.name()));
+        return state.setValue(FluidDeviceBlock.FITTING, FluidDeviceBlock.Fitting.sightGlass(Direction.Axis.valueOf(window.name())));
     }
 }

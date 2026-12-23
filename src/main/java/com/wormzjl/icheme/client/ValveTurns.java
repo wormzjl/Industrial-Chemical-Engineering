@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * A hand valve turning (owner 2026-11-10: "add turning sound and animation for hand valve"): pure state, no Minecraft
  * class. The lever turns at the click, as a hand turns a real valve; the network answers on its own schedule, and the
- * block state ({@code FluidDeviceBlock.SHUTOFF}) shows the committed position seconds later.
+ * block state ({@code FluidDeviceBlock.FITTING}) shows the committed position seconds later.
  *
  * <p>Per valve, by block position: the angle the turn starts from and goes to, its start, and its target position. A
  * valve with a turn is drawn apart from the chunk mesh ({@link #apart}) and turned per frame; one without costs nothing.

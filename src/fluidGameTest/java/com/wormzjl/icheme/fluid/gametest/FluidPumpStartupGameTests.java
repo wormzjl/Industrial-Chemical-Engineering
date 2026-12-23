@@ -28,7 +28,7 @@ public final class FluidPumpStartupGameTests {
         var at=pump.relative(face);level.setBlock(at,ModBlocks.CREATIVE_POWER.get().defaultBlockState(),3);return at;
     }
     static net.minecraft.world.level.block.state.BlockState inlineMover(Direction discharge,FluidDeviceBlock.InlineMover mover) {
-        return ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING,discharge).setValue(FluidDeviceBlock.INLINE_MOVER,mover);
+        return ModBlocks.FLUID_PIPE.get().defaultBlockState().setValue(FluidDeviceBlock.FACING,discharge).setValue(FluidDeviceBlock.FITTING,FluidDeviceBlock.Fitting.of(mover));
     }
     @GameTest(template="empty",timeoutTicks=30000,batch="fluid-crude-pump-startup")
     public static void heatedCrudePumpStartsIntoNitrogenReservoir(GameTestHelper helper){verify(helper);}
