@@ -223,6 +223,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -46, 14);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, -58, 26);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
@@ -250,6 +251,17 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double FILLING = .6;
     /** The make-up's set, kg/s: the sheet's 26.75 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
+    /**
+     * What works the make-up once the beds are on gas. X-301 takes gas from 46.5 bar and the purge opens at 47: the make-up holds D-301 between them, so at rest
+     * the purge is shut and the light ends leave with X-301's off gas alone. The unit uses 0.93 of the sheet's make-up with the purge shut. The loop takes up
+     * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
+     */
+    static final double MAKEUP_PRESSURE = 46.8e5, MAKEUP_REST = .93, MAKEUP_MOST = 4;
+
+    static ControlExamples.Makeup makeup() {
+        return new ControlExamples.Makeup(MAKEUP_REST * MAKEUP_KILOGRAMS, MAKEUP_MOST * MAKEUP_KILOGRAMS, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
+    }
+
     /** What the unit's edge takes its products at, Pa: the purge, the purifier's off gas and the flash gas a fuel gas main, the water and the oil their tanks. */
     static final double MAIN = 3e5, TANK = 2e5;
     /** The share of a set a step counts as reached; K the beds may have on gas alone; K a heated stream may lack; K the feed may lack behind E-301 at half load. */
@@ -344,7 +356,10 @@ public final class HydroDieselRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("wash water on", () -> flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS), () -> true, this::status, null, PATIENCE));
         out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true), () -> driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME, () -> product() / streams.get(HydroUnit.RECYCLE).mass(),
                 () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this, PATIENCE));
-        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
+        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> {
+            flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS);
+            makeup(HydroUnit.MAKEUP, makeup());
+        }, () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> reactor() == null ? 0 : reactor().hydrogenKilogramsPerSecond(), () -> REACHED * streams.get(HydroUnit.HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
@@ -383,6 +398,16 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
     public boolean atLevel(String tag) {
         return Math.abs(levelPercent(tag, false) / LEVEL - 1) <= .1;
+    }
+
+    /** The share of methane, ethane and propane in D-301's gas, by moles. */
+    public double lightShare() {
+        return gasShare(HydroUnit.HP_SEPARATOR, "Methane") + gasShare(HydroUnit.HP_SEPARATOR, "Ethane") + gasShare(HydroUnit.HP_SEPARATOR, "Propane");
+    }
+
+    /** What K-301 takes, as a share of what it is asked for. */
+    public double recycled() {
+        return driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */

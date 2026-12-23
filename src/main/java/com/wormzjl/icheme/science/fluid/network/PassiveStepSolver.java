@@ -175,6 +175,8 @@ public final class PassiveStepSolver {
     public long coupledCurveSamples(){return coupledCurveSamples;}
     private final Map<WorkspaceKey,SparseNewton.Workspace> workspaces=new LinkedHashMap<>();
     private final Map<WorkspaceKey,SparseNewton.Workspace> structures=new LinkedHashMap<>();
+    /** How many structures' workspaces this solver keeps, at most four: a test's reading. */
+    int keptStructures(){return structures.size();}
     /**
      * The point a solve carries to the next (S-04, batch 2026-11-13-codebase-review), set in one statement wherever a pass
      * hands its point on. {@code pipes} and {@code nodeIds}: the structure it was solved on. {@code flows} and {@code heads}:
@@ -512,6 +514,12 @@ public final class PassiveStepSolver {
         catch(RuntimeException failed){carry=entry;throw failed;}
         finally{movedDonors.clear();}
     }
+    /** {@code graph} with its vessels at {@code states}, the end a pass of this step converged to: a valve that opened there opened on those pressures. */
+    private static PassiveNetwork standing(PassiveNetwork graph,List<FluidThermodynamics.State> states) {
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>(states.size());
+        for(int i=0;i<states.size();i++){var node=graph.reservoirs().get(i);nodes.add(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||node.empty()?node:new PassiveNetwork.Reservoir(node.id(),node.elevation(),states.get(i),node.kind(),node.inventory()));}
+        return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
+    }
     /** Whether the solve in progress is a second start that closes its flow valves at first ({@link #solve}). */
     boolean valvesShut;
     /** Whether the last start had a flow valve shut that asks for flow ({@link DeviceModes#startsShut}). */
@@ -625,7 +633,7 @@ public final class PassiveStepSolver {
         if(!keepOpen.isEmpty()&&!rateOnly){var ids=identitiesOf(graph);keep=new boolean[ids.size()];for(int i=0;i<keep.length;i++)keep[i]=keepOpen.contains(ids.get(i));keepOpen=Set.of();}
         keep=devices.suppliesOfOpening(graph,modes,boundaryClosed,keep);
         closures.closeDeadHeads(graph,boundaryClosed,keep);
-        balanceLawFlows=null;startedShut=devices.startsShut(graph,modes,boundaryClosed);
+        balanceLawFlows=null;startedShut=devices.startsShut(graph,modes,boundaryClosed);var beforeStart=boundaryClosed.clone();
         if(needsBalance(graph)) {
             // Owner decision of 2026-10-19 (junction seeding): a solve without a carried point ({@link #carriedPoint}) starts from
             // the island's quasi-steady balance ({@link BalanceStart#balanceStart}), the pump modes it decides included: the cold rate seed's
@@ -641,6 +649,8 @@ public final class PassiveStepSolver {
             for(int i=0;i<boundaryClosed.length;i++)if(start.closed()[i])boundaryClosed[i]=true;
         }
         closures.closeIllegalStarts(graph,modes,boundaryClosed,keep);
+        // The connections closed on the pressures this solve starts from; a valve that opens takes back those of its line ({@link OneWayClosures#reopenLine}).
+        boolean[] startClosed=boundaryClosed.clone();for(int i=0;i<startClosed.length;i++)startClosed[i]&=!beforeStart[i];
         // Owner decision D58: a running mover with a sealed side carries nothing and starts closed.
         relieveSealedPockets(graph,modes,boundaryClosed);
         // The species this island can carry, and the trial states built from them, are read off the connections this pass
@@ -689,7 +699,8 @@ public final class PassiveStepSolver {
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
-            for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
+            // New for each pass: the keys of the passes before hold theirs ({@link WorkspaceKey}).
+            kinds=new byte[nodeIds.length];for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
             // Decision D34: the phases a pass is laid out for are the flash's, decided here once per pass and never inside a
             // residual or a Jacobian probe; a seed taken from a converged point of an earlier pass may still hold a phase its
             // Newton drove below the trace share.
@@ -803,7 +814,7 @@ public final class PassiveStepSolver {
             // dry (what reaches it is more than its outlets take at the ambient): it holds contents at the step's end and is
             // solved again as the vessel it is, unless an earlier converged pass of this solve has confirmed it emptying.
             if(emptying!=null){var kept=PhaseActiveSet.keptEmptying(original,states,emptying,emptied);if(kept!=null){emptying=kept;continue;}}
-            boolean changed=false;int illegalDirection=-1,deviceChange=-1,pressureEntry=-1;FlowControl.Mode deviceNext=null;
+            boolean changed=false;int illegalDirection=-1,deviceChange=-1,pressureEntry=-1;FlowControl.Mode deviceNext=null,changedFrom=null;boolean[] reopened=null;
             for(int i=0;i<flows.length;i++) {
                 flows[i]=equations.flow(i,x[equations.edgeOffset+i],equations.cachedTransport);heads[i]=equations.controlOffsets[i]<0?0:x[equations.controlOffsets[i]]*1e5;
                 if(boundaryClosed[i]||modes.get(i)==FlowControl.Mode.CLOSED){flows[i]=0;x[equations.edgeOffset+i]=0;lawFlows[i]=0;}
@@ -848,11 +859,12 @@ public final class PassiveStepSolver {
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
             if(deviceChange>=0) {
-                var deviceBefore=modes.get(deviceChange);
+                var deviceBefore=modes.get(deviceChange);changedFrom=deviceBefore;
                 if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
                         &&(deviceBefore==FlowControl.Mode.VALVE_OPEN&&deviceNext==FlowControl.Mode.VALVE_REGULATING||deviceBefore==FlowControl.Mode.VALVE_REGULATING&&deviceNext==FlowControl.Mode.VALVE_OPEN))
                     SolverDiagnostics.count(SolverDiagnostics.valveModeChanges);
                 modes.set(deviceChange,deviceNext);changed=true;
+                if(deviceBefore==FlowControl.Mode.CLOSED&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve)reopened=OneWayClosures.reopenLine(graph,deviceChange,startClosed,boundaryClosed,modes);
                 // Option E1 (START_HOLD_REVIEW.md): a flow valve regulating below a pump on its suction limit puts the pump on its law.
                 if(deviceNext==FlowControl.Mode.VALVE_REGULATING){var dp=graph.pipes().get(deviceChange);int law=DeviceModes.lawBelowSuctionLimit(graph,modes,deviceChange,deviceNext,flows,equations.drawn(deviceChange,0,equations.cachedTransport[dp.first()],flows[deviceChange]).density());if(law>=0)modes.set(law,FlowControl.Mode.MOVER_LAW);}
                 // A flow valve that opens takes the pumps its shut line held closed back onto their law.
@@ -908,15 +920,36 @@ public final class PassiveStepSolver {
             // is laid out for what its flows deliver, the changed connection at the flow its new mode states (owner, 2026-11-25,
             // option (v1) of batch 2026-11-24-test-world-desalter, {@link StartSeeds#changedArrivals}, brought by batch
             // 2026-11-27-port-lines-and-desalter-unit); a placeholder that takes what they bring stands as that from here ({@link #adopt}).
+            // A valve that opens, of flow or of pressure, takes this branch whatever mode it opens to (batch
+            // 2026-12-23-test-world-hydroprocessing, faults 17 and 22): the pass that ends with it shut holds no flow behind it,
+            // and a line's rows at no flow say nothing of the pressures that carry one. Its balance stands on the vessels' pressures at
+            // that pass's end, which opened it, and on the line without the closures those pressures no longer give (reopenLine); a
+            // pressure valve passes what the vessels behind it hold above its set ({@link DeviceModes#relief}). The valve's own sets
+            // decide whether the balance states it; a connection of a set that did not converge keeps this pass's flow.
             // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
             double[] startLaw=lawFlows;
-            if(deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()) {
+            boolean opened=deviceChange>=0&&changedFrom==FlowControl.Mode.CLOSED&&deviceNext!=FlowControl.Mode.CLOSED;
+            if(deviceChange>=0&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&(opened||deviceNext==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())) {
                 if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveBalanceRestarts);
-                var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
-                if(regulated.converged()){
-                    balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
+                double relieved=opened&&valve.pressureControl()&&!rateOnly?DeviceModes.relief(graph,states,modes,boundaryClosed,deviceChange,dt):Double.NaN;
+                var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved);
+                // Asked for more than its line passes, a flow valve has no balance at its target: it opens wide, and the line passes what it can.
+                if(opened&&!valve.pressureControl()&&!regulated.balanced()[deviceChange]&&deviceNext==FlowControl.Mode.VALVE_REGULATING) {
+                    var wide=new ArrayList<>(modes);wide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);regulated=balance.balanceStart(from,wide,boundaryClosed,keep,checkpoint);
+                }
+                if(regulated.balanced()[deviceChange]){
+                    if(opened) {
+                        // A valve that cannot hold its set stands open in the balance; the pass takes that mode with its flows.
+                        if(regulated.modes().get(deviceChange)!=FlowControl.Mode.CLOSED)modes.set(deviceChange,regulated.modes().get(deviceChange));
+                        var again=boundaryClosed.clone();closures.closeIllegalStarts(regulated.graph(),modes,again,keep);
+                        for(int e=0;e<again.length;e++)if(reopened[e]&&(again[e]||regulated.closed()[e]))OneWayClosures.closeBoundary(graph,e,boundaryClosed,modes);
+                    }
+                    balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());for(int e=0;e<balanceLawFlows.length;e++)if(!regulated.balanced()[e])balanceLawFlows[e]=lawFlows[e];
+                    var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
                     seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
+                    // A vessel that holds nothing is laid out from the flows a pass converged to (below), not from the balance's.
+                    if(opened){var kept=new ArrayList<>(seeds);for(int i=0;i<kept.size();i++)if(equations.dry[i])kept.set(i,graph.reservoirs().get(i).state());seeds=kept;}
                     if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}
                     carry=carry.withModes(List.copyOf(modes));continue;
                 }

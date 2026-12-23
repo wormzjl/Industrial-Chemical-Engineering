@@ -401,6 +401,11 @@ public final class ControlFacts extends SavedData {
         }
     }
 
+    /** The tag of the reading {@code channel} (shaft_speed) that the equipment {@code host} gives with no sensor on it. */
+    public static UUID builtInTag(long host, String channel) {
+        return UUID.nameUUIDFromBytes(("icheme:equipment-input:" + host + ":" + channel).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     /** The identity of device {@code host}'s own controller (brief 7): one a host, the same in every world. */
     public static UUID hosted(long host) {
         return UUID.nameUUIDFromBytes(("icheme:built-in:" + host).getBytes(java.nio.charset.StandardCharsets.UTF_8));
