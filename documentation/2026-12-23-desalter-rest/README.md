@@ -11,3 +11,4 @@ Owner, 2026-12-23: "Fix the desalter", the first item left open by [the engine r
 ## History
 
 - 2026-12-23: built on branch `claude/desalter-rest` from `main` 0.44.8 (`f0954ba31`); measured in the column test world over 44,000 ticks with both columns; affected tests and 30 server tests pass (code `81782fc93`). Not merged; no final lane and no translation commit yet.
+- 2026-12-23: two faults of the port rule corrected (a burner's fuel valve that never opened again; a trace from a drained outlet), found by the [tower rest](../2026-12-23-tower-rest/README.md) batch; `DesalterOperationTest.anInletAllButShutOpensAgain` added.

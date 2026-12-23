@@ -606,7 +606,7 @@ public final class IslandCoordinator {
      * rate is within the valves' deadband of the one its last plan read ({@link #portRead}) and, for an outlet that gives,
      * while the account covers another cycle at that rate and the generator keeps its makeup by the solver's own rule
      * ({@link PassiveStepSolver#stands}). An island at rest gives what it gave; the difference stays in the account until this
-     * says no. An inlet stands too while its line brings less than both rates: its valve is wide open under either.
+     * says no. An inlet stands too while its valve is wide open and its line brings less than the new rate: open under either.
      */
     void portPlanned(@org.jetbrains.annotations.Nullable Long id,long node,boolean anew,long tick,java.util.function.Function<PassiveNetwork.Reservoir,PortPlan> plan) {
         owned();var island=id==null?null:islands.get(id);if(island==null)return;
@@ -615,21 +615,30 @@ public final class IslandCoordinator {
             Double was=island.portReads.get(node);
             if(!anew&&was!=null) {
                 var now=plan.apply(n);
-                if(!UnitCut.moved(was,now.massTarget(),UnitCut.TRACE_KG/time().seconds(PortAccounts.CYCLE_TICKS))
+                // A plan of 0 closes the valve, however little it gave: an account that holds nothing covers no replay of a trace.
+                if(!UnitCut.moved(was,now.massTarget(),now.massTarget()>0?UnitCut.TRACE_KG/time().seconds(PortAccounts.CYCLE_TICKS):0)
                         &&(!(now.massTarget()>0)||now.moles()==null||now.taken()*(1+UnitCut.DEADBAND)<=1&&PassiveStepSolver.stands(n,now)))return;
-                if(now.moles()==null&&brought(island,node)*(1+2*UnitCut.DEADBAND)<Math.min(was,now.massTarget()))return;
+                if(now.moles()==null&&brought(island,node)*(1+2*UnitCut.DEADBAND)<now.massTarget())return;
             }
             portWake(id,tick);return;
         }
     }
-    /** What {@code island}'s line brought its port {@code node} over its last interval, kg/s; infinite where it has none. */
+    /**
+     * What {@code island}'s line brought its port {@code node} over its last interval, kg/s, where the port's valve ended it wide
+     * open; infinite where it did not, or none is known. The solver's own mode says so: a valve at a set of 3e-17 kg/s brought
+     * 0.2 % less than that, was taken for an open one by its flow, and never opened again (a boiler's fuel, batch
+     * 2026-12-23-desalter-rest).
+     */
     private static double brought(Island island,long node) {
         var last=island.lastResult.orElse(null);if(last==null)return Double.POSITIVE_INFINITY;
-        var flows=last.averageMassFlows();var pipes=last.graph().pipes();var nodes=last.graph().reservoirs();
-        if(flows.length!=pipes.size())return Double.POSITIVE_INFINITY;
-        double in=0;
-        for(int e=0;e<flows.length;e++){if(nodes.get(pipes.get(e).second()).id()==node)in+=flows[e];if(nodes.get(pipes.get(e).first()).id()==node)in-=flows[e];}
-        return in;
+        var flows=last.averageMassFlows();var modes=last.endpointModes();var pipes=last.graph().pipes();var nodes=last.graph().reservoirs();
+        if(flows.length!=pipes.size()||modes.size()!=pipes.size())return Double.POSITIVE_INFINITY;
+        double in=0;boolean open=false;
+        for(int e=0;e<flows.length;e++) {
+            boolean to=nodes.get(pipes.get(e).second()).id()==node,from=nodes.get(pipes.get(e).first()).id()==node;if(!to&&!from)continue;
+            in+=to?flows[e]:-flows[e];open|=modes.get(e)==FlowControl.Mode.VALVE_OPEN;
+        }
+        return open?in:Double.POSITIVE_INFINITY;
     }
     /** Dates a wake of island {@code id} at {@code tick}: its plan's input moved ({@link #movedAt}, acted on at {@link #flushPortWakes}). */
     public void portWake(long id,long tick) {

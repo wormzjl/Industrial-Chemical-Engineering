@@ -24,10 +24,17 @@ The outlets rest later than the inlets because the vessel turns over slowly: its
 1. **An outlet gave its whole account each cycle.** A credit two millionths smaller was already short of what the resting line takes, so it woke. An outlet now gives what its cycle made while its account holds 1.25 to 2 cycles of it (`LoggedUnitCut.outletRate`).
 2. **An outlet's makeup swung for good.** A resting line keeps the makeup it was set to, and the difference from what the unit makes adds up in the account. Set to the account at its wake, the line then gave the same difference the other way, and woke every two to five cycles (measured: the oil's water by 0.15 %; the arithmetic of the rule gives the same). It is now set to what the unit makes while the account is within a thousandth of that (`UnitCut.give`).
 3. **The wash water read the crude account at another moment of the cycle.** Both inlets now plan from what the last cycle left. A control loop's new set acts at the next cycle, up to 5 s later, as at boilers and reactors.
-4. **A wide-open feed valve woke its line.** The column's feed limit fell slowly from 283 to 242 kg/s over a line that brings 159. An inlet now stands while its line brings less than both limits.
+4. **A wide-open feed valve woke its line.** The column's feed limit fell slowly from 283 to 242 kg/s over a line that brings 159. An inlet now stands while its valve is wide open, as the solver reports it, and its line brings less than the new limit (corrected the same day, see "Two faults of the first form").
 5. **One question for every port.** Desalters, boilers, reactors and columns ask `IslandCoordinator.portPlanned` after each cycle whether a port may stand. The desalter's own waits and comparisons and the boiler's and reactor's own rules are gone.
 6. **The accounts' logs were kept back to the last tick a line was planned**, so a resting line's log would have grown to its cap of 4,096 entries. They now go back one rate window before the last cycle, which is all a plan can read. A loaded four-zone reactor keeps 21.5 kB (31.2 kB in 0.44.8).
 7. **A loaded unit whose lines were all at rest did not start again** until something woke a line (found by the load test once the lines rested). It starts at the first decision now.
+
+## Two faults of the first form
+
+Found the same day while the cooling tower's lines were built on the same rule ([tower rest](../2026-12-23-tower-rest/TOWER_REST_REVIEW.md)); both are corrected on this branch, in `IslandCoordinator.portPlanned`.
+
+- **A boiler could stay unlit.** Item 4 first judged a valve wide open by the flow alone: the line brought less than both limits. A boiler's fuel limit fell to 3e-17 kg/s with its burner off, the line brought 0.2 % less than that, and the shut valve passed for an open one: it never opened again, and the boiler stood at "NO FUEL". In the test world one of the two steam boilers stayed unlit in two of six runs. The rule now asks the solver whether the valve is wide open. With it the boiler lights.
+- **A drained outlet kept a trace.** The allowance for traces let a valve stand at the last trace it gave when its account was empty and its new plan was nothing, so it booked matter the account did not have (24 millionths of a mole over a tower's fill). An outlet planned at nothing now shuts.
 
 ## Gas
 
@@ -42,7 +49,7 @@ A desalter in an existing world gives about a fifth less oil for its first cycle
 ## Checks
 
 - The affected classes since `f0954ba31` (`test`, `holdGates`, `equipmentGates`; without `LanguageFilesTest` and `UnitTextTest`, which wait for the translation commit). First run: 4,842 results in `test` with one failure and 104 in `holdGates` with two: the reactor's memory (item 6) and the two captured islands (moved references). After the fix, every class the four changed files reach: 2,498 results, none failed.
-- New tests: `aSteadyDesaltersLinesRest`, `anInletWithItsValveWideOpenRestsThroughAChangeOfItsSet`, `aGasOverTheCrudeKeepsItsConcentrationsAndTheFieldHolds`; `aFeedWithGasAtTheSetLeavesWithTheOil` replaces the test that held the field off. A saved and loaded desalter continues bit for bit over 6,000 ticks.
+- New tests: `aSteadyDesaltersLinesRest`, `anInletWithItsValveWideOpenRestsThroughAChangeOfItsSet`, `anInletAllButShutOpensAgain`, `aGasOverTheCrudeKeepsItsConcentrationsAndTheFieldHolds`; `aFeedWithGasAtTheSetLeavesWithTheOil` replaces the test that held the field off. A saved and loaded desalter continues bit for bit over 6,000 ticks.
 - Server tests by name: 30 in 24 batches (columns, boilers, kettles, towers, reactor, catalyst, control loops, plant sheet, saves, views), all passed.
 - The world was measured before item 6. The committed code, run at the game's own pace for 12,000 ticks, gives all 91 flowing devices within 0.09 % of it and the same rest share (53 %).
 - The desalter's page drawn from the shipped code (`DesalterPrototypes`): running, no field, no wash water.
@@ -51,7 +58,7 @@ A desalter in an existing world gives about a fifth less oil for its first cycle
 
 ## Open, for the owner
 
-- **Cooling towers** still give their whole account each cycle, so the makeup and blowdown lines wake every cycle. The same law needs the tower's last credit saved: a format change.
+- **Cooling towers** still give their whole account each cycle, so the makeup and blowdown lines wake every cycle. The same law needs the tower's last credit saved: a format change. Done after this batch: [tower rest](../2026-12-23-tower-rest/TOWER_REST_REVIEW.md).
 - **Boiler feedwater, drum and blowdown lines** rest about half the time: the level law answers what the valve's deadband leaves, by 0.13 % every four to five cycles.
 - **The steam line to the crude column** never rests: the two units' cycles fall on different ticks.
 - **A reactor's effluent** keeps rule 2's old form, since its log holds masses only.

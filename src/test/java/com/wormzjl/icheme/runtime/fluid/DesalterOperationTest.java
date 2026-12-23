@@ -801,6 +801,33 @@ class DesalterOperationTest {
     }
 
     /**
+     * Batch 2026-12-23-desalter-rest: an inlet all but shut opens again. A boiler's fuel plan fell to 3e-17 kg/s, its line
+     * brought 0.2 % less than that, and the shut valve passed for a wide-open one: every later plan left it standing, and the
+     * boiler stayed out (the column test world, two of six runs). The crude set goes from 20 kg/s to that and back.
+     */
+    @Test
+    void anInletAllButShutOpensAgain() {
+        var w = new EventPathWorld();
+        w.runTo(100);
+        long id = desalter(w, .1, 1.5e6, 20, 0, 14e5);
+        double[] set = {20};
+        w.cut.controlPlans(new DesalterCut.Plans() {
+            public double pressure(long unit) { return Double.NaN; }
+            public double interfaceHeight(long unit) { return Double.NaN; }
+            public double feed(long unit) { return set[0]; }
+            public double ratio(long unit) { return Double.NaN; }
+        });
+        w.runTo(3000);
+        assertEquals(20, flow(w, id, DesalterCut.Nozzle.CRUDE), .1, "the crude at its set");
+        set[0] = 3e-17;
+        w.runTo(6000);
+        assertEquals(0, flow(w, id, DesalterCut.Nozzle.CRUDE), 1e-9, "all but shut");
+        set[0] = 20;
+        w.runTo(6000 + 4 * DesalterOperation.CYCLE_TICKS);
+        assertEquals(20, flow(w, id, DesalterCut.Nozzle.CRUDE), .1, "open again within four cycles");
+    }
+
+    /**
      * Gate 8: a feed with gas at the set. The crude carries 5 % nitrogen by mole, of which about 3.6 % stands as gas at the
      * set (computed: nitrogen dissolves in an alkane at about 1.4e-3 mole fraction per atm at 298 K, so 1 % dissolved whole
      * at 10 bar, measured at the build). The field runs (owner, 2026-12-23: the oil outlet is on the top, so the gas leaves
