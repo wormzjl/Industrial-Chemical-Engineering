@@ -709,7 +709,9 @@ class StillRuntimeTest {
         double wouldBe = axis.defaults(arrived).total(sulfur);
         System.out.printf(Locale.ROOT, "WP7B1_ZERO arrived %.4f kg; tags at the head (accounts and gifts) %.3e kg; world drift worst %.3e of the charge's default profile; the default profile's sulfur on what arrived %.6e kg (%.4f wt%%)%n",
                 arrivedKg, held, worst, wouldBe, 100 * wouldBe / arrivedKg);
-        assertEquals(0, held, 0, "no tag reaches the head");
+        for (var account : List.of(head, vent)) for (int t = 0; t < axis.tagCount(); t++) assertEquals(0, account.total(t), 0, axis.tags().get(t).id() + " in the still's accounts");
+        // The vent's line, at rest, may take the round-off of its flow (1e-21 mol) back from the sink, which holds crude.
+        assertTrue(held < 1e-15 * wouldBe, "no tag reaches the head: " + held + " kg");
     }
 
     private static void print(String what, Rig rig) {

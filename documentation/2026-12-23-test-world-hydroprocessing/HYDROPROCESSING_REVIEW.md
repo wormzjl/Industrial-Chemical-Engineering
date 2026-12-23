@@ -725,7 +725,7 @@ Tables asked in the first 15,000 ticks of the bench, the line filling from empty
 | **R-502** | 4 | **9** |
 
 - **R-502 asks more than twice as many.** Its oil starts on the default contents (fault 15) and the sulfur falls to 0.02 ppm; each 5 % on the way asks a table, down to amounts that make no heat.
-- Option, not built: a move under 10 ppm of the oil asks nothing. Measured outside the source: R-502 then asks 4 again and R-401 3. On R-401 10 ppm is about 0.01 K (0.12 % sulfur moves its worst bed 1.6 K).
+- So a move under 10 ppm of the oil asks nothing (`SULFUR_FLOOR`, built 2026-12-24). Measured outside the source: R-502 then asks 4 again and R-401 3. On R-401 10 ppm is about 0.01 K (0.12 % sulfur moves its worst bed 1.6 K).
 - `ReactorOperationTest`'s bench drains from 2.3 % to 1.0 % sulfur and asks 8 tables up to tick 6,737. Its test of a refused table started at tick 3,000, before that was over; it now starts at 9,000.
 
 **Is the effluent's energy right while a bed's rise is off?** For what the cycle converts, yes: its energy is the intake's, the quench's and the heat of the amounts converted, to the joule. But an old table also converts
@@ -751,7 +751,7 @@ moles and the cuts' default contents, 753 ppm (measured at the feed's account, r
 failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counter the whole test world shares. It now reads its own share and allows 1e-12 of the moles a second that pass.
 With the sulfur band: the 171 lines named since `506733b1f`, one failure, `ReactorOperationTest`'s refused table, green after the change above (its 22 tests). GameTests of the four batches: 4 of 4.
 
-## Faults 12 and 10, traced (P1's thread, 2026-12-24; nothing built)
+## Faults 12 and 10, traced (P1's thread, 2026-12-24; built after it, next section)
 
 The runs used patched copies of the engine's classes under `tmp/p1/f12/`; `src` is untouched. They are two faults, and neither is a cubic root that merges with another.
 
@@ -794,3 +794,67 @@ The runs used patched copies of the engine's classes under `tmp/p1/f12/`; `src` 
 - **Smallest change proposed:** the held repeat decides only where it proves a gas or converges. Out of its budget it says nothing more than the trial it repeats, which did converge.
 - Measured on 1,782 points (300 to 460 K by 5, 1 to 54 bar by 1): 65 refused before, 0 after, all 65 oil and water, volumes within 8e-6 of their neighbours in pressure. The 1,717 others are equal to the bit. 41 % fewer evaluations.
 - **It rests on an assumption:** a gas that the held trial does not find within 1,000 points is not there. The other form damps the held trial so that it stays where a gas root exists; more code, not tried.
+
+## Faults 12 and 10, built, and the floor of the sulfur band (P1's thread, 2026-12-24)
+
+### Fault 12: one measure for what a layout leaves out
+
+- `PhaseLayout.support`: a compound is left out of a phase only where its amount there is under the cutoff (1e-6) times the moles of the node's smallest phase. It replaces the comparison of mole fractions.
+  A compound then moves at most 1e-6 of any phase.
+- `PhaseLayout.reactivate` is on the same measure: a compound comes back when the amount the solved phases would give it there reaches ten times that cutoff. On its old measure (its fraction of the phase itself) it would
+  put back into a large phase what `support` had just left out, or never put back what a small phase needs.
+- **Unknowns a node in the loop**, mean over every pass of `HydroLoopWorldTest`'s run A, which passes both ways (measured, fixed nodes left out):
+
+| | before | after |
+|---|---|---|
+| every node | 23.19 | 23.14 |
+| nodes of two phases or more | 37.55 | 38.12 (+1.5 %) |
+| passes of the run | 1,587 | 1,547 |
+
+- The runs of `fault12/README.md` again on the built code, all but D (another fault): no island is held in any of the eight. Three pass; the others miss only the purge and recycle numbers of the old test.
+- Test: `TraceTruncationLayoutTest.aMistInAGasIsNotGivenWhatTheGasHolds`, the start point of node 15 at tick 3103.
+
+### Fault 10: the held gas trial decides where it proves or converges
+
+- `TangentPlaneStability`: a held repeat that runs out of its budget says nothing, and leaves no distance behind.
+- The 1,782 points again on the built code: 65 refused before, 0 now; the 1,717 others equal to the bit.
+- **The assumption in numbers.** The smallest distance the held trial reached at each of the 65 points lies between 0.37 (455 K, 53 bar) and 0.72 (385 K, 31 bar); a gas needs one below 0. This corrects the 0.59 above, which was one point's.
+- **Near the first bubble it converges** at every point: 174 of 174 up to 1.3 times the bubble's pressure, 345 of 345 from there to 2 times, 352 of 352 to 3 times. It runs out of its budget only over 3 times (71 points: the 65, and 6 that the
+  longer budget already answered).
+- One of those 6, 460 K and 54 bar, shows 0.0007. It is not a gas: the trial had come onto the composition of the liquid under test (0.012 from it), where the distance is 0 by definition.
+- Test: `HeldGasTrialTest`, six of the 65 between their neighbours in pressure, and the first bubble at three temperatures.
+
+### The loop test measures its own balance
+
+- **The purge.** The sheet's 7 mol/s belonged to a make-up of 30. The test now counts the hydrogen at its boundaries over two minutes: the make-up less what leaves dissolved in the oil and the water is the purge's, within 3 %. No reactor burns any in this
+  loop: its make-up of 9.785 mol/s is the sheet's less that. Measured: 9.785 in, 6.437 dissolved, 3.331 purged for 3.348, 0.5 % off.
+- **It waits for rest first.** At the old moment the drum still cooled by 0.24 K a half minute at constant pressure, so the loop took in 0.23 mol/s more and the purge was 6 % short. It now runs until the drum moves by less than 0.03 K.
+- **The recycle.** The compressor moves a volume. The expected moles are the sheet's volume at the density of the gas the drum holds, within 3 %.
+
+### References that moved
+
+| Reference | Old | New | Why |
+|---|---|---|---|
+| `OpenTankTraceVapourTest`, the tank's vapour | 0.643 mol ± 1 % | 0.41443 mol ± 0.1 % (measured 0.41434) | With no cutoff at all, the old and the new code both give 0.41443. The old rule was 55 % off: what it left out was more than this vapour could miss. |
+| `StillRuntimeTest`, the tags at a tagless pot's head | exactly 0 kg | the still's accounts exactly 0; what crosses at the lines under 1e-15 of the default profile's sulfur (3.3e-2 kg) | Measured 2.6e-23 kg. The vent's line, at rest, takes 1.2e-21 mol back from its sink, the round-off of its flow, and that sink holds crude with its own tags. |
+| `HydroLoopWorldTest`, purge | 7 ± 1.4 mol/s | the run's balance ± 3 % | above |
+| `HydroLoopWorldTest`, recycle | 260 mol/s ± 3 % | the compressor's volume at the drum's density ± 3 % | above |
+
+Only these four left their bounds. How far others moved inside theirs was not measured; chain-100 and the GameTests are due at the final lane.
+
+### The 68 watch seeds, once, beside the stored lane of 2026-12-24 (`main` 0.44.10)
+
+| Set | Held before | Held now | Newton iterations |
+|---|---|---|---|
+| cold, 18 seeds | 226, 514 | 226, 514, same ticks | -24 % |
+| bundled, 14 seeds | none | none | +5 % |
+| coking, 36 seeds | 6, 246, 279, 431, 621, 908 | 6, 279, 621 | +73 % |
+
+- The stored lane is `main`; this branch also carries the rest of the batch, so not every difference is this change's.
+- **Coking's +73 %** goes with 246 and 431: each stopped at a hold and now runs to its end, slowly. By each seed's run time (indicative: 8 workers then, 4 now) no other seed got more than 1.3 times as long, and their sum fell. Counters by seed were not recorded.
+- **Seed 621 holds earlier**, at tick 1554 for 2179, on the same island, and otherwise: "Newton iteration limit at residual 5.1e-9". Not traced.
+- Cold seeds 431, 743 and 919 end with other crystal masses (84.2 to 78.6 kg, 34.4 to 36.9, 8.8 to 9.2).
+
+### Tests
+
+The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a text test, left out): 5,353 tests, two failed, the first two rows of the table; both classes green after it (25 tests). `HydroLoopWorldTest` is green.

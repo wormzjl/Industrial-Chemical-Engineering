@@ -734,8 +734,9 @@ public final class PhaseLayout {
      * layout's own equilibrium relation: at a converged point the retained slots satisfy
      * {@code ln x_ik = ln x_i,ref + ln phi_i,ref - ln phi_ik}, and the equation of state fills {@code ln phi_ik} of an
      * absent component at infinite dilution, so the same expression says what mole fraction the omitted slot would hold;
-     * when that reaches {@link TraceTruncationPolicy#REINSERTION_FACTOR} times the cutoff the component gets every slot
-     * back (the factor is the hysteresis against alternation). {@link #encode} already seeds a component with an empty
+     * when the amount that fraction makes there reaches {@link TraceTruncationPolicy#REINSERTION_FACTOR} times the cutoff of the node's
+     * smallest phase, {@link #support}'s own measure, the component gets every slot back (the factor is the hysteresis against
+     * alternation, and one measure for both rules is what makes it one). {@link #encode} already seeds a component with an empty
      * slot at exactly this ratio.
      */
     public int reactivate(FluidThermodynamics.State state,TraceTruncationPolicy policy,boolean[] promoted) {
@@ -749,7 +750,7 @@ public final class PhaseLayout {
             slotTotal[slot]=sum(state.amountsView(slot));f[slot]=phase.logFugacityView();
             if(!(slotTotal[slot]>0))return 0;
         }
-        double threshold=DeterministicMath.log(TraceTruncationPolicy.REINSERTION_FACTOR*policy.cutoffMoleFraction());
+        double threshold=DeterministicMath.log(TraceTruncationPolicy.REINSERTION_FACTOR*policy.cutoffMoleFraction()*smallest(slotTotal,active));
         int restored=0;
         for(int i:components) {
             if(support[i]==active||promoted[i])continue;
@@ -757,7 +758,7 @@ public final class PhaseLayout {
             double held=DeterministicMath.log(state.amountsView(ref)[i]/slotTotal[ref])+f[ref][i];
             for(int slot=0;slot<3;slot++) {
                 if((active&bit(slot))==0||(support[i]&bit(slot))!=0)continue;
-                if(held-f[slot][i]>=threshold){promoted[i]=true;restored++;break;}
+                if(held-f[slot][i]+DeterministicMath.log(slotTotal[slot])>=threshold){promoted[i]=true;restored++;break;}
             }
         }
         return restored;
@@ -767,8 +768,11 @@ public final class PhaseLayout {
      * the seed's own phase compositions, over every slot the seed holds. The reference is the seed the layout is built
      * from and never a Newton iterate, so the unknown set of a pass is fixed before the pass starts, which lets the
      * sparsity pattern, the colouring, the ordering and the retained factorization be keyed on it. A component is dropped
-     * from a slot where its mole fraction is below the cutoff while some other slot's is not; when every slot's is below
-     * it every slot is kept. {@code promoted} components keep every slot (a reactivation may not be undone by a later pass
+     * from a slot where its amount is below the cutoff times the moles of the node's smallest phase while some other slot's is not;
+     * when every slot's is below it every slot is kept. What is dropped goes to the kept slots ({@link #encode}), so it is
+     * measured on the smallest phase that can receive it: measured on the phase it leaves, a hot hydrogen gas gave
+     * the mist carried into it, 1e-9 of the node's moles, every cut it held under 1e-6, 350 times the mist (fault 12 of batch
+     * 2026-12-23-test-world-hydroprocessing). {@code promoted} components keep every slot (a reactivation may not be undone by a later pass
      * of the same solve). A node with one slot gets that slot for every present component; at
      * {@link TraceTruncationPolicy#OFF} the support is the unreduced layout's.
      *
@@ -784,6 +788,7 @@ public final class PhaseLayout {
         var support=new byte[n];
         int active=activeBits(seed);double cutoff=policy.cutoffMoleFraction();
         double[] slotTotal={sum(seed.amountsView(0)),sum(seed.amountsView(1)),sum(seed.amountsView(2))};
+        double negligible=cutoff*smallest(slotTotal,active);
         for(int i=0;i<n;i++) {
             // A masked component this reference holds none of, on a point with no phase to hold it in, is an omitted trace:
             // inventing a phase for a species nothing delivers is the phantom-trace defect. It stays in the mask, so a pass
@@ -793,12 +798,18 @@ public final class PhaseLayout {
             int kept=0;boolean any=false;
             for(int slot=0;slot<3;slot++) {
                 if((active&bit(slot))==0)continue;
-                boolean trace=seed.amountsView(slot)[i]/slotTotal[slot]<cutoff;
+                boolean trace=seed.amountsView(slot)[i]<negligible;
                 if(!trace){kept|=bit(slot);any=true;}
             }
             support[i]=(byte)(any?kept:active);
         }
         return support;
+    }
+    /** The least of {@code slotTotal} over the slots of {@code active}. */
+    private static double smallest(double[] slotTotal,int active) {
+        double least=Double.POSITIVE_INFINITY;
+        for(int slot=0;slot<3;slot++)if((active&bit(slot))!=0)least=Math.min(least,slotTotal[slot]);
+        return least;
     }
     /**
      * {@link #support(FluidThermodynamics.State, boolean[], TraceTruncationPolicy, boolean[])} of a node of {@code model}'s

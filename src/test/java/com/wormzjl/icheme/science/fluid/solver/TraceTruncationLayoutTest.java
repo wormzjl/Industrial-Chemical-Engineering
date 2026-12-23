@@ -55,11 +55,12 @@ class TraceTruncationLayoutTest {
         var seed=wetCrude(350,101325);
         double[] l=TestPhases.liquid(seed),v=TestPhases.vapor(seed);double nl=Arrays.stream(l).sum(),nv=Arrays.stream(v).sum();
         assertTrue(nl>0&&nv>0,"fixture must be two-phase");
+        double na=Arrays.stream(seed.amountsView(FluidThermodynamics.AQUEOUS)).sum(),smallest=Math.min(na>0?na:Double.POSITIVE_INFINITY,Math.min(nl,nv));
         for(double cutoff:new double[]{1e-6,1e-5}) {
             var support=support(seed,cutoff);
             assertEquals(l.length+1,support.length,"the compounds and water");
             for(int i=0;i<l.length;i++) {
-                boolean liquidTrace=l[i]/nl<cutoff,vaporTrace=v[i]/nv<cutoff;
+                boolean liquidTrace=l[i]<cutoff*smallest,vaporTrace=v[i]<cutoff*smallest;
                 var expected=l[i]+v[i]==0?PhaseSupport.ABSENT
                         :liquidTrace&&!vaporTrace?PhaseSupport.VAPOR_ONLY
                         :vaporTrace&&!liquidTrace?PhaseSupport.LIQUID_ONLY:PhaseSupport.BOTH;
@@ -235,5 +236,34 @@ class TraceTruncationLayoutTest {
             assertEquals(reference.pressure(),decoded.pressure(),0);
             assertEquals(reference.temperature(),decoded.temperature(),0);
         }
+    }
+
+    /**
+     * Fault 12 (batch 2026-12-23-test-world-hydroprocessing): the cold separator full of hot hydrogen while its loop fills, and the first mist the
+     * cooler's line carries into it, 1e-9 of the moles: the start point of the step that was refused. The gas holds the lighter cuts at 1e-9 to
+     * 2e-7, under the cutoff there and hundreds of times the whole mist. The layout reads the mist at the size the seed holds it.
+     */
+    @Test void aMistInAGasIsNotGivenWhatTheGasHolds() {
+        double gas=27500,mist=1.031e-9*gas;
+        var y=composition(java.util.Map.ofEntries(java.util.Map.entry("Water",7.183e-6),java.util.Map.entry("crude_pc05",1.168e-6),java.util.Map.entry("crude_pc04",1.578e-6),java.util.Map.entry("crude_pc03",1.968e-7),
+                java.util.Map.entry("crude_pc02",6.286e-8),java.util.Map.entry("crude_pc01",1.412e-8),java.util.Map.entry("crude_pc06",1.329e-10),java.util.Map.entry("HydrogenSulfide",5.984e-8),
+                java.util.Map.entry("N-pentane",3.057e-9),java.util.Map.entry("Isopentane",2.165e-9),java.util.Map.entry("N-butane",1.891e-9),java.util.Map.entry("Methane",5.188e-11)),gas);
+        var x=composition(java.util.Map.ofEntries(java.util.Map.entry("Water",3.653e-4),java.util.Map.entry("crude_pc05",.5521),java.util.Map.entry("crude_pc04",.3778),java.util.Map.entry("crude_pc03",.01413),
+                java.util.Map.entry("crude_pc02",1.164e-3),java.util.Map.entry("crude_pc01",6.485e-5),java.util.Map.entry("crude_pc06",7.959e-5),java.util.Map.entry("HydrogenSulfide",1.367e-5),
+                java.util.Map.entry("N-pentane",7.815e-6),java.util.Map.entry("Isopentane",4.566e-6),java.util.Map.entry("N-butane",2.028e-6),java.util.Map.entry("Methane",2.185e-9)),mist);
+        var seed=model.state(421.67991,4600950.06,y,x,new double[y.length]);
+        var support=PhaseLayout.support(model,seed,null,null);
+        var layout=new PhaseLayout(model,seed,null,null,support);
+        var read=layout.decode(layout.encode(seed),0);
+        assertEquals(mist,Arrays.stream(read.liquidAmountsView()).sum(),1e-5*mist,"what the layout moves is under the cutoff of either phase, a compound");
+        for(var id:java.util.List.of("crude_pc03","crude_pc01","N-pentane","HydrogenSulfide"))assertEquals(PhaseSupport.BOTH,kind(support[model.components().indexOf(id)]),id);
+        // and it still leaves out what neither phase would miss: 2e-9 of the mist is methane
+        assertEquals(PhaseSupport.VAPOR_ONLY,kind(support[model.components().indexOf("Methane")]));
+    }
+    /** {@code moles} of a mixture of these mole fractions, the rest hydrogen. */
+    private double[] composition(java.util.Map<String,Double> fractions,double moles) {
+        double[] n=new double[model.componentCount()];double rest=1;
+        for(var e:fractions.entrySet()){n[model.components().indexOf(e.getKey())]=e.getValue()*moles;rest-=e.getValue();}
+        n[model.components().indexOf("Hydrogen")]=rest*moles;return n;
     }
 }

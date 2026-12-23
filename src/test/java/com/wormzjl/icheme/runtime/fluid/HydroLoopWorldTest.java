@@ -138,6 +138,8 @@ class HydroLoopWorldTest {
         final Map<String, Long> ids = new HashMap<>();
         final VesselGeometry shell = HydroUnit.SIZED.shape(HydroUnit.HP_SEPARATOR).fluidGeometry();
         final double effluent, makeup;
+        /** What the compressor takes in, m³/s. */
+        final double suction;
         private double volume = Double.NaN;
         private long read;
         private IslandCoordinator.Transported transported;
@@ -183,8 +185,8 @@ class HydroLoopWorldTest {
             pipe(15, Y + 5, 0, EAST, SMALL_BORE);
             sink("purge", 16, Y + 5, 0, EAST, 101325, SMALL_BORE);
             pipe(12, Y + 5, -1, NORTH, GAS_BORE);
-            var suction = sheet.get(HydroUnit.RECYCLE);
-            compressor(suctionVolume(suction));
+            suction = suctionVolume(sheet.get(HydroUnit.RECYCLE));
+            compressor(suction);
             pipe(12, Y + 5, -4, WEST, GAS_BORE);
             pipe(13, Y + 5, -4, WEST, SMALL_BORE);
             valve("makeup valve", 14, Y + 5, -4, WEST, FlowControl.ValveSource.MASS_FLOW, 0, SMALL_BORE);
@@ -457,8 +459,47 @@ class HydroLoopWorldTest {
         }
         var recycle = flow(rig, "compressor");
         assertTrue(recycle[rig.w.model.components().indexOf("Hydrogen")] > .95 * total(recycle), "the recycle's hydrogen");
-        assertEquals(HydroUnit.RECYCLE_FLOW, total(recycle), .03 * HydroUnit.RECYCLE_FLOW, "the recycle");
+        // the compressor moves the sheet's volume of the gas this drum holds: colder and purer than the sheet's, it is more moles
+        var gas = rig.node("drum").state();
+        double moved = rig.suction * total(gas.vaporAmounts()) / gas.vaporVolume();
+        assertEquals(moved, total(recycle), .03 * moved, "the recycle");
         assertTrue(total(flow(rig, "oil valve")) > 0 && flow(rig, "oil valve")[water] < 1, "the oil runs");
+    }
+
+    /** What left at {@code name} since {@code before}, mol/s over the two minutes run, of one compound or (below 0) of all. */
+    private static double left(Rig rig, Map<String, double[]> before, String name, int compound) {
+        double[] was = before.get(name), now = rig.boundaries.at.get(rig.ids.get(name));
+        return (compound < 0 ? total(was) - total(now) : was[compound] - now[compound]) / (4 * REPORT / 20.0);
+    }
+
+    /** Runs whole reports until the drum's temperature stands: a loop that cools at one pressure still takes hydrogen in. */
+    private static void rest(Rig rig) {
+        double was = Double.NaN;
+        for (int k = 0; k < 30; k++) {
+            double now = rig.node("drum").state().temperature();
+            if (Math.abs(now - was) < .03) return;
+            was = now;
+            rig.run(REPORT);
+        }
+        throw new AssertionError("the drum's temperature still moves\n" + line(rig, "steady"));
+    }
+
+    /**
+     * Two minutes of the loop at rest, its hydrogen counted at the boundaries. No reactor burns any here (the make-up is the sheet's less
+     * that): what the oil and the water do not take up leaves by the purge.
+     */
+    private static void balance(Rig rig) {
+        var before = new HashMap<String, double[]>();
+        for (var name : List.of("purge", "water", "oil", "makeup")) before.put(name, rig.boundaries.at.get(rig.ids.get(name)).clone());
+        rig.run(4 * REPORT);
+        holds(rig, "steady");
+        int hydrogen = rig.w.model.components().indexOf("Hydrogen");
+        double given = -left(rig, before, "makeup", hydrogen), dissolved = left(rig, before, "oil", hydrogen) + left(rig, before, "water", hydrogen);
+        double purge = left(rig, before, "purge", hydrogen), water = left(rig, before, "water", -1);
+        System.out.printf(Locale.ROOT, "HYDRO_LOOP mean hydrogen: make-up %.3f, purge %.3f, with the oil and the water %.3f; purge in all %.3f, water %.3f mol/s%n", given, purge, dissolved, left(rig, before, "purge", -1), water);
+        assertEquals(rig.makeup, given, .01 * rig.makeup, "the make-up at its set");
+        assertEquals(given - dissolved, purge, .03 * (given - dissolved), "the purge's hydrogen");
+        assertEquals(HydroUnit.WASH_FLOW, water, .1 * HydroUnit.WASH_FLOW, "the wash water comes out of the boot");
     }
 
     /** Runs whole reports until three in a row hold, at most {@code reports}. */
@@ -478,14 +519,8 @@ class HydroLoopWorldTest {
         rig.start();
         settle(rig, "steady", 30);
         separates(rig);
-        var purged = rig.boundaries.at.get(rig.ids.get("purge")).clone();
-        var drained = rig.boundaries.at.get(rig.ids.get("water")).clone();
-        rig.run(4 * REPORT);
-        holds(rig, "steady");
-        double purge = (total(purged) - total(rig.boundaries.at.get(rig.ids.get("purge")))) / (4 * REPORT / 20.0), water = (total(drained) - total(rig.boundaries.at.get(rig.ids.get("water")))) / (4 * REPORT / 20.0);
-        System.out.printf(Locale.ROOT, "HYDRO_LOOP mean purge %.3f water %.3f mol/s%n", purge, water);
-        assertEquals(7, purge, 1.4, "the sheet's purge, over two minutes");
-        assertEquals(HydroUnit.WASH_FLOW, water, .1 * HydroUnit.WASH_FLOW, "the wash water comes out of the boot");
+        rest(rig);
+        balance(rig);
 
         // Upset 1: no oil for 30 s, and back. The line's junctions, minted on oil, fill with their own mass of hydrogen and
         // take it from the drum (12 bar), so the way back is the make-up's (HYDROPROCESSING_REVIEW.md, P4a).
