@@ -294,6 +294,9 @@ for 1,200 ticks and back, no bed over 420 °C.
    And reactor lines that never rest, from two separate causes (READ). A reactor outlet gives its whole account every cycle, so the
    tolerance column outlets have cannot apply to it (`PassiveStepSolver.stands`, `LoggedUnitCut.woken`). And an island that touches two units
    with different cycle ticks (R-501 and R-502 through D-502, or R-301 and T-301 through D-302) never compares two equal slices.
+   Update, 2026-12-23: the batch on `claude/desalter-rest` changes the first cause. An outlet of a cut unit gives its last cycle's credit while its
+   account holds 1.25 to 2 cycles of it, so its line can rest. The same batch stops a second fault met in P3a: the account logs of a unit whose lines
+   rest grew by 4.3 kB per 1,000 ticks (measured on R-301; about 0.9 MB after 2.8 h of play, computed). Both arrive here with main, before P7.
 3. Measure first. If their cost breaks a limit, the owner chooses: leave them awake; or an effluent account of two cycles, which moves
    results and delays the recycle; or one common cycle tick for the units of one island.
 4. Limits: the engine keeps its 5 s rhythm with one worker; and the three units together cost no more than the column test world's two (stored for main

@@ -95,6 +95,7 @@ public final class Report {
     private double duty, massIn, enthalpyIn, massOut, enthalpyOut;
     private @Nullable V3ColumnDisplayResult display;
     private @Nullable Warm warm;
+    private @Nullable FlowsheetFailure unsettled;
     private @Nullable Start start;
     private final @Nullable Consumer<Start> told;
 
@@ -160,12 +161,26 @@ public final class Report {
         cold.massOut = massOut;
         cold.enthalpyOut = enthalpyOut;
         cold.display = display;
+        cold.unsettled = unsettled;
         cold.start = start;
         return cold;
     }
 
     public void note(Note note) {
         notes.add(note);
+    }
+
+    /**
+     * A refusal that stands only if the unit's last solve still makes it: while a recycle fills, a unit may get less than it
+     * needs and solve on what arrives (a set-flow splitter, batch 2026-12-23). A finished run whose last report of the unit holds
+     * one names the unit with it and fails ({@link FlowsheetSolver}).
+     */
+    public void unsettled(FlowsheetFailure refusal) {
+        unsettled = refusal;
+    }
+
+    public @Nullable FlowsheetFailure unsettled() {
+        return unsettled;
     }
 
     /** Heat or work across the boundary (W), positive into the sheet. */

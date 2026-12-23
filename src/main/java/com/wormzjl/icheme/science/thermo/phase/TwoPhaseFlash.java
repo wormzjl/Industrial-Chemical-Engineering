@@ -32,8 +32,8 @@ import java.util.Arrays;
  * finish on the Gibbs energy, the products' states with merging and their stability re-check ({@code finishSplit}),
  * and the lower-Gibbs root of a composition, which the three-slot system shares ({@link ThreeSlotFlash}). The dry core
  * hands it the feed and the workspace and reads the outcome (SPLIT, MERGED or FAILED) and the products the workspace
- * holds. It reads the engine's kernel, evaluator, settings, stability test and crystal species, given once at
- * construction, and calls back only into the dry core for the counted stability test ({@code stabilityOf}) and into
+ * holds. It reads the engine's kernel, evaluator, settings and crystal species, given once at
+ * construction, and calls back only into the dry core for the counted stability test of a product ({@code productStability}) and into
  * the carried crystals for the carried path's crystal-rich test ({@code crystalRich}). Immutable; one instance per engine.
  */
 final class TwoPhaseFlash {
@@ -48,19 +48,17 @@ final class TwoPhaseFlash {
     private final PengRobinsonKernel kernel;
     private final CubicPhaseEvaluator evaluator;
     private final Settings settings;
-    private final TangentPlaneStability stability;
     private final int count;
     /** Per component, whether a crystal of the engine is of that species (the engine's list). */
     private final boolean[] crystalSpecies;
 
     TwoPhaseFlash(DryCore dryCore, CarriedCrystals carried, PengRobinsonKernel kernel, CubicPhaseEvaluator evaluator,
-                  Settings settings, TangentPlaneStability stability, int count, boolean[] crystalSpecies) {
+                  Settings settings, int count, boolean[] crystalSpecies) {
         this.dryCore = dryCore;
         this.carried = carried;
         this.kernel = kernel;
         this.evaluator = evaluator;
         this.settings = settings;
-        this.stability = stability;
         this.count = count;
         this.crystalSpecies = crystalSpecies;
     }
@@ -244,8 +242,8 @@ final class TwoPhaseFlash {
         if (w.tieLine < settings.mergeTieLine() && gap < settings.mergeVolumeGap()) return MERGED;
         // Stability of both products: a third phase or another split is not an answer.
         w.carriedProduct = true;
-        TangentPlaneStability.Result liquidCheck = dryCore.stabilityOf(stability, t, w.liquidAmounts, material, w);
-        TangentPlaneStability.Result vapourCheck = dryCore.stabilityOf(stability, t, w.vaporAmounts, material, w);
+        TangentPlaneStability.Result liquidCheck = dryCore.productStability(t, w.liquidAmounts, material, w);
+        TangentPlaneStability.Result vapourCheck = dryCore.productStability(t, w.vaporAmounts, material, w);
         w.productDistance = Math.min(liquidCheck.minimumTangentPlaneDistance(), vapourCheck.minimumTangentPlaneDistance());
         if (liquidCheck.verdict() != TangentPlaneStability.Verdict.STABLE
                 || vapourCheck.verdict() != TangentPlaneStability.Verdict.STABLE) {

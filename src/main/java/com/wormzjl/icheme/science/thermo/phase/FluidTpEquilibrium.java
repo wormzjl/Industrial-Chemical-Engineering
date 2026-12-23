@@ -50,7 +50,7 @@ import java.util.Objects;
  * the detail {@link EquilibriumResult#UNSTABLE_PRODUCT} or {@link EquilibriumResult#UNRESOLVED_PRODUCT}. The denser
  * phase by mass is {@link PhaseKind#LIQUID} and the lighter {@link PhaseKind#VAPOR} ({@link CubicPhaseEvaluator#liquidOfTwo}); two liquid-like products denser than the
  * cubic's critical volume ({@link PhaseIdentification#denseLiquidLike}, {@code v < 3.9514 b}) outside the critical band
- * are {@link Classification#LIQUID_LIQUID}, the lighter first. An unresolved feed stability test is repeated once with
+ * are {@link Classification#LIQUID_LIQUID}, the lighter first. An unresolved stability test, of the feed or of a product, is repeated once with
  * {@link #UNRESOLVED_STABILITY_BUDGET_FACTOR} times the per-trial budget.</p>
  *
  * <p>Declared critical band: a pure fluid (one component at least 0.95 of the amount) in the two reduced boxes of
@@ -128,7 +128,7 @@ public final class FluidTpEquilibrium {
     static final double GIBBS_ROUNDOFF = 1.0e-15;
 
     /**
-     * A feed whose stability test ends unresolved (a trial out of its budget without proving instability) is tested once
+     * A feed or a product whose stability test ends unresolved (a trial out of its budget without proving instability) is tested once
      * more with this many times the per-trial budget: next to a mixture critical point a trial can crawl towards the
      * trivial solution on a root whose Hessian is indefinite, where only substitution moves it.
      */

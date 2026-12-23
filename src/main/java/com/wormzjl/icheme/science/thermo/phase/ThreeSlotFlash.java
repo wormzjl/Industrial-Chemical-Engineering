@@ -34,8 +34,8 @@ import java.util.Arrays;
  * feed of a derived list holding a polar compound with water in the equation of state. The dry core hands it the feed
  * and the workspace ({@link DryCore#threeSlotFeed} decides); it answers the core's outcome (SINGLE, SPLIT,
  * MERGED, THREE or FAILED) and leaves the products in the workspace as the two-slot path does. It reads the engine's
- * kernel, evaluator, settings and stability test, given once at construction, and calls back into the dry core only for
- * the counted stability test ({@code stabilityOf}); the lower-Gibbs root of a composition is the two-phase flash's
+ * kernel, evaluator and settings, given once at construction, and calls back into the dry core only for
+ * the counted stability test of a product ({@code productStability}); the lower-Gibbs root of a composition is the two-phase flash's
  * ({@link TwoPhaseFlash#lowerGibbsRoot}, {@link TwoPhaseFlash#differentiatePhase}). Immutable; one instance per engine.
  */
 final class ThreeSlotFlash {
@@ -64,7 +64,6 @@ final class ThreeSlotFlash {
     private final PengRobinsonKernel kernel;
     private final CubicPhaseEvaluator evaluator;
     private final Settings settings;
-    private final TangentPlaneStability stability;
     private final int count;
     /** Per component, polar by its group counts (the engine's list). */
     private final boolean[] polar;
@@ -72,13 +71,12 @@ final class ThreeSlotFlash {
     private final int cubicWater;
 
     ThreeSlotFlash(DryCore dryCore, TwoPhaseFlash twoPhase, PengRobinsonKernel kernel, CubicPhaseEvaluator evaluator,
-                   Settings settings, TangentPlaneStability stability, int count, boolean[] polar, int cubicWater) {
+                   Settings settings, int count, boolean[] polar, int cubicWater) {
         this.dryCore = dryCore;
         this.twoPhase = twoPhase;
         this.kernel = kernel;
         this.evaluator = evaluator;
         this.settings = settings;
-        this.stability = stability;
         this.count = count;
         this.polar = polar;
         this.cubicWater = cubicWater;
@@ -153,7 +151,7 @@ final class ThreeSlotFlash {
             w.productDistance = Double.POSITIVE_INFINITY;
             for (int k = 0; k < SLOT_COUNT; k++) {
                 if (!s.present[k]) continue;
-                TangentPlaneStability.Result check = dryCore.stabilityOf(stability, t, s.moles[k], material, w);
+                TangentPlaneStability.Result check = dryCore.productStability(t, s.moles[k], material, w);
                 w.productDistance = Math.min(w.productDistance, check.minimumTangentPlaneDistance());
                 if (check.verdict() != TangentPlaneStability.Verdict.STABLE) {
                     if (worst != TangentPlaneStability.Verdict.UNSTABLE) worst = check.verdict();

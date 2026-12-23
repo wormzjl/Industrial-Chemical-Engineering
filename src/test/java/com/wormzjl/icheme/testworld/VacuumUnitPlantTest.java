@@ -1,10 +1,20 @@
 package com.wormzjl.icheme.testworld;
 
+import com.google.gson.JsonObject;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
 import com.wormzjl.icheme.science.equipment.ColumnOperatingPoint;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.flowsheet.FlowThermo;
+import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetEngine;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetRun;
+import com.wormzjl.icheme.science.flowsheet.FlowsheetSolver;
+import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.flowsheet.SheetTags;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialCatalog;
@@ -17,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -42,9 +53,52 @@ final class VacuumUnitPlantTest {
     }
 
     private static VacuumUnitPlant.Sized sized(ColumnComponents.Vacuum vacuum) {
+        return VacuumUnitPlant.sized(MaterialCatalog.bundled(), new CrudeUnitPlant.Residue(amounts(), Map.of(), 473.15), vacuum);
+    }
+
+    private static Map<String, Double> amounts() {
         var amounts = new LinkedHashMap<String, Double>();
         for (int i = 0; i < COMPOUNDS.length; i++) amounts.put(COMPOUNDS[i], MOLES[i]);
-        return VacuumUnitPlant.sized(MaterialCatalog.bundled(), new CrudeUnitPlant.Residue(amounts, 473.15), vacuum);
+        return amounts;
+    }
+
+    /**
+     * The residue's contents reach the vacuum unit's products (batch 2026-12-23, fault 6): the sheet's gas oils carry the sulfur and nitrogen
+     * of the cuts they hold, as the world's do, and no size, line or duty of the unit moves for it.
+     */
+    @Test
+    void theProductsCarryTheResiduesContentsAndNoSizeMoves() throws Exception {
+        var catalog = MaterialCatalog.bundled();
+        var model = FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
+        var thermo = new FlowThermo(model, catalog, FluidMaterialCatalog.networkPackage(catalog), () -> {
+        });
+        double[] moles = new double[model.componentCount()];
+        amounts().forEach((id, n) -> moles[model.components().indexOf(id)] = n);
+        // the cuts' own contents by the network's crude, with 20 mg/kg of chloride the desalter left
+        var stream = thermo.atTemperature(473.15, 5e5, moles, SolidInventory.EMPTY).withTags(SheetTags.crude(thermo, new Flowsheet.Crude("residue", Map.of(), new JsonObject(), Map.of("salt", 2e-5)), moles));
+        var residue = CrudeUnitPlant.residue(stream, thermo);
+        assertEquals(model.tagModel().tagCount(), residue.contents().size(), "every tag is stated, so none is taken from the default crude");
+
+        var tagged = VacuumUnitPlant.sized(catalog, residue);
+        for (var member : VacuumUnitPlant.Sized.class.getRecordComponents())
+            if (!member.getName().equals("simulatorCase") && !member.getName().equals("input")) assertEquals(member.getAccessor().invoke(sized), member.getAccessor().invoke(tagged), member.getName());
+        assertEquals(sized.input().columnDiameterMetres(), tagged.input().columnDiameterMetres());
+        assertEquals(sized.input().feedTemperatureKelvin(), tagged.input().feedTemperatureKelvin(), 1e-9);
+
+        // the sheet the world's simulator gets at spawn, run as a player runs it (stored results carry no contents)
+        var run = FlowsheetEngine.run(FlowsheetFile.read(SheetBody.unpack(tagged.simulatorCase()).sheet()), catalog, () -> {
+        }, null, FlowsheetSolver.Progress.NONE);
+        assertEquals(FlowsheetRun.Status.STEADY, run.status(), () -> "log " + run.log());
+        double mass = 0, sulfur = 0, nitrogen = 0;
+        for (var name : List.of("LVGO", "HVGO")) {
+            var product = run.streams().get(name);
+            mass += product.mass();
+            sulfur += product.tags().total(model.tagModel().indexOf("sulfur"));
+            nitrogen += product.tags().total(model.tagModel().indexOf("nitrogen"));
+        }
+        System.out.printf(java.util.Locale.ROOT, "VACUUM_TAGS gas oil %.2f kg/s, %.4f %% S, %.1f ppm N%n", mass, 100 * sulfur / mass, 1e6 * nitrogen / mass);
+        assertEquals(1.38, 100 * sulfur / mass, .02, "the two gas oils' sulfur, %");
+        assertEquals(753, 1e6 * nitrogen / mass, 10, "and nitrogen, ppm");
     }
 
     @Test

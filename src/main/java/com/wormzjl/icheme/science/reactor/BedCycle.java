@@ -599,6 +599,11 @@ public final class BedCycle {
         double amount = planned * share;
         if (!(amount > 0)) return;
         var law = laws.law[r];
+        if (law.family() != Reaction.Catalytic.Family.SATURATION) {
+            // A tag's classes are planned as shares of what came in: together they can pass it by a rounding, so each takes at most what is left.
+            amount = Math.min(amount, work.tags[laws.consumes[r]][c]);
+            if (!(amount > 0)) return;
+        }
         switch (law.family()) {
             case DESULFURISATION, DENITROGENATION -> {
                 int parent = laws.consumes[r];
@@ -633,10 +638,11 @@ public final class BedCycle {
                 if (laws.becomes[r] >= 0) work.tag(laws.becomes[r], c, amount);
                 int[] carried = laws.carried[r];
                 for (int k = 0; k < carried.length; k++) {
-                    int part = carried[k];
+                    int part = carried[k], whole = laws.partOf[part];
                     double metal = Math.max(0, work.tags[part][c]) * Math.min(1, x);
+                    if (whole >= 0) metal = Math.min(metal, Math.max(0, work.tags[whole][c]));
                     work.tag(part, c, -metal);
-                    if (laws.partOf[part] >= 0) work.tag(laws.partOf[part], c, -metal);
+                    if (whole >= 0) work.tag(whole, c, -metal);
                     work.mole(c, -metal / mass[c]);
                     removed[laws.carriedClass[r][k]] += metal;
                 }
@@ -700,14 +706,16 @@ public final class BedCycle {
             work.mole(target, made[k] / mass[target]);
             if (k >= 2) toCuts += made[k];
         }
-        work.mole(j, -cracked / mass[j]);
+        // the whole cut, where a rounding would take more than it holds: its tags then follow whole too
+        boolean whole = cracked / mass[j] >= work.moles[j];
+        work.mole(j, whole ? -work.moles[j] : -cracked / mass[j]);
         double moles = hydrogen / mass[H];
         work.mole(H, -moles);
         work.consumed += moles;
         work.cracked += hydrogen;
         work.heat += moles * laws.law[record].heatJoulePerMoleHydrogen();
         if (!(toCuts > 0) || !(cutMass > 0)) return;
-        double moved = Math.min(1, cracked / cutMass);
+        double moved = whole ? 1 : Math.min(1, cracked / cutMass);
         int lastCut = -1;
         for (int k = 2; k < keptEntry; k++) if (made[k] > 0) lastCut = k;
         for (int t = 0; t < work.tags.length; t++) {
@@ -717,7 +725,7 @@ public final class BedCycle {
             double rest = carried;
             for (int k = 2; k < keptEntry; k++) {
                 if (!(made[k] > 0)) continue;
-                double part = k == lastCut ? rest : carried * made[k] / toCuts;
+                double part = k == lastCut ? rest : Math.min(carried * made[k] / toCuts, rest);
                 work.tag(t, cuts[k - 2], part);
                 rest -= part;
             }
