@@ -32,4 +32,17 @@ class DrainedVesselTest extends PortFixture {
             assertTrue(solver.keptStructures()<=4,"structures kept: "+solver.keptStructures());
         }
     }
+
+    /**
+     * A drum of 2.16 kg behind a valve set to 1.56 kg/s keeps 0.6 kg over a step of 1 s. The open valve empties it, and the pass that
+     * regulates after that still stated it empty, giving 2.16 kg/s to a valve that takes 1.56: no root, and the valve opened again.
+     */
+    @Test void aValveThatRegulatesHoldsBackTheDrumItsOpenPassEmptied() {
+        for(double target:new double[]{.8,1.56,2}) {
+            var graph=drum(2.16,target);
+            var result=new PassiveStepSolver(model).solve(graph,1,NOOP,List.of(FlowControl.Mode.PASSIVE,FlowControl.Mode.VALVE_OPEN));
+            assertEquals(FlowControl.Mode.VALVE_REGULATING,result.modes().get(1));
+            assertEquals(target,result.massFlows()[1],1e-6*target);assertEquals(2.16-target,mass(result.inventories().get(0).moles()),1e-6);
+        }
+    }
 }

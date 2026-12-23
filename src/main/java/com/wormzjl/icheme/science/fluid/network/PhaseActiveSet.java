@@ -12,7 +12,7 @@ import java.util.*;
  * a vessel's own split {@link #vesselSplit}) and of a failed pass's iterate ({@link #foldedIterate}), the seeds' trace
  * folds ({@link #foldedSeeds}) and the reconstruction's ({@link #phaseFolded}, {@link #recordFolds},
  * {@link #phaseAppeared}), a rigid vessel flashed at its volume on a failed Newton ({@link #flashes}), the vessels a
- * pass runs dry ({@link #emptyingGraph}, {@link #emptyings}, {@link #stockSeeds}, {@link #keptEmptying}) and the
+ * pass runs dry ({@link #emptyingGraph}, {@link #emptyings}, {@link #stockSeeds}, {@link #keptEmptying}, {@link #heldBack}) and the
  * vessels it lays out dry ({@link #anyDry}, {@link #filled}). One per solver ({@code PassiveStepSolver.phaseSet}), built
  * with it; it reads the solve's input states through {@code solver} and holds no state of its own: the pass's emptying
  * vessels and folded phases are the solve's (S-01, batch 2026-11-13-codebase-review, D-S5: moved out of the solver with
@@ -239,6 +239,24 @@ final class PhaseActiveSet {
             if(!emptying[i]||emptied[i])continue;
             // A rigid vessel (batch 2026-11-10-rigid-reservoir) holds contents at any pressure above none.
             if(!(states.get(i).pressure()>graph.reservoirs().get(i).inventory().wallWorkPressure()*(1+1e-9))){emptied[i]=true;continue;}
+            if(result==null)result=emptying.clone();
+            result[i]=false;
+        }
+        return result;
+    }
+    /**
+     * {@code emptying} with the vessels released that feed flow valve {@code edge}, which starts to regulate, where nothing else
+     * feeds it ({@link InletPhase#starved}); null where none is. Their pass gave the valve all they held within the step, more
+     * than its target, so at the target they hold contents at the step's end. Stated empty behind it, they have no root: a drum
+     * of 2.16 kg stood to give 2.16 kg/s to a valve set to 1.56 for a step of 1 s, and {@link DeviceModes#openStarved} opened
+     * the valve again, pass after pass (batch 2026-12-23-test-world-hydroprocessing, fault 21).
+     */
+    static boolean[] heldBack(PassiveNetwork graph,int edge,boolean[] emptying) {
+        if(!InletPhase.starved(graph,edge,node->emptying[node]))return null;
+        boolean[] result=null;
+        for(int i=0;i<emptying.length;i++)if(emptying[i]) {
+            var held=emptying.clone();held[i]=false;
+            if(InletPhase.starved(graph,edge,node->held[node]))continue;
             if(result==null)result=emptying.clone();
             result[i]=false;
         }
