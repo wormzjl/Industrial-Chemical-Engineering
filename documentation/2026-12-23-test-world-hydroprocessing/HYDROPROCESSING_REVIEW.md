@@ -603,7 +603,9 @@ numbers, headless and in the game, and holds nothing. With a drum, a compressor 
 - **A cut unit on `LoggedUnitCut`**, three nozzles, three accounts, a cycle every 100 ticks. No vessel stands on an island. The feed enters 0.5 bar over the product's set, the off gas leaves at 5 bar.
 - **One temperature.** Each cycle splits what its feed's account took and finds the outlets' temperature on a table: both outlets' energy as lines in temperature, solved on a worker. What the product does
   not carry leaves with the off gas, so nothing is lost to the table.
-- **At rest it solves nothing.** The table is asked again only when the feed's shares move by more than 1e-4 or its temperature by 0.05 K.
+- **At rest it solves nothing.** The table is asked again only when the feed's shares move by more than 1e-4 or its energy by 1.5 J/mol, which is 0.05 K of a gas.
+- **A pure compound that boils on its way** has a step in its enthalpy. The table stands at the step, the off gas carries the energy that is open there, and the slopes are read beside the step.
+- **One answer a feed.** A cycle that got an answer for its feed runs on it, a table or a refusal. A refused feed is not asked again, and the room of its account shuts its valve.
 - **A full product account throttles the feed.** An outlet whose line takes under 98 % of what it is offered bounds the feed to what that line takes. The feed opens at most twofold a cycle, from 0.01 kg/s.
 - **No set pressure:** the unit takes nothing and says so. A new adsorber set starts there.
 
@@ -619,8 +621,8 @@ Alone, the feed metered to the sheet's 2.664 kg/s (`PurifierWorldTest`, headless
 | Hydrogen sulfide, feed to product | 20,792 to 21.5 ppm | the same | the same |
 
 - Tables solved: 1 from the start to the end of the run, 0 of them at rest. Closure over 20 cycles: 1e-18 of the moles that passed, 7e-18 of the energy.
-- The product's and the off gas's lines rest. **The feed's line does not** ("the interval flushed a trace component"): the engine certifies no line in which a trace is being flushed. Candidate cause: the
-  traces in the sheet's stream. A rule of the engine, left as it is; it costs one line's plain step an interval.
+- The product's and the off gas's lines rest. **The feed's line does not** ("the interval flushed a trace component"): the engine certifies no line in which a trace is being flushed. The trace is
+  `crude_pc11` and `crude_pc12`, 2e-26 and 5e-41 of the feed's moles, about 6e-24 and 1.6e-38 mol a flush; the rule is `PassiveIntervalSolver.TRACE_FLUSH_FRACTION`, 1e-24 of a node's amount (measured). A rule of the engine, left as it is; it costs one line's plain step an interval.
 
 With the drum and the purge set to 146 bar, the compressor's flow set as a share of the sheet's product:
 
@@ -632,11 +634,11 @@ With the drum and the purge set to 146 bar, the compressor's flow set as a share
 
 No hold and no swing in any of the three. While the drum still settles its gas moves a little every cycle, so most cycles ask a table (24 in 26 cycles at 70 %, 11 in 26 back at 90 %).
 
-### The page, the plant sheet and the saves
+### The page and the saves
 
 - **Page:** the product pressure first, then flows, hydrogen kept and lost, and hydrogen sulfide in and out; a figure of two beds with the three working nozzles; the streams' compositions at the right.
   Rendered at 464 by 254 and at the 320 by 240 window in both themes (`-Donly=process-equipment-overview-remaining-purifier`); not seen in a client.
-- **DCS:** the set is an "Adsorber" tile with its three ports on the plant sheet, for a placeholder before.
+- **DCS:** none. The kind has no data socket (`EquipmentServices.serviced`), so no tile of it can appear on the plant sheet.
 - **Saves:** the unit and its set are appended inside facts schema 37 and its cycle state inside state format 58, no new number; corpus image `schema-37-purifiers`. A save, a load and a load from the facts alone all run on.
 - **Wire:** `icheme-49`, one field in the fluid menu's controls.
 
@@ -647,6 +649,7 @@ No hold and no swing in any of the three. While the drum still settles its gas m
 - **The adsorber's layout revision rises from 2 to 3.** The set registers at the foot of its first bed, so one cell turns from inside to shell; nozzles and boxes stay. A placed set refreshes itself.
 - **The regeneration gas inlet carries nothing** and is not on the page. A pipe laid to it stays closed.
 - **The set pressure is a stored fact, not yet a controller's handle.** A control loop cannot move it.
+- **No tile on the plant sheet** until the adsorber gets a data socket. The tile written first was taken out again.
 
 ### Tests
 
@@ -654,7 +657,18 @@ Run on this package with the batch branch (main 0.44.10) merged in: the 1,085 li
 `HydroLoopWorldTest`, fault 12, red until the step is mended.
 
 The first run also found the adsorber's layout without its new revision (`EquipmentLayoutGoldenTest`) and a tutorial line of over 14 words (`TutorialTextTest`). Both are fixed and passed in the second.
-GameTest batches `hydro-purifier` and `hydro-reactor` pass, before the merge. `PurifierWorldTest` (12 s) runs in `holdGates`. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit.
+**The review's findings, fixed after that:**
+
+| Finding | What was wrong | Now | Test |
+|---|---|---|---|
+| Apply never sent the product pressure | the screen's rule listed the sets by hand and lacked this one, so no player could start the unit | `Controls.sentByApply` answers for every set | `ControlsApplyTest` goes over the record's own components: a new one with no answer fails it |
+| Liquid propane, flashing water or liquid carbon dioxide stopped the three lines for good | the table read its own feed up to 1 K off, over its 0.05 K, and was asked for ever | the table serves its own job exactly; one answer a feed | `PurifierTableTest`; `PurifierWorldTest`: propane leaves at 274.9 K, water at 425.0 K, one table each |
+| With a table refused the feed's account grew without a bound | the intake read the outlets alone | times the account's own room | `PurifierWorldTest`: the account stands over 40 cycles, no table asked in them |
+
+Picks after these fixes: the 326 lines named since `7c1a2cefe`, which hold P3b's tests too, all of them in `test`, `holdGates` and `columnGates`; two fail, both R-502 headless on
+fault 13 (P3b below). `HydroLoopWorldTest` was named and left out of the run: it is red on fault 12, which nothing here touches. The page's Apply was not seen in a client.
+
+GameTest batches `hydro-purifier` and `hydro-reactor` pass. `PurifierWorldTest` (12 s) runs in `holdGates`. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit.
 
 ## P3b. R-401, R-501 and R-502 alone, headless and in the game
 
