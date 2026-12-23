@@ -761,26 +761,49 @@ public class HydroUnitRig {
     /** By boundary, what its last interval that moved something carried: the sulfur in its oil and its hydrogen sulfide's, kg/kg of the stream. */
     private final Map<Long, double[]> sulfur = new HashMap<>();
 
-    /** Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick. */
+    /**
+     * Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick.
+     * An edit runs a network to its tick and replaces it before the next call, so each interval is booked as it is published too:
+     * U-300's feed switched off ran 55 ticks that way, 250 kg of oil. The network that replaces another of the same lines carries
+     * its last interval on, so what a boundary moved is booked by the boundary's own last tick.
+     */
     public void book() {
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
+        if (!watching) plant.world.observe((snapshots, timings) -> book(snapshots));
+        watching = true;
+        var now = plant.world.diagnosticSnapshots();
+        book(now);
+        var ids = now.stream().map(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot::id).collect(java.util.stream.Collectors.toSet());
+        bookedTo.keySet().retainAll(ids);
+        crossed.keySet().retainAll(ids);
+    }
+
+    private boolean watching;
+    /** By boundary, the last tick booked. */
+    private final Map<Long, Long> crossedTo = new HashMap<>();
+
+    private void book(List<com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot> snapshots) {
+        for (var snapshot : snapshots) {
             var result = snapshot.lastResult().orElse(null);
             long to = snapshot.clock().committedTick();
-            if (result == null || !(result.advancedSeconds() > 0) || Long.valueOf(to).equals(bookedTo.put(snapshot.id(), to))) continue;
+            if (result == null || !(result.advancedSeconds() > 0) || to <= bookedTo.getOrDefault(snapshot.id(), Long.MIN_VALUE)) continue;
+            bookedTo.put(snapshot.id(), to);
             var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
             var rates = new HashMap<Long, Double>();
+            var fresh = new java.util.HashSet<Long>();
+            for (var b : result.boundaries()) if (to > crossedTo.getOrDefault(b.nodeId(), Long.MIN_VALUE)) fresh.add(b.nodeId());
+            for (long node : fresh) crossedTo.put(node, to);
             for (var b : result.boundaries()) {
                 var n = b.moles();
                 double kilograms = 0;
                 for (int c = 0; c < n.length; c++) kilograms += n[c] * mass[c];
                 rates.merge(b.nodeId(), kilograms / result.advancedSeconds(), Double::sum);
+                if (!fresh.contains(b.nodeId())) continue;
                 total.merge(b.nodeId(), kilograms, Double::sum);
+                if (com.wormzjl.icheme.runtime.fluid.UnitPorts.owner(b.nodeId()) == 0 && ends.values().stream().noneMatch(at -> tools.id(at) == b.nodeId())) elsewhere.merge(b.kind().name(), kilograms, Double::sum);
             }
             crossed.put(snapshot.id(), rates);
             carried(snapshot.id(), result, rates);
         }
-        bookedTo.keySet().removeIf(id -> plant.world.diagnosticSnapshots().stream().noneMatch(s -> s.id() == id));
-        crossed.keySet().retainAll(bookedTo.keySet());
     }
 
     private void carried(long network, com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result, Map<Long, Double> rates) {
@@ -810,6 +833,34 @@ public class HydroUnitRig {
         var s = sulfur.get(tools.id(ends.get(stream)));
         return s == null ? Double.NaN : s[1];
     }
+
+    /** What {@code accounts} hold, kg: a unit's ports keep a cycle's flow or more between its networks and its own cycle. */
+    double accounts(List<com.wormzjl.icheme.runtime.fluid.DesalterUnit.Held> accounts) {
+        var mass = plant.world.model().molecularWeights();
+        double sum = 0;
+        for (var held : accounts) {
+            var n = held.account().moles();
+            for (int c = 0; c < n.length; c++) sum += n[c] * mass[c];
+        }
+        return sum;
+    }
+
+    /** What the lines' junctions hold, kg: no stock, filled and dropped by an edit unbooked (owner's decision D46). */
+    public double inLines() {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+            for (var node : snapshot.graph().reservoirs()) if (node.junction()) for (int c = 0; c < mass.length; c++) sum += node.inventory().moles()[c] * mass[c];
+        }
+        return sum;
+    }
+
+    /** By kind, what the networks booked anywhere but at a supply, a sink or a unit's port, kg: a junction's mint, a vent, a flush. */
+    public Map<String, Double> elsewhere() {
+        return elsewhere;
+    }
+
+    private final Map<String, Double> elsewhere = new java.util.TreeMap<>();
 
     /** What the plant's column holds in its accounts, kg; 0 while it stands. */
     public double columnHeld() {
