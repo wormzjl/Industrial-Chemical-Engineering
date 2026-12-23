@@ -211,3 +211,48 @@ New tests: two each in `PhaseNamingTest`, `FlowsheetUnitsTest` and `BedCycleCons
 ### Not done
 - No game was started, and no GameTest, regression step or campaign was run: the picker marks all three as due for the final lane.
 - The code guide is not updated (`equilibrium-engine.md` lines 80, 109 and 189 to 195, `simulator-units.md` line 260, `trickle-bed.md`): package P9.
+
+## P3a. R-301 alone, headless and in the game
+
+Branch `claude/hydro-p2a-u300-2b648c`, on the batch branch with P1 merged. The diesel reactor at full size and rate makes what the sheet says, in a headless world and in the game.
+No engine code changed.
+
+**Added.** `PlantBuilder.place(shape, design, dx, dy, dz)`: it refuses a shape that is not the design's, because the engine drops such a design's sets in silence. `HydroReactorWorldTest`
+(in `slowGateClasses`) and `HydroReactorGameTests` (batch `hydro-reactor`). Both take the reactor, its catalyst states, its streams, bores and limits as one record, so P3b adds cases only. The
+streams at R-301's nozzles are those of the stored U-300 case.
+
+**Measured** (oil 22.71 kg/s at 608 K; gas 0.632 kg/s at 533 K; quench 0.085 kg/s; outlet 50 bar)
+
+| | Sheet, fresh | Headless, fresh | Game, fresh | Sheet, 1,000 h | Headless, 1,000 h |
+|---|---|---|---|---|---|
+| Rise, zone 1 / 2, K | 8.397 / 4.285 | 8.394 / 4.280 | 8.390 / 4.268 | 6.861 / 2.887 | 6.861 / 2.886 |
+| Sulfur in the oil, ppm | 0.075 | 0.076 | 0.077 | 4.30 | 4.31 |
+| Bed mean, K | 585.87 | 585.87 | 585.86 | 584.02 | 584.02 |
+| Pressure drop, bar | 1.436 | 1.436 | 1.430 | 1.439 | 1.439 |
+
+- Closure over 20 cycles, per unit of what passed the nozzles: moles 4e-17, energy 5e-17, tags 8e-16. No account overdrawn or clamped.
+- No held island. No `DRY_ZONE`, `TABLE_REFUSED` or `EFFLUENT_FULL` in any watched cycle. No new table was asked in the 20 headless cycles.
+- The game's ppm is the feed's sulfur times the share not removed; the headless figure is read from the effluent itself.
+- The 1,000 h states come from `BedLife` on the same inlets, one bed solve every 100 h, as the sheet's `age_hours` does. The test's own solve of the fresh bed equals the stored sheet's.
+- In the game the zones took 123 and 228 items, their whole capacity. The catalyst went in before any supply opened.
+
+**What the sheet does not show**
+
+- The packed beds' drop stands at the inlets as a step: feed and hydrogen enter at 51.4 bar, quench at 51.0. The gas loop's 54 bar leaves 2.6 bar for its valve and line, the oil's 65.2 bar 13.8.
+- The effluent is 92.3 % gas by volume at the nozzle (fresh; 92.5 % at 1,000 h), within 2e-5 from cycle to cycle. The feed is liquid and does not slug: its flow is equal in every cycle.
+- The feed, hydrogen and quench lines come to rest. The effluent's line never does: its flow still moves by about 3e-4 of itself in 4,000 ticks. The `claude/desalter-rest` batch changes this.
+- The first table in the game was solved on a part flow (drop 0.06 bar), so zone 1 read 5.5 K at first and the bed raised `LOW_WETTING`. The next tables brought it to its steady state.
+- A flow valve fitted from code needs `legacyInstalled(id, PRESSURE_VALVE)` before `installLocalFlowmeter`, as `ControlExamples` does. Without it the flowmeter's mount is refused as occupied.
+
+**Fault found, not fixed here: the accounts' logs grow while the inlet lines rest**
+
+- Expected: a steady reactor keeps a constant amount between two cycles, under the 32,768 B gate of `ReactorMemoryTest`.
+- Found (measured): 43,160 B at tick 6,000 and 95,000 B at tick 18,000. Without the logs, 17,264 B at both.
+- Cause (read): `LoggedUnitCut.prune` keeps entries back to a reader's last planned start, and a line at rest plans nothing.
+- The fix is on `claude/desalter-rest` (`81782fc93`). The test for it waits for that batch, by the main thread's decision. Until then R-301's bytes are printed, not gated.
+
+**Tests.** Since the merged batch head `763ee8200` the picks are three classes: `HydroReactorWorldTest` 2, `HydroDieselUnitTest` 8, `V3StripperStartTest` 9 tests, all passed. U-300's
+1,000 h sizing was run once more by name after P1 and passed: P1 moved none of its constants. GameTest batch `hydro-reactor`: 1 of 1 passed. The first two runs failed on the test's own code
+(a stream that states no contents; the flowmeter above).
+
+**Not verified.** The 1,000 h catalyst in the game. The start's length in play time: that server runs its ticks faster than the table's worker, so its 2,700 ticks say nothing of a player's world.
