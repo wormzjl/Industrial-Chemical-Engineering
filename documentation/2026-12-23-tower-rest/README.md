@@ -11,3 +11,4 @@ Owner, 2026-12-23: "Do this task here: Let a steady cooling tower's lines rest",
 ## History
 
 - 2026-12-23: built on branch `claude/tower-rest` from `claude/desalter-rest`, which must merge first or with it (its port rule is corrected there, `cb1db7899`); code `e0c6a65df`. Measured in the column test world over 20,000 ticks; affected tests and 30 server tests pass. Not merged; no final lane yet.
+- 2026-12-23: merged into `main` as 0.44.9 with the desalter rest batch (owner: "Merge both"); translation commit `72eae4077`; the final lane passed on `eded09150`.

@@ -54,7 +54,8 @@ A desalter in an existing world gives about a fifth less oil for its first cycle
 - The world was measured before item 6. The committed code, run at the game's own pace for 12,000 ticks, gives all 91 flowing devices within 0.09 % of it and the same rest share (53 %).
 - The desalter's page drawn from the shipped code (`DesalterPrototypes`): running, no field, no wash water.
 - Time is not compared: another program loaded the machine during the runs. The solvers' allocation over the first 12,000 ticks equals 0.44.8's (9.0 GB); the gain comes as the plant settles.
-- Not done: the final lane, the translation commit, a look in a client.
+- The final lane, once, on `eded09150` (this batch and the tower rest): 2,803 tests and 199 server tests, none failed; chain-100 exact; the campaign's watch seeds hold where the last stored lane (0.44.8) held, at the same ticks (cold 16 of 18 clean, bundled 14 of 14, coking 30 of 36). Translation commit `72eae4077`.
+- Not done: a look in a client.
 
 ## Open, for the owner
 

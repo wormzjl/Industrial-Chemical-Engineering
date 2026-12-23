@@ -40,7 +40,8 @@ Ruled out by measurement: a correction spread over many cycles (2 % of the balan
 - `CoolingTowerRuntimeTest.aTenMegawattTowerHoldsItsLevelAndItsDissolvedSolids` now also counts rest: once the fill has settled, the makeup line is awake in none of 120 cycles and the outfall in 6. It also loads the saved tower and finds the same plan at every port, bit for bit.
 - `CoolingTowerRuntimeTest.anEmptyBasinFillsThroughItsMakeupAtItsLinesRate` read the accounts before it brought the resting lines up to date and found 0.36 kg missing; the reading order is corrected, the bound is the same (1e-9 of the flow).
 - Server tests by name: 30 in 24 batches (the list of the desalter batch: columns, boilers, kettles, towers, reactor, catalyst, control loops, plant sheet, saves, views), all passed.
-- Not done: the final lane, a look in a client. Tutorial: no change. Single-use tools: none added.
+- The final lane, once, on `eded09150` (this batch and the desalter rest): 2,803 tests and 199 server tests, none failed; chain-100 exact; the campaign's watch seeds hold where the last stored lane (0.44.8) held, at the same ticks (cold 16 of 18 clean, bundled 14 of 14, coking 30 of 36).
+- Not done: a look in a client. Tutorial: no change. Single-use tools: none added.
 
 ## My choices, open to veto
 
