@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.thermo.phase.CubicPhaseEvaluator;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -69,7 +70,8 @@ final class RanPlans {
     private static boolean listed(PassiveNetwork.Reservoir node, FluidThermodynamics model, FluidThermodynamics own) {
         var held = new HashSet<String>();
         IslandSets.held(node, model, held);
-        return new HashSet<>(own.components()).containsAll(held);
+        // Water stands apart from the list: an island is wet or dry.
+        return (!held.remove(CubicPhaseEvaluator.WATER) || own.wet()) && new HashSet<>(own.compounds()).containsAll(held);
     }
 
     /** The law {@code built} fills on, {@code ran} the one its device last ran on or null, {@code edited} whether this edit changes the device. */
