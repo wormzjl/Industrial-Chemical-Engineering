@@ -24,14 +24,19 @@ import java.util.Objects;
  * <p>An outlet's {@code tags} (batch 2026-11-16-solute-reaction-system, WP7a) are its account's tags as of the fence on the
  * island's tag axis, for the {@code moles} given (the generator holds them in the same ratio to its moles): what the outlet
  * supplies. Null: the default profile on its moles.</p>
+ *
+ * <p>{@code watched} (batch 2026-12-23-engine-rest-rhythm): the port's unit asks {@code PassiveStepSolver.stands} again after
+ * every cycle and wakes the island where it says no, so the generator may stand while the account's makeup moves within the
+ * deadband of its own. Otherwise it stands only where nothing moved.</p>
  */
-public record PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most) {
+public record PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most,boolean watched) {
     /** The sensor a valve the column works reads: the column's own measurement, so the valve regulates without a flowmeter. */
     public static final java.util.UUID COLUMN_SENSOR=new java.util.UUID(0x636f6c756d6e0000L,1);
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles){this(node,valve,massTarget,temperature,moles,SolidInventory.EMPTY);}
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids){this(node,valve,massTarget,temperature,moles,solids,Double.NaN);}
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy){this(node,valve,massTarget,temperature,moles,solids,enthalpy,null);}
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags){this(node,valve,massTarget,temperature,moles,solids,enthalpy,tags,Double.POSITIVE_INFINITY);}
+    public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most){this(node,valve,massTarget,temperature,moles,solids,enthalpy,tags,most,false);}
     public PortPlan {
         Objects.requireNonNull(solids);
         if(Double.isInfinite(enthalpy)||!Double.isNaN(enthalpy)&&moles==null)throw new IllegalArgumentException("An enthalpy is finite and an outlet's");
@@ -46,7 +51,7 @@ public record PortPlan(long node,long valve,double massTarget,double temperature
     }
     @Override public double[] moles(){return moles==null?null:moles.clone();}
     @Override public boolean equals(Object o){return o instanceof PortPlan p&&node==p.node&&valve==p.valve&&massTarget==p.massTarget&&temperature==p.temperature&&java.util.Arrays.equals(moles,p.moles)&&solids.equals(p.solids)
-            &&Double.doubleToLongBits(enthalpy)==Double.doubleToLongBits(p.enthalpy)&&Objects.equals(tags,p.tags)&&most==p.most;}
+            &&Double.doubleToLongBits(enthalpy)==Double.doubleToLongBits(p.enthalpy)&&Objects.equals(tags,p.tags)&&most==p.most&&watched==p.watched;}
     @Override public int hashCode(){return Objects.hash(node,valve,massTarget,temperature,solids)*31+java.util.Arrays.hashCode(moles)+(byEnthalpy()?Double.hashCode(enthalpy):0)+Objects.hashCode(tags)+Double.hashCode(most);}
     /** Whether the outlet stands at {@link #enthalpy} rather than at its temperature. */
     public boolean byEnthalpy(){return !Double.isNaN(enthalpy);}

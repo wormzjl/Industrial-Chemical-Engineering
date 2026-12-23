@@ -353,6 +353,89 @@ class ColumnRunTest {
         world.runTo(world.ledger.onlineTick()+1000);
         assertTrue(world.coordinator.presentation(water).clock().committedTick()>wake+r.ops().fence(),"it solves on past the cycle that waited on it");
     }
+    /** The islands at {@code r}'s feed, its product and its condenser's water. */
+    private static List<Long> neighbours(Rig r){return List.of(r.world().registry.owner(r.feed()),r.world().registry.owner(r.product()),r.world().registry.owner(r.waterSource()));}
+    /** Runs {@code r} until every neighbour rests, by {@code latest}. */
+    private static void rest(Rig r,long latest,String message) {
+        var world=r.world();world.runTo(world.ledger.onlineTick()+200);
+        while(!neighbours(r).stream().allMatch(world.coordinator::certified)) {
+            assertTrue(world.ledger.onlineTick()<latest,()->message+": "+neighbours(r).stream().map(i->i+" "+world.coordinator.certified(i)+" "+world.coordinator.certificationRefusal(i)).toList());
+            world.runTo(world.ledger.onlineTick()+10);
+        }
+    }
+    /** The start of the interval each neighbour's certificate replays: the same for as long as it rests. */
+    private static List<Long> resting(Rig r) {
+        return neighbours(r).stream().map(i->r.world().coordinator.observe(i).certificate().map(IslandCoordinator.Certified::sinceTick).orElse(-1L)).toList();
+    }
+    /**
+     * A running column's cycles wake a neighbour only where they moved what its plan reads (batch 2026-12-23-engine-rest-rhythm):
+     * at a steady feed the feed's, the product's and the condenser water's islands rest over most cycles, which still take the
+     * set feed and book every mole and joule. A resting line's flow stands within a thousandth of the column's, so an account
+     * drifts by the difference until its plan is a thousandth off, some twenty to a hundred cycles, and that cycle wakes its
+     * island. A halved feed wakes the feed's island as of the next cycle's own tick, and the three rest again at the new rate.
+     * Before, each cycle woke all three, so none ever rested.
+     */
+    @Test void aSteadyColumnsNeighboursRestOverItsCyclesAndWakeWhereACycleMovesThem() {
+        openOutlet=true;
+        var r=rig(0,null,false,false,true);var world=r.world();var ops=r.ops();int m=world.model.componentCount();
+        double[] plan={Double.NaN};ops.feedPlans(u->plan[0]);
+        rest(r,30_000,"a steady column's neighbours rest");
+        double cycleFeed=.5*world.model.time().seconds(ColumnOperation.CYCLE_TICKS),before=world.ledger.column(r.unit()).totals().taken().total();
+        long from=ops.run(r.unit()).nextCycle;int[] rested=new int[3];
+        for(int c=0;c<200;c++) {
+            world.runTo(world.ledger.onlineTick()+ColumnOperation.CYCLE_TICKS);
+            var islands=neighbours(r);for(int k=0;k<rested.length;k++)if(world.coordinator.certified(islands.get(k)))rested[k]++;
+        }
+        assertEquals(200,(ops.run(r.unit()).nextCycle-from)/ColumnOperation.CYCLE_TICKS,"the cycles ran");
+        for(int k=0;k<rested.length;k++)assertTrue(rested[k]>=160,"at rest after most of 200 cycles, the feed's, the product's and the water's islands: "+Arrays.toString(rested));
+        assertEquals(200*cycleFeed,world.ledger.column(r.unit()).totals().taken().total()-before,1e-3*200*cycleFeed,"at the set feed");
+        rest(r,world.ledger.onlineTick()+5_000,"at rest together");var at=resting(r);
+        // The set feed halves between two cycles: the feed's island solves again from the next cycle's tick.
+        plan[0]=.25;
+        long cycle=ops.run(r.unit()).nextCycle,feed=world.registry.owner(r.feed());
+        world.runTo(cycle-1);assertEquals(at,resting(r),"nothing wakes before the cycle");
+        world.runTo(cycle+1);
+        assertFalse(world.coordinator.certified(feed),"the cycle woke the feed's island");
+        assertEquals(cycle,world.coordinator.observe(feed).clock().committedTick(),"it solves from the cycle's tick");
+        world.runTo(cycle+2000);
+        rest(r,cycle+30_000,"they rest again at the new feed");
+        before=world.ledger.column(r.unit()).totals().taken().total();
+        world.runTo(world.ledger.onlineTick()+20*ColumnOperation.CYCLE_TICKS);
+        assertEquals(20*cycleFeed/2,world.ledger.column(r.unit()).totals().taken().total()-before,2e-3*20*cycleFeed/2,"at the halved feed");
+        closes(r.counting(),world.ledger.column(r.unit()),r.feed(),r.product(),m);
+        double removed=-world.ledger.column(r.unit()).totals().condenser(),water=r.counting().heat.getOrDefault(PhysicalFluidTopology.sideIdentity(r.tube()),0.);
+        double owed=world.coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(r.tube()),PhysicalFluidTopology.sideIdentity(r.shell()),world.ledger.onlineTick());
+        assertEquals(removed,water+owed,1e-6*removed,"the water took the condenser's heat or is owed it");
+        assertEquals(0,ops.clamped(),"no account's clamp made moles");
+        assertTrue(world.held.isEmpty(),"no island held: "+world.held);
+    }
+    /** What a resting neighbour's plan read is saved with it: a loaded world's cycles leave it at rest as long as the saving world's do, and both book the same bits. */
+    @Test void aRestingNeighbourStaysAtRestOverALoad() {
+        openOutlet=true;
+        var r=rig(0,null,false,false,true);var world=r.world();
+        world.runTo(20_000);rest(r,60_000,"the settled neighbours rest");
+        // The islands first, as a save reads them: a resting one books its replay up to now into the column's accounts.
+        var islands=world.entries();var at=resting(r);
+        var saved=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(world.ledger.snapshot()),world.ledger.onlineTick(),k->world.model);
+        var again=new EventPathWorld(1,saved,islands);
+        var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);
+        // The heat in transit is a fact of the world, restored with it.
+        world.coordinator.transits().forEach(again.coordinator::transit);
+        again.coordinator.ports(ops);ops.refresh();again.columns=ops;
+        var loaded=new Rig(again,ops,r.counting(),r.unit(),r.feed(),r.product(),r.tank(),r.steamSource(),r.waterSource(),r.tube(),r.shell(),r.waterValve(),r.utilitySource(),r.utilityTube(),r.utilityShell(),r.utilityValve(),r.fanSide(),r.motor(),r.stores(),r.shafts(),r.source());
+        assertEquals(at,resting(loaded),"they rest as saved");
+        long cycle=ops.run(r.unit()).nextCycle;double before=again.ledger.column(r.unit()).totals().taken().total();
+        for(int c=1;c<=40;c++) {
+            long end=world.ledger.onlineTick()+ColumnOperation.CYCLE_TICKS;world.runTo(end);again.runTo(end);
+            assertEquals(resting(r),resting(loaded),"the same islands rest in the world that ran on and in the loaded one, "+c+" cycles later");
+        }
+        assertEquals(40,(ops.run(r.unit()).nextCycle-cycle)/ColumnOperation.CYCLE_TICKS,"the loaded column's cycles ran");
+        var ran=world.ledger.column(r.unit()).totals();var reloaded=again.ledger.column(r.unit()).totals();
+        assertTrue(reloaded.taken().total()>before,"it took its feed");
+        assertArrayEquals(ran.taken().moles(),reloaded.taken().moles(),"both took the same feed");
+        assertArrayEquals(ran.produced().moles(),reloaded.produced().moles(),"and made the same products");
+        assertEquals(0,ops.clamped(),"no account's clamp made moles");
+    }
     /** What the ports carried after Stop was pressed and before their event committed is booked (merge review, finding 4). */
     @Test void aStopBooksWhatItsPortsCarryUntilTheyLeave() {
         var r=rig(0);var world=r.world();var ops=r.ops();var counting=r.counting();long unit=r.unit();int m=world.model.componentCount();
@@ -2178,6 +2261,8 @@ class ColumnRunTest {
         var two=rig(0,null,false,false,true);two.world().runTo(4000);
         shells=1;feedRate=.25;
         var one=rig(0,null,false,false,true);one.world().runTo(4000);
+        // A resting water island books its heat up to now when it is read, as a save or an event reads it.
+        two.world().coordinator.snapshots();one.world().coordinator.snapshots();
         var u=two.world().ledger.column(two.unit());
         assertEquals(List.of(two.tube(),two.tube()+2),u.condensers());
         double removed=-u.totals().condenser(),taken=0;var each=new ArrayList<Double>();
@@ -2418,8 +2503,9 @@ class ColumnRunTest {
      * F2 of batch 2026-11-27-port-lines-and-desalter-unit: a pumparound's cooler is owed its heat at the duty's rate. On the
      * rig's whole surface (L5: it takes the set 200 W, 400 J/mol at 0.5 mol/s) with the condenser's cooling water beside it,
      * over ten cycles once steady: every read of the cooler's side hands over no more than the rate asked times the slice;
-     * the heat its island books in each slice is the duty within 1 %; its store never passes one cycle and one slice of the
-     * duty. Batch 2026-12-08-flow-valve-pocket-hold, O1: the condenser's water beside it is owed its heat by the same rule,
+     * the heat its island books in each slice, solved or replayed (it rests at the steady duty, batch
+     * 2026-12-23-engine-rest-rhythm: the read it rests on is its last), is the duty within 1 %; its store never passes one
+     * cycle and one slice of the duty. Batch 2026-12-08-flow-valve-pocket-hold, O1: the condenser's water beside it is owed its heat by the same rule,
      * every read handing it at most the rate asked times the slice (before, it read all it was owed at once).
      */
     @Test void aPumparoundCoolerIsOwedItsHeatAtTheDutysRate() {
@@ -2439,37 +2525,40 @@ class ColumnRunTest {
         long tube=PhysicalFluidTopology.sideIdentity(r.utilityTube()),pair=PhysicalFluidTopology.sideIdentity(Math.min(r.utilityTube(),r.utilityShell()));
         double cycle=duty*r.world().coordinator.time().seconds(ColumnOperation.CYCLE_TICKS);
         int n=0;double most=0;
-        for(var read:r.counting().reads.getOrDefault(tube,List.of())) {
-            if(read[0]<from)continue;n++;
+        for(var read:standing(r,tube,from)) {
+            n++;
             double seconds=read[1],transit=read[2],due=read[3],asked=read[4];
             assertEquals(duty,asked,.01*duty,"the rate asked is the duty");
             assertTrue(due<=asked*seconds*(1+1e-9),"the cooler is handed at most its rate over the slice: "+due+" J against "+asked*seconds);
             assertTrue(transit<=cycle+duty*seconds*(1+1e-9),"the store holds at most a cycle and a slice: "+transit+" J against "+(cycle+duty*seconds));
             most=Math.max(most,transit);
         }
-        assertTrue(n>=2,"the cooler was read: "+n);
-        // Each slice's seconds as the read at its start gave them.
-        var secondsAt=new HashMap<Long,Double>();for(var read:r.counting().reads.getOrDefault(tube,List.of()))secondsAt.put((long)read[0],read[1]);
+        assertTrue(n>=1,"the cooler was read: "+n);
         // Each slice's bookings (an island books a slice in its own steps), summed: the duty within 1 % over the slice. On this
         // rig a slice is one cycle (100 ticks, 5 s), so the cut does not bind here; aPumparoundCoolersCutHandsALumpOutAtTheRate
         // covers the cut, and the world's 4 s slices on 20 s cycles are world run 3's.
-        var bySlice=new TreeMap<Long,Double>();
-        for(var slice:r.counting().slices.getOrDefault(pair,List.of()))if(slice[0]>=from)bySlice.merge((long)slice[0],slice[2],Double::sum);
+        var bySlice=new TreeMap<Long,Double>();var ends=new HashMap<Long,Long>();
+        for(var slice:r.counting().slices.getOrDefault(pair,List.of()))if(slice[0]>=from){bySlice.merge((long)slice[0],slice[2],Double::sum);ends.merge((long)slice[0],(long)slice[1],Math::max);}
         for(var e:bySlice.entrySet()) {
-            Double length=secondsAt.get(e.getKey());
-            assertNotNull(length,"a read at the slice's start "+e.getKey());
+            double length=r.world().coordinator.time().seconds(ends.get(e.getKey())-e.getKey());
             assertEquals(duty,e.getValue()/length,.01*duty,"each slice books the duty: "+e.getValue()+" J over "+length+" s");
         }
         assertTrue(bySlice.size()>=3,"the cooler's island booked: "+bySlice.size());
         // The condenser's water is owed its heat by the same rule (O1): each read hands it at most the rate asked over the slice.
         int water=0;double apart=0;
-        for(var read:r.counting().reads.getOrDefault(PhysicalFluidTopology.sideIdentity(r.tube()),List.of()))if(read[0]>=from){
+        for(var read:standing(r,PhysicalFluidTopology.sideIdentity(r.tube()),from)){
             water++;double seconds=read[1],due=read[3],asked=read[4];apart=Math.max(apart,Math.abs(read[3]-read[2])/Math.max(1,Math.abs(read[2])));
             assertTrue(due<=asked*seconds*(1+1e-9),"the condenser's water is handed at most its rate over the slice: "+due+" J against "+asked*seconds);
         }
         System.out.printf(Locale.ROOT,"F2_RATE reads=%d slices=%d duty=%.2f W cycle=%.1f J store_most=%.2f J condenser_reads=%d apart=%.3g%n",n,bySlice.size(),duty,cycle,most,water,apart);
-        assertTrue(water>=2,"the condenser's water was read: "+water);
+        assertTrue(water>=1,"the condenser's water was read: "+water);
         closesWithDuties(r);
+    }
+    /** The reads side {@code side} ran on from {@code from}: the one that stood there and every later one. */
+    private static List<double[]> standing(Rig r,long side,long from) {
+        var reads=r.counting().reads.getOrDefault(side,List.of());int first=0;
+        for(int i=0;i<reads.size();i++)if(reads.get(i)[0]<=from)first=i;
+        return reads.subList(first,reads.size());
     }
     @Test void aPumparoundCoolersCutHandsALumpOutAtTheRate() {
         // A lump of five slices handed out in five equal parts, the store at 0 after the fifth.

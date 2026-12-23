@@ -15,15 +15,18 @@ import java.util.function.LongSupplier;
  * the epoch itself only advances while the server runs, so there is no offline progress.
  */
 public final class IslandClock {
+    /** The shortest and the longest cadence a clock may hold, online ticks: 1 s and 20 s of play. */
+    public static final int SHORTEST_CADENCE=20,LONGEST_CADENCE=400;
     private final LongSupplier epoch;
     private final long base;
     private long committedTick,retryAtTick;
     private int cadenceTicks;
+    private final int minimumCadenceTicks;
     private Slice outstanding;
     private int highLoadSamples,lowLoadSamples;
     public record Snapshot(long onlineTick,long committedTick,long retryAtTick,int cadenceTicks) {
         public Snapshot {
-            if(committedTick<0||onlineTick<committedTick||retryAtTick<0||cadenceTicks<20||cadenceTicks>400)throw new IllegalArgumentException("Invalid island clock snapshot");
+            if(committedTick<0||onlineTick<committedTick||retryAtTick<0||cadenceTicks<SHORTEST_CADENCE||cadenceTicks>LONGEST_CADENCE)throw new IllegalArgumentException("Invalid island clock snapshot");
         }
     }
     public record Slice(long startTick,long endTick,long requestId) {
@@ -31,10 +34,18 @@ public final class IslandClock {
         /** The process seconds the slice advances under {@code time}. */
         public double seconds(com.wormzjl.icheme.science.fluid.SimulationTime time){return time.seconds(endTick-startTick);}
     }
-    /** Restores the saved clock on a shared epoch: its online tick reads exactly the saved one now. */
-    public IslandClock(Snapshot saved,LongSupplier epoch) {
+    /** Restores the saved clock on a shared epoch: its online tick reads exactly the saved one now, its cadence is the saved one. */
+    public IslandClock(Snapshot saved,LongSupplier epoch){this(saved,epoch,SHORTEST_CADENCE);}
+    /**
+     * As {@link #IslandClock(Snapshot,LongSupplier)}, on a cadence never below {@code minimumCadenceTicks}: a saved shorter one
+     * is raised to it. The engine publishes each 5 s of play, so a light island solved each second gave nothing a reader
+     * could see for five times the work (batch 2026-12-23-engine-rest-rhythm: more than half the test world's engine time).
+     */
+    public IslandClock(Snapshot saved,LongSupplier epoch,int minimumCadenceTicks) {
+        if(minimumCadenceTicks<SHORTEST_CADENCE||minimumCadenceTicks>LONGEST_CADENCE)throw new IllegalArgumentException("Invalid minimum cadence "+minimumCadenceTicks);
+        this.minimumCadenceTicks=minimumCadenceTicks;
         this.epoch=Objects.requireNonNull(epoch);base=Math.subtractExact(epoch.getAsLong(),saved.onlineTick);
-        committedTick=saved.committedTick;retryAtTick=saved.retryAtTick;cadenceTicks=saved.cadenceTicks;
+        committedTick=saved.committedTick;retryAtTick=saved.retryAtTick;cadenceTicks=Math.max(saved.cadenceTicks,minimumCadenceTicks);
     }
     private long online(){return Math.subtractExact(epoch.getAsLong(),base);}
     public long onlineTick(){return online();}
@@ -112,10 +123,13 @@ public final class IslandClock {
     }
     /** A configuration/event change may justify retrying a held owner before its ordinary backoff expires. */
     public void inputsChanged(){retryAtTick=0;}
-    /** CPU gating is supplied by measurements; elapsed wall time alone is not evidence of CPU saturation. */
+    /**
+     * CPU gating is supplied by measurements; elapsed wall time alone is not evidence of CPU saturation. Three gated samples
+     * in a row lengthen the cadence by a quarter, ten light ones shorten it by a tenth, never below the clock's minimum.
+     */
     public void performanceSample(boolean cpuGated,boolean loadLow) {
-        if(cpuGated){highLoadSamples++;lowLoadSamples=0;if(highLoadSamples>=3){cadenceTicks=Math.min(400,(int)Math.ceil(cadenceTicks*1.25));highLoadSamples=0;}}
-        else if(loadLow){lowLoadSamples++;highLoadSamples=0;if(lowLoadSamples>=10){cadenceTicks=Math.max(20,(int)Math.floor(cadenceTicks*.9));lowLoadSamples=0;}}
+        if(cpuGated){highLoadSamples++;lowLoadSamples=0;if(highLoadSamples>=3){cadenceTicks=Math.min(LONGEST_CADENCE,(int)Math.ceil(cadenceTicks*1.25));highLoadSamples=0;}}
+        else if(loadLow){lowLoadSamples++;highLoadSamples=0;if(lowLoadSamples>=10){cadenceTicks=Math.max(minimumCadenceTicks,(int)Math.floor(cadenceTicks*.9));lowLoadSamples=0;}}
         else{highLoadSamples=0;lowLoadSamples=0;}
     }
 }

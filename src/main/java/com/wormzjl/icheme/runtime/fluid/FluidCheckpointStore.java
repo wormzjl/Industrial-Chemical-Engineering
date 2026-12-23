@@ -414,9 +414,10 @@ public final class FluidCheckpointStore {
         var core=backend.readCore();return core==null?Optional.empty():Optional.of(load(core,models));
     }
     /** Deletes, after an accepted load, every pack the loaded core record does not reference and every temporary file
-     * an interrupted write left: orphans of a crash between a pack and its core record. Returns how many. */
+     * an interrupted write left: orphans of a crash between a pack and its core record. Returns how many. Nothing once this store
+     * has prepared a save: the packs it wrote since are not in the loaded record, and each commit clears its own. */
     public int cleanOrphans() {
-        if(!loaded)return 0;
+        if(!loaded||sequence!=0)return 0;
         var keep=new HashSet<Long>();for(long p:loadedPacks)keep.add(p);int deleted=0;
         try{for(long p:backend.packs())if(!keep.contains(p)){backend.deletePack(p);deleted++;}deleted+=backend.cleanTemporary();}
         catch(IOException failure){IChemE.LOGGER.warn("fluid_checkpoint status=CLEANUP_FAILED detail=orphans stay until the next save",failure);}

@@ -40,6 +40,11 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     /** A value within this share of the one a plan read leaves the plan where it stands (no wake): the valves' own. */
     static final double DEADBAND = PassiveStepSolver.VALVE_DEADBAND;
 
+    /** Whether {@code now} is past the deadband, and {@code trace} in the value's unit, from the value {@code was} a plan read. */
+    static boolean moved(double was, double now, double trace) {
+        return Math.abs(now - was) > DEADBAND * Math.max(Math.abs(now), Math.abs(was)) + trace;
+    }
+
     /** Moles on the world list with their energy, inert solids and tags on the world axis (null untagged): what an account holds, or what moved into or out of it. */
     record Contents(double[] moles, double energy, SolidInventory solids, TagSet tags) {
     }

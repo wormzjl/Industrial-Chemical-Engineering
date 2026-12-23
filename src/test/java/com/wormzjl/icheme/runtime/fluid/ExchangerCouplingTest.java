@@ -973,6 +973,35 @@ class ExchangerCouplingTest {
         for(long island:new long[]{a.hotIsland,a.coldIsland})assertEquals(a.island(island).clock(),b.island(island).clock(),"island "+island+"'s clock");
     }
     /**
+     * A resting side whose island is a unit's port replays to the unit's next cycle and no further
+     * ({@link IslandCoordinator.Ports#replayThrough}), so its partner's slice past that cycle waits for it instead of reading the
+     * side, and the heat it booked, short of the slice's start (batch 2026-12-23-engine-rest-rhythm: a running column's
+     * neighbours rest now, a crude line beside a resting product line among them). A wake dated past the cycle waits with it.
+     */
+    @Test void aCoupledSideWaitsForTheCycleItsRestingPartnerStandsAt() {
+        var rig=waterPair(100,100,CertificatePolicy.defaults());
+        for(int i=0;i<240&&!certified(rig);i++)rig.run(5);
+        assertTrue(certified(rig),"the pair certifies");
+        long t=rig.epoch[0];long[] cycle={t+50};
+        rig.coordinator.ports(new IslandCoordinator.Ports() {
+            public boolean ready(long island,PassiveNetwork graph,long start){return true;}
+            public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice){return Map.of();}
+            public void booked(long island,PassiveNetwork graph,long start,long end,PassiveIntervalSolver.Result result){}
+            @Override public long replayThrough(long island,PassiveNetwork graph,long committed){return island==rig.coldIsland?cycle[0]:Long.MAX_VALUE;}
+        });
+        rig.coordinator.controlsMoved(List.of(rig.hotIsland));
+        rig.ticks(300);
+        assertEquals(t+101,rig.island(rig.hotIsland).clock().committedTick(),"the hot side's slice at t + 101 waits for the cold side's unit");
+        assertFalse(rig.coordinator.movedAt(rig.coldIsland,t+80),"a wake past the cycle waits for it");
+        assertTrue(rig.island(rig.coldIsland).certificate().isPresent(),"and leaves the cold side at rest");
+        assertEquals(t+50,rig.island(rig.coldIsland).clock().committedTick(),"at the cycle's tick");
+        // The cycle runs, and the unit has its ports weighed again.
+        cycle[0]=Long.MAX_VALUE;rig.coordinator.reconsiderShaftInput(rig.coldIsland);
+        rig.ticks(1);
+        assertTrue(rig.island(rig.hotIsland).clock().committedTick()>t+101,"the hot side solves on");
+        assertTrue(rig.replays.get(rig.coldIsland).stream().anyMatch(s->s.get(1)==t+101),"it read the cold side as of its slice's start: "+rig.replays);
+    }
+    /**
      * The coupling's wake gate (codebase review R-ST4, item 4), with certificates on: the water pair run twice to rest, then
      * its hot inlet stepped from 90 °C to 100 °C at the same tick t in both, every job of the second run taking 7 ticks more
      * from there. The hot side's first commit, of [t, t + 100), moves the stream its certified cold side read: decision D4

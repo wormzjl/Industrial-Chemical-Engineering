@@ -6,7 +6,7 @@ Six reviews (column solver and flowsheet; server, world and control; client; flu
 
 ## Result
 
-The column test world (39 islands, about 1,950 devices, 20,824 equipment cells), 6,000 ticks on a dedicated server, `tools/column-soak`. CPU and garbage over the 300 s after its start; live heap by class histogram at tick 5,000. One pair, machine otherwise idle.
+The column test world (39 islands, about 1,950 devices, 20,824 equipment cells), 6,000 ticks on a dedicated server, `tools/column-soak`. CPU and garbage over the 300 s after its start; live heap by class histogram at tick 5,000. One pair, machine otherwise idle. The world held the crude unit and the control yard, not the vacuum unit; the same comparison with it is in [the engine rest rhythm review](../2026-12-23-engine-rest-rhythm/ENGINE_REST_RHYTHM_REVIEW.md).
 
 | | Before (0.44.5) | After | Change |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Tried and dropped: the kernel's loops written by hand for vector instructions we
 - The affected classes `select` picks since 0.44.5 (1,362 picks: `test`, `holdGates`, `columnGates`, `equipmentGates`): 6,404 results, none failed.
 - 191 GameTests in 158 batches by name on the final source, all passed.
 - The test world three times (above), no island held.
-- Not run: the final lane with its chain-100 regression and campaign. Not seen: the client in game (Tags page and trend picker, a flowsheet with an alarm, sight glasses, cable glands, fans, nameplates).
+- The final lane ran on the head of the next batch, which holds this one ([its review](../2026-12-23-engine-rest-rhythm/ENGINE_REST_RHYTHM_REVIEW.md)): passed, chain-100 exact, the campaign's holds unchanged. Not seen: the client in game (Tags page and trend picker, a flowsheet with an alarm, sight glasses, cable glands, fans, nameplates).
 - Kernel bench, old against new: stability test 33 to 38 % faster on a crude or a full list and 12 % on two compounds; a plain evaluation 3 to 9 % slower; evaluation with derivatives 3 to 5 % faster on the lists and 24 % slower on two compounds (0.06 µs).
 
 ## Left for the owner

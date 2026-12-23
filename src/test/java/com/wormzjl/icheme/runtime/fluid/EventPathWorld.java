@@ -105,7 +105,7 @@ class EventPathWorld {
             public void refused(UUID event,String reason){}
             public void committed(Set<Long> removed,Set<Long> recompiled){committedRemovals.add(removed);if(columns!=null)columns.committed();}
         });
-        for(var island:islands)coordinator.register(island.snapshot(),island.compounds()==null?model:model.on(island.compounds()));
+        for(var island:islands)coordinator.register(island.snapshot(),island.key().on(model));
         registry.flowmeters(flowmeters);registry.load();
         // The cut desalters (the island cut), wired as FluidWorldAuthority wires them; a test that sets its own ports replaces them.
         cut=new DesalterCut(ledger,coordinator,registry::portOwner,model);coordinator.ports(cut);

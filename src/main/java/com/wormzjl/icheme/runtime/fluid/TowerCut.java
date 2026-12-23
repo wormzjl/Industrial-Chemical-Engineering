@@ -220,7 +220,7 @@ public final class TowerCut extends UnitCut {
             var takes=u.gives(port)?coordinator.portReaders(-port):Map.<Long,Double>of();
             for(var read:coordinator.portReaders(port).entrySet()) {
                 double was=read.getValue();Double take=takes.get(read.getKey());
-                if(Math.abs(now-was)>DEADBAND*Math.max(now,was)+TRACE_KG/cycle||take!=null&&held<take)coordinator.portWake(read.getKey(),tick);
+                if(moved(was,now,TRACE_KG/cycle)||take!=null&&held<take)coordinator.portWake(read.getKey(),tick);
             }
             Long island=owner.apply(port);if(island!=null)coordinator.reconsiderShaftInput(island);
         }

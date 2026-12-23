@@ -140,13 +140,23 @@ a product or a utility side after one cycle plus how late its island is. The bat
   nothing. A cycle's first tick is the next multiple of `CYCLE_TICKS`, staggered by the unit's id; it is scheduled on
   `IslandScheduler.Kind.COLUMN_CYCLE`. `booked` only records that a port's island booked while a cycle was due; a cycle
   never runs inside an island's materialisation.
-- A cycle or an owe that moves a port's or a utility side's plan wakes its island at the tick the new plan starts (the
-  cycle's or the owe's tick plus the fence, its own tick; `wakes`, keyed by tick). `due` acts on the wakes first and
-  again after each cycle, before the next cycle's wait can materialise a certified island past them; so does every
-  `decide`; `wake` repeats while a pass acts, since a materialisation's bookings add wakes at or before now. Each wake
-  goes through `IslandCoordinator.movedAt`, which materialises a certified island to the wake's tick and ends its
-  certificate there; a wake for an awake island behind its tick is kept until the island gets there. `schedule` takes
-  the next wake after now (`higherKey`).
+- A cycle wakes a neighbour only where it moved what the neighbour's last plan read (`woken`, called for every port and
+  utility side at the end of each cycle, `levels`): by more than `UnitCut.DEADBAND`, the thousandth the cut units use
+  (`UnitCut.moved`). A plan's read is state of its island (`IslandCoordinator.portRead`, saved with it), so a rest
+  outlives a load and slow drift adds up against the plan the island rests on. What is compared:
+  - an inlet: its mass target (`inletTarget`);
+  - an outlet: its give rate (`giveRate`), and whether the generator its island holds may stand for the plan of the coming
+    cycle (`stands`, by the solver's own `PassiveStepSolver.stands`, below; any solid counts as moved);
+  - a utility side: the heat the cycle hands it (`handed`, the arithmetic of `heatRead` and `owed` as of the cycle).
+  A new table, an island that read nothing yet and a side whose unit stopped (`refresh`) wake without a comparison.
+- A resting line's flow is frozen within a thousandth of the column's, so an account drifts slowly and wakes its island
+  every 20 to 100 cycles; it settles and rests again. What a start leaves in an outlet's account washes out at 8 % of
+  itself a cycle (the account holds twelve cycles of its give), so a product's line rests first after about a hundred
+  cycles (8 minutes), and a column fed by another later still.
+- Each wake is dated at its cycle's tick (`portWake`, `flushPortWakes`, `IslandCoordinator.movedAt`): a certified island is
+  materialised to that tick and its certificate ended there; an awake one behind it keeps the wake until it gets there.
+  `due` acts on the wakes first and again after each cycle, and so does every `decide`. A certified neighbour replays to the
+  column's next cycle and not past one that has not run (`replayThrough`), and is weighed again after it (`reweigh`).
 - A solve the service refuses (its queue full) is held (`Run.heldJob`, the unit in `refusedSolves`) and asked again at
   every decision point (`resend`) until it is taken; the cycle at its apply tick waits in `applied`, as it waits for a
   slow solve.
@@ -175,7 +185,8 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   `LEAST_CYCLES` (a thousandth) of the design feed at that molar mass is no stream and plans 0, so a full account's valve
   closes instead of regulating a vanishing target (at a fence of 0 the gain only approaches 0). An empty account meters at
   the design feed's molar mass (water for steam); with none the rate is 0 and the status says so.
-- Outlet (`outletPlan`): `available` less credits after the fence; rate = produced × clamp(mass/aim, 0, 2), capped by
+- Outlet (`outletPlan`): `available` less credits after the fence; rate = produced × clamp(mass/aim, 0, 2) with the mass
+  the last cycle left (`giveRate`, logged as the outlet's `Level`, so every slice of a cycle plans one rate), capped by
   mass/seconds × `TAKE_MARGIN` (`PortAccounts.outletRate`; the plan carries that bound as `PortPlan.most`, and a standing
   valve target within the deadband stands only where it is not above it). An account holding `TRACE_KG` or less plans 0, and so does one under
   `LEAST_CYCLES` (a thousandth) of one cycle's design production, which is what the margin leaves of a take. Composition is the account's, and so is
@@ -183,8 +194,12 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
 - `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature).
   `PassiveStepSolver.ports` runs after `sizeJunctionHoldups` and before `couple`: it restates an outlet's generator
-  unless its shares match to 1e-12, neither side holds solids and (by enthalpy) it stands within `ENTHALPY_DEADBAND` of
-  the plan; by enthalpy it flashes at the PH equilibrium's temperature (the planned one where that does not converge), and sets the valve to `ControlValve(MASS_FLOW, …, COLUMN_SENSOR, …)`. A target within
+  unless it `stands`: no solids, and its shares, tags and enthalpy the plan's. For a plan its unit does not watch that is
+  to 1e-12 and `ENTHALPY_DEADBAND`. A column's is `watched` (asked again after every cycle), so it stands within
+  `VALVE_DEADBAND`: a component within a thousandth of itself or one part in a million of the moles (`TRACE_SHARE`), a tag
+  on a carrier within a thousandth or 1e-9 of the mass (`StockContents.TRACE`), the enthalpy within a thousandth of R T,
+  while the account holds twice over what the slice takes of each part. The account is debited by what the island books, so
+  the difference stays in the account. By enthalpy it flashes at the PH equilibrium's temperature (the planned one where that does not converge), and sets the valve to `ControlValve(MASS_FLOW, …, COLUMN_SENSOR, …)`. A target within
   `VALVE_DEADBAND` of the standing one stays; a target of 0 always applies. A valve that bounds two columns takes the
   lower plan. `IslandCoordinator.sameControl` counts a planned regulator and the valve's own `FlowControl.Valve` of the
   same target pressure as one control.
@@ -194,7 +209,7 @@ melts there (`melted`) with its stored energy made true by its offset; an inert 
 An outlet's account is debited exactly what the step gave (`PortAccounts.debit`); the difference between given and
 debited energy goes to the condenser's total, owed to the cooling water if the port offered its product below the
 table's `waterBelow` as of the fence, else to the air, in the totals alone. The water's share is in its transit at once,
-dated (with its wake) at the first cycle not yet run at or after the slice's end (`owe`, booked): that cycle waits for
+dated at the first cycle not yet run at or after the slice's end (`owe`, booked): that cycle waits for
 every outlet through its tick and a water slice at or after it waits for the cycle, so no read of it follows when the
 outlet's job completed. An overdraw logs `column status=OVERDRAWN`.
 Tags book with the moles: an inlet's account takes the tag pass's bookings at its port node, an outlet's is debited
@@ -273,7 +288,7 @@ sour water's): the largest spot's rate is `Run.wallRate`, lost on `wallLoss`; th
   `startColumn` keeps each side outside the column whose partner is held inside, at most `MAXIMUM_CONDENSERS` (else
   Start is refused).
 - The debt: each cycle the water's share of the duty is owed (`owe`) in equal shares to each water side with a partner:
-  `coordinator.owe(side, partner, share)` adds to that pair's heat in transit and wakes the side at the owe's tick.
+  `coordinator.owe(side, partner, share)` adds to that pair's heat in transit; the next cycle's comparison wakes the side where that moved its heat.
 - The read (`heatRead`, at dispatch): `Read.column(due, seconds, ceiling, heatRate)`, `due` the transit less what was
   owed after start − fence, `ceiling` the accepted condenser temperature less `APPROACH_KELVIN` (at least 1 K),
   `heatRate` the shell's share of the last cycle's water duty at or before start − fence (`waterRate`) plus
@@ -424,7 +439,7 @@ view after the event commits. [Wired control and FE power](wired-control-power.m
   (`Restated`), `FluidFacts.settled` settles each unit on what stands, and `refresh` restores a run if the state's axis
   equals the current one and every product has a station.
 - Not saved: arrival spans, the utilities' debts, the fans, the conditions, the refused set points and state, the
-  advisories, the seed, the pending solve, the wakes and the draw curves. After a load each utility's heat rate starts
+  advisories, the seed, the pending solve and the draw curves. After a load each utility's heat rate starts
   from the table, and a unit whose pumparounds have cooler sides asks one Start solve to sample its draw curves.
 - **Shape**: `ColumnTrays.operating` (`ColumnDesignTags.writeOperating`, `ShapeRepair.SavedOperating.resolve`; an
   unreadable one repairs to none). `BuildFacts` already stores the complete shape by origin. When a legacy save
@@ -492,4 +507,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `43cffbebb`, 2026-12-22.
+**Snapshot:** `43cffbebb`, 2026-12-22. The wakes and the standing outlet (batch 2026-12-23-engine-rest-rhythm): `a020a85a2`, 2026-12-23.

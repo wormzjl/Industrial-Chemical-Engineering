@@ -15,6 +15,12 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.8] - 2026-12-23
+
+### Changed
+
+- Pipe networks are solved every 5 s instead of up to every second, and a steady plant around a running column comes to rest (batch `2026-12-23-engine-rest-rhythm`; owner 2026-12-23: "Build both"): the adaptive rhythm no longer falls below `fluid.initialIntervalSeconds` (5 s by default), a saved faster one is raised when the world loads, and a running column wakes a feed, product, steam or cooling line only where a cycle moved its plan by more than a thousandth, as desalters, boilers and cooling towers already do; before, it woke every one of them every 5 s. A column outlet now stands while its account's makeup stays within a thousandth of its own. With both columns running, the solver threads do 57 % less work and the server thread half, on top of the line below, and product flows no longer see-saw by up to 7 % within a cycle. The effect of an edit shows up to 5 s later. Steady flows stay within a thousandth. A coupled heat exchanger side now waits for the cycle of a unit its resting other side is a port of, so its heat no longer depends on when that cycle ran. Opening a world's fluid save a second time no longer deletes packs written since the first.
+
 ## [0.44.7] - 2026-12-23
 
 ### Changed
