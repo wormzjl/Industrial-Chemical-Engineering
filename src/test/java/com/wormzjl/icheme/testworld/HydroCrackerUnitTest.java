@@ -114,7 +114,7 @@ final class HydroCrackerUnitTest {
         var coked = HydroSizing.rated(HydroSizing.holding(old(), HydroCrackerUnit.COLUMN, HydroCrackerUnit.SIZED));
         HydroChecks.closes(coked, EDGE);
         inSpecification(coked, .25);
-        // A third less naphtha turns the reflux pump down to 46 % of its rating, and the column's feed boils less and runs slower.
+        // Two fifths less naphtha turns the reflux pump down to 46 % of its rating, and the column's feed boils less and runs slower.
         assertEquals(Set.of(HydroCrackerUnit.FEED_EXCHANGER, HydroCrackerUnit.TREATER, HydroCrackerUnit.COLUMN + "/condenser", HydroCrackerUnit.COLUMN + "/reflux pump", HydroCrackerUnit.COLUMN_FEED),
                 coked.offGreen().keySet(), () -> coked.offGreen().toString());
 
