@@ -104,6 +104,15 @@ public final class FluidNetwork {
      * numbers; no other kind reads it.
      */
     public record Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter,BoilerSets boiler,Double towerTds,ReactorSets reactor,Double purifier) {
+        /**
+         * Whether Apply on a device of {@code kind} sends these controls: every kind's but a filter's, and a vessel's where it carries a set of its
+         * own (its other fields are read only). A natural-draft tower's draft is no set.
+         */
+        public boolean sentByApply(TopologyCompiler.Kind kind){
+            if(kind==TopologyCompiler.Kind.FILTER)return false;
+            return kind!=TopologyCompiler.Kind.RESERVOIR||tower!=null&&tower.draft()==com.wormzjl.icheme.science.fluid.network.CoolingTower.Draft.INDUCED||towerTds!=null||blanket>0||relief>0||heat!=null
+                    ||still!=null||desalter!=null||boiler!=null||reactor!=null||purifier!=null;
+        }
         /** Controls of a device with no gas purifier's product set ({@code purifier} null; batch 2026-12-23-test-world-hydroprocessing, PG). */
         public Controls(double temperature,double pressure,double diameter,double roughness,double volumeFlow,double maximumAddedPressure,double[] composition,SlurryFeed solids,double maximumPressureRatio,Power power,FlowControl.ValveSource valveSource,double massFlow,HeatUnit.Control heat,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,boolean fixedMover,StillControls still,double blanket,double relief,java.util.UUID sensor,String contentsOf,DesalterSets desalter,BoilerSets boiler,Double towerTds,ReactorSets reactor){
             this(temperature,pressure,diameter,roughness,volumeFlow,maximumAddedPressure,composition,solids,maximumPressureRatio,power,valveSource,massFlow,heat,tower,fixedMover,still,blanket,relief,sensor,contentsOf,desalter,boiler,towerTds,reactor,null);}

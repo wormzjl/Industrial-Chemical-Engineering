@@ -158,6 +158,11 @@ final class PurifierWorldTest {
 
     /** {@link #alone(Sheet, double)} at product set pressure {@code set}, Pa. */
     private static Rig alone(Sheet sheet, double rate, double set) {
+        return alone(sheet.feed(), 2e5, rate, set);
+    }
+
+    /** The purifier alone on {@code gas} at {@code rate} kg/s from a generator {@code over} Pa above the gas's own pressure; the product's void a bar under {@code set}, or under the sheet's where it has none. */
+    private static Rig alone(FlowStream gas, double over, double rate, double set) {
         var w = new EventPathWorld();
         w.runTo(100);
         var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), set);
@@ -165,10 +170,10 @@ final class PurifierWorldTest {
         line(w, 0, 1, NORTH, feed);
         w.place(0, Y, 2, Kind.VALVE, NORTH, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, rate, new UUID(8, 1), 1), null, feed);
         line(w, 0, 3, NORTH, feed);
-        var from = HydroReactorWorldTest.source(w, sheet.feed());
-        w.place(0, Y, 4, Kind.GENERATOR, NORTH, new FluidDeviceSpec(1, from.temperature(), from.pressure() + 2e5, from.composition()).withContents(from.contents()), feed);
+        var from = HydroReactorWorldTest.source(w, gas);
+        w.place(0, Y, 4, Kind.GENERATOR, NORTH, new FluidDeviceSpec(1, from.temperature(), from.pressure() + over, from.composition()).withContents(from.contents()), feed);
         line(w, 0, -1, NORTH, product);
-        sink(w, 0, -2, NORTH, HydroResidueUnit.PURIFIER_PRESSURE - 1e5, product);
+        sink(w, 0, -2, NORTH, (set > 0 ? set : HydroResidueUnit.PURIFIER_PRESSURE) - 1e5, product);
         line(w, 1, 0, EAST, offGas);
         sink(w, 2, 0, EAST, 4e5, offGas);
         return rig;
@@ -270,6 +275,61 @@ final class PurifierWorldTest {
         rig.cycles(30);
         rig.sound("set given");
         assertEquals(sheet.product().mass(), rig.shown().product(), .01 * sheet.product().mass(), "the product once it has a set");
+    }
+
+    /** {@code compound} alone at {@code kelvin} and {@code pressure}. */
+    private static FlowStream pure(String compound, double kelvin, double pressure) {
+        var moles = new double[MODEL.components().size()];
+        moles[MODEL.components().indexOf(compound)] = 1;
+        var state = MODEL.flashTP(kelvin, pressure, moles, FluidTestSupport.NEVER::throwIfCancellationRequested);
+        return new FlowStream(kelvin, pressure, moles, state.enthalpy(), mass(moles), state);
+    }
+
+    /** A pure compound that boils between the feed and the off gas has a step in its enthalpy: its table serves it, and the lines run on. */
+    @Test
+    void aPureCompoundThatBoilsOnItsWayRunsOn() {
+        boils("liquid propane", pure("Propane", 298, 11.5e5), 2, 10e5);
+        boils("water that flashes to wet steam", pure("Water", 470, 20.5e5), 2, 19e5);
+    }
+
+    private static void boils(String label, FlowStream feed, double rate, double set) {
+        var rig = alone(feed, 0, rate, set);
+        rig.cycles(20);
+        long before = rig.w.purifiers.operation().nextCycle(rig.id);
+        rig.cycles(20);
+        print(label, rig.shown());
+        System.out.println("PURIFIER " + label + " tables=" + rig.operation().solved());
+        assertEquals(before + 20L * CYCLE, rig.operation().nextCycle(rig.id), label + ": twenty cycles ran");
+        for (var nozzle : PurifierCut.Nozzle.values())
+            assertTrue(rig.w.coordinator.through(rig.island(nozzle), rig.w.ledger.onlineTick() - CYCLE), label + ": " + nozzle + "'s line runs: " + rig.w.describe(rig.island(nozzle)));
+        assertEquals(rate, rig.shown().feed(), .01 * rate, label + ": the feed is taken");
+        assertEquals(rate, rig.shown().product() + rig.shown().offGas(), .01 * rate, label + ": and leaves");
+        assertTrue(rig.shown().notices().isEmpty(), label + ": " + rig.shown().notices());
+        assertTrue(rig.operation().solved() <= 10, label + ": " + rig.operation().solved() + " tables for one feed");
+        rig.closes(10, label);
+        rig.sound(label);
+    }
+
+    /** A feed whose table is refused runs its cycles, says so, and is let in no further than its account's room. */
+    @Test
+    void aRefusedTableShutsTheFeed() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(sheet, sheet.feed().mass());
+        rig.operation().solves((unit, model, job, done) -> {
+            done.accept(new com.wormzjl.icheme.science.purifier.PurifierTable.Refused("the test's"));
+            return true;
+        });
+        rig.cycles(20);
+        double held = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.FEED).account().moles());
+        long asked = rig.operation().solved();
+        rig.cycles(40);
+        double after = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.FEED).account().moles());
+        System.out.println("PURIFIER refused: the feed's account " + held + " kg, 40 cycles later " + after + " kg, tables asked in them " + (rig.operation().solved() - asked));
+        assertTrue(rig.shown().notices().getFirst().startsWith(PurifierOperation.TABLE_REFUSED), "it says why: " + rig.shown().notices());
+        assertEquals(held, after, 1e-6, "the account stands");
+        assertTrue(after <= 4 * sheet.feed().mass() * rig.w.coordinator.time().seconds(CYCLE), "within its room: " + after);
+        assertEquals(asked, rig.operation().solved(), "the same feed is not asked again");
+        rig.sound("refused");
     }
 
     /**

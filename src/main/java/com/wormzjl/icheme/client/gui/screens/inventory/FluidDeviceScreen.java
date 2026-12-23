@@ -440,9 +440,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
                     ||inducedTower()||treatedTower())
                     ||page==Page.OVERVIEW&&(blanket()||relief());
         }
-        // A desalter's set points are sent with Apply (batch 2026-11-24-test-world-desalter, D3; found missing 2026-12-01).
-        return (data.kind()!=TopologyCompiler.Kind.RESERVOIR||inducedTower()||treatedTower()||blanket()||relief()||still()!=null||converter()!=null||desalterSets()!=null||boilerSets()!=null)
-                &&data.kind()!=TopologyCompiler.Kind.FILTER
+        // A still's and a converter's settings are drafts of their own, not in the server's controls.
+        return (data.controls().sentByApply(data.kind())||still()!=null||converter()!=null)
                 &&(data.kind()!=TopologyCompiler.Kind.HEAT_SIDE||page==Page.OVERVIEW&&controllable());
     }
     private boolean constructedMover(){var data=menu.clientData();return data!=null&&datasheet!=null&&(data.kind()==TopologyCompiler.Kind.PUMP||data.kind()==TopologyCompiler.Kind.COMPRESSOR);}

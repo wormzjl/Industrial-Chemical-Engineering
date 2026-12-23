@@ -18,13 +18,13 @@ import org.jetbrains.annotations.Nullable;
  * once the islands of its nozzles have booked through the cycle's tick, a cycle takes the whole feed account and credits the two outlets'
  * by {@link GasPurifier}'s shares: arithmetic on the server thread. What it needs of the thermodynamics is a {@link PurifierTable}: the
  * cycle waits for the table of its own feed, asked on a worker, and the table then serves every later cycle whose gas is within
- * {@link #CONTENTS} and {@link #KELVIN} of it, so a unit at rest runs no flash. Component by component, the two outlets are the feed; their
+ * {@link #CONTENTS} and {@link #ENERGY} of it, so a unit at rest runs no flash. Component by component, the two outlets are the feed; their
  * energies sum to the feed's; its solids and tags leave with the off gas.
  */
 public final class PurifierOperation implements LoggedUnitCut.Cycles {
     public static final int CYCLE_TICKS = PortAccounts.CYCLE_TICKS;
-    /** A table serves a feed whose mole shares differ from its own by at most this in sum, and which leaves at most this far from its temperature, K. */
-    static final double CONTENTS = 1e-4, KELVIN = .05;
+    /** A table serves a feed whose mole shares differ from its own by at most this in sum, and its energy by at most this, J/mol: what 0.05 K is to a gas. */
+    static final double CONTENTS = 1e-4, ENERGY = 1.5;
     /** The temperature a first table's search starts from, K: a guess only. */
     private static final double GUESS = 310;
     /** The notices a unit's status names. */
@@ -63,11 +63,13 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         /** The table in force; the saved job of the one that was, asked again before the first cycle after a load. */
         @Nullable Priced table;
         PurifierUnit.@Nullable Saved restored;
-        /** The job the next cycle waits for, and whether the service took it. */
+        /** The job the next cycle waits for, whether the service took it, and whether it is the one a load asks again. */
         PurifierUnit.@Nullable Saved asked;
-        boolean submitted, retried;
-        /** The cycle whose table was refused: it runs on the table before it. */
-        long refused = Long.MIN_VALUE;
+        boolean submitted, retried, reload;
+        /** The last cycle whose own feed got an answer: it runs on that, a table or not, and asks no more. The last whose table was refused: it runs on the table before it. */
+        long answered = Long.MIN_VALUE, refused = Long.MIN_VALUE;
+        /** The feed the solve refused last: one like it is refused with no new solve. */
+        PurifierUnit.@Nullable Saved refusal;
         Shown shown;
 
         Run(long unit, long nextCycle) {
@@ -214,19 +216,23 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
 
     // ---------------- the table ----------------
 
-    /** Whether the next cycle can run: it takes nothing, a table serves its feed, or its table was refused. Else its table is asked. */
+    /** Whether the next cycle can run: it takes nothing, a table serves its feed, or its feed got an answer. Else its table is asked. */
     private boolean priced(Run r) {
         if (r.asked != null) return false;
         if (r.restored != null) {
             var before = r.restored;
             r.restored = null;
-            if (before.moles().length == axis.size()) ask(r, before);
+            if (before.moles().length == axis.size()) ask(r, before, true);
             if (r.asked != null) return false;
         }
         var feed = feed(r, r.nextCycle);
-        if (feed == null || r.refused == r.nextCycle || serves(r, feed)) return true;
-        ask(r, new PurifierUnit.Saved(feed.moles(), feed.energy(), feed.solids(), set(r), r.table == null ? GUESS : r.table.table.temperature()));
-        return r.asked == null && (r.refused == r.nextCycle || serves(r, feed));
+        if (feed == null || r.answered == r.nextCycle || serves(r, feed)) return true;
+        if (r.refusal != null && r.refusal.pressure() == set(r) && like(r.refusal, feed)) {
+            r.refused = r.nextCycle;
+            return true;
+        }
+        ask(r, new PurifierUnit.Saved(feed.moles(), feed.energy(), feed.solids(), set(r), r.table == null ? GUESS : r.table.table.temperature()), false);
+        return r.asked == null;
     }
 
     private double set(Run r) {
@@ -243,15 +249,20 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
 
     private boolean serves(Run r, UnitCut.Contents feed) {
         var t = r.table;
-        if (t == null || t.job.pressure() != set(r)) return false;
-        double[] now = feed.moles(), was = t.job.moles(), out = GasPurifier.product(now, hydrogen);
-        double total = total(now), before = total(was), product = total(out), apart = 0;
-        for (int i = 0; i < now.length; i++) apart += Math.abs(now[i] / total - was[i] / before);
-        return apart <= CONTENTS && Math.abs(t.table.temperature(product, total - product, feed.energy()) - t.table.temperature()) <= KELVIN;
+        return t != null && t.job.pressure() == set(r) && like(t.job, feed);
     }
 
-    private void ask(Run r, PurifierUnit.Saved job) {
+    /** Whether {@code feed} is {@code job}'s within {@link #CONTENTS} and {@link #ENERGY}. */
+    private static boolean like(PurifierUnit.Saved job, UnitCut.Contents feed) {
+        double[] now = feed.moles(), was = job.moles();
+        double total = total(now), before = total(was), apart = 0;
+        for (int i = 0; i < now.length; i++) apart += Math.abs(now[i] / total - was[i] / before);
+        return apart <= CONTENTS && Math.abs(feed.energy() / total - job.energy() / before) <= ENERGY;
+    }
+
+    private void ask(Run r, PurifierUnit.Saved job, boolean reload) {
         r.asked = job;
+        r.reload = reload;
         r.retried = false;
         submit(r);
     }
@@ -282,8 +293,12 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         }
         r.asked = null;
         solved++;
+        if (!r.reload) r.answered = r.nextCycle;
         if (outcome instanceof PurifierTable.Table table) r.table = new Priced(job, table);
-        else r.refused = r.nextCycle;
+        else if (!r.reload) {
+            r.refused = r.nextCycle;
+            r.refusal = outcome == null ? null : job;
+        }
         due();
     }
 

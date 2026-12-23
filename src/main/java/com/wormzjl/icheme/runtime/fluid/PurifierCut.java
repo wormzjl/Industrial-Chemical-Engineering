@@ -124,7 +124,8 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
         double brought = flow(p, cycle, true), most = Math.max(FIRST, OPENING * brought);
         double taken = flow(p, cycle, false);
         for (var outlet : List.of(Nozzle.PRODUCT, Nozzle.REGENERATION_OUTLET)) most = Math.min(most, allowed(portOf(p.unit(), outlet), cycle, taken));
-        return Math.max(0, most);
+        // A unit whose table was refused takes nothing from its account: the account's own room then closes the valve.
+        return Math.max(0, most) * room(p.unit(), p.nozzle(), cycle);
     }
 
     /**
