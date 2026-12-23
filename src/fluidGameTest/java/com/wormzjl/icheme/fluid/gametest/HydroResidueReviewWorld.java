@@ -140,6 +140,9 @@ public final class HydroResidueReviewWorld {
         long next, begun, logged;
         /** Over the run: the hottest bed and D-401, K, D-403's and D-404's highest pressures, Pa. */
         double bed, hot;
+        /** Since a phase began, and in the start since the loop was swept: D-402's lowest pressure, Pa, and the step and tick it stood at. */
+        double lowest = Double.POSITIVE_INFINITY;
+        String lowestAt = "";
         final double[] drums = new double[2];
         /** As the report began: what the plant had taken less given and what it held, kg. */
         double in, held, coke;
@@ -191,6 +194,8 @@ public final class HydroResidueReviewWorld {
         }
 
         void begin(int phase, long now) {
+            IChemE.LOGGER.info("hydro_residue phase={} over at t={}: D-402 lowest {} bar at {}", this.phase, now, lowest / 1e5, lowestAt);
+            lowest = Double.POSITIVE_INFINITY;
             this.phase = phase;
             begun = now;
             good = 0;
@@ -246,6 +251,12 @@ public final class HydroResidueReviewWorld {
             for (int i = 0; i < 2; i++) {
                 drums[i] = Math.max(drums[i], or(rig.pressure(low.get(i))));
                 if (drums[i] >= DRUM_LIMIT) failure = low.get(i) + " reached " + drums[i] / 1e5 + " bar";
+            }
+            double p = rig.pressure(HydroResidueUnit.COLD_SEPARATOR);
+            boolean filling = phase == 0 && (start.state().startsWith("valves") || start.state().startsWith("every") || start.state().startsWith("loop") || start.state().startsWith("the hot"));
+            if (!filling && p < lowest) {
+                lowest = p;
+                lowestAt = (phase == 0 ? "step \"" + start.state() + "\"" : "phase " + phase) + " t=" + rig.plant.world.onlineTick();
             }
             if (bed > BED_LIMIT) failure = "a bed reached " + (bed - 273.15) + " C";
             if (hot > HOT_LIMIT) failure = "D-401 reached " + (hot - 273.15) + " C";
@@ -307,8 +318,8 @@ public final class HydroResidueReviewWorld {
             }
             helper.assertTrue(failure[0] != null || done[0], "Waiting for the plant");
         }).thenExecute(() -> {
-            if (watch[0] != null) IChemE.LOGGER.info("hydro_residue run={} phase={} D-403_max_bar={} D-404_max_bar={} bed_max_C={} D-401_max_C={} failure={}", run, watch[0].phase, watch[0].drums[0] / 1e5, watch[0].drums[1] / 1e5,
-                    watch[0].bed - 273.15, watch[0].hot - 273.15, failure[0]);
+            if (watch[0] != null) IChemE.LOGGER.info("hydro_residue run={} phase={} D-403_max_bar={} D-404_max_bar={} bed_max_C={} D-401_max_C={} D-402_lowest_bar={} at {} failure={}", run, watch[0].phase, watch[0].drums[0] / 1e5, watch[0].drums[1] / 1e5,
+                    watch[0].bed - 273.15, watch[0].hot - 273.15, watch[0].lowest / 1e5, watch[0].lowestAt, failure[0]);
             if (rig[0] != null) {
                 rig[0].plant.world.observe(null);
                 rig[0].plant.release();
