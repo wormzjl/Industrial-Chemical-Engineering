@@ -32,28 +32,36 @@ import static net.minecraft.core.Direction.*;
  * equipment laid west to east in the order the oil passes it, north up, the spawn on the north.
  *
  * <pre>
- *  north, the spawn's side; a character is 2 blocks, x from -134                              receiver
- *                 fuel gas              wash water                                             ##  condenser
- *                    |                     |                                                   ##  ##
- *                    |                     |                                                   ##  ##
- *                    |                     |
- *          P-301 H-301   R-301   E-301 E-302 E-303 A-301   D-301 D-302                              T-301
- *  feed -> ##    ####    ####      #    ##    ##   ####     ##    ##                          p#    ####
- *          ##    ####    ####      #    ##    ##   ####     ##    ##                          ##    ####
- *          ##    ####    ####      #    ##    ##   ####     ##    ##                                ####
- *          motor ####    ####           ##         ####     ##    ##
- *                                                  ####
- *                                               K-301
- *                                               #####
- *                                               #####
- *                                               motor
- *                                          |            |    |    |     |
- *                                       make-up       purge sour flash (loop oil, without T-301)
- *                                                           water gas
+ *  north, the spawn's side; a character is 2 blocks, x from -134
+ *              fuel gas           wash   A-301                            receiver
+ *                 |                 |     ##                               ## condenser
+ *                 |                 |     ##                               ####
+ *                 |                 |     ##                               ####
+ *                 |                 |     ##                               ####
+ *                 |                       ##
+ *         P-301 H-301  R-301 E-301 E-302  ##     D-301 D-302        T-301
+ *          ##   ####    ####   #  ##  #   ##      ##   ##        p#  ####
+ *  feed -> ##   ####    ####   #  ##  #   ##      ##   ##        p#  ####
+ *          ##   ####    ####   #  ##  #   ##      ##   ##            ####
+ *               ####    ####      ##  #   ##      ##   ##            ####
+ *                                    E-303##           ##
+ *                                         ##
+ *                                         ##
+ *                                              X-301
+ *                                              ###
+ *                                        K-301 ###
+ *                                         ########
+ *                                         ########
+ *                                        motor ###
+ *                                              ###
+ *                                     |         | | |    |
+ *                                     |         | | |    |
+ *                                  make-up    off gas, purge, sour water, flash gas
  * </pre>
  * The effluent runs down through the exchangers' shells on their north side; the feed, the hydrogen and the flashed oil enter their
- * tubes from the south, where the bundles are drawn. The gas goes back west from the compressor, takes the make-up, then gives the
- * quench. The only meters ahead of a pressure valve have the high-pressure drum between.
+ * tubes from the south, where the bundles are drawn. D-301's gas gives the purge, passes the purifier
+ * X-301 to the compressor, goes back west, takes the make-up, then gives the quench. Without T-301 the loop's oil leaves on the south
+ * edge too. The only meters ahead of a pressure valve have the high-pressure drum between.
  *
  * <p>The offsets below are from the stripper's column. Its rig ({@link CrudeUnitPlant.Rig}) stands on the same builder in its own
  * box to the east, or not at all: the high-pressure loop runs alone, its oil then ending in a void.
@@ -63,7 +71,7 @@ public final class HydroDieselRig extends HydroUnitRig {
     public static final BlockPos BELOW = new BlockPos(-134, 0, -31), ABOVE = new BlockPos(24, 44, 42);
     /**
      * The recycle compressor's motor, kW, and its base speed, rpm: the speed the frame takes its set flow at (0.0188 m³ a turn, so
-     * 0.15 m³/s at 478 rpm). A motor gives its full power from its base speed up and its full torque below it, and a piston
+     * 0.155 m³/s at 493 rpm). A motor gives its full power from its base speed up and its full torque below it, and a piston
      * frame's torque goes with its pressures, not its speed: the plan's 160 kW at 800 rpm gave 95 kW at 478 rpm, and stalled.
      */
     static final double COMPRESSOR_KILOWATTS = 160, COMPRESSOR_SPEED = 480;

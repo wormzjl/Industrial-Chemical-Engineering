@@ -94,7 +94,7 @@ public final class HydroReviewWorld {
         long next, begun, logged, opened;
         /** 0 the start, 1 the first reports, 2 the feed's outage, 3 its return, 4 the wash water's outage, 5 its return. */
         int phase;
-        /** Since an outage began: D-301's lowest pressure, Pa, K-301's duty there and its least flow, m³/s, and the tick after which D-301 stood within half a percent of its set. */
+        /** Since an outage began: D-301's lowest pressure, Pa, K-301's duty there and its least flow, m³/s, and the last tick D-301 stood under 98.5 % of its set: X-301's inlet holds it at 99 % where the purge is shut. */
         double lowest, least;
         String duty = "";
         long back;
@@ -223,7 +223,7 @@ public final class HydroReviewWorld {
                 w.duty = rig.duty(HydroUnit.COMPRESSOR);
             }
             w.least = Math.min(w.least, rig.driven(HydroUnit.COMPRESSOR));
-            if (!(Math.abs(p / HydroUnit.SEPARATOR_PRESSURE - 1) <= .005)) w.back = rig.plant.world.onlineTick();
+            if (!(p / HydroUnit.SEPARATOR_PRESSURE >= .985)) w.back = rig.plant.world.onlineTick();
         }
         if (w.highest >= DRUM_LIMIT) failure[0] = "D-302 reached " + w.highest / 1e5 + " bar";
         if (w.hottest > BED_LIMIT) failure[0] = "a bed reached " + (w.hottest - 273.15) + " C";
