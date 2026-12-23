@@ -109,6 +109,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 10 | The equilibrium engine refuses oil and wash water without hydrogen in a narrow band: 380 K at 30 bar, 415 to 430 K at 40 bar, 440 to 450 K at 47 bar. The network is then held. | Met in P4a, measured: 8 of 330 grid points after P1's fixes (9 before); none with 1 mol/s of hydrogen or more. A unit meets it where its hydrogen is lost while oil and water stand in a line. | Traced: the refusals are false. The first bubble stands at 2.5 to 12 bar, the refusals at 30 to 51 bar; the trial for a vapour goes round between a dense root and a gas root for ever. Fix after fault 11. |
 | 11 | A cooler, exchanger or coil reads the stream it heats or cools on the composition it had when the step began. Where hydrogen replaces water within a step it reads the stream up to 24 K too hot, takes too much heat out, and the outlet falls under the air's temperature. | Met in P4r (-94 °C behind A-301), measured headless in P4a: outlet 6.9 °C with air at 25 °C. The same code serves every heat side (read, not measured there). | The curve is taken again on the composition the pass ends with, where it moved; a line whose composition stands keeps every bit. A booked outlet beyond the other side's temperature is a rejected step. |
 | 12 | The filling gas loop passes close to a state the step cannot solve, and almost any change meets it: another stored case, another air cooler or a smaller make-up each hold it at tick 3103 ("Liquid root absent", 422 K, 46 bar). Small lines of 0.025 m hold it at tick 102 ("Singular Newton Jacobian"). | Met in PG, measured on a copy of the loop's rig, each change alone. | With fault 10, whose band it stands beside (candidate). Traced and fixed by P1's thread. `HydroLoopWorldTest` stays red until then: old numbers would pass, and prove one path only. |
+| 13 | A running cracking reactor does not see its feed's nitrogen change: its table keeps the factor it was made with. R-502, whose table was made while the line still flushed, stays at under half its heating (3.0 K in the first bed for 7.7). | Met in P3b, measured headless; `BedBands.check` compares amounts, flows and temperature, no contents. | One more band: a new table where the cracking law's own nitrogen factor, ammonia included, moves 5 %. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
 partly); no amine absorber and no pressure swing adsorption: one placeholder purifier stands for both (package PG); the cracking law makes no C1 to C3.
@@ -126,7 +127,7 @@ PC  column faults 2, 3: beside everything; nothing waits for it
 | P1 engine and sheet faults | sub-thread, Opus high (a physics defect in the shared equilibrium engine) | approval |
 | P2a, P2b sheets, catalysts, sizes | sub-thread, Opus high (design against laws) | P2a approval; P2b P1 |
 | PG placeholder purifier | P1's thread, Opus high (three sheets it wrote, a new cut unit) | P2b |
-| P3a, P3b reactors alone | sub-thread, Opus high | P2a; P2b and PG step 1 |
+| P3a, P3b reactors alone | P4's thread; P1's thread | P2a; P2b and PG step 1 |
 | P4a loop, P4b U-300 whole | P3a's thread, context reused | P3a; P4a |
 | P5 U-400 | sub-thread, Opus high | P3b and P4a |
 | P6 U-500 | sub-thread, Opus high | P3b and P4b |
