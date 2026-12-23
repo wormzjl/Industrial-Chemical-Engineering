@@ -93,7 +93,8 @@ public final class HydroCrackerUnit {
             new HydroUnitSheets.Bed(2.5, HydroCatalysts.NIW_Y), new HydroUnitSheets.Bed(2.5, HydroCatalysts.NIW_Y));
     public static final List<Double> CRACKER_QUENCH_FLOWS = List.of(.15, .15, .15);
     public static final double CRACKER_QUENCH_SHARE = .12;
-    /** R-502's hydrogen out of its exchanger, and out of its heater on fresh and on aged catalyst: the bed takes its temperature from both streams. */
+    /** R-502's hydrogen out of its exchanger, and out of its heater on fresh and on aged catalyst: the bed takes its temperature from
+     * both streams. With no oil it takes the gas's, so H-502's fuel must shut when the oil stops. */
     public static final double CRACKER_HYDROGEN_PREHEAT = 573.15, CRACKER_HYDROGEN_INLET = 733.15, COKED_HYDROGEN_INLET = 753.15;
     /** D-503, which the bleed to the treating loop holds; the wash water ahead of its cooler. */
     public static final double CRACKER_SEPARATOR_PRESSURE = 142e5, WASH_PRESSURE_2 = 143.5e5, WASH_FLOW_2 = 60;

@@ -2,6 +2,7 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
+import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
@@ -86,6 +87,8 @@ final class HydroCrackerUnitTest {
         HydroCrackerUnit.SIZED.units().forEach((tag, size) -> {
             if (!(size instanceof ValveSizing.Size)) assertNotNull(HydroCrackerUnit.SIZED.shape(tag), tag);
         });
+        // Each heater holds what it fires at most, on fresh or on aged catalyst, with 20 % spare.
+        HydroCrackerUnit.SIZED.fires().forEach((tag, fire) -> assertTrue(((HeaterSizing.Size) HydroCrackerUnit.SIZED.size(tag)).held() * 1e6 >= 1.2 * fire.duty(), tag));
         assertEquals(EquipmentShape.Kind.TRICKLE_BED_REACTOR, HydroCrackerUnit.SIZED.shape(HydroCrackerUnit.CRACKER).kind());
         assertEquals(new ReactorSizing.Size(HydroCrackerUnit.treater()), fresh.sized().units().get(HydroCrackerUnit.TREATER).size());
         assertEquals(new ReactorSizing.Size(HydroCrackerUnit.cracker()), fresh.sized().units().get(HydroCrackerUnit.CRACKER).size());

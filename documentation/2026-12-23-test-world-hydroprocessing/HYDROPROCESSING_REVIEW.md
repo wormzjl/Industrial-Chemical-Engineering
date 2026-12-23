@@ -249,11 +249,12 @@ hydrogen to R-502 460 °C) R-502 converts 23 %, under P6's 25 %. Six cases, all 
 | 336 | 490 | 27.8 | 2.0 | 109 |
 | **341** | **480** | **29.7** | **1.5** | **106** |
 
-The last is in the code (`COKED_INLET`, `COKED_HYDROGEN_INLET`). The plan's 36 % was for the reactor alone. Its sheet had never finished because an aged reactor is worn in ten steps of
+The last is in the code (`COKED_INLET`, `COKED_HYDROGEN_INLET`) and accepted; the plan is changed.
+What a player sees of it: with the side draws unchanged the 1,000 h jet boils as fresh diesel does (half of it over 304 °C, fresh 254 °C) and the diesel as a light gas oil (half over 350 °C, fresh 313 °C; a tenth over 389 °C, fresh 361 °C). The plan's 36 % was for the reactor alone. Its sheet had never finished because an aged reactor is worn in ten steps of
 whole bed solves on every pass: 11 times a fresh pass.
 
-**P6's conversion test cannot fail as the plan states it.** It reads T-501's bottoms against its feed, but both side draws are set flows, so the bottoms stay between 11.5 and 11.9 kg/s: 56 %
-fresh, 55 % at 23 % converted. The tests here read R-502's own conversion (oil boiling over 370 °C that leaves lighter). P6 needs the same.
+**P6's conversion is read from R-502, not from T-501.** The plan's first test, now changed, reads T-501's bottoms against its feed, but both side draws are set flows, so the bottoms stay between 11.5 and 11.9 kg/s: 56 %
+fresh, 55 % at 23 % converted. The tests here read R-502's own conversion (oil boiling over 370 °C that leaves lighter). P6's limits stand: 45 to 70 % fresh, at least 25 % aged, no zone outlet over 420 °C.
 
 **The solve's cost** (item 6; mean of 4 solves after 4 warm-up, one other Java process on the machine):
 
@@ -263,7 +264,9 @@ fresh, 55 % at 23 % converted. The tests here read R-502's own conversion (oil b
 | After | 0.063 | 0.20 | 0.24 | 0.53 |
 
 87 % of a solve was the march's rate field, and over half of that `pow` for pore hindrance that is constant for a boiling class (measured, JFR). Each class's constants are now taken once a
-march and the field at an accepted state is shared between the full step and its first half. 11 one-reactor sheets, fresh, aged, hot, cold and lean, give every stream and reading bit for bit. The change also
+march and the field at an accepted state is shared between the full step and its first half. 11 one-reactor sheets, fresh, aged, hot, cold and lean, give the same bits before and after:
+a 64-bit digest over the raw bits of every stream's temperature, pressure, enthalpy, mass, amounts and contents and of every reading of the unit, zone by zone, is equal in all 11 (R-301 at 0 and 300 h; R-401 at 0 and 300 h and hot; R-501 at 0 and 300 h, cold
+and lean; R-502 at 0 and 300 h). The march's inner profile is not in the digest. The reactor, march and catalyst tests also pass. The change also
 touches `science/catalyst` and `science/math`. The evidence sheet of U-500 went from 130 s to 23 s, one aged pass takes 8 to 10 s. What is left is the effectiveness factors and the dense solves; keeping a Jacobian over
 steps would move results and is not done.
 
@@ -294,7 +297,8 @@ Every set is reached in all four states, so H-401 always adds 30 K and H-501 20 
 | H-503 | 6.5 x 13 m | 6.0 x 12 m | fresh |
 | T-501's condenser; reflux pump | 1.25 x 4 m; 0.125 m | 1.0 x 3 m; 0.1 m | fresh |
 
-Heaters, MW fired at most: H-401 5.4 (cold start 4.8), H-501 3.8 (cold start 1.7), H-502 9.1, all at 1,000 h; H-503 12.3, fresh. Each size holds that with 10 % design flow and 20 % spare. H-501 needs
+Heaters, MW fired at most: H-401 5.4 (cold start 4.8), H-501 3.8 (cold start 1.7), H-502 9.1, all at 1,000 h; H-503 12.3, fresh. Each size holds that with 10 % design flow and 20 % spare. H-502 has two sets, 460 °C fresh
+(8.2 MW) and 480 °C at 1,000 h (9.1 MW, 10.9 with 20 %); its 5.5 x 11 m holds 12.7 MW. H-501 needs
 5.0 MW rated where the plan has 3.7, because E-501 is held at 290 °C, so at 1,000 h it adds 51 K.
 
 Off green, each named in the tests: R-401 and R-501 (a rise over 30 K), E-501 and T-501's condenser (the least shells). New: "product oil 2", the half-boiled feed of H-503, takes two lines
@@ -302,7 +306,6 @@ and runs at 2.9 m/s where 3 is wanted, on fresh catalyst. At 1,000 h, with 39 % 
 
 **Choices open to veto**
 
-- The two 1,000 h temperatures of U-500, above. The side draws stay as they are, so the aged jet and diesel are heavier.
 - The sheets send 40 % (E-401), 60 % (E-501) and 30 % (E-505, E-503) round. Closer to the real shares Size all would take a larger shell than the unit needs.
 - The ammonia balance is held to 0.6 % of the feed's nitrogen for U-400 and U-500 (0.3 % for U-300): the loops close to 1e-4 of their whole flow, and their ammonia is a trace of it.
 - U-400's reactor takes `residue_desulfurisation` from the bundled catalog, not from a data pack.
@@ -318,7 +321,9 @@ and runs at 2.9 m/s where 3 is wanted, on fresh catalyst. At 1,000 h, with 39 % 
 7. The quench lines carry more than the sets on the sheet; what the valves do not take joins the effluent there. (0.41 kg/s at R-401, 0.65 at R-501, 0.07 at R-502). In the plant that gas stays in the hydrogen line to the top bed.
 8. P-402 and P-502 take boiling liquid: their drums must stand over them (P-502 at least 5 m).
 9. The wash waters of U-500 stand 1.5 to 2 bar under their lines on the sheet, as U-300's does. In the plant set them over the line.
-10. Dry at the set points, but pipe or cap them: the water outlets of D-401, D-403, D-404, D-405, D-502 and D-504.
+10. **H-502's fuel must shut on loss of oil.** With no oil R-502's bed takes the gas's temperature, 460 °C fresh and up to 480 °C aged, over the 420 °C limit. Shut the fuel when P-502 stops or its flow is
+    lost, for P6's upset test as well as the stop.
+11. Dry at the set points, but pipe or cap them: the water outlets of D-401, D-403, D-404, D-405, D-502 and D-504.
 
 **Tests**
 
