@@ -81,7 +81,20 @@ public final class HydroReactorGameTests {
      * @param limit      the most its oil may leave with, kg/kg
      */
     record Bench(String name, ReactorDesign design, List<CatalystState> states, Map<Role, Supply> supplies, double effluentBore, double voidPressure, double[] rises, double removed,
-                 double sulfurIn, double limit) {}
+                 double sulfurIn, double limit) {
+        /** The bore of each nozzle's line, m. */
+        Map<Role, Double> bores() {
+            var out = new EnumMap<Role, Double>(Role.class);
+            supplies.forEach((role, supply) -> out.put(role, supply.bore()));
+            out.put(Role.EFFLUENT, effluentBore);
+            return out;
+        }
+
+        /** The nozzles a valve meters. */
+        List<Role> metered() {
+            return supplies.keySet().stream().filter(role -> supplies.get(role).metered()).toList();
+        }
+    }
 
     private static Bench diesel() throws Exception {
         var catalog = MaterialRuntime.current();
@@ -107,26 +120,27 @@ public final class HydroReactorGameTests {
     }
 
     /** A nozzle's line: its pipes from the nozzle, its end, the way out of the nozzle. */
-    private record Line(List<BlockPos> pipes, BlockPos end, Direction out) {
+    record Line(List<BlockPos> pipes, BlockPos end, Direction out) {
         BlockPos valve() {
             return pipes.get(1);
         }
     }
 
-    private static final class Rig {
+    /** A unit in the world with a line of its bore at each of its nozzles, and the waits that watch it. */
+    static final class Rig {
         final GameTestHelper helper;
         final PlantBuilder plant;
         final FluidWorldAuthority world;
-        final Bench bench;
+        final Map<Role, Double> bores;
         final Map<Role, Line> lines = new EnumMap<>(Role.class);
         Vessel vessel;
         long id;
         String failure;
         private long since = -1;
 
-        Rig(GameTestHelper helper, Bench bench) {
+        Rig(GameTestHelper helper, Map<Role, Double> bores) {
             this.helper = helper;
-            this.bench = bench;
+            this.bores = bores;
             plant = AssemblyGameTests.plant(helper, helper.absolutePos(new BlockPos(16, 4, 16)), new BlockPos(-14, -3, -14), new BlockPos(24, 40, 24));
             world = plant.world;
         }
@@ -171,8 +185,42 @@ public final class HydroReactorGameTests {
             lines.put(role, new Line(List.of(front, front.relative(way), front.relative(way, 2)), at, way));
         }
 
-        double bore(Role role) {
-            return role == Role.EFFLUENT ? bench.effluentBore() : bench.supplies().get(role).bore();
+        /** Every line at its bore, and a valve on each of {@code metered}. */
+        void size(List<Role> metered) {
+            lines.forEach((role, line) -> {
+                int pipes = world.resizeLine(device(line.pipes().getFirst()), bores.get(role),
+                        d -> EquipmentShellBlockEntity.largestBoreBeside(plant.level, new BlockPos(d.position().x(), d.position().y(), d.position().z()), 0x3F));
+                if (pipes < 0) throw new IllegalStateException(role + "'s line does not take " + bores.get(role) + " m: " + pipes);
+                if (metered.contains(role)) plant.install(line.valve(), line.out().getOpposite());
+            });
+        }
+
+        /** Whether the valve of each of {@code metered} is in the engine. */
+        boolean valves(List<Role> metered) {
+            return metered.stream().allMatch(role -> world.committedDevice(device(lines.get(role).valve())).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false));
+        }
+
+        /** {@code role}'s valve on a flow of {@code mass} kg/s, read by a flowmeter on the valve. */
+        void meter(Role role, double mass) {
+            long valve = device(lines.get(role).valve());
+            world.instruments().legacyInstalled(valve, Instrument.Type.PRESSURE_VALVE);
+            if (plant.level.getBlockEntity(lines.get(role).valve()) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), true);
+            var meter = world.instruments().installLocalFlowmeter(valve);
+            var r = world.registrations().get(valve);
+            var law = (FlowControl.ControlValve) r.device().control();
+            world.edit(valve, r.revision(), r.device().withControl(ValveSignal.select(law, meter, Sensor.Kind.FLOW, FlowControl.ValveSource.MASS_FLOW, law.targetPressure(), mass, law.volumeTarget())), r.spec());
+        }
+
+        /** Throws where a pipe is not at its line's bore, or a line's end holds its island. */
+        void sound() {
+            lines.forEach((role, line) -> {
+                for (var at : line.pipes()) {
+                    double bore = world.registrations().get(device(at)).device().geometry().diameter();
+                    if (bore != bores.get(role)) throw new IllegalStateException("A pipe of " + role + "'s line is " + bore + " m, not " + bores.get(role));
+                }
+                var status = world.view(device(line.end())).status();
+                if (status != null && status.startsWith("HELD")) throw new IllegalStateException(role + "'s line holds: " + status);
+            });
         }
 
         long device(BlockPos at) {
@@ -194,7 +242,7 @@ public final class HydroReactorGameTests {
     }
 
     /** {@code stream} as a generator's charge, each tag it states by carrier; one that states none holds its cuts' own contents. */
-    private static FluidDeviceSpec source(FlowStream stream) {
+    static FluidDeviceSpec source(FlowStream stream) {
         var catalog = MaterialRuntime.current();
         var model = FluidThermodynamics.forNetwork(catalog, FluidMaterialCatalog.networkPackage(catalog));
         var ids = model.components();
@@ -215,7 +263,7 @@ public final class HydroReactorGameTests {
 
     /** Builds {@code bench}, runs it and checks it against the sheet; whatever happens, what it placed leaves again. */
     static void proven(GameTestHelper helper, Bench bench) {
-        var rig = new Rig(helper, bench);
+        var rig = new Rig(helper, bench.bores());
         var world = rig.world;
         var plant = rig.plant;
         var conditions = new TreeSet<String>();
@@ -250,39 +298,16 @@ public final class HydroReactorGameTests {
                         IChemE.LOGGER.info("hydro_reactor {} zone {} items={} capacity={}", bench.name(), z + 1, items, room);
                         if (items != room || items == 0) throw new IllegalStateException("Zone " + (z + 1) + " holds " + items + " of " + room + " items");
                     }
-                    for (var e : rig.lines.entrySet()) {
-                        int pipes = world.resizeLine(rig.device(e.getValue().pipes().getFirst()), rig.bore(e.getKey()),
-                                d -> EquipmentShellBlockEntity.largestBoreBeside(plant.level, new BlockPos(d.position().x(), d.position().y(), d.position().z()), 0x3F));
-                        if (pipes < 0) throw new IllegalStateException(e.getKey() + "'s line does not take " + rig.bore(e.getKey()) + " m: " + pipes);
-                        var supply = bench.supplies().get(e.getKey());
-                        if (supply != null && supply.metered()) plant.install(e.getValue().valve(), e.getValue().out().getOpposite());
-                    }
+                    rig.size(bench.metered());
                 }))
-                .thenWaitUntil(() -> rig.until(() -> rig.lines.entrySet().stream().allMatch(e -> {
-                    var supply = bench.supplies().get(e.getKey());
-                    return supply == null || !supply.metered() || world.committedDevice(rig.device(e.getValue().valve())).map(d -> d.control() instanceof FlowControl.ControlValve).orElse(false);
-                }), () -> "the metering valves"))
+                .thenWaitUntil(() -> rig.until(() -> rig.valves(bench.metered()), () -> "the metering valves"))
                 .thenExecute(() -> rig.step(() -> {
                     var unjoined = plant.unjoined();
                     if (unjoined != null) throw new IllegalStateException(unjoined);
-                    bench.supplies().forEach((role, supply) -> {
-                        if (!supply.metered()) return;
-                        long valve = rig.device(rig.lines.get(role).valve());
-                        world.instruments().legacyInstalled(valve, Instrument.Type.PRESSURE_VALVE);
-                        if (plant.level.getBlockEntity(rig.lines.get(role).valve()) instanceof FluidDeviceBlockEntity pipe) pipe.refreshGeometry(pipe.bore(), true);
-                        var meter = world.instruments().installLocalFlowmeter(valve);
-                        var r = world.registrations().get(valve);
-                        var law = (FlowControl.ControlValve) r.device().control();
-                        world.edit(valve, r.revision(), r.device().withControl(ValveSignal.select(law, meter, Sensor.Kind.FLOW, FlowControl.ValveSource.MASS_FLOW, law.targetPressure(),
-                                supply.stream().mass(), law.volumeTarget())), r.spec());
-                    });
+                    for (var role : bench.metered()) rig.meter(role, bench.supplies().get(role).stream().mass());
                     rig.boundary(rig.lines.get(Role.EFFLUENT).end(), bench.effluentBore(), new FluidDeviceSpec(1, 298.15, bench.voidPressure(), bench.supplies().get(Role.HYDROGEN).stream().amounts()), false);
                     bench.supplies().forEach((role, supply) -> rig.boundary(rig.lines.get(role).end(), supply.bore(), source(supply.stream()), true));
-                    for (var e : rig.lines.entrySet())
-                        for (var at : e.getValue().pipes()) {
-                            double bore = world.registrations().get(rig.device(at)).device().geometry().diameter();
-                            if (bore != rig.bore(e.getKey())) throw new IllegalStateException("A pipe of " + e.getKey() + "'s line is " + bore + " m, not " + rig.bore(e.getKey()));
-                        }
+                    rig.sound();
                     from[0] = plant.level.getGameTime();
                 }))
                 .thenWaitUntil(() -> rig.until(() -> {
@@ -301,10 +326,7 @@ public final class HydroReactorGameTests {
                         seen[0] = Math.min(seen[0], shown.readings().zoneRise()[0]);
                         seen[1] = Math.max(seen[1], shown.readings().zoneRise()[0]);
                     }
-                    for (var e : rig.lines.entrySet()) {
-                        var status = world.view(rig.device(e.getValue().end())).status();
-                        if (status != null && status.startsWith("HELD")) throw new IllegalStateException(e.getKey() + "'s line holds: " + status);
-                    }
+                    rig.sound();
                     return ++cycles[0] >= CYCLES;
                 }, () -> CYCLES + " cycles, " + cycles[0] + " seen"))
                 .thenExecute(() -> rig.step(() -> {
@@ -335,7 +357,7 @@ public final class HydroReactorGameTests {
                 .thenSucceed();
     }
 
-    private static boolean near(double is, double wanted, double share) {
+    static boolean near(double is, double wanted, double share) {
         return Math.abs(is - wanted) <= share * wanted;
     }
 }

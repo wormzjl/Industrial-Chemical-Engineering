@@ -8,6 +8,7 @@ import com.wormzjl.icheme.client.gui.common.MachineColumnSamples;
 import com.wormzjl.icheme.client.gui.common.MachineOverview;
 import com.wormzjl.icheme.client.gui.common.OperationReadouts;
 import com.wormzjl.icheme.client.gui.common.ProcessEquipmentFigure;
+import com.wormzjl.icheme.client.gui.common.PurifierColumn;
 import com.wormzjl.icheme.client.gui.common.RotatingOverview;
 import com.wormzjl.icheme.client.gui.common.StillDoor;
 import com.wormzjl.icheme.client.gui.common.VesselComposition;
@@ -63,6 +64,8 @@ final class ProcessEquipmentOverviewRender {
                         new String[]{"Gas", "Drain", "Product"}, true),
                 new Example("still-water", "Batch still · Condenser", ProcessEquipmentFigure.Kind.STILL,
                         List.of("Overview", "Datasheet"), new String[]{"Water"}, new String[]{"Water out"}, false),
+                new Example("purifier", "Adsorber set", ProcessEquipmentFigure.Kind.PURIFIER,
+                        List.of("Overview", "Datasheet"), new String[]{"In"}, new String[]{"Product", "Gas"}, false),
                 new Example("ejector", "Steam ejector", ProcessEquipmentFigure.Kind.EJECTOR,
                         List.of("Overview", "Datasheet"), new String[]{"Suction", "Steam"}, new String[]{"Out"}, false),
                 new Example("reservoir", "Fluid Reservoir", ProcessEquipmentFigure.Kind.RESERVOIR,
@@ -116,7 +119,7 @@ final class ProcessEquipmentOverviewRender {
         }
         if (!layout.compact() || readings) {
             GuiPrototypes.doorColumn(d, VesselOverview.alignedUnits(equipmentRows(example)), layout.readings(),
-                    Map.of("relief", "320.0", "pressure", "220.0", "diameter", "0.10", "stillFiring", "55"), example.id());
+                    Map.of(PurifierColumn.SET, "145.5", "relief", "320.0", "pressure", "220.0", "diameter", "0.10", "stillFiring", "55"), example.id());
         }
 
         var glass = d.well(layout.composition());
@@ -140,6 +143,8 @@ final class ProcessEquipmentOverviewRender {
         var t = GuiPrototypes.TEXTS;
         if (example.kind() == ProcessEquipmentFigure.Kind.SAFETY_VALVE)
             return DeviceColumn.reliefValve(true, "kPa", "320.0", "238.0", "0.00", "kg/min", false, t);
+        if (example.kind() == ProcessEquipmentFigure.Kind.PURIFIER)
+            return PurifierColumn.rows(new FluidView.Purifier(145.5e5, 2.664, 1.916, .748, 868.5, 9.6, 317.8, .0208, 21.5e-6), true, BoilerOverviewRender.UNITS, t);
         var kind = com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.valueOf(switch (example.kind()) {
             case RESERVOIR -> "RESERVOIR";
             case KETTLE, STILL -> example.inventory() ? "RESERVOIR" : "HEAT_SIDE";

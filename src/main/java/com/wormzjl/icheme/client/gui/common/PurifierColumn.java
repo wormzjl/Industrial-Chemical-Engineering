@@ -26,8 +26,8 @@ public final class PurifierColumn {
         return List.of(new Column.Group(t.get("device_group.boiler_controls"), null, List.of(set)),
                 new Column.Group(t.get("device_group.boiler_flows"), null, List.of(meter("feed", flow(page.feed(), u), flow, t), meter("product", flow(page.product(), u), flow, t),
                         meter("off_gas", flow(page.offGas(), u), flow, t), meter("temperature", page.temperature() == null ? null : u.temperature(page.temperature()), u.temperatureSymbol(), t))),
-                new Column.Group(t.get("device_group.purifier_hydrogen"), null, List.of(meter("hydrogen", number(page.hydrogen(), 1, u), "mol/s", t), meter("hydrogen_lost", number(page.hydrogenLost(), 1, u), "mol/s", t),
-                        meter("sulfide_in", number(page.sulfideIn(), 1e6, u), "ppm", t), meter("sulfide_out", number(page.sulfideOut(), 1e6, u), "ppm", t))));
+                new Column.Group(t.get("device_group.purifier_hydrogen"), null, List.of(meter("hydrogen", number(page.hydrogen(), 1, u), "mol/s", t), meter("hydrogen_lost", number(page.hydrogenLost(), 1, u), "mol/s", t))),
+                new Column.Group(t.get("device_group.purifier_sulfide"), null, List.of(meter("sulfide_in", number(page.sulfideIn(), 1e6, u), "ppm", t), meter("sulfide_out", number(page.sulfideOut(), 1e6, u), "ppm", t))));
     }
 
     /** The status line's words where the purifier has no set pressure, so takes nothing; null where the engine's own stand. */

@@ -228,6 +228,8 @@ public class DeviceTourTest {
                 var boiler = VesselOverview.alignedUnits(BoilerColumn.rows(BoilerColumnTest.page(heater, true, null), edit, BoilerColumnTest.UNITS, T));
                 out.add(new Sample("boiler " + heater + who, "overview", DeviceTour.Layout.BOILER, overview, edit, false, w -> device(boiler, w)));
             }
+            var purifier = VesselOverview.alignedUnits(PurifierColumn.rows(PurifierColumnTest.page(true), edit, BoilerColumnTest.UNITS, T));
+            out.add(new Sample("purifier" + who, "overview", DeviceTour.Layout.PURIFIER, List.of("overview", "datasheet"), edit, false, w -> device(purifier, w)));
             // A trickle-bed reactor (batch 2026-12-11-catalyst-trickle-bed, W4.6): its Overview, Controls and Catalyst pages, for each
             // layout of distributors, before and after its first cycle.
             var reactorTabs = List.of("overview", "reactor_controls", "catalyst", "datasheet");

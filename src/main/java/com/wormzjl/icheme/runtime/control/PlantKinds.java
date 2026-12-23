@@ -101,7 +101,9 @@ public final class PlantKinds {
             case GAS_TURBINE -> new Kind("gas_turbine", null, "TURBINE");
             // A substation stands on a power circuit, no process line: no tile, as a motor (control system brief 18).
             case MOTOR, GENERATOR, GEARBOX, SUBSTATION -> null;
-            // Reactors, the cyclone, boilers, gasifiers, the adsorber and the converters have no simulator model.
+            // The adsorber set is a gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG).
+            case ADSORBER -> new Kind("adsorber", null, "ADSORBER");
+            // Reactors, the cyclone, boilers, gasifiers and the converters have no simulator model.
             default -> Kind.PLACEHOLDER;
         };
     }
@@ -270,6 +272,13 @@ public final class PlantKinds {
                 case DRAIN -> "blowdown";
                 case FUEL -> "fuel";
                 case RELIEF -> "relief";
+                default -> null;
+            };
+            // A gas purifier: its regeneration gas inlet carries nothing (PurifierCut.Nozzle).
+            case "adsorber" -> switch (role) {
+                case FEED -> "in";
+                case PRODUCT -> "product";
+                case REGENERATION_OUTLET -> "off_gas";
                 default -> null;
             };
             case "exchanger" -> switch (role) {
