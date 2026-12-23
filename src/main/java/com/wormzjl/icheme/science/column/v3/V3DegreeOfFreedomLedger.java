@@ -124,6 +124,25 @@ public final class V3DegreeOfFreedomLedger {
                 diagnostics, structuralRank, truncationSupport, wetTraySet);
     }
 
+    /**
+     * This ledger with {@code wetTraySet} in place of its own, for a set with the same free-water unknowns: a parametric
+     * set has none, whatever its trays and flows, so a continuation moves its frozen water without a new enumeration.
+     * The enumeration reads a set only through {@link V3WetTraySet#hasFreeWaterUnknown}, so the unknowns, the rows and the
+     * matching are this ledger's own (batch 2026-12-23-codebase-optimization).
+     */
+    V3DegreeOfFreedomLedger withWetTraySet(V3WetTraySet wetTraySet) {
+        if (!wetTraySet.topology().equals(topology)) {
+            throw new IllegalArgumentException("V3 wet-tray set does not match the ledger topology");
+        }
+        for (int node = 0; node < topology.nodeCount(); node++) {
+            if (wetTraySet.hasFreeWaterUnknown(node) != this.wetTraySet.hasFreeWaterUnknown(node)) {
+                throw new IllegalArgumentException("V3 wet-tray set changes the unknowns of its ledger");
+            }
+        }
+        return new V3DegreeOfFreedomLedger(topology, componentCount, specifications, unknowns, equationIds, references,
+                diagnostics, structuralRank, truncationSupport, wetTraySet);
+    }
+
     V3TruncationSupport truncationSupport() {
         return truncationSupport;
     }

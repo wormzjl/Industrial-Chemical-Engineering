@@ -114,6 +114,16 @@ public final class V3ColumnProblemResolver {
                 problem.condenserComponentPhases(), problem.nodePressuresPascal(), ledger, support, wetTraySet);
     }
 
+    /**
+     * {@code problem}, a parametric one of {@link #withTruncation}, with its frozen free water replaced: the same
+     * contract on the same ledger ({@link V3DegreeOfFreedomLedger#withWetTraySet}).
+     */
+    static V3ColumnProblem withParametricWater(V3ColumnProblem problem, V3WetTraySet wetTraySet) {
+        return new V3ColumnProblem(problem.input(), problem.topology(), problem.activeComponentBasis(),
+                problem.condenserComponentPhases(), problem.nodePressuresPascal(),
+                problem.degreeOfFreedomLedger().withWetTraySet(wetTraySet), problem.truncationSupport(), wetTraySet);
+    }
+
     /** Validates the authored geometry and rates without assembling a numerical ledger or calling properties. */
     public static void validateInput(V3ColumnInput input) {
         validateInput(input, null);

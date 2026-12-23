@@ -286,6 +286,9 @@ final class V3SimultaneousColumnSolver {
                 ? new double[Math.max(maximumIterations, extension.maximumIterations()) + 1] : null;
         int extensionBlocks = 0;
         V3DryMeshState state = initialState;
+        // The evaluation of the state above, null before the first: the line search that takes a state has evaluated it,
+        // so every place below that takes a trial's state takes its evaluation with it.
+        V3MeshResidualEvaluator.Evaluated evaluated = null;
         double lastMerit = Double.NaN;
         V3ConvergenceEvidence lastConvergenceEvidence = initialConvergenceEvidence;
         V3FiniteDifferenceJacobian.Jacobian cachedFineJacobian = null;
@@ -299,17 +302,19 @@ final class V3SimultaneousColumnSolver {
         double[] heldResiduals = new double[STALL_WINDOW_ITERATIONS + 1];
         for (int iteration = 0; iteration <= maximumIterations; iteration++) {
             control.checkpoint();
-            V3MeshResidual residual;
-            try {
-                residual = evaluator.evaluate(state, workspaceFactory.newWorkspace());
-            } catch (IllegalArgumentException invalidState) {
-                String detail = invalidState.getMessage();
-                if (detail == null || detail.isBlank()) detail = "V3 MESH state is outside the logarithmic phase-flow domain";
-                if (detail.length() > 192) detail = detail.substring(0, 192);
-                return new Attempt.Failure(V3AttemptCode.STATE_DOMAIN, state,
-                        new Evidence(iteration, 0.0, 0.0, 0.0, 0.0, detail,
-                                lastConvergenceEvidence));
+            if (evaluated == null) {
+                try {
+                    evaluated = evaluator.evaluated(state, workspaceFactory.newWorkspace());
+                } catch (IllegalArgumentException invalidState) {
+                    String detail = invalidState.getMessage();
+                    if (detail == null || detail.isBlank()) detail = "V3 MESH state is outside the logarithmic phase-flow domain";
+                    if (detail.length() > 192) detail = detail.substring(0, 192);
+                    return new Attempt.Failure(V3AttemptCode.STATE_DOMAIN, state,
+                            new Evidence(iteration, 0.0, 0.0, 0.0, 0.0, detail,
+                                    lastConvergenceEvidence));
+                }
             }
+            V3MeshResidual residual = evaluated.residual();
             control.checkpoint();
             double maximumResidual = residual.maximumAbsoluteScaledResidual();
             // Every merit comparison inside one iteration is taken against this state's row scales. The
@@ -386,7 +391,8 @@ final class V3SimultaneousColumnSolver {
                 boolean localBlockAccepted = false;
                 try {
                     V3BlockJacobian localJacobian = V3BlockJacobianAssembler.assembleLocal(
-                            problem, evaluator, coordinates, state, workspaceFactory, differenceScale, control, scratch);
+                            problem, evaluator, coordinates, state, evaluated, layout, workspaceFactory, differenceScale,
+                            control, scratch);
                     V3SolveScratch.factorized(V3SolveScratch.Factorization.LOCAL_BLOCK);
                     V3BandedPivotedSolver.Result localLinear = V3BandedPivotedSolver.solve(
                             localJacobian.toBandedMatrix(linearWorkspace), negativeScaledResidual(residual), linearWorkspace);
@@ -401,6 +407,7 @@ final class V3SimultaneousColumnSolver {
                             trace.localBlockDirection(iteration, true);
                             heldIterations = localTrial.heldPoints() > 0 ? heldIterations + 1 : 0;
                             state = localTrial.state();
+                            evaluated = localTrial.evaluated();
                             lastMerit = localTrial.merit();
                             cachedFineJacobian = null;
                             frozenFineJacobianSteps = 0;
@@ -425,7 +432,7 @@ final class V3SimultaneousColumnSolver {
                     ? cachedFineJacobian
                     : verifiedSystem != null ? verifiedSystem.jacobian()
                     : V3FiniteDifferenceJacobian.evaluateCompact(
-                            evaluator, coordinates, state, residual, workspaceFactory, differenceScale, control);
+                            evaluator, coordinates, state, residual, layout, workspaceFactory, differenceScale, control);
             trace.finiteDifferenceJacobian(iteration, usesFrozenFineJacobian);
             if (!usesFrozenFineJacobian && differenceScale == V3FiniteDifferenceJacobian.DifferenceScale.FINE) {
                 cachedFineJacobian = jacobian;
@@ -482,6 +489,7 @@ final class V3SimultaneousColumnSolver {
                 }
                 heldIterations = descentTrial.heldPoints() > 0 ? heldIterations + 1 : 0;
                 state = descentTrial.state();
+                evaluated = descentTrial.evaluated();
                 lastMerit = descentTrial.merit();
                 lastConvergenceEvidence = V3ConvergenceEvidence.unavailable(V3ConvergenceEvidence.closureOf(scaledTolerance));
                 continue;
@@ -520,6 +528,7 @@ final class V3SimultaneousColumnSolver {
             }
             heldIterations = acceptedTrial.heldPoints() > 0 ? heldIterations + 1 : 0;
             state = acceptedTrial.state();
+            evaluated = acceptedTrial.evaluated();
             lastMerit = acceptedTrial.merit();
             if (usedDescentFallback) {
                 cachedFineJacobian = null;
@@ -577,7 +586,8 @@ final class V3SimultaneousColumnSolver {
         try {
             control.checkpoint();
             V3FiniteDifferenceJacobian.Jacobian jacobian = V3FiniteDifferenceJacobian.evaluateCompact(
-                    evaluator, coordinates, state, workspaceFactory, V3FiniteDifferenceJacobian.DifferenceScale.FINE, control);
+                    evaluator, coordinates, state, residual, layout, workspaceFactory,
+                    V3FiniteDifferenceJacobian.DifferenceScale.FINE, control);
             V3SolveScratch.factorized(V3SolveScratch.Factorization.VERIFY_DIRECT);
             V3BandedPivotedSolver.Result linear = V3BandedPivotedSolver.solve(
                     toBandedMatrix(jacobian, layout, linearWorkspace), negativeScaledResidual(residual), linearWorkspace);
@@ -670,18 +680,16 @@ final class V3SimultaneousColumnSolver {
         int lowerBandwidth = 0;
         int upperBandwidth = 0;
         for (int node = 0; node <= lastNode; node++) {
-            int firstCoupled = layout.start(Math.max(0, node - 1));
-            int lastCoupledNode = Math.min(lastNode, node + 1);
-            int coupledEnd = layout.start(lastCoupledNode) + layout.size(lastCoupledNode);
+            int firstCoupled = layout.coupledStart(node);
+            int coupledEnd = layout.coupledEnd(node);
             lowerBandwidth = Math.max(lowerBandwidth, layout.start(node) + layout.size(node) - 1 - firstCoupled);
             upperBandwidth = Math.max(upperBandwidth, coupledEnd - 1 - layout.start(node));
         }
         V3BandedMatrix matrix = workspace == null ? new V3BandedMatrix(size, lowerBandwidth, upperBandwidth)
                 : workspace.clearedMatrix(size, lowerBandwidth, upperBandwidth);
         for (int node = 0; node <= lastNode; node++) {
-            int firstCoupled = layout.start(Math.max(0, node - 1));
-            int lastCoupledNode = Math.min(lastNode, node + 1);
-            int coupledEnd = layout.start(lastCoupledNode) + layout.size(lastCoupledNode);
+            int firstCoupled = layout.coupledStart(node);
+            int coupledEnd = layout.coupledEnd(node);
             int rowEnd = layout.start(node) + layout.size(node);
             for (int row = layout.start(node); row < rowEnd; row++) {
                 for (int column = jacobian.firstStoredColumn(row); column < jacobian.storedColumnEnd(row); column++) {
@@ -749,10 +757,10 @@ final class V3SimultaneousColumnSolver {
                 double[] candidateCoordinates = addScaled(baseCoordinates, direction, step);
                 int held = points.hold(baseCoordinates, candidateCoordinates);
                 V3DryMeshState candidate = coordinates.decode(candidateCoordinates);
-                double candidateMerit = frozenSquaredNorm(
-                        evaluator.evaluate(candidate, workspaceFactory.newWorkspace()), frozenScales);
+                V3MeshResidualEvaluator.Evaluated evaluated = evaluator.evaluated(candidate, workspaceFactory.newWorkspace());
+                double candidateMerit = frozenSquaredNorm(evaluated.residual(), frozenScales);
                 if (candidateMerit <= merit * (1.0 - ARMIJO_COEFFICIENT * step)) {
-                    return new AcceptedTrial(candidate, candidateCoordinates, candidateMerit, step, held);
+                    return new AcceptedTrial(candidate, evaluated, candidateCoordinates, candidateMerit, step, held);
                 }
             } catch (IllegalArgumentException | V3ThermoException ignored) {
                 // An inadmissible coordinate or PR-domain trial is an ordinary rejected line-search point.
@@ -965,7 +973,9 @@ final class V3SimultaneousColumnSolver {
         }
     }
 
-    private record AcceptedTrial(V3DryMeshState state, double[] coordinates, double merit, double step, int heldPoints) {}
+    private record AcceptedTrial(
+            V3DryMeshState state, V3MeshResidualEvaluator.Evaluated evaluated, double[] coordinates, double merit,
+            double step, int heldPoints) {}
 
     /**
      * The retained points of one solve's coordinates: for each, its stage, its liquid and vapour flow coordinates

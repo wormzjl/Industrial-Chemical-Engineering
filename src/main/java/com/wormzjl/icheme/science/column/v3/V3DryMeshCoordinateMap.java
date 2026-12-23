@@ -29,6 +29,10 @@ final class V3DryMeshCoordinateMap {
         this.condenserTemperatureKelvin = specification(V3ColumnSpecification.CondenserOutletTemperature.class).kelvin();
     }
 
+    V3ColumnProblem problem() {
+        return problem;
+    }
+
     int coordinateCount() {
         return unknowns.size();
     }
@@ -101,17 +105,34 @@ final class V3DryMeshCoordinateMap {
         decodedBase = Objects.requireNonNull(decodedBase, "decodedBase");
         baseCoordinates = Objects.requireNonNull(baseCoordinates, "baseCoordinates");
         if (baseCoordinates.length != coordinateCount()) throw new IllegalArgumentException("V3 MESH coordinate length is invalid");
-        double coordinate = baseCoordinates[column] + signedStep;
+        V3DryMeshState.Neighbour moved = new V3DryMeshState.Neighbour(decodedBase);
+        move(moved, column, baseCoordinates[column] + signedStep);
+        return moved.state();
+    }
+
+    /**
+     * What {@link #decode} returns for {@code candidate}, a base vector with the entries {@code columns} moved: the same
+     * decode of the moved entries alone, on the same proof, for a probe of one coordinate on every third stage.
+     *
+     * <p>{@code decodedBase} must be {@code decode} of that base vector, and {@code candidate} must hold its bits
+     * everywhere but in {@code columns}.</p>
+     */
+    V3DryMeshState decodePerturbed(V3DryMeshState decodedBase, double[] candidate, int[] columns) {
+        if (candidate.length != coordinateCount()) throw new IllegalArgumentException("V3 MESH coordinate length is invalid");
+        V3DryMeshState.Neighbour moved = new V3DryMeshState.Neighbour(decodedBase);
+        for (int column : columns) move(moved, column, candidate[column]);
+        return moved.state();
+    }
+
+    private void move(V3DryMeshState.Neighbour moved, int column, double coordinate) {
         if (!Double.isFinite(coordinate)) throw new IllegalArgumentException("V3 MESH coordinates must be finite");
         V3DegreeOfFreedomLedger.UnknownId id = unknowns.get(column).id();
-        return switch (id.family()) {
-            case LIQUID_COMPONENT_FLOW ->
-                    decodedBase.withLiquidFlow(id.node(), id.component(), flow(coordinate, id.component()));
-            case VAPOR_COMPONENT_FLOW ->
-                    decodedBase.withVaporFlow(id.node(), id.component(), flow(coordinate, id.component()));
-            case TEMPERATURE -> decodedBase.withTemperatureKelvin(id.node(), coordinate);
-            case FREE_WATER_FLOW -> decodedBase.withFreeWaterFlow(id.node(), freeWaterFlow(coordinate));
-        };
+        switch (id.family()) {
+            case LIQUID_COMPONENT_FLOW -> moved.liquidFlow(id.node(), id.component(), flow(coordinate, id.component()));
+            case VAPOR_COMPONENT_FLOW -> moved.vaporFlow(id.node(), id.component(), flow(coordinate, id.component()));
+            case TEMPERATURE -> moved.temperatureKelvin(id.node(), coordinate);
+            case FREE_WATER_FLOW -> moved.freeWaterFlow(id.node(), freeWaterFlow(coordinate));
+        }
     }
 
     private double logFlow(double flow, int component) {

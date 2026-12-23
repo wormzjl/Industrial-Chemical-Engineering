@@ -2,70 +2,51 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /** Whole-system finite-difference Jacobian with one-sided PR-domain handling for future block-Jacobian verification. */
 final class V3FiniteDifferenceJacobian {
     private static final int STAGE_COLORED_MINIMUM_COORDINATES = 96;
-    private static final int STAGE_COLOR_COUNT = 3;
 
     private V3FiniteDifferenceJacobian() {}
-
-    /** Production storage: stage-local row windows, retaining unexpected off-stage entries without thresholding. */
-    static Jacobian evaluateCompact(
-            V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, V3DryMeshState state,
-            V3ThermoWorkspaceFactory workspaceFactory, DifferenceScale differenceScale, V3SolveControl control) {
-        return evaluate(evaluator, coordinates, state, workspaceFactory, differenceScale, control, true, false);
-    }
 
     /**
      * Builds the compact Jacobian around a residual the caller has already evaluated for this exact state.
      * A Newton iteration always has that residual available, so avoiding the duplicate base evaluation saves one
      * complete PR property pass per Jacobian without changing any probe or derivative value.
+     *
+     * <p>Production storage: stage-local row windows, retaining unexpected off-stage entries without thresholding.
+     * {@code layout} is the solve's, whose column groups and coupled windows every Jacobian of the solve reads.</p>
      */
     static Jacobian evaluateCompact(
             V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, V3DryMeshState state,
-            V3MeshResidual baseResidual, V3ThermoWorkspaceFactory workspaceFactory,
+            V3MeshResidual baseResidual, V3StageBlockLayout layout, V3ThermoWorkspaceFactory workspaceFactory,
             DifferenceScale differenceScale, V3SolveControl control) {
-        return evaluate(evaluator, coordinates, state, baseResidual, workspaceFactory, differenceScale, control, true, false);
+        return evaluate(evaluator, coordinates, state, baseResidual, layout, workspaceFactory, differenceScale, control, true, false);
     }
 
     /**
-     * Shared evaluation. {@code compact = false} keeps the dense matrix and {@code stageColored = true} forces the
-     * stage-colored path below its size threshold; both serve only the test-tree verification oracle.
+     * The same evaluation from the state alone, for the test tree: {@code compact = false} keeps the dense matrix and
+     * {@code stageColored = true} forces the stage-colored path below its size threshold.
      */
     static Jacobian evaluate(
             V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, V3DryMeshState state,
             V3ThermoWorkspaceFactory workspaceFactory, DifferenceScale differenceScale, V3SolveControl control,
             boolean compact, boolean stageColored) {
-        evaluator = Objects.requireNonNull(evaluator, "evaluator");
-        coordinates = Objects.requireNonNull(coordinates, "coordinates");
-        state = Objects.requireNonNull(state, "state");
-        workspaceFactory = Objects.requireNonNull(workspaceFactory, "workspaceFactory");
-        differenceScale = Objects.requireNonNull(differenceScale, "differenceScale");
-        control = Objects.requireNonNull(control, "control");
-        control.checkpoint();
-        double[] base = coordinates.encode(state);
-        V3MeshResidual baseResidual = evaluator.evaluate(state, workspaceFactory.newWorkspace());
-        int rows = baseResidual.size();
-        if (rows != base.length) throw new IllegalArgumentException("V3 MESH Jacobian requires a square residual/coordinate map");
-        if (stageColored || base.length >= STAGE_COLORED_MINIMUM_COORDINATES) {
-            return stageColoredJacobian(evaluator, coordinates, base, baseResidual, workspaceFactory, differenceScale, control, compact);
-        }
-        return centralJacobian(evaluator, coordinates, base, baseResidual, workspaceFactory, differenceScale, control, compact);
+        return evaluate(evaluator, coordinates, state, evaluator.evaluate(state, workspaceFactory.newWorkspace()),
+                new V3StageBlockLayout(coordinates.problem()), workspaceFactory, differenceScale, control, compact, stageColored);
     }
 
     private static Jacobian evaluate(
             V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, V3DryMeshState state,
-            V3MeshResidual baseResidual, V3ThermoWorkspaceFactory workspaceFactory,
+            V3MeshResidual baseResidual, V3StageBlockLayout layout, V3ThermoWorkspaceFactory workspaceFactory,
             DifferenceScale differenceScale, V3SolveControl control, boolean compact, boolean stageColored) {
         evaluator = Objects.requireNonNull(evaluator, "evaluator");
         coordinates = Objects.requireNonNull(coordinates, "coordinates");
         state = Objects.requireNonNull(state, "state");
         baseResidual = Objects.requireNonNull(baseResidual, "baseResidual");
+        layout = Objects.requireNonNull(layout, "layout");
         workspaceFactory = Objects.requireNonNull(workspaceFactory, "workspaceFactory");
         differenceScale = Objects.requireNonNull(differenceScale, "differenceScale");
         control = Objects.requireNonNull(control, "control");
@@ -74,9 +55,9 @@ final class V3FiniteDifferenceJacobian {
         int rows = baseResidual.size();
         if (rows != base.length) throw new IllegalArgumentException("V3 MESH Jacobian requires a square residual/coordinate map");
         if (stageColored || base.length >= STAGE_COLORED_MINIMUM_COORDINATES) {
-            return stageColoredJacobian(evaluator, coordinates, base, baseResidual, workspaceFactory, differenceScale, control, compact);
+            return stageColoredJacobian(evaluator, coordinates, base, baseResidual, layout, workspaceFactory, differenceScale, control, compact);
         }
-        return centralJacobian(evaluator, coordinates, base, baseResidual, workspaceFactory, differenceScale, control, compact);
+        return centralJacobian(evaluator, coordinates, base, baseResidual, layout, workspaceFactory, differenceScale, control, compact);
     }
 
     private static Jacobian centralJacobian(
@@ -84,10 +65,11 @@ final class V3FiniteDifferenceJacobian {
             V3DryMeshCoordinateMap coordinates,
             double[] base,
             V3MeshResidual baseResidual,
+            V3StageBlockLayout layout,
             V3ThermoWorkspaceFactory workspaceFactory,
             DifferenceScale differenceScale,
             V3SolveControl control, boolean compact) {
-        MatrixValues values = new MatrixValues(baseResidual, coordinates, compact);
+        MatrixValues values = new MatrixValues(layout, coordinates.coordinateCount(), compact);
         double[] frozenScales = baseResidual.scales();
         V3MeshResidualEvaluator.Reference reference = reference(evaluator, coordinates, base, workspaceFactory);
         for (int column = 0; column < base.length; column++) {
@@ -99,37 +81,34 @@ final class V3FiniteDifferenceJacobian {
     }
 
     /**
-     * Uses a distance-three stage coloring: residual rows touch only their own or adjacent stage, so equal local
-     * unknown slots on same-colored stages have disjoint row support and may share one plus/minus evaluation.
+     * One plus/minus evaluation for each group of the layout's distance-three stage coloring
+     * ({@link V3StageBlockLayout#columnGroups}); a column's entries stand in the rows of its own and the adjacent stages.
      */
     private static Jacobian stageColoredJacobian(
             V3MeshResidualEvaluator evaluator,
             V3DryMeshCoordinateMap coordinates,
             double[] base,
             V3MeshResidual baseResidual,
+            V3StageBlockLayout layout,
             V3ThermoWorkspaceFactory workspaceFactory,
             DifferenceScale differenceScale,
             V3SolveControl control, boolean compact) {
-        MatrixValues values = new MatrixValues(baseResidual, coordinates, compact);
+        MatrixValues values = new MatrixValues(layout, coordinates.coordinateCount(), compact);
         double[] frozenScales = baseResidual.scales();
         V3MeshResidualEvaluator.Reference reference = reference(evaluator, coordinates, base, workspaceFactory);
-        Map<ColorSlot, List<Integer>> groups = new LinkedHashMap<>();
-        for (int column = 0; column < base.length; column++) {
-            V3DegreeOfFreedomLedger.UnknownId id = coordinates.unknowns().get(column).id();
-            groups.computeIfAbsent(new ColorSlot(Math.floorMod(id.node(), STAGE_COLOR_COUNT), id.family(), id.component()),
-                    ignored -> new ArrayList<>()).add(column);
-        }
-        for (List<Integer> group : groups.values()) {
+        // Both hold the base point between two groups: a probe's state keeps none of its coordinates.
+        double[] higher = base.clone();
+        double[] lower = base.clone();
+        for (int[] group : layout.columnGroups()) {
             control.checkpoint();
-            double[] higher = base.clone();
-            double[] lower = base.clone();
             for (int column : group) {
                 double step = step(base[column], coordinates.unknowns().get(column).id().family(), differenceScale);
                 higher[column] += step;
                 lower[column] -= step;
             }
-            V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, reference, workspaceFactory, control);
-            V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, reference, workspaceFactory, control);
+            V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, group, reference, workspaceFactory, control);
+            V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, group, reference, workspaceFactory, control);
+            for (int column : group) higher[column] = lower[column] = base[column];
             if (higherResidual == null && lowerResidual == null) {
                 for (int column : group) {
                     populateCentralColumn(evaluator, coordinates, base, reference, baseResidual, frozenScales, workspaceFactory,
@@ -139,10 +118,10 @@ final class V3FiniteDifferenceJacobian {
             }
             requireSameOrdering(baseResidual, higherResidual, lowerResidual);
             for (int column : group) {
-                int columnNode = coordinates.unknowns().get(column).id().node();
+                int columnNode = layout.node(column);
+                int rowEnd = layout.coupledEnd(columnNode);
                 double step = step(base[column], coordinates.unknowns().get(column).id().family(), differenceScale);
-                for (int row = 0; row < base.length; row++) {
-                    if (Math.abs(baseResidual.equation(row).node() - columnNode) > 1) continue;
+                for (int row = layout.coupledStart(columnNode); row < rowEnd; row++) {
                     double value = higherResidual != null && lowerResidual != null
                             ? (frozen(higherResidual, row, frozenScales) - frozen(lowerResidual, row, frozenScales))
                                     / (2.0 * step)
@@ -176,8 +155,9 @@ final class V3FiniteDifferenceJacobian {
         double[] lower = base.clone();
         higher[column] += step;
         lower[column] -= step;
-        V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, reference, workspaceFactory, control);
-        V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, reference, workspaceFactory, control);
+        int[] moved = {column};
+        V3MeshResidual higherResidual = feasibleResidual(evaluator, coordinates, higher, moved, reference, workspaceFactory, control);
+        V3MeshResidual lowerResidual = feasibleResidual(evaluator, coordinates, lower, moved, reference, workspaceFactory, control);
         if (higherResidual == null && lowerResidual == null) {
             throw new IllegalStateException("V3 MESH finite difference has no admissible perturbation");
         }
@@ -195,11 +175,9 @@ final class V3FiniteDifferenceJacobian {
 
     private static void requireSameOrdering(
             V3MeshResidual baseResidual, V3MeshResidual higherResidual, V3MeshResidual lowerResidual) {
-        for (int row = 0; row < baseResidual.size(); row++) {
-            if ((higherResidual != null && !baseResidual.equation(row).equals(higherResidual.equation(row)))
-                    || (lowerResidual != null && !baseResidual.equation(row).equals(lowerResidual.equation(row)))) {
-                throw new IllegalStateException("V3 MESH residual ordering changed during finite differentiation");
-            }
+        if (higherResidual != null && !baseResidual.sameEquations(higherResidual)
+                || lowerResidual != null && !baseResidual.sameEquations(lowerResidual)) {
+            throw new IllegalStateException("V3 MESH residual ordering changed during finite differentiation");
         }
     }
 
@@ -228,9 +206,6 @@ final class V3FiniteDifferenceJacobian {
         return new Jacobian(equations, coordinates.unknowns().stream().map(V3DegreeOfFreedomLedger.Unknown::id).toList(), values);
     }
 
-    private record ColorSlot(
-            int color, V3DegreeOfFreedomLedger.UnknownFamily family, int component) {}
-
     /**
      * The base point's stage properties, which every probe shares but for the stages it moves (batch
      * 2026-12-22-slow-tests); null where the base point itself has none.
@@ -245,12 +220,18 @@ final class V3FiniteDifferenceJacobian {
         }
     }
 
+    /**
+     * The residual at {@code candidate}, the base point with {@code moved} moved, or null where the probe is inadmissible.
+     * It is decoded from the reference's state, the base point decoded, which decodes the moved entries alone.
+     */
     private static V3MeshResidual feasibleResidual(
-            V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, double[] candidate,
+            V3MeshResidualEvaluator evaluator, V3DryMeshCoordinateMap coordinates, double[] candidate, int[] moved,
             V3MeshResidualEvaluator.Reference reference, V3ThermoWorkspaceFactory workspaceFactory, V3SolveControl control) {
         try {
             control.checkpoint();
-            return evaluator.evaluate(coordinates.decode(candidate), workspaceFactory.newWorkspace(), reference);
+            V3DryMeshState probe = reference == null ? coordinates.decode(candidate)
+                    : coordinates.decodePerturbed(reference.state(), candidate, moved);
+            return evaluator.evaluate(probe, workspaceFactory.newWorkspace(), reference);
         } catch (IllegalArgumentException | V3ThermoException ignored) {
             return null;
         }
@@ -336,34 +317,18 @@ final class V3FiniteDifferenceJacobian {
             }
         }
 
-        private MatrixValues(V3MeshResidual residual, V3DryMeshCoordinateMap coordinates, boolean compact) {
-            size = coordinates.coordinateCount();
+        private MatrixValues(V3StageBlockLayout layout, int size, boolean compact) {
+            this.size = size;
             rows = new double[size][];
             starts = new int[size];
             if (!compact) {
                 for (int row = 0; row < size; row++) rows[row] = new double[size];
                 return;
             }
-            int maximumNode = 0;
-            for (var unknown : coordinates.unknowns()) maximumNode = Math.max(maximumNode, unknown.id().node());
-            int[] first = new int[maximumNode + 1];
-            int[] end = new int[maximumNode + 1];
-            java.util.Arrays.fill(first, size);
-            for (int column = 0; column < size; column++) {
-                int node = coordinates.unknowns().get(column).id().node();
-                first[node] = Math.min(first[node], column);
-                end[node] = column + 1;
-            }
             for (int row = 0; row < size; row++) {
-                int rowNode = residual.equation(row).node();
-                int from = size;
-                int to = 0;
-                for (int node = Math.max(0, rowNode - 1); node <= Math.min(maximumNode, rowNode + 1); node++) {
-                    from = Math.min(from, first[node]);
-                    to = Math.max(to, end[node]);
-                }
-                starts[row] = to > from ? from : 0;
-                rows[row] = new double[Math.max(0, to - from)];
+                int node = layout.node(row);
+                starts[row] = layout.coupledStart(node);
+                rows[row] = new double[layout.coupledEnd(node) - starts[row]];
             }
         }
 

@@ -31,8 +31,8 @@ class V3FiniteDifferenceJacobianTest {
                 var coordinates = new V3DryMeshCoordinateMap(problem);
                 for (var scale : V3FiniteDifferenceJacobian.DifferenceScale.values()) {
                     var dense = V3JacobianOracle.evaluate(evaluator, coordinates, state, thermo::newWorkspace, scale);
-                    var compact = V3FiniteDifferenceJacobian.evaluateCompact(evaluator, coordinates, state,
-                            thermo::newWorkspace, scale, V3SolveControl.UNBOUNDED);
+                    var compact = V3FiniteDifferenceJacobian.evaluate(evaluator, coordinates, state,
+                            thermo::newWorkspace, scale, V3SolveControl.UNBOUNDED, true, false);
                     assertTrue(V3JacobianOracle.storedValueCount(compact) < V3JacobianOracle.storedValueCount(dense) * 0.6);
                     double[][] snapshot = compact.values();
                     for (int row = 0; row < snapshot.length; row++) {
@@ -98,8 +98,8 @@ class V3FiniteDifferenceJacobianTest {
         var evaluator = new V3MeshResidualEvaluator(problem, thermo, 0);
         var coordinates = new V3DryMeshCoordinateMap(problem);
         for (double noise : new double[] {-0.0, 1e-14, 1e-6}) {
-            var compact = V3FiniteDifferenceJacobian.evaluateCompact(evaluator, coordinates, state,
-                    thermo::newWorkspace, V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED);
+            var compact = V3FiniteDifferenceJacobian.evaluate(evaluator, coordinates, state,
+                    thermo::newWorkspace, V3FiniteDifferenceJacobian.DifferenceScale.FINE, V3SolveControl.UNBOUNDED, true, false);
             // Inject a nonlocal derivative into the private builder to exercise its rare expansion path.
             // The physical fixture itself has no off-stage coupling.
             var field = compact.getClass().getDeclaredField("values");

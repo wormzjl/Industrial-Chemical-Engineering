@@ -2,9 +2,6 @@ package com.wormzjl.icheme.science.column.v3;
 
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoException;
 import com.wormzjl.icheme.science.column.v3.thermo.V3ThermoWorkspace;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /** Extracts stage-local lower/diagonal/upper blocks from the whole-system finite-difference verification Jacobian. */
@@ -19,7 +16,11 @@ final class V3BlockJacobianAssembler {
      * one-sided local PR probe at the changed node, reusing its base local terms for every column. The full coloured
      * finite-difference assembler above remains the independent verification/fallback oracle.</p>
      *
-     * <p>One decoded base state and one thermodynamic workspace serve the whole assembly. Both are shared
+     * <p>The assembly works out nothing the solve already holds: {@code evaluated} is the evaluation of {@code state},
+     * whose residual scales the rows and whose stage properties give every node's base terms, and {@code layout} is the
+     * solve's, with the index of every row and column.</p>
+     *
+     * <p>One decoded base state and one thermodynamic workspace serve every probe. Both are shared
      * rather than rebuilt per probe because a probe cannot observe the difference: it moves one coordinate, so
      * every other entry of its state decodes to the bits the base already holds, and the workspace it writes
      * through carries nothing between calls but a temperature-keyed cache of pure functions of that
@@ -30,7 +31,25 @@ final class V3BlockJacobianAssembler {
      * last few digits and a small fraction of the property calls. The probe remains for every model that
      * cannot, and for any node whose analytic evaluation refuses the state — at a root coalescence, say, where
      * no derivative exists to return. Such a node is counted, never silently zeroed.</p>
+     *
+     * <p>The blocks are {@code scratch}'s, which the returned Jacobian holds until the attempt's next assembly.</p>
      */
+    static V3BlockJacobian assembleLocal(
+            V3ColumnProblem problem,
+            V3MeshResidualEvaluator evaluator,
+            V3DryMeshCoordinateMap coordinates,
+            V3DryMeshState state,
+            V3MeshResidualEvaluator.Evaluated evaluated,
+            V3StageBlockLayout layout,
+            V3FiniteDifferenceJacobian.V3ThermoWorkspaceFactory workspaceFactory,
+            V3FiniteDifferenceJacobian.DifferenceScale differenceScale,
+            V3SolveControl control,
+            V3SolveScratch scratch) {
+        return assemble(problem, evaluator, coordinates, state, evaluated, layout, workspaceFactory, differenceScale,
+                control, new AnalyticTally(), Objects.requireNonNull(scratch, "scratch"));
+    }
+
+    /** The same assembly from the state alone into fresh blocks, for the test tree. */
     static V3BlockJacobian assembleLocal(
             V3ColumnProblem problem,
             V3MeshResidualEvaluator evaluator,
@@ -43,22 +62,8 @@ final class V3BlockJacobianAssembler {
                 new AnalyticTally());
     }
 
-    /** The same assembly into {@code scratch}'s blocks, which the returned Jacobian holds until the attempt's next assembly. */
-    static V3BlockJacobian assembleLocal(
-            V3ColumnProblem problem,
-            V3MeshResidualEvaluator evaluator,
-            V3DryMeshCoordinateMap coordinates,
-            V3DryMeshState state,
-            V3FiniteDifferenceJacobian.V3ThermoWorkspaceFactory workspaceFactory,
-            V3FiniteDifferenceJacobian.DifferenceScale differenceScale,
-            V3SolveControl control,
-            V3SolveScratch scratch) {
-        return assemble(problem, evaluator, coordinates, state, workspaceFactory, differenceScale, control,
-                new AnalyticTally(), Objects.requireNonNull(scratch, "scratch"));
-    }
-
     /**
-     * The same assembly, reporting how many nodes had to fall back from the analytic path to the probe.
+     * The same, reporting how many nodes had to fall back from the analytic path to the probe.
      *
      * <p>Separate from the production entry point only so that a test can read the count: a fixture whose
      * blocks match the finite-difference oracle proves nothing about the analytic path if the analytic path
@@ -73,7 +78,9 @@ final class V3BlockJacobianAssembler {
             V3FiniteDifferenceJacobian.DifferenceScale differenceScale,
             V3SolveControl control,
             AnalyticTally tally) {
-        return assemble(problem, evaluator, coordinates, state, workspaceFactory, differenceScale, control, tally, null);
+        return assemble(problem, evaluator, coordinates, state,
+                evaluator.evaluated(state, workspaceFactory.newWorkspace()), new V3StageBlockLayout(problem),
+                workspaceFactory, differenceScale, control, tally, null);
     }
 
     private static V3BlockJacobian assemble(
@@ -81,6 +88,8 @@ final class V3BlockJacobianAssembler {
             V3MeshResidualEvaluator evaluator,
             V3DryMeshCoordinateMap coordinates,
             V3DryMeshState state,
+            V3MeshResidualEvaluator.Evaluated evaluated,
+            V3StageBlockLayout layout,
             V3FiniteDifferenceJacobian.V3ThermoWorkspaceFactory workspaceFactory,
             V3FiniteDifferenceJacobian.DifferenceScale differenceScale,
             V3SolveControl control,
@@ -94,42 +103,37 @@ final class V3BlockJacobianAssembler {
         workspaceFactory = Objects.requireNonNull(workspaceFactory, "workspaceFactory");
         differenceScale = Objects.requireNonNull(differenceScale, "differenceScale");
         control = Objects.requireNonNull(control, "control");
-        V3StageBlockLayout layout = new V3StageBlockLayout(problem);
-        double[] baseCoordinates = coordinates.encode(state);
-        V3DryMeshState decodedBase = decodedBaseOrNull(coordinates, baseCoordinates);
+        V3MeshResidual baseResidual = evaluated.residual();
         V3ThermoWorkspace workspace = workspaceFactory.newWorkspace();
-        V3MeshResidual baseResidual = evaluator.evaluate(state, workspace);
-        if (baseCoordinates.length != baseResidual.size()) {
+        if (coordinates.coordinateCount() != baseResidual.size()) {
             throw new IllegalArgumentException("V3 local block Jacobian requires a square residual/coordinate map");
         }
         double[][][] lower = scratch == null ? V3SolveScratch.emptyBlocks(layout, -1) : scratch.blocks(layout, -1);
         double[][][] diagonal = scratch == null ? V3SolveScratch.emptyBlocks(layout, 0) : scratch.blocks(layout, 0);
         double[][][] upper = scratch == null ? V3SolveScratch.emptyBlocks(layout, 1) : scratch.blocks(layout, 1);
-        Map<V3DegreeOfFreedomLedger.UnknownId, Integer> coordinateIndexes = coordinateIndexes(coordinates);
-        Map<V3DegreeOfFreedomLedger.EquationId, Integer> equationIndexes = equationIndexes(baseResidual);
-        ThermodynamicRows thermodynamicRows = new ThermodynamicRows(problem, equationIndexes);
-        assembleExactMaterialRows(problem, state, baseResidual, coordinateIndexes,
-                layout, lower, diagonal, upper);
-        assembleExactFreeWaterCouplings(problem, state, baseResidual, coordinateIndexes, equationIndexes,
-                layout, lower, diagonal, upper);
+        double refluxFraction = evaluator.organicRefluxFraction();
+        assembleExactMaterialRows(problem, state, baseResidual, refluxFraction, layout, lower, diagonal, upper);
+        assembleExactFreeWaterCouplings(problem, state, baseResidual, layout, lower, diagonal, upper);
 
         V3MeshResidualEvaluator.LocalNodeTerms[] baseTerms = new V3MeshResidualEvaluator.LocalNodeTerms[layout.nodeCount()];
         for (int node = 0; node < baseTerms.length; node++) {
             control.checkpoint();
-            baseTerms[node] = evaluator.localTerms(state, node, workspace);
+            baseTerms[node] = evaluator.localTerms(evaluated.properties(), node);
         }
+        ProbeBase probeBase = null;
         for (int node = 0; node < layout.nodeCount(); node++) {
             control.checkpoint();
             V3MeshResidualEvaluator.LocalNodeDerivatives analytic =
                     analyticDerivativesOrNull(evaluator, state, node, workspace, tally);
+            if (analytic == null && probeBase == null) probeBase = ProbeBase.of(coordinates, state);
             for (int column = layout.start(node); column < layout.start(node) + layout.size(node); column++) {
                 control.checkpoint();
                 V3DegreeOfFreedomLedger.UnknownId unknown = coordinates.unknowns().get(column).id();
                 LocalColumn local = analytic != null
                         ? new AnalyticColumn(analytic, unknown.family(), unknown.component())
-                        : localProbe(evaluator, coordinates, decodedBase, baseCoordinates, column,
+                        : localProbe(evaluator, coordinates, probeBase, column,
                                 unknown.node(), workspace, baseTerms[node], differenceScale, control);
-                assembleLocalThermodynamicColumn(problem, state, unknown, baseResidual, thermodynamicRows, layout,
+                assembleLocalThermodynamicColumn(problem, state, unknown, baseResidual, refluxFraction, layout,
                         lower, diagonal, upper, node, column, baseTerms[node], local);
             }
         }
@@ -163,27 +167,6 @@ final class V3BlockJacobianAssembler {
         }
     }
 
-    private static Map<V3DegreeOfFreedomLedger.UnknownId, Integer> coordinateIndexes(
-            V3DryMeshCoordinateMap coordinates) {
-        Map<V3DegreeOfFreedomLedger.UnknownId, Integer> indexes = new HashMap<>();
-        for (int index = 0; index < coordinates.unknowns().size(); index++) {
-            if (indexes.put(coordinates.unknowns().get(index).id(), index) != null) {
-                throw new IllegalArgumentException("V3 local block Jacobian has duplicate coordinate identities");
-            }
-        }
-        return indexes;
-    }
-
-    private static Map<V3DegreeOfFreedomLedger.EquationId, Integer> equationIndexes(V3MeshResidual residual) {
-        Map<V3DegreeOfFreedomLedger.EquationId, Integer> indexes = new HashMap<>();
-        for (int index = 0; index < residual.size(); index++) {
-            if (indexes.put(residual.equation(index), index) != null) {
-                throw new IllegalArgumentException("V3 local block Jacobian has duplicate equation identities");
-            }
-        }
-        return indexes;
-    }
-
     /**
      * The exact derivatives of every row with respect to a free-water column of the tray above.
      *
@@ -204,8 +187,6 @@ final class V3BlockJacobianAssembler {
             V3ColumnProblem problem,
             V3DryMeshState state,
             V3MeshResidual baseResidual,
-            Map<V3DegreeOfFreedomLedger.UnknownId, Integer> coordinateIndexes,
-            Map<V3DegreeOfFreedomLedger.EquationId, Integer> equationIndexes,
             V3StageBlockLayout layout,
             double[][][] lower,
             double[][][] diagonal,
@@ -213,9 +194,8 @@ final class V3BlockJacobianAssembler {
         if (!problem.hasWetTrays()) return;
         for (int source = 1; source <= problem.topology().trayCount(); source++) {
             if (!problem.hasFreeWaterUnknown(source) || !problem.freeWaterFalls(source)) continue;
-            Integer column = coordinateIndexes.get(new V3DegreeOfFreedomLedger.UnknownId(
-                    V3DegreeOfFreedomLedger.UnknownFamily.FREE_WATER_FLOW, source, -1));
-            if (column == null) continue;
+            int column = layout.freeWaterColumn(source);
+            if (column < 0) continue;
             int node = source + 1;
             if (node > problem.topology().reboilerNode()) continue;
             // d(F)/d(log-flow coordinate) = F.
@@ -231,28 +211,25 @@ final class V3BlockJacobianAssembler {
                 throw new IllegalArgumentException("V3 local block free-water coupling has no physical water state");
             }
             for (int component = 0; component < problem.activeComponentBasis().componentCount(); component++) {
-                Integer row = equationIndexes.get(new V3DegreeOfFreedomLedger.EquationId(
-                        V3DegreeOfFreedomLedger.EquationFamily.VAPOR_LIQUID_EQUILIBRIUM, node, component));
-                if (row == null) continue;
+                int row = layout.equilibriumRow(node, component);
+                if (row < 0) continue;
                 addGlobal(layout, lower, diagonal, upper, row, column,
                         -free / (hydrocarbon + water) / baseResidual.scale(row));
             }
-            Integer saturation = equationIndexes.get(new V3DegreeOfFreedomLedger.EquationId(
-                    V3DegreeOfFreedomLedger.EquationFamily.WATER_SATURATION, node, -1));
-            if (saturation != null) {
+            int saturation = layout.saturationRow(node);
+            if (saturation >= 0) {
                 addGlobal(layout, lower, diagonal, upper, saturation, column,
                         free * (1.0 / water - 1.0 / (hydrocarbon + water)) / baseResidual.scale(saturation));
             }
             // W_(m+1) leaves tray m+1 in its vapour outlet and enters tray m as the vapour from below.
-            addFreeWaterEnergyCoupling(equationIndexes, baseResidual, layout, lower, diagonal, upper,
+            addFreeWaterEnergyCoupling(baseResidual, layout, lower, diagonal, upper,
                     node, column, -free * vaporEnthalpy);
-            addFreeWaterEnergyCoupling(equationIndexes, baseResidual, layout, lower, diagonal, upper,
+            addFreeWaterEnergyCoupling(baseResidual, layout, lower, diagonal, upper,
                     source, column, free * vaporEnthalpy);
         }
     }
 
     private static void addFreeWaterEnergyCoupling(
-            Map<V3DegreeOfFreedomLedger.EquationId, Integer> equationIndexes,
             V3MeshResidual residual,
             V3StageBlockLayout layout,
             double[][][] lower,
@@ -261,9 +238,8 @@ final class V3BlockJacobianAssembler {
             int energyNode,
             int column,
             double physicalDerivative) {
-        Integer row = equationIndexes.get(new V3DegreeOfFreedomLedger.EquationId(
-                V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, energyNode, -1));
-        if (row == null) throw new IllegalArgumentException("V3 local block Jacobian is missing a wet energy row");
+        int row = layout.energyRow(energyNode);
+        if (row < 0) throw new IllegalArgumentException("V3 local block Jacobian is missing a wet energy row");
         addGlobal(layout, lower, diagonal, upper, row, column, physicalDerivative / residual.scale(row));
     }
 
@@ -271,7 +247,7 @@ final class V3BlockJacobianAssembler {
             V3ColumnProblem problem,
             V3DryMeshState state,
             V3MeshResidual baseResidual,
-            Map<V3DegreeOfFreedomLedger.UnknownId, Integer> coordinateIndexes,
+            double refluxFraction,
             V3StageBlockLayout layout,
             double[][][] lower,
             double[][][] diagonal,
@@ -286,120 +262,92 @@ final class V3BlockJacobianAssembler {
                 double withdrawal = problem.liquidWithdrawalFraction(state, node - 1);
                 double total = V3SideDrawSpec.liquidTotal(state, node - 1);
                 for (int k = 0; k < state.componentCount(); k++) {
-                    addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                            lower, diagonal, upper, row,
-                            new V3DegreeOfFreedomLedger.UnknownId(
-                                    V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, node - 1, k),
+                    addLiquidFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node - 1, k,
                             withdrawal * state.liquidFlow(node - 1, component) / total);
                 }
             }
             if (node == topology.condenserNode()) {
-                addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                        lower, diagonal, upper, row,
-                        new V3DegreeOfFreedomLedger.UnknownId(
-                                V3DegreeOfFreedomLedger.UnknownFamily.VAPOR_COMPONENT_FLOW, 1, component), 1.0);
-                addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                        lower, diagonal, upper, row,
-                        new V3DegreeOfFreedomLedger.UnknownId(
-                                V3DegreeOfFreedomLedger.UnknownFamily.VAPOR_COMPONENT_FLOW, node, component), -1.0);
+                addVaporFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, 1, component, 1.0);
+                addVaporFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node, component, -1.0);
                 if (problem.condenserComponentPhases().hasLiquid(topology, node, component)) {
-                    addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                            lower, diagonal, upper, row,
-                            new V3DegreeOfFreedomLedger.UnknownId(
-                                    V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, node, component), -1.0);
+                    addLiquidFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node, component, -1.0);
                 }
                 continue;
+            }
+            if (node > 1) {
+                addLiquidFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node - 1, component,
+                        1.0 - problem.liquidWithdrawalFraction(state, node - 1));
+            } else if (problem.condenserComponentPhases().hasLiquid(topology, 0, component)) {
+                addLiquidFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, 0, component, refluxFraction);
             }
             if (node <= topology.trayCount()) {
-                if (node == 1) {
-                    if (problem.condenserComponentPhases().hasLiquid(topology, 0, component)) {
-                        addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                                lower, diagonal, upper, row,
-                                new V3DegreeOfFreedomLedger.UnknownId(
-                                        V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, 0, component),
-                                organicRefluxFraction(problem));
-                    }
-                } else {
-                    addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                            lower, diagonal, upper, row,
-                            new V3DegreeOfFreedomLedger.UnknownId(
-                                    V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, node - 1, component),
-                            node == 1 ? organicRefluxFraction(problem) : 1.0 - problem.liquidWithdrawalFraction(state, node - 1));
-                }
-                addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                        lower, diagonal, upper, row,
-                        new V3DegreeOfFreedomLedger.UnknownId(
-                                V3DegreeOfFreedomLedger.UnknownFamily.VAPOR_COMPONENT_FLOW, node + 1, component), 1.0);
-                addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                        lower, diagonal, upper, row,
-                        new V3DegreeOfFreedomLedger.UnknownId(
-                                V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, node, component), -1.0);
-                addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                        lower, diagonal, upper, row,
-                        new V3DegreeOfFreedomLedger.UnknownId(
-                                V3DegreeOfFreedomLedger.UnknownFamily.VAPOR_COMPONENT_FLOW, node, component), -1.0);
-                continue;
+                addVaporFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node + 1, component, 1.0);
             }
-            addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                    lower, diagonal, upper, row,
-                    new V3DegreeOfFreedomLedger.UnknownId(
-                            V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, node - 1, component),
-                    node == 1 ? organicRefluxFraction(problem) : 1.0 - problem.liquidWithdrawalFraction(state, node - 1));
-            addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                    lower, diagonal, upper, row,
-                    new V3DegreeOfFreedomLedger.UnknownId(
-                            V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW, node, component), -1.0);
-            addLogFlowDerivative(problem, state, baseResidual, coordinateIndexes, layout,
-                    lower, diagonal, upper, row,
-                    new V3DegreeOfFreedomLedger.UnknownId(
-                            V3DegreeOfFreedomLedger.UnknownFamily.VAPOR_COMPONENT_FLOW, node, component), -1.0);
+            addLiquidFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node, component, -1.0);
+            addVaporFlowDerivative(state, baseResidual, layout, lower, diagonal, upper, row, node, component, -1.0);
         }
     }
 
-    private static void addLogFlowDerivative(
-            V3ColumnProblem problem,
+    private static void addLiquidFlowDerivative(
             V3DryMeshState state,
             V3MeshResidual residual,
-            Map<V3DegreeOfFreedomLedger.UnknownId, Integer> coordinateIndexes,
             V3StageBlockLayout layout,
             double[][][] lower,
             double[][][] diagonal,
             double[][][] upper,
-            int rowIndex,
-            V3DegreeOfFreedomLedger.UnknownId unknown,
+            int row,
+            int node,
+            int component,
             double coefficient) {
-        Integer column = coordinateIndexes.get(unknown);
-        if (column == null) return;
-        double flow = switch (unknown.family()) {
-            case LIQUID_COMPONENT_FLOW -> state.liquidFlow(unknown.node(), unknown.component());
-            case VAPOR_COMPONENT_FLOW -> state.vaporFlow(unknown.node(), unknown.component());
-            case TEMPERATURE, FREE_WATER_FLOW ->
-                    throw new IllegalArgumentException("V3 material row cannot differentiate a non-component unknown");
-        };
-        addGlobal(layout, lower, diagonal, upper, rowIndex, column, coefficient * flow / residual.scale(rowIndex));
+        int column = layout.liquidColumn(node, component);
+        if (column < 0) return;
+        addGlobal(layout, lower, diagonal, upper, row, column,
+                coefficient * state.liquidFlow(node, component) / residual.scale(row));
+    }
+
+    private static void addVaporFlowDerivative(
+            V3DryMeshState state,
+            V3MeshResidual residual,
+            V3StageBlockLayout layout,
+            double[][][] lower,
+            double[][][] diagonal,
+            double[][][] upper,
+            int row,
+            int node,
+            int component,
+            double coefficient) {
+        int column = layout.vaporColumn(node, component);
+        if (column < 0) return;
+        addGlobal(layout, lower, diagonal, upper, row, column,
+                coefficient * state.vaporFlow(node, component) / residual.scale(row));
     }
 
     /**
-     * The one decoded state every probe of this assembly shares, or {@code null} when the base does not decode.
+     * The point every probe of this assembly moves, its coordinates and their decode, worked out at the first node
+     * that has to be probed: an assembly whose every node is analytic reads neither.
      *
-     * <p>Each probe needs the state that differs from this one in a single entry, so decoding the base once
-     * replaces one whole-column decode per probe with a single-entry one. The null is the honest answer for a
-     * base vector that has no decoded state at all: those assemblies keep decoding each candidate in full, so
+     * <p>Each probe needs the state that differs from {@code decoded} in a single entry, so decoding the base once
+     * replaces one whole-column decode per probe with a single-entry one. A null {@code decoded} is the honest answer
+     * for a base vector that has no decoded state at all: those assemblies keep decoding each candidate in full, so
      * a probe that would have been admissible on its own still is.</p>
      */
-    private static V3DryMeshState decodedBaseOrNull(V3DryMeshCoordinateMap coordinates, double[] baseCoordinates) {
-        try {
-            return coordinates.decode(baseCoordinates);
-        } catch (IllegalArgumentException undecodable) {
-            return null;
+    private record ProbeBase(double[] coordinates, V3DryMeshState decoded) {
+        static ProbeBase of(V3DryMeshCoordinateMap map, V3DryMeshState state) {
+            double[] coordinates = map.encode(state);
+            V3DryMeshState decoded;
+            try {
+                decoded = map.decode(coordinates);
+            } catch (IllegalArgumentException undecodable) {
+                decoded = null;
+            }
+            return new ProbeBase(coordinates, decoded);
         }
     }
 
     private static LocalProbe localProbe(
             V3MeshResidualEvaluator evaluator,
             V3DryMeshCoordinateMap coordinates,
-            V3DryMeshState decodedBase,
-            double[] baseCoordinates,
+            ProbeBase probeBase,
             int column,
             int node,
             V3ThermoWorkspace workspace,
@@ -407,11 +355,11 @@ final class V3BlockJacobianAssembler {
             V3FiniteDifferenceJacobian.DifferenceScale differenceScale,
             V3SolveControl control) {
         double step = V3FiniteDifferenceJacobian.step(
-                baseCoordinates[column], coordinates.unknowns().get(column).id().family(), differenceScale);
+                probeBase.coordinates()[column], coordinates.unknowns().get(column).id().family(), differenceScale);
         V3MeshResidualEvaluator.LocalNodeTerms higher = localTermsOrNull(
-                evaluator, coordinates, decodedBase, baseCoordinates, column, node, step, workspace, control);
+                evaluator, coordinates, probeBase, column, node, step, workspace, control);
         V3MeshResidualEvaluator.LocalNodeTerms lower = localTermsOrNull(
-                evaluator, coordinates, decodedBase, baseCoordinates, column, node, -step, workspace, control);
+                evaluator, coordinates, probeBase, column, node, -step, workspace, control);
         if (higher == null && lower == null) {
             throw new IllegalArgumentException("V3 local block Jacobian has no admissible thermodynamic probe");
         }
@@ -421,8 +369,7 @@ final class V3BlockJacobianAssembler {
     private static V3MeshResidualEvaluator.LocalNodeTerms localTermsOrNull(
             V3MeshResidualEvaluator evaluator,
             V3DryMeshCoordinateMap coordinates,
-            V3DryMeshState decodedBase,
-            double[] baseCoordinates,
+            ProbeBase probeBase,
             int column,
             int node,
             double signedStep,
@@ -430,7 +377,7 @@ final class V3BlockJacobianAssembler {
             V3SolveControl control) {
         try {
             control.checkpoint();
-            return evaluator.localTerms(perturbedState(coordinates, decodedBase, baseCoordinates, column, signedStep),
+            return evaluator.localTerms(perturbedState(coordinates, probeBase, column, signedStep),
                     node, workspace);
         } catch (IllegalArgumentException | V3ThermoException unavailable) {
             return null;
@@ -439,14 +386,13 @@ final class V3BlockJacobianAssembler {
 
     private static V3DryMeshState perturbedState(
             V3DryMeshCoordinateMap coordinates,
-            V3DryMeshState decodedBase,
-            double[] baseCoordinates,
+            ProbeBase probeBase,
             int column,
             double signedStep) {
-        if (decodedBase != null) {
-            return coordinates.decodePerturbed(decodedBase, baseCoordinates, column, signedStep);
+        if (probeBase.decoded() != null) {
+            return coordinates.decodePerturbed(probeBase.decoded(), probeBase.coordinates(), column, signedStep);
         }
-        double[] candidate = baseCoordinates.clone();
+        double[] candidate = probeBase.coordinates().clone();
         candidate[column] += signedStep;
         return coordinates.decode(candidate);
     }
@@ -456,7 +402,7 @@ final class V3BlockJacobianAssembler {
             V3DryMeshState state,
             V3DegreeOfFreedomLedger.UnknownId unknown,
             V3MeshResidual baseResidual,
-            ThermodynamicRows equationIndexes,
+            double refluxFraction,
             V3StageBlockLayout layout,
             double[][][] lower,
             double[][][] diagonal,
@@ -466,7 +412,7 @@ final class V3BlockJacobianAssembler {
             V3MeshResidualEvaluator.LocalNodeTerms base,
             LocalColumn probe) {
         for (int component = 0; component < problem.activeComponentBasis().componentCount(); component++) {
-            int row = equationIndexes.equilibrium[node][component];
+            int row = layout.equilibriumRow(node, component);
             if (row < 0) continue;
             double derivative = probe.equilibriumDerivative(component);
             if (!Double.isFinite(derivative)) {
@@ -474,7 +420,7 @@ final class V3BlockJacobianAssembler {
             }
             addGlobal(layout, lower, diagonal, upper, row, column, derivative / baseResidual.scale(row));
         }
-        int saturationRow = equationIndexes.saturation[node];
+        int saturationRow = layout.saturationRow(node);
         if (saturationRow >= 0) {
             double derivative = probe.waterSaturationDerivative();
             if (!Double.isFinite(derivative)) {
@@ -490,26 +436,26 @@ final class V3BlockJacobianAssembler {
                 || !Double.isFinite(freeWaterDerivative)) {
             throw new IllegalArgumentException("V3 local block energy derivative is not finite");
         }
-        addEnergyDerivative(problem, baseResidual, equationIndexes, layout, lower, diagonal, upper,
+        addEnergyDerivative(problem, baseResidual, layout, lower, diagonal, upper,
                 node, column, node, -(liquidDerivative + vaporDerivative + freeWaterDerivative));
         if (node + 1 <= problem.topology().reboilerNode()) {
             // The immiscible aqueous liquid is not withdrawn by a side draw, so it falls with coefficient one;
             // a carry-over tray one's goes to the drum instead, which has no energy row.
-            addEnergyDerivative(problem, baseResidual, equationIndexes, layout, lower, diagonal, upper,
+            addEnergyDerivative(problem, baseResidual, layout, lower, diagonal, upper,
                     node + 1, column, node, problem.freeWaterFalls(node) ? freeWaterDerivative : 0.0);
         }
         if (node + 1 <= problem.topology().reboilerNode()) {
             double liquidInCoefficient = node == problem.topology().condenserNode()
-                    ? organicRefluxFraction(problem) : 1.0 - problem.liquidWithdrawalFraction(state, node);
+                    ? refluxFraction : 1.0 - problem.liquidWithdrawalFraction(state, node);
             double splitDerivative = problem.nodeSideDrawMolPerSecond(node) > 0.0
                     && unknown.family() == V3DegreeOfFreedomLedger.UnknownFamily.LIQUID_COMPONENT_FLOW
                     ? problem.liquidWithdrawalFraction(state, node) * state.liquidFlow(node, unknown.component())
                             / V3SideDrawSpec.liquidTotal(state, node) * base.liquidPhaseEnergy() : 0.0;
-            addEnergyDerivative(problem, baseResidual, equationIndexes, layout, lower, diagonal, upper,
+            addEnergyDerivative(problem, baseResidual, layout, lower, diagonal, upper,
                     node + 1, column, node, liquidInCoefficient * liquidDerivative + splitDerivative);
         }
         if (node >= 2) {
-            addEnergyDerivative(problem, baseResidual, equationIndexes, layout, lower, diagonal, upper,
+            addEnergyDerivative(problem, baseResidual, layout, lower, diagonal, upper,
                     node - 1, column, node, vaporDerivative);
         }
     }
@@ -517,7 +463,6 @@ final class V3BlockJacobianAssembler {
     private static void addEnergyDerivative(
             V3ColumnProblem problem,
             V3MeshResidual baseResidual,
-            ThermodynamicRows equationIndexes,
             V3StageBlockLayout layout,
             double[][][] lower,
             double[][][] diagonal,
@@ -527,38 +472,12 @@ final class V3BlockJacobianAssembler {
             int columnNode,
             double physicalDerivative) {
         if (energyNode < 1 || energyNode > problem.topology().reboilerNode()) return;
-        int row = equationIndexes.energy[energyNode];
+        int row = layout.energyRow(energyNode);
         if (row < 0) throw new IllegalArgumentException("V3 local block Jacobian is missing an energy row");
         if (Math.abs(energyNode - columnNode) > 1) {
             throw new IllegalArgumentException("V3 local block Jacobian has an invalid energy coupling");
         }
         addGlobal(layout, lower, diagonal, upper, row, column, physicalDerivative / baseResidual.scale(row));
-    }
-
-    /** Resolve semantic IDs once per assembly, before the component-by-coordinate loop. */
-    private static final class ThermodynamicRows {
-        private final int[][] equilibrium;
-        private final int[] saturation;
-        private final int[] energy;
-
-        private ThermodynamicRows(V3ColumnProblem problem,
-                Map<V3DegreeOfFreedomLedger.EquationId, Integer> indexes) {
-            int nodes = problem.topology().nodeCount();
-            int components = problem.activeComponentBasis().componentCount();
-            equilibrium = new int[nodes][components];
-            saturation = new int[nodes];
-            energy = new int[nodes];
-            for (int node = 0; node < nodes; node++) {
-                for (int component = 0; component < components; component++) {
-                    equilibrium[node][component] = indexes.getOrDefault(new V3DegreeOfFreedomLedger.EquationId(
-                            V3DegreeOfFreedomLedger.EquationFamily.VAPOR_LIQUID_EQUILIBRIUM, node, component), -1);
-                }
-                saturation[node] = indexes.getOrDefault(new V3DegreeOfFreedomLedger.EquationId(
-                        V3DegreeOfFreedomLedger.EquationFamily.WATER_SATURATION, node, -1), -1);
-                energy[node] = indexes.getOrDefault(new V3DegreeOfFreedomLedger.EquationId(
-                        V3DegreeOfFreedomLedger.EquationFamily.ENERGY_BALANCE, node, -1), -1);
-            }
-        }
     }
 
     private static void addGlobal(
@@ -570,30 +489,14 @@ final class V3BlockJacobianAssembler {
             int column,
             double value) {
         if (!Double.isFinite(value)) throw new IllegalArgumentException("V3 local block Jacobian entry is not finite");
-        int rowNode = nodeFor(layout, row);
-        int columnNode = nodeFor(layout, column);
+        int rowNode = layout.node(row);
+        int columnNode = layout.node(column);
         int rowLocal = row - layout.start(rowNode);
         int columnLocal = column - layout.start(columnNode);
         if (rowNode == columnNode) diagonal[rowNode][rowLocal][columnLocal] += value;
         else if (columnNode == rowNode - 1) lower[rowNode][rowLocal][columnLocal] += value;
         else if (columnNode == rowNode + 1) upper[rowNode][rowLocal][columnLocal] += value;
         else throw new IllegalArgumentException("V3 local block Jacobian has an off-band coupling");
-    }
-
-    private static int nodeFor(V3StageBlockLayout layout, int index) {
-        for (int node = 0; node < layout.nodeCount(); node++) {
-            if (index >= layout.start(node) && index < layout.start(node) + layout.size(node)) return node;
-        }
-        throw new IllegalArgumentException("V3 local block Jacobian index is outside the stage layout");
-    }
-
-    private static double organicRefluxFraction(V3ColumnProblem problem) {
-        V3ColumnSpecification.OrganicRefluxRatio specification = problem.input().specifications().stream()
-                .filter(V3ColumnSpecification.OrganicRefluxRatio.class::isInstance)
-                .map(V3ColumnSpecification.OrganicRefluxRatio.class::cast)
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("V3 local block Jacobian is missing organic reflux"));
-        return specification.ratio() / (1.0 + specification.ratio());
     }
 
     /** Mutable count of how one local assembly obtained its thermodynamic derivatives, node by node. */

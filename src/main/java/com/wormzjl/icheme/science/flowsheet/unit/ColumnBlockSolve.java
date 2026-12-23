@@ -51,7 +51,6 @@ final class ColumnBlockSolve implements Calculation.Law {
     private @Nullable V3NeuralSeed warm;
     /** What the last solve took in, fluid alone: the feed, then the steam rows (WP8a: their tags pool into the products). */
     private List<FlowStream> inlets = List.of();
-    private @Nullable V3ColumnDisplayResult display;
     /** The basis of the last input solved, on which its profile's fractions stand. */
     private @Nullable V3ComponentBasis basis;
     /** The feed tray's pressure the last solve left (Pa): tray hydraulics march it from the column's own traffic. */
@@ -128,7 +127,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         var feed = board.stream(u.wire(FEED));
         if (feed.empty()) {
             inlets = List.of();
-            write(board, report, null, null, 0, 0, SolidInventory.EMPTY, 0);
+            write(board, report, new Products(null), null, 0, 0, SolidInventory.EMPTY, 0);
             leave(report);
             return;
         }
@@ -150,6 +149,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         if (Double.isNaN(feedTray)) feedTray = feed.pressure();
         report.start(warm == null ? Report.Start.LEARNED : Report.Start.LAST);
         FlowStream flashed;
+        V3ColumnOutcome.Success accepted;
         V3ColumnResult result;
         List<FlowStream> valved;
         int round = 0;
@@ -159,7 +159,8 @@ final class ColumnBlockSolve implements Calculation.Law {
             valved = valves(supplies);
             var steam = new ArrayList<V3SteamFeedSpec>();
             for (int i = 0; i < valved.size(); i++) steam.add(new V3SteamFeedSpec(door.steam().get(i).stage(), valved.get(i).total(), valved.get(i).temperature()));
-            result = run(flashed, steam, report);
+            accepted = run(flashed, steam, report);
+            result = accepted.result();
             warm = result.warmSeed().orElse(warm);
             var solved = result.inspection().orElseThrow().nodes();
             feedTray = solved.get(door.feedStage()).pressurePascal();
@@ -168,12 +169,13 @@ final class ColumnBlockSolve implements Calculation.Law {
         } while (moved > FEED_TEMPERATURE && ++round < FEED_ROUNDS);
         if (feed.pressure() < feedTray) report.note(Note.warning(u.id(), "column.inlet_pressure", FEED));
         steamChecks(supplies, valved, report);
-        frozen(result);
-        var bottomsState = product("bottoms_liquid", result);
+        var products = new Products(result);
+        frozen(result, products);
+        var bottomsState = products.get("bottoms_liquid");
         if (!inert.held().empty() && bottomsState.empty()) throw new FlowsheetFailure("column.solids.no_bottoms");
         // The particles leave at the bottoms' state: the reboiler gives the heat that takes them there from their inlets'.
         double sensible = inert.held().empty() ? 0 : inert.held().moments().enthalpy(bottomsState.temperature(), bottomsState.pressure()) - inert.enthalpy();
-        var ejected = ejector(board, report, result);
+        var ejected = ejector(board, report, result, products);
         var ledger = result.dutyLedger().orElseThrow();
         // The condenser's duty is the running column's closure (ColumnSolve.closure) on the block's own streams, which are the
         // world's flashes: what leaves less the feed and the steam, the ejector's motive steam with them (it condenses with the
@@ -181,14 +183,14 @@ final class ColumnBlockSolve implements Calculation.Law {
         // the duty it books, and V3's own condenser duty, on its package, stays on the display.
         heatIn += flashed.enthalpy();
         double heatOut = 0;
-        for (var product : result.streams()) heatOut += product(product.streamId(), result).enthalpy();
+        for (var product : result.streams()) heatOut += products.get(product.streamId()).enthalpy();
         if (ejected != null) {
             heatIn += ejected.steam().enthalpy();
-            heatOut += ejected.water().enthalpy() - product(FREE_WATER, result).enthalpy();
+            heatOut += ejected.water().enthalpy() - products.get(FREE_WATER).enthalpy();
         }
         double whole = ColumnSolve.closure(heatOut, heatIn, ledger.reboilerWatts(), ledger.stageHeatTotalWatts()), water = water(result, whole);
-        write(board, report, result, ejected, whole, water, inert.held(), sensible);
-        report.display(display);
+        write(board, report, products, ejected, whole, water, inert.held(), sensible);
+        report.display(V3ColumnDisplayResult.fromAccepted(accepted));
         leave(report);
         report.reading("condenser", -whole);
         report.reading("condenser_air", water - whole);
@@ -205,12 +207,12 @@ final class ColumnBlockSolve implements Calculation.Law {
      * condenser's where V3 leaves none, and what it gives up there is the heat the condenser takes from it, so the block's energy
      * closes with it.
      */
-    private @Nullable Ejected ejector(Board board, Report report, V3ColumnResult result) {
+    private @Nullable Ejected ejector(Board board, Report report, V3ColumnResult result, Products products) {
         if (!ColumnComponents.ejectorRequired(door.topPressure())) return null;
         var thermo = u.thermo();
         var inspection = result.inspection().orElseThrow();
         var condenser = inspection.nodes().get(0);
-        var vent = product("overhead_vapor", result);
+        var vent = products.get("overhead_vapor");
         if (vent.empty()) return null;
         var load = thermo.atTemperature(condenser.temperatureKelvin(), condenser.pressurePascal(), vent.amounts(), SolidInventory.EMPTY);
         if (door.ejector().vacuum().pump()) {
@@ -219,7 +221,7 @@ final class ColumnBlockSolve implements Calculation.Law {
         }
         String wire = u.wire(MOTIVE);
         var steam = EjectorUnit.motive(u.id() + "/ejector", "ejector_", thermo, load, wire == null ? null : board.stream(wire), door.ejector().motive(), door.ejector().discharge(), report);
-        var free = product(FREE_WATER, result);
+        var free = products.get(FREE_WATER);
         double[] amounts = free.amounts();
         for (int i = 0; i < components; i++) amounts[i] += steam.amountsView()[i];
         var water = thermo.atTemperature(free.empty() ? condenser.temperatureKelvin() : free.temperature(), free.empty() ? condenser.pressurePascal() : free.pressure(), amounts, steam.solids());
@@ -268,18 +270,18 @@ final class ColumnBlockSolve implements Calculation.Law {
      * refused there; water dissolved in the oil joins the steam feed with the vapour's, since V3's free water is immiscible by
      * construction (this rule stays).
      */
-    private V3ColumnResult run(FlowStream flashed, List<V3SteamFeedSpec> rows, Report report) {
+    private V3ColumnOutcome.Success run(FlowStream flashed, List<V3SteamFeedSpec> rows, Report report) {
         var thermo = u.thermo();
         double[] amounts = flashed.amounts();
         if (ColumnWater.onAxis(thermo.catalog(), thermo.packageId(), thermo.axis(), amounts)) {
             for (int i = 0; i < rows.size(); i++)
                 if (rows.get(i).molarFlowMolPerSecond() > 0) throw new FlowsheetFailure("column.steam_on_axis", door.steam().get(i).id());
             var catalog = ColumnUnit.catalogFor(thermo, true);
-            var result = run(input(catalog, amounts, flashed.temperature(), List.of()), catalog);
-            var settling = ColumnWater.settling(catalog, thermo.model(), result, thermo.checkpoint());
+            var accepted = run(input(catalog, amounts, flashed.temperature(), List.of()), catalog);
+            var settling = ColumnWater.settling(catalog, thermo.model(), accepted.result(), thermo.checkpoint());
             if (!settling.trays().isEmpty()) report.note(Note.warning(u.id(), "column.two_liquids", settling.trayList()));
             if (settling.distillate()) report.note(Note.warning(u.id(), "column.two_liquids_distillate"));
-            return result;
+            return accepted;
         }
         var state = flashed.state();
         if (state.labelAmountsView(com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.AQUEOUS)[components - 1] > TRACE * flashed.total()) throw new FlowsheetFailure("column.liquid_water");
@@ -381,33 +383,31 @@ final class ColumnBlockSolve implements Calculation.Law {
         }
     }
 
-    private V3ColumnResult run(V3ColumnInput input, com.wormzjl.icheme.science.material.MaterialCatalog catalog) {
+    private V3ColumnOutcome.Success run(V3ColumnInput input, com.wormzjl.icheme.science.material.MaterialCatalog catalog) {
         // A warm state on the other list (the feed crossed the water rule's share) is state on another basis: dropped. The solve
         // is the running column's own (ColumnSolve.calculate), which drops a wet seed as well.
         if (warm != null && !warm.input().componentBasis().equals(input.componentBasis())) warm = null;
         basis = input.componentBasis();
         var outcome = ColumnSolve.calculate(input, warm, catalog, ColumnUnit.SCREEN, ColumnSolve.ColdStart.LEARNED, u.thermo().checkpoint());
-        if (outcome instanceof V3ColumnOutcome.Success success) {
-            display = V3ColumnDisplayResult.fromAccepted(success);
-            return success.result();
-        }
+        if (outcome instanceof V3ColumnOutcome.Success success) return success;
         throw new FlowsheetFailure("column.failed", ((V3ColumnOutcome.Failure) outcome).summary());
     }
 
     /**
-     * The outlets and links of {@code result}, or of no flow. Free sides book their heat here, because only a solved column has any.
+     * The outlets and links of {@code products}' solve, or of no flow. Free sides book their heat here, because only a solved column has any.
      * The condenser's duty is {@code condenser} (W, column sign, the closure); its water side takes {@code water} of it, and the air
      * the rest. The bottoms carry {@code solids}, the inert particles of the inlets, and the reboiler's duty holds {@code sensible}
      * (W), the heat that takes them from their inlets' state to the bottoms'.
      */
-    private void write(Board board, Report report, @Nullable V3ColumnResult result, @Nullable Ejected ejected, double condenser, double water,
+    private void write(Board board, Report report, Products products, @Nullable Ejected ejected, double condenser, double water,
                        SolidInventory solids, double sensible) {
+        var result = products.result;
         var ports = new ArrayList<>(List.of(OVERHEAD, DISTILLATE, WATER, BOTTOMS));
-        var streams = new ArrayList<>(List.of(product("overhead_vapor", result), product("distillate_liquid", result),
-                ejected != null ? ejected.water() : product(FREE_WATER, result), product("bottoms_liquid", result, solids)));
+        var streams = new ArrayList<>(List.of(products.get("overhead_vapor"), products.get("distillate_liquid"),
+                ejected != null ? ejected.water() : products.get(FREE_WATER), products.get("bottoms_liquid", solids)));
         for (var draw : door.draws()) {
             ports.add(drawPort(draw));
-            streams.add(product(String.format(Locale.ROOT, "side_liquid_tray_%02d", draw.tray()), result));
+            streams.add(products.get(String.format(Locale.ROOT, "side_liquid_tray_%02d", draw.tray())));
         }
         // The tags: what the feed, the steam and an ejector's motive steam brought, in the world's order: the bottom's records
         // in the sump (WP8c, BottomSite), the acid and base gases split on the sour water at the top (WP8b, TopSplit), the
@@ -441,9 +441,40 @@ final class ColumnBlockSolve implements Calculation.Law {
         }
     }
 
-    /** A published stream through the world's flash, on the sheet's axis; a stream the column does not make carries no flow. */
-    private FlowStream product(String id, @Nullable V3ColumnResult result) {
-        return product(id, result, SolidInventory.EMPTY);
+    /**
+     * One solve's published streams through the world's flash, on the sheet's axis: each flashed where it is first read, once
+     * (batch 2026-12-23-codebase-optimization). A stream the column does not make, or any of no solve, carries no flow.
+     */
+    private final class Products {
+        private final @Nullable V3ColumnResult result;
+        private final java.util.Map<String, FlowStream> flashed = new java.util.HashMap<>();
+
+        Products(@Nullable V3ColumnResult result) {
+            this.result = result;
+        }
+
+        FlowStream get(String id) {
+            var held = flashed.get(id);
+            if (held == null) flashed.put(id, held = flash(id, SolidInventory.EMPTY));
+            return held;
+        }
+
+        /** {@link #get(String)} carrying {@code solids} at its state. */
+        FlowStream get(String id, SolidInventory solids) {
+            return solids.empty() ? get(id) : flash(id, solids);
+        }
+
+        private FlowStream flash(String id, SolidInventory solids) {
+            if (result != null) for (var stream : result.streams())
+                if (stream.streamId().equals(id)) return ColumnBlockSolve.flash(u.thermo(), stream, solids);
+            return FlowStream.empty(components);
+        }
+    }
+
+    /** A V3 product through the world's flash, on the sheet's axis, carrying {@code solids} at its state. */
+    static FlowStream flash(com.wormzjl.icheme.science.flowsheet.FlowThermo thermo, com.wormzjl.icheme.science.column.v3.V3ColumnStreamProperties stream,
+                            SolidInventory solids) {
+        return thermo.atTemperature(stream.temperatureKelvin(), stream.pressurePascal(), amounts(thermo, stream), solids);
     }
 
     /** {@link #kettleBoil}'s temperature on {@code result}, its reboiler giving the ledger's duty and {@code sensible} W. */
@@ -454,15 +485,6 @@ final class ColumnBlockSolve implements Calculation.Law {
         if (feed.empty()) return Double.NEGATIVE_INFINITY;
         double duty = result.dutyLedger().orElseThrow().reboilerWatts() + sensible;
         return com.wormzjl.icheme.science.flowsheet.sizing.ColumnSizing.kettleBoiled(u.thermo(), inspection.input(), inspection.nodes(), feed, duty).temperature();
-    }
-
-    /** {@link #product(String, V3ColumnResult)} carrying {@code solids} at its state. */
-    private FlowStream product(String id, @Nullable V3ColumnResult result, SolidInventory solids) {
-        if (result != null) for (var stream : result.streams()) {
-            if (!stream.streamId().equals(id)) continue;
-            return u.thermo().atTemperature(stream.temperatureKelvin(), stream.pressurePascal(), amounts(u.thermo(), stream), solids);
-        }
-        return FlowStream.empty(components);
     }
 
     /** A V3 product's amounts on the sheet's axis. */
@@ -482,26 +504,26 @@ final class ColumnBlockSolve implements Calculation.Law {
      * Refuses a solve whose product or coldest tray holds a crystal at its solved state, on the sheet's thermo (owner D6): a
      * compound solidifies in the column ({@link ColumnSolve#frozen}, {@link ColumnSolve#coldestTray}).
      */
-    private void frozen(V3ColumnResult result) {
-        double tested = frozen(u.thermo(), result.streams(), this::port);
+    private void frozen(V3ColumnResult result, Products products) {
+        double tested = frozen(u.thermo(), result.streams(), stream -> products.get(stream.streamId()), this::port);
         var cold = result.inspection().map(i -> ColumnSolve.coldestTray(u.thermo().model(), i, tested, u.thermo().checkpoint())).orElse(null);
         if (cold != null) throw failure(cold.compound(), cold.node(), cold.temperature(), cold.solid().crystal());
     }
 
     /**
-     * {@link #frozen(V3ColumnResult)} on {@code streams}, each named by the port {@code port} gives its V3 id: the coldest
-     * stream tested, K ({@code +infinity} for none).
+     * {@link #frozen(V3ColumnResult, Products)} on {@code streams}, each at the state {@code flashed} gives it ({@link #flash})
+     * and named by the port {@code port} gives its V3 id: the coldest stream tested, K ({@code +infinity} for none).
      */
     static double frozen(com.wormzjl.icheme.science.flowsheet.FlowThermo thermo, List<com.wormzjl.icheme.science.column.v3.V3ColumnStreamProperties> streams,
+                         java.util.function.Function<com.wormzjl.icheme.science.column.v3.V3ColumnStreamProperties, FlowStream> flashed,
                          java.util.function.UnaryOperator<String> port) {
         double tested = Double.POSITIVE_INFINITY;
         for (var stream : streams) {
-            double[] amounts = amounts(thermo, stream);
-            if (java.util.Arrays.stream(amounts).sum() <= 0) continue;
-            var flashed = thermo.atTemperature(stream.temperatureKelvin(), stream.pressurePascal(), amounts, SolidInventory.EMPTY);
-            tested = Math.min(tested, flashed.temperature());
-            var solid = ColumnSolve.frozen(thermo.model(), flashed.temperature(), flashed.pressure(), amounts, flashed.enthalpy(), thermo.checkpoint());
-            if (solid != null) throw failure(solid.compound(), port.apply(stream.streamId()), flashed.temperature(), solid.crystal());
+            var state = flashed.apply(stream);
+            if (state.empty()) continue;
+            tested = Math.min(tested, state.temperature());
+            var solid = ColumnSolve.frozen(thermo.model(), state.temperature(), state.pressure(), state.amountsView(), state.enthalpy(), thermo.checkpoint());
+            if (solid != null) throw failure(solid.compound(), port.apply(stream.streamId()), state.temperature(), solid.crystal());
         }
         return tested;
     }

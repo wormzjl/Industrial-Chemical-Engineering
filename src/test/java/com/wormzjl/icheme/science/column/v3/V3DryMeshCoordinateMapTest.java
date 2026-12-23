@@ -155,8 +155,8 @@ class V3DryMeshCoordinateMapTest {
         water[1] = 999;
         var adopted = V3DryMeshState.fromOwnedArrays(topology, 2, flows(), flows(),
                 new double[] {300, 310, 320, 330}, new double[] {-0.0, 1, 2, 0});
-        var moved = adopted.withLiquidFlow(1, 0, 8).withVaporFlow(2, 1, 9)
-                .withTemperatureKelvin(1, 350).withFreeWaterFlow(2, 3);
+        var moved = new V3DryMeshState.Neighbour(adopted).liquidFlow(1, 0, 8).vaporFlow(2, 1, 9)
+                .temperatureKelvin(1, 350).freeWaterFlow(2, 3).state();
         for (int node = 0; node < 4; node++) {
             assertEquals(copied.temperatureKelvin(node), adopted.temperatureKelvin(node));
             assertEquals(Double.doubleToRawLongBits(copied.freeWaterFlow(node)),

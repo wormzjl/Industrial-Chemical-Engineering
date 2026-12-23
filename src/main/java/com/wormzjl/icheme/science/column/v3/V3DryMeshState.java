@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.column.v3;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
@@ -73,9 +74,8 @@ final class V3DryMeshState {
     /**
      * Adopts arrays that are already known to satisfy every invariant of the validating constructors.
      *
-     * <p>Only the single-entry perturbation factories below reach this, and each of them hands it the arrays
-     * of a state that has already been validated, with at most one entry replaced by a value it has just
-     * checked itself.</p>
+     * <p>Only {@link Neighbour} reaches this, and it hands over the arrays of a state that has already been
+     * validated, with entries replaced by values it has just checked itself.</p>
      */
     private V3DryMeshState(double[][] liquidComponentFlows, double[][] vaporComponentFlows,
                            double[] temperaturesKelvin, double[] freeWaterFlowsMolPerSecond) {
@@ -93,47 +93,71 @@ final class V3DryMeshState {
     int nodeCount() { return temperaturesKelvin.length; }
     int componentCount() { return vaporComponentFlows[0].length; }
 
+    /** Whether a phase of {@code node} stands at the same temperature and flows in {@code other}, bit for bit. */
+    boolean samePhase(V3DryMeshState other, int node, boolean liquid) {
+        return Double.compare(temperaturesKelvin[node], other.temperaturesKelvin[node]) == 0
+                && (liquid ? Arrays.equals(liquidComponentFlows[node], other.liquidComponentFlows[node])
+                        : Arrays.equals(vaporComponentFlows[node], other.vaporComponentFlows[node]));
+    }
+
     /**
-     * This state with one hydrocarbon liquid flow replaced, sharing every row it does not touch.
+     * A state with some entries of {@code base} replaced, sharing every row it does not touch.
      *
-     * <p>A finite-difference probe builds one such neighbour per coordinate and per sign, so copying and
-     * revalidating the whole flow field for each of them costs far more than the single node the probe can
-     * actually move. Sharing the untouched rows is safe precisely because a {@code V3DryMeshState} is
+     * <p>A finite-difference probe builds one such neighbour per sign, for one coordinate or for one on every
+     * third stage, so copying and revalidating the whole flow field for each of them costs far more than the
+     * nodes the probe can actually move. Sharing the untouched rows is safe precisely because a {@code V3DryMeshState} is
      * immutable from the outside: it never exposes an array, never writes one after construction, and the
      * ordinary constructors copy caller arrays and the decoder relinquishes its adopted arrays, so no row here is reachable
      * by anyone who could still change it. Two states sharing a row therefore observe the same numbers
-     * forever, which is the only thing either of them promises.</p>
+     * forever, which is the only thing either of them promises. {@link #state()} is the last call: it hands
+     * the replaced rows over.</p>
      */
-    V3DryMeshState withLiquidFlow(int node, int component, double flowMolPerSecond) {
-        requireReplacementFlow(liquidComponentFlows[node][component], flowMolPerSecond);
-        return new V3DryMeshState(replaced(liquidComponentFlows, node, component, flowMolPerSecond),
-                vaporComponentFlows, temperaturesKelvin, freeWaterFlowsMolPerSecond);
-    }
+    static final class Neighbour {
+        private final V3DryMeshState base;
+        private double[][] liquid;
+        private double[][] vapor;
+        private double[] temperatures;
+        private double[] freeWater;
 
-    /** This state with one hydrocarbon vapor flow replaced; see {@link #withLiquidFlow} for the sharing rule. */
-    V3DryMeshState withVaporFlow(int node, int component, double flowMolPerSecond) {
-        requireReplacementFlow(vaporComponentFlows[node][component], flowMolPerSecond);
-        return new V3DryMeshState(liquidComponentFlows,
-                replaced(vaporComponentFlows, node, component, flowMolPerSecond),
-                temperaturesKelvin, freeWaterFlowsMolPerSecond);
-    }
-
-    /** This state with one node temperature replaced; see {@link #withLiquidFlow} for the sharing rule. */
-    V3DryMeshState withTemperatureKelvin(int node, double temperatureKelvin) {
-        if (!Double.isFinite(temperatureKelvin) || temperatureKelvin <= 0.0) {
-            throw new IllegalArgumentException("V3 dry MESH temperatures must be finite and positive");
+        Neighbour(V3DryMeshState base) {
+            this.base = base;
+            liquid = base.liquidComponentFlows;
+            vapor = base.vaporComponentFlows;
+            temperatures = base.temperaturesKelvin;
+            freeWater = base.freeWaterFlowsMolPerSecond;
         }
-        double[] temperatures = temperaturesKelvin.clone();
-        temperatures[node] = temperatureKelvin;
-        return new V3DryMeshState(liquidComponentFlows, vaporComponentFlows, temperatures, freeWaterFlowsMolPerSecond);
-    }
 
-    /** This state with one tray's free water replaced; see {@link #withLiquidFlow} for the sharing rule. */
-    V3DryMeshState withFreeWaterFlow(int node, double flowMolPerSecond) {
-        requireReplacementFlow(freeWaterFlowsMolPerSecond[node], flowMolPerSecond);
-        double[] freeWater = freeWaterFlowsMolPerSecond.clone();
-        freeWater[node] = flowMolPerSecond;
-        return new V3DryMeshState(liquidComponentFlows, vaporComponentFlows, temperaturesKelvin, freeWater);
+        Neighbour liquidFlow(int node, int component, double flowMolPerSecond) {
+            requireReplacementFlow(base.liquidComponentFlows[node][component], flowMolPerSecond);
+            liquid = replaced(base.liquidComponentFlows, liquid, node, component, flowMolPerSecond);
+            return this;
+        }
+
+        Neighbour vaporFlow(int node, int component, double flowMolPerSecond) {
+            requireReplacementFlow(base.vaporComponentFlows[node][component], flowMolPerSecond);
+            vapor = replaced(base.vaporComponentFlows, vapor, node, component, flowMolPerSecond);
+            return this;
+        }
+
+        Neighbour temperatureKelvin(int node, double temperatureKelvin) {
+            if (!Double.isFinite(temperatureKelvin) || temperatureKelvin <= 0.0) {
+                throw new IllegalArgumentException("V3 dry MESH temperatures must be finite and positive");
+            }
+            if (temperatures == base.temperaturesKelvin) temperatures = temperatures.clone();
+            temperatures[node] = temperatureKelvin;
+            return this;
+        }
+
+        Neighbour freeWaterFlow(int node, double flowMolPerSecond) {
+            requireReplacementFlow(base.freeWaterFlowsMolPerSecond[node], flowMolPerSecond);
+            if (freeWater == base.freeWaterFlowsMolPerSecond) freeWater = freeWater.clone();
+            freeWater[node] = flowMolPerSecond;
+            return this;
+        }
+
+        V3DryMeshState state() {
+            return new V3DryMeshState(liquid, vapor, temperatures, freeWater);
+        }
     }
 
     /**
@@ -154,11 +178,11 @@ final class V3DryMeshState {
         }
     }
 
-    private static double[][] replaced(double[][] flows, int node, int component, double value) {
-        double[][] copy = flows.clone();
-        copy[node] = flows[node].clone();
-        copy[node][component] = value;
-        return copy;
+    private static double[][] replaced(double[][] base, double[][] flows, int node, int component, double value) {
+        double[][] moved = flows == base ? base.clone() : flows;
+        if (moved[node] == base[node]) moved[node] = base[node].clone();
+        moved[node][component] = value;
+        return moved;
     }
 
     private static double[][] validatedFlows(

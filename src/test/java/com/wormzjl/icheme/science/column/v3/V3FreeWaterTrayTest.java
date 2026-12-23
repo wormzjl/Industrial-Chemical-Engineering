@@ -352,6 +352,36 @@ class V3FreeWaterTrayTest {
                 V3CondenserPhaseBranch.TWO_PHASE);
     }
 
+    /**
+     * The continuation moves its frozen water on the first problem's ledger: the same unknowns, rows, references and rank
+     * as a ledger enumerated for the new set, trays admitted on the way included.
+     */
+    @Test
+    void movedParametricWaterKeepsTheLedgerAFreshEnumerationGives() {
+        V3ColumnProblem first = parametricProblem(2, 1.5);
+        V3ColumnProblem dry = dryProblem();
+        boolean[] wet = new boolean[dry.topology().nodeCount()];
+        wet[2] = wet[3] = true;
+        double[] flows = new double[wet.length];
+        flows[2] = 2.5;
+        flows[3] = 0.5;
+        V3WetTraySet set = V3WetTraySet.parametric(dry.topology(), wet, flows);
+        V3ColumnProblem fresh = V3ColumnProblemResolver.withTruncation(dry, dry.truncationSupport(), set);
+        V3ColumnProblem moved = V3ColumnProblemResolver.withParametricWater(first, set);
+        V3DegreeOfFreedomLedger expected = fresh.degreeOfFreedomLedger();
+        V3DegreeOfFreedomLedger actual = moved.degreeOfFreedomLedger();
+
+        assertEquals(expected.unknowns(), actual.unknowns());
+        assertEquals(expected.equations(), actual.equations());
+        assertEquals(expected.structuralRank(), actual.structuralRank());
+        assertTrue(actual.isValid());
+        assertTrue(actual.wetTraySet() == set && moved.wetTraySet() == set);
+        assertEquals(2.5, moved.wetTraySet().seed(moved, state(moved.topology())).freeWaterFlow(2));
+        // A solved set has unknowns the parametric ledger lacks.
+        assertThrows(IllegalArgumentException.class,
+                () -> V3ColumnProblemResolver.withParametricWater(first, V3WetTraySet.of(dry.topology(), wet)));
+    }
+
     private static V3ColumnProblem parametricProblem(int tray, double freeWaterMolPerSecond) {
         V3ColumnProblem dry = dryProblem();
         boolean[] wet = new boolean[dry.topology().nodeCount()];
