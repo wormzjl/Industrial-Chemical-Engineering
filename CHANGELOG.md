@@ -15,6 +15,8 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+## [0.44.5] - 2026-12-23
+
 ### Changed
 
 - A column whose vapour is wet on its upper trays solves up to twice as fast (batch `2026-12-22-slow-tests`, second part; owner 2026-12-23: "Speed them up"): the search for the trays' free water takes the stage-local Jacobian the rest of the solver's continuation takes, on the same path. A dry column's result is the same to the bit; one with free water moves by at most 3e-12 K and 4e-14 of a flow. Safety sign plates and service cases are placed faster, in the same places (commit 7adf28732).
