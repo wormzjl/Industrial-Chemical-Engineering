@@ -1,0 +1,103 @@
+package com.wormzjl.icheme.science.fluid.network;
+
+import static org.junit.jupiter.api.Assertions.*;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The quasi-steady balance solves the junctions nothing couples apart ({@link BalanceStart.BalanceNet#sets}; batch
+ * 2026-12-23-test-world-hydroprocessing, fault 20). A residue unit's reactor effluent, between a port at 150 bar and a
+ * separator at 145 bar, was filled at 32 bar because the idle let-down lines of the same island, which no line joins to
+ * it, kept 90 kg/s of residual in the one line search all of them shared.
+ */
+class CoupledSetsTest extends PortFixture {
+    private static final UUID SENSOR=new UUID(7,7);
+    private static final double BAR=1e5;
+
+    private static PipeResistance.Geometry line(double length,double bore){return new PipeResistance.Geometry(length,bore,PipeResistance.DEFAULT_ROUGHNESS_METRES,0);}
+    private static PipeResistance.Geometry tubes(double length,int count){return new PipeResistance.Geometry(length,.018,1.5e-6,0,count);}
+    private static FlowControl valve(double massFlow){return new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,massFlow,SENSOR,0);}
+    private FluidThermodynamics.State hydrogen(double volume,double temperature,double pressure) {
+        var n=new double[mw.length];n[index("Hydrogen")]=1;var unit=model.flashTP(temperature,pressure,n,NOOP);n[index("Hydrogen")]=volume/unit.volume();return model.flashTP(temperature,pressure,n,NOOP);
+    }
+    private PassiveNetwork.Reservoir fitting(long id,double z){return PassiveNetwork.placeholderJunction(id,z,nitrogenAt(101_325));}
+    private static PassiveNetwork.Pipe pipe(long id,int first,int second,PipeResistance.Geometry geometry){return new PassiveNetwork.Pipe(id,first,second,geometry);}
+    private static PassiveNetwork.Pipe drain(long id,int first,int second,PipeResistance.Geometry geometry,FlowControl control){return new PassiveNetwork.Pipe(id,first,second,List.of(geometry),control,0,null,PassiveNetwork.PhasePort.LIQUID,PassiveNetwork.PhasePort.BULK);}
+
+    private BalanceStart.BalanceNet balance(PassiveNetwork graph,List<FlowControl.Mode> modes) {
+        return new PassiveStepSolver(model).balance.new BalanceNet(graph,null,new ArrayList<>(modes),new boolean[graph.pipes().size()],NOOP,new double[0]);
+    }
+
+    /** The nodes of {@link #plant} the effluent takes: the port, the exchanger's shell and tube ends, the separator, the tee and the ends of the exchanger's runs. */
+    private static final int[] EFFLUENT={0,1,2,3,7,8,9,14,15};
+    /**
+     * The smallest network of the plant that was filled wrong, in its order (the sweeps go by it). The effluent: a port (0), a
+     * tee (7) with a shut bypass (9), an exchanger's shell (1, 14) and tubes (2, 15), the separator (3). The rest no line joins to it:
+     * the separator's oil line (10) behind its shut valve, two flash drums that hold nothing yet (4, 5) and their fittings.
+     */
+    PassiveNetwork plant() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,1,hydrogen(1,313.96235287369007,150*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(2,4),fitting(3,4),new PassiveNetwork.Reservoir(4,4,hydrogen(27.227136331111165,344.321377103725,14_515_119.14744386),PassiveNetwork.NodeKind.RESERVOIR),
+                PassiveNetwork.emptyVessel(5,4,24.0855,model),PassiveNetwork.emptyVessel(6,2,24.0855,model),fitting(7,13),fitting(8,6),fitting(9,2),fitting(10,8),fitting(11,8),fitting(12,9),fitting(13,8),fitting(14,13),fitting(15,3),fitting(16,3));
+        var pipes=List.of(new PassiveNetwork.Pipe(101,0,7,line(21.5,.25),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,3.998883839999999,PortPlan.COLUMN_SENSOR,0)),pipe(102,1,7,line(3,.25)),pipe(103,14,8,line(4,.25)),pipe(104,2,8,line(15,.25)),pipe(105,15,3,line(22.5,.25)),
+                drain(106,3,10,line(56.5,.2),new FlowControl.Passive()),drain(107,4,12,line(27.5,.15),new FlowControl.Passive()),new PassiveNetwork.Pipe(108,10,4,line(2.5,.2),new FlowControl.ControlValve(FlowControl.ValveSource.VOLUME_FLOW,0,SENSOR,0)),
+                pipe(109,5,11,line(2.5,.35)),pipe(110,6,13,line(33,.35)),new PassiveNetwork.Pipe(111,7,9,List.of(line(.5,.25),line(1.5,.15)),new FlowControl.Passive()),
+                new PassiveNetwork.Pipe(112,12,11,List.of(line(.5,.35),line(1.5,.15)),valve(0)),pipe(113,1,14,tubes(10,221)),pipe(114,2,15,tubes(1.875,2358)));
+        return new PassiveNetwork(nodes,pipes);
+    }
+    /** The effluent's nodes and lines of {@link #plant} alone. */
+    PassiveNetwork effluent() {
+        var graph=plant();var at=new HashMap<Integer,Integer>();for(int i:EFFLUENT)at.put(i,at.size());
+        var pipes=new ArrayList<PassiveNetwork.Pipe>();for(var p:graph.pipes())if(at.containsKey(p.first())&&at.containsKey(p.second()))pipes.add(new PassiveNetwork.Pipe(p.id(),at.get(p.first()),at.get(p.second()),p.sections(),p.control()));
+        return new PassiveNetwork(Arrays.stream(EFFLUENT).mapToObj(graph.reservoirs()::get).toList(),pipes);
+    }
+
+    @Test void anIdleSetLeavesTheOthersTheirRoot() {
+        var alone=PassiveNetwork.mintJunctions(effluent(),model);var beside=PassiveNetwork.mintJunctions(plant(),model);
+        for(int i=0;i<EFFLUENT.length;i++) {
+            double p=alone.reservoirs().get(i).state().pressure();
+            assertTrue(p>145*BAR&&p<=150*BAR,"between the separator and the port: "+p);
+            // The tolerance is the island's, so the two roots agree to that and not to the bit.
+            assertEquals(p,beside.reservoirs().get(EFFLUENT[i]).state().pressure(),1e-5*p,"node "+EFFLUENT[i]);
+        }
+    }
+
+    /** A loop beside the effluent, whose balance on the ambient's nitrogen does not converge: its own root to the bit, whichever comes first. */
+    @Test void aSetThatFailsMovesNoOther() {
+        var effluent=effluent();
+        // Its ends are the island's highest and lowest pressures and its caps the largest, so hull and tolerance are the ones it has alone.
+        var nodes=List.of(new PassiveNetwork.Reservoir(51,0,nitrogenAt(170*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(52,9),fitting(53,3),new PassiveNetwork.Reservoir(54,12,nitrogenAt(130*BAR),PassiveNetwork.NodeKind.VOID));
+        var pipes=List.of(pipe(151,0,1,line(20,.4)),pipe(152,1,2,line(30,.35)),pipe(153,2,3,line(25,.4)));
+        double[] alone=solved(new PassiveNetwork(nodes,pipes),0,new boolean[]{true});
+        double[] before=solved(joined(new PassiveNetwork(nodes,pipes),effluent),0,new boolean[]{true,false}),after=solved(joined(effluent,new PassiveNetwork(nodes,pipes)),effluent.reservoirs().size(),new boolean[]{false,true});
+        assertTrue(alone[1]>130*BAR&&alone[1]<170*BAR,"a root: "+alone[1]);
+        assertArrayEquals(alone,before);assertArrayEquals(alone,after);
+    }
+    private static PassiveNetwork joined(PassiveNetwork a,PassiveNetwork b) {
+        var nodes=new ArrayList<>(a.reservoirs());nodes.addAll(b.reservoirs());var pipes=new ArrayList<>(a.pipes());int at=a.reservoirs().size();
+        for(var p:b.pipes())pipes.add(new PassiveNetwork.Pipe(p.id(),p.first()+at,p.second()+at,p.sections(),p.control()));
+        return new PassiveNetwork(nodes,pipes);
+    }
+    /** The balanced pressures of the loop's four nodes from {@code first} on, its sets having converged as {@code converged} says. */
+    private double[] solved(PassiveNetwork graph,int first,boolean[] converged) {
+        var net=balance(graph,Collections.nCopies(graph.pipes().size(),FlowControl.Mode.PASSIVE));double[] p=net.solve(NOOP);
+        boolean[] found=new boolean[net.sets.size()];boolean all=true;for(int i=0;i<found.length;i++)all&=found[i]=net.sets.get(i).converged;
+        assertArrayEquals(converged,found);assertEquals(all,net.converged);
+        for(int e=0;e<graph.pipes().size();e++){int a=graph.pipes().get(e).first(),b=graph.pipes().get(e).second(),at=net.set[a]>=0?net.set[a]:net.set[b];assertEquals(at<0||found[at],net.converged(e),"connection "+e);}
+        return Arrays.copyOfRange(p,first,first+4);
+    }
+
+    /** A back-pressure valve that is shut ends a set on each side of it; opened wide it joins them. */
+    @Test void aValveThatOpensJoinsTwoSets() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(5*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(2,0),fitting(3,0),new PassiveNetwork.Reservoir(4,0,nitrogenAt(1.05*BAR),PassiveNetwork.NodeKind.VOID));
+        var pipes=List.of(pipe(11,0,1,line(5,.1)),new PassiveNetwork.Pipe(12,1,2,line(5,.05),new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE,3*BAR,SENSOR,0)),pipe(13,2,3,line(5,.05)));
+        var modes=new ArrayList<>(List.of(FlowControl.Mode.PASSIVE,FlowControl.Mode.CLOSED,FlowControl.Mode.PASSIVE));
+        var net=new PassiveStepSolver(model).balance.new BalanceNet(new PassiveNetwork(nodes,pipes),null,modes,new boolean[3],NOOP,new double[0]);
+        assertEquals(2,net.sets.size());
+        double[] p=net.solve(NOOP);
+        assertEquals(FlowControl.Mode.VALVE_OPEN,modes.get(1),"it cannot hold 3 bar");
+        assertEquals(1,net.sets.size());assertEquals(2,net.sets.getFirst().members.length);assertTrue(net.converged);
+        assertTrue(p[1]>3*BAR&&p[1]<5*BAR&&p[2]>1.05*BAR&&p[2]<p[1],Arrays.toString(p));
+        double q=net.flow(0,p[0],p[1]);assertTrue(q>0);assertEquals(q,net.flow(1,p[1],p[2]),1e-5*q);assertEquals(q,net.flow(2,p[2],p[3]),1e-5*q);
+    }
+}

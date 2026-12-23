@@ -234,6 +234,12 @@ public class HydroUnitRig {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
     }
 
+    /** An air cooler with its bundle {@code support} m up: a condenser over the drum its condensate runs down to. */
+    public Vessel cooler(String tag, Heading front, int support, int x, int z) {
+        var built = sized.shape(tag);
+        return place(tag, EquipmentShape.designed(built.kind(), built.diameter(), built.tangentLength(), front, support, built.bank()), x, 0, z);
+    }
+
     /** An air cooler. */
     public Vessel cooler(String tag, Heading front, int x, int z) {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
@@ -947,6 +953,35 @@ public class HydroUnitRig {
             top = Math.max(top, at.getY());
         }
         return "x " + west + ".." + east + " z " + north + ".." + south + " height " + top;
+    }
+
+    /** What the nozzles' accounts of the reactor or purifier {@code tag} hold, kg: taken from its lines and not yet worked, or worked and not yet given. */
+    public double accounts(String tag) {
+        long id = tools.fluidId(unit(tag));
+        var reactor = plant.world.powerTopology().reactor(id);
+        var purifier = plant.world.powerTopology().purifier(id);
+        var held = reactor != null ? reactor.accounts() : purifier != null ? purifier.accounts() : List.<com.wormzjl.icheme.runtime.fluid.DesalterUnit.Held>of();
+        var weights = model().molecularWeights();
+        double sum = 0;
+        for (var nozzle : held) {
+            var moles = nozzle.account().moles();
+            for (int c = 0; c < moles.length; c++) sum += moles[c] * weights[c];
+        }
+        return sum;
+    }
+
+    /** What the lines' junctions hold in all, kg: the buffers of the network's nodes that are no vessel. */
+    public double buffers() {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots())
+            for (var node : snapshot.graph().reservoirs()) if (node.junction() && !node.empty() && !node.inventory().placeholder()) sum += node.state().mass();
+        return sum;
+    }
+
+    /** What the purifier {@code tag} gives, kg/s; 0 before its first cycle. */
+    public double purified(String tag) {
+        var view = plant.world.view(tools.fluidId(unit(tag)));
+        return view == null || view.purifier() == null ? 0 : view.purifier().product();
     }
 
     /** The coke on reactor {@code tag}'s catalyst, kg. */
