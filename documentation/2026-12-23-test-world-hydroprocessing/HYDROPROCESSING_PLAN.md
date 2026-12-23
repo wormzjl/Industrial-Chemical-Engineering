@@ -30,10 +30,10 @@ test world's own cuts, held in generators.
 | Reactor | R-301: 2.5 m, beds 3.5 + 6.5 m | R-401: 4.0 m, beds 7 + 4 + 3 + 7 m | R-501 treating: 3.5 m, beds 1 + 2 + 4 + 7 m; R-502 cracking: 3.0 m, 4 beds of 2.5 m |
 | Catalyst, top to bottom | chelated Co-Mo | open-pore Ni-Mo guard, active HDM, 2 x bundled `residue_desulfurisation` | R-501 chelated Ni-Mo; R-502 Ni-W on alumina with 20 % zeolite Y |
 | Outlet pressure | 50 bar | 150 bar | 135 bar; 145 bar |
-| Oil inlet, fresh / 1,000 h | 335 °C / same | 320 / 350 °C | 310 / 336 °C; 340 °C with hydrogen at 460 °C |
+| Oil inlet, fresh / 1,000 h | 335 °C / same | 320 / 350 °C | 310 / 341 °C; 340 °C with hydrogen at 460 / 480 °C |
 | Gas to the reactor, quench included | 290 mol/s, 240 Nm³/m³ | 1,300 mol/s, 850 | 1,250 mol/s, 950; 1,910 mol/s, 1,450 |
 | Space velocity (LIT) | 2.0 /h (1.5 to 3.5) | 0.47 (0.2 to 0.3) | 0.79 (0.6 to 1.5); 1.5 (1.0 to 1.4) |
-| Result fresh / after 1,000 catalyst hours, loops closed (PROBE) | S 0.1 / 4.1 ppm | S removed 84 / 83 %, V 85 / 81 %, Ni 69 / 59 % (LIT 83 to 88 % of S and metals) | organic N to R-502 0.4 / 1.5 ppm; converted per pass 58 % / about 36 % (the reactor alone) |
+| Result fresh / after 1,000 catalyst hours, loops closed (PROBE) | S 0.1 / 4.1 ppm | S removed 84 / 83 %, V 85 / 81 %, Ni 69 / 59 % (LIT 83 to 88 % of S and metals) | organic N to R-502 0.4 / 1.5 ppm; converted per pass 58 / 30 % (P2b, whole sheet) |
 | Largest rise in one bed (PROBE) | 8 K | 45 K | 52 K; 7 K |
 | Hydrogen, mol/s: make-up = reacted + dissolved + purge | 30 = 17 + 6 + 7 | 350 = 266 + 25 + 59 | 360 = 275 + 35 + 50 |
 | Hydrogen sulfide in the recycle gas | 1.3 % | 10.5 % | 2.8 %; 0.07 % |
@@ -240,8 +240,8 @@ for 1,200 ticks and back, no bed over 420 °C.
   start: the 1,000 h catalyst and inlet temperature.
 - U-400 passes at: sulfur removed at least 75 %, vanadium at least 75 %, fuel oil and distillate at least 97 % of the feed, hydrogen sulfide in
   the fuel oil under 50 ppm by mass, recycle gas over 85 % hydrogen, D-403 and D-404 under 8 bar at all times. P5 reports C1 to C3 in the gas.
-- U-500 passes at: conversion 45 to 70 % in one pass on fresh catalyst and at least 25 % aged, measured from the T-501
-  bottoms against its feed; organic nitrogen to R-502 at most 3 ppm; ammonia in loop 2 at most 10 ppm; no bed over 420 °C; D-502 under 3 bar and D-504 under 10 bar at all times.
+- U-500 passes at: conversion 45 to 70 % in one pass on fresh catalyst and at least 25 % aged, read from R-502
+  itself (the share of the oil boiling over 370 °C that leaves it lighter: T-501's side draws are fixed flows, so its bottoms hardly move); organic nitrogen to R-502 at most 3 ppm; ammonia in loop 2 at most 10 ppm; no bed over 420 °C; D-502 under 3 bar and D-504 under 10 bar at all times.
 - U-500 starts in order: loop 2 on hydrogen, H-502 at 220 °C; loop 1; R-501 on oil, which leaves D-502 by the start-up line to an off-spec void
   until it holds under 5 ppm nitrogen; then that line shuts, R-502 takes oil at 50 %, and H-502 goes to 460 °C. On gas alone the bed takes the
   gas's temperature, so H-502 goes out when the oil stops. Upset test: P-502 off for 1,200 ticks and back, no zone of R-502 over 420 °C.
@@ -336,6 +336,7 @@ the recycle and its controls; `review-hydro-diesel`, `-residue`, `-cracker` a wh
 6. Unconverted oil leaves U-500; it is not recycled to R-502.
 7. Heaters start at the fresh-catalyst temperature. Raising it as the catalyst cokes is the player's job; nothing does it by itself. Left alone,
    U-400 falls from 84 to 61 % sulfur and from 85 to 56 % vanadium removed in 14 h of play, and R-501 lets 8 ppm nitrogen through to R-502.
+   U-500 asks for two sets: R-501's oil from 310 to 341 °C and R-502's hydrogen from 460 to 480 °C. At the first plan's 336 and 460 °C it converts 23 % (P2b).
 8. Stainless steel on the reactors and on everything hot or wet with hydrogen sulfide.
 9. No amine unit, flare or safety valves on these units; no control yard.
 10. Three dirt layers under the grass instead of two, so that the game can tell the two worlds apart.
