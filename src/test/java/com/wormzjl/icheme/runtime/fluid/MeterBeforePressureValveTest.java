@@ -88,6 +88,28 @@ class MeterBeforePressureValveTest {
         assertTrue(behind[2] > SET, "and the valve stands open: " + behind[2]);
     }
 
+    /** Two valves and two meters in turn: a meter opens every pressure valve ahead of it, and only those. */
+    @Test
+    void aMeterOpensThePressureValvesAheadOfItAlone() {
+        var first = line("Hydrogen", SUPPLY, holds(SET, 1), meter(.05, 2), holds(20e5, 3), meter(.1, 4));
+        assertEquals(.05, first[0], 1e-7, "the first meter is the lower");
+        assertTrue(first[1] > SET, "the valve ahead of it stands open: " + first[1]);
+        assertEquals(20e5, first[3], 1e-3 * 20e5, "the valve behind it holds its node");
+        var last = line("Hydrogen", SUPPLY, holds(SET, 1), meter(.1, 2), holds(20e5, 3), meter(.05, 4));
+        assertEquals(.05, last[0], 1e-7, "the last meter is the lower");
+        assertTrue(last[1] > SET && last[3] > 20e5, "both valves stand open: " + last[1] + ", " + last[3]);
+    }
+
+    /** More than the source gives through the line to the valve's set pressure: the meter stands open and the valve still holds. */
+    @Test
+    void aMeterAskedForMoreThanTheSourceGives() {
+        for (var fluid : List.of("Hydrogen", "Water")) {
+            var got = line(fluid, SUPPLY, meter(1000, 1), holds(SET, 2));
+            assertTrue(got[0] > 0 && got[0] < 1000, fluid + ": what the line carries " + got[0]);
+            assertTrue(got[2] >= SET * (1 - 1e-3), fluid + ": the valve lets its node no lower than its set " + got[2]);
+        }
+    }
+
     @Test
     void aSetFlowMoverAheadOfTheValve() {
         var gas = line("Hydrogen", 40e5, new FlowControl.Compressor(.01, 3), holds(SET, 2));
