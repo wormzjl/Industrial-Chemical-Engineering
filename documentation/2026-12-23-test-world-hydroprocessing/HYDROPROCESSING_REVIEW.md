@@ -457,6 +457,27 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **Proposed:** where both starts fail, one more from the balance with the valve open. Tried on scratch: used once, and run D's loop test passes.
   It does not help fault 12's hold at tick 3103.
 
+### Fault 20, fixed: sets of junctions that nothing couples shared one Newton
+- **Built:** `BalanceStart.BalanceNet` splits the island's unknown junctions into coupled sets: two belong together where an open connection's flow
+  depends on both pressures. A vessel, a fixed node, an anchored junction and a shut line end a set. The sets are found again at each renumbering, so a
+  valve that opens joins two. Each has its own Newton, merit, 12 sweeps and verdict; a connection reads its own set's. `Start.converged()` means all.
+- **Kept:** the tolerance, 1e-6 of the island's largest cap, and the island's pressure hull. No case was found where the hull matters.
+- **After (measured):** U-400's effluent, whole island, 149.23609 bar at E-401's shell; alone 149.23629. The start that held at tick 14,118 runs on.
+- **`CoupledSetsTest`:** the captured network, 16 nodes, against its effluent alone (75.5 bar on the committed form, at each of 40 flows tried; 149.24
+  now); a set that does not converge leaves the other's root to the bit, in either order; a valve that opens joins two sets.
+- **Counters over 300 ticks of U-400's five saves (measured), old / new.** Only the flow evaluations, which carry the cost,
+  fall in all five. Newton iterations and sweeps can rise: a set that does not converge now uses its own budget.
+
+| Save | Balances | Not converged | Newton iterations | Sweeps | Flow evaluations | Held at the end |
+|---|---|---|---|---|---|---|
+| 500 | 6 / 6 | 5 / 5 | 87 / 97 | 18 / 32 | 20,064 / 10,480 | 0 / 0 |
+| 1,582 | 169 / 8 | 167 / 5 | 2,336 / 616 | 1,978 / 24 | 2,583,990 / 20,880 | for good / 0 |
+| 7,783 | 128 / 47 | 125 / 32 | 1,694 / 1,553 | 1,439 / 112 | 1,961,667 / 77,639 | 0 / 0 (one hold on the way / none) |
+| 9,686 | 32 / 34 | 30 / 19 | 450 / 1,361 | 328 / 123 | 395,861 / 81,534 | 0 / 0 |
+| 11,582 | 923 / 241 | 665 / 219 | 11,252 / 7,606 | 3,905 / 1,384 | 4,419,604 / 742,712 | 2 / 0 |
+
+- Picks since `5de24f10c`: 3,651 tests, 0 failed. No reference moved. The 68 watch seeds run once with faults 17 and 22.
+
 ### References that moved
 Faults 8 and 11: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
