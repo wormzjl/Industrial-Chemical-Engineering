@@ -17,6 +17,12 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - [HYDROPROCESSING_REVIEW.md](HYDROPROCESSING_REVIEW.md): what each merged package did, measured, moved and left open.
 - [HYDROPROCESSING_SHEETS.md](HYDROPROCESSING_SHEETS.md): the process simulator's sheets of the three units, the catalyst designs, the sizes.
 
+## For the owner, nothing waits on these
+
+- Column solver: the gas on a tray is evaluated at the whole tray pressure, with stripping steam only as a dilution. At its own partial pressure more strippers
+  over 5 bar would start. The change moves every column's result, so it is not made here.
+- A splitter on set flows whose inlet is empty now fails its sheet and names itself; before, it was silent.
+
 ## History
 
 - 2026-12-23: planned on main 0.44.8. The laws were run on the test world's own streams (`tmp/hydroprocessing-plan/`).
