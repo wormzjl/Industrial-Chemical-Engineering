@@ -29,7 +29,7 @@ public final class ConservativeTransport {
         private record Factors(SparseLuSolver.Ordering ordering,SparseLuSolver.Storage storage) {}
         private final LinkedHashMap<Structure,Factors> structures=new LinkedHashMap<>();
         public Workspace(SolverOwnership ownership){this.ownership=Objects.requireNonNull(ownership,"ownership");}
-        private SparseLuSolver.Factorization factor(SparseMatrix matrix) {
+        SparseLuSolver.Factorization factor(SparseMatrix matrix) {
             var structure=Structure.of(matrix);
             var factors=structures.get(structure);
             if(factors==null) {

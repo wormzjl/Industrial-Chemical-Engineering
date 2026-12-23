@@ -179,6 +179,25 @@ class CoolingTowerTest {
         double dissolved=liquidOnly[FluidThermodynamics.AQUEOUS]/model.phaseMass(source,FluidThermodynamics.AQUEOUS)*source.aqueousAmountsView()[nitrogen]*model.molecularWeight(nitrogen);
         assertTrue(throughLiquid.loss(nitrogen)<=dissolved*(1+1e-9),"no gas is removed: "+throughLiquid.loss(nitrogen)+" of "+dissolved+" dissolved");
     }
+    /** One pass's reading of a tower ({@code TowerExchange.Reading}): the same spray and basin temperature give the residual's
+     * or the last column's exchange back, any other is solved as ever, and a column does not displace the residual's. */
+    @Test void aTowerReadsAnExchangeItHasSolvedInItsPass(){
+        var tower=CoolingTower.induced(8,2,1,1);var state=water(298.15,101325,64);var warmer=water(299.15,101325,64);var source=water(308.15,250000,1);
+        var graph=new PassiveNetwork(List.of(generator(1,8.5,source),basin(2,tower,state)),List.of(feed()));
+        var reading=new TowerExchange.Reading();
+        var whole=reading.at(graph,1,List.of(source,state),new double[]{100},null,model,true);
+        assertEquals(TowerExchange.at(graph,1,List.of(source,state),new double[]{100},null,model),whole);
+        for(double flow:new double[]{101,102}){
+            var column=reading.at(graph,1,List.of(source,state),new double[]{flow},null,model,false);
+            assertEquals(TowerExchange.at(graph,1,List.of(source,state),new double[]{flow},null,model),column);
+            assertNotEquals(whole,column);
+            assertSame(column,reading.at(graph,1,List.of(source,state),new double[]{flow},null,model,false));
+        }
+        var warm=reading.at(graph,1,List.of(source,warmer),new double[]{100},null,model,false);
+        assertEquals(TowerExchange.at(graph,1,List.of(source,warmer),new double[]{100},null,model),warm);
+        assertNotEquals(whole,warm);
+        assertSame(whole,reading.at(graph,1,List.of(source,state),new double[]{100},null,model,false));
+    }
     @Test void aTowersEndsAreAirBreaks(){
         var tower=CoolingTower.induced(8,2,1,1);var full=basin(2,tower,water(298.15,101325,64));
         // A line pressed against the outlet does not fill the basin, and a low line at the inlet does not siphon it.

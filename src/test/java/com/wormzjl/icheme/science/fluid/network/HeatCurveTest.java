@@ -1,7 +1,13 @@
 package com.wormzjl.icheme.science.fluid.network;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import com.wormzjl.icheme.science.material.TiaJuanaTestCatalog;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -100,6 +106,67 @@ class HeatCurveTest {
         assertEquals(1*(curve.march(400_000,1,8000,300)-400_000),uniform.withInputs(uniform.wall(),.5,0).heat(curve,400_000,2),1e-6);
         assertEquals(2*500,uniform.withInputs(uniform.wall(),1,500).heat(curve,400_000,2),1e-12);
         assertEquals(0,uniform.withInputs(uniform.wall(),.3,500).heat(curve,400_000,0));
+    }
+    /** The curve with a midpoint flashed in every one of its divisions, as it was sampled before batch 2026-12-23-codebase-optimization. */
+    private static HeatCurve everyMidpoint(FluidThermodynamics model,double[] amounts,double pressure,double low,double high,Runnable checkpoint) {
+        var points=new TreeMap<Double,HeatCurve.Point>();
+        for(int i=0;i<=HeatCurve.DIVISIONS;i++){double t=low+(high-low)*i/HeatCurve.DIVISIONS;points.put(t,HeatCurve.point(model,amounts,pressure,t,model.defaultParticles(),checkpoint));}
+        var even=new ArrayList<>(points.values());
+        for(int i=0;i<even.size()-1;i++)HeatCurve.refine(model,amounts,pressure,even.get(i),even.get(i+1),points,0,model.defaultParticles(),checkpoint);
+        return HeatCurve.through(new ArrayList<>(points.values()),HeatCurve.Films.DEFAULT);
+    }
+    private static Map<String,double[]> streams(FluidThermodynamics model) {
+        var components=model.components();int n=model.componentCount();var streams=new LinkedHashMap<String,double[]>();
+        double[] crude=TiaJuanaTestCatalog.worldCrude();assertEquals(n,crude.length);
+        double total=0;for(double moles:crude)total+=moles;
+        double[] water=new double[n];water[n-1]=1;
+        double[] wet=crude.clone();wet[n-1]+=.5*total;wet[components.indexOf("Methane")]+=.3*total;
+        double[] gas=new double[n];gas[components.indexOf("Methane")]=.8;gas[components.indexOf("Ethane")]=.15;gas[components.indexOf("Propane")]=.05;
+        streams.put("crude",crude);streams.put("water",water);streams.put("crude with water and gas",wet);streams.put("light gas",gas);
+        return streams;
+    }
+    /**
+     * A division whose ends pass the chord test of their neighbours takes no midpoint flash ({@code HeatCurve.refined}): the
+     * curve is the one a midpoint in every division gives, to the bit in every knot's enthalpy, temperature, film and
+     * resistance, at fewer flashes. A stream that differs is named with its largest temperature difference.
+     */
+    @Test void aDivisionWithoutAMidpointIsOneWhoseMidpointIsNoKnot() {
+        var model=FluidTestSupport.networkModel();var different=new ArrayList<String>();int cases=0,refused=0;long[] checks=new long[2];
+        for(var stream:streams(model).entrySet())for(double pressure:new double[]{1.2e5,1e6,6e6})for(double span:new double[]{20,100,300}) {
+            double low=stream.getKey().equals("light gas")?200:310;
+            String name=stream.getKey()+" at "+pressure/1e5+" bar, "+low+" to "+(low+span)+" K";cases++;
+            HeatCurve every;
+            try{every=everyMidpoint(model,stream.getValue(),pressure,low,low+span,()->checks[0]++);}
+            catch(IllegalArgumentException outside){refused++;System.out.println("HEAT_CURVE refused: "+name+": "+outside.getMessage());continue;}
+            var curve=HeatCurve.sample(model,stream.getValue(),pressure,low,low+span,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->checks[1]++);
+            boolean same=every.knots()==curve.knots();
+            for(int i=0;same&&i<curve.knots();i++)same=curve.enthalpy(i)==every.enthalpy(i)&&curve.temperature(i)==every.temperature(i)
+                    &&curve.film(i)==every.film(i)&&curve.liquidResistance(i)==every.liquidResistance(i);
+            if(same)continue;
+            double worst=0;for(int i=0;i<every.knots();i++)worst=Math.max(worst,Math.abs(curve.temperatureAt(every.enthalpy(i))-every.temperature(i)));
+            different.add(name+": "+curve.knots()+" knots for "+every.knots()+", at most "+worst+" K apart");
+        }
+        System.out.println("HEAT_CURVE "+cases+" cases, "+refused+" refused, "+checks[1]+" checks for "+checks[0]);
+        assertEquals(List.of(),different);
+        assertTrue(2*refused<cases,refused+" of "+cases+" cases refused");
+        assertTrue(checks[1]<checks[0],"fewer flashes: "+checks[1]+" for "+checks[0]);
+    }
+    /**
+     * A set point's line off its curve's pressure ({@code PassiveStepSolver.setParabola}) reads one enthalpy at one
+     * temperature: one flash gives, to the bit, what a curve sampled over that temperature ± 2 K gives, at both ends of a
+     * plateau's reading alike (there is none at these points).
+     */
+    @Test void oneFlashReadsASetPointsEnthalpyAsACurveAboutItDoes() {
+        var model=FluidTestSupport.networkModel();var streams=streams(model);
+        double[][] points={{403.15,8e5},{403.15,1.2e6},{473.15,8e5},{473.15,1.2e6}};
+        for(var at:points)assertOneFlash(model,streams.get("water"),at[0],at[1]);
+        for(var at:new double[][]{{403.15,1.3e6},{552.5,2.8e5},{638.15,2.8e5},{638.15,4.2e5}})assertOneFlash(model,streams.get("crude"),at[0],at[1]);
+    }
+    private static void assertOneFlash(FluidThermodynamics model,double[] amounts,double t,double pressure) {
+        var curve=HeatCurve.sample(model,amounts,pressure,t-2,t+2,HeatCurve.Films.DEFAULT,model.defaultParticles(),()->{});
+        double one=HeatCurve.specificEnthalpy(model,amounts,pressure,t,()->{});
+        assertEquals(curve.enthalpyAt(t),one,t+" K, "+pressure+" Pa");
+        assertEquals(curve.lowestEnthalpyAt(t),one,t+" K, "+pressure+" Pa, a cooled side");
     }
     /** RK4 in area with 200 000 steps. */
     private static double reference(HeatCurve curve,double inlet,double mass,double area,double wall) {

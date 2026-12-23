@@ -228,9 +228,14 @@ final class StartSeeds {
         // reached it (null while none has).
         boolean[] guess=new boolean[nodes];for(int j=0;j<nodes;j++){var node=graph.reservoirs().get(j);guess[j]=node.junction()&&!node.fixed()&&node.inventory().placeholder();}
         List<PassiveNetwork.Reservoir> laid=null;
+        // The nodes to look at: every one once, and again where its own state or one it receives has changed since. What a node
+        // is laid out for reads nothing else that moves in these rounds.
+        boolean[] stale=new boolean[nodes];Arrays.fill(stale,true);
         for(int round=0;round<=nodes;round++) {
             boolean changed=false;
             for(int j=0;j<nodes;j++) {
+                if(!stale[j])continue;
+                stale[j]=false;
                 var node=graph.reservoirs().get(j);var current=result==null?seeds:result;
                 // A placeholder takes what first reaches it, and is then that arrival; one nothing reaches keeps its layout. A
                 // converged pass's flows reach it too ({@code vesselsOnly}): a step's start flows may bring it nothing (the
@@ -240,7 +245,7 @@ final class StartSeeds {
                     var taken=taken(graph,j,current.get(j),current,laid,flows,draws,guess,dt,checkpoint);if(taken==null)continue;
                     if(laid==null)laid=new ArrayList<>(graph.reservoirs());
                     if(result==null)result=new ArrayList<>(seeds);
-                    laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;continue;
+                    laid.set(j,taken);result.set(j,taken.state());guess[j]=false;changed=true;moved(graph,flows,j,stale);continue;
                 }
                 boolean empty=holdsNoFluidVessel(node);if(!(node.junction()&&!node.fixed()&&!vesselsOnly||empty))continue;
                 var seed=current.get(j);
@@ -268,7 +273,7 @@ final class StartSeeds {
                     var own=emptyBagSplit(node,weighted/mass,n,heat,checkpoint);
                     if(result==null)result=new ArrayList<>(seeds);
                     var arrived=own==null?delivered:own;var held=node.inventory().solids();
-                    result.set(j,held.empty()?arrived:arrived.withSolids(held));changed=true;continue;
+                    result.set(j,held.empty()?arrived:arrived.withSolids(held));changed=true;moved(graph,flows,j,stale);continue;
                 }
                 // Where nothing arrives the mixture is the stock alone, which the seed must hold as well.
                 if(!(heldMass>0))continue;
@@ -291,7 +296,7 @@ final class StartSeeds {
                 var mixture=model.folded(own,true);
                 if(!stocked&&laidOutFor(phaseCode(mixture),phaseCode(seed)))continue;
                 if(result==null)result=new ArrayList<>(seeds);
-                result.set(j,mixture.withSolidState(seed.solids(),seed.solidMoments()));changed=true;
+                result.set(j,mixture.withSolidState(seed.solids(),seed.solidMoments()));changed=true;moved(graph,flows,j,stale);
             }
             if(!changed)break;
         }
@@ -300,6 +305,14 @@ final class StartSeeds {
         var restated=PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(laid,graph.pipes(),graph.scheduledTransfers()),model);
         var seeded=flashSeeds(restated,modes,boundaryClosed,seeds,result,checkpoint);
         return new Seeded(seeded.states(),seeded.flashRestated(),restated,minted(graph,restated));
+    }
+    /** Marks in {@code stale} node {@code j}, whose state {@link #arrivingPhases} has just changed, and every node it sends to at {@code flows}. */
+    private static void moved(PassiveNetwork graph,double[] flows,int j,boolean[] stale) {
+        stale[j]=true;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);double flow=flows[edge];
+            if(Math.abs(flow)>0&&(flow>=0?pipe.first():pipe.second())==j)stale[flow>=0?pipe.second():pipe.first()]=true;
+        }
     }
     /**
      * The take's booking (owner, 2026-11-29: a take is a mint, like a compile's, booked at the fitting, and it charges no

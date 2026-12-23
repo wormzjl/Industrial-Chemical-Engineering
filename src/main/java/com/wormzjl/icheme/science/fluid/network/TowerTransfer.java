@@ -75,6 +75,12 @@ public final class TowerTransfer {
             return new Stream(g,o,a,gasEnthalpy+other.gasEnthalpy,liquidEnthalpy+other.liquidEnthalpy,mass,
                 mass>0?(liquidMass*temperature+other.liquidMass*other.temperature)/mass:Math.max(temperature,other.temperature));
         }
+        /** Whether {@code other} is this stream to the bit. */
+        boolean same(Stream other) {
+            return Double.compare(gasEnthalpy,other.gasEnthalpy)==0&&Double.compare(liquidEnthalpy,other.liquidEnthalpy)==0
+                &&Double.compare(liquidMass,other.liquidMass)==0&&Double.compare(temperature,other.temperature)==0
+                &&Arrays.equals(gas,other.gas)&&Arrays.equals(oil,other.oil)&&Arrays.equals(aqueous,other.aqueous);
+        }
         /**
          * The stream {@code q} kg/s of a donor delivers: its slots in the flow's proportion at a bulk end ({@code rates}
          * null), and otherwise the phases a phase draw takes ({@code rates}: {@link PhaseDraw.Segment#rates}' six mass flows,
@@ -184,9 +190,11 @@ public final class TowerTransfer {
          * Saturated air's content at the liquid at {@code t}, kg per kg dry air, of each exchanging compound but the air's
          * nitrogen and oxygen. A compound's {@code p/P} is limited, as the smooth lesser of the two (the 4-norm, a bulk
          * compound unchanged to 1e-6), by {@code cap}: what the stream brings and the ambient air holds, as a mole fraction.
+         * Written into {@code w}, one entry per exchanging compound, and returned; an entry of the air's nitrogen or oxygen is
+         * left at its zero.
          */
-        double[] saturated(double t,double[] cap) {
-            int k=index.length;double[] w=new double[k];double sum=0;
+        double[] saturated(double t,double[] cap,double[] w) {
+            int k=index.length;double sum=0;
             for(int i=0;i<k;i++)if(!air[i]){w[i]=lesser(partial(i,t)/CoolingTower.PRESSURE,cap[i]);sum+=w[i];}
             double g=sum<=NEAR_BOILING?1/(1-sum):1/(1-NEAR_BOILING)+(sum-NEAR_BOILING)/((1-NEAR_BOILING)*(1-NEAR_BOILING));
             for(int i=0;i<k;i++)if(!air[i])w[i]*=molarMass[i]/AIR_MOLAR_MASS*g;
@@ -199,11 +207,13 @@ public final class TowerTransfer {
             return h;
         }
         double airHeatCapacity(double t,double[] w){double c=CP_AIR+inertHumidity*CP_VAPOR;for(int i=0;i<w.length;i++)if(w[i]!=0)c+=w[i]*vapour.heatCapacity(index[i],t)/molarMass[i];return c;}
-        double saturatedEnthalpy(double t,double[] cap){return airEnthalpy(t,saturated(t,cap));}
+        /** Saturated air's enthalpy at {@code t}, its content written into the scratch {@code w} ({@link #saturated}): a contact's
+         * searches ask for it hundreds of times. */
+        double saturatedEnthalpy(double t,double[] cap,double[] w){return airEnthalpy(t,saturated(t,cap,w));}
         double waterHumidity(double[] w){for(int i=0;i<index.length;i++)if(index[i]==components-1)return w[i];return inertHumidity;}
         /** The liquid's wet bulb in the ambient air: saturated air at it has the ambient air's enthalpy. */
-        double wetBulb(double[] cap) {
-            double far=ambientEnthalpy;DoubleUnaryOperator approach=t->saturatedEnthalpy(t,cap)-far;
+        double wetBulb(double[] cap,double[] w) {
+            double far=ambientEnthalpy;DoubleUnaryOperator approach=t->saturatedEnthalpy(t,cap,w)-far;
             double lo=Math.min(220,inlet-1),flo=approach.applyAsDouble(lo),hi=inlet,fhi=approach.applyAsDouble(hi);
             for(int n=0;n<8&&fhi<0;n++){hi+=25;fhi=approach.applyAsDouble(hi);}
             if(flo>=0)return lo;if(fhi<=0)return hi;
@@ -387,10 +397,10 @@ public final class TowerTransfer {
     /** Below this dry air flow, kg/s, a tower has no exhaust to speak of. */
     public static final double NO_AIR=1e-3;
     /** Merkel's integral over a fall of {@code fall} from {@code inlet}, in an air that gains {@code gain} J/kg per kelvin of it. */
-    private static double merkel(Liquid liquid,double[] cap,double inlet,double fall,double gain) {
+    private static double merkel(Liquid liquid,double[] cap,double[] w,double inlet,double fall,double gain) {
         double total=0;
         for(double at:CHEBYSHEV) {
-            double drive=liquid.saturatedEnthalpy(inlet-fall+at*fall,cap)-liquid.ambientEnthalpy-gain*at*fall;
+            double drive=liquid.saturatedEnthalpy(inlet-fall+at*fall,cap,w)-liquid.ambientEnthalpy-gain*at*fall;
             total+=1/(fall>0?Math.max(drive,PINCH):Math.min(drive,-PINCH));
         }
         return liquid.heatCapacity*fall*total/CHEBYSHEV.length;
@@ -406,19 +416,19 @@ public final class TowerTransfer {
     private static Contact contact(Calibration fit,Liquid liquid,double water,double air,double fill,double area) {
         if(water<=0||air==0)return still(liquid,air);
         int k=liquid.index.length;double g=Math.abs(air),inlet=liquid.inlet,far=liquid.ambientEnthalpy;
-        double[] cap=liquid.caps(water,g);double span=inlet-liquid.wetBulb(cap);
+        double[] cap=liquid.caps(water,g),scratch=new double[k];double span=inlet-liquid.wetBulb(cap,scratch);
         if(span==0)return still(liquid,air);
         double capacity=water*liquid.heatCapacity,gain=capacity/g;
         double units=fit.coefficient()*area*fill*DeterministicMath.pow(g/(2*area),.6)/water;
         // The fall as a share of what the wet bulb allows, and of what the air could take up saturated at the inlet.
-        double top=Math.min(1,(liquid.saturatedEnthalpy(inlet,cap)-far)/(gain*span));
-        DoubleUnaryOperator shortfall=share->merkel(liquid,cap,inlet,share*span,gain)-units;
+        double top=Math.min(1,(liquid.saturatedEnthalpy(inlet,cap,scratch)-far)/(gain*span));
+        DoubleUnaryOperator shortfall=share->merkel(liquid,cap,scratch,inlet,share*span,gain)-units;
         double atTop=shortfall.applyAsDouble(top),share=atTop<=0?top:root(shortfall,0,-units,top,atTop,1e-11);
         double fall=share*span,exchanged=capacity*fall;
         // With a Lewis number of one the air moves straight towards saturation at the liquid's mean temperature, for every
         // compound. A compound's loss is at most what the stream brings, and its gain at most what brings the leaving liquid to
         // equilibrium with the ambient air (the air's water into a liquid that holds little of it).
-        double film=inlet-fall/2,leaving=inlet-fall;double[] toward=liquid.saturated(film,cap);
+        double film=inlet-fall/2,leaving=inlet-fall;double[] toward=liquid.saturated(film,cap,new double[k]);
         double drive=liquid.airEnthalpy(film,toward)-far,approach=(exchanged/g)/(drive>=0?Math.max(drive,PINCH):Math.min(drive,-PINCH));
         // Two passes: the caps and the air's gases read the leaving temperature, first the rating's (inlet - fall), then
         // the liquid balance's (the outlet below), which for a mixture differs by a few kelvin (n-hexane: 3 K).

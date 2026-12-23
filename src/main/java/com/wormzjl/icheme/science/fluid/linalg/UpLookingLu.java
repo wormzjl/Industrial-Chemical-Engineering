@@ -211,8 +211,9 @@ public final class UpLookingLu {
         if(lColumns.length<n+1){lColumns=new int[n+1];uColumns=new int[n+1];}
         size=n;
         Arrays.fill(pinv,0,n,-1);
-        // EJML's initial L and U capacity, 4 nnz + n; a refill keeps what earlier factorizations grew.
-        int capacity=4*nonzeros+n;
+        // L and U start at the matrix's own size, or a full triangle's where that is less, and n for the column in hand
+        // (ensureCapacity asks for its whole reach); they double as they fill, and a refill keeps what earlier factorizations grew.
+        int capacity=(int)Math.min(nonzeros,n*(n+1L)/2)+n;
         if(lValues.length<capacity){lRows=new int[capacity];lValues=new double[capacity];}
         if(uValues.length<capacity){uRows=new int[capacity];uValues=new double[capacity];}
     }

@@ -92,7 +92,7 @@ public final class RetainedSolver {
             solver.replayStart(coils.snapshot(),committed);
             return solver.solve(coils.snapshot(),duration,settings,checkpoint,Math.min(settings.initialStep(),duration),reads,ports,coils.plan());
         }
-        finally{ownership.release();}
+        finally{try{solver.rest();}finally{ownership.release();}}
     }
     /** The terms the last job set, by pipe id (CK-2b): read by the server once the job's result is routed. */
     private volatile java.util.Map<Long,com.wormzjl.icheme.science.combustion.Decoke.Term> decokeTerms=java.util.Map.of();

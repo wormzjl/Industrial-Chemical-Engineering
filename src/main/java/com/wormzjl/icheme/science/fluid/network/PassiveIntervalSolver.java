@@ -639,6 +639,8 @@ public final class PassiveIntervalSolver {
         inletModes=continued?committed.endpointModes():null;
         inletKey=continued?pipeIds(graph):List.of();
     }
+    /** Ends an island job: this solver keeps nothing of the job's graph and command ({@link PassiveStepSolver#rest}). */
+    public void rest(){coldSeed=null;coldSeedFor=null;implicit.rest();}
     /** The accepted modes and flows of the last accepted step, carried across intervals for the first step's guard;
      * used only while no connection's identity or closure changed ({@link #flowKey}). */
     private List<FlowControl.Mode> carriedModes;
