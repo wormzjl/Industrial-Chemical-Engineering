@@ -24,7 +24,12 @@ import java.util.Locale;
  * sensor's reading to {@code soak-control.csv}. At the first held island it writes the hold and the hold report
  * ({@code /icheme report}'s content) to the {@code out} folder. Reads only; changes nothing. Not a gate.
  *
- * <p>Settings, optional, in {@code column-soak.properties} in the game directory: {@code ticks} (the soak's length,
+ * <p>The vacuum unit east of the crude unit is built with it and started after it, as the preset does; its column is in
+ * {@code soak-vacuum.csv}.
+ *
+ * <p>Settings, optional, in {@code column-soak.properties} in the game directory: {@code clock} ({@code false}: a tick waits
+ * for the solves instead of the clock, for a trace of a long run; no timing), {@code vacuum} ({@code false}: the crude
+ * unit and the control yard alone, as every run before 2026-12-23 was), {@code ticks} (the soak's length,
  * default {@link #SOAK_TICKS}), {@code out} (the hold folder, default the game directory) and {@code continueStopped}
  * ({@code true}: a start that stops is logged and the stopped plant is sampled anyway, to prove the files; default {@code false}).
  *
@@ -163,29 +168,33 @@ public final class ColumnSoakReviewWorld {
         var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
         // The test world's own build, as its preset and ColumnTestWorldReviewWorld call it: the sized plant and its simulator.
         var rig = ColumnTestWorld.build(helper.getLevel(), base);
-        boolean[] ended = {false, false};
-        var start = new ColumnTestWorld.Start(rig, ok -> {
-            ended[0] = true;
-            ended[1] = ok;
-        }, true);
-        ColumnTestWorld.begin(start);
+        // Whether the starts have ended, whether the crude unit came up, whether the vacuum unit did.
+        boolean[] ended = {false, false, false};
         // The control yard (brief 21) beside the plant, as the preset builds it after the plant: its station, wall and example pads.
         var spawn = ColumnTestWorld.spawnPosition(rig.plant);
         var yard = com.wormzjl.icheme.testworld.ControlYard.build(helper.getLevel(), rig, spawn, spawn.offset(2, 0, 2));
         IChemE.LOGGER.info("column_soak yard {}", yard == null ? "not built" : "placed shift=" + yard.shift());
+        // The vacuum unit (batch 2026-12-22-test-world-vacuum-unit), built and started after the crude unit as the preset does it.
+        var vacuum = Boolean.parseBoolean(setting("vacuum", "true")) ? ColumnTestWorld.buildVacuum(helper.getLevel(), rig) : null;
+        ColumnTestWorld.start(rig, vacuum, true, (unit, ok) -> {
+            ended[unit == rig ? 1 : 2] = ok;
+            IChemE.LOGGER.info("column_soak start of the {} unit ended up={}", unit == rig ? "crude" : "vacuum", ok);
+            if (unit != rig || vacuum == null) ended[0] = true;
+        });
         int[] ticks = {0};
         long[] wall = {0};
-        PrintWriter[] out = new PrintWriter[6];
+        PrintWriter[] out = new PrintWriter[7];
+        boolean clock = Boolean.parseBoolean(setting("clock", "true"));
         boolean[] held = {false};
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's start: " + start.state()))
+                .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's starts"))
                 .thenExecute(() -> {
                     if (!ended[1]) {
                         stopped(rig);
                         // continueStopped=true (column-soak.properties) samples the stopped plant anyway, to prove the soak's files.
                         if (!Boolean.parseBoolean(setting("continueStopped", "false")))
-                            helper.fail("The column test world's start stopped at " + start.state());
-                        IChemE.LOGGER.info("column_soak continues after a stopped start at {}", start.state());
+                            helper.fail("The crude unit's start stopped");
+                        IChemE.LOGGER.info("column_soak continues after a stopped start");
                     }
                     try {
                         var dir = Path.of("");
@@ -195,6 +204,7 @@ public final class ColumnSoakReviewWorld {
                         out[3] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-column.csv")));
                         out[4] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-burners.csv")));
                         out[5] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-control.csv")));
+                        out[6] = new PrintWriter(Files.newBufferedWriter(dir.resolve("soak-vacuum.csv")));
                     } catch (IOException e) {
                         throw new IllegalStateException(e);
                     }
@@ -202,6 +212,7 @@ public final class ColumnSoakReviewWorld {
                     out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
                     out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
                     out[3].println("tick,online,phase,alpha,resolving,engine,conditions");
+                    out[6].println("tick,online,phase,alpha,resolving,engine,conditions");
                     out[4].println("tick,what,heater,id,a,b,c,d,e,f,g");
                     out[5].println("tick,row,panel,name,status,sensor,value,secondary,availability,decision,write");
                     IChemE.LOGGER.info("column_soak started ticks={} every={}", soakTicks, EVERY);
@@ -209,9 +220,10 @@ public final class ColumnSoakReviewWorld {
                 })
                 .thenWaitUntil(() -> {
                     int t = ++ticks[0];
-                    // 50 ms a tick of wall time, as a game runs: sleep to the tick's due time.
+                    // 50 ms a tick of wall time, as a game runs: sleep to the tick's due time. Unpaced: every solve in, then the next tick.
                     long due = wall[0] + t * 50_000_000L, now = System.nanoTime();
-                    if (due > now) try {
+                    if (!clock) rig.paced();
+                    else if (due > now) try {
                         Thread.sleep((due - now) / 1_000_000L, (int) ((due - now) % 1_000_000L));
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -224,6 +236,7 @@ public final class ColumnSoakReviewWorld {
                     if (t % FEED_EVERY == 0) {
                         feed(rig.plant.world, t, out[2]);
                         column(rig, t, out[3]);
+                        if (vacuum != null) column(vacuum, t, out[6]);
                         burners(rig, t, out[4]);
                     }
                     // The feed batch ends 10 s after the column first shows a condition.
@@ -237,8 +250,10 @@ public final class ColumnSoakReviewWorld {
                     out[3].close();
                     out[4].close();
                     out[5].close();
+                    out[6].close();
                     IChemE.LOGGER.info("column_soak done ticks={} held={}", ticks[0], held[0]);
                     rig.plant.release();
+                    if (vacuum != null) vacuum.plant.release();
                 })
                 .thenSucceed();
     }

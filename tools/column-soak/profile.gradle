@@ -3,7 +3,7 @@ gradle.beforeProject { p ->
     p.afterEvaluate {
         def dir = p.file(p.property('benchDir'))
         dir.mkdirs()
-        new File(dir, 'column-soak.properties').text = "ticks=${p.findProperty('benchTicks') ?: '6000'}\n"
+        new File(dir, 'column-soak.properties').text = "clock=${p.findProperty("benchClock") ?: "true"}\nticks=${p.findProperty('benchTicks') ?: '6000'}\n"
         def run = p.neoForge.runs.getByName('reviewWorldServer')
         run.gameDirectory.set(dir)
         run.jvmArguments.addAll('-Xms4g', '-Xmx4g', "-XX:StartFlightRecording=filename=${new File(dir, 'soak.jfr').absolutePath},settings=profile,dumponexit=true".toString(), '-XX:FlightRecorderOptions=stackdepth=128')

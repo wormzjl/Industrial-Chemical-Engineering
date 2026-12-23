@@ -22,6 +22,7 @@ import com.wormzjl.icheme.science.column.v3.V3NeuralSeed;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
 import com.wormzjl.icheme.science.fluid.network.PipeTransfer;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
@@ -1278,31 +1279,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(anew||was==null||UnitCut.moved(was,now,trace))coordinator.portWake(island,tick);
     }
     /**
-     * Whether outlet {@code s}'s account, as the credit {@code c} left it, has the credit's makeup: every component, its tags and
-     * its energy, each per mole, within {@link UnitCut#DEADBAND}. The account's own makeup is what its plan gives, so while the
-     * two differ the plan is on its way from one to the other; and an island that rests on another makeup than the column
-     * credits moves its account off the credit's, cycle by cycle, until this says so. A solid is not at rest.
+     * Whether the generator that outlet {@code s}'s island holds may stand as it is for the cycle from {@code tick}, by the
+     * solver's own rule for the plan the island would get ({@link PassiveStepSolver#stands}). The account's makeup is what
+     * that plan gives; an island at rest gives its own, and the difference stays in the account until this says no.
      */
-    private boolean settled(ColumnUnit.Station s,Credit c) {
-        if(!s.solids().empty()||!c.solids().empty())return false;
-        var held=s.account().moles();var made=c.product().moles();double n=s.account().total(),m=c.product().total();
-        if(!(n>0)||!(m>0))return true;
-        for(int i=0;i<held.length;i++)if(differs(held[i],n,made[i],m))return false;
-        if(differs(s.account().energy(),n,c.product().energy(),m))return false;
-        if(!tagged())return true;
-        var had=tagsOf(s);var came=c.tags()!=null?c.tags():tags.defaults(made);
-        for(int q=0;q<tags.tagCount();q++)for(int i=0;i<axis.size();i++)if(differs(had.get(q,i),n,came.get(q,i),m))return false;
+    private boolean stands(ColumnUnit u,Run r,ColumnUnit.Station s,long tick) {
+        Long owner=registry.owner(s.device());var island=owner==null?null:coordinator.islands.get(owner);if(island==null)return true;
+        for(var n:island.graph.reservoirs())if(n.id()==s.device())return PassiveStepSolver.stands(n,outletPlan(owner,u,r,s,n,new IslandClock.Slice(tick+fence(),tick+fence()+CYCLE_TICKS,1)));
         return true;
     }
-    /**
-     * Whether {@code a} over {@code n} moles and {@code b} over {@code m} are apart. An amount of which a cycle's share is below
-     * what a debit passes as round-off ({@link PortAccounts#take}) is none: a trace on its way out never ends otherwise.
-     */
-    private static boolean differs(double a,double n,double b,double m) {
-        return Math.max(Math.abs(a),Math.abs(b)/m*n)>LEAST_AMOUNT&&UnitCut.moved(a/n,b/m,0);
-    }
-    /** See {@link #differs}: 1e-12 of a give over a cycle, the {@link #BUFFER_CYCLES}/2 cycles of it an outlet holds. */
-    private static final double LEAST_AMOUNT=1e-12*BUFFER_CYCLES/2;
     /** After {@code r}'s cycle, or its start, each certified island of its ports and sides is weighed again: its replay may now reach the next cycle ({@link #replayThrough}). */
     private void reweigh(Run r) {
         var u=topology.column(r.unit);if(u==null)return;
@@ -1971,7 +1956,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private Condition.Active levels(Run r,ColumnUnit u,Setpoints set,Map<Long,Account> available,long tick,boolean demanding) {
         Condition.Active unmetered=null;boolean anew=r.applied==tick;
         // The accounts as this cycle left them: {@code u} may be the unit it found.
-        for(var s:topology.column(r.unit).stations()) {
+        var left=topology.column(r.unit);
+        for(var s:left.stations()) {
             if(s.device()==0)continue;
             var log=r.levels.computeIfAbsent(s.device(),d->new ArrayDeque<>());
             if(!s.port().inlet()) {
@@ -1981,7 +1967,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 // Round-off, or what the take margin left, is no stream (outletPlan).
                 boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
                 var level=new Level(tick,held,stream?giveRate(made,held*molarMass)/molarMass:0,molarMass);log.addLast(level);
-                woken(s.device(),level.kilogramsPerSecond(),0,anew||made!=null&&made.tick()==tick&&!settled(s,made),tick+fence());
+                woken(s.device(),level.kilogramsPerSecond(),0,anew||!stands(left,r,s,tick),tick+fence());
                 continue;
             }
             double rate=!demanding?0:switch(s.port()){case FEED->set.feedRate();case MOTIVE->motiveRate(u);default->set.feedRate()*set.steamPerFeed()[s.index()];};
@@ -2049,6 +2035,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             for(var st:u.stations())if(st.device()==node.id())s=st;
             if(s==null)continue;
             if(plans==null)plans=new HashMap<>();
+            var level=r==null||s.port().inlet()?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
+            if(level!=null)coordinator.portRead(island,s.device(),level.kilogramsPerSecond());
             plans.put(node.id(),s.port().inlet()?inletPlan(island,u,r,s,node,slice):outletPlan(island,u,r,s,node,slice));
         }
         return plans==null?Map.of():plans;
@@ -2102,7 +2090,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double temperature=node.state().temperature();
         var table=r==null?null:r.tableAt(fence);
         var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,fence);
-        if(level!=null)coordinator.portRead(island,s.device(),level.kilogramsPerSecond());
         // What the take margin left of the last take is not a stream ({@link #LEAST_CYCLES}): under a thousandth of the design
         // production of one cycle, the account's capacity over its cycles (the room a cycle fills, {@code cycle}).
         int product=table==null?-1:table.product(s.port(),s.index());
@@ -2118,7 +2105,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
         // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
         double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass);
-        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap);
+        return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap,true);
     }
     /**
      * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over

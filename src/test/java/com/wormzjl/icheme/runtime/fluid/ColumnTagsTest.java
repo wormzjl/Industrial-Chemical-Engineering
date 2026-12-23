@@ -517,7 +517,7 @@ class ColumnTagsTest {
      * the unsettled draw, which reaches the sump at other ticks now. Batch 2026-12-23-engine-rest-rhythm moved it from
      * 6.387680300e5 (+0.23 %) for the same reason: the ports' islands rest while a cycle leaves their plans within a thousandth.
      */
-    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.402109629e5;
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.402096571e5;
 
     /**
      * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in

@@ -173,6 +173,36 @@ class FlowControlTest {
         var unreached=solver.ports(graph,Map.of(1L,new PortPlan(1,2,.01,380,x,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,1e9)),()->{}).reservoirs().get(0).state();
         assertEquals(today.temperature(),unreached.temperature());assertEquals(today.enthalpy(),unreached.enthalpy());
     }
+    /**
+     * Batch 2026-12-23-engine-rest-rhythm: a watched outlet's generator stands while its account's makeup is within a
+     * thousandth or a trace of its own and the account holds twice over what the slice takes of every part; any other plan's
+     * stands only where nothing moved.
+     */
+    @Test void aWatchedOutletStandsWhileItsAccountStaysNearItsMakeup(){
+        double p=200000;int size=model.componentCount();double[] n=new double[size];n[0]=.6;n[1]=.4;n[2]=5e-7;
+        var s=model.flashTP(350,p,n,()->{});double h=s.enthalpy()/(n[0]+n[1]+n[2]);
+        double[][] kg=new double[2][size];kg[0][0]=1e-4;kg[1][0]=1e-12;var tags=com.wormzjl.icheme.science.solute.TagSet.of(kg);
+        var bare=new PassiveNetwork.Reservoir(1,0,s,PassiveNetwork.NodeKind.GENERATOR);
+        var node=new PassiveNetwork.Reservoir(1,0,s,PassiveNetwork.NodeKind.GENERATOR,bare.inventory().withTags(tags));
+        class Account {
+            double[] moles=n.clone();double enthalpy=h,share=1/12.;double[][] tag=new double[][]{kg[0].clone(),kg[1].clone()};boolean watched=true;
+            boolean stands(){return PassiveStepSolver.stands(node,new PortPlan(1,2,share,350,moles,com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY,enthalpy,com.wormzjl.icheme.science.solute.TagSet.of(tag),1,watched));}
+        }
+        var a=new Account();assertTrue(a.stands(),"its own makeup");a.watched=false;assertTrue(a.stands(),"and nobody watching");
+        a=new Account();a.moles[1]*=1.0005;assertTrue(a.stands(),"half a thousandth of a component");
+        a.watched=false;assertFalse(a.stands(),"nobody watching: moved");
+        a.watched=true;a.share=.6;assertFalse(a.stands(),"over half the account taken: moved");
+        a=new Account();a.moles[1]*=1.003;assertFalse(a.stands(),"three thousandths");
+        a=new Account();a.moles[2]*=.5;assertTrue(a.stands(),"half of a trace");
+        a.moles[2]*=.2;assertFalse(a.stands(),"a trace the account no longer holds twice over");
+        a=new Account();a.moles[2]*=2.5;assertTrue(a.stands(),"more of a trace");
+        a=new Account();a.enthalpy+=.5*PassiveStepSolver.VALVE_DEADBAND*8.314*350;assertTrue(a.stands(),"half the enthalpy's deadband");
+        a.enthalpy=h+2*PassiveStepSolver.VALVE_DEADBAND*8.314*350;assertFalse(a.stands(),"twice it");
+        a=new Account();a.tag[0][0]*=1.0005;assertTrue(a.stands(),"half a thousandth of a tag");
+        a.tag[0][0]*=1.003;assertFalse(a.stands(),"over three thousandths of it");
+        a=new Account();a.tag[1][0]*=.5;assertTrue(a.stands(),"half of a tag's trace");
+        a.tag[1][0]=0;assertFalse(a.stands(),"a tag the account ran out of");
+    }
     /** Pressure valves on one node are outside "Lower target wins": they hold their accepted openings. */
     @Test void pressureValvesOnOneNodeHoldTheirAcceptedOpenings(){
         double[] n=new double[model.componentCount()];n[0]=1;
