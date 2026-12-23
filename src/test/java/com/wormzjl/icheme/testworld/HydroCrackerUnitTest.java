@@ -1,11 +1,15 @@
 package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.UnitDesign;
+import com.wormzjl.icheme.science.equipment.design.UnitRatings;
 import com.wormzjl.icheme.science.flowsheet.Flowsheet;
 import com.wormzjl.icheme.science.flowsheet.sizing.HeaterSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ReactorSizing;
 import com.wormzjl.icheme.science.flowsheet.sizing.ValveSizing;
 import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.machine.Motor;
+import com.wormzjl.icheme.science.machine.Npsh;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +53,32 @@ final class HydroCrackerUnitTest {
         assertEquals(26.395, feed.mass(), .01);
         assertEquals(.01385, fresh.tag(HydroCrackerUnit.FEED, "sulfur") / feed.mass(), 1e-4);
         assertEquals(753e-6, fresh.tag(HydroCrackerUnit.FEED, "nitrogen") / feed.mass(), 5e-6);
+    }
+
+    /** Each frame's motor turns it at its set flow with a fifth to spare, at the sheet's torque; based at the frame's rated speed it would stall. */
+    @Test
+    void theCompressorsMotorsTurnThemAtTheirSetFlows() {
+        turns(HydroCrackerUnit.TREATER_COMPRESSOR, "suction gas", HydroCrackerRig.TREATER_VOLUME, HydroCrackerRig.TREATER_KILOWATTS, HydroCrackerRig.TREATER_SPEED, 412, 7595);
+        turns(HydroCrackerUnit.CRACKER_COMPRESSOR, HydroCrackerUnit.RECYCLE_2, HydroCrackerRig.CRACKER_VOLUME, HydroCrackerRig.CRACKER_KILOWATTS, HydroCrackerRig.CRACKER_SPEED, 642, 5821);
+    }
+
+    private static void turns(String tag, String suction, double volume, double kilowatts, double base, double speed, double newtonMetres) {
+        var frame = HydroCrackerUnit.SIZED.shape(tag);
+        double rated = UnitRatings.compressorSpeed(frame.diameter()), rpm = rated * volume / UnitDesign.displacement(frame);
+        double sheet = rated * fresh.stream(suction).state().volume() / UnitDesign.displacement(frame), torque = Motor.torque(fresh.run().reports().get(tag).readings().get("power"), sheet);
+        assertEquals(speed, rpm, 2, tag);
+        assertEquals(newtonMetres, torque, .02 * newtonMetres, tag);
+        double needs = torque * rpm * Math.PI / 30;
+        assertTrue(Motor.availablePower(1000 * kilowatts, base, rpm) >= 1.2 * needs, () -> tag + " needs " + needs + " W");
+        assertTrue(Motor.availablePower(1000 * kilowatts, rated, rpm) < needs, () -> tag + "'s motor based at the rated speed");
+    }
+
+    /** P-502 lifts boiling oil: what it needs over its suction stands under the height its rig asserts. */
+    @Test
+    void theOilPumpsSuctionStandsUnderItsDrum() {
+        var duty = HydroCrackerUnit.SIZED.shape(HydroCrackerUnit.OIL_PUMP).duty();
+        assertEquals(3.8, Npsh.rated(duty.flow() / 3600, Motor.ratedSpeed(2), 1).required(HydroCrackerRig.OIL_VOLUME), .3);
+        assertTrue(Npsh.rated(duty.flow() / 3600, Motor.ratedSpeed(2), 1).required(HydroCrackerRig.OIL_VOLUME) < HydroCrackerRig.SUCTION_HEAD);
     }
 
     @Test

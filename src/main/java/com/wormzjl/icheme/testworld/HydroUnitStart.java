@@ -63,7 +63,7 @@ public final class HydroUnitStart {
     }
 
     /** Whether {@code stands} has held for {@link #STANDS} online ticks on end; asked each tick. */
-    private static BooleanSupplier standing(HydroUnitRig rig, BooleanSupplier stands) {
+    static BooleanSupplier standing(HydroUnitRig rig, BooleanSupplier stands) {
         long[] from = {-1};
         return () -> {
             long now = rig.plant.world.onlineTick();
