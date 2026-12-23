@@ -106,8 +106,13 @@ public final class ColumnTestWorld {
      * layers could match, and {@link #started} builds only in a world at game time 0.
      */
     public static boolean isPreset(MinecraftServer server, ChunkGenerator generator) {
+        return isPreset(server, generator, PRESET);
+    }
+
+    /** {@link #isPreset(MinecraftServer, ChunkGenerator)} for the preset {@code preset}: each test world of the mod asks for its own. */
+    static boolean isPreset(MinecraftServer server, ChunkGenerator generator, ResourceKey<WorldPreset> preset) {
         if (!(generator instanceof FlatLevelSource flat)) return false;
-        var own = presetSettings(server);
+        var own = presetSettings(server, preset);
         if (own == null) return false;
         var ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
         Optional<JsonElement> a = FlatLevelGeneratorSettings.CODEC.encodeStart(ops, flat.settings()).result(), b = FlatLevelGeneratorSettings.CODEC.encodeStart(ops, own).result();
@@ -116,7 +121,12 @@ public final class ColumnTestWorld {
 
     /** The preset's overworld flat settings, or null where the preset is not loaded or its overworld is not flat. */
     public static @Nullable FlatLevelGeneratorSettings presetSettings(MinecraftServer server) {
-        var preset = server.registryAccess().registry(Registries.WORLD_PRESET).flatMap(r -> r.getOptional(PRESET)).orElse(null);
+        return presetSettings(server, PRESET);
+    }
+
+    /** {@link #presetSettings(MinecraftServer)} of the preset {@code key}. */
+    static @Nullable FlatLevelGeneratorSettings presetSettings(MinecraftServer server, ResourceKey<WorldPreset> key) {
+        var preset = server.registryAccess().registry(Registries.WORLD_PRESET).flatMap(r -> r.getOptional(key)).orElse(null);
         if (preset == null) return null;
         var stem = preset.overworld().orElse(null);
         return stem != null && stem.generator() instanceof FlatLevelSource f ? f.settings() : null;
@@ -256,7 +266,8 @@ public final class ColumnTestWorld {
         return new PlantBuilder(level, base, below, above, EQUIPMENT_PAINT, PIPE_PAINT);
     }
 
-    private static void placeSimulator(ServerLevel level, BlockPos at, byte[] caseBody) {
+    /** A process simulator at {@code at} on clear ground, its screen to the north, holding the sheet {@code caseBody}. */
+    static void placeSimulator(ServerLevel level, BlockPos at, byte[] caseBody) {
         if (!level.getBlockState(at).isAir() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
             throw new IllegalStateException("No clear ground for the process simulator at " + at.toShortString());
         var state = ModBlocks.PROCESS_SIMULATOR.get().defaultBlockState().setValue(ProcessSimulatorBlock.FACING, Direction.NORTH);

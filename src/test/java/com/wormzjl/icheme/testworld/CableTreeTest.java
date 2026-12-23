@@ -4,8 +4,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -121,5 +124,40 @@ final class CableTreeTest {
 
         assertEquals(List.of(0, 2, 1), plan.joined());
         connected(plan);
+    }
+
+    @Test
+    void aCableThatLiesIsJoinedAtItsNearestCellWithEverySocketOnIt() {
+        // Two controls' sockets at the ends of their own cable on z 6; the station's comes from z 1 to its middle.
+        var west = new BlockPos(1, 0, 6);
+        var laid = new HashMap<BlockPos, Set<Direction>>();
+        for (int i = 0; i < 7; i++) laid.put(west.east(i), i == 0 ? Set.of(Direction.EAST, Direction.SOUTH) : i == 6 ? Set.of(Direction.WEST, Direction.SOUTH) : Set.of(Direction.EAST, Direction.WEST));
+        var station = new CableTree.Socket(new BlockPos(4, 0, 1), new BlockPos(4, 0, 0));
+        var plan = CableTree.plan(List.of(station, new CableTree.Socket(west, west.south()), new CableTree.Socket(west.east(6), west.east(6).south())),
+                box(laid.keySet()), c -> laid.getOrDefault(c, Set.of()));
+        assertEquals(Set.of(0, 1, 2), Set.copyOf(plan.joined()));
+        assertEquals(Set.of(Direction.NORTH), plan.links().get(west.east(3)), "one branch, at the nearest cell");
+        assertEquals(Set.of(), plan.links().get(west), "a socket's own cell keeps its cable");
+        assertEquals(8, plan.cells().size(), "five cells laid, the one joined and the two sockets': " + plan.cells());
+    }
+
+    @Test
+    void noCellTakesAFifthJoint() {
+        // The controls' cable is full where its socket is: four joints. The station's, from the north, joins it beside.
+        var full = new BlockPos(4, 0, 6);
+        var laid = Map.of(full, Set.of(Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP), full.east(), Set.of(Direction.WEST), full.west(), Set.of(Direction.EAST), full.above(), Set.of(Direction.DOWN));
+        var station = new CableTree.Socket(new BlockPos(4, 0, 1), new BlockPos(4, 0, 0));
+        var plan = CableTree.plan(List.of(station, new CableTree.Socket(full, full.south())), box(laid.keySet()), c -> laid.getOrDefault(c, Set.of()));
+        assertEquals(List.of(0, 1), plan.joined());
+        assertEquals(Set.of(), plan.links().get(full));
+        // Five sockets round the first one's cell: its own branches stop at four as well.
+        var middle = new BlockPos(4, 1, 6);
+        var round = new ArrayList<CableTree.Socket>();
+        round.add(new CableTree.Socket(middle, middle.below()));
+        for (var d : Direction.values()) if (d != Direction.DOWN) round.add(new CableTree.Socket(middle.relative(d), middle.relative(d, 2)));
+        var star = CableTree.plan(round, box(Set.of()));
+        assertEquals(6, star.joined().size());
+        for (var cell : star.cells()) assertTrue(star.links().get(cell).size() + (int) round.stream().filter(s -> s.cell().equals(cell)).count() <= CableTree.JOINTS, "joints at " + cell);
+        connected(star);
     }
 }

@@ -1228,3 +1228,41 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 - Cause (read): `PassiveStepSolver.balanceStarts` takes a balance with the valves at their sets only if `converged()`, and that means every set of the island. The idle set never converges. So in the plant the fill keeps the first
   balance, with the flow valves wide open; alone it takes the second.
 - Proposal: the choice is made by set, like everything else of fault 20. The states of a set come from its own last balance that converged.
+
+## P7. The reaction test world
+
+**Built: all three units stand in one world, every nozzle joined and every Control station cabled (`review-reaction-build`). Not started together yet.** The world type "IChemE reaction test" builds U-300, U-400 and U-500 in a fresh world and starts them one after the other.
+
+**Built**
+- Preset `reaction_test.json`: the column test world's, with three layers of dirt for its two. `ColumnTestWorld.isPreset` and `presetSettings` take the preset's key; each world type returns at once in the other's world.
+- `ReactionTestWorld`: the list `UNITS`, the row, the build, the starts, the flag `icheme_reaction_test_world` (format 1, a row in `FORMATS.md`), the messages. A further unit is one entry of `UNITS`, and its title in `en_us.json`.
+- `UnitStation`: one Control station for each unit, cabled to every unit with a data socket and to the pipes that carry the rig's sensors. It shares `YardKit.dataUnits`, `powerEnds` and `cableBound` with the yard's `YardStation`, whose code moved there unchanged.
+- `ReactionTestWorldTest`; `ReactionReviewWorld` with `review-reaction-build` (all three stand and are cabled) and `review-reaction-world` (their starts to the end). Neither is a gate.
+
+**Where things stand**, from the spawn S (computed from the rigs' boxes)
+
+| | x | z |
+|---|---|---|
+| Simulators | S + 2, + 4, + 6 | S + 2 |
+| Control stations | the middle of each box | S + 5 |
+| Boxes' north edges | the row is 511 blocks wide, S in its middle | S + 8 |
+
+**A station's limits** (read and counted): U-500 has 22 units, 4 motors and its column's condenser, receiver, reflux pump and motor, 31 structures with the column. A station keeps 512 tile places and 512 stream names, and draws 256 tiles.
+It plots 8 readings at most; the lists name 7, 8 and 8.
+
+**Choices, open to veto**
+- The spawn is 8 blocks north of the boxes, so that an operator stands between the simulators and a station.
+- A unit's chunks are let go when its start ends, in the review as in the world. A station that has not cabled by then cables what is bound in that tick.
+- A start that ends at its first step leaves its station without a cable: the unit's own cables are not all laid.
+- A unit whose build fails keeps its place in the row and its simulator.
+- No mass balance is booked: a world has one observer, and three rigs would take it from each other.
+
+**A fault met on the way, fixed: a cable cell with five joints.** A cable block takes four. The station's cable (`CableTree`) branched from a cell where the unit's own control cables met, and laying it threw: two of the three stations stayed dark.
+Two rules, in the planner and so for every cable it lays: no cell takes a fifth joint, its sockets counted; and a cable that lies already is one piece, joined at its nearest cell with every socket on it. Where no cable lies, the plan is the same as before.
+Two tests in `CableTreeTest`. The rigs' own cables get shorter too: the stations' take 200, 308 and 388 cells (454 for U-400 before).
+
+**Measured in `review-reaction-build`:** 24, 34 and 49 sockets, none unbound; 1,103, 1,497 and 2,567 devices; ready and cabled after 84 ticks. The build takes some 20 s in one tick, 14 of them for U-500; that is for P8.
+
+**Tests:** the picks since `9fa03571b` without the two language classes: 3,969 tests, 1 failed, `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, red on this branch since `9bbad06ee`.
+
+**Not run:** the starts together (`review-reaction-world`), the `ServerStarted` path in a fresh world (preset, flag, messages), `review-control-yard` and `review-test-world` after the shared code moved. Pass values for each unit in this world come later.
