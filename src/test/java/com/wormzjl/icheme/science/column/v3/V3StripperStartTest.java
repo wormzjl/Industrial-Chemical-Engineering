@@ -51,9 +51,9 @@ class V3StripperStartTest {
             switch (world(input)) {
                 case V3ColumnOutcome.Success success -> {
                     assertClosed(success.result());
-                    double feed = input.feedComponentMolarFlowsMolPerSecond()[input.componentBasis().componentIds().indexOf("Hydrogen")]
-                            / Arrays.stream(input.feedComponentMolarFlowsMolPerSecond()).sum();
-                    assertTrue(fraction(success.result(), "bottoms_liquid", "Hydrogen") < 0.1 * feed, "the bottoms hold less hydrogen than the feed");
+                    var seed = success.result().warmSeed().orElseThrow();
+                    for (int n = 1; n < seed.liquid().length; n++)
+                        assertTrue(separation(seed.liquid()[n], seed.vapor()[n]) > 1e-2, "tray " + (n + 1) + " separates");
                 }
                 case V3ColumnOutcome.Failure failure -> assertFalse(failure.diagnostics().acceptanceAudit().accepted());
             }
@@ -83,6 +83,13 @@ class V3StripperStartTest {
             assertTrue(auditor.interiorPhaseIdentity(state, thermo.newWorkspace(), V3SolveControl.UNBOUNDED, false).passed());
             return null;
         });
+    }
+
+    /** The largest difference of a mole fraction between a tray's liquid and its vapour. */
+    private static double separation(double[] liquid, double[] vapor) {
+        double l = Arrays.stream(liquid).sum(), v = Arrays.stream(vapor).sum(), largest = 0;
+        for (int c = 0; c < liquid.length; c++) largest = Math.max(largest, Math.abs(liquid[c] / l - vapor[c] / v));
+        return largest;
     }
 
     /** The running column's own cold start. */

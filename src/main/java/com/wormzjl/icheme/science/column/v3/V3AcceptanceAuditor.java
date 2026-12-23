@@ -267,10 +267,13 @@ final class V3AcceptanceAuditor {
     /**
      * The same check, where {@code refuseSplittingFluid} false passes a collapsed tray whose fluid a flash splits in two: the
      * continuation ladder's seed rule ({@link V3ContinuationLadder#projectedSeedOrPrevious}), which projects such a seed
-     * rather than keep it, since the projection may separate the tray.
+     * rather than keep it, since the projection may separate the tray. That rule also keeps its limit of 1e-7 at every
+     * closure.
      */
     V3AcceptanceAudit.Check interiorPhaseIdentity(
             V3DryMeshState state, V3ThermoWorkspace workspace, V3SolveControl control, boolean refuseSplittingFluid) {
+        // One fluid at the solve's own closure: at a loose one its phases differ by as much as its equations are left open.
+        double alike = refuseSplittingFluid ? Math.max(1.0e-7, closureLimit()) : 1.0e-7;
         for (int node = 1; node < state.nodeCount(); node++) {
             control.checkpoint();
             double liquidTotal = 0.0, vaporTotal = 0.0;
@@ -295,9 +298,9 @@ final class V3AcceptanceAuditor {
             V3FugacityResult liquid = thermo.fugacity(t, p, x, Root.LIQUID, workspace);
             V3FugacityResult vapor = thermo.fugacity(t, p, y, Root.VAPOR, workspace);
             double separation = Math.abs(liquid.compressibilityFactor() - vapor.compressibilityFactor());
-            if (separation <= 1.0e-7 * Math.max(liquid.compressibilityFactor(), vapor.compressibilityFactor())) {
+            if (separation <= alike * Math.max(liquid.compressibilityFactor(), vapor.compressibilityFactor())) {
                 double enthalpyScale = Math.max(1.0, Math.max(Math.abs(liquid.molarEnthalpyJoulesPerMol()), Math.abs(vapor.molarEnthalpyJoulesPerMol())));
-                if (Math.abs(liquid.molarEnthalpyJoulesPerMol() - vapor.molarEnthalpyJoulesPerMol()) > 1e-7 * enthalpyScale) continue;
+                if (Math.abs(liquid.molarEnthalpyJoulesPerMol() - vapor.molarEnthalpyJoulesPerMol()) > alike * enthalpyScale) continue;
                 double[] overall = new double[x.length];
                 for (int c = 0; c < x.length; c++) overall[c] = (liquidTotal * x[c] + vaporTotal * y[c]) / (liquidTotal + vaporTotal);
                 V3FlashResult flash = thermo.flashTP(t, p, overall, workspace);
