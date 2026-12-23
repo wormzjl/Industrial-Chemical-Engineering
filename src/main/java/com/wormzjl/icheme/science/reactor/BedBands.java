@@ -21,9 +21,10 @@ public final class BedBands {
      * of oil's, the inlet temperature's (K), the oil flow's, a quench's and a zone's activity's. The hydrogen stream's 1 % is half a
      * per cent of hydrogen sulfide for hydrogen: at 60 bar it takes about 9 % of the sulfur's rate, as 3 K of the inlet do. The
      * nitrogen's is on what it leaves of the cracking rate ({@link #cracking}): no other band sees a few ppm of it.
-     * The sulfur's is on the oil's own per kg of it ({@link #sulfur}): its removal makes most of a treater's heat, and an old table puts that heat in the wrong bed.
+     * The sulfur's is on the oil's own per kg of it ({@link #sulfur}): its removal makes most of a treater's heat, and an old table puts that heat in the wrong bed. A move under
+     * {@link #SULFUR_FLOOR} kg per kg of oil, about 0.01 K of a residue's rise, asks nothing.
      */
-    public static final double COMPOSITION = .01, HYDROGEN = .03, INLET_KELVIN = 3, FLOW = .2, QUENCH = .05, ACTIVITY = .02, NITROGEN = .05, SULFUR = .05;
+    public static final double COMPOSITION = .01, HYDROGEN = .03, INLET_KELVIN = 3, FLOW = .2, QUENCH = .05, ACTIVITY = .02, NITROGEN = .05, SULFUR = .05, SULFUR_FLOOR = 1e-5;
 
     /**
      * The bed now: the components it holds, the feed's mass shares, the hydrogen stream's mole shares, the hydrogen that both
@@ -91,7 +92,7 @@ public final class BedBands {
         }
         for (int k = 0; k < now.cracking.length; k++)
             if (relative(now.cracking[k], k < cracking.length ? cracking[k] : 0, NITROGEN)) return Optional.of("the nitrogen leaves " + now.cracking[k] + " of the cracking rate");
-        if (relative(now.sulfur, sulfur, SULFUR)) return Optional.of("the sulfur moved to " + now.sulfur + " kg/kg of oil");
+        if (Math.abs(now.sulfur - sulfur) >= SULFUR_FLOOR && relative(now.sulfur, sulfur, SULFUR)) return Optional.of("the sulfur moved to " + now.sulfur + " kg/kg of oil");
         return Optional.empty();
     }
 

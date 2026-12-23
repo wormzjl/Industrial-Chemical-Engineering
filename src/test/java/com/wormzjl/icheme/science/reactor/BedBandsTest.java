@@ -78,7 +78,8 @@ class BedBandsTest {
         var s = steady();
         java.util.function.DoubleFunction<BedBands.Now> at = v -> new BedBands.Now(s.components(), s.feedShares(), s.gasShares(), s.hydrogenPerKilogram(), s.inletKelvin(), s.feedKilogramsPerSecond(),
                 s.quenchKilogramsPerSecond(), s.zoneActivity(), s.cracking(), v, false);
-        assertTrue(BedBands.check(REFERENCE, GAS, CRACKING, 0, at.apply(1e-6)).orElse("").contains("sulfur"));
+        assertTrue(BedBands.check(REFERENCE, GAS, CRACKING, 0, at.apply(BedBands.SULFUR_FLOOR)).orElse("").contains("sulfur"));
+        assertTrue(BedBands.check(REFERENCE, GAS, CRACKING, 1e-7, at.apply(9e-6)).isEmpty(), "a move under the floor makes no heat");
         assertTrue(BedBands.check(REFERENCE, GAS, CRACKING, Double.NaN, at.apply(Double.NaN)).isEmpty());
     }
 
