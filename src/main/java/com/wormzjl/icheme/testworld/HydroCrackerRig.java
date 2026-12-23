@@ -382,7 +382,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(OIL_BYPASS, CLEAN_CHARGE, OIL_INLET, CRACKED_BYPASS_MOST, -116, 14);
         refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, -104, 30);
         // With no oil R-502 takes its gas's heat, 460 °C: H-502 goes out with the oil's flow.
-        trip(FUEL_SHUTOFF, "clean oil 2", TRIP_SHARE * CLEAN_KILOGRAMS, -120, 14);
+        trip("Fuel off if the clean oil stops", FUEL_SHUTOFF, "clean oil 2", TRIP_SHARE * CLEAN_KILOGRAMS, -120, 14);
     }
 
     /**

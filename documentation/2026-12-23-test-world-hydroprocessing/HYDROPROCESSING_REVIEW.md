@@ -919,24 +919,24 @@ withdrawn) both upsets pass at once.
 - **The band:** X-301 takes gas from 46.5 bar, the make-up holds 46.8, the purge opens at 47.
 - **Low need, left so:** where the unit needs much less than usual (oil off for long), the program still gives some 0.85 of the sheet's flow at 47 bar, and the purge takes the rest.
 
-| U-300, whole unit, committed engine | Set flow | By pressure and shortfall |
-|---|---|---|
-| Start, ticks | 28,662 | 28,562 |
-| Feed off 1,200 ticks: D-301 lowest, bar | 46.50 | 46.50 |
-| K-301 at 98 % of its flow, ticks after the return | some 26,000 | 584 |
-| Make-up at most, kg/s | 0.054 | 0.216, its limit |
-| Diesel's highest sulfur, ppm | 2,130 | 1,704 |
-| Diesel over 10 ppm, ticks from the feed's stop | not counted | 16,800 |
-| Wash water off 1,200 ticks: D-301 lowest, bar; K-301 | 46.50; full flow | 46.50; full flow |
-| Diesel's highest sulfur, ppm; over 10 ppm, ticks | 1,075; some 19,000 | 1,049; 14,600 |
+| U-300, whole unit | Set flow | By pressure and shortfall | The same with fault 20 in |
+|---|---|---|---|
+| Start, ticks | 28,662 | 28,562 | 28,662 |
+| Feed off 1,200 ticks: D-301 lowest, bar | 46.50 | 46.50 | 46.50 |
+| K-301 at 98 % of its flow, ticks after the return | some 26,000 | 584 | 614 |
+| Make-up at most, kg/s | 0.054 | 0.216, its limit | 0.216, its limit |
+| Diesel's highest sulfur, ppm | 2,130 | 1,704 | 1,719 |
+| Diesel over 10 ppm, ticks from the feed's stop | not counted | 16,800 | 16,800 |
+| Wash water off 1,200 ticks: D-301 lowest, bar; K-301 | 46.50; full flow | 46.50; full flow | 46.50; full flow |
+| Diesel's highest sulfur, ppm; over 10 ppm, ticks | 1,075; some 19,000 | 1,049; 14,600 | 578; 14,600 |
 
-- No trip, no hold. D-302 at most 7.00 bar, a bed at most 324 C. All 59 reports close within 5.3e-7 of the feed.
+- No trip, no hold. D-302 at most 7.00 bar, a bed at most 324 C. All 59 reports of each run close within 9e-7 of the feed.
 - **At rest** the purge is shut and D-301 stands at 46.77 to 46.92 bar. Hydrogen 99.12 %, methane to propane 0.0100 %, the same in the last three reports. The make-up is 0.047 to 0.051 kg/s.
 - A ripple of some 0.1 bar and 5 % of the make-up stays, with a period of some 1,200 ticks. It goes with the boot's drain, which opens and shuts (seen in the log; a candidate, not proven).
-- **The gas network does not rest in the engine's sense.** Counted over 600 ticks, three times: 12 solves, 30 substeps, none rejected, no certificate. Its flows move by a little each cycle. Whether it rested on a set flow was
-  never counted. The counts are from a second run, stopped after its third report, because the first run's counters were empty: a world has one listener, and `book` takes it. `HydroUnitRig.work` counts there now.
+- **The gas network does not rest in the engine's sense.** Counted over 600 ticks, at the start's end and at the run's: 12 solves, 30 substeps, none rejected, no certificate. Its flows move by a little each cycle. Whether it rested on a set flow was
+  never counted. A world has one listener, and the rig's `book` takes it; `HydroUnitRig.work` counts there. `HydroResidueReviewWorld` sets its own before that, so its counts read 0 (read).
 - **The 22 ppm after the wash water's return is still there, and larger.** Measured: D-301's oil goes from 0.3 to 229 ppm in 300 ticks after the wash is shut, and from 151 to 386 after it returns, while R-301's effluent holds
-  0.2 ppm before and at most 3.4 after. That keeps the diesel off its specification for 14,600 ticks. Fault 15's fix is in this run. Candidate: the part it leaves, where a junction the compile itself fills keeps the default
+  0.2 ppm before and at most 3.4 after. That keeps the diesel off its specification for 14,600 ticks. With fault 20 in it is the same: 0.3 to 234 and 155 to 389 ppm. Fault 15's fix is in both runs. Candidate: the part it leaves, where a junction the compile itself fills keeps the default
   contents.
 
 **Found, not built: an edit fills its lines with untreated oil's sulfur**
@@ -1139,7 +1139,7 @@ The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's ow
 - **Footprint: 147 by 153 blocks** (x -137..9, z -112..40 from T-501), 33 high. It stands in two rows, treating north and cracking south; one row would be some 220 long. U-300's box is 158 by 73, U-400's 168 by 73.
 
 **Added to the shared rig** (nothing U-300 or U-400 uses changed)
-- `trip`, `arm`: a flowmeter on a line shuts an automated shutoff valve under a set flow. The valve stays shut until the operator switches the trip off. H-502's fuel has one, on the clean oil's flow.
+- `trip`, `arm`: a flowmeter on a line shuts an automated shutoff valve under a set flow. The valve stays shut until the operator switches the trip off. H-502's fuel has one, on the clean oil's flow, in a box called "Fuel off if the clean oil stops".
 - `link`: a line between two lines, with no valve; `bypass` is now a `link` with a flow valve. The bleed to the treating loop is one.
 - `product`, `bound`: a purifier's product, and a tag's share in a drum's oil (organic nitrogen in D-502). `HydroUnitStart.standing` is open to the units' own steps.
 - `footprint` counts every structure of the plant, so a column too.
@@ -1186,3 +1186,10 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 
 **Checked:** `review-hydro-cracker-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascades', D-502's and the trip's settings are accepted, both catalysts load. The affected tests since
 `95b531136`: 20 classes, all pass. With the make-up's program and its flowmeter the rig was built once more and joins; since `e0db0d239` 165 classes, all pass. **Not run:** any step of the start; aged catalyst in this rig. U-300's and U-400's rig worlds were not built again.
+
+**Found on the merge `ff6a3e223`, not built: one set still decides for the others**
+- `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot` fails: at node 1 the effluent alone stands at 145.18 bar, in the plant at 149.24. The solver's code is the batch branch's own; its merge `9bbad06ee` joined fault 20 with the
+  fill's valve rule of fault 16, and no result of the test after that merge was found.
+- Cause (read): `PassiveStepSolver.balanceStarts` takes a balance with the valves at their sets only if `converged()`, and that means every set of the island. The idle set never converges. So in the plant the fill keeps the first
+  balance, with the flow valves wide open; alone it takes the second.
+- Proposal: the choice is made by set, like everything else of fault 20. The states of a set come from its own last balance that converged.

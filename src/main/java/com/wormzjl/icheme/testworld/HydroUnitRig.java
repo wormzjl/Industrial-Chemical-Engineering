@@ -109,8 +109,8 @@ public class HydroUnitRig {
         }
     }
 
-    /** A trip: automated shutoff valve {@code shutoff} shuts for good once the flow read on the pipe {@code meter} falls under {@code low}, kg/s, while it is armed; from a controller box. */
-    private record Trip(String shutoff, BlockPos meter, double low, BlockPos box) {
+    /** A trip: automated shutoff valve {@code shutoff} shuts for good once the flow read on the pipe {@code meter} falls under {@code low}, kg/s, while it is armed; from a controller box called {@code title}. */
+    private record Trip(String title, String shutoff, BlockPos meter, double low, BlockPos box) {
         String reading() {
             return shutoff + " flow";
         }
@@ -597,15 +597,17 @@ public class HydroUnitRig {
     /**
      * A trip on automated shutoff valve {@code shutoff}: a flowmeter on the line {@code line}, on the clear pipe nearest its end, shuts
      * the valve once it reads under {@code low}, kg/s. The valve stays shut until the trip is switched off and on again. A
-     * controller box at the offset ({@code x}, 0, {@code z}). Off, the valve stands open; on by {@link #arm}.
+     * controller box at the offset ({@code x}, 0, {@code z}), called {@code title}: what it guards, in words, for whoever finds the valve
+     * shut. Off, the valve stands open; on by {@link #arm}.
      */
-    public void trip(String shutoff, String line, double low, int x, int z) {
+    public void trip(String title, String shutoff, String line, double low, int x, int z) {
+        if (title.length() > com.wormzjl.icheme.science.equipment.DeviceName.MAX) throw new IllegalArgumentException("A longer title than a box holds: " + title);
         if (valves.get(shutoff).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(shutoff + " is no shutoff valve");
         var path = lines.get(line);
         for (int i = path.size() - 2; i >= 1; i--) {
             if (!clear(path, i) || !open(path, i)) continue;
             tees.add(path.get(i));
-            trips.add(new Trip(shutoff, path.get(i), low, box(x, z)));
+            trips.add(new Trip(title, shutoff, path.get(i), low, box(x, z)));
             return;
         }
         throw new IllegalStateException("No clear pipe for a flowmeter on " + line);
@@ -616,7 +618,7 @@ public class HydroUnitRig {
         for (var t : trips) {
             var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(t.box());
             var draft = ControlExamples.trip(readings.get(t.reading()), tools.id(valves.get(t.shutoff()).at()), t.low(), on);
-            YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(draft, true));
+            YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(draft, true), t.title());
         }
     }
 
