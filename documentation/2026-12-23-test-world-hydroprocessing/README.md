@@ -20,7 +20,7 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 ## Waits for main
 
 - `claude/desalter-rest` rewrites the ports of cut units (`LoggedUnitCut`, `ReactorCut`, `PassiveStepSolver`). When it is on main: merge main here, run R-301's
-  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a).
+  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a, `tmp/hydroprocessing-plan/waiting/hydro-kept-bytes.patch`).
 
 ## For the owner, nothing waits on these
 
@@ -42,3 +42,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-23: P3a (R-301 alone) and P4a (the high-pressure loop) started.
 - 2026-12-23: P1 merged: the five engine and sheet faults (1, 4, 5, 6, 7) are fixed, all three sheets run steady on the code. P2b (U-400 and U-500 in code) started.
 - 2026-12-23: P3a merged: R-301 alone at full size gives the sheet's numbers headless and in the game (0.077 ppm sulfur, first bed +8.39 K).
+- 2026-12-23: P4r, first of three proofs merged (`9864ad592`): U-300 stands in a test plot, 10 units and 23 lines, every nozzle joined. Nothing has flowed.
