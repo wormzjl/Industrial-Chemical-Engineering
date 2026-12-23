@@ -376,13 +376,14 @@ public final class PassiveStepSolver {
     /**
      * Ends a job: drops what the solver holds of the job's graph and command (its last pass's equations, with their graph,
      * curves and cancellation check, its solve constants, its carried point and its balance), which the next job's
-     * {@link #replayStart} replaces or drops, and keeps that pass's node bundles, retired, for the next job's first pass
-     * ({@code StepEquations.adoptPrepared}). An island's solver waits far longer than it solves, and held its last graph and
-     * command all that time (batch 2026-12-23-codebase-optimization). The LU storages and the side curves stay.
+     * {@link #replayStart} replaces or drops, and lends that pass's kernel workspaces back to the model
+     * ({@link FluidThermodynamics.Prepared#giveUp}), where the next job on any island takes them. An island's solver waits
+     * far longer than it solves, and held its last graph, command and workspaces all that time (batch
+     * 2026-12-23-codebase-optimization). The LU storages and the side curves stay.
      */
     void rest() {
         ownership.check("Each executing island job needs its own step workspace");
-        if(preparedPass!=null){restingBundles=preparedPass.retired();preparedPass=null;}
+        if(preparedPass!=null){preparedPass.giveUpPrepared();preparedPass=null;}
         lastSolve=null;carry=CarriedPoint.none();constants=SolveConstants.none();
         balanceFor=null;balanceCache=null;balanceClosedFor=null;
     }
@@ -403,8 +404,6 @@ public final class PassiveStepSolver {
     private LastSolve lastSolve;
     /** The pass whose node bundles ({@code StepEquations.cachedPrepared}) the next pass takes over (P-18); null at rest. */
     StepEquations preparedPass;
-    /** The last job's node bundles, retired, until the next pass takes them over; null while a pass holds them ({@link #rest}). */
-    StepEquations.Bundles restingBundles;
     /** The node bundles the passes of this solver have built new (P-18): a step's first pass builds them and its later
      * passes refill them; the accepted pass keeps them, retired, so the solver's next step refills them and builds none
      * (batch 2026-11-15-fluid-step-cost, S2). A test's counter. */

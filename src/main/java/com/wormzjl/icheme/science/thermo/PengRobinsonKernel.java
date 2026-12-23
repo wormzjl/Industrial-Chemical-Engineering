@@ -388,14 +388,26 @@ public final class PengRobinsonKernel {
     /** The value every output outside a workspace's support holds: zero, or NaN under {@link #fillOutsideSupportWithNaN}. */
     public static double outsideSupportFill() { return outsideSupportNaN ? Double.NaN : 0.0; }
     private static boolean outsideSupportNaN = Boolean.getBoolean("icheme.kernel.supportNaN");
-    public Evaluation newEvaluation() { return new Evaluation(count); }
+    public Evaluation newEvaluation() { return new Evaluation(count, true); }
+    /**
+     * A value output without the terms that only a temperature derivative or an enthalpy reads ({@code da/dT}, the
+     * residual enthalpy): an evaluation into it skips them, every other value keeps its bits, and reading one throws. A
+     * flash reads {@code ln phi}, {@code Z} and the root count of nearly all of its evaluations and nothing else
+     * (batch 2026-12-23-codebase-optimization).
+     */
+    public Evaluation newEvaluationWithoutTemperatureTerms() { return new Evaluation(count, false); }
     /** A derivative output that carries {@code dh^R/dT} (and so forms the second temperature derivative it reads). */
-    public Derivatives newDerivatives() { return new Derivatives(count, true); }
+    public Derivatives newDerivatives() { return new Derivatives(count, true, true); }
     /**
      * A derivative output without {@code dh^R/dT}: an evaluation skips the second temperature derivative, which nothing
      * else reads (on a kernel with NRTL pairs, all of it; otherwise only the scalar sum), and reading it throws.
      */
-    public Derivatives newDerivativesWithoutHeatCapacity() { return new Derivatives(count, false); }
+    public Derivatives newDerivativesWithoutHeatCapacity() { return new Derivatives(count, true, false); }
+    /**
+     * A derivative output of the composition derivatives alone, on an {@link #newEvaluationWithoutTemperatureTerms}: no
+     * {@code d ln phi/dT}, partial enthalpy or {@code dh^R/dT} is formed, and reading one throws.
+     */
+    public Derivatives newDerivativesWithoutTemperatureTerms() { return new Derivatives(count, false, false); }
 
     /** Wilson K initialisation only; accepted states use rigorous fugacity refreshes. */
     public void wilsonK(double temperatureKelvin, double pressurePascal, double[] output) {
@@ -426,6 +438,10 @@ public final class PengRobinsonKernel {
         long bits = Double.doubleToLongBits(temperatureKelvin);
         if (workspace.preparedTemperature == bits) return;
         workspace.requireKernel(this);
+        // Cleared before the first table is overwritten: a preparation refused half way leaves a workspace that holds no
+        // temperature and no sums, never the last temperature's name on this one's tables.
+        workspace.preparedTemperature = Long.MIN_VALUE;
+        workspace.mixed = false;
         // Only the support's compounds, pairs and cells, each stamped with the temperature it was prepared at: a support
         // that grows at the same temperature prepares only what is new. Each value is the same arithmetic as before.
         boolean roots = excess || (interactions != null && interactions.temperatureDependent());
@@ -522,6 +538,8 @@ public final class PengRobinsonKernel {
             }
             if (!Double.isFinite(workspace.pairK[pair]) || !Double.isFinite(workspace.pairKDt[pair])
                     || !Double.isFinite(workspace.pairKDt2[pair])) {
+                // Its earlier temperature's values are gone: the stamp must not name them.
+                workspace.pairStamp[pair] = Long.MIN_VALUE;
                 throw new ThermoRefusal("Pair interaction of components ", pairFirst[pair], " and ", pairSecond[pair],
                         " is not finite at ", temperatureKelvin, " K");
             }
@@ -617,118 +635,15 @@ public final class PengRobinsonKernel {
         Objects.requireNonNull(root, "root");
         Objects.requireNonNull(workspace, "workspace");
         Objects.requireNonNull(output, "output");
-        normalizeInto(composition, workspace);
-        // Every sum below runs over the support in ascending order: the compounds it leaves out have no amount, so
-        // their terms are exact zeros and each value on the support keeps its bits against the whole-list sum.
+        workspace.requireKernel(this);
+        // The mixing sums depend on temperature and composition alone, so the other root, another pressure and the
+        // derivatives of the composition just evaluated find them in the workspace.
+        if (!workspace.mixed || output.temperatureTerms && !workspace.mixedTemperatureTerms
+                || !Arrays.equals(composition, workspace.mixedSource)) mix(temperatureKelvin, composition, workspace, output.temperatureTerms);
         int[] support = workspace.support;
         int n = workspace.supportCount;
-        int[] pairs = workspace.supportPairs;
-        int pairCount = workspace.supportPairCount;
-        double bMix = 0.0;
-        for (int s = 0; s < n; s++) {
-            int i = support[s];
-            bMix += workspace.composition[i] * coVolumes[i];
-            workspace.q[i] = workspace.sqrtA[i] * workspace.composition[i];
-        }
-        double aMix;
-        double daMixDt;
-        if (rankOneMixing) {
-            double qSum = 0.0;
-            double dqSum = 0.0;
-            for (int s = 0; s < n; s++) {
-                int i = support[s];
-                qSum += workspace.q[i];
-                dqSum += workspace.composition[i] * workspace.daDt[i] / (2.0 * workspace.sqrtA[i]);
-            }
-            aMix = qSum * qSum;
-            daMixDt = 2.0 * qSum * dqSum;
-            for (int s = 0; s < n; s++) workspace.sumA[support[s]] = workspace.sqrtA[support[s]] * qSum;
-        } else {
-            // g_i = sum_j (1 - k_ij) q_j, reached as the rank-one sum minus the pairs that are not zero, on the
-            // prepared k_ij(T); with NRTL cells, in the same pass over the pairs, the row's temperature derivative
-            // g_i' = sum_j (1 - k_ij) x_j s_j' - sum_j k_ij' x_j s_j that correctExcess reads, and the interactions'
-            // own d/dT of -sum_ij q_i q_j k_ij at fixed q, -2 sum_pairs q_i q_j dk_ij/dT (exact zeros for constant
-            // pairs, so a constant list skips them). One pass, each sum in the order the separate passes took.
-            double[] k = workspace.pairK;
-            double[] kDt = workspace.pairKDt;
-            double[] q = workspace.q;
-            double[] g = workspace.g;
-            double qSum = 0.0;
-            for (int s = 0; s < n; s++) qSum += q[support[s]];
-            for (int s = 0; s < n; s++) g[support[s]] = qSum;
-            double interactionDt = 0.0;
-            if (excess) {
-                double[] x = workspace.composition;
-                double[] sDt = workspace.interactionRootDt;
-                double[] gDt = workspace.rowGDt;
-                double rootSum = 0.0;
-                for (int s = 0; s < n; s++) rootSum += x[support[s]] * sDt[support[s]];
-                for (int s = 0; s < n; s++) gDt[support[s]] = rootSum;
-                if (constantPairs) {
-                    for (int p = 0; p < pairCount; p++) {
-                        int pair = pairs[p];
-                        int i = pairFirst[pair];
-                        int j = pairSecond[pair];
-                        double interaction = k[pair];
-                        g[i] -= interaction * q[j];
-                        g[j] -= interaction * q[i];
-                        gDt[i] -= interaction * x[j] * sDt[j];
-                        gDt[j] -= interaction * x[i] * sDt[i];
-                    }
-                } else {
-                    double[] s = workspace.sqrtA;
-                    for (int p = 0; p < pairCount; p++) {
-                        int pair = pairs[p];
-                        int i = pairFirst[pair];
-                        int j = pairSecond[pair];
-                        double interaction = k[pair];
-                        double slope = kDt[pair];
-                        g[i] -= interaction * q[j];
-                        g[j] -= interaction * q[i];
-                        gDt[i] -= interaction * x[j] * sDt[j] + slope * x[j] * s[j];
-                        gDt[j] -= interaction * x[i] * sDt[i] + slope * x[i] * s[i];
-                        interactionDt += slope * q[i] * q[j];
-                    }
-                }
-            } else if (constantPairs) {
-                for (int p = 0; p < pairCount; p++) {
-                    int pair = pairs[p];
-                    int i = pairFirst[pair];
-                    int j = pairSecond[pair];
-                    double interaction = k[pair];
-                    g[i] -= interaction * q[j];
-                    g[j] -= interaction * q[i];
-                }
-            } else {
-                for (int p = 0; p < pairCount; p++) {
-                    int pair = pairs[p];
-                    int i = pairFirst[pair];
-                    int j = pairSecond[pair];
-                    double interaction = k[pair];
-                    g[i] -= interaction * q[j];
-                    g[j] -= interaction * q[i];
-                    interactionDt += kDt[pair] * q[i] * q[j];
-                }
-            }
-            aMix = 0.0;
-            daMixDt = 0.0;
-            for (int s = 0; s < n; s++) {
-                int i = support[s];
-                workspace.sumA[i] = workspace.sqrtA[i] * workspace.g[i];
-                aMix += workspace.q[i] * workspace.g[i];
-                double dq = workspace.composition[i] * workspace.daDt[i] / (2.0 * workspace.sqrtA[i]);
-                daMixDt += 2.0 * dq * workspace.g[i];
-            }
-            daMixDt -= 2.0 * interactionDt;
-        }
-        if (excess) {
-            // The NRTL cells' correction: a = a_quadratic - (R T/Lambda) b dE, sumA_i -= (R T/(2 Lambda))(b_i dE + b
-            // dln gamma_i); exact zeros where no NRTL partner has an amount, so such a phase keeps the quadratic values.
-            correctExcess(temperatureKelvin, workspace, bMix);
-            double scale = GAS_CONSTANT / HuronVidalExcess.LAMBDA;
-            aMix -= scale * temperatureKelvin * bMix * workspace.excessEnergy;
-            daMixDt -= scale * bMix * (workspace.excessEnergy + temperatureKelvin * workspace.excessEnergyDt);
-        }
+        double aMix = workspace.mixedA;
+        double bMix = workspace.mixedB;
         double reducedA = aMix * pressurePascal / (GAS_CONSTANT * GAS_CONSTANT * temperatureKelvin * temperatureKelvin);
         double reducedB = bMix * pressurePascal / (GAS_CONSTANT * temperatureKelvin);
         // Writes the root count and separation into the output; no record per evaluation.
@@ -752,13 +667,151 @@ public final class PengRobinsonKernel {
             output.markOutside(workspace, outsideSupportNaN);
         }
         output.compressibility = z;
-        output.residualEnthalpyJoulesPerMol = GAS_CONSTANT * temperatureKelvin * (z - 1.0)
-                + (temperatureKelvin * daMixDt - aMix) / (2.0 * SQRT_TWO * bMix) * logRatio;
         output.aMix = aMix;
         output.bMix = bMix;
-        // Recorded, not recomputed: the derivative evaluation below needs exactly this mixture da/dT, and
-        // recomputing it there would be a second arithmetic path for a number this one already has.
-        output.daMixDt = daMixDt;
+        if (output.temperatureTerms) {
+            double daMixDt = workspace.mixedDaDt;
+            output.residualEnthalpyJoulesPerMol = GAS_CONSTANT * temperatureKelvin * (z - 1.0)
+                    + (temperatureKelvin * daMixDt - aMix) / (2.0 * SQRT_TWO * bMix) * logRatio;
+            // Recorded, not recomputed: the derivative evaluation below needs exactly this mixture da/dT, and
+            // recomputing it there would be a second arithmetic path for a number this one already has.
+            output.daMixDt = daMixDt;
+        }
+    }
+
+    /**
+     * The mixing sums of {@code composition} at the prepared temperature, into the workspace: the normalised composition,
+     * {@code a}, {@code b}, the rows {@code S_i} and, on a kernel with NRTL pairs, the cells' correction; where
+     * {@code terms}, their temperature derivatives in the same passes: {@code da/dT}, with NRTL pairs the rows'
+     * {@code g_i' = sum_j (1 - k_ij) x_j s_j' - sum_j k_ij' x_j s_j}, and the correction's. The workspace names the
+     * composition it holds the sums of only once they are all formed, so a refused one leaves none.
+     */
+    private void mix(double temperatureKelvin, double[] composition, Workspace workspace, boolean terms) {
+        workspace.mixed = false;
+        normalizeInto(composition, workspace);
+        // Every sum below runs over the support in ascending order: the compounds it leaves out have no amount, so
+        // their terms are exact zeros and each value on the support keeps its bits against the whole-list sum.
+        int[] support = workspace.support;
+        int n = workspace.supportCount;
+        double[] x = workspace.composition;
+        double[] q = workspace.q;
+        double[] s = workspace.sqrtA;
+        double bMix = 0.0;
+        for (int at = 0; at < n; at++) {
+            int i = support[at];
+            bMix += x[i] * coVolumes[i];
+            q[i] = s[i] * x[i];
+        }
+        double qSum = 0.0;
+        for (int at = 0; at < n; at++) qSum += q[support[at]];
+        double aMix;
+        double daMixDt = 0.0;
+        if (rankOneMixing) {
+            aMix = qSum * qSum;
+            for (int at = 0; at < n; at++) workspace.sumA[support[at]] = s[support[at]] * qSum;
+            if (terms) {
+                double dqSum = 0.0;
+                for (int at = 0; at < n; at++) {
+                    int i = support[at];
+                    dqSum += x[i] * workspace.daDt[i] / (2.0 * s[i]);
+                }
+                daMixDt = 2.0 * qSum * dqSum;
+            }
+        } else {
+            // g_i = sum_j (1 - k_ij) q_j, reached as the rank-one sum minus the pairs that are not zero, on the
+            // prepared k_ij(T); each row takes its partners in ascending order.
+            double[] g = workspace.g;
+            for (int at = 0; at < n; at++) g[support[at]] = qSum;
+            double interactionDt = subtractPairs(workspace, terms);
+            aMix = 0.0;
+            for (int at = 0; at < n; at++) {
+                int i = support[at];
+                workspace.sumA[i] = s[i] * g[i];
+                aMix += q[i] * g[i];
+            }
+            if (terms) {
+                for (int at = 0; at < n; at++) {
+                    int i = support[at];
+                    double dq = x[i] * workspace.daDt[i] / (2.0 * s[i]);
+                    daMixDt += 2.0 * dq * g[i];
+                }
+                daMixDt -= 2.0 * interactionDt;
+            }
+        }
+        if (excess) {
+            // The NRTL cells' correction: a = a_quadratic - (R T/Lambda) b dE, sumA_i -= (R T/(2 Lambda))(b_i dE + b
+            // dln gamma_i); exact zeros where no NRTL partner has an amount, so such a phase keeps the quadratic values.
+            correctExcess(temperatureKelvin, workspace, bMix, terms);
+            double scale = GAS_CONSTANT / HuronVidalExcess.LAMBDA;
+            aMix -= scale * temperatureKelvin * bMix * workspace.excessEnergy;
+            if (terms) daMixDt -= scale * bMix * (workspace.excessEnergy + temperatureKelvin * workspace.excessEnergyDt);
+        }
+        workspace.mixedA = aMix;
+        workspace.mixedB = bMix;
+        workspace.mixedDaDt = daMixDt;
+        workspace.mixedTemperatureTerms = terms;
+        System.arraycopy(composition, 0, workspace.mixedSource, 0, composition.length);
+        workspace.mixed = true;
+    }
+
+    /**
+     * {@code g_i -= sum_j k_ij q_j} over the support's pairs; where {@code terms}, the interactions' own d/dT of
+     * {@code -sum_ij q_i q_j k_ij} at fixed {@code q}, {@code sum_pairs q_i q_j dk_ij/dT} (an exact zero for constant
+     * pairs), which is returned, and with NRTL cells the rows' derivatives, {@code rowGDt}.
+     */
+    private double subtractPairs(Workspace workspace, boolean terms) {
+        double[] q = workspace.q;
+        double[] g = workspace.g;
+        double[] k = workspace.pairK;
+        int[] pairs = workspace.supportPairs;
+        int pairCount = workspace.supportPairCount;
+        if (!terms || !excess && constantPairs) {
+            for (int p = 0; p < pairCount; p++) {
+                int pair = pairs[p];
+                int i = pairFirst[pair];
+                int j = pairSecond[pair];
+                double interaction = k[pair];
+                g[i] -= interaction * q[j];
+                g[j] -= interaction * q[i];
+            }
+            return 0.0;
+        }
+        double[] kDt = workspace.pairKDt;
+        double interactionDt = 0.0;
+        if (!excess) {
+            for (int p = 0; p < pairCount; p++) {
+                int pair = pairs[p];
+                int i = pairFirst[pair];
+                int j = pairSecond[pair];
+                double interaction = k[pair];
+                g[i] -= interaction * q[j];
+                g[j] -= interaction * q[i];
+                interactionDt += kDt[pair] * q[i] * q[j];
+            }
+            return interactionDt;
+        }
+        double[] x = workspace.composition;
+        double[] s = workspace.sqrtA;
+        double[] sDt = workspace.interactionRootDt;
+        double[] gDt = workspace.rowGDt;
+        int[] support = workspace.support;
+        int n = workspace.supportCount;
+        double rootSum = 0.0;
+        for (int at = 0; at < n; at++) rootSum += x[support[at]] * sDt[support[at]];
+        for (int at = 0; at < n; at++) gDt[support[at]] = rootSum;
+        for (int p = 0; p < pairCount; p++) {
+            int pair = pairs[p];
+            int i = pairFirst[pair];
+            int j = pairSecond[pair];
+            double interaction = k[pair];
+            double slope = kDt[pair];
+            g[i] -= interaction * q[j];
+            g[j] -= interaction * q[i];
+            gDt[i] -= interaction * x[j] * sDt[j] + slope * x[j] * s[j];
+            gDt[j] -= interaction * x[i] * sDt[i] + slope * x[i] * s[i];
+            interactionDt += slope * q[i] * q[j];
+        }
+        return interactionDt;
     }
 
     /**
@@ -786,25 +839,20 @@ public final class PengRobinsonKernel {
      * temperature, pressure and root) and has only read the workspace since: the same numbers as
      * {@link #evaluateDerivatives}, without evaluating the state a second time. It reads the mixture terms that evaluation
      * left in the workspace and writes, besides {@code output}, only the NRTL derivative scratch of
-     * {@code differentiateExcess} (the rows' {@code dS_i/dT}, the cross terms and their sums), which neither the
-     * evaluation's views ({@link Workspace#compositionView}, {@link Workspace#attractionRowsView}) nor
-     * {@link #mixtureSecondTemperatureDerivative} read.
+     * {@code differentiateExcess} and {@code differentiateExcessTemperature} (the rows' {@code dS_i/dT}, the cross terms
+     * and their sums), which neither the evaluation's views ({@link Workspace#compositionView},
+     * {@link Workspace#attractionRowsView}), {@link #mixtureSecondTemperatureDerivative} nor a second differentiation on
+     * the same sums reads.
      */
     public void differentiatePrepared(
             double temperatureKelvin, double pressurePascal, Root root, Workspace workspace, Derivatives output) {
         double a = output.evaluation.aMix;
         double b = output.evaluation.bMix;
-        double daDt = output.evaluation.daMixDt;
         double z = output.evaluation.compressibility;
         double reducedA = a * pressurePascal / (GAS_CONSTANT * GAS_CONSTANT * temperatureKelvin * temperatureKelvin);
         double reducedB = b * pressurePascal / (GAS_CONSTANT * temperatureKelvin);
-        double c2 = -(1.0 - reducedB);
-        double c1 = reducedA - 3.0 * reducedB * reducedB - 2.0 * reducedB;
-        double slope = Math.fma(Math.fma(3.0, z, 2.0 * c2), z, c1);
-        double slopeScale = 3.0 * z * z + 2.0 * Math.abs(c2) * Math.abs(z) + Math.abs(c1);
-        if (!Double.isFinite(slope) || Math.abs(slope) <= COALESCENCE_SLOPE_TOLERANCE * Math.max(1.0, slopeScale)) {
-            throw new RootCoalescence(root);
-        }
+        double slope = rootSlope(reducedA, reducedB, z);
+        if (Double.isNaN(slope)) throw new RootCoalescence(root);
         double zByReducedA = -(z - reducedB) / slope;
         double zByReducedB = -(z * z - (6.0 * reducedB + 2.0) * z - reducedA + 2.0 * reducedB
                 + 3.0 * reducedB * reducedB) / slope;
@@ -813,30 +861,45 @@ public final class PengRobinsonKernel {
         double logRatio = DeterministicMath.log(lower / upper);
         double attraction = reducedA / (2.0 * SQRT_TWO * Math.max(reducedB, 1.0e-300));
         boolean exponential = excess;
-        // d^2a/dT^2 is read only by dh^R/dT; the root and cross vectors it fills only by the quadratic rows' dS_i/dT.
-        double secondDaDt = output.heatCapacity || !exponential
-                ? secondTemperatureDerivative(temperatureKelvin, workspace, output.rootDt, output.rootDt2, output.crossDt)
-                : Double.NaN;
-        if (exponential) differentiateExcess(temperatureKelvin, workspace);
-        double reducedADt = reducedA * (daDt / a - 2.0 / temperatureKelvin);
-        double reducedBDt = -reducedB / temperatureKelvin;
-        double zDt = zByReducedA * reducedADt + zByReducedB * reducedBDt;
-        double logRatioDt = (zDt + (1.0 + SQRT_TWO) * reducedBDt) / lower - (zDt + (1.0 - SQRT_TWO) * reducedBDt) / upper;
-        double attractionDt = attraction * (reducedADt / reducedA - reducedBDt / reducedB);
+        if (exponential) {
+            if (output.temperatureTerms) differentiateExcessTemperature(temperatureKelvin, workspace);
+            differentiateExcess(temperatureKelvin, workspace);
+        }
         int[] support = workspace.support;
         int n = workspace.supportCount;
         for (int s = 0; s < n; s++) {
             int i = support[s];
             output.coVolumeRatio[i] = coVolumes[i] / b;
             output.attractionRatio[i] = 2.0 * workspace.sumA[i] / a - output.coVolumeRatio[i];
-            double sumADt = exponential ? workspace.excessRowDt[i]
-                    : output.rootDt[i] * (workspace.sumA[i] / workspace.sqrtA[i])
-                    + workspace.sqrtA[i] * output.crossDt[i];
-            double attractionRatioDt = 2.0 * (sumADt * a - workspace.sumA[i] * daDt) / (a * a);
-            output.dLogPhiDt[i] = output.coVolumeRatio[i] * zDt - (zDt - reducedBDt) / (z - reducedB)
-                    - (attractionDt * output.attractionRatio[i] * logRatio
-                    + attraction * attractionRatioDt * logRatio
-                    + attraction * output.attractionRatio[i] * logRatioDt);
+        }
+        if (output.temperatureTerms) {
+            double daDt = output.evaluation.daMixDt;
+            // d^2a/dT^2 is read only by dh^R/dT; the root and cross vectors it fills only by the quadratic rows' dS_i/dT.
+            double secondDaDt = output.heatCapacity || !exponential
+                    ? secondTemperatureDerivative(temperatureKelvin, workspace, output.rootDt, output.rootDt2, output.crossDt)
+                    : Double.NaN;
+            double reducedADt = reducedA * (daDt / a - 2.0 / temperatureKelvin);
+            double reducedBDt = -reducedB / temperatureKelvin;
+            double zDt = zByReducedA * reducedADt + zByReducedB * reducedBDt;
+            double logRatioDt = (zDt + (1.0 + SQRT_TWO) * reducedBDt) / lower - (zDt + (1.0 - SQRT_TWO) * reducedBDt) / upper;
+            double attractionDt = attraction * (reducedADt / reducedA - reducedBDt / reducedB);
+            for (int s = 0; s < n; s++) {
+                int i = support[s];
+                double sumADt = exponential ? workspace.excessRowDt[i]
+                        : output.rootDt[i] * (workspace.sumA[i] / workspace.sqrtA[i])
+                        + workspace.sqrtA[i] * output.crossDt[i];
+                double attractionRatioDt = 2.0 * (sumADt * a - workspace.sumA[i] * daDt) / (a * a);
+                output.dLogPhiDt[i] = output.coVolumeRatio[i] * zDt - (zDt - reducedBDt) / (z - reducedB)
+                        - (attractionDt * output.attractionRatio[i] * logRatio
+                        + attraction * attractionRatioDt * logRatio
+                        + attraction * output.attractionRatio[i] * logRatioDt);
+                output.partialMolarResidualEnthalpy[i] =
+                        -GAS_CONSTANT * temperatureKelvin * temperatureKelvin * output.dLogPhiDt[i];
+            }
+            output.dResidualEnthalpyDt = !output.heatCapacity ? Double.NaN
+                    : GAS_CONSTANT * (z - 1.0) + GAS_CONSTANT * temperatureKelvin * zDt
+                    + temperatureKelvin * secondDaDt / (2.0 * SQRT_TWO * b) * logRatio
+                    + (temperatureKelvin * daDt - a) / (2.0 * SQRT_TWO * b) * logRatioDt;
         }
         for (int sj = 0; sj < n; sj++) {
             int j = support[sj];
@@ -865,16 +928,30 @@ public final class PengRobinsonKernel {
                         + attraction * output.attractionRatio[i] * logRatioDn);
             }
         }
-        output.dResidualEnthalpyDt = !output.heatCapacity ? Double.NaN
-                : GAS_CONSTANT * (z - 1.0) + GAS_CONSTANT * temperatureKelvin * zDt
-                + temperatureKelvin * secondDaDt / (2.0 * SQRT_TWO * b) * logRatio
-                + (temperatureKelvin * daDt - a) / (2.0 * SQRT_TWO * b) * logRatioDt;
-        for (int s = 0; s < n; s++) {
-            int i = support[s];
-            output.partialMolarResidualEnthalpy[i] =
-                    -GAS_CONSTANT * temperatureKelvin * temperatureKelvin * output.dLogPhiDt[i];
-        }
         if (output.outsideStale(workspace)) fillOutside(output, workspace);
+    }
+
+    /**
+     * The cubic's derivative {@code 3Z^2 + 2 c2 Z + c1} at its root {@code z}, or NaN where the root is too close to
+     * coalescence for the implicit function theorem.
+     */
+    private static double rootSlope(double reducedA, double reducedB, double z) {
+        double c2 = -(1.0 - reducedB);
+        double c1 = reducedA - 3.0 * reducedB * reducedB - 2.0 * reducedB;
+        double slope = Math.fma(Math.fma(3.0, z, 2.0 * c2), z, c1);
+        double slopeScale = 3.0 * z * z + 2.0 * Math.abs(c2) * Math.abs(z) + Math.abs(c1);
+        return !Double.isFinite(slope) || Math.abs(slope) <= COALESCENCE_SLOPE_TOLERANCE * Math.max(1.0, slopeScale)
+                ? Double.NaN : slope;
+    }
+
+    /**
+     * Whether {@link #differentiatePrepared} would differentiate the root {@code evaluation} holds, evaluated at this
+     * temperature and pressure, or refuse it as {@link RootCoalescence}: its own guard, without forming a derivative.
+     */
+    public static boolean differentiable(double temperatureKelvin, double pressurePascal, Evaluation evaluation) {
+        double reducedA = evaluation.aMix * pressurePascal / (GAS_CONSTANT * GAS_CONSTANT * temperatureKelvin * temperatureKelvin);
+        double reducedB = evaluation.bMix * pressurePascal / (GAS_CONSTANT * temperatureKelvin);
+        return !Double.isNaN(rootSlope(reducedA, reducedB, evaluation.compressibility));
     }
 
     /**
@@ -888,8 +965,10 @@ public final class PengRobinsonKernel {
         for (int i = 0; i < count; i++) {
             double[] row = output.dLogPhiDn[i];
             if (!carried[i]) {
-                output.dLogPhiDt[i] = fill;
-                output.partialMolarResidualEnthalpy[i] = fill;
+                if (output.temperatureTerms) {
+                    output.dLogPhiDt[i] = fill;
+                    output.partialMolarResidualEnthalpy[i] = fill;
+                }
                 Arrays.fill(row, fill);
                 continue;
             }
@@ -945,6 +1024,9 @@ public final class PengRobinsonKernel {
      */
     public double mixtureSecondTemperatureDerivative(
             Workspace workspace, double[] rootDt, double[] rootDt2, double[] crossDt) {
+        if (excess && !workspace.mixedTemperatureTerms) {
+            throw new IllegalStateException("The last evaluation on this workspace formed no temperature terms");
+        }
         double[] x = workspace.composition;
         int[] support = workspace.support;
         int n = workspace.supportCount;
@@ -1018,9 +1100,10 @@ public final class PengRobinsonKernel {
      * + b_k sum_i x_i R'_ki/D_i}, with {@code w_i = 1/D_i - 1/b} and {@code R'_ki = R_ki - F_ki theta_i} on the cells
      * of present centres. The middle sum is separable: {@code Lambda/(R T) [Z1 - (s_k/b_k) Y_k] - Z2}, with
      * {@code Y_k = sum_i (1 - k_ik) x_i s_i w_i}, reached as the full sum minus the pairs. The cost is
-     * {@code O(n + pairs + cells)}.
+     * {@code O(n + pairs + cells)}. Where {@code terms}, the temperature derivatives {@code theta_i^b'}, {@code D_i'},
+     * {@code g^r_i'}, {@code theta_i'} and {@code dE'} too, on the rows' {@code g_i'} of {@link #subtractPairs}.
      */
-    private void correctExcess(double temperatureKelvin, Workspace workspace, double bMix) {
+    private void correctExcess(double temperatureKelvin, Workspace workspace, double bMix, boolean terms) {
         double[] x = workspace.composition;
         double[] s = workspace.sqrtA;
         double[] sDt = workspace.interactionRootDt;
@@ -1032,7 +1115,6 @@ public final class PengRobinsonKernel {
         double share = lambda * inverseRt;
         workspace.excessTemperature = temperatureKelvin;
         workspace.excessCoVolume = bMix;
-        // gDt, d g_i/dT with the pairs' dk/dT, was formed in evaluatePrepared's pass over the pairs.
         double excessEnergy = 0.0;
         double excessEnergyDt = 0.0;
         boolean activePresent = false;
@@ -1043,12 +1125,15 @@ public final class PengRobinsonKernel {
             int i = support[si];
             // a_i/b_i and (da_i/dT)/b_i: the prepared ratios, the same divisions once per temperature.
             double u = workspace.excessEnergyRatio[i] - s[i] * g[i] / bMix;
-            double uDt = workspace.excessEnergyRatioDt[i] - (sDt[i] * g[i] + s[i] * gDt[i]) / bMix;
             double base = share * u;
-            double baseDt = lambdaOverR * (uDt / temperatureKelvin - u / (temperatureKelvin * temperatureKelvin));
             workspace.thetaBase[i] = base;
-            workspace.thetaBaseDt[i] = baseDt;
-            double cellD = 0.0, dDDt = 0.0, dDDt2 = 0.0, cellC = 0.0, cellCDt = 0.0, cellCDt2 = 0.0;
+            double baseDt = 0.0;
+            if (terms) {
+                double uDt = workspace.excessEnergyRatioDt[i] - (sDt[i] * g[i] + s[i] * gDt[i]) / bMix;
+                baseDt = lambdaOverR * (uDt / temperatureKelvin - u / (temperatureKelvin * temperatureKelvin));
+                workspace.thetaBaseDt[i] = baseDt;
+            }
+            double cellD = 0.0, dDDt = 0.0, cellC = 0.0, cellCDt = 0.0;
             boolean active = false;
             for (int at = workspace.cellFrom[i]; at < workspace.cellTo[i]; at++) {
                 int c = cells[at];
@@ -1057,22 +1142,22 @@ public final class PengRobinsonKernel {
                 if (weight == 0.0) continue;
                 active = true;
                 cellD += weight * workspace.cellG[c];
-                dDDt += weight * workspace.cellFDt[c];
-                dDDt2 += weight * workspace.cellFDt2[c];
                 cellC += weight * workspace.cellGTau[c];
-                cellCDt += weight * workspace.cellGTauDt[c];
-                cellCDt2 += weight * workspace.cellGTauDt2[c];
+                if (terms) {
+                    dDDt += weight * workspace.cellFDt[c];
+                    cellCDt += weight * workspace.cellGTauDt[c];
+                }
             }
             workspace.active[i] = active;
             if (!active) {
                 workspace.denominator[i] = bMix;
                 workspace.inverseDenominator[i] = 1.0 / bMix;
-                workspace.denominatorDt[i] = 0.0;
-                workspace.denominatorDt2[i] = 0.0;
-                workspace.numeratorDt2[i] = 0.0;
                 workspace.theta[i] = base;
-                workspace.thetaDt[i] = baseDt;
                 workspace.omega[i] = 0.0;
+                if (terms) {
+                    workspace.denominatorDt[i] = 0.0;
+                    workspace.thetaDt[i] = baseDt;
+                }
                 continue;
             }
             // The classical part over the non-partners, directly: never b less the partners' weights. The support's
@@ -1085,32 +1170,34 @@ public final class PengRobinsonKernel {
                 if (x[j] == 0.0) continue;
                 int pair = pairsOfI[j];
                 double k = pair < 0 ? 0.0 : workspace.pairK[pair];
-                double kDt = pair < 0 ? 0.0 : workspace.pairKDt[pair];
                 restB += x[j] * coVolumes[j];
                 restG += (1.0 - k) * x[j] * s[j];
-                restGDt += (1.0 - k) * x[j] * sDt[j] - kDt * x[j] * s[j];
+                if (terms) {
+                    double kDt = pair < 0 ? 0.0 : workspace.pairKDt[pair];
+                    restGDt += (1.0 - k) * x[j] * sDt[j] - kDt * x[j] * s[j];
+                }
             }
             double rest = workspace.excessEnergyRatio[i] * restB - s[i] * restG;
-            double restDt = workspace.excessEnergyRatioDt[i] * restB - (sDt[i] * restG + s[i] * restGDt);
             double denominator = restB + cellD;
             double theta = (share * rest + cellC) / denominator;
-            double numeratorDt = lambdaOverR * (restDt / temperatureKelvin - rest / (temperatureKelvin * temperatureKelvin)) + cellCDt;
-            double thetaDt = (numeratorDt - theta * dDDt) / denominator;
             workspace.restCoVolume[i] = restB;
             workspace.restRow[i] = restG;
-            workspace.restRowDt[i] = restGDt;
             workspace.denominator[i] = denominator;
             workspace.inverseDenominator[i] = 1.0 / denominator;
-            workspace.denominatorDt[i] = dDDt;
-            workspace.denominatorDt2[i] = dDDt2;
-            workspace.numeratorDt2[i] = cellCDt2;
             workspace.theta[i] = theta;
-            workspace.thetaDt[i] = thetaDt;
             workspace.omega[i] = 1.0 / denominator - 1.0 / bMix;
             if (x[i] > 0.0) {
                 activePresent = true;
                 excessEnergy += x[i] * (theta - base);
-                excessEnergyDt += x[i] * (thetaDt - baseDt);
+            }
+            if (terms) {
+                double restDt = workspace.excessEnergyRatioDt[i] * restB - (sDt[i] * restG + s[i] * restGDt);
+                double numeratorDt = lambdaOverR * (restDt / temperatureKelvin - rest / (temperatureKelvin * temperatureKelvin)) + cellCDt;
+                double thetaDt = (numeratorDt - theta * dDDt) / denominator;
+                workspace.restRowDt[i] = restGDt;
+                workspace.denominatorDt[i] = dDDt;
+                workspace.thetaDt[i] = thetaDt;
+                if (x[i] > 0.0) excessEnergyDt += x[i] * (thetaDt - baseDt);
             }
         }
         workspace.excessEnergy = excessEnergy;
@@ -1177,8 +1264,8 @@ public final class PengRobinsonKernel {
      * {@code d^2 a/dT^2} of the correction for the composition {@link #correctExcess} last formed:
      * {@code -(R/Lambda) b (2 dE' + T dE'')}, {@code dE'' = sum_i x_i (theta_i'' - theta_i^b'')} over the present centres
      * with a present NRTL partner; {@code theta'' = (C'' - 2 theta' D' - theta D'')/D}, {@code C''} the second derivative
-     * of the numerator as correctExcess formed it (the classical part over the non-partners, directly, and the cells'
-     * {@code w_j (G tau)''}),
+     * of the numerator as correctExcess forms it (the classical part over the non-partners, directly, and the cells'
+     * {@code w_j (G tau)''}), {@code D''} the cells' {@code w_j G''},
      * {@code theta^b'' = (Lambda/R)(u''/T - 2u'/T^2 + 2u/T^3)}, {@code u = a_i/b_i - s_i g_i/b}, on the quadratic row's
      * {@code g_i''} with the pairs' {@code dk/dT} and {@code d^2k/dT^2}. Zero where no such centre is present.
      */
@@ -1232,14 +1319,23 @@ public final class PengRobinsonKernel {
                 double kDt2 = pair < 0 ? 0.0 : workspace.pairKDt2[pair];
                 restGDt2 += (1.0 - k) * x[j] * sDt2[j] - 2.0 * kDt * x[j] * sDt[j] - kDt2 * x[j] * s[j];
             }
+            double dDDt2 = 0.0, cellCDt2 = 0.0;
+            for (int at = workspace.cellFrom[i]; at < workspace.cellTo[i]; at++) {
+                int c = workspace.supportCells[at];
+                int j = cellPartner[c];
+                double weight = x[j] * coVolumes[j];
+                if (weight == 0.0) continue;
+                dDDt2 += weight * workspace.cellFDt2[c];
+                cellCDt2 += weight * workspace.cellGTauDt2[c];
+            }
             double restB = workspace.restCoVolume[i], restG = workspace.restRow[i], restGDt = workspace.restRowDt[i];
             double rest = workspace.excessEnergyRatio[i] * restB - s[i] * restG;
             double restDt = workspace.excessEnergyRatioDt[i] * restB - (sDt[i] * restG + s[i] * restGDt);
             double restDt2 = workspace.d2aDt2[i] / bi * restB - (sDt2[i] * restG + 2.0 * sDt[i] * restGDt + s[i] * restGDt2);
             double numeratorDt2 = lambdaOverR * (restDt2 / temperature - 2.0 * restDt / t2 + 2.0 * rest / (t2 * temperature))
-                    + workspace.numeratorDt2[i];
+                    + cellCDt2;
             double thetaDt2 = (numeratorDt2 - 2.0 * workspace.thetaDt[i] * workspace.denominatorDt[i]
-                    - workspace.theta[i] * workspace.denominatorDt2[i]) / workspace.denominator[i];
+                    - workspace.theta[i] * dDDt2) / workspace.denominator[i];
             excessEnergyDt2 += x[i] * (thetaDt2 - baseDt2);
         }
         double scale = GAS_CONSTANT / HuronVidalExcess.LAMBDA;
@@ -1247,20 +1343,11 @@ public final class PengRobinsonKernel {
     }
 
     /**
-     * The derivative terms of the correction that {@link #evaluateDerivatives} reads, for the composition
-     * {@link #correctExcess} last formed:
-     * <ul>
-     *   <li>the rows' temperature derivatives {@code S_k' = s_k' g_k + s_k g_k' - (R/(2 Lambda))[b_k (dE + T dE') +
-     *   b (dln gamma_k + T dln gamma_k')]}, each term of {@code dln gamma_k} differentiated as it was formed;</li>
-     *   <li>the cross terms {@code crossA_kl = (1 - k_kl) s_k s_l - (R T/(2 Lambda))[b_k dln gamma_l + b_l dln gamma_k
-     *   + b dN_kl]}, with {@code dN_kl = n d(dln gamma_k)/dn_l = b_l B_kl + b_k B_lk - b_k b_l dS_kl}:
-     *   {@code B_kl = H_lk/D_k - eps^b_lk/b} of {@code l} around centre {@code k} ({@code H = G (tau - theta)}) and
-     *   {@code dS_kl = sum_i [c_i G_ki G_li (eps_ki + eps_li) - c_i^b (eps^b_ki + eps^b_li)]},
-     *   {@code c_i = x_i/D_i^2}, split into its classical part (separable, {@code O(n + pairs)} per row) and the cells'
-     *   terms ({@code O(n)} per cell of a present centre).</li>
-     * </ul>
+     * The rows' temperature derivatives {@code S_k' = s_k' g_k + s_k g_k' - (R/(2 Lambda))[b_k (dE + T dE') +
+     * b (dln gamma_k + T dln gamma_k')]} of the composition {@link #correctExcess} and
+     * {@link #correctExcess} last formed, each term of {@code dln gamma_k} differentiated as it was formed.
      */
-    private void differentiateExcess(double temperatureKelvin, Workspace workspace) {
+    private void differentiateExcessTemperature(double temperatureKelvin, Workspace workspace) {
         double[] x = workspace.composition;
         double[] s = workspace.sqrtA;
         double[] sDt = workspace.interactionRootDt;
@@ -1343,6 +1430,33 @@ public final class PengRobinsonKernel {
             workspace.excessRowDt[k] = sDt[k] * g[k] + s[k] * gDt[k]
                     - halfR * (coVolumes[k] * energyTerm + bMix * (logGamma[k] + temperatureKelvin * logGammaDt[k]));
         }
+    }
+
+    /**
+     * The cross terms {@code crossA_kl = (1 - k_kl) s_k s_l - (R T/(2 Lambda))[b_k dln gamma_l + b_l dln gamma_k
+     * + b dN_kl]} of the composition {@link #correctExcess} last formed, with
+     * {@code dN_kl = n d(dln gamma_k)/dn_l = b_l B_kl + b_k B_lk - b_k b_l dS_kl}:
+     * {@code B_kl = H_lk/D_k - eps^b_lk/b} of {@code l} around centre {@code k} ({@code H = G (tau - theta)}) and
+     * {@code dS_kl = sum_i [c_i G_ki G_li (eps_ki + eps_li) - c_i^b (eps^b_ki + eps^b_li)]},
+     * {@code c_i = x_i/D_i^2}, split into its classical part (separable, {@code O(n + pairs)} per row) and the cells'
+     * terms ({@code O(n)} per cell of a present centre).
+     */
+    private void differentiateExcess(double temperatureKelvin, Workspace workspace) {
+        double[] x = workspace.composition;
+        double[] s = workspace.sqrtA;
+        double bMix = workspace.excessCoVolume;
+        double lambda = HuronVidalExcess.LAMBDA;
+        double inverseRt = 1.0 / (GAS_CONSTANT * temperatureKelvin);
+        double share = lambda * inverseRt;
+        double[] logGamma = workspace.deltaLogGamma;
+        boolean activePresent = workspace.activePresent;
+        int[] support = workspace.support;
+        int n = workspace.supportCount;
+        int[] pairs = workspace.supportPairs;
+        int pairCount = workspace.supportPairCount;
+        int[] cells = workspace.supportCells;
+        int[] cellFrom = workspace.cellFrom;
+        int[] cellTo = workspace.cellTo;
         // dS_kl: the classical part where a present centre has a present NRTL partner, then the cells' terms.
         double[] curvature = workspace.excessCurvature;
         double[] v = workspace.rowV;
@@ -1358,7 +1472,8 @@ public final class PengRobinsonKernel {
                 v[cellPartner[c]] += weight * (workspace.cellR[c] - workspace.cellF[c] * theta);
             }
         }
-        double[] y2 = workspace.rowY;
+        double[] y2 = workspace.curvatureY;
+        double[] weightShift = workspace.curvatureWeight;
         double classicalLinear = 0.0, classicalTheta = 0.0;
         if (activePresent) {
             double y2Sum = 0.0;
@@ -1367,10 +1482,9 @@ public final class PengRobinsonKernel {
                 int i = support[si];
                 if (!workspace.active[i] || x[i] == 0.0) continue;
                 double d = workspace.denominator[i];
-                double weightShift = x[i] / (d * d) - x[i] * inverseB2;
-                workspace.omegaDt[i] = weightShift; // reused: c_i - c_i^b of a present active centre
-                classicalLinear += weightShift * workspace.a[i] / coVolumes[i];
-                y2Sum += weightShift * s[i];
+                weightShift[i] = x[i] / (d * d) - x[i] * inverseB2; // c_i - c_i^b
+                classicalLinear += weightShift[i] * workspace.a[i] / coVolumes[i];
+                y2Sum += weightShift[i] * s[i];
                 classicalTheta += x[i] / (d * d) * workspace.theta[i] - x[i] * inverseB2 * workspace.thetaBase[i];
             }
             for (int sk = 0; sk < n; sk++) y2[support[sk]] = y2Sum;
@@ -1379,8 +1493,8 @@ public final class PengRobinsonKernel {
                 int i = pairFirst[pair];
                 int j = pairSecond[pair];
                 double k = workspace.pairK[pair];
-                if (presentOmega(j, workspace) != 0.0) y2[i] -= k * workspace.omegaDt[j] * s[j];
-                if (presentOmega(i, workspace) != 0.0) y2[j] -= k * workspace.omegaDt[i] * s[i];
+                if (presentOmega(j, workspace) != 0.0) y2[i] -= k * weightShift[j] * s[j];
+                if (presentOmega(i, workspace) != 0.0) y2[j] -= k * weightShift[i] * s[i];
             }
         }
         // dS_kl is read on its upper triangle (l >= k in support order) only: each element (min, max) takes the
@@ -1560,7 +1674,7 @@ public final class PengRobinsonKernel {
      * physical root the requested one stands on, the selection fails with the typed {@link NoPhysicalRoot}.
      */
     public static RootSelection selectRoot(double reducedA, double reducedB, Root root) {
-        Evaluation counts = new Evaluation(0);
+        Evaluation counts = new Evaluation(0, false);
         double selected = selectRoot(reducedA, reducedB, root, counts);
         return new RootSelection(selected, counts.physicalRootCount, counts.rootSeparation);
     }
@@ -1830,8 +1944,6 @@ public final class PengRobinsonKernel {
         private final double[] thetaDt;
         private final double[] denominator;
         private final double[] denominatorDt;
-        private final double[] denominatorDt2;
-        private final double[] numeratorDt2;
         private final double[] omega;
         private final double[] omegaDt;
         private final double[] deltaLogGamma;
@@ -1839,6 +1951,9 @@ public final class PengRobinsonKernel {
         private final double[] rowY;
         private final double[] rowYDt;
         private final double[] rowV;
+        /** {@code c_i - c_i^b} of a present active centre, and the curvature's own row on it ({@code differentiateExcess}). */
+        private final double[] curvatureWeight;
+        private final double[] curvatureY;
         private final double[] excessRowDt;
         private final boolean[] active;
         /** {@code [k * n + l]}: the cross terms, and the curvature sums they are formed from. */
@@ -1867,6 +1982,17 @@ public final class PengRobinsonKernel {
         private double excessZ1;
         private double excessZ2;
         private boolean activePresent;
+        /**
+         * The amounts the mixing sums in this workspace belong to, as the caller gave them, at the prepared temperature and
+         * support: {@code a}, {@code b}, the rows and the NRTL correction, and {@code da/dT} with the other temperature
+         * terms where an output asked for them. Dropped by a new temperature, a new support and {@link #clear}.
+         */
+        private final double[] mixedSource;
+        private boolean mixed;
+        private boolean mixedTemperatureTerms;
+        private double mixedA;
+        private double mixedB;
+        private double mixedDaDt;
         /** The temperature every compound, pair and cell of the current support was prepared at, or none. */
         private long preparedTemperature = Long.MIN_VALUE;
         /**
@@ -1883,8 +2009,6 @@ public final class PengRobinsonKernel {
         private final int[] supportCells;
         private final int[] cellFrom;
         private final int[] cellTo;
-        /** Bumped at every change of the support, so an output knows its entries outside the support are current. */
-        private int supportVersion;
         /** {@link #supportSnapshot()}. */
         private boolean[] snapshot;
         /** Per compound, pair and cell: the temperature its prepared values belong to. */
@@ -1923,6 +2047,7 @@ public final class PengRobinsonKernel {
             Arrays.fill(powerStamp, Long.MIN_VALUE);
             Arrays.fill(inSupport, true);
             composition = new double[count];
+            mixedSource = new double[count];
             a = new double[count];
             daDt = new double[count];
             sqrtA = new double[count];
@@ -1960,8 +2085,6 @@ public final class PengRobinsonKernel {
             thetaDt = new double[e];
             denominator = new double[e];
             denominatorDt = new double[e];
-            denominatorDt2 = new double[e];
-            numeratorDt2 = new double[e];
             omega = new double[e];
             omegaDt = new double[e];
             deltaLogGamma = new double[e];
@@ -1969,6 +2092,8 @@ public final class PengRobinsonKernel {
             rowY = new double[e];
             rowYDt = new double[e];
             rowV = new double[e];
+            curvatureWeight = new double[e];
+            curvatureY = new double[e];
             excessRowDt = new double[e];
             active = new boolean[e];
             excessCross = new double[e * e];
@@ -2022,15 +2147,6 @@ public final class PengRobinsonKernel {
          */
         public boolean[] supportSnapshot() { return snapshot; }
 
-        /** The support of {@code other}, a workspace of the same kernel; returns whether this one's changed. */
-        public boolean carrySame(Workspace other) {
-            if (other.kernel != kernel) throw new IllegalArgumentException("Workspace belongs to another kernel");
-            if (Arrays.equals(inSupport, other.inSupport)) return false;
-            System.arraycopy(other.inSupport, 0, inSupport, 0, inSupport.length);
-            filter();
-            return true;
-        }
-
         /** The support's lists, once per change: compounds, pairs with both ends in it, and each centre's cells. */
         private void filter() {
             int n = 0;
@@ -2070,8 +2186,8 @@ public final class PengRobinsonKernel {
                 }
             }
             snapshot = n == inSupport.length ? null : inSupport.clone();
-            supportVersion++;
             preparedTemperature = Long.MIN_VALUE;
+            mixed = false;
         }
 
         private void requireKernel(PengRobinsonKernel owner) {
@@ -2091,6 +2207,7 @@ public final class PengRobinsonKernel {
         public double[] attractionRowsView() { return sumA; }
         public void clear() {
             preparedTemperature = Long.MIN_VALUE;
+            mixed = false;
             Arrays.fill(compoundStamp, Long.MIN_VALUE);
             Arrays.fill(pairStamp, Long.MIN_VALUE);
             Arrays.fill(cellStamp, Long.MIN_VALUE);
@@ -2099,20 +2216,28 @@ public final class PengRobinsonKernel {
         }
     }
 
-    /** Which workspace support an output's entries outside the support were last filled for. */
+    /**
+     * Which support an output's entries outside the support were last filled for: the support itself, not the workspace
+     * it belonged to, so one output over many workspaces of one support fills them once.
+     */
     private abstract static class SupportFill {
-        private Workspace filledFor;
-        private int filledVersion;
+        private boolean filled;
+        /** {@link Workspace#supportSnapshot()}: never mutated, null for the whole list. */
+        private boolean[] filledFor;
 
         /** True when the entries outside the workspace's support may not hold zeros (or hold the test switch's NaN). */
         final boolean outsideStale(Workspace workspace) {
-            return outsideSupportNaN || filledFor != workspace || filledVersion != workspace.supportVersion;
+            return outsideSupportNaN || !filled || filledFor != workspace.snapshot && !Arrays.equals(filledFor, workspace.snapshot);
         }
 
         final void markOutside(Workspace workspace, boolean nan) {
-            filledFor = nan ? null : workspace;
-            filledVersion = workspace.supportVersion;
+            filled = !nan;
+            filledFor = workspace.snapshot;
         }
+    }
+
+    private static IllegalStateException noTemperatureTerms() {
+        return new IllegalStateException("This output was made without the temperature terms");
     }
 
     /** Caller-owned mutable output; public V3 results defensively copy the fugacity coefficients. */
@@ -2125,8 +2250,11 @@ public final class PengRobinsonKernel {
         private double daMixDt;
         private int physicalRootCount;
         private double rootSeparation;
+        /** Whether an evaluation forms {@code da/dT} and the residual enthalpy; reading them throws where it does not. */
+        private final boolean temperatureTerms;
 
-        private Evaluation(int count) {
+        private Evaluation(int count, boolean temperatureTerms) {
+            this.temperatureTerms = temperatureTerms;
             logFugacityCoefficients = new double[count];
         }
 
@@ -2135,11 +2263,17 @@ public final class PengRobinsonKernel {
         public double[] logFugacityCoefficientsView() { return logFugacityCoefficients; }
         public double logFugacityCoefficient(int component) { return logFugacityCoefficients[component]; }
         public double compressibility() { return compressibility; }
-        public double residualEnthalpyJoulesPerMol() { return residualEnthalpyJoulesPerMol; }
+        public double residualEnthalpyJoulesPerMol() {
+            if (!temperatureTerms) throw noTemperatureTerms();
+            return residualEnthalpyJoulesPerMol;
+        }
         public double aMix() { return aMix; }
         public double bMix() { return bMix; }
         /** {@code d a_mix / dT}, recorded by the evaluation that produced {@link #aMix()}. */
-        public double daMixDt() { return daMixDt; }
+        public double daMixDt() {
+            if (!temperatureTerms) throw noTemperatureTerms();
+            return daMixDt;
+        }
         public int physicalRootCount() { return physicalRootCount; }
         public double rootSeparation() { return rootSeparation; }
     }
@@ -2161,24 +2295,28 @@ public final class PengRobinsonKernel {
         private final double[] crossDt;
         private final double[] coVolumeRatio;
         private final double[] attractionRatio;
+        /** Whether an evaluation forms the temperature derivatives; their arrays are empty where it does not. */
+        private final boolean temperatureTerms;
         private final boolean heatCapacity;
         private double dResidualEnthalpyDt;
 
-        private Derivatives(int count, boolean heatCapacity) {
+        private Derivatives(int count, boolean temperatureTerms, boolean heatCapacity) {
+            this.temperatureTerms = temperatureTerms;
             this.heatCapacity = heatCapacity;
-            evaluation = new Evaluation(count);
-            dLogPhiDt = new double[count];
+            evaluation = new Evaluation(count, temperatureTerms);
             dLogPhiDn = new double[count][count];
-            partialMolarResidualEnthalpy = new double[count];
-            rootDt = new double[count];
-            rootDt2 = new double[count];
-            crossDt = new double[count];
+            int terms = temperatureTerms ? count : 0;
+            dLogPhiDt = new double[terms];
+            partialMolarResidualEnthalpy = new double[terms];
+            rootDt = new double[terms];
+            rootDt2 = new double[terms];
+            crossDt = new double[terms];
             coVolumeRatio = new double[count];
             attractionRatio = new double[count];
         }
 
         public Evaluation evaluation() { return evaluation; }
-        public double[] dLogPhiDt() { return dLogPhiDt.clone(); }
+        public double[] dLogPhiDt() { return dLogPhiDtView().clone(); }
         public double[][] dLogPhiDn() {
             double[][] copy = new double[dLogPhiDn.length][];
             for (int row = 0; row < copy.length; row++) copy[row] = dLogPhiDn[row].clone();
@@ -2186,9 +2324,15 @@ public final class PengRobinsonKernel {
         }
         /** The row itself, for a caller assembling a Jacobian block. Must not be mutated. */
         public double[] dLogPhiDnRowView(int component) { return dLogPhiDn[component]; }
-        public double[] dLogPhiDtView() { return dLogPhiDt; }
-        public double[] partialMolarResidualEnthalpy() { return partialMolarResidualEnthalpy.clone(); }
-        public double[] partialMolarResidualEnthalpyView() { return partialMolarResidualEnthalpy; }
+        public double[] dLogPhiDtView() {
+            if (!temperatureTerms) throw noTemperatureTerms();
+            return dLogPhiDt;
+        }
+        public double[] partialMolarResidualEnthalpy() { return partialMolarResidualEnthalpyView().clone(); }
+        public double[] partialMolarResidualEnthalpyView() {
+            if (!temperatureTerms) throw noTemperatureTerms();
+            return partialMolarResidualEnthalpy;
+        }
         public double dResidualEnthalpyDt() {
             if (!heatCapacity) throw new IllegalStateException("This derivative output does not carry dh^R/dT");
             return dResidualEnthalpyDt;

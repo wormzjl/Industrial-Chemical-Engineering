@@ -25,8 +25,8 @@ public record EquilibriumRequest(Specification specification, double first, doub
         }
         if (specification == Specification.PH && !(first > 0.0)) throw new IllegalArgumentException("Pressure must be positive");
         if (specification == Specification.UV && !(second > 0.0)) throw new IllegalArgumentException("Volume must be positive");
+        // A list that names a species twice is no contract's basis (PhaseContract refuses one), so every service refuses it.
         species = List.copyOf(species);
-        if (species.stream().distinct().count() != species.size()) throw new IllegalArgumentException("Duplicate species");
         amounts = amounts.clone();
         if (amounts.length != species.size()) throw new IllegalArgumentException("One amount per species");
         double total = 0.0;

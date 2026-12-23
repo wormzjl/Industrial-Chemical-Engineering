@@ -10,6 +10,8 @@ import com.wormzjl.icheme.science.thermo.phase.PackageBinding;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.function.Function;
 
 /**
  * The equilibrium engine of one network model: {@link FluidTpEquilibrium} on the derived contract of the model's own
@@ -22,8 +24,10 @@ import java.util.List;
  * water last); on a model without water (option A: an island no water can reach) it is the compounds alone, and a request's
  * water amount, which is exactly zero there, is dropped.</p>
  *
- * <p>The engine's workspaces are per-thread scratch ({@link FluidTpEquilibrium.Workspace}), kept in a thread-local of
- * this instance so a model shared by several island workers never shares one.</p>
+ * <p>The engine's workspaces ({@link FluidTpEquilibrium.Workspace}, about 0.7 MB at 47 compounds) are lent for one request
+ * each, so an engine shared by several island workers holds as many as ever answered at once, not one per thread that ever
+ * asked (batch 2026-12-23-codebase-optimization). An answer does not depend on what its workspace computed before
+ * ({@link FluidTpEquilibrium#newWorkspace}) and keeps none of its arrays; one whose request threw is dropped.</p>
  */
 final class NetworkPhaseEngine {
     private final FluidTpEquilibrium engine;
@@ -32,12 +36,22 @@ final class NetworkPhaseEngine {
     private final boolean wet;
     /** The network package, named by a dry model's refusal of water. */
     private final String packageId;
-    private final ThreadLocal<FluidTpEquilibrium.Workspace> workspaces;
+    private final ConcurrentLinkedDeque<FluidTpEquilibrium.Workspace> idle=new ConcurrentLinkedDeque<>();
 
     private NetworkPhaseEngine(FluidTpEquilibrium engine,boolean wet,String packageId) {
         this.engine=engine;species=engine.contract().components();this.wet=wet;this.packageId=packageId;
-        workspaces=ThreadLocal.withInitial(engine::newWorkspace);
     }
+
+    /** {@code request}'s answer on a workspace of its own: the last one given back, or a new one. */
+    private EquilibriumResult answer(Function<FluidTpEquilibrium.Workspace,EquilibriumResult> request) {
+        var workspace=idle.pollFirst();
+        if(workspace==null)workspace=engine.newWorkspace();
+        var result=request.apply(workspace);
+        idle.addFirst(workspace);
+        return result;
+    }
+    /** The workspaces no request holds: a test's reading of the peak number of requests answered at once. */
+    int idleWorkspaces(){return idle.size();}
 
     /**
      * The engine of {@code fluid}'s model with {@code settings} ({@link FluidTpEquilibrium.Settings#DEFAULT} for the
@@ -76,7 +90,8 @@ final class NetworkPhaseEngine {
     }
     /** {@link #tp(double,double,double[],boolean)} under {@code competition}. */
     EquilibriumResult tp(double t,double p,double[] overall,PhaseCompetition competition) {
-        return engine.tp(EquilibriumRequest.tp(t,p,species,basis(overall),competition),workspaces.get());
+        var request=EquilibriumRequest.tp(t,p,species,basis(overall),competition);
+        return answer(w->engine.tp(request,w));
     }
     /** The PH equilibrium of {@code overall} at {@code p} with enthalpy {@code h} (J, on the engine's datum), under the
      * competition {@code crystals} selects as for {@link #tp}: a pipe junction's own split (D26). */
@@ -85,7 +100,8 @@ final class NetworkPhaseEngine {
     }
     /** {@link #ph(double,double,double[],boolean)} under {@code competition}. */
     EquilibriumResult ph(double p,double h,double[] overall,PhaseCompetition competition) {
-        return engine.ph(EquilibriumRequest.ph(p,h,species,basis(overall),competition),workspaces.get());
+        var request=EquilibriumRequest.ph(p,h,species,basis(overall),competition);
+        return answer(w->engine.ph(request,w));
     }
     /**
      * The equilibrium of {@code overall} at internal energy {@code u} (J, the engine's datum) and volume {@code v} (m3), the
@@ -99,7 +115,7 @@ final class NetworkPhaseEngine {
     /** {@link #crystalUv(double,double,double[],boolean,double,double)} under {@code competition}. */
     EquilibriumResult crystalUv(double u,double v,double[] overall,PhaseCompetition competition,double hintT,double hintP) {
         var request=EquilibriumRequest.uv(u,v,species,basis(overall),competition);
-        return Double.isFinite(hintT)&&Double.isFinite(hintP)?engine.uv(request,workspaces.get(),hintT,hintP):engine.uv(request,workspaces.get());
+        return answer(w->Double.isFinite(hintT)&&Double.isFinite(hintP)?engine.uv(request,w,hintT,hintP):engine.uv(request,w));
     }
     private static PhaseCompetition competition(boolean crystals){return crystals?PhaseCompetition.FLUID_AND_CRYSTALS:PhaseCompetition.FLUID_ONLY;}
     /** The engine itself: the crystal evaluators and the onset functions the network's crystal records are built from. */

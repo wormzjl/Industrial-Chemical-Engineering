@@ -26,6 +26,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -33,7 +35,9 @@ import org.junit.jupiter.api.Test;
  * (to add)"): a fixed list of TP, PH and UV requests and crystal onsets on the engines the tests reach without a game,
  * each answer written as one text line of raw bits, compared line by line with the recorded reference
  * {@value #REFERENCE}. The engine's split (S01) and the moves after it keep every bit, so a line that moves names the
- * request whose answer changed.
+ * request whose answer changed. What the answer cost and how its feed was refused is no part of it and stands in a
+ * reference of its own, {@value #DIAGNOSTICS} (batch 2026-12-23-codebase-optimization): a change that saves
+ * evaluations moves that one and leaves this one untouched.
  *
  * <p>The requests are chosen from the engine's stages, not from a uniform grid: the feed stability test and its longer
  * budget, the two-phase flash with its Newton finish, merging and the critical band, the three-slot system with water
@@ -44,22 +48,26 @@ import org.junit.jupiter.api.Test;
  * construction; a sweep places PH targets between two TP answers, inside whatever steps lie between them.</p>
  *
  * <p>A line is {@code <engine> <request> | <answer>}: the specification and status, the typed reason (the unsupported
- * reason, the failure kind read from the detail's typed prefix), the classification and grade; the diagnostics' counts
- * (flash, extrapolation, Rachford-Rice, kernel, derivative, Newton and outer iterations, the band and balance flags) and
- * the raw bits of their doubles; per phase its label, crystal, temperature, pressure, the bits of every nonzero amount,
+ * reason, the failure kind read from the detail's typed prefix), the classification and grade; the diagnostics' verdict,
+ * iteration counts (flash, extrapolation, Rachford-Rice, Newton and outer, the band and balance flags) and the raw bits
+ * of their residuals; per phase its label, crystal, temperature, pressure, the bits of every nonzero amount,
  * its root and root count, molar volume, enthalpy, entropy, Gibbs energy, water's share, and {@code ln phi} over the
  * request's species; the aggregates H, U, V, S; the deposition's numbers. A NaN is written {@code NaN} (its payload is
  * the platform's); every other double is {@link Double#doubleToRawLongBits} in hex. Each engine answers its requests
  * on one workspace, in list order. No request depends on a wall clock or a thread count (the engine reads neither); every
- * budget is a count of iterations.</p>
+ * budget is a count of iterations. A diagnostics line is {@code <engine> <request> | kernel=.. derivatives=.. tm=..}, one per
+ * answer: the kernel and derivative evaluations, and the tangent-plane distance the feed's stability test ended on (for a
+ * feed whose split needs only the verdict, that of the first point below the threshold).</p>
  *
  * <p>Record: with the system property {@value #RECORD_PROPERTY}{@code =true} or the environment variable
- * {@value #RECORD_ENVIRONMENT}{@code =true} the lines go to {@code build/engine-digest.txt} and the test passes; copy
- * that file to {@code src/test/resources}{@value #REFERENCE}. Without a reference the test fails ("no reference: record
- * it").</p>
+ * {@value #RECORD_ENVIRONMENT}{@code =true} the lines go to {@code build/engine-digest.txt} and
+ * {@code build/engine-digest-diagnostics.txt} and the tests pass; copy a file to {@code src/test/resources/thermo}. A change
+ * that moves only the diagnostics copies only that one, and the recorded answers equal their reference byte for byte.
+ * Without a reference a test fails ("no reference: record it").</p>
  */
 class EngineDigestTest {
     static final String REFERENCE = "/thermo/engine-digest.txt";
+    static final String DIAGNOSTICS = "/thermo/engine-digest-diagnostics.txt";
     static final String RECORD_PROPERTY = "icheme.engineDigest.record";
     static final String RECORD_ENVIRONMENT = "ICHEME_ENGINE_DIGEST_RECORD";
     private static final String SEPARATOR = " | ";
@@ -69,23 +77,43 @@ class EngineDigestTest {
     private static final String CO2_I = "icheme:crystal_carbon_dioxide_i";
     private static final double ATM = 101325.0;
 
+    /** The request list answered once, for both references. */
+    private static Digest digest;
+
+    @BeforeAll
+    static void answerTheRequests() {
+        digest = new Digest();
+        requests(digest);
+        System.out.println("engine digest: " + digest.lines.size() + " requests; " + digest.tally);
+    }
+
+    @AfterAll
+    static void release() { digest = null; }
+
     @Test
     void everyDigestRequestIsAnsweredBitForBitAsRecorded() throws IOException {
-        var digest = new Digest();
-        requests(digest);
-        List<String> lines = digest.lines;
-        System.out.println("engine digest: " + lines.size() + " requests; " + digest.tally);
+        compare(digest.lines, REFERENCE);
+    }
+
+    @Test
+    void everyAnswerTakesTheRecordedEvaluations() throws IOException {
+        compare(digest.diagnostics, DIAGNOSTICS);
+    }
+
+    /** {@code lines} against {@code resource}, or written to {@code build/} under its name while recording. */
+    private static void compare(List<String> lines, String resource) throws IOException {
+        String file = resource.substring(resource.lastIndexOf('/') + 1);
         if (recording()) {
-            Path out = Path.of("build", "engine-digest.txt");
+            Path out = Path.of("build", file);
             Files.createDirectories(out.getParent());
             Files.writeString(out, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
             System.out.println("engine digest recorded: " + out.toAbsolutePath());
             return;
         }
-        List<String> reference = reference();
+        List<String> reference = reference(resource);
         if (reference == null) {
             fail("no reference: record it (run with " + RECORD_ENVIRONMENT + "=true or -D" + RECORD_PROPERTY
-                    + "=true, then copy build/engine-digest.txt to src/test/resources" + REFERENCE + ")");
+                    + "=true, then copy build/" + file + " to src/test/resources" + resource + ")");
         }
         int common = Math.min(reference.size(), lines.size());
         for (int k = 0; k < common; k++) {
@@ -133,9 +161,9 @@ class EngineDigestTest {
         return Boolean.parseBoolean(System.getProperty(RECORD_PROPERTY)) || "true".equalsIgnoreCase(System.getenv(RECORD_ENVIRONMENT));
     }
 
-    /** The reference's lines in order (blank lines skipped), or null without the resource. */
-    private static List<String> reference() throws IOException {
-        try (InputStream in = EngineDigestTest.class.getResourceAsStream(REFERENCE)) {
+    /** The lines of {@code resource} in order (blank lines skipped), or null without it. */
+    private static List<String> reference(String resource) throws IOException {
+        try (InputStream in = EngineDigestTest.class.getResourceAsStream(resource)) {
             if (in == null) return null;
             List<String> lines = new ArrayList<>();
             try (var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -623,6 +651,7 @@ class EngineDigestTest {
     /** The digest's lines in request order, the ids unique, and a tally of the answers by kind. */
     private static final class Digest {
         final List<String> lines = new ArrayList<>();
+        final List<String> diagnostics = new ArrayList<>();
         final List<Answer> answers = new ArrayList<>();
         final Map<String, Integer> tally = new TreeMap<>();
         private final Set<String> ids = new HashSet<>();
@@ -702,6 +731,7 @@ class EngineDigestTest {
                     .append(" grade=").append(onset.coverage().grade());
             if (onset.fluid() != null) {
                 s.append(SEPARATOR).append("fluid ").append(describe(onset.fluid(), z));
+                diagnostics.add(id + SEPARATOR + cost(onset.fluid()));
                 answers.add(new Answer(id + " [onset fluid]", e.engine, onset.fluid()));
             }
             add(id, s.toString());
@@ -734,6 +764,7 @@ class EngineDigestTest {
                 return null;
             }
             add(id, describe(r, z));
+            diagnostics.add(id + SEPARATOR + cost(r));
             answers.add(new Answer(id, e.engine, r));
             count(r.status() + " " + (r.converged() ? r.classification().toString() : failureKind(r.detail())));
             var d = r.diagnostics();
@@ -803,13 +834,10 @@ class EngineDigestTest {
                 .append(" flash=").append(d.flashIterations())
                 .append(" extrapolations=").append(d.extrapolations())
                 .append(" rr=").append(d.rachfordRiceIterations())
-                .append(" kernel=").append(d.kernelEvaluations())
-                .append(" derivatives=").append(d.derivativeEvaluations())
                 .append(" newton=").append(d.newtonIterations())
                 .append(" outer=").append(d.outerIterations())
                 .append(" band=").append(d.criticalBand() ? 1 : 0)
                 .append(" balance=").append(d.coexistenceFromBalance() ? 1 : 0)
-                .append(" tm=").append(hex(d.feedTangentPlaneDistance()))
                 .append(" dlnK=").append(hex(d.lnKChange()))
                 .append(" fugacity=").append(hex(d.fugacityResidual()))
                 .append(" tmProducts=").append(hex(d.productTangentPlaneDistance()))
@@ -845,6 +873,12 @@ class EngineDigestTest {
                     .append(" iterations=").append(deposition.iterations()).append(" fluids=").append(deposition.fluidEquilibria());
         }
         return s.toString();
+    }
+
+    /** The diagnostics line of one answer: its evaluations and the feed test's tangent-plane distance. */
+    static String cost(EquilibriumResult r) {
+        var d = r.diagnostics();
+        return "kernel=" + d.kernelEvaluations() + " derivatives=" + d.derivativeEvaluations() + " tm=" + hex(d.feedTangentPlaneDistance());
     }
 
     /** A phase state's root, its molar volume, enthalpy, entropy, Gibbs energy and water share, and a fluid's ln phi over the request's species. */

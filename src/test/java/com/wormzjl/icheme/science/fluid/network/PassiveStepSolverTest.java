@@ -54,10 +54,10 @@ class PassiveStepSolverTest {
     }
     /**
      * Batch 2026-12-23-codebase-optimization: a solver at rest between two jobs holds no pass, no graph and no carried state
-     * of the last one, and its node bundles, retired, serve the next job: it builds none anew, and that job's step is a fresh
-     * solver's to the bit.
+     * of the last one, and the kernel workspaces it lent back to the model serve the next job: that job builds none anew, and
+     * its step is a fresh solver's to the bit.
      */
-    @Test void aSolverAtRestKeepsItsBundlesAndNothingOfItsLastJob() {
+    @Test void aSolverAtRestKeepsNothingOfItsLastJobAndLendsItsWorkspaces() {
         for(int component:new int[]{0,model.componentCount()-1}) {
             var graph=graph(component,false);var solver=new PassiveStepSolver(model);
             solver.replayStart(graph,null);
@@ -65,14 +65,12 @@ class PassiveStepSolverTest {
             solver.rest();
             assertNull(solver.preparedPass);assertNull(solver.acceptedEquations());assertNull(solver.constants.supplyGraph);
             assertTrue(solver.constants.inputStates.isEmpty());assertTrue(solver.carry.inputStates().isEmpty());
-            assertNotNull(solver.restingBundles);
-            for(var bundle:solver.restingBundles.decodes())if(bundle!=null)assertTrue(bundle.retired());
-            for(var bundle:solver.restingBundles.probes())if(bundle!=null)assertTrue(bundle.retired());
             var fresh=new PassiveStepSolver(model);
             solver.replayStart(next,null);fresh.replayStart(next,null);
-            var again=solver.solve(next,.1,()->{});var anew=fresh.solve(next,.1,()->{});
-            assertNull(solver.restingBundles,"the first pass took them over");
-            assertTrue(solver.preparedBuilt()<=2L*graph.reservoirs().size(),solver.preparedBuilt()+" bundles built over two jobs");
+            long built=FluidThermodynamics.Prepared.workspacesBuilt();
+            var again=solver.solve(next,.1,()->{});
+            assertEquals(built,FluidThermodynamics.Prepared.workspacesBuilt(),"the second job takes the first one's workspaces");
+            var anew=fresh.solve(next,.1,()->{});
             assertArrayEquals(anew.massFlows(),again.massFlows());
             for(int i=0;i<2;i++) {
                 assertArrayEquals(anew.inventories().get(i).moles(),again.inventories().get(i).moles());

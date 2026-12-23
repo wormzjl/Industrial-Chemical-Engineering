@@ -125,25 +125,22 @@ final class StepEquations implements SparseNewton.Equations {
      */
     private void adoptPrepared() {
         var previous=solver.preparedPass;if(previous==this)return;
-        var bundles=previous==null?solver.restingBundles:previous.handOver();
-        solver.preparedPass=this;solver.restingBundles=null;
-        if(bundles==null)return;
-        System.arraycopy(bundles.decodes(),0,cachedPrepared,0,Math.min(cachedPrepared.length,bundles.decodes().length));
-        System.arraycopy(bundles.probes(),0,probePrepared,0,Math.min(probePrepared.length,bundles.probes().length));
+        solver.preparedPass=this;if(previous==null)return;
+        System.arraycopy(previous.cachedPrepared,0,cachedPrepared,0,Math.min(cachedPrepared.length,previous.cachedPrepared.length));
+        System.arraycopy(previous.probePrepared,0,probePrepared,0,Math.min(probePrepared.length,previous.probePrepared.length));
+        previous.dropPrepared();
     }
-    /** A pass's node bundles without the pass: the decodes' ({@link #cachedPrepared}) and the probes'
-     * ({@link #probePrepared}). What a solver at rest keeps between two jobs ({@link PassiveStepSolver#rest}). */
-    record Bundles(FluidThermodynamics.Prepared[] decodes,FluidThermodynamics.Prepared[] probes) {}
-    /** This pass's bundles, which it no longer holds, nor the decode cache formed on them. */
-    private Bundles handOver() {
-        var bundles=new Bundles(cachedPrepared.clone(),probePrepared.clone());
+    /** This pass holds neither its bundles nor the decode cache formed on them. */
+    private void dropPrepared() {
         Arrays.fill(cachedStates,null);Arrays.fill(cachedTransport,null);
         Arrays.fill(cachedPrepared,null);Arrays.fill(probePrepared,null);
-        return bundles;
     }
-    /** {@link #handOver}, each bundle retired ({@link #releaseDecodeCache}): a job that ended in the middle of a pass left
-     * them live. */
-    Bundles retired(){releaseDecodeCache();return handOver();}
+    /** {@link #dropPrepared}, each bundle's kernel workspace lent back to the model: the solver is at rest ({@link PassiveStepSolver#rest}). */
+    void giveUpPrepared() {
+        for(var bundle:cachedPrepared)if(bundle!=null)bundle.giveUp();
+        for(var bundle:probePrepared)if(bundle!=null)bundle.giveUp();
+        dropPrepared();
+    }
     /** Whether this island carries the three aggregate solid moment unknowns on every node;
      * the whole-island predicate {@link PhaseLayout} is built with, evaluated once. */
     final boolean solidSupport;
@@ -1191,7 +1188,7 @@ final class StepEquations implements SparseNewton.Equations {
      * solver's next pass to take over ({@link #adoptPrepared}) or for this pass's next decode: either refills each at its
      * first use as a new bundle, so no value and no preparation count changes, and no workspace is built again each step
      * (batch 2026-11-15-fluid-step-cost, S2; before, review 8.7 (c) E2 dropped them, about two kernel workspaces a laid-out
-     * node a step). The solver's last pass keeps those workspaces between steps, the solver itself between jobs
+     * node a step). The solver's last pass keeps those workspaces between steps; between jobs the model has them
      * ({@link PassiveStepSolver#rest}).
      */
     void releaseDecodeCache() {

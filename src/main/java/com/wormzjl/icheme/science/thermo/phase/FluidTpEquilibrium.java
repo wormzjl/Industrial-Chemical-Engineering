@@ -375,6 +375,9 @@ public final class FluidTpEquilibrium {
         final double[] liquidAmounts, vaporAmounts;
         final PengRobinsonKernel.Workspace mixture;
         final PengRobinsonKernel.Evaluation first, second;
+        /** As {@link #first} and {@link #second}, without the temperature terms: the flashes' iterations, which read {@code ln phi},
+         * {@code Z} and the root count alone. */
+        final PengRobinsonKernel.Evaluation valueFirst, valueSecond;
         final TangentPlaneStability.Workspace stability;
         final CubicPhaseEvaluator.Workspace phases;
         /** The split's products: written only by a split's finish and its restatements, read as the dry core's outcome. */
@@ -493,6 +496,8 @@ public final class FluidTpEquilibrium {
             mixture = owner.kernel.newWorkspace();
             first = owner.kernel.newEvaluation();
             second = owner.kernel.newEvaluation();
+            valueFirst = owner.kernel.newEvaluationWithoutTemperatureTerms();
+            valueSecond = owner.kernel.newEvaluationWithoutTemperatureTerms();
             stability = owner.stability.newWorkspace();
             phases = owner.evaluator.newWorkspace();
             vaporState = owner.evaluator.newState();
@@ -511,8 +516,8 @@ public final class FluidTpEquilibrium {
             hessian = new double[n * n];
             factor = new double[n * n];
             direction = new double[n];
-            vaporDerivatives = owner.kernel.newDerivativesWithoutHeatCapacity();
-            liquidDerivatives = owner.kernel.newDerivativesWithoutHeatCapacity();
+            vaporDerivatives = owner.kernel.newDerivativesWithoutTemperatureTerms();
+            liquidDerivatives = owner.kernel.newDerivativesWithoutTemperatureTerms();
             slope = owner.evaluator.newDerivatives();
             active = new Crystal[owner.crystalSet.crystals.size()];
             carriedFilter = (tested, testedRoot, trial, trialRoot) -> owner.dryCore.carried.carriedTrial(tested, testedRoot, trial, trialRoot, this);

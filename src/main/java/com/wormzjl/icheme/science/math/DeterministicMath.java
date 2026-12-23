@@ -16,6 +16,7 @@ package com.wormzjl.icheme.science.math;
  * {@code double[]} constant tables per call (96 bytes) and cost the mixed-gas junction cases twice their time;
  * {@link FdlibmPow} is a transliteration of the same fdlibm {@code e_pow.c} with the tables hoisted, bitwise identical
  * to {@code StrictMath.pow} ({@code DeterministicMathTest} and {@code tools/jdk-determinism/src/PowEquivalence.java}).
+ * {@link #cos} is {@link FdlibmCos} for the same reason, bitwise {@code StrictMath.cos}.
  * {@link #pow} is {@link DeterministicPow}, a table-driven kernel in plain double arithmetic that costs half of
  * {@link FdlibmPow} and is as deterministic, within 1 ulp of fdlibm (owner decision D4 of the batch: slightly
  * different last bits are acceptable as long as every JVM computes the same ones).
@@ -56,8 +57,9 @@ public final class DeterministicMath {
         return StrictMath.hypot(x, y);
     }
 
+    /** The cosine, bitwise equal to {@code StrictMath.cos(x)} (fdlibm), without allocation below about 820,000. */
     public static double cos(double x) {
-        return StrictMath.cos(x);
+        return Math.abs(x) < FdlibmCos.END ? FdlibmCos.cos(x) : StrictMath.cos(x);
     }
 
     public static double sin(double x) {

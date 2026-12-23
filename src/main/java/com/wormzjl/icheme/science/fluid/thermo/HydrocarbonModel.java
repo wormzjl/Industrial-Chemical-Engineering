@@ -45,7 +45,16 @@ public final class HydrocarbonModel {
     private final int water;
     private final WaterShare share;
     private final ThreadLocal<WaterShare.Workspace> shareScratch;
-    private final ThreadLocal<TangentScratch> tangentScratch;
+    /** Each thread's kernel derivative block of {@link #tangent}, read whole into the tangent before the call returns. */
+    private final ThreadLocal<PengRobinsonKernel.Derivatives> tangentDerivatives;
+    /**
+     * The Peng-Robinson workspaces of this model that no evaluation holds (batch 2026-12-23-codebase-optimization): about
+     * 110 KB each at 47 compounds, lent to whoever evaluates a phase, on any thread, so a model keeps as many as were in use
+     * at once and not one per thread or per node. The last returned is lent first. A lent workspace carries nothing over:
+     * every borrower prepares it at its own temperature on its own support before it evaluates ({@link #prepare(double,
+     * TranslatedPengRobinson.Workspace, double[])}), which gives a new one's bits.
+     */
+    private final java.util.concurrent.ConcurrentLinkedDeque<TranslatedPengRobinson.Workspace> idleTerms=new java.util.concurrent.ConcurrentLinkedDeque<>();
     private final String revision;
     private final FluidDomain domain;
     private final SpinePackageData spine;
@@ -79,7 +88,7 @@ public final class HydrocarbonModel {
                     derivation.acentricFactors()[water],derivation.mathiasCopeman()[water]);
             shareScratch=ThreadLocal.withInitial(share::newWorkspace);
         } else {share=null;shareScratch=null;}
-        tangentScratch=ThreadLocal.withInitial(()->new TangentScratch(evaluator.kernel()));
+        tangentDerivatives=ThreadLocal.withInitial(()->evaluator.kernel().newDerivativesWithoutHeatCapacity());
         molecularWeights=new double[compounds.size()+1];
         for(int i=0;i<compounds.size();i++)molecularWeights[i]=propertyPackage.properties().get(propertyPackage.components().indexOf(compounds.get(i))).molecularWeight();
         int packageWater=propertyPackage.components().indexOf(CubicPhaseEvaluator.WATER);
@@ -119,6 +128,19 @@ public final class HydrocarbonModel {
     public double molecularWeight(int i) { return molecularWeights[i]; }
     public MaterialCatalog.Package propertyPackage() { return propertyPackage; }
     public TranslatedPengRobinson.Workspace prepare(double t){return translated.prepare(t);}
+    /**
+     * {@code terms} prepared at {@code t} on the compounds nonzero in conserved {@code support} (null: the whole list), whatever
+     * temperature and support its last use left: {@link #carry} and the preparation in one, so no term is formed for a
+     * compound the evaluation does not carry.
+     */
+    public void prepare(double t,TranslatedPengRobinson.Workspace terms,double[] support) {translated.prepare(t,terms,kernelSupport(support));}
+    /** A workspace no evaluation holds, in the state its last use left ({@link #prepare(double,
+     * TranslatedPengRobinson.Workspace, double[])} it before anything else); null where all are lent. Of one thread until it is {@link #giveTerms given back}. */
+    public TranslatedPengRobinson.Workspace takeTerms(){return idleTerms.pollFirst();}
+    /** A new, unprepared workspace, for a caller {@link #takeTerms} had none for. */
+    public TranslatedPengRobinson.Workspace newTerms(){return translated.newWorkspace();}
+    /** {@code terms} back for the next borrower: its holder, and every {@code Values} read from it, are done with it. One whose evaluation threw is not given back. */
+    public void giveTerms(TranslatedPengRobinson.Workspace terms){idleTerms.addFirst(terms);}
     /** The translated EOS this model evaluates. */
     TranslatedPengRobinson translated(){return translated;}
     /** Conserved component {@code i}'s ideal-gas enthalpy, J/mol, on the model's datum (water last; a wet list only for water). */
@@ -141,9 +163,13 @@ public final class HydrocarbonModel {
      * null. Set at every use by the caller that knows what it reads ({@code FluidThermodynamics.state}).
      */
     public void carry(TranslatedPengRobinson.Workspace terms,double[] support) {
-        if(support==null){terms.carryAll();return;}
+        if(support==null)terms.carryAll();else terms.carry(kernelSupport(support));
+    }
+    /** Conserved {@code support} on the kernel's basis; null for null. */
+    private double[] kernelSupport(double[] support) {
+        if(support==null)return null;
         if(support.length!=compounds.size()+1)throw new IllegalArgumentException("Fluid basis mismatch");
-        terms.carry(water>=0?support:java.util.Arrays.copyOf(support,compounds.size()));
+        return water>=0?support:java.util.Arrays.copyOf(support,compounds.size());
     }
 
     public Phase phase(double t,double p,double[] amounts,PengRobinsonKernel.Root root) {
@@ -161,12 +187,13 @@ public final class HydrocarbonModel {
     public Phase phase(double t,double p,double[] amounts,PengRobinsonKernel.Root root,TranslatedPengRobinson.Workspace terms,boolean vaporCoexists) {
         if(!Double.isFinite(t)||!Double.isFinite(p))throw new IllegalArgumentException("Fluid state is not finite");
         double[] kernel=kernelAmounts(amounts);
-        return phase(t,p,kernel,root,values(t,p,kernel,root,terms,vaporCoexists));
+        return phase(t,p,kernel,root,values(t,p,kernel,root,terms,vaporCoexists,null));
     }
-    /** The slot's root of the kernel's {@code amounts}, or the typed refusal of {@link #phase}. */
-    private TranslatedPengRobinson.Values values(double t,double p,double[] kernel,PengRobinsonKernel.Root root,TranslatedPengRobinson.Workspace terms,boolean vaporCoexists) {
+    /** The slot's root of the kernel's {@code amounts}, or the typed refusal of {@link #phase}; evaluated into {@code derivatives}
+     * where the caller differentiates it next (null: it does not). */
+    private TranslatedPengRobinson.Values values(double t,double p,double[] kernel,PengRobinsonKernel.Root root,TranslatedPengRobinson.Workspace terms,boolean vaporCoexists,PengRobinsonKernel.Derivatives derivatives) {
         TranslatedPengRobinson.Values values;
-        try{values=translated.evaluateValues(t,p,kernel,root,terms);}
+        try{values=derivatives==null?translated.evaluateValues(t,p,kernel,root,terms):translated.evaluateValues(t,p,kernel,root,terms,derivatives);}
         catch(PengRobinsonKernel.NoPhysicalRoot lost){throw RootAbsent.lost(root,t,p,lost);}
         if(vaporCoexists&&root==PengRobinsonKernel.Root.LIQUID&&values.physicalRootCount()==1&&!liquidLike(values))throw RootAbsent.liquidBesideVapour(t,p);
         return values;
@@ -200,7 +227,7 @@ public final class HydrocarbonModel {
 
     /**
      * The first-order model of one phase about a base point (ANALYTIC_JACOBIAN_PLAN.md section 3.1): the base
-     * {@link #phase} and, from one derivative evaluation of the kernel on the same root, the derivatives of the kernel
+     * {@link #phase} and, from the same kernel evaluation differentiated, the derivatives of the kernel
      * part of its volume, enthalpy and {@code ln phi} in temperature, pressure and every amount. Null where the root is
      * too close to coalescence to differentiate (the kernel's guard): the caller evaluates that phase exactly. The
      * refusals of {@link #phase} are this entry's too.
@@ -219,7 +246,8 @@ public final class HydrocarbonModel {
     public Tangent tangent(double t,double p,double[] amounts,PengRobinsonKernel.Root root,TranslatedPengRobinson.Workspace terms,boolean vaporCoexists,Tangent reuse) {
         if(!Double.isFinite(t)||!Double.isFinite(p))throw new IllegalArgumentException("Fluid state is not finite");
         double[] kernel=kernelAmounts(amounts);int n=kernel.length;
-        TranslatedPengRobinson.Values values=values(t,p,kernel,root,terms,vaporCoexists);
+        PengRobinsonKernel.Derivatives derivatives=tangentDerivatives.get();
+        TranslatedPengRobinson.Values values=values(t,p,kernel,root,terms,vaporCoexists,derivatives);
         Phase base=phase(t,p,kernel,root,values);
         double total=0;for(double x:kernel)total+=x;
         double rt=FluidThermodynamics.R*t;
@@ -237,12 +265,10 @@ public final class HydrocarbonModel {
         // Arrays.copyOf(view, n): the view's first n, zeros past its end.
         double[] logPhi=out.logPhi;int copied=Math.min(n,logPhiView.length);
         System.arraycopy(logPhiView,0,logPhi,0,copied);java.util.Arrays.fill(logPhi,copied,n,0.0);
-        TangentScratch scratch=tangentScratch.get();
-        // The same root on the kernel's own workspace, on the same support: d ln phi/dn per mole of phase, the untranslated d ln phi/dT.
-        terms.carryOnto(scratch.mixture);
-        try{evaluator.kernel().evaluateDerivatives(t,p,kernel,root,scratch.mixture,scratch.derivatives);}
+        // The evaluation above, differentiated: d ln phi/dn per mole of phase, the untranslated d ln phi/dT.
+        try{translated.differentiate(t,p,root,terms,derivatives);}
         catch(IllegalStateException coalescing){return null;}
-        double[] kernelDt=scratch.derivatives.dLogPhiDtView(),residual=scratch.derivatives.partialMolarResidualEnthalpyView();
+        double[] kernelDt=derivatives.dLogPhiDtView(),residual=derivatives.partialMolarResidualEnthalpyView();
         // Each of these is written whole below: every row i, in both branches, every column j of logPhiN.
         double[] logPhiT=out.logPhiT,logPhiP=out.logPhiP,partialEnthalpy=out.partialEnthalpy,rawPartialVolume=out.rawPartialVolume,coVolumes=out.coVolumes;
         double[][] logPhiN=out.logPhiN;
@@ -261,7 +287,7 @@ public final class HydrocarbonModel {
             logPhiP[i]=partialVolume[i]/rt-1/p;
             partialEnthalpy[i]=terms.idealGasEnthalpy(i)+residual[i]+p*c;
             rawPartialVolume[i]=partialVolume[i]-c;
-            double[] row=scratch.derivatives.dLogPhiDnRowView(i);
+            double[] row=derivatives.dLogPhiDnRowView(i);
             for(int j=0;j<n;j++)logPhiN[i][j]=row[j]/total;
             if(!Double.isFinite(logPhiT[i])||!Double.isFinite(logPhiP[i])||!Double.isFinite(partialEnthalpy[i]))throw new IllegalArgumentException("Nonfinite chemical-potential derivative");
         }
@@ -269,12 +295,6 @@ public final class HydrocarbonModel {
         System.arraycopy(kernel,0,out.n0,0,n);
         out.set(base,t,p,total,v,h,raw,b,total*dvdt,total*dvdp,total*cp,total*dhdp,dvdt,dvdp,attraction,attractionT);
         return out;
-    }
-
-    /** One thread's scratch for {@link #tangent}: the kernel's own workspace and derivative bundle. */
-    private static final class TangentScratch {
-        final PengRobinsonKernel.Workspace mixture;final PengRobinsonKernel.Derivatives derivatives;
-        TangentScratch(PengRobinsonKernel kernel){mixture=kernel.newWorkspace();derivatives=kernel.newDerivativesWithoutHeatCapacity();}
     }
 
     /**
@@ -293,16 +313,16 @@ public final class HydrocarbonModel {
         private final HydrocarbonModel model;
         private Phase base;
         private double t0,p0,total,v0,h0,raw0,b0,volumeT,volumeP,enthalpyT,enthalpyP,dvdt,dvdp,attraction,attractionT;
-        /** The tangent's storage, kept by a caller that fills it again ({@link HydrocarbonModel#tangent(double, double,
+        /** The tangent's storage ({@code share0}: the base's mole fractions), kept by a caller that fills it again ({@link HydrocarbonModel#tangent(double, double,
          * double[], PengRobinsonKernel.Root, TranslatedPengRobinson.Workspace, boolean, Tangent)}); written whole by each fill
          * and read only by this tangent's methods, so no array leaves it. */
-        private final double[] n0,attractionN,partialVolume,partialEnthalpy,rawPartialVolume,coVolumes,logPhi,logPhiT,logPhiP;
+        private final double[] n0,share0,attractionN,partialVolume,partialEnthalpy,rawPartialVolume,coVolumes,logPhi,logPhiT,logPhiP;
         private final double[][] logPhiN;
         /** {@link #at}'s water share, read there at once ({@link WaterShare#phase} zero-fills it first). */
         private final double[] share=new double[WaterShare.SIZE];
         /** Storage for {@code n} kernel compounds and {@code volumes} partial volumes, filled by {@link HydrocarbonModel#tangent}. */
         private Tangent(HydrocarbonModel model,int n,int volumes) {
-            this.model=model;n0=new double[n];attractionN=new double[n];partialVolume=new double[volumes];
+            this.model=model;n0=new double[n];share0=new double[n];attractionN=new double[n];partialVolume=new double[volumes];
             partialEnthalpy=new double[n];rawPartialVolume=new double[n];coVolumes=new double[n];
             logPhi=new double[n];logPhiT=new double[n];logPhiP=new double[n];logPhiN=new double[n][n];
         }
@@ -311,6 +331,7 @@ public final class HydrocarbonModel {
             this.base=base;this.t0=t0;this.p0=p0;this.total=total;this.v0=v0;this.h0=h0;this.raw0=raw0;this.b0=b0;
             this.volumeT=volumeT;this.volumeP=volumeP;this.enthalpyT=enthalpyT;this.enthalpyP=enthalpyP;this.dvdt=dvdt;this.dvdp=dvdp;
             this.attraction=attraction;this.attractionT=attractionT;
+            for(int i=0;i<n0.length;i++)share0[i]=n0[i]/total;
         }
         /** The exact phase at the base point. */
         public Phase base() { return base; }
@@ -335,7 +356,7 @@ public final class HydrocarbonModel {
         public double compositionShift(double[] amounts) {
             int n=n0.length;double sum=0,worst=0;
             for(int i=0;i<n;i++)sum+=amounts[i];
-            for(int i=0;i<n;i++)worst=Math.max(worst,Math.abs(amounts[i]/sum-n0[i]/total));
+            for(int i=0;i<n;i++)worst=Math.max(worst,Math.abs(amounts[i]/sum-share0[i]));
             return worst;
         }
         /** The phase of conserved {@code amounts} (water last) at {@code (t, p)}, to first order about the base. */

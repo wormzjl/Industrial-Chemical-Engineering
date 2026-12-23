@@ -177,8 +177,6 @@ public class TranslatedCubic {
         public boolean carries(int i){return mixture.carries(i);}
         /** The support as a mask never mutated ({@link PengRobinsonKernel.Workspace#supportSnapshot}); null for the whole list. */
         public boolean[] supportSnapshot(){return mixture.supportSnapshot();}
-        /** This workspace's support onto a kernel workspace of the same kernel (a derivative evaluation of the same phase). */
-        public void carryOnto(PengRobinsonKernel.Workspace target){target.carrySame(mixture);}
         private void supportChanged(){if(!Double.isNaN(temperature))owner.prepareSupport(this);}
         /** Component {@code i}'s ideal-gas heat capacity at the prepared temperature, J/(mol K) ({@link #idealGasTerms}). */
         public double idealGasHeatCapacity(int i){return heatCapacity[i];}
@@ -281,6 +279,17 @@ public class TranslatedCubic {
 
     public Workspace newWorkspace() { return new Workspace(this); }
 
+    /**
+     * {@link #prepare(double, Workspace)} on the compounds of {@code support} (nonzero where carried; null for the whole
+     * list), named before anything is prepared: only their terms are formed, once. A workspace used before gives a new
+     * one's bits, since every term it forms is its own arithmetic at this temperature.
+     */
+    public void prepare(double temperature,Workspace workspace,double[] support) {
+        if(workspace.owner!=this)throw new IllegalArgumentException("Temperature coefficients belong to another state/model");
+        workspace.temperature=Double.NaN;
+        if(support==null)workspace.carryAll();else workspace.carry(support);
+        prepare(temperature,workspace);
+    }
     /** A workspace prepared at one temperature; a solve reuses it across every composition and pressure trial. */
     public Workspace prepare(double temperature) {
         Workspace workspace=new Workspace(this);
@@ -292,6 +301,8 @@ public class TranslatedCubic {
         if(counter!=null)counter.run();
         if(workspace.owner!=this)throw new IllegalArgumentException("Temperature coefficients belong to another state/model");
         if(!Double.isFinite(temperature)||temperature<=0)throw new ThermoRefusal("Invalid coefficient temperature");
+        // A refusal below leaves the workspace unprepared, as in prepareSupport.
+        workspace.temperature=Double.NaN;
         idealGasTerms(temperature,workspace.heatCapacity,workspace.enthalpy);
         prepareCubic(temperature,workspace);
         workspace.temperature=temperature;
@@ -325,31 +336,36 @@ public class TranslatedCubic {
     /** {@link #evaluate} without the record and its two
      * array copies; the returned buffer is the workspace's own and is refilled by the next evaluation. */
     public Values evaluateValues(double temperature,double pressure,double[] amounts,PengRobinsonKernel.Root root,Workspace workspace) {
-        requireState(temperature,pressure,amounts,workspace);
-        kernel.evaluate(temperature,pressure,amounts,root,workspace.mixture,workspace.evaluation);
-        fill(temperature,pressure,workspace,workspace.evaluation,workspace.values);
-        return workspace.values;
+        return evaluateValues(temperature,pressure,amounts,root,workspace,workspace.evaluation);
     }
     /**
-     * {@link #evaluateValues(double, double, double[], PengRobinsonKernel.Root, Workspace)} and the kernel's derivative
-     * block of the same root from the same evaluation ({@link PengRobinsonKernel#differentiatePrepared}): the kernel
-     * evaluates the state once, into {@code derivatives.evaluation()}, and the values are filled before the derivatives,
-     * so a refusal comes from the same check as the two calls made apart. {@code derivatives} belongs to this model's kernel.
+     * {@link #evaluateValues(double, double, double[], PengRobinsonKernel.Root, Workspace)} whose kernel evaluation is
+     * {@code derivatives}' own, so that {@link #differentiate} adds the derivatives of the same root without evaluating the
+     * state again: the values are filled, and refused, before anything is differentiated. {@code derivatives} belongs to
+     * this model's kernel and carries the temperature terms.
      */
     public Values evaluateValues(double temperature,double pressure,double[] amounts,PengRobinsonKernel.Root root,Workspace workspace,
                                  PengRobinsonKernel.Derivatives derivatives) {
+        return evaluateValues(temperature,pressure,amounts,root,workspace,derivatives.evaluation());
+    }
+    private Values evaluateValues(double temperature,double pressure,double[] amounts,PengRobinsonKernel.Root root,Workspace workspace,
+                                  PengRobinsonKernel.Evaluation evaluation) {
         requireState(temperature,pressure,amounts,workspace);
-        PengRobinsonKernel.Evaluation evaluation=derivatives.evaluation();
         kernel.evaluate(temperature,pressure,amounts,root,workspace.mixture,evaluation);
         fill(temperature,pressure,workspace,evaluation,workspace.values);
-        kernel.differentiatePrepared(temperature,pressure,root,workspace.mixture,derivatives);
         return workspace.values;
     }
+    /**
+     * The kernel's derivative block ({@link PengRobinsonKernel#differentiatePrepared}) of the state the preceding
+     * {@link #evaluateValues(double, double, double[], PengRobinsonKernel.Root, Workspace, PengRobinsonKernel.Derivatives)}
+     * evaluated on {@code workspace} into the same {@code derivatives}; the workspace has only been read since. The values stay readable.
+     */
+    public void differentiate(double temperature,double pressure,PengRobinsonKernel.Root root,Workspace workspace,
+                              PengRobinsonKernel.Derivatives derivatives) {
+        kernel.differentiatePrepared(temperature,pressure,root,workspace.mixture,derivatives);
+    }
     public Phase evaluate(double temperature,double pressure,double[] amounts,PengRobinsonKernel.Root root,Workspace workspace) {
-        requireState(temperature,pressure,amounts,workspace);
-        kernel.evaluate(temperature,pressure,amounts,root,workspace.mixture,workspace.evaluation);
-        fill(temperature,pressure,workspace,workspace.evaluation,workspace.values);
-        return workspace.values.phase();
+        return evaluateValues(temperature,pressure,amounts,root,workspace).phase();
     }
 
     private void requireState(double temperature,double pressure,double[] amounts,Workspace workspace) {

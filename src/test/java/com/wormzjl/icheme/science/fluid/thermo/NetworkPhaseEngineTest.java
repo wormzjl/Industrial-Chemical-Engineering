@@ -55,6 +55,44 @@ class NetworkPhaseEngineTest {
                 new Case("supercritical CH4, 400 K, 10 MPa (vapour-like)", 400, 1e7, pure(methane, 40, 0)));
     }
 
+    /**
+     * Batch 2026-12-23-codebase-optimization: the engine lends its workspaces, one per request. Four threads flash the cases
+     * in different orders on one model, so a workspace passes between threads and between feeds; every state is the one
+     * a model that answered nothing before gives, and the engine ends with at most one workspace per thread.
+     */
+    @Test
+    void lentWorkspacesCarryNothingBetweenThreads() throws Exception {
+        var cases = cases();
+        List<FluidThermodynamics.State> expected = new ArrayList<>();
+        for (var c : cases) expected.add(FluidTestSupport.networkModel().flashTP(c.t(), c.p(), c.overall(), () -> {}));
+        int threads = 4;
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try {
+            List<java.util.concurrent.Future<?>> runs = new ArrayList<>();
+            for (int thread = 0; thread < threads; thread++) {
+                int shift = thread;
+                runs.add(pool.submit(() -> {
+                    for (int k = 0; k < 2 * cases.size(); k++) {
+                        int at = (shift % 2 == 0 ? k + 3 * shift : 5 * cases.size() - k - shift) % cases.size();
+                        var c = cases.get(at);
+                        var state = model.flashTP(c.t(), c.p(), c.overall(), () -> {});
+                        var reference = expected.get(at);
+                        assertEquals(Double.doubleToLongBits(reference.volume()), Double.doubleToLongBits(state.volume()), c.name());
+                        assertEquals(Double.doubleToLongBits(reference.enthalpy()), Double.doubleToLongBits(state.enthalpy()), c.name());
+                        assertArrayEquals(reference.vaporAmountsView(), state.vaporAmountsView(), c.name());
+                        assertArrayEquals(reference.liquidAmountsView(), state.liquidAmountsView(), c.name());
+                        assertArrayEquals(reference.aqueousAmountsView(), state.aqueousAmountsView(), c.name());
+                    }
+                }));
+            }
+            for (var run : runs) run.get();
+        } finally {
+            pool.shutdownNow();
+        }
+        int idle = model.phaseEngine().idleWorkspaces();
+        assertTrue(idle >= 1 && idle <= threads, idle + " workspaces");
+    }
+
     @Test
     void theNetworkFlashStatesTheEnginesAnswerWithTheNetworksOwnEvaluations() {
         for (var c : cases()) {

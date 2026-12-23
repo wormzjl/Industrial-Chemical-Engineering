@@ -191,7 +191,9 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
   compile gives a side its deposit in whole steps of 5e-5 m²K/W (`HeatSides.heatSide(..., fouling)`); at 0 every law is
   the clean one, bit for bit. A radiant and an exhaust coil read no film, so their deposit acts on the passage alone.
 - **Sampling** (`HeatCurve.sample`): 16 divisions, a phase change bisected to `BOUNDARY_KELVIN`, segments refined while
-  the midpoint lies more than 0.2 K off the chord, at most 512 knots.
+  the midpoint lies more than 0.2 K off the chord, at most 512 knots. A division whose two ends both lie within 0.2 K of
+  the chord of their neighbours takes no midpoint (`refined`): that reads no flash and is the stricter test. A set point's
+  enthalpy at another pressure is one flash (`specificEnthalpy`), not a curve.
 - **The march** (`HeatCurve.march`): dh/dA = −h_film(h)(T(h) − T_wall)/ṁ integrated exactly on each segment (a
   partial-fraction integral, its limits through `DeterministicMath.log1p` and `expm1`); the stream approaches the wall and
   never crosses it.

@@ -90,10 +90,10 @@ final class TwoPhaseFlash {
         // The stability test's stationary point seeds one side of the split: the lighter one the vapour.
         double[] trial = feed.trialComposition();
         System.arraycopy(trial, 0, w.trial, 0, count);
-        kernel.evaluate(t, w.pressure, trial, feed.trialRoot(), w.mixture, w.first);
-        kernel.evaluate(t, w.pressure, material.amounts, feed.feedRoot(), w.mixture, w.second);
+        kernel.evaluate(t, w.pressure, trial, feed.trialRoot(), w.mixture, w.valueFirst);
+        kernel.evaluate(t, w.pressure, material.amounts, feed.feedRoot(), w.mixture, w.valueSecond);
         w.kernelEvaluations += 2;
-        w.trialIsVapour = w.first.compressibility() > w.second.compressibility();
+        w.trialIsVapour = w.valueFirst.compressibility() > w.valueSecond.compressibility();
         Arrays.fill(w.logK, 0.0);
         double seedDistance = 0.0;
         for (int a = 0; a < material.presentCount; a++) {
@@ -232,10 +232,10 @@ final class TwoPhaseFlash {
     private int finishSplit(double t, Feed material, Workspace w) {
         // Each product's WP7c label from the root lowerGibbsRoot chose (no further kernel call): both liquid-like and
         // denser than the cubic's critical volume is a liquid-liquid split (P3 WP7d; the volume guard P3 WP11).
-        Root liquidRoot = lowerGibbsRoot(t, w.liquidAmounts, Root.LIQUID, w.liquidLogPhi, w);
+        Root liquidRoot = lowerGibbsRoot(t, w.liquidAmounts, Root.LIQUID, w.liquidLogPhi, w.first, w.second, w);
         w.liquidProductDenseLiquidLike = PhaseIdentification.denseLiquidLike(w.chosen, t, w.pressure);
         PhaseState liquid = evaluator.evaluate(t, w.pressure, w.liquidAmounts, liquidRoot, w.phases, w.liquidState);
-        Root vapourRoot = lowerGibbsRoot(t, w.vaporAmounts, Root.VAPOR, w.vaporLogPhi, w);
+        Root vapourRoot = lowerGibbsRoot(t, w.vaporAmounts, Root.VAPOR, w.vaporLogPhi, w.first, w.second, w);
         w.vapourProductDenseLiquidLike = PhaseIdentification.denseLiquidLike(w.chosen, t, w.pressure);
         PhaseState vapour = evaluator.evaluate(t, w.pressure, w.vaporAmounts, vapourRoot, w.phases, w.vaporState);
         w.ownSplit = true;
@@ -293,9 +293,9 @@ final class TwoPhaseFlash {
         Arrays.fill(w.trialVapor, 0.0);
         Arrays.fill(w.trialLiquid, 0.0);
         // d_i = ln f_i of the feed on its stability root, over the pressure.
-        kernel.evaluate(t, w.pressure, material.z, feed.feedRoot(), w.mixture, w.first);
+        kernel.evaluate(t, w.pressure, material.z, feed.feedRoot(), w.mixture, w.valueFirst);
         w.kernelEvaluations++;
-        double[] feedLogPhi = w.first.logFugacityCoefficientsView();
+        double[] feedLogPhi = w.valueFirst.logFugacityCoefficientsView();
         for (int a = 0; a < material.presentCount; a++) {
             int i = material.present[a];
             w.reference[i] = DeterministicMath.log(material.z[i]) + feedLogPhi[i];
@@ -554,9 +554,9 @@ final class TwoPhaseFlash {
         w.derivativeEvaluations++;
         if (out.evaluation().physicalRootCount() > 1) {
             Root other = vapourSide ? Root.LIQUID : Root.VAPOR;
-            kernel.evaluate(t, w.pressure, amounts, other, w.mixture, w.second);
+            kernel.evaluate(t, w.pressure, amounts, other, w.mixture, w.valueSecond);
             w.kernelEvaluations++;
-            if (residualGibbs(w.second, amounts) < residualGibbs(out.evaluation(), amounts)) {
+            if (residualGibbs(w.valueSecond, amounts) < residualGibbs(out.evaluation(), amounts)) {
                 kernel.evaluateDerivatives(t, w.pressure, amounts, other, w.mixture, out);
                 w.kernelEvaluations++;
                 w.derivativeEvaluations++;
@@ -660,19 +660,31 @@ final class TwoPhaseFlash {
         return w.liquidMinor ? w.k[i] - w.liquidFraction * d : 1.0 + w.vapourFraction * d;
     }
 
-    /** Evaluates {@code composition} on its lower-Gibbs root (the preferred one at a tie), copying its {@code ln phi}. */
+    /** {@link #lowerGibbsRoot(double, double[], Root, double[], PengRobinsonKernel.Evaluation, PengRobinsonKernel.Evaluation, Workspace)}
+     * for a caller that reads {@code ln phi}, {@code Z} and the root alone: {@code w.chosen} then holds no temperature terms. */
     Root lowerGibbsRoot(double t, double[] composition, Root preferred, double[] logPhi, Workspace w) {
+        return lowerGibbsRoot(t, composition, preferred, logPhi, w.valueFirst, w.valueSecond, w);
+    }
+
+    /**
+     * Evaluates {@code composition} on its lower-Gibbs root (the preferred one at a tie), copying its {@code ln phi}. The
+     * evaluations go into {@code first} and {@code second}, the chosen one into {@code w.chosen}: the workspace's own
+     * {@code first} and {@code second} where the caller labels the phase from it ({@link PhaseIdentification} reads
+     * {@code da/dT}).
+     */
+    private Root lowerGibbsRoot(double t, double[] composition, Root preferred, double[] logPhi,
+                                PengRobinsonKernel.Evaluation first, PengRobinsonKernel.Evaluation second, Workspace w) {
         double p = w.pressure;
-        kernel.evaluate(t, p, composition, preferred, w.mixture, w.first);
+        kernel.evaluate(t, p, composition, preferred, w.mixture, first);
         w.kernelEvaluations++;
-        PengRobinsonKernel.Evaluation chosen = w.first;
+        PengRobinsonKernel.Evaluation chosen = first;
         Root root = preferred;
-        if (w.first.physicalRootCount() > 1) {
+        if (first.physicalRootCount() > 1) {
             Root other = preferred == Root.LIQUID ? Root.VAPOR : Root.LIQUID;
-            kernel.evaluate(t, p, composition, other, w.mixture, w.second);
+            kernel.evaluate(t, p, composition, other, w.mixture, second);
             w.kernelEvaluations++;
-            if (residualGibbs(w.second, composition) < residualGibbs(w.first, composition)) {
-                chosen = w.second;
+            if (residualGibbs(second, composition) < residualGibbs(first, composition)) {
+                chosen = second;
                 root = other;
             }
         }
