@@ -341,19 +341,11 @@ public final class HydroDieselRig extends HydroUnitRig {
         // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
         out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
         }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
-        // The purifier's feed opens twofold a cycle from 0.01 kg/s once its product is taken. Asked for its whole flow at once the compressor starves, runs up to its
-        // highest speed and trips on the first full gas; and the beds would take the oil on a fraction of their hydrogen. So it is raised by the same factor, each
-        // time the purifier gives the share, and the oil waits for the whole.
-        for (int part = 32; part >= 1; part /= 2) {
-            double share = 1.0 / part;
-            boolean first = part == 32;
-            out.add(new HydroUnitStart.Step(first ? "wash water on, recycle compressor on 1/32 of its flow" : part == 1 ? "recycle compressor on its flow" : "recycle compressor on 1/" + part + " of its flow", () -> {
-                drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true);
-                if (first) flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
-            }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && product() >= REACHED * share * streams.get(HydroUnit.RECYCLE).mass()
-                    && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this::product, PATIENCE));
-        }
+        out.add(new HydroUnitStart.Step("wash water on", () -> flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS), () -> true, this::status, null, PATIENCE));
+        out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true), () -> driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME, () -> product() / streams.get(HydroUnit.RECYCLE).mass(),
+                () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
+        out.add(HydroUnitStart.hydrogenBeforeOil(() -> reactor() == null ? 0 : reactor().hydrogenKilogramsPerSecond(), () -> REACHED * streams.get(HydroUnit.HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
             drive(HydroUnit.CHARGE_PUMP, HydroUnit.START_SHARE * FEED_VOLUME, true);
@@ -456,10 +448,23 @@ public final class HydroDieselRig extends HydroUnitRig {
         return sum;
     }
 
-    /** What the unit keeps, kg: the two drums' contents, the stripper's accounts and the coke on the catalyst, which the oil gives and which a fresh bed takes up fast. */
+    /** What the unit keeps, kg, by where: the two drums' contents, the accounts at the reactor's, the purifier's and the stripper's ports, and the coke on the
+     * catalyst, which the oil gives and which a fresh bed takes up fast. */
+    public Map<String, Double> parts() {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) out.put(tag, state(tag) == null ? 0 : state(tag).mass());
+        var topology = plant.world.powerTopology();
+        var reactor = topology.reactor(tools.fluidId(unit(HydroUnit.REACTOR)));
+        var purifier = topology.purifier(tools.fluidId(unit(HydroUnit.PURIFIER)));
+        out.put(HydroUnit.REACTOR, reactor == null ? 0 : accounts(reactor.accounts()));
+        out.put(HydroUnit.PURIFIER, purifier == null ? 0 : accounts(purifier.accounts()));
+        if (stripper) out.put("T-301", columnHeld());
+        out.put("coke", coke());
+        return out;
+    }
+
+    /** The sum of {@link #parts}, kg. */
     public double held() {
-        double sum = coke() + (stripper ? columnHeld() : 0);
-        for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) sum += state(tag) == null ? 0 : state(tag).mass();
-        return sum;
+        return parts().values().stream().mapToDouble(Double::doubleValue).sum();
     }
 }

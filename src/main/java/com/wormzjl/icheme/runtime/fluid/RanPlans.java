@@ -20,7 +20,8 @@ import java.util.Set;
  * reactor, boiler or compressor giving anything at any edit: a side line switched on again filled its tee with its own fluid,
  * 625 kg of water where 0.05 kg stood. So the fill reads each outlet port's fluid, and the law of each device the edit leaves
  * alone, as they last ran; of a device it does change, only the flow the engine sets. The compiled graph keeps its own
- * boundaries and laws; only its junctions come back filled. What never ran gives nothing, as before.
+ * boundaries and laws; only its junctions come back filled. A device the edit touches, or one that never ran, starts as the
+ * facts state it, as before.
  */
 final class RanPlans {
     private RanPlans() {

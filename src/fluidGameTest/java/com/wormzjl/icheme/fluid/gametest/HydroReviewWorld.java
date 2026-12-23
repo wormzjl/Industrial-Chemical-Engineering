@@ -240,7 +240,8 @@ public final class HydroReviewWorld {
         if (!(hydrogen >= .95)) out.add("hydrogen " + hydrogen);
         if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
         double closure = (rig.imbalance() - w.in - (rig.held() - w.held)) / (rig.booked(HydroUnit.FEED) - w.taken);
-        IChemE.LOGGER.info("hydro_review closure={} of the feed, kept {} kg of which coke {} kg", closure, rig.held() - w.held, rig.coke() - w.coke);
+        IChemE.LOGGER.info("hydro_review closure={} of the feed, in less out {} kg, kept {} kg of which coke {} kg", closure, rig.imbalance() - w.in, rig.held() - w.held, rig.coke() - w.coke);
+        IChemE.LOGGER.info("hydro_review holds {} kg; no stock: lines {} kg with {} kg of sulfur, booked elsewhere {} kg", rig.parts(), rig.inLines(), rig.sulfurInLines(), rig.elsewhere());
         if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
         if (rig.stripper) {
             double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - w.opened), diesel = (w.diesel - rig.booked(HydroDieselRig.PRODUCT)) / seconds, naphtha = (w.naphtha - rig.booked(HydroDieselRig.NAPHTHA)) / seconds;

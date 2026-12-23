@@ -109,6 +109,13 @@ public class HydroUnitRig {
         }
     }
 
+    /** A trip: automated shutoff valve {@code shutoff} shuts for good once the flow read on the pipe {@code meter} falls under {@code low}, kg/s, while it is armed; from a controller box. */
+    private record Trip(String shutoff, BlockPos meter, double low, BlockPos box) {
+        String reading() {
+            return shutoff + " flow";
+        }
+    }
+
     /** A drum's boot, drained by a program on a shutoff valve: open over {@code high} percent of the boot's depth, shut under {@code low}. */
     private record Boot(String drum, String shutoff, double low, double high, BlockPos box) {
     }
@@ -130,6 +137,7 @@ public class HydroUnitRig {
     private final List<FeedLevel> feeds = new ArrayList<>();
     private final List<DriveLevel> driveLevels = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
+    private final List<Trip> trips = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
 
     public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
@@ -232,6 +240,12 @@ public class HydroUnitRig {
     /** A fired heater; its fuel line's bore is the sizes' ({@link HydroUnit.Fire}). */
     public Vessel heater(String tag, Heading front, int x, int z) {
         return place(tag, sized.shape(tag).withFront(front), x, 0, z);
+    }
+
+    /** An air cooler with its bundle {@code support} m up: a condenser over the drum its condensate runs down to. */
+    public Vessel cooler(String tag, Heading front, int support, int x, int z) {
+        var built = sized.shape(tag);
+        return place(tag, EquipmentShape.designed(built.kind(), built.diameter(), built.tangentLength(), front, support, built.bank()), x, 0, z);
     }
 
     /** An air cooler. */
@@ -411,6 +425,11 @@ public class HydroUnitRig {
      * outlet's, with a metered valve on it, shut until {@link #flow} sets it. The two lines stand already.
      */
     public void bypass(String name, String inlet, String outlet, double bore) {
+        valve(name, name, link(name, inlet, outlet, bore), Duty.FLOW, 0);
+    }
+
+    /** A line {@code name} of bore {@code bore} from the line {@code inlet}, near its end, onto the line {@code outlet}, near its start; both stand already. Its second pipe, straight and free for a valve. */
+    public BlockPos link(String name, String inlet, String outlet, double bore) {
         var from = lines.get(inlet);
         for (int i = from.size() - 1 - RUN; i >= RUN; i--) {
             if (!clear(from, i)) continue;
@@ -432,11 +451,10 @@ public class HydroUnitRig {
                     continue;
                 }
                 tees.add(at);
-                valve(name, name, at.relative(side, 2), Duty.FLOW, 0);
-                return;
+                return at.relative(side, 2);
             }
         }
-        throw new IllegalStateException("No bypass " + name + " from " + inlet + " to " + outlet);
+        throw new IllegalStateException("No line " + name + " from " + inlet + " to " + outlet);
     }
 
     // ---- the valves and their controls ----------------------------------------------------------------------------------
@@ -562,6 +580,32 @@ public class HydroUnitRig {
         }
     }
 
+    /**
+     * A trip on automated shutoff valve {@code shutoff}: a flowmeter on the line {@code line}, on the clear pipe nearest its end, shuts
+     * the valve once it reads under {@code low}, kg/s. The valve stays shut until the trip is switched off and on again. A
+     * controller box at the offset ({@code x}, 0, {@code z}). Off, the valve stands open; on by {@link #arm}.
+     */
+    public void trip(String shutoff, String line, double low, int x, int z) {
+        if (valves.get(shutoff).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(shutoff + " is no shutoff valve");
+        var path = lines.get(line);
+        for (int i = path.size() - 2; i >= 1; i--) {
+            if (!clear(path, i) || !open(path, i)) continue;
+            tees.add(path.get(i));
+            trips.add(new Trip(shutoff, path.get(i), low, box(x, z)));
+            return;
+        }
+        throw new IllegalStateException("No clear pipe for a flowmeter on " + line);
+    }
+
+    /** The trips of {@link #trip}, armed or not: an operator's switch, whose off also resets them. */
+    public void arm(boolean on) {
+        for (var t : trips) {
+            var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(t.box());
+            var draft = ControlExamples.trip(readings.get(t.reading()), tools.id(valves.get(t.shutoff()).at()), t.low(), on);
+            YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(draft, true));
+        }
+    }
+
     /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
     public void install() {
         valves.forEach((name, v) -> {
@@ -607,12 +651,19 @@ public class HydroUnitRig {
                 readings.put(c.reading(), probe);
                 YardKit.panel(plant, c.box(), Direction.NORTH, false);
             }
+            for (var t : trips) {
+                var meter = YardKit.fit(plant, t.meter(), Sensor.Kind.FLOW, t.reading());
+                if (meter == null) throw new IllegalStateException("No flowmeter for " + t.shutoff());
+                readings.put(t.reading(), meter);
+                YardKit.panel(plant, t.box(), Direction.NORTH, false);
+            }
             fitted = true;
         }
         for (var l : levels) if (!wired(l.drum() + " level", unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
         for (var l : feeds) if (!wired(l.drum() + " level", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
         for (var b : boots) if (!wired(b.drum() + " boot", unit(b.drum()).controller(), valves.get(b.shutoff()).at(), b.box())) return false;
         for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
+        for (var t : trips) if (!wired(t.reading(), t.meter(), valves.get(t.shutoff()).at(), t.box())) return false;
         for (var l : driveLevels) {
             var driver = plant.world.shafts().driverOf(tools.fluidId(unit(l.pump())));
             if (!wired(l.drum() + " level", driver == null ? null : tools.drivePort(driver.id()), l.pump() + "'s drive", unit(l.drum()).controller(), l.box())) return false;
@@ -837,11 +888,20 @@ public class HydroUnitRig {
 
     /** The sulfur bound in drum {@code tag}'s oil, a mass share of its liquid oil; NaN where none is held. */
     public double boundSulfur(String tag) {
-        return boundSulfur(tools.fluidId(unit(tag)));
+        return bound(tag, "sulfur");
+    }
+
+    /** What drum {@code drum}'s oil holds of {@code tag} (sulfur, nitrogen), bound in it: a mass share of its liquid oil; NaN where none is held. */
+    public double bound(String drum, String tag) {
+        return bound(tools.fluidId(unit(drum)), tag);
     }
 
     /** {@link #boundSulfur(String)} of the network's node {@code id}: a vessel's, or a unit's port. */
     double boundSulfur(long id) {
+        return bound(id, "sulfur");
+    }
+
+    private double bound(long id, String tag) {
         for (var snapshot : plant.world.diagnosticSnapshots())
             for (var node : snapshot.graph().reservoirs()) {
                 if (node.id() != id || node.empty()) continue;
@@ -851,7 +911,7 @@ public class HydroUnitRig {
                 var oil = node.state().liquidAmounts();
                 double kilograms = 0;
                 for (int c = 0; c < oil.length; c++) kilograms += oil[c] * mass[c];
-                return kilograms > 0 ? held.total(model.indexOf("sulfur")) / kilograms : Double.NaN;
+                return kilograms > 0 ? held.total(model.indexOf(tag)) / kilograms : Double.NaN;
             }
         return Double.NaN;
     }
@@ -869,26 +929,49 @@ public class HydroUnitRig {
     /** By boundary, what its last interval that moved something carried: the sulfur in its oil and its hydrogen sulfide's, kg/kg of the stream. */
     private final Map<Long, double[]> sulfur = new HashMap<>();
 
-    /** Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick. */
+    /**
+     * Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick.
+     * An edit runs a network to its tick and replaces it before the next call, so each interval is booked as it is published too:
+     * U-300's feed switched off ran 55 ticks that way, 250 kg of oil. The network that replaces another of the same lines carries
+     * its last interval on, so what a boundary moved is booked by the boundary's own last tick.
+     */
     public void book() {
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
+        if (!watching) plant.world.observe((snapshots, timings) -> book(snapshots));
+        watching = true;
+        var now = plant.world.diagnosticSnapshots();
+        book(now);
+        var ids = now.stream().map(com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot::id).collect(java.util.stream.Collectors.toSet());
+        bookedTo.keySet().retainAll(ids);
+        crossed.keySet().retainAll(ids);
+    }
+
+    private boolean watching;
+    /** By boundary, the last tick booked. */
+    private final Map<Long, Long> crossedTo = new HashMap<>();
+
+    private void book(List<com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot> snapshots) {
+        for (var snapshot : snapshots) {
             var result = snapshot.lastResult().orElse(null);
             long to = snapshot.clock().committedTick();
-            if (result == null || !(result.advancedSeconds() > 0) || Long.valueOf(to).equals(bookedTo.put(snapshot.id(), to))) continue;
+            if (result == null || !(result.advancedSeconds() > 0) || to <= bookedTo.getOrDefault(snapshot.id(), Long.MIN_VALUE)) continue;
+            bookedTo.put(snapshot.id(), to);
             var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
             var rates = new HashMap<Long, Double>();
+            var fresh = new java.util.HashSet<Long>();
+            for (var b : result.boundaries()) if (to > crossedTo.getOrDefault(b.nodeId(), Long.MIN_VALUE)) fresh.add(b.nodeId());
+            for (long node : fresh) crossedTo.put(node, to);
             for (var b : result.boundaries()) {
                 var n = b.moles();
                 double kilograms = 0;
                 for (int c = 0; c < n.length; c++) kilograms += n[c] * mass[c];
                 rates.merge(b.nodeId(), kilograms / result.advancedSeconds(), Double::sum);
+                if (!fresh.contains(b.nodeId())) continue;
                 total.merge(b.nodeId(), kilograms, Double::sum);
+                if (com.wormzjl.icheme.runtime.fluid.UnitPorts.owner(b.nodeId()) == 0 && ends.values().stream().noneMatch(at -> tools.id(at) == b.nodeId())) elsewhere.merge(b.kind().name(), kilograms, Double::sum);
             }
             crossed.put(snapshot.id(), rates);
             carried(snapshot.id(), result, rates);
         }
-        bookedTo.keySet().removeIf(id -> plant.world.diagnosticSnapshots().stream().noneMatch(s -> s.id() == id));
-        crossed.keySet().retainAll(bookedTo.keySet());
     }
 
     /** By boundary, each tag it gave the plant (above 0) or took since the first {@link #book}, kg. */
@@ -914,7 +997,7 @@ public class HydroUnitRig {
     public String footprint() {
         int west = Integer.MAX_VALUE, east = Integer.MIN_VALUE, north = Integer.MAX_VALUE, south = Integer.MIN_VALUE, top = 0;
         var cells = new ArrayList<BlockPos>(plant.devices);
-        for (var unit : units.values()) for (var c : com.wormzjl.icheme.science.equipment.ShapeRasterizer.layout(unit.shape()).shell()) cells.add(unit.origin().offset(c.x(), c.y(), c.z()));
+        for (var unit : plant.structures) for (var c : com.wormzjl.icheme.science.equipment.ShapeRasterizer.layout(unit.shape()).shell()) cells.add(unit.origin().offset(c.x(), c.y(), c.z()));
         for (var cell : cells) {
             var at = cell.subtract(plant.base);
             west = Math.min(west, at.getX());
@@ -924,6 +1007,35 @@ public class HydroUnitRig {
             top = Math.max(top, at.getY());
         }
         return "x " + west + ".." + east + " z " + north + ".." + south + " height " + top;
+    }
+
+    /** What the nozzles' accounts of the reactor or purifier {@code tag} hold, kg: taken from its lines and not yet worked, or worked and not yet given. */
+    public double accounts(String tag) {
+        long id = tools.fluidId(unit(tag));
+        var reactor = plant.world.powerTopology().reactor(id);
+        var purifier = plant.world.powerTopology().purifier(id);
+        var held = reactor != null ? reactor.accounts() : purifier != null ? purifier.accounts() : List.<com.wormzjl.icheme.runtime.fluid.DesalterUnit.Held>of();
+        var weights = model().molecularWeights();
+        double sum = 0;
+        for (var nozzle : held) {
+            var moles = nozzle.account().moles();
+            for (int c = 0; c < moles.length; c++) sum += moles[c] * weights[c];
+        }
+        return sum;
+    }
+
+    /** What the lines' junctions hold in all, kg: the buffers of the network's nodes that are no vessel. */
+    public double buffers() {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots())
+            for (var node : snapshot.graph().reservoirs()) if (node.junction() && !node.empty() && !node.inventory().placeholder()) sum += node.state().mass();
+        return sum;
+    }
+
+    /** What the purifier {@code tag} gives, kg/s; 0 before its first cycle. */
+    public double purified(String tag) {
+        var view = plant.world.view(tools.fluidId(unit(tag)));
+        return view == null || view.purifier() == null ? 0 : view.purifier().product();
     }
 
     /** The coke on reactor {@code tag}'s catalyst, kg. */
@@ -967,6 +1079,44 @@ public class HydroUnitRig {
         var s = sulfur.get(tools.id(ends.get(stream)));
         return s == null ? Double.NaN : s[1];
     }
+
+    /** What {@code accounts} hold, kg: a unit's ports keep a cycle's flow or more between its networks and its own cycle. */
+    double accounts(List<com.wormzjl.icheme.runtime.fluid.DesalterUnit.Held> accounts) {
+        var mass = plant.world.model().molecularWeights();
+        double sum = 0;
+        for (var held : accounts) {
+            var n = held.account().moles();
+            for (int c = 0; c < n.length; c++) sum += n[c] * mass[c];
+        }
+        return sum;
+    }
+
+    /** What the lines' junctions hold, kg: no stock, filled and dropped by an edit unbooked (owner's decision D46). */
+    public double inLines() {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+            for (var node : snapshot.graph().reservoirs()) if (node.junction()) for (int c = 0; c < mass.length; c++) sum += node.inventory().moles()[c] * mass[c];
+        }
+        return sum;
+    }
+
+    /** The sulfur bound in what the lines' junctions hold, kg. */
+    public double sulfurInLines() {
+        double sum = 0;
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var tags = plant.world.diagnosticModel(snapshot.id()).tagModel();
+            for (var node : snapshot.graph().reservoirs()) if (node.junction()) sum += (node.inventory().tags() != null ? node.inventory().tags() : tags.defaults(node.inventory().moles())).total(tags.indexOf("sulfur"));
+        }
+        return sum;
+    }
+
+    /** By kind, what the networks booked anywhere but at a supply, a sink or a unit's port, kg: a junction's mint, a vent, a flush. */
+    public Map<String, Double> elsewhere() {
+        return elsewhere;
+    }
+
+    private final Map<String, Double> elsewhere = new java.util.TreeMap<>();
 
     /** What the plant's column holds in its accounts, kg; 0 while it stands. */
     public double columnHeld() {
@@ -1022,6 +1172,12 @@ public class HydroUnitRig {
         var r = plant.world.registrations().get(id);
         if (r == null || r.spec().purifier() == null) throw new IllegalStateException(tag + " is not registered");
         plant.world.edit(id, r.revision(), r.device(), r.spec().withPurifier(new FluidDeviceSpec.Purifier(pressure)));
+    }
+
+    /** What purifier {@code tag} gives, kg/s; 0 before its first cycle. */
+    public double product(String tag) {
+        var view = plant.world.view(tools.fluidId(unit(tag)));
+        return view == null || view.purifier() == null ? 0 : view.purifier().product();
     }
 
     /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */
