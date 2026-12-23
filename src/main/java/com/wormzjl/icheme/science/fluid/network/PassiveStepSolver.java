@@ -2641,9 +2641,11 @@ public final class PassiveStepSolver {
      * <p>The start modes leave every flow valve open, and a solve's passes then regulate those that pass more than their set. So
      * does the mint (batch 2026-12-23-test-world-hydroprocessing, fault 16): it takes the balance again with the valves so moved
      * ({@link DeviceModes#heldToTheirSets}) until none moves. Before, a gas loop's feed line was filled with 233 kg/s of oil
-     * through a valve set to 22.7, and held 1.5 mol of hydrogen per kg for the 11 it carries. After {@link #MINT_ROUNDS} rounds
-     * the last one stands. A balance that does not converge moves them too, on the lines' laws between its last ends: wide-open
-     * valves can be why it fails. The balance decides the pressure valves itself. */
+     * through a valve set to 22.7, and held 1.5 mol of hydrogen per kg for the 11 it carries. A balance that does not
+     * converge moves them too, on the lines' laws between its last ends: wide-open valves can be why it fails. The last balance
+     * that converged stands, within {@link #MINT_ROUNDS} rounds; where none did, the first, as before: a unit's gas loop held to
+     * 0.6 kg/s of make-up ended its second balance with lines at 0.33 bar beside a drum at 47, and its first step stalled there.
+     * The balance decides the pressure valves itself. */
     Mint balanceStarts(PassiveNetwork graph) {
         var built=graph;
         // Round 0 from what reaches each junction ({@link BalanceStart#supplierSeeds}); the balance solves the pressures from there.
@@ -2661,12 +2663,11 @@ public final class PassiveStepSolver {
         if(graph.pipes().stream().anyMatch(pipe->pipe.control() instanceof FlowControl.Mover)){boolean[] refused=InletPhase.decide(model,graph,null,0);for(int i=0;i<refused.length;i++)if(refused[i]){closed[i]=true;modes.set(i,FlowControl.Mode.INLET_WRONG_PHASE);}}
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
         var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
-        BitSet stands=null;
-        for(int round=0;;round++) {
-            if(stands==null)stands=ControlConstraints.standing(graph);
-            if(!devices.heldToTheirSets(start,modes,closed,stands))break;
+        var stands=ControlConstraints.standing(graph);var last=start;
+        for(int round=0;devices.heldToTheirSets(last,modes,closed,stands);round++) {
             if(round==MINT_ROUNDS){LOGGER.log(System.Logger.Level.WARNING,"A fill's flow valves still move after "+MINT_ROUNDS+" rounds: "+modes);break;}
-            start=balance.balanceStart(graph,modes,closed,null,()->{},null);
+            last=balance.balanceStart(graph,modes,closed,null,()->{},null);
+            if(last.converged())start=last;
         }
         var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];FluidThermodynamics.State ambient=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
