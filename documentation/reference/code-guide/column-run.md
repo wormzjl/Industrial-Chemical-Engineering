@@ -140,13 +140,13 @@ a product or a utility side after one cycle plus how late its island is. The bat
   nothing. A cycle's first tick is the next multiple of `CYCLE_TICKS`, staggered by the unit's id; it is scheduled on
   `IslandScheduler.Kind.COLUMN_CYCLE`. `booked` only records that a port's island booked while a cycle was due; a cycle
   never runs inside an island's materialisation.
-- A cycle wakes a neighbour only where it moved what the neighbour's last plan read (`woken`, called for every port and
-  utility side at the end of each cycle, `levels`): by more than `UnitCut.DEADBAND`, the thousandth the cut units use
+- A cycle wakes a neighbour only where it moved what the neighbour's last plan read (at the end of each cycle, `levels`:
+  `IslandCoordinator.portPlanned` for a port, as the cut units' ports, `woken` for a utility side): by more than `UnitCut.DEADBAND`, the thousandth the cut units use
   (`UnitCut.moved`). A plan's read is state of its island (`IslandCoordinator.portRead`, saved with it), so a rest
   outlives a load and slow drift adds up against the plan the island rests on. What is compared:
-  - an inlet: its mass target (`inletTarget`);
-  - an outlet: its give rate (`giveRate`), and whether the generator its island holds may stand for the plan of the coming
-    cycle (`stands`, by the solver's own `PassiveStepSolver.stands`, below; any solid counts as moved);
+  - an inlet: its mass target (`inletTarget`), unless its line brings less than both: the valve is wide open under either;
+  - an outlet: its rate, whether its account covers another cycle, and whether the generator its island holds may stand for
+    the plan of the coming cycle (the solver's own `PassiveStepSolver.stands`, below; any solid counts as moved);
   - a utility side: the heat the cycle hands it (`handed`, the arithmetic of `heatRead` and `owed` as of the cycle).
   A new table, an island that read nothing yet and a side whose unit stopped (`refresh`) wake without a comparison.
 - A resting line's flow is frozen within a thousandth of the column's, so an account drifts slowly and wakes its island
@@ -194,11 +194,12 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
 - `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature).
   `PassiveStepSolver.ports` runs after `sizeJunctionHoldups` and before `couple`: it restates an outlet's generator
-  unless it `stands`: no solids, and its shares, tags and enthalpy the plan's. For a plan its unit does not watch that is
-  to 1e-12 and `ENTHALPY_DEADBAND`. A column's is `watched` (asked again after every cycle), so it stands within
+  unless it `stands`: no solids, and its shares, tags and enthalpy the plan's. For a plan that takes its whole account that
+  is to 1e-12 and `ENTHALPY_DEADBAND`. A column's, a desalter's, a boiler's and a reactor's say what share they take
+  (`PortPlan.taken`; asked again after every cycle), so they stand within
   `VALVE_DEADBAND`: a component within a thousandth of itself or one part in a million of the moles (`TRACE_SHARE`), a tag
   on a carrier within a thousandth or 1e-9 of the mass (`StockContents.TRACE`), the enthalpy within a thousandth of R T,
-  while the account holds twice over what the slice takes of each part. The account is debited by what the island books, so
+  while the account covers what the slice takes of each part. The account is debited by what the island books, so
   the difference stays in the account. By enthalpy it flashes at the PH equilibrium's temperature (the planned one where that does not converge), and sets the valve to `ControlValve(MASS_FLOW, …, COLUMN_SENSOR, …)`. A target within
   `VALVE_DEADBAND` of the standing one stays; a target of 0 always applies. A valve that bounds two columns takes the
   lower plan. `IslandCoordinator.sameControl` counts a planned regulator and the valve's own `FlowControl.Valve` of the
@@ -507,4 +508,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `43cffbebb`, 2026-12-22. The wakes and the standing outlet (batch 2026-12-23-engine-rest-rhythm): `a020a85a2`, 2026-12-23.
+**Snapshot:** `43cffbebb`, 2026-12-22. The wakes and the standing outlet (batch 2026-12-23-engine-rest-rhythm): `a020a85a2`, 2026-12-23. The outlets, ports and gas of batch 2026-12-23-desalter-rest: `81782fc93`, 2026-12-23.

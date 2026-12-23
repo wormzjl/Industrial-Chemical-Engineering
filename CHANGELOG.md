@@ -15,6 +15,14 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ## [Unreleased]
 
+### Changed
+
+- A desalter runs with gas in its crude (batch `2026-12-23-desalter-rest`; owner 2026-12-23: "the desalter should be able to operate with gas, the oil outlet is on the top anyway"): gas that comes with the crude, or forms at the held pressure, leaves with the oil through the top outlet, and the electric field stays on. Before, any gas switched the field off and the status read "Gassing".
+
+### Fixed
+
+- A steady desalter's lines come to rest instead of being solved every 5 s (batch `2026-12-23-desalter-rest`; owner 2026-12-23: "Fix the desalter"): in the column test world its crude, wash water and brine lines rest about nine tenths of the time once settled, and the desalted-crude line through the preheat train more than half. Boilers' steam and reactors' effluent follow the same outlet rule. A column's feed line no longer wakes when the limit of a wide-open feed valve moves. A control loop's new feed or wash set reaches a desalter's valve up to 5 s later. A unit loaded with every line at rest starts again at once.
+
 ## [0.44.8] - 2026-12-23
 
 ### Changed
