@@ -29,6 +29,24 @@ public final class HydroUnitStart {
     public record Step(String name, Runnable act, BooleanSupplier reached, Supplier<String> missing, DoubleSupplier progress, int patience) {
     }
 
+    /**
+     * The step every unit's start takes before its oil: the reactor's hydrogen port takes {@code needed}, kg/s, over {@link #STANDS}
+     * ticks on end. {@code port} is read at the port itself, whatever compressor, purifier or make-up stands ahead of it, and the
+     * unit's hydrogen lines stand at their running sets before it: a flow that a start's larger make-up gives does not last.
+     */
+    public static Step hydrogenBeforeOil(DoubleSupplier port, DoubleSupplier needed, Supplier<String> missing, HydroUnitRig rig, int patience) {
+        long[] from = {-1};
+        return new Step("the reactor's hydrogen port on its flow, before any oil", () -> from[0] = -1, () -> {
+            long now = rig.plant.world.onlineTick();
+            if (!(port.getAsDouble() >= needed.getAsDouble())) from[0] = -1;
+            else if (from[0] < 0) from[0] = now;
+            return from[0] >= 0 && now - from[0] >= STANDS;
+        }, () -> "hydrogen " + port.getAsDouble() + " of " + needed.getAsDouble() + " kg/s; " + missing.get(), port, patience);
+    }
+
+    /** Three cycles of a unit: the port's reading is a cycle's. */
+    private static final int STANDS = 300;
+
     private final String unit;
     private final List<Step> steps;
     private final HydroUnitRig rig;

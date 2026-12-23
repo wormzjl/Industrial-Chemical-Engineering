@@ -814,8 +814,9 @@ The runs used patched copies of the engine's classes under `tmp/p1/f12/`; `src` 
 
 ## P4r. U-300's plant in the game
 
-Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself, runs to the sheet's numbers and takes two upsets, with no held island. One part of that is still
-**scratch**: fault 9's prototype K+R (`0df14408e`). Faults 14, 16 and 18 are built here. On the committed engine, before faults 16 and 18, the start stalled; it was not run again with them and without K+R.
+Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself and runs to the sheet's numbers. Faults 14, 16 and 18 are built here. With them the
+**committed engine** runs the whole review for the first time, but after the feed's outage K-301 needs some 19,000 ticks to come back: fault 9 is still open. With its prototype K+R (`0df14408e`, scratch, since
+withdrawn) both upsets pass at once.
 
 **Added**
 - `HydroUnitRig`: the pieces a unit is laid from (equipment, lines, tees, valves with their meters, level loops, boots, bypasses, a purifier, supplies, readings, the booked mass balance).
@@ -835,8 +836,13 @@ Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas
   The motors of K-401, K-501 and K-502 need the same check. It gives 104 kW at 493 rpm (83 kW without X-301). With 20 % spare that is 125 kW, so 160 kW stays.
 - A-301 holds 45 C by its own outlet control. With none it cooled to 33 C.
 - The make-up and the wash water stand open behind shut valves from the start. Hot gas from the filling (140 C) is swept out through the purge before K-301 starts.
-- K-301 is raised in steps, 1/32 of its flow and then twofold, each time X-301 gives the share; the oil waits for the whole. X-301 opens twofold a cycle from 0.01 kg/s. Asked for all of its flow at once,
-  K-301 starved, ran up to 1,200 rpm and tripped at 709 kW on the first full gas. The steps take as long (2,270 ticks), and it does not trip.
+- K-301 is raised in steps, 1/32 of its flow and then twofold, each time X-301 gives the share. Asked for all of its flow at once, K-301 starved, ran up to 1,200 rpm and tripped at 709 kW on the first full gas.
+- **The reading that serves is X-301's product flow, for each step, not for the start itself.** X-301 gives nothing while nothing takes its product (read: its feed's bound is what its line takes), so K-301 has to
+  turn first.
+- **What holds the start:** the steps take some 2,000 ticks (2,270 with K+R). X-301's own law needs 600 of them. The rest is K-301: some 400 ticks until the first gas comes, then its speed, and X-301 cuts its feed back at
+  each step to what K-301 took. The drum's pressure is not it: D-301 stands at its set throughout. K-301 shows its current limit meanwhile, mostly at 15 to 80 kW.
+- **Oil goes in only on hydrogen**, a step every unit can take (`HydroUnitStart.hydrogenBeforeOil`): the reactor's hydrogen port has 90 % of the sheet's flow for three cycles on end, read at the port. The
+  make-up stands at its running set before it, since the filling's larger make-up alone gives 0.55 kg/s for the 0.51 needed.
 - D-302's level is held by what T-301 takes, from a controller box cabled to both.
 
 **Measured** (factor 4, faults 16 and 18 built, K+R as scratch, `review-hydro-diesel`, one run)
@@ -856,11 +862,18 @@ Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas
   because the outage's oil washes out D-301, D-302 and T-301's accounts in turn.
 - **Wash water off and back:** D-301 no lower than 46.84 bar, K-301 at full flow. After the return D-301's oil holds up to 22 ppm of sulfur for some 1,800 ticks, over the 10 asked; the diesel stays under it. Why was not
   looked into.
-- **One report does not close:** the first with the feed's return misses 22 % of that report's feed, some 600 kg. Candidate, not measured: `held` counts the drums, T-301 and the coke but not the accounts at
-  R-301's ports, which fill again then; one cycle of feed is 456 kg.
+- **Mass closes exactly.** The first report after the feed's return missed 22 %. The cause was the reading, in three parts (measured): the accounts at R-301's ports, 572 kg, were not counted; an edit runs a network
+  to its tick and replaces it before the next reading, 258 kg of supplies at the feed's end; and the network that replaces another carries its last interval on, 9 kg twice. With all three every
+  report of the start and the feed's outage and return closes within 1e-6 of the feed. T-301's own totals close within 0.011 kg in 85 t. The table's row is of the old reading.
 - **Coke.** Fresh catalyst takes 0.33 kg/s of the oil at first, because the catalyst ages some 17 times faster than the process. That is why the products are 1.5 % under the sheet. The mass balance counts it.
 - **Sulfur at R-301's nozzle rises with the catalyst's age, not with hydrogen sulfide.** Measured: from tick 7,400 to 21,300 the oil's sulfur goes from 0.05 to 0.085 ppm (sheet: 0.06), the zones' activity from 0.985 to
   0.899, and the hydrogen sulfide in D-301's gas stands at 6,000 ppm, then 5,800. At the run's end it is 0.145 ppm at an activity of 0.83.
+
+**The same review on the committed engine** (no K+R, one run)
+- Start: one hold at tick 4,646, as the first oil goes in; the network runs again at the next try. D-301 47.00 bar, diesel 20.9 to 21.0 kg/s, 7.7 falling to 4.5 ppm, naphtha 1.32.
+- Feed off and back: D-301 no lower than 46.50 bar, but K-301 falls to 135 rpm at its current limit. R-301 gets 0.12 to 0.2 kg/s of hydrogen for its 0.51, and creeps back over some 19,000 ticks. The diesel's sulfur reaches
+  1,750 ppm. No bed over 341 C.
+- Wash water off and back: D-301 no lower than 46.50 bar.
 
 **The wash water's upset on the two forms of fault 9** (whole unit before X-301 and before faults 16 and 18, factor 4)
 
@@ -891,23 +904,32 @@ Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas
 - Built, in `ControlConstraints.settled`: the row that gives way is one that then ends under its own set, and it is a port's inlet or of the same rank. A column's outlet yields to its own rank alone, as before.
 - One case more than the brief: a player's valve that the others would fix below zero goes in before the inlet that asks for more than comes. Without it a branched outlet left that valve at a negative flow.
 
-**Open: a dead-end pipe added to the running loop** (`HydroLoopWorldTest`'s rig, factor 4; it has no unit port)
-- The fill's balance runs every flow valve wide open: 233 kg/s of oil for a set of 22.7. The feed line fills with 1.5 mol of hydrogen per kg; it carries 11.
-- Form V, scratch, not built: in that balance, a valve that passes more than its set regulates. It would go in `PassiveStepSolver.balanceStarts`. It had no test run.
+**Fault 16's second cause, built (`b7a240935`, `837c976d1`): a fill holds its flow valves to their sets**
+- Expected: a dead-end pipe added to the running loop leaves the feed line its 11 mol of hydrogen per kg. Found: 1.5. The fill's balance ran every flow valve wide open: 233 kg/s of oil for a set of 22.7.
+- Built, in `PassiveStepSolver.balanceStarts`: the balance is taken again with each valve moved by the rule a solve's passes use, now one statement in `DeviceModes.flowValve`. A turbine's nozzle is left as it was.
+- **Rounds:** at most four. Two valves never took turns. One valve did, on balances that do not converge: the make-up's, into an empty drum. So a regulating valve opens only on a balance that converged. With that the bound was
+  not reached once in the picks.
+- **Only a balance that converged replaces the first one.** Held to its make-up of 0.6 kg/s, U-300's gas loop ended its second balance with lines at 0.33 bar beside a drum at 47 and was held at the next step. Why that balance fails
+  was not looked into.
+- **Pressure valves: not the same fault.** The balance decides them itself, by the passes' rule. Measured: a purge set to 47 bar stands shut with the drum at 46.3, and open with it at 47.4; the loop's junctions keep the drum's pressure.
 
-| D-301 lowest, bar | Before | Fault 16 | Fault 16 and V | Fault 16 and K+R |
+| D-301 lowest, bar, factor 4 | Before | Fault 16, ports | and valves | Ports and K+R |
 |---|---|---|---|---|
-| Dead-end pipe added | 28.9 | 28.9 | 42.2 | 42.1 |
+| Dead-end pipe added | 28.9 | 28.9 | 43.0 | 42.1 |
 | Wash water off and on | 42.0 | 42.0 | 42.0 | 42.6 |
-| Oil off | 12.3 | 12.3 | 12.3 | 41.1 |
+| Oil off (fault 9's) | 12.3 | 12.3 | 12.3 | 41.1 |
 
-At factor 1 fault 12 holds the rig at tick 5,303, before any upset, so nothing is measured there.
+With faults 10 and 12 fixed the loop also runs at factor 1. There, with both parts of fault 16: dead-end pipe 45.9 bar, wash water 47.1, oil off 35.2.
 
 **Tests.** Since `390581dd6`: 74 tests in 20 classes. For fault 14: 390 classes, 2,762 tests; one failed on its own bound, which was too tight, and passed when mended. Since the merge `1a60c76fa`: 33 tests in
 14 classes, of which `HydroLoopWorldTest` fails with fault 12's message, as before. For faults 16 and 18 together: 578 classes, all pass but `HydroLoopWorldTest`, with the same message. No reference moved. No `FULL` line.
-The merge itself had no run of its own.
+Then once more over the merge `1a60c76fa`, the batch's faults 10 to 12, and faults 16 and 18 with the valves (since `ee4cd5d78`): 6,535 tests, one failed, `LanguageFilesTest`, which waits for the translation commit.
+`HydroLoopWorldTest` is green. No asserted reference moved. `fluidSolverRegression` is due and waits for the final lane.
 
-**Not verified.** The reviews on the final form of fault 9. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
+**The 68 watch seeds, once, at `11d694447`:** 63 run clean; 60 on the stored lane of `main`. Cold 226 and 514 and coking 6, 279 and 621 hold, the same five as with faults 10 and 12 alone. No fill reached the bound of four
+rounds.
+
+**Not verified.** The reviews on the final form of fault 9. Why the oil in D-301 holds up to 22 ppm of sulfur after the wash water's return. Aged catalyst (1,000 h) in the plant. A closed bypass was built and joined once, never opened. Nothing was seen in a client.
 
 ## Faults 12 and 10, built, and the floor of the sulfur band (P1's thread, 2026-12-24)
 

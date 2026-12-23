@@ -354,6 +354,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                     && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this::product, PATIENCE));
         }
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
+        out.add(HydroUnitStart.hydrogenBeforeOil(() -> reactor() == null ? 0 : reactor().hydrogenKilogramsPerSecond(), () -> REACHED * streams.get(HydroUnit.HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
             drive(HydroUnit.CHARGE_PUMP, HydroUnit.START_SHARE * FEED_VOLUME, true);
@@ -456,10 +457,23 @@ public final class HydroDieselRig extends HydroUnitRig {
         return sum;
     }
 
-    /** What the unit keeps, kg: the two drums' contents, the stripper's accounts and the coke on the catalyst, which the oil gives and which a fresh bed takes up fast. */
+    /** What the unit keeps, kg, by where: the two drums' contents, the accounts at the reactor's, the purifier's and the stripper's ports, and the coke on the
+     * catalyst, which the oil gives and which a fresh bed takes up fast. */
+    public Map<String, Double> parts() {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) out.put(tag, state(tag) == null ? 0 : state(tag).mass());
+        var topology = plant.world.powerTopology();
+        var reactor = topology.reactor(tools.fluidId(unit(HydroUnit.REACTOR)));
+        var purifier = topology.purifier(tools.fluidId(unit(HydroUnit.PURIFIER)));
+        out.put(HydroUnit.REACTOR, reactor == null ? 0 : accounts(reactor.accounts()));
+        out.put(HydroUnit.PURIFIER, purifier == null ? 0 : accounts(purifier.accounts()));
+        if (stripper) out.put("T-301", columnHeld());
+        out.put("coke", coke());
+        return out;
+    }
+
+    /** The sum of {@link #parts}, kg. */
     public double held() {
-        double sum = coke() + (stripper ? columnHeld() : 0);
-        for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) sum += state(tag) == null ? 0 : state(tag).mass();
-        return sum;
+        return parts().values().stream().mapToDouble(Double::doubleValue).sum();
     }
 }
