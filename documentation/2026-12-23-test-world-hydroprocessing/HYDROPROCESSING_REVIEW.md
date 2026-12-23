@@ -626,11 +626,11 @@ With the drum and the purge set to 146 bar, the compressor's flow set as a share
 
 | Compressor | Feed taken | Purge | Drum |
 |---|---|---|---|
-| 90 % | 2.37 kg/s | 0.25 kg/s | 146.000 bar |
+| 90 %, still settling | 2.37 kg/s | 0.26 kg/s | 146.000 bar |
 | 70 % | 1.86 kg/s | 0.80 kg/s | 146.000 bar |
 | back to 90 % | 2.40 kg/s | 0.27 kg/s | 146.000 bar |
 
-No hold and no swing in any of the three.
+No hold and no swing in any of the three. While the drum still settles its gas moves a little every cycle, so most cycles ask a table (24 in 26 cycles at 70 %, 11 in 26 back at 90 %).
 
 ### The page, the plant sheet and the saves
 
@@ -650,4 +650,8 @@ No hold and no swing in any of the three.
 
 ### Tests
 
-@TESTS@
+Run on this package with the batch branch (main 0.44.10) merged in: the 1,085 lines `affected.mjs select` named since `3daa57b23`, after a first run of the 1,127 since `b7af8d499`. One test fails:
+`HydroLoopWorldTest`, fault 12, red until the step is mended.
+
+The first run also found the adsorber's layout without its new revision (`EquipmentLayoutGoldenTest`) and a tutorial line of over 14 words (`TutorialTextTest`). Both are fixed and passed in the second.
+GameTest batches `hydro-purifier` and `hydro-reactor` pass, before the merge. `PurifierWorldTest` (12 s) runs in `holdGates`. `LanguageFilesTest` and `UnitTextTest` wait for the translation commit.
