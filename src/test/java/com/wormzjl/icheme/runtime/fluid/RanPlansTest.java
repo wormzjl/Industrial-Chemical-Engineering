@@ -1,0 +1,106 @@
+package com.wormzjl.icheme.runtime.fluid;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
+import com.wormzjl.icheme.science.fluid.network.PipeResistance;
+import com.wormzjl.icheme.science.fluid.network.PortPlan;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** What a rebuilt island's junctions fill on (batch 2026-12-23-test-world-hydroprocessing, fault 16): a unit's outlet port feeds a line, a water supply joins it at a tee. */
+class RanPlansTest {
+    private static final FluidThermodynamics MODEL = FluidTestSupport.networkModel();
+    private static final long PORT = UnitPorts.identity(7, 0, true), VALVE = 11, TEE = 12, SUPPLY = 13, SINK = 14, FRAME = 15;
+    private static final int WATER = MODEL.components().indexOf("Water"), HYDROGEN = MODEL.components().indexOf("Hydrogen");
+
+    /** The line: the port's valve set to {@code port}, kg/s, its generator on {@code gives}; the supply's valve to {@code water}, kg/s; a frame that moves {@code frame}, m³/s, off the tee. */
+    private static PassiveNetwork line(String gives, double port, double water, double frame) {
+        var nodes = List.of(node(PORT, gives, 50e5, PassiveNetwork.NodeKind.GENERATOR), node(VALVE, "Water", 50e5, PassiveNetwork.NodeKind.JUNCTION), node(TEE, "Water", 50e5, PassiveNetwork.NodeKind.JUNCTION),
+                node(SUPPLY, "Water", 52e5, PassiveNetwork.NodeKind.GENERATOR), node(SINK, "Water", 45e5, PassiveNetwork.NodeKind.VOID), node(FRAME, "Water", 50e5, PassiveNetwork.NodeKind.JUNCTION));
+        return new PassiveNetwork(nodes, List.of(pipe(1, 0, 2, port(port)), pipe(2, 3, 1, new FlowControl.Passive()), pipe(3, 1, 2, valve(water)),
+                pipe(4, 2, 5, new FlowControl.Passive()), pipe(5, 5, 4, new FlowControl.Compressor(frame, 3, true, .2, 0))));
+    }
+
+    private static PassiveNetwork.Reservoir node(long id, String fluid, double pressure, PassiveNetwork.NodeKind kind) {
+        double[] n = new double[MODEL.componentCount()];
+        n[MODEL.components().indexOf(fluid)] = 1;
+        return new PassiveNetwork.Reservoir(id, 0, MODEL.flashTP(313.15, pressure, n, () -> {
+        }), kind);
+    }
+
+    private static PassiveNetwork.Pipe pipe(long id, int first, int second, FlowControl law) {
+        return new PassiveNetwork.Pipe(id, first, second, new PipeResistance.Geometry(5, .1, .000045, 0), law);
+    }
+
+    private static FlowControl.ControlValve port(double kilograms) {
+        return FlowControl.ControlValve.port().withMassTarget(kilograms);
+    }
+
+    private static FlowControl.ControlValve valve(double kilograms) {
+        return new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, kilograms, new UUID(1, 1), 1);
+    }
+
+    private static PassiveNetwork seen(PassiveNetwork built, PassiveNetwork ran, Set<Long> edited) {
+        return RanPlans.asRan(built, MODEL, List.of(new RanPlans.Ran(ran, MODEL)), edited);
+    }
+
+    private static double target(PassiveNetwork graph, int pipe) {
+        return ((FlowControl.ControlValve) graph.pipes().get(pipe).control()).massTarget();
+    }
+
+    /** The compile's port is shut on water and its frame at rest: the fill sees the hydrogen the port gave, its flow and the frame's. */
+    @Test
+    void theFillSeesThePortAndTheFrameAsTheyRan() {
+        var seen = seen(line("Water", 0, 1, 0), line("Hydrogen", .6, .7, .15), Set.of());
+        assertEquals(.6, target(seen, 0));
+        assertEquals(PortPlan.COLUMN_SENSOR, ((FlowControl.ControlValve) seen.pipes().getFirst().control()).sensor());
+        assertTrue(seen.reservoirs().getFirst().inventory().moles()[HYDROGEN] > 0, "the port's hydrogen");
+        assertEquals(.15, ((FlowControl.Compressor) seen.pipes().get(4).control()).requestedVolumeFlow());
+    }
+
+    /** A valve the edit leaves alone keeps its controller's order; the one it changes takes its new set, and a frame it changes still moves what its shaft gave it. */
+    @Test
+    void anEditedDeviceTakesItsNewSet() {
+        var built = line("Water", 0, 1, 0);
+        var ran = line("Hydrogen", .6, .7, .15);
+        assertEquals(.7, target(seen(built, ran, Set.of()), 2), "left alone: the order it ran on");
+        var edited = seen(built, ran, Set.of(VALVE, FRAME, PORT));
+        assertEquals(1, target(edited, 2), "changed: its new set");
+        assertEquals(.6, target(edited, 0), "a port's flow is its unit's");
+        assertEquals(.15, ((FlowControl.Compressor) edited.pipes().get(4).control()).requestedVolumeFlow());
+    }
+
+    /** With no island before it, or one that ran nothing else, the compiled graph itself is filled. */
+    @Test
+    void whatNeverRanGivesNothing() {
+        var built = line("Water", 0, 1, 0);
+        assertSame(built, RanPlans.asRan(built, MODEL, List.of(), Set.of()));
+        var minted = RanPlans.mint(built, MODEL, List.of(), Set.of());
+        assertEquals(0, minted.reservoirs().get(2).inventory().moles()[HYDROGEN]);
+    }
+
+    /** The junctions come back filled, with the port's hydrogen in the tee; every boundary and law stays the compile's. */
+    @Test
+    void onlyTheJunctionsComeBack() {
+        var built = line("Water", 0, 1, 0);
+        var minted = RanPlans.mint(built, MODEL, List.of(new RanPlans.Ran(line("Hydrogen", .6, .7, .15), MODEL)), Set.of());
+        assertEquals(built.pipes(), minted.pipes());
+        var boundaries = new ArrayList<PassiveNetwork.Reservoir>();
+        for (int i = 0; i < built.reservoirs().size(); i++) {
+            if (!built.reservoirs().get(i).junction()) assertSame(built.reservoirs().get(i), minted.reservoirs().get(i));
+            else boundaries.add(minted.reservoirs().get(i));
+        }
+        for (var junction : boundaries) assertTrue(junction.inventory().moles()[WATER] + junction.inventory().moles()[HYDROGEN] > 0, "filled: " + junction.id());
+        assertTrue(minted.reservoirs().get(2).inventory().moles()[HYDROGEN] > 0, "the tee holds the port's hydrogen");
+    }
+}

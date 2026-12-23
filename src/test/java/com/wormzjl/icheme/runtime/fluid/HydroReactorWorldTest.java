@@ -223,6 +223,11 @@ final class HydroReactorWorldTest {
     }
 
     private static Rig rig(Bench bench, List<CatalystState> states) {
+        return rig(bench, states, 1);
+    }
+
+    /** As {@link #rig(Bench, List)}, its effluent's line {@code pipes} long. */
+    private static Rig rig(Bench bench, List<CatalystState> states, int pipes) {
         var w = new EventPathWorld();
         w.reactors();
         w.runTo(100);
@@ -254,8 +259,8 @@ final class HydroReactorWorldTest {
         var north = PhysicalFluidTopology.Direction.NORTH;
         w.place(0, Y, 1, Kind.PIPE, north, bench.quench().bore());
         w.place(0, Y, 2, Kind.GENERATOR, north, source(w, bench.quench().stream()), bench.quench().bore());
-        w.place(0, Y, -1, Kind.PIPE, north, bench.effluentBore());
-        w.place(0, Y, -2, Kind.VOID, north, new FluidDeviceSpec(1, 623.15, bench.voidPressure(), bench.hydrogen().stream().amounts()), bench.effluentBore());
+        for (int z = 1; z <= pipes; z++) w.place(0, Y, -z, Kind.PIPE, north, bench.effluentBore());
+        w.place(0, Y, -pipes - 1, Kind.VOID, north, new FluidDeviceSpec(1, 623.15, bench.voidPressure(), bench.hydrogen().stream().amounts()), bench.effluentBore());
         return new Rig(bench, w, id, booked, totals);
     }
 
@@ -502,6 +507,66 @@ final class HydroReactorWorldTest {
         rig.w().runTo(18_000);
         assertEquals(early, allKept(rig), "bytes kept at tick 18,000 against tick 6,000");
         assertTrue(early <= 32 * 1024, "R-301 keeps " + early + " bytes");
+    }
+
+    /**
+     * Fault 16: a water supply tees into R-301's effluent, is switched off and on again. Its return finds the reactor giving, so
+     * the line's junctions hold what they held and the void gets the water's own flow; filled on the water alone they held
+     * 156 kg of it, which the void then got.
+     */
+    @Test
+    void aSideSupplySwitchedOnAgainTakesItsShareOfTheLine() throws Exception {
+        var bench = diesel();
+        var rig = rig(bench, fresh(bench), 8);
+        var w = rig.w();
+        double set = HydroUnit.WASH_FLOW * w.model.molecularWeights()[w.model.components().indexOf("Water")];
+        var west = PhysicalFluidTopology.Direction.WEST;
+        w.place(1, Y, -5, Kind.PIPE, west, .05);
+        w.place(2, Y, -5, Kind.VALVE, west, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, set, new UUID(7, 9), 1), null, .05);
+        w.place(3, Y, -5, Kind.PIPE, west, .05);
+        double[] water = new double[w.model.components().size()];
+        water[w.model.components().indexOf("Water")] = 1;
+        long supply = w.place(4, Y, -5, Kind.GENERATOR, west, new FluidDeviceSpec(1, 313.15, 52e5, water), .05);
+        w.runTo(w.ledger.onlineTick() + 2_000);
+        double held = line(rig)[1];
+        assertEquals(set, line(rig)[0], .02 * set, "the water passes");
+        supplied(w, supply, false);
+        w.runTo(w.ledger.onlineTick() + 600);
+        supplied(w, supply, true);
+        double extra = 0, junctions = 0;
+        long read = -1;
+        for (long end = w.ledger.onlineTick() + 600; w.ledger.onlineTick() < end; ) {
+            w.tick();
+            var now = line(rig);
+            if (now[2] == read) continue;
+            read = (long) now[2];
+            extra += (now[0] - set) * now[3];
+            junctions = Math.max(junctions, now[1]);
+        }
+        assertTrue(w.held.isEmpty(), "no held island: " + w.held);
+        System.out.printf(java.util.Locale.ROOT, "HYDRO_REACTOR side supply back: %.2f kg of water over its own flow, junctions at most %.1f kg for %.1f%n", extra, junctions, held);
+        assertTrue(extra <= 5, "the void gets " + extra + " kg of water over the supply's flow");
+        assertTrue(junctions <= 1.25 * held, "the junctions hold at most " + junctions + " kg, " + held + " before");
+        assertEquals(set, line(rig)[0], .02 * set, "the water passes again");
+    }
+
+    private static void supplied(EventPathWorld w, long supply, boolean on) {
+        var r = w.registry.registrations().get(supply);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(supply, new WorldTopologyLedger.Registration(r.device().withGeneratorEnabled(on), r.spec(), r.revision() + 1))), w.ledger.nextIdentity(), null);
+    }
+
+    /** The effluent's line over its last interval: the water it gives its void, kg/s, what its junctions hold, kg, the tick it ended at and its length, s. */
+    private static double[] line(Rig rig) {
+        long island = rig.w().registry.portOwner(ReactorCut.identity(rig.id(), ReactorCut.Nozzle.EFFLUENT, true));
+        var snapshot = rig.w().coordinator.observe(island);
+        var model = rig.w().coordinator.model(island);
+        var mass = model.molecularWeights();
+        int water = model.components().indexOf("Water");
+        double out = 0, held = 0;
+        var last = snapshot.lastResult().orElse(null);
+        if (last != null && water >= 0) for (var b : last.boundaries()) if (b.moles()[water] < 0) out -= b.moles()[water] * mass[water] / last.advancedSeconds();
+        for (var node : snapshot.graph().reservoirs()) if (node.junction()) for (int c = 0; c < mass.length; c++) held += node.inventory().moles()[c] * mass[c];
+        return new double[]{out, held, snapshot.clock().committedTick(), last == null ? 0 : last.advancedSeconds()};
     }
 
     private static long allKept(Rig rig) {
