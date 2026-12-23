@@ -2621,6 +2621,9 @@ public final class PassiveStepSolver {
         takes.records.addAll(seeded.takeRecords());
         return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
     }
+    /** The balances the mint takes again at most as its flow valves are held to their sets ({@link #balanceStarts}). */
+    private static final int MINT_ROUNDS=4;
+    private static final System.Logger LOGGER=System.getLogger(PassiveStepSolver.class.getName());
     /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
      * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}). */
     record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders){}
@@ -2633,7 +2636,14 @@ public final class PassiveStepSolver {
      * takes the balance's state. A junction built on a fluid is decided as if built on the ambient ({@link NetworkReduction#ambient};
      * batch 2026-12-08-flow-valve-pocket-hold, O4): every undriven junction is a placeholder on the ambient.
      * The test world's crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6) stood at the range's
-     * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water. */
+     * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water.
+     *
+     * <p>The start modes leave every flow valve open, and a solve's passes then regulate those that pass more than their set. So
+     * does the mint (batch 2026-12-23-test-world-hydroprocessing, fault 16): it takes the balance again with the valves so moved
+     * ({@link DeviceModes#heldToTheirSets}) until none moves. Before, a gas loop's feed line was filled with 233 kg/s of oil
+     * through a valve set to 22.7, and held 1.5 mol of hydrogen per kg for the 11 it carries. After {@link #MINT_ROUNDS} rounds
+     * the last one stands. A balance that does not converge moves them too, on the lines' laws between its last ends: wide-open
+     * valves can be why it fails. The balance decides the pressure valves itself. */
     Mint balanceStarts(PassiveNetwork graph) {
         var built=graph;
         // Round 0 from what reaches each junction ({@link BalanceStart#supplierSeeds}); the balance solves the pressures from there.
@@ -2651,6 +2661,13 @@ public final class PassiveStepSolver {
         if(graph.pipes().stream().anyMatch(pipe->pipe.control() instanceof FlowControl.Mover)){boolean[] refused=InletPhase.decide(model,graph,null,0);for(int i=0;i<refused.length;i++)if(refused[i]){closed[i]=true;modes.set(i,FlowControl.Mode.INLET_WRONG_PHASE);}}
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
         var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
+        BitSet stands=null;
+        for(int round=0;;round++) {
+            if(stands==null)stands=ControlConstraints.standing(graph);
+            if(!devices.heldToTheirSets(start,modes,closed,stands))break;
+            if(round==MINT_ROUNDS){LOGGER.log(System.Logger.Level.WARNING,"A fill's flow valves still move after "+MINT_ROUNDS+" rounds: "+modes);break;}
+            start=balance.balanceStart(graph,modes,closed,null,()->{},null);
+        }
         var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];FluidThermodynamics.State ambient=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}

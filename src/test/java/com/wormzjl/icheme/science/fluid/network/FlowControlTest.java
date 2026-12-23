@@ -185,6 +185,44 @@ class FlowControlTest {
         // Both branches together ask for less than the outlet gives: its row stays all the same, as before, and the last branch takes the rest.
         assertEquals(java.util.BitSet.valueOf(new long[]{1L<<2}),ControlConstraints.standing(network(List.of(G,J,J,V,V),List.of(line(9,0,1),flowValve(10,1,2,5,PortPlan.COLUMN_SENSOR),flowValve(11,2,3,2,player),flowValve(12,2,4,1,player)))));
     }
+    /** A generator's end on {@code component} alone. */
+    private PassiveNetwork.Reservoir end(long id,String component,double pressure,PassiveNetwork.NodeKind kind){
+        double[] n=new double[model.componentCount()];n[model.components().indexOf(component)]=1;
+        return new PassiveNetwork.Reservoir(id,0,model.flashTP(313.15,pressure,n,()->{}),kind);
+    }
+    /**
+     * Fault 16's second cause (batch 2026-12-23-test-world-hydroprocessing): two set valves meet at a tee, the wide-open line of
+     * one passing far more than its set. The mint fills the tee with the two sets' share, with and without a dead-end pipe on it.
+     * Before, the gas loop's oil line was filled with 233 kg/s through a valve set to 22.7 and its tee held 1.5 mol of hydrogen
+     * per kg for the 11 the line carries.
+     */
+    @Test void theMintFillsATeeWithItsValvesSets(){
+        var J=PassiveNetwork.NodeKind.JUNCTION;var player=new java.util.UUID(1,1);double water=22.7;int gas=model.components().indexOf("Hydrogen");
+        double hydrogen=11*water/(1-11*model.molecularWeights()[gas])*model.molecularWeights()[gas];
+        for(boolean deadEnd:new boolean[]{false,true}){
+            var nodes=new java.util.ArrayList<>(List.of(end(1,"Water",60e5,PassiveNetwork.NodeKind.GENERATOR),end(2,"Hydrogen",60e5,PassiveNetwork.NodeKind.GENERATOR),end(3,"Water",47e5,J),end(4,"Water",47e5,J),end(5,"Water",47e5,PassiveNetwork.NodeKind.VOID)));
+            var pipes=new java.util.ArrayList<>(List.of(wide(11,0,2,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,water,player,1)),wide(12,1,2,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,hydrogen,player,1)),wide(13,2,3,new FlowControl.Passive()),wide(14,3,4,new FlowControl.Passive())));
+            if(deadEnd){nodes.add(end(6,"Water",47e5,J));pipes.add(wide(15,2,5,new FlowControl.Passive()));}
+            var tee=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model).reservoirs().get(2).state();
+            assertEquals(11,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(tee)[gas]/tee.mass(),.11,"mol of hydrogen per kg, dead end "+deadEnd);
+        }
+    }
+    /** A valve its line cannot serve stands open in the mint, as in a solve: the mint is that of the bare valve. */
+    @Test void aValveItsLineCannotServeStandsOpenInTheMint(){
+        var J=PassiveNetwork.NodeKind.JUNCTION;var player=new java.util.UUID(1,1);
+        var minted=new java.util.ArrayList<List<PassiveNetwork.Reservoir>>();
+        for(double set:new double[]{1e5,1}){
+            var nodes=List.of(end(1,"Water",3e5,PassiveNetwork.NodeKind.GENERATOR),end(2,"Water",2e5,J),end(3,"Water",2e5,J),end(4,"Water",1e5,PassiveNetwork.NodeKind.VOID));
+            for(var law:List.<FlowControl>of(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,set,player,1),FlowControl.ControlValve.unconfigured()))
+                minted.add(PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(wide(11,0,1,new FlowControl.Passive()),wide(12,1,2,law),wide(13,2,3,new FlowControl.Passive()))),model).reservoirs());
+        }
+        for(int j=1;j<3;j++){
+            assertEquals(minted.get(1).get(j).state().pressure(),minted.get(0).get(j).state().pressure(),1e-3,"asked for more than it can pass: open");
+            assertEquals(minted.get(1).get(j).state().enthalpy(),minted.get(0).get(j).state().enthalpy(),1e-9*Math.abs(minted.get(1).get(j).state().enthalpy()));
+        }
+        assertTrue(minted.get(2).get(1).state().pressure()>minted.get(3).get(1).state().pressure()+1e4,"set to 1 kg/s it holds the line back: "+minted.get(2).get(1).state().pressure());
+    }
+    private PassiveNetwork.Pipe wide(long id,int first,int second,FlowControl law){return new PassiveNetwork.Pipe(id,first,second,new PipeResistance.Geometry(10,.1,.000045,0),law);}
     /** A single valve that bounds two columns takes the lower plan, whichever comes first. */
     @Test void aValveBoundingTwoColumnsTakesTheLowerPlan(){
         double[] n=new double[model.componentCount()];n[0]=1;var s=model.flashTP(350,200000,n,()->{});
