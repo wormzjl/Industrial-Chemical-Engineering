@@ -311,17 +311,22 @@ class CoolingTowerRuntimeTest {
      * Plan 3.8 on the model (WP7): a 10 MW tower, its makeup on a line of intake water (220 mg/kg) and its blowdown to an
      * outfall, holds its basin's level and 550 mg/kg; the evaporation, the blowdown and the makeup each stand within 5 % of
      * {@code TowerLawsTest}'s 3.64, 2.43 and 6.07 kg/s (2.5 cycles: {@code B = E / 1.5}, the makeup {@code E + B}).
+     *
+     * <p>Its makeup and blowdown lines rest at that load once the fill has settled, over the second half (batch
+     * 2026-12-23-tower-rest), and a cut that loads the saved unit plans
+     * each of its ports bit for bit as the running one.</p>
      */
     @Test void aTenMegawattTowerHoldsItsLevelAndItsDissolvedSolids(){
         // The supply fills the basin at 553 mg/kg; the makeup, on a line sized to its duty, holds it there with the blowdown.
         var p=new Plant(true,true,false,553e-6);
         p.runTo(30000);
         assertTrue(p.filledAt>0,"the basin fills");
-        long from=p.w.ledger.onlineTick();double makeup=0,blowdown=0,evaporation=0;int n=0;
+        long from=p.w.ledger.onlineTick();double makeup=0,blowdown=0,evaporation=0;int n=0;var awake=new int[4];var ports=new long[]{p.makeupIn,p.give,p.take,p.blowdownOut};
         // 1200 s of decisions: the level loop swings with the rig's one-slice return, the mean is the steady state.
         while(p.w.ledger.onlineTick()<from+24000){
             p.runTo(p.w.ledger.onlineTick()+100);
             var r=p.towers.rates(p.basin);makeup+=r[0];blowdown+=r[1];evaporation+=p.rates().waterLoss();n++;
+            if(n>120)for(int k=0;k<4;k++)if(!p.w.coordinator.certified(p.w.registry.owner(ports[k])))awake[k]++;
         }
         makeup/=n;blowdown/=n;evaporation/=n;
         p.w.assertKeptUp("10 MW tower with its makeup and blowdown");
@@ -335,22 +340,36 @@ class CoolingTowerRuntimeTest {
         assertEquals(p.tower.basinVolume(),s.liquidVolume(),.02*p.tower.basinVolume(),"the basin's level");
         assertEquals(java.util.Set.of(),p.towers.alarms(p.basin));
         assertEquals(0,p.towers.overdrawn());
+        System.out.println("TOWER_REST awake of the last "+(n-120)+" cycles: makeup line="+awake[0]+" basin="+awake[1]+" outfall="+awake[3]);
+        assertTrue(awake[0]<=.1*(n-120)&&awake[3]<=.1*(n-120),"the makeup and blowdown lines rest: awake "+awake[0]+" and "+awake[3]+" of the last "+(n-120)+" cycles");
+        // The saved unit in a cut of its own: the same plan at every port, the last credits with it.
+        var saved=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(p.w.ledger.snapshot()),p.w.ledger.onlineTick(),k->p.w.model).towers().get(p.basin);
+        var loaded=new TowerCut(p.w.ledger,p.w.coordinator,p.w.registry::owner,p.w.model);long now=p.w.ledger.onlineTick();
+        var running=new PortPlan[4];for(int k=0;k<4;k++)running[k]=plan(p.w,p.towers,ports[k],now);
+        p.w.ledger.tower(saved);
+        for(int k=0;k<4;k++)assertEquals(running[k],plan(p.w,loaded,ports[k],now),"port "+k+" of the loaded tower");
+        assertNotNull(running[1].moles(),"the makeup gives");assertNotNull(running[3].moles(),"the blowdown gives");
         audit(p);
+    }
+    /** What {@code cut} plans at {@code port} over a cycle from {@code tick}. */
+    private static PortPlan plan(EventPathWorld w,TowerCut cut,long port,long tick) {
+        long island=w.registry.owner(port);var graph=w.coordinator.observe(island).graph();
+        return cut.plan(island,graph,graph.reservoirs().stream().filter(r->r.id()==port).findFirst().orElseThrow(),new IslandClock.Slice(tick,tick+TowerCut.CYCLE_TICKS,1));
     }
 
     /**
      * Batch review F2: the basin's island held for an hour of process time (its worker fails every attempt) while the makeup
-     * line keeps running. The makeup stops once GIVE holds two cycles of its measure, the makeup's plan in force and at least
-     * the tower's steady makeup (batch 2026-12-10-test-world-utilities, WP1: 9.50 kg/s on 10 MW), so GIVE stays within three
-     * cycles of it (142.5 kg at the steady makeup and the test's 5 s cycle), and the unit's audit stays exact.
+     * line keeps running. The makeup stops once GIVE holds three cycles of its measure (one more than an outlet keeps, {@code UnitCut.outletRate}), the makeup's plan in force and at least
+     * the tower's steady makeup (batch 2026-12-10-test-world-utilities, WP1: 9.50 kg/s on 10 MW), so GIVE stays within four
+     * cycles of it (190 kg at the steady makeup and the test's 5 s cycle), and the unit's audit stays exact.
      */
-    @Test void aHeldBasinStopsItsMakeupBeforeGiveOutgrowsThreeCycles(){
+    @Test void aHeldBasinStopsItsMakeupBeforeGiveOutgrowsFourCycles(){
         var p=new Plant(true,true,false,553e-6);
         p.runTo(6000);
         assertTrue(p.filledAt>0,"the basin fills");
         long island=p.w.registry.owner(p.basin);p.w.failing.add(island);
         var time=p.w.model.time();long hour=(long)Math.ceil(3600/time.seconds(1));
-        double bound=3*time.seconds(TowerCut.CYCLE_TICKS)*Math.max(TowerLaws.steadyMakeup(p.tower),p.towers.rates(p.basin)[0]),most=0;
+        double bound=(TowerCut.HELD_CYCLES+1)*time.seconds(TowerCut.CYCLE_TICKS)*Math.max(TowerLaws.steadyMakeup(p.tower),p.towers.rates(p.basin)[0]),most=0;
         var mw=p.w.model.molecularWeights();
         for(long end=p.w.ledger.onlineTick()+hour;p.w.ledger.onlineTick()<end;) {
             p.runTo(p.w.ledger.onlineTick()+100);
@@ -358,7 +377,7 @@ class CoolingTowerRuntimeTest {
         }
         System.out.printf(java.util.Locale.ROOT,"WP7_F2 held=%s hour_ticks=%d give_most=%.3f bound=%.3f makeup=%.4f%n",p.w.coordinator.observe(island).status(),hour,most,bound,p.towers.rates(p.basin)[0]);
         assertTrue(p.w.coordinator.observe(island).status().startsWith("HELD"),"the basin's island held: "+p.w.coordinator.observe(island).status());
-        assertTrue(most>0&&most<=bound,"GIVE within three cycles of its measure: "+most+" of "+bound);
+        assertTrue(most>0&&most<=bound,"GIVE within four cycles of its measure: "+most+" of "+bound);
         assertEquals(0,p.towers.rates(p.basin)[0],"the makeup stopped");
         audit(p);
     }
@@ -384,7 +403,9 @@ class CoolingTowerRuntimeTest {
         assertTrue(state.given()<0,"a net return: below 0");
         assertEquals(1,p.towers.returned(),"RETURNED counts it");
         var saved=FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()),w.ledger.onlineTick(),k->w.model).towers().get(p.basin);
-        assertEquals(state,saved.state(),"the signed state reads back");
+        assertEquals(withoutCredits(state),withoutCredits(saved.state()),"the signed state reads back");
+        assertArrayEquals(state.giveCredit().account().moles(),saved.state().giveCredit().account().moles(),0,"and the last credit to GIVE");
+        assertEquals(state.giveCredit().account().energy(),saved.state().giveCredit().account().energy());
         // A cut that loads the saved unit decides on it.
         w.ledger.tower(saved);
         var loaded=new TowerCut(w.ledger,w.coordinator,w.registry::owner,w.model);
@@ -396,6 +417,8 @@ class CoolingTowerRuntimeTest {
         assertTrue(after.nextCycle()>cycle,"the loaded cut decided");
         assertTrue(Double.isFinite(rates[0])&&rates[0]>=0&&Double.isFinite(rates[1])&&rates[1]>=0,"its rates: "+rates[0]+", "+rates[1]);
     }
+
+    private static TowerUnit.State withoutCredits(TowerUnit.State s){return new TowerUnit.State(s.nextCycle(),s.makeup(),s.blowdown(),s.sample(),s.given(),s.taken(),s.giveBasis(),s.outBasis(),null,null);}
 
     /** The unit's audit: each stream's accounts hold exactly what its void took less what its generator gave, in mass and hardness. */
     private static void audit(Plant p){
@@ -474,6 +497,8 @@ class CoolingTowerRuntimeTest {
                 if(k<12||k%10==0)trace.append(String.format(java.util.Locale.ROOT," %d:%.1f/%.1f/%.1f%s",k,s==null?Double.NaN:s.liquidVolume(),plan,in/cycle,alarms.isEmpty()?"":alarms.toString()));
                 k++;
             }
+            // First, since it brings the resting lines up to now: they book what they moved meanwhile.
+            p.w.assertKeptUp("an empty basin's fill");
             var u=p.w.ledger.tower(p.basin);var mw=p.w.model.molecularWeights();
             double makeupHeld=PortAccounts.mass(mw,u.held(TowerUnit.Account.MAKEUP).account().moles())+PortAccounts.mass(mw,u.held(TowerUnit.Account.GIVE).account().moles());
             double makeupJoule=u.held(TowerUnit.Account.MAKEUP).account().energy()+u.held(TowerUnit.Account.GIVE).account().energy();
@@ -481,7 +506,6 @@ class CoolingTowerRuntimeTest {
                             +" makeup took=%.1f gave=%.1f held=%.6f joule took=%.6e gave=%.6e held=%.6e%n trace:%s%n",
                     level,cycle,p.filledAt,p.w.model.time().seconds(p.filledAt),most,100*(most-level)/level,1000*(most-level)/p.tower.area(),1000*OpenVessel.FREEBOARD,p.spilled,plans.size(),plans,rates,modes,gives,filling,seen,low,mismatched,after,
                     -p.portKg[0],p.portKg[1],makeupHeld,-p.portJoule[0],p.portJoule[1],makeupJoule,trace);
-            p.w.assertKeptUp("an empty basin's fill");
             assertTrue(p.filledAt>0,"the basin fills");
             // While it fills, the line sets the makeup: every cycle whose plan stands well above what the line carries gets the
             // line's rate, its valve fully open.

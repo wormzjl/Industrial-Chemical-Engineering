@@ -574,7 +574,7 @@ final class ViewBuilder {
         var state=shown==null?null:shown.state();
         String status=state==null?"WAITING: the unit's first table":"RUNNING";
         if(reading!=null)for(var notice:reading.notices())status=notice+" / "+status;
-        var desalter=reading==null?null:DesalterStatus.readings(authority.electric.powered(id),reading.gas(),reading.salt(),authority.contentsAxis);
+        var desalter=reading==null?null:DesalterStatus.readings(authority.electric.powered(id),reading.salt(),authority.contentsAxis);
         status=clauses(id,registration,status,DesalterStatus.clause(desalter));
         // Its nozzles and their lines: each nozzle's line ends at its port node, in its port island ({@link DesalterCut}).
         var device=registration.device();

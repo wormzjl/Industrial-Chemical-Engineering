@@ -198,7 +198,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             for(var r:List.copyOf(runs.values())) {
                 if(runs.get(r.unit)!=r)continue;
                 // A kettle's cycle waits for its tube island too, and restates the bath its tube side reads (WP5, KettleHeat).
-                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){cycle(r,r.nextCycle);kettles.cycled(r.unit,r.nextCycle,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.flushWakes();cut.growOutlets(r.unit);cut.reweigh(r.unit);}
+                while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&tableIn()){long tick=r.nextCycle;cycle(r,tick);kettles.cycled(r.unit,tick,r.reading,table);r.nextCycle+=CYCLE_TICKS;save(r);cut.cycled(r.unit,tick);}
             }
         } finally{cycling=false;}
         schedule();
@@ -297,7 +297,6 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
         if(!(stored>0)) {
             // A refused set: the unit takes and fires nothing; its drum keeps its state, shown as it stands.
             if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);r.notices=List.copyOf(notices);r.alarms=alarms;r.feed=0;r.firing=0;r.fuel=0;r.out=0;r.in=0;
-            cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,0,tick);cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,0,tick);
             var u=cut.unit(r.unit);var m=u.contents().account().moles();
             var shown=table.closure(waterIndex<0?0:m[waterIndex]*mw,u.contents().account().energy(),volume);
             r.reading=new Reading(shown.pressure(),shown.temperature(),shown.liquidVolume(),BoilerLaws.level(geometry),0,0,0,0,
@@ -490,8 +489,6 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
         if(burner)fuelPlan=dry||overpressure?0:Math.max(0,fuelPlan+(buffer-fuelAfter)/refill);
         if(!Double.isFinite(fuelPlan))fuelPlan=0;
         r.feed=feedPlan;r.firing=nextFiring;r.fuel=fuelPlan;r.out=outAbove;r.in=inAbove;
-        cut.replanned(r.unit,BoilerCut.Nozzle.FEEDWATER,feedPlan,tick);
-        cut.replanned(r.unit,BoilerCut.Nozzle.FUEL,fuelPlan,tick);
         if(refusal!=null)notices.add(SET_REFUSED+": "+refusal);
         r.notices=List.copyOf(notices);r.alarms=alarms;
 

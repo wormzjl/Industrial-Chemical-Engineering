@@ -137,8 +137,6 @@ public final class BoilerCut extends LoggedUnitCut<BoilerCut.Nozzle,BoilerUnit.E
         return new BoilerUnit.Entry(nozzle,start,end,arrival,c.moles(),c.energy(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags),mass(c.moles()));
     }
     @Override Collection<String> always(){return List.of(CubicPhaseEvaluator.WATER);}
-    /** An inlet's plan reads the rate the cycle planned, never its account (the cycle takes that whole). */
-    @Override boolean readsMass(Nozzle nozzle){return !nozzle.inlet();}
     /**
      * The moles of the last cycle's take from account {@code nozzle} of {@code boiler} (a fuel burner's burn, WP4), from its live
      * log, else from its saved state's log (a load restores the logs at the first cycle); null for none.
@@ -154,25 +152,8 @@ public final class BoilerCut extends LoggedUnitCut<BoilerCut.Nozzle,BoilerUnit.E
     // ---------------- the plans ----------------
 
     /** An inlet's void: the feed takes the level law's target, the fuel the firing's fuel, each the plan in force (no room: the cycle takes the account whole). */
-    @Override double intake(long island,UnitPorts.Port<Nozzle> p,WorldTopologyLedger.Registration r,long start,double seconds) {
-        double target=cut(r)&&storedSet(r.spec())>0?operation.inletPlan(p.unit(),p.nozzle()):0;
-        if(!Double.isFinite(target)||target<0)target=0;
-        read(island,p,target);
-        return target;
-    }
-    /** A cycle planned inlet {@code nozzle} of {@code boiler} anew at {@code tick}: each island whose plan read another rate solves against the new one. */
-    void replanned(long boiler,Nozzle nozzle,double rate,long tick){woken(port(boiler,nozzle),rate,tick,0);}
-    /**
-     * The steam at the account as of its last credit over two cycles, held through the cycle: at a steady load the account then
-     * stands at twice the release after each credit, and every slice of the cycle gives the same rate. It plans half its account
-     * per cycle, so its bound stays the slice's. The blowdown and the relief at the shared law.
-     */
-    @Override Rate law(long island,UnitPorts.Port<Nozzle> p,long start,double m,double cap) {
-        if(p.nozzle()!=Nozzle.STEAM)return super.law(island,p,start,m,cap);
-        var credit=lastCredit(p,start);
-        double basis=credit==null?m:massAsOf(p.unit(),p.nozzle(),credit.end());
-        read(island,p,basis);
-        return new Rate(Math.min(cap,basis/(2*time.seconds(CYCLE_TICKS))),cap);
+    @Override double intake(UnitPorts.Port<Nozzle> p,WorldTopologyLedger.Registration r,long cycle) {
+        return cut(r)&&storedSet(r.spec())>0?operation.inletPlan(p.unit(),p.nozzle()):0;
     }
 
     // ---------------- the islands' ports ----------------

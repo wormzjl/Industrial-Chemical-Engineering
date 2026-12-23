@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Locale;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -62,6 +62,39 @@ final class DesalterTableTest {
         return new DesalterTable.Job(n, energy, SolidInventory.EMPTY, null, SET, 380, g, VESSEL.gridArea(), powered, OIL_FLOW, OIL_FLOW, BRINE_FLOW, BRINE_FLOW, WASH);
     }
 
+    /**
+     * Gas in the vessel (owner, 2026-12-23): the field holds, and a table read on contents that have moved since keeps the
+     * gas's concentrations. With half as much nitrogen again the liquid dissolves what a flash of those contents says to 2 %;
+     * by the old table's share it would hold half as much again. With less than it dissolves there is no gas.
+     */
+    @Test void aGasOverTheCrudeKeepsItsConcentrationsAndTheFieldHolds() {
+        double[] n = charge(VESSEL.fluidGeometry().capacity(), HOT, SET);
+        int nitrogen = MODEL.components().indexOf("Nitrogen"), gas = FluidThermodynamics.GAS;
+        double total = 0;
+        for (double x : n) total += x;
+        n[nitrogen] += .1 * total;
+        var held = MODEL.flashTP(HOT, SET, n.clone(), NOOP);
+        var table = assertInstanceOf(DesalterTable.Table.class, DesalterTable.solve(MODEL, job(n, held.internalEnergy(), true), NOOP));
+        assertTrue(table.density()[gas] > 0, "gas stands over the crude");
+        assertEquals(DesalterField.power(VESSEL.gridArea(), table.temperature()), table.fieldPower(), "the field holds under it");
+        assertTrue(table.drops().water() > Separation.NO_FIELD.water(), "and grows the drops");
+        double[][] same = DesalterTable.split(table.share(), n, n);
+        for (int p = 0; p < 3; p++) for (int i = 0; i < n.length; i++) if (n[i] > 0) assertEquals(table.share()[p][i], same[p][i], 1e-11, "its own contents: component " + i);
+
+        double[] more = n.clone();
+        more[nitrogen] *= 1.5;
+        var flash = MODEL.flashTP(HOT, SET, more.clone(), NOOP);
+        double[][] split = DesalterTable.split(table.share(), n, more);
+        double dissolved = more[nitrogen] * (1 - split[gas][nitrogen]), real = more[nitrogen] - FluidThermodynamics.phaseMoles(flash, gas)[nitrogen];
+        double byShare = more[nitrogen] * (1 - table.share()[gas][nitrogen]);
+        System.out.println("DESALTER_SPLIT dissolved=" + dissolved + " flash=" + real + " byShare=" + byShare);
+        assertEquals(real, dissolved, .02 * real, "the nitrogen the crude dissolves");
+        for (int i = 0; i < n.length; i++) assertEquals(1, split[0][i] + split[1][i] + split[2][i], 1e-12, "component " + i + "'s shares");
+        double[] less = n.clone();
+        less[nitrogen] = .5 * dissolved;
+        for (double share : DesalterTable.split(table.share(), n, less)[gas]) assertEquals(0, share, "all of it dissolved");
+    }
+
     @Test void theTableStatesTheContentsAtTheirEnergyAndPricesThemExactly() {
         var g = VESSEL.fluidGeometry();
         double[] n = charge(g.capacity(), HOT, SET);
@@ -84,7 +117,8 @@ final class DesalterTableTest {
         }
         assertEquals(s.enthalpy(), h, 1e-9 * Math.abs(s.enthalpy()), "the prices close on the state's enthalpy");
         assertEquals(s.volume(), v, 1e-9 * s.volume(), "the volumes close on the state's volume");
-        assertFalse(table.gas(), "no gas at the set");
+        assertEquals(0, table.density()[FluidThermodynamics.GAS], "no gas at the set");
+        for (int p : phases) assertArrayEquals(table.share()[p], DesalterTable.split(table.share(), n, n)[p], "a liquid-full table states its shares");
 
         // The field and its drops: Separators' rule; the carry-over and the salt law: the kernels the sheet and the world call.
         double area = VESSEL.gridArea();

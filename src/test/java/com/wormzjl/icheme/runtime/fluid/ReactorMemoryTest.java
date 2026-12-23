@@ -77,7 +77,7 @@ class ReactorMemoryTest {
 
     /**
      * Gate: a loaded four-zone reactor with catalyst in each zone and a quench valve under each of the top three keeps at most
-     * 32 kB between two cycles once its table is in force (24.6 kB measured: 25 MB for 1,000 loaded reactors): facts, state, run and logs. The count is printed apart for each
+     * 32 kB between two cycles once its table is in force (21.5 kB measured: 22 MB for 1,000 loaded reactors): facts, state, run and logs. The count is printed apart for each
      * part (REACTOR_MEMORY), the figure the batch reports.
      */
     @Test

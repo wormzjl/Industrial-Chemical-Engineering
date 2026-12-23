@@ -22,9 +22,10 @@ public record TowerUnit(long id,long makeupIn,long makeupGive,long blowdownTake,
      * force, kg/s; the basin's sample at the last decision (null for none); the makeup's net mass into the basin since that
      * decision, kg, signed (below 0 where more flowed back into its port than it gave), and the dissolved solids the blowdown
      * took out since then, kg; the GIVE and OUT accounts' mass as the last cycle left
-     * them, kg (each generator's plan gives its basis over a cycle).
+     * them, kg, and the last credit to each (appended, batch 2026-12-23-tower-rest; null for none known): each
+     * generator's plan gives the credit's rate and makeup ({@link UnitCut#outletRate}, {@link UnitCut#give}).
      */
-    public record State(long nextCycle,double makeup,double blowdown,TowerControls.Sample sample,double given,double taken,double giveBasis,double outBasis) {
+    public record State(long nextCycle,double makeup,double blowdown,TowerControls.Sample sample,double given,double taken,double giveBasis,double outBasis,DesalterUnit.Held giveCredit,DesalterUnit.Held outCredit) {
         public State {
             if(!Double.isFinite(makeup)||makeup<0||!Double.isFinite(blowdown)||blowdown<0||!Double.isFinite(given)||!Double.isFinite(taken)||taken<0
                     ||!Double.isFinite(giveBasis)||giveBasis<0||!Double.isFinite(outBasis)||outBasis<0)throw new IllegalArgumentException("Invalid tower cycle state");

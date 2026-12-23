@@ -644,20 +644,23 @@ final class FluidFacts {
     /**
      * A tower unit's cycle state (WP7, state format 57): its next cycle's tick; the makeup and blowdown rates in force; the
      * basin's sample at the last decision (a list of none or one: tick, seconds, liquid volume, liquid water, dissolved solids,
-     * density); the makeup given and the dissolved solids taken since; the GIVE and OUT accounts' bases.
+     * density); the makeup given and the dissolved solids taken since; the GIVE and OUT accounts' bases; and, appended by batch
+     * 2026-12-23-tower-rest, the last credit to GIVE and to OUT (each a list of none or one; absent, none known).
      */
     private static void towerState(Fields f,TowerUnit.State s) {
         var x=s.sample();f.i64(s.nextCycle()).f64(s.makeup()).f64(s.blowdown())
          .list(x==null?List.<TowerControls.Sample>of():List.of(x),(q,v)->q.i64(v.tick()).f64(v.seconds()).f64(v.liquidVolume()).f64(v.liquidWater()).f64(v.salts()).f64(v.density()))
-         .f64(s.given()).f64(s.taken()).f64(s.giveBasis()).f64(s.outBasis());
+         .f64(s.given()).f64(s.taken()).f64(s.giveBasis()).f64(s.outBasis()).list(credit(s.giveCredit()),FluidFacts::held).list(credit(s.outCredit()),FluidFacts::held);
     }
+    private static List<DesalterUnit.Held> credit(DesalterUnit.Held held){return held==null?List.of():List.of(held);}
     /** A tower unit's cycle state, or null where it does not validate (dropped: the unit starts its cycles again). */
     private static TowerUnit.State towerState(Record f) {
         long next=f.i64(0);double makeup=f.f64(Double.NaN),blowdown=f.f64(Double.NaN);
         var sample=f.list(List.<TowerControls.Sample>of(),q->new TowerControls.Sample(q.i64(0),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN),q.f64(Double.NaN)));
         double given=f.f64(Double.NaN),taken=f.f64(Double.NaN),giveBasis=f.f64(Double.NaN),outBasis=f.f64(Double.NaN);
-        if(sample.size()>1)return null;
-        try{return new TowerUnit.State(next,makeup,blowdown,sample.isEmpty()?null:sample.getFirst(),given,taken,giveBasis,outBasis);}catch(RuntimeException invalid){return null;}
+        var give=f.list(List.<DesalterUnit.Held>of(),q->held(q,"tower give credit"));var out=f.list(List.<DesalterUnit.Held>of(),q->held(q,"tower out credit"));
+        if(sample.size()>1||give.size()>1||out.size()>1)return null;
+        try{return new TowerUnit.State(next,makeup,blowdown,sample.isEmpty()?null:sample.getFirst(),given,taken,giveBasis,outBasis,give.isEmpty()?null:give.getFirst(),out.isEmpty()?null:out.getFirst());}catch(RuntimeException invalid){return null;}
     }
     /**
      * A reactor unit's cycle state (state format 58): its next cycle's tick; the job of the table in force (a list of none
