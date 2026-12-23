@@ -22,6 +22,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Fixed
 
 - A steady desalter's lines come to rest instead of being solved every 5 s (batch `2026-12-23-desalter-rest`; owner 2026-12-23: "Fix the desalter"): in the column test world its crude, wash water and brine lines rest about nine tenths of the time once settled, and the desalted-crude line through the preheat train more than half. Boilers' steam and reactors' effluent follow the same outlet rule. A column's feed line no longer wakes when the limit of a wide-open feed valve moves. A control loop's new feed or wash set reaches a desalter's valve up to 5 s later. A unit loaded with every line at rest starts again at once.
+- A steady cooling tower's lines come to rest (batch `2026-12-23-tower-rest`; owner 2026-12-23: "Let a steady cooling tower's lines rest"): in the column test world its makeup line and the cooling water loop stood at rest under a third of the time and now rest all of it once settled. Within a thousandth of its level and its dissolved solids a tower's makeup and blowdown follow the evaporation alone; before, they corrected every last trace each cycle and never stood still. The basin's level is read right while its network rests, and the makeup and blowdown leave their accounts by the rule of the desalter and the boiler. "Blowdown held" shows one cycle (5 s) later.
 
 ## [0.44.8] - 2026-12-23
 
