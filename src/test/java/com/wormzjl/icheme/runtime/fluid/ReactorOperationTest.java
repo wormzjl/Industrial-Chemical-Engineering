@@ -470,9 +470,9 @@ class ReactorOperationTest {
         var rig = rig(true, 150);
         var w = rig.w();
         var op = rig.cuts().operation();
-        // no wear: only the outlet set moves a band
+        // no wear, and the line's first fill gone (its sulfur is the cuts' default, 2.3 % for this oil's 1.0 %, and asks tables up to tick 6737): only the outlet set moves a band
         op.catalystYear(() -> 1e12);
-        w.runTo(3000);
+        w.runTo(9000);
         var table = op.table(rig.id());
         assertNotNull(table);
         int[] asked = {0};

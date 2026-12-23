@@ -710,7 +710,29 @@ Sulfur in the oil, fresh, headless: R-401 250 ppm (sheet 245), R-501 0.022 (0.02
 | R-401, sulfur | 9.0 | 6.0 | 3.2 | 1.6 | 1.7 | 3.3 | 6.0 | 20.1 |
 | R-401, metals | 0.01 | | | | | | | 0.01 |
 
-The metals need none. **Sulfur does:** 2 K is passed near 6 % on R-401 and 11 % on R-501, though the sulfur removed stays within 0.3 points. Not built: it waits for the main thread's decision.
+The metals need none. **Sulfur does:** 2 K is passed near 6 % on R-401 and 11 % on R-501, though the sulfur removed stays within 0.3 points. So it has one now.
+
+**The sulfur band.** Where a zone treats (its entries hold any catalytic record, and the records a desulfurisation), a new table is asked when the oil's organic sulfur per kg of oil is 5 % or more off
+the job's in force; not urgent. A table solved on an oil with no sulfur asks another at the first that comes. `BedBands.sulfur`; no format changes.
+
+Tables asked in the first 15,000 ticks of the bench, the line filling from empty (measured):
+
+| | before | with the band |
+|---|---|---|
+| R-301 | 3 | 3 |
+| R-401 | 3 | 3 |
+| R-501 | 3 | 3 |
+| **R-502** | 4 | **9** |
+
+- **R-502 asks more than twice as many.** Its oil starts on the default contents (fault 15) and the sulfur falls to 0.02 ppm; each 5 % on the way asks a table, down to amounts that make no heat.
+- Option, not built: a move under 10 ppm of the oil asks nothing. Measured outside the source: R-502 then asks 4 again and R-401 3. On R-401 10 ppm is about 0.01 K (0.12 % sulfur moves its worst bed 1.6 K).
+- `ReactorOperationTest`'s bench drains from 2.3 % to 1.0 % sulfur and asks 8 tables up to tick 6,737. Its test of a refused table started at tick 3,000, before that was over; it now starts at 9,000.
+
+**Is the effluent's energy right while a bed's rise is off?** For what the cycle converts, yes: its energy is the intake's, the quench's and the heat of the amounts converted, to the joule. But an old table also converts
+other amounts, so both are off, the total far less than the beds. Sum of the rises, old table less fresh: R-401 +6.7 K at half the sulfur and +2.1 at twice (its worst bed 20.1), R-501 -4.8 and +6.0; within 0.8 K on
+both at 10 %. Most of the error is heat put in the wrong bed, which drives coking and wear.
+
+**Apply on the reactor's Overview** sends an edit that changes nothing, and the server drops it: `Placement.edit` (`Placement.java:307`) returns before the ledger where device and spec are equal. Left as it is.
 
 **Fault found, not fixed here: a line's first fill holds the wrong contents.** The oil's 575 ppm at the start is the line's first fill. R-502's generator states 0.19 ppm; the fill takes the generator's
 moles and the cuts' default contents, 753 ppm (measured at the feed's account, read in the code). The rule is written so: `TagTransport.java`, the comment on `REMOVALS` (lines 69 to 73), and `rhs`
@@ -727,3 +749,48 @@ moles and the cuts' default contents, 753 ppm (measured at the feed's account, r
 
 **Tests.** The 247 lines `affected.mjs select` named since `48c980e32` pass; `HydroLoopWorldTest` was named and left out (red on fault 12). GameTests of the four reactor batches: 4 of 4. A run before
 failed all four on one clamp of 6e-12 mol: the test asked an exact 0 of a counter the whole test world shares. It now reads its own share and allows 1e-12 of the moles a second that pass.
+With the sulfur band: the 171 lines named since `506733b1f`, one failure, `ReactorOperationTest`'s refused table, green after the change above (its 22 tests). GameTests of the four batches: 4 of 4.
+
+## Faults 12 and 10, traced (P1's thread, 2026-12-24; nothing built)
+
+The runs used patched copies of the engine's classes under `tmp/p1/f12/`; `src` is untouched. They are two faults, and neither is a cubic root that merges with another.
+
+### Fault 12: a phase of 1e-9 of the separator's moles is given what the gas holds
+
+- **In life:** the cold separator is full of hot hydrogen (421.7 K, 46.0 bar, 27,500 mol) while the loop fills. The first heavy cuts reach it, and a mist forms at the dew point: 1e-9 of the moles, 94 % cuts.
+- **What the code does** (measured at tick 3103, node 15; the rule read in `PhaseLayout.support`): a compound is left out of a phase where its mole fraction there is under 1e-6 and it is over that in the
+  other. What is left out goes to the other phase. The gas holds propane to `crude_pc03` and hydrogen sulfide at 1e-9 to 2e-7: tiny fractions, but over 100 times the mist's own moles. So the compounds from
+  n-butane to `crude_pc03` and hydrogen sulfide go whole into the mist, which grows from 1.0e-9 to 3.6e-7 of the moles.
+- The converged pass sees that they belong in the gas and puts them back one by one, each at its own ratio. The hydrogen keeps the share it had in the larger mist. The next pass starts on a "liquid" of 98 % hydrogen.
+  Its cubic has one root, a gas's (Z 1.011), the first evaluation is refused, and the step with it.
+- The last accepted state is all gas, and so is the equilibrium engine's answer for the refused one. Every step that makes the mist larger than 1e-9 fails, so the step stays at 6e-6 s until the interval's limit.
+- **Smallest change proposed**, in that rule: a compound is left out of a phase only where its amount there is under 1e-6 of the smallest phase of the node. It replaces the comparison of fractions; no new case.
+
+| Run of `fault12/README.md` | Before | With the change |
+|---|---|---|
+| A (old, 30, 0.05, old) | passes | passes |
+| 1 (old, 30, 0.05, new) | held at 3103 | passes |
+| 3 (old, 30, 0.025, new) | held at 5303 | passes |
+| 5 and B (new, 30, 0.05, new and old) | held at 3103 | no hold; the test's recycle 268.4 for 260 mol/s, 3.2 % for the 3 % allowed |
+| 4, the test as it stands (new, 26.75, 0.025, new) | held at 5303 | no hold; the test's purge 3.2 for 7 mol/s |
+| C, 2 (old, 26.75, 0.05) | C held at 3103; 2 not held | no hold; purge 3.4 for 7 mol/s |
+| D (old, 30, 0.025, old) | held at 102 | held at 102: another fault, below |
+
+- **What it moves:** every node with two phases of unequal size may carry a few more unknowns. Run A, which passes both ways, moves by at most 0.059 bar, 0.21 K, 0.15 mol/s of recycle and 1.9 of purge over its 48 report lines. References move; not measured.
+- `HydroLoopWorldTest` stays red after it, on the purge: its make-up of 26.75 mol/s, less what the oil dissolves, does not leave 7.
+
+### Run D: no row or column of the matrix is zero
+
+- At tick 102 the make-up valve is set to 0.403 kg/s of hydrogen from 60 bar through a 25 mm line. At the 100 m/s cap that line passes 0.22 (calculated), so the valve cannot regulate and the solver opens it.
+- The open pass runs away: flow 4 to 5 stands at -20 kg/s and 5 to 11 at 44. The matrix has rank 190 of 191; the free direction is the flow 4 to 5, which stands on the velocity cap's plateau, where more flow changes nothing (measured).
+- Before it, a pass of 171 unknowns is singular too: the five junctions of the closed loop line (4, 5, 11, 24, -45) share one free pressure, with the valve's set flow coming in and no way out.
+- Why the open pass runs away was not traced. It lies in `StepEquations` and `PassiveStepSolver`, hydro-pc-column's.
+
+### Fault 10: the held gas trial goes round for ever
+
+- **In life:** at 420 K and 40 bar that mixture is oil and water; its first bubble stands at 2.5 to 12 bar.
+- **What the code does** (measured): `TangentPlaneStability` looks for a gas beside each liquid. Its gas trial ends on a liquid, so it is repeated with the gas root held. Where the composition has one root, a dense one, the held trial
+  takes that. It goes round six compositions, dense (Z 0.06 to 0.10) and gas (Z 0.52 to 0.65), for 100 and then 1,000 points, and the answer is refused. Its distance never falls under 0.59; below 0 would prove a gas.
+- **Smallest change proposed:** the held repeat decides only where it proves a gas or converges. Out of its budget it says nothing more than the trial it repeats, which did converge.
+- Measured on 1,782 points (300 to 460 K by 5, 1 to 54 bar by 1): 65 refused before, 0 after, all 65 oil and water, volumes within 8e-6 of their neighbours in pressure. The 1,717 others are equal to the bit. 41 % fewer evaluations.
+- **It rests on an assumption:** a gas that the held trial does not find within 1,000 points is not there. The other form damps the held trial so that it stays where a gas root exists; more code, not tried.
