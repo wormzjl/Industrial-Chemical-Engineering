@@ -67,12 +67,15 @@ class ReactorWorldClosureTest {
         final double[] moles;
         double energy, gross, grossMoles;
         double[][] tags;
+        /** Each tag that crossed the nozzles either way, kg. */
+        final double[] grossTags;
 
         Booked(EventPathWorld w, long reactor) {
             this.w = w;
             this.reactor = reactor;
             moles = new double[w.model.components().size()];
             tags = new double[w.model.tagModel().tagCount()][moles.length];
+            grossTags = new double[tags.length];
         }
 
         /** The unit's port node {@code node} is, or null. */
@@ -124,7 +127,10 @@ class ReactorWorldClosureTest {
         private void add(TagSet set, double sign) {
             if (set == null) return;
             var kg = set.kg();
-            for (int g = 0; g < kg.length; g++) for (int c = 0; c < kg[g].length; c++) tags[g][c] += sign * kg[g][c];
+            for (int g = 0; g < kg.length; g++) for (int c = 0; c < kg[g].length; c++) {
+                tags[g][c] += sign * kg[g][c];
+                grossTags[g] += Math.abs(kg[g][c]);
+            }
         }
     }
 
