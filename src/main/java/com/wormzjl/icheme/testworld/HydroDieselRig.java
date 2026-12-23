@@ -73,6 +73,9 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double DRAIN_MARGIN = 1.5;
     /** The loop's oil where no stripper takes it. */
     public static final String LOOP_OIL = "LOOP OIL";
+    /** T-301's stripping steam and its products, by their lines' names on the column's rig: gas, naphtha, water and the unit's diesel. */
+    static final String STEAM = "steam", OFF_GAS = "offgas", NAPHTHA = "distillate", STRIPPER_WATER = "water", PRODUCT = CrudeUnitPlant.BOTTOMS;
+    private static final List<String> PRODUCTS = List.of(OFF_GAS, NAPHTHA, STRIPPER_WATER, PRODUCT);
     /** The boot's shutoff valve; the valve at the stripper feed's end without a stripper. */
     static final String BOOT_SHUTOFF = "XV-301", OIL_VALVE = "LV-302";
 
@@ -97,7 +100,11 @@ public final class HydroDieselRig extends HydroUnitRig {
         if (stripper) tools.layout(true, true);
         units();
         lines();
-        if (stripper) tools.finish();
+        if (stripper) {
+            tools.finish();
+            ends.put(STEAM, tools.steam);
+            for (var product : PRODUCTS) ends.put(product, Objects.requireNonNull(tools.ends.get(product), product));
+        }
         install();
         powered(HydroUnit.HEATER, HydroUnit.EFFLUENT_COOLER);
         holds(HydroUnit.CHARGE_PUMP, FEED_VOLUME);
@@ -204,7 +211,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
-        }
+        } else feedLevel(HydroUnit.LP_SEPARATOR, LEVEL, -22, 14);
     }
 
     /**
@@ -228,8 +235,10 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
     /** What the unit's edge takes its products at, Pa: the purge and the flash gas a fuel gas main, the water and the oil their tanks. */
     static final double MAIN = 3e5, TANK = 2e5;
-    /** The share of a set a step counts as reached; K the beds may have on gas alone; K a heated stream may lack. */
-    static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10;
+    /** The share of a set a step counts as reached; K the beds may have on gas alone; K a heated stream may lack; K the feed may lack behind E-301 at half load. */
+    static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10, HALF_LOAD = 25;
+    /** D-302's level the stripper starts at, percent. */
+    static final double COLUMN_START = 35;
     /** The most sulfur the oil may carry, kg/kg. */
     static final double SULFUR_LIMIT = 10e-6;
     /** Online ticks a step may stand still. */
@@ -320,16 +329,30 @@ public final class HydroDieselRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("heater at 335 C, the reactor converting, the exchanger at its duty", () -> {
             tools.fire(unit(HydroUnit.HEATER), HydroUnit.REACTOR_INLET);
             supply(FUEL, true);
-        }, () -> temperature(HydroUnit.CHARGE) >= HydroUnit.REACTOR_INLET - WITHIN && reactor() != null && reactor().converting() && temperature("feed 2") >= HydroUnit.FEED_PREHEAT - WITHIN,
+        }, () -> temperature(HydroUnit.CHARGE) >= HydroUnit.REACTOR_INLET - WITHIN && reactor() != null && reactor().converting() && temperature("feed 2") >= HydroUnit.FEED_PREHEAT - HALF_LOAD,
                 this::status, () -> temperature("feed 2"), PATIENCE));
         out.add(new HydroUnitStart.Step("all of the oil", () -> drive(HydroUnit.CHARGE_PUMP, FEED_VOLUME, true),
                 () -> charged() >= REACHED * feed() && temperature(HydroUnit.CHARGE) >= HydroUnit.REACTOR_INLET - WITHIN, this::status, this::charged, PATIENCE));
+        if (stripper) {
+            // The column takes nothing until it runs: D-302 collects the oil it starts on, a third of the drum in some 60 s of the process.
+            out.add(new HydroUnitStart.Step("oil in D-302 for the stripper, its pumps' drives armed, the column complete", () -> {
+            }, () -> levelPercent(HydroUnit.LP_SEPARATOR, false) >= COLUMN_START && tools.complete() && tools.prepareColumnDrives(), () -> status() + " " + plant.faults(),
+                    () -> levelPercent(HydroUnit.LP_SEPARATOR, false), PATIENCE));
+            out.add(new HydroUnitStart.Step("T-301 runs on the flashed oil", () -> {
+                String[] refused = {null};
+                tools.start(refused);
+                if (refused[0] != null) throw new IllegalStateException(refused[0]);
+            }, () -> tools.past() && tools.fed(), this::status, null, PATIENCE));
+            out.add(new HydroUnitStart.Step("T-301's feed on D-302's level", () -> feedLevels(true), () -> atLevel(HydroUnit.LP_SEPARATOR), this::status, null, PATIENCE));
+        }
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
         }, () -> atLevel(HydroUnit.HP_SEPARATOR) && atLevel(HydroUnit.LP_SEPARATOR) && Math.abs(pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE - 1) <= .02,
                 this::status, () -> levelPercent(HydroUnit.LP_SEPARATOR, false), PATIENCE));
         // The separator still holds the start's oil: it washes out with what follows, by half in some 280 s of the process.
         out.add(new HydroUnitStart.Step("the separator's oil on its specification", () -> {
         }, () -> boundSulfur(HydroUnit.HP_SEPARATOR) <= SULFUR_LIMIT, this::status, () -> -1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), PATIENCE));
+        if (stripper) out.add(new HydroUnitStart.Step("the diesel on its specification", () -> {
+        }, () -> sulfur(PRODUCT) <= SULFUR_LIMIT, this::status, () -> -1e6 * sulfur(PRODUCT), PATIENCE));
         return out;
     }
 
@@ -347,7 +370,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                 driven(HydroUnit.COMPRESSOR), driven(HydroUnit.CHARGE_PUMP), plant.world.view(tools.fluidId(unit(HydroUnit.CHARGE_PUMP))).status(), temperature("feed 2") - 273.15, temperature(HydroUnit.CHARGE) - 273.15,
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
-                crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? Double.NaN : crossing(LOOP_OIL));
+                crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + (stripper ? stripped() : "");
     }
 
     /** The loop line by line, for a run's log: what passes each line's end, kg/s, its pressure there, bar, and its temperature, degrees C; then the two machines' own words. */
@@ -370,9 +393,28 @@ public final class HydroDieselRig extends HydroUnitRig {
         return out.toString();
     }
 
+    private String stripped() {
+        var view = plant.world.columnView(plant.position(plant.column.origin()));
+        return String.format(Locale.ROOT, "; T-301 %s %s %s; diesel %.3f kg/s S %.2f ppm; naphtha %.3f off-gas %.4f water %.3f steam %.3f kg/s", view == null ? "stands" : view.phase(),
+                view == null ? "" : view.conditions().stream().map(c -> c.condition().name()).toList(), view == null || !view.refused() ? "" : "REFUSED", crossing(PRODUCT), 1e6 * sulfur(PRODUCT), crossing(NAPHTHA), crossing(OFF_GAS),
+                crossing(STRIPPER_WATER), crossing(STEAM));
+    }
+
+    /** The unit's products as the sheet gives them, kg/s, and how far a report may lie from them. */
+    static final double DIESEL_RATE = 21.3, NAPHTHA_RATE = 1.4, RATE_BAND = .05, NAPHTHA_BAND = .15;
+
+    /** Adds to {@code out} what report {@code n} finds away from the stripper's duty: the column solved and running, the diesel's flow and sulfur, the naphtha's flow. */
+    public void stripperMisses(int n, List<String> out) {
+        if (!tools.report(n)) out.add("T-301 runs on no solved table");
+        double diesel = crossing(PRODUCT), naphtha = crossing(NAPHTHA), ppm = 1e6 * sulfur(PRODUCT);
+        if (!(Math.abs(diesel / DIESEL_RATE - 1) <= RATE_BAND)) out.add("diesel " + diesel + " kg/s");
+        if (!(Math.abs(naphtha / NAPHTHA_RATE - 1) <= NAPHTHA_BAND)) out.add("naphtha " + naphtha + " kg/s");
+        if (!(ppm <= 1e6 * SULFUR_LIMIT)) out.add("diesel " + ppm + " ppm S");
+    }
+
     /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */
     public double imbalance() {
-        return booked(HydroUnit.FEED) + booked(HydroUnit.WASH_WATER) + booked(HydroUnit.MAKEUP) + booked(HydroUnit.PURGE) + booked(HydroUnit.SOUR_WATER) + booked(HydroUnit.FLASH_GAS) + booked(LOOP_OIL);
+        return booked(HydroUnit.FEED) + booked(HydroUnit.WASH_WATER) + booked(HydroUnit.MAKEUP) + booked(HydroUnit.PURGE) + booked(HydroUnit.SOUR_WATER) + booked(HydroUnit.FLASH_GAS) + (stripper ? booked(STEAM) + PRODUCTS.stream().mapToDouble(this::booked).sum() : booked(LOOP_OIL));
     }
 
     /** The coke on the catalyst, kg. */
@@ -385,9 +427,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         return sum;
     }
 
-    /** What the unit keeps, kg: the two drums' contents and the coke on the catalyst, which the oil gives and which a fresh bed takes up fast. */
+    /** What the unit keeps, kg: the two drums' contents, the stripper's accounts and the coke on the catalyst, which the oil gives and which a fresh bed takes up fast. */
     public double held() {
-        double sum = coke();
+        double sum = coke() + (stripper ? columnHeld() : 0);
         for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) sum += state(tag) == null ? 0 : state(tag).mass();
         return sum;
     }

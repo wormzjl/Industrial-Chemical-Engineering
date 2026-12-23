@@ -11,6 +11,7 @@ import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
@@ -40,6 +41,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -90,6 +92,10 @@ public class HydroUnitRig {
     private record Level(String drum, String valve, double percent) {
     }
 
+    /** A drum level's loop on the plant's column: the column takes the feed that holds the drum's level, percent of the height, from a controller box. */
+    private record FeedLevel(String drum, double percent, BlockPos box) {
+    }
+
     /** A drum's boot, drained by a program on a shutoff valve: open over {@code high} percent of the boot's depth, shut under {@code low}. */
     private record Boot(String drum, String shutoff, double low, double high, BlockPos box) {
     }
@@ -108,6 +114,7 @@ public class HydroUnitRig {
     public final Map<String, UUID> readings = new LinkedHashMap<>();
     private final List<Level> levels = new ArrayList<>();
     private final List<Boot> boots = new ArrayList<>();
+    private final List<FeedLevel> feeds = new ArrayList<>();
     private final Set<BlockPos> held = new HashSet<>();
 
     public HydroUnitRig(PlantBuilder plant, CrudeUnitPlant.Rig tools, HydroUnit.Sized sized) {
@@ -454,6 +461,26 @@ public class HydroUnitRig {
         boots.add(new Boot(drum, shutoff, low, high, at));
     }
 
+    /**
+     * Drum {@code drum}'s body level held at {@code percent} of its height by what the plant's column takes: a controller box at the
+     * offset ({@code x}, 0, {@code z}), cabled to the drum and the column. On by {@link #feedLevels}, once the column takes feed.
+     */
+    public void feedLevel(String drum, double percent, int x, int z) {
+        var at = plant.base.offset(x, 0, z);
+        for (var d : Direction.values()) plant.reserved.add(at.relative(d));
+        plant.reserved.add(at);
+        feeds.add(new FeedLevel(drum, percent, at));
+    }
+
+    /** The loops of {@link #feedLevel}, on or off. */
+    public void feedLevels(boolean on) {
+        for (var l : feeds) {
+            var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(l.box());
+            var column = Objects.requireNonNull(socket(plant.column.origin()));
+            YardKit.loop(plant.world, box.identity(), new ControlSettings(l.drum() + " level", on, readings.get(l.drum() + " level"), column.host(), Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
+        }
+    }
+
     /** The valves' bodies, on the pipes laid; {@link #installed} says when they stand. */
     public void install() {
         valves.forEach((name, v) -> {
@@ -485,9 +512,14 @@ public class HydroUnitRig {
                 sensor(b.drum() + " boot", b.drum(), "level_boot");
                 YardKit.panel(plant, b.box(), Direction.NORTH, false);
             }
+            for (var l : feeds) {
+                sensor(l.drum() + " level", l.drum(), "level_body");
+                YardKit.panel(plant, l.box(), Direction.NORTH, false);
+            }
             fitted = true;
         }
         for (var l : levels) if (!wired(l.drum() + " level", unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
+        for (var l : feeds) if (!wired(l.drum() + " level", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
         for (var b : boots) if (!wired(b.drum() + " boot", unit(b.drum()).controller(), valves.get(b.shutoff()).at(), b.box())) return false;
         return true;
     }
@@ -522,19 +554,30 @@ public class HydroUnitRig {
     public String missing() {
         var out = new ArrayList<String>();
         if (!installed()) out.add("the valves");
-        else if (!fitted()) out.add("the instruments' sockets, " + cabled + " cabled");
+        else if (!fitted()) out.add("the data socket of " + unbound + ", " + cabled + " cabled");
         if (!tools.motorsWired()) out.add("the motors' power");
         for (var f : flows.entrySet()) if (!tools.regulate(unit(f.getKey()), f.getValue(), 0)) out.add(f.getKey() + "'s drive");
         return String.join(", ", out);
     }
+
+    /** The data socket at {@code at}; the column's by the column, whose origin holds no block of its own. */
+    private com.wormzjl.icheme.runtime.control.@Nullable DataPort socket(BlockPos at) {
+        return plant.column != null && at.equals(plant.column.origin()) ? PlantBuilder.port(plant, at, CableMedium.DATA) : YardKit.port(plant, at);
+    }
+
+    /** The socket the last {@link #wired} found not yet bound. */
+    private String unbound = "";
 
     /** One data cable through the sockets at {@code hosts}, laid once they are all bound. */
     private boolean wired(String what, BlockPos... hosts) {
         if (cabled.contains(what)) return true;
         var ports = new ArrayList<com.wormzjl.icheme.runtime.control.DataPort>();
         for (var at : hosts) {
-            var port = YardKit.port(plant, at);
-            if (port == null) return false;
+            var port = socket(at);
+            if (port == null) {
+                unbound = what + "'s at " + at.subtract(plant.base).toShortString();
+                return false;
+            }
             ports.add(port);
         }
         if (YardKit.cable(plant, ports, what) != ports.size()) throw new IllegalStateException("The data cable of " + what + " does not reach every socket");
@@ -706,6 +749,8 @@ public class HydroUnitRig {
     private final Map<Long, Long> bookedTo = new HashMap<>();
     private final Map<Long, Map<Long, Double>> crossed = new HashMap<>();
     private final Map<Long, Double> total = new HashMap<>();
+    /** By boundary, what its last interval that moved something carried: the sulfur in its oil and its hydrogen sulfide's, kg/kg of the stream. */
+    private final Map<Long, double[]> sulfur = new HashMap<>();
 
     /** Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick. */
     public void book() {
@@ -723,9 +768,45 @@ public class HydroUnitRig {
                 total.merge(b.nodeId(), kilograms, Double::sum);
             }
             crossed.put(snapshot.id(), rates);
+            carried(snapshot.id(), result, rates);
         }
         bookedTo.keySet().removeIf(id -> plant.world.diagnosticSnapshots().stream().noneMatch(s -> s.id() == id));
         crossed.keySet().retainAll(bookedTo.keySet());
+    }
+
+    private void carried(long network, com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result, Map<Long, Double> rates) {
+        var model = plant.world.diagnosticModel(network);
+        int tag = model.tagModel().indexOf("sulfur"), gas = model.components().indexOf("HydrogenSulfide");
+        var bound = new HashMap<Long, Double>();
+        for (var b : result.tagBoundaries()) bound.merge(b.nodeId(), b.direction() * b.kg().total(tag), Double::sum);
+        var free = new HashMap<Long, Double>();
+        if (gas >= 0) for (var b : result.boundaries()) free.merge(b.nodeId(), b.moles()[gas] * SULFUR, Double::sum);
+        rates.forEach((node, rate) -> {
+            double kilograms = Math.abs(rate) * result.advancedSeconds();
+            if (kilograms > 0) sulfur.put(node, new double[]{Math.abs(bound.getOrDefault(node, 0.0)) / kilograms, Math.abs(free.getOrDefault(node, 0.0)) / kilograms});
+        });
+    }
+
+    /** Sulfur, kg/mol. */
+    private static final double SULFUR = .03206;
+
+    /** The sulfur in what last crossed the boundary {@code stream}, bound in its oil and as hydrogen sulfide together, kg/kg; NaN before anything has. */
+    public double sulfur(String stream) {
+        var s = sulfur.get(tools.id(ends.get(stream)));
+        return s == null ? Double.NaN : s[0] + s[1];
+    }
+
+    /** What the plant's column holds in its accounts, kg; 0 while it stands. */
+    public double columnHeld() {
+        var unit = plant.world.column(plant.position(plant.column.origin()));
+        if (unit == null) return 0;
+        var mass = plant.world.model().molecularWeights();
+        double sum = 0;
+        for (var s : unit.stations()) {
+            var n = s.account().moles();
+            for (int c = 0; c < n.length; c++) sum += n[c] * mass[c];
+        }
+        return sum;
     }
 
     /** What crossed the boundary {@code stream}, kg/s, the mean over its network's last interval: a valve at work moves the flow within one. */

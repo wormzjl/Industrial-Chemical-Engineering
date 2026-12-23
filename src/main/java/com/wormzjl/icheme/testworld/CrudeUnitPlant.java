@@ -2985,7 +2985,7 @@ public final class CrudeUnitPlant {
                         com.wormzjl.icheme.runtime.fluid.FluidRuntimeDiagnostics.couplingWakes.sum());
             // The condenser's water: its generator's line, or the circulation pump's on the tower loop.
             IChemE.LOGGER.info("review_operation t={} solver={} feed_line=\"{}\" water_line=\"{}\"", ticks,
-                    com.wormzjl.icheme.runtime.ProcessSolveServices.diagnostics(plant.level.getServer()), plant.world.view(id(feed)).status(),
+                    com.wormzjl.icheme.runtime.ProcessSolveServices.diagnostics(plant.level.getServer()), plant.world.view(id(feed != null ? feed : feedLine)).status(),
                     water != null ? plant.world.view(id(water)).status() : cwPump != null ? plant.world.view(fluidId(cwPump)).status() : "-");
             utilityLines(ticks);
             for (var s : view.streams())

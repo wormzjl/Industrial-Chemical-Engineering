@@ -80,6 +80,13 @@ public final class HydroReviewWorld {
         runs(helper, false);
     }
 
+    /** The whole unit, the stripper on the flashed oil: the same run, and the products. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-diesel")
+    public static void theDieselUnitRuns(GameTestHelper helper) {
+        if (ReviewBatch.skipped(helper, "review-hydro-diesel")) return;
+        runs(helper, true);
+    }
+
     /** What a run watches between its reports. */
     private static final class Watch {
         double in, taken, held, highest, hottest, coke;
@@ -204,6 +211,7 @@ public final class HydroReviewWorld {
         double closure = (rig.imbalance() - w.in - (rig.held() - w.held)) / (rig.booked(HydroUnit.FEED) - w.taken);
         IChemE.LOGGER.info("hydro_review closure={} of the feed, kept {} kg of which coke {} kg", closure, rig.held() - w.held, rig.coke() - w.coke);
         if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
+        if (rig.stripper) rig.stripperMisses(w.reports, out);
         return out;
     }
 
