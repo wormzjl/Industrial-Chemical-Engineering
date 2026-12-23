@@ -372,3 +372,4 @@ com.wormzjl.icheme.runtime.fluid.FluidPacketCodecTest.nonfiniteOutOfDomainAndMal
 com.wormzjl.icheme.science.equipment.LineGeometryTest.everyPieceFitsItsDrawingEnvelopeAndFacesOutwards  # 1.0 s, no failure in 11 lanes
 com.wormzjl.icheme.science.equipment.ColumnComponentsTest.anAirThenWaterCondenserCountsItsTrimShells  # 1.0 s, no failure in 15 lanes
 com.wormzjl.icheme.science.fluid.network.CompressorTest.aTransferRunsOnItsLawUntilItsRatioLimitHoldsNoFlowAtEitherCadence  # 1.0 s, no failure in 18 lanes
+com.wormzjl.icheme.testworld.HydroDieselUnitTest.theUnitIsSizedAgainAndHoldsCokedCatalyst  # 16 s: Size all on fresh and on 1,000 h old catalyst; run it by name when U-300 changes (batch 2026-12-23-test-world-hydroprocessing, P2a)
