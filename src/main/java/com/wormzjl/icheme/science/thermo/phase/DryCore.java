@@ -317,9 +317,11 @@ final class DryCore {
     }
 
     /**
-     * Three fluid phases (W3a D3): {@link Classification#VAPOR_LIQUID_LIQUID}, the lightest (largest molar volume) the
-     * vapour, then the two liquids lighter first, as {@link Classification#LIQUID_LIQUID} lists them. No liquid is named
-     * aqueous: a threshold on the water fraction would flip.
+     * Three fluid phases (W3a D3): {@link Classification#VAPOR_LIQUID_LIQUID}, the phase of least mass density the vapour, as
+     * {@link CubicPhaseEvaluator#liquidOfTwo} names two; then the two liquids larger molar volume first, as
+     * {@link Classification#LIQUID_LIQUID} lists them. Molar volume names no vapour: above about 8 MPa a gas oil's or a
+     * residue's molar volume exceeds that of the hydrogen beside it. No liquid is named aqueous: a threshold on the water
+     * fraction would flip.
      */
     private EquilibriumResult threePhaseResult(double t, double p, PhaseCompetition competition, Feed material, Workspace w) {
         Slots s = w.slots;
@@ -333,6 +335,11 @@ final class DryCore {
                 }
             }
         }
+        int vapour = 0;
+        for (int a = 1; a < 3; a++) if (evaluator.massDensity(s.states[order[a]]) < evaluator.massDensity(s.states[order[vapour]])) vapour = a;
+        int gas = order[vapour];
+        for (int a = vapour; a > 0; a--) order[a] = order[a - 1];
+        order[0] = gas;
         List<PhaseAmounts> phases = new ArrayList<>(3);
         for (int a = 0; a < 3; a++) {
             int k = order[a];
