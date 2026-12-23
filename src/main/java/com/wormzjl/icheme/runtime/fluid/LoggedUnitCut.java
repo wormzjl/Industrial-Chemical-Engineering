@@ -324,7 +324,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     final void setMoved(UnitPorts.Port<N> p, double set, long tick) {
         for (var read : coordinator.portReaders(p.id() ^ 1L << 62).entrySet()) {
             double was = read.getValue();
-            if (Math.abs(set - was) > DEADBAND * Math.max(Math.abs(set), Math.abs(was))) coordinator.portWake(read.getKey(), tick);
+            if (moved(was, set, 0)) coordinator.portWake(read.getKey(), tick);
         }
     }
 
@@ -339,7 +339,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
             double was = read.getValue();
             Double bound = bounds.get(island);
             // The booking island's own move is what its plan gave, not a new input: it is compared for the others only.
-            boolean moved = island != except && Math.abs(now - was) > DEADBAND * Math.max(now, was) + TRACE_KG;
+            boolean moved = island != except && moved(was, now, TRACE_KG);
             // Each plan's bound on its own account: an outlet's take over a cycle, which the account must cover (a certified
             // island replays it); an inlet's room threshold, past which its own arrivals close the room it planned with.
             boolean bounded = bound != null && (p.nozzle().inlet() ? now > bound : island != except && now < bound);

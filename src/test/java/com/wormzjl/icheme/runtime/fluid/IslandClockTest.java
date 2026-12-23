@@ -30,6 +30,16 @@ class IslandClockTest {
         for(int i=0;i<100;i++)clock.performanceSample(true,false);assertEquals(400,clock.snapshot().cadenceTicks());
         for(int i=0;i<300;i++)clock.performanceSample(false,true);assertEquals(20,clock.snapshot().cadenceTicks());assertEquals(1000,debt(clock));
     }
+    /** A clock with a minimum cadence: a saved shorter one is raised to it, and light solves shorten a lengthened one down to it alone. */
+    @Test void aMinimumCadenceRaisesASavedClockAndBoundsTheRecovery() {
+        var clock=new IslandClock(new IslandClock.Snapshot(1000,900,0,20),()->0,100);
+        assertEquals(100,clock.snapshot().cadenceTicks());assertEquals(100,debt(clock));
+        for(int i=0;i<3;i++)clock.performanceSample(true,false);assertEquals(125,clock.snapshot().cadenceTicks());
+        for(int i=0;i<300;i++)clock.performanceSample(false,true);assertEquals(100,clock.snapshot().cadenceTicks());
+        assertEquals(250,new IslandClock(new IslandClock.Snapshot(0,0,0,250),()->0,100).snapshot().cadenceTicks(),"a longer saved one stands");
+        assertThrows(IllegalArgumentException.class,()->new IslandClock(new IslandClock.Snapshot(0,0,0,100),()->0,19));
+        assertThrows(IllegalArgumentException.class,()->new IslandClock(new IslandClock.Snapshot(0,0,0,100),()->0,401));
+    }
     @Test void measuredOverloadAndRecoveryFollowThePlannedHysteresis() {
         var clock=at(0);
         for(int i=0;i<2;i++)clock.performanceSample(true,false);assertEquals(100,clock.snapshot().cadenceTicks());

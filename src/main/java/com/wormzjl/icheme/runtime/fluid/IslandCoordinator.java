@@ -54,7 +54,7 @@ public final class IslandCoordinator {
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,100);}
         public Settings(long hardBudgetNanos,long softBudgetNanos,int maximumDispatchesPerTick,boolean adaptive,int initialCadenceTicks){this(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,CertificatePolicy.disabled());}
         public Settings {
-            if(hardBudgetNanos<=0||softBudgetNanos<=0||softBudgetNanos>=hardBudgetNanos||jobLimitNanos<hardBudgetNanos||maximumDispatchesPerTick<1||initialCadenceTicks<20||initialCadenceTicks>400)
+            if(hardBudgetNanos<=0||softBudgetNanos<=0||softBudgetNanos>=hardBudgetNanos||jobLimitNanos<hardBudgetNanos||maximumDispatchesPerTick<1||initialCadenceTicks<IslandClock.SHORTEST_CADENCE||initialCadenceTicks>IslandClock.LONGEST_CADENCE)
                 throw new IllegalArgumentException("Invalid coordinator settings");
             Objects.requireNonNull(certificates);Objects.requireNonNull(time);
         }
@@ -63,6 +63,8 @@ public final class IslandCoordinator {
         /** A job's limit where nothing configures one: the plant jobs' deadline, config {@code solver.deadlineMilliseconds} (45 s). */
         public static final long DEFAULT_JOB_LIMIT_NANOS=45_000_000_000L;
         public static Settings defaults(){return new Settings(DEFAULT_HARD_BUDGET_NANOS,DEFAULT_SOFT_BUDGET_NANOS,64,true,100,CertificatePolicy.defaults());}
+        /** The cadence no island's falls below: the configured starting one where the cadence adapts; none of its own where it is fixed, so a saved clock keeps its own. */
+        int minimumCadenceTicks(){return adaptive?initialCadenceTicks:IslandClock.SHORTEST_CADENCE;}
         public Settings withCertificates(CertificatePolicy policy){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,policy,time,jobLimitNanos);}
         public Settings withTime(SimulationTime value){return new Settings(hardBudgetNanos,softBudgetNanos,maximumDispatchesPerTick,adaptive,initialCadenceTicks,certificates,value,jobLimitNanos);}
         /** These settings with a job limit of {@code nanos}, at least the round's budget. */
@@ -246,11 +248,11 @@ public final class IslandCoordinator {
         private final BooleanSupplier transientShaftInput;
         /** An island registered from a snapshot that carries a payload generation (a loaded checkpoint's) keeps it, so
          * the checkpoint store's unit of that snapshot stays in place until something it records changes. */
-        private Island(Snapshot saved,FluidThermodynamics model,LongSupplier epoch,LongSupplier replayThrough,BooleanSupplier transientShaftInput) {
+        private Island(Snapshot saved,FluidThermodynamics model,LongSupplier epoch,int minimumCadence,LongSupplier replayThrough,BooleanSupplier transientShaftInput) {
             this.replayThrough=replayThrough;
             this.transientShaftInput=transientShaftInput;
             id=saved.id;revision=saved.revision;this.model=Objects.requireNonNull(model);graph=saved.graph;sides=ExchangerCoupling.coupledSides(graph);
-            clock=new IslandClock(saved.clock,epoch);lastResult=saved.lastResult;status=saved.status;fences.putAll(saved.fences);fencesChanged();
+            clock=new IslandClock(saved.clock,epoch,minimumCadence);lastResult=saved.lastResult;status=saved.status;fences.putAll(saved.fences);fencesChanged();
             notice=releaseLine(saved.lastResult,model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.suffix(saved.status);
             payloadGeneration=saved.payloadGeneration!=0?saved.payloadGeneration:PAYLOAD_GENERATIONS.incrementAndGet();
             saved.portReads.ifPresent(p->{portReads.putAll(p.reads());portWake=p.wake();});
@@ -563,7 +565,7 @@ public final class IslandCoordinator {
     void timed(FluidThermodynamics model){if(!model.time().equals(settings.time))throw new IllegalArgumentException("An island model on time factor "+model.time().factor()+" in a coordinator on "+settings.time.factor());}
     Island newIsland(Snapshot snapshot,FluidThermodynamics model) {
         long id=snapshot.id();
-        return new Island(snapshot,model,epoch,()->coupling.replayThrough(id),()->shafts.transientInput(id));
+        return new Island(snapshot,model,epoch,settings.minimumCadenceTicks(),()->coupling.replayThrough(id),()->shafts.transientInput(id));
     }
     public void register(Snapshot saved,FluidThermodynamics model) {
         owned();timed(model);if(stopped||islands.containsKey(saved.id))throw new IllegalStateException("Stopped/duplicate island");

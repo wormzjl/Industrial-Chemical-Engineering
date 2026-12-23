@@ -149,8 +149,14 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     record Gift(long start,long end,double moles) {}
     /** A cycle's product credited to an outlet at {@code tick}, the solids it moved there and its tags (WP7a, world axis; null: the default profile on its moles). */
     record Credit(long tick,Account product,SolidInventory solids,TagSet tags) {}
-    /** An inlet account's level after the cycle at {@code tick}, mol, and the rate the column demanded there, mol/s (0: nothing). */
-    record Level(long tick,double held,double rate,double molarMass) {}
+    /**
+     * An account's level after the cycle at {@code tick}, mol, its molar mass, kg/mol, and a rate, mol/s (0: nothing): the one
+     * the column demanded of an inlet there, the one an outlet gives from there on ({@link #giveRate}).
+     */
+    record Level(long tick,double held,double rate,double molarMass) {
+        /** The rate, kg/s: what an outlet gives. */
+        double kilogramsPerSecond(){return rate*molarMass;}
+    }
     /** A running column's state (plan section 12: the split table, the cycle clock, the windows). */
     static final class Run {
         final long unit;
@@ -312,8 +318,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * partner the column is, its condenser's water (C6b) and its reboiler's and pumparound coolers' utilities (W4).
      */
     private final Map<Long,Served> utilitySides=new HashMap<>();
-    /** The port devices whose islands a cycle's new plan reaches at a later tick (the cycle's tick plus the fence), by that tick. */
-    private final TreeMap<Long,Set<Long>> wakes=new TreeMap<>();
     private Solves solves=Solves.NONE;
     /** Where this world's column solves go. */
     public void solves(Solves solves){this.solves=Objects.requireNonNull(solves);}
@@ -479,13 +483,20 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** Reads the ledger's running units again: after a Start, a Stop, a load. A unit that stopped forgets its state. */
     public void refresh() {
-        var units=topology.columns();portUnits.clear();utilitySides.clear();
+        var units=topology.columns();portUnits.clear();var left=new HashSet<>(utilitySides.keySet());utilitySides.clear();
         runs.keySet().removeIf(id->{var u=units.get(id);return u==null||!u.running();});
         for(var u:units.values()) {
             if(!u.running())continue;
             runs.computeIfAbsent(u.id(),id->restore(u));
             for(var s:u.stations())if(s.device()!=0)portUnits.put(s.device(),u.id());
             for(var utility:utilities(u))for(long side:sideList(u,utility))utilitySides.put(PhysicalFluidTopology.sideIdentity(side),new Served(u.id(),utility));
+        }
+        // A side no running unit holds any more is owed nothing from now on: its island, which may rest on the duty it was
+        // handed, solves against that, and the next unit that holds it is compared with nothing handed.
+        left.removeAll(utilitySides.keySet());
+        for(long id:left) {
+            long side=id-PhysicalFluidTopology.sideIdentity(0);Long island=registry.owner(side);if(island==null)continue;
+            coordinator.portRead(island,side,0);coordinator.portWake(island,coordinator.now());
         }
         schedule();
     }
@@ -513,12 +524,15 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      */
     private void save(Run r) {
         var u=topology.column(r.unit);if(u==null||!u.running())return;
-        if(r.table==null){if(u.state()!=null)topology.column(u.withState(null));return;}
+        // Trimmed with or without a table: a resting island plans nothing, so no plan's read drops what is older for it.
         long through=r.nextCycle-fence()-KEEP_TICKS;
+        for(var e:r.levels.entrySet())asOf(e.getValue(),Level::tick,Math.min(through,readFrom(e.getKey())));
+        for(var e:r.credits.entrySet())asOf(e.getValue(),Credit::tick,Math.min(through,readFrom(e.getKey())));
+        if(r.table==null){if(u.state()!=null)topology.column(u.withState(null));return;}
         var levels=new ArrayList<ColumnUnit.State.Level>();
-        for(var e:new TreeMap<>(r.levels).entrySet()){asOf(e.getValue(),Level::tick,Math.min(through,readFrom(e.getKey())));for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
+        for(var e:new TreeMap<>(r.levels).entrySet()){for(var l:e.getValue())levels.add(new ColumnUnit.State.Level(e.getKey(),l.tick(),l.held(),l.rate(),l.molarMass()));}
         var credits=new ArrayList<ColumnUnit.State.Credit>();
-        for(var e:new TreeMap<>(r.credits).entrySet()){asOf(e.getValue(),Credit::tick,Math.min(through,readFrom(e.getKey())));for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags)));}
+        for(var e:new TreeMap<>(r.credits).entrySet()){for(var c:e.getValue())credits.add(new ColumnUnit.State.Credit(e.getKey(),c.tick(),c.product(),c.solids(),c.tags()==null?null:AccountTags.of(c.tags(),null,tags)));}
         topology.column(u.withState(new ColumnUnit.State(r.table,r.enthalpy,r.tableTick,r.applied,r.solvedCondenser,levels,credits,r.probes)));
     }
     /** The tick port {@code device}'s next plan reads its log as of: its island's committed tick, less the fence; none for a port no island holds. */
@@ -1224,8 +1238,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * at the next decision point ({@link #booked}, {@link #decide}); one a cycle later looks again, since a port's island that
      * stopped (a hold) books nothing. */
     private void schedule() {
-        // A wake kept for an island behind its tick is looked at again at every decision point (decide), not by a deadline.
-        long now=coordinator.now();Long ahead=wakes.higherKey(now);long next=ahead==null?Long.MAX_VALUE:ahead;
+        long now=coordinator.now(),next=Long.MAX_VALUE;
         for(var r:runs.values())next=Math.min(next,r.nextCycle>now?r.nextCycle:now+CYCLE_TICKS);
         coordinator.schedule(IslandScheduler.Kind.COLUMN_CYCLE,next,this::due);
     }
@@ -1236,35 +1249,65 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         try {
             long now=coordinator.now();
             // The wakes first: an island acts on its new plan as of the wake's tick before a cycle's wait can materialise it past it.
-            wake(now);
+            coordinator.flushPortWakes();
             // After each cycle its wakes, dated at its own tick, act before the next cycle's wait (portsThrough, this unit's or
             // another's) can materialise a certified port island past that tick on its old plan.
-            for(var r:List.copyOf(runs.values()))while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);wake(now);}
+            for(var r:List.copyOf(runs.values()))while(r.nextCycle<=now&&portsThrough(r,r.nextCycle)&&applied(r,r.nextCycle)){cycle(r,r.nextCycle);r.nextCycle+=CYCLE_TICKS;save(r);coordinator.flushPortWakes();reweigh(r);}
         } finally{cycling=false;}
         schedule();
     }
     private boolean cycling;
+
+    // ---------------- what a cycle moved, and its wakes ----------------
+
     /**
-     * The port and utility islands whose plans a cycle or an owe moved, each at the tick its new plan starts (the cycle's or
-     * the owe's own tick): a certified island rests on its old plan, so it is woken there. Each acts as of that tick
-     * ({@link IslandCoordinator#movedAt}, codebase review R-ST4): a certified island is materialised to it and solves from it
-     * however late this runs; an awake island behind it keeps the wake until it gets there (it may certify on the way).
-     * Before R-ST4 a wake ended the certificate of an island certified at that moment and was dropped for one awake then, so
-     * whether an island that certified a few ticks later rested on the old plan followed when its job completed.
+     * Dates a wake at {@code tick} for the island that holds {@code device} (a port, or a utility side) where its last plan read
+     * another value than {@code now}: past the share the units' valves pass, and {@code trace} in the value's unit. What a
+     * plan read is the island's state ({@link IslandCoordinator#portRead}), so a rest outlives a load, and what a cycle moves
+     * is measured from the plan the island rests on, however many cycles ago. An island that read nothing yet (a plan before
+     * its first cycle, a save of a build before this) solves against it.
+     *
+     * <p>Until batch 2026-12-23-engine-rest-rhythm every cycle woke every port's and side's island, moved or not, so none of a
+     * running column's neighbours ever rested.</p>
      */
-    private void wake(long now) {
-        // By the keys, again while a pass acts: a materialisation books spans, whose owes add wakes at their own ticks, at or
-        // before now, to the map.
-        for(boolean acted=true;acted;) {
-            acted=false;
-            if(wakes.isEmpty()||wakes.firstKey()>now)return;
-            for(long tick:List.copyOf(wakes.headMap(now,true).keySet())) {
-                var devices=wakes.get(tick);if(devices==null)continue;
-                acted|=devices.removeIf(device->{Long owner=registry.owner(device);return owner==null||coordinator.movedAt(owner,tick);});
-                if(devices.isEmpty())wakes.remove(tick);
-            }
-        }
+    private void woken(long device,double now,double trace,boolean anew,long tick) {
+        Long island=registry.owner(device);if(island==null)return;
+        Double was=coordinator.portReaders(device).get(island);
+        if(anew||was==null||UnitCut.moved(was,now,trace))coordinator.portWake(island,tick);
     }
+    /**
+     * Whether outlet {@code s}'s account, as the credit {@code c} left it, has the credit's makeup: every component, its tags and
+     * its energy, each per mole, within {@link UnitCut#DEADBAND}. The account's own makeup is what its plan gives, so while the
+     * two differ the plan is on its way from one to the other; and an island that rests on another makeup than the column
+     * credits moves its account off the credit's, cycle by cycle, until this says so. A solid is not at rest.
+     */
+    private boolean settled(ColumnUnit.Station s,Credit c) {
+        if(!s.solids().empty()||!c.solids().empty())return false;
+        var held=s.account().moles();var made=c.product().moles();double n=s.account().total(),m=c.product().total();
+        if(!(n>0)||!(m>0))return true;
+        for(int i=0;i<held.length;i++)if(differs(held[i],n,made[i],m))return false;
+        if(differs(s.account().energy(),n,c.product().energy(),m))return false;
+        if(!tagged())return true;
+        var had=tagsOf(s);var came=c.tags()!=null?c.tags():tags.defaults(made);
+        for(int q=0;q<tags.tagCount();q++)for(int i=0;i<axis.size();i++)if(differs(had.get(q,i),n,came.get(q,i),m))return false;
+        return true;
+    }
+    /**
+     * Whether {@code a} over {@code n} moles and {@code b} over {@code m} are apart. An amount of which a cycle's share is below
+     * what a debit passes as round-off ({@link PortAccounts#take}) is none: a trace on its way out never ends otherwise.
+     */
+    private static boolean differs(double a,double n,double b,double m) {
+        return Math.max(Math.abs(a),Math.abs(b)/m*n)>LEAST_AMOUNT&&UnitCut.moved(a/n,b/m,0);
+    }
+    /** See {@link #differs}: 1e-12 of a give over a cycle, the {@link #BUFFER_CYCLES}/2 cycles of it an outlet holds. */
+    private static final double LEAST_AMOUNT=1e-12*BUFFER_CYCLES/2;
+    /** After {@code r}'s cycle, each certified island of its ports and sides is weighed again: its replay may now reach the next cycle ({@link #replayThrough}). */
+    private void reweigh(Run r) {
+        var u=topology.column(r.unit);if(u==null)return;
+        for(var s:u.stations())if(s.device()!=0)reweigh(s.device());
+        for(var utility:utilities(u))for(long side:sideList(u,utility))reweigh(side);
+    }
+    private void reweigh(long device){Long island=registry.owner(device);if(island!=null&&coordinator.certified(island))coordinator.reconsiderShaftInput(island);}
 
     // ---------------- solves (plan section 6) ----------------
 
@@ -1917,14 +1960,28 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int j=0;j<steam.size();j++){var s=steam.get(j);double want=ratios[j]*feedTaken.total();steamTaken.add(s.total()>0?s.part(Math.min(1,want/s.total())):s);}
         return new ColumnCycle.Step(1,feedTaken,steamTaken,List.of(),0,new double[0],0,0,List.of());
     }
-    /** Each inlet's level after the cycle at {@code tick} and the rate the column then demands of it (none: {@code demanding} false);
-     * every port's island wakes where the plans this cycle dates take effect, the tick plus the fence. */
+    /**
+     * Each port's level after the cycle at {@code tick}, and its rate from there: what the column demands of an inlet (none:
+     * {@code demanding} false), what an outlet gives ({@link #giveRate}). The plans of the slices from the tick (plus the fence)
+     * on read them; the island whose plan they move solves from there ({@link #woken}), as does a utility side's whose heat the
+     * cycle moved ({@link #handed}), and all of them at the cycle a new table applies at.
+     */
     private Condition.Active levels(Run r,ColumnUnit u,Setpoints set,Map<Long,Account> available,long tick,boolean demanding) {
-        Condition.Active unmetered=null;
-        for(var s:u.stations()) {
+        Condition.Active unmetered=null;boolean anew=r.applied==tick;
+        // The accounts as this cycle left them: {@code u} may be the unit it found.
+        for(var s:topology.column(r.unit).stations()) {
             if(s.device()==0)continue;
-            wakes.computeIfAbsent(tick+fence(),t->new TreeSet<>()).add(s.device());
-            if(!s.port().inlet())continue;
+            var log=r.levels.computeIfAbsent(s.device(),d->new ArrayDeque<>());
+            if(!s.port().inlet()) {
+                var credits=r.credits.get(s.device());var made=credits==null?null:credits.peekLast();
+                double total=s.account().total(),held=total+givenSince(r,s.device(),tick-fence()),molarMass=molar(s.account().moles());
+                int product=r.table==null?-1:r.table.product(s.port(),s.index());
+                // Round-off, or what the take margin left, is no stream (outletPlan).
+                boolean stream=held*molarMass>TRACE_KG&&!(product>=0&&held<LEAST_CYCLES*u.setpoints().designFeedRate()*cycleSeconds()*r.table.perFeed(product));
+                var level=new Level(tick,held,stream?giveRate(made,held*molarMass)/molarMass:0,molarMass);log.addLast(level);
+                woken(s.device(),level.kilogramsPerSecond(),0,anew||made!=null&&made.tick()==tick&&!settled(s,made),tick+fence());
+                continue;
+            }
             double rate=!demanding?0:switch(s.port()){case FEED->set.feedRate();case MOTIVE->motiveRate(u);default->set.feedRate()*set.steamPerFeed()[s.index()];};
             // An empty account has no composition yet: its valve meters the design's feed, or water for the steam (not the
             // port's own contents, which before the first arrival are whatever filled the pipe).
@@ -1932,8 +1989,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             if(!(molarMass>0)){int water=axis.indexOf(SplitTable.WATER);molarMass=s.port()==Port.FEED?(r.table==null?0:molar(r.table.reference().feedFractions())):water<0?0:weights[water];}
             // Nothing to meter by (steam on an axis without water): the inlet demands nothing, and the status line says why.
             if(rate>0&&!(molarMass>0)){rate=0;unmetered=new Condition.Active(Condition.UNMETERED,0,s.index(),String.format(Locale.ROOT,"the %s inlet takes nothing: no molar mass to meter it by",s.port().name().toLowerCase(Locale.ROOT)));}
-            r.levels.computeIfAbsent(s.device(),d->new ArrayDeque<>()).addLast(new Level(tick,available.get(s.device()).total(),rate,molarMass));
+            var level=new Level(tick,available.get(s.device()).total(),rate,molarMass);log.addLast(level);
+            woken(s.device(),inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate()),0,anew,tick+fence());
         }
+        for(var utility:utilities(u))for(long side:sides(u,utility))woken(side,handed(r,u,utility,side,tick),1,anew,tick+fence());
         return unmetered;
     }
     /** The latest entry of {@code log} at or before {@code through}, after dropping every older one, or null. */
@@ -1962,6 +2021,23 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(var p:graph.pipes()){var served=utilitySides.get(p.id());var r=served==null?null:runs.get(served.unit());if(r!=null&&r.nextCycle<=start-fence()){readyWaits++;return false;}}
         return true;
     }
+    /**
+     * A certified port's or side's island replays to its unit's next cycle and not past one that has not run, as every unit's
+     * does ({@link UnitCut#replayThrough}): a cycle that moves its plan then wakes it as of the cycle's own tick, whatever
+     * asked for its state in between.
+     */
+    @Override public long replayThrough(long island,PassiveNetwork graph,long committed) {
+        long through=Long.MAX_VALUE;
+        if(!portUnits.isEmpty())for(var node:graph.reservoirs())through=Math.min(through,replayThrough(portUnits.get(node.id()),committed));
+        if(!utilitySides.isEmpty())for(var p:graph.pipes()){var served=utilitySides.get(p.id());through=Math.min(through,replayThrough(served==null?null:served.unit(),committed));}
+        return through;
+    }
+    private long replayThrough(@Nullable Long unit,long committed) {
+        var r=unit==null?null:runs.get(unit);if(r==null)return Long.MAX_VALUE;
+        long next=r.nextCycle+fence();return next>=committed?next:next+Math.ceilDiv(committed+1-next,CYCLE_TICKS)*(long)CYCLE_TICKS;
+    }
+    /** The tick of {@code r}'s last cycle at or before {@code through}. */
+    private static long lastCycle(Run r,long through){return r.nextCycle-Math.ceilDiv(r.nextCycle-through,CYCLE_TICKS)*(long)CYCLE_TICKS;}
     @Override public Map<Long,PortPlan> plans(long island,PassiveNetwork graph,IslandClock.Slice slice) {
         if(portUnits.isEmpty())return Map.of();
         Map<Long,PortPlan> plans=null;
@@ -1971,7 +2047,7 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             for(var st:u.stations())if(st.device()==node.id())s=st;
             if(s==null)continue;
             if(plans==null)plans=new HashMap<>();
-            plans.put(node.id(),s.port().inlet()?inletPlan(u,r,s,node,slice):outletPlan(island,u,r,s,node,slice));
+            plans.put(node.id(),s.port().inlet()?inletPlan(island,u,r,s,node,slice):outletPlan(island,u,r,s,node,slice));
         }
         return plans==null?Map.of():plans;
     }
@@ -1981,9 +2057,11 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * fence, so the plan does not depend on when the island's job is dispatched (plan section 9). A target under
      * {@link #LEAST_CYCLES} of the design feed is no stream: the valve closes on an account that stands full.
      */
-    private PortPlan inletPlan(ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
+    private PortPlan inletPlan(long island,ColumnUnit u,Run r,ColumnUnit.Station s,PassiveNetwork.Reservoir node,IslandClock.Slice slice) {
         var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,slice.startTick()-fence());
-        return new PortPlan(node.id(),s.valve(),inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate()),0,null);
+        double target=inletTarget(level,inletAimSeconds(),u.setpoints().designFeedRate());
+        if(level!=null)coordinator.portRead(island,s.device(),target);
+        return new PortPlan(node.id(),s.valve(),target,0,null);
     }
     /**
      * An inlet's mass target, kg/s, from its {@code level} (null: none): the demanded rate, mol/s, times the gain
@@ -2001,7 +2079,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
      * An outlet's generator and valve (plan 4.3, LC): the account's moles booked through the slice start less the fence, at
      * the account's own enthalpy per mole as of the fence (L0 of batch 2026-11-17-column-cold-feed: a product leaves at the
      * energy its account holds, the product's solved temperature the guess); the valve takes the production of the last
-     * cycle through the fence corrected by the account's fill, and never more than those moles over the slice. The account's
+     * cycle through the fence corrected by the account's fill as that cycle left it ({@link #giveRate}, logged there: every
+     * slice of a cycle plans one rate, as the cut units' do), and never more than those moles over the slice. The account's
      * energy is its fluid's on the network's datum, as the island books a generator's: its solids are their own inventory,
      * and an inlet's crystals were melted into the feed's fluid before the cycle split it ({@link #melted}).
      */
@@ -2020,6 +2099,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         if(!(mass(available)>TRACE_KG))total=0;
         double temperature=node.state().temperature();
         var table=r==null?null:r.tableAt(fence);
+        var level=r==null?null:asOf(r.levels.get(s.device()),Level::tick,fence);
+        if(level!=null)coordinator.portRead(island,s.device(),level.kilogramsPerSecond());
         // What the take margin left of the last take is not a stream ({@link #LEAST_CYCLES}): under a thousandth of the design
         // production of one cycle, the account's capacity over its cycles (the room a cycle fills, {@code cycle}).
         int product=table==null?-1:table.product(s.port(),s.index());
@@ -2033,12 +2114,18 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         // The tags of the carriers it plans moles of (a carrier with none keeps its tags in the account), on the island's axis.
         var model=coordinator.model(island);
         var planned=held==null?null:PortAccounts.tagsOnIsland(model.components(),axis,held.rescaled(available,available),model.tagModel());
-        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=cap;
-        if(made!=null) {
-            double produced=mass(made.product().moles())/cycleSeconds();
-            rate=PortAccounts.outletRate(produced,mass,produced*bufferSeconds()/2,cap);
-        }
+        // No cycle has left the account's level in the log yet (a load of a build before it): the account as it stands.
+        double mass=mass(available),cap=mass/slice.seconds(time())*TAKE_MARGIN,rate=level!=null?level.kilogramsPerSecond():giveRate(made,mass);
         return new PortPlan(node.id(),s.valve(),Math.min(cap,rate),temperature,mine,solids,Double.isFinite(energy/total)?energy/total:Double.NaN,planned,cap);
+    }
+    /**
+     * What an outlet gives from the cycle that left {@code held} kg in its account, kg/s: what the last credit {@code made} over
+     * a cycle, by the account's fill against half its buffer ({@link PortAccounts#outletRate}); an account nothing is made into
+     * leaves over a cycle.
+     */
+    private double giveRate(@Nullable Credit made,double held) {
+        double produced=made==null?0:mass(made.product().moles())/cycleSeconds();
+        return produced>0?PortAccounts.outletRate(produced,held,produced*bufferSeconds()/2,Double.POSITIVE_INFINITY):held/cycleSeconds();
     }
     /**
      * The ports whose islands must grow (V2): an outlet before it gives its account, the feed inlet before its island
@@ -2118,10 +2205,10 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     /** Whether a port's island booked while a cycle was due, since the last decision point. */
     private boolean bookedWhileDue;
     @Override public void decide() {
-        // The solves the service refused, asked again (resend); the wakes kept for islands behind their ticks (wake). At every
+        // The solves the service refused, asked again (resend); the wakes kept for islands behind their ticks. At every
         // decision point; an answer at once, or a materialisation, may make a cycle due.
         if(!cycling&&!refusedSolves.isEmpty())resend();
-        if(!cycling)wake(coordinator.now());
+        if(!cycling)coordinator.flushPortWakes();
         if(!bookedWhileDue)return;bookedWhileDue=false;due();bookedWhileDue=false;
     }
     /** Books what the ports gave and took over {@code start} to {@code end}: an inlet's arrivals as a span, an outlet's gift as a debit. */
@@ -2305,23 +2392,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * Books {@code joule} (J) into the transit of {@code utility}'s sides at {@code tick}, an equal share into each (S3b:
-     * identical units in parallel take equal shares, so each passes its share of the duty), and wakes each side where it
-     * reads it. The record keeps one side's share.
+     * identical units in parallel take equal shares, so each passes its share of the duty). The record keeps one side's share.
      */
     private void owe(Run r,ColumnUnit u,long tick,Utility utility,double joule,boolean booked) {
         var sides=sides(u,utility);
         if(joule==0||sides.isEmpty())return;
         // An outlet's booking difference lands when its island's job completes, and no wait orders a side's slice after it.
-        // So it is dated, and wakes its sides, at the first cycle not yet run at or after the slice's end (batch
+        // So it is dated, and moves what its sides are handed, at the first cycle not yet run at or after the slice's end (batch
         // 2026-11-23-column-fence-lag, W2, option A): that cycle waits for every outlet through its tick, and a side's slice
         // at or after it waits for the cycle (ready), so every read of it is fenced by those waits at a fence of 0.
         if(booked&&tick>r.nextCycle)tick=r.nextCycle+Math.ceilDiv(tick-r.nextCycle,CYCLE_TICKS)*(long)CYCLE_TICKS;
         else if(booked)tick=r.nextCycle;
         double share=joule/sides.size();
-        for(long side:sides) {
-            coordinator.owe(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),share);
-            wakes.computeIfAbsent(tick+fence(),k->new TreeSet<>()).add(side);
-        }
+        for(long side:sides)coordinator.owe(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),share);
         var owed=r.debt(utility).owed;
         owed.addLast(new Owed(tick,share,booked));
         PortAccounts.keep(owed,Owed::tick,tick-fence()-KEEP_TICKS);
@@ -2341,6 +2424,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var table=r==null?null:r.tableAt(start-fence());
         if(r!=null&&(table!=null||served.utility().kind()==Utility.Kind.CONDENSER)) {
             var utility=served.utility();var debt=r.debts.get(utility);
+            // What this plan reads, as the last cycle left it: the next cycles are compared with it (levels).
+            long device=side-PhysicalFluidTopology.sideIdentity(0);Long island=registry.owner(device);
+            if(island!=null)coordinator.portRead(island,device,handed(r,topology.column(served.unit()),utility,device,lastCycle(r,start-fence())));
             double due=transit;if(debt!=null)for(var o:debt.owed)if(o.tick()>start-fence())due-=o.joule();
             var u=topology.column(served.unit());
             // The heat a valve the column sets carries (U2): the side's share of the last cycle's duty through the fence, and a
@@ -2359,6 +2445,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var held=registry.registrations().get(partner-PhysicalFluidTopology.sideIdentity(0));
         return held!=null&&held.device().suspended()?com.wormzjl.icheme.science.fluid.network.ExchangerRelay.Read.NONE:null;
     }
+    /**
+     * The heat owed to one side of {@code utility}, {@code side}, as of the cycle at {@code tick}, J, on the heat's magnitude
+     * ({@link Utility#sign}): the pair's transit less every owe and take dated after it, and the part of it one cycle hands
+     * over at the duty's rate and a backlog's ({@link #owedOverSlice}).
+     */
+    private Handed owedAt(Run r,ColumnUnit u,Utility utility,long side,long tick) {
+        double due=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(side),PhysicalFluidTopology.sideIdentity(partnerOf(side)),tick-fence());
+        var debt=r.debts.get(utility);if(debt!=null)for(var o:debt.owed)if(o.tick()>tick-fence())due-=o.joule();
+        due*=utility.sign();
+        double seconds=cycleSeconds(),rate=rate(r,u,utility,tick-fence()),excess=Math.max(0,due-rate*2*seconds);
+        return new Handed(due,owedOverSlice(due,rate+excess/condenserHoldSeconds(),seconds));
+    }
+    private record Handed(double due,double cycle) {}
+    /** What the cycle at {@code tick} hands {@code side} per second, W ({@link #owedAt}): what its island's plan reads of the column between two tables. */
+    private double handed(Run r,ColumnUnit u,Utility utility,long side,long tick){return owedAt(r,u,utility,side,tick).cycle()/cycleSeconds();}
     /**
      * The heat's magnitude a utility side (the condenser's water, the reboiler's heating, a pumparound's cooler) is handed over
      * a slice of {@code seconds}, J: what is due ({@code due}, signed by {@link Utility#sign}), at most the rate the column asks
@@ -2403,11 +2504,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         var r=runs.get(served.unit());var table=r==null?null:r.tableAt(tick-fence());
         if(table==null)return null;
         var utility=served.utility();var u=topology.column(served.unit());
-        double due=coordinator.transitAsOf(PhysicalFluidTopology.sideIdentity(boiler),PhysicalFluidTopology.sideIdentity(partnerOf(boiler)),tick-fence());
-        var debt=r.debts.get(utility);if(debt!=null)for(var o:debt.owed)if(o.tick()>tick-fence())due-=o.joule();
-        double seconds=cycleSeconds(),rate=rate(r,u,utility,tick-fence()),excess=Math.max(0,due-rate*2*seconds);
-        double asked=rate+excess/condenserHoldSeconds();
-        return new Due(due,Math.max(0,owedOverSlice(due,asked,seconds)),table.drawTemperature(utility.index()),drawStream(r,u,table,utility,tick-fence()),seconds);
+        var owed=owedAt(r,u,utility,boiler,tick);
+        return new Due(owed.due(),Math.max(0,owed.cycle()),table.drawTemperature(utility.index()),drawStream(r,u,table,utility,tick-fence()),cycleSeconds());
     }
     /** Whether a column holds boiler {@code boiler}'s shell as a pumparound's side (WP6): its heat is the pumparound's. */
     public boolean serves(long boiler) {

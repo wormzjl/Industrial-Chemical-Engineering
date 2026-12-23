@@ -514,9 +514,10 @@ class ColumnTagsTest {
      * 700 K rig's summed heat (1.033347164e6 J on fit-r1, 1.024019329e6 on form-r2) summed an unsettled draw, so since the tag
      * spread's follow-up 4 it is pinned per kg the ledger booked as destroyed, J/kg. The column's fence of 0 (batch
      * 2026-11-23-column-fence-lag, W2) moved the 700 K pin from 6.374877047e5 (+0.20 %): a transient, the window sums
-     * the unsettled draw, which reaches the sump at other ticks now.
+     * the unsettled draw, which reaches the sump at other ticks now. Batch 2026-12-23-engine-rest-rhythm moved it from
+     * 6.387680300e5 (+0.23 %) for the same reason: the ports' islands rest while a cycle leaves their plans within a thousandth.
      */
-    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.387680300e5;
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.402109629e5;
 
     /**
      * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in
@@ -679,6 +680,8 @@ class ColumnTagsTest {
     @Test void aSavedColumnsTagsAndCreditsReloadToTheSameBookings() {
         var r=rig(true);var world=r.world();var axis=world.model.tagModel();
         world.runTo(5000);
+        // The islands first, as a save reads them: a resting one books its replay up to now into the column's accounts.
+        var islands=world.entries();
         var bytes=FluidCheckpointCodec.encodeTopology(world.ledger.snapshot());
         var saved=FluidCheckpointCodec.decodeTopology(bytes,world.ledger.onlineTick(),k->world.model);
         var before=world.ledger.column(r.unit());var after=saved.columns().get(r.unit());
@@ -687,7 +690,7 @@ class ColumnTagsTest {
         assertNotNull(before.state());assertFalse(before.state().credits().isEmpty(),"credits inside the fence");
         assertCredits(before.state().credits(),after.state().credits());
         assertTrue(before.state().credits().stream().allMatch(c->c.tags()!=null),"every credit holds its tags");
-        var again=new EventPathWorld(1,saved,world.entries());
+        var again=new EventPathWorld(1,saved,islands);
         var ops=new ColumnOperation(again.ledger,again.registry,again.coordinator,again.model);var tally=new Tally(ops,axis.tagCount());again.coordinator.ports(tally);ops.refresh();again.columns=ops;
         r.tally().mark();tally.mark();
         long end=world.ledger.onlineTick()+2000;
