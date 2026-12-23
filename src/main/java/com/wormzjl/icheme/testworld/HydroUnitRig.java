@@ -724,7 +724,11 @@ public class HydroUnitRig {
 
     /** The sulfur bound in drum {@code tag}'s oil, a mass share of its liquid oil; NaN where none is held. */
     public double boundSulfur(String tag) {
-        long id = tools.fluidId(unit(tag));
+        return boundSulfur(tools.fluidId(unit(tag)));
+    }
+
+    /** {@link #boundSulfur(String)} of the network's node {@code id}: a vessel's, or a unit's port. */
+    double boundSulfur(long id) {
         for (var snapshot : plant.world.diagnosticSnapshots())
             for (var node : snapshot.graph().reservoirs()) {
                 if (node.id() != id || node.empty()) continue;
@@ -855,6 +859,13 @@ public class HydroUnitRig {
         var driver = plant.world.shafts().driverOf(tools.fluidId(unit(tag)));
         var machine = driver == null ? null : plant.world.shafts().machine(driver.id());
         return machine == null || !Double.isFinite(machine.flow()) ? 0 : machine.flow();
+    }
+
+    /** What {@code tag}'s drive gives its machine: rpm and kW, as its page shows them. */
+    public String duty(String tag) {
+        var driver = plant.world.shafts().driverOf(tools.fluidId(unit(tag)));
+        var shown = driver == null ? null : plant.world.shafts().view(driver.id());
+        return shown == null ? "no drive" : String.format(java.util.Locale.ROOT, "%.0f rpm %.1f kW %s", shown.driverSpeed(), shown.shaftPower() / 1e3, shown.status());
     }
 
     /**

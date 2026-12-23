@@ -273,6 +273,11 @@ public final class HydroDieselRig extends HydroUnitRig {
         return plant.world.reactors().operation().shown(tools.fluidId(unit(HydroUnit.REACTOR)));
     }
 
+    /** The sulfur bound in the oil that leaves R-301, at its effluent nozzle, kg/kg. */
+    public double effluentSulfur() {
+        return boundSulfur(com.wormzjl.icheme.runtime.fluid.ReactorCut.identity(tools.fluidId(unit(HydroUnit.REACTOR)), com.wormzjl.icheme.runtime.fluid.ReactorCut.Nozzle.EFFLUENT, true));
+    }
+
     /** R-301's hottest thermowell, K; NaN where its last cycle reads none. */
     public double hottest() {
         var shown = reactor();
@@ -370,7 +375,7 @@ public final class HydroDieselRig extends HydroUnitRig {
                 driven(HydroUnit.COMPRESSOR), driven(HydroUnit.CHARGE_PUMP), plant.world.view(tools.fluidId(unit(HydroUnit.CHARGE_PUMP))).status(), temperature("feed 2") - 273.15, temperature(HydroUnit.CHARGE) - 273.15,
                 charged(), shown == null ? 0 : shown.hydrogenKilogramsPerSecond(), shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices(),
                 100 * gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), 1e6 * boundSulfur(HydroUnit.LP_SEPARATOR), crossing(HydroUnit.FEED), crossing(HydroUnit.WASH_WATER), crossing(HydroUnit.MAKEUP), crossing(HydroUnit.PURGE),
-                crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + (stripper ? stripped() : "");
+                crossing(HydroUnit.SOUR_WATER), crossing(HydroUnit.FLASH_GAS), stripper ? crossing(PRODUCT) : crossing(LOOP_OIL)) + String.format(Locale.ROOT, "; effluent %.3f ppm; K-301 %s", 1e6 * effluentSulfur(), duty(HydroUnit.COMPRESSOR)) + (stripper ? stripped() : "");
     }
 
     private String stripped() {

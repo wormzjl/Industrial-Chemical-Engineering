@@ -68,12 +68,12 @@ public final class HydroReviewWorld {
         }).thenSucceed();
     }
 
-    /** Online ticks between two reports, and of the feed's outage; reports a pass takes; ticks the loop may take to come back, and the whole unit, whose oil washes out three vessels in turn. */
+    /** Online ticks between two reports, and of an outage; reports a pass takes; ticks the loop may take to come back, and the whole unit, whose oil washes out three vessels in turn. */
     private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, RETURN = 12000, WASHING = 24000;
     /** The most a bed may reach, K: 420 C. The most the low-pressure drum may, Pa. */
     private static final double BED_LIMIT = 693.15, DRUM_LIMIT = 9e5;
 
-    /** The high-pressure loop with its reactor: started, three reports at its sets, the feed off and back, three reports again. */
+    /** The high-pressure loop with its reactor: started, three reports at its sets; the feed off and back, three reports again; the wash water's supply off and back, and three more. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-loop")
     public static void theDieselLoopRuns(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-hydro-loop")) return;
@@ -92,8 +92,22 @@ public final class HydroReviewWorld {
         double in, taken, held, highest, hottest, coke, diesel, naphtha;
         int good, reports;
         long next, begun, logged, opened;
-        /** 0 the start, 1 the first reports, 2 the outage, 3 the return. */
+        /** 0 the start, 1 the first reports, 2 the feed's outage, 3 its return, 4 the wash water's outage, 5 its return. */
         int phase;
+        /** Since an outage began: D-301's lowest pressure, Pa, K-301's duty there and its least flow, m³/s, and the tick after which D-301 stood within half a percent of its set. */
+        double lowest, least;
+        String duty = "";
+        long back;
+
+        void begin(int phase, long now) {
+            this.phase = phase;
+            begun = now;
+            good = 0;
+            if (phase % 2 == 0) {
+                lowest = least = Double.POSITIVE_INFINITY;
+                back = now;
+            }
+        }
 
         void open(HydroDieselRig rig, long now) {
             in = rig.imbalance();
@@ -174,19 +188,24 @@ public final class HydroReviewWorld {
                 if (!misses.isEmpty()) failure[0] = "a report after the start: " + misses;
                 else if (w.good == REPORTS) {
                     rig.supply(HydroUnit.FEED, false);
-                    w.phase = 2;
-                    w.begun = now;
+                    w.begin(2, now);
                     w.next = now + OUTAGE;
                 }
             }
-            case 2 -> {
-                rig.supply(HydroUnit.FEED, true);
-                w.phase = 3;
-                w.begun = now;
-                w.good = 0;
+            case 2, 4 -> {
+                rig.supply(w.phase == 2 ? HydroUnit.FEED : HydroUnit.WASH_WATER, true);
+                w.begin(w.phase + 1, now);
             }
             default -> {
-                if (w.good == REPORTS) return true;
+                if (w.good == REPORTS) {
+                    IChemE.LOGGER.info("hydro_review outage of {}: D-301 lowest {} bar with K-301 at {}, its least flow {} m3/s, D-301 back at its set {} ticks after the supply's return",
+                            w.phase == 3 ? HydroUnit.FEED : HydroUnit.WASH_WATER, w.lowest / 1e5, w.duty, w.least, Math.max(0, w.back - w.begun));
+                    if (w.phase == 5) return true;
+                    rig.supply(HydroUnit.WASH_WATER, false);
+                    w.begin(4, now);
+                    w.next = now + OUTAGE;
+                    return false;
+                }
                 if (now - w.begun > (rig.stripper ? WASHING : RETURN)) failure[0] = "the loop did not come back: " + misses;
             }
         }
@@ -197,6 +216,15 @@ public final class HydroReviewWorld {
         double drum = rig.pressure(HydroUnit.LP_SEPARATOR), bed = rig.hottest();
         if (drum > w.highest) w.highest = drum;
         if (bed > w.hottest) w.hottest = bed;
+        if (w.phase > 1) {
+            double p = rig.pressure(HydroUnit.HP_SEPARATOR);
+            if (p < w.lowest) {
+                w.lowest = p;
+                w.duty = rig.duty(HydroUnit.COMPRESSOR);
+            }
+            w.least = Math.min(w.least, rig.driven(HydroUnit.COMPRESSOR));
+            if (!(Math.abs(p / HydroUnit.SEPARATOR_PRESSURE - 1) <= .005)) w.back = rig.plant.world.onlineTick();
+        }
         if (w.highest >= DRUM_LIMIT) failure[0] = "D-302 reached " + w.highest / 1e5 + " bar";
         if (w.hottest > BED_LIMIT) failure[0] = "a bed reached " + (w.hottest - 273.15) + " C";
     }
