@@ -491,4 +491,20 @@ final class HydroReactorWorldTest {
                 .append(" table=").append(ReactorMemoryTest.bytes(rig.operation().table(rig.id()))).append(" run=").append(ReactorMemoryTest.bytes(run)).append(" logs=").append(ReactorMemoryTest.bytes(logs));
         System.out.println(line);
     }
+
+    /** A steady reactor keeps as much between two cycles at tick 18,000 as at tick 6,000: no log grows while its lines plan nothing. */
+    @Test
+    void aSteadyReactorKeepsAConstantAmount() throws Exception {
+        var bench = diesel();
+        var rig = rig(bench, fresh(bench));
+        rig.w().runTo(6_000);
+        long early = allKept(rig);
+        rig.w().runTo(18_000);
+        assertEquals(early, allKept(rig), "bytes kept at tick 18,000 against tick 6,000");
+        assertTrue(early <= 32 * 1024, "R-301 keeps " + early + " bytes");
+    }
+
+    private static long allKept(Rig rig) {
+        return ReactorMemoryTest.bytes(List.of(rig.w().ledger.reactor(rig.id()), rig.operation().kept(rig.id()), rig.w().reactors.kept(rig.id())));
+    }
 }
