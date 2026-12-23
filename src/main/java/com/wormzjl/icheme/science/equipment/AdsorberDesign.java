@@ -88,6 +88,11 @@ final class AdsorberDesign extends UnitDesign {
         return Math.max(2.5, Math.min(9, 2 * d));
     }
 
+    /** A bed vessel's tangent-to-tangent length, m: its bed and the room over and under it. */
+    static double tangentLength(double d) {
+        return bed(d) + 1.2;
+    }
+
     /** The feed and product lines (and each bed's nozzles), m: 0.12 D, 0.1 to 0.6 (the survey's 0.10 D usual). */
     static double main(double d) {
         return PipeSizes.od(.12 * d, .1, .6);
@@ -115,7 +120,7 @@ final class AdsorberDesign extends UnitDesign {
                 double width, double half, double pitch, double z0, double zb, double back, double main, double regen, double kt, double kb, double yh,
                 double a) {
         static Plan of(double d, int beds, int support) {
-            double r = d / 2, rs = r + .02, rc = rs + .1, bed = AdsorberDesign.bed(d), tt = bed + 1.2, bottom = support, top = bottom + tt;
+            double r = d / 2, rs = r + .02, rc = rs + .1, bed = AdsorberDesign.bed(d), tt = tangentLength(d), bottom = support, top = bottom + tt;
             double hole = rc + .12, width = .9 + .05 * d, half = hole + width, pitch = d + 2;
             double z0 = FRONT + width + hole, zb = z0 + (beds - 1) * pitch + hole + width, back = Math.ceil(zb + 1);
             double main = AdsorberDesign.main(d), regen = AdsorberDesign.regen(d), rm = main / 2, ri = regen / 2 + LAGGING;
@@ -158,6 +163,8 @@ final class AdsorberDesign extends UnitDesign {
         deck(u, p);
         supports(u, p);
         headers(u, p);
+        // The set registers as one device, at the foot of its first bed.
+        u.fluidPoint = new double[]{p.a, p.bottom + .01, p.z(0)};
     }
 
     /**

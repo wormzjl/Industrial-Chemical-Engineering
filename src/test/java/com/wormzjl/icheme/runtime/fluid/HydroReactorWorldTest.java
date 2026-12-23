@@ -202,7 +202,7 @@ final class HydroReactorWorldTest {
     }
 
     /** {@code stream} as a generator's charge: its temperature, pressure and composition, each tag stated by carrier. */
-    private static FluidDeviceSpec source(EventPathWorld w, FlowStream stream) {
+    static FluidDeviceSpec source(EventPathWorld w, FlowStream stream) {
         var ids = w.model.components();
         var mass = w.model.molecularWeights();
         var moles = stream.amounts();

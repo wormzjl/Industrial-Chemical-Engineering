@@ -778,7 +778,7 @@ final class ControlHosts {
 
     private static boolean cutUnit(com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.Registration r) {
         return com.wormzjl.icheme.runtime.fluid.BoilerCut.cut(r) || com.wormzjl.icheme.runtime.fluid.TowerCut.tower(r)
-                || com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(r);
+                || com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(r) || com.wormzjl.icheme.runtime.fluid.PurifierCut.cut(r);
     }
 
 

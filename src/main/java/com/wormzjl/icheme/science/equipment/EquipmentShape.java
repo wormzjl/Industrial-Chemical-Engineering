@@ -1203,7 +1203,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
     /** Whether a structure of {@code kind} registers with the fluid engine ({@link #fluidDevice()}): the kinds whose material of construction matters (shape fields 13). */
     public static boolean fluidDevice(Kind kind) {
         return kind.reservoir() || kind.mover() || kind == Kind.STEAM_TURBINE || kind.primeMover() || kind == Kind.EJECTOR || kind == Kind.FLARE_STACK || kind == Kind.BATCH_STILL || kind.chimney() || kind.converter() || HeatSides.unit(kind) != null
-                || kind == Kind.TRICKLE_BED_REACTOR;
+                || kind == Kind.TRICKLE_BED_REACTOR || kind == Kind.ADSORBER;
     }
 
     /** A vessel's skirt; a designed shape's supports are its own parts. */
@@ -1272,6 +1272,8 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         if(kind.coolingTower())return com.wormzjl.icheme.science.fluid.network.VesselGeometry.prism(coolingTower().basinVolume(),com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH);
         if(kind==Kind.KETTLE)return steamService()?HeatSides.kettleDrum(diameter,tangentLength):HeatSides.kettleShell(diameter,tangentLength);
         if(kind==Kind.SHELL_BOILER)return shellBoilerDrum(diameter,tangentLength);
+        // An adsorber set is a unit that holds no fluid; its geometry is one bed's vessel (its tangent length counts the beds).
+        if(kind==Kind.ADSORBER)return com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM,diameter,AdsorberDesign.tangentLength(diameter),0,0);
         // A fluid converter's process vessel (batch 2026-11-12-fluid-conversion): an upright cylinder of its shell's height.
         if(kind.converter())return com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.CYLINDER,diameter,tangentLength,0,0);
         var form=kind==Kind.TANK?com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.CYLINDER:kind==Kind.SPHERE?com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.SPHERE:orientation.horizontal()?com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.HORIZONTAL_DRUM:com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM;
@@ -1293,7 +1295,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
 
     public double volume() {
         if (kind.coolingTower()) return coolingTower().basinVolume();
-        if (kind == Kind.KETTLE || kind == Kind.SHELL_BOILER) return fluidGeometry().capacity();
+        if (kind == Kind.KETTLE || kind == Kind.SHELL_BOILER || kind == Kind.ADSORBER) return fluidGeometry().capacity();
         if (kind.converter()) return ConverterDesign.volume(diameter, tangentLength);
         if (kind == Kind.TANK) return Math.PI * diameter * diameter / 4 * fillHeight();
         if (kind == Kind.SPHERE) return Math.PI * diameter * diameter * diameter / 6;
@@ -1348,7 +1350,7 @@ public record EquipmentShape(Kind kind, double diameter, double tangentLength, O
         if (kind.coolingTower()) return com.wormzjl.icheme.science.fluid.network.CoolingTower.BASIN_DEPTH;
         // A trickle-bed reactor's is its drum's: a designed unit's overall length is its
         // footprint's, not its vessel's height.
-        if (kind == Kind.KETTLE || kind == Kind.TRICKLE_BED_REACTOR) return fluidGeometry().height();
+        if (kind == Kind.KETTLE || kind == Kind.TRICKLE_BED_REACTOR || kind == Kind.ADSORBER) return fluidGeometry().height();
         if (kind.converter()) return tangentLength;
         if (kind == Kind.TANK) return fillHeight();
         if (kind == Kind.SPHERE) return diameter;

@@ -264,20 +264,29 @@ final class PlantSources {
      * reads it (a cooling tower's, {@link #towerRole}), else null. Null for any other node.
      */
     static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongFunction<UnitPort> hidden) {
-        return unitPort(id, boiler, unit -> false, hidden);
+        return unitPort(id, boiler, node -> null, hidden);
     }
 
-    /** {@link #unitPort(long, LongPredicate, LongFunction)}, with {@code reactor} saying which units are trickle-bed reactors (their nozzle roles by name). */
-    static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongPredicate reactor, LongFunction<UnitPort> hidden) {
+    /** {@link #unitPort(long, LongPredicate, LongFunction)}, with {@code named} giving the nozzle of a node of a unit whose nozzles carry their roles' names (a trickle-bed reactor, a gas purifier), null for any other. */
+    static @Nullable UnitPort unitPort(long id, LongPredicate boiler, LongFunction<Enum<?>> named, LongFunction<UnitPort> hidden) {
         long relief = UnitPorts.reliefOwner(id);
         if (relief > 0) return new UnitPort(relief, EquipmentShape.Role.RELIEF);
         long unit = UnitPorts.device(id);
-        if (unit > 0 && reactor.test(unit)) {
-            var p = com.wormzjl.icheme.runtime.fluid.ReactorCut.port(id);
-            return p == null ? null : new UnitPort(unit, EquipmentShape.Role.valueOf(p.nozzle().name()));
-        }
+        var nozzle = unit > 0 ? named.apply(id) : null;
+        if (nozzle != null) return new UnitPort(unit, EquipmentShape.Role.valueOf(nozzle.name()));
         if (unit > 0) return new UnitPort(unit, boiler.test(unit) ? role(BoilerCut.port(id).nozzle()) : role(DesalterCut.port(id).nozzle()));
         return id > 0 ? hidden.apply(id) : null;
+    }
+
+    /** The nozzle node {@code node} is of unit {@code r}, for a unit whose nozzles carry their roles' names; null for any other. */
+    private static @Nullable Enum<?> namedNozzle(long node, com.wormzjl.icheme.runtime.fluid.WorldTopologyLedger.@Nullable Registration r) {
+        if (com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(r)) {
+            var p = com.wormzjl.icheme.runtime.fluid.ReactorCut.port(node);
+            return p == null ? null : p.nozzle();
+        }
+        if (!com.wormzjl.icheme.runtime.fluid.PurifierCut.cut(r)) return null;
+        var p = com.wormzjl.icheme.runtime.fluid.PurifierCut.port(node);
+        return p == null ? null : p.nozzle();
     }
 
     /**
@@ -396,7 +405,7 @@ final class PlantSources {
                 continue;
             }
             // A cut unit's line ends at a port node of its own: on the unit's tile at its nozzle's port.
-            var unit = unitPort(id, d -> BoilerCut.cut(registrations.get(d)), d -> com.wormzjl.icheme.runtime.fluid.ReactorCut.cut(registrations.get(d)), d -> towerPort(world, d));
+            var unit = unitPort(id, d -> BoilerCut.cut(registrations.get(d)), node -> namedNozzle(node, registrations.get(UnitPorts.device(node))), d -> towerPort(world, d));
             if (unit != null) {
                 nodes.add(unitNode(id, unit, tileOf, (tile, role) -> port(tiles.get(tile), unit.unit(), role, 1)));
                 continue;

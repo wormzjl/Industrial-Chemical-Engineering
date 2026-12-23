@@ -61,7 +61,7 @@ class ReactorWorldClosureTest {
     }
 
     /** What the port islands booked at the reactor's nodes: the moles, energy and tags into its accounts (signed). */
-    static final class Booked implements IslandCoordinator.Ports {
+    static class Booked implements IslandCoordinator.Ports {
         final EventPathWorld w;
         final long reactor;
         final double[] moles;
@@ -73,6 +73,11 @@ class ReactorWorldClosureTest {
             this.reactor = reactor;
             moles = new double[w.model.components().size()];
             tags = new double[w.model.tagModel().tagCount()][moles.length];
+        }
+
+        /** The unit's port node {@code node} is, or null. */
+        UnitPorts.Port<?> port(long node) {
+            return ReactorCut.port(node);
         }
 
         @Override public boolean ready(long island, PassiveNetwork graph, long start) {
@@ -91,7 +96,7 @@ class ReactorWorldClosureTest {
             var sums = new TreeMap<Long, double[]>();
             for (var b : result.boundaries()) {
                 if (b.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE) continue;
-                var p = ReactorCut.port(b.nodeId());
+                var p = port(b.nodeId());
                 if (p == null || p.unit() != reactor) continue;
                 var n = PortAccounts.onWorld(island, own, axis, b.moles());
                 var sum = sums.computeIfAbsent(b.nodeId(), k -> new double[axis.size()]);
@@ -106,7 +111,7 @@ class ReactorWorldClosureTest {
             if (sums.isEmpty() || tm.tagCount() == 0) return;
             var moved = PortAccounts.tagsMoved(island, own, axis, tm, result, sums);
             for (var e : moved.entrySet()) {
-                var p = ReactorCut.port(e.getKey());
+                var p = port(e.getKey());
                 var t = e.getValue();
                 if (!p.generator()) add(PortAccounts.arrived(tm, t, axis.size()), 1);
                 else {
