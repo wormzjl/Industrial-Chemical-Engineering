@@ -8,6 +8,9 @@ How to read a line: `feed <stream> <to> <K> <Pa> <what>`, amounts in mol/s; `cru
 `guess` is a recycle's first estimate. `SB` splits the effluent round the first exchanger, `MB` joins it again; E3 and E5 of U-500 get the same
 bypass in P2. Settings are the simulator's own (K, Pa, mol/s, m; quench in kg/s).
 
+Package PG put a purifier between each purge splitter and its recycle compressor (not in U-500's loop 2) and changed the make-up, the quench sets and U-400's
+inlets. The values in force are the constants of `HydroUnit`, `HydroResidueUnit` and `HydroCrackerUnit`.
+
 The coked case of each sheet: `"age_hours":1000` on every reactor, U-400's H1 at 623.15 K, U-500's H1 at 609.15 K.
 
 ## Catalysts

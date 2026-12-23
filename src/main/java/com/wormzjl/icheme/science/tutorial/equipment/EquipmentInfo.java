@@ -31,7 +31,7 @@ public final class EquipmentInfo {
      * Kinds with no working model, in the world or in the simulator: the simulator draws them (DRAWING_ONLY) and the
      * world builds their shape, but no fluid, heat or reaction passes through them yet.
      */
-    public static final Set<EquipmentShape.Kind> SHAPE_ONLY = Set.copyOf(EnumSet.of(EquipmentShape.Kind.STIRRED_REACTOR, EquipmentShape.Kind.ADSORBER,
+    public static final Set<EquipmentShape.Kind> SHAPE_ONLY = Set.copyOf(EnumSet.of(EquipmentShape.Kind.STIRRED_REACTOR,
             EquipmentShape.Kind.EBULLATED_BED_REACTOR, EquipmentShape.Kind.CYCLONE, EquipmentShape.Kind.FCC_CONVERTER,
             EquipmentShape.Kind.DELAYED_COKER, EquipmentShape.Kind.FLUIDIZED_BED_BOILER, EquipmentShape.Kind.FLUIDIZED_BED_GASIFIER, EquipmentShape.Kind.GRATE_BOILER,
             EquipmentShape.Kind.FIXED_BED_GASIFIER));

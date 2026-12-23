@@ -387,6 +387,12 @@ public final class SheetLayout {
                 case RELIEF -> new int[]{3 * w / 4, 0, T};
                 default -> new int[]{w / 2, h, B};
             };
+            // The adsorber set: gas in high on the left, off gas from the top, the product low on the right.
+            case "adsorber" -> switch (id) {
+                case "in" -> new int[]{0, h / 4, L};
+                case "off_gas" -> new int[]{w / 2, 0, T};
+                default -> new int[]{w, 3 * h / 4, R};
+            };
             // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.4): the oil and the hydrogen into the top elbow, the cold quench
             // at the side between the beds, the effluent out of the bottom through the skirt.
             case "trickle_bed" -> switch (id) {

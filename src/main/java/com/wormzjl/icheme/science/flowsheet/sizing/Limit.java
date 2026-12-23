@@ -224,6 +224,10 @@ public enum Limit {
     /** The boot's settling number, on the water flow: under 1 the water leaves with oil in it. */
     DRUM_SETTLE_OIL(SHOULD, least(1), "", "World: `Separation`"),
 
+    // ---- Adsorber sets (batch 2026-12-23-test-world-hydroprocessing, PG) ----
+    /** The gas at design flow over one open bed: a figure for the placeholder purifier, not a law. */
+    ADSORBER_SPEED(SHOULD, most(.1), "m/s", "This plan: placeholder"),
+
     // ---- Electric desalters (batch 2026-11-16-solute-reaction-system, WP6 P5a: the WP6 survey's rows) ----
     /** The oil layer's settling number with the field's drops at design flow: 15 settles 94 % of the water (the field's 2.2 mm drop, medium crude at 120 °C; 9 and 1.3 mm before 2026-11-22). A Should: the world settles at any number (D14). */
     DESALTER_SETTLE(SHOULD, least(15), "", "World: `Separation`; target: WP6 survey"),
