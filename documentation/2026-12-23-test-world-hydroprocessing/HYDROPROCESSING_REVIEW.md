@@ -1388,7 +1388,14 @@ Two rules, in the planner and so for every cable it lays: no cell takes a fifth 
 Two tests in `CableTreeTest`. The rigs' own cables get shorter too: the stations' take 200, 308 and 388 cells (454 for U-400 before).
 
 **Measured in `review-reaction-build`:** 24, 34 and 49 sockets, none unbound; 1,103, 1,497 and 2,567 devices; ready and cabled after 84 ticks. The build takes some 20 s in one tick, 14 of them for U-500; that is for P8.
+**Profiled (P8):** 96 % of U-500's build is the least-cost pipe route search (`RouteSearch`). It asked each cell up to 42 times whether a pipe may stand there; it now keeps the answer:
+U-500 10 s to 8 s, all 114 lines the same. What is left is the search itself over up to 8 million states a line, once, as the world is made. A search aimed at the goal would cut it, and
+would lay some lines another way at equal cost: not done while the units' runs are measured on these lines.
+
+**The world made from its preset (a dedicated dev server on this machine, `level-type=icheme:reaction_test`):** all three units, their stations and the simulators stand at the spawn, 247 chunks are
+held, and U-300's start begins by itself. The column test world stays out of it. Closed 23 s into the starts and opened again, the world loads, lets the chunks go and says that the
+starts were cut short; no error in either run.
 
 **Tests:** the picks since `9fa03571b` without the two language classes: 3,969 tests, 1 failed, `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, red on this branch since `9bbad06ee`.
 
-**Not run:** the starts together (`review-reaction-world`), the `ServerStarted` path in a fresh world (preset, flag, messages), `review-control-yard` and `review-test-world` after the shared code moved. Pass values for each unit in this world come later.
+**Not run:** the starts together (`review-reaction-world`), the messages as a player sees them, `review-control-yard` and `review-test-world` after the shared code moved. Pass values for each unit in this world come later.
