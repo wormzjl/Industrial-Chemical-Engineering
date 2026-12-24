@@ -106,6 +106,56 @@ public final class VacuumUnitPlant {
         return out;
     }
 
+    /** The station's readings by name, of the sensors {@link #station} fits, and of those it plots. */
+    static final String FEED_FLOW = "Residue feed", HEATER_OUTLET = "Heater outlet", COLUMN_TOP = "Column top", REFLUX_DRUM = "Reflux drum", COLUMN_DP = "Column differential pressure";
+    static final List<String> TRENDS = List.of(FEED_FLOW, HEATER_OUTLET, COLUMN_TOP, REFLUX_DRUM);
+
+    /**
+     * The unit's Control station ({@link UnitStation}) with its sensors fitted at the build, as the crude unit's ({@link YardStation}): the
+     * residue's flow, the heater's outlet, the column's top pressure, the reflux drum's level and each product's flow. It is cabled at the end of
+     * the unit's settings ({@link ColumnTestWorld.Start}).
+     */
+    static UnitStation station(CrudeUnitPlant.Rig rig) {
+        var plant = rig.plant;
+        var readings = new LinkedHashMap<String, java.util.UUID>();
+        var streams = new LinkedHashMap<BlockPos, String>();
+        fit(plant, readings, FEED_FLOW, YardStation.straight(plant, rig.routes.get(PUMPED), true), com.wormzjl.icheme.runtime.instrument.Sensor.Kind.FLOW);
+        fit(plant, readings, HEATER_OUTLET, YardStation.straight(plant, rig.routes.get(CrudeUnitPlant.CHARGE), false), com.wormzjl.icheme.runtime.instrument.Sensor.Kind.TEMPERATURE);
+        fit(plant, readings, COLUMN_TOP, YardStation.straight(plant, rig.routes.get("overhead"), true), com.wormzjl.icheme.runtime.instrument.Sensor.Kind.PRESSURE);
+        fit(plant, readings, REFLUX_DRUM, plant.drum == null ? null : plant.drum.controller(), com.wormzjl.icheme.runtime.instrument.Sensor.Kind.LEVEL);
+        rig.ends.forEach((line, at) -> {
+            var name = stream(line);
+            streams.put(at, name);
+            if (rig.sinks.contains(at) && !line.equals("offgas")) fit(plant, readings, name, YardStation.beside(plant, at), com.wormzjl.icheme.runtime.instrument.Sensor.Kind.FLOW);
+        });
+        return UnitStation.build("vacuum", plant, () -> {
+            var column = PlantBuilder.port(plant, plant.column.origin(), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
+            if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
+            return new UnitStation.Shown(readings, rig.motors, streams, null);
+        }, TRENDS, false);
+    }
+
+    private static void fit(PlantBuilder plant, Map<String, java.util.UUID> readings, String name, @org.jetbrains.annotations.Nullable BlockPos host, com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind) {
+        var id = host == null ? null : YardKit.fit(plant, host, kind, name);
+        if (id != null) readings.put(name, id);
+        else com.wormzjl.icheme.IChemE.LOGGER.warn("unit_station unit=vacuum sensor={}: no place for it", name);
+    }
+
+    /** The name the station shows for the rig's line {@code line}. */
+    private static String stream(String line) {
+        return switch (line) {
+            case FEED -> FEED_FLOW;
+            case "distillate" -> "Slop oil";
+            case "draw1" -> "Light vacuum gas oil";
+            case "draw2" -> "Heavy vacuum gas oil";
+            case CrudeUnitPlant.BOTTOMS -> "Vacuum residue";
+            case "water" -> "Sour water";
+            case "offgas" -> "Offgas";
+            case "steam1" -> "Stripping steam";
+            default -> line.startsWith("fuel") ? "Fuel gas" : YardKit.lineLabel(line);
+        };
+    }
+
     /** A unit and where it stands, an offset from the column's origin. */
     public record Unit(EquipmentShape shape, BlockPos at) {
         Vessel place(PlantBuilder plant) {

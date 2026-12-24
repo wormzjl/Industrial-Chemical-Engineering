@@ -136,15 +136,15 @@ final class YardStation implements ControlYard.Job {
     /** The sensors of section 3 fitted where a mount takes them, at the build (the channels are found on their sockets later). */
     private void fit() {
         var plant = rig.plant;
-        fit(CRUDE_FEED, straight(rig.routes.get(CrudeUnitPlant.preheat(0)), true), Sensor.Kind.FLOW);
-        fit(HEATER_OUTLET, straight(rig.routes.get(CrudeUnitPlant.CHARGE), false), Sensor.Kind.TEMPERATURE);
-        fit(COLUMN_TOP, straight(rig.routes.get("overhead"), true), Sensor.Kind.PRESSURE);
+        fit(CRUDE_FEED, straight(plant, rig.routes.get(CrudeUnitPlant.preheat(0)), true), Sensor.Kind.FLOW);
+        fit(HEATER_OUTLET, straight(plant, rig.routes.get(CrudeUnitPlant.CHARGE), false), Sensor.Kind.TEMPERATURE);
+        fit(COLUMN_TOP, straight(plant, rig.routes.get("overhead"), true), Sensor.Kind.PRESSURE);
         fit(REFLUX_DRUM, plant.drum == null ? null : plant.drum.controller(), Sensor.Kind.LEVEL);
-        fit(NAPHTHA, beside(rig.ends.get("distillate")), Sensor.Kind.FLOW);
-        fit(KEROSENE, beside(rig.ends.get("draw1")), Sensor.Kind.FLOW);
-        fit(DIESEL, beside(rig.ends.get("draw2")), Sensor.Kind.FLOW);
-        fit(GAS_OIL, beside(rig.ends.get("draw3")), Sensor.Kind.FLOW);
-        fit(RESIDUE, beside(rig.ends.get(CrudeUnitPlant.RESIDUE)), Sensor.Kind.FLOW);
+        fit(NAPHTHA, beside(plant, rig.ends.get("distillate")), Sensor.Kind.FLOW);
+        fit(KEROSENE, beside(plant, rig.ends.get("draw1")), Sensor.Kind.FLOW);
+        fit(DIESEL, beside(plant, rig.ends.get("draw2")), Sensor.Kind.FLOW);
+        fit(GAS_OIL, beside(plant, rig.ends.get("draw3")), Sensor.Kind.FLOW);
+        fit(RESIDUE, beside(plant, rig.ends.get(CrudeUnitPlant.RESIDUE)), Sensor.Kind.FLOW);
     }
 
     private void fit(String name, @Nullable BlockPos host, Sensor.Kind kind) {
@@ -245,30 +245,30 @@ final class YardStation implements ControlYard.Job {
      * A plain pipe of the laid paths {@code paths} (the first): the first straight one two or more cells from its start, or
      * ({@code first} false) the last straight one before its end; null where there is none.
      */
-    @Nullable BlockPos straight(@Nullable List<List<BlockPos>> paths, boolean first) {
+    static @Nullable BlockPos straight(PlantBuilder plant, @Nullable List<List<BlockPos>> paths, boolean first) {
         if (paths == null || paths.isEmpty()) return null;
         var path = paths.getFirst();
         if (first) {
-            for (int i = 2; i < path.size() - 1; i++) if (PlantBuilder.straight(path, i) && plain(path.get(i))) return path.get(i);
+            for (int i = 2; i < path.size() - 1; i++) if (PlantBuilder.straight(path, i) && plain(plant, path.get(i))) return path.get(i);
         } else {
-            for (int i = path.size() - 2; i >= 1; i--) if (PlantBuilder.straight(path, i) && plain(path.get(i))) return path.get(i);
+            for (int i = path.size() - 2; i >= 1; i--) if (PlantBuilder.straight(path, i) && plain(plant, path.get(i))) return path.get(i);
         }
         return null;
     }
 
     /** The plain pipe beside the boundary end {@code end} (a void's or a generator's line), or null. */
-    @Nullable BlockPos beside(@Nullable BlockPos end) {
+    static @Nullable BlockPos beside(PlantBuilder plant, @Nullable BlockPos end) {
         if (end == null) return null;
         for (var d : Direction.values()) {
             var at = end.relative(d);
-            if (rig.plant.devices.contains(at) && plain(at)) return at;
+            if (plant.devices.contains(at) && plain(plant, at)) return at;
         }
         return null;
     }
 
     /** Whether {@code at} is a pipe with no valve and two neighbours on its line (no tee). */
-    private boolean plain(BlockPos at) {
-        var level = rig.plant.level;
+    private static boolean plain(PlantBuilder plant, BlockPos at) {
+        var level = plant.level;
         var state = level.getBlockState(at);
         if (!state.is(ModBlocks.FLUID_PIPE.get()) || FluidDeviceBlock.hasPressureValve(state)) return false;
         int joined = 0;

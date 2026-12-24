@@ -109,7 +109,7 @@ final class ControlExamplesTest {
     /** The circulation pump's permissive, a scan each 20 s: it stands on an empty basin, runs above 60 %, and stops under 50 % and starts again by itself. */
     @Test
     void theCirculationPumpStandsUntilItsBasinFills() {
-        assertEquals("000111100011", states(CrudeUnitPlant.Rig.permissive(new UUID(1, 0), 7), 7, 0, 55, 59, 61, 100, 55, 51, 49, 55, 59, 61, 100));
+        assertEquals("000111100011", states(UnitPermissives.basin(new UUID(1, 0), 7), 7, 0, 55, 59, 61, 100, 55, 51, 49, 55, 59, 61, 100));
     }
 
     /** Example 7's changeover: a pressure difference that passes, as the empty lines' fill, changes nothing; one that stands changes over for good. */

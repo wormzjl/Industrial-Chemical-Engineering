@@ -174,6 +174,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         ColumnCycle.Step last;
         /** The table that booked the last step, for its product order and condenser heat split. */
         SplitTable lastTable;
+        /** Each outlet's buffer as the last cycle took it, mol, by device ({@link ColumnOperation#capacity}). Memory only: a reload starts at the table's. */
+        final Map<Long,Double> capacities=new HashMap<>();
         /** Duration and tray capacity used for the last step, before this cycle's wear is booked. Presentation only. */
         double lastSeconds,lastTrayCapacity;
         /** The solve in flight, the tick of the last one asked, the warm seed. */
@@ -639,7 +641,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int bookedProduct=bookedTable==null?-1:bookedTable.product(s.port(),s.index());
                 if(bookedProduct>=0)actual=step.products().get(bookedProduct);
                 if(product>=0) {
-                    if(buffers[product]>0)held=s.account().total()/buffers[product];
+                    double capacity=Math.max(buffers[product],r.capacities.getOrDefault(s.device(),0.0));
+                    if(capacity>0)held=s.account().total()/capacity;
                 }
                 if(s.port()==Port.DRAW) {
                     if(s.index()<drawTargets.length) {
@@ -1705,7 +1708,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());
             // The account as of the fence: what the outlet gave after it is given back, a slice across it by time. Every slice
             // that started before it has booked (the cycle waited, portsThrough), so the room does not follow when jobs complete.
-            room[k]=Math.max(0,buffer[k]-s.account().total()-givenSince(r,s.device(),tick-fence()));
+            double held=s.account().total()+givenSince(r,s.device(),tick-fence()),capacity=capacity(buffer[k],r.capacities.get(s.device()),held);
+            r.capacities.put(s.device(),capacity);
+            room[k]=Math.max(0,capacity-held);
         }
         var energy=r.enthalpy;
         // The cycle runs on the accepted set points with the unit's feed rate (W2): a requested one waits for its solve.
@@ -1933,6 +1938,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int k=0;k<out.length;k++)out[k]=design*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
     }
+    /**
+     * The buffer an outlet that holds {@code held} mol has: {@code buffer}, the table's in force, or the one it had {@code before} (null: none)
+     * while it still holds more than the table's. A receiver does not shrink when the column makes less of its product: what it
+     * holds leaves first, and only what comes on top of the old level fills it.
+     */
+    static double capacity(double buffer,@Nullable Double before,double held){return before!=null&&held>buffer?Math.max(before,buffer):buffer;}
     /** {@code moles} of water on the axis. */
     private double[] water(double moles) {
         var out=new double[weights.length];out[axis.indexOf(SplitTable.WATER)]=moles;

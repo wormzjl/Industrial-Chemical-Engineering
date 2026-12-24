@@ -1337,6 +1337,8 @@ public final class CrudeUnitPlant {
         /** The vacuum pump on the receiver of a column under vacuum ({@link Options#vacuum}), or its steam ejector and the motive steam's generator, or null; every other pump its products leave through, by the product line's name. */
         public Vessel vacuumPump, ejector;
         public BlockPos motive;
+        /** The unit's own Control station, or null (the crude unit's stands in the control yard): cabled at the end of its settings. */
+        @Nullable UnitStation station;
         public final java.util.Map<String, Vessel> productPumps = new java.util.LinkedHashMap<>();
         /** The crude-to-residue exchanger at the end of the preheat train, or null without preheat. */
         public Vessel residueExchanger;
@@ -2641,54 +2643,71 @@ public final class CrudeUnitPlant {
             return true;
         }
 
-        /** The basin levels, percent of its operating level, the circulation pump's permissive lets it run above and stops it below: the water at the pump's eye. */
-        static final double BASIN_RUNS = 60, BASIN_STOPS = 50;
         private boolean circulationHeld;
-        private @Nullable BlockPos permissiveBox;
-        private boolean permitted;
 
         /**
-         * The circulation pump's low level permissive: a controller box beside the pump whose saved program ({@link #permissive}) reads
-         * the tower's own basin level channel and works the drive, on one data cable with the pump, which the drive reads its flow from. Asked again
-         * each tick until it returns true. Always true without a tower.
+         * A controller box of the unit's own ({@link UnitPermissives}): {@code name}, beside {@code beside}, on readings of
+         * {@code read}; it works the drive of {@code pump}, or only sounds where that is null. {@code program}: from the reading of a channel's name and the drive.
          */
-        private boolean circulationPermitted() {
-            if (permitted || cwPump == null) return true;
-            long pump = fluidId(cwPump);
-            var driver = plant.world.shafts().driverOf(pump);
-            if (driver == null) return false;
-            if (permissiveBox == null) {
-                var at = freeCell(cwPump.origin(), 3);
-                YardKit.panel(plant, at, Direction.NORTH, false);
-                permissiveBox = at;
-            }
-            var ports = java.util.Arrays.asList(YardKit.port(plant, permissiveBox), PlantBuilder.port(plant, cwPump.origin(), CableMedium.DATA), drivePort(driver.id()),
-                    PlantBuilder.port(plant, tower.origin(), CableMedium.DATA));
-            if (ports.contains(null)) return false;
-            var host = com.wormzjl.icheme.runtime.instrument.InstrumentHosts.at(plant.level, tower.controller());
-            if (host == null) return false;
-            var level = com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(host.identity(), "basin_level");
-            PlantBuilder.lay(plant, ports, CableMedium.DATA);
-            var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) java.util.Objects.requireNonNull(plant.level.getBlockEntity(permissiveBox));
-            YardKit.program(plant.world, box.identity(), ControlExamples.programFacts(permissive(level, driver.id()), true), "Basin low level");
-            permitted = true;
-            IChemE.LOGGER.info("review_operation circulation_pump permissive t={} box={} runs_above={} stops_below={}", plant.world.onlineTick(), permissiveBox.toShortString(), BASIN_RUNS, BASIN_STOPS);
-            return true;
+        private record Guard(String name, Vessel beside, Vessel read, @Nullable Vessel pump,
+                             java.util.function.BiFunction<java.util.function.Function<String, java.util.UUID>, Long, com.wormzjl.icheme.client.gui.control.ProgramDraft> program) {}
+
+        /** The boxes placed, by name. */
+        private final Map<String, BlockPos> guards = new java.util.LinkedHashMap<>();
+        private boolean guarded;
+
+        /** The circulation pump's permissive on its basin; an alarm on each pump that a shut line can leave without flow, and on the desalter. The column's own pumps are booked by the column, and a heater's fire follows its coil's flow. */
+        private List<Guard> guardList() {
+            var out = new ArrayList<Guard>();
+            if (cwPump != null) out.add(new Guard("Basin low level", cwPump, tower, cwPump, (read, driver) -> UnitPermissives.basin(read.apply("basin_level"), driver)));
+            if (chargePump != null) out.add(noFlow("Charge pump no flow", chargePump, designFeed()));
+            if (washPump != null) out.add(noFlow("Wash pump no flow", washPump, WASH_SHARE * designFeed()));
+            if (desalter != null) out.add(new Guard("Desalter temperature", desalter, desalter, null, (read, none) -> UnitPermissives.desalter(read.apply("temperature"))));
+            return out;
+        }
+
+        private static Guard noFlow(String name, Vessel pump, double design) {
+            return new Guard(name, pump, pump, null, (read, none) -> UnitPermissives.noFlow(read.apply("flow_rate"), read.apply("shaft_speed"), UnitPermissives.NO_FLOW * design));
         }
 
         /**
-         * The program that lets drive {@code driver} run while the level {@code level} stands: on above {@link #BASIN_RUNS} %, off below
-         * {@link #BASIN_STOPS} %, by itself. With no reading the pump stands.
+         * The boxes of {@link #guardList}, each placed near its machine with its saved program and on one data cable with the drive it works, its
+         * pump and the unit it reads. Asked again each tick until every socket is bound.
          */
-        static com.wormzjl.icheme.client.gui.control.ProgramDraft permissive(java.util.UUID level, long driver) {
-            var out = com.wormzjl.icheme.runtime.control.ControlOutput.of(driver, com.wormzjl.icheme.runtime.control.ControlOutput.Kind.DRIVE_RUN);
-            var share = com.wormzjl.icheme.science.control.Dimension.LEVEL_SHARE;
-            return new com.wormzjl.icheme.client.gui.control.ProgramDraft(true, List.of(
-                    new com.wormzjl.icheme.client.gui.control.ProgramDraft.Node(new com.wormzjl.icheme.science.control.Block.Tag("level", level, share), 0, 20, null),
-                    new com.wormzjl.icheme.client.gui.control.ProgramDraft.Node(new com.wormzjl.icheme.science.control.Block.Constant("low", share, (BASIN_RUNS + BASIN_STOPS) / 2), 0, 70, null),
-                    new com.wormzjl.icheme.client.gui.control.ProgramDraft.Node(new com.wormzjl.icheme.science.control.Block.Compare("stands", com.wormzjl.icheme.science.control.Block.Compare.Mode.ABOVE, (BASIN_RUNS - BASIN_STOPS) / 2, false), 120, 30, null),
-                    new com.wormzjl.icheme.client.gui.control.ProgramDraft.Node(new com.wormzjl.icheme.science.control.Block.Handle("pump", out.id(), com.wormzjl.icheme.science.control.Block.Handle.Fail.VALUE, 0), 240, 30, out)),
-                    List.of(new com.wormzjl.icheme.science.control.Wire("level", 0, "stands", 0), new com.wormzjl.icheme.science.control.Wire("low", 0, "stands", 1), new com.wormzjl.icheme.science.control.Wire("stands", 0, "pump", 0)));
+        private boolean guarded() {
+            if (guarded) return true;
+            var list = guardList();
+            for (var g : list) guards.computeIfAbsent(g.name(), k -> {
+                var at = freeCell(g.beside().origin(), 3);
+                YardKit.panel(plant, at, Direction.NORTH, false);
+                return at;
+            });
+            var all = new ArrayList<List<DataPort>>();
+            for (var g : list) {
+                var driver = g.pump() == null ? null : plant.world.shafts().driverOf(fluidId(g.pump()));
+                if (g.pump() != null && driver == null) return false;
+                var ports = new ArrayList<DataPort>();
+                ports.add(YardKit.port(plant, guards.get(g.name())));
+                if (g.pump() != null) {
+                    ports.add(PlantBuilder.port(plant, g.pump().origin(), CableMedium.DATA));
+                    ports.add(drivePort(driver.id()));
+                }
+                ports.add(PlantBuilder.port(plant, g.read().origin(), CableMedium.DATA));
+                if (ports.contains(null)) return false;
+                all.add(ports);
+            }
+            for (int i = 0; i < list.size(); i++) {
+                var g = list.get(i);
+                PlantBuilder.lay(plant, all.get(i), CableMedium.DATA);
+                var at = guards.get(g.name());
+                var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) java.util.Objects.requireNonNull(plant.level.getBlockEntity(at));
+                var read = java.util.Objects.requireNonNull(PlantBuilder.port(plant, g.read().origin(), CableMedium.DATA));
+                long driver = g.pump() == null ? 0 : plant.world.shafts().driverOf(fluidId(g.pump())).id();
+                YardKit.program(plant.world, box.identity(), ControlExamples.programFacts(g.program().apply(channel -> YardKit.builtIn(read, channel), driver), true), g.name());
+                IChemE.LOGGER.info("review_operation box \"{}\" t={} at={} drive={}", g.name(), plant.world.onlineTick(), at.toShortString(), driver);
+            }
+            guarded = true;
+            return true;
         }
 
         /** The online tick {@link #set} finished at, or -1. */
@@ -2696,14 +2715,14 @@ public final class CrudeUnitPlant {
 
         /**
          * The plant's settings, all at once, as the engine binds what was built (owner, 2026-12-24: a plant is built with its running sets
-         * and every control on, and comes up by itself): the drums' set, the circulation pump's flow and its low level permissive, the
-         * motors' power, the column pumps' drives in head regulation, the charge and wash pumps' targets, the heaters' sets, the column
+         * and every control on, and comes up by itself): the drums' set, the circulation pump's flow, the
+         * motors' power, the controller boxes, the column pumps' drives in head regulation, the charge and wash pumps' targets, the heaters' sets, the column
          * started. Nothing here waits for the process. Asked again each tick until it returns true or names a {@code failure}.
          */
         public boolean set(String[] failure) {
             if (setAt >= 0) return true;
             // Each drive its set before it has power.
-            if (!drumsSet() || !circulationHeld() || !motorsWired() || !circulationPermitted() || !chargeDriven() || !prepareColumnDrives()) return false;
+            if (!drumsSet() || !circulationHeld() || !motorsWired() || !chargeDriven() || !guarded() || !prepareColumnDrives()) return false;
             holdCharge(failure);
             if (failure[0] == null) light(failure);
             if (failure[0] == null) start(failure);
@@ -2804,7 +2823,7 @@ public final class CrudeUnitPlant {
             // Its suction (batch 2026-12-10-test-world-utilities, D15): NPSH available and NPSH3 at its flow, m, and their ratio
             // sigma, which the CAVITATION word reads against inception (Wear.INCEPTION).
             var suction = plant.world.health().suction(pump);
-            IChemE.LOGGER.info("review_operation t={} circulation_pump permitted={} kg_s={} design_kg_s={} speed_share={} npsh_available_m={} npsh3_m={} sigma={} status=\"{}\"", ticks, permitted,
+            IChemE.LOGGER.info("review_operation t={} circulation_pump permitted={} kg_s={} design_kg_s={} speed_share={} npsh_available_m={} npsh3_m={} sigma={} status=\"{}\"", ticks, guarded,
                     String.format(Locale.ROOT, "%.1f", circulation()), String.format(Locale.ROOT, "%.1f", java.util.Objects.requireNonNull(options.utilities()).condenserWater()),
                     String.format(Locale.ROOT, "%.3f", plant.world.shafts().share(pump)), String.format(Locale.ROOT, "%.2f", suction.available()),
                     String.format(Locale.ROOT, "%.2f", suction.required()), String.format(Locale.ROOT, "%.3f", suction.sigma()), plant.world.view(pump).status());

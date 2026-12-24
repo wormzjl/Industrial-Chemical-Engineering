@@ -17,7 +17,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 
 ### Added
 
-- The reaction test world, a world type of its own beside the column test world (batch `2026-12-23-test-world-hydroprocessing`; owner 2026-12-23: "these should be put into a new reaction test world and separated from the column test world"). It builds and starts three units side by side, each with its hydrogen loop, heaters, exchangers, separators and columns, laid out from its process simulator sheet: U-300 takes the sulfur out of diesel, U-400 the metals and sulfur out of residue, U-500 treats vacuum gas oil and cracks it. Each has its catalysts, its control loops, a Control station and a controller box that stops the oil when the hydrogen is gone.
+- The reaction test world, a world type of its own beside the column test world (batch `2026-12-23-test-world-hydroprocessing`; owner 2026-12-23: "these should be put into a new reaction test world and separated from the column test world"). Three units stand side by side and come up by themselves, on their own controls, each with its hydrogen loop, heaters, exchangers, separators and columns, laid out from its process simulator sheet: U-300 takes the sulfur out of diesel, U-400 the metals and sulfur out of residue, U-500 treats vacuum gas oil and cracks it. Each has its catalysts, its control loops, permissives and trips, a Control station and a controller box that stops the oil when the hydrogen is gone.
 - The gas purifier (the adsorber beds): it takes hydrogen sulfide and other gases out of a hydrogen stream at a set product pressure, and gives an off gas. It keeps a stock of product, so a compressor behind it finds gas when it starts. Its split is a fixed figure that stands for an amine absorber and a pressure swing adsorption unit; it is on the process simulator's sheets and among the constructor's kinds. It divides the pipe network at its connections, as a reactor does.
 
 ### Changed
@@ -27,14 +27,17 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - A control loop learns how late its process answers and waits for it, takes over the flow its valve passes when it is switched on, and holds a column feed's mass, not its volume: exchanger temperatures and drum levels that swung without end settle.
 - What leaves a reactor, purifier, boiler, desalter or cooling tower leaves in the order it was made: a reactor passes its gas on when its oil stops.
 - Every such unit works on one common beat of about 5 s, so the networks between units are solved once a beat.
+- Neither test world runs a start script any more: plants are built with their running sets and every control on (owner 2026-12-24: "hardcoded startup sequence should not exist at all").
+- A network with a drum that has a water boot is solved in about half the time.
 - Without hydrogen a trickle bed lays coke at the pace of its pores, not all of its oil at once.
 
 ### Fixed
 
 - Separation at high pressure: above about 80 bar gas, oil and water no longer change names, so a high-pressure separator sends gas to its gas nozzle; oil with wash water, steam with traces of oil, ammonia water and freezing water no longer hold a network.
 - The column solver no longer accepts a column that separates nothing, and starts strippers at 4 to 8 bar.
-- Networks that held for good or for the full 45 s a solve may take now go on: valves that open onto an empty line, make-up valves asked for more than their line carries, headers whose set flows do not balance, purifiers, reactors and gas lines at their first fill, a drum's last bubble, first oil into hydrogen. A failed second start is not repeated at every step size.
+- Networks that held for good or for the full 45 s a solve may take now go on: valves that open onto an empty line, make-up valves asked for more than their line carries, headers whose set flows do not balance, purifiers, reactors and gas lines at their first fill, a drum's last bubble, first oil into hydrogen, a boot full of water in a drum without oil. A failed second start is not repeated at every step size.
 - A reactor sees its feed's sulfur, nitrogen and metals change; its quench does not end when its pressure drop falls; it goes on giving product when a new compound first reaches it.
+- A level loop on a drum that has never held anything reads it as empty; a column on such a loop took its full feed from it.
 - Coolers, exchangers and coils read the stream that arrives, not the one before it, and a rebuilt network's exchanger keeps its wall.
 - The first fill of a line carries its supply's sulfur, nitrogen and metals; a fill that does not converge no longer stops the server, nor does a contents figure rounded below zero.
 - On a controller's Program page, Direct and Reverse do what their help says; each did what the other's says. A saved program runs as before.

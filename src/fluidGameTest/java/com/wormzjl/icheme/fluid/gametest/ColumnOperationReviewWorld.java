@@ -194,6 +194,8 @@ public final class ColumnOperationReviewWorld {
         int[] reports = {0, 0};
         String[] held = {null, null}, late = {null};
         boolean[] came = {false, false};
+        var alarms = new java.util.TreeMap<String, long[]>();
+        String[] standing = {null};
         ColumnTestWorld.start(crude, vacuum, true, ended::put);
         helper.startSequence()
                 .thenWaitUntil(() -> {
@@ -201,6 +203,7 @@ public final class ColumnOperationReviewWorld {
                     boolean[] up = {crude.up(), vacuum.up()};
                     came[0] |= up[0];
                     came[1] |= up[1];
+                    alarms(vacuum, alarms);
                     if (ended.size() == 2 && late[0] == null && !(came[0] && came[1])) late[0] = late(crude, came[0], vacuum, came[1]);
                     if (came[0] && came[1]) {
                         if (since[0] < 0) since[0] = vacuum.plant.world.onlineTick();
@@ -211,7 +214,8 @@ public final class ColumnOperationReviewWorld {
                             if (!islands.isEmpty()) held[0] = islands.toString();
                             held[1] = "crude " + first + ", vacuum " + second;
                             reports[1] = first == null && second == null ? reports[1] + 1 : 0;
-                            IChemE.LOGGER.info("review_operation pair report={} steady_in_a_row={} {}", reports[0], reports[1], held[1]);
+                            standing[0] = vacuum.plant.world.controls().raisedAlarms().toString();
+                            IChemE.LOGGER.info("review_operation pair report={} steady_in_a_row={} {} alarms={}", reports[0], reports[1], held[1], standing[0]);
                         }
                     }
                     helper.assertTrue(ended.containsValue(false) || late[0] != null || held[0] != null || reports[1] >= STEADY_REPORTS || reports[0] >= RECOVERY_REPORTS, "Waiting for both units to hold steady");
@@ -222,12 +226,27 @@ public final class ColumnOperationReviewWorld {
                         helper.assertTrue(late[0] == null, "Not up in " + COMES_UP + " ticks: " + late[0]);
                         helper.assertTrue(held[0] == null, "Held: " + held[0]);
                         helper.assertTrue(reports[1] >= STEADY_REPORTS, "The two units did not hold steady " + STEADY_REPORTS + " reports in a row in " + reports[0] + ": " + held[1]);
+                        alarms.forEach((words, at) -> IChemE.LOGGER.info("review_operation alarm \"{}\" first={} last={} readings={}", words, at[0], at[1], at[2]));
+                        var programs = alarms.keySet().stream().filter(words -> !words.startsWith("host ")).toList();
+                        helper.assertTrue(programs.isEmpty(), "A controller box's alarm sounded in a normal start: " + programs);
+                        helper.assertTrue("[]".equals(standing[0]), "Alarms stand on the running units: " + standing[0]);
                     } finally {
                         crude.plant.release();
                         vacuum.plant.release();
                     }
                 })
                 .thenSucceed();
+    }
+
+    /** The control system's raised alarms noted once a cadence: each one's first and last tick and its number of readings. */
+    private static void alarms(Rig rig, java.util.Map<String, long[]> noted) {
+        long t = rig.plant.world.onlineTick();
+        if (t % 100 != 0) return;
+        for (var words : rig.plant.world.controls().raisedAlarms()) {
+            var at = noted.computeIfAbsent(words, k -> new long[]{t, t, 0});
+            at[1] = t;
+            at[2]++;
+        }
     }
 
     /** Online ticks from its settings a plant may take to come up by itself: the owner's 5 minutes of play (6,000), and the desalter's fill, which alone takes 5,500, once more. */

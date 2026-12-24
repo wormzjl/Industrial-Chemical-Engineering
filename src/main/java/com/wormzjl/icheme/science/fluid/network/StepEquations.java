@@ -48,6 +48,8 @@ final class StepEquations implements SparseNewton.Equations {
     final double[][] heldMelt,heldKept;final double[] heldMeltEnergy;
     final int[] filterOffsets;
     final int[][] weirOffsets;final double[][] weirValues;final boolean hasWeirs;
+    /** The first weir's column: they are the last of all. */
+    private final int weirColumns;
     /** The connections as the warm-flow check may compare them: never including the cake. They are the solve's own
      * connections, also in a pass that stands an emptying vessel as a junction (decision D54, {@link PhaseActiveSet#emptyingGraph}),
      * so every pass of the step starts from the same carried flows. */
@@ -332,7 +334,7 @@ final class StepEquations implements SparseNewton.Equations {
         edgeOffset=cursor;cursor+=graph.pipes().size();controlOffsets=new int[graph.pipes().size()];Arrays.fill(controlOffsets,-1);
         for(int i=0;i<controlOffsets.length;i++)if(!(graph.pipes().get(i).control() instanceof FlowControl.Passive))controlOffsets[i]=cursor++;
         filterOffsets=new int[graph.pipes().size()];Arrays.fill(filterOffsets,-1);for(int i=0;i<filterOffsets.length;i++)if(graph.pipes().get(i).filter()!=null)filterOffsets[i]=cursor++;
-        weirOffsets=new int[graph.pipes().size()][2];weirValues=new double[graph.pipes().size()][2];boolean anyWeir=false;
+        weirColumns=cursor;weirOffsets=new int[graph.pipes().size()][2];weirValues=new double[graph.pipes().size()][2];boolean anyWeir=false;
         for(int edge=0;edge<weirOffsets.length;edge++)for(int end=0;end<2;end++){
             var pipe=graph.pipes().get(edge);boolean weir=!solver.rateOnly&&(end==0?pipe.firstPort():pipe.secondPort())==PassiveNetwork.PhasePort.BOOT_HC;
             weirOffsets[edge][end]=weir?cursor++:-1;anyWeir|=weir;
@@ -1037,10 +1039,16 @@ final class StepEquations implements SparseNewton.Equations {
      * cold seed 803's pipe at -4.1e-8 to -8.4e-7 kg/s carried flow entries of -1.1e7 to -6.9e7, all one far-side slope
      * 7.1e7, where its row is flat in the flow on the near side, and the line search stalled at 0.1829; bundled seed 241's
      * water row had a flow entry of 3.03 where the near side's slope is 6.8e6. A flow at or above zero, at or below
-     * {@code -h}, and every other column keep the forward difference.
+     * {@code -h}, and every other column but a weir's keep the forward difference.
+     *
+     * <p>A boot's oil port draws at most what its line passes, all of it water where the water stands far over the weir. That most is
+     * a kink of the line's own rows: more water is no more stream, less water is oil or gas in its place. A weir's draw is therefore
+     * differenced towards less water (batch 2026-12-23-test-world-hydroprocessing, fault 94: 11 of 24 steps of a drum with water over
+     * its weir and no oil did not converge on the far side's slope).
      */
     @Override public double differenceSide(int column,double value,double step) {
-        return column>=edgeOffset&&column<edgeOffset+graph.pipes().size()&&value<0&&value+step>0?-step:step;
+        if(column>=edgeOffset&&column<edgeOffset+graph.pipes().size())return value<0&&value+step>0?-step:step;
+        return column>=weirColumns&&value>step?-step:step;
     }
     /**
      * Whether a chord step on the Jacobian built at {@code built} still closes at least half of every row's gap at
@@ -1373,7 +1381,11 @@ final class StepEquations implements SparseNewton.Equations {
     private Transport suctionAt(int edge,Transport[] tr,double flow){return edgesRead?edgeSuction[edge]:drawn(edge,0,tr[graph.pipes().get(edge).first()],flow);}
     /** Projection complementarity: retained water, all-water, or a water/gas split at the weir. */
     private void weirRows(double[] x,FluidThermodynamics.State[] st,Transport[] tr,double[] f){
-        for(int edge=0;edge<weirOffsets.length;edge++)for(int end=0;end<2;end++){
+        for(int edge=0;edge<weirOffsets.length;edge++)weirRows(edge,x,st,tr,f);
+    }
+    /** {@link #weirRows(double[],FluidThermodynamics.State[],Transport[],double[])} of connection {@code edge} alone. */
+    private void weirRows(int edge,double[] x,FluidThermodynamics.State[] st,Transport[] tr,double[] f){
+        for(int end=0;end<2;end++){
             int row=weirOffsets[edge][end];if(row<0)continue;var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
             double y=x[edgeOffset+edge],outward=end==0?y:-y;var segment=segments[edge][end];var donor=tr[node];
             double free=outward>0?Math.max(0,saturated(outward,baseCap(segment,edge,end,donor,outward))):0;
@@ -1889,7 +1901,6 @@ final class StepEquations implements SparseNewton.Equations {
     private final com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[] tangentStorage=new com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[3];
     private int differentiate(double[] x,double[] f,double differenceStep,int[] entryOffsets,int[] entryRows,
                               double[] entries,Runnable checkpoint,boolean tangents) {
-        if(hasWeirs)return -1;
         FluidThermodynamics.State[] st,baseStates;Transport[] tr,baseTransport;FluidThermodynamics.Prepared[] pr,basePrepared;
         double[] trial,perturbed;
         try {
@@ -1936,6 +1947,7 @@ final class StepEquations implements SparseNewton.Equations {
                     }
                     // A fitted bypass's row reading this node (section 10, stage 2).
                     if(mixNodeReaders!=null)for(int valve:mixNodeReaders[node])edgeRows(valve,trial,st,tr,perturbed);
+                    if(hasWeirs)for(int edge:nodeEdges[node])weirRows(edge,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
                     if(graph.reservoirs().get(node).junction())exactJunctionEntries(node,local,baseStates[node],weight,column,entryOffsets,entryRows,entries);
                     if(nodeTangents!=null)exactEquilibriumEntries(node,local,baseStates[node],nodeTangents,x,column,entryOffsets,entryRows,entries);
@@ -1962,8 +1974,24 @@ final class StepEquations implements SparseNewton.Equations {
                     if(which<2)for(int node:new int[]{pipe.first(),pipe.second()})if(layout[node]!=null) {
                         seed(node,perturbed,f);nodeAccumulate(node,trial,st,tr);nodeTargetRows(node,trial,st,perturbed);
                     }
+                    if(hasWeirs)weirRows(edge,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
                     trial[column]=x[column];
+                }
+                // What a boot's oil port draws of the water over its weir (batch 2026-12-23-test-world-hydroprocessing, fault 90): it
+                // moves the stream of its own connection, so that connection's rows, both ends' inflow rows and its own row.
+                for(int end=0;end<2;end++) {
+                    int column=weirOffsets[edge][end];if(column<0)continue;
+                    columns++;
+                    double step=differenceSide(column,x[column],differenceStep*differenceScale(column,x[column]));
+                    trial[column]+=step;weirValues[edge][end]=trial[column];
+                    edgeRows(edge,trial,st,tr,perturbed);
+                    for(int node:new int[]{pipe.first(),pipe.second()})if(layout[node]!=null) {
+                        seed(node,perturbed,f);nodeAccumulate(node,trial,st,tr);nodeTargetRows(node,trial,st,perturbed);
+                    }
+                    weirRows(edge,trial,st,tr,perturbed);
+                    write(entryOffsets,entryRows,entries,column,perturbed,f,step);
+                    trial[column]=x[column];weirValues[edge][end]=x[column];
                 }
             }
         }catch(IllegalArgumentException outsideDomain) {

@@ -2413,6 +2413,80 @@ The owner's rule: a plant is built with its running sets and every control on, o
 - **Tests:** the affected ones since `46aeedbb5`: 4,984, none failed. In a world: `review-test-world`, `review-control-yard`, `control-example-6` and `-7`.
 - **With fault 64's drive limit merged in:** the crude unit's ticks are the same. Its and the vacuum unit's 14 driven machines, all pumps, stand `RUNNING` at rest; one reading in 1,036 is `CURRENT LIMITED`, the circulation pump running up at t=3,100. That world has no piston compressor.
 
+## The reactor's data socket (2026-12-24)
+
+- **Expected:** a data cable to a trickle-bed reactor reads its thermowells and works its quench valves, as the plan of batch 2026-12-11 says. **Found (fault 76, by the U-300 thread):** the channels existed and the reactor had no socket, so no player and no unit could wire them.
+- **Now** it carries the standard service case (`EquipmentServices`): on the outside of its skirt, on the left, else the front, back or right; a pilot reactor's on a column of its frame.
+- **Checked** at all 57 reactors of the size gates and at every side their outlet turns to: none on a post, none inside the skirt, the cable's way clear of the outlet's pipe. The other 949 shapes keep their case's place.
+- **A placed reactor** refreshes to layout 5: up to two cells more, no nozzle moved.
+- **Seen** on rendered drawings of the 0.8, 1, 3 and 5 m reactors, not in a client.
+
+## Fault 77: a rebuilt network blanked its readings (2026-12-24)
+
+- **Expected:** laying a pipe on a running line does not blind the transmitters on it. **Found (by the U-300 thread):** a network compiled anew has no result until it has solved, so its pipes gave no reading. The control scan in between saw NO SIGNAL and the oil pump went to its fail value, 300 to 500 ticks of oil each time.
+- **Now** a new island keeps the last intervals of the islands its devices come from, and their pipes' places in them, until its own first result (`IslandCoordinator.Before`, `PhysicalRegistry.pipeReading`). Gauges, sensors, valves' own readings and the pages read through it. It is held in memory only, for one cycle as a rule; an island that can never solve keeps none.
+- **Test:** `ValveReadingTest.aPipeJoinedToARunningLineBlanksNoReading`.
+- **Not covered:** a heated unit's outlet probe and a machine's own channels, which read their island's result directly.
+- **Selected tests** since `070482236` on the reactor's socket: two rows of `pipe-reflections.csv` count the case's 28 screw facets on seven reactors (body 21,020 to 21,048 and 18,826 to 18,854; pipework unchanged). No other test failed.
+- **Selected tests** since `5f771ca81` on the held readings: 822 classes, 5,491 tests, none failed.
+
+## The column test world's controls (2026-12-24)
+
+The owner: "implement appropriate automation control". The rules are CONTROL_SCHEME.md's. What protects each machine (programs in `UnitPermissives`):
+
+| Machine | What protects it | Set |
+|---|---|---|
+| Cooling water circulation pump | its box, on the tower's basin | runs over 60 %, stops under 50 %; CIRCULATION OFF: BASIN LOW |
+| Crude charge pump, wash pump, vacuum unit's charge pump | an alarm each: the shaft turns and the pump's own flow is under a tenth of its design flow. Their suctions are open supplies and cannot run empty; a shut line downstream leaves them dead-headed | NO FLOW after 120 s |
+| Reflux, pumparound and product pumps of both columns (10) | the column: it books their flows, no suction runs empty | none needed |
+| H-101's two, the startup heater H-102, the vacuum heater H-201 | the engine: fire follows the coil's flow and goes out on a still one | none needed |
+| Desalter | an alarm only: it holds its set pressure from the first gram, so a pressure alarm could never sound; its temperature does | DESALTER COLD under 105 °C once it has been over 110 °C |
+
+Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEAM, COOLING_LIMITED, BLOCKED) and the boilers' low level are the equipment's own channels.
+
+- **Why an alarm and no trip:** dead-headed, a pump loses 0.0694 % of its health each 20 s of process time (measured) and has failed after 8 process hours, 2 hours of play at factor 4; from 30 % of its rated flow on it loses none (`Wear.lowFlow`). A trip on no flow has to let the pump start without flow, so it would try for ever. The vacuum unit's charge pump stands without flow for 60 s in a start, so the alarm waits 120.
+
+- **Moved law: a receiver does not shrink** (`ColumnOperation.capacity`). An outlet's buffer is 24 cycles of the make of the table in force. Each new table of the vacuum column made less distillate, 241 to 24 kmol/h over four solves, so an account 63 % full read 111 % full in one tick and the column cut its feed to 0. An outlet that holds more than the new buffer now keeps the one it had until it has given the rest. `ColumnRunTest.aReceiverDoesNotShrinkWithTheMake`.
+- **What is left of the vacuum unit's swing** (measured): the feed falls to 65 to 86 % at t=2,700 to 3,000 and to 17 % for one reading at t=3,600, and stands from there on. Before the law moved, it fell to 0 for 100 to 300 ticks from 3,000, 4,800, 5,400 and 6,000. The cause is no control. While the condenser's duty departs 63 to 84 % from the solved one, the column passes its feed: all 63.9 kg/s go to the bottoms, whose table makes 33.5, and the bottoms outlet really fills. It belongs to the first solves and is left.
+- **One missing reading stayed in a program's loop for good** (`Scan`, found with a first form of the no-flow program). A wire that closes a loop carries the last scan's signal, and a bad one came back at every scan. Such a wire now reads what its block's cells stand for, as at the first scan. It holds for a player's programs too.
+- **The vacuum unit's Control station**: 27 sockets, none unbound; nine sensors fitted at the build. `UnitStation` takes any unit now.
+- **Measured** (`review-test-world`, ticks since the settings, which go in at t=811 here, on `070482236`): the boxes and the station move nothing. Crude: water at half flow 2,390, steam 4,190, desalter full 4,889, fed 5,400, products 5,191 to 5,890, gas 6,546. Vacuum: fed 640, products 430 to 2,318, sour water 4,928. No box's alarm sounds on the way and none stands at the end; the test fails on either. In that world the crude column and the boilers are on no data cable, so their own alarms are not read there; how long they stand is from a probe of the equipment itself.
+- **Tests:** the affected ones since `45d40fdb6`: 4,340 in `test` with one failure, `OpeningValveTest.aThinLineOpensIntoFittingsAtRest`, which came with `45d40fdb6` (its stored result on the batch branch is the same) and is corrected there by `86b8293c4`; `holdGates`, `columnGates` and `equipmentGates` passed. With `070482236` merged in and the alarm in the trip's place, the affected ones since it: 391 classes, 2,731 tests, none failed. They took two runs: the first ended when the JVM's own compiler crashed (C2 on `Stills.arrive`), and the 86 classes without a result ran again. In a world: `review-test-world` (again at the end), `review-control-yard` (before the alarm took the trip's place).
+- **Not seen in a client:** the vacuum unit's station and the boxes' places.
+
+## Fault 90: one boot slowed its whole network (2026-12-24)
+
+- **Expected:** U-500's cracking loop at the first oil in D-504 (85 fittings and drums, a slice of 20 s) is hard, and is solved within the 45 s a solve may take.
+- **Found** (the saved network of the U-500 session, solved alone here): 44.7 s, 16 steps, 6 refused; in the game over the limit twice in a row. 88 % of it built Jacobians. The solver has a form that differences one node at a time and one that evaluates the whole network once a colour of columns, 214 times here. The slow form took 892 of 904, because of one line: a network with a boot's oil port (the water it draws over the weir is an unknown of its own) was not let into the fast form. Every high pressure separator of the three units has a boot.
+- **Fix** (`StepEquations.differentiate`): the weir's column and row are part of the fast form. The fast form's entries are those of the slow one but near their sixth digit, so the steps can differ in number.
+- **Measured** (each solved alone, before and after): this network 44.7 and 22.4 s, 16 steps and 6 refused both times; the oil's return after P-502's outage, a whole run 35 and 14 s, 5 steps with 1 refused and 4 with none.
+- **Not the cause, tried:** the feed valve shut (as long: 22 steps), fewer failed passes before a step is refused (4 in place of 6: 5 % fewer checks), a failed pass's successor from the step's start in place of the failed trial (18 steps, 7 refused). A Newton solve that stands still for 10 iterations is no sign either: of the 4,200 converged ones kept from this batch 98 would have been given up.
+- **What is hard in it:** the oil line out of D-503 stood full of hydrogen; the hydrogen goes through first (84 mol/s at 0.4 kg/s), then the oil, into a drum that is empty.
+- **Test:** `SeparationDrawTest.aBootsWaterOverItsWeirIsPartOfTheBlockJacobian`: the water under the weir, at it and over it under oil; the weir's entries are the whole residual's own differences to 1e-9 of their row.
+- **Seen on the way:** a drum with water over its weir and no oil did not always converge, with either form: fault 94.
+
+## Fault 93: a drum that never held anything gave its loop no answer (2026-12-24)
+
+- **Expected:** a column held on its drum's level takes nothing while the drum is empty.
+- **Found** in fault 90's network: the column's feed valve stood at its full 62.8 kg/s with D-504 empty. The level's sensor reads 0 % on a vessel that has never been filled; the loop asked for its contents, got none and answered NO LEVEL BALANCE, so the column took its set rate.
+- **Fix** (`ViewBuilder.levelRead`, `LevelRead`): such a vessel counts 0, as its sensor reads. A loop that fills a vessel now opens on an empty one too; it kept its page's set before.
+- **Test:** `LevelReadTest.anEmptyDrumCountsWhatItsSensorReads`.
+
+## Fault 94: a boot full of water and no oil stalled the solver (2026-12-24)
+
+- **Expected:** a drum whose water stands over the weir, without oil, passes water alone through its oil port, as much as the line takes.
+- **Found** while testing fault 90 (older than this batch): of 24 single steps of such a drum (fed or not, 5 or 30 % of its volume over the weir, bores 20 and 50 mm, 0.1 to 4 s) 11 did not converge. The port's draw of water stands at its most there, what the line passes. The Jacobian tried a little more water than that, which changes nothing, so the solver saw no way for gas or oil to take the water's place.
+- **Fix** (`StepEquations.differenceSide`): that unknown is differenced towards less water. 22 of the 24 converge; the two left (50 mm, 1 and 4 s) creep, and the engine cuts such a step shorter. With oil in the drum all 24 converged before and do now.
+- **U-500's network of fault 90** solves the same: 22.3 s, 16 steps, 6 refused.
+- **Test:** `SeparationDrawTest.anOilPortUnderWaterDrawsWaterAlone`.
+
+## Fault 95: a coil that gives heat was refused on load (2026-12-24)
+
+- **Expected:** a saved network comes back as it was, whichever way its coils' reactions go.
+- **Found** (by the U-500 thread, on a save with a heat of 0.593 J/kg): since fault 54 a coil's reaction heat is of either sign, and it is written so; the reader still asked for one below 0. The network lost its state and was rebuilt from what the player had built.
+- **Fix** (`FluidCheckpointCodec.heat`): any finite heat other than 0, as for a connection. The bytes written are the same, so no format number moves.
+- **Test:** `ReactionHeatTest.aFiredCoilsReactionHeatRoundTripsThroughTheCheckpoint`, one more coil.
+
 ## The three units come up by their own controls (2026-12-24; CONTROL_SCHEME.md built)
 
 The owner's rule: no scripted start. A unit is built with its running sets and every control on, and nobody touches it after.
@@ -2422,7 +2496,7 @@ The owner's rule: no scripted start. A unit is built with its running sets and e
 - **U-500's start-up oil line is gone:** the catalyst keeps no nitrogen; its inhibition depends only on the oil passing now (`RateTerms.nitrogenInhibition`).
 - **U-500's make-up, two errors of mine:** K-502's meter also reads what leaves its line for the treating loop, so a flow over its set was taken as surplus and cut the make-up (measured, z1). And the treating loop holds some 300 kg outside D-501, 150 s of flow and not the 60 s estimated (measured, z2).
 
-**Not as the scheme says: the hot-bed stop.** A trickle-bed reactor has no data socket (`EquipmentServices.serviced`), so no box can read its thermowells. The program reads a probe on the effluent line instead. That probe has no reading while the line has no flow or its network was rebuilt, and the pump then stops (fault 76). Open: a data socket on the reactor.
+**Not as the scheme says: the hot-bed stop.** A trickle-bed reactor has no data socket (`EquipmentServices.serviced`), so no box can read its thermowells. The program reads a probe on the effluent line instead. That probe has no reading while the line has no flow or its network was rebuilt, and the pump then stops (fault 77). Open: a data socket on the reactor.
 
 Times in ticks after the sets, factor 4, one run each; a run is named by its log.
 
@@ -2435,16 +2509,16 @@ Times in ticks after the sets, factor 4, one run each; a run is named by its log
 | All levels at their sets | 2,301 | 16,701 | 6,801 | 7,801 |
 | Hottest bed, °C; ticks over 420 °C | 322.2; 0 | 442.9; 1,100 | 425.6; 500 | not read |
 | Oil pump stops before the first outage | 0 | 3 | 0 | 9, to the end of the run |
-| Hydrogen outage, 600 ticks | stands after 1,800, no stop | stands after 5,400 | held (fault 77) | not reached |
+| Hydrogen outage, 600 ticks | stands after 1,800, no stop | stands after 5,400 | held (fault 90) | not reached |
 
 - **U-300 passes** the mark of 6,000 ticks. **U-400 passes** for the oil and the fuel oil (3,601); its distillate and D-402's level come later. **U-500 misses it** and does not come back from the hydrogen outage. P-502's outage and the aged runs are not done.
 - **What sets U-500's time (z3):** some 1,700 kg of hydrogen at the make-up's most, 3 kg/s, is 2,800 ticks (computed). The treating loop then swings between full and short of gas until t=4,400, and the products need 2,600 ticks after the column has its table.
 - **With the probe's stop (z4)** the unit does not settle: from t=8,400 on six stops and 13 holds, the run ended by hand at 11,001.
 
-**Faults found, open, none of them in the units:**
+**Faults found, none of them in the units; the runs above are from before their fixes:**
 
-- **76:** a rebuilt network has no reading until it has solved, and a program reads that as a lost instrument.
-- **77:** U-500's reactor network (85 nodes) has no result within the 45 s when the hydrogen returns. Replayed from its captured job: not done after 100 s, 137 active-set passes in 15 implicit solves. 1,149 of 1,161 Jacobians came from whole residuals, some 240 each; `StepEquations.differentiate` does so for any network with a boot outlet (read; that this is the reason here is a candidate). U-400's solves of 44 to 45 s, with holds at t=25,200, look alike.
-- **78:** the same network is held at ticks 600 to 674, "Substep refinement exhausted", and clears by itself. The captured job fails over 20 s and solves 1 s in one step.
+- **77 (fixed in 74585fd56):** a rebuilt network has no reading until it has solved, and a program reads that as a lost instrument.
+- **90 (fixed in part, 0235cad78):** U-500's reactor network (85 nodes) has no result within the 45 s when the hydrogen returns. Replayed from its captured job: not done after 100 s, 137 active-set passes in 15 implicit solves. 1,149 of 1,161 Jacobians came from whole residuals, some 240 each; `StepEquations.differentiate` does so for any network with a boot outlet (read; that this is the reason here is a candidate). U-400's solves of 44 to 45 s, with holds at t=25,200, look alike.
+- **No number yet:** the same network is held at ticks 600 to 674, "Substep refinement exhausted", and clears by itself. The captured job fails over 20 s and solves 1 s in one step.
 
 **Tests:** the picked ones since `070482236`: 5,516 in `test`, of which `LanguageFilesTest` waits for the translation commit and `TutorialTextTest` failed on a line over 25 words, shortened, and passes now; the hold, column and equipment gates have no failure. The selector also calls the fluid solver's regression due; it is not a picked test and was not run.

@@ -2872,13 +2872,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public boolean removePipeAccessory(long id,double plate){owned();return registry.removePipeAccessory(id,plate);}
     /** A pipe instrument's reading; {@code density}, kg/m³, the fluid's in the observed pipe (NaN where none is known). */
     public record InstrumentReading(double pressure,double temperature,boolean flowing,double massFlow,Double volumeFlow,double density){public InstrumentReading(double pressure,double temperature,boolean flowing){this(pressure,temperature,flowing,0,0.0,Double.NaN);}}
-    /** A pipe's instrument reading: its observations in its island's last solved interval, which carry no compound amounts, so
-     * they are read as stored, with no island snapshot, preview or world-list padding (code base review R1). */
-    public InstrumentReading instrumentPipeReading(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;var r=registrations().get(id);if(r==null)return null;var last=runtime.coordinator().lastResult(owner);if(last.isEmpty())return null;
-        for(var observed:last.get().observations())for(var sample:observed.flowSamples())if(sample.host()==id)
-            return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow(),observed.density()>0?observed.density():Double.NaN);
-        if(r.device().actuator()){var own=atInlet(last.get(),id);if(own!=null)return own;}
-        for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0,observed.density()>0?observed.density():Double.NaN);}return null;}
+    /** {@link PhysicalRegistry#pipeReading}. */
+    public InstrumentReading instrumentPipeReading(long id){owned();return registry.pipeReading(id);}
     /** A valve or a mover {@code id} is read at its own inlet, on the pipe that leaves it: the runs beside it are stated either way. Null where {@code last} moved none. */
     static InstrumentReading atInlet(com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result last,long id) {
         var graph=last.graph();

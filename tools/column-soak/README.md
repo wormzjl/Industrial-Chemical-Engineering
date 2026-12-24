@@ -62,7 +62,7 @@ python -I tools/column-soak/compare.py tmp/bench/before tmp/bench/after tmp/benc
 
 ## The reaction test world
 
-`ReactionSoakReviewWorld.java` (batch `review-reaction-soak`) soaks the units of the reaction test world, built and started as the world does. It uses the column soak's sampler: copy both files in,
+`ReactionSoakReviewWorld.java` (batch `review-reaction-soak`) soaks the units of the reaction test world, built and set as the world does, from when each has reached its marks by itself. It uses the column soak's sampler: copy both files in,
 and remove both after. `-PbenchUnits=U-300,U-400` runs those units alone; without it all three.
 
 ```

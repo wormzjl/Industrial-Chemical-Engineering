@@ -152,9 +152,12 @@ class BlockJacobianEquivalenceTest {
         assertTrue(comparison.solidCoupling()>0,"No neighbour solid row moved with a donor column");
     }
 
-    private record Comparison(int columns,int entries,int solidCoupling,int filterColumns,long tangentPhases) {}
+    /** {@code weirColumns}: the boots' oil ports whose draw of water is an unknown; {@code weirDraw}: the most one draws at the point compared, kg/s. */
+    record Comparison(int columns,int entries,int solidCoupling,int filterColumns,long tangentPhases,int weirColumns,double weirDraw) {}
 
-    private Comparison compare(FluidThermodynamics view,PassiveNetwork graph,double dt,String name) {
+    Comparison compare(FluidThermodynamics view,PassiveNetwork graph,double dt,String name){return compare(view,graph,dt,name,1e-6);}
+    /** {@code tolerance}: the row-scaled error a node column's entries may have, what the difference step leaves of the unknowns' own curvature. */
+    Comparison compare(FluidThermodynamics view,PassiveNetwork graph,double dt,String name,double tolerance) {
         var solver=new PassiveStepSolver(view);
         solver.solve(graph,dt,()->{});
         var equations=solver.acceptedEquations();double[] x=solver.acceptedPoint();
@@ -179,14 +182,15 @@ class BlockJacobianEquivalenceTest {
         assertEquals(size,equations.differentiateEntries(x,base,1e-6,offsets,rows,before,()->{},false),name);
 
         // Second-order differences of the residual at two steps, on the side the sweep steps to.
-        double[][] reference=new double[2][rows.length];
+        double[][] reference=new double[2][rows.length];double[] forward=new double[rows.length];
         double[] steps={1e-6,1e-5};
         for(int k=0;k<2;k++)for(int column=0;column<size;column++) {
-            double step=steps[k]*equations.differenceScale(column,x[column]);
+            double step=equations.differenceSide(column,x[column],steps[k]*equations.differenceScale(column,x[column]));
             double[] trial=x.clone();trial[column]+=step;
             double[] once=equations.residual(trial);
             trial[column]=x[column]+2*step;
             double[] twice=equations.residual(trial);
+            if(k==0)for(int entry=offsets[column];entry<offsets[column+1];entry++)forward[entry]=(once[rows[entry]]-base[rows[entry]])/step;
             for(int entry=offsets[column];entry<offsets[column+1];entry++)
                 reference[k][entry]=(4*once[rows[entry]]-twice[rows[entry]]-3*base[rows[entry]])/(2*step);
         }
@@ -196,6 +200,8 @@ class BlockJacobianEquivalenceTest {
         double[] rowScale=new double[size];
         for(int entry=0;entry<rows.length;entry++)rowScale[rows[entry]]=Math.max(rowScale[rows[entry]],Math.abs(reference[0][entry]));
 
+        boolean[] weirColumn=new boolean[size];int weirs=0;double weirDraw=0,weirBlock=0;
+        for(int[] ends:equations.weirOffsets)for(int column:ends)if(column>=0){weirColumn[column]=true;weirs++;weirDraw=Math.max(weirDraw,x[column]);}
         double worstBlock=0,worstBefore=0,spread=0,edgeBlock=0,edgeBefore=0,moved=0;int worstEntry=-1;
         for(int entry=0,column=0;entry<rows.length;entry++) {
             while(offsets[column+1]<=entry)column++;
@@ -203,6 +209,8 @@ class BlockJacobianEquivalenceTest {
             if(scale==0)scale=1;
             double blockError=Math.min(Math.abs(block[entry]-reference[0][entry]),Math.abs(block[entry]-reference[1][entry]))/scale;
             double beforeError=Math.min(Math.abs(before[entry]-reference[0][entry]),Math.abs(before[entry]-reference[1][entry]))/scale;
+            // A weir's column decodes no node either: its entries are the whole residual's own forward differences.
+            if(weirColumn[column])weirBlock=Math.max(weirBlock,Math.abs(block[entry]-forward[entry])/scale);
             // An edge, actuator or filter column decodes no node: its entries are the ones they were.
             if(!nodeColumn[column]){edgeBlock=Math.max(edgeBlock,blockError);edgeBefore=Math.max(edgeBefore,beforeError);continue;}
             spread=Math.max(spread,Math.abs(reference[0][entry]-reference[1][entry])/scale);
@@ -214,7 +222,8 @@ class BlockJacobianEquivalenceTest {
         System.out.printf(Locale.ROOT,"JACOBIAN_ERROR %-30s entries %6d node columns: tangents %.3e before %.3e reference spread %.3e (worst column %d row %d block %.9e reference %.9e) moved %.3e; edge columns: %.3e before %.3e; phases: tangent %d exact %d no tangent %d%n",
                 name,rows.length,worstBlock,worstBefore,spread,worstColumn,rows[worstEntry],block[worstEntry],reference[0][worstEntry],moved,edgeBlock,edgeBefore,tangentPhases,exactPhases,untangentPhases);
         assertEquals(edgeBefore,edgeBlock,0.0,name+": an edge column's entries moved");
-        assertTrue(worstBlock<=Math.max(1e-6,spread),name+": row-scaled error "+worstBlock+" at column "+worstColumn+" row "+rows[worstEntry]
+        assertTrue(weirBlock<=1e-9,name+": a weir column's row-scaled error "+weirBlock);
+        assertTrue(worstBlock<=Math.max(tolerance,spread),name+": row-scaled error "+worstBlock+" at column "+worstColumn+" row "+rows[worstEntry]
                 +" block="+block[worstEntry]+" reference="+reference[0][worstEntry]);
         assertTrue(worstBlock<=Math.max(worstBefore,spread),name+": the entries from tangents ("+worstBlock+") are worse than the entries before them ("+worstBefore+")");
         assertTrue(moved<=1e-5,name+": an entry moved by "+moved+" of its row's largest");
@@ -234,6 +243,6 @@ class BlockJacobianEquivalenceTest {
         int filters=0;for(int offset:equations.filterOffsets)if(offset>=0)filters++;
         System.out.printf(Locale.ROOT,"block jacobian: %s columns=%d entries=%d neighbour-solid-couplings=%d filter columns=%d%n",
                 name,swept,rows.length,coupling,filters);
-        return new Comparison(swept,rows.length,coupling,filters,tangentPhases);
+        return new Comparison(swept,rows.length,coupling,filters,tangentPhases,weirs,weirDraw);
     }
 }
