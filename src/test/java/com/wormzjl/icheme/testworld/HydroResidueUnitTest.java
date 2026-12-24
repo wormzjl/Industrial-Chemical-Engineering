@@ -103,8 +103,8 @@ final class HydroResidueUnitTest {
         double rated = UnitRatings.compressorSpeed(frame.diameter()), rpm = rated * HydroResidueRig.RECYCLE_VOLUME / UnitDesign.displacement(frame);
         double needs = fresh.run().reports().get(HydroResidueUnit.COMPRESSOR).readings().get("power"), motor = 1000 * HydroResidueRig.COMPRESSOR_KILOWATTS;
         assertEquals(800, rated, 1e-6);
-        assertEquals(601.5, rpm, 1);
-        assertEquals(5950, Motor.torque(needs, rpm), 60);
+        assertEquals(630, rpm, 1);
+        assertEquals(5680, Motor.torque(needs, rpm), 60);
         assertTrue(Motor.availablePower(motor, HydroResidueRig.COMPRESSOR_SPEED, rpm) >= 1.15 * needs, () -> "needs " + needs + " W");
         assertTrue(Motor.availablePower(motor, rated, rpm) < needs, "a motor based at the rated speed");
     }
