@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * A hydroprocessing unit's Control station (batch 2026-12-23-test-world-hydroprocessing, P7): one station at the middle of the
+ * A test world unit's Control station (batch 2026-12-23-test-world-hydroprocessing, P7; the vacuum unit's too): one station at the middle of the
  * north edge of the unit's box, its front to the north, where the operator stands; no display wall and no sensor of its own. Once
  * the unit's own cables and power are laid (the first step of its start), it is cabled to every unit of the plant with a data
  * socket and to the pipes that carry the rig's sensors, as the control yard's is ({@link YardStation}), and shows them arranged as
@@ -29,7 +29,8 @@ final class UnitStation {
     static final int NORTH = 3;
 
     private final String unit;
-    private final HydroUnitRig rig;
+    private final PlantBuilder plant;
+    private final java.util.function.Supplier<Shown> shown;
     private final List<String> trends;
     /** The cable's box: the unit's and the strip to the station. */
     final PlantBuilder site;
@@ -42,9 +43,13 @@ final class UnitStation {
     int sockets;
     List<String> unbound = List.of();
 
-    private UnitStation(String unit, HydroUnitRig rig, List<String> trends, PlantBuilder site, ControlPanelBlockEntity panel) {
+    /** What a station reads of its unit once it cables: the readings by name, the motors whose power cables it keeps clear of, and the boundary streams' names by their ends. */
+    record Shown(Map<String, UUID> readings, List<Vessel> motors, Map<BlockPos, String> streams) {}
+
+    private UnitStation(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, PlantBuilder site, ControlPanelBlockEntity panel) {
         this.unit = unit;
-        this.rig = rig;
+        this.plant = plant;
+        this.shown = shown;
         this.trends = trends;
         this.site = site;
         this.panel = panel;
@@ -57,13 +62,23 @@ final class UnitStation {
 
     /** The station of the unit {@code rig}, called {@code unit}, placed; its trends plot the readings {@code trends} of the rig. Its chunks are held with the plant's. */
     static UnitStation build(String unit, HydroUnitRig rig, List<String> trends) {
-        var plant = rig.plant;
+        return build(unit, rig.plant, () -> {
+            var motors = new ArrayList<Vessel>(rig.tools.motors);
+            motors.addAll(rig.motors.values());
+            var streams = new LinkedHashMap<BlockPos, String>();
+            rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
+            return new Shown(rig.readings, motors, streams);
+        }, trends);
+    }
+
+    /** The station of the unit {@code plant}, which shows {@code shown}. */
+    static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends) {
         var at = at(plant.low, plant.high);
         var site = new PlantBuilder(plant.level, at, new BlockPos(plant.low.getX(), at.getY(), at.getZ()).subtract(at), plant.high.subtract(at));
         ForcedChunks.claim(plant.level, plant, site.chunks());
         if (!plant.level.getBlockState(at).isAir() || !plant.level.getBlockState(at.above()).isAir() || !plant.level.getBlockState(at.below()).isFaceSturdy(plant.level, at.below(), Direction.UP))
             throw new IllegalStateException("No clear ground for the Control station at " + at.toShortString());
-        return new UnitStation(unit, rig, trends, site, YardKit.panel(site, at, Direction.NORTH, true));
+        return new UnitStation(unit, plant, shown, trends, site, YardKit.panel(site, at, Direction.NORTH, true));
     }
 
     /**
@@ -72,40 +87,39 @@ final class UnitStation {
      * shows. Whether it is done.
      */
     boolean step(boolean last) {
-        var hosts = hosts();
-        var units = YardKit.dataUnits(rig.plant);
+        var shown = this.shown.get();
+        var hosts = hosts(shown);
+        var units = YardKit.dataUnits(plant);
         var ports = new ArrayList<@Nullable DataPort>();
         var names = new ArrayList<String>();
         ports.add(panel.dataPort());
         names.add("station");
         for (var v : units) {
-            ports.add(PlantBuilder.port(rig.plant, v.origin(), CableMedium.DATA));
+            ports.add(PlantBuilder.port(plant, v.origin(), CableMedium.DATA));
             names.add(YardKit.socketName(v));
         }
         for (var host : hosts) {
-            ports.add(YardKit.port(rig.plant, host));
+            ports.add(YardKit.port(plant, host));
             names.add("sensor pipe at " + host.toShortString());
         }
-        var motors = new ArrayList<Vessel>(rig.tools.motors);
-        motors.addAll(rig.motors.values());
-        var ends = YardKit.powerEnds(rig.plant, motors);
+        var ends = YardKit.powerEnds(plant, shown.motors());
         boolean all = ports.stream().allMatch(p -> p != null) && ends.stream().allMatch(e -> e != null);
         if (!all && !last && waited++ < YardStation.PATIENCE) return false;
         var done = YardKit.cableBound(site, unit + " station", ports, names, ends, waited, unit + " monitoring");
         sockets = done.sockets();
         unbound = done.unbound();
-        show();
+        show(shown);
         cabled = true;
-        IChemE.LOGGER.info("reaction_test_world unit={} station={} at {} units={} sensor_pipes={} sockets={} unbound={}", unit, panel.identity(), site.base.toShortString(), units.size(), hosts.size(), sockets, unbound.size());
+        IChemE.LOGGER.info("unit_station unit={} station={} at {} units={} sensor_pipes={} sockets={} unbound={}", unit, panel.identity(), site.base.toShortString(), units.size(), hosts.size(), sockets, unbound.size());
         return true;
     }
 
     /** The pipes that carry a reading of the rig, each once: a vessel's sensors come with the vessel's own socket. */
-    private List<BlockPos> hosts() {
-        var world = rig.plant.world;
+    private List<BlockPos> hosts(Shown shown) {
+        var world = plant.world;
         var out = new ArrayList<BlockPos>();
         for (var sensor : world.instruments().allSensors()) {
-            if (!rig.readings.containsValue(sensor.instance())) continue;
+            if (!shown.readings().containsValue(sensor.instance())) continue;
             var record = world.registrations().get(sensor.key().host());
             if (record == null || record.device().kind() != TopologyCompiler.Kind.PIPE) continue;
             var p = record.device().position();
@@ -116,17 +130,15 @@ final class UnitStation {
     }
 
     /** The station's trends, its units arranged as they stand, and its streams named after the unit's own. */
-    private void show() {
+    private void show(Shown shown) {
         var plotted = new ArrayList<UUID>();
         for (var name : trends) {
-            var id = rig.readings.get(name);
-            if (id == null) IChemE.LOGGER.warn("reaction_test_world unit={} station has no reading {}", unit, name);
+            var id = shown.readings().get(name);
+            if (id == null) IChemE.LOGGER.warn("unit_station unit={} has no reading {}", unit, name);
             else if (plotted.size() < ControlFacts.Panel.TRENDS) plotted.add(id);
         }
         var origins = new ArrayList<BlockPos>();
-        for (var v : rig.plant.structures) origins.add(v.origin());
-        var streams = new LinkedHashMap<BlockPos, String>();
-        rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
-        YardKit.console(site, panel.identity(), plotted, YardKit.arrange(YardKit.plan(origins, Map.of())), streams);
+        for (var v : plant.structures) origins.add(v.origin());
+        YardKit.console(site, panel.identity(), plotted, YardKit.arrange(YardKit.plan(origins, Map.of())), shown.streams());
     }
 }
