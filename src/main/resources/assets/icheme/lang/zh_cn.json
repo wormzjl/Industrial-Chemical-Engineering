@@ -5365,7 +5365,7 @@
   "tutorial.icheme.guide.hydrotreating.make": "在“制造”页为“设计”页上的设计输入数量，点击“制造”，再从输出槽取出物品。每件为 100 kg 催化剂。",
   "tutorial.icheme.guide.hydrotreating.simulate": "在流程模拟器中放置一台滴流床反应器，并为每个区段指定催化剂。它的“剖面”和“催化剂寿命”页显示运行情况。",
   "tutorial.icheme.guide.hydrotreating.build": "把它发送到设备构造器，用铬钢壁建造：高压热氢会侵蚀碳钢。",
-  "tutorial.icheme.guide.hydrotreating.recycle": "大部分氢气未反应，随油一起离开。冷却后的分离罐把它分出，气体净化器脱除硫化氢，压缩机再把它送回。新鲜氢气补充反应掉的部分。",
+  "tutorial.icheme.guide.hydrotreating.recycle": "大部分氢气未反应便离开：冷却后的分离罐把它与油分开，净化器将其净化，压缩机再送回。新鲜氢气补充反应掉的部分。",
   "tutorial.icheme.guide.hydrotreating.load": "停下反应器，出口压力设定值调低。在它的“催化剂”页点击“装入催化剂”，填入“装入”槽，每个区段一种设计。",
   "tutorial.icheme.guide.hydrotreating.start": "开始进料和供氢。氧化态催化剂显示未硫化，直到气体中的硫化氢完成{sulfiding:硫化}；{presulfided:预硫化}催化剂立即起作用。",
   "tutorial.icheme.guide.hydrotreating.watch": "每个区段随反应升温：在概览中读取它的{thermowell:热电偶套管}，并用“控制”页的{quench:急冷}设定值控制温度。",

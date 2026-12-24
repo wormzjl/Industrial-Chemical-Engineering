@@ -5,6 +5,7 @@ import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.fluid.SimulationTime;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
@@ -15,6 +16,8 @@ import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind;
 import com.wormzjl.icheme.testworld.HydroResidueUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -437,7 +440,7 @@ final class PurifierWorldTest {
         double full = suction(sheet), gas = sheet.feed().mass(), share = sheet.product().mass() / gas;
         var loop = Loop.of(sheet, .9 * full);
         var rig = loop.rig;
-        settled(rig, 45, loop.vessel, loop.purge, HOLD, gas, .9 * sheet.product().mass(), share, "at 90 %");
+        settled(rig, 200, loop.vessel, loop.purge, HOLD, gas, .9 * sheet.product().mass(), share, "at 90 %");
         speed(rig.w, loop.compressor, .7 * full);
         settled(rig, 20, loop.vessel, loop.purge, HOLD, gas, .7 * sheet.product().mass(), share, "at 70 %");
         speed(rig.w, loop.compressor, .9 * full);
@@ -447,29 +450,38 @@ final class PurifierWorldTest {
     }
 
     /**
-     * A compressor finds its gas when it starts: the purifier fills its stock of product while nothing takes it and then takes no more gas;
-     * from the first cycle on the compressor's flow is there, and it stays there while the feed opens.
+     * A compressor finds its gas when it starts: the purifier fills its beds with product while nothing takes it and then takes no more gas;
+     * from the first cycle on the compressor's flow is there, and it stays there while the feed opens, at the pace of real time and at the
+     * game's, where a cycle is four times as long: a stock counted for the one starved a hydrocracker's compressor in the other.
      */
-    @Test
-    void aCompressorFindsTheStockWhenItStarts() throws Exception {
-        var sheet = Sheet.read();
-        double full = suction(sheet), wanted = .9 * sheet.product().mass();
-        var loop = Loop.of(sheet, 0);
-        var rig = loop.rig;
-        rig.cycles(60);
-        double stock = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles()), idle = rig.shown().feed();
-        speed(rig.w, loop.compressor, .9 * full);
-        rig.cycles(1);
-        int from = rig.products.size();
-        rig.cycles(30);
-        // Its displacement is a volume, and the stock is warm from the drum's filling: its mass flow rises as cooler gas follows, and never falls.
-        double first = rig.products.get(from), least = rig.products.subList(from, rig.products.size()).stream().mapToDouble(Double::doubleValue).min().orElseThrow();
-        System.out.println("PURIFIER_START stock=" + stock + " kg, idle feed=" + idle + ", product flows=" + rig.products.subList(from - 1, from + 12) + ", least=" + least + " of " + wanted + " kg/s, feed after=" + rig.shown().feed());
-        assertTrue(stock > 15 * wanted, "the stock is over 15 s of the compressor's flow: " + stock);
-        assertEquals(0, idle, 1e-3 * wanted, "no more feed once the stock stands");
-        assertTrue(first > .75 * wanted, "it runs from the first cycle: " + first);
-        assertTrue(least > .97 * first, "and never starves: " + least);
-        rig.sound("a start");
+    @ParameterizedTest
+    @ValueSource(ints = {1, SimulationTime.DEFAULT_FACTOR})
+    void aCompressorFindsTheStockWhenItStarts(int factor) throws Exception {
+        EventPathWorld.time = SimulationTime.of(factor);
+        try {
+            var sheet = Sheet.read();
+            double full = suction(sheet), wanted = .9 * sheet.product().mass();
+            var loop = Loop.of(sheet, 0);
+            var rig = loop.rig;
+            rig.cycles(80);
+            double stock = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles()), idle = rig.shown().feed();
+            speed(rig.w, loop.compressor, .9 * full);
+            rig.cycles(1);
+            int from = rig.products.size();
+            rig.cycles(30);
+            // Its displacement is a volume, and the stock is warm from the drum's filling: its mass flow rises as cooler gas follows, and never falls.
+            double first = rig.products.get(from), least = rig.products.subList(from, rig.products.size()).stream().mapToDouble(Double::doubleValue).min().orElseThrow();
+            double held = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles());
+            System.out.println("PURIFIER_START factor=" + factor + " stock=" + stock + " kg, idle feed=" + idle + ", product flows=" + rig.products.subList(from - 1, from + 12)
+                    + ", least=" + least + " of " + wanted + " kg/s, feed after=" + rig.shown().feed() + " held=" + held);
+            assertEquals(0, idle, 1e-3 * wanted, "no more feed once the stock stands");
+            assertTrue(first > .75 * wanted, "it runs from the first cycle: " + first);
+            assertTrue(least > .97 * first, "and never starves: " + least);
+            assertEquals(stock, held, .2 * stock, "the stock comes back");
+            rig.sound("a start");
+        } finally {
+            EventPathWorld.time = SimulationTime.ONLINE;
+        }
     }
 
     private static final double HOLD = 146e5;

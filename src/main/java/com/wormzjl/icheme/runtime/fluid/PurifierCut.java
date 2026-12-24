@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * <li>REGENERATION_OUTLET, the off gas: a generator at {@link PurifierTable#offGasPressure}.</li>
  * </ul>
  * The cycle ({@link PurifierOperation}) splits the whole feed account into the two outlets'. The product's account is the unit's stock, as a
- * pressure swing unit's product drum: the feed's valve makes up what the product's line took and keeps the stock at its size ({@link #intake}).
+ * pressure swing unit's product drum: the feed's valve makes up what the product's line took and keeps the beds' volume of it ({@link #intake}).
  * So a compressor finds gas when it starts, and one that takes less than the unit gives throttles the feed: the vessel the gas comes from
  * rises, and the purge valve there opens.
  */
@@ -44,13 +44,16 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
     }
 
     /**
-     * The share of its beds' volume that holds product gas, and the temperature that gas is counted at, K: the stock the unit keeps ({@link #intake}). The
-     * void between the pellets is 0.35 of a bed, and half of the beds regenerate at the off gas's pressure. It is some 15 s of the flow a set is sized
-     * for: at a start the feed answers two cycles late, and a compressor draws on the stock until then.
+     * The least stock of product, in cycles of what its line takes ({@link #intake}). What a line takes in one cycle the feed brings in the next, and
+     * that cycle's end credits it: two cycles go by, and an account under {@link #LEAST_HELD} cycles gives less than its credit.
      */
-    static final double STOCK = .5 * .35, STOCK_KELVIN = 298.15;
+    static final double COVERED = 3;
+    /** The temperature the product that fills the beds is counted at, K. */
+    static final double STOCK_KELVIN = 298.15;
     /** The cycles over which the feed brings the product's stock back to its size. */
     static final double RETURN = 4;
+    /** The share of the stock within which it stands: the feed then brings what the line takes, and nothing where that is nothing. */
+    static final double STANDS = 1e-3;
 
     static final UnitPorts.Kind<Nozzle> KIND = new UnitPorts.Kind<>("purifier", List.of(Nozzle.values()), PurifierCut::cut, PurifierCut::pressure, null);
 
@@ -127,17 +130,19 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
         var product = portOf(p.unit(), Nozzle.PRODUCT);
         double fed = flow(p, cycle, false), made = flow(product, cycle, true), share = fed > 0 && made > 0 ? made / fed : 1;
         var moles = asOf(p.unit(), Nozzle.PRODUCT, cycle).moles();
-        double most = (flow(product, cycle, false) + (stock(r.spec(), moles) - mass(moles)) / (RETURN * time.seconds(CYCLE_TICKS))) / share;
+        double taken = flow(product, cycle, false), seconds = time.seconds(CYCLE_TICKS);
+        double stock = Math.max(filled(r.spec(), moles), COVERED * taken * seconds), lacks = stock - mass(moles);
+        double most = (taken + (Math.abs(lacks) > STANDS * stock ? lacks / (RETURN * seconds) : 0)) / share;
         // A unit whose table was refused takes nothing from its account: the account's own room then closes the valve.
         return Math.max(0, most) * room(p.unit(), p.nozzle(), cycle) * room(p.unit(), Nozzle.REGENERATION_OUTLET, cycle);
     }
 
-    /** The product a purifier of {@code spec} keeps, kg, of the gas its account holds ({@code moles}); of hydrogen before it holds any. */
-    private double stock(FluidDeviceSpec spec, double[] moles) {
+    /** The product that fills the beds of a purifier of {@code spec}, kg, of the gas its account holds ({@code moles}); of hydrogen before it holds any. */
+    private double filled(FluidDeviceSpec spec, double[] moles) {
         double held = 0;
         for (double n : moles) held += n;
         double weight = held > 0 ? mass(moles) / held : HYDROGEN_WEIGHT;
-        return STOCK * spec.volume() * spec.purifier().productSet() / (GAS_CONSTANT * STOCK_KELVIN) * weight;
+        return spec.volume() * spec.purifier().productSet() / (GAS_CONSTANT * STOCK_KELVIN) * weight;
     }
 
     private static final double HYDROGEN_WEIGHT = 2.016e-3, GAS_CONSTANT = 8.314462618;

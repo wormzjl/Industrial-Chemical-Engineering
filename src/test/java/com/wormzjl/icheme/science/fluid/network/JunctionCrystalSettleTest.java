@@ -187,14 +187,15 @@ class JunctionCrystalSettleTest {
     }
 
     /**
-     * Test 6: the stalled rig with junction 1 unsettled, one interval of 0.1 s through the interval solver. Expected (C): the
-     * rig exhausts the step refinement at the fold and the settle rescues it: the interval completes, at least one junction
-     * settle is counted, and the ledger closes with the crystals counted as their component.
+     * Test 6: the stalled rig with junction 1 unsettled, one interval of 0.1 s through the interval solver. The interval completes
+     * and the ledger closes. Newton stalls on the junction's equilibrium at the fold; until batch 2026-12-23-test-world-hydroprocessing
+     * every size of 21 did, and the settle rescued it. The fitting now starts again from its own flash (fault 58,
+     * {@code PhaseActiveSet.stalled}), the first step solves, and so nothing settles.
      */
-    @Test void theUnsettledStalledRigIsRescuedWhereTheRefinementIsExhausted() {
+    @Test void theUnsettledStalledRigStepsFromItsOwnFlash() {
         inCold(()->{
-            var model=cold();long settles=audited(model,stalledRig(model),1,"stalled state unsettled").settles();
-            assertTrue(settles>=1,"the refinement is exhausted at the fold and the junction settles: "+settles);
+            var model=cold();var run=audited(model,stalledRig(model),1,"stalled state unsettled");
+            assertTrue(run.accepted()>0,"the interval steps");assertEquals(0,run.settles(),"no size is exhausted, so no junction settles");
         });
     }
 
