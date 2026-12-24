@@ -84,6 +84,6 @@ class FittingVolumeTest {
         var solver = new PassiveIntervalSolver(MODEL);
         var first = solver.solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         assertEquals(mass(line, 1), mass(first.graph(), 1), 1e-9 * mass(line, 1));
-        assertNull(solver.implicit.phaseSet.overfull(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), null));
+        assertNull(solver.implicit.phaseSet.overfull(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), first.endpointFlows(), null));
     }
 }

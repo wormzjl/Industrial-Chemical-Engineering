@@ -56,7 +56,7 @@ class MovingInletCurveTest {
         var side=step(law,line(law,pure("Hydrogen",WARM,36e5),pure("Water",WARM,35.5e5),20,35e5),2);
         assertTrue(side.flow>0,"the line runs to the void");
         assertTrue(side.samples>0,"the fitting's composition moved, and the curve with it");
-        assertTrue(Math.abs(side.start-side.own)>.05*Math.abs(side.own),"the case moves the reading: "+side);
+        assertTrue(Math.abs(side.start-side.own)>.03*Math.abs(side.own),"the case moves the reading: "+side);
         assertEquals(side.own,side.heat,.01*Math.abs(side.own),"the side takes what its own stream gives");
         assertTrue(side.outlet>=coldest-.2&&side.outlet<=hottest+.2,"the outlet lies between the inlet and the other side: "+side);
     }

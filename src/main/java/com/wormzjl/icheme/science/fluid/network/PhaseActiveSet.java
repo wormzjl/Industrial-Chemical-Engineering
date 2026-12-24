@@ -251,25 +251,41 @@ final class PhaseActiveSet {
         return result;
     }
     /**
-     * What each fitting passes on over the step beyond what arrives, kg, or null where {@code shed}, the pass's own, stands: a fitting is full
-     * and of one volume, so where a lighter fluid replaces a heavier one it holds less ({@link PassiveNetwork#fittingMass} of what it ends the
-     * step with, {@code states}). A buffer that kept its mass took 280 kg of hydrogen out of a loop of 970 when its oil stopped, and
-     * the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9). Within {@link #OVERFULL} it stands: a line's
-     * pressure and temperature move it that far. It never takes more than arrives: a fitting sized on a gas mixes a liquid in less mass than it could hold.
+     * What each fitting passes on over the step beyond what arrives, kg, or null where {@code shed}, the pass's own, stands: a fitting has one
+     * volume, so where a lighter fluid replaces what it holds it ends the step with less ({@link PassiveNetwork#fittingMass} of {@code states},
+     * the pass's own). A buffer that kept its mass took 280 kg of hydrogen out of a loop of 970 when its oil stopped, and
+     * the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9). A fitting whose own fluid only boils or expands keeps its
+     * mass: the buffer is a mixing lag, not a stock (decision D46), and a heater's line would push tonnes of its crude out in one step.
+     * Nor does it take more than arrives: one sized on a gas mixes a liquid in less mass than it could hold.
      */
-    double @Nullable [] overfull(PassiveNetwork graph,List<FluidThermodynamics.State> states,double @Nullable [] shed) {
+    double @Nullable [] overfull(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,double @Nullable [] shed) {
         double[] result=null;
         for(int i=0;i<states.size();i++) {
             var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
             double held=PassiveNetwork.bufferMass(node,model),takes=PassiveNetwork.fittingMass(graph,i,states.get(i),model);
-            if(!(takes>0)||held-(shed==null?0:shed[i])<=OVERFULL*takes)continue;
+            if(!(takes>0)||held-(shed==null?0:shed[i])<=OVERFULL*takes||!replaced(graph,i,states,flows))continue;
             if(result==null)result=shed==null?new double[states.size()]:shed.clone();
             result[i]=held-takes;
         }
         return result;
     }
+    /** Whether what {@code flows} bring to the fitting at {@code node} is another fluid than it held as the step began ({@link #REPLACED}). */
+    private boolean replaced(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows) {
+        double[] arriving=null;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);if(flows[edge]==0||(flows[edge]>0?pipe.second():pipe.first())!=node)continue;
+            var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var port=pipe.drawPort(flows[edge]);double mass=PortStreams.endMass(model,donor,port,pipe.volume());
+            if(!(mass>0))continue;
+            var moles=PortStreams.endMoles(model,donor,port,pipe.volume());
+            if(arriving==null)arriving=new double[moles.length];
+            for(int c=0;c<moles.length;c++)arriving[c]+=Math.abs(flows[edge])*moles[c]/mass;
+        }
+        return arriving!=null&&solver.shareMoved(graph.reservoirs().get(node).inventory().moles(),arriving)>REPLACED;
+    }
     /** How far over its volume a fitting is let stand, a tenth: each time it is passed costs the step a pass. */
     static final double OVERFULL=1.1;
+    /** Another fluid arrives where a compound's mass share differs by more than this from the fitting's own. */
+    static final double REPLACED=.05;
     /** The passes that state again what the fittings shed: what is left goes on with the next step. */
     static final int SHED_ROUNDS=3;
     /**

@@ -1052,10 +1052,10 @@ public final class PassiveStepSolver {
                 restarts++;seeds=projection.states();
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
             }
-            // A fitting this step fills with a lighter fluid passes on what its volume no longer takes ({@link PhaseActiveSet#overfull}): the pass is
+            // A fitting in which a lighter fluid replaces another passes on what its volume no longer takes ({@link PhaseActiveSet#overfull}): the pass is
             // solved again from its own point with that on the fittings' continuity rows.
             if(!rateOnly&&shedRounds<PhaseActiveSet.SHED_ROUNDS) {
-                var more=phaseSet.overfull(graph,projection.states(),shed);
+                var more=phaseSet.overfull(graph,projection.states(),flows,shed);
                 if(more!=null) {
                     shed=more;shedRounds++;restarts++;seeds=projection.states();
                     carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
@@ -1821,7 +1821,7 @@ public final class PassiveStepSolver {
         return Math.abs(read-own)>DONOR_KELVIN;
     }
     /** The largest change of a compound's mass share between two streams, by their moles. */
-    private double shareMoved(double[] a,double[] b) {
+    double shareMoved(double[] a,double[] b) {
         double ma=0,mb=0,moved=0;for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);ma+=a[c]*w;mb+=b[c]*w;}
         for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);moved=Math.max(moved,Math.abs(a[c]*w/ma-b[c]*w/mb));}
         return moved;
