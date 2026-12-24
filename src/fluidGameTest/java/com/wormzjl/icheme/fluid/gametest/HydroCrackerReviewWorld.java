@@ -63,10 +63,10 @@ public final class HydroCrackerReviewWorld {
         private double in, held, fed;
 
         Cracker(HydroCrackerRig rig, boolean outages) {
-            super("U-500", rig, !outages ? List.of() : List.of(new Outage(HydroCrackerUnit.MAKEUP, 600, () -> rig.supply(HydroCrackerUnit.MAKEUP, false), () -> rig.supply(HydroCrackerUnit.MAKEUP, true)),
-                    new Outage(HydroCrackerUnit.OIL_PUMP, 1200, () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, false), () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, true)),
+            super("U-500", rig, !outages ? List.of() : List.of(new Outage(HydroCrackerUnit.MAKEUP, 600, null, () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, false), () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, true)),
+                    new Outage(HydroCrackerUnit.OIL_PUMP, 1200, HydroCrackerUnit.OIL_PUMP, () -> new RigWatch(rig).permitted(HydroCrackerUnit.OIL_PUMP, false), () -> new RigWatch(rig).permitted(HydroCrackerUnit.OIL_PUMP, true)),
                     // Long enough that the loops run down and the oil trips on its hydrogen.
-                    new Outage(HydroCrackerUnit.MAKEUP + ", LONG", 3000, () -> rig.supply(HydroCrackerUnit.MAKEUP, false), () -> rig.supply(HydroCrackerUnit.MAKEUP, true))));
+                    new Outage(HydroCrackerUnit.MAKEUP + ", LONG", 3000, HydroCrackerUnit.CHARGE_PUMP, () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, false), () -> RigWatch.supply(rig, HydroCrackerUnit.MAKEUP, true))));
         }
 
         @Override
@@ -112,7 +112,7 @@ public final class HydroCrackerReviewWorld {
             IChemE.LOGGER.info("hydro_cracker rest D-501 {} bar D-503 {} bar make-up {} bleed {} purge {} kg/s K-501 {} K-502 {} of their flows; nitrogen {} ppm conversion {} H2S {} {} percent ammonia {} ppm closure {}",
                     rig.pressure(HydroCrackerUnit.TREATER_SEPARATOR) / 1e5, rig.pressure(HydroCrackerUnit.CRACKER_SEPARATOR) / 1e5, rig.crossing(HydroCrackerUnit.MAKEUP), rig.bled(), rig.crossing(HydroCrackerUnit.PURGE), recycled[0], recycled[1],
                     1e6 * n, conversion, 100 * sulfide[0], 100 * sulfide[1], 1e6 * ammonia, closure);
-            IChemE.LOGGER.info("hydro_cracker holds {} kg; no stock: lines {} kg, junctions {} kg", rig.parts(), rig.inLines(), rig.buffers());
+            IChemE.LOGGER.info("hydro_cracker holds {} kg; no stock: lines {} kg, junctions {} kg", rig.parts(), RigWatch.inLines(rig), rig.buffers());
             return out;
         }
 

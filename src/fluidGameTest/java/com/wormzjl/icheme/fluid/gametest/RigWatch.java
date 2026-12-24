@@ -1,0 +1,165 @@
+package com.wormzjl.icheme.fluid.gametest;
+
+import com.wormzjl.icheme.runtime.control.ControlFacts;
+import com.wormzjl.icheme.runtime.fluid.IslandCoordinator;
+import com.wormzjl.icheme.runtime.fluid.ShaftTrains;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
+import com.wormzjl.icheme.science.fluid.topology.TopologyCompiler;
+import com.wormzjl.icheme.testworld.HydroUnitRig;
+import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+
+/** What the reviews of a unit of the reaction test world read and count on its rig, and the switch of an oil pump's box: nothing the game itself asks for. */
+final class RigWatch {
+    /** A solve that took a worker 5 s or more: its network and its nodes, the tick it solved to, its time, s, and whether it was accepted. */
+    record Slow(long network, int nodes, long tick, double seconds, boolean accepted) {
+    }
+
+    private static final long SLOW = 5_000_000_000L;
+
+    private final HydroUnitRig rig;
+    /** By network, what the engine did since a caller cleared it: solves, accepted and rejected substeps, and the advances that took no solve. */
+    final Map<Long, long[]> work = new TreeMap<>();
+    final List<Slow> slow = new ArrayList<>();
+    private final Map<Long, Long> counted = new HashMap<>();
+
+    RigWatch(HydroUnitRig rig) {
+        this.rig = rig;
+    }
+
+    /** Books the networks' last intervals ({@link HydroUnitRig#book}) and counts their solves: called every tick. The world has one listener, the rig's. */
+    void book() {
+        rig.book(this::count);
+    }
+
+    private void count(List<IslandCoordinator.Snapshot> snapshots, Map<Long, IslandCoordinator.Metrics> metrics) {
+        for (var s : snapshots) {
+            var m = metrics.get(s.id());
+            if (m == null || Objects.equals(counted.put(s.id(), m.sequence()), m.sequence())) continue;
+            var n = work.computeIfAbsent(s.id(), id -> new long[4]);
+            if (m.advance() != IslandCoordinator.Advance.SOLVED) {
+                n[3]++;
+                continue;
+            }
+            n[0]++;
+            if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted()));
+            if (m.accepted() && s.lastResult().isPresent()) {
+                n[1] += s.lastResult().get().acceptedSubsteps();
+                n[2] += s.lastResult().get().rejectedSubsteps();
+            }
+        }
+    }
+
+    /** Whether the pipe {@code host} gives no reading: its network has not solved since it was built. A vessel always has one here. */
+    boolean lost(long host) {
+        var r = rig.plant.world.registrations().get(host);
+        return r != null && r.device().kind() == TopologyCompiler.Kind.PIPE && rig.plant.world.instrumentPipeReading(host) == null;
+    }
+
+    /** The oil pumps, which run by a box of their own: the box is called by its pump. */
+    List<String> pumps() {
+        return rig.motors.keySet().stream().filter(tag -> box(tag) != null).toList();
+    }
+
+    private ControlFacts.@Nullable Panel box(String pump) {
+        for (var panel : rig.plant.world.controls().facts().panels()) if (panel.program() != null && panel.settings().name().startsWith(pump + " ")) return panel;
+        return null;
+    }
+
+    /** Pump {@code pump}'s box switched off, as an operator stops the pump (its page has it stand), or on again. */
+    void permitted(String pump, boolean on) {
+        var box = Objects.requireNonNull(box(pump), pump);
+        rig.plant.world.controls().facts().panel(box.edit(box.settings(), box.program().enabled(on)));
+    }
+
+    /** The compressors: the machines whose suction has a flowmeter. */
+    List<String> compressors() {
+        return rig.motors.keySet().stream().filter(tag -> rig.readings.containsKey(tag + " flow")).toList();
+    }
+
+    /** The pressure at compressor {@code tag}'s suction meter, Pa, NaN before a reading. */
+    double suctionPressure(String tag) {
+        var meter = rig.readings.get(tag + " flow");
+        for (var sensor : rig.plant.world.instruments().allSensors()) {
+            if (!sensor.instance().equals(meter)) continue;
+            var reading = rig.plant.world.instrumentPipeReading(sensor.key().host());
+            return reading == null ? Double.NaN : reading.pressure();
+        }
+        return Double.NaN;
+    }
+
+    /** {@code tag}'s drive as its page shows it, or null while it has none. */
+    ShaftTrains.@Nullable View drive(String tag) {
+        var driver = rig.plant.world.shafts().driverOf(rig.tools.fluidId(rig.unit(tag)));
+        return driver == null ? null : rig.plant.world.shafts().view(driver.id());
+    }
+
+    /** The supply {@code stream} of {@code rig} opened or shut. */
+    static void supply(HydroUnitRig rig, String stream, boolean on) {
+        rig.tools.supply(rig.ends.get(stream), on);
+    }
+
+    /** The share of {@code compound}, by mass, in what crossed the boundary {@code stream} over its network's last interval; 0 where nothing did. */
+    static double share(HydroUnitRig rig, String stream, String compound) {
+        long end = rig.tools.id(rig.ends.get(stream));
+        for (var snapshot : rig.plant.world.diagnosticSnapshots()) {
+            var result = snapshot.lastResult().orElse(null);
+            if (result == null) continue;
+            var model = rig.plant.world.diagnosticModel(snapshot.id());
+            var mass = model.molecularWeights();
+            int at = model.components().indexOf(compound);
+            double part = 0, all = 0;
+            for (var b : result.boundaries()) if (b.nodeId() == end) for (int c = 0; c < mass.length; c++) {
+                double kilograms = Math.abs(b.moles()[c]) * mass[c];
+                all += kilograms;
+                if (c == at) part += kilograms;
+            }
+            if (all > 0) return part / all;
+        }
+        return 0;
+    }
+
+    /** What the lines' junctions of {@code rig} hold, kg: no stock, filled and dropped by an edit unbooked (owner's decision D46). */
+    static double inLines(HydroUnitRig rig) {
+        double sum = 0;
+        for (var snapshot : rig.plant.world.diagnosticSnapshots()) {
+            var mass = rig.plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+            for (var node : snapshot.graph().reservoirs()) if (node.junction()) for (int c = 0; c < mass.length; c++) sum += node.inventory().moles()[c] * mass[c];
+        }
+        return sum;
+    }
+
+    /** The sulfur bound in what the lines' junctions of {@code rig} hold, kg. */
+    static double sulfurInLines(HydroUnitRig rig) {
+        double sum = 0;
+        for (var snapshot : rig.plant.world.diagnosticSnapshots()) {
+            var tags = rig.plant.world.diagnosticModel(snapshot.id()).tagModel();
+            for (var node : snapshot.graph().reservoirs())
+                if (node.junction()) sum += (node.inventory().tags() != null ? node.inventory().tags() : tags.defaults(node.inventory().moles())).total(tags.indexOf("sulfur"));
+        }
+        return sum;
+    }
+
+    /** The ground the equipment, pipes and fittings of {@code rig} take, from the base: west, east, north, south, and its height. */
+    static String footprint(HydroUnitRig rig) {
+        int west = Integer.MAX_VALUE, east = Integer.MIN_VALUE, north = Integer.MAX_VALUE, south = Integer.MIN_VALUE, top = 0;
+        var cells = new ArrayList<BlockPos>(rig.plant.devices);
+        for (var unit : rig.plant.structures) for (var c : ShapeRasterizer.layout(unit.shape()).shell()) cells.add(unit.origin().offset(c.x(), c.y(), c.z()));
+        for (var cell : cells) {
+            var at = cell.subtract(rig.plant.base);
+            west = Math.min(west, at.getX());
+            east = Math.max(east, at.getX());
+            north = Math.min(north, at.getZ());
+            south = Math.max(south, at.getZ());
+            top = Math.max(top, at.getY());
+        }
+        return "x " + west + ".." + east + " z " + north + ".." + south + " height " + top;
+    }
+}

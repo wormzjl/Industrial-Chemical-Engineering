@@ -60,7 +60,7 @@ public final class HydroReviewWorld {
         private double in, taken, held, coke, diesel, naphtha;
 
         Diesel(HydroDieselRig rig, String... outages) {
-            super("U-300", rig, java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, () -> rig.supply(s, false), () -> rig.supply(s, true))).toList());
+            super("U-300", rig, java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true))).toList());
         }
 
         @Override
@@ -105,7 +105,7 @@ public final class HydroReviewWorld {
             if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
             double closure = (rig.imbalance() - in - (rig.held() - held)) / (rig.booked(HydroUnit.FEED) - taken);
             IChemE.LOGGER.info("hydro_review closure={} of the feed, in less out {} kg, kept {} kg of which coke {} kg", closure, rig.imbalance() - in, rig.held() - held, rig.coke() - coke);
-            IChemE.LOGGER.info("hydro_review holds {} kg; no stock: lines {} kg with {} kg of sulfur, booked elsewhere {} kg", rig.parts(), rig.inLines(), rig.sulfurInLines(), rig.elsewhere());
+            IChemE.LOGGER.info("hydro_review holds {} kg; no stock: lines {} kg with {} kg of sulfur, booked elsewhere {} kg", rig.parts(), RigWatch.inLines(rig), RigWatch.sulfurInLines(rig), rig.elsewhere());
             if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
             if (rig.stripper) {
                 double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - opened), diesel = (this.diesel - rig.booked(HydroDieselRig.PRODUCT)) / seconds, naphtha = (this.naphtha - rig.booked(HydroDieselRig.NAPHTHA)) / seconds;

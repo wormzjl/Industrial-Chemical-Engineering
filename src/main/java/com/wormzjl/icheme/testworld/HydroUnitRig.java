@@ -683,12 +683,6 @@ public abstract class HydroUnitRig {
         return HydroControls.board(drums, permits.stream().filter(k -> k.reactor() != null).map(this::bed).toList());
     }
 
-    /** Pump {@code pump}'s box switched off, as an operator stops the pump (its page has it stand), or on again. */
-    public void permitted(String pump, boolean on) {
-        var box = panel(permits.stream().filter(k -> k.pump().equals(pump)).findFirst().orElseThrow().box());
-        YardKit.program(plant.world, box, plant.world.controls().facts().panel(box).program().enabled(on));
-    }
-
     /** Each drum's body and boot, of those a loop here holds, that stands over a tenth of its set away from it, with its level and its set, percent. */
     public List<String> offLevels() {
         var out = new ArrayList<String>();
@@ -701,26 +695,6 @@ public abstract class HydroUnitRig {
     private void offLevel(List<String> out, String drum, boolean boot, double set) {
         double level = levelPercent(drum, boot);
         if (!(Math.abs(level / set - 1) <= .1)) out.add(drum + (boot ? " boot " : " level ") + level + " for " + set);
-    }
-
-    /** The share of {@code compound}, by mass, in what crossed the boundary {@code stream} over its network's last interval; 0 where nothing did. */
-    public double share(String stream, String compound) {
-        long end = tools.id(ends.get(stream));
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
-            var result = snapshot.lastResult().orElse(null);
-            if (result == null) continue;
-            var model = plant.world.diagnosticModel(snapshot.id());
-            var mass = model.molecularWeights();
-            int at = model.components().indexOf(compound);
-            double part = 0, all = 0;
-            for (var b : result.boundaries()) if (b.nodeId() == end) for (int c = 0; c < mass.length; c++) {
-                double kilograms = Math.abs(b.moles()[c]) * mass[c];
-                all += kilograms;
-                if (c == at) part += kilograms;
-            }
-            if (all > 0) return part / all;
-        }
-        return 0;
     }
 
     /**
@@ -908,33 +882,6 @@ public abstract class HydroUnitRig {
                 && view.conditions().stream().noneMatch(c -> c.condition() == com.wormzjl.icheme.science.plant.column.Condition.PASSING);
     }
 
-    /** Whether the pipe {@code host} gives no reading: its network has not solved since it was built. A vessel always has one here. */
-    public boolean lost(long host) {
-        var r = plant.world.registrations().get(host);
-        return r != null && r.device().kind() == com.wormzjl.icheme.science.fluid.topology.TopologyCompiler.Kind.PIPE && plant.world.instrumentPipeReading(host) == null;
-    }
-
-    /** The pumps that run by a box of their own, and the machines that run from the build on. */
-    public List<String> permitted() {
-        return permits.stream().map(Permit::pump).toList();
-    }
-
-    public List<String> compressors() {
-        return refills.stream().flatMap(r -> r.takers().stream()).map(Taker::compressor).toList();
-    }
-
-    /** What compressor {@code tag} takes: the pressure at its suction's meter, Pa, NaN before a reading; its shaft's power, W; its drive's status. */
-    public double suctionPressure(String tag) {
-        var at = refills.stream().flatMap(r -> r.takers().stream()).filter(t -> t.compressor().equals(tag)).findFirst().orElseThrow().meter();
-        var reading = plant.world.instrumentPipeReading(tools.id(at));
-        return reading == null ? Double.NaN : reading.pressure();
-    }
-
-    public com.wormzjl.icheme.runtime.fluid.ShaftTrains.@Nullable View drive(String tag) {
-        var driver = plant.world.shafts().driverOf(tools.fluidId(unit(tag)));
-        return driver == null ? null : plant.world.shafts().view(driver.id());
-    }
-
     /** What {@link #set} waits for. */
     public String missing() {
         var out = new ArrayList<String>();
@@ -1050,10 +997,6 @@ public abstract class HydroUnitRig {
     /** The supply {@code stream} at its line's bore, holding {@code spec}, on or off. */
     public void supply(String stream, FluidDeviceSpec spec, double bore, boolean on) {
         tools.supply(ends.get(stream), bore, spec, on);
-    }
-
-    public void supply(String stream, boolean on) {
-        tools.supply(ends.get(stream), on);
     }
 
     /** The void {@code stream} at its line's bore, at {@code pressure}, Pa. */
@@ -1181,12 +1124,13 @@ public abstract class HydroUnitRig {
      * Books each network's last interval, once: called every tick, so the sums and the vessels' readings stand at the same tick.
      * An edit runs a network to its tick and replaces it before the next call, so each interval is booked as it is published too:
      * U-300's feed switched off ran 55 ticks that way, 250 kg of oil. The network that replaces another of the same lines carries
-     * its last interval on, so what a boundary moved is booked by the boundary's own last tick.
+     * its last interval on, so what a boundary moved is booked by the boundary's own last tick. The world has one listener: what the
+     * caller counts of its own, {@code also}, is called after the booking (the first call's).
      */
-    public void book() {
+    public void book(java.util.function.BiConsumer<List<com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot>, Map<Long, com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Metrics>> also) {
         if (!watching) plant.world.observe((snapshots, metrics) -> {
             book(snapshots);
-            count(snapshots, metrics);
+            also.accept(snapshots, metrics);
         });
         watching = true;
         var now = plant.world.diagnosticSnapshots();
@@ -1225,34 +1169,6 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** By network, what the engine did since a caller cleared it: solves, accepted and rejected substeps, and the advances that took no solve. Counted by {@link #book}'s listener: the world has one. */
-    public final Map<Long, long[]> work = new java.util.TreeMap<>();
-    private final Map<Long, Long> counted = new HashMap<>();
-
-    /** A solve that took a worker 5 s or more: its network and its nodes, the tick it solved to, its time, s, and whether it was accepted. */
-    public record Slow(long network, int nodes, long tick, double seconds, boolean accepted) {
-    }
-
-    private static final long SLOW = 5_000_000_000L;
-    public final List<Slow> slow = new ArrayList<>();
-
-    private void count(List<com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Snapshot> snapshots, Map<Long, com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Metrics> metrics) {
-        for (var s : snapshots) {
-            var m = metrics.get(s.id());
-            if (m == null || java.util.Objects.equals(counted.put(s.id(), m.sequence()), m.sequence())) continue;
-            var n = work.computeIfAbsent(s.id(), id -> new long[4]);
-            if (m.advance() != com.wormzjl.icheme.runtime.fluid.IslandCoordinator.Advance.SOLVED) {
-                n[3]++;
-                continue;
-            }
-            n[0]++;
-            if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted()));
-            if (m.accepted() && s.lastResult().isPresent()) {
-                n[1] += s.lastResult().get().acceptedSubsteps();
-                n[2] += s.lastResult().get().rejectedSubsteps();
-            }
-        }
-    }
 
     /** By boundary, each tag it gave the plant (above 0) or took since the first {@link #book}, kg. */
     private final Map<Long, Map<String, Double>> tagged = new HashMap<>();
@@ -1271,22 +1187,6 @@ public abstract class HydroUnitRig {
     public double hottest(String tag) {
         var shown = cycle(tag);
         return shown == null || shown.readings() == null ? Double.NaN : java.util.Arrays.stream(shown.readings().wellKelvin()).max().orElse(Double.NaN);
-    }
-
-    /** The ground the unit's equipment, pipes and fittings take, from the base: west, east, north, south, and its height. */
-    public String footprint() {
-        int west = Integer.MAX_VALUE, east = Integer.MIN_VALUE, north = Integer.MAX_VALUE, south = Integer.MIN_VALUE, top = 0;
-        var cells = new ArrayList<BlockPos>(plant.devices);
-        for (var unit : plant.structures) for (var c : com.wormzjl.icheme.science.equipment.ShapeRasterizer.layout(unit.shape()).shell()) cells.add(unit.origin().offset(c.x(), c.y(), c.z()));
-        for (var cell : cells) {
-            var at = cell.subtract(plant.base);
-            west = Math.min(west, at.getX());
-            east = Math.max(east, at.getX());
-            north = Math.min(north, at.getZ());
-            south = Math.max(south, at.getZ());
-            top = Math.max(top, at.getY());
-        }
-        return "x " + west + ".." + east + " z " + north + ".." + south + " height " + top;
     }
 
     /** What the nozzles' accounts of the reactor or purifier {@code tag} hold, kg: taken from its lines and not yet worked, or worked and not yet given. */
@@ -1439,26 +1339,6 @@ public abstract class HydroUnitRig {
         for (var held : accounts) {
             var n = held.account().moles();
             for (int c = 0; c < n.length; c++) sum += n[c] * mass[c];
-        }
-        return sum;
-    }
-
-    /** What the lines' junctions hold, kg: no stock, filled and dropped by an edit unbooked (owner's decision D46). */
-    public double inLines() {
-        double sum = 0;
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
-            var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
-            for (var node : snapshot.graph().reservoirs()) if (node.junction()) for (int c = 0; c < mass.length; c++) sum += node.inventory().moles()[c] * mass[c];
-        }
-        return sum;
-    }
-
-    /** The sulfur bound in what the lines' junctions hold, kg. */
-    public double sulfurInLines() {
-        double sum = 0;
-        for (var snapshot : plant.world.diagnosticSnapshots()) {
-            var tags = plant.world.diagnosticModel(snapshot.id()).tagModel();
-            for (var node : snapshot.graph().reservoirs()) if (node.junction()) sum += (node.inventory().tags() != null ? node.inventory().tags() : tags.defaults(node.inventory().moles())).total(tags.indexOf("sulfur"));
         }
         return sum;
     }

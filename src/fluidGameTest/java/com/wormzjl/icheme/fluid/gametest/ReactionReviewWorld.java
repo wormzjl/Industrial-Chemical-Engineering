@@ -45,11 +45,12 @@ public final class ReactionReviewWorld {
         long[] stood = {-1};
         var units = build(helper, failure);
         var fitted = new HashSet<Built<?>>();
+        var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
         helper.startSequence().thenWaitUntil(() -> {
             if (failure[0] == null) {
                 var first = units.getFirst().rig;
                 long now = first.plant.world.onlineTick();
-                first.book();
+                watch.book();
                 for (var unit : units) if (!fitted.contains(unit) && unit.rig.ready()) {
                     fitted.add(unit);
                     ReactionTestWorld.cable(unit);
@@ -57,7 +58,7 @@ public final class ReactionReviewWorld {
                 if (stood[0] < 0) {
                     if (units.stream().allMatch(u -> u.cabled() && fitted.contains(u))) {
                         stood[0] = now;
-                        first.work.clear();
+                        watch.work.clear();
                     } else if (++ticks[0] > BUILD_PATIENCE)
                         failure[0] = "still waiting for " + units.stream().filter(u -> !u.cabled() || !fitted.contains(u)).map(u -> u.unit.name() + (fitted.contains(u) ? "'s Control station" : ": " + u.rig.missing())).toList();
                 } else if (now - stood[0] >= WATCHED) return;
@@ -66,7 +67,7 @@ public final class ReactionReviewWorld {
         }).thenExecute(() -> {
             var wrong = new ArrayList<String>();
             if (failure[0] != null) wrong.add(failure[0]);
-            else wrong.addAll(loads(units));
+            else wrong.addAll(loads(units, watch));
             for (var unit : units) {
                 var open = failure[0] == null ? unit.rig.unjoined() : null;
                 if (open != null) wrong.add(unit.unit.name() + ": " + open);
@@ -79,7 +80,7 @@ public final class ReactionReviewWorld {
     }
 
     /** What each network did since the units stood, logged with the unit it lies in; the units that took more than {@link #IDLE} solves. */
-    private static List<String> loads(List<Built<?>> units) {
+    private static List<String> loads(List<Built<?>> units, RigWatch watch) {
         var world = units.getFirst().rig.plant.world;
         var out = new ArrayList<String>();
         long[] solves = new long[units.size()];
@@ -89,7 +90,7 @@ public final class ReactionReviewWorld {
             for (var pipe : s.graph().pipes()) ids.add(pipe.id());
             int in = 0;
             while (in < units.size() && !lies(units.get(in), ids)) in++;
-            var n = units.getFirst().rig.work.getOrDefault(s.id(), new long[4]);
+            var n = watch.work.getOrDefault(s.id(), new long[4]);
             if (in < units.size()) solves[in] += n[0];
             IChemE.LOGGER.info("reaction_review load unit={} island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} status={}", in < units.size() ? units.get(in).unit.name() : "?", s.id(), s.graph().reservoirs().size(),
                     s.graph().pipes().size(), n[0], n[1], n[2], n[3], s.status());

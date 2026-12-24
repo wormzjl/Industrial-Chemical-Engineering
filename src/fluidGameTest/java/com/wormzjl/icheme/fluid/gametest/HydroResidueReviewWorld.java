@@ -81,7 +81,7 @@ public final class HydroResidueReviewWorld {
         private final Map<String, Double> crossed = new HashMap<>();
 
         Residue(HydroResidueRig rig, String... outages) {
-            super("U-400", rig, java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, () -> rig.supply(s, false), () -> rig.supply(s, true))).toList());
+            super("U-400", rig, java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, s.equals(HydroResidueUnit.MAKEUP) ? HydroResidueUnit.CHARGE_PUMP : null, () -> RigWatch.supply(rig, s, false), () -> RigWatch.supply(rig, s, true))).toList());
         }
 
         @Override
@@ -133,7 +133,7 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);
             // What the unit makes: the oil that left, without its water, and what the drums hold more.
             double oils = rig.oil(HydroResidueRig.DRUM_TAGS) - oil;
-            for (var stream : List.of(HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE)) oils -= crossed(null, stream) * (1 - rig.share(stream, "Water"));
+            for (var stream : List.of(HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE)) oils -= crossed(null, stream) * (1 - RigWatch.share(rig, stream, "Water"));
             double sulfur = 1 + crossed("sulfur", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("sulfur", HydroResidueUnit.FEED);
             double vanadium = 1 + crossed("vanadium", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("vanadium", HydroResidueUnit.FEED);
             double hydrogen = rig.gasShare(HydroResidueUnit.COLD_SEPARATOR, "Hydrogen"), sulfide = rig.dissolvedSulfur(HydroResidueUnit.FUEL_OIL) * SULFIDE_PER_SULFUR, gas = rig.hydrogenSulfideToReactor();
