@@ -1175,6 +1175,18 @@ Only these four left their bounds. How far others moved inside theirs was not me
 
 The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a text test, left out): 5,353 tests, two failed, the first two rows of the table; both classes green after it (25 tests). `HydroLoopWorldTest` is green.
 
+## Fault 27, fixed: an edit ends at the unit that divides the networks
+- **Expected:** a purifier, a reactor, a boiler or a desalter takes gas and liquid on one side and gives on another. Its lines share no pressure, so a valve or a
+  source switched on one side leaves the lines on the other as they run.
+- **What the code did:** each such unit ends its lines at port nodes, so its networks are solved apart. At an edit `PhysicalRegistry.withCutGroups` took every network at
+  the unit into the rebuild, and from there every network at the next unit. All of them were compiled anew and their fittings refilled.
+- **Built:** `PhysicalRegistry.divides`: an edit's walks and its compile end at such a unit as they end at a generator or a void. An edit of the unit itself
+  still changes all its networks (`portIslands`). `withCutGroups` is gone.
+- **Test:** `PurifierWorldTest.anEditOnOneLineEndsAtTheUnit`: the feed's source off and on, the product's pipe at the nozzle, the unit's set pressure; which networks
+  are replaced, moles, energy and tags close to 1e-12, no hold.
+- Picks since `208f057ea`: 2,673 tests, 2 failed, both red before it (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
+- **Left:** the networks between two dividers stay as large as they are built; U-500's largest has 90 nodes.
+
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
 **The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.
