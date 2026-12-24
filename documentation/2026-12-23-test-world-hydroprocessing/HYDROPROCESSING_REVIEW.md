@@ -2270,6 +2270,8 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 
 - `r501-1`'s first start fails and the second takes 60 passes; one of them spent 12 s in the balance. That is fault 66.
 
+- **Selected tests** of faults 63, 65 and 66 (since `21b58edf3`): 4,356 in `test`, one failed. `OpeningValveTest.aThinLineOpensIntoFittingsAtRest` refused every rejection but a changed state or a reopened boundary; the slice that opens the valve now halves one step (4 rejected instead of 3, 6,417 checks instead of 4,983; the later slices as before). The test allows that one, in that slice only.
+
 ## Fault 66: a gas loop's balance never came to rest (2026-12-24)
 
 - **Expected:** the balance a solve starts from mixes each fitting once from what flows into it. It is a start, not an answer.
