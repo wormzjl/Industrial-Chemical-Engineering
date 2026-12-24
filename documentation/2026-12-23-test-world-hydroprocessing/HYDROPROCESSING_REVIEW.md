@@ -2762,3 +2762,15 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 - **Result** (*measured*, the captured slice): 4 steps, none refused; 1,107 evaluations of the network for 23,633. U-500's three captured slices are unchanged.
 - **No small test:** 32 lines of one valve (four layouts, sets of 0.7 mg/s to 5 kg/s) never fail the balance at the set. The captured slice and U-400's own run are the proof.
 - **Tried and left out:** a first step that fails at two sizes is tried once from a rate solve's flows in place of the carried ones. With fault 104 fixed it saves 43 % and 68 % of the evaluations of the two slices after the feed outage (tick 17,000: 9,015 to 5,148; tick 16,900: 19,045 to 6,102), which take 7 to 11 steps and are accepted. It is a further start for every network, for two slices that come through; open, the engine's.
+
+## The last runs of the reaction test world on the merged code (2026-12-25, `b70c3dc04`)
+
+| Batch | Result |
+|---|---|
+| `review-reaction-build` | **Fails on its own limit:** 30, 21 and 45 solves of the idle U-300, U-400 and U-500 in 2,400 ticks, 24 a unit allowed. Every nozzle joined, every socket bound. |
+| `review-reaction-world` | Passes. Last product 4,257 (U-300), 5,301 (U-400) and 5,030 (U-500) ticks after the settings; U-400's levels at 7,101. No network held, no overdrawn account. |
+| `review-hydro-cracker` (run 14) | Passes: `failure=null`. All marks 5,185 ticks after the settings; P-501 stopped in the 3,000 ticks without hydrogen, 2,001 ticks in. No network held. Longest solve 20.9 s (run 13: 11.7 s), in P-502's outage. One overdrawn trace, below. |
+
+- **The limit of the build batch** (*measured*): all 40 networks rest at the end, each after 2 or 3 solves, so a unit's sum follows its number of networks (11, 8 and 16). The last stored pass, at a limit of 240, had 68, 134 and 193 solves, up to 76 of one network. Proposed, not made: a limit of 4 for each network.
+- **The overdrawn trace** (*measured*): at tick 28,900, in the calm after the last outage, R-501's effluent gave 9.85e-12 mol of compound 29 for 8.41e-12 held: 1.4e-12 mol booked as a mint. Run 13 had none; runs 10 and 12, before fault 103's fix, had the same compound.
+- **Cause** (*candidate*, from reading): `UnitCut.covers` leaves out a compound under `PortPlan.DUST` of the credit's moles, so `share` does not hold the line to the account for it, while `PortAccounts.take` reports an overdraft over `DUST` in moles. Between the two a trace is not held and is reported. Not fixed.
