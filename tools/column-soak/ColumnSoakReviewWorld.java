@@ -263,7 +263,7 @@ public final class ColumnSoakReviewWorld {
      * average and end flow, the rise, the valve's own drop at the slice's end: the trim's inputs, ShaftTrains.seriesValveDrop),
      * and the pump's drive as its view shows it (speed, share, status).
      */
-    private static void feed(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter out) {
+    static void feed(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter out) {
         for (var s : world.diagnosticSnapshots()) {
             var last = s.lastResult();
             if (last.isEmpty()) continue;
@@ -456,7 +456,7 @@ public final class ColumnSoakReviewWorld {
         return true;
     }
 
-    private static void sample(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter[] out) {
+    static void sample(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter[] out) {
         int held = 0;
         for (var s : world.diagnosticSnapshots()) {
             var r = s.lastResult();

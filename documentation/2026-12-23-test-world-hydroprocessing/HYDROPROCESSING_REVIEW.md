@@ -1408,7 +1408,45 @@ Two rules, in the planner and so for every cable it lays: no cell takes a fifth 
 Two tests in `CableTreeTest`. The rigs' own cables get shorter too: the stations' take 200, 308 and 388 cells (454 for U-400 before).
 
 **Measured in `review-reaction-build`:** 24, 34 and 49 sockets, none unbound; 1,103, 1,497 and 2,567 devices; ready and cabled after 84 ticks. The build takes some 20 s in one tick, 14 of them for U-500; that is for P8.
+**Profiled (P8):** 96 % of U-500's build is the least-cost pipe route search (`RouteSearch`). It asked each cell up to 42 times whether a pipe may stand there; it now keeps the answer:
+U-500 10 s to 8 s, all 114 lines the same. What is left is the search itself over up to 8 million states a line, once, as the world is made. A search aimed at the goal would cut it, and
+would lay some lines another way at equal cost: not done while the units' runs are measured on these lines.
+
+**The world made from its preset (a dedicated dev server on this machine, `level-type=icheme:reaction_test`):** all three units, their stations and the simulators stand at the spawn, 247 chunks are
+held, and U-300's start begins by itself. The column test world stays out of it. Closed 23 s into the starts and opened again, the world loads, lets the chunks go and says that the
+starts were cut short; no error in either run.
 
 **Tests:** the picks since `9fa03571b` without the two language classes: 3,969 tests, 1 failed, `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, red on this branch since `9bbad06ee`.
 
-**Not run:** the starts together (`review-reaction-world`), the `ServerStarted` path in a fresh world (preset, flag, messages), `review-control-yard` and `review-test-world` after the shared code moved. Pass values for each unit in this world come later.
+**Not run:** the starts together (`review-reaction-world`), the messages as a player sees them, `review-control-yard` and `review-test-world` after the shared code moved. Pass values for each unit in this world come later.
+
+**A unit's start ended "stopped" in the world itself, fixed.** U-300's last step reads the diesel's sulfur, and the rig took it from the review's booked mass balance. A world keeps none, so the
+step read NaN for 6,000 ticks, the start ended as stopped and told the players so. With no balance booked the rig now reads what the unit's port gives the product's line, and the flow a
+boundary's own page shows. Measured on the world's own build and start: done at tick 25,937, diesel 1.24 ppm. U-400's and U-500's steps read no balance.
+
+## P8. Performance
+
+### The harness
+`tools/column-soak/ReactionSoakReviewWorld.java`: the world's own build and starts, then a soak with a flight recording; `-PbenchUnits=U-300` for one unit.
+
+### U-300 alone, 12,000 ticks at rest on its sheet (2026-12-24, other builds beside it)
+
+| | With the boot drained in batches | With the boot on a level valve |
+|---|---|---|
+| Samples on the solver threads | 3,125 | 2,524 |
+| Held | no | no |
+| Networks that rest | 1 of 12 | 1 of 12; five of them replay part of the time |
+
+The column test world's two units together: 1,809 samples (stored). So U-300 alone is over the limit of the plan (section P8, point 4). In game terms its cost is some 5 % of one core.
+
+### What keeps it awake
+1. **The boot's drain, fixed.** An on/off valve opened at 70 % and shut at 30 %. Each batch moved D-301's oil outlet by 4 %, and with it T-301's feed, for good.
+   The engine's level laws refused a boot's sensor, so a player could not throttle a boot's water either. They take it now (`HoldLaws.level`, `LevelRead`): the loop counts the
+   water from the boot's floor, as the sensor reads it, for a valve, a drive, an in-line mover and a column's feed. One law instead of three copies. U-300's boot stands at 50.0 %, one
+   valve and no controller box where there were two valves and a box. U-400 and U-500 change over with their threads.
+2. **The recycle loop swings by 0.09 bar of 46.8, open.** X-301's feed valve keeps its target until the plan is 0.1 % off it (`VALVE_DEADBAND`). K-301 takes a fixed volume, so what it asks for follows
+   the pressure. A pressure 0.1 % up moves the target by one step, the pressure comes down, and the step goes back: 0.6045 and 0.6052 kg/s by turns, some 1,700 ticks a round. The pressure
+   moves 3e-4 of itself a cycle; a network may rest at 1e-4 a window. The amplitude is what the deadband makes of the loop's 1.4 kg a bar (computed: 0.07 bar).
+3. **A solve's cost:** 35 % the first guess's flashes (`StartSeeds`), 30 % the exchangers' heat curves, 39 % the stability test inside both.
+
+**Tests:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.

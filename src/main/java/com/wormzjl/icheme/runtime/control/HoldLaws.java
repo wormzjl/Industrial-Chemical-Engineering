@@ -133,27 +133,8 @@ final class HoldLaws implements Scan.Regulator {
                 target = Math.max(1, local.pressure() + goal - measured);
             }
             case LEVEL -> {
-                var level = world.levelRead(sensor.key().host());
                 var output = world.instrumentPipeReading(s.output());
-                if (level == null
-                        || output == null
-                        || output.volumeFlow() == null
-                        || sensor.key().mount().equals("level_boot"))
-                    return refusal("NO LEVEL BALANCE");
-                double height =
-                        s.unit() == Sensor.Unit.HEIGHT_PERCENT
-                                ? goal * reading.span() / 100
-                                : goal;
-                if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
-                // The level's volume (P2 of batch 2026-11-16-supercritical-followups): one dense fluid counts by its
-                // liquid-like weight, so its loop holds a density; any other contents read as before.
-                double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
-                double desired = level.geometry().volumeAt(height),
-                        flow = Math.max(0, output.volumeFlow());
-                // The inventory error recovered over the horizon, on the balance between two samples, rather than a tuned
-                // integral loop (InventoryControl; the hold on a reading that has not advanced, level(...)).
-                source = FlowControl.ValveSource.VOLUME_FLOW;
-                target = level(s.output(), volume, desired, flow, s.action() == ControlSettings.Action.OUTLET);
+                return level(goal, s.output(), output == null || output.volumeFlow() == null ? Double.NaN : output.volumeFlow(), s.action() == ControlSettings.Action.OUTLET);
             }
             default -> {
                 return refusal("READ ONLY SENSOR");
@@ -186,19 +167,9 @@ final class HoldLaws implements Scan.Regulator {
         return switch (sensor.kind()) {
             case FLOW -> driveFlow(reading.value(), measured, goal, s.unit(), machine.flow(), machine.density());
             case PRESSURE -> drivePressure(side, machine.pressure(), measured, goal);
-            case LEVEL -> {
-                var level = world.levelRead(sensor.key().host());
-                if (level == null || !Double.isFinite(machine.flow()) || sensor.key().mount().equals("level_boot"))
-                    yield refusal("NO LEVEL BALANCE");
-                double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
-                if (height > reading.span()) yield refusal("TARGET OUT OF RANGE");
-                double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
-                // The valve's balance (level(...)) with the casing as the actuator: the pump fills (INLET) or empties (OUTLET) the
-                // vessel, as the topology gives it, else as the settings say.
-                boolean outlet = (side != null ? side : s.action()) == ControlSettings.Action.OUTLET;
-                yield Scan.Regulated.of(Signal.of(level(machine.fluid(), volume, level.geometry().volumeAt(height), Math.max(0, machine.flow()), outlet),
-                        Dimension.VOLUME_FLOW));
-            }
+            // The valve's balance with the casing as the actuator: the pump fills (INLET) or empties (OUTLET) the vessel, as the
+            // topology gives it, else as the settings say.
+            case LEVEL -> level(goal, machine.fluid(), machine.flow(), (side != null ? side : s.action()) == ControlSettings.Action.OUTLET);
             default -> refusal("READ ONLY SENSOR");
         };
     }
@@ -219,17 +190,7 @@ final class HoldLaws implements Scan.Regulator {
                 double volume = pipe.volumeFlow(), density = ControlLaw.feedDensity(pipe.massFlow(), volume);
                 yield driveFlow(reading.value(), measured, goal, s.unit(), volume, density);
             }
-            case LEVEL -> {
-                var level = world.levelRead(sensor.key().host());
-                if (level == null || pipe == null || pipe.volumeFlow() == null || sensor.key().mount().equals("level_boot"))
-                    yield refusal("NO LEVEL BALANCE");
-                double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
-                if (height > reading.span()) yield refusal("TARGET OUT OF RANGE");
-                double volume = DenseReadings.levelVolume(level.state(), world.denseWeight(sensor.key().host()));
-                boolean outlet = (side != null ? side : s.action()) == ControlSettings.Action.OUTLET;
-                yield Scan.Regulated.of(Signal.of(level(host, volume, level.geometry().volumeAt(height), Math.max(0, pipe.volumeFlow()), outlet),
-                        Dimension.VOLUME_FLOW));
-            }
+            case LEVEL -> level(goal, host, pipe == null || pipe.volumeFlow() == null ? Double.NaN : pipe.volumeFlow(), (side != null ? side : s.action()) == ControlSettings.Action.OUTLET);
             default -> refusal("READ ONLY SENSOR");
         };
     }
@@ -284,27 +245,44 @@ final class HoldLaws implements Scan.Regulator {
         if (s.action() != ControlSettings.Action.OUTLET) return refusal("LEVEL: OUTLET ACTION");
         var level = world.levelRead(sensor.key().host());
         var valve = world.instrumentPipeReading(world.columnFeedValve(unit));
-        if (level == null || valve == null || sensor.key().mount().equals("level_boot"))
-            return refusal("NO LEVEL BALANCE");
+        if (level == null || valve == null) return refusal("NO LEVEL BALANCE");
         double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
         if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
+        boolean boot = boot();
         double weight = world.denseWeight(sensor.key().host());
-        double volume = DenseReadings.levelVolume(level.state(), weight);
+        double volume = level.volume(boot, weight);
         // An empty vessel has nothing to give.
         if (!(volume > 0)) return Scan.Regulated.of(Signal.of(0, Dimension.NUMBER));
         // The valve's loop's law (level(...)) on mass: a preheater or a flash may stand between the vessel and the feed valve, so
         // a volume at the valve is not the volume that left the vessel. The target height at the vessel's own liquid density.
-        double held = DenseReadings.levelMass(level.state(), weight, world.model().molecularWeights());
-        double asked = level(world.columnFeedValve(unit), held, held * level.geometry().volumeAt(height) / volume,
+        double held = level.mass(boot, weight, world.model().molecularWeights());
+        double asked = level(world.columnFeedValve(unit), held, held * level.volumeAt(boot, height) / volume,
                 Math.abs(valve.massFlow()), true, true);
         // The column's account stands between the plan and its valve: the plan at which the valve passes what is asked.
         double plan = world.columnFeedPlan(unit, ControlLaw.flowFeed(asked, molarMass));
         return Double.isNaN(plan) ? refusal("NO FEED DATA") : Scan.Regulated.of(Signal.of(plan, Dimension.NUMBER));
     }
 
-    /** {@link #level(long, double, double, double, boolean, boolean)} on volumes, m³ and m³/s. */
-    private double level(long actuator, double volume, double desired, double flowNow, boolean outlet) {
-        return level(actuator, volume, desired, flowNow, outlet, false);
+    /** Whether the loop's level sensor stands on a drum's boot: it counts the water ({@link LevelRead}). */
+    private boolean boot() {
+        return sensor.key().mount().equals("level_boot");
+    }
+
+    /**
+     * The volume flow through the actuator {@code actuator}, whose flow is {@code flow}, m³/s (NaN: none known), that brings the
+     * sensor's level to {@code goal} in the settings' unit: the inventory error recovered over the horizon, on the balance between
+     * two samples, rather than a tuned integral loop ({@link InventoryControl}). One dense fluid counts by its liquid-like weight, so
+     * its loop holds a density (P2 of batch 2026-11-16-supercritical-followups); a boot's loop holds the water.
+     */
+    private Scan.Regulated level(double goal, long actuator, double flow, boolean outlet) {
+        long vessel = sensor.key().host();
+        var level = world.levelRead(vessel);
+        if (level == null || !Double.isFinite(flow)) return refusal("NO LEVEL BALANCE");
+        double height = settings.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
+        if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
+        boolean boot = boot();
+        double asked = level(actuator, level.volume(boot, world.denseWeight(vessel)), level.volumeAt(boot, height), Math.max(0, flow), outlet, false);
+        return Scan.Regulated.of(Signal.of(asked, Dimension.VOLUME_FLOW));
     }
 
     /**
