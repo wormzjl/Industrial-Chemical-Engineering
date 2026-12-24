@@ -154,8 +154,7 @@ public final class HydroResidueReviewWorld {
         Watch(HydroResidueRig rig, Run run) {
             this.rig = rig;
             this.run = run;
-            var steps = rig.steps();
-            start = new HydroUnitStart("U-400", rig, run == Run.LOOP ? steps.subList(0, HydroResidueRig.LOOP_STEPS) : steps, true, reached -> {
+            start = new HydroUnitStart("U-400", rig, run == Run.LOOP ? rig.loopSteps() : rig.steps(), true, reached -> {
                 if (!reached) failure = "the start ended at its step: " + rig.status();
             });
             rig.plant.world.observe((snapshots, metrics) -> {
@@ -223,10 +222,12 @@ public final class HydroResidueReviewWorld {
                 return false;
             }
             rig.tools.paced();
+            rig.interlock();
             extremes();
-            // As every such unit is interlocked, the oil comes back only to a loop that has given the reactor its hydrogen for a report's ticks: a surge is none.
-            if (phase == 2 && !rig.oilAllowed()) {
-                next = Math.max(next, now + REPORT);
+            // The oil is asked for again after the outage; the unit's interlock lets it in.
+            if (phase == 2) {
+                if (now - begun >= OUTAGE) rig.feedOil(true);
+                if (!rig.oilRuns()) next = now + 1;
                 if (now - begun > SETTLING) failure = "the hydrogen loop did not come back without oil: " + rig.status();
             }
             if (now < next) {
@@ -240,15 +241,12 @@ public final class HydroResidueReviewWorld {
             IChemE.LOGGER.info("hydro_residue t={} phase={} report={} misses={} {}", now, phase, reports++, misses, rig.status());
             good = misses.isEmpty() ? good + 1 : 0;
             open(now);
-            if (phase == 2) {
-                rig.supply(HydroResidueUnit.FEED, true);
-                begin(3, now);
-            } else if (good == REPORTS) {
+            if (phase == 2) begin(3, now);
+            else if (good == REPORTS) {
                 IChemE.LOGGER.info("hydro_residue phase={} stands after {} ticks", phase, now - begun);
                 if (phase == 3 || run == Run.AGED) return true;
-                rig.supply(HydroResidueUnit.FEED, false);
+                rig.feedOil(false);
                 begin(2, now);
-                next = now + OUTAGE;
             } else if (now - begun > SETTLING) failure = "phase " + phase + " did not come to its sets: " + misses;
             return false;
         }
@@ -285,7 +283,7 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             for (var tag : HydroResidueRig.DRUM_TAGS) if (!rig.atLevel(tag)) out.add(tag + " level " + rig.levelPercent(tag, false));
             double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
-            // What the unit makes: the oil that left and what the drums hold more. A boot that fills pushes oil out of its drum, 5 % of the feed.
+            // What the unit makes: the oil that left and what the drums hold more.
             double oils = rig.oil(HydroResidueRig.DRUM_TAGS) - oil - crossed(null, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE);
             double sulfur = 1 + crossed("sulfur", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("sulfur", HydroResidueUnit.FEED);
             double vanadium = 1 + crossed("vanadium", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("vanadium", HydroResidueUnit.FEED);

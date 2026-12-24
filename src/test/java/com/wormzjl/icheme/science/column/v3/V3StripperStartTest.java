@@ -43,6 +43,23 @@ class V3StripperStartTest {
         });
     }
 
+    /** The rise withheld fails the start that needs it; asked for alone, it gives what the whole chain gives. */
+    @Test
+    void theRiseAskedForAloneGivesWhatTheWholeColdChainGives() {
+        stripper(8e5, 0.05, 553.15, 12, 2, 0, 20, input -> {
+            var whole = assertInstanceOf(V3ColumnOutcome.Success.class, world(input));
+            assertTrue(whole.diagnostics().solvePath().contains("pressure-rise"), whole.diagnostics().solvePath());
+            double screen = V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO;
+            var failure = assertInstanceOf(V3ColumnOutcome.Failure.class, V3ColumnCalculator.calculateWithoutPressureRise(input,
+                    V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, screen));
+            assertTrue(V3ColumnCalculator.mayRiseInPressure(input, failure));
+            var risen = assertInstanceOf(V3ColumnOutcome.Success.class, V3ColumnCalculator.calculatePressureRise(input,
+                    V3SolveControl.UNBOUNDED, V3SolveStrategy.AGGRESSIVE, null, screen));
+            assertEquals(whole.result().streams(), risen.result().streams());
+            return null;
+        });
+    }
+
     /** The case the planning survey found accepted with its distillate and bottoms at the feed's composition. */
     @ParameterizedTest
     @CsvSource({"3e6, 503.15", "1.5e6, 503.15", "3e6, 553.15"})
