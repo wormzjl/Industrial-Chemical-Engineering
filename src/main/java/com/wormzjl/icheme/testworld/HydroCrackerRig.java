@@ -2,12 +2,15 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.network.SimulatorResults;
 import com.wormzjl.icheme.runtime.fluid.FluidDeviceSpec;
+import com.wormzjl.icheme.runtime.fluid.ReactorCut;
 import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Role;
 import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
+import com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.thermo.FluidMaterialCatalog;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.material.MaterialRuntime;
@@ -23,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.ToDoubleBiFunction;
 
 import static com.wormzjl.icheme.testworld.HydroCrackerUnit.*;
 import static net.minecraft.core.Direction.*;
@@ -54,7 +58,7 @@ import static net.minecraft.core.Direction.*;
  *         ####             K-502
  *         ####             ###m
  * </pre>
- * The effluents run in the exchangers' shells on their north side, part of each round E-501, E-505 and E-503 through a bypass; what they
+ * The effluents run in the exchangers' shells on their north side, part of each round E-501, E-505 and E-503 through an open bypass; what they
  * heat enters the tubes from the south, where the bundles are drawn. D-501's oil is let down at E-505 and boils in D-502 beside it, which
  * stands on 8 m saddles for P-502's suction: the oil boils at 2 bar and 250 °C. P-502 lifts it to the cracking stage; its start-up line
  * leads the oil off the unit while it still holds nitrogen. All make-up hydrogen enters behind K-502. What that loop leaves over goes
@@ -80,18 +84,23 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * 0.0334 m³/s, and its suction line takes a part.
      */
     static final int SUCTION_HEAD = 5;
-    /** The levels' sets, percent of the drum's height; a boot's drain opens and shuts, percent of the boot's depth. */
-    public static final double LEVEL = 50, BOOT_LOW = 30, BOOT_HIGH = 70;
-    /** A boot's drain runs at this many times its water while it is open. */
-    static final double DRAIN_MARGIN = 1.5;
-    /** The boots' shutoff valves, the one on H-502's fuel, and the valve at the column feed's end without a column. */
-    static final String TREATER_BOOT_SHUTOFF = "XV-501", CRACKER_BOOT_SHUTOFF = "XV-503", FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
+    /** The levels' sets, percent of the drum's height; the water's in a boot, percent of the boot's depth. */
+    public static final double LEVEL = 50;
+    /**
+     * D-501's and D-502's, percent. The first oil passes a cold bed and is led off until it holds no nitrogen. At 50 % the two drums hold 45 t of it, and at half the
+     * oil the nitrogen falls by a factor e in 17,000 ticks (measured); at 25 % in 5,000 to 6,400.
+     */
+    public static final double TREATED_LEVEL = 25;
+    /** The shutoff valve on H-502's fuel, and the valve at the column feed's end without a column. */
+    static final String FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
     /** The heaters' fuel gas lines. */
     static final String FUEL = "FUEL GAS 1", GAS_HEATER_FUEL = "FUEL GAS 2", COLUMN_FUEL = "FUEL GAS 3";
     /** The clean oil's way off the unit while it holds nitrogen; the cracked oil's where no column takes it. */
     public static final String START_UP_OIL = "START-UP OIL", CRACKED_OIL = "CRACKED OIL";
-    /** The bypass valves of E-501, E-505 and E-503. */
+    /** The bypasses of E-501, E-505 and E-503, open lines. */
     static final String FEED_BYPASS = "treated bypass 1", LETDOWN_BYPASS = "treated bypass 2", OIL_BYPASS = "cracked bypass";
+    /** The valves of E-501, E-505 and E-503: the effluent each takes; the rest goes round through its open bypass. */
+    static final String FEED_HEAT = "EFFLUENT TO E-501", LETDOWN_HEAT = "EFFLUENT TO E-505", OIL_HEAT = "EFFLUENT TO E-503";
     /** T-501's stripping steam, on its rig, and its products by their lines' names there. */
     public static final String STEAM = "steam";
     private static final Map<String, String> PRODUCTS = products();
@@ -256,8 +265,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line("treated 5", gasSides.shellOut, letdownSides.shellIn, sized.bore("treated 5"));
         line("treated 8", letdownSides.shellOut, coolerIn, sized.bore("treated 8"));
         line("treated 10", coolerOut, separatorIn, sized.bore("treated 10"));
-        bypass(FEED_BYPASS, TREATED, "treated 4", sized.bore(FEED_BYPASS));
-        bypass(LETDOWN_BYPASS, "treated 5", "treated 8", sized.bore(LETDOWN_BYPASS));
+        throttled(FEED_HEAT, FEED_BYPASS, TREATED, "treated 4", sized.bore(FEED_BYPASS), 1);
+        throttled(LETDOWN_HEAT, LETDOWN_BYPASS, "treated 5", "treated 8", sized.bore(LETDOWN_BYPASS), 4);
         line(FEED, feed, suction, sized.bore(FEED));
         line("feed 1", discharge, feedSides.tubeIn, sized.bore("feed 1"));
         line("feed 2", feedSides.tubeOut, charging.in, sized.bore("feed 2"));
@@ -289,7 +298,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         line("cracked 5", gasSides2.shellOut, productSides.shellIn, sized.bore("cracked 5"));
         line("cracked 7", productSides.shellOut, coolerIn2, sized.bore("cracked 7"));
         line("cracked 8", coolerOut2, separatorIn2, sized.bore("cracked 8"));
-        bypass(OIL_BYPASS, CRACKED, "cracked 4", sized.bore(OIL_BYPASS));
+        throttled(OIL_HEAT, OIL_BYPASS, CRACKED, "cracked 4", OIL_BYPASS_BORE, 1);
         tee(WASH_WATER_2, wash2, "cracked 7", false, sized.bore(WASH_WATER_2));
 
         // Its gas: the surplus to the treating loop, the rest through the compressor; the make-up, then the quench.
@@ -361,25 +370,23 @@ public final class HydroCrackerRig extends HydroUnitRig {
         // The let-downs beside what they fill: what flashes over the valve has a short way.
         valve(TREATER_LETDOWN, "flashing oil 1", false, Duty.LEVEL, 0);
         valve(CRACKER_LETDOWN, "flashing oil 3", false, Duty.LEVEL, 0);
-        valve(TREATER_BOOT_SHUTOFF, SOUR_WATER, true, Duty.SHUTOFF, 0);
-        valve(SOUR_WATER, SOUR_WATER, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS);
-        valve(CRACKER_BOOT_SHUTOFF, SOUR_WATER_2, true, Duty.SHUTOFF, 0);
-        valve(SOUR_WATER_2, SOUR_WATER_2, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS_2);
+        valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
+        valve(SOUR_WATER_2, SOUR_WATER_2, true, Duty.LEVEL, 0);
         valve(FUEL_SHUTOFF, GAS_HEATER_FUEL, true, Duty.SHUTOFF, 0);
-        level(TREATER_SEPARATOR, TREATER_LETDOWN, LEVEL);
+        level(TREATER_SEPARATOR, TREATER_LETDOWN, TREATED_LEVEL);
         level(CRACKER_SEPARATOR, CRACKER_LETDOWN, LEVEL);
-        driveLevel(GAS_DRUM, OIL_PUMP, LEVEL, -86, TREATING + 28);
-        boot(TREATER_SEPARATOR, TREATER_BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -30, TREATING + 14);
-        boot(CRACKER_SEPARATOR, CRACKER_BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -70, 14);
+        driveLevel(GAS_DRUM, OIL_PUMP, TREATED_LEVEL, -86, TREATING + 28);
+        boot(TREATER_SEPARATOR, SOUR_WATER, LEVEL);
+        boot(CRACKER_SEPARATOR, SOUR_WATER_2, LEVEL);
         if (column) feedLevel(FLASH_DRUM, LEVEL, -50, 16);
         else {
             valve(OIL_VALVE, COLUMN_FEED, false, Duty.LEVEL, 0);
             level(FLASH_DRUM, OIL_VALVE, LEVEL);
         }
-        // Each bypass holds the oil out of its exchanger; more round it, less heat for the oil.
-        cascade(FEED_BYPASS, "feed 2", FEED_PREHEAT, TREATED_BYPASS_MOST, -89, TREATING + 14);
-        cascade(LETDOWN_BYPASS, DRUM_FEED, GAS_DRUM_TEMPERATURE, TREATED_BYPASS_MOST, -62, TREATING + 14);
-        cascade(OIL_BYPASS, CLEAN_CHARGE, OIL_INLET, CRACKED_BYPASS_MOST, -116, 14);
+        // Each valve holds the oil out of its exchanger by the effluent it lets through.
+        cascade(FEED_HEAT, "feed 2", FEED_PREHEAT, FEED_HEAT_MOST, true, -89, TREATING + 14);
+        cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
+        cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_MOST, true, -116, 14);
         refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, -104, 30);
         // With no oil R-502 takes its gas's heat, 460 °C: H-502 goes out with the oil's flow.
         trip("Fuel off if the clean oil stops", FUEL_SHUTOFF, "clean oil 2", TRIP_SHARE * CLEAN_KILOGRAMS, -120, 14);
@@ -390,8 +397,13 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * mol/s of purified gas at 319 K and 130 bar, 1,550 mol/s of D-503's gas at 318 K and 142 bar.
      */
     static final double FEED_VOLUME = .03393, OIL_VOLUME = .03344, TREATER_VOLUME = .2191, CRACKER_VOLUME = .3121;
-    /** The most the bypasses of E-501 and E-505, and of E-503, pass, kg/s: the effluent less a tenth, so no exchanger stands dry. */
-    static final double TREATED_BYPASS_MOST = 26, CRACKED_BYPASS_MOST = 27;
+    /**
+     * The most each exchanger's valve is asked for, kg/s: a little over the most its exchanger needs, fresh or aged, clean or fouled (4.6, 14.9 and 15.1). A loop
+     * that may ask for far more than the open valve passes gets no answer to its moves and stays where it is.
+     */
+    static final double FEED_HEAT_MOST = 6, LETDOWN_HEAT_MOST = 18, OIL_HEAT_MOST = 16;
+    /** E-503's bypass, m, for the sheet's 0.15: it takes 0.62 of the effluent, and at 0.15 m an open one took 0.09. */
+    static final double OIL_BYPASS_BORE = .2;
     /** The purge's bore, m, over the sheet's 0.05: the start sweeps hot gas through it, as in U-400. The start-up oil's and the column heater's feed's. */
     static final double PURGE_BORE = .1, START_UP_BORE = .15, PRODUCT_BORE = .15;
     /** The two wash waters' sets and the clean oil, kg/s, as the sheet has them. */
@@ -414,8 +426,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final double REACHED = .95, GAS_LIMIT = 503.15, GAS_INLET = 493.15, WITHIN = 10, HALF_LOAD = 25;
     /** The oils' share the start runs the beds in at; the level a drum's pump and the column start at, percent; the start-up valve's set, over all the oil: wide open. */
     static final double START_SHARE = .5, PUMP_START = 35, WIDE = 40;
+    /** The level P-502 starts at, percent. After half, the shares of the oil the start goes up in: the whole at once cooled the charge by 90 K, and its nitrogen reached R-502. */
+    static final double OIL_PUMP_START = 20, SHARE_STEP = .1;
     /** The most organic nitrogen the oil may carry to R-502, kg/kg. */
     static final double NITROGEN_LIMIT = 5e-6;
+    private static final String LED_OFF = "P-502 on D-502's level, its oil led off until it holds no nitrogen";
     /** Online ticks a step may stand still. */
     static final int PATIENCE = 6000;
 
@@ -484,9 +499,15 @@ public final class HydroCrackerRig extends HydroUnitRig {
         return shown == null ? 0 : shown.feedKilogramsPerSecond();
     }
 
-    private double hydrogenIn(String reactor) {
+    /**
+     * What reactor {@code reactor}'s hydrogen port takes, kg/s of the design's gas {@code design}: by moles, as the beds need it. A compressor takes a volume,
+     * and the start's gas is purer than the running loop's, so the same moles of it weigh less.
+     */
+    private double hydrogenIn(String reactor, String design) {
         var shown = cycle(reactor);
-        return shown == null ? 0 : shown.hydrogenKilogramsPerSecond();
+        if (shown == null || !(shown.hydrogenKilogramsPerSecond() > 0)) return 0;
+        double molarMass = at(reactor, ReactorCut.Nozzle.HYDROGEN, (node, model) -> node.state().mass() / Arrays.stream(moles(node)).sum());
+        return Double.isNaN(molarMass) ? 0 : shown.hydrogenKilogramsPerSecond() / molarMass * streams.get(design).mass() / streams.get(design).total();
     }
 
     private boolean converting(String reactor) {
@@ -526,11 +547,15 @@ public final class HydroCrackerRig extends HydroUnitRig {
             fill();
             controls();
             arm(false);
+            // Open from the first gas: E-505's leg, shut while the wash water ran, held 2.5 t of water and gave it to D-501 at 14 kg/s when its loop opened the valve.
+            flow(FEED_HEAT, FEED_HEAT_MOST);
+            flow(LETDOWN_HEAT, LETDOWN_HEAT_MOST);
+            flow(OIL_HEAT, OIL_HEAT_MOST);
         }, () -> true, () -> "", null, PATIENCE));
         out.add(new HydroUnitStart.Step("the cracking loop filled with hydrogen", () -> flow(MAKEUP, FILLING), () -> pressure(CRACKER_SEPARATOR) >= REACHED * CRACKER_SEPARATOR_PRESSURE, this::status,
                 () -> pressure(CRACKER_SEPARATOR) / 1e5, PATIENCE));
-        out.add(new HydroUnitStart.Step("the treating loop filled from its surplus, both drums cold, the purifier's product line at pressure", () -> {
-        }, () -> filled() && cold(CRACKER_SEPARATOR) && cold(TREATER_SEPARATOR) && linePressure(RECYCLE) >= REACHED * PURIFIER_PRESSURE, this::status, () -> pressure(TREATER_SEPARATOR) / 1e5, PATIENCE));
+        out.add(new HydroUnitStart.Step("the treating loop filled from its surplus, D-503 cold", () -> {
+        }, () -> filled() && cold(CRACKER_SEPARATOR), this::status, () -> pressure(TREATER_SEPARATOR) / 1e5, PATIENCE));
         out.add(new HydroUnitStart.Step("wash waters on", () -> {
             flow(WASH_WATER, WASH_KILOGRAMS);
             flow(WASH_WATER_2, WASH_KILOGRAMS_2);
@@ -540,13 +565,16 @@ public final class HydroCrackerRig extends HydroUnitRig {
                 this::filled, this::status, this, PATIENCE));
         out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(TREATER_COMPRESSOR, share * TREATER_VOLUME, true), () -> driven(TREATER_COMPRESSOR) / TREATER_VOLUME, () -> product(PURIFIER) / streams.get(RECYCLE).mass(),
                 this::filled, this::status, this, PATIENCE));
+        // The filling heats D-501's gas by compression, and the surplus enters behind the drum: only the loop's own flow, washed and cooled, sweeps it.
+        out.add(new HydroUnitStart.Step("the hot gas swept out of D-501", () -> {
+        }, () -> cold(TREATER_SEPARATOR), this::status, () -> -kelvin(TREATER_SEPARATOR), PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, H-502 at 220 C", () -> {
             flow(MAKEUP, makeupKilograms());
             makeup(MAKEUP, makeup());
             tools.fire(unit(GAS_HEATER), GAS_INLET);
             supply(GAS_HEATER_FUEL, true);
         }, () -> hottest(TREATER) <= GAS_LIMIT && hottest(CRACKER) <= GAS_LIMIT && temperature(CRACKER_HYDROGEN) >= GAS_INLET - WITHIN, this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
-        out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(TREATER), () -> REACHED * streams.get(TREATER_HYDROGEN).mass(), this::status, this, PATIENCE));
+        out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(TREATER, TREATER_HYDROGEN), () -> REACHED * streams.get(TREATER_HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the gas oil through R-501", () -> {
             supply(FEED, true);
             drive(CHARGE_PUMP, START_SHARE * FEED_VOLUME, true);
@@ -557,18 +585,16 @@ public final class HydroCrackerRig extends HydroUnitRig {
             cascades(true);
         }, () -> temperature(CHARGE) >= inlet() - WITHIN && converting(TREATER) && temperature("feed 2") >= FEED_PREHEAT - HALF_LOAD, this::status, () -> temperature("feed 2"), PATIENCE));
         out.add(new HydroUnitStart.Step("oil in D-502 for P-502", () -> {
-        }, () -> levelPercent(GAS_DRUM, false) >= PUMP_START, this::status, () -> levelPercent(GAS_DRUM, false), PATIENCE));
-        out.add(new HydroUnitStart.Step("P-502 on D-502's level, its oil led off until it holds no nitrogen", () -> {
+        }, () -> levelPercent(GAS_DRUM, false) >= OIL_PUMP_START, this::status, () -> filling(TREATER_SEPARATOR) + filling(GAS_DRUM), PATIENCE));
+        out.add(new HydroUnitStart.Step(LED_OFF, () -> {
             flow(START_UP_OIL, WIDE);
             drive(OIL_PUMP, START_SHARE * OIL_VOLUME, true);
             driveLevels(true);
         }, HydroUnitStart.standing(this, () -> bound(GAS_DRUM, "nitrogen") <= NITROGEN_LIMIT && kelvin(GAS_DRUM) >= GAS_DRUM_TEMPERATURE - HALF_LOAD), this::status, () -> -1e6 * bound(GAS_DRUM, "nitrogen"), PATIENCE));
-        out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(CRACKER), () -> REACHED * streams.get(CRACKER_HYDROGEN).mass(), this::status, this, PATIENCE));
-        out.add(new HydroUnitStart.Step("half the oil through R-502", () -> flow(START_UP_OIL, 0), () -> charged(CRACKER) >= REACHED * START_SHARE * CLEAN_KILOGRAMS, this::status, () -> charged(CRACKER), PATIENCE));
-        out.add(new HydroUnitStart.Step("H-502 at its set, its trip armed, R-502 converting", () -> {
-            tools.fire(unit(GAS_HEATER), gasInlet());
-            arm(true);
-        }, () -> temperature(CRACKER_HYDROGEN) >= gasInlet() - WITHIN && converting(CRACKER), this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
+        out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(CRACKER, CRACKER_HYDROGEN), () -> REACHED * streams.get(CRACKER_HYDROGEN).mass(), this::status, this, PATIENCE));
+        out.add(new HydroUnitStart.Step("half the oil through R-502", () -> flow(START_UP_OIL, 0), HydroUnitStart.standing(this, () -> charged(CRACKER) >= REACHED * START_SHARE * CLEAN_KILOGRAMS), this::status, () -> charged(CRACKER), PATIENCE));
+        out.add(new HydroUnitStart.Step("H-502 at its set, R-502 converting", () -> tools.fire(unit(GAS_HEATER), gasInlet()),
+                HydroUnitStart.standing(this, () -> temperature(CRACKER_HYDROGEN) >= gasInlet() - WITHIN && converting(CRACKER)), this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
         if (column) {
             out.add(new HydroUnitStart.Step("oil in D-504 for T-501, its pumps' drives armed, the column complete", () -> {
             }, () -> levelPercent(FLASH_DRUM, false) >= PUMP_START && tools.complete() && tools.prepareColumnDrives(), () -> status() + " " + plant.faults(), () -> levelPercent(FLASH_DRUM, false), PATIENCE));
@@ -581,13 +607,25 @@ public final class HydroCrackerRig extends HydroUnitRig {
             }, () -> tools.past() && tools.fed() && temperature(COLUMN_FEED) >= COLUMN_INLET - WITHIN, this::status, () -> temperature(COLUMN_FEED), PATIENCE));
             out.add(new HydroUnitStart.Step("T-501's feed on D-504's level", () -> feedLevels(true), () -> atLevel(FLASH_DRUM), this::status, null, PATIENCE));
         }
-        out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
-                () -> charged(TREATER) >= REACHED * streams.get(FEED).mass() && charged(CRACKER) >= REACHED * CLEAN_KILOGRAMS && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN,
-                this::status, () -> charged(CRACKER), PATIENCE));
+        for (int step = 1; START_SHARE + step * SHARE_STEP < 1 + 1e-9; step++) {
+            double share = START_SHARE + step * SHARE_STEP;
+            out.add(new HydroUnitStart.Step(String.format(Locale.ROOT, "%.0f %% of the oil", 100 * share), () -> drive(CHARGE_PUMP, share * FEED_VOLUME, true),
+                    HydroUnitStart.standing(this, () -> charged(TREATER) >= REACHED * share * streams.get(FEED).mass() && atLevel(GAS_DRUM)
+                            && temperature(CHARGE) >= inlet() - WITHIN && bound(GAS_DRUM, "nitrogen") <= NITROGEN_LIMIT),
+                    this::status, () -> charged(CRACKER), PATIENCE));
+        }
+        out.add(new HydroUnitStart.Step("H-502's trip armed, the preheat at its set", () -> arm(true), () -> Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, () -> -Math.abs(temperature("feed 2") - FEED_PREHEAT), PATIENCE));
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
         }, () -> DRUM_TAGS.stream().allMatch(this::atLevel) && Math.abs(pressure(TREATER_SEPARATOR) / TREATER_SEPARATOR_PRESSURE - 1) <= .02 && Math.abs(pressure(CRACKER_SEPARATOR) / CRACKER_SEPARATOR_PRESSURE - 1) <= .02,
-                this::status, () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - LEVEL)).sum(), PATIENCE));
+                this::status, () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - level(tag))).sum(), PATIENCE));
         return out;
+    }
+
+    /** The steps of {@link #steps} that bring up the treating stage: both loops on hydrogen, R-501 on half its oil, and that oil led off after D-502 until it holds no nitrogen. */
+    public List<HydroUnitStart.Step> treatingSteps() {
+        var out = steps();
+        for (int i = 0; i < out.size(); i++) if (out.get(i).name().equals(LED_OFF)) return List.copyOf(out.subList(0, i + 1));
+        throw new IllegalStateException("No step " + LED_OFF);
     }
 
     /** Both reactors' catalyst: fresh, or each zone's in its aged state. */
@@ -600,9 +638,89 @@ public final class HydroCrackerRig extends HydroUnitRig {
         load(tag, design, states.isEmpty() ? Collections.nCopies(design.zones().size(), HydroCatalysts.LOADED) : states);
     }
 
+    /**
+     * R-502's conversion as its simulator reads it: the share of the oil boiling at 370 °C or over that leaves it lighter. From what stands at its oil and
+     * effluent nozzles, and its last cycle's flows; NaN before one took oil.
+     */
+    public double conversion() {
+        var shown = cycle(CRACKER);
+        if (shown == null || !(shown.feedKilogramsPerSecond() > 0)) return Double.NaN;
+        double out = shown.feedKilogramsPerSecond() + shown.hydrogenKilogramsPerSecond() + Arrays.stream(shown.quenchKilogramsPerSecond()).sum();
+        return 1 - heavy(CRACKER, ReactorCut.Nozzle.EFFLUENT) * out / (heavy(CRACKER, ReactorCut.Nozzle.FEED) * shown.feedKilogramsPerSecond());
+    }
+
+    /** The mass share boiling at {@link TrickleBedUnit#CONVERSION_CUT_KELVIN} or over of what stands at nozzle {@code nozzle} of reactor {@code tag}. */
+    private double heavy(String tag, ReactorCut.Nozzle nozzle) {
+        var catalog = MaterialRuntime.active();
+        var pack = catalog.requirePackage(FluidMaterialCatalog.networkPackage(catalog));
+        return at(tag, nozzle, (node, model) -> {
+            double heavy = 0;
+            for (int c = 0; c < model.components().size(); c++) {
+                int p = pack.components().indexOf(model.components().get(c));
+                if (p >= 0 && pack.properties().get(p) != null && pack.properties().get(p).normalBoilingPoint() >= TrickleBedUnit.CONVERSION_CUT_KELVIN) heavy += moles(node)[c] * model.molecularWeights()[c];
+            }
+            return heavy / node.state().mass();
+        });
+    }
+
+    /** What fitting {@code node}'s state holds of each compound, the water last. Its inventory is a buffer of another mass. */
+    private static double[] moles(PassiveNetwork.Reservoir node) {
+        double[] sum = FluidThermodynamics.phaseMoles(node.state(), 0).clone();
+        for (int phase = 1; phase < 3; phase++) {
+            double[] held = FluidThermodynamics.phaseMoles(node.state(), phase);
+            for (int c = 0; c < sum.length; c++) sum[c] += held[c];
+        }
+        return sum;
+    }
+
+    /**
+     * {@code read} of what stands at nozzle {@code nozzle} of reactor {@code tag}; NaN where nothing does. An outlet's own end holds what the reactor gives; an
+     * inlet's end is a boundary with no contents of its own, so the fitting ahead of it is read.
+     */
+    private double at(String tag, ReactorCut.Nozzle nozzle, ToDoubleBiFunction<PassiveNetwork.Reservoir, FluidThermodynamics> read) {
+        long id = ReactorCut.identity(tools.fluidId(unit(tag)), nozzle, true);
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var nodes = snapshot.graph().reservoirs();
+            for (int n = 0; n < nodes.size(); n++) {
+                if (nodes.get(n).id() != id) continue;
+                int end = n;
+                var stands = nodes.get(n);
+                if (nozzle != ReactorCut.Nozzle.EFFLUENT) for (var pipe : snapshot.graph().pipes()) if (pipe.second() == end) stands = nodes.get(pipe.first());
+                return stands.empty() || stands.inventory().placeholder() ? Double.NaN : read.applyAsDouble(stands, plant.world.diagnosticModel(snapshot.id()));
+            }
+        }
+        return Double.NaN;
+    }
+
+    /** The hydrogen sulfide in the gas R-501 gets, by moles, from X-501's readings, and in what K-502 gives R-502, which is D-503's gas; NaN before a first. */
+    public double[] sulfideToReactors() {
+        var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
+        return new double[]{page == null || page.purifier() == null ? Double.NaN : page.purifier().sulfideOut(), gasShare(CRACKER_SEPARATOR, "HydrogenSulfide")};
+    }
+
+    /** What passes from the cracking loop to the treating loop, kg/s. */
+    public double bled() {
+        return passing(valves.get(BLEED_VALVE).at());
+    }
+
+    /** What K-501 takes, and K-502, as shares of their flows. */
+    public double[] recycled() {
+        return new double[]{driven(TREATER_COMPRESSOR) / TREATER_VOLUME, driven(CRACKER_COMPRESSOR) / CRACKER_VOLUME};
+    }
+
+    /** How far drum {@code tag} has filled towards its level's set, percent: a drum ahead fills before the next one gets anything. */
+    private double filling(String tag) {
+        double level = levelPercent(tag, false);
+        return level > 0 ? Math.min(level, level(tag)) : 0;
+    }
+
+    private static double level(String tag) {
+        return tag.equals(TREATER_SEPARATOR) || tag.equals(GAS_DRUM) ? TREATED_LEVEL : LEVEL;
+    }
+
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
     public boolean atLevel(String tag) {
-        return Math.abs(levelPercent(tag, false) / LEVEL - 1) <= .1;
+        return Math.abs(levelPercent(tag, false) / level(tag) - 1) <= .1;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
@@ -614,15 +732,15 @@ public final class HydroCrackerRig extends HydroUnitRig {
         for (var tag : List.of(TREATER, CRACKER)) {
             var shown = cycle(tag);
             var wells = shown == null || shown.readings() == null ? "none" : Arrays.stream(shown.readings().wellKelvin()).mapToObj(k -> String.format(Locale.ROOT, "%.0f", k - 273.15)).toList().toString();
-            out.append(String.format(Locale.ROOT, "; %s feed %.2f hydrogen %.3f converting %s wells %s %s", tag, charged(tag), hydrogenIn(tag), converting(tag), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices()));
+            out.append(String.format(Locale.ROOT, "; %s feed %.2f hydrogen %.3f converting %s wells %s %s", tag, charged(tag), cycle(tag) == null ? 0 : cycle(tag).hydrogenKilogramsPerSecond(), converting(tag), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices()));
         }
-        out.append(String.format(Locale.ROOT, "; feed 2 %.0f C charge %.0f C D-502's feed %.0f C clean oil 3 %.0f C hydrogen 5 %.0f C; bypasses %.2f %.2f %.2f; D-502 N %.3f ppm; D-503 H2 %.2f%% NH3 %.1f ppm; D-501 H2 %.2f%%; kg/s feed %.2f wash %.3f %.3f makeup %.4f bleed %.3f",
+        out.append(String.format(Locale.ROOT, "; feed 2 %.0f C charge %.0f C D-502's feed %.0f C clean oil 3 %.0f C hydrogen 5 %.0f C; bypasses (through E-501, E-505, E-503) %.2f %.2f %.2f; D-502 N %.3f ppm; D-503 H2 %.2f%% NH3 %.1f ppm; D-501 H2 %.2f%%; kg/s feed %.2f wash %.3f %.3f makeup %.4f bleed %.3f",
                 temperature("feed 2") - 273.15, temperature(CHARGE) - 273.15, temperature(DRUM_FEED) - 273.15, temperature(CLEAN_CHARGE) - 273.15, temperature(CRACKER_HYDROGEN) - 273.15,
-                passing(valves.get(FEED_BYPASS).at()), passing(valves.get(LETDOWN_BYPASS).at()), passing(valves.get(OIL_BYPASS).at()), 1e6 * bound(GAS_DRUM, "nitrogen"), 100 * gasShare(CRACKER_SEPARATOR, "Hydrogen"),
+                passing(valves.get(FEED_HEAT).at()), passing(valves.get(LETDOWN_HEAT).at()), passing(valves.get(OIL_HEAT).at()), 1e6 * bound(GAS_DRUM, "nitrogen"), 100 * gasShare(CRACKER_SEPARATOR, "Hydrogen"),
                 1e6 * gasShare(CRACKER_SEPARATOR, "Ammonia"), 100 * gasShare(TREATER_SEPARATOR, "Hydrogen"), crossing(FEED), crossing(WASH_WATER), crossing(WASH_WATER_2), crossing(MAKEUP), passing(valves.get(BLEED_VALVE).at())));
         for (var stream : outlets()) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
         var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
-        if (page != null && page.purifier() != null) out.append(String.format(Locale.ROOT, "; X-501 %s feed %.3f product %.3f off gas %.4f", page.status(), page.purifier().feed(), page.purifier().product(), page.purifier().offGas()));
+        if (page != null && page.purifier() != null) out.append(String.format(Locale.ROOT, "; X-501 line %.2f bar %s feed %.3f product %.3f off gas %.4f", linePressure(RECYCLE) / 1e5, page.status(), page.purifier().feed(), page.purifier().product(), page.purifier().offGas()));
         return out.toString();
     }
 

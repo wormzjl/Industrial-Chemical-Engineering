@@ -368,11 +368,25 @@ final class DeviceModes {
         var modes=new ArrayList<FlowControl.Mode>();var stands=ControlConstraints.standing(graph);var heldOpenings=solver.constants.heldOpenings;
         for(var pipe:graph.pipes())modes.add(switch(pipe.control()) {
             case FlowControl.Passive ignored->FlowControl.Mode.PASSIVE;
-            case FlowControl.Mover pump->pump.targetVolumeFlow()==0||solver.suctions.vapourLocked(modes.size())?FlowControl.Mode.CLOSED:FlowControl.Mode.MOVER_LAW;
-            case FlowControl.Valve valve->heldOpenings.length==graph.pipes().size()&&!Double.isNaN(heldOpenings[modes.size()])?(heldOpenings[modes.size()]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_CONFLICT):!valve.bare()&&!valve.pressureControl()&&(valve.targetMassFlow(1)==0||solver.valvesShut&&!(valve instanceof FlowControl.Turbine))&&!stands.get(modes.size())?FlowControl.Mode.CLOSED
+            case FlowControl.Mover pump->setShut(pump,false)||solver.suctions.vapourLocked(modes.size())?FlowControl.Mode.CLOSED:FlowControl.Mode.MOVER_LAW;
+            case FlowControl.Valve valve->heldOpenings.length==graph.pipes().size()&&!Double.isNaN(heldOpenings[modes.size()])?(heldOpenings[modes.size()]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_CONFLICT):setShut(valve,stands.get(modes.size()))?FlowControl.Mode.CLOSED
                     :valve.bare()||!valve.pressureControl()||graph.reservoirs().get(pipe.first()).state().pressure()>valve.targetPressure()+.01
                     ?FlowControl.Mode.VALVE_OPEN:FlowControl.Mode.CLOSED;
         });
         return modes;
+    }
+    /** Whether {@code control}'s own setting shuts its line: a mover at no speed, a flow valve set to nothing that does not stand open. Its start mode is then closed, whatever the line holds. */
+    private boolean setShut(FlowControl control,boolean stands) {
+        return switch(control) {
+            case FlowControl.Mover mover->mover.targetVolumeFlow()==0;
+            case FlowControl.Valve valve->!valve.bare()&&!valve.pressureControl()&&(valve.targetMassFlow(1)==0||solver.valvesShut&&!(valve instanceof FlowControl.Turbine))&&!stands;
+            default->false;
+        };
+    }
+    /** The connections of {@code graph} that are shut before anything is solved: by their settings ({@link #setShut}) or both ways by a cutoff. */
+    boolean[] shut(PassiveNetwork graph) {
+        var stands=ControlConstraints.standing(graph);var shut=new boolean[graph.pipes().size()];
+        for(int e=0;e<shut.length;e++){var pipe=graph.pipes().get(e);shut[e]=pipe.effectiveBlockedDirections()==3||setShut(pipe.control(),stands.get(e));}
+        return shut;
     }
 }

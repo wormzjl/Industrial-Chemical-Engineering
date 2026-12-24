@@ -119,7 +119,6 @@ final class TopologyChange {
                 graph=PassiveNetwork.withJunctionStates(replacement.graph(),from,own);
                 carried=old.lastResult.map(r->IslandSets.result(r,old.model,own).onPipes(replacement.graph(),replacement.restated()));
             }
-            graph=coordinator.coupling.withLastWalls(graph);
             var island=coordinator.newIsland(new Snapshot(replacement.id(),revision,graph,new IslandClock.Snapshot(online,committed,0,cadence),carried,
                     replacement.held()==null?"WAITING: full solve after topology change":"HELD: "+replacement.held(),fences),own);
             if(replacement.held()!=null){island.capability=replacement.held();island.held=true;}
