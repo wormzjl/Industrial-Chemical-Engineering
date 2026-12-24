@@ -64,12 +64,13 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 
 **It comes up by itself** (`HydroUnitRig.set`; owner, 2026-12-24: no scripted start). Once the engine has bound what was built (`ready()`; the column checked), everything goes in at one tick: the unit's own settings (`settings()`: catalyst, open supplies, coolers, purifiers, heaters), the level loops, every box's program, the compressors, the column's Start. What must wait for something waits by a control of the plant ([CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)):
 
-- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under 0.75 or 20 s under 0.5), the drum behind it has room (off over 85 %, on under 65 %) and the reactor is not hot (off while any thermowell is over 490 °C, on 120 s after). P-502's flow also holds the level of D-502.
+- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under 0.75 or 20 s under 0.5; 0.6, 0.5 and 0.4 for R-501), the drum behind it has room (off over 85 %, on under 65 %) and the reactor is not hot (off while any thermowell is over 490 °C, on 120 s after). P-502's flow also holds the level of D-502.
 - *P-402* runs while D-406 holds liquid, its flow holding that level.
 - *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
 - *The make-up* refills the loops at up to 0.6, 4 and 4.5 kg/s; U-500's also counts what K-502 lacks, and is wide until D-501 reads.
 - *U-500's wash waters* are in ratio to the oils of P-501 and P-502, and their valves stand shut until the boxes write.
+- *E-503's loop* (U-500) gives at least 8 kg/s: R-502 heats its own oil there, and the loop starts while only gas passes.
 
 The drums stand in series, and each fills to its set before the next gets any, so their sets are low: 10 to 25 % of the height.
 
