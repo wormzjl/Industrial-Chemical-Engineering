@@ -484,6 +484,42 @@ final class PurifierWorldTest {
         }
     }
 
+    /** An off gas line that takes half of what is made holds the feed to half, and the unit stands there: it does not swing between shut and wide open. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, SimulationTime.DEFAULT_FACTOR})
+    void aSlowOffGasLineHoldsTheFeed(int factor) throws Exception {
+        EventPathWorld.time = SimulationTime.of(factor);
+        try {
+            var sheet = Sheet.read();
+            var w = new EventPathWorld();
+            w.runTo(100);
+            var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), HydroResidueUnit.PURIFIER_PRESSURE);
+            double feed = bore(HydroResidueUnit.PURIFIER_FEED), product = bore(HydroResidueUnit.RECYCLE), offGas = bore(HydroResidueUnit.PURIFIER_OFF_GAS);
+            line(w, 0, 1, NORTH, feed);
+            var from = HydroReactorWorldTest.source(w, sheet.feed());
+            w.place(0, Y, 2, Kind.GENERATOR, NORTH, new FluidDeviceSpec(1, from.temperature(), from.pressure() + 2e5, from.composition()).withContents(from.contents()), feed);
+            line(w, 0, -1, NORTH, product);
+            sink(w, 0, -2, NORTH, HydroResidueUnit.PURIFIER_PRESSURE - 1e5, product);
+            line(w, 1, 0, EAST, offGas);
+            w.place(2, Y, 0, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, .5 * sheet.offGas().mass(), new UUID(8, 3), 1), null, offGas);
+            line(w, 3, 0, EAST, offGas);
+            sink(w, 4, 0, EAST, 4e5, offGas);
+            rig.cycles(80);
+            double least = Double.POSITIVE_INFINITY, most = 0;
+            for (var s : rig.watch(12)) {
+                least = Math.min(least, s.feed());
+                most = Math.max(most, s.feed());
+            }
+            System.out.println("PURIFIER_SLOW factor=" + factor + " feed " + least + " to " + most + " kg/s, of " + sheet.feed().mass() + " on the sheet");
+            assertEquals(.5 * sheet.feed().mass(), least, .02 * sheet.feed().mass(), "the off gas sets the feed");
+            assertEquals(least, most, .01 * most, "and it stands");
+            rig.closes(5, "a slow off gas line");
+            rig.sound("a slow off gas line");
+        } finally {
+            EventPathWorld.time = SimulationTime.ONLINE;
+        }
+    }
+
     private static final double HOLD = 146e5;
 
     /** What the sheet's compressor takes at its suction, m³/s. */

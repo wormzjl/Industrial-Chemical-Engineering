@@ -158,22 +158,49 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
      * displacement: liquid at its suction takes its own volume of the displacement, so the gas it delivers is the
      * displacement less the liquid's volume (plan section 3.6). It refuses a supply that carries any solid population above
      * {@link com.wormzjl.icheme.science.fluid.transport.SlurryTransport#DEFAULT_TRACE_VOLUME_FRACTION} of its volume.
+     *
+     * <p>{@code power} (batch 2026-12-23-test-world-hydroprocessing): the shaft power, W, its driver can give it, 0 for none stated. A
+     * slice input its shaft train sets at dispatch, as the displacement; saved facts carry none. A drive's current limit is a torque, and a
+     * piston's torque at given pressures is the same at every speed, so a driver that cannot turn it stalls: the machine lifts at most the rise
+     * at which its whole displacement takes that power, and delivers what passes there. Without it a frame on a starved suction drew its line
+     * down to its pressure ratio and its motor gave up to three times its rating.
      */
-    record Compressor(double requestedVolumeFlow,double maximumPressureRatio,boolean enabled,double setFlow,double setPressure) implements Mover {
+    record Compressor(double requestedVolumeFlow,double maximumPressureRatio,boolean enabled,double setFlow,double setPressure,double power) implements Mover {
+        public Compressor(double requestedVolumeFlow,double maximumPressureRatio,boolean enabled,double setFlow,double setPressure){this(requestedVolumeFlow,maximumPressureRatio,enabled,setFlow,setPressure,0);}
         public Compressor(double requestedVolumeFlow,double maximumPressureRatio,boolean enabled){this(requestedVolumeFlow,maximumPressureRatio,enabled,0,0);}
-        public Compressor withDisplacement(double flow){return new Compressor(flow,maximumPressureRatio,enabled,setFlow,setPressure);}
-        public Compressor withEnabled(boolean value){return new Compressor(requestedVolumeFlow,maximumPressureRatio,value,setFlow,setPressure);}
+        public Compressor withDisplacement(double flow){return withDisplacement(flow,power);}
+        public Compressor withDisplacement(double flow,double power){return new Compressor(flow,maximumPressureRatio,enabled,setFlow,setPressure,power);}
+        public Compressor withEnabled(boolean value){return new Compressor(requestedVolumeFlow,maximumPressureRatio,value,setFlow,setPressure,power);}
         public Compressor(double targetVolumeFlow,double maximumPressureRatio){this(targetVolumeFlow,maximumPressureRatio,true);}
         /** The largest pressure ratio a compressor's controls take (plan Appendix B). */
         public static final double MAXIMUM_PRESSURE_RATIO=10;
         public Compressor {
-            if(!(setFlow>=0)||setFlow>MAXIMUM_VOLUME_FLOW||!(setPressure>=0)||!Double.isFinite(setFlow+setPressure))throw new IllegalArgumentException("Invalid compressor demand");
+            if(!(setFlow>=0)||setFlow>MAXIMUM_VOLUME_FLOW||!(setPressure>=0)||!(power>=0)||!Double.isFinite(setFlow+setPressure+power))throw new IllegalArgumentException("Invalid compressor demand");
             if(!Double.isFinite(requestedVolumeFlow)||requestedVolumeFlow<0||!Double.isFinite(maximumPressureRatio)||maximumPressureRatio<=1)
                 throw new IllegalArgumentException("Invalid compressor settings");
         }
-        /** {@code (r_max - 1) P_suction} (decision D7): the discharge stands at most {@code r_max} times the suction. */
+        /** {@code (r_max - 1) P_suction} (decision D7): the discharge stands at most {@code r_max} times the suction; or the driver's
+         * rise ({@link #driverRise}) where that is the lesser. */
         @Override public double riseLimit(double suctionDensity,double suctionPressure,double referenceDensity,double k) {
-            return (maximumPressureRatio-1)*suctionPressure;
+            return Math.min(ratioRise(suctionPressure),driverRise(suctionPressure,k));
+        }
+        private double ratioRise(double suctionPressure){return (maximumPressureRatio-1)*suctionPressure;}
+        /** The law's relief rise where the driver sets it, +∞ without a stated power: at the law's knee, where the machine still gives its
+         * displacement, that displacement takes the driver's power. The work of a volume at the suction, {@code power η/Q_d}, sets the
+         * ratio whatever the gas's density. */
+        private double driverRise(double suctionPressure,double k) {
+            if(!(power>0)||!(requestedVolumeFlow>0))return Double.POSITIVE_INFINITY;
+            double sigma=CentrifugalCompressor.sigma(k,CentrifugalCompressor.DEFAULT_EFFICIENCY);
+            return CentrifugalCompressor.pressureRise(power*CentrifugalCompressor.DEFAULT_EFFICIENCY/requestedVolumeFlow,suctionPressure,1,sigma)/PositiveDisplacement.KNEE;
+        }
+        /** Whether the driver holds this machine at rise {@code rise} (Pa): it can lift no higher, and passes less than its displacement. */
+        public boolean stalls(double rise,double suctionPressure,double k) {
+            double driver=driverRise(suctionPressure,k);
+            return driver<ratioRise(suctionPressure)&&rise>PositiveDisplacement.KNEE*driver;
+        }
+        private PositiveDisplacement law(double suctionPressure,double k) {
+            double ratio=ratioRise(suctionPressure),driver=driverRise(suctionPressure,k);
+            return driver<ratio?new PositiveDisplacement(requestedVolumeFlow,driver,PositiveDisplacement.SLIP*(driver/ratio)):new PositiveDisplacement(requestedVolumeFlow,ratio);
         }
         /** {@code ṁ H_p/η_p} at {@link CentrifugalCompressor#DEFAULT_EFFICIENCY}: the polytropic head of raising the suction
          * stream by {@code head} on suction properties and {@code k}, over the efficiency. */
@@ -184,13 +211,13 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
         }
         @Override public boolean liquid(){return false;}
         @Override public double lawRise(double flow,double suctionDensity,double suctionPressure,double referenceDensity,double k) {
-            return corner(this,suctionDensity,suctionPressure,referenceDensity,k).rise(flow,1);
+            return law(suctionPressure,k).rise(flow,1);
         }
         @Override public double lawRiseSlope(double flow,double suctionDensity,double suctionPressure,double referenceDensity,double k) {
-            return corner(this,suctionDensity,suctionPressure,referenceDensity,k).riseSlope(flow,1);
+            return law(suctionPressure,k).riseSlope(flow,1);
         }
         @Override public double lawResidual(double flow,double head,double suctionDensity,double suctionPressure,double referenceDensity,double k) {
-            return corner(this,suctionDensity,suctionPressure,referenceDensity,k).residual(flow,head,1);
+            return law(suctionPressure,k).residual(flow,head,1);
         }
         @Override public boolean refuses(InletPhase.Supply supply,boolean refused){return refusesSupply(supply,refused);}
         /** A gas machine's refusal: a dry suction or a solid above the trace. Liquid refuses nothing (request 11): a wet
