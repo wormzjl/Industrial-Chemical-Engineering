@@ -154,8 +154,7 @@ public final class HydroResidueReviewWorld {
         Watch(HydroResidueRig rig, Run run) {
             this.rig = rig;
             this.run = run;
-            var steps = rig.steps();
-            start = new HydroUnitStart("U-400", rig, run == Run.LOOP ? steps.subList(0, HydroResidueRig.LOOP_STEPS) : steps, true, reached -> {
+            start = new HydroUnitStart("U-400", rig, run == Run.LOOP ? rig.loopSteps() : rig.steps(), true, reached -> {
                 if (!reached) failure = "the start ended at its step: " + rig.status();
             });
             rig.plant.world.observe((snapshots, metrics) -> {

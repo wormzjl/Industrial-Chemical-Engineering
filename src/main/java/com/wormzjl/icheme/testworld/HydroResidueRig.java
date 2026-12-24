@@ -339,8 +339,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     private static final int SHORT = 300;
     /** The last tick feed 2 or the charge was out of range. */
     private long swung;
-    /** The steps of the high-pressure loop and its reactor on all of the oil, let down to D-403 and D-404: the start up to the bypass on its loop. */
-    public static final int LOOP_STEPS = 18;
+    /** The last step of the high-pressure loop's start: its reactor on all of the oil, let down to D-403 and D-404, feed 2 at its set. */
+    private static final String LOOP_END = "the bypass's loop on, feed 2 at its set";
     /** Online ticks a step may stand still. */
     static final int PATIENCE = 6000;
 
@@ -491,7 +491,7 @@ public final class HydroResidueRig extends HydroUnitRig {
             }, () -> feedStands(HALF_LOAD) && charged() >= REACHED * share * feed(), this::status, this::charged, PATIENCE));
         }
         // It takes over where the valve stands.
-        out.add(new HydroUnitStart.Step("the bypass's loop on, feed 2 at its set", () -> {
+        out.add(new HydroUnitStart.Step(LOOP_END, () -> {
             swung = plant.world.onlineTick();
             cascades(true);
         }, () -> feedStands(WITHIN), this::status, null, SETTLING));
@@ -516,6 +516,13 @@ public final class HydroResidueRig extends HydroUnitRig {
             }, step.missing(), step.progress(), step.patience()));
         }
         return out;
+    }
+
+    /** The start of the high-pressure loop and its reactor alone: {@link #steps} up to {@link #LOOP_END}. */
+    public List<HydroUnitStart.Step> loopSteps() {
+        var steps = steps();
+        for (int i = 0; i < steps.size(); i++) if (steps.get(i).name().equals(LOOP_END)) return steps.subList(0, i + 1);
+        throw new IllegalStateException("No step \"" + LOOP_END + "\"");
     }
 
     /** Drum {@code tag}'s level set, percent of its body's height. */
