@@ -4,7 +4,7 @@ Stability soak of the default column test world (owner, 2026-11-18: "do a stabil
 anything's drifting abnormally"). Not a gate; never committed under `src/`.
 
 - `ColumnSoakReviewWorld.java`: a review GameTest (`icheme_review`, batch `review-column-soak`). It builds and starts the
-  plant as `ColumnTestWorldReviewWorld` does (paced start), then runs it unpaced for 24 000 ticks
+  plant as `ColumnTestWorldReviewWorld` does (its sets written once; it comes up by itself), then runs it unpaced for 24 000 ticks
   (20 minutes of game time), held to 20 ticks a second of wall time. Every 100 ticks it writes each island's status, clock and solver counters to
   `soak-islands.csv`, and each non-pipe device's status, pressure, temperature, mass, flow, level and heat to
   `soak-devices.csv`, both in the game directory (`run/review-world/`). It only reads.
@@ -32,7 +32,7 @@ anything's drifting abnormally"). Not a gate; never committed under `src/`.
 
 - `ColumnTestWorldReviewWorld.java`: the column test world's preset path without a client (batch
   `review-column-test-world`, moved out of `src/fluidGameTest` on 2026-12-06). It loads the preset, builds the plant through
-  `ColumnTestWorld.build`, runs the preset's paced start to its end, then reviews 1 600 ticks: the charge and wash pumps
+  `ColumnTestWorld.build`, waits until the plant is up by its own controls, then reviews 1 600 ticks: the charge and wash pumps
   hold their discharge targets, the desalter takes its wash water and the column's feed still carries the charge. It logs
   `review_operation` lines. Run it the same way as the soak, with `-PreviewBatch=review-column-test-world` and its own
   file copied in and removed after.

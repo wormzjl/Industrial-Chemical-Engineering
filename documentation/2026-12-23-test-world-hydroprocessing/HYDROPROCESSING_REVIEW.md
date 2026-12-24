@@ -2753,6 +2753,12 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 - **Review-only code** left `HydroUnitRig` for `RigWatch` in the game tests. The package cannot be the rig's own: two modules that export one package are refused at the server's start (tried). `marks()` and `offLevels()` read private parts and stay until it is decided whether those become public; `elsewhere()` and `booked(stream, tag)` read the rig's booking. `ControlService.raisedAlarms()` stays: the game gives raised alarms only to an open console page or a beacon.
 - **U-500, run 13** (on `70f1e7d8a` and this change): all marks 5,185 ticks after the settings, 5,685 after the build; the three outages passed, P-501 stopped in the long one; no network held, no overdrawn account.
 
+## Tools and translations (2026-12-25)
+
+- **Tool folders of the batch:** `tools/column-soak/` (the reaction world's soak, `awake.py`, `soak-cost.csv`, `soak-beat.csv`) and one render in `tools/heat-gui-renders/`. Both run again: none is removed.
+- `UnloadedFixturesReview` there lost its case on a removed migration (`unloaded-legacy-still`): the file did not compile.
+- **Translations:** 65 English lines new or changed since main; all four languages have them (`check.js`: 7,406 keys each).
+
 ## Fault 104: a small valve that opens is started wide open (2026-12-25)
 
 - **Expected:** a steam valve set from 0 to 0.7 g/s opens to 0.7 g/s, and the slice costs what the one before it did.
