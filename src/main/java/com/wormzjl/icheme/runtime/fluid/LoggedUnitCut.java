@@ -258,13 +258,22 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return Math.max(0, Math.min(1, 2 - m / (r * 2 * time.seconds(CYCLE_TICKS))));
     }
 
-    /** The last cycle's credit to outlet {@code p} at or before {@code t}, or null for none in the log. */
+    /**
+     * What the last cycle at or before {@code t} credited to outlet {@code p}, or null where it credited nothing or the log does
+     * not say. A credit of an earlier cycle is not the last cycle's: read as that, a blowdown its boiler had stopped went on
+     * leaving at its old rate, and its account was overdrawn (batch 2026-12-23-test-world-hydroprocessing, fault 15).
+     */
     final E lastCredit(UnitPorts.Port<N> p, long t) {
         var log = logs.get(p);
         if (log == null) return null;
         E last = null;
         for (var e : log) if (e.arrival() && e.start() == e.end() && e.end() <= t) last = e;
-        return last;
+        return last != null && last.end() >= cycleBefore(p.unit(), t) ? last : null;
+    }
+
+    /** The tick of {@code unit}'s last cycle at or before {@code t}. */
+    private static long cycleBefore(long unit, long t) {
+        return PortAccounts.cycleAfter(unit, t) - CYCLE_TICKS;
     }
 
     // ---------------- the cycle's bookings ----------------
@@ -335,12 +344,17 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return plan;
     }
 
+    /** The pressure inlet {@code p}'s node moves to, Pa; NaN where it stands: a unit whose inlets follow a pressure drop says so. */
+    double inletPressure(UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        return Double.NaN;
+    }
+
     /** Port {@code p}'s plan over {@code seconds} from {@code start}, its unit's cycles run through there. */
     private PortPlan planned(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         var r = topology.active().get(p.unit());
         if (!p.generator()) {
             double target = intake(p, r, operation().nextCycle(p.unit()) - CYCLE_TICKS);
-            return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null);
+            return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
         return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), seconds, outletRate(p, start), true);
@@ -353,10 +367,10 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return moles == null ? null : new Contents(moles, credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
     }
 
-    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit in the log (a load's first slices), on the account at {@code t}. */
+    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */
     private double outletRate(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? t : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
+        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? cycleBefore(p.unit(), t) : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
     }
 
     /**

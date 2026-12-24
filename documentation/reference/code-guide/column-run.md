@@ -192,7 +192,8 @@ finds no crystal; a set-point solve that finds one is refused as `SETPOINT_REFUS
   `LEAST_CYCLES` (a thousandth) of one cycle's design production, which is what the margin leaves of a take. Composition is the account's, and so is
   the enthalpy per mole: its energy less the credits after the fence (`PortPlan.enthalpy`), the table's temperature a
   fallback, so a product leaves at its account's energy and the condenser's totals carry no difference.
-- `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature).
+- `PortPlan(node, valve, massTarget, temperature, moles, solids, enthalpy)` (enthalpy J/mol, NaN: by temperature). `pressure`
+  (`at`): the pressure the port's node moves to, Pa; NaN, its own, for every port but a reactor's inlets.
   `PassiveStepSolver.ports` runs after `sizeJunctionHoldups` and before `couple`: it restates an outlet's generator
   unless it `stands`: no solids, and its shares, tags and enthalpy the plan's. For a plan that takes its whole account that
   is to 1e-12 and `ENTHALPY_DEADBAND`. A column's, a desalter's, a boiler's and a reactor's say what share they take

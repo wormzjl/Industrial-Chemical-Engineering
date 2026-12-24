@@ -88,7 +88,7 @@ class HeatMoverLawTest {
         for (var kind : new ControlOutput.Kind[] {ControlOutput.Kind.HEAT_EFFORT, ControlOutput.Kind.MOVER_RUN}) {
             var laws = new HoldLaws(null, null, BOX, ControlOutputsTest.settings(Sensor.Unit.WATT, ControlSettings.Action.OUTLET), duty(HOST), null,
                     ControlOutput.of(HOST, kind), 0);
-            assertThrows(IllegalStateException.class, () -> laws.hold(block, Signal.of(1, Dimension.POWER), Signal.of(1, Dimension.POWER), new double[0]), kind.name());
+            assertThrows(IllegalStateException.class, () -> laws.hold(block, Signal.of(1, Dimension.POWER), Signal.of(1, Dimension.POWER), new double[0], 5), kind.name());
         }
     }
 

@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.linalg.SparseLuSolver;
 import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import com.wormzjl.icheme.science.reaction.TagPlan;
@@ -71,7 +72,7 @@ public final class TagTransport {
      * {@code MINT} record (owner, 2026-11-29) removes the placeholder's ambient whole, in every scope, as a flush does, and
      * what it adds carries what arrives at the junction ({@link Rows#filled}; fault 15 of batch
      * 2026-12-23-test-world-hydroprocessing). Every other boundary's positive amounts, a blanket's gas and an atmosphere's
-     * air, hold the model's default contents, as a compile's mint does. */
+     * air, hold the model's default contents. */
     static final List<BoundaryTransfer.Kind> REMOVALS = List.of(BoundaryTransfer.Kind.EXCHANGE, BoundaryTransfer.Kind.FLUSH,
             BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT);
 
@@ -340,6 +341,64 @@ public final class TagTransport {
      * without a plan, the sources in its right-hand side; then the at-once records on their nodes' end amounts; then the
      * stranding.
      */
+    /**
+     * {@code minted} with the contents of what a mint's balance brought its junctions (fault 15 of batch
+     * 2026-12-23-test-world-hydroprocessing): the balance's {@code flows} (kg/s by pipe, NaN where they balance nothing), each a
+     * stream of its donor's end, pass once through the junctions {@code graph} came without a buffer for, every one filled by what
+     * arrives, so its contents per mole of carrier are the arriving streams' mean. Its vessels and its other junctions give their
+     * own. A junction no balanced flow reaches (a line at rest on its supply, a set that did not converge) holds what it is joined
+     * to, hop by hop, equal shares of each, as its fluid does ({@link BalanceStart#supplierSeeds}). A placeholder keeps the
+     * defaults. Nothing is booked (D46).
+     */
+    static PassiveNetwork minted(FluidThermodynamics thermo, PassiveNetwork graph, PassiveNetwork minted, double[] flows) {
+        if (graph.reservoirs().stream().allMatch(node -> node.inventory().tags() == null)) return minted;
+        int n = graph.reservoirs().size();
+        var reached = new boolean[n]; var filling = new boolean[n]; var pipes = minted.pipes(); var nodes = minted.reservoirs(); flows = flows.clone();
+        for (int i = 0; i < n; i++) { filling[i] = PassiveNetwork.unsized(graph.reservoirs().get(i)) && !nodes.get(i).inventory().placeholder(); reached[i] = !filling[i] && !nodes.get(i).inventory().placeholder(); }
+        for (int e = 0; e < flows.length; e++) if (Math.abs(flows[e]) > 0) reached[flows[e] > 0 ? pipes.get(e).second() : pipes.get(e).first()] = true;
+        for (boolean grew = true; grew; ) {
+            grew = false; var next = reached.clone();
+            for (int e = 0; e < flows.length; e++) {
+                if (Math.abs(flows[e]) > 0) continue;
+                int a = pipes.get(e).first(), b = pipes.get(e).second(); boolean forward = reached[a] && !reached[b] && filling[b], back = reached[b] && !reached[a] && filling[a];
+                if (!forward && !back || !PassiveStepSolver.boundaryAllowed(minted, pipes.get(e), forward ? 1 : -1)) continue;
+                flows[e] = forward ? 1 : -1; next[forward ? b : a] = grew = true;
+            }
+            reached = next;
+        }
+        var start = new ArrayList<PassiveNetwork.Reservoir>(n); var end = new ArrayList<PassiveNetwork.Reservoir>(n); var fills = new ArrayList<BoundaryTransfer>();
+        for (int i = 0; i < n; i++) {
+            var node = nodes.get(i); var held = node.inventory();
+            if (!filling[i] || !reached[i]) {
+                var port = node.fixed() ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), PassiveNetwork.NodeKind.PORT, held);
+                start.add(port); end.add(port);
+                continue;
+            }
+            start.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), held.with(new double[held.moles().length], 0, SolidInventory.EMPTY)));
+            end.add(node);
+            fills.add(new BoundaryTransfer(node.id(), held.moles(), 0, SolidInventory.EMPTY, 0, BoundaryTransfer.Kind.MINT));
+        }
+        if (fills.isEmpty()) return minted;
+        var streams = new ArrayList<PipeTransfer>(flows.length);
+        for (int e = 0; e < flows.length; e++) {
+            if (!(Math.abs(flows[e]) > 0)) continue;
+            var pipe = pipes.get(e); boolean forward = flows[e] > 0;
+            var stream = PortStreams.endStream(thermo, nodes.get(forward ? pipe.first() : pipe.second()).state(), forward ? pipe.firstPort() : pipe.secondPort(), pipe.volume());
+            // A moment of the flow: against it every buffer is large, so what a junction passes on is its mean whatever the balance leaves open.
+            if (stream != null) streams.add(PipeTransfer.of(pipe.id(), stream, Math.abs(flows[e]) * MOMENT, forward));
+        }
+        var filled = apply(thermo.tagModel(), new PassiveNetwork(start, pipes), new PassiveIntervalSolver.Result(new PassiveNetwork(end, pipes), MOMENT, new double[pipes.size()], 0, 0, 0,
+                fills, Map.of(), List.of(), new double[pipes.size()], new double[pipes.size()], streams)).graph();
+        var out = new ArrayList<PassiveNetwork.Reservoir>(n);
+        for (int i = 0; i < n; i++) {
+            var node = nodes.get(i); boolean fixed = end.get(i).fixed();
+            out.add(fixed ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(filled.reservoirs().get(i).inventory().tags())));
+        }
+        return new PassiveNetwork(out, pipes, minted.scheduledTransfers());
+    }
+    /** The seconds of flow {@link #minted} passes through the junctions. */
+    private static final double MOMENT = 1e-9;
+
     /** Whether {@code boundary}'s solids are all a salt plan's material (WP4d-4): its compounds exchanged with the solid, no tag moved. */
     static boolean salt(TagModel model, BoundaryTransfer boundary) {
         var salts = model.salts();

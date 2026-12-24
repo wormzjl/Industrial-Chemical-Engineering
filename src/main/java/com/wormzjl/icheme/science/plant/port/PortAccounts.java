@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.plant.port;
 
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
@@ -107,9 +108,12 @@ public final class PortAccounts {
      */
     public static void less(double[] held,double[] later){for(int i=0;i<held.length;i++)held[i]=Math.max(0,held[i]-later[i]);}
 
-    /** The plan of an outlet that gives nothing this slice: target 0 on valve {@code valve}, the port node's own state. */
+    /**
+     * The plan of an outlet that gives nothing this slice: target 0 on valve {@code valve}, the port node's own state and
+     * contents: it stands on the fluid it last gave, and an edit fills the lines beside it from there.
+     */
     public static PortPlan idle(PassiveNetwork.Reservoir node,long valve) {
-        return new PortPlan(node.id(),valve,0,node.state().temperature(),PhaseLayout.totalAmounts(node.state()));
+        return new PortPlan(node.id(),valve,0,node.state().temperature(),PhaseLayout.totalAmounts(node.state()),SolidInventory.EMPTY,Double.NaN,node.inventory().tags());
     }
 
     /** Told of one component an outlet gave beyond what its account held (the unit logs it as OVERDRAWN). */

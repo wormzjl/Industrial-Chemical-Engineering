@@ -131,9 +131,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     private final List<Reaction> records;
     private Solves solves = INLINE;
     private Integrity integrity;
-    /** The port pressure steps a table asked, by unit: {inlet, quench}, Pa, to be submitted ({@link ReactorCut#grow}). */
-    private final Map<Long, double[]> steps = new LinkedHashMap<>();
-    private long stepEdits;
     /** The cycles that could not convert ({@link #CYCLE_FAILED}): a table the cycle could not apply, or a result not finite. */
     private long failed;
     /** What each cycle booked, told as it is booked (the tests' closure; none in a world). */
@@ -314,11 +311,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         return tags.tagCount() > 0;
     }
 
-    /** The registration edits that moved a reactor's port pressure step: a count for the tests. */
-    public long stepEdits() {
-        return stepEdits;
-    }
-
     // ---------------- runs ----------------
 
     /** Unit {@code reactor}'s run, made where it has none: from its saved state where it holds one this world can use. */
@@ -356,7 +348,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             unsent.remove(r);
             byCycle.remove(r);
         }
-        steps.remove(reactor);
         fitted.remove(reactor);
     }
 
@@ -514,7 +505,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                     r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p),
                             wearing(p, solved));
                     r.refusal = null;
-                    stepped(r.unit, solved.table());
                 }
                 case BedSolve.Solved solved -> r.refusal = "the table has " + solved.table().zones().size() + " zones and its layout " + p.layout.zones();
                 case BedSolve.Refused refused -> r.refusal = refused.reason();
@@ -607,40 +597,19 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         if (!cycling && r.nextCycle <= coordinator.now() && r.nextCycle >= p.job.applyAt()) due();
     }
 
-    // ---------------- the port pressure steps ----------------
+    // ---------------- the port pressures ----------------
 
-    /** The steps table {@code t} asks of unit {@code reactor}'s inlet ports, queued where they move ({@link ReactorCut#step}). */
-    private void stepped(long reactor, BedTable t) {
-        var reg = topology.active().get(reactor);
-        if (!ReactorCut.cut(reg)) return;
-        var x = reg.spec().reactor();
-        int first = -1;
-        for (int k = 0; k < x.zones() - 1; k++)
-            if (x.injects(k)) {
-                first = k;
-                break;
-            }
-        double inlet = ReactorCut.step(t.dropBelow(-1), x.inletStep()), quench = first < 0 ? 0 : ReactorCut.step(t.dropBelow(first), x.quenchStep());
-        if (inlet != x.inletStep() || quench != x.quenchStep()) steps.put(reactor, new double[]{inlet, quench});
-    }
-
-    /** Submits, through {@code submit}, each queued step as a registration revision (as a boiler's set change is). */
-    void submitSteps(Consumer<List<WorldTopologyLedger.Edit>> submit) {
-        if (steps.isEmpty()) return;
-        var waiting = new LinkedHashMap<>(steps);
-        steps.clear();
-        for (var e : waiting.entrySet()) {
-            var r = topology.latest().get(e.getKey());
-            if (r == null || !ReactorCut.cut(r) || topology.pending(e.getKey())) {
-                if (r != null && ReactorCut.cut(r)) steps.put(e.getKey(), e.getValue());
-                continue;
-            }
-            var x = r.spec().reactor();
-            var moved = x.withSteps(e.getValue()[0], e.getValue()[1]);
-            if (moved.equals(x)) continue;
-            stepEdits++;
-            submit.accept(List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device(), r.spec().withReactor(moved), Math.addExact(r.revision(), 1)))));
-        }
+    /**
+     * The pressure drop, Pa, between unit {@code reactor}'s inlet ports and its outlet by the table in force: the whole bed's
+     * for the feed and the hydrogen, for the {@code quench} what lies below the first distributor that injects (0 for none).
+     * NaN with no table.
+     */
+    double drop(long reactor, boolean quench, FluidDeviceSpec.Reactor x) {
+        var r = runs.get(reactor);
+        if (r == null || r.table == null) return Double.NaN;
+        if (!quench) return r.table.table().dropBelow(-1);
+        for (int k = 0; k < x.zones() - 1; k++) if (x.injects(k)) return r.table.table().dropBelow(k);
+        return 0;
     }
 
     // ---------------- the cycle ----------------

@@ -123,10 +123,10 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * <li>the thermowells: each one's zone (from 0, top first) and its depth below that zone's top, m;</li>
      * <li>the player's sets: the outlet pressure, Pa absolute (0: none, the vessel takes nothing), each distributor's quench
      * flow set, kg/s;</li>
-     * <li>the port pressure steps in force, Pa over the outlet set, each a whole number of
+     * <li>the port pressure steps a compile starts from, Pa over the outlet set, each a whole number of
      * {@link ReactorCut#STEP}: the feed and hydrogen ports' ({@code inletStep}, the bed's pressure drop) and the quench port's
-     * ({@code quenchStep}, the drop below the first injecting distributor). The engine moves them by a registration
-     * revision, as a boiler's set is moved, so every compile reads them from the registration.</li>
+     * ({@code quenchStep}, the drop below the first injecting distributor). The step in force is the port node's pressure, moved
+     * with the slice's plan ({@link ReactorCut#inletPressure}); nothing writes these since batch 2026-12-23-test-world-hydroprocessing.</li>
      * </ul>
      */
     public record Reactor(double diameter,double[] zoneHeights,int quenchMask,double[] valveCapacities,int[] wellZones,double[] wellDepths,
@@ -156,7 +156,6 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
         public double valveCapacity(int k){return !injects(k)?0:valveCapacities[k]>0?valveCapacities[k]:com.wormzjl.icheme.science.reactor.ReactorDesign.standardValveCapacity(diameter);}
         /** Each distributor's quench flow set within its valve's capacity, kg/s, top first: what it takes of a full account. */
         public double[] quenchAtSets(){var out=quenchSets();for(int k=0;k<out.length;k++)out[k]=Math.min(out[k],valveCapacity(k));return out;}
-        public Reactor withSteps(double inlet,double quench){return inlet==inletStep&&quench==quenchStep?this:new Reactor(diameter,zoneHeights,quenchMask,valveCapacities,wellZones,wellDepths,designed,outletSet,quenchSets,inlet,quench);}
         public Reactor withSets(double outlet,double[] quench){return new Reactor(diameter,zoneHeights,quenchMask,valveCapacities,wellZones,wellDepths,designed,outlet,quench,inletStep,quenchStep);}
         @Override public boolean equals(Object o){return o instanceof Reactor r&&diameter==r.diameter&&Arrays.equals(zoneHeights,r.zoneHeights)&&quenchMask==r.quenchMask
                 &&Arrays.equals(valveCapacities,r.valveCapacities)&&Arrays.equals(wellZones,r.wellZones)&&Arrays.equals(wellDepths,r.wellDepths)&&designed==r.designed&&outletSet==r.outletSet

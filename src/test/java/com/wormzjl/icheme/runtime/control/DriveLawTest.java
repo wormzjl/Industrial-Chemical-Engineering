@@ -121,7 +121,7 @@ class DriveLawTest {
         public Scan.Regulator nativeLaw(UUID key, ControlSettings settings, ControlInput sensor, Sensor.Reading reading,
                                         ControlOutput output, long unit) {
             natives++;
-            return (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(sp.value(), output.dimension()));
+            return (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(sp.value(), output.dimension()));
         }
 
         public ProgramRun.Put inForce(ControlOutput output) { return null; }
@@ -160,7 +160,7 @@ class DriveLawTest {
         var laws = new HoldLaws(null, null, BOX, loop(MOTOR, ControlInput.builtIn(MOTOR, 0, "shaft_speed", Sensor.Kind.SPEED, "SPEED"),
                 Sensor.Unit.REVOLUTIONS_PER_MINUTE), null, null, ControlOutput.of(MOTOR, ControlOutput.Kind.DRIVE_RUN), 0);
         var block = new Block.Hold("hold", 0, 1, Block.Hold.Action.AUTO, Dimension.NUMBER);
-        assertThrows(IllegalStateException.class, () -> laws.hold(block, Signal.of(1, Dimension.SPEED), Signal.of(1, Dimension.SPEED), new double[0]));
+        assertThrows(IllegalStateException.class, () -> laws.hold(block, Signal.of(1, Dimension.SPEED), Signal.of(1, Dimension.SPEED), new double[0], 5));
     }
 
     @Test

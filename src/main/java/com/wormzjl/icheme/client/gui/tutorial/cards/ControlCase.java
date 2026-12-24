@@ -166,7 +166,7 @@ public final class ControlCase implements Card {
 
             @Override
             public Scan.Regulator regulator() {
-                return (block, pv, sp, cells) -> {
+                return (block, pv, sp, cells, seconds) -> {
                     var answer = moment.answers().get(block.id());
                     return answer == null ? Scan.Regulated.refusal("NO ANSWER", block.out()) : Scan.Regulated.of(Signal.of(answer, block.out()));
                 };

@@ -18,7 +18,7 @@ import java.util.UUID;
  * makes every output of its block bad, except where a block says otherwise ({@link Block.Select}). A {@link Block.Hold} asks
  * the regulator for its output. A refusal of the regulator is the scan's status (the first in scan order), and no handle fed
  * from that block, directly or through other blocks, is written. A status that is no refusal ({@code LIMITED LOW},
- * {@code LIMITED HIGH}) is the scan's status where no refusal stands, and its handles are written. Only +, -, *, / and
+ * {@code LIMITED HIGH}, {@code SETTLING}) is the scan's status where no refusal stands, and its handles are written. Only +, -, *, / and
  * comparisons: no transcendental math.
  */
 public final class Scan {
@@ -34,9 +34,9 @@ public final class Scan {
         Regulator regulator();
     }
 
-    /** The law of a {@link Block.Hold}: its output from pv, sp and its cells, which it may change. */
+    /** The law of a {@link Block.Hold}: its output from pv, sp and its cells, which it may change, over the {@code seconds} since the last scan. */
     public interface Regulator {
-        Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells);
+        Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds);
     }
 
     /**
@@ -223,7 +223,7 @@ public final class Scan {
                 }
                 case Block.Hold h -> {
                     if (good(in)) {
-                        var regulated = inputs.regulator().hold(h, in[0], in[1], cells);
+                        var regulated = inputs.regulator().hold(h, in[0], in[1], cells, seconds);
                         result[0] = regulated.out();
                         if (regulated.refused()) {
                             tainted = true;

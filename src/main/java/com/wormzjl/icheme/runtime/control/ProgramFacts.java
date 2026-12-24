@@ -331,7 +331,9 @@ public record ProgramFacts(boolean enabled, Program program, Map<String, Place> 
                 var t = (CompoundTag) e;
                 if (!t.getAllKeys().equals(Set.of("block", "values"))) throw new IllegalArgumentException("A cell's keys");
                 var id = text(t, "block");
+                var block = program.block(id);
                 var values = reals(t, "values");
+                if (block != null) values = block.savedCells(values);
                 if (!program.keeps(id, values) || out.put(id, values) != null)
                     throw new IllegalArgumentException("Cells of no memory block: " + id);
             }

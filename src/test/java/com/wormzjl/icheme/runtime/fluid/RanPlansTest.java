@@ -103,4 +103,33 @@ class RanPlansTest {
         for (var junction : boundaries) assertTrue(junction.inventory().moles()[WATER] + junction.inventory().moles()[HYDROGEN] > 0, "filled: " + junction.id());
         assertTrue(minted.reservoirs().get(2).inventory().moles()[HYDROGEN] > 0, "the tee holds the port's hydrogen");
     }
+
+    /** The compile's port states no contents; the port gave water with 100 ppm of salts. The fittings its water fills hold that, the edited valve's own set or not. */
+    @Test
+    void theFittingsHoldThePortsContents() {
+        var tags = MODEL.tagModel();
+        int salts = 0;
+        while (!tags.tags().get(salts).id().equals("dissolved_salts")) salts++;
+        var ran = line("Water", .6, .7, .15);
+        var nodes = new ArrayList<>(ran.reservoirs());
+        var port = nodes.getFirst();
+        double[] moles = port.inventory().moles();
+        var kg = tags.defaults(moles).kg();
+        kg[salts][WATER] = 1e-4 * moles[WATER] * MODEL.molecularWeight(WATER);
+        nodes.set(0, new PassiveNetwork.Reservoir(port.id(), port.elevation(), port.state(), port.kind(), port.inventory().withTags(com.wormzjl.icheme.science.solute.TagSet.of(kg, moles.length))));
+        // An outlet that gives nothing stands on the fluid it last gave, contents and all; an edit then fills its line from there.
+        var rested = new com.wormzjl.icheme.science.fluid.network.PassiveStepSolver(MODEL).ports(new PassiveNetwork(nodes, ran.pipes()),
+                java.util.Map.of(PORT, com.wormzjl.icheme.science.plant.port.PortAccounts.idle(nodes.getFirst(), PORT)), () -> {
+                });
+        assertEquals(0, target(rested, 0), "it gives nothing");
+        assertEquals(kg[salts][WATER], rested.reservoirs().getFirst().inventory().tags().get(salts, WATER), 1e-12 * kg[salts][WATER], "its own contents");
+        // The water supply's valve is shut: all that reaches the tee and the frame is the port's.
+        var minted = RanPlans.mint(line("Water", 0, 0, 0), MODEL, List.of(new RanPlans.Ran(new PassiveNetwork(nodes, ran.pipes()), MODEL)), Set.of(VALVE, FRAME));
+        for (int i : new int[] {2, 5}) {
+            var held = minted.reservoirs().get(i).inventory();
+            assertTrue(held.tags() != null, "fitting " + i + " holds the port's contents");
+            assertEquals(1e-4, held.tags().get(salts, WATER) / (held.moles()[WATER] * MODEL.molecularWeight(WATER)), 1e-10, "fitting " + i);
+        }
+        assertTrue(minted.reservoirs().getFirst().inventory().tags() == null, "the compile's port stays the compile's");
+    }
 }
