@@ -2453,3 +2453,21 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Measured** (`review-test-world`, ticks since the settings, which go in at t=811 here, on `070482236`): the boxes and the station move nothing. Crude: water at half flow 2,390, steam 4,190, desalter full 4,889, fed 5,400, products 5,191 to 5,890, gas 6,546. Vacuum: fed 640, products 430 to 2,318, sour water 4,928. No box's alarm sounds on the way and none stands at the end; the test fails on either. In that world the crude column and the boilers are on no data cable, so their own alarms are not read there; how long they stand is from a probe of the equipment itself.
 - **Tests:** the affected ones since `45d40fdb6`: 4,340 in `test` with one failure, `OpeningValveTest.aThinLineOpensIntoFittingsAtRest`, which came with `45d40fdb6` (its stored result on the batch branch is the same) and is corrected there by `86b8293c4`; `holdGates`, `columnGates` and `equipmentGates` passed. With `070482236` merged in and the alarm in the trip's place, the affected ones since it: 391 classes, 2,731 tests, none failed. They took two runs: the first ended when the JVM's own compiler crashed (C2 on `Stills.arrive`), and the 86 classes without a result ran again. In a world: `review-test-world` (again at the end), `review-control-yard` (before the alarm took the trip's place).
 - **Not seen in a client:** the vacuum unit's station and the boxes' places.
+
+## Fault 90: one boot slowed its whole network (2026-12-24)
+
+- **Expected:** U-500's cracking loop at the first oil in D-504 (85 fittings and drums, a slice of 20 s) is hard, and is solved within the 45 s a solve may take.
+- **Found** (the saved network of the U-500 session, solved alone here): 44.7 s, 16 steps, 6 refused; in the game over the limit twice in a row. 88 % of it built Jacobians. The solver has a form that differences one node at a time and one that evaluates the whole network once a colour of columns, 214 times here. The slow form took 892 of 904, because of one line: a network with a boot's oil port (the water it draws over the weir is an unknown of its own) was not let into the fast form. Every high pressure separator of the three units has a boot.
+- **Fix** (`StepEquations.differentiate`): the weir's column and row are part of the fast form. The fast form's entries are those of the slow one but near their sixth digit, so the steps can differ in number.
+- **Measured** (each solved alone, before and after): this network 44.7 and 22.4 s, 16 steps and 6 refused both times; the oil's return after P-502's outage, a whole run 35 and 14 s, 5 steps with 1 refused and 4 with none.
+- **Not the cause, tried:** the feed valve shut (as long: 22 steps), fewer failed passes before a step is refused (4 in place of 6: 5 % fewer checks), a failed pass's successor from the step's start in place of the failed trial (18 steps, 7 refused). A Newton solve that stands still for 10 iterations is no sign either: of the 4,200 converged ones kept from this batch 98 would have been given up.
+- **What is hard in it:** the oil line out of D-503 stood full of hydrogen; the hydrogen goes through first (84 mol/s at 0.4 kg/s), then the oil, into a drum that is empty.
+- **Test:** `SeparationDrawTest.aBootsWaterOverItsWeirIsPartOfTheBlockJacobian`: the water under the weir, at it and over it under oil; the weir's entries are the whole residual's own differences to 1e-9 of their row.
+- **Left, older than this batch:** a drum with water over its weir and no oil at all does not converge at 11 of 24 step sizes and flows tried, with either form (residuals 1e-9 to 8e-4).
+
+## Fault 93: a drum that never held anything gave its loop no answer (2026-12-24)
+
+- **Expected:** a column held on its drum's level takes nothing while the drum is empty.
+- **Found** in fault 90's network: the column's feed valve stood at its full 62.8 kg/s with D-504 empty. The level's sensor reads 0 % on a vessel that has never been filled; the loop asked for its contents, got none and answered NO LEVEL BALANCE, so the column took its set rate.
+- **Fix** (`ViewBuilder.levelRead`, `LevelRead`): such a vessel counts 0, as its sensor reads. A loop that fills a vessel now opens on an empty one too; it kept its page's set before.
+- **Test:** `LevelReadTest.anEmptyDrumCountsWhatItsSensorReads`.

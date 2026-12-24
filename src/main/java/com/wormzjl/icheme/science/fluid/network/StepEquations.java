@@ -1373,7 +1373,11 @@ final class StepEquations implements SparseNewton.Equations {
     private Transport suctionAt(int edge,Transport[] tr,double flow){return edgesRead?edgeSuction[edge]:drawn(edge,0,tr[graph.pipes().get(edge).first()],flow);}
     /** Projection complementarity: retained water, all-water, or a water/gas split at the weir. */
     private void weirRows(double[] x,FluidThermodynamics.State[] st,Transport[] tr,double[] f){
-        for(int edge=0;edge<weirOffsets.length;edge++)for(int end=0;end<2;end++){
+        for(int edge=0;edge<weirOffsets.length;edge++)weirRows(edge,x,st,tr,f);
+    }
+    /** {@link #weirRows(double[],FluidThermodynamics.State[],Transport[],double[])} of connection {@code edge} alone. */
+    private void weirRows(int edge,double[] x,FluidThermodynamics.State[] st,Transport[] tr,double[] f){
+        for(int end=0;end<2;end++){
             int row=weirOffsets[edge][end];if(row<0)continue;var pipe=graph.pipes().get(edge);int node=end==0?pipe.first():pipe.second();
             double y=x[edgeOffset+edge],outward=end==0?y:-y;var segment=segments[edge][end];var donor=tr[node];
             double free=outward>0?Math.max(0,saturated(outward,baseCap(segment,edge,end,donor,outward))):0;
@@ -1889,7 +1893,6 @@ final class StepEquations implements SparseNewton.Equations {
     private final com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[] tangentStorage=new com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.Tangent[3];
     private int differentiate(double[] x,double[] f,double differenceStep,int[] entryOffsets,int[] entryRows,
                               double[] entries,Runnable checkpoint,boolean tangents) {
-        if(hasWeirs)return -1;
         FluidThermodynamics.State[] st,baseStates;Transport[] tr,baseTransport;FluidThermodynamics.Prepared[] pr,basePrepared;
         double[] trial,perturbed;
         try {
@@ -1936,6 +1939,7 @@ final class StepEquations implements SparseNewton.Equations {
                     }
                     // A fitted bypass's row reading this node (section 10, stage 2).
                     if(mixNodeReaders!=null)for(int valve:mixNodeReaders[node])edgeRows(valve,trial,st,tr,perturbed);
+                    if(hasWeirs)for(int edge:nodeEdges[node])weirRows(edge,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
                     if(graph.reservoirs().get(node).junction())exactJunctionEntries(node,local,baseStates[node],weight,column,entryOffsets,entryRows,entries);
                     if(nodeTangents!=null)exactEquilibriumEntries(node,local,baseStates[node],nodeTangents,x,column,entryOffsets,entryRows,entries);
@@ -1962,8 +1966,24 @@ final class StepEquations implements SparseNewton.Equations {
                     if(which<2)for(int node:new int[]{pipe.first(),pipe.second()})if(layout[node]!=null) {
                         seed(node,perturbed,f);nodeAccumulate(node,trial,st,tr);nodeTargetRows(node,trial,st,perturbed);
                     }
+                    if(hasWeirs)weirRows(edge,trial,st,tr,perturbed);
                     write(entryOffsets,entryRows,entries,column,perturbed,f,step);
                     trial[column]=x[column];
+                }
+                // What a boot's oil port draws of the water over its weir (batch 2026-12-23-test-world-hydroprocessing, fault 90): it
+                // moves the stream of its own connection, so that connection's rows, both ends' inflow rows and its own row.
+                for(int end=0;end<2;end++) {
+                    int column=weirOffsets[edge][end];if(column<0)continue;
+                    columns++;
+                    double step=differenceSide(column,x[column],differenceStep*differenceScale(column,x[column]));
+                    trial[column]+=step;weirValues[edge][end]=trial[column];
+                    edgeRows(edge,trial,st,tr,perturbed);
+                    for(int node:new int[]{pipe.first(),pipe.second()})if(layout[node]!=null) {
+                        seed(node,perturbed,f);nodeAccumulate(node,trial,st,tr);nodeTargetRows(node,trial,st,perturbed);
+                    }
+                    weirRows(edge,trial,st,tr,perturbed);
+                    write(entryOffsets,entryRows,entries,column,perturbed,f,step);
+                    trial[column]=x[column];weirValues[edge][end]=x[column];
                 }
             }
         }catch(IllegalArgumentException outsideDomain) {

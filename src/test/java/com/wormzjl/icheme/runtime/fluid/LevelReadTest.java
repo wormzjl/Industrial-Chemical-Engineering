@@ -48,4 +48,17 @@ class LevelReadTest {
         assertEquals(0, new LevelRead(state(2, 0), DRUM).volume(true, Double.NaN));
         assertEquals(0, reading(state(2, 0), "level_boot"));
     }
+
+    /** A drum that has never held anything reads 0 and counts 0: its loop fills it, or takes nothing from it, instead of having no answer (batch 2026-12-23-test-world-hydroprocessing, fault 93). */
+    @Test
+    void anEmptyDrumCountsWhatItsSensorReads() {
+        var level = new LevelRead(null, DRUM);
+        for (var mount : List.of("level_body", "level_boot")) {
+            boolean boot = mount.equals("level_boot");
+            assertEquals(0, reading(null, mount), 0, mount);
+            assertEquals(0, level.volume(boot, Double.NaN), 0, mount);
+            assertEquals(0, level.mass(boot, Double.NaN, WEIGHTS), 0, mount);
+            assertEquals(new LevelRead(state(2, .1), DRUM).volumeAt(boot, .4), level.volumeAt(boot, .4), 0, mount);
+        }
+    }
 }

@@ -26,7 +26,8 @@ class SeparationDrawTest extends PortFixture {
         n[pentane]=oil*626/mw[pentane];n[water]=waterFraction*997/mw[water];n[nitrogen]=p*gas/(FluidThermodynamics.R*t);
         var state=model.flashTP(t,p,n,NOOP);
         for(int i=0;i<10;i++) {
-            n[pentane]*=oil*capacity/TestPhases.liquidVolume(state);n[water]*=waterFraction*capacity/TestPhases.waterVolume(state);
+            if(oil>0)n[pentane]*=oil*capacity/TestPhases.liquidVolume(state);
+            n[water]*=waterFraction*capacity/TestPhases.waterVolume(state);
             n[nitrogen]*=gas*capacity/state.vaporVolume();
             state=model.flashTP(t,p,n,NOOP);
         }
@@ -70,6 +71,22 @@ class SeparationDrawTest extends PortFixture {
         double[] before=graph.reservoirs().getFirst().inventory().moles(),after=result.inventories().getFirst().moles(),moved=new double[before.length];
         for(var transfer:result.pipeTransfers()){var n=transfer.forward().componentMoles();for(int c=0;c<n.length;c++)moved[c]+=n[c];}
         for(int c=0;c<before.length;c++)assertEquals(before[c]-after[c],moved[c],1e-9*Math.max(before[c],1e-6),model.components().get(c));
+    }
+
+    /**
+     * Fault 90 of batch 2026-12-23-test-world-hydroprocessing: a boot's oil port has an unknown of its own, the water it draws over the
+     * weir, and one such port made the solver difference its whole network for every colour of columns. Its columns and rows are part of
+     * the block sweep now: with the water under the weir, at it, and over it under oil.
+     */
+    @Test void aBootsWaterOverItsWeirIsPartOfTheBlockJacobian() {
+        var g=sized();var comparison=new BlockJacobianEquivalenceTest();
+        double boot=g.weirVolume()/g.capacity();
+        var under=comparison.compare(model,drum(g,.4,.5*boot,Separation.Carried.NONE,true),.1,"drum, its water under the weir");
+        assertEquals(1,under.weirColumns());assertEquals(0,under.weirDraw(),1e-9,"no water over the weir");
+        // Just over the weir: within the step the port takes that water, then the gas.
+        var split=comparison.compare(model,drum(g,0,1.0001*boot,Separation.Carried.NONE,false,.05),1,"drum, its water at the weir");
+        assertTrue(split.weirDraw()>0,"the oil port draws water");
+        assertEquals(1,comparison.compare(model,drum(g,.2,boot+.05,Separation.Carried.NONE,false),1,"drum, oil on the water over the weir",2e-6).weirColumns());
     }
 
     @Test void aVesselThatCarriesNothingDrawsItsPhasesClean() {
