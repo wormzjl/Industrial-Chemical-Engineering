@@ -89,6 +89,20 @@ class SeparationDrawTest extends PortFixture {
         assertEquals(1,comparison.compare(model,drum(g,.2,boot+.05,Separation.Carried.NONE,false),1,"drum, oil on the water over the weir",2e-6).weirColumns());
     }
 
+    /**
+     * Fault 94 of batch 2026-12-23-test-world-hydroprocessing: water stands far over the weir and there is no oil, so the oil port draws
+     * water alone, all its line passes. The solve stalled there on the slope of a port that draws more water than that.
+     */
+    @Test void anOilPortUnderWaterDrawsWaterAlone() {
+        var g=sized();double boot=g.weirVolume()/g.capacity();
+        for(boolean fed:new boolean[]{false,true})for(double over:new double[]{.05,.3})for(double dt:new double[]{.1,1}) {
+            var graph=drum(g,0,boot+over,Separation.Carried.NONE,fed);
+            var drawn=volumes(new PassiveStepSolver(model).solve(graph,dt,NOOP),HC);
+            assertTrue(drawn[1]>0,"water, fed "+fed+", "+over+" over the weir, "+dt+" s");
+            assertEquals(0,drawn[0]+drawn[2],1e-9*drawn[1],"nothing else, fed "+fed+", "+over+" over the weir, "+dt+" s");
+        }
+    }
+
     @Test void aVesselThatCarriesNothingDrawsItsPhasesClean() {
         var graph=drum(sized(),.4,.02,Separation.Carried.NONE,false);
         assertSame(graph,Separation.plan(model,graph,null));

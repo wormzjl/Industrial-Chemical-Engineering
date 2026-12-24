@@ -48,6 +48,8 @@ final class StepEquations implements SparseNewton.Equations {
     final double[][] heldMelt,heldKept;final double[] heldMeltEnergy;
     final int[] filterOffsets;
     final int[][] weirOffsets;final double[][] weirValues;final boolean hasWeirs;
+    /** The first weir's column: they are the last of all. */
+    private final int weirColumns;
     /** The connections as the warm-flow check may compare them: never including the cake. They are the solve's own
      * connections, also in a pass that stands an emptying vessel as a junction (decision D54, {@link PhaseActiveSet#emptyingGraph}),
      * so every pass of the step starts from the same carried flows. */
@@ -332,7 +334,7 @@ final class StepEquations implements SparseNewton.Equations {
         edgeOffset=cursor;cursor+=graph.pipes().size();controlOffsets=new int[graph.pipes().size()];Arrays.fill(controlOffsets,-1);
         for(int i=0;i<controlOffsets.length;i++)if(!(graph.pipes().get(i).control() instanceof FlowControl.Passive))controlOffsets[i]=cursor++;
         filterOffsets=new int[graph.pipes().size()];Arrays.fill(filterOffsets,-1);for(int i=0;i<filterOffsets.length;i++)if(graph.pipes().get(i).filter()!=null)filterOffsets[i]=cursor++;
-        weirOffsets=new int[graph.pipes().size()][2];weirValues=new double[graph.pipes().size()][2];boolean anyWeir=false;
+        weirColumns=cursor;weirOffsets=new int[graph.pipes().size()][2];weirValues=new double[graph.pipes().size()][2];boolean anyWeir=false;
         for(int edge=0;edge<weirOffsets.length;edge++)for(int end=0;end<2;end++){
             var pipe=graph.pipes().get(edge);boolean weir=!solver.rateOnly&&(end==0?pipe.firstPort():pipe.secondPort())==PassiveNetwork.PhasePort.BOOT_HC;
             weirOffsets[edge][end]=weir?cursor++:-1;anyWeir|=weir;
@@ -1037,10 +1039,16 @@ final class StepEquations implements SparseNewton.Equations {
      * cold seed 803's pipe at -4.1e-8 to -8.4e-7 kg/s carried flow entries of -1.1e7 to -6.9e7, all one far-side slope
      * 7.1e7, where its row is flat in the flow on the near side, and the line search stalled at 0.1829; bundled seed 241's
      * water row had a flow entry of 3.03 where the near side's slope is 6.8e6. A flow at or above zero, at or below
-     * {@code -h}, and every other column keep the forward difference.
+     * {@code -h}, and every other column but a weir's keep the forward difference.
+     *
+     * <p>A boot's oil port draws at most what its line passes, all of it water where the water stands far over the weir. That most is
+     * a kink of the line's own rows: more water is no more stream, less water is oil or gas in its place. A weir's draw is therefore
+     * differenced towards less water (batch 2026-12-23-test-world-hydroprocessing, fault 94: 11 of 24 steps of a drum with water over
+     * its weir and no oil did not converge on the far side's slope).
      */
     @Override public double differenceSide(int column,double value,double step) {
-        return column>=edgeOffset&&column<edgeOffset+graph.pipes().size()&&value<0&&value+step>0?-step:step;
+        if(column>=edgeOffset&&column<edgeOffset+graph.pipes().size())return value<0&&value+step>0?-step:step;
+        return column>=weirColumns&&value>step?-step:step;
     }
     /**
      * Whether a chord step on the Jacobian built at {@code built} still closes at least half of every row's gap at

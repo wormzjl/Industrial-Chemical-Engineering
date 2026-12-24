@@ -751,7 +751,7 @@ public final class FluidCheckpointCodec {
         if(tag==2)return new com.wormzjl.icheme.science.fluid.network.FiredCoil(r.f64(),r.f64(),r.f64(),r.i64(),r.f64());
         if(tag==6) {
             double set=r.f64(),duty=r.f64(),firing=r.f64();long partner=r.i64();double limit=r.f64(),reaction=r.f64();
-            if(!(reaction<0))throw r.invalid("a fired coil's reaction heat "+reaction+", not below 0");
+            if(!Double.isFinite(reaction)||reaction==0)throw r.invalid("invalid reaction heat of a fired coil "+reaction);
             return new com.wormzjl.icheme.science.fluid.network.FiredCoil(set,duty,firing,partner,limit,reaction);
         }
         if(tag==4)return new com.wormzjl.icheme.science.fluid.network.ConvectionCoil(r.f64(),r.i64(),r.f64());

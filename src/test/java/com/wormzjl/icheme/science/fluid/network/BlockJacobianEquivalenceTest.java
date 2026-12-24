@@ -185,7 +185,7 @@ class BlockJacobianEquivalenceTest {
         double[][] reference=new double[2][rows.length];double[] forward=new double[rows.length];
         double[] steps={1e-6,1e-5};
         for(int k=0;k<2;k++)for(int column=0;column<size;column++) {
-            double step=steps[k]*equations.differenceScale(column,x[column]);
+            double step=equations.differenceSide(column,x[column],steps[k]*equations.differenceScale(column,x[column]));
             double[] trial=x.clone();trial[column]+=step;
             double[] once=equations.residual(trial);
             trial[column]=x[column]+2*step;
