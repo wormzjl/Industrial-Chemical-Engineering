@@ -2020,3 +2020,16 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Results that moved:** the tick of a unit's cycle, so a transient's numbers. One pin: the cracking heat of the 700 K sump, 6.402096571e5 to 6.402459866e5 J/kg (+0.006 %; `ColumnTagsTest`). `EventPathWorld.assertKeptUp` allows a slice due at the very tick it
   looks at; the boiler's window in `ColumnRunTest` ends after a cycle, not on its tick.
 - **Tests:** `ColumnTagsTest.aCycleDueAtTheSaveRunsAfterTheLoad` (new). The affected classes ran once (4,586 and 141 tests): four failed, all four from this change, and pass now.
+
+## The phase check of a split asks once (P8, 2026-12-24)
+
+- **What should happen:** a mixture that has split is checked for a phase that is missing. Phases in equilibrium share one tangent plane, so there is one question to ask.
+- **What the code did:** it asked each of the two or three phases, with three to nine searches in all. Most of them ended at one of the other phases, converged to 1e-10, and the search from pure water ran anew for each phase. This took 31 % of a solve of
+  U-400's hydrogen loop.
+- **Change** (`TangentPlaneStability.product`): a search that comes to another phase of the split ends there, as one that comes back to its own phase always did; the searches from pure compounds run for the first phase only; the check ends at the first proof.
+- **Results that moved: none.** The 429 recorded answers of the equilibrium engine are the same to the bit, but for the check's own distance, exactly 0 now where it was round-off under 5e-11. Both units' loops solve to the same bits. The recorded
+  evaluations of the mixture fall by 22 % and their derivatives by 49 %.
+- **Measured** on the settled loops, the same solve again and again, old and new side by side: U-400's 153 ms and 132 ms, U-300's 52 ms and 42 ms.
+- **Tried and taken back:** the mixing rule's classical sums compound by compound, for the processor's vector unit: the same bits, no faster; that loop is 2 % of a solve.
+- **What keeps the big loops awake now** (the soak's log): the units settle. The feeds' temperature creeps by some 5e-5 of its scale an interval, and a loop that could rest is woken by it one interval later. That is a change a resting network must not hide.
+- **Tests:** `TangentPlaneStabilityTest.aProductsTestEndsAtTheOtherProduct` (new); `EngineDigestTest`'s two references are recorded anew.

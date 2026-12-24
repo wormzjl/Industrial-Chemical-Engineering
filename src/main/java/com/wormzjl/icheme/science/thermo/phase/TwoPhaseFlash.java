@@ -242,8 +242,10 @@ final class TwoPhaseFlash {
         if (w.tieLine < settings.mergeTieLine() && gap < settings.mergeVolumeGap()) return MERGED;
         // Stability of both products: a third phase or another split is not an answer.
         w.carriedProduct = true;
-        TangentPlaneStability.Result liquidCheck = dryCore.productStability(t, w.liquidAmounts, material, w);
-        TangentPlaneStability.Result vapourCheck = dryCore.productStability(t, w.vaporAmounts, material, w);
+        w.otherProduct[0] = w.vaporAmounts;
+        TangentPlaneStability.Result liquidCheck = dryCore.productStability(t, w.liquidAmounts, w.otherProduct, 1, true, material, w);
+        w.otherProduct[0] = w.liquidAmounts;
+        TangentPlaneStability.Result vapourCheck = dryCore.productStability(t, w.vaporAmounts, w.otherProduct, 1, false, material, w);
         w.productDistance = Math.min(liquidCheck.minimumTangentPlaneDistance(), vapourCheck.minimumTangentPlaneDistance());
         if (liquidCheck.verdict() != TangentPlaneStability.Verdict.STABLE
                 || vapourCheck.verdict() != TangentPlaneStability.Verdict.STABLE) {

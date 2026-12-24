@@ -186,6 +186,9 @@ fixtures, warm starts and factorizations.
   finish (`slotNewton`). Seeds: Wilson's vapour, Wilson's liquid of the non-polar compounds (water at the trace), the
   water-rich liquid. An absent slot is watched until it stays absent; two coinciding slots are one. A failed audit
   reseeds an absent slot once; a second failure is `UNSTABLE_PRODUCT`. Every other feed keeps the two-slot path.
+- **Products' check** (`DryCore.productStability`, `TangentPlaneStability.product`): the products of a split share one
+  tangent plane, so a trial from one that comes within `trivialDistance` of another ends there, the pure compounds'
+  trials run for the first product only, and the three-slot audit stops at the first product proved unstable.
 - **Merge and labels**: a split with Σ z_i (ln K_i)² < `mergeTieLine` and molar volumes within `mergeVolumeGap` is one
   fluid (`SINGLE_FLUID`); otherwise both products are re-tested. Of two fluid phases the denser by mass (mean molar mass over molar
   volume, `CubicPhaseEvaluator.liquidOfTwo`, the one rule of every split, `DryCore` and `CarriedCrystals` alike) is

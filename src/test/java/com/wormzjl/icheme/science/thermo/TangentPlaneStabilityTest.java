@@ -444,4 +444,70 @@ class TangentPlaneStabilityTest {
         for (double value : values) total += value;
         return total;
     }
+
+    /**
+     * The products of a split stand on one tangent plane, so a trial that comes to the other product ends there: the verdict of
+     * the whole test, in fewer points. What is unstable stays so whatever stands beside it.
+     */
+    @Test
+    void aProductsTestEndsAtTheOtherProduct() {
+        var kernel = kernel();
+        var test = new TangentPlaneStability(kernel, TangentPlaneStability.Settings.DEFAULT);
+        var w = test.newWorkspace();
+        double[] z = crudeWithNitrogen();
+        for (double[] at : new double[][] {{350, 2e5}, {420, 5e5}, {500, 1.5e6}}) {
+            double[][] split = split(kernel, at[0], at[1], z);
+            int points = 0, wholePoints = 0;
+            for (int k = 0; k < 2; k++) {
+                Result whole = test.test(at[0], at[1], split[k], w);
+                assertEquals(Verdict.STABLE, whole.verdict());
+                Result product = test.product(at[0], at[1], split[k], new double[][] {split[1 - k]}, 1, k == 0, null, w);
+                assertEquals(Verdict.STABLE, product.verdict());
+                points += product.iterations();
+                wholePoints += whole.iterations();
+            }
+            assertTrue(points < wholePoints, points + " points for " + wholePoints);
+            Result whole = test.test(at[0], at[1], z, w);
+            assertEquals(Verdict.UNSTABLE, whole.verdict());
+            Result beside = test.product(at[0], at[1], z, split, 2, true, null, w);
+            assertEquals(Verdict.UNSTABLE, beside.verdict());
+            assertEquals(whole.minimumTangentPlaneDistance(), beside.minimumTangentPlaneDistance(), 0);
+            // The workspace keeps nothing of the products: the next test is the whole one.
+            assertEquals(test.test(at[0], at[1], split[0]).iterations(), test.test(at[0], at[1], split[0], w).iterations());
+        }
+    }
+
+    /** The two products of {@code z} by successive substitution on the kernel, moles per mole of feed: the vapour, then the liquid. */
+    private static double[][] split(PengRobinsonKernel kernel, double t, double p, double[] z) {
+        int n = z.length;
+        double sum = Arrays.stream(z).sum();
+        double[] k = new double[n], x = new double[n], y = new double[n];
+        kernel.wilsonK(t, p, k);
+        var workspace = kernel.newWorkspace();
+        for (int step = 0; step < 2000; step++) {
+            double low = 0, high = 1;
+            for (int halving = 0; halving < 60; halving++) {
+                double middle = .5 * (low + high), rest = 0;
+                for (int i = 0; i < n; i++) rest += z[i] / sum * (k[i] - 1) / (1 + middle * (k[i] - 1));
+                if (rest > 0) low = middle; else high = middle;
+            }
+            for (int i = 0; i < n; i++) {
+                x[i] = z[i] / sum * (1 - low) / (1 + low * (k[i] - 1));
+                y[i] = k[i] * x[i] * low / (1 - low);
+            }
+            var liquid = kernel.newEvaluation();
+            var vapour = kernel.newEvaluation();
+            kernel.evaluate(t, p, x, Root.LIQUID, workspace, liquid);
+            kernel.evaluate(t, p, y, Root.VAPOR, workspace, vapour);
+            double change = 0;
+            for (int i = 0; i < n; i++) {
+                if (z[i] == 0) continue;
+                double next = Math.exp(liquid.logFugacityCoefficient(i) - vapour.logFugacityCoefficient(i));
+                change = Math.max(change, Math.abs(next / k[i] - 1));
+                k[i] = next;
+            }
+            if (change < 1e-12) return new double[][] {y, x};
+        }
+        throw new AssertionError("no split at " + t + " K and " + p + " Pa");
+    }
 }

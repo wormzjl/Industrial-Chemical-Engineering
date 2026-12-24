@@ -373,6 +373,8 @@ public final class FluidTpEquilibrium {
         double[] delta, previousDelta;
         final double[] liquidLogPhi, vaporLogPhi;
         final double[] liquidAmounts, vaporAmounts;
+        /** The one product beside the tested one, for {@code DryCore.productStability}. */
+        final double[][] otherProduct = new double[1][];
         final PengRobinsonKernel.Workspace mixture;
         final PengRobinsonKernel.Evaluation first, second;
         /** As {@link #first} and {@link #second}, without the temperature terms: the flashes' iterations, which read {@code ln phi},
