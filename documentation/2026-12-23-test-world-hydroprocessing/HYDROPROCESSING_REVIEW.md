@@ -1166,7 +1166,7 @@ The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's ow
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
-**The rig is built and every nozzle joins; its start is written and compiled, not run.** The start waits for faults 17, 20 and 22.
+**The rig is built and every nozzle joins.** Its start: see the section after this one.
 
 **Built**
 - `HydroCrackerRig`: U-500 from `HydroCrackerUnit.SIZED` with T-501's own rig: 22 units beside the column's, 53 lines, 18 valves, 2,584 pipes, its controls, its start (31 steps) and its readings. The class text holds the ground plan.
@@ -1228,3 +1228,23 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 - Cause (read): `PassiveStepSolver.balanceStarts` takes a balance with the valves at their sets only if `converged()`, and that means every set of the island. The idle set never converges. So in the plant the fill keeps the first
   balance, with the flow valves wide open; alone it takes the second.
 - Proposal: the choice is made by set, like everything else of fault 20. The states of a set come from its own last balance that converged.
+
+## P6, second item: U-500's treating stage starts (SECTION OPEN)
+
+### Fault 25, built (`ControlConstraints`): an inlet that asks for more than comes
+- **Expected:** X-501 starts with 0.004 kg/s for K-501. R-501's hydrogen port asks for 0.94 kg/s and its quench port takes the rest. Both get a share of 0.004.
+- **Found (measured, 9 nodes):** the island holds for good with K-501 at 0.15 m3/s or more. The hydrogen valve regulated at 0.94 with 0.936 drawn out of the quench port. The solve shut that port, since a bed gives no gas there, and then
+  no root was left: 0.94 asked, 0.004 there. Opened once, the same valve went back to regulating, and a valve opens only once a solve.
+- **Built:** "lower target wins" (owner, 2026-11-02) now counts a port that can only take. Where the rows before it fix its flow below nothing, the inlet that asks for too much stands open beside it, and they share what comes. With more
+  inlets the last of the order opens first, the next only if that is not enough.
+- **After:** the 9 nodes solve in one step, none refused, at every speed from 0.007 to 0.4 m3/s. Test: `FlowControlTest.anInletThatAsksForMoreThanComesStandsOpen`.
+
+### Fault 24, open: an edit fills lines that ran at the wrong pressure
+Note, saves and probe: the batch's shared notes, `fault24/FAULT24.md`. The balance is being made to converge by another thread (owner, 2026-12-24).
+
+### What the start changed
+- "The purifier's product line at pressure" is no longer waited for. The line holds nothing until K-501 draws; what the step read was a placeholder.
+- D-501 is not waited for cold while it fills: the filling heats its gas to 244 C by compression, and the surplus enters behind the drum. A new step after K-501's sweeps it with the loop's own washed flow.
+- The hydrogen to a reactor is counted by moles. K-501 takes a volume, and the start's gas (99.9 % hydrogen) weighs less than the running loop's: 1.069 kg/s where the check asked for 1.082.
+- A reactor's inlet is read at the fitting ahead of it. The port's own end is a boundary that holds nitrogen for show; the conversion of R-502 would have been read from that.
+- "Oil in D-502" counts D-501's filling as progress: D-501 takes some 10,000 ticks to its set at half the oil.
