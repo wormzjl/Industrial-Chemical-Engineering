@@ -221,7 +221,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
         refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, makeup(), -58, 26);
-        permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, HydroUnit.EFFLUENT, false, -114, 14);
+        permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, -114, 14);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
