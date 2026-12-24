@@ -439,7 +439,7 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
   junction no balanced flow reaches (a line at rest, a set that did not converge) holds what it is joined to, hop by hop. A placeholder keeps the defaults; nothing is booked (D46).
 - **What replaced the islands (measured on a logged run):** the check's four supply switches, and R-301's inlet pressure step
   (`ReactorOperation.submitSteps`), six times in the run, in the start and after an upset, never in steady running. The jumps at 36,487 and 43,987 are likely
-  such steps; those runs did not log edits. Each one replaces the four islands round the reactor to change the pressure of its inlet ports. Open: give it at dispatch.
+  such steps; those runs did not log edits. Each one replaced the four islands round the reactor to change the pressure of its inlet ports: fault 31, below.
 - **U-300's loop (measured).** At the jump of tick 43,987 D-301's 8.9 t went from 11.7 to 285 ppm, at most 2.4 kg of sulfur, and the lines rose by 0.47 kg:
 
 | D-301's sulfur, highest, ppm | Before | Now |
@@ -541,13 +541,33 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **`OpeningValveTest`:** the small drum (full step, the gas fills the fitting, mass closes); 12 make-up lines; a valve that opens and shuts within
   one solve. **`CoupledSetsTest`** gains the set that rises as one and the pressure valve behind a meter.
 - **Second start:** still reached, on cold starts. It stays. (Counted before this on the picks: 242 second starts, 74 of them good.)
-- **A third start, added** (`dc0c10664`): where the first start had an asking flow valve shut, one more leaves it open. On the merged branch the loop's own case (make-up
-  30 mol/s through 25 mm) holds at tick 102 without it and passes whole with it: the opening's balance is right, valve open at 0.219 kg/s, but the
-  pass laid out from it stalls at every step size (measured). On the picks it is tried 10 times and saves 2 solves. `FlowValveOverItsCapTest`.
+- **A third start, built and taken out again** (`dc0c10664`, `65ea6062d`): where the first start had an asking flow valve shut, one more left it open. It hid a
+  fault. The loop's own case (make-up 30 mol/s through 25 mm, "run D") holds at tick 102 without it, at every step size. Measured cause: when the
+  valve opens, the pass takes the balance's flows, right, but lays the fittings out at the pressures of the pass that ended with the valve
+  shut. The fitting behind the valve starts at 1.01 bar, where its line passes 0.0136 kg/s, and is asked 0.2188; the balance has it at 16.35 bar.
+  The stalled row is that line's momentum (-3.64); the next fitting then has two inflows at their caps and no way out, so no step is usable.
+  Laid out at the balance's pressures (a trial) the step solves, and the run holds later, at tick 5,302, untraced. Open, with package P1.
+  `FlowValveOverItsCapTest` stays; it passes without the third start.
 - **Two earlier forms, not built:** this rule alone, before fault 20 and without the closures taken back, gave 22 failed passes for 1 on a ring of lines; and a reopening test on the
   capped flow lost 19 of the 74 solves the second start saves: the cap on a shut line is its resting fluid's, a froth's 253 kg/s for a set of 279.
 - Picks since `be9b0ccb0`: 3,735 tests, 0 failed. No reference moved. The 68 watch seeds, once for faults 20, 17 and 22
   together: 6 held, against 5 before them. The new one, cold seed 6, comes from fault 20's form (it holds on `be9b0ccb0` alone, and not on `5de24f10c`).
+
+### Fault 31, fixed: the bed's drop moved the reactor's inlets by an edit
+- **Expected:** the bed's drop grows by 0.2 bar, so the feed's, the hydrogen's and the quench's lines push against 0.2 bar more. No pipe is emptied.
+- **What the code did:** `ReactorOperation.submitSteps` revised the reactor's registration. All four networks were compiled anew and every fitting filled again.
+- **Built** (`94e5cf28b`): `PortPlan.pressure`, the pressure a port's node stands at for the slice. `ReactorCut.inletPressure` gives the outlet set plus the drop's
+  step, with the same hysteresis; the step in force is the node's own pressure less the set, so no field and no format is new. A move wakes the port's island as any plan
+  that moved. `submitSteps`, `stepped`, `stepEdits` and `withSteps` are gone; the two facts stay as the start value, and nothing writes them.
+- **Checked first:** nothing keeps a port's pressure for the graph's life. A certificate refuses a pair of intervals whose fixed node changed.
+- **Found on the way:** the stand-in's cubic metre comes back a rounding off at some pressures, and the island then refused its own solve ("candidate
+  identity or interval mismatch"). The node keeps its volume to the bit.
+- **Tests:** `ReactorCutTest`: 0.5 to 8 kg/s through a deep bed, the ports from 0.2 to 1.2 bar; the hydrogen's, quench's and effluent's islands stand throughout, moles, energy
+  and tags close within 6e-15 at each rung, no hold. A save with the step up comes back exactly; from facts alone the port starts at 0 and finds the step again.
+- **U-300's whole run:** edits by the pressure step 6 before, 0 now (24 islands replaced before). It passes both upsets, no miss, mass within 2e-14 of the feed.
+- **Picks** since `1dc0fb4b3`, over the merge of `a15f24ce0` and without the third start: 919 names, 2 failed, both red on the batch branch before (`CoupledSetsTest`, `CondensingSteamTest`).
+- **Left:** a player's edit on one inlet line makes that port round the drop afresh, so for a while it can stand one step (0.2 bar) from the other inlet; its fittings
+  fill against the facts' pressure. `RanPlans` could hand the pressure over (asked of package P2a).
 
 ### Fault 21, fixed: steam into empty drums
 - **Expected:** steam at 4 bar meets cold steel and water, condenses in part, and the condensate runs down the drains in slugs.

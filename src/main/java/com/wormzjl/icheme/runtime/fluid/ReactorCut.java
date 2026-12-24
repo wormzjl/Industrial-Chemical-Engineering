@@ -20,8 +20,9 @@ import java.util.function.LongFunction;
  * <li>EFFLUENT, the outlet: the cycle ({@link ReactorOperation}) credits its account; a generator at the outlet set gives it
  * into the downstream line, each cycle's credit flat over the next cycle.</li>
  * </ul>
- * The inlet ports' pressures move in steps of {@link #STEP} with a hysteresis of half a step, each move a
- * registration revision.
+ * The inlet ports' pressures move in steps of {@link #STEP} with a hysteresis of half a step, given to their nodes with the
+ * slice's plan ({@link PortPlan#pressure}): no pipe is touched and no island is compiled. The step in force is the island's
+ * state, its node's pressure over the outlet set; a compile starts at the registration's.
  *
  * <p>An account's log keeps the masses booked into and out of it (state), for the readers that ask a mass as of an earlier
  * tick or a rate. A composition is read from the account itself: no island books past its unit's next cycle (a port island's
@@ -268,6 +269,14 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
     }
 
     // ---------------- the islands' ports ----------------
+
+    /** The outlet set plus the step the bed's drop stands at ({@link #step}), from the one in force, which the node holds. */
+    @Override double inletPressure(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        var x = facts(r);
+        if (x == null || !(x.outletSet() > 0)) return Double.NaN;
+        double held = node.state().pressure() - x.outletSet(), next = step(operation.drop(p.unit(), p.nozzle() == Nozzle.QUENCH, x), held);
+        return next == held ? Double.NaN : x.outletSet() + next;
+    }
 
     /** The quench's sets, or what the line gives, times the account's room; an account whose room closes takes what it took. */
     @Override double intake(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long cycle) {

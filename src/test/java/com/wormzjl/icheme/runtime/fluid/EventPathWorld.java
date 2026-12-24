@@ -276,7 +276,7 @@ class EventPathWorld {
         // A cut desalter's generator whose account holds a compound its island lacks grows it (as FluidWorldAuthority.tick does).
         if(cut!=null)cut.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(boilers!=null)boilers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
-        if(reactors!=null){reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));reactors.operation().submitSteps(edits->registry.submit(edits,ledger.nextIdentity(),null));}
+        if(reactors!=null)reactors.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(purifiers!=null)purifiers.grow(edits->registry.submit(edits,ledger.nextIdentity(),null));
         if(electric!=null&&ledger.onlineTick()%ElectricStores.CADENCE==0)electric.cadence();
         ledger.tick();coordinator.tick();

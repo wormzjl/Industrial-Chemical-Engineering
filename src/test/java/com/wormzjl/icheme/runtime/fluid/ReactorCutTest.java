@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.runtime.fluid;
 
+import com.wormzjl.icheme.science.fluid.network.FlowControl;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -13,17 +14,37 @@ import static org.junit.jupiter.api.Assertions.*;
  * {@link ReactorWorldClosureTest}'s pilot rig.
  */
 class ReactorCutTest {
-    /** The rig at a steady cycle with its inlet ports stepped up 0.2 bar by an edit of its facts (a step is a registration revision). */
-    static ReactorWorldClosureTest.Rig stepped() {
+    /** The rig on 5 kg/s of feed for {@code cycles} cycles: its bed's drop has moved the inlet ports up. */
+    static ReactorWorldClosureTest.Rig stepped(int cycles) {
         var rig = ReactorWorldClosureTest.rig(true, 150);
-        var w = rig.w();
-        w.runTo(3000);
-        var r = w.registry.registrations().get(rig.id());
-        var x = r.spec().reactor();
-        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.id(), new WorldTopologyLedger.Registration(r.device(), r.spec().withReactor(x.withSteps(ReactorCut.STEP, ReactorCut.STEP)), r.revision() + 1))),
-                w.ledger.nextIdentity(), null);
-        w.runTo(w.ledger.onlineTick() + 5L * ReactorOperation.CYCLE_TICKS);
+        rig.w().runTo(3000);
+        feed(rig, 5);
+        rig.w().runTo(rig.w().ledger.onlineTick() + (long) cycles * ReactorOperation.CYCLE_TICKS);
         return rig;
+    }
+
+    /** Sets the feed valve to {@code kilograms}, kg/s: an edit of the feed's line alone. */
+    private static void feed(ReactorWorldClosureTest.Rig rig, double kilograms) {
+        var w = rig.w();
+        var r = w.registry.registrations().get(rig.feedValve());
+        var v = (FlowControl.ControlValve) r.device().control();
+        var law = new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, v.targetPressure(), kilograms, v.volumeTarget(), v.sensor(), v.revision() + 1);
+        w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.feedValve(), new WorldTopologyLedger.Registration(r.device().withControl(law), r.spec(), r.revision() + 1))), w.ledger.nextIdentity(), null);
+    }
+
+    /** The step in force at inlet {@code n} of reactor {@code id}: its port node's pressure over the outlet set, Pa. */
+    static double step(EventPathWorld w, long id, ReactorCut.Nozzle n) {
+        long port = ReactorCut.identity(id, n, true);
+        for (var node : w.coordinator.snapshot(w.registry.portOwner(port)).graph().reservoirs())
+            if (node.id() == port) return node.state().pressure() - w.registry.registrations().get(id).spec().reactor().outletSet();
+        throw new AssertionError("no node for " + n);
+    }
+
+    /** Each nozzle's island. */
+    private static Map<ReactorCut.Nozzle, Long> islands(ReactorWorldClosureTest.Rig rig) {
+        var out = new java.util.EnumMap<ReactorCut.Nozzle, Long>(ReactorCut.Nozzle.class);
+        for (var n : ReactorCut.Nozzle.values()) out.put(n, rig.w().registry.portOwner(ReactorCut.identity(rig.id(), n, true)));
+        return out;
     }
 
     /** The cycle bookings (a take or a credit at one tick) of {@code logs} after {@code from}, by nozzle and tick. */
@@ -55,11 +76,12 @@ class ReactorCutTest {
      */
     @Test
     void aSaveCarriesTheReactorExactlyAndItsFactsRebuildIt() {
-        var rig = stepped();
+        var rig = stepped(10);
         var w = rig.w();
         long id = rig.id();
-        var x = w.registry.registrations().get(id).spec().reactor();
-        assertEquals(ReactorCut.STEP, x.inletStep(), "the step stands");
+        double held = step(w, id, ReactorCut.Nozzle.FEED);
+        assertTrue(held >= .5 * ReactorCut.STEP, "the inlet stands a step up: " + held);
+        assertEquals(0, w.registry.registrations().get(id).spec().reactor().inletStep(), "the step is the island's state, not a fact");
         var store = FluidCheckpointStore.memory();
         store.commit(store.prepare(new FluidCheckpointCodec.Checkpoint(w.entries()), java.util.Optional.of(w.ledger.snapshot()), w.ledger.onlineTick(), key -> key.on(w.model)));
         var before = w.ledger.reactor(id);
@@ -84,6 +106,7 @@ class ReactorCutTest {
             again.reactors();
             var restored = again.ledger.reactor(id);
             sameUnit(before, restored, route);
+            assertEquals(exact ? held : 0, step(again, id, ReactorCut.Nozzle.FEED), route + ": the step in force, or the registration's");
             if (exact) assertEquals(before.state().logs(), restored.state().logs(), route + ": the logs");
             else assertNull(restored.state(), route + ": the cycle state is dropped");
             // The cycles' takes and credits (a cycle's booking is at one tick), collected tick by tick: a loaded world may run a
@@ -102,6 +125,7 @@ class ReactorCutTest {
             var shownAgain = again.reactors.operation().shown(id);
             assertNotNull(shownAgain, route + ": it cycles");
             assertTrue(shownAgain.converting(), route + ": it converts: " + shownAgain);
+            assertEquals(held, step(again, id, ReactorCut.Nozzle.FEED), 1e-6, route + ": the drop keeps or finds its step");
             assertTrue(again.held.isEmpty(), route + ": no hold: " + again.held);
             assertEquals(0, again.reactors.overdrawn(), route + ": no account overdrawn");
             assertEquals(0, again.reactors.ahead(), route + ": no composition read ahead of a booking");
@@ -119,44 +143,43 @@ class ReactorCutTest {
     }
 
     /**
-     * The port steps on a ramp (plan T10): the feed valve raised from 0.5 to 5 kg/s by 0.5 kg/s every ten cycles (the drop passes 20 kPa, one step, near 3 kg/s). The bed's
-     * drop grows with the flow; the inlet ports move in 0.2 bar steps, each a registration revision (a recompile of the four
-     * lines), and only when the drop leaves its step by more than one step (half a step's hysteresis past the rounding). The
-     * edits are counted against the steps the drop crossed: at most one an edit, never back and forth, with no hold.
+     * The inlet ports' pressure on a ramp (fault 31 of batch 2026-12-23-test-world-hydroprocessing): the feed raised from 0.5 to
+     * 8 kg/s, 0.5 kg/s every ten cycles. The bed's drop grows with it, and the feed's, the hydrogen's and the quench's lines push
+     * against that much more: their port nodes rise in 0.2 bar steps, each only when the drop leaves its step by more than one, never back and
+     * forth. No step compiles an island: the hydrogen's, the quench's and the effluent's stay the same islands throughout, and the
+     * feed's is replaced by the valve's own edits alone. Moles, energy and tags close over every rung.
      */
     @Test
-    void thePortsStepOnARampWithoutChattering() {
-        var rig = ReactorWorldClosureTest.rig(true, 150);
+    void theInletPortsFollowTheBedsDropWithoutAnEdit() {
+        var rig = ReactorWorldClosureTest.rig(true, 600);
         var w = rig.w();
         w.runTo(3000);
         var op = rig.cuts().operation();
         var steps = new java.util.ArrayList<Double>();
         double drop = 0;
-        // the cycles the bed ran (review K3R-06's counter), less the worker's wall steps on each new table (W2R-14): one a cycle period while the unit converts
-        boolean enabled = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED;
-        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = true;
-        long cycles0 = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.sum(), from = w.ledger.onlineTick();
-        for (int k = 1; k <= 10; k++) {
-            var r = w.registry.registrations().get(rig.feedValve());
-            var v = (com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve) r.device().control();
-            var law = new com.wormzjl.icheme.science.fluid.network.FlowControl.ControlValve(com.wormzjl.icheme.science.fluid.network.FlowControl.ValveSource.MASS_FLOW,
-                    v.targetPressure(), .5 * k, v.volumeTarget(), v.sensor(), v.revision() + 1);
-            w.registry.submit(List.of(new WorldTopologyLedger.Edit(rig.feedValve(), new WorldTopologyLedger.Registration(r.device().withControl(law), r.spec(), r.revision() + 1))), w.ledger.nextIdentity(), null);
-            w.runTo(w.ledger.onlineTick() + 10L * ReactorOperation.CYCLE_TICKS);
-            double step = w.registry.registrations().get(rig.id()).spec().reactor().inletStep();
-            if (steps.isEmpty() || steps.getLast() != step) steps.add(step);
+        var before = islands(rig);
+        long revision = w.registry.registrations().get(rig.id()).revision();
+        for (int k = 1; k <= 16; k++) {
+            feed(rig, .5 * k);
+            w.runTo(w.ledger.onlineTick() + 2L * ReactorOperation.CYCLE_TICKS);
+            var after = islands(rig);
+            ReactorWorldClosureTest.close(rig, 8, "ramp at " + .5 * k + " kg/s");
+            assertEquals(after, islands(rig), "no island replaced between two edits, at " + .5 * k + " kg/s");
+            double step = step(w, rig.id(), ReactorCut.Nozzle.FEED);
+            // The feed's line, compiled anew by its valve's edit, rounds the drop itself; the hydrogen's keeps its step within the hysteresis.
+            assertEquals(step, step(w, rig.id(), ReactorCut.Nozzle.HYDROGEN), ReactorCut.STEP + 1e-6, "one bed: the two inlets within a step");
+            assertTrue(step(w, rig.id(), ReactorCut.Nozzle.QUENCH) <= step + 1e-6, "the quench enters below");
+            if (steps.isEmpty() || Math.abs(steps.getLast() - step) > 1) steps.add(step);
             var shown = op.shown(rig.id());
             drop = shown.readings() == null ? drop : shown.readings().pressureDrop();
-            System.out.println("REACTOR_RAMP feed=" + .5 * k + " flow=" + shown.feedKilogramsPerSecond() + " drop=" + drop + " step=" + step + " edits=" + op.stepEdits());
+            assertTrue(Math.abs(drop - step) <= 1.5 * ReactorCut.STEP, "the ports follow the drop: " + drop + " at " + step);
+            System.out.println("REACTOR_RAMP feed=" + .5 * k + " flow=" + shown.feedKilogramsPerSecond() + " drop=" + drop + " step=" + step);
         }
-        long cycles = com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedCycles.sum() - com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.bedWallSteps.sum() - cycles0, periods = (w.ledger.onlineTick() - from) / ReactorOperation.CYCLE_TICKS;
-        com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics.ENABLED = enabled;
-        System.out.println("REACTOR_RAMP steps=" + steps + " edits=" + op.stepEdits() + " bed cycles=" + cycles + " over " + periods + " cycle periods");
-        assertTrue(cycles >= periods - 1 && cycles <= periods + 1, "one bed cycle a period: " + cycles + " over " + periods);
-        assertTrue(steps.size() >= 2, "the ramp crosses a step: " + steps);
+        assertTrue(steps.size() >= 3, "the ramp crosses several steps: " + steps);
         for (int i = 1; i < steps.size(); i++) assertTrue(steps.get(i) > steps.get(i - 1), "the step only rises on a rising ramp: " + steps);
-        assertEquals(steps.size() - 1, op.stepEdits(), "one edit a step: " + steps);
-        assertTrue(Math.abs(drop - steps.getLast()) <= ReactorCut.STEP, "the last step within one step of the drop: " + drop + " " + steps);
+        var after = islands(rig);
+        for (var n : ReactorCut.Nozzle.values()) if (n != ReactorCut.Nozzle.FEED) assertEquals(before.get(n), after.get(n), n + "'s island stands through the ramp");
+        assertEquals(revision, w.registry.registrations().get(rig.id()).revision(), "no revision of the reactor");
         ReactorWorldClosureTest.sound(rig, "ramp");
     }
 

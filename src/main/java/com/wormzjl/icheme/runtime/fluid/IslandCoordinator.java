@@ -606,7 +606,7 @@ public final class IslandCoordinator {
      * rate is within the valves' deadband of the one its last plan read ({@link #portRead}) and, for an outlet that gives,
      * while the account covers another cycle at that rate and the generator keeps its makeup by the solver's own rule
      * ({@link PassiveStepSolver#stands}). An island at rest gives what it gave; the difference stays in the account until this
-     * says no. An inlet stands too while its valve is wide open and its line brings less than the new rate: open under either.
+     * says no. No port stands whose node the plan moves to another pressure. An inlet stands too while its valve is wide open and its line brings less than the new rate: open under either.
      */
     void portPlanned(@org.jetbrains.annotations.Nullable Long id,long node,boolean anew,long tick,java.util.function.Function<PassiveNetwork.Reservoir,PortPlan> plan) {
         owned();var island=id==null?null:islands.get(id);if(island==null)return;
@@ -616,9 +616,9 @@ public final class IslandCoordinator {
             if(!anew&&was!=null) {
                 var now=plan.apply(n);
                 // A plan of 0 closes the valve, however little it gave: an account that holds nothing covers no replay of a trace.
-                if(!UnitCut.moved(was,now.massTarget(),now.massTarget()>0?UnitCut.TRACE_KG/time().seconds(PortAccounts.CYCLE_TICKS):0)
+                if(now.holds(n)&&!UnitCut.moved(was,now.massTarget(),now.massTarget()>0?UnitCut.TRACE_KG/time().seconds(PortAccounts.CYCLE_TICKS):0)
                         &&(!(now.massTarget()>0)||now.moles()==null||now.taken()*(1+UnitCut.DEADBAND)<=1&&PassiveStepSolver.stands(n,now)))return;
-                if(now.moles()==null&&brought(island,node)*(1+2*UnitCut.DEADBAND)<now.massTarget())return;
+                if(now.moles()==null&&now.holds(n)&&brought(island,node)*(1+2*UnitCut.DEADBAND)<now.massTarget())return;
             }
             portWake(id,tick);return;
         }

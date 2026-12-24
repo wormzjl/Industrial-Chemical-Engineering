@@ -344,12 +344,17 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return plan;
     }
 
+    /** The pressure inlet {@code p}'s node moves to, Pa; NaN where it stands: a unit whose inlets follow a pressure drop says so. */
+    double inletPressure(UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        return Double.NaN;
+    }
+
     /** Port {@code p}'s plan over {@code seconds} from {@code start}, its unit's cycles run through there. */
     private PortPlan planned(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         var r = topology.active().get(p.unit());
         if (!p.generator()) {
             double target = intake(p, r, operation().nextCycle(p.unit()) - CYCLE_TICKS);
-            return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null);
+            return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
         return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), seconds, outletRate(p, start), true);
