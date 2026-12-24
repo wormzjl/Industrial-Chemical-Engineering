@@ -2015,6 +2015,9 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 | CPU time of U-300's hydrogen loop | 10.9 s | 5.6 s |
 | Networks held | 0 | 0 |
 
+- **The shared tick** (both units started, then 3,000 ticks at the clock's pace, `soak-beat.csv`; the server thread's time in the mod's part of a tick, by the tick's place in the 5 s): the tick on which every unit cycles takes 4.5 ms, at most
+  6.3 ms, of a tick's 50. It is not the longest: at 11.9 ms, at most 18.2, that is the tick which publishes the readings of U-400's hydrogen loop. A network's devices are presented together, each at its own place in the 5 s; this is as on `main`,
+  and grows with the network. All ticks of a cycle together take 42 ms of 5,000.
 - **Found with it, fixed:** a column did not save which cycle comes next. Loaded, it took the first one after the load, so a world saved while a cycle waited for its lines lost that cycle's products and duties. It reads the next cycle off
   its last logged levels now (`ColumnOperation.restore`); no saved field is new. Before, one save tick in some hundred could hit it.
 - **Results that moved:** the tick of a unit's cycle, so a transient's numbers. One pin: the cracking heat of the 700 K sump, 6.402096571e5 to 6.402459866e5 J/kg (+0.006 %; `ColumnTagsTest`). `EventPathWorld.assertKeptUp` allows a slice due at the very tick it
