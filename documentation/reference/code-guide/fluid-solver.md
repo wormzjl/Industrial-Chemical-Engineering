@@ -21,13 +21,13 @@ Under `src/main/java/com/wormzjl/icheme/science/fluid/`. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`solver/PhaseLayout`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java) | One node's unknowns and rows for a frozen phase set: variable encoding (`encode`, `decode`, `reactivate`), vessel and junction rows (`residual`, `equilibriumResidual`, `junctionClosure`), a vessel's closure with its Jacobian from the base state's tangents (`wallClosure`, its `differentiateEntries`), the wall row (`wallRow`, `Wall`, `rigid`, `bagVolume`), the kernel support of its evaluations (`support`, `carried`, `carriedState`), the atmosphere by height (`atmosphere`), Kahan `sum`; nested `Vanished` | 934 |
-| [`solver/SparseNewton`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java) | Damped Newton: the `Equations` contract, coloured FD or block Jacobian, chord reuse, line search, `Workspace` (forks share one LU storage per structure), `KeptFactors` (storages of solves on their own workspace), `Settings`, `Nonconvergence`, `ITERATIONS` | 444 |
+| [`solver/PhaseLayout`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/PhaseLayout.java) | One node's unknowns and rows for a frozen phase set: variable encoding (`encode`, `decode`, `reactivate`), the step bound of a closure (`amountStep`, `keepTraces`), vessel and junction rows (`residual`, `equilibriumResidual`, `junctionClosure`), a vessel's closure with its Jacobian from the base state's tangents (`wallClosure`, its `differentiateEntries`), the wall row (`wallRow`, `Wall`, `rigid`, `bagVolume`), the kernel support of its evaluations (`support`, `carried`, `carriedState`), the atmosphere by height (`atmosphere`), Kahan `sum`; nested `Vanished` | 970 |
+| [`solver/SparseNewton`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/SparseNewton.java) | Damped Newton: the `Equations` contract, coloured FD or block Jacobian, chord reuse, line search, `Workspace` (forks share one LU storage per structure), `KeptFactors` (storages of solves on their own workspace), `Settings`, `Nonconvergence`, `ITERATIONS` | 481 |
 | [`solver/StepPhaseRules`](../../../src/main/java/com/wormzjl/icheme/science/fluid/solver/StepPhaseRules.java) | Static phase rules of a step on the model they judge: `phaseCheck` (with `tpSeed` and a vessel's `crossing`) and a pipe junction's own split `junctionSplit` | 174 |
 | [`linalg/SparseLuSolver`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/SparseLuSolver.java) | Sparse LU on `UpLookingLu`: `Ordering` (RCM), equilibration, backward-error check, `Storage` (one worker's LU and buffers, refilled in place), `Factorization`, `SolveFailure` | 310 |
-| [`linalg/UpLookingLu`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/UpLookingLu.java) | The mod's own column-by-column (Gilbert-Peierls) LU with row pivoting, bit for bit EJML 0.44's `LuUpLooking_DSCC` without a fill-reducing permutation; keeps each column's reach while the pattern and the earlier pivots repeat; `searches()` | 278 |
+| [`linalg/UpLookingLu`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/UpLookingLu.java) | The mod's own column-by-column (Gilbert-Peierls) LU with row pivoting, bit for bit EJML 0.44's `LuUpLooking_DSCC` without a fill-reducing permutation; keeps each column's reach while the pattern and the earlier pivots repeat; `searches()` | 279 |
 | [`linalg/SparseMatrix`](../../../src/main/java/com/wormzjl/icheme/science/fluid/linalg/SparseMatrix.java) | Immutable CSC matrix | 66 |
-| [`diagnostics/SolverDiagnostics`](../../../src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java) | Opt-in process-wide counters and timers, off by default (`phaseSeeds`, `phaseRefusals`, `luColumnsFactored`, `luReachSearches`, `jacobianTangentsBuilt`, `jacobianExactColumns`, `junctionCrystalSettles` and the flow valve's `valveModeChanges`, `valveFailureOpenings`, `valveBalanceRestarts`, `flowValveSolves`, `flowValvePasses` among them) | 362 |
+| [`diagnostics/SolverDiagnostics`](../../../src/main/java/com/wormzjl/icheme/science/fluid/diagnostics/SolverDiagnostics.java) | Opt-in process-wide counters and timers, off by default (`phaseSeeds`, `phaseRefusals`, `luColumnsFactored`, `luReachSearches`, `jacobianTangentsBuilt`, `jacobianExactColumns`, `junctionCrystalSettles` and the flow valve's `valveModeChanges`, `valveFailureOpenings`, `valveBalanceRestarts`, `flowValveSolves`, `flowValvePasses` among them) | 381 |
 | [`SolverOwnership`](../../../src/main/java/com/wormzjl/icheme/science/fluid/SolverOwnership.java) | Exclusive-use latch of a workspace that outlives a job: `confinedToCurrentThread`, `released`, `acquire`, `release`, `check` | 43 |
 
 ## Main flow
@@ -47,7 +47,7 @@ Inside each evaluation, `PhaseLayout.decode` turns a node's unknowns into a `Flu
 ## Contracts
 
 - **Every production solve takes `ITERATIONS` at most**: the pass, the polish, a vessel's closure, a junction's or a vessel's split, the crystal joint closure. The balance's own Newton has literal limits ([fluid-step.md](fluid-step.md)).
-- **`Nonconvergence`** carries the last iterate and an optional `ThermoHold` (`phaseHold()`); `at(node)` attaches the node. A singular Jacobian and one with a non-finite entry both fail the iterate as a `Nonconvergence` at its point, the workspace invalidated. A trial outside `NumericalBox` or with no equation-of-state root (`HydrocarbonModel.RootAbsent`) is a plain `IllegalArgumentException`: a rejected trial, never a hold.
+- **`Nonconvergence`** carries the last iterate and an optional `ThermoHold` (`phaseHold()`); `at(node)` attaches the node. A singular Jacobian and one with a non-finite entry both fail the iterate as a `Nonconvergence` at its point, the workspace invalidated. A trial outside `NumericalBox` or with no equation-of-state root (`HydrocarbonModel.RootAbsent`) is a plain `IllegalArgumentException`: a rejected trial, never a hold. A refusal of the start itself leaves the Newton; the pass loop answers a `RootAbsent` there with a new seed ([fluid-step.md](fluid-step.md)).
 - **A layout is evaluated by one thread at a time.** It keeps row scratch (`slotTotals`, `slotFugacities`, `slotLogs`, `slotSeen` of `equilibriumResidual`; a junction's `totals` and `junctionSolidTarget`).
 - **LU storages live with the island's retained handle** (`RetainedSolver`, [runtime-engine.md](runtime-engine.md)) across steps and jobs, one per matrix role and structure, so a factorization of a structure the island has seen reuses its arrays and each column's kept reach while the pivots repeat:
   - the step Newton: one storage per active-set structure (`SparseNewton.Workspace.Shared`, shared by the structure's fork family; four structures kept);
@@ -83,7 +83,7 @@ Inside each evaluation, `PhaseLayout.decode` turns a node's unknowns into a `Flu
 | `AIR_DENSITY`, `SEA_LEVEL` | the atmosphere's fall with height | `PhaseLayout` |
 | `LOG_READ_SPAN` | the span a log unknown is read over | `PhaseLayout` |
 | `TRACE_DIFFERENCE_GUARD` | the guard of a trace's difference | `PhaseLayout` |
-| `TRACE_CLAMP_FRACTION`, `BALANCE_RESOLUTION` | the step's trace floor; the finest balance-row scale (1e-5 of a node) | `PhaseLayout` |
+| `TRACE_CLAMP_FRACTION`, `TRACE_RETENTION`, `BALANCE_RESOLUTION` | the trace floor of the step and the closures; the share an amount keeps in one step (0.01); the finest balance-row scale (1e-5 of a node) | `PhaseLayout` |
 | `MAXIMUM_BACKWARD_ERROR` | the LU's backward-error bound | `SparseLuSolver` |
 
 ## Formats
@@ -95,7 +95,7 @@ None. The LU storages and Newton workspaces are never saved.
 | Rule | Test |
 |---|---|
 | The Newton, its structural reuse | `SparseNewtonTest` |
-| Node layout and rows | `PhaseLayoutTest`, `TraceTruncationLayoutTest`, `TraceBalanceScaleTest` (the balance-row floor), `DirectLiquidJacobianRowsTest` |
+| Node layout and rows | `PhaseLayoutTest`, `TraceTruncationLayoutTest`, `TraceBalanceScaleTest` (the balance-row floor), `DirectLiquidJacobianRowsTest`; the closures' trace floor: `TraceVesselClosureTest` |
 | The block Jacobian and the tangents | `BlockJacobianEquivalenceTest`, `HydrocarbonTangentTest`, `WallClosureJacobianTest` (the vessel closure's) |
 | The LU, bit for bit against EJML on step matrices, random patterns and three singular ones | `UpLookingLuParityTest` (takes the step matrices from `SparseLuSolver.observer`, null outside it) |
 | The kept LU storages | runtime `KeptLuStorageTest` |
@@ -113,4 +113,4 @@ EJML is a test dependency of the parity gate only; the jar keeps EJML's Apache-2
 - **`SolverDiagnostics` is measurement, never state.** Its counters are off by default and process-wide.
 - **The block sweep is not exact, except where an entry has its closed form** (a junction's mixing and normalization rows, every node's equilibrium rows). A forward difference misses an entry by 1e-7 to 1e-5 of itself, which the equilibrium rows cannot afford: along a direction that scales a small phase their entries of order 1 cancel. A perturbed node's phases are first order in volume, enthalpy, heat capacity and ln phi (exact in T, P, amounts and water's share); a column whose composition shift passes `FluidThermodynamics.TANGENT_COMPOSITION_STEP` takes the exact phase. The Newton reaches the same root. The same holds for the vessel closure's Jacobian: a closure that iterates ends within its tolerance at the same root, in other last digits than differences gave.
 
-**Snapshot:** `1f73b7dd7`, 2026-12-08. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.
+**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).

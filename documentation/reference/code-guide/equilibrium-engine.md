@@ -40,21 +40,21 @@ this chapter. Lines at the snapshot.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`FluidTpEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/FluidTpEquilibrium.java) | The façade: `tp`, `ph`, `uv` (also the warm start `uv(request, workspace, hintT, hintP)`), the checks (`contractChecks`, `implementationChecks`, `outsideBox`), `evaluateTp`, the grading (`graded`, `outsideData`, `crystalCeiling`), the onsets' entries, `anchoredCrystal`, `pureBandBox`, the answer inspectors and builders the stages share (`fluidChemicalPotential`, `holdsLiquid`, `converged`, `expand`, `diagnostics`, `unsupported`, `single`), the constants; nested `Settings` (`DEFAULT`), `Workspace` (holds the two `BracketSearch`es `search` and `inner`) and `Feed`; one instance each of `CrystalSet`, `CriticalBand`, `DryCore`, `CrystalEquilibrium`, `BalanceSteps`, `CrystalOnsets`, `SpecificationSearch`, built at the end of the constructor in that order | 940 |
-| [`DryCore`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/DryCore.java) | The TP answer of one feed without crystals, on the `Feed` it is handed: `solveDry`, `hydrocarbon` (composition, stability test and its longer-budget repeat, dispatch to `ThreeSlotFlash` or `TwoPhaseFlash`, the carried restatements), `feedStability`, `stabilityOf`, `threeSlotFeed`; answers `singlePhase` (`singleClassification`, `singleLabel`), `merged`, `twoPhaseResult`, `threePhaseResult`, `failed`. Builds the longer-budget test, the polar list, `CarriedCrystals` and both flashes | 335 |
-| [`TwoPhaseFlash`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/TwoPhaseFlash.java) | The two-slot split: `twoPhase` (two attempts, the second from Wilson's K), substitution with Rachford-Rice in the minor phase's fraction (`split`), the Newton finish (`newtonFinish`, `shiftedSolve`), `finishSplit` (products, merge, product re-check, `ownSplit`); `lowerGibbsRoot`, `differentiatePhase` (shared with the three-slot system) | 691 |
-| [`ThreeSlotFlash`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/ThreeSlotFlash.java) | Three fluid phases as one system: `threeSlot` (seeds, the audit and its one reseed), `slotSubstitution`, `slotFractions` (Michelsen's multiphase Rachford-Rice), `slotNewton`, `slotOutcome`; nested `Slots` (the workspace's scratch) | 798 |
+| [`FluidTpEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/FluidTpEquilibrium.java) | The façade: `tp`, `ph`, `uv` (also the warm start `uv(request, workspace, hintT, hintP)`), the checks (`contractChecks`, `implementationChecks`, `outsideBox`), `evaluateTp`, the grading (`graded`, `outsideData`, `crystalCeiling`), the onsets' entries, `anchoredCrystal`, `pureBandBox`, the answer inspectors and builders the stages share (`fluidChemicalPotential`, `holdsLiquid`, `converged`, `expand`, `diagnostics`, `unsupported`, `single`), the constants; nested `Settings` (`DEFAULT`), `Workspace` (holds the two `BracketSearch`es `search` and `inner`) and `Feed`; one instance each of `CrystalSet`, `CriticalBand`, `DryCore`, `CrystalEquilibrium`, `BalanceSteps`, `CrystalOnsets`, `SpecificationSearch`, built at the end of the constructor in that order | 947 |
+| [`DryCore`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/DryCore.java) | The TP answer of one feed without crystals, on the `Feed` it is handed: `solveDry`, `hydrocarbon` (composition, stability test and its longer-budget repeat, dispatch to `ThreeSlotFlash` or `TwoPhaseFlash`, the carried restatements), `feedStability`, `stabilityOf`, `productStability`, `threeSlotFeed`; answers `singlePhase` (`singleClassification`, `singleLabel`), `merged`, `twoPhaseResult`, `threePhaseResult`, `failed`. Builds the longer-budget test, the polar list, `CarriedCrystals` and both flashes | 367 |
+| [`TwoPhaseFlash`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/TwoPhaseFlash.java) | The two-slot split: `twoPhase` (two attempts, the second from Wilson's K), substitution with Rachford-Rice in the minor phase's fraction (`split`), the Newton finish (`newtonFinish`, `shiftedSolve`), `finishSplit` (products, merge, product re-check, `ownSplit`); `lowerGibbsRoot`, `differentiatePhase` (shared with the three-slot system) | 703 |
+| [`ThreeSlotFlash`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/ThreeSlotFlash.java) | Three fluid phases as one system: `threeSlot` (`slotSystem`: seeds, the audit and its one reseed; once more with the vapour's slot held), `slotSubstitution`, `slotFractions` (Michelsen's multiphase Rachford-Rice), `slotNewton`, `slotOutcome`; nested `Slots` (the workspace's scratch) | 856 |
 | [`CarriedCrystals`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/CarriedCrystals.java) | Carried crystals under `FLUID_CARRYING_CRYSTALS`: the trial filter `carriedTrial` with `crystalLean`, `supersaturated`, `crystalRich`; the restated split `carriedSplit`; the stand-in held out `beyondStandIn`; `CARRIED_SHARE` | 199 |
 | [`CriticalBand`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/CriticalBand.java) | The declared critical band: `inBand`, `bandReason` | 42 |
 | [`EquilibriumRequest`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/EquilibriumRequest.java) | Record: `Specification` (TP, PH, UV), two values (K and Pa; Pa and J; J and m³), species (the contract basis), amounts, competition | 71 |
-| [`EquilibriumResult`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/EquilibriumResult.java) | The answer: `Status`, `UnsupportedReason`, `Classification`, `FailureKind`, `PhaseAmounts`, `coexisting`, `Coverage`, `CoverageGrade`, `Deposition`, `Diagnostics`; aggregates `enthalpy`, `internalEnergy`, `volume`, `conservationDefect` | 507 |
+| [`EquilibriumResult`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/EquilibriumResult.java) | The answer: `Status`, `UnsupportedReason`, `Classification`, `FailureKind`, `PhaseAmounts`, `coexisting`, `Coverage`, `CoverageGrade`, `Deposition`, `Diagnostics`; aggregates `enthalpy`, `internalEnergy`, `volume`, `conservationDefect` | 508 |
 | [`PhaseContract`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseContract.java) | What a package promises: basis, `WaterParticipation`, qualified competitions, water-chemistry species, `PhaseDomain`, fluid coverage, `ThermoIdentity`; `resolve`, `qualifies`, `crystalCompetition`, `waterIndex` | 93 |
 | [`PhaseCompetition`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseCompetition.java) | `FLUID_ONLY`, `FLUID_AND_CRYSTALS` (resolved by the contract to the package's set), `FLUID_CARRYING_CRYSTALS`; `withCrystals`, `carried()` | 74 |
 | [`PhaseDomain`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseDomain.java) | The package envelope used for grading (`of`, four numbers the caller reads from the catalog; `open`); `covers` | 59 |
 | [`PackageBinding`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PackageBinding.java) | The catalog factories, the only class of the package that reads `MaterialCatalog`: `equilibrium`, `derivedEquilibrium`, `contract`, `derivedContract`, `derivedBasis`, `admittedCrystals`, `evaluator`, `fromPackage`, `derivedEvaluator`, `crystal`, `identity` | 305 |
-| [`CubicPhaseEvaluator`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/CubicPhaseEvaluator.java) | Fluid family `pr78_translated_v1` (`FAMILY`): the translated PR78 at the state pressure for every root (`TranslatedCubic.residualOnly`), one `IdealGasFunction` per component; the derived family `DERIVED_FAMILY` (pairs from `DerivedPairs`, water untranslated, `WaterShare` on the balance book); `fill`, `waterComponent()`, `derivation()`, `Workspace.carry` | 293 |
+| [`CubicPhaseEvaluator`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/CubicPhaseEvaluator.java) | Fluid family `pr78_translated_v1` (`FAMILY`): the translated PR78 at the state pressure for every root (`TranslatedCubic.residualOnly`), one `IdealGasFunction` per component; the derived family `DERIVED_FAMILY` (pairs from `DerivedPairs`, water untranslated, `WaterShare` on the balance book); `fill`, `waterComponent()`, `derivation()`, `Workspace.carry` | 308 |
 | [`WaterShare`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/WaterShare.java) | Water's own share of h, s and v in a phase of the cubic, never in g or ln phi: `x_w W L + x_w² (1 − W) G`, the liquid gap L to IF97 Region 1, the gas gap G to `SteamVirial`, the weight W a C2 quintic of v/b; its fades and continuation below the triple point; `REVISION` | 338 |
-| [`PhaseState`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseState.java), [`PhaseDerivatives`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseDerivatives.java), [`PhaseAmounts`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseAmounts.java) | Caller-owned phase state: the cubic's book (g, ln phi) and the balance book (h, s, v with water's share: `shareEnthalpy`, `shareEntropy`, `shareVolume`, `balanceInternalEnergy`, `balanceVolume`), the root's identification inputs (`setIdentification`, `traits`); first derivatives at fixed composition; one phase of a result on the shared basis, with its `traits` | 263, 99, 62 |
+| [`PhaseState`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseState.java), [`PhaseDerivatives`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseDerivatives.java), [`PhaseAmounts`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseAmounts.java) | Caller-owned phase state: the cubic's book (g, ln phi) and the balance book (h, s, v with water's share: `shareEnthalpy`, `shareEntropy`, `shareVolume`, `balanceInternalEnergy`, `balanceVolume`), the root's identification inputs (`setIdentification`, `traits`); a trial's balance volume may be negative, an answer's phase must have a positive one (`PhaseAmounts`); first derivatives at fixed composition; one phase of a result on the shared basis, with its `traits` | 263, 99, 62 |
 | [`ThermoIdentity`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/ThermoIdentity.java) | The identity of the numbers: package revision, evaluator family, spine revision, water part; `revision()`; `NO_SPINE`, `NO_WATER`, `WATER_IN_EOS_FORMULATION` | 80 |
 | [`PhaseKind`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/PhaseKind.java), [`WaterParticipation`](../../../src/main/java/com/wormzjl/icheme/science/thermo/phase/WaterParticipation.java) | `VAPOR`, `LIQUID`, `FLUID`, `SOLID`; water `NONE` or `IN_EQUATION_OF_STATE` | 24, 24 |
 
@@ -78,7 +78,7 @@ The crystal and search classes of the same package (`CrystalSet`, `CrystalEquili
 3. **TP.** `outsideBox` answers `NOT_CONVERGED` (`OUTSIDE_BOX`) outside the box. `evaluateTp` dispatches to
    `DryCore.solveDry` (fluid only, or the carried request) or `CrystalEquilibrium.solveWithCrystals`.
    - `DryCore.hydrocarbon`: `feedStability` (the `TangentPlaneStability` test; an `UNRESOLVED` verdict is repeated once
-     with `UNRESOLVED_STABILITY_BUDGET_FACTOR` times the budget); stable: `singlePhase`; unstable: `ThreeSlotFlash.threeSlot`
+     with `UNRESOLVED_STABILITY_BUDGET_FACTOR` times the budget, a product's too); stable: `singlePhase`; unstable: `ThreeSlotFlash.threeSlot`
      when a polar compound is present, else `TwoPhaseFlash.twoPhase`; then `merged`, `twoPhaseResult` or
      `threePhaseResult`.
    - Under `FLUID_CARRYING_CRYSTALS`, the stability tests are filtered and the splits restated (`CarriedCrystals`).
@@ -141,7 +141,7 @@ a stand-in of crystal species only in the liquid slot; a vapour beside a methane
 liquid, supersaturated. Ice's stand-in is supercooled water in the aqueous liquid.
 
 - The filter (`carriedTrial`, a `TangentPlaneStability.TrialFilter` in every stability test of the feed and of both
-  products, `stabilityOf`) excludes a stationary dense trial when a crystal species is over `CARRIED_SHARE` of the trial
+  products, `stabilityOf`, `productStability`) excludes a stationary dense trial when a crystal species is over `CARRIED_SHARE` of the trial
   or of the tested phase, that phase is dense or a split's product, and it is supersaturated by the deposit test's own
   sign (`supersaturated`); and the dense supersaturated phase with the crystal species taken out (`crystalLean`). A feed
   on a vapour root is never filtered; above the triple point nothing is supersaturated. A feed of the three-slot system
@@ -185,17 +185,23 @@ fixtures, warm starts and factorizations.
   Q(β) = Σ β_k − Σ z_i ln(Σ_k β_k/phi_ik) (`slotFractions`), then substitution on the stacked ln phi and the Newton
   finish (`slotNewton`). Seeds: Wilson's vapour, Wilson's liquid of the non-polar compounds (water at the trace), the
   water-rich liquid. An absent slot is watched until it stays absent; two coinciding slots are one. A failed audit
-  reseeds an absent slot once; a second failure is `UNSTABLE_PRODUCT`. Every other feed keeps the two-slot path.
+  reseeds an absent slot once; a second failure is `UNSTABLE_PRODUCT`. Where the system failed and an audit's trial stood
+  on the vapour root (`vapourLost`: near a dew point the vapour's slot can fall on the liquid root), it is solved once more
+  with the first slot held on that root. After the Newton finish the substitution also ends where the changes, weighed by
+  their phases' fractions, meet the tolerance and none is over `SETTLED_LN_PHI`. A substitution that swings back is
+  shortened (`SubstitutionAcceleration.undoes`). Every other feed keeps the two-slot path.
 - **Products' check** (`DryCore.productStability`, `TangentPlaneStability.product`): the products of a split share one
-  tangent plane, so a trial from one that comes within `trivialDistance` of another ends there, the pure compounds'
-  trials run for the first product only, and the three-slot audit stops at the first product proved unstable.
+  tangent plane, so a trial from one that comes within `trivialDistance` of another ends there, the trials
+  after Wilson's two (the pure compounds' or the water-rich one) run for the first product only, and the three-slot audit stops at the first product proved unstable.
 - **Merge and labels**: a split with Σ z_i (ln K_i)² < `mergeTieLine` and molar volumes within `mergeVolumeGap` is one
   fluid (`SINGLE_FLUID`); otherwise both products are re-tested. Of two fluid phases the denser by mass (mean molar mass over molar
   volume, `CubicPhaseEvaluator.liquidOfTwo`, the one rule of every split, `DryCore` and `CarriedCrystals` alike) is
-  `LIQUID`, the other `VAPOR`; two liquids keep their order by molar volume. Two
+  `LIQUID`, the other `VAPOR`; two liquids keep their order by molar volume. Of three fluid phases
+  the one of least mass density is `VAPOR`, not the one of largest molar volume: above about 8 MPa a heavy oil's exceeds
+  hydrogen's (`DryCore.threePhaseResult`). Two
   liquid-like products denser than the cubic's critical volume, outside the band, are `LIQUID_LIQUID`. A one-root
   single phase is labelled by PIP; a pure component above its critical point is `SUPERCRITICAL_FLUID`. Phases are
-  listed lightest first, then the crystals. Every fluid `PhaseAmounts` carries the `PhaseTraits` of its root
+  listed the vapour first, then the liquids by falling molar volume, then the crystals. Every fluid `PhaseAmounts` carries the `PhaseTraits` of its root
   (`CubicPhaseEvaluator.fill` stores Z, a, b, da/dT through `PhaseState.setIdentification`), with the attraction
   `a/(b R T)`, `supercriticalIsotherm()` and `reducedDensity()` for the network's laws; the label sites still call
   the evaluation forms of `PhaseIdentification`.
@@ -225,7 +231,7 @@ The engine saves nothing. Its identity (`ThermoIdentity`) keys the network's sav
 |---|---|---|
 | Any engine change | the package | `EngineDigestTest` (about 430 TP, PH, UV and onset requests on nine engines, one line of raw bits each, against `src/test/resources/thermo/engine-digest.txt`; record with `ICHEME_ENGINE_DIGEST_RECORD=true`, which writes `build/engine-digest.txt`) |
 | Flash, Newton finish, merge, band, two liquids | `TwoPhaseFlash`, `CriticalBand`, `DryCore`, `pureBandBox`, `Settings` | `FluidTpEquilibriumTest`, `FluidTpEquilibriumP3Test` |
-| Three fluid phases | `ThreeSlotFlash`, `DryCore` (`threeSlotFeed`, `threePhaseResult`) | `AqueousEquilibriumTest` (with `kernelEvaluationsRecorded`), `AqueousNetworkGatesTest`, `WetGasGatesTest` |
+| Three fluid phases | `ThreeSlotFlash`, `DryCore` (`threeSlotFeed`, `threePhaseResult`) | `AqueousEquilibriumTest` (with `kernelEvaluationsRecorded`), `AqueousNetworkGatesTest`, `WetGasGatesTest`, `PhaseNamingTest`, `SteamWithATraceOfOilTest`, `SwingingSubstitutionTest` |
 | Stability as the engine uses it | `DryCore.feedStability`, `TangentPlaneStability` | `TangentPlaneStabilityTest`, `WetGasGatesTest.naphthaBesideSteamCondensesAtItsOwnPartialPressure` |
 | Water's share | `WaterShare`, `PackageBinding.derivedEvaluator`, `PhaseState` | `WaterShareTest`, `AqueousEquilibriumTest`, `SteamVirialTest` |
 | Labels and traits | `PhaseIdentification`, `PhaseState.traits`, `CubicPhaseEvaluator.fill` | `PhaseTraitsTest`, `FluidTpEquilibriumP3Test` (`singlePhasesAreLabelledByThePhaseIdentificationParameter`, `hotGasesAreVapourLikeOverTheGrid`) |
@@ -259,4 +265,4 @@ boundary). Qualification families `science/thermo/qualification` (G3F1..G3F10, G
 - `IdealGasFunction` states a formation datum, but a spine-less package's `CoefficientIdealGas` sits on the network's
   sensible datum; a crystal anchored to such a family (CO2-I and ice in `icheme:refinery`) is on that datum too.
 
-**Snapshot:** `87669b815`, 2026-11-24.
+**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
