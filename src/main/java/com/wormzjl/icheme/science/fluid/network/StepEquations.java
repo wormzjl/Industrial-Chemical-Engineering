@@ -1194,6 +1194,13 @@ final class StepEquations implements SparseNewton.Equations {
         for(var bundle:cachedPrepared)if(bundle!=null)bundle.retire();
         for(var bundle:probePrepared)if(bundle!=null)bundle.retire();
     }
+    /** The nodes this pass's start asks for a phase the equation of state has no root for ({@link PhaseActiveSet#rootless}). */
+    BitSet rootless() {
+        var nodes=new BitSet(layout.length);double[] x=initial();
+        for(int i=0;i<layout.length;i++)if(layout[i]!=null)
+            try{layout[i].decode(x,offsets[i]);}catch(com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.RootAbsent absent){nodes.set(i);}
+        return nodes;
+    }
     /** Brings the per-node decode cache up to {@code x}; the residual reads the arrays directly. */
     private void decode(double[] x) {
         if(hasWeirs)for(int edge=0;edge<weirOffsets.length;edge++)for(int end=0;end<2;end++)if(weirOffsets[edge][end]>=0)weirValues[edge][end]=x[weirOffsets[edge][end]];

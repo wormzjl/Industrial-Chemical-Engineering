@@ -682,7 +682,7 @@ public final class PassiveStepSolver {
         // Decision D54: the vessels this solve has found running dry within the step (a failed Newton drove what they hold to
         // nothing); each pass solves them as junctions holding their stock (emptyingGraph), null while there is none.
         // A vessel a converged pass has confirmed as emptying is not released again within the solve ({@link PhaseActiveSet#keptEmptying}).
-        var original=graph;boolean[] emptying=null,emptied=new boolean[graph.reservoirs().size()],flashedNodes=new boolean[graph.reservoirs().size()];
+        var original=graph;boolean[] emptying=null,emptied=new boolean[graph.reservoirs().size()],flashedNodes=new boolean[graph.reservoirs().size()],relaid=new boolean[graph.reservoirs().size()];
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
@@ -732,6 +732,16 @@ public final class PassiveStepSolver {
             // the tolerance a small headspace used to impose on the whole island.
             double tolerance=NEWTON_TOLERANCE;
             try{numerical=SparseNewton.solve(equations,equations.initial(),new SparseNewton.Settings(SparseNewton.ITERATIONS,tolerance,1e-6,24),checkpoint,workspace);}
+            // Batch 2026-12-23-test-world-hydroprocessing, fault 43: a refusal that leaves the Newton is its first evaluation's (a
+            // trial's or a column's only backtracks). The start asks a node for a liquid the equation of state does not have: a drum
+            // of hydrogen reached by its first oil converged, the oil's heavy components held out of the gas, on 3.8 mol of a "liquid"
+            // 99 % hydrogen, and the components let back into the gas left that liquid hydrogen alone. Such a node starts at the flash
+            // of what it holds, once in a solve ({@link PhaseActiveSet#rootless}).
+            catch(com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.RootAbsent absent) {
+                var laid=phaseSet.rootless(graph,seeds,equations.rootless(),relaid,checkpoint);
+                if(laid==null)throw absent;
+                seeds=laid;continue;
+            }
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
@@ -771,7 +781,7 @@ public final class PassiveStepSolver {
                     int refuted=proposal.phases()&FluidThermodynamics.collapsing(proposal.seed(),iterate.get(proposal.node()),PhaseActiveSet.rigid(graph.reservoirs().get(proposal.node())),PhaseActiveSet.open(graph.reservoirs().get(proposal.node())));
                     if(refuted!=0){foldedPhases[proposal.node()]|=refuted;phasesRefused.add(graph.reservoirs().get(proposal.node()).id());SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
                 }
-                var changedSeeds=phaseSet.foldedIterate(graph,iterate);
+                var changedSeeds=phaseSet.foldedIterate(graph,seeds,iterate);
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);

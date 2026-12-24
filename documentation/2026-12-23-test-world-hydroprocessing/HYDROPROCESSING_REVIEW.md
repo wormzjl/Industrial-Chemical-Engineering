@@ -700,6 +700,8 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 - **Case (p2a-u300):** nitrogen with wash water at 13.5 K and 131 bar has no answer, and the flash behind a heat side's curve stood outside the fill's `try`. No line there holds nitrogen: a fitting shows it before it is filled (read; not traced in the game).
 - **Form:** the fill goes down the flow, so it is not mixed from such a fitting; and a flash that is refused, curve or mixture, leaves the fitting as it is.
+- **Since fault 34's fix (`7659a910e`) that flash has an answer.** The test keeps the case and no longer asks for a refusal first (`aFillEndsAtASideNearAbsoluteZero`). No wall between 0.001 and 100,000 K gives that stream a side without a
+  curve now, so the guard for a refused flash stands without a case that reaches it.
 - **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved. With the batch branch's `c06078958` merged: 3,884, all pass; the let-down's 4.8 s 8.4 M, the discharge line's 0.77 M.
 
 ### The 68 watch seeds, once, on this tree (`b96f15c24`: faults 30, 33, 42, the fills, the batch to `c06078958`; without 25, 29 and 34)
@@ -715,6 +717,57 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Coking 118** ends as before, with no hold, but took 183 s of worker time against 27 to 47 in three earlier runs (indicative), while the other long seeds took less. In the same set the refused phase trials went from 1,775 to 4,845 on fewer
   phase seeds, the Newton iterations did not move. Candidate, not proven: `StartSeeds.near` (`c06078958`) no longer asks the phases of a fitting whose mixture moved by less than 1e-3, so one on its phase line is
   settled by refused trials in the pass. Counters by seed are not recorded.
+
+### Fault 43, fixed: the first oil into a drum of hydrogen
+
+- **Case (the parent's capture, U-400 alone, tick 9088, island 1280):** oil comes into a line and a 27 m3 drum full of hydrogen. The rebuilt island's first slice is one tick, 0.2 s; it held there and at every
+  shorter step, 100 ticks at a time, while 1 s, 5 s and 18.8 s solved. The capture was replayed on this branch with the column thread's fixes to `fa8b66185` laid over it: the same holds, the same texts.
+- **Expected:** the five fittings of the line hold about 10 kg of hydrogen each. In 0.2 s they keep nearly all the oil; 0.03 mol of liquid reach the drum, by a flash of what it then holds.
+- **What the code did (measured, pass by pass):**
+  - The drum is laid out for the whole flow's oil, 38 mol at 0.2 s and in proportion below. Newton empties it: 0.17 mol, or 0.004 mol at 0.1 s, and stalls. The vanishing rule should fold such a liquid, but it compared it with
+    the step's start, which held none, so it never fired.
+  - Or the pass converges on a false liquid: 3.8 mol, 98.9 % hydrogen, 8.6 times its co-volume (a real one here: 1.05), a liquid by 0.1 % of the test. Hydrogen is the only component it shares with the gas, since the heavy ones are
+    held out of the gas as traces. Let back into the gas for the next pass they leave it, the rest has no liquid root, the first evaluation is refused, and the whole step with it.
+- **Form, two rules in the pass loop, no threshold added:**
+  - `PhaseActiveSet.foldedIterate`: a phase the step's start does not hold is judged from the pass's seed, which laid it out.
+  - `PhaseActiveSet.rootless`: a pass whose first evaluation finds no root starts again with those nodes at the flash of what they hold, once a node and solve; a second refusal refuses the step as before. It acts only where the step was
+    refused before.
+- **Measured (accepted / refused substeps):** 0.2 s: held, now 7/6. 1 s 2/2, 5 s 8/5, 18.8 s 11/5, as before.
+- **Tried and left out:** laying every fitting and drum out for its stock and what arrives, in one sweep. The drum's start fell from 38 to 2.6 mol, but the false liquid stood, and 1 s went from 2/2 to 10/9, 18.8 s from 11/5 to 15/11.
+- **Tests:** `FirstOilTest` (the line and two drums, 1.8 and 5 % oil, at 0.05, 0.2, 1 and 18.8 s: no refused step, no liquid of hydrogen, exact balances). With the batch to `fa6da1a25` merged (`7025b84d3`): 5,448 affected tests, all pass but the cold side's above, whose
+  precondition had gone; corrected, it passes. No reference moved by this fix.
+- **Beside the refusal memory (`9edca2f54`):** no contradiction (read). It records a proposed phase that a failed Newton refuted, before the fold here is asked; `rootless` acts only where a first evaluation throws, and leaves the proposal standing.
+- **U-400 whole is not run with it here.** The column thread's failure at the first oil (a bed at 431 C on `e83fbe4bf`) shows the same picture in its log at t=9,200: the separator island's flows undefined, K-401's suction at 53 bar.
+
+### Four watch seeds, once each, with fault 43 and the batch to `fa6da1a25` (`4de79e44f`): all four hold, at the ticks of the run before
+
+| Seed | Tick, `main` 0.44.10 | Tick now | Hold's text now |
+|---|---|---|---|
+| cold 226 | 2705 | 2705 | Substep refinement exhausted: Newton iteration limit at residual 0.593 |
+| cold 514 | 2421 | 2421 | Interval substep limit: 0.06 of 0.8 s advanced, 925 accepted, 99 rejected; last, a line search stalled at 1.00001e-11 |
+| cold 431 | none | 4985 | the specified volume 1.0 m3 lies in a step of V(P) at 157.17135 K between 1,415,245.4094908 and 1,415,245.4094991 Pa |
+| coking 621 | 2179, another text | 1554 | Newton iteration limit at residual 5.88e-9 |
+
+Fault 29's fix is on this tree and does not cure cold 431: the candidate above is wrong. No mechanism is traced for any of the four, and none is cured here.
+
+Cold 226, cold 514 and coking 621 hold on `main` 0.44.10 too and are left as they are. Cold 431 is fault 46, next.
+
+### Fault 46, fixed: a vessel's last bubble fell in a gap of the volume search (cold seed 431)
+
+- **Case:** a rigid tank of 1 m3 just going full: 21,112 mol of liquid, 97 % methane, beside 634 mol of dry ice at 157.17 K and 14.15 bar.
+- **Expected:** the gas shrinks smoothly to nothing as the tank fills. V(P) at one temperature is continuous at the bubble point.
+- **What the code did (measured):** the crystal test's volume search (`VesselCrystals.settle`, `SpecificationSearch.closedInner`) closed on two ends 8e-6 Pa apart: with 0.00266 mol of gas, 1.0000000020 m3; without gas, 0.9999982155 m3.
+  The stability test calls a liquid unstable only from 1e-8 below the tangent plane, so the bubble leaves at a finite size, 1.26e-7 of the moles, and the volume steps by 1.8e-6, over the search's 1e-6. `BalanceSteps.lever` mixed two ends
+  only where a phase leaves and another enters, or where both hold the same phases (fault 29); here the gas leaves alone, and the state was refused. The span refused is some 300 J wide on this tank.
+- **On `main` too:** its classes refuse the same amounts, energy and volume with the same text. The seed's path first meets the span at `6715a704a` (fault 21; its parent `d02f7ddfc` does not hold); which of that commit's changes moves the path is
+  not traced.
+- **Form:** the condition is deleted, no threshold added. The ends share temperature, pressure and the composition of every other phase, so each mixture of them is an equilibrium; amounts and the specified volume are met exactly.
+- **How wide it was (scratch scan, not a test):** 8 cryogenic mixtures at 1.01, 14 and 30 bar, with and without crystals, by volume and by enthalpy, 96 scans across the bubble point, 7 of which cross none. Before: 66 meet a refusal at the edge and 5 more at the scan's end, among them the enthalpy search over
+  727 J for methane with a ten-thousandth of nitrogen at 14 bar. After: 88 are answered throughout; one still ends on a fluid that is stable only with dry ice, asked without it. The nearer to one compound, the wider the span.
+- **The energy search has no such gap:** none of its brackets asked for a mixture with a phase at one end only (0, against 3,953 in the volume search and 788 in the enthalpy search). At a fixed temperature and volume, leaving out a bubble that
+  small changes the energy in second order only (reasoned). No test case for it.
+- **Tests:** `LastBubbleTest`: the seed's tank from 1 kJ below to 1 kJ above the refused energy, and the enthalpy case at 14 bar; the gas falls at each step to zero, each component kept to 1e-12. The affected classes on `bc19cd015` with the fix: 5,019 tests, all pass; no stored reference was changed.
+- **The seed:** with the line out, in a scratch build of `669456f1a`, it runs to its end at tick 14,158 with no hold. The watch seeds run once at the end of the group.
 
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
