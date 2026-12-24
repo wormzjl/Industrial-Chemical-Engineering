@@ -171,7 +171,9 @@ public final class HydroControls {
                 .add(new Block.Subtract("second_lack"), 120, 305, "second_set", "flow_2")
                 .add(new Block.Linear("refill_second", second.density() * second.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 305, "second_lack")
                 .add(new Block.Tag("second_speed", second.speed(), Dimension.SPEED), 0, 390).add(new Compare("second_runs", Compare.Mode.ABOVE, 0, false), 120, 405, "second_speed", "least_speed")
-                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "if_second");
+                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow")
+                // Its meter reads what leaves the same line for the other loop too: more than its set is no surplus.
+                .add(new Block.Max("second_needs"), 460, 320, "if_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "second_needs");
         s.wires.add(new Wire("wanted_both", 0, "valve_range", 0));
         return s.draft();
     }
