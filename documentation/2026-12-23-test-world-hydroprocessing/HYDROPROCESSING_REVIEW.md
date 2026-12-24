@@ -2270,6 +2270,8 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 
 - `r501-1`'s first start fails and the second takes 60 passes; one of them spent 12 s in the balance. That is fault 66.
 
+- **Selected tests** of faults 63, 65 and 66 (since `21b58edf3`): 4,356 in `test`, one failed. `OpeningValveTest.aThinLineOpensIntoFittingsAtRest` refused every rejection but a changed state or a reopened boundary; the slice that opens the valve now halves one step (4 rejected instead of 3, 6,417 checks instead of 4,983; the later slices as before). The test allows that one, in that slice only.
+
 ## Fault 66: a gas loop's balance never came to rest (2026-12-24)
 
 - **Expected:** the balance a solve starts from mixes each fitting once from what flows into it. It is a start, not an answer.
@@ -2294,6 +2296,15 @@ Three readers (the solver's step and starts; the books and the units at the netw
 - **Effect** (`FrameDriveTest`: 20 bar nitrogen lifted to 22 bar, a motor of 20 kW, a third of the set flow supplied): the suction stands at 18.48 bar (its pressure ratio alone would let it fall to 7.3), 6.1 kW, 480 rpm as set, CURRENT LIMITED; the whole flow is back when the supply is. K-501 stops at about 121 bar by calculation; not yet run.
 - **Selected tests** (`c08e3e687`, since `7080c321b`; faults 63, 64 and the off gas): 5,162 ran, none failed, no reference moved.
 - **Open to veto:** the machine keeps running at its limit and says CURRENT LIMITED; a real one would stall and trip, and wait for its operator.
+
+## Fault 67: on the driver's limit a compressor's first start was held (2026-12-24, found and solved by the U-500 thread)
+
+- **Expected:** K-501 is switched on at rest and has its 0.2191 m³/s within a cycle.
+- **Found** (measured, three game runs of three): its network was held from the first slice, "Newton line search stalled at residual 12", and still 6,000 ticks later. Replayed: 16 displacements of 16 stalled with 400 kW behind them, none without a stated power.
+- **Cause:** the machine's row is its lack of flow times its relief rise. The ratio's rise falls with the suction pressure; the driver's (fault 64) grows as it falls. With the suction in the driver's rise held fixed, 7 of 7 converged. That the growing row stops the line search is concluded, not traced.
+- **Fix** (`FlowControl.Compressor.lawResidual`): the row keeps the ratio's rise as its scale. The law and its solution are the same; where the driver does not bind, the row is the one without a driver.
+- **Effect:** 24 of 24 replayed starts converge, four displacements and a tenth of each at 400, 120 and no stated kW, in the same steps. With 120 kW K-501 lifts nothing at its full displacement, as a motor that weak would.
+- **Test:** `FrameDriveTest.theLawGivesNoMoreThanTheDriver` states the row's scale.
 
 ## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
 

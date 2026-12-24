@@ -142,6 +142,11 @@ class FrameDriveTest {
             }
             if (limit < free.riseLimit(density, suction, density, k)) assertTrue(most > .95 * power, "and nearly all of it is there: " + most);
         }
+        // Its row falls with its line: at no flow on the way down from rest, and where the driver does not bind it is the row without one.
+        for (double suction = 5e5; suction <= 40e5; suction += 2.5e5) {
+            assertEquals(free.lawResidual(0, 0, density, suction, density, k), driven.lawResidual(0, 0, density, suction, density, k), 1e-3 * suction);
+            assertTrue(-driven.lawResidual(0, 0, density, suction, density, k) < -driven.lawResidual(0, 0, density, suction + 1e5, density, k), "it grows as the suction falls to " + suction);
+        }
         var strong = free.withDisplacement(q, 1e9);
         assertEquals(free.lawRise(.03, density, 20e5, density, k), strong.lawRise(.03, density, 20e5, density, k), 0);
         assertEquals(free.lawResidual(.03, 2e5, density, 20e5, density, k), strong.lawResidual(.03, 2e5, density, 20e5, density, k), 0);

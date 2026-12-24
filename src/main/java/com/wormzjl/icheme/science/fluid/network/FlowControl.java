@@ -216,8 +216,11 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
         @Override public double lawRiseSlope(double flow,double suctionDensity,double suctionPressure,double referenceDensity,double k) {
             return law(suctionPressure,k).riseSlope(flow,1);
         }
+        /** On the ratio's rise as its scale, whichever rise the law relieves at. The driver's grows as the suction falls: a row on it grew while
+         * Newton drew a line down from rest, and a compressor's first start was held (batch 2026-12-23-test-world-hydroprocessing, fault 67). */
         @Override public double lawResidual(double flow,double head,double suctionDensity,double suctionPressure,double referenceDensity,double k) {
-            return law(suctionPressure,k).residual(flow,head,1);
+            var law=law(suctionPressure,k);
+            return law.residual(flow,head,1)*(ratioRise(suctionPressure)/law.reliefRise());
         }
         @Override public boolean refuses(InletPhase.Supply supply,boolean refused){return refusesSupply(supply,refused);}
         /** A gas machine's refusal: a dry suction or a solid above the trace. Liquid refuses nothing (request 11): a wet
