@@ -89,7 +89,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * The drums' levels, percent of their height, half a minute to a minute of the oil each: the four stand in series, and each fills to its set before the next gets
      * any. The first oil's nitrogen washes out of D-501 and D-502 the faster for them.
      */
-    private static final Map<String, Double> LEVELS = Map.of(TREATER_SEPARATOR, 10., GAS_DRUM, 10., CRACKER_SEPARATOR, 10., FLASH_DRUM, 10.);
+    private static final Map<String, Double> LEVELS = Map.of(TREATER_SEPARATOR, 5., GAS_DRUM, 10., CRACKER_SEPARATOR, 10., FLASH_DRUM, 10.);
     /** The shutoff valve on H-502's fuel, and the valve at the column feed's end without a column. */
     static final String FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
     /** The heaters' fuel gas lines. */
@@ -384,7 +384,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         // Each valve holds the oil out of its exchanger by the effluent it lets through. Its own set is wide: a leg that stands shut collects the wash water.
         cascade(FEED_HEAT, "feed 2", FEED_PREHEAT, 0, FEED_HEAT_MOST, true, -89, TREATING + 14);
         cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, 0, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
-        cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, 0, OIL_HEAT_MOST, true, -116, 14);
+        cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_LEAST, OIL_HEAT_MOST, true, -116, 14);
         refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, makeup(), -104, 30);
         refillAlso(MAKEUP, CRACKER_COMPRESSOR, RECYCLE_2, CRACKER_VOLUME, CRACKER_DENSITY, CRACKER_HOLD_UP);
         // Oil on a bed without hydrogen turns to coke.
@@ -407,6 +407,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * that may ask for far more than the open valve passes gets no answer to its moves and stays where it is.
      */
     static final double FEED_HEAT_MOST = 6, LETDOWN_HEAT_MOST = 18, OIL_HEAT_MOST = 16;
+    /**
+     * The least E-503's valve is asked for, kg/s: three quarters of the 10.6 its exchanger needs on fresh catalyst. R-502 heats its own oil through E-503, and
+     * the loop takes over while only the gas goes through, at 3 kg/s: left there, the bed stood at 340 °C and converted 1 % for 3,000 ticks.
+     */
+    static final double OIL_HEAT_LEAST = 8;
     /** E-503's bypass, m, for the sheet's 0.15: it takes 0.62 of the effluent, and at 0.15 m an open one took 0.09. */
     static final double OIL_BYPASS_BORE = .2;
     /** The purge's bore, m, over the sheet's 0.05, as in U-400. The column heater's feed's. */
