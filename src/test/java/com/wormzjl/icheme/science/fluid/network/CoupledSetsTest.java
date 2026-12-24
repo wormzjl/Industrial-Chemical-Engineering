@@ -30,6 +30,17 @@ class CoupledSetsTest extends PortFixture {
         return new PassiveStepSolver(model).balance.new BalanceNet(graph,null,new ArrayList<>(modes),new boolean[graph.pipes().size()],NOOP,new double[0]);
     }
 
+    /** What stands behind a ring is stated after all of it, whatever its number: a pump's kickback, 5 to 6 to 7 to 5, fed at 5 from a drum (0), with the line 6 to 1 to 2 behind it. */
+    @Test void whatStandsBehindARingFollowsIt() {
+        int[] from={0,5,6,7,6,1,3},to={5,6,7,5,1,2,3};
+        var stated=new boolean[]{false,true,true,true,false,true,true,true};
+        var at=new int[8][];for(int j=0;j<8;j++){int node=j;at[j]=java.util.stream.IntStream.range(0,from.length).filter(e->from[e]==node||to[e]==node).toArray();}
+        var order=Arrays.stream(BalanceStart.downstream(stated,from,to,at)).boxed().toList();
+        assertEquals(Set.of(1,2,3,5,6,7),new HashSet<>(order));assertEquals(6,order.size());
+        for(int ring:new int[]{5,6,7})assertTrue(order.indexOf(ring)<order.indexOf(1),order.toString());
+        assertTrue(order.indexOf(1)<order.indexOf(2),order.toString());
+    }
+
     /** The nodes of {@link #plant} the effluent takes: the port, the exchanger's shell and tube ends, the separator, the tee and the ends of the exchanger's runs. */
     private static final int[] EFFLUENT={0,1,2,3,7,8,9,14,15};
     /**

@@ -324,6 +324,22 @@ final class BalanceStart {
             int k=above(p);double w=DeterministicMath.log(p/pressure[k-1])/DeterministicMath.log(pressure[k]/pressure[k-1]);return table[k-1]+w*(table[k]-table[k-1]);
         }
     }
+    /**
+     * The {@code stated} nodes in an order in which each stands after those that flow into it: edge {@code e} runs {@code from[e]} {@code to[e]}, both -1 without
+     * a flow. A ring has none: it is followed once round from the first of its nodes that is asked for, which reads the one before it as it was, and
+     * everything behind the ring still comes after all of it.
+     */
+    static int[] downstream(boolean[] stated,int[] from,int[] to,int[][] nodeEdges) {
+        boolean[] waits=stated.clone();int[] order=new int[stated.length];int n=0;
+        for(int j=0;j<stated.length;j++)n=place(j,waits,from,to,nodeEdges,order,n);
+        return Arrays.copyOf(order,n);
+    }
+    private static int place(int j,boolean[] waits,int[] from,int[] to,int[][] nodeEdges,int[] order,int n) {
+        if(!waits[j])return n;
+        waits[j]=false;
+        for(int e:nodeEdges[j])if(to[e]==j)n=place(from[e],waits,from,to,nodeEdges,order,n);
+        order[n]=j;return n+1;
+    }
     /** The balance of one island on its start states (decision D12's one-way estimate promoted, with every connection's mode): the junction pressures
      * at which every junction's net inflow vanishes, and the junctions' upwind mixtures at those pressures. */
     final class BalanceNet {
@@ -891,18 +907,14 @@ final class BalanceStart {
             for(int e=0;e<edges;e++)q[e]=closed[e]?0:flow(e,endAt(e,0,p),endAt(e,1,p));
             var states=new ArrayList<FluidThermodynamics.State>(nodes);for(var node:graph.reservoirs())states.add(node.state());
             boolean any=false;int[] order=downstream(q);var sampled=new FluidThermodynamics.State[edges][2];
-            for(int sweep=0;sweep<=nodes;sweep++) {
-                boolean changed=false;
-                for(int j:order) {
-                    // A stream or a mixture no flash answers leaves the junction as it is: a step refuses a trial there, and a fill has none to fall back on.
-                    var old=states.get(j);FluidThermodynamics.State next;try{next=mixture(j,q,p,states,sampled,checkpoint);}catch(IllegalArgumentException refused){next=null;}
-                    if(next==null)continue;
-                    // The junction's solids ride its fluid: the moments scale with the fluid mass the mixture is stated for.
-                    double oldFluid=old.mass()-old.solidMoments().mass(),ratio=oldFluid>0?next.mass()/oldFluid:1;var m=old.solidMoments();
-                    next=next.withSolidState(old.solids(),new SolidInventory.Moments(m.mass()*ratio,m.volume()*ratio,m.heatCapacity()*ratio));
-                    if(!sameStates(List.of(old),List.of(next))){states.set(j,next);changed=true;any=true;}
-                }
-                if(!changed)break;
+            for(int j:order) {
+                // A stream or a mixture no flash answers leaves the junction as it is: a step refuses a trial there, and a fill has none to fall back on.
+                var old=states.get(j);FluidThermodynamics.State next;try{next=mixture(j,q,p,states,sampled,checkpoint);}catch(IllegalArgumentException refused){next=null;}
+                if(next==null)continue;
+                // The junction's solids ride its fluid: the moments scale with the fluid mass the mixture is stated for.
+                double oldFluid=old.mass()-old.solidMoments().mass(),ratio=oldFluid>0?next.mass()/oldFluid:1;var m=old.solidMoments();
+                next=next.withSolidState(old.solids(),new SolidInventory.Moments(m.mass()*ratio,m.volume()*ratio,m.heatCapacity()*ratio));
+                if(!sameStates(List.of(old),List.of(next))){states.set(j,next);any=true;}
             }
             if(!any)return null;
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>(nodes);
@@ -940,21 +952,17 @@ final class BalanceStart {
             return oldFluid>0&&newFluid>0?scaled(next,oldFluid/newFluid):next;
         }
         /**
-         * The junctions this balance states, each after those that flow into it at the flows {@code q} (kg/s); a ring of them last, by
-         * number. By number alone a fitting was first mixed from one not filled yet: a wash water line met the nitrogen its placeholders
-         * show at 13 K, a point no flash answers, and the plant's other fittings were flashed twice.
+         * The junctions this balance states, each after those that flow into it at the flows {@code q} (kg/s), so one round mixes them all. It was
+         * mixed round after round, by number, until it came to rest: each round moved a ring's fluids on by one fitting and heated them once
+         * more, and a gas loop's 15 junctions were flashed 80 times over, 12 s in one pass (batch 2026-12-23-test-world-hydroprocessing, fault 66). By number
+         * alone a fitting was first mixed from one not filled yet: a wash water line met the nitrogen its placeholders show at 13 K, a point no
+         * flash answers.
          */
         private int[] downstream(double[] q) {
-            boolean[] stated=new boolean[nodes];int[] waits=new int[nodes],order=new int[nodes];int n=0;
+            boolean[] stated=new boolean[nodes];int[] from=new int[edges],to=new int[edges];
             for(int j=0;j<nodes;j++)stated[j]=graph.reservoirs().get(j).junction()&&(unknown[j]>=0||!Double.isNaN(anchor[j])&&inScope(j));
-            for(int e=0;e<edges;e++){if(!(Math.abs(q[e])>0))continue;var pipe=graph.pipes().get(e);int to=q[e]>0?pipe.second():pipe.first(),from=q[e]>0?pipe.first():pipe.second();if(stated[from]&&stated[to])waits[to]++;}
-            for(int j=0;j<nodes;j++)if(stated[j]&&waits[j]==0)order[n++]=j;
-            for(int k=0;k<n;k++)for(int e:nodeEdges[order[k]]) {
-                var pipe=graph.pipes().get(e);if(!(Math.abs(q[e])>0)||(q[e]>0?pipe.first():pipe.second())!=order[k])continue;
-                int to=q[e]>0?pipe.second():pipe.first();if(stated[to]&&--waits[to]==0)order[n++]=to;
-            }
-            for(int j=0;j<nodes;j++)if(stated[j]&&waits[j]>0)order[n++]=j;
-            return Arrays.copyOf(order,n);
+            for(int e=0;e<edges;e++){var pipe=graph.pipes().get(e);boolean flows=Math.abs(q[e])>0;from[e]=!flows?-1:q[e]>0?pipe.first():pipe.second();to[e]=!flows?-1:q[e]>0?pipe.second():pipe.first();}
+            return BalanceStart.downstream(stated,from,to,nodeEdges);
         }
         /** {@code buffer}'s fluid at {@code pressure} at its own enthalpy (PH), per kilogram; null where it holds no fluid. */
         private FluidThermodynamics.State held(FluidThermodynamics.State buffer,double pressure,Runnable checkpoint) {

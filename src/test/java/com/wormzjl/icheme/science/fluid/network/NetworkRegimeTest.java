@@ -28,8 +28,9 @@ class NetworkRegimeTest {
         return new PassiveNetwork.Reservoir(id,0,model.flashTP(t,p,n,()->{}),kind);
     }
     /** A junction owns a small holdup m_J (tau 0.05 s of its largest cap flow): one backward-Euler step of dt mixes the
-     * inflow into it with the lag of that stock, {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, and it converges to the
-     * inflow mixture with time constant m_J/Q (mixed-gas junction batch, decisions D1/D2). */
+     * inflow into the stock it started with, {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, and it converges to the
+     * inflow mixture with time constant m_J/Q (mixed-gas junction batch, decisions D1/D2). A lighter gas displaces what its volume
+     * no longer takes ({@link PhaseActiveSet#full}): that goes on with the flow, in the mixture. */
     private double ownedMass(PassiveNetwork.Inventory inventory) {
         var n=inventory.moles();double m=inventory.solids().massKg();for(int c=0;c<n.length;c++)m+=n[c]*model.molecularWeight(c);return m;
     }
@@ -37,16 +38,17 @@ class NetworkRegimeTest {
         var graph=new PassiveNetwork(List.of(gas(1,350,220000,0,PassiveNetwork.NodeKind.GENERATOR),gas(2,400,210000,com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN,PassiveNetwork.NodeKind.GENERATOR),
                 gas(3,350,195000,com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN,PassiveNetwork.NodeKind.JUNCTION),gas(4,350,180000,com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN,PassiveNetwork.NodeKind.VOID)),List.of(
                 new PassiveNetwork.Pipe(1,0,2,geometry),new PassiveNetwork.Pipe(2,1,2,geometry),new PassiveNetwork.Pipe(3,2,3,geometry)));
-        var result=new PassiveStepSolver(model).solve(graph,1,()->{});var q=result.massFlows();assertTrue(q[0]>0&&q[1]>0);
-        assertEquals(q[0]+q[1],q[2],1e-9);var mixture=result.states().get(2);var n=PhaseLayout.totalAmounts(mixture);
+        double mJ=ownedMass(PassiveNetwork.sizeJunctionHoldups(graph,model).reservoirs().get(2).inventory()),dt=1;
+        var result=new PassiveStepSolver(model).solve(graph,dt,()->{});var q=result.massFlows();assertTrue(q[0]>0&&q[1]>0);
+        double shed=mJ-ownedMass(result.inventories().get(2));assertTrue(shed>0,"methane displaces nitrogen");assertEquals(q[0]+q[1]+shed/dt,q[2],1e-9);var mixture=result.states().get(2);var n=PhaseLayout.totalAmounts(mixture);
         // The junction starts as its nitrogen seed; over dt = 1 s it lags the inflow's methane fraction q0/q2 by its holdup.
-        double mJ=ownedMass(result.inventories().get(2)),dt=1,methane=n[0]*model.hydrocarbon.molecularWeight(0)/mixture.mass();
+        double methane=n[0]*model.hydrocarbon.molecularWeight(0)/mixture.mass();
         assertTrue(mJ>0,"the junction owns its holdup");
-        assertEquals(q[0]/(mJ/dt+q[2]),methane,1e-8);
-        assertTrue(methane>0&&methane<q[0]/q[2],"the junction fraction lies between the initial and the inflow mixture: "+methane+" of "+q[0]/q[2]);
+        double through=mJ/dt+q[0]+q[1];assertEquals(q[0]/through,methane,1e-8);
+        assertTrue(methane>0&&methane<q[0]/(q[0]+q[1]),"the junction fraction lies between the initial and the inflow mixture: "+methane);
         var seed=graph.reservoirs().get(2).state();
         double h=mJ/dt*seed.enthalpy()/seed.mass();for(int i=0;i<2;i++){var feed=graph.reservoirs().get(i).state();h+=q[i]*feed.enthalpy()/feed.mass();}
-        assertEquals(h/(mJ/dt+q[2]),mixture.enthalpy()/mixture.mass(),.001);
+        assertEquals(h/through,mixture.enthalpy()/mixture.mass(),.001);
     }
     @Test void reversingOneFeedSwitchesJunctionUpwindingAndSerialValvesRemainSolvable() {
         var reversed=new PassiveNetwork(List.of(gas(1,350,220000,0,PassiveNetwork.NodeKind.GENERATOR),gas(2,400,170000,com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN,PassiveNetwork.NodeKind.RESERVOIR),
@@ -56,7 +58,7 @@ class NetworkRegimeTest {
         // Only methane now enters the junction, so its nitrogen holdup is flushed with the lag of its stock: over dt = 0.1 s
         // the nitrogen fraction falls from 1 to (m_J/dt)/(m_J/dt + Q_in).
         var junction=back.states().get(2);int nitrogen=com.wormzjl.icheme.science.material.MaterialTestBasis.NITROGEN;
-        double mJ=ownedMass(back.inventories().get(2)),inflow=back.massFlows()[0];
+        double mJ=ownedMass(PassiveNetwork.sizeJunctionHoldups(reversed,model).reservoirs().get(2).inventory()),inflow=back.massFlows()[0];
         double fraction=PhaseLayout.totalAmounts(junction)[nitrogen]*model.hydrocarbon.molecularWeight(nitrogen)/junction.mass();
         assertEquals((mJ/.1)/(mJ/.1+inflow),fraction,1e-8);assertTrue(fraction>0&&fraction<1);
         assertTrue(back.inventories().get(1).moles()[0]>0);

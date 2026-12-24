@@ -2269,10 +2269,42 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Expected:** P-502 stops, R-502 goes on with gas alone and gives back what it takes a cycle later. D-503 stays near 142 bar.
 - **Found** (the U-500 thread, on its save): D-503 read 142.0, 135.9, 120.8, 93.4 bar over four cycles. The hydrogen balances exactly; thirteen fittings of the effluent line took up 52 kg of it in a cycle, 6 to 24 kg in 0.02 to 0.1 m³ each.
 - **Cause:** the volume rule asked for a liquid in the fitting. At 390 °C the effluent is oil vapour in hydrogen: no liquid, so the fitting kept its mass and took as many kilograms of hydrogen.
-- **Fix** (`PhaseActiveSet.full`, `sweeps`, `LIGHT` 0.5): a fitting that holds no liquid follows the rule where what arrives is less than half as dense as what it holds. The thread's form, a limit of 2 volumes and no density, moved three tests of gases of like density at every limit tried (1.1 to 4); at a density ratio of 0.5 or 0.3 none moves, at 0.7 two do (methane is 0.57 of nitrogen). The four captured starts keep their counts.
-- **What remains:** as the hydrogen goes in the fitting's density falls to twice the arriving gas's, and there the rule ends, so a fitting ends with up to twice its volume of gas.
-- **Tests:** `FittingVolumeTest.aFittingHoldsWhatItsVolumeTakesOfALighterFluid` with nitrogen beside water; `aGasOfLikeDensityMixesInTheMassAFittingHas`.
-- **Not verified here:** D-503 on this form; the thread runs it.
+- **Fix** (`PhaseActiveSet.full`, `sweeps`): the volume rule holds for every fluid. A fitting keeps no more than its volume (1.1 times it) of what a lighter fluid leaves in it, liquid or gas.
+- **The first form did not hold** (`ec250ac63`, the same day): a gas had to be less than half as dense as what the fitting held. As hydrogen goes in, what it holds gets lighter, the ratio passes one half and the rule ends: each fitting kept up to twice its volume. It was committed with the four captured starts unchanged, but not yet run on the outage.
+
+| D-503, bar, over the outage's cycles (saved world, `Bal`) | before | cycle 1 | 2 | 3 |
+|---|---|---|---|---|
+| no rule for a gas | 135.9 | 120.8 | 93.4 | 94.5 |
+| the first form, under half the density | 135.9 | 120.8 | 97.5 | 99.5 |
+| the thread's form, a limit of 2 volumes | 135.9 | 117.7 | 131.2 | 140.7 |
+| **as built, its volume** | 135.9 | 135.0 | 142.1 | 142.1 |
+
+- **Moved, decision D46 for gases:** four tests stated that a gas mixes in the mass a fitting has. What they state of the mixture is unchanged (the stock it started with and what arrived); what leaves is what arrives and what is displaced. `NetworkRegimeTest` (two), `MixedGasJunctionStaticTest`, `FittingVolumeTest` (methane after nitrogen in place of `aGasOfLikeDensityMixesInTheMassAFittingHas`). In the first one 0.7 of 2.9 g leave a DN20 fitting in 1 s.
+- **Tried and left:** to state the fittings full before the first pass, from the flows a step starts on. It cost more (1.34 for 0.92 million checks on the longer case).
+
+## Fault 65: work spent on steps that could not succeed (2026-12-24)
+
+- **Found** on the outage's two costly steps (captured in the game; checks are the engine's count of its work): where a step was refused because a heat side's inlet changes too fast, the solve started the whole step again from a line at rest, which fails for the same reason. And a step that had gone on from an accepted one went on for up to 18 failed passes in a row, then started again from rest, before it was halved.
+- **Fix** (`PassiveStepSolver.solve`, `solvePasses`): no second start where the step itself is too long; none at first in a step that goes on from an accepted one (it is halved instead; the second start comes back 16 times smaller); such a step is refused after 6 failed passes in a row (`FAILURES`; the captured ones that converged had at most 5). A fitting stated full and a heat side's new curve take one restart, not two.
+- **Effect:**
+
+| Captured step | no rule for a gas | as built | the volume rule without this fix |
+|---|---|---|---|
+| Outage, 20 s of process time | 594,000 | 923,000 | over 1.9 million, not done in 60 s |
+| Outage, 10 s | 548,000 | 673,000 | 1.73 million |
+| U-500's first oil, 10 s (`job3`) and 20 s (`u500a-6`) | 640,000 and 489,000 | the same | the same |
+| U-500's first oil into R-501, 0.4 s (`r501-1`) | 4.5 million | 6.1 million | 2.5 million (the first form of fault 63) |
+
+- `r501-1`'s first start fails and the second takes 60 passes; one of them spent 12 s in the balance. That is fault 66.
+
+- **Selected tests** of faults 63, 65 and 66 (since `21b58edf3`): 4,356 in `test`, one failed. `OpeningValveTest.aThinLineOpensIntoFittingsAtRest` refused every rejection but a changed state or a reopened boundary; the slice that opens the valve now halves one step (4 rejected instead of 3, 6,417 checks instead of 4,983; the later slices as before). The test allows that one, in that slice only.
+
+## Fault 66: a gas loop's balance never came to rest (2026-12-24)
+
+- **Expected:** the balance a solve starts from mixes each fitting once from what flows into it. It is a start, not an answer.
+- **Found** (measured, `r501-1`): 15 junctions in a ring were mixed 80 times over, the limit, eleven times in one solve. Taken by their number, each round moved the ring's fluids on by one fitting, and its heaters heated them once more, so it could not settle.
+- **Fix** (`BalanceStart.BalanceNet.downstream`, `seeded`): a ring is followed once round along its flow, and every junction is mixed once. The rounds are gone. The cut was at the lowest number, which could lie behind the ring: corrected in the fifth review.
+- **Effect:** `r501-1` 6.1 to 1.2 million checks, `job3` 640,000 to 683,000, the others within 2 %. Two and four rounds cost more than one; without a limit the solve failed, on a ring heated without end.
 
 ## Fourth review (2026-12-24): the first-oil solves, the fitting rule and the purifier's stock
 
@@ -2291,6 +2323,36 @@ Three readers (the solver's step and starts; the books and the units at the netw
 - **Effect** (`FrameDriveTest`: 20 bar nitrogen lifted to 22 bar, a motor of 20 kW, a third of the set flow supplied): the suction stands at 18.48 bar (its pressure ratio alone would let it fall to 7.3), 6.1 kW, 480 rpm as set, CURRENT LIMITED; the whole flow is back when the supply is. K-501 stops at about 121 bar by calculation; not yet run.
 - **Selected tests** (`c08e3e687`, since `7080c321b`; faults 63, 64 and the off gas): 5,162 ran, none failed, no reference moved.
 - **Open to veto:** the machine keeps running at its limit and says CURRENT LIMITED; a real one would stall and trip, and wait for its operator.
+
+## Fault 67: on the driver's limit a compressor's first start was held (2026-12-24, found and solved by the U-500 thread)
+
+- **Expected:** K-501 is switched on at rest and has its 0.2191 m³/s within a cycle.
+- **Found** (measured, three game runs of three): its network was held from the first slice, "Newton line search stalled at residual 12", and still 6,000 ticks later. Replayed: 16 displacements of 16 stalled with 400 kW behind them, none without a stated power.
+- **Cause:** the machine's row is its lack of flow times its relief rise. The ratio's rise falls with the suction pressure; the driver's (fault 64) grows as it falls. With the suction in the driver's rise held fixed, 7 of 7 converged. That the growing row stops the line search is concluded, not traced.
+- **Fix** (`FlowControl.Compressor.lawResidual`): the row keeps the ratio's rise as its scale. The law and its solution are the same; where the driver does not bind, the row is the one without a driver.
+- **Effect:** 24 of 24 replayed starts converge, four displacements and a tenth of each at 400, 120 and no stated kW, in the same steps. With 120 kW K-501 lifts nothing at its full displacement, as a motor that weak would.
+- **Test:** `FrameDriveTest.theLawGivesNoMoreThanTheDriver` states the row's scale.
+
+## Fifth review (2026-12-24): faults 63 to 67 and the purifier's intake
+
+Two readers (the solver's step and starts; the shafts, compressors and the purifier) on `955cea705..45d40fdb6`, read only; two others tried to refute what they found. All eight findings stood. Each is fixed where its cause is; none had shown in a run.
+
+| What was wrong | Expected | Fix |
+|---|---|---|
+| A frame's motor was shared by load, at least evenly. Beside an idle Create shaft a frame that stood shut was offered half the motor, and never opened against a header that asks for more. | It has what the other loads leave. | `ShaftTrains.motorPower`: the limit less the other loads, an even share at least. A train has one machine; its other loads are Create shafts. |
+| Drivers whose limit is a power (Create, a creative motor, turbine, engine) stopped a frame dead. | Slower it turns more: half the power gives half the flow. | They state no power to the frame's law. The train slows, as before fault 64. Only a motor's limit, a torque, stalls it. |
+| A gearbox under its load let the frame open and shut for ever: its limit was gone whenever the frame stood. | It slows the train to where the load fits. | The same: a gearbox's rating is a power. |
+| A frame on its discharge pressure was slowed to what a short supply passes, and stayed there. | It speeds up while its pressure is short. | The secant the drives have (`SpeedControl.regulate`), at most the rated speed. A frame's law gives one flow at any pressure, so no speed can be read from it. |
+| A raised power limit did not wake a stalled frame whose island was at rest. | It turns at the next step. | A frame that stalled on less than its motor gives now wakes its island (`freed`). |
+| The purifier's feed opened every second cycle with the off gas line shut, and the off gas account grew without end. | A shut off gas line shuts the feed. | The product's share is the last priced feed's, so a cycle without feed keeps it. |
+| Six failed passes in a row also ended a cold start, and took its second start away at every size. | The second start is made. | The count is only for a step that goes on from an accepted one, and refuses that size alone. |
+| The balance could cut a ring behind it, so the line after a pump's kickback was mixed from the fluid before. | Everything behind a ring after all of it. | `BalanceStart.downstream` goes from each fitting up to what feeds it. |
+
+- **Measured** (`FrameDriveTest`, a frame of 0.05 m³/s from 20 to 22 bar, 12.5 kW at full speed): on 6 kW from a creative motor or through a 6 kW gearbox it settles at 0.55 kg/s, 48 % of its speed; on a motor limited to 8 kW it stands, and runs at 1.13 kg/s within four cycles of the limit being raised; on 23 bar it holds 23.00 bar, falls to 22.33 at a supply of 0.3 kg/s, and holds 23.00 again.
+- **Cost** (the captured steps, checks): `r501-1` 663,000 (1,183,000 before), the other five within 0.3 %.
+- **Tests:** four in `FrameDriveTest`, `PurifierWorldTest.aShutOffGasLineShutsTheFeed`, `CoupledSetsTest.whatStandsBehindARingFollowsIt`. The cold start's refusal has none: no network is known that fails so.
+- **Selected tests** since `45d40fdb6`: 5832, none failed.
+- **The oil's return after P-502's outage** (the U-500 thread's captured job, R-502, 88 nodes, 27.8 kg/s of oil at 389 °C into a line of gas): not done after 329,000 checks and 45 s on `21b58edf3`; five steps and 498,000 checks now, in about 40 s beside a running build.
 
 ## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
 
@@ -2319,3 +2381,34 @@ Three readers (the solver's step and starts; the books and the units at the netw
   untouched.
 - **Not changed:** the front itself. A step past a dew point stays a short one.
 - **Tests:** the affected ones since `67678678b`: 3,816, none failed.
+
+## Columns that start by themselves, and the column test world without its start (2026-12-24)
+
+The owner's rule: a plant is built with its running sets and every control on, once, and comes up by itself.
+
+- **A level loop on a column's feed** (`HoldLaws.columnFeed`) asked the feed's molar mass before the level, so an empty drum gave it no answer. The level is read first; a plan of 0 needs no molar mass. `ColumnFeedLawTest`.
+- **A side draw that asks more than its tray brings** refused the solve. The draws are now lowered last in the fallbacks, only where they stood in the failure. T-501 on oil 10, 20 and 30 % converted solves after 2, 1 and 1 extra solves; from 50 % up it solves at full draws as before. The vacuum unit uses it at its own start: 25 % from t=1,800, its set draws from the solve at t=4,200. A lowered table gets its set draws back only at the column's next solve.
+- **The column test world** (`ColumnTestWorld.Start`, `Rig.set`): all settings at once when the engine has bound the blocks, both units side by side. The circulation pump's low level permissive is a saved program on the tower's own basin level channel: runs over 60 % of the level, stops under 50 %, where the water stands at the pump's eye.
+- **Measured** (`review-test-world`, online ticks from the build; two runs, a range where they differ):
+
+| Reached | Crude unit | Vacuum unit |
+|---|---:|---:|
+| Settings in | 800 | 800 |
+| Column's first table | 1,128 | 1,156 |
+| Condenser water at half its design | 3,201 | from a generator |
+| Steam at its set | 5,001 | from a generator |
+| Desalter full | 5,700 | none |
+| Column fed | 5,920 | 1,140 to 1,200 |
+| Bottoms, side products | 6,002; 6,331 to 6,557 | 1,258; 2,486 to 3,557 |
+| Distillate, sour water, gas | 6,657; 6,701; 7,357 | 2,430 to 2,486; 7,101 to 7,501; none |
+
+- Both held steady for three reports after that, no island held. The crude column is fed inside the 6,000 ticks.
+- **What sets the time:** the desalter. 198.8 m³ at the charge pump's 0.195 m³/s of oil and 0.008 of wash water is 980 s, 4,900 ticks. The steam (4,200 ticks after the settings) and the water (2,400) come before it. The 750 ticks before the settings are the engine binding 2,470 devices.
+- **The vacuum unit's feed swings until about t=6,400:** its distillate is up to four times its design while the column still re-solves, fills the outlet (`PRODUCT_FULL`), and the column cuts its feed to 0 for 100 to 300 ticks each time (from 3,000, 4,800, 5,400, 6,000). It stands from there on (a probe every 100 ticks). Not changed.
+- **Control example 7** is on from the build. Its pressure difference changes the filters over once it has stood for 120 s. The review's form, a difference that counts only while the flow stands, would have blocked the changeover: a plugged or shut branch has no flow.
+- **Control example 6** is on from the build. It was switched on late because the guard holds the empty tank's outlet shut, which is right, and because the temperature's hold meanwhile moved an output that never reached the valve and took the 700 ticks until the guard let go for its process's delay. It then waited up to four times that at each move: 17,400 ticks to the guard's level (measured).
+- **Fixed in the program's run:** a hold that a `Min` or `Max` passed over goes on from the output that won and waits for no answer (`SearchLaw.passedOver`), as override controllers do in a real plant. 9,200 ticks. A hold with no select on its way is untouched. `ProgramRunTest.aHoldThatASelectPassesOverWaitsForNoAnswer`.
+- The other 5,800 ticks from 20 % to the guard are the line: at the first step, 0.075 kg/s, its cold water takes some 2,000 ticks to pass.
+- **Texts:** the world's messages say that the plant runs and comes up by itself, not that it has started. The saved flag's `started` now says that the crude unit's settings are in; nothing reads it.
+- **Tests:** the affected ones since `46aeedbb5`: 4,984, none failed. In a world: `review-test-world`, `review-control-yard`, `control-example-6` and `-7`.
+- **With fault 64's drive limit merged in:** the crude unit's ticks are the same. Its and the vacuum unit's 14 driven machines, all pumps, stand `RUNNING` at rest; one reading in 1,036 is `CURRENT LIMITED`, the circulation pump running up at t=3,100. That world has no piston compressor.

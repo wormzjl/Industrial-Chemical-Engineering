@@ -216,7 +216,7 @@ final class V3LearnedRoute {
                 old.acceptanceAudit(), old.convergenceEvidence(), old.closureTolerance());
         if (outcome instanceof V3ColumnOutcome.Success success) return new V3ColumnOutcome.Success(success.result(), diagnostics);
         V3ColumnOutcome.Failure failure = (V3ColumnOutcome.Failure) outcome;
-        return new V3ColumnOutcome.Failure(failure.code(), failure.summary(), diagnostics);
+        return new V3ColumnOutcome.Failure(failure.code(), failure.summary(), diagnostics, failure.withdrawal());
     }
 
     /** A learned pass that ended without a failure of its own still publishes what its attempts measured. */

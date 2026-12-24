@@ -71,9 +71,9 @@ class MixedGasJunctionStaticTest {
         }
         if(!asymmetric)assertEquals(2,inlets,"two sources");else assertTrue(inlets>=1);
         assertEquals(count-2,outlets);
-        // The junction's mass is pinned, so what arrives leaves; what it mixes into its holdup is its owned inventory's change.
-        assertEquals(incoming,outgoing,Math.max(1e-8,incoming*1e-7));
-        var a=before.moles();var b=afterInventory.moles();
+        // What arrives leaves, with what a lighter gas displaces of the junction's holdup; what it mixes into it is its owned inventory's change.
+        var a=before.moles();var b=afterInventory.moles();double shed=0;for(int c=0;c<a.length;c++)shed+=(a[c]-b[c])*model.molecularWeight(c);
+        assertTrue(shed>-1e-9);assertEquals(incoming+shed,outgoing,Math.max(1e-8,incoming*1e-7));
         for(int c=0;c<inComponents.length;c++)assertEquals(inComponents[c]-outComponents[c],b[c]-a[c],Math.max(1e-7,inComponents[c]*1e-6),"component "+c);
     }
 }

@@ -281,7 +281,7 @@ final class PhaseActiveSet {
     }
     /**
      * The fittings that end the step full, or null where {@code full}, the pass's own, stands: a fitting has one volume
-     * ({@link PassiveNetwork#fittingVolume}), so a gas that arrives displaces the liquid it holds. A buffer that kept its mass took 280 kg of
+     * ({@link PassiveNetwork#fittingVolume}), so a lighter fluid that arrives displaces what it holds. A buffer that kept its mass took 280 kg of
      * hydrogen out of a loop of 970 when its oil stopped, and the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9).
      * A fitting is full where {@code states}, the pass's end, leave it over that volume; its continuity row then states the volume, solved with the
      * flows: behind a flow valve what is displaced sets what can arrive. What it was over its volume from before goes with the share
@@ -303,9 +303,6 @@ final class PhaseActiveSet {
         }
         return result;
     }
-    /** The density, over that of the gas a fitting holds, under which an arriving gas displaces it by volume ({@link #sweeps}); methane is 0.57 of nitrogen. */
-    private static final double LIGHT=.5;
-    private static boolean holdsLiquid(FluidThermodynamics.State s){return FluidThermodynamics.holdsPhase(s,FluidThermodynamics.OIL)||FluidThermodynamics.holdsPhase(s,FluidThermodynamics.AQUEOUS);}
     /** The full fitting {@code start}, its stock at {@code held}, its largest connection of {@code area}, over a step of {@code dt} s ({@link #full}); its volume is 0 where no connection sizes it. */
     private ConservativeTransport.Emptying filled(PassiveNetwork.Reservoir start,FluidThermodynamics.State held,double area,double dt) {
         double stock=PassiveNetwork.bufferMass(start,model),volume=PassiveNetwork.fittingVolume(area,model);
@@ -313,10 +310,10 @@ final class PhaseActiveSet {
     }
     /**
      * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), lighter than
-     * that (less than {@link #LIGHT} as dense where it holds no liquid), that would end the step over what {@code filled} takes ({@code ends}, m3), fast enough to carry a liquid along. Water that comes to a
-     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Of one gas after another of like density the
-     * buffer mixes its mass, as it always did. Hydrogen after a reactor's hot oil vapour is a twentieth as dense: thirteen fittings took 52 kg of
-     * it in a cycle, and the loop's drum fell from 142 to 93 bar (batch 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas runs over or bubbles
+     * that, that would end the step over what {@code filled} takes ({@code ends}, m3), fast enough to carry a liquid along. Water that comes to a
+     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Hydrogen after a reactor's hot oil
+     * vapour is a twentieth as dense: thirteen fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas runs over or bubbles
      * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
      */
     private boolean sweeps(PassiveNetwork graph,int node,double area,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying filled,double ends) {
@@ -331,7 +328,7 @@ final class PhaseActiveSet {
             mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,port,pipe.volume());
         }
         if(arriving==null||ends<=filled.ends(mass))return false;
-        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;if(density>=(holdsLiquid(held)?1:LIGHT)*held.mass()/held.volume())return false;
+        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;if(density>=held.mass()/held.volume())return false;
         // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
         for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
         double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;

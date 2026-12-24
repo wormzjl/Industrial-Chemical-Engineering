@@ -274,6 +274,8 @@ final class ProgramRun {
         var pairs = new HashMap<String, Pair>();
         var shut = new HashMap<String, String>();
         var reached = new HashMap<String, ControlOutput>();
+        // The holds of the search law behind a select, with the handle the select leads to.
+        var selected = new HashMap<String, Block.Handle>();
         for (int i = 0; i < blocks.size(); i++)
             if (blocks.get(i) instanceof Block.Hold hold) {
                 var reach = reach(facts, hold);
@@ -284,6 +286,7 @@ final class ProgramRun {
                 else {
                     var pair = pair(plant, compiled, i, facts.handles().get(handle.id()), reach.straight(), sensors, readings);
                     if (pair != null) pairs.put(hold.id(), pair);
+                    else if (!reach.straight()) selected.put(hold.id(), handle);
                 }
             }
         var regulator = new Scan.Regulator() {
@@ -334,6 +337,13 @@ final class ProgramRun {
                 return regulator;
             }
         }, memory, seconds);
+        // A hold whose output a select passed over goes on from the one that won.
+        var next = result.memory();
+        for (var e : selected.entrySet()) {
+            var won = result.handles().get(e.getValue().handle());
+            var cells = next.cells(e.getKey());
+            if (won != null && won.good() && cells != null && SearchLaw.passedOver(cells, won.value())) next = next.with(e.getKey(), cells);
+        }
         // 5. Writes.
         var byHandle = new HashMap<ControlOutput, Pair>();
         for (var pair : pairs.values()) if (pair.straight()) byHandle.put(pair.output(), pair);
@@ -377,7 +387,7 @@ final class ProgramRun {
                 : invalid ? INVALID_SETTINGS
                 : result.status() != null ? result.status()
                 : CONTROLLING;
-        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values(), result.alarms());
+        return new Result(held ? status + LAST_SETPOINT : status, writes, next, result.values(), result.alarms());
     }
 
     /**

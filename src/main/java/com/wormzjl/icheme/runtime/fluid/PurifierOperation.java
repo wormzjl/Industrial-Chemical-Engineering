@@ -247,6 +247,15 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         return cut.mass(feed.moles()) > UnitCut.TRACE_KG ? feed : null;
     }
 
+    /** The product's share, by mass, of the feed unit {@code unit} last had priced; 1 before its first. It stands while the unit takes nothing. */
+    double productShare(long unit) {
+        var r = runs.get(unit);
+        var job = r == null ? null : r.table != null ? r.table.job : r.restored != null ? r.restored : r.asked;
+        if (job == null || job.moles().length != axis.size()) return 1;
+        double product = cut.mass(GasPurifier.product(job.moles(), hydrogen));
+        return product > 0 ? Math.min(1, product / cut.mass(job.moles())) : 1;
+    }
+
     private boolean serves(Run r, UnitCut.Contents feed) {
         var t = r.table;
         return t != null && t.job.pressure() == set(r) && like(t.job, feed);

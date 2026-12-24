@@ -85,7 +85,10 @@ class OpeningValveTest extends PortFixture {
             var open=new ArrayList<>(pipes);open.set(0,pipe(100,0,1,3,.025,flow(.1)));graph=new PassiveNetwork(graph.reservoirs(),open,graph.scheduledTransfers());
             for(int j=0;j<4;j++) {
                 var result=solver.solve(graph,5,SETTINGS,NOOP);graph=result.graph();
-                assertTrue(result.rejectionReasons().keySet().stream().allMatch(reason->reason.contains("state change")||reason.contains("boundary reopened")),"case "+k+": "+result.rejectionReasons());
+                // Steps refused for want of a solution: one at most, in the slice that opens the valve. It goes on from the shut line's accepted step, so it is halved
+                // before a start from rest is tried.
+                int refused=result.rejectionReasons().entrySet().stream().filter(e->!e.getKey().contains("state change")&&!e.getKey().contains("boundary reopened")).mapToInt(e->e.getValue()).sum();
+                assertTrue(refused<=(j==0?1:0),"case "+k+", slice "+j+": "+result.rejectionReasons());
                 assertEquals(FlowControl.Mode.VALVE_REGULATING,result.endpointModes().getFirst(),"case "+k);
             }
         }

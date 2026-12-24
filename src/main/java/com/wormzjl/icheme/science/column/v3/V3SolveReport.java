@@ -23,8 +23,11 @@ final class V3SolveReport {
         return event.length() <= 256 ? event : event.substring(0, 256);
     }
 
-    static String sideDrawDiagnostic(
-            V3ColumnProblem problem, V3DryMeshState state, int requestedStageCount) {
+    /** A side draw, its tray's liquid in a state, mol/s, and the share of that liquid the draw asks. */
+    private record Withdrawal(V3SideDrawSpec draw, double liquid, double share) {}
+
+    /** The draw that asks the largest share of its tray's liquid in {@code state}, or null where the problem carries none. */
+    private static Withdrawal largestWithdrawal(V3ColumnProblem problem, V3DryMeshState state) {
         V3SideDrawSpec worst = null;
         double worstLiquid = 0.0;
         double largestFraction = -1.0;
@@ -38,14 +41,27 @@ final class V3SolveReport {
                 largestFraction = fraction;
             }
         }
-        if (worst == null) return "";
+        return worst == null ? null : new Withdrawal(worst, worstLiquid, largestFraction);
+    }
+
+    /** {@link V3ColumnOutcome.Failure#withdrawal} of a solve that ended on {@code state} of {@code problem}. */
+    static double withdrawal(V3ColumnProblem problem, V3DryMeshState state) {
+        var largest = largestWithdrawal(problem, state);
+        return largest == null ? 0 : largest.share();
+    }
+
+    static String sideDrawDiagnostic(
+            V3ColumnProblem problem, V3DryMeshState state, int requestedStageCount) {
+        var largest = largestWithdrawal(problem, state);
+        if (largest == null) return "";
+        var worst = largest.draw();
         String geometry = problem.topology().trayCount() == requestedStageCount
                 ? "authored tray " + (worst.trayNumber() + 1)
                 : "tray " + (worst.trayNumber() + 1) + " at the " + (problem.topology().trayCount() + 2)
                         + "-tray continuation grid (requested " + (requestedStageCount + 2) + " trays)";
         return String.format(Locale.ROOT,
                 "; side draw on %s requests %.6g kmol/h; final internal liquid %.6g kmol/h (withdrawal %.5g)",
-                geometry, worst.molarFlowMolPerSecond() * 3.6, worstLiquid * 3.6, largestFraction);
+                geometry, worst.molarFlowMolPerSecond() * 3.6, largest.liquid() * 3.6, largest.share());
     }
 
     static String waterDiagnostic(V3ColumnProblem problem, V3DryMeshState state) {
