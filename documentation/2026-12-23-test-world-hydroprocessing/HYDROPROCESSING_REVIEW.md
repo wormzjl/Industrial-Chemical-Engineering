@@ -547,6 +547,19 @@ A pass that states a drained vessel as a junction wrote that into the array the 
 the store of four structures grew without end, 600 MB per 5 s interval on this island, and a repeated pass was not seen as one. Each pass now has its
 own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeavesNoStructureBehind`.
 
+### Fault 23, fixed: a vessel that holds 2e-18 mol of something never closes
+
+- **Expected:** a cold separator of 365,011 mol of hydrogen and water does not notice the first oil's traces.
+- **Measured:** D-402 held for good at tick 8,788, `Newton line search stalled at residual 0.422`, in 1 of 3 starts. It fails before the first step: the closure of the
+  vessel to its own inventory. The heavy cuts, 1e-9 mol, are stated in the gas and belong in the water slot (42 ln units); beside them stand 1.9e-18 mol of butane.
+- **Cause (measured):** no total may lose more than 99 % of itself in one Newton step. The linear solve's rounding moves the butane by -3e-18 of the vessel, 7e5 times what it
+  holds, so every step is cut to 1.5e-6 of itself, then 1.5e-8, then 3e-10.
+- **Form:** the step solver has had a floor for this since WPD-2: a total under 1e-10 of its node bounds nothing and keeps 1 % of itself in a trial. The three closures (a vessel's,
+  a junction's, a vessel with crystals) had a copy of the bound without the floor. They now share it: `PhaseLayout.amountStep` and `keepTraces`. `TRACE_RETENTION` moved there.
+- **After:** the vessel closes, and the held save (`cap9`) runs six jobs without a hold, 5 or 6 steps each.
+- **Test:** `TraceVesselClosureTest` (the measured vessel; the bound itself). The affected classes since `6715a704a`, faults 23 and 24 together: see fault 24.
+- **Seen on the way, not traced:** the same save after 6,000 lost ticks bleeds D-402 down to 81 bar and 272.6 K, where its water begins to freeze: `Crystal equilibrium did not converge`.
+
 ### References that moved
 Faults 8 and 11: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 

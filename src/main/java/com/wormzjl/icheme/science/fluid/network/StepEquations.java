@@ -3,7 +3,7 @@ package com.wormzjl.icheme.science.fluid.network;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.GRAVITY;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.SOLID_CLAMP_FRACTION;
 import static com.wormzjl.icheme.science.fluid.solver.PhaseLayout.TRACE_CLAMP_FRACTION;
-import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.TRACE_RETENTION;
+import static com.wormzjl.icheme.science.fluid.solver.PhaseLayout.TRACE_RETENTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.FILTER_CAPACITY_MARGIN;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.CHORD_CONTRACTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.boreArea;
@@ -160,7 +160,7 @@ final class StepEquations implements SparseNewton.Equations {
      * for content a node holds. Read by {@link #maximumStep}.
      */
     private final int[] ratioComponents,ratioSlots,ratioNodes,ratioTotals;
-    /** {@code ln(1 / TRACE_RETENTION)}: the largest move of a slot ratio that leaves the slot it takes from {@link PassiveStepSolver#TRACE_RETENTION} of its share. */
+    /** {@code ln(1 / TRACE_RETENTION)}: the largest move of a slot ratio that leaves the slot it takes from {@link PhaseLayout#TRACE_RETENTION} of its share. */
     static final double LOG_RETENTION=-DeterministicMath.log(TRACE_RETENTION);
     /** Edge indices incident to each node, ascending - which is the order the whole-island
      * residual accumulates that node's targets, energy and junction inflows in, so a per-node
@@ -1092,7 +1092,7 @@ final class StepEquations implements SparseNewton.Equations {
     @Override public void linearised(){sweepWall=null;}
     /**
      * The longest trial step along {@code direction}, by one rule: no held amount loses more than 99 % of itself in one Newton
-     * step ({@link PassiveStepSolver#TRACE_RETENTION}), through either form it takes in the unknowns.
+     * step ({@link PhaseLayout#TRACE_RETENTION}), through either form it takes in the unknowns.
      * <ul>
      * <li>Through its total: {@code alpha <= .99 x / -d}. Approach a nonnegative amount boundary directly instead of
      * repeatedly halving a step that misses it by roundoff; this bounds a trial step and never clips accepted inventory.</li>

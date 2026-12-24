@@ -28,14 +28,6 @@ public final class PassiveStepSolver {
      */
     static final double SOLID_CLAMP_FRACTION=1e-6;
     /**
-     * What a trial keeps of a fluid amount unknown below its trace floor ({@link PhaseLayout#TRACE_CLAMP_FRACTION}, which
-     * says why): {@link StepEquations#project} holds such a trace at {@value #TRACE_RETENTION} of its value rather than let
-     * the whole step shrink to the trace's size.
-     * {@value #TRACE_RETENTION} is also the share of itself a held amount keeps at least in one Newton step through its split:
-     * {@link StepEquations#maximumStep} bounds a slot ratio's move at {@code ln(1/TRACE_RETENTION)} ({@link StepEquations#LOG_RETENTION}).
-     */
-    static final double TRACE_RETENTION=.01;
-    /**
      * How far below its stated capacity the saturated filter inlet aims: the committed cake is reconstructed by another
      * summation than the loading row solves, so a law aimed exactly at capacity lands one ULP over it on either side;
      * aiming a hair under makes the landing one-sided, and {@link SolidEventIntegrator} treats a cake this close as full.
