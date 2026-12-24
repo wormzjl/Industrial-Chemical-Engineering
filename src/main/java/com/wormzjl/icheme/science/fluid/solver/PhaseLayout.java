@@ -168,7 +168,7 @@ public final class PhaseLayout {
     /**
      * How far below its difference floor, never finer than {@link #BULK_DIFFERENCE_FLOOR} of its node's amount scale, a
      * fluid amount unknown stops bounding the Newton step length; {@code StepEquations#project} then holds such a trace at
-     * {@code PassiveStepSolver.TRACE_RETENTION} of its value rather than let the whole step shrink to the trace's size. The
+     * {@link #TRACE_RETENTION} of its value rather than let the whole step shrink to the trace's size. The
      * case: a connection the step reverses predicts that the far vessel loses the near side's composition, drives a
      * {@code 1e-12} entry trace negative by orders of magnitude, and the {@code .99*x/-d} rule of
      * {@code StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12 until the line search stalled
@@ -180,6 +180,29 @@ public final class PhaseLayout {
      * 2e-21, and the island held). Moved here from {@code PassiveStepSolver} (batch 2026-11-30-trace-floor).
      */
     public static final double TRACE_CLAMP_FRACTION=1e-6;
+    /**
+     * The share of itself a held amount keeps at least in one Newton step, through its total or its split ({@code StepEquations.LOG_RETENTION}),
+     * and what a trial keeps of a trace below its floor ({@link #TRACE_CLAMP_FRACTION}).
+     */
+    public static final double TRACE_RETENTION=.01;
+    /** The amount unknown {@code local} at and below which it bounds no step ({@link #TRACE_CLAMP_FRACTION}). */
+    private double traceFloor(int local){return TRACE_CLAMP_FRACTION*Math.max(BULK_DIFFERENCE_FLOOR,Math.abs(differenceScales[local]));}
+    /**
+     * The longest step of a closure along {@code direction}, the step solver's rule ({@code StepEquations#maximumStep}): no total amount
+     * above its trace floor loses more than 99 % of itself. A trace below it bounds nothing, and {@link #keepTraces} holds it. Without the
+     * floor a vessel of 365,011 mol of hydrogen and water with 2e-18 mol of butane did not close: the linear solve's rounding moved that
+     * total by -3e-18 of the vessel, 7e5 times what it held, and every step was cut to 1.5e-6 and then 1.5e-8 of itself (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 30).
+     */
+    public double amountStep(double[] x,double[] direction) {
+        double alpha=1;
+        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]>traceFloor(c)&&direction[c]<0)alpha=Math.min(alpha,(1-TRACE_RETENTION)*x[c]/-direction[c]);
+        return alpha;
+    }
+    /** The other half of {@link #amountStep}: a trial keeps {@link #TRACE_RETENTION} of a trace it would take below that. */
+    public void keepTraces(double[] x,double[] candidate) {
+        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]<=traceFloor(c)&&candidate[c]<TRACE_RETENTION*x[c])candidate[c]=TRACE_RETENTION*x[c];
+    }
     /**
      * The finest a balance row is stated, as a share of the node's summed amounts: in a layout that resolves traces a row is
      * scaled by its component's own amount, but not below this share of the node's (owner, 2026-11-30, batch
@@ -845,7 +868,8 @@ public final class PhaseLayout {
             private volatile FluidThermodynamics.Prepared prepared;
             public int size(){return PhaseLayout.this.size;}
             public double differenceScale(int column,double value){return PhaseLayout.this.differenceStepScale(column,value);}
-            public double maximumStep(double[] x,double[] direction){double alpha=1;for(int c=0;c<x.length;c++)if(totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);return alpha;}
+            public double maximumStep(double[] x,double[] direction){return amountStep(x,direction);}
+            public void project(double[] x,double[] candidate){keepTraces(x,candidate);}
             public boolean dense(){return true;}
             public double[] residual(double[] x){
                 double temperature=PhaseLayout.this.temperature(x,0);var local=prepared;
@@ -894,7 +918,8 @@ public final class PhaseLayout {
             private Wall sweeping,built;
             public int size(){return PhaseLayout.this.size;}
             public double differenceScale(int column,double value){return PhaseLayout.this.differenceStepScale(column,value);}
-            public double maximumStep(double[] x,double[] direction){double alpha=1;for(int c=0;c<x.length;c++)if(totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);return alpha;}
+            public double maximumStep(double[] x,double[] direction){return amountStep(x,direction);}
+            public void project(double[] x,double[] candidate){keepTraces(x,candidate);}
             public boolean dense(){return true;}
             public void linearising(double[] x){built=sweeping=wall(decode(x,0,prepare(x)),capacity);}
             public void linearised(){sweeping=null;}

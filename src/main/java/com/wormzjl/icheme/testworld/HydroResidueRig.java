@@ -70,6 +70,17 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double COMPRESSOR_KILOWATTS = 450, COMPRESSOR_SPEED = 600;
     /** The levels' sets, percent of the drum's height; a boot's drain opens and shuts, percent of the boot's depth. */
     public static final double LEVEL = 50, BOOT_LOW = 30, BOOT_HIGH = 70;
+    /**
+     * D-402's set, percent of its height: 0.3 m, some 3 m³, 20 minutes of the 1.8 kg/s of oil it lets down. The drum is sized by its gas;
+     * half full it would take three hours of process time to fill, while the catalyst ages.
+     */
+    private static final double COLD_LEVEL = 10;
+    /**
+     * X-401's product, Pa: the sheet has it a bar under D-402, and it takes gas from half a bar over its product, so D-401 and D-402 could give the
+     * loop nothing. In a feed outage the reactor gives its gas back some 50 kg later than before, K-401's suction ran down to 78 bar and the loop
+     * stood still beside 600 kg of gas (measured 2026-12-24). Here the drums may fall 7.5 bar, some 50 kg, and K-401 has the displacement and the power for it.
+     */
+    private static final double PRODUCT_PRESSURE = 137e5;
     /** A boot's drain runs at this many times its water while it is open. */
     static final double DRAIN_MARGIN = 1.5;
     /** The boots' shutoff valves; the fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
@@ -202,7 +213,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         line(EFFLUENT, effluent, feedShellIn, sized.bore(EFFLUENT));
         line("effluent 4", feedShellOut, gasShellIn, sized.bore("effluent 4"));
         line("effluent 5", gasShellOut, hotIn, sized.bore("effluent 5"));
-        bypass(BYPASS, EFFLUENT, "effluent 4", sized.bore(BYPASS));
+        bypass(BYPASS, EFFLUENT, "effluent 4", BYPASS_BORE);
         line(FEED, feed, suction, sized.bore(FEED));
         line("feed 1", discharge, feedIn, sized.bore("feed 1"));
         line("feed 2", feedOut, convectionIn, sized.bore("feed 2"));
@@ -262,7 +273,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         valve(OVERHEAD_BOOT_SHUTOFF, OVERHEAD_WATER, true, Duty.SHUTOFF, 0);
         valve(OVERHEAD_WATER, OVERHEAD_WATER, true, Duty.FLOW, DRAIN_MARGIN * OVERHEAD_WATER_KILOGRAMS);
         level(HOT_SEPARATOR, HOT_LETDOWN, LEVEL);
-        level(COLD_SEPARATOR, COLD_LETDOWN, LEVEL);
+        level(COLD_SEPARATOR, COLD_LETDOWN, COLD_LEVEL);
         level(HOT_FLASH, HOT_OIL_VALVE, LEVEL);
         level(COLD_FLASH, COLD_OIL_VALVE, LEVEL);
         level(STEAM_FLASH, FUEL_OIL_VALVE, LEVEL);
@@ -277,10 +288,18 @@ public final class HydroResidueRig extends HydroUnitRig {
     private static final double SETTLED = 1.15;
     private static final int STANDS = 300;
     private long standsSince = Long.MAX_VALUE;
-    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and 144 bar, its 4.10 kg/s of distillate. */
-    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1890, DISTILLATE_VOLUME = .00469;
+    /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and {@link #PRODUCT_PRESSURE}, its 4.10 kg/s of distillate. */
+    static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
     /** The most the feed exchanger's bypass passes, kg/s: the effluent less a tenth, so the exchanger never stands dry. */
     static final double BYPASS_MOST = 31;
+    /** The bypass's range on all of the oil, kg/s: round the 24 to 25 that hold the set, 72 to 77 % of the effluent ({@link HydroUnitRig#narrow}). */
+    private static final double[] BYPASS_RANGE = {22, 28};
+    /**
+     * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the
+     * built surface takes 76 % ({@link HydroResidueUnit#BYPASSES}), past a shell that then drops a kilopascal: wide open 0.15 m passes 46 %, 0.25 m
+     * 77 and 0.3 m 85. Short of it the exchanger heated the oil 12 K past the heater's set.
+     */
+    static final double BYPASS_BORE = .3;
     /** The purge's bore, m, over the sheet's 0.05: the start sweeps {@link #FILLING} of hot gas through it, some 60 m/s. */
     static final double PURGE_BORE = .1;
     /** The two waters the boots drain and the flash's steam, kg/s, as the sheet has them. */
@@ -310,9 +329,24 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     private final Map<String, FlowStream> streams = new LinkedHashMap<>();
 
+    /**
+     * What the heater's set stands under the sheet's oil inlet, K. The sheet brings the hydrogen to 300 °C; E-402 as built has no bypass and brings
+     * it to 322, 330 on 1,000 h old catalyst. With the oil 4 K cooler the two mix at the sheet's temperature within 1 K, and the hottest bed
+     * leaves at 403 °C, the sheet's 406; at the sheet's inlet it would leave at 415 (sheet runs with E-402 at its surface, 2026-12-24).
+     */
+    private static final double WARM_HYDROGEN = 4;
+    /** The same on 1,000 h old catalyst, whose hotter effluent warms the hydrogen to 358 °C as the unit starts: 4 K lower ran a bed to 422 °C (measured 2026-12-24). At 8 K the sheet has 406 °C and removes 97 % of the sulfur. */
+    private static final double WARM_HYDROGEN_AGED = 8;
+    /**
+     * What the heater's set rises once fresh catalyst has its first coke, K. That coke comes in the first hours: by the end of the start the
+     * hottest bed has fallen from 405 to 391 °C and the vanadium removed to 70 % (measured 2026-12-24). Later coke is slow, and the 1,000 h
+     * case has its own inlet.
+     */
+    private static final double FIRST_COKE = 6;
+
     /** The oil's temperature into the reactor, K, and the make-up's set, kg/s, for the catalyst's age. */
     public double inlet() {
-        return aged ? COKED_INLET : REACTOR_INLET;
+        return aged ? COKED_INLET - WARM_HYDROGEN_AGED : REACTOR_INLET - WARM_HYDROGEN;
     }
 
     double makeupKilograms() {
@@ -340,7 +374,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         for (var water : List.of(SOUR_WATER, OVERHEAD_WATER)) sink(water, sized.bore(water), TANK, tools.only(catalog, "Water"));
         for (var oil : OILS) {
             var stream = streams.get(oil);
-            sink(oil, sized.bore(oil), TANK, Arrays.stream(stream.amounts()).map(n -> n / stream.total()).toArray());
+            // The distillate at the edge's pressure: into a tank it would run from D-406 through P-402, whatever the pump's level loop asks.
+            sink(oil, sized.bore(oil), oil.equals(DISTILLATE) ? DISTILLATE_PRESSURE : TANK, Arrays.stream(stream.amounts()).map(n -> n / stream.total()).toArray());
         }
     }
 
@@ -389,7 +424,7 @@ public final class HydroResidueRig extends HydroUnitRig {
             boundaries();
             cools(GAS_COOLER, COLD_TEMPERATURE);
             cools(OVERHEAD_COOLER, OVERHEAD_TEMPERATURE);
-            purifies(PURIFIER, PURIFIER_PRESSURE);
+            purifies(PURIFIER, PRODUCT_PRESSURE);
             var design = HydroResidueUnit.reactor();
             load(REACTOR, design, aged ? catalyst : Collections.nCopies(design.zones().size(), HydroCatalysts.LOADED));
             controls();
@@ -398,7 +433,7 @@ public final class HydroResidueRig extends HydroUnitRig {
                 this::status, () -> pressure(COLD_SEPARATOR) / 1e5, PATIENCE));
         // The filling heats the gas in the drums by compression; the make-up sweeps it out through the purge, which holds the pressure.
         out.add(new HydroUnitStart.Step("the hot gas swept out, the purifier's product line at pressure", () -> {
-        }, () -> pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE && drumTemperature() <= COLD_TEMPERATURE + WITHIN && linePressure(RECYCLE) >= REACHED * PURIFIER_PRESSURE,
+        }, () -> pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE && drumTemperature() <= COLD_TEMPERATURE + WITHIN && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE,
                 this::status, () -> -drumTemperature(), PATIENCE));
         // As U-300's: the purifier opens twofold a cycle, so the compressor is raised by the same factor, each time the purifier gives the share. It gives more than the
         // share before its product's line is full and it falls back to what the line takes, so a step waits until it has stood at the share. The oil waits for the whole.
@@ -409,7 +444,7 @@ public final class HydroResidueRig extends HydroUnitRig {
                 drive(COMPRESSOR, share * RECYCLE_VOLUME, true);
                 if (first) flow(WASH_WATER, WASH_KILOGRAMS);
             }, () -> steady(driven(COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && purified(PURIFIER) >= REACHED * share * streams.get(RECYCLE).mass()
-                    && purified(PURIFIER) <= SETTLED * driven(COMPRESSOR) / RECYCLE_VOLUME * streams.get(RECYCLE).mass() && linePressure(RECYCLE) >= REACHED * PURIFIER_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE),
+                    && purified(PURIFIER) <= SETTLED * driven(COMPRESSOR) / RECYCLE_VOLUME * streams.get(RECYCLE).mass() && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE),
                     this::status, () -> purified(PURIFIER), PATIENCE));
         }
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, the hydrogen nozzle at its flow", () -> flow(MAKEUP, makeupKilograms()),
@@ -427,21 +462,27 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
                 () -> charged() >= REACHED * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
         // Steam strips oil: let into the empty flash drum it would only fill it, and A-402 and D-406 behind it, with water.
-        out.add(new HydroUnitStart.Step("oil in D-405", () -> {
-        }, () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
+        out.add(new HydroUnitStart.Step("oil in D-405", () -> narrow(BYPASS, BYPASS_RANGE[0], BYPASS_RANGE[1]), () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
         out.add(new HydroUnitStart.Step("steam to D-405, oil in D-406", () -> flow(STEAM, STEAM_KILOGRAMS), () -> levelPercent(OVERHEAD_DRUM, false) >= PUMP_START, this::status,
                 () -> levelPercent(OVERHEAD_DRUM, false), PATIENCE));
+        if (!aged) out.add(new HydroUnitStart.Step("heater up for the catalyst's first coke", () -> tools.fire(unit(HEATER), inlet() + FIRST_COKE),
+                () -> temperature(CHARGE) >= inlet() + FIRST_COKE - WITHIN, this::status, () -> temperature(CHARGE), PATIENCE));
         out.add(new HydroUnitStart.Step("P-402 on D-406's level, levels at their sets", () -> {
             drive(DISTILLATE_PUMP, DISTILLATE_VOLUME, true);
             driveLevels(true);
         }, () -> DRUM_TAGS.stream().allMatch(this::atLevel) && Math.abs(pressure(COLD_SEPARATOR) / COLD_PRESSURE - 1) <= .02, this::status,
-                () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - LEVEL)).sum(), PATIENCE));
+                () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - set(tag))).sum(), PATIENCE));
         return out;
+    }
+
+    /** Drum {@code tag}'s level set, percent of its body's height. */
+    private static double set(String tag) {
+        return tag.equals(COLD_SEPARATOR) ? COLD_LEVEL : LEVEL;
     }
 
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
     public boolean atLevel(String tag) {
-        return Math.abs(levelPercent(tag, false) / LEVEL - 1) <= .1;
+        return Math.abs(levelPercent(tag, false) / set(tag) - 1) <= .1;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
@@ -453,15 +494,19 @@ public final class HydroResidueRig extends HydroUnitRig {
         }
         var shown = cycle(REACTOR);
         var wells = shown == null || shown.readings() == null ? "none" : Arrays.stream(shown.readings().wellKelvin()).mapToObj(k -> String.format(Locale.ROOT, "%.0f", k - 273.15)).toList().toString();
-        out.append(String.format(Locale.ROOT, "boots %.1f %.1f %%; K-401 %.4f m3/s %s; P-401 %.4f m3/s %s; P-402 %.5f m3/s; feed 2 %.0f C charge %.0f C hydrogen 2 %.0f C; R-401 feed %.2f hydrogen %.3f converting %s wells %s %s", levelPercent(COLD_SEPARATOR, true),
-                levelPercent(OVERHEAD_DRUM, true), driven(COMPRESSOR), duty(COMPRESSOR), driven(CHARGE_PUMP), duty(CHARGE_PUMP), driven(DISTILLATE_PUMP), temperature("feed 2") - 273.15, temperature(CHARGE) - 273.15, temperature(HYDROGEN) - 273.15, charged(), hydrogenIn(),
+        out.append(String.format(Locale.ROOT, "boots %.1f %.1f %%; K-401 %.4f m3/s %s; P-401 %.4f m3/s %s; P-402 %.5f m3/s %s; feed 2 %.0f C charge %.0f C hydrogen 2 %.0f C; R-401 feed %.2f hydrogen %.3f converting %s wells %s %s", levelPercent(COLD_SEPARATOR, true),
+                levelPercent(OVERHEAD_DRUM, true), driven(COMPRESSOR), duty(COMPRESSOR), driven(CHARGE_PUMP), duty(CHARGE_PUMP), driven(DISTILLATE_PUMP), duty(DISTILLATE_PUMP), temperature("feed 2") - 273.15, temperature(CHARGE) - 273.15, temperature(HYDROGEN) - 273.15, charged(), hydrogenIn(),
                 shown != null && shown.converting(), wells, shown == null ? "none" : shown.conditions() + " " + shown.notices()));
         out.append(String.format(Locale.ROOT, "; buffers %.1f kg accounts %.1f kg; bypass %.2f; D-402 H2 %.2f%% C1-C3 %.3f%%; recycle line %.2f bar; kg/s feed %.2f wash %.3f makeup %.4f steam %.3f", buffers(), accounts(REACTOR) + accounts(PURIFIER), passing(valves.get(BYPASS).at()), 100 * gasShare(COLD_SEPARATOR, "Hydrogen"), 100 * lightShare(),
                 linePressure(RECYCLE) / 1e5, crossing(FEED), crossing(WASH_WATER), crossing(MAKEUP), crossing(STEAM)));
+        for (var line : List.of("effluent 5", "hot gas 1", "hot gas 3")) {
+            var reading = reading(line);
+            out.append(String.format(Locale.ROOT, " %s %.3f", line, reading == null ? Double.NaN : reading.massFlow()));
+        }
         for (var stream : OUTLETS) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
         var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
         if (page != null && page.purifier() != null) out.append(String.format(Locale.ROOT, "; X-401 %s feed %.3f product %.3f off gas %.4f", page.status(), page.purifier().feed(), page.purifier().product(), page.purifier().offGas()));
-        return out.toString();
+        return out.append("; ").append(hydrogen(List.of(REACTOR, PURIFIER), List.of(HOT_SEPARATOR, COLD_SEPARATOR))).toString();
     }
 
     /** The share of methane, ethane and propane in the cold separator's gas, by moles. */
@@ -479,10 +524,10 @@ public final class HydroResidueRig extends HydroUnitRig {
         return true;
     }
 
-    /** The hydrogen sulfide in the gas K-401 takes: the share X-401's product carries, by moles, from its page's readings; NaN before its first. */
+    /** The hydrogen sulfide in the gas K-401 takes: the share X-401's product carries, by moles, from its page's readings; NaN while it passes none. */
     public double hydrogenSulfideToReactor() {
         var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
-        return page == null || page.purifier() == null ? Double.NaN : page.purifier().sulfideOut();
+        return page == null || page.purifier() == null || page.purifier().sulfideOut() == null ? Double.NaN : page.purifier().sulfideOut();
     }
 
     /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */
