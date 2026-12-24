@@ -130,17 +130,18 @@ class CoupledSetsTest extends PortFixture {
     }
     /**
      * Fault 24: a drum of hydrogen, a dead branch of six fittings to a reactor's shut port, and wash water at 140 bar behind a valve set
-     * to 0 (U-500's branch behind D-501). What stands behind a shut valve does not reach the branch: it holds the drum's hydrogen.
+     * to 0 (U-500's branch behind D-501). What stands behind a shut valve does not reach the branch: it holds the drum's hydrogen. Nor
+     * does what stands behind a check valve that lets only the branch out.
      */
     @Test void aDeadBranchHoldsNothingFromBehindAShutValve() {
         var n=new double[mw.length];n[n.length-1]=1;var water=model.flashTP(298.15,140*BAR,n,NOOP);
-        for(boolean first:new boolean[]{true,false}) {
+        for(boolean first:new boolean[]{true,false})for(boolean check:new boolean[]{false,true}) {
             var nodes=new ArrayList<PassiveNetwork.Reservoir>();nodes.add(new PassiveNetwork.Reservoir(1,4,hydrogen(20,318,131*BAR)));nodes.add(new PassiveNetwork.Reservoir(2,2,water,PassiveNetwork.NodeKind.GENERATOR));
             for(int k=0;k<6;k++)nodes.add(fitting(3+k,4+k));
             nodes.add(fitting(9,3));
             var pipes=new ArrayList<PassiveNetwork.Pipe>();pipes.add(new PassiveNetwork.Pipe(101,0,2,List.of(line(8,.25)),new FlowControl.Passive(),0,null,PassiveNetwork.PhasePort.VAPOR,PassiveNetwork.PhasePort.BULK));
             for(int k=0;k<5;k++)pipes.add(pipe(102+k,2+k,3+k,line(10,.25)));
-            pipes.add(pipe(110,1,8,line(5,.1)));pipes.add(first?new PassiveNetwork.Pipe(111,8,6,line(5,.1),valve(0)):new PassiveNetwork.Pipe(111,6,8,line(5,.1),valve(0)));
+            pipes.add(pipe(110,1,8,line(5,.1)));pipes.add(check?pipe(111,first?8:6,first?6:8,line(5,.1)).withBlockedDirections(first?1:2):first?new PassiveNetwork.Pipe(111,8,6,line(5,.1),valve(0)):new PassiveNetwork.Pipe(111,6,8,line(5,.1),valve(0)));
             var filled=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model);
             for(int k=2;k<8;k++){var s=filled.reservoirs().get(k).state();var all=PhaseLayout.totalAmounts(s);double sum=Arrays.stream(all).sum();
                 assertEquals(1,all[index("Hydrogen")]/sum,1e-12,"fitting "+k+" holds hydrogen alone");assertEquals(131*BAR,s.pressure(),.1*BAR,"fitting "+k);}

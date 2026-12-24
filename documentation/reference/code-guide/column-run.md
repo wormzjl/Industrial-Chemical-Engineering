@@ -137,7 +137,7 @@ a product or a utility side after one cycle plus how late its island is. The bat
 - A slice starting at s reads a port's level as of s − fence (`Level` logs) and waits (`ready`) until the run has
   cycled past s − fence. An outlet's temperature is the table in force at the fence (`Run.tableAt`).
 - A cycle already due runs from a booking; `schedule` also looks a cycle later, because an island that holds books
-  nothing. A cycle's first tick is the next multiple of `CYCLE_TICKS`, staggered by the unit's id; it is scheduled on
+  nothing. A cycle's first tick is the next multiple of `CYCLE_TICKS`, the same for every unit (`PortAccounts.cycleAfter`); it is scheduled on
   `IslandScheduler.Kind.COLUMN_CYCLE`. `booked` only records that a port's island booked while a cycle was due; a cycle
   never runs inside an island's materialisation.
 - A cycle wakes a neighbour only where it moved what the neighbour's last plan read (at the end of each cycle, `levels`:

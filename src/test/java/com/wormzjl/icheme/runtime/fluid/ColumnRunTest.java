@@ -2593,12 +2593,16 @@ class ColumnRunTest {
         var world=r.world();var ops=r.ops();
         while(k.next<=until) {
             f.runTo(k.next);
-            for(int guard=0;ops.run(r.unit()).nextCycle<=k.next;guard++){assertTrue(guard<2000,"the column cycles through the unit's tick "+k.next);f.runTo(world.ledger.onlineTick()+1);}
+            cycled(r,f,k.next);
             double take=ColumnOperation.kettleTakes(ops.owed(r.utilityTube(),k.next),k.saturation);
             ops.taken(r.utilityTube(),k.next,take);k.taken+=take;if(take>0)k.takes++;
             k.next+=ColumnOperation.CYCLE_TICKS;ops.decide();
         }
         f.runTo(until);
+    }
+    /** Runs the rig until its column has cycled through {@code tick}. */
+    private static void cycled(Rig r,Fake f,long tick) {
+        for(int guard=0;r.ops().run(r.unit()).nextCycle<=tick;guard++){assertTrue(guard<2000,"the column cycles through tick "+tick);f.runTo(r.world().ledger.onlineTick()+1);}
     }
     /**
      * The kettle rig's solves (WP6): the pumparound's draw tray at {@code draw} K on an oil curve of 2000 J/kgK from 380 to 560 K
@@ -2656,9 +2660,10 @@ class ColumnRunTest {
         var f=kettleSolves(493.15);var r=rig(0,f);f.world=r.world();double tsat=saturation(r,17e5);
         assertEquals(477.56,tsat,.05,"T_sat at 17 bar on the model's table");
         var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
-        runKettle(r,f,k,7000);
+        // Each end of the window stands after the column's cycle of its tick, which runs once its ports' lines are through it.
+        runKettle(r,f,k,7000);cycled(r,f,7000);
         var before=r.world().ledger.column(r.unit()).totals();double fedBefore=before.taken().total(),paBefore=before.pumparounds(),takenBefore=k.taken;
-        runKettle(r,f,k,8000);
+        runKettle(r,f,k,8000);cycled(r,f,8000);
         var u=r.world().ledger.column(r.unit());double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r);
         double seconds=r.world().coordinator.time().seconds(8000-7000),gives=2000/600.*(493.15-(tsat+5)),set=pumparoundPerFeed*feedRate;
         double rate=(k.taken-takenBefore)/seconds,booked=(paBefore-u.totals().pumparounds())/seconds;

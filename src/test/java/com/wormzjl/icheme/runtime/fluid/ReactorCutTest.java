@@ -125,7 +125,7 @@ class ReactorCutTest {
             var shownAgain = again.reactors.operation().shown(id);
             assertNotNull(shownAgain, route + ": it cycles");
             assertTrue(shownAgain.converting(), route + ": it converts: " + shownAgain);
-            assertEquals(held, step(again, id, ReactorCut.Nozzle.FEED), 1e-6, route + ": the drop keeps or finds its step");
+            assertEquals(held, step(again, id, ReactorCut.Nozzle.FEED), exact ? 1e-6 : ReactorCut.STEP, route + ": the port keeps its drop, or finds it again");
             assertTrue(again.held.isEmpty(), route + ": no hold: " + again.held);
             assertEquals(0, again.reactors.overdrawn(), route + ": no account overdrawn");
             assertEquals(0, again.reactors.ahead(), route + ": no composition read ahead of a booking");
@@ -145,8 +145,8 @@ class ReactorCutTest {
     /**
      * The inlet ports' pressure on a ramp (fault 31 of batch 2026-12-23-test-world-hydroprocessing): the feed raised from 0.5 to
      * 8 kg/s, 0.5 kg/s every ten cycles. The bed's drop grows with it, and the feed's, the hydrogen's and the quench's lines push
-     * against that much more: their port nodes rise in 0.2 bar steps, each only when the drop leaves its step by more than one, never back and
-     * forth. No step compiles an island: the hydrogen's, the quench's and the effluent's stay the same islands throughout, and the
+     * against that much more: their port nodes move together, once one is 0.2 bar off its drop, never back and forth, and on the way
+     * down too the quench, which enters below the first bed, stands under the feed (fault 52). No step compiles an island: the hydrogen's, the quench's and the effluent's stay the same islands throughout, and the
      * feed's is replaced by the valve's own edits alone. Moles, energy and tags close over every rung.
      */
     @Test
@@ -166,8 +166,7 @@ class ReactorCutTest {
             ReactorWorldClosureTest.close(rig, 8, "ramp at " + .5 * k + " kg/s");
             assertEquals(after, islands(rig), "no island replaced between two edits, at " + .5 * k + " kg/s");
             double step = step(w, rig.id(), ReactorCut.Nozzle.FEED);
-            // The feed's line, compiled anew by its valve's edit, rounds the drop itself; the hydrogen's keeps its step within the hysteresis.
-            assertEquals(step, step(w, rig.id(), ReactorCut.Nozzle.HYDROGEN), ReactorCut.STEP + 1e-6, "one bed: the two inlets within a step");
+            assertEquals(step, step(w, rig.id(), ReactorCut.Nozzle.HYDROGEN), 1e-6, "one bed: the two inlets at one pressure");
             assertTrue(step(w, rig.id(), ReactorCut.Nozzle.QUENCH) <= step + 1e-6, "the quench enters below");
             if (steps.isEmpty() || Math.abs(steps.getLast() - step) > 1) steps.add(step);
             var shown = op.shown(rig.id());
@@ -177,6 +176,17 @@ class ReactorCutTest {
         }
         assertTrue(steps.size() >= 3, "the ramp crosses several steps: " + steps);
         for (int i = 1; i < steps.size(); i++) assertTrue(steps.get(i) > steps.get(i - 1), "the step only rises on a rising ramp: " + steps);
+        for (int k = 15; k >= 4; k--) {
+            feed(rig, .5 * k);
+            // The feed's line starts from the facts' pressure after its valve's edit; from its first cycle on the three move as one.
+            w.runTo(w.ledger.onlineTick() + 3L * ReactorOperation.CYCLE_TICKS);
+            for (int cycle = 0; cycle < 6; cycle++) {
+                w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+                double feed = step(w, rig.id(), ReactorCut.Nozzle.FEED), quench = step(w, rig.id(), ReactorCut.Nozzle.QUENCH);
+                assertEquals(feed, step(w, rig.id(), ReactorCut.Nozzle.HYDROGEN), 1e-6, "on the way down: one pressure at the bed's top");
+                assertTrue(quench < feed, "on the way down at " + .5 * k + " kg/s the quench stands under the feed: " + quench + " and " + feed);
+            }
+        }
         var after = islands(rig);
         for (var n : ReactorCut.Nozzle.values()) if (n != ReactorCut.Nozzle.FEED) assertEquals(before.get(n), after.get(n), n + "'s island stands through the ramp");
         assertEquals(revision, w.registry.registrations().get(rig.id()).revision(), "no revision of the reactor");

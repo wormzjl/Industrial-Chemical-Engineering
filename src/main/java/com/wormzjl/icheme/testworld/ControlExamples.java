@@ -940,22 +940,6 @@ public final class ControlExamples {
         return new ProgramDraft(true, nodes, wires);
     }
 
-    /** {@link #cycle}'s latch on one shutoff valve, for a drum's boot: open over {@code high} percent, shut under {@code low}. */
-    static ProgramDraft drain(UUID level, long drain, double low, double high) {
-        var out = ControlOutput.of(drain, ControlOutput.Kind.VALVE_SWITCH);
-        var nodes = List.of(
-                new ProgramDraft.Node(new Block.Tag("level", level, Dimension.LEVEL_SHARE), 0, 30, null),
-                new ProgramDraft.Node(new Block.Constant("high", Dimension.LEVEL_SHARE, high), 0, 0, null),
-                new ProgramDraft.Node(new Block.Constant("low", Dimension.LEVEL_SHARE, low), 0, 70, null),
-                new ProgramDraft.Node(new Block.Compare("above", Block.Compare.Mode.ABOVE, 0, false), 120, 0, null),
-                new ProgramDraft.Node(new Block.Compare("below", Block.Compare.Mode.BELOW, 0, false), 120, 70, null),
-                new ProgramDraft.Node(new Block.Latch("lat"), 230, 30, null),
-                new ProgramDraft.Node(new Block.Handle("drain", out.id(), Block.Handle.Fail.HOLD, 0), 340, 30, out));
-        var wires = List.of(new Wire("level", 0, "above", 0), new Wire("high", 0, "above", 1), new Wire("level", 0, "below", 0), new Wire("low", 0, "below", 1),
-                new Wire("above", 0, "lat", 0), new Wire("below", 0, "lat", 1), new Wire("lat", 0, "drain", 0));
-        return new ProgramDraft(true, nodes, wires);
-    }
-
     /** A trip on one shutoff valve: a flow under {@code low}, kg/s, while {@code armed}, shuts it, and it stays shut until the switch goes off; the switch off, it stands open. A {@code low} below zero is for a meter whose stream reads below zero. */
     static ProgramDraft trip(UUID flow, long valve, double low, boolean armed) {
         var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_SWITCH);

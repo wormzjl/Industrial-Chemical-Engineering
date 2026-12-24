@@ -68,6 +68,7 @@ final class PurifierUnitTest {
         assertEquals(.02, read.get(PurifierUnit.SULFIDE_IN), 1e-12);
         assertEquals(20.7e-6, read.get(PurifierUnit.SULFIDE_OUT), 1e-7);
         assertEquals(9.75, read.get(PurifierUnit.HYDROGEN_LOST), 1e-9);
+        assertEquals(off.pressure(), read.get(PurifierUnit.OFF_GAS_PRESSURE));
         assertTrue(run.reports().get("X").notes().isEmpty());
     }
 

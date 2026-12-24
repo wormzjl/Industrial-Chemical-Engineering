@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.runtime.control;
 
 import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.SearchLaw;
 
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
@@ -754,8 +755,8 @@ public final class ControlFacts extends SavedData {
 
     /**
      * The cells box {@code after} keeps after an edit from {@code before}: those of the blocks that keep their id and their
-     * record class; every other cell goes, and all of them with the program. A program switched on again starts its holds anew: the
-     * output was another's meanwhile, and a hold takes over what it stands at.
+     * record class; every other cell goes, and all of them with the program. A hold whose output or handle was changed starts
+     * from nothing: its memory was another quantity's.
      */
     private void retainCells(Panel before, Panel after) {
         var held = cells.get(after.id());
@@ -764,13 +765,25 @@ public final class ControlFacts extends SavedData {
             cells.remove(after.id());
             return;
         }
-        boolean on = after.program().enabled() && !before.program().enabled();
         held.keySet().removeIf(id -> {
             var was = before.program().block(id);
             var is = after.program().block(id);
-            return was == null || is == null || was.getClass() != is.getClass() || on && is instanceof Block.Hold;
+            return was == null || is == null || was.getClass() != is.getClass()
+                    || is instanceof Block.Hold hold && (hold.out() != ((Block.Hold) was).out()
+                            || !Objects.equals(ProgramRun.reached(after.program(), hold), ProgramRun.reached(before.program(), (Block.Hold) was)));
         });
         if (held.isEmpty()) cells.remove(after.id());
+    }
+
+    /** Box {@code panel}'s program does not run (switched off, held, or its output another's): its holds start anew when it runs again. */
+    void stopped(UUID panel) {
+        var box = panels.get(panel);
+        var held = cells.get(panel);
+        if (held == null || box == null || box.program() == null) return;
+        boolean any = false;
+        for (var e : held.entrySet())
+            if (box.program().block(e.getKey()) instanceof Block.Hold) any |= SearchLaw.restart(e.getValue());
+        if (any) setDirty();
     }
 
     /** Box {@code panel}'s saved program cells by block id, copies; empty for none (its blocks start from their initial cells). */

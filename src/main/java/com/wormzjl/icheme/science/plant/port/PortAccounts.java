@@ -20,14 +20,14 @@ public final class PortAccounts {
     /** The engine's cycle, ticks (5 s of play at 20 TPS): a column's cycle, the still's windows. */
     public static final int CYCLE_TICKS=100;
     /**
-     * Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, every {@link #CYCLE_TICKS} from an
-     * offset its identity staggers (the column's rule), loaded or new.
+     * The first cycle tick after {@code tick}: every unit's cycles stand on one grid, the multiples of {@link #CYCLE_TICKS}. A line's
+     * slices end at the cycles of the units it joins. While each unit's identity staggered its own grid, a line between two units was
+     * solved in two unequal slices a cycle and could never repeat one, so it never came to rest: with one grid the two hydroprocessing
+     * units U-300 and U-400 cost 31 % less (batch 2026-12-23-test-world-hydroprocessing, P8).
      */
-    public static long cycleAfter(long unit,long tick) {
-        long offset=Math.floorMod(unit*37,CYCLE_TICKS);
-        long base=Math.floorDiv(tick,CYCLE_TICKS)*CYCLE_TICKS+offset;
-        return base>tick?base:base+CYCLE_TICKS;
-    }
+    public static long cycleAfter(long tick){return (Math.floorDiv(tick,CYCLE_TICKS)+1)*CYCLE_TICKS;}
+    /** The cycle tick a unit saved with {@code next} as its next cycle goes on at: that tick, moved up to the grid where a save of the staggered grids holds another. */
+    public static long cycleAt(long next){return cycleAfter(next-1);}
     /** The outlet fence, ticks: an outlet's slice plans from what its account held this many ticks before the slice's start. */
     public static final long FENCE_TICKS=440;
     /**

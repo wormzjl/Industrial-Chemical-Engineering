@@ -351,16 +351,12 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         fitted.remove(reactor);
     }
 
-    private long firstCycle(long unit) {
-        return PortAccounts.cycleAfter(unit, coordinator.now());
-    }
-
     /** The run of a unit from its saved state: its next cycle, its logs, and each table it had asked, asked again to apply at its tick. */
     private Run restore(long reactor) {
         var u = topology.reactor(reactor);
         var s = u == null ? null : u.state();
-        if (s == null) return new Run(reactor, firstCycle(reactor));
-        var r = new Run(reactor, s.nextCycle());
+        if (s == null) return new Run(reactor, PortAccounts.cycleAfter(coordinator.now()));
+        var r = new Run(reactor, PortAccounts.cycleAt(s.nextCycle()));
         r.lastAsked = s.lastAsked();
         cut.restore(reactor, s.logs());
         var reg = topology.active().get(reactor);

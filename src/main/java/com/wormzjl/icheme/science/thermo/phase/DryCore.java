@@ -294,14 +294,19 @@ final class DryCore {
     }
 
     /**
-     * The re-check of a split's product {@code amounts}, counted: {@link #stabilityOf}, once more on the longer budget where a trial
+     * The re-check of a split's product {@code amounts}, counted and filtered as {@link #stabilityOf}, once more on the longer budget where a trial
      * ran out of its own, as for a feed. A water-rich trial of a fluid with little water starts beside a saddle (water with
      * traces of oil at a positive distance) and leaves it slowly for the trivial solution: residue effluent at 361.76 K and
      * 14.9 MPa was refused so, its gas and its oil both stable (batch 2026-12-23, fault 7).
+     *
+     * @param others the split's other products, {@code otherCount} of them ({@link TangentPlaneStability#product})
+     * @param first whether this is the first of the split's products tested
      */
-    TangentPlaneStability.Result productStability(double t, double[] amounts, Feed material, Workspace w) {
-        TangentPlaneStability.Result check = stabilityOf(stability, t, amounts, material, w);
-        return check.verdict() == TangentPlaneStability.Verdict.UNRESOLVED ? stabilityOf(patientStability, t, amounts, material, w) : check;
+    TangentPlaneStability.Result productStability(double t, double[] amounts, double[][] others, int otherCount, boolean first, Feed material, Workspace w) {
+        var filter = w.carrying && !threeSlotFeed(material, w) ? w.carriedFilter : null;
+        TangentPlaneStability.Result check = counted(stability.product(t, w.pressure, amounts, others, otherCount, first, filter, w.stability), w);
+        return check.verdict() != TangentPlaneStability.Verdict.UNRESOLVED ? check
+                : counted(patientStability.product(t, w.pressure, amounts, others, otherCount, first, filter, w.stability), w);
     }
 
     private static TangentPlaneStability.Result counted(TangentPlaneStability.Result result, Workspace w) {

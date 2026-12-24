@@ -172,9 +172,12 @@ class ProgramEditTest {
         assertEquals(Set.of("cmp"), facts.cells(BOX).keySet());
     }
 
-    /** Off, the output is another's: a hold switched on again takes over what it stands at then; the other blocks remember. */
+    /**
+     * A program that does not run leaves its output to another: its hold takes over anew when it runs again, and keeps its last output for
+     * a start that finds no other. The other blocks remember. A hold on another handle starts from nothing.
+     */
     @Test
-    void aHoldSwitchedOnAgainStartsAnew() throws Exception {
+    void aHoldThatDidNotRunStartsAnew() throws Exception {
         var facts = store();
         var hold = new Block.Hold("hold", 0, 2, Block.Hold.Action.AUTO, Dimension.MASS_FLOW);
         var on = facts(List.of(new Block.Tag("f", FLOW.instance(), Dimension.MASS_FLOW), new Block.Constant("sp", Dimension.MASS_FLOW, 1), hold,
@@ -187,9 +190,27 @@ class ProgramEditTest {
         facts.panel(ControlService.Intent.NONE.program(on).apply(facts.panel(BOX)));
         facts.cells(BOX, Map.of("hold", stands, "cmp", new double[] {1}));
         facts.panel(ControlService.Intent.NONE.program(off).apply(facts.panel(BOX)));
-        assertEquals(Set.of("hold", "cmp"), facts.cells(BOX).keySet());
+        facts.stopped(BOX);
         facts.panel(ControlService.Intent.NONE.program(on).apply(facts.panel(BOX)));
+        assertEquals(Set.of("hold", "cmp"), facts.cells(BOX).keySet());
+        assertArrayEquals(new double[] {1}, facts.cells(BOX).get("cmp"));
+        var cells = facts.cells(BOX).get("hold");
+        assertTrue(com.wormzjl.icheme.science.control.SearchLaw.starts(cells));
+        var signal = new com.wormzjl.icheme.science.control.Signal[] {signal(3), signal(1)};
+        assertEquals(1.7, com.wormzjl.icheme.science.control.SearchLaw.LAW.hold(hold, signal[0], signal[1], cells.clone(), 5, 1.7).out().value(), "what stands now");
+        assertEquals(1, com.wormzjl.icheme.science.control.SearchLaw.LAW.hold(hold, signal[0], signal[1], cells.clone(), 5, Double.NaN).out().value(), "else its last output");
+
+        // Another handle while it runs.
+        facts.cells(BOX, Map.of("hold", stands, "cmp", new double[] {1}));
+        var other = ControlOutput.of(99, ControlOutput.Kind.VALVE_MASS_FLOW);
+        var moved = new ProgramFacts(true, new Program(on.program().blocks().stream().map(b -> b instanceof Block.Handle ? new Block.Handle("out", other.id(), Block.Handle.Fail.HOLD, 0) : b).toList(),
+                on.program().wires()), on.places(), Map.of("out", other));
+        facts.panel(ControlService.Intent.NONE.program(moved).apply(facts.panel(BOX)));
         assertEquals(Set.of("cmp"), facts.cells(BOX).keySet());
+    }
+
+    private static com.wormzjl.icheme.science.control.Signal signal(double value) {
+        return com.wormzjl.icheme.science.control.Signal.of(value, Dimension.MASS_FLOW);
     }
 
     @Test

@@ -104,6 +104,28 @@ class FittingVolumeTest {
         assertTrue(moles(result.graph(), "Water") > 0 && PhaseLayout.totalAmounts(result.graph().reservoirs().get(1).state())[MODEL.components().indexOf("Water")] > 0);
     }
 
+    /** A step that starts from a balance states the fittings at what arrives: what they hold is still the water the step began with. */
+    @Test
+    void whatAFittingHoldsIsTheStepsStartState() {
+        var line = line("Hydrogen", "Water");
+        var solver = new PassiveStepSolver(MODEL);
+        var result = solver.solve(line, 1, NOOP);
+        var states = new java.util.ArrayList<>(line.reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList());
+        states.set(1, pure("Hydrogen", 35.7e5));
+        states.set(2, pure("Hydrogen", 35.3e5));
+        var arrived = new java.util.ArrayList<PassiveNetwork.Reservoir>();
+        for (int i = 0; i < states.size(); i++) {
+            var n = line.reservoirs().get(i);
+            arrived.add(new PassiveNetwork.Reservoir(n.id(), n.elevation(), states.get(i), n.kind(), n.inventory()));
+        }
+        var flows = result.massFlows();
+        boolean[] full = solver.phaseSet.full(new PassiveNetwork(arrived, line.pipes()), states, flows, null, 1);
+        assertNotNull(full);
+        assertArrayEquals(solver.phaseSet.full(line, states, flows, null, 1), full);
+        assertTrue(full[1]);
+        assertEquals(0, solver.phaseSet.emptyings(new PassiveNetwork(arrived, line.pipes()), null, full, 1)[1].over(), 1e-6, "it was not over its volume");
+    }
+
     /** A line at rest on one fluid is solved in no pass more than before. */
     @Test
     void aStandingLineShedsNothing() {

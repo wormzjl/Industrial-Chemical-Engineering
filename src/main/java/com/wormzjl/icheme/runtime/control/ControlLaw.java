@@ -308,7 +308,9 @@ final class ControlLaw implements ProgramRun.Plant {
             }
             default -> {
                 var put = inForce(output);
-                yield put == null ? Double.NaN : switch (put.write()) {
+                // A heat side's order may be of its other handle, in another unit: then nothing is known.
+                if (put != null && !put.key().equals(output)) yield Double.NaN;
+                yield put == null ? own(output) : switch (put.write()) {
                     case HandleWrite.Value held -> held.value();
                     case HandleWrite.Setpoint held -> held.value();
                     case HandleWrite.Valve v -> Double.NaN;
@@ -316,6 +318,33 @@ final class ControlLaw implements ProgramRun.Plant {
                     case HandleWrite.Feed feed -> feed.molPerSecond();
                 };
             }
+        };
+    }
+
+    /** The device's own set value of handle {@code output}, which acts while no plan is in force; NaN where it holds none, or it is not read here. */
+    private double own(ControlOutput output) {
+        var record = world.registrations().get(output.host());
+        var device = record == null ? null : record.device();
+        return switch (output.kind()) {
+            case HEAT_OUTLET, HEAT_EFFORT -> {
+                if (device == null || device.heat() == null) yield Double.NaN;
+                var own = device.heat().fittedBypass() ? device.heat().trim() : device.heat().control();
+                // A side with a temperature to hold finds its effort by itself.
+                boolean holds = own.mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.OUTLET_TEMPERATURE;
+                if (output.kind() == ControlOutput.Kind.HEAT_EFFORT) yield holds ? Double.NaN : own.share();
+                yield holds || own.mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.FIRING ? own.target() : Double.NaN;
+            }
+            case REACTOR_QUENCH -> {
+                var reactor = record == null ? null : record.spec().reactor();
+                var sets = reactor == null ? new double[0] : reactor.quenchSets();
+                yield output.index() >= 1 && output.index() <= sets.length ? sets[output.index() - 1] : Double.NaN;
+            }
+            case MOVER_FLOW -> device != null && device.control() instanceof FlowControl.Mover mover ? mover.targetVolumeFlow() : Double.NaN;
+            case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND -> {
+                long unit = columnLoop(output.host());
+                yield unit == 0 ? Double.NaN : plans.saved(unit, output);
+            }
+            default -> Double.NaN;
         };
     }
 

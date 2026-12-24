@@ -159,10 +159,10 @@ public final class ConservativeTransport {
      * {@link FluidThermodynamics#WATER}) supplied to the outflow of a phase-port end at the solved flow (decision D11),
      * null for a connection that drew the bulk, null altogether for a graph none of whose outflows drew phases.
      * {@code supports}: per node, the frozen phase support the step solved it with; each vessel is closed to its booked
-     * inventory in that equilibrium ({@link InventoryEquilibrium#close}). {@code emptying} (null: none): per node, a
-     * vessel that runs dry within the step and stands in {@code graph} as a junction holding its stock (decision D54):
-     * {@link Emptying#drain} its stock's mass over dt and {@link Emptying#work} the ambient's work on its collapsing bag;
-     * its booking pins its end mass to zero, and its energy's residual leaves to the ambient boundary at the vessel.
+     * inventory in that equilibrium ({@link InventoryEquilibrium#close}). {@code emptying} (null: none): per node, what
+     * it passes on beyond what arrives ({@link Emptying}): a vessel that runs dry within the step and stands in {@code graph} as a
+     * junction holding its stock (decision D54), whose booking pins its end mass to zero and whose energy's residual leaves to the
+     * ambient boundary at the vessel, and a full fitting, which ends the step with its volume's mass.
      * {@code releases} (null: none): per node, what an open vessel gives the atmosphere over the step ({@link OpenVessel}),
      * booked out of it as fixed amounts and as {@link BoundaryTransfer.Kind#VENT} and {@link BoundaryTransfer.Kind#SPILL}
      * boundaries at it.
