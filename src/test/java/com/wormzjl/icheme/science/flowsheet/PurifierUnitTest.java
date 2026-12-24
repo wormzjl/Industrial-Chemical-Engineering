@@ -91,6 +91,8 @@ final class PurifierUnitTest {
         var held = run(sheet("{\"pressure_mode\":\"set\",\"pressure\":144e5}", gas));
         assertEquals(144e5, held.streams().get("product").pressure());
         assertTrue(held.reports().get("X").notes().isEmpty());
+        // The off gas leaves as the built set gives it: at the feed's pressure there, half a bar over the product's.
+        assertEquals(3.5e5, run(sheet("{\"pressure_mode\":\"set\",\"pressure\":3e5}", gas)).streams().get("off").pressure());
         var over = run(sheet("{\"pressure_mode\":\"set\",\"pressure\":146e5}", gas));
         assertEquals(List.of("purifier.pressure"), over.reports().get("X").notes().stream().map(Note::key).toList());
     }

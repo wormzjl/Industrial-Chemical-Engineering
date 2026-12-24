@@ -476,11 +476,8 @@ public final class HydroResidueRig extends HydroUnitRig {
                 drive(CHARGE_PUMP, share * FEED_VOLUME, true);
             }, () -> feedStands(HALF_LOAD) && charged() >= REACHED * share * feed(), this::status, this::charged, PATIENCE));
         }
-        out.add(new HydroUnitStart.Step("the bypass's loop takes over", () -> {
-            swung = plant.world.onlineTick();
-            takeOver(BYPASS, HAND_BYPASS[HAND_BYPASS.length - 1]);
-        }, () -> feedStands(HALF_LOAD), this::status, null, PATIENCE));
-        out.add(new HydroUnitStart.Step("feed 2 at its set", () -> {
+        // It takes over where the valve stands.
+        out.add(new HydroUnitStart.Step("the bypass's loop on, feed 2 at its set", () -> {
             swung = plant.world.onlineTick();
             cascades(true);
         }, () -> feedStands(WITHIN), this::status, null, SETTLING));

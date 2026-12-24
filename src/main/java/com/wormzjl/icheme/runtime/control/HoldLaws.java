@@ -224,9 +224,9 @@ final class HoldLaws implements Scan.Regulator {
 
     /**
      * A column loop's law (W6.3): the feed rate it plans for its column unit, which the column's cycle takes below its set
-     * rate. FLOW: the target mass flow over the feed's molar mass. LEVEL on a vessel upstream with action OUTLET: the volume
-     * flow that brings the level to its target in one cadence ({@link InventoryControl#target}, as a valve's level loop),
-     * turned to mass with the feed valve's pipe reading and to mol/s with the same molar mass.
+     * rate. FLOW: the target mass flow over the feed's molar mass. LEVEL on a vessel upstream with action OUTLET: the mass
+     * flow that brings the vessel's liquid to its target at the vessel's own density, as a valve's level loop does by volume, in
+     * mol/s with the same molar mass; then the plan at which the column's feed valve passes it ({@code columnFeedPlan}).
      */
     private Scan.Regulated column(double goal) {
         var s = settings;

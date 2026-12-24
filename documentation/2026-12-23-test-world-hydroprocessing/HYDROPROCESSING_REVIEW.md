@@ -750,6 +750,25 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 Fault 29's fix is on this tree and does not cure cold 431: the candidate above is wrong. No mechanism is traced for any of the four, and none is cured here.
 
+Cold 226, cold 514 and coking 621 hold on `main` 0.44.10 too and are left as they are. Cold 431 is fault 46, next.
+
+### Fault 46, fixed: a vessel's last bubble fell in a gap of the volume search (cold seed 431)
+
+- **Case:** a rigid tank of 1 m3 just going full: 21,112 mol of liquid, 97 % methane, beside 634 mol of dry ice at 157.17 K and 14.15 bar.
+- **Expected:** the gas shrinks smoothly to nothing as the tank fills. V(P) at one temperature is continuous at the bubble point.
+- **What the code did (measured):** the crystal test's volume search (`VesselCrystals.settle`, `SpecificationSearch.closedInner`) closed on two ends 8e-6 Pa apart: with 0.00266 mol of gas, 1.0000000020 m3; without gas, 0.9999982155 m3.
+  The stability test calls a liquid unstable only from 1e-8 below the tangent plane, so the bubble leaves at a finite size, 1.26e-7 of the moles, and the volume steps by 1.8e-6, over the search's 1e-6. `BalanceSteps.lever` mixed two ends
+  only where a phase leaves and another enters, or where both hold the same phases (fault 29); here the gas leaves alone, and the state was refused. The span refused is some 300 J wide on this tank.
+- **On `main` too:** its classes refuse the same amounts, energy and volume with the same text. The seed's path first meets the span at `6715a704a` (fault 21; its parent `d02f7ddfc` does not hold); which of that commit's changes moves the path is
+  not traced.
+- **Form:** the condition is deleted, no threshold added. The ends share temperature, pressure and the composition of every other phase, so each mixture of them is an equilibrium; amounts and the specified volume are met exactly.
+- **How wide it was (scratch scan, not a test):** 8 cryogenic mixtures at 1.01, 14 and 30 bar, with and without crystals, by volume and by enthalpy, 96 scans across the bubble point, 7 of which cross none. Before: 66 meet a refusal at the edge and 5 more at the scan's end, among them the enthalpy search over
+  727 J for methane with a ten-thousandth of nitrogen at 14 bar. After: 88 are answered throughout; one still ends on a fluid that is stable only with dry ice, asked without it. The nearer to one compound, the wider the span.
+- **The energy search has no such gap:** none of its brackets asked for a mixture with a phase at one end only (0, against 3,953 in the volume search and 788 in the enthalpy search). At a fixed temperature and volume, leaving out a bubble that
+  small changes the energy in second order only (reasoned). No test case for it.
+- **Tests:** `LastBubbleTest`: the seed's tank from 1 kJ below to 1 kJ above the refused energy, and the enthalpy case at 14 bar; the gas falls at each step to zero, each component kept to 1e-12. The affected classes on `bc19cd015` with the fix: 5,019 tests, all pass; no stored reference was changed.
+- **The seed:** with the line out, in a scratch build of `669456f1a`, it runs to its end at tick 14,158 with no hold. The watch seeds run once at the end of the group.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
@@ -1730,3 +1749,29 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
   | Early end and gain halved | 68 % | 30.9 % |
 
 - **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.
+
+## First review of the merged diff (2026-12-24, main 0.44.10 to `59f285d74`, by reading; `testworld/` left for the last one)
+
+Four areas (network; thermo, column and reactor; runtime and saves; sheets and screens), each read by one reviewer and its findings by a second one who tried to refute them: 12 findings, 8 confirmed, 2 plausible, 1 refuted (an adsorber of an older
+save does become a purifier: it was no fluid device before), 1 in part. None loses mass, energy or a fact.
+
+| Found | Done |
+|---|---|
+| A reactor's Overview sent its controls with Apply, which the server always refuses: the name was saved, an error shown | The reactor answers for its own pages: typed sets on Controls, blanket and safety valve on the Overview |
+| A sheet's purifier with a set product pressure under 4.5 bar gave its off gas at up to 5 bar; the built one gives the set plus 0.5 bar | The sheet reads the built set's law (`PurifierTable.offGasPressure`); the three units stand far above |
+| The balance's chord slope of a metered line was read off the line before it in the list | 0, as its flow does not follow the pressure. By the reviewer's copy of the search: 6.5 iterations for 8.2 at worst, start points only |
+| One refused flash switched a junction's density table off for the rest of the balance and for a retry on the same state | The refusal holds for its own point |
+| A full fitting (fault 9, form V) could be asked to fill up when a later pass of the same step brings a liquid | It passes at least what arrives (`Emptying.passes`) |
+| The full fittings' areas were read off all pipes for each fitting | Once a call, and only where a fitting holds a liquid |
+| The pressure rise of fault 3 runs in every rung of a running column's duty ladder under one 45 s deadline | Fault 47, with the column thread |
+| Six comments stated what no longer holds | Restated |
+
+## Fault 48, fixed: a loop switched on bumped its plant
+
+- **What should happen:** a loop put on automatic takes over the output as it stands and moves from there. A plant that stands on its target stays there.
+- **What the code did:** a hold of the search law gave the middle of its range at its first scan, whatever the valve passed. U-400's bypass, by hand on 24.6 kg/s of 0 to 27, went to 13.5 for a scan or more, and feed 2 ran hot. A loop switched
+  off, set by hand and switched on again went back to the output it had before.
+- **Fix:** the first scan gives what the output stands at (`ProgramRun.Plant.standing`): the flow or the pressure at the valve in its network's last solve, any other handle's plan in force, and in a cascade the reading of the inner hold. It is kept in the
+  range. Where none is known (a network not solved yet) it is the middle as before. A program switched on again starts its holds anew (`ControlFacts.retainCells`); its timers, latches and totalizers remember. AUTO at a limit it started at tries the one way there is.
+- **By the law's bench** (25 processes, each from a shut valve, the farthest start there is): all settle; the late ones take longer than from the middle (an exchanger 1,196 s for 498), as they have farther to go at 25 % of the range a move.
+- **Tests:** `SearchLawTest` (two new), `ProgramRunTest` (straight, behind a select, a cascade), `ProgramEditTest` (off and on). No expected number changed.

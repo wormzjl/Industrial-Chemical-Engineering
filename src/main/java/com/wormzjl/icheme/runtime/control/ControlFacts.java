@@ -1,5 +1,7 @@
 package com.wormzjl.icheme.runtime.control;
 
+import com.wormzjl.icheme.science.control.Block;
+
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -752,7 +754,8 @@ public final class ControlFacts extends SavedData {
 
     /**
      * The cells box {@code after} keeps after an edit from {@code before}: those of the blocks that keep their id and their
-     * record class; every other cell goes, and all of them with the program.
+     * record class; every other cell goes, and all of them with the program. A program switched on again starts its holds anew: the
+     * output was another's meanwhile, and a hold takes over what it stands at.
      */
     private void retainCells(Panel before, Panel after) {
         var held = cells.get(after.id());
@@ -761,10 +764,11 @@ public final class ControlFacts extends SavedData {
             cells.remove(after.id());
             return;
         }
+        boolean on = after.program().enabled() && !before.program().enabled();
         held.keySet().removeIf(id -> {
             var was = before.program().block(id);
             var is = after.program().block(id);
-            return was == null || is == null || was.getClass() != is.getClass();
+            return was == null || is == null || was.getClass() != is.getClass() || on && is instanceof Block.Hold;
         });
         if (held.isEmpty()) cells.remove(after.id());
     }
