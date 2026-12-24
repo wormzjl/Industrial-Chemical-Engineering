@@ -418,6 +418,12 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final double REACHED = .95, GAS_LIMIT = 503.15, GAS_INLET = 493.15, WITHIN = 10, HALF_LOAD = 25;
     /** The oils' share the start runs the beds in at; the level a drum's pump and the column start at, percent; the start-up valve's set, over all the oil: wide open. */
     static final double START_SHARE = .5, PUMP_START = 35, WIDE = 40;
+    /**
+     * D-501's and D-502's level while the first oil is led off, percent, and the level P-502 starts at then. The first oil passes a cold bed; at their sets the
+     * two drums hold 45 t of it, and at half the oil its nitrogen falls by a factor e in some 17,000 ticks. With them half as full it takes half as long. Then
+     * the steps, percent, both go up in: a set raised at once shuts V-501 and starves P-502.
+     */
+    static final double FLUSH_LEVEL = 25, FLUSH_PUMP_START = 20, LEVEL_STEP = 2.5;
     /** The most organic nitrogen the oil may carry to R-502, kg/kg. */
     static final double NITROGEN_LIMIT = 5e-6;
     private static final String LED_OFF = "P-502 on D-502's level, its oil led off until it holds no nitrogen";
@@ -496,7 +502,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
     private double hydrogenIn(String reactor, String design) {
         var shown = cycle(reactor);
         if (shown == null || !(shown.hydrogenKilogramsPerSecond() > 0)) return 0;
-        double molarMass = at(reactor, ReactorCut.Nozzle.HYDROGEN, (node, model) -> node.state().mass() / Arrays.stream(node.inventory().moles()).sum());
+        double molarMass = at(reactor, ReactorCut.Nozzle.HYDROGEN, (node, model) -> node.state().mass() / Arrays.stream(moles(node)).sum());
         return Double.isNaN(molarMass) ? 0 : shown.hydrogenKilogramsPerSecond() / molarMass * streams.get(design).mass() / streams.get(design).total();
     }
 
@@ -562,6 +568,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         }, () -> hottest(TREATER) <= GAS_LIMIT && hottest(CRACKER) <= GAS_LIMIT && temperature(CRACKER_HYDROGEN) >= GAS_INLET - WITHIN, this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(TREATER, TREATER_HYDROGEN), () -> REACHED * streams.get(TREATER_HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the gas oil through R-501", () -> {
+            levelSet(TREATER_SEPARATOR, FLUSH_LEVEL);
             supply(FEED, true);
             drive(CHARGE_PUMP, START_SHARE * FEED_VOLUME, true);
         }, () -> charged(TREATER) >= REACHED * START_SHARE * streams.get(FEED).mass(), this::status, () -> charged(TREATER), PATIENCE));
@@ -571,11 +578,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
             cascades(true);
         }, () -> temperature(CHARGE) >= inlet() - WITHIN && converting(TREATER) && temperature("feed 2") >= FEED_PREHEAT - HALF_LOAD, this::status, () -> temperature("feed 2"), PATIENCE));
         out.add(new HydroUnitStart.Step("oil in D-502 for P-502", () -> {
-        }, () -> levelPercent(GAS_DRUM, false) >= PUMP_START, this::status, () -> filling(TREATER_SEPARATOR) + filling(GAS_DRUM), PATIENCE));
+        }, () -> levelPercent(GAS_DRUM, false) >= FLUSH_PUMP_START, this::status, () -> filling(TREATER_SEPARATOR) + filling(GAS_DRUM), PATIENCE));
         out.add(new HydroUnitStart.Step(LED_OFF, () -> {
             flow(START_UP_OIL, WIDE);
             drive(OIL_PUMP, START_SHARE * OIL_VOLUME, true);
-            driveLevels(true);
+            levelSet(GAS_DRUM, FLUSH_LEVEL);
         }, HydroUnitStart.standing(this, () -> bound(GAS_DRUM, "nitrogen") <= NITROGEN_LIMIT && kelvin(GAS_DRUM) >= GAS_DRUM_TEMPERATURE - HALF_LOAD), this::status, () -> -1e6 * bound(GAS_DRUM, "nitrogen"), PATIENCE));
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(CRACKER, CRACKER_HYDROGEN), () -> REACHED * streams.get(CRACKER_HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through R-502", () -> flow(START_UP_OIL, 0), () -> charged(CRACKER) >= REACHED * START_SHARE * CLEAN_KILOGRAMS, this::status, () -> charged(CRACKER), PATIENCE));
@@ -598,6 +605,13 @@ public final class HydroCrackerRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
                 () -> charged(TREATER) >= REACHED * streams.get(FEED).mass() && charged(CRACKER) >= REACHED * CLEAN_KILOGRAMS && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN,
                 this::status, () -> charged(CRACKER), PATIENCE));
+        for (double set = FLUSH_LEVEL + LEVEL_STEP; set <= LEVEL; set += LEVEL_STEP) {
+            double to = set;
+            out.add(new HydroUnitStart.Step("D-501 and D-502 up to " + to + " %", () -> {
+                levelSet(TREATER_SEPARATOR, to);
+                levelSet(GAS_DRUM, to);
+            }, () -> levelPercent(TREATER_SEPARATOR, false) >= to - 1 && levelPercent(GAS_DRUM, false) >= to - 1, this::status, () -> levelPercent(TREATER_SEPARATOR, false) + levelPercent(GAS_DRUM, false), PATIENCE));
+        }
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
         }, () -> DRUM_TAGS.stream().allMatch(this::atLevel) && Math.abs(pressure(TREATER_SEPARATOR) / TREATER_SEPARATOR_PRESSURE - 1) <= .02 && Math.abs(pressure(CRACKER_SEPARATOR) / CRACKER_SEPARATOR_PRESSURE - 1) <= .02,
                 this::status, () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - LEVEL)).sum(), PATIENCE));
@@ -640,10 +654,20 @@ public final class HydroCrackerRig extends HydroUnitRig {
             double heavy = 0;
             for (int c = 0; c < model.components().size(); c++) {
                 int p = pack.components().indexOf(model.components().get(c));
-                if (p >= 0 && pack.properties().get(p) != null && pack.properties().get(p).normalBoilingPoint() >= TrickleBedUnit.CONVERSION_CUT_KELVIN) heavy += node.inventory().moles()[c] * model.molecularWeights()[c];
+                if (p >= 0 && pack.properties().get(p) != null && pack.properties().get(p).normalBoilingPoint() >= TrickleBedUnit.CONVERSION_CUT_KELVIN) heavy += moles(node)[c] * model.molecularWeights()[c];
             }
             return heavy / node.state().mass();
         });
+    }
+
+    /** What fitting {@code node}'s state holds of each compound, the water last. Its inventory is a buffer of another mass. */
+    private static double[] moles(PassiveNetwork.Reservoir node) {
+        double[] sum = FluidThermodynamics.phaseMoles(node.state(), 0).clone();
+        for (int phase = 1; phase < 3; phase++) {
+            double[] held = FluidThermodynamics.phaseMoles(node.state(), phase);
+            for (int c = 0; c < sum.length; c++) sum[c] += held[c];
+        }
+        return sum;
     }
 
     /**

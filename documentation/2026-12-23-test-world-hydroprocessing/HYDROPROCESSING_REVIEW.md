@@ -1298,6 +1298,18 @@ Note, saves and probe: the batch's shared notes, `fault24/FAULT24.md`. The balan
 - The hydrogen to a reactor is counted by moles. K-501 takes a volume, and the start's gas (99.9 % hydrogen) weighs less than the running loop's: 1.069 kg/s where the check asked for 1.082.
 - A reactor's inlet is read at the fitting ahead of it. The port's own end is a boundary that holds nitrogen for show; the conversion of R-502 would have been read from that.
 - "Oil in D-502" counts D-501's filling as progress: D-501 takes some 10,000 ticks to its set at half the oil.
+- **The first oil is flushed at a low level.** It passes a bed that is still cold, so D-502 starts at 40 to 100 ppm of organic nitrogen. At 50 % the two drums hold 45 t and
+  at half the oil the nitrogen falls by a factor e in 17,000 ticks (measured); at 25 % in 5,000 to 6,400. So both stand at 25 % until the oil is clean, and go up to 50 % in steps of
+  2.5 % after the whole oil runs (`HydroUnitRig.levelSet`): a set raised at once would shut V-501 and starve P-502.
+
+### V-501's first oil (measured, scratch engine)
+- D-501 stays at 131.01 bar and at its level. D-502 goes from 1 to 2.00 bar; at its most 2.98 bar, in the run whose solves passed their limit (the mark is 3).
+- **On the engine as merged this moment does not pass:** five jobs in a row reach the 45 s limit. While the network stands, both recycle compressors lose their gas, R-501 runs on oil without
+  hydrogen, and a bed reaches 420 C. Case: the shared notes, `fault21/let-down/NOTE.md`.
+
+### A fill that stopped the server (open, not mine)
+A flash that does not converge inside the fill of an edit is caught by nothing, and the server exits: twice in four runs, at K-502's step from 1/4 to 1/2. The point is 32 mol of nitrogen and 5.6 mol of
+water at 13.5 K and 131 bar; no line here holds nitrogen, a placeholder shows it. Case: the shared notes, `fill-crash/NOTE.md`.
 
 ## P7. The reaction test world
 

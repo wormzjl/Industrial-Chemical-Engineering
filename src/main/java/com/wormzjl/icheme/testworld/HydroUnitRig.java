@@ -558,11 +558,26 @@ public class HydroUnitRig {
 
     /** The loops of {@link #driveLevel}, on or off. */
     public void driveLevels(boolean on) {
-        for (var l : driveLevels) {
-            var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(l.box());
-            var driver = plant.world.shafts().driverOf(tools.fluidId(unit(l.pump())));
-            YardKit.loop(plant.world, panel.identity(), new ControlSettings(l.drum() + " level", on, readings.get(l.drum() + " level"), driver.id(), Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
-        }
+        for (var l : driveLevels) hold(l, l.percent(), on);
+    }
+
+    private void hold(DriveLevel l, double percent, boolean on) {
+        var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(l.box());
+        var driver = plant.world.shafts().driverOf(tools.fluidId(unit(l.pump())));
+        YardKit.loop(plant.world, panel.identity(), new ControlSettings(l.drum() + " level", on, readings.get(l.drum() + " level"), driver.id(), Sensor.Unit.HEIGHT_PERCENT, percent, ControlSettings.Action.OUTLET));
+    }
+
+    private void hold(Level l, double percent) {
+        var v = valves.get(l.valve());
+        long id = tools.id(v.at());
+        YardKit.hosted(plant.world, id, v.at(), plant.level.dimension().location().toString(),
+                new ControlSettings(l.drum() + " level", true, readings.get(l.drum() + " level"), id, Sensor.Unit.HEIGHT_PERCENT, percent, ControlSettings.Action.OUTLET));
+    }
+
+    /** Drum {@code drum}'s level loop ({@link #level}, {@link #driveLevel}) switched on at the set {@code percent}, as an operator sets it on its page: a start flushes at a low level. */
+    public void levelSet(String drum, double percent) {
+        for (var l : levels) if (l.drum().equals(drum)) hold(l, percent);
+        for (var l : driveLevels) if (l.drum().equals(drum)) hold(l, percent, true);
     }
 
     /**
@@ -842,11 +857,7 @@ public class HydroUnitRig {
     /** The level loops and the boots' programs switched on, on their valves' own controllers and their boxes. */
     public void controls() {
         var dimension = plant.level.dimension().location().toString();
-        for (var l : levels) {
-            var v = valves.get(l.valve());
-            long id = tools.id(v.at());
-            YardKit.hosted(plant.world, id, v.at(), dimension, new ControlSettings(l.drum() + " level", true, readings.get(l.drum() + " level"), id, Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
-        }
+        for (var l : levels) hold(l, l.percent());
         for (var b : boots) {
             var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(b.box());
             var draft = ControlExamples.drain(readings.get(b.drum() + " boot"), tools.id(valves.get(b.shutoff()).at()), b.low(), b.high());
