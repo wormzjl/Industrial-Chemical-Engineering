@@ -46,18 +46,17 @@ import java.util.function.Consumer;
  * The world type "IChemE column test" (batch 2026-11-16-review-plant-sizing, COLUMN_TEST_WORLD.md; owner, 2026-11-17: a
  * world type of the mod, for players): a superflat creative world ({@code data/icheme/worldgen/world_preset/column_test.json},
  * listed in the Create World screen through the {@code minecraft:normal} preset tag) in which the crude unit test plant
- * ({@link CrudeUnitPlant}) is built at spawn on the world's first load, by the review GameTests' own rig, and started in
- * their order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}). The plant makes its own steam (fuel-fired shell boilers)
+ * ({@link CrudeUnitPlant}) is built at spawn on the world's first load, by the review GameTests' own rig, with its settings and every
+ * control on, and comes up by itself (owner, 2026-12-24). The plant makes its own steam (fuel-fired shell boilers)
  * and cools its own condenser water (an induced-draft tower loop; {@link CrudeUnitPlant.Utilities}). The simulator beside spawn
  * holds the plant's sizing case, whose steam stays a feed row and whose condenser keeps its water rating.
  *
  * <p>East of the crude unit stands a vacuum unit on two thirds of its residue ({@link VacuumUnitPlant}; batch
- * 2026-12-22-test-world-vacuum-unit), started once the crude unit's start has ended; a second simulator holds its sheet. Its
+ * 2026-12-22-test-world-vacuum-unit), coming up beside it; a second simulator holds its sheet. Its
  * residue, steam and cooling water come from generators, so either unit runs whatever the other does.
  *
- * <p>The start is a small state machine on the server tick that only reads published state (registrations, views, the
- * column's phase) and queues the rig's own engine events (device edits, the charge drive's {@code Configure}, the column's
- * start): it never solves or computes process state.
+ * <p>What the world still does on the server tick is wait for the engine to bind what was built, then queue the settings, once
+ * ({@link Start}). It waits for nothing of the process and computes none.
  */
 public final class ColumnTestWorld {
     private ColumnTestWorld() {}
@@ -76,7 +75,7 @@ public final class ColumnTestWorld {
     public static final String DATA = "icheme_column_test_world";
     /** The flag's format ({@code format} in its tag): fields {@code built}, {@code started}, {@code chunks}. */
     public static final int FORMAT = 1;
-    /** Online ticks each start step may wait for its condition before the start stops (5 minutes of play). */
+    /** Ticks each step of {@link Start} may wait for the engine to bind what was built (5 minutes of play). */
     static final int PATIENCE = 6000;
     /** Blocks between the plant's box and the spawn, north of it. */
     static final int SPAWN_GAP = 4;
@@ -85,11 +84,11 @@ public final class ColumnTestWorld {
     /** The start messages' keys under {@code message.icheme.column_test.}: the crude unit's, and the vacuum unit's own. */
     private static final String CRUDE = "", VACUUM = "vacuum_";
 
-    /** Whether this server found the last start cut short by the world's close: each player who joins is told. */
+    /** Whether this server found the last build's settings cut short by the world's close: each player who joins is told. */
     private static boolean closed;
 
-    /** The start running in this server, or null. */
-    private static @Nullable Start running;
+    /** The units whose settings are not all in yet. */
+    private static final List<Start> running = new java.util.ArrayList<>();
 
     public static void register(IEventBus bus) {
         bus.addListener(ColumnTestWorld::started);
@@ -143,8 +142,8 @@ public final class ColumnTestWorld {
         if (!isPreset(server, level.getChunkSource().getGenerator())) return;
         var flag = flag(level);
         if (flag.chunks.length > 0) {
-            // The world closed during the start: the rig's state was in memory, so the start does not resume.
-            IChemE.LOGGER.info("column_test_world step=start not finished before the world closed; finish it by hand (heaters, charge drive, column)");
+            // The world closed before the settings were in: the rig's state was in memory, so they do not resume.
+            IChemE.LOGGER.info("column_test_world the settings were not in before the world closed; set the rest by hand (drives, heaters, column)");
             closed = true;
             ForcedChunks.unowned(level, flag.chunks);
             flag.chunks = new long[0];
@@ -178,27 +177,25 @@ public final class ColumnTestWorld {
             flag.chunks = chunks.stream().mapToLong(ChunkPos::toLong).toArray();
             flag.setDirty();
         } catch (RuntimeException e) {
-            // Its fault leaves the crude unit standing, and its start going.
+            // Its fault leaves the crude unit standing, and its settings going in.
             IChemE.LOGGER.error("column_test_world vacuum unit build failed", e);
         }
-        var second = vacuum;
-        start(rig, second, false, (unit, ok) -> {
+        var open = new java.util.ArrayList<CrudeUnitPlant.Rig>();
+        open.add(rig);
+        if (vacuum != null) open.add(vacuum);
+        start(rig, vacuum, false, (unit, ok) -> {
             unit.plant.release();
-            flag.chunks = unit == rig && second != null ? second.plant.chunks().stream().mapToLong(ChunkPos::toLong).toArray() : new long[0];
+            open.remove(unit);
+            flag.chunks = open.stream().flatMap(u -> u.plant.chunks().stream()).distinct().mapToLong(ChunkPos::toLong).toArray();
             if (unit == rig) flag.started = ok;
             flag.setDirty();
         });
     }
 
-    /**
-     * The starts of the crude unit and then, once it has ended either way, of the vacuum unit (null: none), one after the other:
-     * each unit's first solves have the workers to themselves. {@code ended} is told each unit's end and whether it came up.
-     */
+    /** Both units' settings (the vacuum unit null: none), side by side. {@code ended} is told each unit's end and whether its settings all stand. */
     public static void start(CrudeUnitPlant.Rig crude, @Nullable CrudeUnitPlant.Rig vacuum, boolean paced, java.util.function.BiConsumer<CrudeUnitPlant.Rig, Boolean> ended) {
-        begin(new Start(crude, CRUDE, ok -> {
-            ended.accept(crude, ok);
-            if (vacuum != null) begin(new Start(vacuum, VACUUM, done -> ended.accept(vacuum, done), paced));
-        }, paced));
+        begin(new Start(crude, CRUDE, ok -> ended.accept(crude, ok), paced));
+        if (vacuum != null) begin(new Start(vacuum, VACUUM, ok -> ended.accept(vacuum, ok), paced));
     }
 
     /** Creative, no daylight, weather or mob cycle, clear weather at noon, players spawned on the spot. */
@@ -216,7 +213,7 @@ public final class ColumnTestWorld {
     /**
      * The review plant built by the rig's code ({@link CrudeUnitPlant#review}, {@link CrudeUnitPlant#rig(ServerLevel,
      * BlockPos, CrudeUnitPlant.Options)}, {@link CrudeUnitPlant.Rig#build}) with its column's origin on the
-     * ground at {@code at}'s x and z; its chunks are held loaded by the build (the rig's {@code hold}) until the start ends.
+     * ground at {@code at}'s x and z; its chunks are held loaded by the build (the rig's {@code hold}) until the settings are in.
      * The sizing case is stored in a process simulator in front of the plant.
      */
     public static CrudeUnitPlant.Rig build(ServerLevel level, BlockPos at) {
@@ -291,13 +288,12 @@ public final class ColumnTestWorld {
 
     /** {@code start} driven by the server tick from the next tick on (the preset's own path; its GameTest's too). */
     public static void begin(Start start) {
-        running = start;
+        running.add(start);
     }
 
     private static void tick(ServerTickEvent.Post event) {
-        var start = running;
-        // A start's end may begin the next one.
-        if (start != null && start.step() && running == start) running = null;
+        // A copy: an end may begin another.
+        for (var start : List.copyOf(running)) if (start.step()) running.remove(start);
     }
 
     /** Every player joins a column test world in creative. */
@@ -311,38 +307,20 @@ public final class ColumnTestWorld {
     }
 
     private static void stopping(ServerStoppingEvent event) {
-        running = null;
+        running.clear();
         closed = false;
     }
 
     /**
-     * The rig's start in its GameTest's order ({@code ColumnOperationReviewWorld.aCrudeColumnRuns}), one step a tick at most:
-     * the valves installed; 20 ticks; every nozzle joined; the column's multistructure checked complete ({@link
-     * CrudeUnitPlant.Rig#complete}, before anything is started: owner, 2026-12-01); with the plant's own utilities (the
-     * world's plant, {@link CrudeUnitPlant.Options#utilities}; batch 2026-12-10-test-world-utilities) the UTILITIES step: the
-     * boilers' drums set to 5.2 bar (their steam leaving at 5 bar), the motors' power cables laid, the tower's basin at 0.9 of
-     * its level and the circulation pump started in flow regulation, then the condenser's water at half its design flow and
-     * every drum at its outlet pressure, its set less the outlet's loss, with no trip ({@link CrudeUnitPlant.Rig#utilitiesReady}; its patience counts from the last tick a drum, the
-     * basin or the loop's flow rose; the column takes no feed without both, COOLING_SHORT and rule A); the motors' power cables laid
-     * ({@link CrudeUnitPlant.Rig#motorsWired}); the reflux and pumparound motors linked to their pumps and set to regulate
-     * head ({@link CrudeUnitPlant.Rig#prepareColumnDrives}); the charge pump's train compiled and the charge and wash
-     * pumps' targets set ({@link CrudeUnitPlant.Rig#holdCharge}); the heaters at their design set points ({@link CrudeUnitPlant.Rig#light}: a
-     * built fired heater fires at 300 °C until then, owner 2026-11-25), the plant validated complete and the column started
-     * ({@link CrudeUnitPlant.Rig#start}), then the charge drive started and the crude opened ({@link CrudeUnitPlant.Rig#openCrude}):
-     * the column's inlet is never closed (owner, 2026-11-26), so the line behind the desalter runs to the tower from the
-     * crude's first tick, not to a dead end. The desalter's own valves hold its pressure and its interface (batch
-     * 2026-11-24-test-world-desalter, D1, D4: the rig sets nothing): its pressure valve keeps its outlet shut until it stands at
-     * its set. Then the heaters' fuel and power; the desalter full, holding no gas under a taut wall ({@link
-     * CrudeUnitPlant.Rig#filled}); the charge line hot (or the rig's {@code HOT_TICKS}); the column past its first solve, the
-     * desalter full and warm ({@link CrudeUnitPlant.Rig#cold}: within 10 K of the startup heater's set outlet, owner
-     * 2026-11-26) and the column's feed carrying the charge ({@link CrudeUnitPlant.Rig#fed}). A step whose condition does
-     * not hold within {@link #PATIENCE} ticks logs {@code column_test_world step=<name> not reached} (with the cold desalter
-     * named where it is the cause) and ends the start. The
-     * FILL step counts them from the last tick its gas fell to a new low ({@link CrudeUnitPlant.Rig#fillAdvanced}): the fill
-     * takes about 4 300 ticks in the paced review (run 34), and in a game the ticks do not wait for the solves.
+     * A built unit's settings, one step a tick at most: the valves installed; 20 ticks; every nozzle joined; the column's
+     * multistructure checked complete ({@link CrudeUnitPlant.Rig#complete}; owner, 2026-12-01); then every setting at once
+     * ({@link CrudeUnitPlant.Rig#set}). Each step waits for the engine to register and bind what was built, none for the process: the
+     * plant comes up by itself, an order it needs being a control of its own (the circulation pump's low level permissive, the
+     * boilers' and the desalter's own controls, the column's own refusal of feed without steam or water). A step that does
+     * not come within {@link #PATIENCE} ticks logs {@code column_test_world step=<name> not reached} and ends it.
      */
     public static final class Start {
-        public enum Step { VALVES, SETTLE, CHECK, UTILITIES, DRIVE, FUEL, FILL, WARM, FED, DONE, STOPPED }
+        public enum Step { VALVES, SETTLE, CHECK, SET, DONE, STOPPED }
 
         final CrudeUnitPlant.Rig rig;
         private final String unit;
@@ -352,7 +330,7 @@ public final class ColumnTestWorld {
         private int waited;
         private final String[] failure = {null};
 
-        /** {@code end} is told, once, whether the column started, passed its first solve and took the charge. */
+        /** {@code end} is told, once, whether every setting stands. */
         public Start(CrudeUnitPlant.Rig rig, Consumer<Boolean> end) {
             this(rig, end, false);
         }
@@ -378,7 +356,7 @@ public final class ColumnTestWorld {
             return step;
         }
 
-        /** One tick of the start; returns whether it has ended (done or stopped). */
+        /** One tick; returns whether it has ended (done or stopped). */
         boolean step() {
             if (step == Step.DONE || step == Step.STOPPED) return true;
             if (paced) rig.paced();
@@ -395,41 +373,12 @@ public final class ColumnTestWorld {
                         }
                     }
                     case CHECK -> {
-                        // The column's multistructure checked before anything is started (owner, 2026-12-01): a start that
-                        // stops later leaves it checked. Asked again every 20 ticks while a part is not yet in place.
-                        if (waited % 20 == 1 && rig.complete()) next(Step.UTILITIES);
+                        // Asked again every 20 ticks while a part is not yet in place.
+                        if (waited % 20 == 1 && rig.complete()) next(Step.SET);
                     }
-                    case UTILITIES -> {
-                        // The plant's own steam and condenser water before the column (batch 2026-12-10-test-world-utilities):
-                        // the motors wired, the basin at its level and the circulation pump started, then the loop's flow and
-                        // every drum at its outlet pressure. Its patience counts from the last tick a drum's level or
-                        // pressure, the basin's level or the loop's flow rose. Always ready without utilities.
-                        if (rig.utilitiesReady()) next(Step.DRIVE);
-                        else if (rig.utilityAdvanced()) waited = 0;
-                    }
-                    case DRIVE -> {
-                        if (rig.motorsWired() && rig.chargeDriven() && rig.prepareColumnDrives()) {
-                            rig.holdCharge(failure);
-                            if (failure[0] == null) rig.light(failure);
-                            // The column before the crude: its feed line stands open to the tower from the first tick.
-                            if (failure[0] == null) rig.start(failure);
-                            if (failure[0] == null && rig.chargeEnd != null) rig.openCrude();
-                            if (failure[0] == null) next(Step.FUEL);
-                        }
-                    }
-                    case FUEL -> {
-                        if (rig.fueled()) next(Step.FILL);
-                    }
-                    case FILL -> {
-                        if (rig.filled()) next(Step.WARM);
-                        else if (rig.fillAdvanced()) waited = 0;
-                    }
-                    case WARM -> {
-                        if (rig.warmed()) next(Step.FED);
-                    }
-                    case FED -> {
-                        if (rig.past() && rig.fed() && rig.filled() && rig.cold() == null) {
-                            IChemE.LOGGER.info("column_test_world done t={} column={}", rig.plant.world.onlineTick(), rig.plant.column.origin().toShortString());
+                    case SET -> {
+                        if (rig.set(failure)) {
+                            IChemE.LOGGER.info("column_test_world set t={} column={}", rig.plant.world.onlineTick(), rig.plant.column.origin().toShortString());
                             tell(Component.translatable("message.icheme.column_test." + unit + "started"));
                             finish(Step.DONE);
                             return true;
@@ -448,10 +397,7 @@ public final class ColumnTestWorld {
                 return true;
             }
             if (++waited > PATIENCE) {
-                var cold = step == Step.FED ? rig.cold() : step == Step.CHECK ? "not complete: " + rig.plant.faults() : step == Step.UTILITIES ? rig.utilitiesShort() : null;
-                if (step == Step.UTILITIES) rig.utilityLines(rig.plant.world.onlineTick());
-                if (cold != null) IChemE.LOGGER.info("column_test_world step={} not reached: {}", name(step), cold);
-                else IChemE.LOGGER.info("column_test_world step={} not reached", name(step));
+                IChemE.LOGGER.info("column_test_world step={} not reached{}", name(step), step == Step.CHECK ? ": not complete: " + rig.plant.faults() : "");
                 tell(Component.translatable("message.icheme.column_test." + unit + "stopped", name(step)));
                 finish(Step.STOPPED);
                 return true;
@@ -483,9 +429,8 @@ public final class ColumnTestWorld {
     /**
      * The column test world's flag on the overworld, a saved format of the mod ({@link #DATA}, documentation/reference/FORMATS.md;
      * facts: the build happened once and is never repeated): whether the plant was built (never
-     * again), whether its start ended with the column past its first solve and its feed carrying the charge ({@link
-     * Start}), and the chunks the build holds loaded until the
-     * start ends (released at the next server start if the world closed before).
+     * again), whether the crude unit's settings all went in ({@link Start}), and the chunks the build holds loaded until
+     * they are (released at the next server start if the world closed before).
      */
     static final class Flag extends SavedData {
         boolean built, started;

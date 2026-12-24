@@ -178,7 +178,7 @@ public final class ColumnOperationReviewWorld {
 
     /**
      * Both units as the column test world builds and starts them ({@link ColumnTestWorld#build}, {@link ColumnTestWorld#buildVacuum},
-     * {@link ColumnTestWorld#start}): the crude unit comes up, then the vacuum unit beside it. From the second start's end both are
+     * {@link ColumnTestWorld#start}), side by side, every control on: both come up by themselves ({@link Rig#up}) within {@link #COMES_UP} ticks. From then on both are
      * read every {@link #REPORT_TICKS} ticks: no island is held at any of these reports, and both units hold steady
      * ({@link Rig#held}) at {@link #STEADY_REPORTS} in a row. A single reading would catch a column between two solves, as it is
      * now and then while its feed warms.
@@ -192,13 +192,17 @@ public final class ColumnOperationReviewWorld {
         var ended = new java.util.LinkedHashMap<CrudeUnitPlant.Rig, Boolean>();
         long[] since = {-1};
         int[] reports = {0, 0};
-        String[] held = {null, null};
+        String[] held = {null, null}, late = {null};
+        boolean[] came = {false, false};
         ColumnTestWorld.start(crude, vacuum, true, ended::put);
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    // Each start paces its own ticks; after them, the test does.
-                    if (ended.size() == 2) {
-                        vacuum.paced();
+                    vacuum.paced();
+                    boolean[] up = {crude.up(), vacuum.up()};
+                    came[0] |= up[0];
+                    came[1] |= up[1];
+                    if (ended.size() == 2 && late[0] == null && !(came[0] && came[1])) late[0] = late(crude, came[0], vacuum, came[1]);
+                    if (came[0] && came[1]) {
                         if (since[0] < 0) since[0] = vacuum.plant.world.onlineTick();
                         if (!ended.containsValue(false) && vacuum.plant.world.onlineTick() - since[0] >= (reports[0] + 1L) * REPORT_TICKS) {
                             reports[0]++;
@@ -210,11 +214,12 @@ public final class ColumnOperationReviewWorld {
                             IChemE.LOGGER.info("review_operation pair report={} steady_in_a_row={} {}", reports[0], reports[1], held[1]);
                         }
                     }
-                    helper.assertTrue(ended.containsValue(false) || held[0] != null || reports[1] >= STEADY_REPORTS || reports[0] >= RECOVERY_REPORTS, "Waiting for both units to hold steady");
+                    helper.assertTrue(ended.containsValue(false) || late[0] != null || held[0] != null || reports[1] >= STEADY_REPORTS || reports[0] >= RECOVERY_REPORTS, "Waiting for both units to hold steady");
                 })
                 .thenExecute(() -> {
                     try {
                         helper.assertFalse(ended.containsValue(false), "A start stopped: crude " + ended.get(crude) + ", vacuum " + ended.get(vacuum) + " (column_test_world lines in the log)");
+                        helper.assertTrue(late[0] == null, "Not up in " + COMES_UP + " ticks: " + late[0]);
                         helper.assertTrue(held[0] == null, "Held: " + held[0]);
                         helper.assertTrue(reports[1] >= STEADY_REPORTS, "The two units did not hold steady " + STEADY_REPORTS + " reports in a row in " + reports[0] + ": " + held[1]);
                     } finally {
@@ -223,6 +228,17 @@ public final class ColumnOperationReviewWorld {
                     }
                 })
                 .thenSucceed();
+    }
+
+    /** Online ticks from its settings a plant may take to come up by itself: the owner's 5 minutes of play (6,000), and the desalter's fill, which alone takes 5,500, once more. */
+    private static final int COMES_UP = 12000;
+
+    /** Which of the two units has not come up {@link #COMES_UP} ticks after its settings, or null. */
+    private static @org.jetbrains.annotations.Nullable String late(Rig crude, boolean first, Rig vacuum, boolean second) {
+        var out = new ArrayList<String>();
+        if (!first && crude.sinceSet() > COMES_UP) out.add("the crude unit (" + crude.held() + ")");
+        if (!second && vacuum.sinceSet() > COMES_UP) out.add("the vacuum unit (" + vacuum.held() + ")");
+        return out.isEmpty() ? null : String.join(", ", out);
     }
 
     /** Builds, starts and reports the plant {@code options} describe, and fails where its column never runs {@link #STEADY_REPORTS} reports in a row on a solved table. */
@@ -241,10 +257,8 @@ public final class ColumnOperationReviewWorld {
             failure[0] = "build: " + e.getMessage();
             IChemE.LOGGER.error("review_operation build failed", e);
         }
-        // The test world's own start (ColumnTestWorld.Start, paced), so the two orders never drift apart: the valves, every
-        // nozzle joined, the column's multistructure checked, the motors' power laid, the pumps' targets and drives held, the
-        // heaters lit, the column started and the crude opened; then the fuel, the desalter full, the charge hot, and the column
-        // past its first solve with its feed carrying the charge. A step not reached within its patience ends the start.
+        // The test world's own settings (ColumnTestWorld.Start, paced), so the two never drift apart; then the plant comes up by
+        // itself (Rig.up) or the test fails after COMES_UP ticks.
         boolean[] ended = {false, false};
         var start = new ColumnTestWorld.Start(rig, ok -> {
             ended[0] = true;
@@ -259,6 +273,13 @@ public final class ColumnOperationReviewWorld {
                 .thenWaitUntil(() -> helper.assertTrue(failure[0] != null || ended[0], "Waiting for the column test world's start: " + start.state()))
                 .thenExecute(() -> {
                     if (failure[0] == null && !ended[1]) failure[0] = "the start stopped at " + start.state() + " (column_test_world lines in the log)";
+                })
+                .thenWaitUntil(() -> {
+                    if (failure[0] != null) return;
+                    rig.paced();
+                    if (rig.up()) return;
+                    if (rig.sinceSet() > COMES_UP) failure[0] = "not up in " + COMES_UP + " ticks: " + rig.held();
+                    helper.assertTrue(failure[0] != null, "Waiting for the plant to come up by itself");
                 });
         // The crude unit fills its preheat train before the tower sees a feed: it reports for longer. With a hold
         // (-PreviewHold, batch 2026-12-10-test-world-utilities) it reports every REPORT_TICKS for the whole hold, each report

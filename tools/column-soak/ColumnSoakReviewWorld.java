@@ -158,6 +158,9 @@ public final class ColumnSoakReviewWorld {
         run(helper, FEED_BATCH, FEED_TICKS);
     }
 
+    /** Online ticks from its settings a unit may take to come up before the soak samples it anyway. */
+    private static final int COMES_UP = 12000;
+
     private static void run(GameTestHelper helper, String batch, int soakTicks) {
         AssemblyGameTests.clearStartControls(helper);
         if (!batch.equals(System.getProperty(ReviewBatch.PROPERTY, ""))) {
@@ -168,18 +171,19 @@ public final class ColumnSoakReviewWorld {
         var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
         // The test world's own build, as its preset and ColumnTestWorldReviewWorld call it: the sized plant and its simulator.
         var rig = ColumnTestWorld.build(helper.getLevel(), base);
-        // Whether the starts have ended, whether the crude unit came up, whether the vacuum unit did.
+        // Whether the crude unit's settings are in ([1]), whether the vacuum unit's are ([2]).
         boolean[] ended = {false, false, false};
         // The control yard (brief 21) beside the plant, as the preset builds it after the plant: its station, wall and example pads.
         var spawn = ColumnTestWorld.spawnPosition(rig.plant);
         var yard = com.wormzjl.icheme.testworld.ControlYard.build(helper.getLevel(), rig, spawn, spawn.offset(2, 0, 2));
         IChemE.LOGGER.info("column_soak yard {}", yard == null ? "not built" : "placed shift=" + yard.shift());
-        // The vacuum unit (batch 2026-12-22-test-world-vacuum-unit), built and started after the crude unit as the preset does it.
+        // The vacuum unit (batch 2026-12-22-test-world-vacuum-unit), built after the crude unit, its settings beside the crude unit's, as the preset does it.
         var vacuum = Boolean.parseBoolean(setting("vacuum", "true")) ? ColumnTestWorld.buildVacuum(helper.getLevel(), rig) : null;
+        int[] left = {vacuum == null ? 1 : 2};
         ColumnTestWorld.start(rig, vacuum, true, (unit, ok) -> {
             ended[unit == rig ? 1 : 2] = ok;
-            IChemE.LOGGER.info("column_soak start of the {} unit ended up={}", unit == rig ? "crude" : "vacuum", ok);
-            if (unit != rig || vacuum == null) ended[0] = true;
+            IChemE.LOGGER.info("column_soak settings of the {} unit in={}", unit == rig ? "crude" : "vacuum", ok);
+            left[0]--;
         });
         int[] ticks = {0};
         long[] wall = {0};
@@ -187,7 +191,13 @@ public final class ColumnSoakReviewWorld {
         boolean clock = Boolean.parseBoolean(setting("clock", "true"));
         boolean[] held = {false};
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's starts"))
+                // The settings in, the plant comes up by itself (Rig.up), each unit within COMES_UP online ticks or sampled as it stands.
+                .thenWaitUntil(() -> {
+                    rig.paced();
+                    boolean crude = !ended[1] || rig.up() || rig.sinceSet() > COMES_UP;
+                    boolean second = vacuum == null || !ended[2] || vacuum.up() || vacuum.sinceSet() > COMES_UP;
+                    helper.assertTrue(left[0] == 0 && crude && second, "Waiting for the column test world to come up");
+                })
                 .thenExecute(() -> {
                     if (!ended[1]) {
                         stopped(rig);
