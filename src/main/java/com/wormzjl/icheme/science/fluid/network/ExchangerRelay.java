@@ -515,7 +515,7 @@ public final class ExchangerRelay {
      * by the side's controller ({@link HeatControl#setting}, the give-back not counted), in turn until the bypass settles. A
      * flow that passes no cells keeps the last wall, held between its own temperature and the other side's, {@code still} K: the
      * flow may only be unknown (a network just rebuilt), and a wall at the other's inlet then took from a stream with the better
-     * film all it holds down to that, 640 MJ in a slice for 77 (fault 36 of batch 2026-12-23-test-world-hydroprocessing). Its
+     * film all it holds down to that, 640 MJ in a slice for 77 (fault 44 of batch 2026-12-23-test-world-hydroprocessing). Its
      * give-back is 0.
      */
     private static HeatSide controlled(HeatSide own,Stream stream,@Nullable java.util.function.BiFunction<Stream,double[],double[]> wallAt,double still,Read read) {

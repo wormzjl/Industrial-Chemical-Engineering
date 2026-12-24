@@ -470,7 +470,7 @@ class ExchangerCouplingTest {
     }
     /**
      * An edit rebuilds a network with its laws as the registry makes them, the wall at the air's temperature, and with no flow known
-     * (fault 36 of batch 2026-12-23-test-world-hydroprocessing). A player who adds a line sees no change at the exchanger: both outlets
+     * (fault 44 of batch 2026-12-23-test-world-hydroprocessing). A player who adds a line sees no change at the exchanger: both outlets
      * stand after the first slices as before. U-400's feed left its exchanger at 85 °C for 274 after each edited set point.
      */
     @Test void anEditOfBothNetworksLeavesTheOutletsWhereTheyStood() {

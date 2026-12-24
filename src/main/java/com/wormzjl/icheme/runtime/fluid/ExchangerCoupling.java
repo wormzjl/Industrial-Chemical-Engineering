@@ -147,7 +147,7 @@ final class ExchangerCoupling {
     /**
      * {@code graph}, a replacement's, with each coupled exchanger side's wall as its last slice planned it: a rebuilt law stands at the air's
      * temperature, against which U-400's effluent gave eight times its heat and its feed took none for a slice, at every set point the
-     * player edited (fault 36 of batch 2026-12-23-test-world-hydroprocessing). A side with another partner or other cells starts anew.
+     * player edited (fault 44 of batch 2026-12-23-test-world-hydroprocessing). A side with another partner or other cells starts anew.
      */
     PassiveNetwork withLastWalls(PassiveNetwork graph) {
         List<PassiveNetwork.Pipe> pipes=null;

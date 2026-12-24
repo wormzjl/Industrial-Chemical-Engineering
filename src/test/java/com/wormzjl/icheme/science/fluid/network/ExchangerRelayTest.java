@@ -71,7 +71,7 @@ class ExchangerRelayTest {
         assertEquals(0,owed.giveBack(),"a hot stream is not heated past its own inlet");
     }
     /**
-     * U-400's E-402 (fault 36 of batch 2026-12-23-test-world-hydroprocessing): effluent with a film fifty times the hydrogen's. Its
+     * U-400's E-402 (fault 44 of batch 2026-12-23-test-world-hydroprocessing): effluent with a film fifty times the hydrogen's. Its
      * network was rebuilt, so its flow was not known as the slice began, and it flowed all the same. It gives what it gave the slice
      * before; against a wall at the hydrogen's inlet it gave eight times that, which overheated the hydrogen for 600 ticks.
      */

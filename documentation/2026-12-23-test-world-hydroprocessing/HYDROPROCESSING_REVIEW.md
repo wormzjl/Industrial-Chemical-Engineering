@@ -1262,6 +1262,31 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
   the sixth iteration found no bubble point, and the answer was the pot's single stage. The test states the new answer.
 - **Picks** since `8a55b9a0a`: 1,168 names, 3 failed: the still's test above (since corrected and green) and the two red before.
 
+## Fault 35, fixed: a tag the bed's rounding leaves below zero stopped the server
+
+**Expected.** A bed that takes up all of a stream's vanadium lets none out. **Instead** (measured, U-400's feed outage, tick 37,082) the last zone left -2e-28 kg of it, rounding of the bed's sum, the effluent's
+tag account refused a negative amount and the server stopped. **Fix:** `ReactorOperation.raised` sets such a tag to 0 and books the difference as less consumed, so what came in, what went out and what the bed took still
+add up exactly. Test: `ReactorOperationTest.aTagTheRoundingLeavesBelowZeroIsRaisedAndBooked`.
+
+## Fault 44, fixed: a rebuilt network's exchanger took eight times its heat for one slice
+
+(Commits `fa8b66185` and `c3af84b6b` call it fault 36.)
+
+**Expected.** E-402 warms U-400's hydrogen with 4.0 MW at steady flows, slice after slice.
+
+**Instead** (measured, `review-hydro-residue`, every booking of the pair logged): in the slice 28,685 to 28,781 the effluent side gave 640 MJ where it gives 77, and the shell's outlet read 395 K for 632. The heat in transit rose to
+563 MJ. The hydrogen side then took it back over 600 ticks at 4.66 MW for 4.03, which is as warm as the effluent allows: 634 to 636 K for 593. The bed behind it ran to 418 to 422 °C, over U-400's limit of 420.
+
+**Cause** (read, then measured). A network that is rebuilt does not know its flows as its next slice begins. `ExchangerRelay.controlled` then set the whole wall to the other side's inlet, here 326 K. The stream flowed all the
+same, and with a film of 5,000 W/m2K against that wall it gave all it holds down to 326 K. The energy was exact throughout: the excess stood in transit.
+
+**Fix.** A side whose own flow is unknown or still keeps its last wall, each cell held between the two inlet temperatures. A steady exchanger then gives what it gave the slice before. No rule is added; the flat wall is gone.
+Tests: `ExchangerRelayTest.aSideWhoseFlowIsNotKnownGivesWhatItGaveBefore`, and `thePlanMovesNothingWithoutFlowAndGivesBackWithinTheInlets`, which stated the old wall and states the new one.
+
+**Second half: every edit lost the wall** (read, then measured). An edit, also of a set point, rebuilds the networks, and a rebuilt law stood with its wall at the air's 25 °C. Right after the heater's set point was raised feed 2 read 85 °C for 274;
+the charge fell to 274 °C for 306 and the bypass's loop answered the dip. `ExchangerCoupling.withLastWalls` now gives a rebuilt side the wall of its last record, where its partner and its cells are the same.
+Test: `ExchangerCouplingTest.anEditOfBothNetworksLeavesTheOutletsWhereTheyStood` (both outlets within 1 K over the first 20 ticks).
+
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
 **The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.
@@ -1324,6 +1349,29 @@ again and again. A step now waits until the product has stood for three cycles a
 
 **Checked:** `review-hydro-residue-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascade's and P-402's settings are accepted, R-401 takes the 1,000 h catalyst.
 The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's own rig world was not built again. **Not run:** the whole unit's reports, the outage, the aged start, the counters at rest. They need fault 22.
+
+### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
+
+**It passes whole, with fault 9's form R, on a scratch tree: this branch, the engine thread's branch up to `272a67929`, and form R. Form R waits for the owner (D46).**
+
+| Same tree | Without form R | With form R |
+|---|---|---|
+| Start and 6 steady reports | pass, steady from tick 38,382 | pass, steady from tick 37,982 |
+| Hydrogen loop after the oil goes off | not back after 24,000 ticks; K-401 at 0.019 m3/s of 0.198 | on its full flow after 1,400 ticks |
+| Oil back, then 3 good reports in a row | not reached | oil back after 1,900 ticks; stands 7,200 ticks later |
+| Lowest D-402 in the outage | 137.5 bar | 137.5 bar |
+| Hottest bed, D-401, D-403, D-404 at any time | 403 °C, 318 °C, 6.00, 6.00 bar (up to the outage) | 406 °C, 332 °C, 6.00, 6.00 bar |
+
+Last reports of the passing run, before the outage and after the oil's return: sulfur removed 95.9 and 95.1 %, vanadium 78.7 and 78.9 %, oils of the feed 95.3 and 95.8 % (the coke is counted with them, as above), hydrogen sulfide in the
+fuel oil 2.4 and 2.3 ppm, in the gas 0.002 %.
+
+- **Start.** The oil goes from half to all in eighths, each once feed 2 is within 10 K of its set. In one jump feed 2 dipped to 204 °C, its loop shut the bypass on the dip and came back too late: a bed ran to 438 °C.
+- **At rest** the bypass stands at 23.8 to 24.6 kg/s with its cascade on the full range of 0 to 31 (`narrow` is gone), and feed 2 holds 274 °C within 1 K.
+- **Open: the loop after a disturbance (fault 45).** Near its set `SearchLaw` reads -6 to -10 K per kg/s. After the oil's steps it held -50 for 2,400 ticks with feed 2 some 30 K too hot; after the outage it held -33, and feed 2 stood at 254 °C for more than
+  5,000 ticks. A feed/effluent exchanger feeds its heat back, so a reading can go on rising after a move that should cool it; the law drops an answer against its action and keeps its gain. The marks do not cover feed 2, so the review passes all the same.
+- **Interlock.** The oil returns once the loop has given its hydrogen for 600 ticks. One tick's surge let it back before, and a bed ran to 425 °C.
+- **Regression found.** `e83fbe4bf` stops K-401 at the first oil (2,397 kW, then trips) and a bed runs to 431 °C; `272a67929` does not. With the engine thread.
+- **Not run:** `review-hydro-residue-aged` on this tree.
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
