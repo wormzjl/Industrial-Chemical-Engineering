@@ -69,6 +69,26 @@ class MovingInletCurveTest {
     @Test void aFiredCoilHeatsAChangingStreamToItsSetPoint() {
         washed(new FiredCoil(400,1e9,1,0),WARM-5,400);
     }
+    /** The same in the balance a pass starts from (fault 33): it states the fitting's new stream as it goes, and what the side gives of it is a state of that stream. */
+    @Test void aBalancesSideGivesAStateOfItsOwnStream() {
+        var solver=new PassiveStepSolver(MODEL);var hydrogen=pure("Hydrogen",WARM,35.5e5);
+        var graph=solver.plan(line(new FiredCoil(400,1e9,1,0),pure("Hydrogen",WARM,36e5),pure("Water",WARM,35.5e5),20,35e5),null,NOOP);
+        var sampled=new FluidThermodynamics.State[2];double[] out=solver.delivered(graph,graph.pipes().get(1),hydrogen,sampled,.2,35e5,NOOP);
+        var state=MODEL.flashTP(out[1],35e5,PhaseLayout.totalAmounts(hydrogen),NOOP);
+        assertEquals(400,out[1],.2);assertEquals(state.enthalpy()/state.mass(),out[0],5e3,"J/kg, of 14,500 a kelvin");
+        long curves=solver.heatCurveSamples();solver.delivered(graph,graph.pipes().get(1),hydrogen,sampled,.2,35e5,NOOP);
+        assertEquals(curves,solver.heatCurveSamples(),"its curve is kept");
+    }
+    /** A side whose curve holds a point no flash answers, hydrogen sulfide with butane and hexane at a wall of 43 K and 64 bar: the fill ends, and it stopped the server. */
+    @Test void aFillEndsWhereASideHasNoCurve() {
+        var n=new double[MODEL.componentCount()];n[MODEL.components().indexOf("N-butane")]=.6780604;n[MODEL.components().indexOf("HydrogenSulfide")]=2.5628796;n[MODEL.components().indexOf("N-hexane")]=.0116576785;
+        var feed=MODEL.flashTP(308.4505,6.42884e6,n,NOOP);var run=new PipeResistance.Geometry(10,.05,.000045,0);
+        var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,feed,NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,feed),PassiveNetwork.placeholderJunction(3,0,feed),new PassiveNetwork.Reservoir(4,0,pure("Nitrogen",AMBIENT,58e5),NodeKind.VOID)),
+            List.of(new PassiveNetwork.Pipe(5,0,1,run),new PassiveNetwork.Pipe(6,1,2,run).withHeat(new HeatSide(20,HeatCurve.Films.DEFAULT,new double[]{43.278429},0,0)),new PassiveNetwork.Pipe(7,2,3,run)));
+        assertThrows(IllegalArgumentException.class,()->new PassiveStepSolver(MODEL).sideCurve(graph,graph.pipes().get(1),1,NOOP),"the case: a side with no curve");
+        var filled=PassiveNetwork.mintJunctions(graph,MODEL);
+        assertTrue(filled.reservoirs().get(1).state().pressure()<64.3e5&&filled.reservoirs().get(1).state().pressure()>58e5);
+    }
     /** A stream whose composition stands is never sampled again, whatever its vapour share does: wet steam into a condenser. */
     @Test void wetSteamIntoACondenserKeepsTheCurveOfTheStepsStart() {
         var n=new double[MODEL.componentCount()];n[MODEL.components().indexOf("Water")]=1;

@@ -16,6 +16,7 @@ import com.wormzjl.icheme.science.solute.TagSet;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.LongFunction;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -185,7 +186,10 @@ abstract class UnitCut implements IslandCoordinator.Ports {
      * A generator's plan: account {@code c} at its composition and energy per mole, at {@code rate} kg/s and at most what the
      * account covers over the slice of {@code seconds} (its mass less the shared margin, {@link PortAccounts#TAKE_MARGIN}: a
      * valve standing within its deadband above the whole account took 0.088 % more than it held). A trace gives nothing. A
-     * compound the island does not carry first grows it: {@code device} is queued ({@link #grow}) and the port gives nothing.
+     * compound the island does not carry first grows it: {@code device} is queued ({@link #grow}), and until then the port gives
+     * what {@code carried} says it gave last that the island carries, as far as the account holds that; nothing where it says none. The
+     * new compound waits in the account for the grown list. An outlet that stopped for it, two ticks, drew a compressor's suction
+     * from 128 to 47 bar, and its reactors ran without hydrogen (batch 2026-12-23-test-world-hydroprocessing, fault 51).
      * {@code asked}: whether the unit asks again after every cycle that the generator may stand ({@link PortPlan#taken}).
      *
      * <p>{@code made} (null for none): what the unit's last cycle credited. Where the account is within the deadband of it
@@ -194,14 +198,20 @@ abstract class UnitCut implements IslandCoordinator.Ports {
      * gave the same difference the other way, and a steady unit's line woke every two to five cycles for good (measured on a
      * desalter's oil: its water swung by 0.15 %). Set to what the unit makes, it stands while the unit does.
      */
-    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, @Nullable Contents made, double seconds, double rate, boolean asked) {
+    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, @Nullable Contents made, Supplier<@Nullable Contents> carried, double seconds, double rate,
+                        boolean asked) {
         double m = mass(c.moles);
         if (!(m > TRACE_KG) || !(seconds > 0)) return PortAccounts.idle(node, node.id());
         double most = m / seconds * PortAccounts.TAKE_MARGIN, target = Math.min(most, rate), taken = asked ? target * seconds / m : 1;
         var plan = makeup(island, node, c, target, most, taken);
         if (plan == null) {
             growth.add(device);
-            return PortAccounts.idle(node, node.id());
+            var before = carried.get();
+            double held = before == null ? 0 : covers(c, before) * mass(before.moles);
+            if (!(held > TRACE_KG)) return PortAccounts.idle(node, node.id());
+            most = held / seconds * PortAccounts.TAKE_MARGIN;
+            target = Math.min(most, rate);
+            return makeup(island, node, before, target, most, asked ? target * seconds / m : 1);
         }
         double credited = made == null ? 0 : mass(made.moles);
         var given = credited > TRACE_KG ? makeup(island, node, made, target, most, taken) : null;
@@ -226,6 +236,13 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     final double outletRate(double held, double made) {
         double cycle = time.seconds(CYCLE_TICKS);
         return Math.max(held / (MOST_HELD * cycle), Math.min(held / (LEAST_HELD * cycle), made));
+    }
+
+    /** How often account {@code c} holds {@code part}, compound by compound. */
+    private static double covers(Contents c, Contents part) {
+        double times = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < c.moles.length; i++) if (part.moles[i] > 0) times = Math.min(times, c.moles[i] / part.moles[i]);
+        return Double.isFinite(times) ? times : 0;
     }
 
     /** The plan of an outlet that gives {@code c}'s makeup, or null where the island lacks a compound of it. */
