@@ -144,6 +144,23 @@ final class ExchangerCoupling {
         }
         return null;
     }
+    /**
+     * {@code graph}, a replacement's, with each coupled exchanger side's wall as its last slice planned it: a rebuilt law stands at the air's
+     * temperature, against which U-400's effluent gave eight times its heat and its feed took none for a slice, at every set point the
+     * player edited (fault 44 of batch 2026-12-23-test-world-hydroprocessing). A side with another partner or other cells starts anew.
+     */
+    PassiveNetwork withLastWalls(PassiveNetwork graph) {
+        List<PassiveNetwork.Pipe> pipes=null;
+        for(int e=0;e<graph.pipes().size();e++) {
+            var pipe=graph.pipes().get(e);if(!(pipe.heat() instanceof HeatSide law)||!law.coupled())continue;
+            var side=coordinator.coupled.get(pipe.id());
+            var last=side==null||side.current==null||side.current.stream()==null?null:side.current.stream().law();
+            if(last==null||last.partner()!=law.partner()||last.cells()!=law.cells())continue;
+            if(pipes==null)pipes=new ArrayList<>(graph.pipes());
+            pipes.set(e,pipe.withHeat(law.withInputs(last.wall(),law.bypass(),law.giveBack(),law.active(),law.limit())));
+        }
+        return pipes==null?graph:new PassiveNetwork(graph.reservoirs(),pipes,graph.scheduledTransfers());
+    }
     ExchangerRelay.Partner streamWithFeed(PassiveNetwork graph,double[] flows,long pipe,FluidThermodynamics model) {
         var stream=stream(graph,flows,pipe,model);
         var operation=operations.get(pipe);

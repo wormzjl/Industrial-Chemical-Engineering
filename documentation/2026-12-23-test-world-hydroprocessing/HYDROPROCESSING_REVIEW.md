@@ -750,6 +750,25 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 Fault 29's fix is on this tree and does not cure cold 431: the candidate above is wrong. No mechanism is traced for any of the four, and none is cured here.
 
+Cold 226, cold 514 and coking 621 hold on `main` 0.44.10 too and are left as they are. Cold 431 is fault 46, next.
+
+### Fault 46, fixed: a vessel's last bubble fell in a gap of the volume search (cold seed 431)
+
+- **Case:** a rigid tank of 1 m3 just going full: 21,112 mol of liquid, 97 % methane, beside 634 mol of dry ice at 157.17 K and 14.15 bar.
+- **Expected:** the gas shrinks smoothly to nothing as the tank fills. V(P) at one temperature is continuous at the bubble point.
+- **What the code did (measured):** the crystal test's volume search (`VesselCrystals.settle`, `SpecificationSearch.closedInner`) closed on two ends 8e-6 Pa apart: with 0.00266 mol of gas, 1.0000000020 m3; without gas, 0.9999982155 m3.
+  The stability test calls a liquid unstable only from 1e-8 below the tangent plane, so the bubble leaves at a finite size, 1.26e-7 of the moles, and the volume steps by 1.8e-6, over the search's 1e-6. `BalanceSteps.lever` mixed two ends
+  only where a phase leaves and another enters, or where both hold the same phases (fault 29); here the gas leaves alone, and the state was refused. The span refused is some 300 J wide on this tank.
+- **On `main` too:** its classes refuse the same amounts, energy and volume with the same text. The seed's path first meets the span at `6715a704a` (fault 21; its parent `d02f7ddfc` does not hold); which of that commit's changes moves the path is
+  not traced.
+- **Form:** the condition is deleted, no threshold added. The ends share temperature, pressure and the composition of every other phase, so each mixture of them is an equilibrium; amounts and the specified volume are met exactly.
+- **How wide it was (scratch scan, not a test):** 8 cryogenic mixtures at 1.01, 14 and 30 bar, with and without crystals, by volume and by enthalpy, 96 scans across the bubble point, 7 of which cross none. Before: 66 meet a refusal at the edge and 5 more at the scan's end, among them the enthalpy search over
+  727 J for methane with a ten-thousandth of nitrogen at 14 bar. After: 88 are answered throughout; one still ends on a fluid that is stable only with dry ice, asked without it. The nearer to one compound, the wider the span.
+- **The energy search has no such gap:** none of its brackets asked for a mixture with a phase at one end only (0, against 3,953 in the volume search and 788 in the enthalpy search). At a fixed temperature and volume, leaving out a bubble that
+  small changes the energy in second order only (reasoned). No test case for it.
+- **Tests:** `LastBubbleTest`: the seed's tank from 1 kJ below to 1 kJ above the refused energy, and the enthalpy case at 14 bar; the gas falls at each step to zero, each component kept to 1e-12. The affected classes on `bc19cd015` with the fix: 5,019 tests, all pass; no stored reference was changed.
+- **The seed:** with the line out, in a scratch build of `669456f1a`, it runs to its end at tick 14,158 with no hold. The watch seeds run once at the end of the group.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
@@ -1405,6 +1424,31 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
   the sixth iteration found no bubble point, and the answer was the pot's single stage. The test states the new answer.
 - **Picks** since `8a55b9a0a`: 1,168 names, 3 failed: the still's test above (since corrected and green) and the two red before.
 
+## Fault 35, fixed: a tag the bed's rounding leaves below zero stopped the server
+
+**Expected.** A bed that takes up all of a stream's vanadium lets none out. **Instead** (measured, U-400's feed outage, tick 37,082) the last zone left -2e-28 kg of it, rounding of the bed's sum, the effluent's
+tag account refused a negative amount and the server stopped. **Fix:** `ReactorOperation.raised` sets such a tag to 0 and books the difference as less consumed, so what came in, what went out and what the bed took still
+add up exactly. Test: `ReactorOperationTest.aTagTheRoundingLeavesBelowZeroIsRaisedAndBooked`.
+
+## Fault 44, fixed: a rebuilt network's exchanger took eight times its heat for one slice
+
+(Commits `fa8b66185` and `c3af84b6b` call it fault 36.)
+
+**Expected.** E-402 warms U-400's hydrogen with 4.0 MW at steady flows, slice after slice.
+
+**Instead** (measured, `review-hydro-residue`, every booking of the pair logged): in the slice 28,685 to 28,781 the effluent side gave 640 MJ where it gives 77, and the shell's outlet read 395 K for 632. The heat in transit rose to
+563 MJ. The hydrogen side then took it back over 600 ticks at 4.66 MW for 4.03, which is as warm as the effluent allows: 634 to 636 K for 593. The bed behind it ran to 418 to 422 °C, over U-400's limit of 420.
+
+**Cause** (read, then measured). A network that is rebuilt does not know its flows as its next slice begins. `ExchangerRelay.controlled` then set the whole wall to the other side's inlet, here 326 K. The stream flowed all the
+same, and with a film of 5,000 W/m2K against that wall it gave all it holds down to 326 K. The energy was exact throughout: the excess stood in transit.
+
+**Fix.** A side whose own flow is unknown or still keeps its last wall, each cell held between the two inlet temperatures. A steady exchanger then gives what it gave the slice before. No rule is added; the flat wall is gone.
+Tests: `ExchangerRelayTest.aSideWhoseFlowIsNotKnownGivesWhatItGaveBefore`, and `thePlanMovesNothingWithoutFlowAndGivesBackWithinTheInlets`, which stated the old wall and states the new one.
+
+**Second half: every edit lost the wall** (read, then measured). An edit, also of a set point, rebuilds the networks, and a rebuilt law stood with its wall at the air's 25 °C. Right after the heater's set point was raised feed 2 read 85 °C for 274;
+the charge fell to 274 °C for 306 and the bypass's loop answered the dip. `ExchangerCoupling.withLastWalls` now gives a rebuilt side the wall of its last record, where its partner and its cells are the same.
+Test: `ExchangerCouplingTest.anEditOfBothNetworksLeavesTheOutletsWhereTheyStood` (both outlets within 1 K over the first 20 ticks).
+
 ## P5. U-400's plant in the game
 
 **The whole unit starts, stands and passes on fresh and on 1,000 h old catalyst. The feed outage does not pass: the recycle stops, because the lines swallow the loop's hydrogen (fault 9, an engine law, open).**
@@ -1466,6 +1510,31 @@ a junction keeps the mass it was sized with on oil and gas, so it fills with pur
 exchanger the answer comes two scans later: a slow swing of the cascade.
 
 **Checked:** `review-hydro-residue` up to the outage and `review-hydro-residue-aged` on this form; `-rig` and `-loop` on earlier ones. The affected tests after each item, last on the rig: all pass. **Not run:** the outage and return after fault 9, U-300's rig world.
+
+### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
+
+**It passes whole, with fault 9's form R, on a scratch tree: this branch, the engine thread's branch up to `272a67929`, and form R. Form R waits for the owner (D46).**
+
+| Same tree | Without form R | With form R |
+|---|---|---|
+| Start and 6 steady reports | pass, steady from tick 38,382 | pass, steady from tick 37,982 |
+| Hydrogen loop after the oil goes off | not back after 24,000 ticks; K-401 at 0.019 m3/s of 0.198 | on its full flow after 1,400 ticks |
+| Oil back, then 3 good reports in a row | not reached | oil back after 1,900 ticks; stands 7,200 ticks later |
+| Lowest D-402 in the outage | 137.5 bar | 137.5 bar |
+| Hottest bed, D-401, D-403, D-404 at any time | 403 °C, 318 °C, 6.00, 6.00 bar (up to the outage) | 406 °C, 332 °C, 6.00, 6.00 bar |
+
+Last reports of the passing run, before the outage and after the oil's return: sulfur removed 95.9 and 95.1 %, vanadium 78.7 and 78.9 %, oils of the feed 95.3 and 95.8 % (the coke is counted with them, as above), hydrogen sulfide in the
+fuel oil 2.4 and 2.3 ppm, in the gas 0.002 %.
+
+- **Start.** The oil goes from half to all in eighths, each once feed 2 is within 10 K of its set. In one jump feed 2 dipped to 204 °C, its loop shut the bypass on the dip and came back too late: a bed ran to 438 °C.
+- **At rest** the bypass stands at 23.8 to 24.6 kg/s with its cascade on the full range of 0 to 31 (`narrow` is gone), and feed 2 holds 274 °C within 1 K.
+- **Open: the loop after a disturbance (fault 45).** Near its set `SearchLaw` reads -6 to -10 K per kg/s. After the oil's steps it held -50 for 2,400 ticks with feed 2 some 30 K too hot; after the outage it held -33, and feed 2 stood at 254 °C for more than
+  5,000 ticks. A feed/effluent exchanger feeds its heat back, so a reading can go on rising after a move that should cool it; the law drops an answer against its action and keeps its gain. The marks do not cover feed 2, so the review passes all the same.
+- **Interlock.** The oil returns once the loop has given its hydrogen for 600 ticks. One tick's surge let it back before, and a bed ran to 425 °C.
+- **Regression found.** `e83fbe4bf` stops K-401 at the first oil (2,397 kW, then trips) and a bed runs to 431 °C; `272a67929` does not. With the engine thread.
+- **Aged catalyst** (`review-hydro-residue-aged`, the same tree with form R, the inlet 8 K under the sheet's): passes. It stands from tick 28,482; five reports, the last three good: sulfur removed 95.4 to 95.8 %, vanadium 75.1 to 76.4 %, oils of
+  the feed 98.5 to 99.0 %; the hottest bed 404 °C and D-401 330 °C at any time. The first two reports miss on vanadium alone, 73.0 and 73.5 %, as the start's oil washes out.
+- **Picks** of this branch since `699256d14`: 847 names, 4,011 tests, 2 failed, both red before (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
