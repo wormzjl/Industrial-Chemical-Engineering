@@ -263,6 +263,23 @@ final class DeviceModes {
         return changed;
     }
     /**
+     * Opens, once a solve ({@code opened}), every regulating flow valve that the failed pass's iterate {@code states} asks to pump: its
+     * inlet stands below its outlet. A valve only takes pressure away, so its line brings less than its set; it stands open and passes what
+     * comes. The phases such an iterate lost are the valve's pull and no evidence: a fitting full of water, whose valve wanted 16 kg/s as
+     * hydrogen reached the line, stood at 0.001 bar as steam, and every step size went on from there (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 96). Whether any was opened.
+     */
+    boolean openPumping(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] opened,List<FluidThermodynamics.State> states) {
+        boolean changed=false;
+        for(int edge=0;edge<modes.size();edge++) {
+            if(opened[edge]||!regulatesFlow(graph,modes,boundaryClosed,edge))continue;
+            var pipe=graph.pipes().get(edge);
+            if(!(demand(graph,pipe,states,PortStreams.endDensity(model,states.get(pipe.first()),pipe.firstPort(),pipe.volume()))>0))continue;
+            modes.set(edge,FlowControl.Mode.VALVE_OPEN);opened[edge]=true;changed=true;
+        }
+        return changed;
+    }
+    /**
      * The head this connection demands of its device at the point one active-set pass converged to: the discharge
      * pressure less the suction pressure, plus the static column between them. A closed mover reopens where its rise at no
      * flow exceeds it by more than {@link #shutoffBand}: in {@code CLOSED} the actuator row pins the flow to zero, so the

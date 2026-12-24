@@ -2487,6 +2487,43 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Fix** (`FluidCheckpointCodec.heat`): any finite heat other than 0, as for a connection. The bytes written are the same, so no format number moves.
 - **Test:** `ReactionHeatTest.aFiredCoilsReactionHeatRoundTripsThroughTheCheckpoint`, one more coil.
 
+## Fault 97: the rounding of a zero refused whole steps (2026-12-24)
+
+- **Expected:** after a hydrogen outage U-500's reactor network (85 fittings and drums) is solved within the 45 s a solve may take.
+- **Found** (the U-300 thread, its captured job): not done after 100 s before fault 90's fix; with it 60.8 s, 17 steps and 8 refused. Five of the eight converged and were then refused as "negative transport reconstruction": a drum that holds no methane read -6.6e-24 to -2.6e-23 of it (mass share), while the first reactor's loop held 8e-7. That is a sixteenth to a quarter of the last digit of 8e-7. Each refusal halved the step.
+- **Fix** (`ConservativeTransport.readRoundingZeros`): the bound was 1e-24, fixed. It is that, or the last digit of the compound's largest share in the network where that is more. Nothing real is that small: the solve cannot tell it from zero.
+- **Measured:** the same job 33 s, 10 steps and 3 refused. Fault 90's network has no such step and is unchanged.
+- **Not explained by it:** in run 6 of the U-500 thread one solve of the cracking loop's network (85 fittings and drums) passed the limit while P-502 stood. From the save of that moment it solves in 4 steps, none refused, in 3 to 6 s, with today's fixes and without them.
+- **Test:** `ReconstructionRoundingZeroTest.theLastDigitOfTheComponentsLargestFractionIsAZero`.
+
+## Fault 96: hydrogen into lines full of water (2026-12-24)
+
+- **Expected:** hydrogen at 145 bar that reaches a network standing full of water at 1 bar pushes the water out. A valve set to 16 kg/s of water passes what comes, once only gas comes.
+- **Found** (the U-500 thread's save, network 2064, 77 fittings and drums): held for over 600 ticks, "line search stalled" down to steps of 1e-9 s. The unit itself no longer comes there; a player's plant can.
+- **Two causes:**
+  1. A fitting of 1.4 t of water with some gas fell from 8.3 to 0.7 bar as the hydrogen came. Its own gas, and what came out of the water, took 17.1 m3. The volume rule (form V) had been written for what arrives, but it asked the step to push that out too, and a step of 1e-8 s cannot.
+  2. The valve's set of 16 kg/s could not come any more. The trial pulled the fitting before the valve to 0.001 bar, where all its water is steam. The solver took that for a sign that the fitting has no water, and went on from there. It opened the valve only later, from the ruined state.
+- **Fix:**
+  1. `PhaseActiveSet.swollen`: what a full fitting is allowed is what its own contents swell to at the pressure it comes to, less the share that is replaced. The room is stated once, where the fitting is found full, and carried to the row (`full` holds each fitting's `Emptying`).
+  2. `DeviceModes.openPumping`: a regulating flow valve whose inlet stands below its outlet in a failed trial is asked to pump. It is opened first, from the step's own point, before the trial's phases are read.
+- **Measured:** the network solves its slice of 16.4 s in 1.8 s, 8 steps and 3 refused. The job of fault 97 and fault 90's network keep their steps. The three jobs of the oil's return after P-502's outage: 5 steps and 1 refused each; one of them had 4 and none without (2), the others were as now.
+- **Left:** a second network of the same kind, 85 fittings and drums of U-500 with its lines full of wash water (the U-300 thread's capture, ticks 600 to 674 of an early start), still holds for a slice and then clears by itself. Read in its trace: a valve
+  opens onto a fitting with 3e-6 of a gas that the first trial takes away, and the rule that keeps amounts above zero cuts the whole network's step to 1e-4. No unit goes there since its wash waters wait for the oil.
+- **Tests:** `FittingVolumeTest.whatItsOwnGasExpandsToStays`; `HydroLoopWorldTest` and the nine others of `FittingVolumeTest` as before.
+
+## Fault 98: an exchanger's outlet colder than both its streams (2026-12-24)
+
+- **Expected:** a wall between two streams brings neither past the other. U-500's effluent leaves E-505 between the oil's 51 °C and its own inlet.
+- **Found** (the U-500 thread, run 7): the fitting behind E-505's effluent side stood at -107 °C with water in it. Ice shuts a line both ways, a side without flow moves no heat, and so it stayed shut for the 3,500 ticks left of the run.
+- **Cause** (read in the code, shown by the test): what the two sides of an exchanger booked differently waits as heat in transit, and each side gives its share back as a shift of its outlet, J/kg. The shift was bounded where the slice begins and then held. With the
+  oil still, the effluent's outlet was its inlet, 325 °C, and the shift could be 270 K; in the slice the inlet cooled to 150 °C.
+- **Fix** (`HeatSide.returned`): the side bounds what it gives back itself, at every flow and inlet: its outlet stays between its own inlet and the `bound`, the other side's inlet temperature as read, or a column's ceiling or floor. The bounds at the slice's
+  start are gone from `ExchangerRelay.plan` and `column`; what is not given stays in transit, as before. The curve a side is read on spans the bound.
+- **Saves:** a side with a bound is written as heat law tag 7, tag 1 with the bound last. Tag 1 is read as before, so no format number moves.
+- **Results that move:** only slices in which the old bound worked, or the new one does; a side that gives all its heat in transit back keeps every bit. A column's cooling water is sampled on a curve that reaches its ceiling.
+- **Left:** a line that freezes for a real reason (a stream below 0 °C) still stays frozen until something warm reaches it: a fitting takes no heat from a wall or from the air while it has no flow. A question for the owner.
+- **Tests:** `ExchangerRelayTest.theHeatInTransitNeverTakesAnOutletPastTheOtherStream`; `FluidCheckpointCodecTest.aHeatSideRoundTrips` with a bound. Two assertions of `ExchangerRelayTest` read the heat given, 0, in place of the stored shift.
+
 ## U-500 comes up by its own controls (2026-12-24)
 
 `review-hydro-cracker`: the whole unit built, its settings and controls on, nothing else done to it. Ticks since the settings, which go in 400 to 500 ticks after the build; run 7 was up whole 5,785 ticks after its build:
@@ -2509,14 +2546,14 @@ What kept it, and what was done:
 - **The make-up is wide until D-501 gives a pressure**, and its most is 4.5 kg/s in place of 3 (52 m/s in its 0.1 m line): the loops take up some 1,700 kg of hydrogen.
 - **R-501's hydrogen marks are 0.6 and 0.4 of its sheet's flow**, 0.664 and 0.443 kg/s, in place of 0.9 and 0.5. Filling compresses D-501's gas to 204 °C, for the engine's drums have no wall that takes up heat; K-501 takes a volume, so it carries 0.7 of its moles for some 2,000 ticks. The quench, 0.95 kg/s, comes on top.
 - **D-502 to D-504 hold 10 % of oil** in place of 15, 15 and 20.
-- **Fault 97, open:** a network filled with water at 1 bar that hydrogen at 145 bar reaches is held for over 600 ticks (run 4, network 2064). The unit does not go there any more; a player's can.
 
 **The outages** (runs 6 and 7, both without a hand):
 
 - *Hydrogen off, 600 ticks:* no trip. D-503 falls to 133 bar and the loops' stock carries the unit; no bed over 403 °C.
-- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C, and the oil is back within 400 ticks of the pump's return. In run 7 no network was held and P-501 ran on. In run 6 one solve of the cracking loop passed the limit (**fault 96**, open), the networks it feeds waited, and P-501 tripped 400 ticks later on R-501's hydrogen; both oils came back and the unit stood on its sheet with three clean reports.
-- **Fault 96** (measured, network of 85 nodes, one slice of 20 s: 7 steps, 112 passes, 182 Newton solves, 1,030 Jacobians): 23 of the 37 failed passes are in two refused steps of 8 s, tried again right after one accepted of 4 s. The saturated gas fittings by D-501 and D-503 gain a trace of condensate in a step's last passes, and the next step's first pass stalls with it.
+- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C, and the oil is back within 400 ticks of the pump's return. In run 7 no network was held and P-501 ran on. In run 6 one solve of the cracking loop passed the limit (**fault 100**, open), the networks it feeds waited, and P-501 tripped 400 ticks later on R-501's hydrogen; both oils came back and the unit stood on its sheet with three clean reports.
+- **Fault 100, open** (measured, network of 85 nodes, one slice of 20 s: 7 steps, 112 passes, 182 Newton solves, 1,030 Jacobians): 23 of the 37 failed passes are in two refused steps of 8 s, tried again right after one accepted of 4 s. The saturated gas fittings by D-501 and D-503 gain a trace of condensate in a step's last passes, and the next step's first pass stalls with it.
 
-- **Fault 98, open: an exchanger's outlet froze shut.** In run 7, 3,500 ticks after P-502's return and in calm running, a solve passed the limit (45 s of Newton work; its save solves in 3 steps, so not reproduced). The networks caught up unevenly: D-503 fell to 132 bar, P-502 tripped, E-505's effluent leg fell from 14.5 to 1.3 kg/s. Its outlet fitting then stood at -107 °C between streams of 40 to 365 °C, its water frozen, the pipe behind it blocked both ways and the valve wide open on 0 kg/s: D-502 went from 251 to 52 °C, R-502 to 331 °C and 2 % conversion, for good. Candidate cause (read, not reproduced): `ExchangerRelay` bounds the give-back at the slice's start alone, and `HeatSide` applies it as a fixed J/kg while the inlet cools. A side without flow moves no heat, so nothing thaws it.
+- **Fault 98 was met here** (fixed since, its own section): after a missed solve in run 7, 3,500 ticks after P-502's return, E-505's effluent outlet froze shut. D-502 went from 251 to 52 °C, R-502 to 331 °C and 2 % conversion, for good.
+- **Fault 99: a bed that waits for its table had no thermowells.** The permissives read the beds' thermowells since `7f3883c4a`. From the first oil until the first table is in force the reactor gave no reading, so the box said NO SIGNAL and stopped the pump: P-501 and P-502 tripped at their first oil, P-502's restart starved K-502 and tripped it again, and the unit was up at 7,401 ticks (run 8). The bed passes its intake unconverted then, so its wells now read what passes (`ReactorOperation`), as they did for gas alone; so with a refused table and a failed cycle.
 
 **Kept in a run:** `UnitRun` writes the world's save to `holds/<unit>-<tick>/data` of its run folder when a network is newly held, at most six a run.

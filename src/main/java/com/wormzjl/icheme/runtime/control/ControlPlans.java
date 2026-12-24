@@ -506,7 +506,9 @@ final class ControlPlans {
                                                 side.active(),
                                                 control,
                                                 side.limit(),
-                                                side.routing()));
+                                                side.routing(),
+                                                null,
+                                                side.bound()));
                     else if (law instanceof AirCooled air
                             && !Objects.equals(air.control(), control))
                         next =
