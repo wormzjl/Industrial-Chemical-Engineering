@@ -2769,3 +2769,9 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 - **No small test:** 32 lines of one valve (four layouts, sets of 0.7 mg/s to 5 kg/s) never fail the balance at the set. The captured slice and U-400's own run are the proof.
 - **Tests** (`b70c3dc04`, affected since `20634e7b2`): 641 classes, 4,236 tests, none failed; 214 long tests are left out of the lane, `V3StripperStartTest` was up to date.
 - **Tried and left out:** a first step that fails at two sizes is tried once from a rate solve's flows in place of the carried ones. With fault 104 fixed it saves 43 % and 68 % of the evaluations of the two slices after the feed outage (tick 17,000: 9,015 to 5,148; tick 16,900: 19,045 to 6,102), which take 7 to 11 steps and are accepted. It is a further start for every network, for two slices that come through; open, the engine's.
+
+## The column test world on the merged code (2026-12-25, `143fdd11d`)
+
+- `review-test-world` passed: the vacuum column is up 660 ticks after the settings, the crude column 5,420.
+- `review-control-yard` failed once and passes now. The station's drawing was read one tick after the plant's settings, before the column's steam line had joined it. Yesterday the station was cabled 6 s later and read the whole plant.
+  A player's open drawing completes itself: 99 ticks after opening, one publication of the engine. The test now waits for the finished drawing.
