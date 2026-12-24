@@ -773,6 +773,11 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 }
             }
         }
+        // Oil the bed passes unconverted heats nowhere in it: its wells read what goes by.
+        if (heated == null && result == null && working && oil) {
+            var inlets = gasInlets(r.unit, unit.zones().size(), feed, hydrogen, b.quench(), b.valves(), fired);
+            if (inlets != null) heated = new Heated(inlets);
+        }
 
         // The inlet accounts debited by what the cycle took; the effluent credited with what left the bed; what the bed made booked.
         var solids = feed.solids().plus(hydrogen.solids()).plus(b.quench().solids());
@@ -1364,7 +1369,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * The zones of a cycle on gas alone: the temperature each one's gas comes in at ({@code inlet}) and the one its catalyst
+     * The zones of a cycle on gas alone, or on oil it passes unconverted: the temperature each one's gas comes in at ({@code inlet}) and the one its catalyst
      * stands at ({@code zone}), K, and whether one stands above its catalyst's limit.
      */
     private static final class Heated {
@@ -1459,7 +1464,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * Each of {@code zones} zones' inlet temperature in gas that heats nowhere in the bed, K: the feed's and the hydrogen's together
+     * Each of {@code zones} zones' inlet temperature in a stream that heats nowhere in the bed, K: the feed's and the hydrogen's together
      * at the top, and under each distributor the quench it passes ({@code valves}, kg/s) mixed in, by moles, each heated by what
      * its oxygen burnt ({@code fired}, null for none); null where an inlet that brings any is not read yet.
      */
