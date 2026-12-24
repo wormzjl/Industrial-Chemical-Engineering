@@ -2247,6 +2247,14 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Tests:** `FittingVolumeTest.aFittingHoldsWhatItsVolumeTakesOfALighterFluid` with nitrogen beside water; `aGasOfLikeDensityMixesInTheMassAFittingHas`.
 - **Not verified here:** D-503 on this form; the thread runs it.
 
+## Fourth review (2026-12-24): the first-oil solves, the fitting rule and the purifier's stock
+
+Three readers (the solver's step and starts; the books and the units at the networks' edges; the equilibrium and its cost) on `553e2cfc5..955cea705`, read only; a fourth tried to refute what they found.
+
+- The solver and the equilibrium: no finding.
+- The books: two, both on the purifier's intake and both confirmed. An off gas line that takes less than is made sets the feed swinging: fixed. A stock under two cycles of the line's flow comes up slowly: stated as a limit. Both are below.
+- Not covered: faults 63 and 64, which came after it.
+
 ## Fault 64: a compressor stronger than its motor (2026-12-24; START_SEQUENCES_REVIEW.md, issue 1)
 
 - **Expected:** a piston compressor takes its swept volume. Where its supply is short its suction falls and its work for each cubic metre rises, until its motor can no longer turn it: a drive limits its current, so its torque, and a piston's torque at given pressures is the same at every speed. It is never run above its rated speed.
