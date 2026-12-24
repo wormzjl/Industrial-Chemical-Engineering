@@ -3,6 +3,7 @@ package com.wormzjl.icheme.fluid.gametest;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.HydroUnitRig;
 import net.minecraft.gametest.framework.GameTestHelper;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,18 +19,22 @@ import java.util.function.Supplier;
  * of the unit is first reached at, the hottest bed, the compressors' least suction pressures and most power, the oil pumps' stops, the solves over 5 s.
  */
 abstract class UnitRun<R extends HydroUnitRig> {
-    /** Online ticks between two reports; the reports in a row a phase takes; the ticks a phase may take to give them; the ticks a unit is to be up in from its settings, 5 minutes of play. */
+    /** Online ticks between two reports; the reports in a row a phase takes; the ticks a phase may take to give them; the ticks a unit has from its settings to reach its marks, 5 minutes of play. */
     static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, UP = 6000;
     /** Ticks the engine may take to bind what was built, and those a network may stand held. */
     private static final int BUILD_PATIENCE = 6000, HELD_LIMIT = 600;
     /** No bed may pass 500 °C, what the catalyst's support stands; the time over 420 °C is recorded, K. */
     private static final double BED_LIMIT = 773.15, WARM = 693.15;
 
-    /** What is taken from the unit for {@code ticks} and given back. */
-    record Outage(String what, int ticks, Runnable off, Runnable on) {
+    /** The one mark no product waits for: it may come as late as a phase's reports. */
+    private static final String LEVELS = "levels at their sets";
+
+    /** What is taken from the unit for {@code ticks} and given back, and the oil pump whose box must stop it meanwhile (null: none need). */
+    record Outage(String what, int ticks, @Nullable String stops, Runnable off, Runnable on) {
     }
 
     final R rig;
+    final RigWatch watch;
     final String unit;
     private final List<Outage> outages;
     private Map<String, BooleanSupplier> marks;
@@ -53,6 +58,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
     UnitRun(String unit, R rig, List<Outage> outages) {
         this.unit = unit;
         this.rig = rig;
+        this.watch = new RigWatch(rig);
         this.outages = outages;
     }
 
@@ -70,7 +76,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
     /** One tick; whether the run is over. */
     boolean tick() {
         long now = rig.plant.world.onlineTick();
-        rig.book();
+        watch.book();
         if (rig.setAt() < 0) {
             if (!rig.set() && ++built > BUILD_PATIENCE) failure = "still waiting for " + rig.missing();
             if (rig.setAt() < 0) return false;
@@ -88,6 +94,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
         if (phase % 2 == 1 && now - begun >= outages.get(phase / 2).ticks()) {
             var outage = outages.get(phase / 2);
             log(now);
+            if (outage.stops() != null && stops.stream().noneMatch(s -> s.startsWith(outage.stops() + " "))) failure = outage.what() + " off for " + outage.ticks() + " ticks did not stop " + outage.stops();
             outage.on().run();
             IChemE.LOGGER.info("unit_run {} t={} {} back", unit, now, outage.what());
             close(now);
@@ -103,7 +110,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
         misses.addAll(misses(reports));
         IChemE.LOGGER.info("unit_run {} t={} since_set={} phase={} report={} misses={} {}", unit, now, now - rig.setAt(), phase, reports++, misses, status());
         for (var s : rig.plant.world.diagnosticSnapshots()) {
-            var n = rig.work.getOrDefault(s.id(), new long[4]);
+            var n = watch.work.getOrDefault(s.id(), new long[4]);
             IChemE.LOGGER.info("unit_run {} island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} certificate={} status={}", unit, s.id(), s.graph().reservoirs().size(), s.graph().pipes().size(), n[0], n[1], n[2], n[3],
                     s.certificate().isPresent(), s.status());
         }
@@ -141,15 +148,15 @@ abstract class UnitRun<R extends HydroUnitRig> {
     private void begin(long now) {
         opened = now;
         next = now + REPORT;
-        rig.work.clear();
+        watch.work.clear();
         open();
     }
 
     void summary(long now) {
         var out = new StringBuilder(String.format(java.util.Locale.ROOT, "hottest bed %.1f C at %s, over 420 C for %d ticks", hottest - 273.15, hottestAt, warm));
         machines.forEach((tag, m) -> out.append(String.format(java.util.Locale.ROOT, "; %s suction least %.1f bar, power most %.0f kW, limited for %.0f ticks", tag, m[0] / 1e5, m[1] / 1e3, m[2])));
-        IChemE.LOGGER.info("unit_run {} extremes phase={} over {} ticks: {}; oil pumps' stops {}; solves over 5 s {}", unit, phase, now - begun, out, stops, rig.slow);
-        rig.slow.clear();
+        IChemE.LOGGER.info("unit_run {} extremes phase={} over {} ticks: {}; oil pumps' stops {}; solves over 5 s {}", unit, phase, now - begun, out, stops, watch.slow);
+        watch.slow.clear();
     }
 
     private void log(long now) {
@@ -165,9 +172,11 @@ abstract class UnitRun<R extends HydroUnitRig> {
                 IChemE.LOGGER.info("unit_run {} reached \"{}\" t={} since_set={}", unit, what, now, now - rig.setAt());
             }
         });
+        var late = marks.keySet().stream().filter(what -> !reached.containsKey(what) && now - rig.setAt() > (what.equals(LEVELS) ? SETTLING : UP)).toList();
+        if (!late.isEmpty()) failure = "not reached in time from the settings: " + late;
         if (!up && reached.size() == marks.size()) {
             up = true;
-            IChemE.LOGGER.info("unit_run {} up since_set={} within={}", unit, now - rig.setAt(), now - rig.setAt() <= UP);
+            IChemE.LOGGER.info("unit_run {} up since_set={}", unit, now - rig.setAt());
         }
         double bed = 0;
         for (var tag : reactors()) {
@@ -180,16 +189,16 @@ abstract class UnitRun<R extends HydroUnitRig> {
             if (kelvin > BED_LIMIT) failure = tag + " reached " + (kelvin - 273.15) + " C";
         }
         if (bed > WARM) warm += passed;
-        for (var tag : rig.compressors()) {
-            var drive = rig.drive(tag);
+        for (var tag : watch.compressors()) {
+            var drive = watch.drive(tag);
             if (drive == null) continue;
             var m = machines.computeIfAbsent(tag, t -> new double[]{Double.POSITIVE_INFINITY, 0, 0});
-            double p = rig.suctionPressure(tag);
+            double p = watch.suctionPressure(tag);
             if (p < m[0]) m[0] = p;
             m[1] = Math.max(m[1], or(drive.shaftPower()));
             if (drive.status().contains("LIMITED")) m[2] += passed;
         }
-        for (var tag : rig.permitted()) {
+        for (var tag : watch.pumps()) {
             boolean runs = rig.driven(tag) > 0;
             if (Boolean.TRUE.equals(ran.put(tag, runs)) && !runs) {
                 stops.add(tag + " t=" + now);
@@ -256,7 +265,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
         var none = new ArrayList<String>();
         for (var sensor : rig.plant.world.instruments().allSensors())
             rig.readings.forEach((name, id) -> {
-                if (id.equals(sensor.instance()) && rig.lost(sensor.key().host())) none.add(name);
+                if (id.equals(sensor.instance()) && watch.lost(sensor.key().host())) none.add(name);
             });
         IChemE.LOGGER.info("unit_run {} lost readings {} t={}; networks {}", unit, none, now, networks);
 
@@ -365,7 +374,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
         }).thenExecute(() -> {
             if (failure[0] == null) failure[0] = rig[0].unjoined();
             if (rig[0] != null) {
-                IChemE.LOGGER.info("unit_run joined ticks={} units={} lines={} valves={} pipes={} box={} failure={}", ticks[0], rig[0].units.size(), rig[0].lines.size(), rig[0].valves.size(), rig[0].plant.devices.size(), rig[0].footprint(), failure[0]);
+                IChemE.LOGGER.info("unit_run joined ticks={} units={} lines={} valves={} pipes={} box={} failure={}", ticks[0], rig[0].units.size(), rig[0].lines.size(), rig[0].valves.size(), rig[0].plant.devices.size(), RigWatch.footprint(rig[0]), failure[0]);
                 rig[0].plant.release();
             }
             helper.assertTrue(failure[0] == null, failure[0]);
