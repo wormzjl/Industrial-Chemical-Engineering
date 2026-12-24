@@ -417,11 +417,8 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 | Sump rig, held at tick | not run | none to 90,000 | not run | none to 90,000 |
 | Watch seeds held, of 68 (batch branch: 5) | 5 | not run | not run | 5 (new cold 589, gone coking 6) |
 
-- **The smaller size breaks what the full size runs (measured).** With 0.1 and R 17 tests fail beside the three that state the flush limit; with R at the
-  full size, over the same 30 classes, two do, both rigs with a hand-made heavy junction (what they miss is in the `MINT` record). Lost with the size: two column tops hold on a line at 182 to 244 K
-  (`ColumnTagsTest`), three set-point starts find no root (`SetPointPlateauTest`), a boiler overdraws an account after a load, and
-  nine more move or miss a count. The wash
-  supply's start at factor 1 takes a junction to -84 °C too, 25 today; that may be one fault (candidate, not traced).
+- **Stopped; the owner decides whether it goes on.** With 0.1 and R 17 tests fail. With R at the full size, over the same 30 classes, five: three state
+  the flush limit, set to 1e-16 there, and two are rigs with a hand-made heavy junction, whose missing amounts are in the `MINT` record.
 - **Advice:** R at the full size. Not run on it: the whole picks, the watch seeds, the crude unit's rest counters. **Open, today's too:** at the test's make-up of 13.24 mol/s, switching the wash supply on holds the loop at tick 5,002 in every form; at 30 it runs.
 
 ### Fault 11, fixed: a heat side read its inlet too hot while the composition changed
@@ -435,20 +432,43 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **Cost:** passes solved again per step solved, factor 1 / 4: steady 0 of 117 / 0 of 239, filling 0 / 0, oil off 20 of 25 / 33 of 38.
   Picks since `be8288b71`: 3,510 tests, 0 failed.
 
-### Fault 15, fixed: a line's first fill carried the default contents
-- **Built:** in the tag pass a junction with a `MINT` record holds, per mole of each carrier, the mean of what arrives; the record books it. With
-  nothing arriving the defaults stay. An atmosphere keeps them, and so does a scheduled injection (read).
-- `TagTransportTest`: a supply with 0.001 of the default nitrogen and twice the sulfur fills two empty fittings with exactly that. Picks since
-  `cbdd848e9`: 3,151 tests, 1 failed on the moved reference below, green after its test was restated.
-- **Not cured:** a junction the compile mints keeps the defaults: 9.8 kg at `ConvertersTest`'s fill port, the tank at 90 mg/kg for 110. Proposed: set them at the mint.
+### Fault 15, fixed: a line's fill carried the default contents
+- **Expected:** a fitting holds the stream that fills it, with its sulfur, nitrogen and salts.
+- **Built, a line that opens:** in the tag pass a junction with a `MINT` record holds, per mole of each carrier, the mean of what arrives; the record books it.
+- **Built, a line that is built** (`TagTransport.minted`): the flows of the mint's balance pass once through the new junctions, each filled by what arrives. A
+  junction no balanced flow reaches (a line at rest, a set that did not converge) holds what it is joined to, hop by hop. A placeholder keeps the defaults; nothing is booked (D46).
+- **U-300's loop, once each (measured).** The jumps fell on the ticks its islands were replaced; what replaces them was not traced:
 
-### Fault 19, fixed but for the flush's limit: steam with a trace of oil
-- **Found (measured):** near the dew point the flash's vapour slot falls on the liquid root and the steam is missed; a rounding cycle never ends.
-  Then, washed under 1e-15, the oil stops the network; and its flush at 1e-24 flashes the node again at its temperature and pressure, which
-  on pure water's boiling line loses the split: all steam, +3,073 J/mol, on a stock of -27,152.
-- **Built** (`34aa42a9c`), all but the limit, which is the owner's: the flash tries once more with the vapour's slot held and ends on entries weighed by their phase; the flush keeps the phases it has;
-  its limit goes from 1e-24 (owner, 2026-09-27) to 1e-16, still under a node's last bit. Refused: 221 of 3,150 steam points to 0, 5 of 8,960 on
-  the wide grid to 3, the others equal to the bit. Sump rig: none to 90,000; without any one of the three it holds. Case: `FAULT19.md`.
+| D-301's sulfur, highest, ppm | Before | Now |
+|---|---|---|
+| After the feed's outage | 742 and 941 (two runs) | 41 |
+| After the wash water's outage | 455 and 454 | 2.5 |
+| The run's end | passed, and failed on 34 ppm | passed |
+
+- `TagTransportTest`: a line fed by a clean and a default crude holds their mean and a step changes nothing; a line at rest holds its supply's contents.
+  `ConvertersTest`'s tank stays at 90 mg/kg: its supply states no contents until the converter starts.
+- **Open: `BoilerCutTest`, one overdrawn account on a load by `FACTS`** (67 g of blowdown, booked as `MINT`). A cycle that makes no blowdown records no credit, so
+  the line's plan keeps the last one's 0.032 kg/s; a certified line replays it past what the account holds (measured). Before, the same cycle ended at 9e-9 kg. Proposed:
+  `LoggedUnitCut.outletRate` reads a cycle without a credit as one that made nothing.
+
+### Fault 19, fixed: steam with a trace of oil
+- **Found (measured):** near the dew point the flash's vapour slot falls on the liquid root and the steam is missed; a rounding cycle never ends. The trace flush
+  then flashed the node again at its temperature and pressure, which on pure water's boiling line loses the split: all steam, +3,073 J/mol, on a stock of -27,152.
+- **Built** (`34aa42a9c`): where the audit finds a vapour no slot holds, the flash solves once more with the first slot on that root; after the Newton finish the
+  entries count by the share of their phase, none moving over 1e-6; the flush takes the compound out of the phases it finds, no flash.
+- **After (measured):** refused of 281 captured feeds 277 to 0. Wide grid, built class: 8,958 of 8,960 points equal to the bit, 2 gained. **Open:** 3 still
+  refused, wet crude at 120 bar, 648.20, 654.37 and 660.54 K. The steam rig runs to tick 90,000. Tests: `SteamWithATraceOfOilTest`, `FlushKeepsPhasesTest`.
+- **The flush limit, for the owner; it stays at 1e-24 (measured, one run each):**
+
+| | 1e-24 (today) | 1e-16 |
+|---|---|---|
+| Crude and vacuum units, last 4,000 ticks: flushes; solves per 600 ticks; share of time replayed | 0; 133.8; 0.48 | 0; 132.9; 0.48 |
+| U-300's loop, steady with its feed back: flushes; solves per 600 ticks | 0; 42.0 | 0; 42.0 |
+| Most in one record; whole run of 46,000 to 49,000 ticks, start and outages included | 6e-18 g; 2e-17 g | 1e-9 g; 5e-9 g |
+| Steam rig, held by tick 90,000 | no | no |
+| Tests that change | none | 6: 3 state the limit, 2 lose a feed of trace solids whole, 1 a tank's last nitrogen |
+
+  **Advice:** keep 1e-24. Nothing needs the other, and at 1e-16 a slow supply is flushed before it can add up. No line at rest lost its certificate to a flush in these runs.
 
 ### Fault 20, fixed: sets of junctions that nothing couples shared one Newton
 - **Built:** `BalanceStart.BalanceNet` splits the island's unknown junctions into coupled sets: two belong together where an open connection's flow
@@ -486,7 +506,7 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
   from that point. In 22 the line behind V-404 had also been closed for the whole solve, because its fitting at 0.84 bar read as a flow out of the
   empty drum at 1.01: the matrix was singular at every step size. In 17 the flows were thrown far past their caps, with the same end.
 - **Built:** the branch that restarts a flow valve on its regulated balance now takes every valve that leaves `CLOSED`, of flow or pressure. No
-  second branch and no third start. What the balance needed for it:
+  second branch. What the balance needed for it:
   - `OneWayClosures.reopenLine` takes back the closures the solve read off its start pressures, on the opened valve's own line.
   - The balance stands on the vessels at the end of the pass that opened the valve. A pressure valve passes what those vessels hold above its set
     over the step (`DeviceModes.relief`): 0.113 kg/s, where the open pipe at that pressure would pass 17.7.
@@ -508,13 +528,16 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **`OpeningValveTest`:** the small drum (full step, the gas fills the fitting, mass closes); 12 make-up lines; a valve that opens and shuts within
   one solve. **`CoupledSetsTest`** gains the set that rises as one and the pressure valve behind a meter.
 - **Second start:** still reached, on cold starts. It stays. (Counted before this on the picks: 242 second starts, 74 of them good.)
+- **A third start, added** (`dc0c10664`): where the first start had an asking flow valve shut, one more leaves it open. On the merged branch the loop's own case (make-up
+  30 mol/s through 25 mm) holds at tick 102 without it and passes whole with it: the opening's balance is right, valve open at 0.219 kg/s, but the
+  pass laid out from it stalls at every step size (measured). On the picks it is tried 10 times and saves 2 solves. `FlowValveOverItsCapTest`.
 - **Two earlier forms, not built:** this rule alone, before fault 20 and without the closures taken back, gave 22 failed passes for 1 on a ring of lines; and a reopening test on the
-  capped flow with a second start that leaves the valves open (`scratch/opened-valve-start`), 2,401 failed passes to 2,376.
+  capped flow lost 19 of the 74 solves the second start saves: the cap on a shut line is its resting fluid's, a froth's 253 kg/s for a set of 279.
 - Picks since `be9b0ccb0`: 3,735 tests, 0 failed. No reference moved. The 68 watch seeds, once for faults 20, 17 and 22
   together: 6 held, against 5 before them. The new one, cold seed 6, comes from fault 20's form (it holds on `be9b0ccb0` alone, and not on `5de24f10c`).
 
 ### References that moved
-Faults 8 and 11: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
+Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
 ## PG, step 1: a placeholder gas purifier, and the three sheets on it
 
