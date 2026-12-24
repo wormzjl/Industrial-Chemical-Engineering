@@ -63,7 +63,7 @@ That gate is for the alarms these programs raise. The equipment's own low alarms
 
 Process seconds from the build to the last product; 1,200 s are 6,000 ticks. Hydrogen in, 110 to 300; the permissive, 60; the drums, 220 (U-300), 402 (U-400), 291 (U-500); each reactor's first table, 40; a column's start, 40 to 60. In all about 720, 920 and 890.
 
-**Measured** on U-300 and U-400 alone, one run each on `139a0e962`, ticks from the build with the engine's binding (300 and 600 ticks):
+**Measured** on U-300 and U-400 alone, one run each on `c7c32b81e`, ticks from the build with the engine's binding (300 and 600 ticks):
 
 | | U-300 | U-400 |
 |---|---:|---:|
@@ -71,6 +71,6 @@ Process seconds from the build to the last product; 1,200 s are 6,000 ticks. Hyd
 | Last product | 4,557 | 5,801 |
 | Every level at its set | 2,601 | 7,601 |
 | Hydrogen shut for 600 ticks | the oil never stops | the oil stops and comes back by itself; at rest again 6,000 ticks after |
-| Feed shut for 600 ticks | not run | at rest again 5,400 ticks after |
+| Feed shut for 600 ticks | no hydrogen trip; at rest again 7,800 ticks after | at rest again 5,400 ticks after |
 
 U-400's levels come last because its cold oil passes two drums in series: D-402's boot fills first, until about tick 6,150, and D-404 gets oil only then. No loop is set wrong, and no product waits for them.

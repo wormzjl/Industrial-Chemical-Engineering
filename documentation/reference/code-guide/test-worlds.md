@@ -100,7 +100,7 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 |---|---|
 | `review-hydro-rig` | U-300 with its stripper, and its high-pressure loop alone, stand joined and cabled; nothing is set |
 | `review-hydro-loop` | U-300's loop and reactor come up, hold their sets for three reports, and come back from an outage of the hydrogen supply, of the feed and of the wash water |
-| `review-hydro-diesel` | The whole unit with the stripper's products; an outage of the hydrogen supply |
+| `review-hydro-diesel` | The whole unit with the stripper's products; outages of the hydrogen supply and of the feed |
 | `review-hydro-residue-rig` | U-400 stands joined and cabled |
 | `review-hydro-residue` | The whole U-400; outages of the hydrogen supply and of the feed |
 | `review-hydro-residue-aged` | The whole U-400 on 1,000 h old catalyst |
@@ -123,4 +123,4 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `a96ae69e6`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `c7c32b81e`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

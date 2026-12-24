@@ -2669,3 +2669,28 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 | 0.5 | solves in one step | solves in one step |
 
 - The state is hard for both: some 13 to 21 refused steps where it solves. The change moves which spans get through.
+
+### With faults 101 and 102 fixed: both units pass every outage (2026-12-25, `c7c32b81e`)
+
+Ticks from the world's first tick, factor 4:
+
+| | U-300 (x8) | U-400 (y10) |
+|---|---:|---:|
+| Oil at full rate | 1,208 | 1,501 |
+| Last product | 4,557 | 5,801 |
+| All levels at their sets | 2,601 | 7,601 |
+| Hottest bed, °C; ticks over 420 °C on the way up | 322.4; 0 | 425.1; 200 |
+| Holds; stops of the charge pump on the way up | 0; 0 | 0; 0 |
+| Hydrogen outage, 600 ticks | no stop, at rest 1,800 after | P-401 stops and comes back; at rest 6,000 after |
+| Feed outage, 600 ticks | no hydrogen trip, at rest 7,800 after | at rest 5,400 after |
+| Longest solve, s | under 5 | 40.7 |
+
+- **U-400's longest solve** ends at tick 11,100, while the oil comes back after the hydrogen outage. It was accepted. Two more runs, made only to capture it, gave 36.8 and 31.9 s at the same tick.
+- **Its cause is the start of the slice, not the state** (*measured* on the captured jobs, each for its own 20 s):
+
+| Job | From an empty solver | From the island's last committed interval, as the game does |
+|---|---|---|
+| tick 11,100 | 3.7 s, 4 steps, 0 refused | 42 to 46 s, 22 steps, 15 refused |
+| tick 17,100 | 3.1 s, 4 steps, 0 refused | 28 to 32 s, 7 steps, 4 refused |
+
+- Which part of the committed interval does it, its end flows or its pumps' refused inlets (`PassiveIntervalSolver.replayStart`), is not traced. Open, the engine's.
