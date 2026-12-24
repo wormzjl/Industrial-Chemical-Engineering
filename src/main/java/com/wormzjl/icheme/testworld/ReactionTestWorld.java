@@ -25,16 +25,15 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -111,6 +110,7 @@ public final class ReactionTestWorld {
         public final Unit<R> unit;
         public final R rig;
         private final @Nullable UnitStation station;
+        private boolean fitted;
 
         private Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
             this.unit = unit;
@@ -126,6 +126,11 @@ public final class ReactionTestWorld {
         /** Whether its Control station is cabled and shows the unit. */
         public boolean cabled() {
             return station != null && station.cabled;
+        }
+
+        /** Whether its start has fitted it, all but the process itself: joined, its catalyst in, its level controls on. */
+        public boolean fitted() {
+            return fitted;
         }
 
         /** The sockets its Control station's cable joins, and the names of those that were not bound when it was laid. */
@@ -147,8 +152,6 @@ public final class ReactionTestWorld {
         }
     }
 
-    /** Whether this server found the starts cut short by the world's close: each player who joins is told. */
-    private static boolean closed;
     /** The starts running in this server, or null. */
     private static @Nullable Starts running;
     /** The Control stations waiting for their sockets. */
@@ -210,8 +213,7 @@ public final class ReactionTestWorld {
         var flag = flag(level);
         if (flag.chunks.length > 0) {
             // The world closed during the starts: a rig's state was in memory, so no start resumes.
-            IChemE.LOGGER.info("reaction_test_world starts not finished before the world closed; started: {}; finish the others by hand", flag.started);
-            closed = true;
+            IChemE.LOGGER.info("reaction_test_world starts not finished before the world closed; started: {}; the others stand, finish them by hand", flag.started);
             ForcedChunks.unowned(level, flag.chunks);
             flag.chunks = new long[0];
             flag.setDirty();
@@ -290,9 +292,11 @@ public final class ReactionTestWorld {
     // ---- the starts --------------------------------------------------------------------------------------------------------
 
     /**
-     * The starts of {@code units}, one after the other on the server tick, the next once the one before has ended either way: each
-     * unit's first solves have the workers to themselves. At a unit's end its chunks are let go, the players are told, and
-     * {@code ended} is told whether its last step was reached. {@code paced}: {@link HydroUnitStart}'s.
+     * The starts of {@code units} on the server tick. Every unit is fitted from the first ticks on, side by side: its first {@link #FITTING}
+     * steps, and its Control station's cables. The steps of the process follow one unit after the other, the next once the one before has
+     * ended either way: each unit's first solves have the workers to themselves, and a world closed meanwhile holds whole plants at rest.
+     * At a unit's end its chunks are let go, the players are told, and {@code ended} is told whether its last step was reached.
+     * {@code paced}: {@link HydroUnitStart}'s.
      */
     public static void start(List<Built<?>> units, boolean paced, BiConsumer<Built<?>, Boolean> ended) {
         running = new Starts(units, paced, ended);
@@ -306,75 +310,90 @@ public final class ReactionTestWorld {
         stations.add(station);
     }
 
+    /** The steps each unit's start begins with that make it whole and start nothing: its fittings stand; it is joined, its catalyst in, its level controls on. */
+    private static final int FITTING = 2;
+
     private static final class Starts {
-        private final Deque<Built<?>> waiting;
-        private final boolean paced;
+        /** The units whose start has not ended; the first has its turn. */
+        private final List<Run> runs = new ArrayList<>();
         private final BiConsumer<Built<?>, Boolean> ended;
-        private @Nullable Built<?> unit;
-        private @Nullable HydroUnitStart start;
-        /** The running unit's step, whether its first was reached, and whether its last was. */
-        private String step = "";
-        private boolean laid, reached;
 
         Starts(List<Built<?>> units, boolean paced, BiConsumer<Built<?>, Boolean> ended) {
-            waiting = new ArrayDeque<>(units);
-            this.paced = paced;
             this.ended = ended;
+            for (var unit : units) runs.add(new Run(unit, paced));
+        }
+
+        /** Whether {@code run}'s process may start. */
+        private boolean turn(Run run) {
+            return runs.getFirst() == run;
+        }
+
+        boolean has(String unit) {
+            return runs.stream().anyMatch(r -> r.unit.unit.name().equals(unit));
         }
 
         /** One tick; whether every start has ended. */
         boolean tick() {
-            if (unit == null) {
-                if (waiting.isEmpty()) return true;
-                begin(waiting.removeFirst());
+            for (var run : List.copyOf(runs)) if (run.tick()) {
+                runs.remove(run);
+                run.end();
+                ended.accept(run.unit, run.reached);
             }
-            boolean over = start == null || start.tick();
-            if (laid) cable(unit);
-            if (over) end();
-            return unit == null && waiting.isEmpty();
+            return runs.isEmpty();
         }
 
-        private void begin(Built<?> next) {
-            unit = next;
-            start = null;
-            step = "not begun";
-            laid = reached = false;
-            try {
-                start = new HydroUnitStart(next.unit.name(), next.rig, noted(next.steps()), paced, ok -> {
-                    reached = ok;
-                    laid |= ok;
-                });
-            } catch (RuntimeException e) {
-                IChemE.LOGGER.error("reaction_test_world unit={} has no start", next.unit.name(), e);
-            }
-        }
+        /** One unit's start. */
+        private final class Run {
+            final Built<?> unit;
+            private @Nullable HydroUnitStart start;
+            /** Its step, whether its first was reached, and whether its last was. */
+            private String step = "not begun";
+            private boolean laid;
+            boolean reached;
 
-        /** {@code steps}, each noting its name as it begins: a start that has ended no longer says where. The second begins once the first is reached. */
-        private List<HydroUnitStart.Step> noted(List<HydroUnitStart.Step> steps) {
-            var out = new ArrayList<HydroUnitStart.Step>();
-            for (var s : steps) {
-                boolean first = out.isEmpty();
-                out.add(new HydroUnitStart.Step(s.name(), () -> {
-                    step = s.name();
-                    laid |= !first;
-                    s.act().run();
-                }, s.reached(), s.missing(), s.progress(), s.patience()));
+            Run(Built<?> unit, boolean paced) {
+                this.unit = unit;
+                try {
+                    start = new HydroUnitStart(unit.unit.name(), unit.rig, steps(), paced, ok -> {
+                        reached = ok;
+                        laid |= ok;
+                    });
+                } catch (RuntimeException e) {
+                    IChemE.LOGGER.error("reaction_test_world unit={} has no start", unit.unit.name(), e);
+                }
             }
-            return out;
-        }
 
-        private void end() {
-            var done = unit;
-            // A start that ends before its station has cabled leaves it this tick: the chunks go now.
-            if (done.station != null && stations.remove(done.station)) step(done.station, true);
-            done.rig.plant.release();
-            IChemE.LOGGER.info("reaction_test_world unit={} start {} step={} t={}", done.unit.name(), reached ? "done" : "stopped", step, done.rig.plant.world.onlineTick());
-            var title = Component.translatable(done.unit.title());
-            var text = reached ? Component.translatable(MESSAGES + "started", title) : Component.translatable(MESSAGES + "stopped", title, step);
-            for (var player : done.rig.plant.level.getServer().getPlayerList().getPlayers()) player.sendSystemMessage(text);
-            unit = null;
-            start = null;
-            ended.accept(done, reached);
+            /** The unit's steps, each noting its name as it begins: a start that has ended no longer says where. The second begins once the first is reached; its turn stands between the fitting and the process. */
+            private List<HydroUnitStart.Step> steps() {
+                var out = new ArrayList<HydroUnitStart.Step>();
+                for (var s : unit.steps()) {
+                    if (out.size() == FITTING) out.add(new HydroUnitStart.Step("its turn", () -> unit.fitted = true, () -> turn(this), () -> "the units before it", null, Integer.MAX_VALUE));
+                    boolean first = out.isEmpty();
+                    out.add(new HydroUnitStart.Step(s.name(), () -> {
+                        step = s.name();
+                        laid |= !first;
+                        s.act().run();
+                    }, s.reached(), s.missing(), s.progress(), s.patience()));
+                }
+                return out;
+            }
+
+            /** One tick; whether the start has ended. */
+            boolean tick() {
+                boolean over = start == null || start.tick();
+                if (laid) cable(unit);
+                return over;
+            }
+
+            void end() {
+                // A start that ends before its station has cabled leaves it this tick: the chunks go now.
+                if (unit.station != null && stations.remove(unit.station)) ReactionTestWorld.step(unit.station, true);
+                unit.rig.plant.release();
+                IChemE.LOGGER.info("reaction_test_world unit={} start {} step={} t={}", unit.unit.name(), reached ? "done" : "stopped", step, unit.rig.plant.world.onlineTick());
+                var title = Component.translatable(unit.unit.title());
+                var text = reached ? Component.translatable(MESSAGES + "started", title) : Component.translatable(MESSAGES + "stopped", title, step);
+                for (var player : unit.rig.plant.level.getServer().getPlayerList().getPlayers()) player.sendSystemMessage(text);
+            }
         }
     }
 
@@ -394,20 +413,27 @@ public final class ReactionTestWorld {
         stations.removeIf(s -> step(s, false));
     }
 
-    /** Every player joins a reaction test world in creative. */
+    /** The units of {@code flag}'s world whose start neither reached its end nor goes on ({@code going}); none where a newer format wrote the flag: it does not say. */
+    static List<Unit<?>> unfinished(Flag flag, Predicate<String> going) {
+        if (!flag.built || flag.newer) return List.of();
+        return UNITS.stream().filter(u -> !flag.started.contains(u.name()) && !going.test(u.name())).toList();
+    }
+
+    /** Every player joins a reaction test world in creative, and is told which units wait for a hand. */
     private static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (closed) player.sendSystemMessage(Component.translatable(MESSAGES + "closed"));
         var server = player.getServer();
         if (server == null) return;
         var flag = server.overworld().getDataStorage().get(new SavedData.Factory<>(Flag::new, Flag::load, null), DATA);
-        if (flag != null && flag.built && player.gameMode.getGameModeForPlayer() != GameType.CREATIVE) player.setGameMode(GameType.CREATIVE);
+        if (flag == null) return;
+        var starts = running;
+        for (var unit : unfinished(flag, name -> starts != null && starts.has(name))) player.sendSystemMessage(Component.translatable(MESSAGES + "unfinished", Component.translatable(unit.title())));
+        if (flag.built && player.gameMode.getGameModeForPlayer() != GameType.CREATIVE) player.setGameMode(GameType.CREATIVE);
     }
 
     private static void stopping(ServerStoppingEvent event) {
         running = null;
         stations.clear();
-        closed = false;
     }
 
     /**
@@ -417,6 +443,8 @@ public final class ReactionTestWorld {
      */
     static final class Flag extends SavedData {
         boolean built;
+        /** Read from a newer format, of which {@link #built} alone is known; not saved. */
+        boolean newer;
         final List<String> started = new ArrayList<>();
         long[] chunks = new long[0];
 
@@ -426,7 +454,7 @@ public final class ReactionTestWorld {
             if (format > FORMAT) {
                 // A newer flag: the units stand, so they are never built again; nothing else is read.
                 IChemE.LOGGER.info("reaction_test_world flag format={} newer than {}: read as built", format, FORMAT);
-                flag.built = true;
+                flag.built = flag.newer = true;
                 return flag;
             }
             flag.built = tag.getBoolean("built");

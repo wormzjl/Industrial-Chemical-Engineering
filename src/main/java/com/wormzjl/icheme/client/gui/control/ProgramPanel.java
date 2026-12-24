@@ -97,10 +97,11 @@ public final class ProgramPanel {
             case Block.Hold b -> {
                 rows.add(new Column.Group(t.get(KEY + "limits"), t.get(KEY + "hold_limits.hint"), List.of(
                         field("low", t.get(KEY + "low"), u.symbol(b.out()), e, t), field("high", t.get(KEY + "high"), u.symbol(b.out()), e, t), out(b.out(), e, t))));
+                // The keys name the controller, as the trade does: a direct one raises its output on a high reading. The block names the process: DIRECT is a reading that rises with the output.
                 rows.add(new Column.Group(t.get(KEY + "action"), t.get(KEY + "action.hint"), List.of(new Column.Buttons(List.of(
                         key("action:AUTO", t.get(KEY + "auto"), e, b.action() == Block.Hold.Action.AUTO, t.get(KEY + "auto.hint")),
-                        key("action:DIRECT", t.get(KEY + "direct"), e, b.action() == Block.Hold.Action.DIRECT, t.get(KEY + "direct.hint")),
-                        key("action:REVERSE", t.get(KEY + "reverse"), e, b.action() == Block.Hold.Action.REVERSE, t.get(KEY + "reverse.hint")))))));
+                        key("action:REVERSE", t.get(KEY + "direct"), e, b.action() == Block.Hold.Action.REVERSE, t.get(KEY + "direct.hint")),
+                        key("action:DIRECT", t.get(KEY + "reverse"), e, b.action() == Block.Hold.Action.DIRECT, t.get(KEY + "reverse.hint")))))));
             }
             case Block.Handle b -> {
                 rows.add(new Column.Group(t.get(KEY + "handle"), t.get(KEY + "handle.hint"), List.of(e

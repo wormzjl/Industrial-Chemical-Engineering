@@ -214,6 +214,7 @@
         { "id": "make", "media": "read" },
         { "id": "simulate", "check": "server", "criterion": "sheet_run" },
         { "id": "build", "media": "page:equipment_trickle_bed_reactor", "check": "server", "criterion": "equipment_built" },
+        { "id": "recycle", "media": "page:equipment_adsorber" },
         { "id": "load", "media": "read" },
         { "id": "start", "media": "read" },
         { "id": "watch", "media": "read" },

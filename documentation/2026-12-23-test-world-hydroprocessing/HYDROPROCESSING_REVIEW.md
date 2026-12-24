@@ -1565,7 +1565,7 @@ On old catalyst vanadium stands on its mark: two of five reports miss it by 0.2 
 **The rig's last changes**
 - **Boots on level valves** (`HoldLaws.level`): both stand at 50.0 % in the start and the stand. XV-402, XV-406 and their boxes are gone, and with U-500's changed too the shutoff-valve form of `HydroUnitRig.boot`.
 - **Make-up on D-402's pressure and K-401's flow**, as U-300's: 0.594 kg/s at 144.5 bar, at most 2.4, 6 kg a bar, 125 s of hold-up. At the stand the purge is shut and the make-up 0.58 to 0.61. It does not bring the loop back by itself: without form V the same rig's outage failed (`boots-1`).
-- **Interlock** (`HydroResidueRig.interlock`), in the start as in the outage: the oil stops once the reactor's hydrogen is short for 300 ticks and runs once it has stood for 600. In no run did the hydrogen trip it.
+- **Interlock**, then in the rig's Java, now a saved control in the plant (section "Second review: the test world"): the oil stops once the reactor's hydrogen is short for 300 ticks and runs once it has stood for 600. In no run did the hydrogen trip it.
 - **The bypass at half load is 10 kg/s, not 4.** At 4 feed 2 settles at 310 °C on old catalyst, outside the step's 274 ± 25; the runs before passed on its way through. Fresh catalyst starts 4,800 ticks sooner with it.
 
 **The runs before, on the way to form V**
@@ -1826,7 +1826,7 @@ The catalyst's ages come from bed solves on the stored sheet's streams, one ever
 
 ## P7. The reaction test world
 
-**Built: all three units stand in one world, every nozzle joined and every Control station cabled (`review-reaction-build`). Not started together yet.** The world type "IChemE reaction test" builds U-300, U-400 and U-500 in a fresh world and starts them one after the other.
+**Built: all three units stand in one world, every nozzle joined and every Control station cabled (`review-reaction-build`). Not started together yet.** The world type "IChemE reaction test" builds U-300, U-400 and U-500 in a fresh world, fits them all from the first ticks and starts their processes one after the other.
 
 **Built**
 - Preset `reaction_test.json`: the column test world's, with three layers of dirt for its two. `ColumnTestWorld.isPreset` and `presetSettings` take the preset's key; each world type returns at once in the other's world.
@@ -1848,6 +1848,7 @@ It plots 8 readings at most; the lists name 7, 8 and 8.
 **Choices, open to veto**
 - The spawn is 8 blocks north of the boxes, so that an operator stands between the simulators and a station.
 - A unit's chunks are let go when its start ends, in the review as in the world. A station that has not cabled by then cables what is bound in that tick.
+- Every unit is fitted from the first ticks; only the process steps wait for the units before (section "Second review: the test world").
 - A start that ends at its first step leaves its station without a cable: the unit's own cables are not all laid.
 - A unit whose build fails keeps its place in the row and its simulator.
 - No mass balance is booked: a world has one observer, and three rigs would take it from each other.
@@ -1863,7 +1864,7 @@ would lay some lines another way at equal cost: not done while the units' runs a
 
 **The world made from its preset (a dedicated dev server on this machine, `level-type=icheme:reaction_test`):** all three units, their stations and the simulators stand at the spawn, 247 chunks are
 held, and U-300's start begins by itself. The column test world stays out of it. Closed 23 s into the starts and opened again, the world loads, lets the chunks go and says that the
-starts were cut short; no error in either run.
+starts were cut short; no error in either run. (Since the second review it names each unit that did not start.)
 
 **Tests:** the picks since `9fa03571b` without the two language classes: 3,969 tests, 1 failed, `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, red on this branch since `9bbad06ee`.
 
@@ -2044,6 +2045,65 @@ save does become a purifier: it was no fluid device before), 1 in part. None los
   A real bed's share is a seventeenth of these.
 - **Tests:** `WearTest.aBedWithoutHydrogenCokesTowardFullPores`; `CatalystLawFixtureTest`, `CatalystBookkeepingTest` and `BedLifeSolveTest` pass unchanged. The law check's fixture was not written again: its run takes eight minutes and no constant or case the tests compare moved.
 
+## Second review: the test world (2026-12-24, nine findings on the world, U-400's rig and the reviews)
+
+All nine were read again in the code and are true; one needs a word: the steam's water raises U-400's share of oils by 3 points only where a boot's drain fails. With both boots at their sets it is 0.04 points (measured).
+
+**What changed**
+
+| | Before | Now |
+|---|---|---|
+| Fitting the units | A unit's joints, catalyst and level controls came with its own turn; a world closed during U-300's start held two bare plants | All three are fitted and cabled from the first ticks (`ReactionTestWorld.Starts`); only the steps of the process queue |
+| What a player reads on joining | One line, in the session after a world closed during the starts | Each unit whose start neither ended well nor goes on, by name, at every join; nothing from a newer flag |
+| The oil without hydrogen | The rig's Java, gone with the server | A program saved in the plant, on U-300 and U-400 |
+| Levels checked | The drums' bodies | Every level loop against its own set, boots and drive loops included (`HydroUnitRig.offLevels`), in both reviews and both starts |
+| The feed | Not checked over a report | Within 5 % of the sheet's rate; K-301 at 95 % of its flow |
+| U-400's oils | With the water in its two oils | Without it |
+| Solves in U-400's reports | Always 0: the rig's books had taken the world's one observer from the review's | Read from the rig's own count |
+| U-400's heater rise of 6 K | A step met at once, before the outlet moved | Part of the P-402 step |
+| K-401's motor, comment | 0.189 m³/s at 601 rpm, 5,960 N·m | 0.198 m³/s at 630 rpm, 5,680 N·m |
+
+**The oil interlock** (`HydroUnitRig.interlock`, `interlocked`)
+- **Form:** one controller box on the feed pump's drive, with a handle on its run alone. The flow the pump holds stays the drive's own set, so there is one box and one handle on the motor. A flowmeter on the clear pipe nearest the reactor hydrogen line's start gives the flow.
+- **Law:** under 90 % of the sheet's flow for 60 s of process (300 ticks at factor 4) the pump stops, under half of it after 20 s, one cycle of the controller; after 120 s of enough it runs again by itself. The start arms it at the first oil, so the pump stands those 600 ticks once in every start.
+- **The mark for a short flow is 90 %, not 95 %.** U-300's hydrogen stands at 0.477 kg/s for some 1,000 ticks of the start, while D-301 is still warm: 94.7 % of the sheet's 0.503. At 95 % the box took the oil off twice in that start (measured). At 90 % it does not trip.
+  Both reviews now fail if the oil goes off before an outage.
+- **The mark for a flow that is gone is half.** A stopped compressor gives the reactor no hydrogen from the next cycle on. After the arming no stored run went near half without that: 94.7 % in U-300's start, 81 % in its feed outage, 101 % in U-400's starts, 104 % after its outage.
+  The one cycle of delay is needed: when a trip's oil comes back at full rate, U-300's inlets give 16 to 17 % of their hydrogen for one cycle and 97 % or more in the next (two returns, measured). Without the delay the box would trip again at each return.
+- **It trips when it must:** K-401 stopped at full oil, the oil goes off 301 ticks later (401 with the 60 s alone), with nothing but the plant's own box (`review-hydro-residue-loop`, its new last part).
+- **The hottest bed still reads 476 °C, for two cycles where it was three.** No interlock can lower it: a bed holds no heat in this model (`catalyst.md`), so the first cycle without the recycle gas shows the temperature a bed would come to in the end.
+  A real bed warms slowly. R-401 has some 170 t of catalyst, and 32 kg/s of oil carry some 96 kW/K: toward 76 K more it moves some 0.04 K a second, 2 to 3 K before the oil is off (calculated, with 1 kJ/(kg K) for the catalyst and 3 for the oil).
+
+**The waiting units' load** (solves in the first 4,800 ticks of U-300's start)
+
+| | Fitted | Built only |
+|---|---|---|
+| U-400 | 230 | 210 |
+| U-500, its three heat valves open | 313 | 284 |
+
+So the heat valves stay in U-500's second step. What is left is not the fitting's: in each unit the two networks at the purifier's and the reactors' ports carry no flow, yet are solved once a cycle in one step, for good.
+Their intervals differ in length, so they never certify (fault 39, read from `certificationRefusal`). `review-reaction-build` counts it and fails above 240 solves a unit in 2,400 ticks; measured 134 and 193.
+
+**Runs, each once on the final form**
+
+| | Before | Now |
+|---|---|---|
+| U-300, start ends at tick | 22,962 | 21,662 |
+| U-300, diesel after the feed's outage: highest sulfur, ticks over 10 ppm | 111 ppm, 12,700 | 109 ppm, 12,700 |
+| U-300, hottest bed | 320 °C | 320 °C |
+| U-400, start ends at tick | 30,082 | 30,382 |
+| U-400, oil off to oil back; stands after | 1,200; 2,400 ticks | 1,200; 2,400 ticks |
+| U-400, hottest bed: start and stand; after the oil's return | 405 °C; 403 °C | 405 °C; 410 °C |
+| U-400 on 1,000 h old catalyst: start ends at tick; hottest bed; vanadium removed | 25,682; 405 °C; 74.8 to 75.5 % | 25,682; 405 °C; 74.7 to 75.5 % |
+| U-400, oils of the feed at the stand | 95.1 % | 95.0 to 95.1 % |
+| U-400, vanadium removed at the stand; after the outage | 80 to 82 %; 77 % | 80 to 82 %; 76 % |
+
+U-300's column before is a run of the batch head `e66211236` on the same day. In the outages neither unit's interlock tripped.
+U-400's column before is its last run before the batch head was merged (`1269e0c54`); why the bed is 7 °C hotter after the oil's return was not traced.
+`review-reaction-build` passes: 25, 36 and 49 sockets, none unbound. Picks since `e66211236`: 622 classes, all pass; with the second mark, since `2f8bfcce8`: 41, all pass (`ControlExamplesTest` has the program's cases).
+
+**Not run:** U-500, whose rig has no interlock yet; the starts of all three units together; the messages as a player sees them.
+
 ## Second review of the merged diff (2026-12-24, `59f285d74` to `e66211236` and `testworld/`, by reading)
 
 Four areas (test world; control and screens; the residue unit; network), each read by one reviewer and its findings by a second one who tried to refute them: 22 findings, all confirmed, one of them high, nine medium. None loses mass, energy or a fact.
@@ -2113,3 +2173,28 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
   drop, which tells the others to follow, so nothing new is saved and the order of the islands does not matter.
 - **Results that move:** an inlet's pressure, within the band of 0.2 bar round its drop as before.
 - **Tests:** `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit` now also on the way down: feed and hydrogen at one pressure, the quench under them at every cycle.
+
+## Fault 53, fixed: a reactor kept its gas back when its oil stopped
+
+- **What should happen:** the oil stops, the hydrogen goes on. The gas passes the bed at once, and the oil left in it drains behind.
+- **What the code did (measured on U-500 by its thread):** D-503 fell from 142 to 97 bar in 300 ticks and K-502 ran dry. A unit's outlet stands on an account of 1.25 to 2 cycles of its product and gave the mix of all of it, at the last cycle's rate. With the oil gone that
+  mix was mostly old oil, so gas came in at the full rate and went out at a part of it, until the account held 2 cycles of gas for 1.25: 0.75 of a cycle, some 55 kg of the 120 kg that D-503 holds.
+- **Fix** (`UnitCut.outflow`, `give`; every cut unit): the products leave in the order they were made. The account holds the same share of a cycle back as before, but of the newest product; the older ones go out whole. In steady running nothing
+  changes. A reactor keeps its last product whole for it, 5 kB (`ReactorUnit.Entry`, appended to the saved state inside format 58).
+- **Over the bound** the rest of the older product now leaves in one cycle, never faster than the cycle before gave, where half of the account left before.
+- **Results that move:** the composition of a unit's outlet while the unit changes, by up to a cycle earlier.
+- **Tests:** `ReactorCutTest.theGasLeavesWhenTheOilStops`: 31 kg of oil leave in one cycle at the rate before, and the account never holds more gas than it did. The thread's own case (`Fault53`, 0.2 kg/s of oil stopped, 0.026 kg/s of hydrogen going on): 0.140 kg of hydrogen
+  out for 0.140 in, cycle by cycle, none kept back; 0.74 of a cycle's before. The affected tests since `9e1d409e5`: 2,564, none failed.
+- **Found with it:** `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, left out of the lane, was red on `main` since 0.44.4: the recorded text of `schema-37-product-pumps` still named each zone's design mass, which the facts dropped in 0.44.1.
+  The text is corrected; the image is untouched.
+
+## Fault 55, fixed: R-502's first oil took the whole time a solve may take
+
+- **Expected:** the oil's front reaches a line of hot hydrogen; the engine takes a few short steps and goes on.
+- **Found (the held network replayed as the game runs it, 88 nodes, a slice of 3.8 s):** 6 steps taken, 6 refused, 3.0 million checks, 45 s. The step from 3.8 s has to come down to 0.24 s: the fitting behind the reactor (id 25, 205 °C, 142 bar, 470 mol of hydrogen
+  with 0.3 mol of oil) passes the dew point within the step, and the Newton stalls on the equilibrium of its heaviest cuts at every longer one. At each refused size the solve then started again with its flow valves shut (the vacuum unit's second start), and all six of
+  those failed too: 22 of the 45 s.
+- **The fix (`PassiveStepSolver.solve`):** a second start that failed is made again in the interval only where the step is 16 times smaller. The same 6 steps and 6 refusals, 1.6 million checks, 26 s. A solve whose first start succeeds, and one whose second start does, are
+  untouched.
+- **Not changed:** the front itself. A step past a dew point stays a short one.
+- **Tests:** the affected ones since `67678678b`: 3,816, none failed.

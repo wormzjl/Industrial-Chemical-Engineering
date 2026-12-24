@@ -111,7 +111,7 @@ final class ReactionTestWorldTest {
     @Test
     void everyTextIsInEnglish() throws IOException {
         var english = read(ENGLISH).getAsJsonObject();
-        var keys = new ArrayList<>(List.of("generator.icheme.reaction_test", ReactionTestWorld.MESSAGES + "started", ReactionTestWorld.MESSAGES + "stopped", ReactionTestWorld.MESSAGES + "closed"));
+        var keys = new ArrayList<>(List.of("generator.icheme.reaction_test", ReactionTestWorld.MESSAGES + "started", ReactionTestWorld.MESSAGES + "stopped", ReactionTestWorld.MESSAGES + "unfinished"));
         for (var unit : ReactionTestWorld.UNITS) keys.add(unit.title());
         for (var key : keys) assertTrue(english.has(key), key);
     }
@@ -143,5 +143,15 @@ final class ReactionTestWorldTest {
         assertTrue(read.built);
         assertTrue(read.started.isEmpty());
         assertEquals(0, read.chunks.length);
+        assertEquals(List.of(), ReactionTestWorld.unfinished(read, name -> false), "it does not say which units started");
+    }
+
+    @Test
+    void aUnitThatNeitherStartedNorIsAtItIsUnfinished() {
+        var flag = new ReactionTestWorld.Flag();
+        assertEquals(List.of(), ReactionTestWorld.unfinished(flag, name -> false), "nothing built");
+        flag.built = true;
+        flag.started.add("U-300");
+        assertEquals(List.of("U-400"), ReactionTestWorld.unfinished(flag, "U-500"::equals).stream().map(ReactionTestWorld.Unit::name).toList());
     }
 }

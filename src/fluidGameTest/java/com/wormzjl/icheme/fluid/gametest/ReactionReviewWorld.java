@@ -28,34 +28,47 @@ public final class ReactionReviewWorld {
 
     /** Ticks the units may take to stand and their stations to cable: the sockets bind and the queued fittings commit within a few seconds. */
     private static final int BUILD_PATIENCE = 2400;
+    /**
+     * Online ticks of the first unit's process the waiting units are watched over, and the solves one of them may take in it. A waiting unit passes nothing, but its two networks at a
+     * purifier's or a reactor's ports are solved once a cycle, a step each: their intervals differ in length and so never certify (fault 39). Built alone, unfitted, a unit takes the same.
+     */
+    private static final int WATCHED = 2400, IDLE = 240;
     /** Online ticks between two reports. */
     private static final int REPORT = 600;
 
-    /** Every unit built, joined, its controls and its Control station cabled; nothing started. */
+    /**
+     * The world's first load: every unit built, fitted and its Control station cabled from the first ticks on; then {@link #WATCHED} ticks of the
+     * first unit's process, and what the others take of the solver meanwhile, by network.
+     */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-build")
     public static void theReactionWorldsUnitsStand(GameTestHelper helper) {
         if (ReviewBatch.skipped(helper, "review-reaction-build")) return;
         String[] failure = {null};
         int[] ticks = {0};
+        long[] stood = {-1};
         var units = build(helper, failure);
-        var standing = new HashSet<Built<?>>();
+        var ended = new LinkedHashMap<Built<?>, Boolean>();
+        if (failure[0] == null) ReactionTestWorld.start(units, true, ended::put);
         helper.startSequence().thenWaitUntil(() -> {
-            if (failure[0] == null) try {
-                for (var unit : units)
-                    if (!standing.contains(unit) && unit.rig.ready()) {
-                        standing.add(unit);
-                        ReactionTestWorld.cable(unit);
-                    }
-                if (units.stream().allMatch(Built::cabled)) return;
-                if (++ticks[0] > BUILD_PATIENCE) failure[0] = "still waiting for " + units.stream().filter(u -> !u.cabled()).map(u -> u.unit.name() + (standing.contains(u) ? "'s Control station" : ": " + u.rig.missing())).toList();
-            } catch (RuntimeException e) {
-                failure[0] = e.toString();
-                IChemE.LOGGER.error("reaction_review step failed", e);
+            if (failure[0] == null) {
+                var first = units.getFirst().rig;
+                long now = first.plant.world.onlineTick();
+                first.book();
+                if (!ended.isEmpty()) failure[0] = "a start ended: " + ended.keySet().stream().map(u -> u.unit.name()).toList();
+                else if (stood[0] < 0) {
+                    if (units.stream().allMatch(u -> u.cabled() && u.fitted())) {
+                        stood[0] = now;
+                        first.work.clear();
+                    } else if (++ticks[0] > BUILD_PATIENCE)
+                        failure[0] = "still waiting for " + units.stream().filter(u -> !u.cabled() || !u.fitted()).map(u -> u.unit.name() + (u.fitted() ? "'s Control station" : ": " + u.rig.missing())).toList();
+                } else if (now - stood[0] >= WATCHED) return;
             }
             helper.assertTrue(failure[0] != null, "Waiting for the units");
         }).thenExecute(() -> {
             var wrong = new ArrayList<String>();
             if (failure[0] != null) wrong.add(failure[0]);
+            else wrong.addAll(loads(units));
+            ReactionTestWorld.start(List.of(), true, ended::put);
             for (var unit : units) {
                 var open = failure[0] == null ? unit.rig.unjoined() : null;
                 if (open != null) wrong.add(unit.unit.name() + ": " + open);
@@ -65,6 +78,34 @@ public final class ReactionReviewWorld {
             }
             helper.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         }).thenSucceed();
+    }
+
+    /** What each network did since the units stood, logged with the unit it lies in; the units past the first that took more than {@link #IDLE} solves. */
+    private static List<String> loads(List<Built<?>> units) {
+        var world = units.getFirst().rig.plant.world;
+        var out = new ArrayList<String>();
+        long[] solves = new long[units.size()];
+        for (var s : world.diagnosticSnapshots()) {
+            var ids = new HashSet<Long>();
+            for (var node : s.graph().reservoirs()) ids.add(node.id());
+            for (var pipe : s.graph().pipes()) ids.add(pipe.id());
+            int in = 0;
+            while (in < units.size() && !lies(units.get(in), ids)) in++;
+            var n = units.getFirst().rig.work.getOrDefault(s.id(), new long[4]);
+            if (in < units.size()) solves[in] += n[0];
+            IChemE.LOGGER.info("reaction_review load unit={} island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} status={}", in < units.size() ? units.get(in).unit.name() : "?", s.id(), s.graph().reservoirs().size(),
+                    s.graph().pipes().size(), n[0], n[1], n[2], n[3], s.status());
+            if (s.certificate().isEmpty()) IChemE.LOGGER.info("reaction_review awake island={} since={}", s.id(), world.certificationRefusal(s.id()));
+        }
+        for (int i = 0; i < solves.length; i++) {
+            IChemE.LOGGER.info("reaction_review load unit={} solves={} in {} ticks", units.get(i).unit.name(), solves[i], WATCHED);
+            if (i > 0 && solves[i] > IDLE) out.add(units.get(i).unit.name() + " took " + solves[i] + " solves while it waited");
+        }
+        return out;
+    }
+
+    private static boolean lies(Built<?> unit, java.util.Set<Long> ids) {
+        return unit.rig.plant.devices.stream().anyMatch(at -> unit.rig.plant.world.at(unit.rig.plant.position(at)).map(r -> ids.contains(r.device().id())).orElse(false));
     }
 
     /** The same build, then the world's starts to their end: each reaches its last step, and no island is held then. */

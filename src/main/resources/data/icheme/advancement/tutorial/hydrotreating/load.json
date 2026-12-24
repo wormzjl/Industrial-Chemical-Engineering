@@ -1,5 +1,5 @@
 {
-  "parent": "icheme:tutorial/hydrotreating/build",
+  "parent": "icheme:tutorial/hydrotreating/recycle",
   "display": {
     "icon": {
       "id": "icheme:field_guide",

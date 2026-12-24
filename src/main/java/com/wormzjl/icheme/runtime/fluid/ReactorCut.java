@@ -18,7 +18,7 @@ import java.util.function.LongFunction;
  * <li>QUENCH, an inlet: a void at the outlet set plus the drop below the first injecting distributor, whose valve takes the
  * sum of the distributors' flow sets, each within its valve's capacity, times its account's room;</li>
  * <li>EFFLUENT, the outlet: the cycle ({@link ReactorOperation}) credits its account; a generator at the outlet set gives it
- * into the downstream line, each cycle's credit flat over the next cycle.</li>
+ * into the downstream line, each cycle's credit flat over the next cycle, in the order they were made.</li>
  * </ul>
  * The inlet ports' pressures follow the bed's drop together, when one of them is off by more than {@link #STEP}
  * ({@link #inletPressure}), given to their nodes with the slice's plan ({@link PortPlan#pressure}): no pipe is touched and no
@@ -148,9 +148,15 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
         return ReactorUnit.empty(unit, axis.size(), x == null ? 1 : x.zones());
     }
 
-    /** The log keeps masses alone, for the readers that ask a mass as of an earlier tick or a rate. */
+    /** The log keeps masses, for the readers that ask a mass as of an earlier tick or a rate; and the last cycle's credit to the effluent whole, for the credits leave in their order. */
     @Override ReactorUnit.Entry entry(Nozzle nozzle, long start, long end, boolean arrival, Contents c) {
-        return new ReactorUnit.Entry(nozzle, start, end, arrival, mass(c.moles()));
+        if (nozzle != Nozzle.EFFLUENT || !arrival) return new ReactorUnit.Entry(nozzle, start, end, arrival, mass(c.moles()));
+        return new ReactorUnit.Entry(nozzle, start, end, true, mass(c.moles()), c.moles(), c.energy(), c.solids(), c.tags() == null ? null : AccountTags.of(c.tags(), null, tags));
+    }
+
+    /** A mass alone: a reactor keeps its newest product whole, 5 kB with its tags, no more. */
+    @Override ReactorUnit.Entry older(ReactorUnit.Entry e) {
+        return e.moles() == null ? e : new ReactorUnit.Entry(e.nozzle(), e.start(), e.end(), e.arrival(), e.mass());
     }
 
     /** The compounds a bed makes whatever it is fed. */

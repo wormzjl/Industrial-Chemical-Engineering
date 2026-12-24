@@ -700,11 +700,12 @@ final class FluidFacts {
     /**
      * A reactor unit's cycle state (state format 58): its next cycle's tick; the job of the table in force (a list of none
      * or one) and of each table in flight ({@link #reactorJob}); the last non-urgent request's tick; its accounts' logs, each
-     * its nozzle by name, start and end ticks, arrival flag and mass (kg).
+     * its nozzle by name, start and end ticks, arrival flag and mass (kg); the last credit to the effluent then its moles, energy, inert
+     * solids and tags by id, appended by batch 2026-12-23-test-world-hydroprocessing (absent, a mass alone).
      */
     private static void reactorState(Fields f,ReactorUnit.State s) {
         f.i64(s.nextCycle()).list(s.inForce()==null?List.<ReactorUnit.Job>of():List.of(s.inForce()),FluidFacts::reactorJob).list(s.pending(),FluidFacts::reactorJob).i64(s.lastAsked())
-         .list(s.logs(),(q,e)->q.name(e.nozzle()).i64(e.start()).i64(e.end()).bool(e.arrival()).f64(e.mass()));
+         .list(s.logs(),(q,e)->{q.name(e.nozzle()).i64(e.start()).i64(e.end()).bool(e.arrival()).f64(e.mass());if(e.moles()!=null){q.doubles(e.moles()).f64(e.energy());solids(q,Solid.of(e.solids()));tags(q,e.tags()==null?null:e.tags().byId());}});
     }
     /** A reactor table's job: its ticks, its compounds, its feed, hydrogen and quench flows, its zones ({@link ReactorFacts#zone}), its sets and its step hours. */
     private static void reactorJob(Fields q,ReactorUnit.Job j) {
@@ -723,7 +724,10 @@ final class FluidFacts {
     private static ReactorUnit.State reactorState(Record f) {
         try {
             long next=f.i64(0);var inForce=f.list(List.<ReactorUnit.Job>of(),FluidFacts::reactorJob);var pending=f.list(List.<ReactorUnit.Job>of(),FluidFacts::reactorJob);long asked=f.i64(0);
-            var logs=f.list(List.<ReactorUnit.Entry>of(),q->new ReactorUnit.Entry(q.name(ReactorCut.Nozzle.class,null),q.i64(0),q.i64(0),q.bool(false),q.f64(0)));
+            var logs=f.list(List.<ReactorUnit.Entry>of(),q->{var nozzle=q.name(ReactorCut.Nozzle.class,null);long start=q.i64(0),end=q.i64(0);boolean arrival=q.bool(false);double mass=q.f64(0);
+                var moles=q.doubles(new double[0]);if(moles.length==0)return new ReactorUnit.Entry(nozzle,start,end,arrival,mass);
+                double energy=q.f64(0);var solids=inventory(solids(q),FluidFacts::plain);var tags=tags(q);
+                return new ReactorUnit.Entry(nozzle,start,end,arrival,mass,moles,energy,solids,tags==null?null:new AccountTags(new TreeMap<>(tags)));});
             if(inForce.size()>1)return null;
             return new ReactorUnit.State(next,inForce.isEmpty()?null:inForce.getFirst(),pending,asked,logs);
         } catch(RuntimeException invalid){return null;}

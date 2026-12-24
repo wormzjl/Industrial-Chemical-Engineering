@@ -40,6 +40,42 @@ class ReactorCutTest {
         throw new AssertionError("no node for " + n);
     }
 
+    /** A log's bookings with their arrays' values. */
+    private static List<String> text(List<ReactorUnit.Entry> log) {
+        return log.stream().map(e -> e.nozzle() + " " + e.start() + " " + e.end() + " " + e.arrival() + " " + e.mass() + " " + java.util.Arrays.toString(e.moles()) + " " + e.energy() + " " + e.solids()
+                + " " + (e.tags() == null ? "" : e.tags().byId().entrySet().stream().map(t -> t.getKey() + java.util.Arrays.toString(t.getValue())).toList())).toList();
+    }
+
+    /** What the effluent's account of {@code rig}'s reactor holds of compound {@code c}, kg. */
+    private static double effluent(ReactorWorldClosureTest.Rig rig, String c) {
+        int k = rig.w().model.components().indexOf(c);
+        return rig.w().ledger.reactor(rig.id()).held(ReactorCut.Nozzle.EFFLUENT).account().moles()[k] * rig.w().model.molecularWeights()[k];
+    }
+
+    /**
+     * The oil stops, the hydrogen goes on (fault 53 of batch 2026-12-23-test-world-hydroprocessing). In real life the gas leaves the
+     * bed at once and the oil drains behind it. The outlet gave the mix of its whole account, mostly the old oil, and three quarters
+     * of a cycle's gas stayed back: on a large unit half of what the separator behind it held, and its compressor ran dry.
+     */
+    @Test
+    void theGasLeavesWhenTheOilStops() {
+        var rig = stepped(20);
+        var w = rig.w();
+        String gas = "Hydrogen", oil = rig.cut();
+        double held = effluent(rig, gas), oilHeld = effluent(rig, oil);
+        assertTrue(oilHeld > held, "mostly oil: " + oilHeld + " kg for " + held);
+        ReactorWorldClosureTest.shut(rig, -2);
+        double most = 0;
+        for (int cycle = 0; cycle < 12; cycle++) {
+            w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
+            most = Math.max(most, effluent(rig, gas));
+        }
+        assertTrue(effluent(rig, oil) < .02 * oilHeld, "the oil has drained: " + effluent(rig, oil) + " kg of " + oilHeld);
+        assertTrue(most <= 1.3 * held, "no gas is kept back: " + most + " kg for " + held);
+        ReactorWorldClosureTest.close(rig, 4, "the oil off");
+        ReactorWorldClosureTest.sound(rig, "the oil off");
+    }
+
     /** Each nozzle's island. */
     private static Map<ReactorCut.Nozzle, Long> islands(ReactorWorldClosureTest.Rig rig) {
         var out = new java.util.EnumMap<ReactorCut.Nozzle, Long>(ReactorCut.Nozzle.class);
@@ -89,7 +125,8 @@ class ReactorCutTest {
         var saved = FluidCheckpointCodec.decodeTopology(FluidCheckpointCodec.encodeTopology(w.ledger.snapshot()), w.ledger.onlineTick(), k -> w.model);
         sameUnit(before, saved.reactors().get(id), "round trip");
         assertEquals(before.state().nextCycle(), saved.reactors().get(id).state().nextCycle(), "round trip: the next cycle");
-        assertEquals(before.state().logs(), saved.reactors().get(id).state().logs(), "round trip: the logs");
+        assertEquals(text(before.state().logs()), text(saved.reactors().get(id).state().logs()), "round trip: the logs");
+        assertTrue(before.state().logs().stream().anyMatch(e -> e.moles() != null), "the last product is among them, whole");
         assertEquals(before.state().pending().size(), saved.reactors().get(id).state().pending().size(), "round trip: the tables in flight");
         assertEquals(w.registry.registrations().get(id).spec(), saved.active().get(id).spec(), "the reactor's facts round trip");
         var image = store.image();
@@ -107,7 +144,7 @@ class ReactorCutTest {
             var restored = again.ledger.reactor(id);
             sameUnit(before, restored, route);
             assertEquals(exact ? held : 0, step(again, id, ReactorCut.Nozzle.FEED), route + ": the step in force, or the registration's");
-            if (exact) assertEquals(before.state().logs(), restored.state().logs(), route + ": the logs");
+            if (exact) assertEquals(text(before.state().logs()), text(restored.state().logs()), route + ": the logs");
             else assertNull(restored.state(), route + ": the cycle state is dropped");
             // The cycles' takes and credits (a cycle's booking is at one tick), collected tick by tick: a loaded world may run a
             // cycle some ticks after the saved one did (its islands reach the cycle tick on their own clocks), never otherwise.

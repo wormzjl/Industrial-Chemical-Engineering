@@ -366,6 +366,18 @@ class ProgramPanelColumnTest {
         assertEquals(Dimension.VOLUME_FLOW, ((Block.Hold) ProgramPanel.pressed(hold.block(), "dimension")).out());
     }
 
+    /** "Direct" is the controller that raises its output on a high reading, as its hint says: the block of a reading that falls as the output rises. */
+    @Test
+    void theDirectionKeysNameTheController() {
+        var node = new ProgramDraft.Node(new Block.Hold("hold", 0, 2, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW), 0, 0, null);
+        var keys = ProgramPanel.rows(new ProgramPanel.Input(node, true, UNITS, null, "", List.of(), List.of(), false), (key, args) -> key).stream()
+                .filter(r -> r instanceof Column.Group).flatMap(r -> ((Column.Group) r).rows().stream())
+                .filter(r -> r instanceof Column.Buttons).flatMap(r -> ((Column.Buttons) r).buttons().stream()).filter(k -> k.key().startsWith("action:")).toList();
+        assertEquals(List.of("action:AUTO", "action:REVERSE", "action:DIRECT"), keys.stream().map(Column.Button::key).toList());
+        assertEquals(List.of("auto", "direct", "reverse"), keys.stream().map(k -> k.text().substring(k.text().lastIndexOf('.') + 1)).toList());
+        assertEquals(List.of(false, true, false), keys.stream().map(Column.Button::latched).toList());
+    }
+
     @Test
     void aSmallValueShowsFourFiguresAndAnUntouchedEntryKeepsItsBlock() {
         assertEquals("0.001230", ProgramUnits.number(0.00123));

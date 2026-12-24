@@ -135,8 +135,7 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
      */
     private double allowed(UnitPorts.Port<Nozzle> p, long t, double taken) {
         double seconds = time.seconds(CYCLE_TICKS), held = massAsOf(p.unit(), p.nozzle(), t);
-        var before = lastCredit(p, t - 1);
-        double offered = outletRate(massAsOf(p.unit(), p.nozzle(), t - CYCLE_TICKS), before == null ? 0 : before.mass() / seconds), gave = flow(p, t, false);
+        double offered = outflow(p, t - 1).rate(), gave = flow(p, t, false);
         if (!(held > TRACE_KG) || !(offered > 0) || gave >= TAKEN * offered) return Double.POSITIVE_INFINITY;
         double made = flow(p, t, true), share = taken > 0 && made > 0 ? made / taken : 1;
         return (gave + (HELD * seconds * gave - held) / (RETURN * seconds)) / share;

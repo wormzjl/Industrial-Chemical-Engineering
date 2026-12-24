@@ -2,6 +2,7 @@ package com.wormzjl.icheme.testworld;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
+import com.wormzjl.icheme.client.gui.control.ProgramDraft;
 import com.wormzjl.icheme.client.gui.control.ProgramTemplates;
 import com.wormzjl.icheme.runtime.control.ControlOutput;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
@@ -13,6 +14,16 @@ import com.wormzjl.icheme.runtime.fluid.HeatUnit;
 import com.wormzjl.icheme.runtime.instrument.Instrument;
 import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
+import com.wormzjl.icheme.science.control.Block.Compare;
+import com.wormzjl.icheme.science.control.Block.Constant;
+import com.wormzjl.icheme.science.control.Block.Handle;
+import com.wormzjl.icheme.science.control.Block.Latch;
+import com.wormzjl.icheme.science.control.Block.Not;
+import com.wormzjl.icheme.science.control.Block.Or;
+import com.wormzjl.icheme.science.control.Block.Tag;
+import com.wormzjl.icheme.science.control.Block.Timer;
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.Wire;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
 import com.wormzjl.icheme.science.equipment.EquipmentShape.Heading;
@@ -119,6 +130,13 @@ public class HydroUnitRig {
         }
     }
 
+    /** An interlock: pump {@code pump} runs only while the pipe {@code meter} passes enough; from a controller box called {@code title}. */
+    private record Interlock(String title, String pump, BlockPos meter, BlockPos box) {
+        String reading() {
+            return pump + "'s interlock flow";
+        }
+    }
+
     /** A gas loop's make-up: valve {@code valve} by drum {@code drum}'s pressure and what compressor {@code compressor} takes, read on the pipe {@code meter} of its suction; from a controller box. */
     private record Refill(String valve, String drum, String compressor, BlockPos meter, BlockPos box) {
         String pressure() {
@@ -147,6 +165,7 @@ public class HydroUnitRig {
     private final List<DriveLevel> driveLevels = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
     private final List<Trip> trips = new ArrayList<>();
+    private final List<Interlock> interlocks = new ArrayList<>();
     private final List<Refill> refills = new ArrayList<>();
     /** By the make-up's valve, what its program works with, once switched on. */
     private final Map<String, ControlExamples.Makeup> makeups = new LinkedHashMap<>();
@@ -641,6 +660,111 @@ public class HydroUnitRig {
     }
 
     /**
+     * The process time a flow is short before its interlock stops the pump, three cycles of a reactor and its controller, and the time it stands again before the pump runs, s: a surge is none.
+     * A flow that is gone stops the pump after one cycle of the controller: when the oil comes back at full rate the reactor's inlets give under half of their hydrogen for one cycle.
+     */
+    static final double INTERLOCK_SHORT = 60, INTERLOCK_STANDS = 120, INTERLOCK_GONE = 20;
+    /**
+     * The shares of its sheet's flow under which an interlock's flow is short, and gone. Short: U-300's start gives 0.947 of its hydrogen for some 1,000 ticks, while D-301 is
+     * still warm, and at 0.95 the box took the oil off twice. Gone: a stopped compressor gives none at once, and no start or feed outage of U-300 or U-400 went under 0.8.
+     */
+    static final double INTERLOCK_SHORT_SHARE = .9, INTERLOCK_GONE_SHARE = .5;
+
+    /**
+     * An interlock on pump {@code pump}, a program saved in a controller box at the offset ({@code x}, 0, {@code z}) called {@code title}: it stops the pump's drive once
+     * the line {@code line} has been short for {@link #INTERLOCK_SHORT} or gone for {@link #INTERLOCK_GONE}, and runs it again by itself once the flow has stood for
+     * {@link #INTERLOCK_STANDS}. A flowmeter on the clear pipe nearest the line's start reads it. The flow the pump holds stays its drive's own set
+     * ({@link #drive}). On by {@link #interlocked}; before, the drive runs as its own page has it.
+     */
+    public void interlock(String title, String pump, String line, int x, int z) {
+        if (title.length() > com.wormzjl.icheme.science.equipment.DeviceName.MAX) throw new IllegalArgumentException("A longer title than a box holds: " + title);
+        var at = plant.base.offset(x, 0, z);
+        if (!plant.level.getBlockState(at).isAir() || plant.kept.contains(at) || plant.reserved.contains(at)) throw new IllegalStateException("No room for a controller box at " + x + ", " + z);
+        var path = lines.get(line);
+        for (int i = 1; i < path.size() - 1; i++) {
+            if (!clear(path, i) || !open(path, i)) continue;
+            tees.add(path.get(i));
+            interlocks.add(new Interlock(title, pump, path.get(i), box(x, z)));
+            return;
+        }
+        throw new IllegalStateException("No clear pipe for a flowmeter on " + line);
+    }
+
+    /** The interlock on pump {@code pump} ({@link #interlock}) on, by the sheet's flow {@code flow}, kg/s, on its line: the pump stands until enough of it has stood for its time. */
+    public void interlocked(String pump, double flow) {
+        if (!(flow > 0)) throw new IllegalArgumentException("No flow: " + flow);
+        var lock = interlocks.stream().filter(k -> k.pump().equals(pump)).findFirst().orElseThrow();
+        var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(lock.box());
+        // A flowmeter counts along its pipe as the pipe was laid: a stream the other way reads below zero.
+        var reading = plant.world.instrumentPipeReading(tools.id(lock.meter()));
+        double whole = reading != null && reading.massFlow() < 0 ? -flow : flow;
+        IChemE.LOGGER.info("hydro_unit_interlock pump={} reads={} kg/s of {}", pump, reading == null ? Double.NaN : reading.massFlow(), whole);
+        var driver = plant.world.shafts().driverOf(tools.fluidId(unit(pump)));
+        YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(interlock(readings.get(lock.reading()), whole, driver.id()), true), lock.title());
+    }
+
+    /** The program of {@link #interlock}: the flow {@code flow}, of {@code whole} by the sheet, kg/s (below zero: a meter whose stream reads below it), and the drive {@code driver}. */
+    static ProgramDraft interlock(UUID flow, double whole, long driver) {
+        var out = ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN);
+        boolean back = whole < 0;
+        var nodes = List.of(
+                node(new Tag("flow", flow, Dimension.MASS_FLOW), 0, 40),
+                node(new Constant("least", Dimension.MASS_FLOW, INTERLOCK_SHORT_SHARE * whole), 0, 0),
+                node(new Constant("half", Dimension.MASS_FLOW, INTERLOCK_GONE_SHARE * whole), 0, 110),
+                node(new Compare("enough", back ? Compare.Mode.BELOW : Compare.Mode.ABOVE, 0, true), 120, 10),
+                node(new Compare("gone", back ? Compare.Mode.ABOVE : Compare.Mode.BELOW, 0, false), 120, 100),
+                node(new Not("not_enough"), 230, 50),
+                node(new Timer("stands", Timer.Mode.ON_DELAY, INTERLOCK_STANDS), 340, 0),
+                node(new Timer("short", Timer.Mode.ON_DELAY, INTERLOCK_SHORT), 340, 50),
+                node(new Timer("cycle", Timer.Mode.ON_DELAY, INTERLOCK_GONE), 340, 100),
+                node(new Or("off"), 450, 70),
+                node(new Latch("run"), 560, 30),
+                new ProgramDraft.Node(new Handle("pump", out.id(), Handle.Fail.HOLD, 0), 670, 42, out));
+        var wires = List.of(new Wire("flow", 0, "enough", 0), new Wire("least", 0, "enough", 1), new Wire("flow", 0, "gone", 0), new Wire("half", 0, "gone", 1),
+                new Wire("enough", 0, "stands", 0), new Wire("enough", 0, "not_enough", 0), new Wire("not_enough", 0, "short", 0), new Wire("gone", 0, "cycle", 0),
+                new Wire("short", 0, "off", 0), new Wire("cycle", 0, "off", 1), new Wire("stands", 0, "run", 0), new Wire("off", 0, "run", 1), new Wire("run", 0, "pump", 0));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
+    private static ProgramDraft.Node node(com.wormzjl.icheme.science.control.Block block, int x, int y) {
+        return new ProgramDraft.Node(block, x, y, null);
+    }
+
+    /** Each drum's body and boot, of those a loop here holds, that stands over a tenth of its set away from it, with its level and its set, percent. */
+    public List<String> offLevels() {
+        var out = new ArrayList<String>();
+        for (var l : levels) offLevel(out, l.drum(), l.boot(), l.percent());
+        for (var l : feeds) offLevel(out, l.drum(), false, l.percent());
+        for (var l : driveLevels) offLevel(out, l.drum(), false, l.percent());
+        return out;
+    }
+
+    private void offLevel(List<String> out, String drum, boolean boot, double set) {
+        double level = levelPercent(drum, boot);
+        if (!(Math.abs(level / set - 1) <= .1)) out.add(drum + (boot ? " boot " : " level ") + level + " for " + set);
+    }
+
+    /** The share of {@code compound}, by mass, in what crossed the boundary {@code stream} over its network's last interval; 0 where nothing did. */
+    public double share(String stream, String compound) {
+        long end = tools.id(ends.get(stream));
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var result = snapshot.lastResult().orElse(null);
+            if (result == null) continue;
+            var model = plant.world.diagnosticModel(snapshot.id());
+            var mass = model.molecularWeights();
+            int at = model.components().indexOf(compound);
+            double part = 0, all = 0;
+            for (var b : result.boundaries()) if (b.nodeId() == end) for (int c = 0; c < mass.length; c++) {
+                double kilograms = Math.abs(b.moles()[c]) * mass[c];
+                all += kilograms;
+                if (c == at) part += kilograms;
+            }
+            if (all > 0) return part / all;
+        }
+        return 0;
+    }
+
+    /**
      * Metered valve {@code valve} on a gas loop's make-up, worked by {@link ControlExamples#makeup}: drum {@code drum}'s pressure, and what compressor
      * {@code compressor} takes, read by a flowmeter on its suction line {@code suction}. A controller box at the offset ({@code x}, 0, {@code z}).
      * On by {@link #makeup}.
@@ -724,6 +848,12 @@ public class HydroUnitRig {
                 readings.put(t.reading(), meter);
                 YardKit.panel(plant, t.box(), Direction.NORTH, false);
             }
+            for (var k : interlocks) {
+                var meter = YardKit.fit(plant, k.meter(), Sensor.Kind.FLOW, k.reading());
+                if (meter == null) throw new IllegalStateException("No flowmeter for " + k.pump() + "'s interlock");
+                readings.put(k.reading(), meter);
+                YardKit.panel(plant, k.box(), Direction.NORTH, false);
+            }
             fitted = true;
         }
         for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
@@ -732,6 +862,10 @@ public class HydroUnitRig {
         for (var r : refills)
             if (!wired(r.pressure(), unit(r.drum()).controller(), r.meter(), unit(r.compressor()).controller(), valves.get(r.valve()).at(), r.box())) return false;
         for (var t : trips) if (!wired(t.reading(), t.meter(), valves.get(t.shutoff()).at(), t.box())) return false;
+        for (var k : interlocks) {
+            var driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump())));
+            if (!wired(k.reading(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", k.meter(), k.box())) return false;
+        }
         for (var l : driveLevels) {
             var driver = plant.world.shafts().driverOf(tools.fluidId(unit(l.pump())));
             if (!wired(l.drum() + " level", driver == null ? null : tools.drivePort(driver.id()), l.pump() + "'s drive", unit(l.drum()).controller(), l.box())) return false;

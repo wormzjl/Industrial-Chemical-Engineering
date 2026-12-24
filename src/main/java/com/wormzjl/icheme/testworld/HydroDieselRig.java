@@ -221,6 +221,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
         boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, LEVEL);
         refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, -58, 26);
+        interlock(HydroResidueRig.OIL_INTERLOCK, HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, -114, 14);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
@@ -321,7 +322,8 @@ public final class HydroDieselRig extends HydroUnitRig {
         return shown == null ? 0 : shown.feedKilogramsPerSecond();
     }
 
-    private double feed() {
+    /** The oil the unit is laid out for, kg/s. */
+    public double feed() {
         return streams.get(HydroUnit.FEED).mass();
     }
 
@@ -360,6 +362,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
             drive(HydroUnit.CHARGE_PUMP, HydroUnit.START_SHARE * FEED_VOLUME, true);
+            interlocked(HydroUnit.CHARGE_PUMP, streams.get(HydroUnit.HYDROGEN).mass());
         }, () -> charged() >= REACHED * HydroUnit.START_SHARE * feed(), this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("heater at 335 C, the reactor converting, the exchanger at its duty", () -> {
             tools.fire(unit(HydroUnit.HEATER), HydroUnit.REACTOR_INLET);
@@ -381,7 +384,7 @@ public final class HydroDieselRig extends HydroUnitRig {
             out.add(new HydroUnitStart.Step("T-301's feed on D-302's level", () -> feedLevels(true), () -> atLevel(HydroUnit.LP_SEPARATOR), this::status, null, PATIENCE));
         }
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
-        }, () -> atLevel(HydroUnit.HP_SEPARATOR) && atLevel(HydroUnit.LP_SEPARATOR) && Math.abs(pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE - 1) <= .02,
+        }, () -> offLevels().isEmpty() && Math.abs(pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE - 1) <= .02,
                 this::status, () -> levelPercent(HydroUnit.LP_SEPARATOR, false), PATIENCE));
         // The separator still holds the start's oil: it washes out with what follows, by half in some 280 s of the process.
         out.add(new HydroUnitStart.Step("the separator's oil on its specification", () -> {

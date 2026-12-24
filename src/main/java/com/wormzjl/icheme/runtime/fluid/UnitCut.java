@@ -41,7 +41,10 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     /** A value within this share of the one a plan read leaves the plan where it stands (no wake): the valves' own. */
     static final double DEADBAND = PassiveStepSolver.VALVE_DEADBAND;
 
-    /** The cycles of its credit an outlet's account holds after one, at least and at most ({@link #outletRate}). */
+    /** The least share of its account an outlet gives as its older products ({@link #give}). */
+    private static final double LEFT = .05;
+
+    /** The cycles of its credit an outlet's account holds after one, at least and at most ({@link #outflow}). */
     static final double LEAST_HELD = 1.25, MOST_HELD = 2;
 
     /** Whether {@code now} is past the deadband, and {@code trace} in the value's unit, from the value {@code was} a plan read. */
@@ -183,27 +186,34 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     }
 
     /**
-     * A generator's plan: account {@code c} at its composition and energy per mole, at {@code rate} kg/s and at most what the
-     * account covers over the slice of {@code seconds} (its mass less the shared margin, {@link PortAccounts#TAKE_MARGIN}: a
-     * valve standing within its deadband above the whole account took 0.088 % more than it held). A trace gives nothing. A
+     * A generator's plan: account {@code c} less what stays in it of the last credit {@code made} ({@link Outflow#keep}), at that
+     * composition and energy per mole, at {@code out}'s rate and at most what the account covers over the slice of {@code seconds}
+     * (less the shared margin, {@link PortAccounts#TAKE_MARGIN}: a valve standing within its deadband above the whole account took
+     * 0.088 % more than it held). So a unit's product leaves in the order it was made, {@code keep} of a cycle late. The mix of the
+     * whole account left before: a reactor whose oil stopped gave its old oil on and kept three quarters of a cycle's gas back, and
+     * the compressor behind it ran dry (batch 2026-12-23-test-world-hydroprocessing, fault 53). A trace gives nothing. A
      * compound the island does not carry first grows it: {@code device} is queued ({@link #grow}), and until then the port gives
      * what {@code carried} says it gave last that the island carries, as far as the account holds that; nothing where it says none. The
      * new compound waits in the account for the grown list. An outlet that stopped for it, two ticks, drew a compressor's suction
      * from 128 to 47 bar, and its reactors ran without hydrogen (batch 2026-12-23-test-world-hydroprocessing, fault 51).
      * {@code asked}: whether the unit asks again after every cycle that the generator may stand ({@link PortPlan#taken}).
      *
-     * <p>{@code made} (null for none): what the unit's last cycle credited. Where the account is within the deadband of it
-     * ({@link PassiveStepSolver#stands(PortPlan, double, PortPlan)}), the port gives that instead. A line at rest gives the
+     * <p>{@code made} (null for none): what the unit's last cycle credited. Where that makeup is within the deadband of it
+     * ({@link PassiveStepSolver#stands(PortPlan, double, PortPlan)}), the port gives the credit's instead. A line at rest gives the
      * makeup it was set to, and what that differs by from the credits adds up in the account: set to the account at its wake, it
      * gave the same difference the other way, and a steady unit's line woke every two to five cycles for good (measured on a
      * desalter's oil: its water swung by 0.15 %). Set to what the unit makes, it stands while the unit does.
      */
-    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, @Nullable Contents made, Supplier<@Nullable Contents> carried, double seconds, double rate,
+    final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, @Nullable Contents made, Supplier<@Nullable Contents> carried, double seconds, Outflow out,
                         boolean asked) {
-        double m = mass(c.moles);
-        if (!(m > TRACE_KG) || !(seconds > 0)) return PortAccounts.idle(node, node.id());
+        double whole = mass(c.moles), rate = out.rate;
+        if (!(whole > TRACE_KG) || !(seconds > 0)) return PortAccounts.idle(node, node.id());
+        var older = made == null || !(out.keep > 0) ? c : less(c, made, out.keep);
+        // Hardly anything but the newest left, over a cycle's last ticks: what the line drifted would show in it. The account as it is.
+        if (!(mass(older.moles) > LEFT * whole)) older = c;
+        double m = older == c ? whole : covers(c, older) * mass(older.moles);
         double most = m / seconds * PortAccounts.TAKE_MARGIN, target = Math.min(most, rate), taken = asked ? target * seconds / m : 1;
-        var plan = makeup(island, node, c, target, most, taken);
+        var plan = makeup(island, node, older, target, most, taken);
         if (plan == null) {
             growth.add(device);
             var before = carried.get();
@@ -211,7 +221,7 @@ abstract class UnitCut implements IslandCoordinator.Ports {
             if (!(held > TRACE_KG)) return PortAccounts.idle(node, node.id());
             most = held / seconds * PortAccounts.TAKE_MARGIN;
             target = Math.min(most, rate);
-            return makeup(island, node, before, target, most, asked ? target * seconds / m : 1);
+            return makeup(island, node, before, target, most, asked ? target * seconds / held : 1);
         }
         double credited = made == null ? 0 : mass(made.moles);
         var given = credited > TRACE_KG ? makeup(island, node, made, target, most, taken) : null;
@@ -219,9 +229,18 @@ abstract class UnitCut implements IslandCoordinator.Ports {
     }
 
     /**
-     * What an outlet gives, kg/s: {@code made}, the last cycle's credit over one cycle, as long as the account that credit left,
-     * {@code held} kg, is {@link #LEAST_HELD} to {@link #MOST_HELD} cycles of it; outside, what brings it back there, the account
-     * over the bound it passed. The flow is the unit's own and the account floats: a line that stands within the valves'
+     * What an outlet gives from a credit on: {@code rate}, kg/s, and {@code keep}, the share of that credit that stays in the account
+     * over its cycle, which is what the older credits' share was: the products leave in their order.
+     */
+    record Outflow(double rate, double keep) {
+    }
+
+    /**
+     * What an outlet gives, from the last cycle's credit {@code made}, kg, the one before it, {@code before} kg (0 for none), and the
+     * account that credit left, {@code held} kg: the credit over one cycle as long as the account is {@link #LEAST_HELD} to
+     * {@link #MOST_HELD} cycles of it. Under that, what brings it back there. Over it the older credits' rest leaves and the new
+     * credit's follows in its place: a unit that makes less from one cycle to the next comes down over two, and never above what it
+     * gave before, unless half of the account is more. The flow is the unit's own and the account floats: a line that stands within the valves'
      * deadband of it drifts the account by at most a thousandth of a cycle's credit a cycle, so it rests for hundreds of
      * cycles, and what the account keeps covers the replays.
      *
@@ -233,16 +252,33 @@ abstract class UnitCut implements IslandCoordinator.Ports {
      * <p>Read as of the last credit, every slice of a cycle plans the same rate. With no credit known ({@code made} 0), the
      * account over the longer bound.
      */
-    final double outletRate(double held, double made) {
+    final Outflow outflow(double held, double made, double before) {
         double cycle = time.seconds(CYCLE_TICKS);
-        return Math.max(held / (MOST_HELD * cycle), Math.min(held / (LEAST_HELD * cycle), made));
+        if (!(made > 0)) return new Outflow(held / (MOST_HELD * cycle), 0);
+        double keep = Math.clamp(before > 0 ? (held - made) / before : 0, LEAST_HELD - 1, MOST_HELD - 1);
+        double gives = held > MOST_HELD * made ? Math.min(held - keep * made, Math.max(held / MOST_HELD, before)) : Math.min(held / LEAST_HELD, made);
+        return new Outflow(gives / cycle, Math.min(keep, (held - gives) / made));
     }
 
-    /** How often account {@code c} holds {@code part}, compound by compound. */
+    /** How often account {@code c} holds {@code part}, compound by compound; what rounds away in it aside ({@link PortPlan#DUST}). */
     private static double covers(Contents c, Contents part) {
-        double times = Double.POSITIVE_INFINITY;
-        for (int i = 0; i < c.moles.length; i++) if (part.moles[i] > 0) times = Math.min(times, c.moles[i] / part.moles[i]);
+        double times = Double.POSITIVE_INFINITY, dust = 0;
+        for (double n : part.moles) dust += PortPlan.DUST * n;
+        for (int i = 0; i < c.moles.length; i++) if (part.moles[i] > dust) times = Math.min(times, c.moles[i] / part.moles[i]);
         return Double.isFinite(times) ? times : 0;
+    }
+
+    /** Account {@code c} less {@code share} of {@code part}, which came into it, no part below none. */
+    private Contents less(Contents c, Contents part, double share) {
+        var moles = c.moles.clone();
+        for (int i = 0; i < moles.length; i++) moles[i] = Math.max(0, moles[i] - share * part.moles[i]);
+        return new Contents(moles, c.energy - share * part.energy, c.solids.less(part.solids.scale(share)), c.tags == null || part.tags == null ? c.tags : less(c.tags, times(part.tags, share)));
+    }
+
+    final TagSet times(TagSet set, double share) {
+        var kg = set.kg();
+        for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= share;
+        return tags.adopt(kg);
     }
 
     /** The plan of an outlet that gives {@code c}'s makeup, or null where the island lacks a compound of it. */
