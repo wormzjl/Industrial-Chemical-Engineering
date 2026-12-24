@@ -821,7 +821,7 @@ public final class PassiveStepSolver {
                 var up=states.get(pipe.first());var suction=equations.drawn(i,0,equations.cachedTransport[pipe.first()],flows[i]);
                 var mode=modes.get(i);var next=mode;
                 // Of several, the one that carries most: a weak supply that swallows a header's flow draws its outlets backwards, and
-                // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 35).
+                // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 42).
                 if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
                 next=devices.nextMode(equations,x,i,mode,flows[i],heads[i],states,up,suction,tolerance);

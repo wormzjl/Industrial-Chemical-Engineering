@@ -617,10 +617,10 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Form:** the step solver has had a floor for this since WPD-2: a total under 1e-10 of its node bounds nothing and keeps 1 % of itself in a trial. The three closures (a vessel's,
   a junction's, a vessel with crystals) had a copy of the bound without the floor. They now share it: `PhaseLayout.amountStep` and `keepTraces`. `TRACE_RETENTION` moved there.
 - **After:** the vessel closes, and the held save (`cap9`) runs six jobs without a hold, 5 or 6 steps each.
-- **Test:** `TraceVesselClosureTest` (the measured vessel; the bound itself). The affected classes since `6715a704a`, faults 30 and 35 together: see fault 35.
+- **Test:** `TraceVesselClosureTest` (the measured vessel; the bound itself). The affected classes since `6715a704a`, faults 30 and 42 together: see fault 42.
 - **Seen on the way, not traced:** the same save after 6,000 lost ticks bleeds D-402 down to 81 bar and 272.6 K, where its water begins to freeze: `Crystal equilibrium did not converge`.
 
-### Fault 35, fixed: a header whose set flows do not balance has no solution
+### Fault 42, fixed: a header whose set flows do not balance has no solution
 
 - **Expected:** in a feed outage 1.264 kg/s of gas comes to U-400's reactor header and its quench valve asks for 1.53. The header's pressure falls until that valve stands wide open and passes 1.264.
 - **Measured:** the header's network held for good at tick 34,781, with a singular matrix. A second hold, 1,200 ticks later: K-401 turns slowly and gives 0.27 kg/s, the make-up 0.639, and 1.53 is asked.
@@ -631,7 +631,7 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **With it, a second rule:** of the connections that run a forbidden way, the one that carries most is shut first. It was the lowest number. A weak supply that swallowed a header's flow drew the outlet backwards, the
   outlet was shut for the step, and every other step was committed with a 170 bar header beside a shut 150 bar outlet (measured in the test's third case).
 - **After:** both saves (`cap11`, `cap15`) run 700 ticks without a hold.
-- **Test:** `UnbalancedValveSetTest`, 4 cases. The affected classes since `6715a704a`, once, faults 30 and 35 together: 3,846 tests, all pass, no reference moved.
+- **Test:** `UnbalancedValveSetTest`, 4 cases. The affected classes since `6715a704a`, once, faults 30 and 42 together: 3,846 tests, all pass, no reference moved.
 - **Seen on the way, not changed:** `standing` picks among equal supplies by their order. A supply at 170 bar, set to 0.6 kg/s, stood open and passed 1.0, while the one at 160 bar was shut behind its one-way rule.
 
 ### The fill beside a set that does not end, and why it did not (two red tests of the batch branch)

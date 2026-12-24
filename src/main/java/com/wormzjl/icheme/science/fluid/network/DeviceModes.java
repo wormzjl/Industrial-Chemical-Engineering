@@ -213,7 +213,7 @@ final class DeviceModes {
     }
     /**
      * A failed pass whose modes state every flow into and out of a set of junctions (batch 2026-12-23-test-world-hydroprocessing,
-     * fault 35): the set is a pocket ({@link PassiveStepSolver#pockets}) between regulating flow valves, set-flow movers that give into it and shut connections, so its mass
+     * fault 42): the set is a pocket ({@link PassiveStepSolver#pockets}) between regulating flow valves, set-flow movers that give into it and shut connections, so its mass
      * has no root unless the set flows balance, and nothing states its pressure. In the plant the pressure moves until a valve
      * stands wide open: it falls where the outlets ask for more than the inlets bring, so an outlet opens, the one into the
      * highest pressure; it rises where they ask for less, so an inlet opens, the one from the lowest. That valve passes what
