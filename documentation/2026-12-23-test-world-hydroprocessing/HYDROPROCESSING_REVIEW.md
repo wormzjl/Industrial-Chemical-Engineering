@@ -2242,10 +2242,33 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Expected:** P-502 stops, R-502 goes on with gas alone and gives back what it takes a cycle later. D-503 stays near 142 bar.
 - **Found** (the U-500 thread, on its save): D-503 read 142.0, 135.9, 120.8, 93.4 bar over four cycles. The hydrogen balances exactly; thirteen fittings of the effluent line took up 52 kg of it in a cycle, 6 to 24 kg in 0.02 to 0.1 m³ each.
 - **Cause:** the volume rule asked for a liquid in the fitting. At 390 °C the effluent is oil vapour in hydrogen: no liquid, so the fitting kept its mass and took as many kilograms of hydrogen.
-- **Fix** (`PhaseActiveSet.full`, `sweeps`, `LIGHT` 0.5): a fitting that holds no liquid follows the rule where what arrives is less than half as dense as what it holds. The thread's form, a limit of 2 volumes and no density, moved three tests of gases of like density at every limit tried (1.1 to 4); at a density ratio of 0.5 or 0.3 none moves, at 0.7 two do (methane is 0.57 of nitrogen). The four captured starts keep their counts.
-- **What remains:** as the hydrogen goes in the fitting's density falls to twice the arriving gas's, and there the rule ends, so a fitting ends with up to twice its volume of gas.
-- **Tests:** `FittingVolumeTest.aFittingHoldsWhatItsVolumeTakesOfALighterFluid` with nitrogen beside water; `aGasOfLikeDensityMixesInTheMassAFittingHas`.
-- **Not verified here:** D-503 on this form; the thread runs it.
+- **Fix** (`PhaseActiveSet.full`, `sweeps`): the volume rule holds for every fluid. A fitting keeps no more than its volume (1.1 times it) of what a lighter fluid leaves in it, liquid or gas.
+- **The first form did not hold** (`ec250ac63`, the same day): a gas had to be less than half as dense as what the fitting held. As hydrogen goes in, what it holds gets lighter, the ratio passes one half and the rule ends: each fitting kept up to twice its volume. It was committed with the four captured starts unchanged, but not yet run on the outage.
+
+| D-503, bar, over the outage's cycles (saved world, `Bal`) | before | cycle 1 | 2 | 3 |
+|---|---|---|---|---|
+| no rule for a gas | 135.9 | 120.8 | 93.4 | 94.5 |
+| the first form, under half the density | 135.9 | 120.8 | 97.5 | 99.5 |
+| the thread's form, a limit of 2 volumes | 135.9 | 117.7 | 131.2 | 140.7 |
+| **as built, its volume** | 135.9 | 135.0 | 142.1 | 142.1 |
+
+- **Moved, decision D46 for gases:** four tests stated that a gas mixes in the mass a fitting has. What they state of the mixture is unchanged (the stock it started with and what arrived); what leaves is what arrives and what is displaced. `NetworkRegimeTest` (two), `MixedGasJunctionStaticTest`, `FittingVolumeTest` (methane after nitrogen in place of `aGasOfLikeDensityMixesInTheMassAFittingHas`). In the first one 0.7 of 2.9 g leave a DN20 fitting in 1 s.
+- **Tried and left:** to state the fittings full before the first pass, from the flows a step starts on. It cost more (1.34 for 0.92 million checks on the longer case).
+
+## Fault 65: work spent on steps that could not succeed (2026-12-24)
+
+- **Found** on the outage's two costly steps (captured in the game; checks are the engine's count of its work): where a step was refused because a heat side's inlet changes too fast, the solve started the whole step again from a line at rest, which fails for the same reason. And a step that had gone on from an accepted one went on for up to 18 failed passes in a row, then started again from rest, before it was halved.
+- **Fix** (`PassiveStepSolver.solve`, `solvePasses`): no second start where the step itself is too long; none at first in a step that goes on from an accepted one (it is halved instead; the second start comes back 16 times smaller); such a step is refused after 6 failed passes in a row (`FAILURES`; the captured ones that converged had at most 5). A fitting stated full and a heat side's new curve take one restart, not two.
+- **Effect:**
+
+| Captured step | no rule for a gas | as built | the volume rule without this fix |
+|---|---|---|---|
+| Outage, 20 s of process time | 594,000 | 923,000 | over 1.9 million, not done in 60 s |
+| Outage, 10 s | 548,000 | 673,000 | 1.73 million |
+| U-500's first oil, 10 s (`job3`) and 20 s (`u500a-6`) | 640,000 and 489,000 | the same | the same |
+| U-500's first oil into R-501, 0.4 s (`r501-1`) | 4.5 million | 6.1 million | 2.5 million (the first form of fault 63) |
+
+- **Open:** `r501-1`. Its first start fails and the second takes 60 passes; one of them spends 12 s in the balance that a valve's opening asks for (measured).
 
 ## Fourth review (2026-12-24): the first-oil solves, the fitting rule and the purifier's stock
 

@@ -153,6 +153,11 @@ public final class PassiveStepSolver {
      * 25 °C air sent it out at 7 °C). Empty outside a solve and wherever the compositions stand.
      */
     private final Map<Long,FluidThermodynamics.State[]> movedDonors=new HashMap<>();
+    /**
+     * How many passes in a row may fail in a step that goes on from an accepted one before it is refused: a shorter step starts closer to its
+     * end. The captured steps of batch 2026-12-23-test-world-hydroprocessing that converged had at most 5; those that did not went on for up to 18.
+     */
+    private static final int FAILURES=6;
     /** How many samples of one solve's curves on its own end states it may take before the step is refused. */
     private static final int DONOR_SAMPLES=3;
     /** The mass share a donor's composition may move, and the temperature (K) its curve may be off by it, without a new sample. */
@@ -505,13 +510,16 @@ public final class PassiveStepSolver {
      * <p>A second start that failed is not made again in the interval before the step is {@link #SHUT_AGAIN} times smaller
      * (batch 2026-12-23-test-world-hydroprocessing): where the oil's front needs a short step, the line at rest does too. The
      * first oil of a hydrotreater's second reactor, 88 nodes, failed both starts at six sizes; the second ones were half of its 45 s.
+     * Nor is it made at first in a step that goes on from an accepted one: that step's end is closer to it than any line at rest, and a shorter
+     * step comes closer still. Nor where the first start found the step itself too long ({@link #stepTooLong}).
      */
     private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         var entry=carry;var kept=keepOpen;
         try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);}
         catch(SparseNewton.Nonconvergence failed) {
             carry=entry;
-            if(!devices.opensValves(inputGraph)||!rateOnly&&dt>shutFailed/SHUT_AGAIN)throw failed;
+            if(acceptedEndpointModes!=null&&!rateOnly&&!stepTooLong&&Double.isInfinite(shutFailed)){shutFailed=dt;throw failed;}
+            if(stepTooLong||!devices.opensValves(inputGraph)||!rateOnly&&dt>shutFailed/SHUT_AGAIN)throw failed;
             carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=true;
             try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,null);}
             catch(RuntimeException again){carry=entry;if(!rateOnly)shutFailed=dt;throw failed;}
@@ -526,6 +534,8 @@ public final class PassiveStepSolver {
         for(int i=0;i<states.size();i++){var node=graph.reservoirs().get(i);nodes.add(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||node.empty()?node:new PassiveNetwork.Reservoir(node.id(),node.elevation(),states.get(i),node.kind(),node.inventory()));}
         return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
     }
+    /** Whether the last solve found its step too long: no other start makes it shorter ({@link #solve}). */
+    private boolean stepTooLong;
     /** Whether the solve in progress is a second start that closes its flow valves at first ({@link #solve}). */
     boolean valvesShut;
     /** How many times smaller a step is before a second start that failed is made again. */
@@ -535,7 +545,7 @@ public final class PassiveStepSolver {
     private Result solvePasses(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         // A junction minted by its constructor and not yet sized to its connections is sized here (no-op otherwise).
         inputGraph=PassiveNetwork.sizeJunctionHoldups(inputGraph,model);
-        this.rateOnly=rateOnly;movedDonors.clear();int donorRounds=0;
+        this.rateOnly=rateOnly;movedDonors.clear();stepTooLong=false;int donorRounds=0,failures=0;
         // The solve's constants (S-02), set here once: its input states, the valves' held openings, standing set and series
         // (functions of the graph and the accepted openings alone), its supply graph and slice; then, written into them, the
         // suction readings before the lock: the zone edge the lock reads is read on the stream they find (InletPhase.drawn).
@@ -760,6 +770,7 @@ public final class PassiveStepSolver {
             }
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
+                if(acceptedEndpointModes!=null&&!rateOnly&&++failures>FAILURES){stepTooLong=true;throw failure;}
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
                 // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
                 if(DeviceModes.openForLevel(graph,modes,boundaryClosed,trialFlows)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
@@ -831,7 +842,7 @@ public final class PassiveStepSolver {
                 seeds=changedSeeds;continue;
             }
             // A pass that converges ends the proposal it was laid out with (D39 B): the network's closure kept it.
-            proposal=null;passRecord.converged=true;
+            proposal=null;passRecord.converged=true;failures=0;
             double[] x=numerical.variables();var states=equations.states(x);double[] flows=new double[graph.pipes().size()],heads=new double[flows.length];
             // The edge unknowns are the law flows; the transported flows are their saturation at the caps (saturated).
             double[] lawFlows=Arrays.copyOfRange(x,equations.edgeOffset,equations.edgeOffset+flows.length);
@@ -1062,19 +1073,18 @@ public final class PassiveStepSolver {
             if(PhaseActiveSet.recordFolds(graph,states,projection.states(),foldedPhases,equations.dry)){SolverDiagnostics.count(SolverDiagnostics.traceFoldPasses);seeds=projection.states();continue;}
             var changedSeeds=phaseSet.phaseCorrection(graph,projection.states(),checkpoint,equations.cachedPrepared,foldedPhases);
             if(changedSeeds!=null){var flashed=seeding.flashSeeds(graph,modes,boundaryClosed,projection.states(),changedSeeds,checkpoint);changedSeeds=flashed.states();passStart=new PassStart(null,false,flashed.flashRestated());proposal=Proposal.of(projection.states(),changedSeeds);seeds=changedSeeds;continue;}
-            // A heat side's curve belongs to the stream that leaves in this step: where a donor's composition moved, the pass is
-            // solved again from its own point on a curve of the composition it ended with. The restart is counted in the pass's key.
-            if(!rateOnly&&resampledDonors(graph,equations,flows,projection.states())) {
-                if(++donorRounds>DONOR_SAMPLES)throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");
-                restarts++;seeds=projection.states();
-                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
-            }
-            // A fitting in which a lighter fluid replaces another ends the step with its volume of it ({@link PhaseActiveSet#full}): the pass is
-            // solved again from its own point with that on the fitting's continuity row.
-            var fuller=rateOnly?null:phaseSet.full(graph,projection.states(),flows,full,dt);
-            if(fuller!=null) {
-                full=fuller;restarts++;seeds=projection.states();
-                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            // Two things the converged point can ask to be solved again for, from its own point. A fitting in which a lighter fluid replaces another
+            // ends the step with its volume of it ({@link PhaseActiveSet#full}). And a heat side's curve belongs to the stream that leaves in this step:
+            // where a donor's composition moved, the curve is taken of the composition it ended with. The restart is counted in the pass's key.
+            if(!rateOnly) {
+                var fuller=phaseSet.full(graph,projection.states(),flows,full,dt);boolean moved=resampledDonors(graph,equations,flows,projection.states());
+                // What a fitting just stated full brings the heat sides is counted anew.
+                if(fuller!=null){full=fuller;donorRounds=0;}
+                else if(moved&&++donorRounds>DONOR_SAMPLES){stepTooLong=true;throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");}
+                if(fuller!=null||moved) {
+                    restarts++;seeds=projection.states();
+                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+                }
             }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}
