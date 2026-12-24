@@ -202,7 +202,8 @@ abstract class UnitCut implements IslandCoordinator.Ports {
      * ({@link PassiveStepSolver#stands(PortPlan, double, PortPlan)}), the port gives the credit's instead. A line at rest gives the
      * makeup it was set to, and what that differs by from the credits adds up in the account: set to the account at its wake, it
      * gave the same difference the other way, and a steady unit's line woke every two to five cycles for good (measured on a
-     * desalter's oil: its water swung by 0.15 %). Set to what the unit makes, it stands while the unit does.
+     * desalter's oil: its water swung by 0.15 %). Set to what the unit makes, it stands while the unit does. That plan states the
+     * share of what the account covers of the credit's makeup ({@link #share}), for the line's own may stand off it in turn.
      */
     final PortPlan give(long island, PassiveNetwork.Reservoir node, long device, Contents c, @Nullable Contents made, Supplier<@Nullable Contents> carried, double seconds, Outflow out,
                         boolean asked) {
@@ -226,7 +227,7 @@ abstract class UnitCut implements IslandCoordinator.Ports {
             return makeup(island, node, before, target, most, asked ? target * seconds / held : 1);
         }
         double credited = made == null ? 0 : mass(made.moles);
-        var given = credited > TRACE_KG ? makeup(island, node, made, target, most, taken) : null;
+        var given = credited > TRACE_KG ? makeup(island, node, made, target, most, asked ? share(target * seconds, credited, older, made) : 1) : null;
         return given != null && PassiveStepSolver.stands(given, credited, plan) ? given : plan;
     }
 
@@ -268,6 +269,23 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         for (double n : part.moles) dust += PortPlan.DUST * n;
         for (int i = 0; i < c.moles.length; i++) if (part.moles[i] > dust) times = Math.min(times, c.moles[i] / part.moles[i]);
         return Double.isFinite(times) ? times : 0;
+    }
+
+    /**
+     * The share {@code kg} are of what {@code older} covers of the makeup {@code made}, whose mass is {@code credited}, part by part, moles
+     * and tags; 1 at most, which lets no line stand off that makeup. A trace may stand off by as much as the account has to spare
+     * ({@link PassiveStepSolver#stands}), and the makeup off the account's is one such step, the line off the makeup a second: read
+     * against the older products' own share, a line gave 7.6 % more of a trace than the account held (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 103).
+     */
+    static double share(double kg, double credited, Contents older, Contents made) {
+        double times = covers(older, made);
+        if (made.tags != null && older.tags != null) {
+            var part = made.tags.kg();
+            var holds = older.tags.kg();
+            for (int q = 0; q < part.length; q++) for (int i = 0; i < part[q].length; i++) if (Math.abs(part[q][i]) > PortPlan.DUST * credited) times = Math.min(times, holds[q][i] / part[q][i]);
+        }
+        return times > 0 ? Math.min(1, kg / (times * credited)) : 1;
     }
 
     /**
