@@ -702,6 +702,20 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Form:** the fill goes down the flow, so it is not mixed from such a fitting; and a flash that is refused, curve or mixture, leaves the fitting as it is.
 - **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved. With the batch branch's `c06078958` merged: 3,884, all pass; the let-down's 4.8 s 8.4 M, the discharge line's 0.77 M.
 
+### The 68 watch seeds, once, on this tree (`b96f15c24`: faults 30, 33, 42, the fills, the batch to `c06078958`; without 25, 29 and 34)
+
+| Set | Held, `main` 0.44.10 | Held now | Newton iterations, `main`, this branch's last run, now |
+|---|---|---|---|
+| cold, 18 seeds | 226, 514 | 226, 514, same ticks; **431** | 482,327; 366,437; 321,290 |
+| bundled, 14 seeds | none | none | 105,810; 110,974; 103,870 |
+| coking, 36 seeds | 6, 246, 279, 431, 621, 908 | 6, 279, 621 | 657,992; 1,139,250; 1,140,472 |
+
+- **Cold 431** at tick 4985: "the specified volume 1.0 m3 lies in a step of V(P) at 157.17 K: no state of the model has it", a drum whose crystal set changes. It has flipped between lanes before. Its text is fault 29's, whose fix
+  (`8a55b9a0a`) is not on this tree; that it cures this seed is a candidate, not measured.
+- **Coking 118** ends as before, with no hold, but took 183 s of worker time against 27 to 47 in three earlier runs (indicative), while the other long seeds took less. In the same set the refused phase trials went from 1,775 to 4,845 on fewer
+  phase seeds, the Newton iterations did not move. Candidate, not proven: `StartSeeds.near` (`c06078958`) no longer asks the phases of a fitting whose mixture moved by less than 1e-3, so one on its phase line is
+  settled by refused trials in the pass. Counters by seed are not recorded.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
