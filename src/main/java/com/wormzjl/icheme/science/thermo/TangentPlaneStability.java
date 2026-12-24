@@ -359,6 +359,7 @@ public final class TangentPlaneStability {
         boolean newton = false;
         boolean hasPrevious = false;
         int sinceAcceleration = 0;
+        boolean swings = false;
         boolean newtonConverged = false;
         while (true) {
             Point p = w.current;
@@ -402,7 +403,7 @@ public final class TangentPlaneStability {
                     largest = Math.max(largest, Math.abs(step[a]));
                 }
                 boolean accelerated = false;
-                if (hasPrevious && ++sinceAcceleration >= settings.accelerationCycle()) {
+                if (hasPrevious && (++sinceAcceleration >= settings.accelerationCycle() || swings)) {
                     sinceAcceleration = 0;
                     double numerator = 0.0;
                     double denominator = 0.0;
@@ -410,8 +411,9 @@ public final class TangentPlaneStability {
                         numerator += step[a] * step[a];
                         denominator += w.previousStep[a] * step[a];
                     }
-                    if (denominator > 0.0 && numerator < denominator) {
-                        double eigenvalue = numerator / denominator;
+                    double eigenvalue = numerator / denominator;
+                    swings |= SubstitutionAcceleration.undoes(eigenvalue);
+                    if (denominator > 0.0 && numerator < denominator || SubstitutionAcceleration.undoes(eigenvalue)) {
                         double extra = SubstitutionAcceleration.factor(eigenvalue);
                         if (largest * extra > MAXIMUM_EXTRAPOLATION) extra = MAXIMUM_EXTRAPOLATION / largest;
                         for (int a = 0; a < w.presentCount; a++) {

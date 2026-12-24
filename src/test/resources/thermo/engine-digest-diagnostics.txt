@@ -260,7 +260,7 @@ pilot_aqueous ph of tp 500.0 K 500000.0 Pa H2O/pc03/CH4 0.5/0.4/0.1 fluid | kern
 pilot_aqueous uv of tp 500.0 K 500000.0 Pa H2O/pc03/CH4 0.5/0.4/0.1 fluid | kernel=127 derivatives=24 tm=0
 pilot_aqueous tp 300.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=105 derivatives=10 tm=c020fced02ff19f1
 pilot_aqueous ph of tp 300.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=521 derivatives=50 tm=c020fced02fed7d8
-pilot_aqueous uv of tp 300.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=1418 derivatives=175 tm=c020fced02ff19df
+pilot_aqueous uv of tp 300.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=1392 derivatives=149 tm=c020fced02ff19df
 pilot_aqueous tp 450.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=19 derivatives=1 tm=0
 pilot_aqueous ph of tp 450.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=60 derivatives=6 tm=0
 pilot_aqueous uv of tp 450.0 K 101325.0 Pa H2O/pc03 0.5/0.5 fluid | kernel=65 derivatives=6 tm=0
@@ -345,7 +345,7 @@ tjl20_methane_nitrogen+water tp 420.0 K 2000000.0 Pa crude+N2+0.3 H2O fluid | ke
 tjl20_methane_nitrogen+water tp 300.0 K 100000.0 Pa crude+N2+0.3 H2O fluid | kernel=119 derivatives=14 tm=c0347a458cc2a670
 tjl20_methane_nitrogen+water tp 330.0 K 1000000.0 Pa light gas+0.05 H2O fluid | kernel=156 derivatives=20 tm=c305be2ddf0c21b3
 tjl20_methane_nitrogen+water ph of tp 330.0 K 1000000.0 Pa light gas+0.05 H2O fluid | kernel=1764 derivatives=231 tm=c305be2ddf0af516
-tjl20_methane_nitrogen+water uv of tp 330.0 K 1000000.0 Pa light gas+0.05 H2O fluid | kernel=1899 derivatives=246 tm=c305be2ddf0bfad7
+tjl20_methane_nitrogen+water uv of tp 330.0 K 1000000.0 Pa light gas+0.05 H2O fluid | kernel=1903 derivatives=246 tm=c305be2ddf0bfad7
 tjl20_methane_nitrogen+water tp 400.0 K 1000000.0 Pa light gas+0.05 H2O fluid | kernel=91 derivatives=16 tm=c2a3b94fe78f2901
 tjl20_methane_nitrogen+water tp 300.0 K 100000.0 Pa H2O fluid | kernel=5 derivatives=0 tm=3feed9b4d76752c4
 tjl20_methane_nitrogen+water tp 500.0 K 100000.0 Pa H2O fluid | kernel=5 derivatives=0 tm=3feea29fb09561f2
@@ -380,9 +380,9 @@ refinery+water tp 298.15 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=72 deriva
 refinery+water ph of tp 298.15 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=292 derivatives=16 tm=0
 refinery+water uv of tp 298.15 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=891 derivatives=50 tm=0
 refinery+water tp 360.0 K 101325.0 Pa EtOH/H2O 0.3/0.7 fluid | kernel=162 derivatives=12 tm=bfc0281ac34eee8e
-refinery+water tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=347 derivatives=17 tm=bfddab21db67d132
-refinery+water ph of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=2094 derivatives=117 tm=bfddab21db67d0e9
-refinery+water uv of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=8135 derivatives=451 tm=bfddab21db686f1d
+refinery+water tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=151 derivatives=11 tm=bfddab21db67d132
+refinery+water ph of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=1024 derivatives=82 tm=bfddab21db67d03b
+refinery+water uv of tp 330.0 K 100000.0 Pa NH3/H2O 0.2/0.8 fluid | kernel=4569 derivatives=315 tm=bfddab21db686f1d
 refinery+water tp 200.0 K 2000000.0 Pa CO2/CH4 0.3/0.7 fluid | kernel=93 derivatives=18 tm=bfec857f7b60c7af
 refinery+water tp 200.0 K 2000000.0 Pa CO2/CH4 0.3/0.7 crystals | kernel=144 derivatives=31 tm=0
 refinery+water ph of tp 200.0 K 2000000.0 Pa CO2/CH4 0.3/0.7 crystals | kernel=1661 derivatives=289 tm=0
