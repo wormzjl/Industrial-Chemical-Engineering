@@ -1728,22 +1728,40 @@ T-501's products against the sheet's, kg/s: naphtha 2.6 (4.9), jet 3.9 (4.2), di
 - **Its side draws start at 40 % of theirs,** and go to their sets once all the oil is in. They are shares of the feed, not of what is converted. At 50 % the diesel tray was asked for 1.05 of its liquid.
 - **The feed set goes back to the design's once D-504's level loop holds.** A loop takes a column's feed below its set, never over it: left at 35 %, D-504 filled to 98 %.
 
-**R-501's quench has a push of its own.** At the sized 0.15 m the hydrogen line took 0.03 bar, and that was all that pushed the quench beyond the bed's own drop. The ports then stepped (fault 52) and the quench stood at 0 for 18,000 ticks. The
-line is now 0.075 m and takes 0.3 bar, as a real unit throttles its main gas. With the ports upside down in the same way the quench keeps its 0.94 kg/s.
+**R-501's quench stays through the start** (measured on the engine with fault 52 fixed). At the sized 0.15 m hydrogen line its ports stand at 135.93 and 135.87 bar, and the quench holds 0.940 kg/s from tick 11,000 on, through the bed's warming. The line of
+0.075 m that covered the fault is gone.
 
-**The fresh oil's interlock, carried over from U-400** (`HydroCrackerRig.interlock`): the oil goes off once K-501's flow or R-501's hydrogen has been short for 100 ticks. In two runs of six R-501's first oil passed the 45 s limit, three networks were held,
-K-501 lost its suction, and without the interlock a bed reached 461 °C. With it the bed stays under 210 °C. K-501 did not come back to its flow in the 2,000 ticks after that. The four runs whose oil came 100 ticks later had no such hold.
+**The fresh oil's interlock** is the shared one, a saved controller box on P-501's drive (`HydroUnitRig.interlock`), as U-300's and U-400's. The rig's own, worked from the mod's tick, is removed. The levels' check is the shared one too, boots included.
+
+**The side draws wait for the conversion.** Asked for in full at 9 % converted, T-501 refused them: its 19th tray was asked for 55.8 of the 52.2 kmol/h of liquid it had. A column asks for a refused set again only once it is changed, so it stood on the
+old draws for 40 reports while the conversion rose to 50 %. The start now raises them at 45 % converted (25 % on aged catalyst).
 
 ### P6, fourth item: P-502's outage
 
-H-502 goes out by itself, but R-502 misses its mark. **Open: faults 52, 53, 54 and the mark itself, with the main thread.**
+H-502 goes out by itself and the outage runs without a hold, but R-502 misses its mark and the oil's return is held. **Open: the mark and H-502's fuel store, faults 65 and 66, with the main thread.**
 
+| P-502 off 1,200 ticks (measured, `061f9637e` with fault 65's line) | Mark | Found |
+|---|---|---|
+| Start and three reports before it | no hold | met |
+| H-502's fuel | off by itself | met, within 100 ticks |
+| R-502 over 420 °C without oil | at most 300 ticks | **699 ticks**, 467 °C |
+| D-503 | back at 142 bar | met, lowest 131.5 bar |
+| Loop 2 through the outage | runs | met |
+| Oil back on R-502 | loop 2 returns | **held at the solve limit**, fault 66 |
+
+- **The mark** was changed by the main thread, open to the owner's veto. A zone of R-502 may read over 420 °C only while no oil is on it, for at most 300 ticks in one stretch, and none once the oil is back. Everything else keeps 420 °C. It is a limit of the model:
+  the bed holds no heat (read), so one cycle of 460 °C gas puts a zone at the gas's temperature. A real R-502 holds some 55 t of catalyst and would warm by some 3 K in that time (calculated). A bed that holds heat stays an open item for the owner.
 - **Expected:** the oil stops, the trip shuts H-502's fuel, loop 2 goes on with gas alone and R-502 cools.
-- **Found (measured):** the fuel is off within 100 ticks. D-503 falls from 142 to 97 bar in 300 ticks, K-502 from 0.312 to 0.032 m3/s. What little gas still flows comes at 460 °C for some 800 ticks. R-502's first zone reads 467 °C and is over 420 °C for 793 ticks.
-- **Fault 53, a reactor's outlet keeps the gas back when its oil stops** (read in `UnitCut.give`, measured on the small reactor rig). It gives its account's mix at the last cycle's rate. When only gas comes, mostly old oil goes out until the account has
-  turned to gas: 0.74 of a cycle's hydrogen stays back. On U-500 that is some 55 kg of the 120 kg D-503 holds (calculated).
-- **Fault 54, "Invalid fired coil"** held H-502's network twice. `FiredCoil` refuses a reaction heat over 0. That the light compounds' steps give it off at a small flow is a candidate, not measured.
-- **The bed holds no heat** (read): one cycle of 460 °C gas without oil puts a zone at the gas's temperature. A real R-502 holds some 55 t of catalyst and would warm by some 3 K in the time H-502 needs to go out (calculated).
+- **Found (measured):** the fuel is off within 100 ticks. R-502's first zone reads 467 °C.
+- **H-502 burns its own fuel store.** R-502 stands over 420 °C for 699 ticks after the oil stops, so the 300 ticks cannot be met. The heater keeps a minute of full fire behind the shutoff valve (read, `Burners.RESERVE_SECONDS`), and hot gas alone needs far less than
+  full fire. A trip that also sets the coil to 100 °C was built and taken out again: a controller may never work a fired coil (owner's decision of 2026-12-02), and the order did nothing.
+- **Fault 53, fixed by the main thread:** R-502 now gives back all the hydrogen it takes, one cycle later (measured, port by port).
+- **Fault 62, fixed by the main thread as fault 63.** D-503 fell from 142 to 93 bar: thirteen fittings of the effluent line took up 52 kg of hydrogen in a cycle, since form V looked only at a fitting that holds a liquid (read). It now falls to 131.5 bar.
+- **Fault 65, a fix proposed:** on fault 64's law K-501's first start was held for good. The compressor's row is the lack of flow times its relief rise. The driver's rise grows as the suction falls, the ratio's falls. At rest, 16 of 16 displacements stalled with a driver of 400 kW and none
+  without one (measured). With the ratio's rise as the row's scale, the same law, 21 of 21 converge, and U-500 starts whole.
+- **Fault 66, open:** with the oil back, R-502's network gets no result in 45 s, in two runs of two. In the captured job the active set goes round: 50 passes and 174 Newton solves without a settled step over 20 s, 12 passes over 2 s. The cause is not found.
+- **Selected tests** (since `21b58edf3`, with fault 65's line in the tree): 5,351 ran in `test`, one failed, the gates passed. The failed one asserted that a fired coil's heat is never given, the rule fault 54 removed; `ReactionHeatTest` now asks for either sign and refuses a heat that is not finite, and passes.
+- **Fault 54, "Invalid fired coil"** held H-502's network twice. Fixed, see below.
 
 ### P6, fifth item: aged catalyst
 
@@ -1763,7 +1781,16 @@ at any time, R-502's first oil included.
 The solves at rest are the fresh unit's: 18 for both loops (28 compounds here), 12 for K-501 to R-501.
 The catalyst's ages come from bed solves on the stored sheet's streams, one every 100 h (`AgedCatalyst`). U-400's world has the same code of its own (`HydroResidueReviewWorld.agedCatalyst`, not mine); it can take this helper.
 
-### Fault 52: a reactor's quench port can stand over its inlet
+### Fault 54, fixed: a coil refused the heat its gas gave
+
+- **Expected:** a coil that cracks takes heat. In a hydrogen loop at 145 bar and 460 °C the light compounds' steps are close to their balance, and a trace of an olefin takes hydrogen up and gives 137 kJ a mole. The net heat may have either sign.
+- **Found:** `FiredCoil` refused any heat over 0, and the network was held. The held state itself was not captured. On H-502's gas during the outage (measured, replayed) the net is -0.28 J/kg at the coil's own inlet and -2 J/kg at 467 °C: butane cracks, while
+  two of the nine steps already run back. With one mole of ethylene in 1,001 of the gas the coil gets +41,700 J/kg.
+- **So it is real,** no rounding, and "finite" is the right guard. The demand `h_set - h_in - q` holds for either sign, and every reader of a pipe's reaction heat was checked. One did assume the sign: the plug's search for the wall heat
+  (`CrackingPlug.hold`) went below 0, a coil that cools, where the reactions give more than the demand. It now ends at 0.
+- **Test:** `HotCoilTest.aTraceOfEthyleneInHydrogenGivesTheCoilHeat`: heated, set 0.2 K above its inlet, and put out.
+
+### Fault 52: a reactor's quench port can stand over its inlet (fixed by the main thread, below)
 
 - **Expected:** the inlet is upstream of the quench, so it is never at the lower pressure.
 - **Found (measured, R-501, two runs):** the feed and hydrogen ports step from 136.2 to 135.8 bar, the quench port stays at 136.0. K-501's header follows the inlet to 135.87 bar, and the quench goes from 0.94 to 0 kg/s for good.

@@ -131,8 +131,8 @@ public final class VacuumUnitPlant {
         return UnitStation.build("vacuum", plant, () -> {
             var column = PlantBuilder.port(plant, plant.column.origin(), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
             if (column != null) readings.put(COLUMN_DP, YardKit.builtIn(column, "differential_pressure"));
-            return new UnitStation.Shown(readings, rig.motors, streams);
-        }, TRENDS);
+            return new UnitStation.Shown(readings, rig.motors, streams, null);
+        }, TRENDS, false);
     }
 
     private static void fit(PlantBuilder plant, Map<String, java.util.UUID> readings, String name, @org.jetbrains.annotations.Nullable BlockPos host, com.wormzjl.icheme.runtime.instrument.Sensor.Kind kind) {

@@ -224,7 +224,8 @@ class ReactionHeatTest {
         assertEquals(CheckpointImages.unitBytes(image(new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil.withReaction(-1))))), 7).length,
                 CheckpointImages.unitBytes(image(new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil)))), 7).length + 8, "one f64 more");
         assertSame(coil, coil.withReaction(-0.0), "0 either sign is no reaction heat");
-        assertThrows(IllegalArgumentException.class, () -> coil.withReaction(1), "a cracking coil's heat is taken, never given");
+        assertEquals(1, coil.withReaction(1).reaction(), "a trace of ethylene that takes up hydrogen gives heat (fault 54)");
+        assertThrows(IllegalArgumentException.class, () -> coil.withReaction(Double.NaN), "a finite heat");
     }
 
     // 7. An island with the input does not certify; with q back at 0 it does.

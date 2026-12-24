@@ -20,9 +20,10 @@ import java.util.UUID;
 /**
  * A test world unit's Control station (batch 2026-12-23-test-world-hydroprocessing, P7; the vacuum unit's too): one station at the middle of the
  * north edge of the unit's box, its front to the north, where the operator stands; no display wall and no sensor of its own. Once
- * the unit's own cables and power are laid (the first step of its start), it is cabled to every unit of the plant with a data
+ * the unit is set ({@link HydroUnitRig#set}), it is cabled to every unit of the plant with a data
  * socket and to the pipes that carry the rig's sensors, as the control yard's is ({@link YardStation}), and shows them arranged as
- * they stand. It reads alone: no controller, no handle.
+ * they stand. It reads alone: no handle. A controller box beside a hydroprocessing unit's holds the unit's board ({@link HydroControls#board}): its
+ * alarms for a drum that fills and a bed that runs hot.
  */
 final class UnitStation {
     /** Blocks between the station and the unit's box, north of it. */
@@ -35,6 +36,9 @@ final class UnitStation {
     /** The cable's box: the unit's and the strip to the station. */
     final PlantBuilder site;
     final ControlPanelBlockEntity panel;
+    /** The box of its alarms, {@link #BOARD} blocks east of it; null where the unit's alarms stand in boxes of its own. */
+    private final @Nullable ControlPanelBlockEntity board;
+    static final int BOARD = 2;
     /** Whether it has been told to cable; the ticks it has waited since for its sockets. */
     boolean begun;
     private int waited;
@@ -43,16 +47,20 @@ final class UnitStation {
     int sockets;
     List<String> unbound = List.of();
 
-    /** What a station reads of its unit once it cables: the readings by name, the motors whose power cables it keeps clear of, and the boundary streams' names by their ends. */
-    record Shown(Map<String, UUID> readings, List<Vessel> motors, Map<BlockPos, String> streams) {}
+    /**
+     * What a station reads of its unit once it cables: the readings by name, the motors whose power cables it keeps clear of, the
+     * boundary streams' names by their ends, and the program of its alarm board (null where it was placed without one).
+     */
+    record Shown(Map<String, UUID> readings, List<Vessel> motors, Map<BlockPos, String> streams, @Nullable com.wormzjl.icheme.runtime.control.ProgramFacts board) {}
 
-    private UnitStation(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, PlantBuilder site, ControlPanelBlockEntity panel) {
+    private UnitStation(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, PlantBuilder site, ControlPanelBlockEntity panel, @Nullable ControlPanelBlockEntity board) {
         this.unit = unit;
         this.plant = plant;
         this.shown = shown;
         this.trends = trends;
         this.site = site;
         this.panel = panel;
+        this.board = board;
     }
 
     /** Where the station of a unit whose box has the corners {@code low} and {@code high} stands. */
@@ -67,18 +75,19 @@ final class UnitStation {
             motors.addAll(rig.motors.values());
             var streams = new LinkedHashMap<BlockPos, String>();
             rig.ends.forEach((stream, at) -> streams.put(at, YardKit.lineLabel(stream)));
-            return new Shown(rig.readings, motors, streams);
-        }, trends);
+            return new Shown(rig.readings, motors, streams, HydroControls.on(rig.board()));
+        }, trends, true);
     }
 
-    /** The station of the unit {@code plant}, which shows {@code shown}. */
-    static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends) {
+    /** The station of the unit {@code plant}, which shows {@code shown}; {@code board}: with a controller box for its alarms beside it. */
+    static UnitStation build(String unit, PlantBuilder plant, java.util.function.Supplier<Shown> shown, List<String> trends, boolean board) {
         var at = at(plant.low, plant.high);
         var site = new PlantBuilder(plant.level, at, new BlockPos(plant.low.getX(), at.getY(), at.getZ()).subtract(at), plant.high.subtract(at));
         ForcedChunks.claim(plant.level, plant, site.chunks());
-        if (!plant.level.getBlockState(at).isAir() || !plant.level.getBlockState(at.above()).isAir() || !plant.level.getBlockState(at.below()).isFaceSturdy(plant.level, at.below(), Direction.UP))
-            throw new IllegalStateException("No clear ground for the Control station at " + at.toShortString());
-        return new UnitStation(unit, plant, shown, trends, site, YardKit.panel(site, at, Direction.NORTH, true));
+        for (var cell : board ? List.of(at, at.above(), at.east(BOARD)) : List.of(at, at.above()))
+            if (!plant.level.getBlockState(cell).isAir()) throw new IllegalStateException("No clear ground for the Control station at " + cell.toShortString());
+        if (!plant.level.getBlockState(at.below()).isFaceSturdy(plant.level, at.below(), Direction.UP)) throw new IllegalStateException("No ground for the Control station at " + at.toShortString());
+        return new UnitStation(unit, plant, shown, trends, site, YardKit.panel(site, at, Direction.NORTH, true), board ? YardKit.panel(site, at.east(BOARD), Direction.NORTH, false) : null);
     }
 
     /**
@@ -94,6 +103,10 @@ final class UnitStation {
         var names = new ArrayList<String>();
         ports.add(panel.dataPort());
         names.add("station");
+        if (board != null) {
+            ports.add(board.dataPort());
+            names.add("alarm board");
+        }
         for (var v : units) {
             ports.add(PlantBuilder.port(plant, v.origin(), CableMedium.DATA));
             names.add(YardKit.socketName(v));
@@ -139,6 +152,7 @@ final class UnitStation {
         }
         var origins = new ArrayList<BlockPos>();
         for (var v : plant.structures) origins.add(v.origin());
+        if (board != null && shown.board() != null) YardKit.program(site.world, board.identity(), shown.board(), unit + " board");
         YardKit.console(site, panel.identity(), plotted, YardKit.arrange(YardKit.plan(origins, Map.of())), shown.streams());
     }
 }

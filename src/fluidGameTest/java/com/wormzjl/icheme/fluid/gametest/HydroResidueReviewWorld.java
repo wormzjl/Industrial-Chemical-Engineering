@@ -21,7 +21,6 @@ import com.wormzjl.icheme.testworld.HydroCatalysts;
 import com.wormzjl.icheme.testworld.HydroResidueRig;
 import com.wormzjl.icheme.testworld.HydroResidueUnit;
 import com.wormzjl.icheme.testworld.HydroUnitSheets;
-import com.wormzjl.icheme.testworld.HydroUnitStart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,123 +43,75 @@ import java.util.Map;
 public final class HydroResidueReviewWorld {
     private HydroResidueReviewWorld() {}
 
-    /** Ticks a build's step may take: the sockets bind and the queued fittings commit within a few seconds. */
-    private static final int BUILD_PATIENCE = 2400;
-
-    /** The unit built and joined, its controls cabled and set, its reactor loaded with aged catalyst; nothing started. */
+    /** The unit built and joined, its controls cabled, nothing set. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue-rig")
     public static void theResidueUnitJoins(GameTestHelper helper) {
-        if (ReviewBatch.skipped(helper, "review-hydro-residue-rig")) return;
-        String[] failure = {null};
-        HydroResidueRig[] rig = {null};
-        int[] ticks = {0};
-        try {
-            rig[0] = rig(helper, List.of());
-            rig[0].build();
-        } catch (RuntimeException e) {
-            failure[0] = "build: " + e.getMessage();
-            IChemE.LOGGER.error("hydro_residue build failed", e);
-        }
-        helper.startSequence().thenWaitUntil(() -> {
-            if (failure[0] == null) try {
-                if (rig[0].ready()) return;
-                if (++ticks[0] > BUILD_PATIENCE) failure[0] = "still waiting for " + rig[0].missing();
-            } catch (RuntimeException e) {
-                failure[0] = e.getMessage();
-                IChemE.LOGGER.error("hydro_residue step failed", e);
-            }
-            helper.assertTrue(failure[0] != null, "Waiting for the plant");
-        }).thenExecute(() -> {
-            if (failure[0] == null) try {
-                failure[0] = rig[0].unjoined();
-                // The settings of the bypass's cascade and of P-402's loop, off, and the aged catalyst: what a refusal would else show late in a start.
-                rig[0].cascades(false);
-                rig[0].driveLevels(false);
-                rig[0].load(HydroResidueUnit.REACTOR, HydroResidueUnit.reactor(), agedCatalyst());
-            } catch (RuntimeException e) {
-                failure[0] = e.toString();
-                IChemE.LOGGER.error("hydro_residue settings failed", e);
-            }
-            IChemE.LOGGER.info("hydro_residue rig ticks={} units={} lines={} valves={} pipes={} box={} failure={}", ticks[0], rig[0] == null ? 0 : rig[0].units.size(), rig[0] == null ? 0 : rig[0].lines.size(),
-                    rig[0] == null ? 0 : rig[0].valves.size(), rig[0] == null ? 0 : rig[0].plant.devices.size(), rig[0] == null ? "" : rig[0].footprint(), failure[0]);
-            if (rig[0] != null) rig[0].plant.release();
-            helper.assertTrue(failure[0] == null, failure[0]);
-        }).thenSucceed();
+        if (!ReviewBatch.skipped(helper, "review-hydro-residue-rig")) UnitRun.joins(helper, () -> built(helper, List.of()));
     }
 
-    /**
-     * Online ticks between two reports, and of the feed's outage; the reports in a row a pass takes; the ticks a pass may take to
-     * give them: the oil of the start washes out of D-401, D-403 and D-405 in turn.
-     */
-    private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, SETTLING = 24000, HELD_LIMIT = 600;
-    /** Online ticks the plant's box may take to stop the oil once K-401 stands: one cycle it waits, and those that read, act and pass it on. How far the feed's rate may lie from the sheet's. */
-    private static final int INTERLOCK = 400;
+    /** The unit comes up by its own controls and stands; the hydrogen supply off and back, then the feed. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue")
+    public static void theResidueUnitRuns(GameTestHelper helper) {
+        if (!ReviewBatch.skipped(helper, "review-hydro-residue")) UnitRun.run(helper, () -> new Residue(built(helper, List.of()), HydroResidueUnit.MAKEUP, HydroResidueUnit.FEED));
+    }
+
+    /** The unit on catalyst 1,000 h old. */
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue-aged")
+    public static void theResidueUnitRunsOnAgedCatalyst(GameTestHelper helper) {
+        if (!ReviewBatch.skipped(helper, "review-hydro-residue-aged")) UnitRun.run(helper, () -> new Residue(built(helper, agedCatalyst())));
+    }
+
+    private static HydroResidueRig built(GameTestHelper helper, List<CatalystState> aged) {
+        var rig = rig(helper, aged);
+        rig.build();
+        return rig;
+    }
+
     private static final double FEED_BAND = .05;
-    /** The most a bed may reach and the most D-401 may, K: 420 C, and its design's 340 C. The most a low-pressure separator may, Pa. */
-    private static final double BED_LIMIT = 693.15, HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
+    /** The most D-401 may reach, K: its design's 340 C. The most a low-pressure separator may, Pa. */
+    private static final double HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
     /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas; H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
     private static final double REMOVED = .75, YIELD = .97, HYDROGEN = .95, OIL_SULFIDE = 50e-6, GAS_SULFIDE = 5e-4, CLOSURE = .01;
     /** Hydrogen sulfide's mass over its sulfur's. */
     private static final double SULFIDE_PER_SULFUR = 34.081 / 32.06;
 
-    /** What a run does after its start. */
-    private enum Run {
-        /** The high-pressure loop, its reactor on all of the oil and the oils let down to D-403 and D-404: the start's steps alone, then K-401 off: the plant's own interlock stops the oil. */
-        LOOP,
-        /** The whole unit: three reports at its sets, the feed off and back, three again. */
-        OUTAGE,
-        /** The whole unit on catalyst 1,000 h old: three reports at its sets. */
-        AGED
-    }
-
-    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue-loop")
-    public static void theResidueLoopStarts(GameTestHelper helper) {
-        if (!ReviewBatch.skipped(helper, "review-hydro-residue-loop")) runs(helper, Run.LOOP);
-    }
-
-    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue")
-    public static void theResidueUnitRuns(GameTestHelper helper) {
-        if (!ReviewBatch.skipped(helper, "review-hydro-residue")) runs(helper, Run.OUTAGE);
-    }
-
-    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-residue-aged")
-    public static void theResidueUnitRunsOnAgedCatalyst(GameTestHelper helper) {
-        if (!ReviewBatch.skipped(helper, "review-hydro-residue-aged")) runs(helper, Run.AGED);
-    }
-
-    /** One run and what it watches. */
-    private static final class Watch {
-        final HydroResidueRig rig;
-        final Run run;
-        final HydroUnitStart start;
-        String failure;
-        /** 0 the start, 1 the first reports, 2 the feed's outage, 3 its return, 4 K-401 stopped, the oil to follow. */
-        int phase;
-        int good, reports;
-        long next, begun, logged;
-        /** Over the run: the hottest bed and D-401, K, D-403's and D-404's highest pressures, Pa. */
-        double bed, hot;
-        /** Since a phase began, and in the start since the loop was swept: D-402's lowest pressure, Pa, and the step and tick it stood at. */
-        double lowest = Double.POSITIVE_INFINITY;
-        String lowestAt = "";
-        final double[] drums = new double[2];
+    private static final class Residue extends UnitRun<HydroResidueRig> {
         /** As the report began: what the plant had taken less given, what it held, the coke and the drums' oil, kg. */
-        double in, held, coke, oil;
-        final Map<String, Double> crossed = new HashMap<>();
-        /** The tick the report began, and the one the interlock had stopped the oil at. */
-        long opened, stopped = -1;
-        boolean oiled;
+        private double in, held, coke, oil;
+        private final Map<String, Double> crossed = new HashMap<>();
 
-        Watch(HydroResidueRig rig, Run run) {
-            this.rig = rig;
-            this.run = run;
-            start = new HydroUnitStart("U-400", rig, run == Run.LOOP ? rig.loopSteps() : rig.steps(), true, reached -> {
-                if (!reached) failure = "the start ended at its step: " + rig.status();
-            });
+        Residue(HydroResidueRig rig, String... outages) {
+            super("U-400", rig, java.util.Arrays.stream(outages).map(s -> new Outage(s, 600, () -> rig.supply(s, false), () -> rig.supply(s, true))).toList());
+        }
+
+        @Override
+        String status() {
+            return rig.status();
+        }
+
+        @Override
+        List<String> reactors() {
+            return List.of(HydroResidueUnit.REACTOR);
+        }
+
+        @Override
+        void limits() {
+            for (var tag : List.of(HydroResidueUnit.HOT_FLASH, HydroResidueUnit.COLD_FLASH)) if (rig.pressure(tag) >= DRUM_LIMIT) failure = tag + " reached " + rig.pressure(tag) / 1e5 + " bar";
+            if (rig.hotSeparatorKelvin() > HOT_LIMIT) failure = "D-401 reached " + (rig.hotSeparatorKelvin() - 273.15) + " C";
+        }
+
+        @Override
+        void open() {
+            in = rig.imbalance();
+            held = rig.held();
+            coke = rig.coke(HydroResidueUnit.REACTOR);
+            oil = rig.oil(HydroResidueRig.DRUM_TAGS);
+            for (var stream : List.of(HydroResidueUnit.FEED, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE))
+                for (var tag : new String[]{null, "sulfur", "vanadium"}) crossed.put(stream + "/" + tag, total(stream, tag));
         }
 
         /** The kg of {@code tag} (null: of everything) that crossed the boundaries {@code streams} since the report began, into the plant above 0. */
-        double crossed(String tag, String... streams) {
+        private double crossed(String tag, String... streams) {
             double sum = 0;
             for (var stream : streams) sum += total(stream, tag) - crossed.getOrDefault(stream + "/" + tag, 0.0);
             return sum;
@@ -170,121 +121,10 @@ public final class HydroResidueReviewWorld {
             return tag == null ? rig.booked(stream) : rig.booked(stream, tag);
         }
 
-        /** The last tick no network was held. */
-        private long free;
-
-        void open(long now) {
-            in = rig.imbalance();
-            held = rig.held();
-            coke = rig.coke(HydroResidueUnit.REACTOR);
-            oil = rig.oil(HydroResidueRig.DRUM_TAGS);
-            for (var stream : List.of(HydroResidueUnit.FEED, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE))
-                for (var tag : new String[]{null, "sulfur", "vanadium"}) crossed.put(stream + "/" + tag, total(stream, tag));
-            rig.work.clear();
-            opened = now;
-            next = now + REPORT;
-        }
-
-        void begin(int phase, long now) {
-            IChemE.LOGGER.info("hydro_residue phase={} over at t={}: D-402 lowest {} bar at {}", this.phase, now, lowest / 1e5, lowestAt);
-            lowest = Double.POSITIVE_INFINITY;
-            this.phase = phase;
-            begun = now;
-            good = 0;
-            open(now);
-        }
-
-        /** One tick; whether the run is over. */
-        boolean tick() {
-            long now = rig.plant.world.onlineTick();
-            rig.book();
-            if (phase == 0) {
-                boolean over = start.tick();
-                if (now >= logged && !start.state().startsWith("valves")) {
-                    logged = now + 100;
-                    IChemE.LOGGER.info("hydro_residue t={} step=\"{}\" {} held={}", now, start.state(), rig.status(), rig.tools.heldIslands());
-                }
-                extremes();
-                if (!over || failure != null) return false;
-                if (run == Run.LOOP) {
-                    rig.tools.drive(rig.unit(HydroResidueUnit.COMPRESSOR), false);
-                    bed = 0;
-                    begin(4, now);
-                } else begin(1, now);
-                return false;
-            }
-            rig.tools.paced();
-            extremes();
-            // The plant's own box stops the oil: nothing here does.
-            if (phase == 4) {
-                if (stopped < 0 && rig.crossing(HydroResidueUnit.FEED) < .01) {
-                    stopped = now;
-                    IChemE.LOGGER.info("hydro_residue phase=4 the oil stopped {} ticks after K-401, the hottest bed at {} C until then", now - begun, bed - 273.15);
-                }
-                if (stopped < 0 && now - begun > INTERLOCK) failure = "the oil still runs " + INTERLOCK + " ticks after the hydrogen stopped: " + rig.status();
-                if (now - begun >= OUTAGE) {
-                    IChemE.LOGGER.info("hydro_residue phase=4 {} ticks after K-401: the hottest bed at most {} C, now {} C", now - begun, bed - 273.15, rig.hottest(HydroResidueUnit.REACTOR) - 273.15);
-                    return true;
-                }
-                next = now + 1;
-            }
-            if (now < next) {
-                if (now >= logged) {
-                    logged = now + 100;
-                    IChemE.LOGGER.info("hydro_residue t={} phase={} {} held={}", now, phase, rig.status(), rig.tools.heldIslands());
-                }
-                return false;
-            }
-            var misses = misses();
-            IChemE.LOGGER.info("hydro_residue t={} phase={} report={} misses={} {}", now, phase, reports++, misses, rig.status());
-            good = misses.isEmpty() ? good + 1 : 0;
-            open(now);
-            if (phase == 2) {
-                rig.supply(HydroResidueUnit.FEED, true);
-                begin(3, now);
-            } else if (good == REPORTS) {
-                IChemE.LOGGER.info("hydro_residue phase={} stands after {} ticks", phase, now - begun);
-                if (phase == 3 || run == Run.AGED) return true;
-                rig.supply(HydroResidueUnit.FEED, false);
-                begin(2, now);
-                next = now + OUTAGE;
-            } else if (now - begun > SETTLING) failure = "phase " + phase + " did not come to its sets: " + misses;
-            return false;
-        }
-
-        private void extremes() {
-            bed = Math.max(bed, or(rig.hottest(HydroResidueUnit.REACTOR)));
-            hot = Math.max(hot, or(rig.hotSeparatorKelvin()));
-            // Once the start has its oil, only an outage takes it off: the interlock does not trip in between.
-            double oil = rig.driven(HydroResidueUnit.CHARGE_PUMP);
-            if (oil > 0) oiled = true;
-            else if (oiled && phase < 2) failure = "the oil went off without an outage: " + rig.status();
-            var low = List.of(HydroResidueUnit.HOT_FLASH, HydroResidueUnit.COLD_FLASH);
-            for (int i = 0; i < 2; i++) {
-                drums[i] = Math.max(drums[i], or(rig.pressure(low.get(i))));
-                if (drums[i] >= DRUM_LIMIT) failure = low.get(i) + " reached " + drums[i] / 1e5 + " bar";
-            }
-            double p = rig.pressure(HydroResidueUnit.COLD_SEPARATOR);
-            boolean filling = phase == 0 && (start.state().startsWith("valves") || start.state().startsWith("every") || start.state().startsWith("loop") || start.state().startsWith("the hot"));
-            if (!filling && p < lowest) {
-                lowest = p;
-                lowestAt = (phase == 0 ? "step \"" + start.state() + "\"" : "phase " + phase) + " t=" + rig.plant.world.onlineTick();
-            }
-            var stuck = rig.tools.heldIslands();
-            if (stuck.isEmpty()) free = rig.plant.world.onlineTick();
-            else if (rig.plant.world.onlineTick() - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
-            // Without K-401 there is no quench: how hot the beds run is recorded, no limit of the unit's.
-            if (phase != 4 && bed > BED_LIMIT) failure = "a bed reached " + (bed - 273.15) + " C";
-            if (hot > HOT_LIMIT) failure = "D-401 reached " + (hot - 273.15) + " C";
-        }
-
-        private static double or(double value) {
-            return Double.isFinite(value) ? value : 0;
-        }
-
         /** What a report finds away from the unit's sets. */
-        private List<String> misses() {
-            var out = new ArrayList<>(rig.tools.heldIslands());
+        @Override
+        List<String> misses(int report) {
+            var out = new ArrayList<String>();
             double p = rig.pressure(HydroResidueUnit.COLD_SEPARATOR) / HydroResidueUnit.COLD_PRESSURE;
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             out.addAll(rig.offLevels());
@@ -308,46 +148,8 @@ public final class HydroResidueReviewWorld {
             if (!(Math.abs(closure) <= CLOSURE)) out.add("mass closes to " + closure);
             IChemE.LOGGER.info("hydro_residue sulfur_removed={} vanadium_removed={} oils_of_feed={} H2S_oil_ppm={} H2S_gas_percent={} hydrogen={} C1_C3={} closure={} kept_kg={} coke_kg={}", sulfur, vanadium, oils / feed, sulfide * 1e6, 100 * gas,
                     hydrogen, rig.lightShare(), closure, kept, rig.coke(HydroResidueUnit.REACTOR) - coke);
-            for (var s : rig.plant.world.diagnosticSnapshots()) {
-                var n = rig.work.getOrDefault(s.id(), new long[4]);
-                int compounds = rig.plant.world.diagnosticModel(s.id()).components().size();
-                IChemE.LOGGER.info("hydro_residue island={} nodes={} pipes={} compounds={} solves={} substeps={} rejected={} advanced_without_solve={} status={}", s.id(), s.graph().reservoirs().size(), s.graph().pipes().size(), compounds, n[0], n[1], n[2], n[3], s.status());
-            }
             return out;
         }
-    }
-
-    private static void runs(GameTestHelper helper, Run run) {
-        String[] failure = {null};
-        boolean[] done = {false};
-        Watch[] watch = {null};
-        HydroResidueRig[] rig = {null};
-        try {
-            rig[0] = rig(helper, run == Run.AGED ? agedCatalyst() : List.of());
-            rig[0].build();
-            watch[0] = new Watch(rig[0], run);
-        } catch (RuntimeException e) {
-            failure[0] = "build: " + e.getMessage();
-            IChemE.LOGGER.error("hydro_residue build failed", e);
-        }
-        helper.startSequence().thenWaitUntil(() -> {
-            if (failure[0] == null && !done[0]) try {
-                done[0] = watch[0].tick();
-                failure[0] = watch[0].failure;
-            } catch (RuntimeException e) {
-                failure[0] = e.toString();
-                IChemE.LOGGER.error("hydro_residue step failed", e);
-            }
-            helper.assertTrue(failure[0] != null || done[0], "Waiting for the plant");
-        }).thenExecute(() -> {
-            if (watch[0] != null) IChemE.LOGGER.info("hydro_residue run={} phase={} D-403_max_bar={} D-404_max_bar={} bed_max_C={} D-401_max_C={} D-402_lowest_bar={} at {} failure={}", run, watch[0].phase, watch[0].drums[0] / 1e5, watch[0].drums[1] / 1e5,
-                    watch[0].bed - 273.15, watch[0].hot - 273.15, watch[0].lowest / 1e5, watch[0].lowestAt, failure[0]);
-            if (rig[0] != null) {
-                rig[0].plant.world.observe(null);
-                rig[0].plant.release();
-            }
-            helper.assertTrue(failure[0] == null, failure[0]);
-        }).thenSucceed();
     }
 
     /** R-401's catalyst after 1,000 h on the stored sheet's streams, the oil at the inlet that catalyst needs: a bed solve every 100 h, as the sheet's {@code age_hours} lays it. */

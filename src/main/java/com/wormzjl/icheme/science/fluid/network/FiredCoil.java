@@ -18,10 +18,12 @@ package com.wormzjl.icheme.science.fluid.network;
  * The fuel's heat is booked by the burners, the coil's own as its {@code HEAT} boundary.</p>
  *
  * <p>{@code reaction} (batch 2026-11-16-solute-reaction-system, T3 stage 2, the owner's S2), a slice input: the reaction heat
- * of a hot coil's cracking, J per kg passing, at or below 0, the same value its pipe's reaction heat holds
+ * of a hot coil's cracking, J per kg passing, of either sign, the same value its pipe's reaction heat holds
  * ({@link PassiveNetwork.Pipe#reactionHeat}). The demand counts it: the heat is β · |ṁ| · (h_set − h_in − q), so with β at 1 the
  * outlet holds its set point while the stream cracks, and the duty caps the sum. 0 for a coil that cracks nothing (or
- * cracks in its warm form, whose heat its receiving vessel takes).</p>
+ * cracks in its warm form, whose heat its receiving vessel takes). Below 0 the cracking takes heat, as it does in an oil. Above 0
+ * the light compounds' steps run back and give some: in a recycle of hydrogen at 145 bar and 460 °C a trace of an olefin takes hydrogen
+ * up, and once no oil brings more to crack that is all that is left. The coil then fires that much less, and never below nothing.</p>
  *
  * <p>The local solve (batch 2026-11-23-drum-island-hold, P2): in a step, h_set is read at the pressure the coil's outlet has
  * in that step, an unknown of the step, on a parabola in that pressure sampled with the curve
@@ -40,7 +42,7 @@ package com.wormzjl.icheme.science.fluid.network;
  */
 public record FiredCoil(double setTemperature,double duty,double firing,long partner,double limit,double reaction) implements HeatLaw {
     public FiredCoil {
-        if(!(setTemperature>0)||!Double.isFinite(setTemperature)||!(duty>=0)||!Double.isFinite(duty)||!(firing>=0&&firing<=1)||!(limit>=0&&limit<=1)||!(reaction<=0)||!Double.isFinite(reaction))
+        if(!(setTemperature>0)||!Double.isFinite(setTemperature)||!(duty>=0)||!Double.isFinite(duty)||!(firing>=0&&firing<=1)||!(limit>=0&&limit<=1)||!Double.isFinite(reaction))
             throw new IllegalArgumentException("Invalid fired coil");
     }
     /** A coil whose stream cracks nothing on it. */
@@ -100,7 +102,7 @@ public record FiredCoil(double setTemperature,double duty,double firing,long par
     @Override public double setPointTemperature(){return setTemperature;}
     public FiredCoil withFiring(double value){return new FiredCoil(setTemperature,duty,value,partner,limit,reaction);}
     public FiredCoil withLimit(double value){return new FiredCoil(setTemperature,duty,firing,partner,value,reaction);}
-    /** This coil with the reaction heat {@code value} J/kg (T3 stage 2), at or below 0. */
+    /** This coil with the reaction heat {@code value} J/kg (T3 stage 2), of either sign. */
     public FiredCoil withReaction(double value){double q=value==0?0:value;return Double.compare(q,reaction)==0?this:new FiredCoil(setTemperature,duty,firing,partner,limit,q);}
     /** The most heat the coil may take now, W: its duty at its limit. */
     public double available(){return duty*limit;}

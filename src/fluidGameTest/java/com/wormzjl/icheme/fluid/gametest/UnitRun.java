@@ -1,0 +1,335 @@
+package com.wormzjl.icheme.fluid.gametest;
+
+import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.testworld.HydroUnitRig;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/**
+ * One run of a unit of the reaction test world (batch 2026-12-23-test-world-hydroprocessing): it is built, set once ({@link HydroUnitRig#set}) and then watched. It
+ * comes up by its own controls: nothing here touches the plant but the outages, each a supply shut or a pump switched off and on again. Logged: the tick each mark
+ * of the unit is first reached at, the hottest bed, the compressors' least suction pressures and most power, the oil pumps' stops, the solves over 5 s.
+ */
+abstract class UnitRun<R extends HydroUnitRig> {
+    /** Online ticks between two reports; the reports in a row a phase takes; the ticks a phase may take to give them; the ticks a unit is to be up in from its settings, 5 minutes of play. */
+    static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, UP = 6000;
+    /** Ticks the engine may take to bind what was built, and those a network may stand held. */
+    private static final int BUILD_PATIENCE = 6000, HELD_LIMIT = 600;
+    /** No bed may pass 500 °C, what the catalyst's support stands; the time over 420 °C is recorded, K. */
+    private static final double BED_LIMIT = 773.15, WARM = 693.15;
+
+    /** What is taken from the unit for {@code ticks} and given back. */
+    record Outage(String what, int ticks, Runnable off, Runnable on) {
+    }
+
+    final R rig;
+    final String unit;
+    private final List<Outage> outages;
+    private Map<String, BooleanSupplier> marks;
+    private final Map<String, Long> reached = new LinkedHashMap<>();
+    String failure;
+    /** 0 on the way up and the first reports; then for each outage one phase off and one back. */
+    int phase;
+    private int built, good, reports;
+    private long begun, next, logged, free, seen, warm;
+    private boolean up;
+    /** Since the phase began: the hottest thermowell, K, and where and when. */
+    private double hottest;
+    private String hottestAt = "";
+    /** By compressor since the phase began: the least suction pressure, Pa, the most shaft power, W, the ticks its drive was limited. By oil pump: whether it ran, and its stops. */
+    private final Map<String, double[]> machines = new LinkedHashMap<>();
+    private final Map<String, Boolean> ran = new HashMap<>();
+    private final List<String> stops = new ArrayList<>();
+    /** The tick a report began. */
+    long opened;
+
+    UnitRun(String unit, R rig, List<Outage> outages) {
+        this.unit = unit;
+        this.rig = rig;
+        this.outages = outages;
+    }
+
+    /** The unit's readings in one line; what a report finds away from its sets; what it keeps of the plant as one begins; its own limits, each breach a {@link #failure}. */
+    abstract String status();
+
+    abstract List<String> misses(int report);
+
+    abstract void open();
+
+    abstract void limits();
+
+    abstract List<String> reactors();
+
+    /** One tick; whether the run is over. */
+    boolean tick() {
+        long now = rig.plant.world.onlineTick();
+        rig.book();
+        if (rig.setAt() < 0) {
+            if (!rig.set() && ++built > BUILD_PATIENCE) failure = "still waiting for " + rig.missing();
+            if (rig.setAt() < 0) return false;
+            marks = rig.marks();
+            begun = free = seen = now;
+            begin(now);
+            IChemE.LOGGER.info("unit_run {} set t={}", unit, now);
+        }
+        rig.tools.paced();
+        watch(now);
+        networks(now);
+        boxes(now);
+        limits();
+        if (failure != null) return false;
+        if (phase % 2 == 1 && now - begun >= outages.get(phase / 2).ticks()) {
+            var outage = outages.get(phase / 2);
+            log(now);
+            outage.on().run();
+            IChemE.LOGGER.info("unit_run {} t={} {} back", unit, now, outage.what());
+            close(now);
+        }
+        if (now < next) {
+            if (now >= logged) {
+                logged = now + 100;
+                log(now);
+            }
+            return false;
+        }
+        var misses = new ArrayList<>(rig.tools.heldIslands());
+        misses.addAll(misses(reports));
+        IChemE.LOGGER.info("unit_run {} t={} since_set={} phase={} report={} misses={} {}", unit, now, now - rig.setAt(), phase, reports++, misses, status());
+        for (var s : rig.plant.world.diagnosticSnapshots()) {
+            var n = rig.work.getOrDefault(s.id(), new long[4]);
+            IChemE.LOGGER.info("unit_run {} island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} certificate={} status={}", unit, s.id(), s.graph().reservoirs().size(), s.graph().pipes().size(), n[0], n[1], n[2], n[3],
+                    s.certificate().isPresent(), s.status());
+        }
+        begin(now);
+        if (phase % 2 == 1) return false;
+        good = misses.isEmpty() ? good + 1 : 0;
+        if (good == REPORTS) {
+            IChemE.LOGGER.info("unit_run {} phase={} stands {} ticks after it began", unit, phase, now - begun);
+            close(now);
+            if (phase / 2 == outages.size()) return true;
+            var outage = outages.get(phase / 2);
+            phase++;
+            begun = now;
+            IChemE.LOGGER.info("unit_run {} t={} {} off for {} ticks", unit, now, outage.what(), outage.ticks());
+            outage.off().run();
+        } else if (now - begun > SETTLING) failure = "phase " + phase + " did not come to its sets: " + misses;
+        return false;
+    }
+
+    /** The phase's extremes logged and begun again; an outage's return is a phase of its own. */
+    private void close(long now) {
+        summary(now);
+        hottest = 0;
+        warm = 0;
+        machines.clear();
+        stops.clear();
+        good = 0;
+        if (phase % 2 == 1) {
+            phase++;
+            begun = now;
+            begin(now);
+        }
+    }
+
+    private void begin(long now) {
+        opened = now;
+        next = now + REPORT;
+        rig.work.clear();
+        open();
+    }
+
+    void summary(long now) {
+        var out = new StringBuilder(String.format(java.util.Locale.ROOT, "hottest bed %.1f C at %s, over 420 C for %d ticks", hottest - 273.15, hottestAt, warm));
+        machines.forEach((tag, m) -> out.append(String.format(java.util.Locale.ROOT, "; %s suction least %.1f bar, power most %.0f kW, limited for %.0f ticks", tag, m[0] / 1e5, m[1] / 1e3, m[2])));
+        IChemE.LOGGER.info("unit_run {} extremes phase={} over {} ticks: {}; oil pumps' stops {}; solves over 5 s {}", unit, phase, now - begun, out, stops, rig.slow);
+        rig.slow.clear();
+    }
+
+    private void log(long now) {
+        IChemE.LOGGER.info("unit_run {} t={} since_set={} phase={} {} held={}", unit, now, now - rig.setAt(), phase, status(), rig.tools.heldIslands());
+    }
+
+    private void watch(long now) {
+        long passed = now - seen;
+        seen = now;
+        marks.forEach((what, there) -> {
+            if (!reached.containsKey(what) && there.getAsBoolean()) {
+                reached.put(what, now);
+                IChemE.LOGGER.info("unit_run {} reached \"{}\" t={} since_set={}", unit, what, now, now - rig.setAt());
+            }
+        });
+        if (!up && reached.size() == marks.size()) {
+            up = true;
+            IChemE.LOGGER.info("unit_run {} up since_set={} within={}", unit, now - rig.setAt(), now - rig.setAt() <= UP);
+        }
+        double bed = 0;
+        for (var tag : reactors()) {
+            double kelvin = or(rig.hottest(tag));
+            bed = Math.max(bed, kelvin);
+            if (kelvin > hottest) {
+                hottest = kelvin;
+                hottestAt = tag + " t=" + now;
+            }
+            if (kelvin > BED_LIMIT) failure = tag + " reached " + (kelvin - 273.15) + " C";
+        }
+        if (bed > WARM) warm += passed;
+        for (var tag : rig.compressors()) {
+            var drive = rig.drive(tag);
+            if (drive == null) continue;
+            var m = machines.computeIfAbsent(tag, t -> new double[]{Double.POSITIVE_INFINITY, 0, 0});
+            double p = rig.suctionPressure(tag);
+            if (p < m[0]) m[0] = p;
+            m[1] = Math.max(m[1], or(drive.shaftPower()));
+            if (drive.status().contains("LIMITED")) m[2] += passed;
+        }
+        for (var tag : rig.permitted()) {
+            boolean runs = rig.driven(tag) > 0;
+            if (Boolean.TRUE.equals(ran.put(tag, runs)) && !runs) {
+                stops.add(tag + " t=" + now);
+                IChemE.LOGGER.info("unit_run {} {} stopped t={} since_set={} {}", unit, tag, now, now - rig.setAt(), status());
+            }
+        }
+        var stuck = rig.tools.heldIslands();
+        if (stuck.isEmpty()) free = now;
+        else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
+    }
+
+    /** Each control's status where it changed since the last look, a level loop's regulating words aside: a program the engine refuses or a reading that is lost shows here. */
+    private void boxes(long now) {
+        if (now < looked) return;
+        looked = now + 100;
+        boolean lost = false;
+        for (var panel : rig.plant.world.controls().facts().panels()) {
+            var word = status(panel.id());
+            if (!word.equals(boxes.put(panel.id(), word))) {
+                IChemE.LOGGER.info("unit_run {} box \"{}\" {} t={} since_set={}", unit, panel.settings().name(), word, now, now - rig.setAt());
+                lost |= word.contains("NO SIGNAL");
+            }
+        }
+        if (!lost) return;
+        var none = new ArrayList<String>();
+        for (var sensor : rig.plant.world.instruments().allSensors())
+            rig.readings.forEach((name, id) -> {
+                if (id.equals(sensor.instance()) && rig.lost(sensor.key().host())) none.add(name);
+            });
+        IChemE.LOGGER.info("unit_run {} lost readings {} t={}; networks {}", unit, none, now, networks);
+
+    }
+
+    private long looked;
+    /** The networks that went and came lately, each with its nodes: a rebuilt network has no reading until it has solved. */
+    private final List<String> networks = new ArrayList<>();
+    private final Map<Long, Integer> known = new HashMap<>();
+
+    private void networks(long now) {
+        var live = new HashMap<Long, Integer>();
+        for (var s : rig.plant.world.diagnosticSnapshots()) live.put(s.id(), s.graph().reservoirs().size());
+        var went = new ArrayList<String>();
+        known.forEach((id, n) -> {
+            if (!live.containsKey(id)) went.add(id + ":" + n);
+        });
+        var came = new ArrayList<String>();
+        live.forEach((id, n) -> {
+            if (!known.containsKey(id)) came.add(id + ":" + n);
+        });
+        known.clear();
+        known.putAll(live);
+        if (went.isEmpty() && came.isEmpty()) return;
+        networks.add("t=" + now + " went " + went + " came " + came);
+        if (networks.size() > 4) networks.removeFirst();
+    }
+
+    private final Map<java.util.UUID, String> boxes = new HashMap<>();
+
+    /** What a box's page shows as its status; the engine publishes it to open pages alone. */
+    @SuppressWarnings("unchecked")
+    private String status(java.util.UUID panel) {
+        try {
+            var controls = rig.plant.world.controls();
+            var publication = controls.getClass().getDeclaredField("publication");
+            publication.setAccessible(true);
+            var shown = publication.get(controls);
+            var status = shown.getClass().getDeclaredField("status");
+            status.setAccessible(true);
+            return ((Map<java.util.UUID, String>) status.get(shown)).getOrDefault(panel, "WAITING");
+        } catch (ReflectiveOperationException e) {
+            return "unknown";
+        }
+    }
+
+    static double or(double value) {
+        return Double.isFinite(value) ? value : 0;
+    }
+
+    /** Runs what {@code made} gives to its end as {@code helper}'s test. */
+    static void run(GameTestHelper helper, Supplier<UnitRun<?>> made) {
+        String[] failure = {null};
+        boolean[] done = {false};
+        UnitRun<?>[] run = {null};
+        try {
+            run[0] = made.get();
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("unit_run build failed", e);
+        }
+        helper.startSequence().thenWaitUntil(() -> {
+            if (failure[0] == null && !done[0]) try {
+                done[0] = run[0].tick();
+                failure[0] = run[0].failure;
+            } catch (RuntimeException e) {
+                failure[0] = e.toString();
+                IChemE.LOGGER.error("unit_run step failed", e);
+            }
+            helper.assertTrue(failure[0] != null || done[0], "Waiting for the plant");
+        }).thenExecute(() -> {
+            var r = run[0];
+            if (r != null) {
+                if (failure[0] != null && r.rig.setAt() >= 0) {
+                    r.log(r.rig.plant.world.onlineTick());
+                    r.summary(r.rig.plant.world.onlineTick());
+                }
+                IChemE.LOGGER.info("unit_run {} over phase={} reports={} reached={} failure={}", r.unit, r.phase, r.reports, r.reached, failure[0]);
+                r.rig.plant.world.observe(null);
+                r.rig.plant.release();
+            }
+            helper.assertTrue(failure[0] == null, failure[0]);
+        }).thenSucceed();
+    }
+
+    /** The unit {@code made} built and joined, its controls cabled, nothing set. */
+    static void joins(GameTestHelper helper, Supplier<HydroUnitRig> made) {
+        String[] failure = {null};
+        HydroUnitRig[] rig = {null};
+        int[] ticks = {0};
+        try {
+            rig[0] = made.get();
+        } catch (RuntimeException e) {
+            failure[0] = "build: " + e.getMessage();
+            IChemE.LOGGER.error("unit_run build failed", e);
+        }
+        helper.startSequence().thenWaitUntil(() -> {
+            if (failure[0] == null) try {
+                if (rig[0].ready()) return;
+                if (++ticks[0] > BUILD_PATIENCE) failure[0] = "still waiting for " + rig[0].missing();
+            } catch (RuntimeException e) {
+                failure[0] = e.toString();
+                IChemE.LOGGER.error("unit_run step failed", e);
+            }
+            helper.assertTrue(failure[0] != null, "Waiting for the plant");
+        }).thenExecute(() -> {
+            if (failure[0] == null) failure[0] = rig[0].unjoined();
+            if (rig[0] != null) {
+                IChemE.LOGGER.info("unit_run joined ticks={} units={} lines={} valves={} pipes={} box={} failure={}", ticks[0], rig[0].units.size(), rig[0].lines.size(), rig[0].valves.size(), rig[0].plant.devices.size(), rig[0].footprint(), failure[0]);
+                rig[0].plant.release();
+            }
+            helper.assertTrue(failure[0] == null, failure[0]);
+        }).thenSucceed();
+    }
+}

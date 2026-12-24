@@ -352,10 +352,11 @@ for 1,200 ticks and back, no bed over 420 °C.
    the same layers would both match, and both plants would be built. The new one has three layers of dirt where the other has two. A test checks
    that no two of our presets encode to the same settings.
 3. New `testworld/ReactionTestWorld`, registered in `IChemE` beside the other: on a fresh world of its preset it sets the world up, builds the units
-   from a list, places a process simulator for each at spawn, and starts them one after the other. Each is built in its own try, so one fault leaves
-   the others. `ColumnTestWorld` lends its helpers (preset match, world rules, spawn, simulator) with the preset as a parameter, its behaviour
+   from a list, places a process simulator for each at spawn, and puts each unit's settings in, all at once, as soon as the engine has bound its
+   blocks. No start is scripted (owner, 2026-12-24): the units come up side by side by their own controls (`CONTROL_SCHEME.md`). Each is built in its
+   own try, so one fault leaves the others. `ColumnTestWorld` lends its helpers (preset match, world rules, spawn, simulator) with the preset as a parameter, its behaviour
    unchanged. A later reaction unit is one more entry in the list.
-4. Own saved flag `icheme_reaction_test_world`, format 1: built, each unit's start by name, forced chunks. A new row in `FORMATS.md`. No existing
+4. Own saved flag `icheme_reaction_test_world`, format 1: built, forced chunks. A new row in `FORMATS.md`. No existing
    saved format changes.
 5. Placing, north up, each box's size known after its own package:
 
