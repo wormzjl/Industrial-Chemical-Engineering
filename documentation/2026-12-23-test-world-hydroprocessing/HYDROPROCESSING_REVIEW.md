@@ -1371,7 +1371,9 @@ fuel oil 2.4 and 2.3 ppm, in the gas 0.002 %.
   5,000 ticks. A feed/effluent exchanger feeds its heat back, so a reading can go on rising after a move that should cool it; the law drops an answer against its action and keeps its gain. The marks do not cover feed 2, so the review passes all the same.
 - **Interlock.** The oil returns once the loop has given its hydrogen for 600 ticks. One tick's surge let it back before, and a bed ran to 425 °C.
 - **Regression found.** `e83fbe4bf` stops K-401 at the first oil (2,397 kW, then trips) and a bed runs to 431 °C; `272a67929` does not. With the engine thread.
-- **Not run:** `review-hydro-residue-aged` on this tree.
+- **Aged catalyst** (`review-hydro-residue-aged`, the same tree with form R, the inlet 8 K under the sheet's): passes. It stands from tick 28,482; five reports, the last three good: sulfur removed 95.4 to 95.8 %, vanadium 75.1 to 76.4 %, oils of
+  the feed 98.5 to 99.0 %; the hottest bed 404 °C and D-401 330 °C at any time. The first two reports miss on vanadium alone, 73.0 and 73.5 %, as the start's oil washes out.
+- **Picks** of this branch since `699256d14`: 847 names, 4,011 tests, 2 failed, both red before (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
