@@ -2,6 +2,7 @@ package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
+import com.wormzjl.icheme.testworld.HydroUnitStart;
 import com.wormzjl.icheme.testworld.ReactionTestWorld;
 import com.wormzjl.icheme.testworld.ReactionTestWorld.Built;
 import net.minecraft.core.BlockPos;
@@ -28,17 +29,14 @@ public final class ReactionReviewWorld {
 
     /** Ticks the units may take to stand and their stations to cable: the sockets bind and the queued fittings commit within a few seconds. */
     private static final int BUILD_PATIENCE = 2400;
-    /**
-     * Online ticks of the first unit's process the waiting units are watched over, and the solves one of them may take in it. A waiting unit passes nothing, but its two networks at a
-     * purifier's or a reactor's ports are solved once a cycle, a step each: their intervals differ in length and so never certify (fault 39). Built alone, unfitted, a unit takes the same.
-     */
-    private static final int WATCHED = 2400, IDLE = 240;
+    /** Online ticks the fitted units are watched over before anything is started, and the solves one of them may take in it: a plant that stands idle rests. */
+    private static final int WATCHED = 2400, IDLE = 24;
     /** Online ticks between two reports. */
     private static final int REPORT = 600;
 
     /**
-     * The world's first load: every unit built, fitted and its Control station cabled from the first ticks on; then {@link #WATCHED} ticks of the
-     * first unit's process, and what the others take of the solver meanwhile, by network.
+     * The world's first load up to the process: every unit built, fitted by its start's first steps and its Control station cabled, side by side; then
+     * {@link #WATCHED} ticks with nothing started, and what each network takes of the solver meanwhile.
      */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-build")
     public static void theReactionWorldsUnitsStand(GameTestHelper helper) {
@@ -47,20 +45,27 @@ public final class ReactionReviewWorld {
         int[] ticks = {0};
         long[] stood = {-1};
         var units = build(helper, failure);
-        var ended = new LinkedHashMap<Built<?>, Boolean>();
-        if (failure[0] == null) ReactionTestWorld.start(units, true, ended::put);
+        var fitted = new HashSet<Built<?>>();
+        var fits = new LinkedHashMap<Built<?>, HydroUnitStart>();
+        for (var unit : units) fits.put(unit, new HydroUnitStart(unit.unit.name(), unit.rig, unit.steps().subList(0, ReactionTestWorld.FITTING), true, reached -> {
+            if (!reached) failure[0] = unit.unit.name() + " was not fitted";
+            fitted.add(unit);
+            ReactionTestWorld.cable(unit);
+        }));
         helper.startSequence().thenWaitUntil(() -> {
             if (failure[0] == null) {
                 var first = units.getFirst().rig;
                 long now = first.plant.world.onlineTick();
                 first.book();
-                if (!ended.isEmpty()) failure[0] = "a start ended: " + ended.keySet().stream().map(u -> u.unit.name()).toList();
-                else if (stood[0] < 0) {
-                    if (units.stream().allMatch(u -> u.cabled() && u.fitted())) {
+                fits.forEach((unit, start) -> {
+                    if (!fitted.contains(unit)) start.tick();
+                });
+                if (stood[0] < 0) {
+                    if (units.stream().allMatch(u -> u.cabled() && fitted.contains(u))) {
                         stood[0] = now;
                         first.work.clear();
                     } else if (++ticks[0] > BUILD_PATIENCE)
-                        failure[0] = "still waiting for " + units.stream().filter(u -> !u.cabled() || !u.fitted()).map(u -> u.unit.name() + (u.fitted() ? "'s Control station" : ": " + u.rig.missing())).toList();
+                        failure[0] = "still waiting for " + units.stream().filter(u -> !u.cabled() || !fitted.contains(u)).map(u -> u.unit.name() + (fitted.contains(u) ? "'s Control station" : ": " + u.rig.missing())).toList();
                 } else if (now - stood[0] >= WATCHED) return;
             }
             helper.assertTrue(failure[0] != null, "Waiting for the units");
@@ -68,7 +73,6 @@ public final class ReactionReviewWorld {
             var wrong = new ArrayList<String>();
             if (failure[0] != null) wrong.add(failure[0]);
             else wrong.addAll(loads(units));
-            ReactionTestWorld.start(List.of(), true, ended::put);
             for (var unit : units) {
                 var open = failure[0] == null ? unit.rig.unjoined() : null;
                 if (open != null) wrong.add(unit.unit.name() + ": " + open);
@@ -80,7 +84,7 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** What each network did since the units stood, logged with the unit it lies in; the units past the first that took more than {@link #IDLE} solves. */
+    /** What each network did since the units stood, logged with the unit it lies in; the units that took more than {@link #IDLE} solves. */
     private static List<String> loads(List<Built<?>> units) {
         var world = units.getFirst().rig.plant.world;
         var out = new ArrayList<String>();
@@ -99,7 +103,7 @@ public final class ReactionReviewWorld {
         }
         for (int i = 0; i < solves.length; i++) {
             IChemE.LOGGER.info("reaction_review load unit={} solves={} in {} ticks", units.get(i).unit.name(), solves[i], WATCHED);
-            if (i > 0 && solves[i] > IDLE) out.add(units.get(i).unit.name() + " took " + solves[i] + " solves while it waited");
+            if (solves[i] > IDLE) out.add(units.get(i).unit.name() + " took " + solves[i] + " solves standing idle");
         }
         return out;
     }

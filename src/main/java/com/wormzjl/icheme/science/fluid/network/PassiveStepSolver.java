@@ -163,7 +163,9 @@ public final class PassiveStepSolver {
     /** The interval at work, counted ({@link #startInterval}). */
     private long interval;
     /** An interval begins: a curve sampled in an earlier one serves only the state it was sampled at ({@link #standsFor}). */
-    void startInterval(){interval++;phasesRefused.clear();shutFailed=Double.POSITIVE_INFINITY;}
+    void startInterval(){interval++;phasesRefused.clear();startsAnew();}
+    /** The step loop starts again from another state of the same time ({@link JunctionCrystals#settle}): what a second start failed at was of the state before. */
+    void startsAnew(){shutFailed=Double.POSITIVE_INFINITY;}
     /** The nodes in which this interval refused a phase its pass's check had proposed: the next step asks what such a fitting holds, however
      * little its mixture has moved ({@link StartSeeds#near}). One that stood on its phase line was refused the same phase in every step. */
     private final Set<Long> phasesRefused=new HashSet<>();
@@ -566,6 +568,9 @@ public final class PassiveStepSolver {
         // At exactly its setpoint a regulating valve may carry positive flow and throttling head. Re-closing it at
         // every substep creates a different branch that must converge before it can reopen, coupled to phase draws.
         // This seed is passed per attempt by the interval controller; the carried modes can include failed trials.
+        // A point carried without modes to go with it is the rate-only solve's of a cold start: its valves come along with its flows. Laid out open at
+        // flows that had them on their sets, 13 of them went back one pass at a time (batch 2026-12-23-test-world-hydroprocessing, fault 60).
+        if(acceptedEndpointModes==null&&carryModes&&!needsBalance(graph))acceptedEndpointModes=carry.modes();
         if(acceptedEndpointModes!=null) {
             if(acceptedEndpointModes.size()!=graph.pipes().size())throw new IllegalArgumentException("Accepted endpoint mode count differs from graph");
             double[] bound=null;
@@ -648,7 +653,7 @@ public final class PassiveStepSolver {
             relieveSealedPockets(graph,modes,boundaryClosed);
             BalanceStart.Start start;
             if(balanceFor==inputGraph&&balanceCache!=null&&Arrays.equals(balanceClosedFor,boundaryClosed))start=balanceCache;
-            else{start=balance.balanceStart(graph,modes,boundaryClosed,keep,checkpoint);balanceFor=inputGraph;balanceCache=start;balanceClosedFor=boundaryClosed.clone();}
+            else{start=balancedOnSets(graph,modes,boundaryClosed,keep,checkpoint);balanceFor=inputGraph;balanceCache=start;balanceClosedFor=boundaryClosed.clone();}
             graph=start.graph();balanceLawFlows=start.lawFlows();
             for(int i=0;i<modes.size();i++)modes.set(i,start.modes().get(i));
             carry=carry.withoutFlows();
@@ -819,7 +824,8 @@ public final class PassiveStepSolver {
                 // to regulation from its own point or the balance's, a new start for its key (PassRecord).
                 // Fault 58 of batch 2026-12-23-test-world-hydroprocessing: a fitting whose phases' equilibrium Newton stalled on starts
                 // again from its own flash (PhaseActiveSet.stalled), before a flow valve is taken for what has no root.
-                if(changedSeeds==null)changedSeeds=phaseSet.stalled(equations,failure.lastVariables(),seeds,unstalled,checkpoint);
+                // A pass of its own key, as an allowed restart is: under the failed pass's it would take the one retry that key has.
+                if(changedSeeds==null){changedSeeds=phaseSet.stalled(equations,failure.lastVariables(),seeds,unstalled,checkpoint);if(changedSeeds!=null)restarts++;}
                 if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
@@ -2831,6 +2837,23 @@ public final class PassiveStepSolver {
             states.add(at==null?own:at);
         }
         return new Mint(states,placeholders,flows,devices.shut(built));
+    }
+    /**
+     * The balance a cold start takes, its flow valves where it leaves them: one whose balance passes more than its set regulates, one that regulated
+     * short of its set stands open, and the network balances again from the point it reached, the mint's rule ({@link #mint}) at a start. All of them
+     * wide open, twelve valves of a hydrocracker's first oil stood far over their sets, one at 84 kg/s for 0.0066, and each went back in a pass
+     * of its own (batch 2026-12-23-test-world-hydroprocessing, fault 60). A round that does not balance keeps the one before it.
+     */
+    private BalanceStart.Start balancedOnSets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint) {
+        var start=balance.balanceStart(graph,modes,boundaryClosed,keep,checkpoint);
+        for(int round=0;round<MINT_ROUNDS;round++) {
+            var moved=new ArrayList<>(start.modes());
+            if(!devices.heldToTheirSets(start,moved,boundaryClosed,constants.standing))break;
+            var next=balance.balanceStart(start.graph(),moved,boundaryClosed,keep,checkpoint,graph);
+            if(start.converged()&&!next.converged())break;
+            start=next;
+        }
+        return start;
     }
     /** Writes to {@code flows} what {@code start} carries on each connection whose sets converged. */
     private static void balancedFlows(BalanceStart.Start start,double[] flows){for(int e=0;e<flows.length;e++)if(start.balanced()[e])flows[e]=start.transported()[e];}

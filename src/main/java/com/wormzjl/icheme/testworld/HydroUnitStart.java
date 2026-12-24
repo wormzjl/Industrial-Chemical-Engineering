@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
@@ -42,24 +41,14 @@ public final class HydroUnitStart {
     }
 
     /**
-     * The steps that bring a compressor to its flow behind a gas purifier: 1/32 of it, then twofold. A purifier opens its feed twofold a cycle once its
-     * product is taken, and gives nothing before: asked for its whole flow at once the compressor starves, runs up to its highest speed and trips on the
-     * first full gas. The purifier overshoots its share, too, before it falls back to what its line takes, and a step taken on that spike starves the next.
-     * So each step waits until the compressor takes its share and the purifier gives that and no more, over {@link #STANDS} ticks on end.
+     * The step that starts {@code compressor} on its flow. Its gas stands before it: a drum's, or a purifier's stock of product.
      *
-     * @param drive  sets the compressor to a share of its flow; called once a step
-     * @param driven the share the compressor takes
-     * @param given  the purifier's product, as a share of what the compressor takes at its whole flow
+     * @param hold   sets its drive on its flow
+     * @param driven the share of its flow it takes
      * @param ready  what else has to stand: the loop's pressure
      */
-    public static List<Step> compressorBehindPurifier(DoubleConsumer drive, DoubleSupplier driven, DoubleSupplier given, BooleanSupplier ready, Supplier<String> missing, HydroUnitRig rig, int patience) {
-        var out = new ArrayList<Step>();
-        for (int part = 32; part >= 1; part /= 2) {
-            double share = 1.0 / part;
-            out.add(new Step("recycle compressor on " + (part == 1 ? "" : "1/" + part + " of ") + "its flow", () -> drive.accept(share), standing(rig, () -> driven.getAsDouble() >= REACHED * share
-                    && given.getAsDouble() >= REACHED * share && given.getAsDouble() <= SETTLED * driven.getAsDouble() && ready.getAsBoolean()), missing, given, patience));
-        }
-        return out;
+    public static Step compressorOnFlow(String compressor, Runnable hold, DoubleSupplier driven, BooleanSupplier ready, Supplier<String> missing, HydroUnitRig rig, int patience) {
+        return new Step(compressor + " on its flow", hold, standing(rig, () -> driven.getAsDouble() >= REACHED && ready.getAsBoolean()), missing, driven, patience);
     }
 
     /** Whether {@code stands} has held for {@link #STANDS} online ticks on end; asked each tick. */
@@ -73,9 +62,9 @@ public final class HydroUnitStart {
         };
     }
 
-    /** Three cycles of a unit: its readings are a cycle's. The share of its asked flow a machine has reached it at, and what a settled purifier gives at most over what is taken. */
+    /** Three cycles of a unit: its readings are a cycle's. The share of its asked flow a machine has reached it at. */
     private static final int STANDS = 300;
-    private static final double REACHED = .95, SETTLED = 1.15;
+    private static final double REACHED = .95;
 
     private final String unit;
     private final List<Step> steps;

@@ -29,6 +29,8 @@ import org.jetbrains.annotations.Nullable;
 abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut.Booking<N>, U extends LoggedUnitCut.Unit<N, E, U>> extends UnitCut {
     /** The window, online ticks, over which an account's arrival and gift rates are read (longer than any slice and four cycles). */
     static final long RATE_TICKS = 400;
+    /** How far back a held line's log is kept for its retry, ticks: five minutes of online time. */
+    static final long HELD_TICKS = 6000;
 
     /** A unit's facts as this class reads and changes them. */
     interface Unit<N, E, U> {
@@ -349,7 +351,10 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     private PortPlan planned(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         var r = topology.active().get(p.unit());
         if (!p.generator()) {
-            double target = intake(p, r, operation().nextCycle(p.unit()) - CYCLE_TICKS);
+            // As of the slice's own start where that is before the last cycle: a held line's, whose unit went on meanwhile. Its account then
+            // moved nothing, which closes the valve ({@link #room}), and the retry was of a plant with every inlet shut, a harder solve
+            // than the one that was held (fault 59 of batch 2026-12-23-test-world-hydroprocessing).
+            double target = intake(p, r, Math.min(operation().nextCycle(p.unit()), PortAccounts.cycleAfter(start)) - CYCLE_TICKS);
             return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
@@ -483,12 +488,17 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /**
      * Drops the entries of {@code p}'s log no plan can ask for again: a cycle runs once every port has booked through its tick,
      * so every later plan reads the accounts as of the last cycle or after it, and their rates over the window before that. A
-     * line at rest plans nothing, so what it last planned says nothing of what may go.
+     * line at rest plans nothing, so what it last planned says nothing of what may go. A held line's cycles do not wait for it, and
+     * its retry plans from where it stands: its entries stay as far back as that, {@link #HELD_TICKS} at most.
      */
     final void prune(UnitPorts.Port<N> p) {
         var log = logs.get(p);
         long next = operation().nextCycle(p.unit());
-        if (log != null && next != Long.MAX_VALUE) PortAccounts.keep(log, E::end, next - CYCLE_TICKS - RATE_TICKS);
+        if (log == null || next == Long.MAX_VALUE) return;
+        Long island = owner.apply(p.id());
+        long read = next - CYCLE_TICKS, held = island == null ? Long.MAX_VALUE : coordinator.heldFrom(island);
+        if (held < read) read = Math.max(PortAccounts.cycleAfter(held) - CYCLE_TICKS, read - HELD_TICKS);
+        PortAccounts.keep(log, E::end, read - RATE_TICKS);
     }
 
     /** A unit no longer registered as one leaves with its accounts and contents, booked as destroyed. */

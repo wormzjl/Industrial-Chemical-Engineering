@@ -18,10 +18,10 @@ import org.jetbrains.annotations.Nullable;
  * <li>PRODUCT: a generator at the set pressure;</li>
  * <li>REGENERATION_OUTLET, the off gas: a generator at {@link PurifierTable#offGasPressure}.</li>
  * </ul>
- * The cycle ({@link PurifierOperation}) splits the whole feed account into the two outlets'. The feed's valve is what holds them: it opens
- * by {@link #OPENING} a cycle while both lines take what they are given, and holds the fuller account at {@link #HELD} cycles of what its
- * line takes where one takes less ({@link #intake}). So a compressor that takes less than the unit gives throttles the feed, the vessel
- * the gas comes from rises, and the purge valve there opens.
+ * The cycle ({@link PurifierOperation}) splits the whole feed account into the two outlets'. The product's account is the unit's stock, as a
+ * pressure swing unit's product drum: the feed's valve makes up what the product's line took and keeps the stock at its size ({@link #intake}).
+ * So a compressor finds gas when it starts, and one that takes less than the unit gives throttles the feed: the vessel the gas comes from
+ * rises, and the purge valve there opens.
  */
 public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, PurifierUnit.Entry, PurifierUnit> {
     /** A nozzle of a purifier, in its accounts' order, by the role of the shape's nozzle: the first, second and third {@code BULK} port. */
@@ -43,12 +43,13 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
         }
     }
 
-    /** The feed's valve asks at most this many times what the last cycle brought, and at least this much where that is less, kg/s: it opens over some cycles, as a valve does. */
-    static final double OPENING = 2, FIRST = .01;
-    /** An outlet's line takes what it is given where it took at least this share of it. */
-    static final double TAKEN = .98;
-    /** The cycles of its line's flow an outlet's account is held at after a credit, over the {@link #MOST_HELD} at which the outlet offers more than that; and the cycles over which it is brought there. */
-    static final double HELD = 3, RETURN = 4;
+    /**
+     * The share of its beds' volume that holds product gas, and the temperature it is counted at, K: the stock the unit keeps ({@link #intake}). U-300's is
+     * some 20 s of its recycle compressor's flow, so a compressor finds its gas there when it starts.
+     */
+    static final double STOCK = .2, STOCK_KELVIN = 298.15;
+    /** The cycles over which the feed brings the product's stock back to its size. */
+    static final double RETURN = 4;
 
     static final UnitPorts.Kind<Nozzle> KIND = new UnitPorts.Kind<>("purifier", List.of(Nozzle.values()), PurifierCut::cut, PurifierCut::pressure, null);
 
@@ -119,27 +120,26 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
 
     // ---------------- the feed's valve ----------------
 
+    /** The feed that makes what the product's line took over the last cycle, and brings the product's stock back to its size; less where the off gas or the feed's own account backs up. */
     @Override double intake(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long cycle) {
         if (!cut(r) || !(r.spec().purifier().productSet() > 0)) return 0;
-        double brought = flow(p, cycle, true), most = Math.max(FIRST, OPENING * brought);
-        double taken = flow(p, cycle, false);
-        for (var outlet : List.of(Nozzle.PRODUCT, Nozzle.REGENERATION_OUTLET)) most = Math.min(most, allowed(portOf(p.unit(), outlet), cycle, taken));
+        var product = portOf(p.unit(), Nozzle.PRODUCT);
+        double fed = flow(p, cycle, false), made = flow(product, cycle, true), share = fed > 0 && made > 0 ? made / fed : 1;
+        var moles = asOf(p.unit(), Nozzle.PRODUCT, cycle).moles();
+        double most = (flow(product, cycle, false) + (stock(r.spec(), moles) - mass(moles)) / (RETURN * time.seconds(CYCLE_TICKS))) / share;
         // A unit whose table was refused takes nothing from its account: the account's own room then closes the valve.
-        return Math.max(0, most) * room(p.unit(), p.nozzle(), cycle);
+        return Math.max(0, most) * room(p.unit(), p.nozzle(), cycle) * room(p.unit(), Nozzle.REGENERATION_OUTLET, cycle);
     }
 
-    /**
-     * The feed outlet {@code p} allows from the cycle at {@code t} on, kg/s, {@code taken} being what the feed's account gave that cycle,
-     * kg/s; no bound where its line took all it was given over the last cycle. Else its line takes less than the unit makes: the feed that makes
-     * what it takes, and brings its account to {@link #HELD} cycles of that.
-     */
-    private double allowed(UnitPorts.Port<Nozzle> p, long t, double taken) {
-        double seconds = time.seconds(CYCLE_TICKS), held = massAsOf(p.unit(), p.nozzle(), t);
-        double offered = outflow(p, t - 1).rate(), gave = flow(p, t, false);
-        if (!(held > TRACE_KG) || !(offered > 0) || gave >= TAKEN * offered) return Double.POSITIVE_INFINITY;
-        double made = flow(p, t, true), share = taken > 0 && made > 0 ? made / taken : 1;
-        return (gave + (HELD * seconds * gave - held) / (RETURN * seconds)) / share;
+    /** The product a purifier of {@code spec} keeps, kg, of the gas its account holds ({@code moles}); of hydrogen before it holds any. */
+    private double stock(FluidDeviceSpec spec, double[] moles) {
+        double held = 0;
+        for (double n : moles) held += n;
+        double weight = held > 0 ? mass(moles) / held : HYDROGEN_WEIGHT;
+        return STOCK * spec.volume() * spec.purifier().productSet() / (GAS_CONSTANT * STOCK_KELVIN) * weight;
     }
+
+    private static final double HYDROGEN_WEIGHT = 2.016e-3, GAS_CONSTANT = 8.314462618;
 
     /**
      * Account {@code p}'s flow over the cycle that ends at {@code t}, kg/s: what its line brought ({@code arrival}) an inlet or the cycle at

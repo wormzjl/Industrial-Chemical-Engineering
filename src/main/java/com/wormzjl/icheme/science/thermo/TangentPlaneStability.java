@@ -191,7 +191,8 @@ public final class TangentPlaneStability {
      * {@link #test(double, double, double[], TrialFilter, Workspace)} of one product of a split. The products of a converged
      * split have one tangent plane, so each asks the same question from other starts: a trial that comes to another product
      * ({@code others}, the first {@code otherCount}) has found nothing new and ends there, as one at the trivial solution does,
-     * and the trials that start from a pure compound, which are the same for every product, run where {@code first}.
+     * and the trials that start from a pure compound, which are the same for every product, run where {@code first}. With a
+     * {@code filter} they run for every product: it judges what a trial comes to by the product it started from.
      *
      * @param filter may be {@code null}
      * @param others mole amounts of the split's other products over the kernel's basis, read during the call only
@@ -200,7 +201,7 @@ public final class TangentPlaneStability {
                           boolean first, TrialFilter filter, Workspace workspace) {
         Objects.requireNonNull(workspace, "workspace");
         workspace.siblings(others, otherCount);
-        workspace.pureTrials = first;
+        workspace.pureTrials = first || filter != null;
         try {
             return run(temperatureKelvin, pressurePascal, product, filter, false, workspace);
         } finally {

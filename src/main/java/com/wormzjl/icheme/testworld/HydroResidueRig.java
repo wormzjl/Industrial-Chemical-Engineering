@@ -282,10 +282,6 @@ public final class HydroResidueRig extends HydroUnitRig {
         cascade(BYPASS, "feed 2", FEED_PREHEAT, BYPASS_MOST, 53, 14);
     }
 
-    /** The product X-401 may give over what K-401 takes (at its lowest speed more than a small share), and the online ticks a step of its start stands before the next: three of its cycles. */
-    private static final double SETTLED = 1.15;
-    private static final int STANDS = 300;
-    private long standsSince = Long.MAX_VALUE;
     /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and {@link #PRODUCT_PRESSURE}, its 4.10 kg/s of distillate. */
     static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
     /**
@@ -454,18 +450,9 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("the hot gas swept out, the purifier's product line at pressure", () -> {
         }, () -> pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE && drumTemperature() <= COLD_TEMPERATURE + WITHIN && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE,
                 this::status, () -> -drumTemperature(), PATIENCE));
-        // As U-300's: the purifier opens twofold a cycle, so the compressor is raised by the same factor, each time the purifier gives the share. It gives more than the
-        // share before its product's line is full and it falls back to what the line takes, so a step waits until it has stood at the share. The oil waits for the whole.
-        for (int part = 32; part >= 1; part /= 2) {
-            double share = 1.0 / part;
-            boolean first = part == 32;
-            out.add(new HydroUnitStart.Step(first ? "wash water on, recycle compressor on 1/32 of its flow" : part == 1 ? "recycle compressor on its flow" : "recycle compressor on 1/" + part + " of its flow", () -> {
-                drive(COMPRESSOR, share * RECYCLE_VOLUME, true);
-                if (first) flow(WASH_WATER, WASH_KILOGRAMS);
-            }, () -> steady(driven(COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && purified(PURIFIER) >= REACHED * share * streams.get(RECYCLE).mass()
-                    && purified(PURIFIER) <= SETTLED * driven(COMPRESSOR) / RECYCLE_VOLUME * streams.get(RECYCLE).mass() && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE),
-                    this::status, () -> purified(PURIFIER), PATIENCE));
-        }
+        out.add(new HydroUnitStart.Step("wash water on", () -> flow(WASH_WATER, WASH_KILOGRAMS), () -> true, this::status, null, PATIENCE));
+        out.add(HydroUnitStart.compressorOnFlow("recycle compressor", () -> drive(COMPRESSOR, RECYCLE_VOLUME, true), () -> driven(COMPRESSOR) / RECYCLE_VOLUME,
+                () -> linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE, this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, the hydrogen nozzle at its flow", () -> {
             flow(MAKEUP, makeupKilograms());
             makeup(MAKEUP, makeup());
@@ -559,16 +546,6 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The share of methane, ethane and propane in the cold separator's gas, by moles. */
     public double lightShare() {
         return gasShare(COLD_SEPARATOR, "Methane") + gasShare(COLD_SEPARATOR, "Ethane") + gasShare(COLD_SEPARATOR, "Propane");
-    }
-
-    /** Whether {@code stands} has held for {@link #STANDS} online ticks, asked each tick. */
-    private boolean steady(boolean stands) {
-        long now = plant.world.onlineTick();
-        if (!stands) standsSince = Long.MAX_VALUE;
-        else if (standsSince == Long.MAX_VALUE) standsSince = now;
-        if (!stands || now - standsSince < STANDS) return false;
-        standsSince = Long.MAX_VALUE;
-        return true;
     }
 
     /** The hydrogen sulfide in the gas K-401 takes: the share X-401's product carries, by moles, from its page's readings; NaN while it passes none. */

@@ -597,11 +597,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
             flow(WASH_WATER, WASH_KILOGRAMS);
             flow(WASH_WATER_2, WASH_KILOGRAMS_2);
         }, () -> true, this::status, null, PATIENCE));
-        // K-502's suction is D-503 itself: what it takes is what it is given.
-        out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(CRACKER_COMPRESSOR, share * CRACKER_VOLUME, true), () -> driven(CRACKER_COMPRESSOR) / CRACKER_VOLUME, () -> driven(CRACKER_COMPRESSOR) / CRACKER_VOLUME,
-                this::filled, this::status, this, PATIENCE));
-        out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(TREATER_COMPRESSOR, share * TREATER_VOLUME, true), () -> driven(TREATER_COMPRESSOR) / TREATER_VOLUME, () -> product(PURIFIER) / streams.get(RECYCLE).mass(),
-                this::filled, this::status, this, PATIENCE));
+        out.add(HydroUnitStart.compressorOnFlow("the cracker's compressor", () -> drive(CRACKER_COMPRESSOR, CRACKER_VOLUME, true), () -> driven(CRACKER_COMPRESSOR) / CRACKER_VOLUME, this::filled, this::status, this, PATIENCE));
+        out.add(HydroUnitStart.compressorOnFlow("the treater's compressor", () -> drive(TREATER_COMPRESSOR, TREATER_VOLUME, true), () -> driven(TREATER_COMPRESSOR) / TREATER_VOLUME, this::filled, this::status, this, PATIENCE));
         // The filling heats D-501's gas by compression, and the surplus enters behind the drum: only the loop's own flow, washed and cooled, sweeps it.
         out.add(new HydroUnitStart.Step("the hot gas swept out of D-501", () -> {
         }, () -> cold(TREATER_SEPARATOR), this::status, () -> -kelvin(TREATER_SEPARATOR), PATIENCE));

@@ -40,7 +40,7 @@ import java.util.function.Supplier;
  * The world type "IChemE reaction test" (batch 2026-12-23-test-world-hydroprocessing, P7; owner, 2026-12-23: the hydroprocessing
  * units in one world of their own, apart from the column test world): a superflat creative world ({@code
  * data/icheme/worldgen/world_preset/reaction_test.json}) in which the units of {@link #UNITS} are built on the world's first load
- * and started one after the other. A further unit is one more entry of that list.
+ * and started side by side. A further unit is one more entry of that list.
  *
  * <p>Plan view, north up: the spawn, a process simulator for each unit beside it with the unit's sheet; then each unit's Control
  * station ({@link UnitStation}); then the units' boxes in a row, their north edges in line:
@@ -110,7 +110,6 @@ public final class ReactionTestWorld {
         public final Unit<R> unit;
         public final R rig;
         private final @Nullable UnitStation station;
-        private boolean fitted;
 
         private Built(Unit<R> unit, R rig, @Nullable UnitStation station) {
             this.unit = unit;
@@ -128,11 +127,6 @@ public final class ReactionTestWorld {
             return station != null && station.cabled;
         }
 
-        /** Whether its start has fitted it, all but the process itself: joined, its catalyst in, its level controls on. */
-        public boolean fitted() {
-            return fitted;
-        }
-
         /** The sockets its Control station's cable joins, and the names of those that were not bound when it was laid. */
         public int sockets() {
             return station == null ? 0 : station.sockets;
@@ -147,7 +141,8 @@ public final class ReactionTestWorld {
             return station == null ? rig.plant.chunks() : station.site.chunks();
         }
 
-        private List<HydroUnitStart.Step> steps() {
+        /** Its start's steps: the first {@link #FITTING} make it whole, the rest start the process. */
+        public List<HydroUnitStart.Step> steps() {
             return unit.steps().apply(rig);
         }
     }
@@ -292,11 +287,10 @@ public final class ReactionTestWorld {
     // ---- the starts --------------------------------------------------------------------------------------------------------
 
     /**
-     * The starts of {@code units} on the server tick. Every unit is fitted from the first ticks on, side by side: its first {@link #FITTING}
-     * steps, and its Control station's cables. The steps of the process follow one unit after the other, the next once the one before has
-     * ended either way: each unit's first solves have the workers to themselves, and a world closed meanwhile holds whole plants at rest.
-     * At a unit's end its chunks are let go, the players are told, and {@code ended} is told whether its last step was reached.
-     * {@code paced}: {@link HydroUnitStart}'s.
+     * The starts of {@code units} on the server tick, side by side: the units share no line, and a start waits for its own unit's readings
+     * alone. All run after about as long as the slowest takes by itself; one after the other they took the sum of the three (owner,
+     * 2026-12-24). At a unit's end its chunks are let go, the players are told, and {@code ended} is told whether its last step was
+     * reached. {@code paced}: {@link HydroUnitStart}'s.
      */
     public static void start(List<Built<?>> units, boolean paced, BiConsumer<Built<?>, Boolean> ended) {
         running = new Starts(units, paced, ended);
@@ -311,21 +305,16 @@ public final class ReactionTestWorld {
     }
 
     /** The steps each unit's start begins with that make it whole and start nothing: its fittings stand; it is joined, its catalyst in, its level controls on. */
-    private static final int FITTING = 2;
+    public static final int FITTING = 2;
 
     private static final class Starts {
-        /** The units whose start has not ended; the first has its turn. */
+        /** The units whose start has not ended. */
         private final List<Run> runs = new ArrayList<>();
         private final BiConsumer<Built<?>, Boolean> ended;
 
         Starts(List<Built<?>> units, boolean paced, BiConsumer<Built<?>, Boolean> ended) {
             this.ended = ended;
             for (var unit : units) runs.add(new Run(unit, paced));
-        }
-
-        /** Whether {@code run}'s process may start. */
-        private boolean turn(Run run) {
-            return runs.getFirst() == run;
         }
 
         boolean has(String unit) {
@@ -363,11 +352,10 @@ public final class ReactionTestWorld {
                 }
             }
 
-            /** The unit's steps, each noting its name as it begins: a start that has ended no longer says where. The second begins once the first is reached; its turn stands between the fitting and the process. */
+            /** The unit's steps, each noting its name as it begins: a start that has ended no longer says where. The second begins once the first is reached. */
             private List<HydroUnitStart.Step> steps() {
                 var out = new ArrayList<HydroUnitStart.Step>();
                 for (var s : unit.steps()) {
-                    if (out.size() == FITTING) out.add(new HydroUnitStart.Step("its turn", () -> unit.fitted = true, () -> turn(this), () -> "the units before it", null, Integer.MAX_VALUE));
                     boolean first = out.isEmpty();
                     out.add(new HydroUnitStart.Step(s.name(), () -> {
                         step = s.name();
