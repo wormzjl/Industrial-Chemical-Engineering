@@ -1622,3 +1622,21 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
   no more than the account holds of each of its compounds. The new compound waits in the account. An outlet whose log says none (its first credit; a reactor's, which logs masses alone; a tower's) stands idle
   for those ticks as before.
 - **Test:** `PurifierWorldTest.aNewCompoundLeavesTheProductRunning`: 1.980 kg/s before, at least 1.976 in every slice after; components, energy and tags close to 1e-16.
+
+## Fault 45, law kept: the bypass loop runs away when the oil doubles
+
+- **Found (measured by hydro-pc-column, run `u400o`):** with the oil of U-400 doubled in one step feed 2 reached 334 °C for a set of 274 °C and a bed 438 °C. The bypass had closed to 0.77 kg/s while the
+  beds warmed; when the feed passed its set the law waited 300 ticks for the answer to its last move and then opened by 1.2 and 3.2 kg/s only.
+- **Why (read, and seen on a model):** the effluent heats the feed that heats the beds, so the reading grows by itself. The law books that growth as the answer to its own moves, keeps a gain several times too
+  high and so moves too little.
+- **Tried on the model** (feed, exchanger, bed lag 60 to 250 s, bed heat that grows e-fold in 20 to 40 K, 72 starts each) and on the law's benches: a gain halved after an answer against the action; a wait that ends
+  early once the error has grown by 1, 1.25, 1.5 or 2 times; both; with and without the reading's extrapolation. The best forms cut the starts above 330 °C from 29 to 2 through 12 of 72, but
+
+  | Form | Levels that settle | Drifting loads, swing at the 95th percentile |
+  |---|---|---|
+  | The law | 95 % | 8.6 % |
+  | Early end of the wait | 93 % | 17.8 % |
+  | Early end at twice the error | 90 % | 9.0 % |
+  | Early end and gain halved | 68 % | 30.9 % |
+
+- **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.
