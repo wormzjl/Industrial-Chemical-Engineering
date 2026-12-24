@@ -2693,6 +2693,7 @@ Ticks from the world's first tick, factor 4:
 | tick 11,100 | 3.7 s, 4 steps, 0 refused | 42 to 46 s, 22 steps, 15 refused |
 | tick 17,100 | 3.1 s, 4 steps, 0 refused | 28 to 32 s, 7 steps, 4 refused |
 
+- **The game counts the same:** on `49bdff7f5` (run y13, up at 5,701 ticks, no hold) the slice, 48 nodes, took 22 steps and refused 15, as the replay does. Counts, not seconds, compare: other runs shared the machine.
 - Which part of the committed interval does it, its end flows or its pumps' refused inlets (`PassiveIntervalSolver.replayStart`), is not traced. Open, the engine's.
 
 ## Faults 101 and 102: U-400's first hydrogen meets a line full of water (2026-12-25)

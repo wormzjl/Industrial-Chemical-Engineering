@@ -1229,8 +1229,8 @@ public abstract class HydroUnitRig {
     public final Map<Long, long[]> work = new java.util.TreeMap<>();
     private final Map<Long, Long> counted = new HashMap<>();
 
-    /** A solve that took a worker 5 s or more: its network and its nodes, the tick it solved to, its time, s, and whether it was accepted. */
-    public record Slow(long network, int nodes, long tick, double seconds, boolean accepted) {
+    /** A solve that took a worker 5 s or more: its network and its nodes, the tick it solved to, its time, s, whether it was accepted, and then its steps taken and refused (-1 where it was not). */
+    public record Slow(long network, int nodes, long tick, double seconds, boolean accepted, int taken, int refused) {
     }
 
     private static final long SLOW = 5_000_000_000L;
@@ -1246,10 +1246,12 @@ public abstract class HydroUnitRig {
                 continue;
             }
             n[0]++;
-            if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted()));
-            if (m.accepted() && s.lastResult().isPresent()) {
-                n[1] += s.lastResult().get().acceptedSubsteps();
-                n[2] += s.lastResult().get().rejectedSubsteps();
+            var solved = m.accepted() ? s.lastResult() : java.util.Optional.<com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result>empty();
+            if (m.workerNanos() >= SLOW)
+                slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted(), solved.map(r -> r.acceptedSubsteps()).orElse(-1), solved.map(r -> r.rejectedSubsteps()).orElse(-1)));
+            if (solved.isPresent()) {
+                n[1] += solved.get().acceptedSubsteps();
+                n[2] += solved.get().rejectedSubsteps();
             }
         }
     }
