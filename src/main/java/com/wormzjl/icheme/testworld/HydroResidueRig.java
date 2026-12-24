@@ -477,6 +477,11 @@ public final class HydroResidueRig extends HydroUnitRig {
         return tag.equals(COLD_SEPARATOR) ? COLD_LEVEL : LEVEL;
     }
 
+    /** Whether the reactor may take oil: K-401 on its flow and the hydrogen nozzle at its own. Oil on a bed without hydrogen turns to coke. */
+    public boolean oilAllowed() {
+        return driven(COMPRESSOR) >= REACHED * RECYCLE_VOLUME && hydrogenIn() >= REACHED * REACHED * streams.get(HYDROGEN).mass();
+    }
+
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
     public boolean atLevel(String tag) {
         return Math.abs(levelPercent(tag, false) / set(tag) - 1) <= .1;
