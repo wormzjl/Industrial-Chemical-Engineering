@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * The programs of the column test world's controller boxes (batch 2026-12-23-test-world-hydroprocessing, CONTROL_SCHEME.md): one box a
- * drive, let go by itself, the drive standing where its reading is bad, and an alarm that says what the box did. An alarm on a low
+ * drive, let go by itself, the drive standing where its reading is bad, and an alarm that says what the box did; the other boxes only sound. An alarm on a low
  * reading sounds only once the reading has been good, so none stands through a start.
  */
 public final class UnitPermissives {
@@ -22,12 +22,12 @@ public final class UnitPermissives {
 
     /** The basin levels, percent of its operating level, the circulation pump runs above and stops below: the water at the pump's eye. */
     public static final double BASIN_RUNS = 60, BASIN_STOPS = 50;
-    /** The share of its design flow under which a pump passes nothing; the process times, s, it runs so before it stops, and stands before it tries again. */
-    public static final double NO_FLOW = .1, STILL = 120, RESTS = 300;
+    /** The share of its design flow under which a pump passes nothing; the process time, s, it runs so before its alarm sounds; the speed, rpm, over which it runs. */
+    public static final double NO_FLOW = .1, STILL = 120, TURNING = 10;
     /** The desalter's temperatures, K: warm above the one, 110 °C, the least its crude settles well at; cold below the other, 105 °C. */
     public static final double WARM = 383.15, COLD = 378.15;
     /** The alarms' texts. */
-    public static final String BASIN_LOW = "CIRCULATION OFF: BASIN LOW", PUMP_STILL = "PUMP OFF: NO FLOW", DESALTER_COLD = "DESALTER COLD";
+    public static final String BASIN_LOW = "CIRCULATION OFF: BASIN LOW", PUMP_STILL = "NO FLOW", DESALTER_COLD = "DESALTER COLD";
 
     /** Drive {@code driver} runs while the level {@code level} stands: on above {@link #BASIN_RUNS} %, off below {@link #BASIN_STOPS} %. */
     public static ProgramDraft basin(UUID level, long driver) {
@@ -42,30 +42,23 @@ public final class UnitPermissives {
     }
 
     /**
-     * Drive {@code driver} stands for {@link #RESTS} after its pump, whose flow is {@code flow}, passed less than {@code least} kg/s for {@link #STILL} of
-     * running, then tries again: a pump against a shut line heats and wears, and a pump that stands cannot see the line open.
+     * The alarm of a pump whose shaft turns ({@code speed}) and whose flow {@code flow} is under {@code least} kg/s for {@link #STILL}: against a shut
+     * line it wears out in 8 h of process time ({@code Wear.lowFlow}). No trip: one would have to let the pump start without flow, and so try for ever.
      */
-    public static ProgramDraft noFlow(UUID flow, double least, long driver) {
+    public static ProgramDraft noFlow(UUID flow, UUID speed, double least) {
         if (!(least > 0)) throw new IllegalArgumentException("No flow: " + least);
-        var out = ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN);
         return new ProgramDraft(true, List.of(
-                node(new Block.Tag("flow", flow, Dimension.MASS_FLOW), 0, 20),
-                node(new Block.Constant("least", Dimension.MASS_FLOW, least), 0, 70),
-                node(new Compare("still", Compare.Mode.BELOW, 0, false), 110, 30),
-                node(new Block.And("idle"), 220, 40),
-                node(new Timer("short", Timer.Mode.ON_DELAY, STILL), 330, 40),
-                node(new Block.Latch("held"), 440, 50),
-                node(new Timer("rested", Timer.Mode.ON_DELAY, RESTS), 330, 110),
-                node(new Block.Not("runs"), 550, 40),
-                // On at any flow, and bad without a reading: the pump then stands.
-                node(new Compare("reads", Compare.Mode.ABOVE, 0, true), 550, 0),
-                node(new Block.And("on"), 660, 20),
-                new ProgramDraft.Node(new Handle("pump", out.id(), Handle.Fail.VALUE, 0), 770, 20, out),
-                node(new Block.Alarm("alarm", 2, PUMP_STILL), 770, 80)),
-                List.of(new Wire("flow", 0, "still", 0), new Wire("least", 0, "still", 1), new Wire("still", 0, "idle", 0), new Wire("runs", 0, "idle", 1),
-                        new Wire("idle", 0, "short", 0), new Wire("short", 0, "held", 0), new Wire("held", 0, "rested", 0), new Wire("rested", 0, "held", 1),
-                        new Wire("held", 0, "runs", 0), new Wire("held", 0, "alarm", 0),
-                        new Wire("flow", 0, "reads", 0), new Wire("flow", 0, "reads", 1), new Wire("reads", 0, "on", 0), new Wire("runs", 0, "on", 1), new Wire("on", 0, "pump", 0)));
+                node(new Block.Tag("flow", flow, Dimension.MASS_FLOW), 0, 0),
+                node(new Block.Constant("least", Dimension.MASS_FLOW, least), 0, 50),
+                node(new Block.Tag("speed", speed, Dimension.SPEED), 0, 100),
+                node(new Block.Constant("turning", Dimension.SPEED, TURNING), 0, 150),
+                node(new Compare("still", Compare.Mode.BELOW, 0, false), 120, 20),
+                node(new Compare("runs", Compare.Mode.ABOVE, 0, false), 120, 120),
+                node(new Block.And("idle"), 240, 70),
+                node(new Timer("stands", Timer.Mode.ON_DELAY, STILL), 350, 70),
+                node(new Block.Alarm("alarm", 2, PUMP_STILL), 460, 70)),
+                List.of(new Wire("flow", 0, "still", 0), new Wire("least", 0, "still", 1), new Wire("speed", 0, "runs", 0), new Wire("turning", 0, "runs", 1),
+                        new Wire("still", 0, "idle", 0), new Wire("runs", 0, "idle", 1), new Wire("idle", 0, "stands", 0), new Wire("stands", 0, "alarm", 0)));
     }
 
     /** The desalter's temperature {@code temperature} fallen below {@link #COLD} after it was above {@link #WARM}: cold crude settles badly and sends its wash water on. */

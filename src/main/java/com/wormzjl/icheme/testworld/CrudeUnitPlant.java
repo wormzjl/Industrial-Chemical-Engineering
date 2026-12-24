@@ -2325,8 +2325,7 @@ public final class CrudeUnitPlant {
                 failure[0] = "no data port on the " + what + "'s " + (from == null ? "drive" : "casing");
                 return;
             }
-            // The pump's box laid the cable already ({@link #guarded}).
-            if (!guarded) PlantBuilder.lay(plant, List.of(from, to), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
+            PlantBuilder.lay(plant, List.of(from, to), com.wormzjl.icheme.science.equipment.CableMedium.DATA);
             var s = driver.settings();
             plant.world.shafts().queue(new com.wormzjl.icheme.runtime.fluid.ShaftTrains.Configure(driver.id(),
                     new com.wormzjl.icheme.runtime.fluid.ShaftUnit.Settings(true, pumpMode(), s.setPoint(), s.powerLimit(), s.ratio())));
@@ -2647,28 +2646,28 @@ public final class CrudeUnitPlant {
         private boolean circulationHeld;
 
         /**
-         * A controller box of the unit's own ({@link UnitPermissives}): {@code name}, on the reading {@code channel} of {@code read}, beside
-         * {@code beside}; it works the drive of {@code pump}, or none where that is null.
+         * A controller box of the unit's own ({@link UnitPermissives}): {@code name}, beside {@code beside}, on readings of
+         * {@code read}; it works the drive of {@code pump}, or only sounds where that is null. {@code program}: from the reading of a channel's name and the drive.
          */
-        private record Guard(String name, Vessel beside, Vessel read, String channel, @Nullable Vessel pump,
-                             java.util.function.BiFunction<java.util.UUID, Long, com.wormzjl.icheme.client.gui.control.ProgramDraft> program) {}
+        private record Guard(String name, Vessel beside, Vessel read, @Nullable Vessel pump,
+                             java.util.function.BiFunction<java.util.function.Function<String, java.util.UUID>, Long, com.wormzjl.icheme.client.gui.control.ProgramDraft> program) {}
 
         /** The boxes placed, by name. */
         private final Map<String, BlockPos> guards = new java.util.LinkedHashMap<>();
         private boolean guarded;
 
-        /** One box for each drive that nothing else protects, and one for the desalter: the column's own pumps are booked by the column, and a heater's fire follows its coil's flow. */
+        /** The circulation pump's permissive on its basin; an alarm on each pump that a shut line can leave without flow, and on the desalter. The column's own pumps are booked by the column, and a heater's fire follows its coil's flow. */
         private List<Guard> guardList() {
             var out = new ArrayList<Guard>();
-            if (cwPump != null) out.add(new Guard("Basin low level", cwPump, tower, "basin_level", cwPump, UnitPermissives::basin));
+            if (cwPump != null) out.add(new Guard("Basin low level", cwPump, tower, cwPump, (read, driver) -> UnitPermissives.basin(read.apply("basin_level"), driver)));
             if (chargePump != null) out.add(noFlow("Charge pump no flow", chargePump, designFeed()));
             if (washPump != null) out.add(noFlow("Wash pump no flow", washPump, WASH_SHARE * designFeed()));
-            if (desalter != null) out.add(new Guard("Desalter temperature", desalter, desalter, "temperature", null, (reading, none) -> UnitPermissives.desalter(reading)));
+            if (desalter != null) out.add(new Guard("Desalter temperature", desalter, desalter, null, (read, none) -> UnitPermissives.desalter(read.apply("temperature"))));
             return out;
         }
 
         private static Guard noFlow(String name, Vessel pump, double design) {
-            return new Guard(name, pump, pump, "flow_rate", pump, (flow, driver) -> UnitPermissives.noFlow(flow, UnitPermissives.NO_FLOW * design, driver));
+            return new Guard(name, pump, pump, null, (read, none) -> UnitPermissives.noFlow(read.apply("flow_rate"), read.apply("shaft_speed"), UnitPermissives.NO_FLOW * design));
         }
 
         /**
@@ -2693,7 +2692,7 @@ public final class CrudeUnitPlant {
                     ports.add(PlantBuilder.port(plant, g.pump().origin(), CableMedium.DATA));
                     ports.add(drivePort(driver.id()));
                 }
-                if (g.read() != g.pump()) ports.add(PlantBuilder.port(plant, g.read().origin(), CableMedium.DATA));
+                ports.add(PlantBuilder.port(plant, g.read().origin(), CableMedium.DATA));
                 if (ports.contains(null)) return false;
                 all.add(ports);
             }
@@ -2702,10 +2701,10 @@ public final class CrudeUnitPlant {
                 PlantBuilder.lay(plant, all.get(i), CableMedium.DATA);
                 var at = guards.get(g.name());
                 var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) java.util.Objects.requireNonNull(plant.level.getBlockEntity(at));
-                var reading = YardKit.builtIn(java.util.Objects.requireNonNull(PlantBuilder.port(plant, g.read().origin(), CableMedium.DATA)), g.channel());
+                var read = java.util.Objects.requireNonNull(PlantBuilder.port(plant, g.read().origin(), CableMedium.DATA));
                 long driver = g.pump() == null ? 0 : plant.world.shafts().driverOf(fluidId(g.pump())).id();
-                YardKit.program(plant.world, box.identity(), ControlExamples.programFacts(g.program().apply(reading, driver), true), g.name());
-                IChemE.LOGGER.info("review_operation box \"{}\" t={} at={} reads={} drive={}", g.name(), plant.world.onlineTick(), at.toShortString(), g.channel(), driver);
+                YardKit.program(plant.world, box.identity(), ControlExamples.programFacts(g.program().apply(channel -> YardKit.builtIn(read, channel), driver), true), g.name());
+                IChemE.LOGGER.info("review_operation box \"{}\" t={} at={} drive={}", g.name(), plant.world.onlineTick(), at.toShortString(), driver);
             }
             guarded = true;
             return true;

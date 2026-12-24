@@ -177,6 +177,28 @@ class ProgramCompilerTest {
         assertEquals(Signal.state(false), after.published().get("y"), "a latch that was off at the last scan reads off");
     }
 
+    /** One missing reading does not stay in a loop: a latch that holds itself through its delayed wire keeps its state over it. */
+    @Test
+    void aLoopKeepsNoBadSignal() {
+        var blocks = List.<Block>of(new Block.Tag("pv", LEVEL, Dimension.LEVEL), new Block.Constant("limit", Dimension.LEVEL, 1), new Block.Compare("high", Block.Compare.Mode.ABOVE, 0, false),
+                new Block.Toggle("reset"), new Block.Latch("hold"), new Block.Or("either"), new Block.Publish("pub", "y"));
+        var wires = List.of(new Wire("pv", 0, "high", 0), new Wire("limit", 0, "high", 1), new Wire("high", 0, "either", 0), new Wire("hold", 0, "either", 1), new Wire("either", 0, "hold", 0),
+                new Wire("reset", 0, "hold", 1), new Wire("hold", 0, "pub", 0));
+        var compiled = ProgramCompiler.compile(new Program(blocks, wires), CATALOG);
+        var memory = Scan.Memory.EMPTY;
+        var out = new StringBuilder();
+        for (var pv : new Signal[]{Signal.of(0, Dimension.LEVEL), Signal.of(2, Dimension.LEVEL), Signal.bad(Dimension.LEVEL), Signal.of(0, Dimension.LEVEL), Signal.of(0, Dimension.LEVEL)}) {
+            var result = Scan.run(compiled, new Scan.Inputs() {
+                public Signal tag(UUID tag, Dimension asked) { return pv; }
+                public Scan.Regulator regulator() { return SearchLaw.LAW; }
+            }, memory, 1);
+            memory = result.memory();
+            var y = result.published().get("y");
+            out.append(y.good() ? y.on() ? '1' : '0' : '?');
+        }
+        assertEquals("01?11", out.toString());
+    }
+
     @Test
     void aLoopWithTwoMemoryBlocksDelaysOnlyTheFirst() {
         var blocks = List.<Block>of(

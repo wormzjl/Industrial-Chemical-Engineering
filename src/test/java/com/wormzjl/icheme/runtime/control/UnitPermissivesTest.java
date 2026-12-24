@@ -27,6 +27,7 @@ class UnitPermissivesTest {
     private static final UUID BOX = new UUID(0, 2);
     private static final long DRIVE = 7;
     private static final ControlInput LEVEL = ControlInput.builtIn(40, 40, "basin_level", Sensor.Kind.LEVEL, "LEVEL"), FLOW = ControlInput.builtIn(41, 41, "flow_rate", Sensor.Kind.FLOW, "MOVER:OUTLET"),
+            SPEED = ControlInput.builtIn(41, 41, "shaft_speed", Sensor.Kind.SPEED, "SPEED"),
             TEMPERATURE = ControlInput.builtIn(42, 42, "temperature", Sensor.Kind.TEMPERATURE, "DESALTER:TEMPERATURE");
 
     private static final PhysicalFluidTopology.Position CELL = new PhysicalFluidTopology.Position("minecraft:overworld", 7, 64, 0);
@@ -49,17 +50,28 @@ class UnitPermissivesTest {
 
     /** At each of {@code values} of {@code input} (NaN: no reading) the drive's switch, 1 or 0 ({@code -}: none is written), then {@code !} while the alarm {@code text} sounds. */
     private static String runs(ProgramDraft draft, ControlInput input, String text, double... values) {
+        return runs(draft, Map.of(), input, text, values);
+    }
+
+    /** {@link #runs(ProgramDraft, ControlInput, String, double...)} with the other readings {@code steady}. */
+    private static String runs(ProgramDraft draft, Map<ControlInput, Double> steady, ControlInput input, String text, double... values) {
+        var inputs = new HashMap<UUID, ControlInput>();
+        inputs.put(input.instance(), input);
+        steady.keySet().forEach(other -> inputs.put(other.instance(), other));
         var places = new HashMap<String, ProgramFacts.Place>();
         draft.places().forEach((id, at) -> places.put(id, new ProgramFacts.Place(at[0], at[1])));
         var facts = new ProgramFacts(true, draft.program(), places, draft.handles());
-        assertNull(ProgramRun.refusal(PLANT, BOX, facts, Map.of(input.instance(), input)));
+        assertNull(ProgramRun.refusal(PLANT, BOX, facts, inputs));
         var compiled = facts.compile();
         var memory = Scan.Memory.EMPTY;
         var out = new StringBuilder();
         for (double value : values) {
             boolean read = !Double.isNaN(value);
             var reading = new Sensor.Reading(input.instance(), input.kind(), input.channel(), read ? value : 0, read ? value : 0, 100, 100, read ? Instrument.Availability.AVAILABLE : Instrument.Availability.UNAVAILABLE);
-            var result = ProgramRun.run(PLANT, BOX, 7, facts, compiled, Map.of(input.instance(), input), Map.of(input.instance(), reading), memory, 20);
+            var readings = new HashMap<UUID, Sensor.Reading>();
+            readings.put(input.instance(), reading);
+            steady.forEach((other, x) -> readings.put(other.instance(), new Sensor.Reading(other.instance(), other.kind(), other.channel(), x, x, 100, 100, Instrument.Availability.AVAILABLE)));
+            var result = ProgramRun.run(PLANT, BOX, 7, facts, compiled, inputs, readings, memory, 20);
             memory = result.memory();
             out.append(result.writes().isEmpty() ? "-" : ((HandleWrite.Value) result.writes().values().iterator().next()).value() != 0 ? "1" : "0");
             for (var alarm : result.alarms()) {
@@ -77,21 +89,13 @@ class UnitPermissivesTest {
         assertEquals("101", runs(UnitPermissives.basin(LEVEL.instance(), DRIVE), LEVEL, UnitPermissives.BASIN_LOW, 100, Double.NaN, 100));
     }
 
-    /** A pump runs from the build; after 120 s without flow it stands 300 s, then runs again: at once for good where the line is open, for 120 s more where it is not. */
+    /** A pump that turns without flow sounds after 120 s and until its flow is back; not in a start's 60 s, and not where it stands. */
     @Test
-    void aPumpAgainstAShutLineStandsAndTriesAgain() {
-        double[] shut = new double[60];
-        String cycle = runs(UnitPermissives.noFlow(FLOW.instance(), 6, DRIVE), FLOW, UnitPermissives.PUMP_STILL, shut);
-        int first = cycle.indexOf('0'), again = cycle.indexOf("1", first), second = cycle.indexOf('0', again);
-        assertEquals(120 / 20, first, 2, cycle);
-        assertEquals(300 / 20, (again - first) / 2, 2, cycle);
-        assertEquals(120 / 20, second - again, 2, cycle);
-        assertFalse(cycle.substring(0, first).contains("!") || cycle.substring(again, second).contains("!"), cycle);
-        double[] opens = new double[40];
-        java.util.Arrays.fill(opens, 24, 40, 60);
-        assertTrue(runs(UnitPermissives.noFlow(FLOW.instance(), 6, DRIVE), FLOW, UnitPermissives.PUMP_STILL, opens).endsWith("1111111111"));
-        assertEquals("1111111111", runs(UnitPermissives.noFlow(FLOW.instance(), 6, DRIVE), FLOW, UnitPermissives.PUMP_STILL, 0, 0, 0, 0, 60, 0, 0, 0, 0, 60), "a start's or a full product's short stop");
-        assertEquals("1100111", runs(UnitPermissives.noFlow(FLOW.instance(), 6, DRIVE), FLOW, UnitPermissives.PUMP_STILL, 60, 60, Double.NaN, Double.NaN, 60, 60, 60), "no reading, no pump; the loop keeps nothing of it");
+    void aPumpAgainstAShutLineSoundsWhileItTurns() {
+        var draft = UnitPermissives.noFlow(FLOW.instance(), SPEED.instance(), 6);
+        assertEquals("-------!-!--", runs(draft, Map.of(SPEED, 1500.0), FLOW, UnitPermissives.PUMP_STILL, 0, 0, 0, 0, 0, 0, 0, 5, 60, 60));
+        assertEquals("--------", runs(draft, Map.of(SPEED, 1500.0), FLOW, UnitPermissives.PUMP_STILL, 0, 0, 0, 60, 0, 0, 0, 60));
+        assertEquals("----------", runs(draft, Map.of(SPEED, 0.0), FLOW, UnitPermissives.PUMP_STILL, new double[10]));
     }
 
     /** The desalter fills cold in silence and sounds only when it cools after it was warm. */
