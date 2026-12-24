@@ -388,6 +388,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         cascade(LETDOWN_HEAT, DRUM_FEED, GAS_DRUM_TEMPERATURE, LETDOWN_HEAT_MOST, true, -62, TREATING + 14);
         cascade(OIL_HEAT, CLEAN_CHARGE, OIL_INLET, OIL_HEAT_MOST, true, -116, 14);
         refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, -104, 30);
+        // Oil on a bed without hydrogen turns to coke.
+        interlock(HydroResidueRig.OIL_INTERLOCK, CHARGE_PUMP, TREATER_HYDROGEN, -124, 14);
         // With no oil R-502 takes its gas's heat, 460 °C: H-502 goes out with the oil's flow.
         trip("Fuel off if the clean oil stops", FUEL_SHUTOFF, "clean oil 2", TRIP_SHARE * CLEAN_KILOGRAMS, -120, 14);
     }
@@ -428,8 +430,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final double START_SHARE = .5, PUMP_START = 35, WIDE = 40;
     /** The level P-502 starts at, percent. After half, the shares of the oil the start goes up in: the whole at once cooled the charge by 90 K, and its nitrogen reached R-502. */
     static final double OIL_PUMP_START = 20, SHARE_STEP = .1;
-    /** Online ticks without R-501's hydrogen that stop the fresh oil, a cycle of the reactor (measured: a bed at 461 °C 300 ticks after the loss), and those it has to stand before the oil runs. */
-    private static final int SHORT = 100, STANDING = 300;
     /** T-501's start: its feed's share of the design's, what half the oil flashes to, and its side draws' share, for oil a fifth converted. */
     static final double COLUMN_START_FEED = .35, COLUMN_START_DRAWS = .4;
     /** The share R-502 converts, fresh and aged, before T-501's side draws go to their sets. */
@@ -516,34 +516,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
         return Double.isNaN(molarMass) ? 0 : shown.hydrogenKilogramsPerSecond() / molarMass * streams.get(design).mass() / streams.get(design).total();
     }
 
-    private boolean oilAsked, oilRuns, hydrogen;
-    /** The tick R-501's hydrogen came to its flow or left it. */
-    private long turned;
-
-    /** The fresh oil asked for or not: it runs as {@link #interlock} lets it. */
-    public void feedOil(boolean on) {
-        oilAsked = on;
-        interlock();
-    }
-
-    /**
-     * The fresh oil's interlock, called every tick, as every such unit has one (U-400's is {@link HydroResidueRig#interlock}): the oil goes off once K-501's flow or
-     * R-501's hydrogen has been short for {@link #SHORT} ticks, and runs once both have stood for {@link #STANDING}. Oil on a bed without hydrogen turns to coke.
-     */
-    public void interlock() {
-        long now = plant.world.onlineTick();
-        boolean allowed = driven(TREATER_COMPRESSOR) >= REACHED * TREATER_VOLUME && hydrogenIn(TREATER, TREATER_HYDROGEN) >= REACHED * REACHED * streams.get(TREATER_HYDROGEN).mass();
-        if (allowed != hydrogen) {
-            hydrogen = allowed;
-            turned = now;
-        }
-        boolean runs = oilAsked && (oilRuns ? hydrogen || now - turned < SHORT : hydrogen && now - turned >= STANDING);
-        if (runs == oilRuns) return;
-        oilRuns = runs;
-        supply(FEED, runs);
-        com.wormzjl.icheme.IChemE.LOGGER.info("hydro_cracker interlock t={} oil={} asked={}", now, runs, oilAsked);
-    }
-
     private boolean converting(String reactor) {
         var shown = cycle(reactor);
         return shown != null && shown.converting();
@@ -608,11 +580,11 @@ public final class HydroCrackerRig extends HydroUnitRig {
             tools.fire(unit(GAS_HEATER), GAS_INLET);
             supply(GAS_HEATER_FUEL, true);
         }, () -> hottest(TREATER) <= GAS_LIMIT && hottest(CRACKER) <= GAS_LIMIT && temperature(CRACKER_HYDROGEN) >= GAS_INLET - WITHIN, this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
-        int gas = out.size();
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(TREATER, TREATER_HYDROGEN), () -> REACHED * streams.get(TREATER_HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the gas oil through R-501", () -> {
-            feedOil(true);
+            supply(FEED, true);
             drive(CHARGE_PUMP, START_SHARE * FEED_VOLUME, true);
+            interlocked(CHARGE_PUMP, streams.get(TREATER_HYDROGEN).mass());
         }, () -> charged(TREATER) >= REACHED * START_SHARE * streams.get(FEED).mass(), this::status, () -> charged(TREATER), PATIENCE));
         out.add(new HydroUnitStart.Step("H-501 at its set, R-501 converting, its feed warm", () -> {
             tools.fire(unit(HEATER), inlet());
@@ -661,16 +633,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
             out.add(new HydroUnitStart.Step("T-501's side draws at their sets", () -> columnSets(1, 1), HydroUnitStart.standing(this, () -> tools.past()), this::status, null, PATIENCE));
         }
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
-        }, () -> DRUM_TAGS.stream().allMatch(this::atLevel) && Math.abs(pressure(TREATER_SEPARATOR) / TREATER_SEPARATOR_PRESSURE - 1) <= .02 && Math.abs(pressure(CRACKER_SEPARATOR) / CRACKER_SEPARATOR_PRESSURE - 1) <= .02,
+        }, () -> offLevels().isEmpty() && Math.abs(pressure(TREATER_SEPARATOR) / TREATER_SEPARATOR_PRESSURE - 1) <= .02 && Math.abs(pressure(CRACKER_SEPARATOR) / CRACKER_SEPARATOR_PRESSURE - 1) <= .02,
                 this::status, () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - level(tag))).sum(), PATIENCE));
-        // The fresh oil's interlock works from the hydrogen's step on.
-        for (int i = gas; i < out.size(); i++) {
-            var step = out.get(i);
-            out.set(i, new HydroUnitStart.Step(step.name(), step.act(), () -> {
-                interlock();
-                return step.reached().getAsBoolean();
-            }, step.missing(), step.progress(), step.patience()));
-        }
         return out;
     }
 

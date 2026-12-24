@@ -179,7 +179,6 @@ public final class HydroCrackerReviewWorld {
                 return false;
             }
             rig.tools.paced();
-            rig.interlock();
             extremes(now);
             if (phase > 0) outage(now);
             if (failure != null) return false;
@@ -273,7 +272,8 @@ public final class HydroCrackerReviewWorld {
             var out = new ArrayList<>(rig.tools.heldIslands());
             near(out, HydroCrackerUnit.TREATER_SEPARATOR, HydroCrackerUnit.TREATER_SEPARATOR_PRESSURE);
             near(out, HydroCrackerUnit.CRACKER_SEPARATOR, HydroCrackerUnit.CRACKER_SEPARATOR_PRESSURE);
-            for (var tag : both ? HydroCrackerRig.DRUM_TAGS : List.of(HydroCrackerUnit.TREATER_SEPARATOR, HydroCrackerUnit.GAS_DRUM)) if (!rig.atLevel(tag)) out.add(tag + " level " + rig.levelPercent(tag, false));
+            if (both) out.addAll(rig.offLevels());
+            else for (var tag : List.of(HydroCrackerUnit.TREATER_SEPARATOR, HydroCrackerUnit.GAS_DRUM)) if (!rig.atLevel(tag)) out.add(tag + " level " + rig.levelPercent(tag, false));
             double n = rig.bound(HydroCrackerUnit.GAS_DRUM, "nitrogen"), kept = rig.held() - held, closure = (rig.imbalance() - in - kept) / (rig.booked(HydroCrackerUnit.FEED) - fed);
             double[] sulfide = rig.sulfideToReactors(), recycled = rig.recycled();
             if (!(n <= (both ? NITROGEN : RUN_IN_NITROGEN))) out.add("nitrogen " + 1e6 * n + " ppm");
