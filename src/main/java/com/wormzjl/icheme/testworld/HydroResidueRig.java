@@ -320,6 +320,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10, HALF_LOAD = 25;
     /** The feed's share the start runs the beds in at; the overhead drum's level P-402 starts at, percent. */
     static final double START_SHARE = .5, PUMP_START = 35;
+    /** The oil's shares between the start's half and all of it: an eighth of the feed a step. */
+    private static final double[] OIL_SHARES = {.625, .75, .875};
     /** The steps of the high-pressure loop and its reactor on all of the oil, let down to D-403 and D-404: all of the start but its last three. */
     public static final int LOOP_STEPS = 14;
     /** Online ticks a step may stand still. */
@@ -455,6 +457,10 @@ public final class HydroResidueRig extends HydroUnitRig {
             cascades(true);
         }, () -> temperature(CHARGE) >= inlet() - WITHIN && cycle(REACTOR) != null && cycle(REACTOR).converting() && temperature("feed 2") >= FEED_PREHEAT - HALF_LOAD,
                 this::status, () -> temperature("feed 2"), PATIENCE));
+        // More oil cools the feed exchanger first and warms it later. Raised in one jump the bypass's loop shut on the dip and came back too late: a bed ran to 438 °C.
+        for (double share : OIL_SHARES)
+            out.add(new HydroUnitStart.Step("oil to " + Math.round(100 * share) + " %", () -> drive(CHARGE_PUMP, share * FEED_VOLUME, true),
+                    () -> charged() >= REACHED * share * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
                 () -> charged() >= REACHED * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
         // Steam strips oil: let into the empty flash drum it would only fill it, and A-402 and D-406 behind it, with water.
