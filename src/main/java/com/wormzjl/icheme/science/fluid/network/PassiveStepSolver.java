@@ -941,8 +941,13 @@ public final class PassiveStepSolver {
                         var again=boundaryClosed.clone();closures.closeIllegalStarts(regulated.graph(),modes,again,keep);
                         for(int e=0;e<again.length;e++)if(reopened[e]&&(again[e]||regulated.closed()[e]))OneWayClosures.closeBoundary(graph,e,boundaryClosed,modes);
                     }
-                    balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());for(int e=0;e<balanceLawFlows.length;e++)if(!regulated.balanced()[e])balanceLawFlows[e]=lawFlows[e];
-                    var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
+                    balanceLawFlows=opened?regulated.lawFlows().clone():offPlateau(regulated.lawFlows(),regulated.transported());for(int e=0;e<balanceLawFlows.length;e++)if(!regulated.balanced()[e])balanceLawFlows[e]=lawFlows[e];
+                    // Its flows and its pressures are one point: behind a valve that was shut the fittings stand where the balance has them,
+                    // not where that pass left them, and a line at its cap keeps the law flow of those pressures. A 25 mm fitting at 1 bar,
+                    // laid out for the 0.22 kg/s it passes at 16, had no step in reach.
+                    var laidOut=states;
+                    if(opened){laidOut=new ArrayList<>(states);for(int i=0;i<laidOut.size();i++)if(regulated.stated()[i]&&regulated.settled()[i])laidOut.set(i,regulated.graph().reservoirs().get(i).state());}
+                    var laid=seeding.changedArrivals(graph,laidOut,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
                     seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
                     // A vessel that holds nothing is laid out from the flows a pass converged to (below), not from the balance's.
                     if(opened){var kept=new ArrayList<>(seeds);for(int i=0;i<kept.size();i++)if(equations.dry[i])kept.set(i,graph.reservoirs().get(i).state());seeds=kept;}

@@ -737,8 +737,9 @@ final class BalanceStart {
             }
             for(int i:of.members)p[i]=from[i]+.5*(lo+hi);
         }
-        /** The junction pressures, set by set: a damped Newton on the banded Jacobian inside the hull, a step on the chords where it
-         * does not descend, a Gauss-Seidel sweep where neither does; the last iterate when the set's budget runs out (its {@code converged} false). */
+        /** The junction pressures, set by set: a Newton on the banded Jacobian inside the hull, as far along each step as the step's own
+         * inflow lasts ({@link #along}), a step on the chords where the slopes give none, a Gauss-Seidel sweep where neither gets
+         * nearer; the best iterate when the set's budget runs out (its {@code converged} false). */
         double[] solve(Runnable checkpoint) {
             double[] p=solveOnce(checkpoint);
             // The balance decides no pump's mode (option F2 of START_HOLD_REVIEW.md, batch 2026-11-16-review-plant-sizing): a pump
@@ -791,41 +792,59 @@ final class BalanceStart {
             for(var of:sets){for(int i:of.members)p[i]=Math.clamp(p[i],low,high);solve(of,p,checkpoint);converged&=of.converged;}
             return p;
         }
+        /**
+         * Moves set {@code of} from {@code p} along {@code step}, at most {@code limit} of it, to where the net inflows weighed with the
+         * step have fallen to {@link #LEFT} of their sum here; the inflows there go to {@code residual}. False, and nothing moved, where there is
+         * no such place. A network's inflows are, but for its densities, the slope of one convex function of its pressures, so this
+         * sum tells how far a step is good. The size of the inflows does not: two fittings a wide line joins have to rise
+         * 2 bar together, and any step they took left some mismatch across that line, a few mPa of it, larger than what the step
+         * had won, so they crept (batch 2026-12-23-test-world-hydroprocessing).
+         */
+        private boolean along(CoupledSet of,double[] p,double[] step,double limit,double[] residual) {
+            double[] trial=p.clone(),inflow=new double[residual.length];double here=0;for(int i=0;i<step.length;i++)here-=residual[i]*step[i];
+            if(!(here>0))return false;
+            double near=0,far=limit,at=limit,atNear=here,atFar=0;
+            for(int k=0;k<12;k++) {
+                for(int i:of.members)trial[i]=Math.clamp(p[i]-at*step[unknown[i]],low,high);
+                residual(of,trial,inflow,null);double there=0;for(int i=0;i<step.length;i++)there-=inflow[i]*step[i];
+                if(Math.abs(there)<=LEFT*here||at==limit&&there>0){System.arraycopy(trial,0,p,0,nodes);System.arraycopy(inflow,0,residual,0,inflow.length);return true;}
+                if(there>0){near=at;atNear=there;}else{far=at;atFar=there;}
+                at=Math.clamp(atFar<0?near+(far-near)*atNear/(atNear-atFar):.5*(near+far),near+.1*(far-near),far-.1*(far-near));
+            }
+            return false;
+        }
+        private static final double LEFT=.5;
         private void solve(CoupledSet of,double[] p,Runnable checkpoint) {
-            int count=of.members.length,band=of.band,sweeps=0;double[] residual=new double[count],best=null;double merit=residual(of,p,residual,null),bestMerit=Double.POSITIVE_INFINITY;
+            int count=of.members.length,band=of.band,sweeps=0,idle=0;double[] residual=new double[count];double bestMerit=residual(of,p,residual,null);double[] best=p.clone();
             // 1e-6 of the island's largest cap flow: a start, above the floor of a Newton on finite-difference slopes (1e-9 relative).
             double tolerance=1e-6*Math.max(1,scale);
             for(int iteration=0;iteration<30;iteration++) {
                 checkpoint.run();
                 if(maximum(residual)<=tolerance)break;
-                iterations++;double largest=0,took=0;boolean accepted=false;
+                iterations++;boolean moved=false;
                 // The slopes first. A line at its cap has none, and a set that starts with one at its cap lies on a plateau: there
                 // each flow over what drives it says how far the pressures are from the root.
-                for(int form=0;form<2&&!accepted;form++) {
+                for(int form=0;form<2&&!moved;form++) {
                     double[][] jacobian=new double[count][2*band+1];residual(of,p,new double[count],jacobian,form==1);
                     double floor=0;for(int i=0;i<count;i++)floor=Math.max(floor,Math.abs(jacobian[i][band]));floor=Math.max(floor*1e-12,Double.MIN_NORMAL);
                     for(int i=0;i<count;i++)if(Math.abs(jacobian[i][band])<floor)jacobian[i][band]=-floor;
                     double[] step=solveBanded(jacobian,band,residual);if(step==null)continue;
-                    largest=0;for(double s:step)largest=Math.max(largest,Math.abs(s));
-                    double limit=Math.min(1,.5*(high-low)/Math.max(largest,Double.MIN_NORMAL));
-                    double[] trial=p.clone(),trialResidual=new double[count];
-                    for(double fraction=limit;fraction>1e-3*limit;fraction*=.5) {
-                        for(int i:of.members)trial[i]=Math.clamp(p[i]-fraction*step[unknown[i]],low,high);
-                        double trialMerit=residual(of,trial,trialResidual,null);
-                        if(trialMerit<(1-1e-4*fraction)*merit){System.arraycopy(trial,0,p,0,nodes);System.arraycopy(trialResidual,0,residual,0,count);merit=trialMerit;accepted=true;took=form==1?-fraction:fraction;break;}
-                    }
+                    moved=along(of,p,step,Math.min(1,.5*(high-low)/Math.max(maximum(step),Double.MIN_NORMAL)),residual);
                 }
-                // Where the Newton step does not descend (a cap or a one-way kink), one Gauss-Seidel sweep, and the Newton goes on
+                double merit=0;for(double r:residual)merit+=.5*r*r;
+                if(merit<bestMerit){bestMerit=merit;best=p.clone();idle=0;if(moved)continue;}
+                else if(moved&&++idle<=4)continue;
+                // Where no step helps (a cap or a one-way kink), or four came no nearer, one Gauss-Seidel sweep, and the Newton goes on
                 // from there whether it improved or not: a set that starts with its outlets at their caps lies on a plateau no single
-                // sweep leaves lower (of 4,000 random sets of four fittings 998 stopped there, 186 now; cold seed 6, whose lines stood
-                // at 56 bar where they balance at 9 to 10). A sweep across a choked junction's flat range can also walk away from a
-                // root the Newton has all but reached: a set that ends unbalanced keeps the best point it stood at.
-                if(!accepted){if(++sweeps>12)break;this.sweeps++;double[] was=p.clone();if(merit<bestMerit){bestMerit=merit;best=was;}sweep(of,p);merit=residual(of,p,residual,null);
-                    double moved=0;for(int i:of.members)moved=Math.max(moved,Math.abs(p[i]-was[i])/Math.max(1,Math.abs(was[i])));
-                    if(moved<1e-12)break;}
+                // sweep leaves lower (cold seed 6, whose lines stood at 56 bar where they balance at 9 to 10). A sweep across a
+                // choked junction's flat range can also walk away from a root the Newton has all but reached: a set that ends
+                // unbalanced keeps the best point it stood at.
+                if(++sweeps>12)break;this.sweeps++;idle=0;double[] was=p.clone();sweep(of,p);residual(of,p,residual,null);
+                double largest=0;for(int i:of.members)largest=Math.max(largest,Math.abs(p[i]-was[i])/Math.max(1,Math.abs(was[i])));
+                if(largest<1e-12)break;
             }
             of.converged=maximum(residual)<=tolerance;
-            if(!of.converged&&bestMerit<merit)for(int i:of.members)p[i]=best[i];
+            if(!of.converged){double merit=0;for(double r:residual)merit+=.5*r*r;if(bestMerit<merit)for(int i:of.members)p[i]=best[i];}
             rest(of,p);standing(of,p);
         }
         /**

@@ -62,10 +62,10 @@ class CoupledSetsTest extends PortFixture {
         }
     }
 
-    /** Three fittings whose balance does not end: a wide line between a 20 mm and a 50 mm one, 3 bar over all of them. */
+    /** Four fittings whose balance does not end: wide lines down to a 20 mm one that takes the 3 bar over them. */
     private PassiveNetwork stiff() {
-        var nodes=List.of(new PassiveNetwork.Reservoir(71,0,nitrogenAt(149*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(72,8),fitting(73,3),fitting(74,9),new PassiveNetwork.Reservoir(75,0,nitrogenAt(146*BAR),PassiveNetwork.NodeKind.VOID));
-        return new PassiveNetwork(nodes,List.of(pipe(171,0,1,line(2,.02)),pipe(172,1,2,line(2,.25)),pipe(173,2,3,line(2,.15)),pipe(174,3,4,line(1,.05))));
+        var nodes=List.of(new PassiveNetwork.Reservoir(71,0,nitrogenAt(149*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(72,9),fitting(73,9),fitting(74,0),fitting(76,0),new PassiveNetwork.Reservoir(75,0,nitrogenAt(146*BAR),PassiveNetwork.NodeKind.VOID));
+        return new PassiveNetwork(nodes,List.of(pipe(171,0,1,line(2,.25)),pipe(172,1,2,line(1,.15)),pipe(173,2,3,line(20,.1)),pipe(174,3,4,line(5,.1)),pipe(175,4,5,line(2,.02))));
     }
     /** A loop beside a set that fails: its own root to the bit, whichever comes first. */
     @Test void aSetThatFailsMovesNoOther() {

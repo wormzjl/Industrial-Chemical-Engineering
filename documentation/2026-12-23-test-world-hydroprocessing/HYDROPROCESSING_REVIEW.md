@@ -647,6 +647,30 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Random networks of 3 to 10 fittings** (6,000; a scratch probe): 4,087 balances did not end before, 2,208 now; sweeps 38,366 to 18,995, steps 120,521 to 103,146. Fault 20's 4,000 of four fittings: 186 to 114.
 - **Tests:** `CoupledSetsTest`: a dead end, the fill beside a set that fails, and the failing set replaced, as the old one converges now. 3,885 tests picked against the batch tip, all pass, no reference moved.
 
+### Run D, fixed: a line that opens is laid out at one point, and the balance goes as far as a step is good
+
+- **Expected (run D's README):** hydrogen at 60 bar opens into a 25 mm line at rest. Its first fitting stands near 16 bar to pass the 0.22 kg/s on.
+- **Cause 1 (hydro-pc-column's, confirmed):** the pass after the opening took the balance's flows and the shut line's pressures: 16 times the flow the fitting passes at 1 bar.
+  Both now come from the balance, for each fitting it states and whose own set converged. So does a capped line's law flow (2.6 kg/s of law for 0.22 passed): started at the capped flow its row was off by all of its drive,
+  the first step moved the lines by 6 bar, and `FlowValveOverItsCapTest` held.
+- **Cause 2 (measured, on 300 random openings):** that form cured the five that stalled and held one new. There the balance at the valve's set had not ended in 30 steps, which reads as "asked for more than the line passes",
+  and the valve opened wide. Two fittings joined by a wide line had to rise 2 bar together. Each step was judged by the size of the mismatches it left, and a few mPa across the wide line outweigh all that a step wins: they crept.
+- **Form:** a step goes to where the net inflows, weighed with the step itself, have halved (`BalanceNet.along`). The inflows are, but for the densities, the slope of one convex function, so this sum tells how far a step is good.
+  Mismatches across a wide line cancel in it. The best point is kept, and a sweep comes after four steps that got no nearer.
+
+| | Before both | Dead ends, chords | With this search |
+|---|---|---|---|
+| Balances that do not end, of 6,000 random networks | 4,087 | 2,208 | 816 |
+| Fault 20's 4,000 sets of four fittings | 186 | 114 | 8 |
+| Openings with a stalled pass, of 300; held | 5; 1 | 1; 1 | 0; 0 (of 1,000 too) |
+
+- **Run D:** no hold to its end, tick 37,100. Its probe's last check is older than the shipped test's (the recycle's moles at a colder drum).
+- **A wrong fill:** lines filled at 1.2, 14 and 400 bar between supplies at 131 to 150 bar are right again after the first step of 0.2 s, none refused, for 1.5 to nine times the checks. That was so before this change too:
+  a small network recovers. So U-500's island holds for a reason these cases do not have; its save was not in the shared folder.
+- **`CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`** failed or passed with each form of the balance. Its drum holds a few grams; where one of their phases vanishes, a pass can stall and the next, smaller step passes it.
+  The test now asks for no hold, at most four attempts more a second, the checks and conservation. The stall itself is open.
+- **Tests:** `OpeningValveTest`, two openings and the wrong fills. The affected classes since `272a67929`: 3,779 tests, all pass, no reference moved.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
