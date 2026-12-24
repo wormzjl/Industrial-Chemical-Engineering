@@ -198,6 +198,11 @@ abstract class UnitRun<R extends HydroUnitRig> {
         }
         var stuck = rig.tools.heldIslands();
         keep(now, stuck);
+        // An outage's first solves are its hardest: the save ahead of each, for a replay of the one that takes too long.
+        if (phase % 2 == 1 && now - begun <= FIRST && now >= saveAt) {
+            saveAt = now + 100;
+            save(now, "the outage's start");
+        }
         if (stuck.isEmpty()) free = now;
         else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
     }
@@ -206,6 +211,9 @@ abstract class UnitRun<R extends HydroUnitRig> {
     private static final int KEPT = 6;
     private final java.util.Set<String> met = new java.util.HashSet<>();
     private int kept;
+    /** The ticks of an outage whose world is saved every 100, and when next. */
+    private static final int FIRST = 500;
+    private long saveAt;
 
     /** The world's save as a network of {@code stuck} goes held, for a replay of its solve: the folder {@code holds/} of the run's own. */
     private void keep(long now, List<String> stuck) {
@@ -214,6 +222,11 @@ abstract class UnitRun<R extends HydroUnitRig> {
         met.addAll(stuck);
         if (!fresh || kept == KEPT) return;
         kept++;
+        save(now, stuck.toString());
+    }
+
+    /** The world's save now, into the folder {@code holds/} of the run's own, and {@code why}. */
+    private void save(long now, String why) {
         var folder = java.nio.file.Path.of("holds", unit + "-" + now).toAbsolutePath();
         try {
             java.nio.file.Files.createDirectories(folder);
@@ -221,7 +234,7 @@ abstract class UnitRun<R extends HydroUnitRig> {
             var capture = world.capture();
             var store = com.wormzjl.icheme.runtime.fluid.FluidCheckpointStore.directory(folder.resolve("data"), Runnable::run, true);
             store.commit(store.prepare(capture.checkpoint(), java.util.Optional.of(capture.world()), capture.world().onlineTick(), key -> key.on(world.model())));
-            IChemE.LOGGER.info("unit_run {} t={} save kept in {} of {}", unit, now, folder, stuck);
+            IChemE.LOGGER.info("unit_run {} t={} save kept in {} of {}", unit, now, folder, why);
         } catch (RuntimeException | java.io.IOException e) {
             IChemE.LOGGER.warn("unit_run {} t={} no save of the hold", unit, now, e);
         }

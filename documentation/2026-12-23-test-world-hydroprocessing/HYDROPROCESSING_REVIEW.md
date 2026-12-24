@@ -2526,18 +2526,19 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 
 ## U-500 comes up by its own controls (2026-12-24)
 
-`review-hydro-cracker`: the whole unit built, its settings and controls on, nothing else done to it. Ticks since the settings, which go in 400 to 500 ticks after the build; run 7 was up whole 5,785 ticks after its build:
+`review-hydro-cracker`: the whole unit built, its settings and controls on, nothing else done to it. Ticks since the settings, which go in 400 to 500 ticks after the build; the make-up gives at most 4.5 kg/s from run 7 on, and run 9 has the beds on their thermowells:
 
-| Reached | Run 1 (base) | Run 5 | Run 6 | Run 7 |
+| Reached | Run 1 (base) | Run 6 | Run 7 | Run 9 |
 |---|---|---|---|---|
-| hydrogen to R-502 | 1,101 | 501 | 501 | 101 |
-| hydrogen to R-501 | 5,801 | 1,701 | 1,701 | 1,301 |
-| oil on R-501 | 6,701 | 2,401 | 2,401 | 2,001 |
-| oil on R-502 | 7,901 | 3,801 | 3,501 | 3,101 |
-| unconverted oil | 8,903 | 4,829 | 3,903 | 3,503 |
-| jet fuel and diesel | 9,156 | 5,658 | 5,059 | 4,358 |
-| naphtha | 10,724 | 6,185 | 5,585 | 5,157 |
-| off gas | 9,788 | 6,285 | 5,885 | 5,385 |
+| hydrogen to R-502 | 1,101 | 501 | 101 | 101 |
+| hydrogen to R-501 | 5,801 | 1,701 | 1,301 | 1,301 |
+| oil on R-501 | 6,701 | 2,401 | 2,001 | 2,001 |
+| oil on R-502 | 7,901 | 3,501 | 3,101 | 3,101 |
+| unconverted oil | 8,903 | 3,903 | 3,503 | 3,503 |
+| jet fuel and diesel | 9,156 | 5,059 | 4,358 | 4,658 |
+| naphtha | 10,724 | 5,585 | 5,157 | 5,285 |
+| off gas | 9,788 | 5,885 | 5,385 | 5,485 |
+| **up whole, since the build** | 11,224 | 6,385 | 5,785 | 5,985 |
 
 What kept it, and what was done:
 
@@ -2547,13 +2548,13 @@ What kept it, and what was done:
 - **R-501's hydrogen marks are 0.6 and 0.4 of its sheet's flow**, 0.664 and 0.443 kg/s, in place of 0.9 and 0.5. Filling compresses D-501's gas to 204 °C, for the engine's drums have no wall that takes up heat; K-501 takes a volume, so it carries 0.7 of its moles for some 2,000 ticks. The quench, 0.95 kg/s, comes on top.
 - **D-502 to D-504 hold 10 % of oil** in place of 15, 15 and 20.
 
-**The outages** (runs 6 and 7, both without a hand):
+**The outages** (runs 6, 7 and 9, without a hand; runs 6 and 9 ended on three clean reports):
 
 - *Hydrogen off, 600 ticks:* no trip. D-503 falls to 133 bar and the loops' stock carries the unit; no bed over 403 °C.
-- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C, and the oil is back within 400 ticks of the pump's return. In run 7 no network was held and P-501 ran on. In run 6 one solve of the cracking loop passed the limit (**fault 100**, open), the networks it feeds waited, and P-501 tripped 400 ticks later on R-501's hydrogen; both oils came back and the unit stood on its sheet with three clean reports.
-- **Fault 100, open** (measured, network of 85 nodes, one slice of 20 s: 7 steps, 112 passes, 182 Newton solves, 1,030 Jacobians): 23 of the 37 failed passes are in two refused steps of 8 s, tried again right after one accepted of 4 s. The saturated gas fittings by D-501 and D-503 gain a trace of condensate in a step's last passes, and the next step's first pass stalls with it.
+- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C, and the oil is back within 400 ticks of the pump's return. In run 7 no network was held and P-501 ran on. In runs 5, 6, 8 and 9 one solve of the cracking loop passed the limit (**fault 100**, open): the networks it feeds waited, and P-501 tripped on R-501's hydrogen. In 6 and 9 both oils came back by themselves.
+- **Fault 100, open: the solve as P-502 stops.** Reproduced from a save ahead of the miss (run 9, network of 85 nodes, the slice of 20 s that starts 100 ticks after the stop): 6 steps accepted and 3 refused, 152 passes, 248 Newton solves, 2,148 iterations. 72 % of the work is in passes that fail, 64 % in the refused steps. Each refused step of 8 s ends in seven passes in a row at the iteration limit; the second is tried after one accepted step of 4 s. The saturated gas fittings by D-501 and D-503 gain a second phase in one pass and stall on it in the next. A save written after the miss solves at once, so it shows nothing.
 
 - **Fault 98 was met here** (fixed since, its own section): after a missed solve in run 7, 3,500 ticks after P-502's return, E-505's effluent outlet froze shut. D-502 went from 251 to 52 °C, R-502 to 331 °C and 2 % conversion, for good.
 - **Fault 99: a bed that waits for its table had no thermowells.** The permissives read the beds' thermowells since `7f3883c4a`. From the first oil until the first table is in force the reactor gave no reading, so the box said NO SIGNAL and stopped the pump: P-501 and P-502 tripped at their first oil, P-502's restart starved K-502 and tripped it again, and the unit was up at 7,401 ticks (run 8). The bed passes its intake unconverted then, so its wells now read what passes (`ReactorOperation`), as they did for gas alone; so with a refused table and a failed cycle.
 
-**Kept in a run:** `UnitRun` writes the world's save to `holds/<unit>-<tick>/data` of its run folder when a network is newly held, at most six a run.
+**Kept in a run:** `UnitRun` writes the world's save to `holds/<unit>-<tick>/data` of its run folder when a network is newly held, at most six a run, and every 100 ticks in the first 500 of an outage.
