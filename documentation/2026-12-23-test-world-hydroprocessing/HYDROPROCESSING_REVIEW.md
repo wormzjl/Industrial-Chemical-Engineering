@@ -1247,6 +1247,21 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 - **Picks** since `44d1624d5`: 1,040 names, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`).
 - Fault 30 is another cause (the bound on a trace amount), not touched here.
 
+## Fault 34, fixed: a search for a watery liquid went round for ever
+- **Expected:** U-400's overhead before the steam is on, cooled in A-402 to the air's 288 K at 1.40 bar: hydrogen with 6.4 % hydrogen sulfide, 1.2 % ammonia and 0.04 % water over 1.2 % of oil. The steam is at 56 Pa,
+  a thirtieth of its saturation, so gas and oil are all there is.
+- **What the code did (measured):** gas and oil were found, then each was asked whether a watery liquid could form out of it. That question is a repeated substitution. Water that takes up ammonia and
+  hydrogen sulfide holds them the less the more it has, so each step undid the one before: 91 % water, 59 %, 91 %, for 1,000 steps. The split was refused as unresolved, and since the cooler's
+  curve asks for it at every step, the network from D-401 to D-406 held for good (at about tick 12,600 of the start; K-401 then lost its power and the reactor its outlet).
+- **Built** (`7659a910e`): the substitution's extrapolation (the last step times ratio/(1 - ratio), Michelsen) now also serves a negative ratio at or under -0.5: it takes a part of the last step back, half of it at -1. Once
+  a substitution has swung, the ratio is measured at every step. In the stability test and in the three-slot flash, one rule in `SubstitutionAcceleration`.
+- **Measured:** the overhead's state takes 119 evaluations (4,473 before, and no answer). Around it, 250 to 420 K, 1 to 20 bar, 0.1 to 10 times the water: 0 of 1,725 states refused, 276 before.
+- **Tests:** `SwingingSubstitutionTest` (the state itself; 1,225 states round it, up to 1,000 times the water).
+- **Moved references:** (1) 3 of 429 lines of the engine digest, one ammonia-water feed (TP, PH, UV), by at most 1.3e-12 of a value, 347 to 151 evaluations for the TP; five more lines differ in their counts alone.
+  (2) `BatchStillTest.aWetCrudeOnTheWholeListCostsAFewHundredFlashes`: this wet crude's column rectifies (8 trays, -29 to 17 C, 60 flashes, the same from two starts). Before, the condensate's water swung,
+  the sixth iteration found no bubble point, and the answer was the pot's single stage. The test states the new answer.
+- **Picks** since `8a55b9a0a`: 1,168 names, 3 failed: the still's test above (since corrected and green) and the two red before.
+
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
 **The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.
