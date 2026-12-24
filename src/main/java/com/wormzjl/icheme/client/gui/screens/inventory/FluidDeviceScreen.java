@@ -429,8 +429,8 @@ public final class FluidDeviceScreen extends AbstractContainerScreen<FluidDevice
     private boolean deviceControlsApply(){
         var data=menu.clientData();
         if(data==null||fixed()||page==Page.PERFORMANCE)return false;
-        // A reactor's typed sets are on its Controls page; its Catalyst page sends nothing with Apply.
-        if(reactorPage())return page==Page.CONTROLS&&data.controls().reactor()!=null;
+        // A reactor's typed sets are on its Controls page, its blanket and safety valve on the Overview; its other pages send nothing with Apply.
+        if(reactor())return page==Page.CONTROLS?data.controls().reactor()!=null:page==Page.OVERVIEW&&(blanket()||relief());
         if(processOverview!=null&&page==Page.DATASHEET)return false;
         if(furnace())return page==Page.OVERVIEW&&burners();
         if(valveOnly())return page==Page.OVERVIEW&&relief();

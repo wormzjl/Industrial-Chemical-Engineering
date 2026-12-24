@@ -276,13 +276,13 @@ final class BalanceStart {
      * liquid at its bubble pressure, and its caps follow). A point is flashed when the search first reads beside it: with all of
      * them flashed beforehand these flashes were half the checks of a condensing steam line (batch
      * 2026-12-23-test-world-hydroprocessing, fault 21). A junction stated as one liquid reads it only below its flash, the first
-     * point that holds no vapour: from there up it balances bit for bit on its stated data, as one does whose state the engine
-     * refuses at a point the search reads.
+     * point that holds no vapour: from there up it balances bit for bit on its stated data, as a junction does beside a point
+     * the engine refuses.
      */
     static final class Table {
-        static final int POINTS=5;private static final byte OPEN=0,VAPOUR=1,LIQUID=2;
+        static final int POINTS=5;private static final byte OPEN=0,VAPOUR=1,LIQUID=2,REFUSED=3;
         final double[] pressure=new double[POINTS];final double top;private final double[] rho=new double[POINTS],rhoV=new double[POINTS],moles;private final byte[] stands=new byte[POINTS];
-        private final double temperature,enthalpy;private final boolean liquid;private boolean refused;
+        private final double temperature,enthalpy;private final boolean liquid;
         /** Of junction state {@code s}, which it does not keep: the cache is keyed weakly by it. */
         Table(FluidThermodynamics.State s,boolean liquid,double low,double top) {
             this.liquid=liquid;this.top=top;temperature=s.temperature();enthalpy=s.enthalpy();moles=PhaseLayout.totalAmounts(s);
@@ -292,13 +292,12 @@ final class BalanceStart {
         private int above(double p){int k=1;while(k<POINTS-1&&pressure[k]<p)k++;return k;}
         /** Whether the junction reads this table at {@code p}, not its stated data; flashes the points beside {@code p}. */
         synchronized boolean reads(FluidThermodynamics model,double p,Runnable checkpoint) {
-            if(refused)return false;
             int k=p<=pressure[0]?0:above(p);
             if(k>0&&(!flash(model,k-1,checkpoint)||liquid&&stands[k-1]==LIQUID))return false;
             return flash(model,k,checkpoint)&&!(liquid&&stands[k]==LIQUID&&(k==0||p>=pressure[k]));
         }
         private boolean flash(FluidThermodynamics model,int k,Runnable checkpoint) {
-            if(stands[k]!=OPEN)return true;
+            if(stands[k]!=OPEN)return stands[k]!=REFUSED;
             // A two-phase junction reads the fluid phases first: with the crystals carried at every point cold seed 244
             // held 20 times with a 12 s job, on the rows of junctions holding vapour and near-pure carbon dioxide at 1 atm
             // (0 holds, 422 ms fluid-only). A point they refuse, the two-liquid window every LNG flash ends in, is carried:
@@ -308,7 +307,7 @@ final class BalanceStart {
             try{at=liquid?null:model.fluidPH(temperature,pressure[k],enthalpy,moles.clone(),checkpoint);
                 if(at==null)at=model.equilibriumPH(temperature,pressure[k],enthalpy,moles.clone(),checkpoint);}
             catch(IllegalArgumentException outside){at=null;}
-            if(at==null||!FluidThermodynamics.holdsFluid(at)){refused=true;return false;}
+            if(at==null||!FluidThermodynamics.holdsFluid(at)){stands[k]=REFUSED;return false;}
             rho[k]=at.mass()/at.volume();rhoV[k]=rho[k]*model.velocityLimit(at);stands[k]=FluidThermodynamics.holdsPhase(at,FluidThermodynamics.GAS)?VAPOUR:LIQUID;return true;
         }
         /** The density at {@code p}, which {@link #reads}. */
@@ -326,9 +325,9 @@ final class BalanceStart {
         final PassiveNetwork graph;final List<FlowControl.Mode> modes;final boolean[] closed;final int edges,nodes;final double[] fixedOpenings;
         /** The junctions' buffers, the solve's input graph ({@link #seeded}); null for the mint, which has none yet. */
         final PassiveNetwork buffers;
-        /** Per junction, its index in its set's rows, -1 for a node that holds its pressure or that nothing reaches. */
         /** The connections of {@link #deadEnds}, which carry nothing; the dead ends from the live junctions outward, each with its connection and the node before it. */
         final boolean[] dead;private List<int[]> deadEnds=List.of();
+        /** {@code unknown}: per junction, its index in its set's rows, -1 for a node that holds its pressure or that nothing reaches. */
         final int[] unknown;final double[] anchor;int count,anchored,iterations,sweeps;boolean converged;
         /**
          * The unknowns in the sets nothing couples ({@link #number}; batch 2026-12-23-test-world-hydroprocessing, fault 20): two
@@ -669,7 +668,7 @@ final class BalanceStart {
         }
         private double endAt(int e,int end,double[] p){var pipe=graph.pipes().get(e);int node=end==0?pipe.first():pipe.second();return unknown[node]>=0?p[node]:!Double.isNaN(anchor[node])?anchor[node]:endP[e][end];}
         double residual(CoupledSet of,double[] p,double[] residual,double[][] jacobian) {return residual(of,p,residual,jacobian,false);}
-        /** {@link #residual}, its slopes {@code jacobian} those of the chords if {@code chord}: each flow over what drives it. */
+        /** {@link #residual}, its slopes {@code jacobian} those of the chords if {@code chord}: each flow over what drives it, 0 for a prescribed one. */
         private double residual(CoupledSet of,double[] p,double[] residual,double[][] jacobian,boolean chord) {
             Arrays.fill(residual,0);int band=of.band;
             for(int e:of.edges) {
@@ -685,7 +684,7 @@ final class BalanceStart {
                     // Newton step descended (cold seed 729: 124 balances ended unconverged, 117 on the sweep budget; 7 over 1e-9). The
                     // inversion resolves 1e-12 of a drive, so 1e-9 of the pressure is still a thousand times its noise.
                     double at=end==0?pa:pb,delta=1e-9*Math.max(1,Math.abs(at));
-                    double dq=chord?q==0?0:(end==0?1:-1)*Math.abs(q)/driven:((end==0?flow(e,pa+delta,pb):flow(e,pa,pb+delta))-q)/delta;
+                    double dq=chord?q==0||!Double.isNaN(prescribed[e])?0:(end==0?1:-1)*Math.abs(q)/driven:((end==0?flow(e,pa+delta,pb):flow(e,pa,pb+delta))-q)/delta;
                     if(ownA)jacobian[unknown[a]][col-unknown[a]+band]-=dq;
                     if(ownB)jacobian[unknown[b]][col-unknown[b]+band]+=dq;
                 }

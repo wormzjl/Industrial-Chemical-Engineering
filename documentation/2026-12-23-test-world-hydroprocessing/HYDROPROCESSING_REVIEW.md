@@ -1743,3 +1743,19 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
   | Early end and gain halved | 68 % | 30.9 % |
 
 - **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.
+
+## First review of the merged diff (2026-12-24, main 0.44.10 to `59f285d74`, by reading; `testworld/` left for the last one)
+
+Four areas (network; thermo, column and reactor; runtime and saves; sheets and screens), each read by one reviewer and its findings by a second one who tried to refute them: 12 findings, 8 confirmed, 2 plausible, 1 refuted (an adsorber of an older
+save does become a purifier: it was no fluid device before), 1 in part. None loses mass, energy or a fact.
+
+| Found | Done |
+|---|---|
+| A reactor's Overview sent its controls with Apply, which the server always refuses: the name was saved, an error shown | The reactor answers for its own pages: typed sets on Controls, blanket and safety valve on the Overview |
+| A sheet's purifier with a set product pressure under 4.5 bar gave its off gas at up to 5 bar; the built one gives the set plus 0.5 bar | The sheet reads the built set's law (`PurifierTable.offGasPressure`); the three units stand far above |
+| The balance's chord slope of a metered line was read off the line before it in the list | 0, as its flow does not follow the pressure. By the reviewer's copy of the search: 6.5 iterations for 8.2 at worst, start points only |
+| One refused flash switched a junction's density table off for the rest of the balance and for a retry on the same state | The refusal holds for its own point |
+| A full fitting (fault 9, form V) could be asked to fill up when a later pass of the same step brings a liquid | It passes at least what arrives (`Emptying.passes`) |
+| The full fittings' areas were read off all pipes for each fitting | Once a call, and only where a fitting holds a liquid |
+| The pressure rise of fault 3 runs in every rung of a running column's duty ladder under one 45 s deadline | Fault 47, with the column thread |
+| Six comments stated what no longer holds | Restated |

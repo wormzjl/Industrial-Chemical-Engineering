@@ -115,14 +115,15 @@ public final class ProcessSolveServices {
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
 
-    /**
-     * A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve}
-     * with no wall deadline; the solve bounds itself by its step budget, the same on every machine (review W2R-07).
-     */
+    /** A gas purifier's table (batch 2026-12-23-test-world-hydroprocessing, PG): {@link com.wormzjl.icheme.science.purifier.PurifierTable#solve} under the solve deadline. */
     public static AdmissionResult submitPurifier(MinecraftServer server,PurifierRequest request,PurifierCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
     }
+    /**
+     * A trickle-bed reactor's table (batch 2026-12-11-catalyst-trickle-bed, W2.6): {@link com.wormzjl.icheme.science.reactor.BedSolve#solve}
+     * with no wall deadline; the solve bounds itself by its step budget, the same on every machine (review W2R-07).
+     */
     public static AdmissionResult submitReactor(MinecraftServer server,ReactorRequest request,ReactorCommand command) {
         requireServerThread(server);Objects.requireNonNull(request);Objects.requireNonNull(command);
         return submit(server,request,command,command.model().hydrocarbon.revision());
