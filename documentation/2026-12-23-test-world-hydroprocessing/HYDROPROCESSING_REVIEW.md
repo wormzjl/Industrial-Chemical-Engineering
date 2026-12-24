@@ -2276,7 +2276,7 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 
 - **Expected:** the balance a solve starts from mixes each fitting once from what flows into it. It is a start, not an answer.
 - **Found** (measured, `r501-1`): 15 junctions in a ring were mixed 80 times over, the limit, eleven times in one solve. Taken by their number, each round moved the ring's fluids on by one fitting, and its heaters heated them once more, so it could not settle.
-- **Fix** (`BalanceStart.BalanceNet.downstream`, `seeded`): a ring is cut at its lowest number and followed along its flow, and every junction is mixed once. The rounds are gone.
+- **Fix** (`BalanceStart.BalanceNet.downstream`, `seeded`): a ring is followed once round along its flow, and every junction is mixed once. The rounds are gone. The cut was at the lowest number, which could lie behind the ring: corrected in the fifth review.
 - **Effect:** `r501-1` 6.1 to 1.2 million checks, `job3` 640,000 to 683,000, the others within 2 %. Two and four rounds cost more than one; without a limit the solve failed, on a ring heated without end.
 
 ## Fourth review (2026-12-24): the first-oil solves, the fitting rule and the purifier's stock
@@ -2305,6 +2305,27 @@ Three readers (the solver's step and starts; the books and the units at the netw
 - **Fix** (`FlowControl.Compressor.lawResidual`): the row keeps the ratio's rise as its scale. The law and its solution are the same; where the driver does not bind, the row is the one without a driver.
 - **Effect:** 24 of 24 replayed starts converge, four displacements and a tenth of each at 400, 120 and no stated kW, in the same steps. With 120 kW K-501 lifts nothing at its full displacement, as a motor that weak would.
 - **Test:** `FrameDriveTest.theLawGivesNoMoreThanTheDriver` states the row's scale.
+
+## Fifth review (2026-12-24): faults 63 to 67 and the purifier's intake
+
+Two readers (the solver's step and starts; the shafts, compressors and the purifier) on `955cea705..45d40fdb6`, read only; two others tried to refute what they found. All eight findings stood. Each is fixed where its cause is; none had shown in a run.
+
+| What was wrong | Expected | Fix |
+|---|---|---|
+| A frame's motor was shared by load, at least evenly. Beside an idle Create shaft a frame that stood shut was offered half the motor, and never opened against a header that asks for more. | It has what the other loads leave. | `ShaftTrains.motorPower`: the limit less the other loads, an even share at least. A train has one machine; its other loads are Create shafts. |
+| Drivers whose limit is a power (Create, a creative motor, turbine, engine) stopped a frame dead. | Slower it turns more: half the power gives half the flow. | They state no power to the frame's law. The train slows, as before fault 64. Only a motor's limit, a torque, stalls it. |
+| A gearbox under its load let the frame open and shut for ever: its limit was gone whenever the frame stood. | It slows the train to where the load fits. | The same: a gearbox's rating is a power. |
+| A frame on its discharge pressure was slowed to what a short supply passes, and stayed there. | It speeds up while its pressure is short. | The secant the drives have (`SpeedControl.regulate`), at most the rated speed. A frame's law gives one flow at any pressure, so no speed can be read from it. |
+| A raised power limit did not wake a stalled frame whose island was at rest. | It turns at the next step. | A frame that stalled on less than its motor gives now wakes its island (`freed`). |
+| The purifier's feed opened every second cycle with the off gas line shut, and the off gas account grew without end. | A shut off gas line shuts the feed. | The product's share is the last priced feed's, so a cycle without feed keeps it. |
+| Six failed passes in a row also ended a cold start, and took its second start away at every size. | The second start is made. | The count is only for a step that goes on from an accepted one, and refuses that size alone. |
+| The balance could cut a ring behind it, so the line after a pump's kickback was mixed from the fluid before. | Everything behind a ring after all of it. | `BalanceStart.downstream` goes from each fitting up to what feeds it. |
+
+- **Measured** (`FrameDriveTest`, a frame of 0.05 m³/s from 20 to 22 bar, 12.5 kW at full speed): on 6 kW from a creative motor or through a 6 kW gearbox it settles at 0.55 kg/s, 48 % of its speed; on a motor limited to 8 kW it stands, and runs at 1.13 kg/s within four cycles of the limit being raised; on 23 bar it holds 23.00 bar, falls to 22.33 at a supply of 0.3 kg/s, and holds 23.00 again.
+- **Cost** (the captured steps, checks): `r501-1` 663,000 (1,183,000 before), the other five within 0.3 %.
+- **Tests:** four in `FrameDriveTest`, `PurifierWorldTest.aShutOffGasLineShutsTheFeed`, `CoupledSetsTest.whatStandsBehindARingFollowsIt`. The cold start's refusal has none: no network is known that fails so.
+- **Selected tests** since `45d40fdb6`: 5832, none failed.
+- **The oil's return after P-502's outage** (the U-500 thread's captured job, R-502, 88 nodes, 27.8 kg/s of oil at 389 °C into a line of gas): not done after 329,000 checks and 45 s on `21b58edf3`; five steps and 498,000 checks now, in about 40 s beside a running build.
 
 ## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
 
