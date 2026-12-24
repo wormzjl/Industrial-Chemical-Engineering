@@ -700,7 +700,7 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 - **Case (p2a-u300):** nitrogen with wash water at 13.5 K and 131 bar has no answer, and the flash behind a heat side's curve stood outside the fill's `try`. No line there holds nitrogen: a fitting shows it before it is filled (read; not traced in the game).
 - **Form:** the fill goes down the flow, so it is not mixed from such a fitting; and a flash that is refused, curve or mixture, leaves the fitting as it is.
-- **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved.
+- **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved. With the batch branch's `c06078958` merged: 3,884, all pass; the let-down's 4.8 s 8.4 M, the discharge line's 0.77 M.
 
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
