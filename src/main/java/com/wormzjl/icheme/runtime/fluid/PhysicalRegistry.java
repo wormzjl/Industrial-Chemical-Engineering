@@ -434,6 +434,49 @@ public final class PhysicalRegistry {
     }
     /** The compiled connections a device's view reports. */
     public List<PhysicalFluidTopology.View> pipeViews(long device){return pipeViews.getOrDefault(device,List.of());}
+    /** By new island, the last intervals of the {@code affected} ones its devices come from ({@link IslandCoordinator.Before}); one replaced again before it solved hands on what it had. */
+    private Map<Long,List<IslandCoordinator.Before>> samples(Set<Long> affected,Map<Long,List<Long>> replacementMembers,IslandCoordinator coordinator) {
+        var held=new HashMap<Long,List<IslandCoordinator.Before>>();
+        for(long island:affected) {
+            var last=coordinator.lastResult(island).orElse(null);
+            if(last==null){held.put(island,coordinator.before(island));continue;}
+            var views=new HashMap<Long,List<PhysicalFluidTopology.View>>();
+            for(long device:members.getOrDefault(island,List.of())){var seen=pipeViews.get(device);if(seen!=null)views.put(device,seen);}
+            held.put(island,List.of(new IslandCoordinator.Before(last,views)));
+        }
+        var out=new HashMap<Long,List<IslandCoordinator.Before>>();
+        replacementMembers.forEach((island,devices)->{
+            var from=new LinkedHashSet<Long>();for(long device:devices){Long owner=owners.get(device);if(owner!=null&&held.containsKey(owner))from.add(owner);}
+            var samples=new ArrayList<IslandCoordinator.Before>();for(long owner:from)samples.addAll(held.get(owner));
+            if(!samples.isEmpty())out.put(island,samples);
+        });
+        return out;
+    }
+    /**
+     * A pipe's instrument reading: its observations in its island's last solved interval, which carry no compound amounts, so
+     * they are read as stored, with no island snapshot, preview or world-list padding (code base review R1). An island that has
+     * not solved since a topology change made it reads the last sample of the one before ({@link IslandCoordinator.Before}).
+     */
+    FluidWorldAuthority.InstrumentReading pipeReading(long id) {
+        Long owner=owner(id);var r=owner==null?null:topology.active().get(id);if(r==null)return null;
+        var last=host.coordinator().lastResult(owner);if(last.isPresent())return pipeReading(last.get(),pipeViews(id),r.device());
+        for(var before:host.coordinator().before(owner)){var reading=pipeReading(before.last(),before.views().getOrDefault(id,List.of()),r.device());if(reading!=null)return reading;}
+        return null;
+    }
+    private static FluidWorldAuthority.InstrumentReading pipeReading(com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result last,List<PhysicalFluidTopology.View> views,PhysicalFluidTopology.Device device) {
+        for(var observed:last.observations())for(var sample:observed.flowSamples())if(sample.host()==device.id())
+            return new FluidWorldAuthority.InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow(),observed.density()>0?observed.density():Double.NaN);
+        if(device.actuator()){var own=FluidWorldAuthority.atInlet(last,device.id());if(own!=null)return own;}
+        for(var mapping:views) {
+            if(!Double.isFinite(mapping.tap()))continue;
+            for(var observed:last.observations())if(observed.pipe()==mapping.pipeId()) {
+                int way=mapping.forward()?1:-1;boolean dense=observed.density()>0;
+                return new FluidWorldAuthority.InstrumentReading(observed.pressure(mapping.tap(),device.position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),
+                        observed.massFlow()*way,dense?observed.massFlow()/observed.density()*way:0,dense?observed.density():Double.NaN);
+            }
+        }
+        return null;
+    }
     /** The exact reservoir contact of each pipe, from the same compile as the island. */
     Map<Long,PhysicalFluidTopology.Contact> tankContacts(long tank){return tankContacts.getOrDefault(tank,Map.of());}
     public Map<Long,PhysicalFluidTopology.Direction> tankFaces(long tank){return PhysicalFluidTopology.faces(tankContacts(tank));}
@@ -721,6 +764,7 @@ public final class PhysicalRegistry {
         var removedDevices=new HashSet<Long>();var removedRecords=new ArrayList<WorldTopologyLedger.Registration>();var addedRecords=new ArrayList<WorldTopologyLedger.Registration>();
         // The chunk index follows a moved device (a layout refresh, decision D7): out of its old chunk, into its new one.
         for(var entry:changed.entrySet()){var before=active.get(entry.getKey());if(entry.getValue().isEmpty()){if(before!=null){removedDevices.add(entry.getKey());removedRecords.add(before);}}else{var after=entry.getValue().orElseThrow();if(before==null)addedRecords.add(after);else if(!before.device().position().equals(after.device().position())){removedRecords.add(before);addedRecords.add(after);}}}
+        var samples=samples(affected,replacementMembers,coordinator);
         host.topology(batch.dimension(),eventIds,affected,replacements,batch.tick(),topology.onlineTick(),additions,removed.keySet(),recovered==null?Map.of():Map.of(PhysicalFluidTopology.filterIdentity(recoveredFilter),released),()->{
             topology.commit(prepared);
             for(long id:component.keySet()){diagnostics.remove(id);pipeViews.remove(id);tankContacts.remove(id);}
@@ -738,6 +782,7 @@ public final class PhysicalRegistry {
             var recompiled=new HashSet<>(component.keySet());recompiled.removeAll(removedDevices);
             host.committed(Set.copyOf(removedDevices),Set.copyOf(recompiled));
         });
+        samples.forEach(coordinator::before);
         // A queued event that reaches a replacement island is fenced on it now: it will change that island. It reaches it
         // through a device the island owns, or through devices no island owns: submit's walk stopped at a device a queued
         // event placed, and this batch may have left that device owned by no island (a dead-end pipe), so the island

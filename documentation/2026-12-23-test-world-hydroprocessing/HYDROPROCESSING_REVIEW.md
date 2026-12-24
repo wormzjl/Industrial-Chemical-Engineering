@@ -2393,3 +2393,11 @@ The owner's rule: a plant is built with its running sets and every control on, o
 - **Checked** at all 57 reactors of the size gates and at every side their outlet turns to: none on a post, none inside the skirt, the cable's way clear of the outlet's pipe. The other 949 shapes keep their case's place.
 - **A placed reactor** refreshes to layout 5: up to two cells more, no nozzle moved.
 - **Seen** on rendered drawings of the 0.8, 1, 3 and 5 m reactors, not in a client.
+
+## Fault 77: a rebuilt network blanked its readings (2026-12-24)
+
+- **Expected:** laying a pipe on a running line does not blind the transmitters on it. **Found (by the U-300 thread):** a network compiled anew has no result until it has solved, so its pipes gave no reading. The control scan in between saw NO SIGNAL and the oil pump went to its fail value, 300 to 500 ticks of oil each time.
+- **Now** a new island keeps the last intervals of the islands its devices come from, and their pipes' places in them, until its own first result (`IslandCoordinator.Before`, `PhysicalRegistry.pipeReading`). Gauges, sensors, valves' own readings and the pages read through it. It is held in memory only, for one cycle as a rule; an island that can never solve keeps none.
+- **Test:** `ValveReadingTest.aPipeJoinedToARunningLineBlanksNoReading`.
+- **Not covered:** a heated unit's outlet probe and a machine's own channels, which read their island's result directly.
+- **Selected tests** since `070482236` on the reactor's socket: two rows of `pipe-reflections.csv` count the case's 28 screw facets on seven reactors (body 21,020 to 21,048 and 18,826 to 18,854; pipework unchanged). No other test failed.

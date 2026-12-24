@@ -166,6 +166,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 67 | On fault 64's law K-501's first start is held for good. | Measured in the game and replayed; the cause concluded. | **Fixed**: the row's scale is the ratio's rise. |
 | 68 to 75 | Eight faults of the fixes 63 to 67 and of the purifier's intake (review, "Fifth review"). | Found by reading; the machines' and the purifier's reproduced in tests. | **Fixed**. |
 | 76 | A trickle-bed reactor had no data socket: its thermowells, alarms and quench handles were channels no cable could reach. | Found by the U-300 thread when its "bed hot" permissive had nothing to read. | **Fixed:** the standard service case, on the skirt's left, else its front, back or right; on a pilot reactor's frame. Layout revision 5. |
+| 77 | A network compiled anew gives its pipes' instruments no reading until it has solved: a bad signal for one scan, so a permissive on it stops its pump. | Measured on U-300: twice on the way up, twice after the outage. | **Fixed** for every pipe reading: the last sample is held. Open: why U-300's effluent network loses its result when only its compounds grow. |
 | 64 | A piston compressor on a short supply draws its line down to its pressure ratio and takes up to three times its motor's rating. | Measured on K-501; the chain read. | **Fixed**: the driver's power is a line of the machine's law; its speed is at most the rated one. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:

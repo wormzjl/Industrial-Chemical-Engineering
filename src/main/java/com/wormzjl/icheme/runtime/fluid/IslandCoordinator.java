@@ -181,6 +181,8 @@ public final class IslandCoordinator {
         PassiveNetwork graph;
         final IslandClock clock;
         Optional<PassiveIntervalSolver.Result> lastResult;
+        // What the pipes' instruments read until this island has a result of its own ({@link Before}). Memory only.
+        List<Before> before=List.of();
         final PipePresentation.SpeedWindow pipeSpeed = new PipePresentation.SpeedWindow();
         String status;
         // The data-range notice of the last accepted interval (DataRangeNotices.line, empty for none): an accepted or certified
@@ -683,6 +685,16 @@ public final class IslandCoordinator {
      * builds no snapshot: an instrument reads its observations (code base review R1). */
     public Optional<PassiveIntervalSolver.Result> lastResult(long id){owned();return require(id).lastResult;}
     /**
+     * The last interval of an island a topology change replaced, and where its devices' pipes lay in it. A transmitter holds
+     * its last sample: a pipe laid on a running line, or a network the engine compiles anew, blanks no reading for the cycle
+     * until the replacement has solved, so no permissive on it trips (batch 2026-12-23-test-world-hydroprocessing, fault 77).
+     */
+    public record Before(PassiveIntervalSolver.Result last,Map<Long,List<PhysicalFluidTopology.View>> views) {}
+    /** What island {@code id}'s instruments read while it has no result: the islands its devices come from. */
+    List<Before> before(long id){owned();return require(id).before;}
+    /** Sets {@link #before(long)} on a new island; one that carried a result, or can never solve, keeps none. */
+    void before(long id,List<Before> samples){owned();var island=require(id);if(island.lastResult.isEmpty()&&island.capability==null)island.before=List.copyOf(samples);}
+    /**
      * A presentation read, for a view of a loaded device, an open menu or an instrument: a preview that changes nothing on
      * the island (code base review R5). A certified island behind its {@link #previewTarget} is shown as its certificate's
      * state at that tick ({@link IslandCertificate#graphAt}), with its taps and a clock that reads the target committed;
@@ -1080,7 +1092,7 @@ public final class IslandCoordinator {
                 else {
                     // A slice input's transfers (a desalter's field heat, WP6 P2) are resolved into the committed state.
                     candidate=candidate.resolved();
-                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
+                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.before=List.of();island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
                     island.status=outcome.detail()+island.notice;
