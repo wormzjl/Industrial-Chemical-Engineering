@@ -113,7 +113,8 @@ book's transcribed tables.
    seed, `recoverWithBubblePointProjection`, a coarse-FD recovery; a failed preferred branch tries the alternate once.
    With both failed (`calculateBranches`) and the top above 250 kPa, `calculatePressureRise` solves the column cold at
    200 kPa and raises it to the request; where that fails too, the first failure is the outcome. An invalid input, a
-   property range, an infeasible specification and a path-dependent heat bound never reach it.
+   property range, an infeasible specification and a path-dependent heat bound never reach it. A caller with other requests
+   to try first solves with `calculateWithoutPressureRise` and asks for the rise once, after them (`calculatePressureRise`).
 5. **A rung** (`solveSingleProblem`, its `RungOptions`): feed flash, `prepareAttempt` (lifts the seed with
    `V3FloorLift.liftFloorSupport`, derives support and wet set), `V3SimultaneousColumnSolver.solve`, the audit, at most 3
    floor-support and 3 wet-set refreshes ([column-v3-solver.md](column-v3-solver.md)).

@@ -1764,7 +1764,7 @@ save does become a purifier: it was no fluid device before), 1 in part. None los
 | One refused flash switched a junction's density table off for the rest of the balance and for a retry on the same state | The refusal holds for its own point |
 | A full fitting (fault 9, form V) could be asked to fill up when a later pass of the same step brings a liquid | It passes at least what arrives (`Emptying.passes`) |
 | The full fittings' areas were read off all pipes for each fitting | Once a call, and only where a fitting holds a liquid |
-| The pressure rise of fault 3 runs in every rung of a running column's duty ladder under one 45 s deadline | Fault 47, with the column thread |
+| The pressure rise of fault 3 runs in every rung of a running column's duty ladder under one 45 s deadline | Fault 47, fixed: the ladder tries its duties without the rise, and one rise runs after all of them failed |
 | Six comments stated what no longer holds | Restated |
 
 ## Fault 48, fixed: a loop switched on bumped its plant

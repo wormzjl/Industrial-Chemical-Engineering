@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.plant.column;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
 import com.wormzjl.icheme.science.column.v3.V3ColumnPresets;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
@@ -852,5 +853,67 @@ class ColumnSolveTest {
         assertEquals(new ColumnSolve.Solid(model.components().get(m - 1), "icheme:crystal_ice_ih"), ColumnSolve.frozen(model, 260, 101325, water, cold, none));
         double warm = model.flashTP(300, 101325, water.clone(), none).enthalpy();
         assertNull(ColumnSolve.frozen(model, 300, 101325, water, warm, none));
+    }
+
+    /**
+     * The rise in pressure is a last resort of the whole request (fault 47 of batch 2026-12-23-test-world-hydroprocessing): none
+     * where a later rung of the duties solves, one where all fail, at the first duties the column's heat does not bound.
+     */
+    @Test void theDutiesRiseInPressureOnceAndOnlyAfterAllOfThemFailed() {
+        double[] asked = {-100}, half = {-50}, tenth = {-10};
+        var ladder = List.of(asked, half, tenth);
+        var rises = new ArrayList<double[]>();
+        java.util.function.BiPredicate<double[], V3ColumnOutcome.Failure> mayRise = (duties, failure) -> !failure.coolingBound();
+        java.util.function.Function<double[], V3ColumnOutcome> noRise = duties -> {
+            rises.add(duties);
+            return null;
+        };
+        var unsolved = failure("cold/stages");
+        var bound = failure(V3ColumnOutcome.CONDENSER_BOUND_PATH + "1");
+        // A later share solves: no rise. The solve is a test's stand-in, told by its duties alone.
+        var solves = new ArrayList<double[]>();
+        var success = solved();
+        var at = ColumnSolve.descend(asked, ladder, duties -> {
+            solves.add(duties);
+            return duties == tenth ? success : unsolved;
+        }, mayRise, noRise);
+        assertSame(success, at.outcome());
+        assertSame(tenth, at.duties());
+        assertEquals(List.of(asked, half, tenth), solves, "each duty once");
+        assertTrue(rises.isEmpty(), "no rise before the ladder's end");
+        // All fail: one rise, at the asked duties, and the first failure where it fails too.
+        at = ColumnSolve.descend(asked, ladder, duties -> unsolved, mayRise, noRise);
+        assertSame(unsolved, at.outcome());
+        assertSame(asked, at.duties());
+        assertEquals(List.of(asked), rises);
+        assertSame(success, ColumnSolve.descend(asked, ladder, duties -> unsolved, mayRise, duties -> success).outcome());
+        // The column's heat bounds the asked duties: the rise is at the first below them that it does not.
+        rises.clear();
+        at = ColumnSolve.descend(asked, ladder, duties -> duties == asked ? bound : unsolved, mayRise, noRise);
+        assertSame(bound, at.outcome());
+        assertEquals(List.of(half), rises);
+        // Bounded at every duty: none.
+        rises.clear();
+        ColumnSolve.descend(asked, ladder, duties -> bound, mayRise, noRise);
+        assertTrue(rises.isEmpty());
+    }
+
+    private static V3ColumnOutcome.Failure failure(String path) {
+        var d = solved().diagnostics();
+        return new V3ColumnOutcome.Failure(com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.NONCONVERGENCE, "a test's failure",
+                new com.wormzjl.icheme.science.column.v3.V3SolverDiagnostics(d.initializerIterations(), d.newtonIterations(), d.residualEvaluations(), d.linearSolves(),
+                        d.maximumScaledResidual(), d.finalStepNorm(), path, d.events(), d.acceptanceAudit(), d.convergenceEvidence(), d.closureTolerance()));
+    }
+
+    private static V3ColumnOutcome.Success solved;
+
+    /** Any accepted solve: the preset's. */
+    private static V3ColumnOutcome.Success solved() {
+        if (solved == null) {
+            var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+            solved = (V3ColumnOutcome.Success) ColumnSolve.calculate(V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog), null, catalog,
+                    com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, ColumnSolve.ColdStart.CLASSICAL, () -> {});
+        }
+        return solved;
     }
 }

@@ -373,6 +373,34 @@ public final class ColumnSolve {
                 || failure.code() == com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.LINEAR_SOLVE_FAILURE;
     }
 
+    /** A solve and the pumparound duties, J/mol, it was asked at. */
+    record AtDuties(V3ColumnOutcome outcome, double[] duties) {}
+
+    /**
+     * The solve at {@code asked} duties; after a failure {@link #retried}, at each of {@code ladder} in order, the first that
+     * solves. Where none does, the rise in pressure, a whole cold chain and its legs more, runs once: at the first duties
+     * whose failure {@code mayRise}, the asked ones except where the column's heat bounds them (fault 47 of batch
+     * 2026-12-23-test-world-hydroprocessing). Where that fails too, the first failure stands.
+     */
+    static AtDuties descend(double[] asked, List<double[]> ladder, java.util.function.Function<double[], V3ColumnOutcome> solve,
+            java.util.function.BiPredicate<double[], V3ColumnOutcome.Failure> mayRise, java.util.function.Function<double[], V3ColumnOutcome> rise) {
+        var first = solve.apply(asked);
+        if (!(first instanceof V3ColumnOutcome.Failure failure)) return new AtDuties(first, asked);
+        double[] rising = mayRise.test(asked, failure) ? asked : null;
+        if (retried(failure)) {
+            var failed = new ArrayList<double[]>(List.of(asked));
+            for (double[] duties : ladder) {
+                if (failed.stream().anyMatch(q -> Arrays.equals(q, duties))) continue;
+                failed.add(duties);
+                var tried = solve.apply(duties);
+                if (!(tried instanceof V3ColumnOutcome.Failure next)) return new AtDuties(tried, duties);
+                if (rising == null && mayRise.test(duties, next)) rising = duties;
+            }
+        }
+        var risen = rising == null ? null : rise.apply(rising);
+        return risen instanceof V3ColumnOutcome.Success ? new AtDuties(risen, rising) : new AtDuties(first, asked);
+    }
+
     /** {@code design}'s pumparounds at the duties per mole {@code ratios} (J/mol, column sign) at the feed {@code rate}, mol/s. */
     private static List<V3PumparoundSpec> pumparounds(V3ColumnInput design, double[] ratios, double rate) {
         var out = new ArrayList<V3PumparoundSpec>();
@@ -499,47 +527,44 @@ public final class ColumnSolve {
         for (int j = 0; j < design.sideDraws().size(); j++) draws.add(new V3SideDrawSpec(design.sideDraws().get(j).trayNumber(), drawRatios[j] * rate));
         // At the duties the job asks (L4): the set points' at a start or an edit, the relaxed ones that follow the coolers otherwise.
         double[] paRatios = job.pumparounds();
-        var input = new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), basis, flows, t, design.stageCount(), design.feedStageNumber(),
+        java.util.function.Function<double[], V3ColumnInput> inputAt = duties -> new V3ColumnInput(design.schemaVersion(), packageId, design.assayId(), basis, flows, t, design.stageCount(), design.feedStageNumber(),
                 design.topPressurePascal(), design.stagePressureDropPascal(),
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(setpoints.condenserTemperature()),
                         new V3ColumnSpecification.OrganicRefluxRatio(setpoints.refluxRatio()),
                         new V3ColumnSpecification.ReboilerDuty(setpoints.reboilerPerFeed() * rate)),
-                draws, steamFeeds, pumparounds(design, paRatios, rate), design.columnDiameterMetres());
-        var outcome = calculate(input, job.seed(), catalog, screen, ColdStart.CLASSICAL, checkpoint);
-        // Pumparounds over what a cold feed's column holds (package 6 of batch 2026-11-17-column-cold-feed): a feed that brings
-        // less vapour than they ask stops V3 on the bound of the cooling against the column's heat, or does not converge (on
-        // the default crude at 470 to 530 K: a draw tray's liquid). The same state at other duties, in order, the first that
-        // solves; where none does, the first failure stands. First the job's fallbacks, the last of them the duties of the
-        // table in force: a duty that climbs back to its set point ends at the last that solves, not at a share below it.
-        // Then the set points': asked duties under them were cut for a colder feed, or follow a short cooler (L4), and a
-        // column that passes its feed books no duty, so nothing raises them again. Then the shares. The vacuum unit of
-        // batch 2026-12-22-test-world-vacuum-unit, cut to half at 600 K, solved at 650 K at its set duties and at no lower
-        // share, and passed its feed for good.
-        if (!design.pumparounds().isEmpty() && outcome instanceof V3ColumnOutcome.Failure first && retried(first)) {
+                draws, steamFeeds, pumparounds(design, duties, rate), design.columnDiameterMetres());
+        V3ColumnOutcome outcome;
+        if (design.pumparounds().isEmpty()) outcome = calculate(inputAt.apply(paRatios), job.seed(), catalog, screen, ColdStart.CLASSICAL, checkpoint);
+        else {
+            // Pumparounds over what a cold feed's column holds (package 6 of batch 2026-11-17-column-cold-feed): a feed that brings
+            // less vapour than they ask stops V3 on the bound of the cooling against the column's heat, or does not converge (on
+            // the default crude at 470 to 530 K: a draw tray's liquid). First the job's fallbacks, the last of them the duties of
+            // the table in force: a duty that climbs back to its set point ends at the last that solves, not at a share below it.
+            // Then the set points': asked duties under them were cut for a colder feed, or follow a short cooler (L4), and a
+            // column that passes its feed books no duty, so nothing raises them again. Then the shares. The vacuum unit of
+            // batch 2026-12-22-test-world-vacuum-unit, cut to half at 600 K, solved at 650 K at its set duties and at no lower
+            // share, and passed its feed for good.
             double[] set = setpoints.pumparoundsPerFeed();
             var ladder = new ArrayList<double[]>(job.fallbacks());
             ladder.add(set);
             for (double share : PUMPAROUND_SHARES) ladder.add(Arrays.stream(set).map(q -> q * share).toArray());
-            var failed = new ArrayList<double[]>(List.of(paRatios));
-            for (double[] duties : ladder) {
-                if (failed.stream().anyMatch(q -> Arrays.equals(q, duties))) continue;
-                failed.add(duties);
-                var capped = new V3ColumnInput(input.schemaVersion(), input.packageId(), input.assayId(), input.componentBasis(), input.feedComponentMolarFlowsMolPerSecond(),
-                        input.feedTemperatureKelvin(), input.stageCount(), input.feedStageNumber(), input.topPressurePascal(), input.stagePressureDropPascal(),
-                        input.specifications(), input.sideDraws(), input.steamFeeds(), pumparounds(design, duties, rate), input.columnDiameterMetres(), input.refluxFreeWaterMolPerSecond());
-                var tried = calculate(capped, job.seed(), catalog, screen, ColdStart.CLASSICAL, checkpoint);
-                if (!(tried instanceof V3ColumnOutcome.Success)) continue;
-                outcome = tried;
-                input = capped;
-                paRatios = duties;
+            var warm = warm(job.seed(), basis);
+            var solved = descend(paRatios, ladder,
+                    duties -> MaterialRuntime.with(catalog, packageId, () -> V3ColumnCalculator.calculateWithoutPressureRise(inputAt.apply(duties), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen)),
+                    (duties, failure) -> V3ColumnCalculator.mayRiseInPressure(inputAt.apply(duties), failure),
+                    duties -> MaterialRuntime.with(catalog, packageId, () -> V3ColumnCalculator.calculatePressureRise(inputAt.apply(duties), checkpoint::run, V3SolveStrategy.AGGRESSIVE, warm, screen)));
+            outcome = solved.outcome();
+            if (!Arrays.equals(paRatios, solved.duties())) {
+                paRatios = solved.duties();
                 double share = 1;
-                for (int j = 0; j < set.length; j++) if (set[j] != 0) share = Math.min(share, duties[j] / set[j]);
-                if (share == 1) break;
-                String capNote = String.format(java.util.Locale.ROOT, "pumparounds at %.0f %% of their duty: the column's heat", 100 * share);
-                note = note.isEmpty() ? capNote : note + "; " + capNote;
-                break;
+                for (int j = 0; j < set.length; j++) if (set[j] != 0) share = Math.min(share, paRatios[j] / set[j]);
+                if (share < 1) {
+                    String capNote = String.format(java.util.Locale.ROOT, "pumparounds at %.0f %% of their duty: the column's heat", 100 * share);
+                    note = note.isEmpty() ? capNote : note + "; " + capNote;
+                }
             }
         }
+        var input = inputAt.apply(paRatios);
         if (outcome instanceof V3ColumnOutcome.Failure failure) return new Failed(failure.code().name() + ": " + failure.summary());
         var success = (V3ColumnOutcome.Success) outcome;
         // A liquid that would settle into two is a notice, never a failure (W5 D5).
