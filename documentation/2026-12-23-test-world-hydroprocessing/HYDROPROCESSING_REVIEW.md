@@ -2367,10 +2367,22 @@ The owner's rule: a plant is built with its running sets and every control on, o
 
 ## The column test world's controls (2026-12-24)
 
-The owner: "implement appropriate automation control". What protects each machine is in CONTROL_SCHEME.md, "The column test world".
+The owner: "implement appropriate automation control". The rules are CONTROL_SCHEME.md's. What protects each machine (programs in `UnitPermissives`):
 
-- **A receiver does not shrink** (an engine law, `ColumnOperation.capacity`). An outlet's buffer is 24 cycles of the make of the table in force. Each new table of the vacuum column made less distillate, 241 to 24 kmol/h over four solves, so an account 63 % full read 111 % full in one tick and the column cut its feed to 0. An outlet that holds more than the new buffer now keeps the one it had until it has given the rest. `ColumnRunTest.aReceiverDoesNotShrinkWithTheMake`.
-- **What is left of the vacuum unit's swing** (measured): the feed falls to 65 to 86 % at t=2,700 to 3,000 and to 17 % for one reading at t=3,600, and stands from there on, where it swung until 6,400. The cause is no control. While the condenser's duty departs 63 to 84 % from the solved one, the column passes its feed: all 63.9 kg/s go to the bottoms, whose table makes 33.5, and the bottoms outlet really fills. It belongs to the first solves and is left.
+| Machine | What protects it | Set |
+|---|---|---|
+| Cooling water circulation pump | its box, on the tower's basin | runs over 60 %, stops under 50 %; CIRCULATION OFF: BASIN LOW |
+| Crude charge pump, wash pump, vacuum unit's charge pump | a box each, on the pump's own flow (new). Their suctions are open supplies and cannot run empty; without the box a shut line downstream leaves them dead-headed, which the engine only shows as LOW FLOW and wears | stops after 120 s under a tenth of the design flow, stands 300 s, tries again (*choice*); PUMP OFF: NO FLOW |
+| Reflux, pumparound and product pumps of both columns (10) | the column: it books their flows, no suction runs empty | none needed |
+| H-101's two, the startup heater H-102, the vacuum heater H-201 | the engine: fire follows the coil's flow and goes out on a still one | none needed |
+| Desalter | an alarm only: it holds its set pressure from the first gram, so a pressure alarm could never sound; its temperature does | DESALTER COLD under 105 °C once it has been over 110 °C |
+
+Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEAM, COOLING_LIMITED, BLOCKED) and the boilers' low level are the equipment's own channels.
+
+- **What a shut line does to a pump** (the engine's law, `Wear.lowFlow`; measured): dead-headed it loses 0.0694 % of its health each 20 s of process time, fails after 8 hours of it, 2 hours of play at factor 4, and stands until it is repaired. It does not heat. The vacuum unit's charge pump loses 0.2 % so in a start.
+
+- **Moved law: a receiver does not shrink** (`ColumnOperation.capacity`). An outlet's buffer is 24 cycles of the make of the table in force. Each new table of the vacuum column made less distillate, 241 to 24 kmol/h over four solves, so an account 63 % full read 111 % full in one tick and the column cut its feed to 0. An outlet that holds more than the new buffer now keeps the one it had until it has given the rest. `ColumnRunTest.aReceiverDoesNotShrinkWithTheMake`.
+- **What is left of the vacuum unit's swing** (measured): the feed falls to 65 to 86 % at t=2,700 to 3,000 and to 17 % for one reading at t=3,600, and stands from there on. Before the law moved, it fell to 0 for 100 to 300 ticks from 3,000, 4,800, 5,400 and 6,000. The cause is no control. While the condenser's duty departs 63 to 84 % from the solved one, the column passes its feed: all 63.9 kg/s go to the bottoms, whose table makes 33.5, and the bottoms outlet really fills. It belongs to the first solves and is left.
 - **One missing reading stayed in a program's loop for good** (`Scan`, found by the no-flow program's test). A wire that closes a loop carries the last scan's signal, and a bad one came back at every scan. Such a wire now reads what its block's cells stand for, as at the first scan. It holds for a player's programs too.
 - **The vacuum unit's Control station**: 27 sockets, none unbound; nine sensors fitted at the build. `UnitStation` takes any unit now.
 - **Measured** (`review-test-world`, ticks since the settings, which go in at t=1,000 here): the boxes and the station move nothing. Crude: water at half flow 2,401, steam 4,201, desalter full 4,929, fed 5,420, products 5,229 to 5,801, gas 6,457. Vacuum: fed 640, products 463 to 2,229, sour water 4,901. No box's alarm sounds on the way and none stands at the end; the test fails on either. In that world the crude column and the boilers are on no data cable, so their own alarms are not read there; how long they stand is from a probe of the equipment itself.
