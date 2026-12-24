@@ -161,49 +161,48 @@ public final class PhaseLayout {
     /**
      * The bulk difference floor of a total amount unknown, as a share of its node's amount scale (the unknown is the
      * component's amount over the node's summed amounts, {@link #encode}): a layout that does not resolve traces
-     * differences every amount at least this coarsely, and the step's trace floor ({@code StepEquations}'s clamp
-     * floors) is read against it in every layout.
+     * differences every amount at least this coarsely.
      */
     public static final double BULK_DIFFERENCE_FLOOR=1e-4;
     /**
-     * How far below its difference floor, never finer than {@link #BULK_DIFFERENCE_FLOOR} of its node's amount scale, a
-     * fluid amount unknown stops bounding the Newton step length; {@code StepEquations#project} then holds such a trace at
-     * {@link #TRACE_RETENTION} of its value rather than let the whole step shrink to the trace's size. The
-     * case: a connection the step reverses predicts that the far vessel loses the near side's composition, drives a
-     * {@code 1e-12} entry trace negative by orders of magnitude, and the {@code .99*x/-d} rule of
-     * {@code StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12 until the line search stalled
-     * (73 of the 76 Newton failures of a three-tank pumped fill). Safe because such a trace moves every row it enters by
-     * less than 1e-9, the tolerance a solve ends at, and inventories are rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
-     * At 1e-10 of the node, a tenth of that, amounts of 1e-10 to 3e-9 still cut the steps of a hydrotreater's first oil to a
-     * millionth (fault 59 of batch 2026-12-23-test-world-hydroprocessing).
-     * The floor is the node's, not the trace's own: a layout that resolves traces (a liquid-full node) differences each
-     * trace against its own value, and a floor of 1e-6 of that left every trace above it (batch
-     * 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at
-     * 2e-21, and the island held). Moved here from {@code PassiveStepSolver} (batch 2026-11-30-trace-floor).
+     * The share of its node's summed amounts at and below which a fluid amount unknown stops bounding the Newton step length;
+     * {@code StepEquations#project} then holds such a trace at {@link #TRACE_RETENTION} of its value rather than let the whole
+     * step shrink to the trace's size. A flow that grows or turns carries a fitting's or a drum's traces out, and the linear
+     * step, which reads that flow at its old size, asks them to fall below zero by orders of magnitude; the {@code .99*x/-d}
+     * rule of {@code StepEquations#maximumStep} then cuts every step of the whole island to 1e-5 or less. Held is only the
+     * trial of that one unknown: the line search judges the trial as it stands, the rows decide the root, and inventories are
+     * rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
+     *
+     * <p>It was 1e-9 of the node at the least, the tolerance a solve ends at. A hydrocracker's loop of 85 nodes then spent 1 to 3
+     * iterations of each pass on every compound of every fitting that a new flow swept, all 30 iterations of seven passes in a
+     * row at steps of 1e-5 and less: 54 s for a slice of 20 s that takes 12 s without. And a loop full of water that hydrogen
+     * reached held on 3e-6 of hydrogen in a drum (fault 100 of batch 2026-12-23-test-world-hydroprocessing). At 1e-6 the loop still
+     * lost two steps; from 1e-4 to 1e-2 it loses none. An amount above it is a part of the node's stock, and bounds the step.
+     * Of the node, not of the trace's own amount: a layout that resolves traces (a liquid-full node) differences each trace
+     * against its own value, and a floor read from that left every trace above it (batch 2026-11-16-solute-reaction-system,
+     * WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at 2e-21, and the island held).</p>
      */
-    public static final double TRACE_CLAMP_FRACTION=1e-5;
+    public static final double TRACE_SHARE=1e-4;
     /**
      * The share of itself a held amount keeps at least in one Newton step, through its total or its split ({@code StepEquations.LOG_RETENTION}),
-     * and what a trial keeps of a trace below its floor ({@link #TRACE_CLAMP_FRACTION}).
+     * and what a trial keeps of a trace ({@link #TRACE_SHARE}).
      */
     public static final double TRACE_RETENTION=.01;
-    /** The amount unknown {@code local} at and below which it bounds no step ({@link #TRACE_CLAMP_FRACTION}). */
-    private double traceFloor(int local){return TRACE_CLAMP_FRACTION*Math.max(BULK_DIFFERENCE_FLOOR,Math.abs(differenceScales[local]));}
     /**
      * The longest step of a closure along {@code direction}, the step solver's rule ({@code StepEquations#maximumStep}): no total amount
-     * above its trace floor loses more than 99 % of itself. A trace below it bounds nothing, and {@link #keepTraces} holds it. Without the
-     * floor a vessel of 365,011 mol of hydrogen and water with 2e-18 mol of butane did not close: the linear solve's rounding moved that
+     * above {@link #TRACE_SHARE} loses more than 99 % of itself. A trace below it bounds nothing, and {@link #keepTraces} holds it. Without
+     * that a vessel of 365,011 mol of hydrogen and water with 2e-18 mol of butane did not close: the linear solve's rounding moved that
      * total by -3e-18 of the vessel, 7e5 times what it held, and every step was cut to 1.5e-6 and then 1.5e-8 of itself (batch
      * 2026-12-23-test-world-hydroprocessing, fault 30).
      */
     public double amountStep(double[] x,double[] direction) {
         double alpha=1;
-        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]>traceFloor(c)&&direction[c]<0)alpha=Math.min(alpha,(1-TRACE_RETENTION)*x[c]/-direction[c]);
+        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]>TRACE_SHARE&&direction[c]<0)alpha=Math.min(alpha,(1-TRACE_RETENTION)*x[c]/-direction[c]);
         return alpha;
     }
     /** The other half of {@link #amountStep}: a trial keeps {@link #TRACE_RETENTION} of a trace it would take below that. */
     public void keepTraces(double[] x,double[] candidate) {
-        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]<=traceFloor(c)&&candidate[c]<TRACE_RETENTION*x[c])candidate[c]=TRACE_RETENTION*x[c];
+        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]<=TRACE_SHARE&&candidate[c]<TRACE_RETENTION*x[c])candidate[c]=TRACE_RETENTION*x[c];
     }
     /**
      * The finest a balance row is stated, as a share of the node's summed amounts: in a layout that resolves traces a row is
@@ -293,7 +292,7 @@ public final class PhaseLayout {
     public double amountScale(){return amountScale;}
     public double energyScale(){return energyScale;}
     /** Resolve trace amounts relative to their own scale rather than the bulk inventory. This is also the floor
-     * {@code PassiveStepSolver} derives its trace clamp from; the finite-difference step itself is
+     * {@code StepEquations} reads a solid moment's clamp from; the finite-difference step itself is
      * {@link #differenceStepScale}. */
     public double differenceScale(int local,double value){return Math.max(Math.abs(value),totalAmountVariable(local)?Math.max(TRACE_DIFFERENCE_GUARD,Math.abs(differenceScales[local])):1);}
     /** The difference scale an amount takes when its value and its seed are both zero. */
