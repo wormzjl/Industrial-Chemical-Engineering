@@ -93,7 +93,10 @@ public final class HydroUnit {
     public static final double STRIPPER_PRESSURE = 2e5, TRAY_DROP = 700, CONDENSER_TEMPERATURE = 313.15, REFLUX = 2, STEAM_FLOW = 20, STEAM_TEMPERATURE = 523.15;
     /** The stripper's design feed over the sheet's: a set feed over the design's is refused, and a level loop only lowers it. */
     public static final double DESIGN_MARGIN = 1.2;
-    /** The share of the feed the cold start brings to the heater while no hot effluent warms it: the heater's hardest case. */
+    /**
+     * The share of the feed a charge heater brings to its reactor's temperature with no hot effluent to warm it: its hardest case. A start has the whole
+     * feed on the heater, which then brings it part of the way; the effluent, warmer each minute, brings the rest.
+     */
     public static final double START_SHARE = .5;
 
     /** A pump's duty at design flow: m³/h and m of its liquid. */

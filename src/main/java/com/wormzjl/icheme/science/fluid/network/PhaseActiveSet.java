@@ -319,10 +319,12 @@ final class PhaseActiveSet {
      * {@code filled} over its volume by what its own contents {@code held} swell to at the temperature and pressure of {@code end}, where that is
      * more: they keep their mass (decision D46), and only what arrives displaces them. A fitting of 1.4 t of water with 1.3 m3 of gas fell from 8.3 to 0.7 bar
      * when hydrogen reached its line; its own gas, and what came out of the water, took 16 m3, and a step of 1e-8 s was asked to push that out
-     * (batch 2026-12-23-test-world-hydroprocessing, fault 96).
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 96). Contents the flash cannot state there, near a critical point, say nothing: {@code filled} stands.
      */
     private ConservativeTransport.Emptying swollen(ConservativeTransport.Emptying filled,FluidThermodynamics.State held,FluidThermodynamics.State end,Runnable checkpoint) {
-        var own=model.flashTP(end.temperature(),end.pressure(),PhaseLayout.totalAmounts(held),checkpoint).withSolids(held.solids());
+        FluidThermodynamics.State own;
+        try{own=model.flashTP(end.temperature(),end.pressure(),PhaseLayout.totalAmounts(held),checkpoint).withSolids(held.solids());}
+        catch(IllegalArgumentException refused){return filled;}
         double over=filled.stock()*own.volume()/own.mass()-filled.volume();
         return over>filled.over()?new ConservativeTransport.Emptying(filled.stock(),0,filled.volume(),over,filled.seconds()):filled;
     }
