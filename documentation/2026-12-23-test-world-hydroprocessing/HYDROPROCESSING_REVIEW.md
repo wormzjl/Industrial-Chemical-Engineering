@@ -2511,10 +2511,12 @@ What kept it, and what was done:
 - **D-502 to D-504 hold 10 % of oil** in place of 15, 15 and 20.
 - **Fault 97, open:** a network filled with water at 1 bar that hydrogen at 145 bar reaches is held for over 600 ticks (run 4, network 2064). The unit does not go there any more; a player's can.
 
-**The outages** (run 6, both without a hand):
+**The outages** (runs 6 and 7, both without a hand):
 
 - *Hydrogen off, 600 ticks:* no trip. D-503 falls to 133 bar and the loops' stock carries the unit; no bed over 403 °C.
-- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C. One solve of the cracking loop passes the limit (**fault 96**, open), the networks it feeds wait, and P-501 trips 400 ticks later on R-501's hydrogen. Both oils are back within 400 ticks of the pump's return and the unit stands on its sheet with three clean reports.
+- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C, and the oil is back within 400 ticks of the pump's return. In run 7 no network was held and P-501 ran on. In run 6 one solve of the cracking loop passed the limit (**fault 96**, open), the networks it feeds waited, and P-501 tripped 400 ticks later on R-501's hydrogen; both oils came back and the unit stood on its sheet with three clean reports.
 - **Fault 96** (measured, network of 85 nodes, one slice of 20 s: 7 steps, 112 passes, 182 Newton solves, 1,030 Jacobians): 23 of the 37 failed passes are in two refused steps of 8 s, tried again right after one accepted of 4 s. The saturated gas fittings by D-501 and D-503 gain a trace of condensate in a step's last passes, and the next step's first pass stalls with it.
+
+- **Fault 98, open: an exchanger's outlet froze shut.** In run 7, 3,500 ticks after P-502's return and in calm running, a solve passed the limit (45 s of Newton work; its save solves in 3 steps, so not reproduced). The networks caught up unevenly: D-503 fell to 132 bar, P-502 tripped, E-505's effluent leg fell from 14.5 to 1.3 kg/s. Its outlet fitting then stood at -107 °C between streams of 40 to 365 °C, its water frozen, the pipe behind it blocked both ways and the valve wide open on 0 kg/s: D-502 went from 251 to 52 °C, R-502 to 331 °C and 2 % conversion, for good. Candidate cause (read, not reproduced): `ExchangerRelay` bounds the give-back at the slice's start alone, and `HeatSide` applies it as a fixed J/kg while the inlet cools. A side without flow moves no heat, so nothing thaws it.
 
 **Kept in a run:** `UnitRun` writes the world's save to `holds/<unit>-<tick>/data` of its run folder when a network is newly held, at most six a run.
