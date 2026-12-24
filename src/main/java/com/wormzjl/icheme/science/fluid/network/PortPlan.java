@@ -29,8 +29,11 @@ import java.util.Objects;
  * the slice, for a port whose unit asks {@code PassiveStepSolver.stands} again after every cycle and wakes the island where it
  * says no: the generator may then stand while the account's makeup moves within the deadband of its own and what stays behind
  * covers the difference. 1 for any other port, whose generator stands only where nothing moved.</p>
+ *
+ * <p>{@code pressure} (batch 2026-12-23-test-world-hydroprocessing, fault 31): the pressure the port's node stands at for the
+ * slice, Pa: a reactor's inlets move with its bed's pressure drop. NaN: the node's own, which every other port gives.</p>
  */
-public record PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most,double taken) {
+public record PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most,double taken,double pressure) {
     /** What rounds away in an account, mol or kg: a debit this far beyond what the account holds of a part is no overdraft ({@code PortAccounts.take}). */
     public static final double DUST=1e-12;
     /** The sensor a valve the column works reads: the column's own measurement, so the valve regulates without a flowmeter. */
@@ -40,11 +43,13 @@ public record PortPlan(long node,long valve,double massTarget,double temperature
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy){this(node,valve,massTarget,temperature,moles,solids,enthalpy,null);}
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags){this(node,valve,massTarget,temperature,moles,solids,enthalpy,tags,Double.POSITIVE_INFINITY);}
     public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most){this(node,valve,massTarget,temperature,moles,solids,enthalpy,tags,most,1);}
+    public PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most,double taken){this(node,valve,massTarget,temperature,moles,solids,enthalpy,tags,most,taken,Double.NaN);}
     public PortPlan {
         Objects.requireNonNull(solids);
         if(Double.isInfinite(enthalpy)||!Double.isNaN(enthalpy)&&moles==null)throw new IllegalArgumentException("An enthalpy is finite and an outlet's");
         if(tags!=null&&(moles==null||tags.carriers()!=moles.length))throw new IllegalArgumentException("An outlet's tags are on its moles' carriers");
         if(!(massTarget>=0)||!Double.isFinite(massTarget))throw new IllegalArgumentException("Invalid port target");
+        if(!Double.isNaN(pressure)&&!(pressure>0&&Double.isFinite(pressure)))throw new IllegalArgumentException("Invalid port pressure");
         if(!(most>=0)||!(taken>=0&&taken<=1))throw new IllegalArgumentException("Invalid port bound");
         if(moles!=null) {
             moles=moles.clone();double total=0;
@@ -54,8 +59,12 @@ public record PortPlan(long node,long valve,double massTarget,double temperature
     }
     @Override public double[] moles(){return moles==null?null:moles.clone();}
     @Override public boolean equals(Object o){return o instanceof PortPlan p&&node==p.node&&valve==p.valve&&massTarget==p.massTarget&&temperature==p.temperature&&java.util.Arrays.equals(moles,p.moles)&&solids.equals(p.solids)
-            &&Double.doubleToLongBits(enthalpy)==Double.doubleToLongBits(p.enthalpy)&&Objects.equals(tags,p.tags)&&most==p.most&&taken==p.taken;}
+            &&Double.doubleToLongBits(enthalpy)==Double.doubleToLongBits(p.enthalpy)&&Objects.equals(tags,p.tags)&&most==p.most&&taken==p.taken&&Double.doubleToLongBits(pressure)==Double.doubleToLongBits(p.pressure);}
     @Override public int hashCode(){return Objects.hash(node,valve,massTarget,temperature,solids)*31+java.util.Arrays.hashCode(moles)+(byEnthalpy()?Double.hashCode(enthalpy):0)+Objects.hashCode(tags)+Double.hashCode(most);}
+    /** This plan with its node at {@code pascal}. */
+    public PortPlan at(double pascal){return new PortPlan(node,valve,massTarget,temperature,moles,solids,enthalpy,tags,most,taken,pascal);}
+    /** Whether {@code n} stands at the plan's pressure. */
+    public boolean holds(PassiveNetwork.Reservoir n){return Double.isNaN(pressure)||pressure==n.state().pressure();}
     /** Whether the outlet stands at {@link #enthalpy} rather than at its temperature. */
     public boolean byEnthalpy(){return !Double.isNaN(enthalpy);}
 }

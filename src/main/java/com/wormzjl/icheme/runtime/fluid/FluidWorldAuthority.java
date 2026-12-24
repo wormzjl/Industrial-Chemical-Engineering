@@ -2401,7 +2401,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return event;
     }
     /**
-     * An edit the engine makes by itself (a port's package grown, a reactor's pressure step). It changes no set of a player's, so
+     * An edit the engine makes by itself (a port's package grown). It changes no set of a player's, so
      * the pages open on its devices follow the new revision and what a player has typed there still applies.
      */
     private void engineEdit(List<WorldTopologyLedger.Edit> edits) {
@@ -2453,7 +2453,6 @@ public final class FluidWorldAuthority implements AutoCloseable {
         boilers.grow(this::engineEdit);
         reactors.grow(this::engineEdit);
         purifiers.grow(this::engineEdit);
-        reactors.operation().submitSteps(this::engineEdit);
         // So does a tower's generator whose account holds a compound its island lacks (WP7).
         towers.grow(this::engineEdit);
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).

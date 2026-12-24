@@ -2333,7 +2333,8 @@ public final class PassiveStepSolver {
      * standing target above the plan's bound ({@link PortPlan#most}, what the slice may ask of the account) does not, so a
      * valve never takes more than its account (batch 2026-11-26-desalter-unit: a desalter unit plans its whole account, and its valve kept a
      * target up to 0.1 % above it). A valve that bounds two columns takes the lower plan and the lower bound. Whether a
-     * generator is already at the planned state is {@link #stands}.
+     * generator is already at the planned state is {@link #stands}. A plan that states its node's pressure ({@link PortPlan#pressure}) moves
+     * the node there: an outlet's fluid at that pressure, an inlet's stand-in, the ambient, as its compile makes it.
      */
     public PassiveNetwork ports(PassiveNetwork graph,Map<Long,PortPlan> plans,Runnable checkpoint) {
         if(plans.isEmpty())return graph;
@@ -2344,12 +2345,18 @@ public final class PassiveStepSolver {
             int node=-1;for(int i=0;i<graph.reservoirs().size();i++)if(graph.reservoirs().get(i).id()==plan.node()){node=i;break;}
             if(node<0)continue;
             var n=graph.reservoirs().get(node);
+            if(plan.moles()==null&&!plan.holds(n)) {
+                if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
+                var state=NetworkReduction.ambient(model,plan.pressure());
+                // The node keeps its volume to the bit: the stand-in's cubic metre comes back a rounding off at some pressures.
+                nodes.set(node,new PassiveNetwork.Reservoir(n.id(),n.elevation(),state,n.kind(),new PassiveNetwork.Inventory(n.inventory().volume(),PhaseLayout.totalAmounts(state),state.internalEnergy(),state.solids())));
+            }
             if(plan.moles()!=null) {
                 if(n.kind()!=PassiveNetwork.NodeKind.GENERATOR)throw new IllegalArgumentException("An outlet port is a generator");
-                double t=plan.temperature(),p=n.state().pressure();var x=plan.moles();
+                double t=plan.temperature(),p=plan.holds(n)?n.state().pressure():plan.pressure();var x=plan.moles();
                 // An outlet at its account's enthalpy (L0 of batch 2026-11-17-column-cold-feed): already there within the deadband,
                 // else the temperature whose flash holds it, the planned one where the PH equilibrium does not converge.
-                if(!stateStands(n,plan)) {
+                if(!plan.holds(n)||!stateStands(n,plan)) {
                     if(plan.byEnthalpy())t=enthalpyTemperature(plan,p,x,checkpoint);
                     var unit=model.flashTP(t,p,x,checkpoint);double factor=n.inventory().volume()/unit.volume();
                     for(int c=0;c<x.length;c++)x[c]*=factor;
@@ -2425,7 +2432,7 @@ public final class PassiveStepSolver {
      * differ by stays in the account and moves it, until this says no.
      */
     public static boolean stands(PassiveNetwork.Reservoir n,PortPlan plan) {
-        return plan.moles()==null||stateStands(n,plan)&&tagsStand(n,plan);
+        return plan.holds(n)&&(plan.moles()==null||stateStands(n,plan)&&tagsStand(n,plan));
     }
     /** As {@link #stands(PassiveNetwork.Reservoir, PortPlan)}, for a generator set to {@code given}, an outlet's plan of another makeup, whose moles weigh {@code mass} kg. */
     public static boolean stands(PortPlan given,double mass,PortPlan plan) {
