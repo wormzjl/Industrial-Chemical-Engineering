@@ -2272,3 +2272,33 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
   untouched.
 - **Not changed:** the front itself. A step past a dew point stays a short one.
 - **Tests:** the affected ones since `67678678b`: 3,816, none failed.
+
+## Columns that start by themselves, and the column test world without its start (2026-12-24)
+
+The owner's rule: a plant is built with its running sets and every control on, once, and comes up by itself.
+
+- **A level loop on a column's feed** (`HoldLaws.columnFeed`) asked the feed's molar mass before the level, so an empty drum gave it no answer. The level is read first; a plan of 0 needs no molar mass. `ColumnFeedLawTest`.
+- **A side draw that asks more than its tray brings** refused the solve. The draws are now lowered last in the fallbacks, only where they stood in the failure. T-501 on oil 10, 20 and 30 % converted solves after 2, 1 and 1 extra solves; from 50 % up it solves at full draws as before. The vacuum unit uses it at its own start: 25 % from t=1,800, its set draws from the solve at t=4,200. A lowered table gets its set draws back only at the column's next solve.
+- **The column test world** (`ColumnTestWorld.Start`, `Rig.set`): all settings at once when the engine has bound the blocks, both units side by side. The circulation pump's low level permissive is a saved program on the tower's own basin level channel: runs over 60 % of the level, stops under 50 %, where the water stands at the pump's eye.
+- **Measured** (`review-test-world`, online ticks from the build; two runs, a range where they differ):
+
+| Reached | Crude unit | Vacuum unit |
+|---|---:|---:|
+| Settings in | 800 | 800 |
+| Column's first table | 1,128 | 1,156 |
+| Condenser water at half its design | 3,201 | from a generator |
+| Steam at its set | 5,001 | from a generator |
+| Desalter full | 5,700 | none |
+| Column fed | 5,920 | 1,140 to 1,200 |
+| Bottoms, side products | 6,002; 6,331 to 6,557 | 1,258; 2,486 to 3,557 |
+| Distillate, sour water, gas | 6,657; 6,701; 7,357 | 2,430 to 2,486; 7,101 to 7,501; none |
+
+- Both held steady for three reports after that, no island held. The crude column is fed inside the 6,000 ticks.
+- **What sets the time:** the desalter. 198.8 m³ at the charge pump's 0.195 m³/s of oil and 0.008 of wash water is 980 s, 4,900 ticks. The steam (4,200 ticks after the settings) and the water (2,400) come before it. The 750 ticks before the settings are the engine binding 2,470 devices.
+- **The vacuum unit's feed swings until about t=6,400:** its distillate is up to four times its design while the column still re-solves, fills the outlet (`PRODUCT_FULL`), and the column cuts its feed to 0 for 100 to 300 ticks each time (from 3,000, 4,800, 5,400, 6,000). It stands from there on (a probe every 100 ticks). Not changed.
+- **Control example 7** is on from the build. Its pressure difference changes the filters over once it has stood for 120 s. The review's form, a difference that counts only while the flow stands, would have blocked the changeover: a plugged or shut branch has no flow.
+- **Control example 6** is on from the build. It was switched on late because the guard holds the empty tank's outlet shut, which is right, and because the temperature's hold meanwhile moved an output that never reached the valve and took the 700 ticks until the guard let go for its process's delay. It then waited up to four times that at each move: 17,400 ticks to the guard's level (measured).
+- **Fixed in the program's run:** a hold that a `Min` or `Max` passed over goes on from the output that won and waits for no answer (`SearchLaw.passedOver`), as override controllers do in a real plant. 9,200 ticks. A hold with no select on its way is untouched. `ProgramRunTest.aHoldThatASelectPassesOverWaitsForNoAnswer`.
+- The other 5,800 ticks from 20 % to the guard are the line: at the first step, 0.075 kg/s, its cold water takes some 2,000 ticks to pass.
+- **Texts:** the world's messages say that the plant runs and comes up by itself, not that it has started. The saved flag's `started` now says that the crude unit's settings are in; nothing reads it.
+- **Tests:** the affected ones since `46aeedbb5`: 4,984, none failed. In a world: `review-test-world`, `review-control-yard`, `control-example-6` and `-7`.

@@ -1332,8 +1332,6 @@ public final class CrudeUnitPlant {
         public final List<Vessel> heaters = new ArrayList<>();
         public final List<BlockPos> fuels = new ArrayList<>();
         public Vessel heater;
-        /** The charge line's last cell before the tower's feed line ({@link #layPreheat}), where the start reads the crude's temperature. */
-        public BlockPos chargeEnd;
         /** The charge pump ({@link Options#preheat}), or null; its drive regulates its discharge pressure with a desalter, else its flow ({@link #holdCharge}). */
         public Vessel chargePump;
         /** The vacuum pump on the receiver of a column under vacuum ({@link Options#vacuum}), or its steam ejector and the motive steam's generator, or null; every other pump its products leave through, by the product line's name. */
@@ -1718,7 +1716,6 @@ public final class CrudeUnitPlant {
         private void layHeaters(BlockPos from, String name) {
             var heated = laid(name, plant.route(from, PlantBuilder.front(heater, Role.CONVECTION_INLET)));
             var out = laid(CHARGE, toOpen(front(heater, Role.RADIANT_OUTLET, 0), feedLine, out(plant.column, Role.FEED, 0)));
-            chargeEnd = out.getLast();
             for (var h : heaters) {
                 if (h != heater) laid(name, plant.join(heated, PlantBuilder.front(h, Role.CONVECTION_INLET)));
                 var radiant = laid(CHARGE, plant.route(PlantBuilder.front(h, Role.CONVECTION_OUTLET), front(h, Role.RADIANT_INLET, 0)));
@@ -2395,22 +2392,6 @@ public final class CrudeUnitPlant {
         /** The islands held now, each with its status. */
         public List<String> heldIslands() {
             return plant.world.diagnosticSnapshots().stream().filter(s -> s.status().startsWith("HELD")).map(s -> "island " + s.id() + " " + s.status()).toList();
-        }
-
-        /**
-         * The crude's temperature at the charge line's end, K: its node's state where it is one, else its line gauge (a pipe
-         * that is no node of its island has no state; F1 of batch 2026-11-27-port-lines-and-desalter-unit), else NaN.
-         */
-        public double chargeTemperature() {
-            var view = plant.world.view(id(chargeEnd));
-            if (view.state() != null) return view.state().temperature();
-            var gauge = gauge(view);
-            return gauge == null ? Double.NaN : gauge.temperature();
-        }
-
-        /** A view's line gauge, or null where it has none. */
-        private static com.wormzjl.icheme.runtime.fluid.FluidView.Reading gauge(com.wormzjl.icheme.runtime.fluid.FluidView view) {
-            return view.pipeInfo() == null ? null : view.pipeInfo().reading();
         }
 
         /**

@@ -94,6 +94,18 @@ public final class SearchLaw implements Scan.Regulator {
     }
 
     /**
+     * The hold of {@code cells} passed over by a select, which put {@code output} on the handle: its own output was never there, so no
+     * answer to it comes and none is waited for. It goes on from {@code output}, with what it knows of the process, and moves again
+     * at its next scan. Returns whether it was passed over ({@code output} is not its own).
+     */
+    public static boolean passedOver(double[] cells, double output) {
+        if (starts(cells) || cells[OUT] == output) return false;
+        cells[OUT] = cells[BEFORE] = output;
+        cells[COMING] = cells[AGE] = cells[MARK_AGE] = cells[SHOWN] = 0;
+        return true;
+    }
+
+    /**
      * As the regulator's; a hold that {@linkplain #starts starts} takes over at {@code stands}, what its output stands at now;
      * where that is not known (NaN), at its last output, and without one at the middle of its limits.
      */

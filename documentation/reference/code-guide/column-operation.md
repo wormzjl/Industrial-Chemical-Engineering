@@ -61,7 +61,10 @@ and plans the ports, is `runtime/fluid/ColumnOperation` ([column-run.md](column-
    `fallbacks`, the set points' duties and the shares of them (`PUMPAROUND_SHARES`), and takes the first that solves. None
    of these tries rises in pressure ([column-v3.md](column-v3.md)). Where none solves, or the first failure is of another
    kind, one rise runs, at the first duties tried whose failure allows it (`V3ColumnCalculator.mayRiseInPressure`); where
-   that fails too, the first failure stands.
+   that fails too, the first failure stands. Where the failure's draw balance names a side draw that asks more than its
+   tray brings, the draws are lowered last (`lowered`, `DRAW_SHARES` 75, 50, 25, 10 %), with the note "side draws at N %
+   of their set points: their trays' liquid"; the next solve starts at the set draws again, or at the table's own share
+   (`ColumnOperation.drawShare`).
 2. `SplitTable.of` maps the V3 streams to ports and prices each product; `trim`, `airArea`, the `Flood` record and the
    pumparound draw temperatures complete it; `ColumnWater.settling` adds its notes.
 3. The `Outcome` (`Solved` or `Failed`) returns to the engine, which applies the table at its fixed tick.
