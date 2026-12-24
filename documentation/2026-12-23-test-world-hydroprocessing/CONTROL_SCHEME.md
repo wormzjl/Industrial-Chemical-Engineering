@@ -36,7 +36,7 @@ H-301, H-401, H-501 and H-503 need no fuel trip: their fire follows the coil's f
 
 | Loop | Change |
 |---|---|
-| Make-up hydrogen (3) | on from the build; the most it gives is what the scripts filled with: 0.6, 4 and 3 kg/s. U-500's counts K-502's lack of flow as it counts K-501's. |
+| Make-up hydrogen (3) | on from the build; the most it gives is what the scripts filled with: 0.6, 4 and 3 kg/s. U-500's counts K-502's lack of flow as it counts K-501's; more than K-502's set is no surplus, because its meter also reads what leaves the same line for the treating loop. |
 | Levels of the let-down valves | on; D-301, D-302 25 %; D-401, D-403, D-405 25 %; D-501 10 %; D-502, D-503 15 %; D-504 20 %. The loop shuts under its set, so it is also the seal against gas. |
 | Column feed on D-302, D-504 | on; the column started at the build; its set feed is the design's and the loop only lowers it |
 | E-401's bypass (cascade) | on; the valve's own set 24.6 kg/s; the outer loop gives at least 10 kg/s. Shut to 0.77 it once sent the feed in 60 °C too hot (*measured*, fault 45). |

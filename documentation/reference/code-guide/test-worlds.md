@@ -66,7 +66,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 - *P-402* runs while D-406 holds liquid, its flow holding that level.
 - *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
-- *The make-up* refills the loops at up to 0.6, 4 and 3 kg/s; U-500's also counts what K-502 lacks.
+- *The make-up* refills the loops at up to 0.6, 4 and 3 kg/s; U-500's also counts what K-502 lacks, and takes nothing off where K-502's line passes more than its set.
 
 The drums stand in series, and each fills to its set before the next gets any, so their sets are low: 10 to 25 % of the height.
 
@@ -102,7 +102,7 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 | `review-hydro-residue-aged` | The whole U-400 on 1,000 h old catalyst |
 | `review-hydro-cracker-rig` | U-500 stands joined and cabled |
 | `review-hydro-cracker-loops` | Both reactors of U-500, no column |
-| `review-hydro-cracker` | The whole U-500; outages of the hydrogen supply and of P-502 (H-502 must go out by itself) |
+| `review-hydro-cracker` | The whole U-500; outages of P-502 (H-502 must go out by itself) and of the hydrogen supply |
 | `review-hydro-cracker-aged` | The whole U-500 on 1,000 h old catalyst |
 | `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; the idle units take few solves |
 | `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks, no island held then |

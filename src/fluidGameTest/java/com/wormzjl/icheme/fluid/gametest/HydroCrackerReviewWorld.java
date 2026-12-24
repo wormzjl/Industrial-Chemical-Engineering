@@ -63,8 +63,8 @@ public final class HydroCrackerReviewWorld {
         private double in, held, fed;
 
         Cracker(HydroCrackerRig rig, boolean outages) {
-            super("U-500", rig, !outages ? List.of() : List.of(new Outage(HydroCrackerUnit.MAKEUP, 600, () -> rig.supply(HydroCrackerUnit.MAKEUP, false), () -> rig.supply(HydroCrackerUnit.MAKEUP, true)),
-                    new Outage(HydroCrackerUnit.OIL_PUMP, 1200, () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, false), () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, true))));
+            super("U-500", rig, !outages ? List.of() : List.of(new Outage(HydroCrackerUnit.OIL_PUMP, 1200, () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, false), () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, true)),
+                    new Outage(HydroCrackerUnit.MAKEUP, 600, () -> rig.supply(HydroCrackerUnit.MAKEUP, false), () -> rig.supply(HydroCrackerUnit.MAKEUP, true))));
         }
 
         @Override
