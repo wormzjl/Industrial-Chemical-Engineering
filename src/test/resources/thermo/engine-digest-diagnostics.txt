@@ -53,7 +53,7 @@ test:methane_nitrogen/budget-1 tp 110.0 K 500000.0 Pa x_N2 0.5 fluid | kernel=56
 test:methane_nitrogen/merge tp 150.0 K 4560000.0 Pa x_N2 0.67 fluid | kernel=59 derivatives=14 tm=bf39c0b30ee76279
 test:synthetic-lle/kij-0.3 tp 110.0 K 3000000.0 Pa 0.5/0.5 fluid | kernel=72 derivatives=11 tm=bffc8d7f282daab6
 test:synthetic-lle/kij-0.3 ph of tp 110.0 K 3000000.0 Pa 0.5/0.5 fluid | kernel=499 derivatives=80 tm=bffc8d7f282daac5
-test:synthetic-lle/kij-0.3 uv of tp 110.0 K 3000000.0 Pa 0.5/0.5 fluid | kernel=33857 derivatives=4577 tm=bffc8d7f282da0b3
+test:synthetic-lle/kij-0.3 uv of tp 110.0 K 3000000.0 Pa 0.5/0.5 fluid | kernel=24688 derivatives=3171 tm=bffc8d7f282d99f0
 test:synthetic-lle/kij-0.0 tp 110.0 K 3000000.0 Pa 0.5/0.5 fluid | kernel=22 derivatives=3 tm=0
 test:ammonia tp 300.0 K 1000000.0 Pa wet fluid | kernel=0 derivatives=0 tm=NaN
 test:ammonia tp 300.0 K 1000000.0 Pa dry fluid | kernel=16 derivatives=1 tm=0

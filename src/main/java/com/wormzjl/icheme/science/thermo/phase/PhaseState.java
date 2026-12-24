@@ -125,7 +125,9 @@ public final class PhaseState {
 
     /**
      * Water's share of the balance book (D2), J/mol, J/(mol K), m3/mol, after {@link #set} (which clears it). Never part
-     * of the Gibbs energy.
+     * of the Gibbs energy. A trial state's balance volume may be negative: a gas that still holds the water about to freeze
+     * out of it lies past the steam correction's reach, and only its fugacities are read. {@link PhaseAmounts} asks a positive
+     * one of every phase of an answer.
      */
     public void setShare(double enthalpy, double entropy, double volume) {
         if (frozen) throw new IllegalStateException("A frozen phase state cannot be refilled");
@@ -135,7 +137,6 @@ public final class PhaseState {
         shareEnthalpy = enthalpy;
         shareEntropy = entropy;
         shareVolume = volume;
-        if (!(molarVolume + volume > 0.0)) throw new IllegalArgumentException("A phase's balance volume must be positive");
     }
 
     /**
