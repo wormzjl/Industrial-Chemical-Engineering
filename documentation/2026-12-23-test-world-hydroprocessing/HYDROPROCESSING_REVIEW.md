@@ -2833,5 +2833,5 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 
 - **chain-100** (*measured*, replayed at four commits): exact on main and on the commit before `ca41ccb26`; the lane's values from `ca41ccb26` on. That is fault 12's rule: a layout leaves a compound out only where the node's smallest phase does not miss it.
   Largest moves: pressure 150,699.031 to 150,699.071 Pa (2.65e-7), temperature 350.04426 to 350.04422 K, a phase's volume 1.6e-8 m³, a flow 3.9e-7. All lie inside the fixture's declared bounds (1e-6, 1e-4 K, 1e-3).
-- **Seed 678** is the one that main does not have. It held in two campaigns of this batch on 24 December and in none of the five after them. Not traced.
+- **Seed 678** is the one that main does not have. It held in one campaign of this batch on 24 December and its replay, and in none of the eight campaigns after that. Not traced.
 - **The 33 junction lines:** flows, masses and times as on main to 1e-6. Newton solves of the 12 mixed-gas cases 336 for 310. In three lines the junction's share of the worst balance error moved; that error is 1e-15 or less.
