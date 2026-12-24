@@ -1738,17 +1738,29 @@ old draws for 40 reports while the conversion rose to 50 %. The start now raises
 
 ### P6, fourth item: P-502's outage
 
-H-502 goes out by itself, but R-502 misses its mark. **Open: the mark, fault 62 and H-502's fuel store, with the main thread.**
+H-502 goes out by itself and the outage runs without a hold, but R-502 misses its mark and the oil's return is held. **Open: the mark and H-502's fuel store, faults 65 and 66, with the main thread.**
+
+| P-502 off 1,200 ticks (measured, `061f9637e` with fault 65's line) | Mark | Found |
+|---|---|---|
+| Start and three reports before it | no hold | met |
+| H-502's fuel | off by itself | met, within 100 ticks |
+| R-502 over 420 °C without oil | at most 300 ticks | **699 ticks**, 467 °C |
+| D-503 | back at 142 bar | met, lowest 131.5 bar |
+| Loop 2 through the outage | runs | met |
+| Oil back on R-502 | loop 2 returns | **held at the solve limit**, fault 66 |
 
 - **The mark** was changed by the main thread, open to the owner's veto. A zone of R-502 may read over 420 °C only while no oil is on it, for at most 300 ticks in one stretch, and none once the oil is back. Everything else keeps 420 °C. It is a limit of the model:
   the bed holds no heat (read), so one cycle of 460 °C gas puts a zone at the gas's temperature. A real R-502 holds some 55 t of catalyst and would warm by some 3 K in that time (calculated). A bed that holds heat stays an open item for the owner.
 - **Expected:** the oil stops, the trip shuts H-502's fuel, loop 2 goes on with gas alone and R-502 cools.
 - **Found (measured):** the fuel is off within 100 ticks. R-502's first zone reads 467 °C.
-- **H-502 burns its own fuel store.** Its outlet still stands at 460 °C 300 ticks after the fuel is shut, so the 300 ticks cannot be met. The heater keeps a minute of full fire behind the shutoff valve (read, `Burners.RESERVE_SECONDS`), and hot gas alone needs far less than
+- **H-502 burns its own fuel store.** R-502 stands over 420 °C for 699 ticks after the oil stops, so the 300 ticks cannot be met. The heater keeps a minute of full fire behind the shutoff valve (read, `Burners.RESERVE_SECONDS`), and hot gas alone needs far less than
   full fire. A trip that also sets the coil to 100 °C was built and taken out again: a controller may never work a fired coil (owner's decision of 2026-12-02), and the order did nothing.
 - **Fault 53, fixed by the main thread:** R-502 now gives back all the hydrogen it takes, one cycle later (measured, port by port).
-- **Fault 62, open: D-503 still falls from 142 to 93 bar.** The network's hydrogen balances exactly (measured). Thirteen fittings of the effluent line, 0.02 to 0.1 m3 each, take up 52 kg of it in one cycle. Form V lets a fitting hold no more than its volume only where it holds a
-  liquid, and at 390 °C this effluent is oil vapour in hydrogen (read). The same rule for a dense gas, over 2 volumes, kept D-503 at 130 bar, but the solve then took more than its time in three runs of three. Not taken.
+- **Fault 62, fixed by the main thread as fault 63.** D-503 fell from 142 to 93 bar: thirteen fittings of the effluent line took up 52 kg of hydrogen in a cycle, since form V looked only at a fitting that holds a liquid (read). It now falls to 131.5 bar.
+- **Fault 65, a fix proposed:** on fault 64's law K-501's first start was held for good. The compressor's row is the lack of flow times its relief rise. The driver's rise grows as the suction falls, the ratio's falls. At rest, 16 of 16 displacements stalled with a driver of 400 kW and none
+  without one (measured). With the ratio's rise as the row's scale, the same law, 21 of 21 converge, and U-500 starts whole.
+- **Fault 66, open:** with the oil back, R-502's network gets no result in 45 s, in two runs of two. In the captured job the active set goes round: 50 passes and 174 Newton solves without a settled step over 20 s, 12 passes over 2 s. The cause is not found.
+- **Selected tests** (since `21b58edf3`, with fault 65's line in the tree): 5,351 ran in `test`, one failed, the gates passed. The failed one asserted that a fired coil's heat is never given, the rule fault 54 removed; `ReactionHeatTest` now asks for either sign and refuses a heat that is not finite, and passes.
 - **Fault 54, "Invalid fired coil"** held H-502's network twice. Fixed, see below.
 
 ### P6, fifth item: aged catalyst
