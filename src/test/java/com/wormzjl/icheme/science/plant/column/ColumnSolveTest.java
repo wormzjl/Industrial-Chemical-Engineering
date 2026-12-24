@@ -898,6 +898,44 @@ class ColumnSolveTest {
         assertTrue(rises.isEmpty());
     }
 
+    /**
+     * The side draws are lowered last, and only for a failure they stood in (batch 2026-12-23-test-world-hydroprocessing, start
+     * review issue 5): a solve accepted without that is asked exactly as before.
+     */
+    @Test void theDrawsAreLoweredLastAndOnlyWhereTheyStoodInTheFailure() {
+        double[] asked = {-100}, half = {-50}, tenth = {-10};
+        var success = solved();
+        var early = failure("cold/stages");
+        var drawn = new V3ColumnOutcome.Failure(early.code(), early.summary(), early.diagnostics(), .8);
+        assertTrue(drawn.drawBound() && !early.drawBound());
+        assertTrue(failure(V3ColumnOutcome.LIQUID_SUPPLY_PATH + "2").drawBound(), "the admission's own bound");
+        var solves = new ArrayList<String>();
+        ColumnSolve.DrawSolve draws = (duties, share) -> {
+            solves.add((int) duties[0] + "@" + share);
+            return share <= .5 ? success : share < 1 || duties != asked ? drawn : early;
+        };
+        // The ladder at the set draws: fails before the draws stand at the asked duties, with them at half. The shares at the last duties that failed so.
+        var at = ColumnSolve.lowered(asked, List.of(), 1, () -> ColumnSolve.descend(asked, List.of(half), q -> draws.at(q, 1), (q, f) -> false, q -> null), draws);
+        assertSame(success, at.outcome());
+        assertEquals(List.of("-100@1.0", "-50@1.0", "-50@0.75", "-50@0.5"), solves);
+        assertEquals(.5, at.draws());
+        assertSame(half, at.duties());
+        // Accepted, or failed before the draws stood: nothing more is asked.
+        solves.clear();
+        assertEquals(1, ColumnSolve.lowered(asked, List.of(), 1, () -> new ColumnSolve.AtDuties(success, tenth, asked), draws).draws());
+        assertSame(early, ColumnSolve.lowered(asked, List.of(), 1, () -> new ColumnSolve.AtDuties(early, asked, null), draws).outcome());
+        assertTrue(solves.isEmpty());
+        // On a table at lowered draws: the set ones once, then its own.
+        at = ColumnSolve.lowered(asked, List.of(tenth), .5, () -> fail("not the whole ladder again"), draws);
+        assertEquals(List.of("-100@1.0", "-100@0.5"), solves);
+        assertEquals(.5, at.draws());
+        // Its own fails too: the shares below it.
+        solves.clear();
+        at = ColumnSolve.lowered(asked, List.of(tenth), .6, () -> fail("not the whole ladder again"), draws);
+        assertEquals(List.of("-100@1.0", "-100@0.6", "-10@0.6", "-10@0.5"), solves);
+        assertSame(success, at.outcome());
+    }
+
     private static V3ColumnOutcome.Failure failure(String path) {
         var d = solved().diagnostics();
         return new V3ColumnOutcome.Failure(com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.NONCONVERGENCE, "a test's failure",

@@ -1400,13 +1400,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         double feedPressure=ColumnSolve.Job.stagePressure(design,design.feedStageNumber());double[] steamPressures=ColumnSolve.Job.steamPressures(design);
         if(!start){feedPressure=registered(u,Port.FEED,0,feedPressure);for(int j=0;j<steamPressures.length;j++)steamPressures[j]=registered(u,Port.STEAM,j,steamPressures[j]);}
-        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures,fallbacks);
+        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures,fallbacks,r.table==null?1:drawShare(r.table));
         // In flight before the submission: a solver may answer at once. A solve the service refuses (at capacity, a machine's
         // load) is not dropped: it is held and asked again at each decision point until it is taken (resend), and the cycle it
         // applies at waits for its outcome (applied), so the table applied is the one this cycle asked on a quiet machine
         // (codebase review R-ST4).
         r.pending=pending;r.lastSolve=tick;
         if(!solves.submit(r.unit,job,outcome->done(r,pending,outcome))){r.heldJob=job;refusedSolves.add(r.unit);}
+    }
+    /** Two shares of a side draw closer than this are the same draw. */
+    private static final double DRAW_BAND=.01;
+    /** The share of its set points' side draws {@code table} was solved at ({@link ColumnSolve#lowered}): the least of its draws' per mole of feed over its set point's. */
+    static double drawShare(SplitTable table) {
+        double[] set=table.reference().setpoints().drawsPerFeed();double share=1;
+        for(int j=0;j<set.length;j++){int k=table.product(Port.DRAW,j);if(set[j]>0&&k>=0)share=Math.min(share,table.perFeed(k)/set[j]);}
+        return share>1-DRAW_BAND||!(share>0)?1:share;
     }
     /** Port {@code port} number {@code index}'s registered pressure, Pa, or {@code otherwise} where it has no station or registration. */
     private double registered(ColumnUnit u,Port port,int index,double otherwise) {

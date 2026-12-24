@@ -36,6 +36,7 @@ import static com.wormzjl.icheme.science.column.v3.V3SolveReport.sideDrawDiagnos
 import static com.wormzjl.icheme.science.column.v3.V3SolveReport.stageTraceEvent;
 import static com.wormzjl.icheme.science.column.v3.V3SolveReport.terminalFailure;
 import static com.wormzjl.icheme.science.column.v3.V3SolveReport.waterDiagnostic;
+import static com.wormzjl.icheme.science.column.v3.V3SolveReport.withdrawal;
 
 /**
  * Stateless dry-V3 calculation façade for a fully immutable input snapshot.
@@ -541,12 +542,13 @@ public final class V3ColumnCalculator {
                 if (!operatingDetail.isEmpty() && detail.length() + operatingDetail.length() > 512) {
                     detail = detail.substring(0, Math.max(0, 512 - operatingDetail.length()));
                 }
-                return new V3ColumnOutcome.Failure(failureCode(failure.attemptCode()), detail + operatingDetail, diagnostics);
+                return new V3ColumnOutcome.Failure(failureCode(failure.attemptCode()), detail + operatingDetail, diagnostics,
+                        withdrawal(selected.problem(), attempt.state()));
             }
             return new V3ColumnOutcome.Failure(V3SolverFailureCode.ACCEPTANCE_AUDIT_FAILURE,
                     "The fresh V3 acceptance audit rejected the converged candidate"
                             + sideDrawDiagnostic(selected.problem(), attempt.state(), input.stageCount())
-                            + waterDiagnostic(selected.problem(), attempt.state()), diagnostics);
+                            + waterDiagnostic(selected.problem(), attempt.state()), diagnostics, withdrawal(selected.problem(), attempt.state()));
         } catch (CancellationException cancelled) {
             throw cancelled;
         } catch (InitializationFailure initialization) {
