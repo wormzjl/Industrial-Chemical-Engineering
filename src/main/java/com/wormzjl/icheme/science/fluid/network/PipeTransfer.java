@@ -102,6 +102,19 @@ public record PipeTransfer(long pipeId, Stream forward, Stream reverse) {
         return List.copyOf(result);
     }
 
+    /** {@code mass} kg of {@code stream}, a state without solids, through pipe {@code id}. */
+    static PipeTransfer of(long id,FluidThermodynamics.State stream,double mass,boolean forward) {
+        double[][] n=new double[3][stream.componentCount()];double[] volumes=new double[3];double fraction=mass/stream.mass();
+        for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS,FluidThermodynamics.GAS}) {
+            int slot=stream.slot(phase),row=phase==FluidThermodynamics.GAS?2:phase==FluidThermodynamics.OIL?0:1;if(slot<0)continue;
+            double[] amounts=stream.amountsView(slot);
+            for(int c=0;c<amounts.length;c++)n[row][c]=fraction*amounts[c];
+            volumes[row]=fraction*stream.slotVolume(slot);
+        }
+        var moved=new Stream(mass,n,volumes);var none=zero(stream.componentCount());
+        return new PipeTransfer(id,forward?moved:none,forward?none:moved);
+    }
+
     /** Bounded accumulator: one record per compiled pipe, regardless of accepted substep count. */
     static final class Accumulator {
         private final Map<Long,Mutable> pipes=new LinkedHashMap<>();

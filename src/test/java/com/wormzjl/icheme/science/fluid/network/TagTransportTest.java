@@ -1338,6 +1338,57 @@ class TagTransportTest {
         }
     }
 
+    /**
+     * The same fault where a line is built on running supplies: what the mint's balance brings a fitting it brings with its
+     * contents. A clean crude (a thousandth of the default nitrogen, a hundredth of the sulfur) and a default one meet in a
+     * fitting: it and the next one hold the mean of the two by what each brings, so a step changes nothing; the fitting before
+     * the meeting holds the clean crude; a dead end that nothing reaches holds none. Before, all of them held the default
+     * crude's sulfur, and a plant's product was off its specification each time its lines were built again.
+     */
+    @Test void aLineBuiltOnRunningSuppliesHoldsTheirContents() {
+        var crude = vessel(350, 3e5, .9, 0); var air = MODEL.initialNitrogenCharge(1, 350, 101325, NOOP); int n = tag("nitrogen"), s = tag("sulfur");
+        var dirty = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR); var kg = scaled(dirty.inventory().moles(), "nitrogen", 1e-3).kg();
+        for (int c = 0; c < kg[s].length; c++) kg[s][c] *= .01;
+        var clean = new PassiveNetwork.Reservoir(2, 0, crude, NodeKind.GENERATOR, dirty.inventory().withTags(TagSet.of(kg, mw.length)));
+        var graph = PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(dirty, clean, PassiveNetwork.placeholderJunction(3, 0, air), PassiveNetwork.placeholderJunction(4, 0, air),
+                PassiveNetwork.placeholderJunction(5, 0, air), PassiveNetwork.placeholderJunction(6, 0, air), new PassiveNetwork.Reservoir(7, 0, air, NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 1, 2, LINE), new PassiveNetwork.Pipe(11, 2, 3, LINE), new PassiveNetwork.Pipe(12, 0, 3, LINE), new PassiveNetwork.Pipe(13, 3, 4, LINE), new PassiveNetwork.Pipe(14, 4, 6, LINE),
+                        new PassiveNetwork.Pipe(15, 4, 5, List.of(LINE), new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 0, new UUID(0x15, 2), 1)))), MODEL);
+        var result = solve(graph, 1e-3);
+        double[] flows = result.averageMassFlows();
+        double share = flows[1] / (flows[1] + flows[2]);
+        assertTrue(share > .1 && share < .9, "both supplies feed the line: " + share);
+        for (int c : new int[]{pc05, pc11}) {
+            assertEquals(.01, content(graph, 2, s, c), 1e-9, "the clean crude's fitting");
+            assertEquals(1e-3, content(graph, 2, n, c), 1e-9, "the clean crude's fitting");
+            for (int node : new int[]{3, 4}) {
+                assertEquals(1 - .99 * share, content(graph, node, s, c), 1e-3, "the mean, node " + node);
+                assertEquals(content(graph, node, s, c), content(result.graph(), node, s, c), 1e-4, "a step changes nothing, node " + node);
+            }
+        }
+        assertTrue(graph.reservoirs().get(5).inventory().placeholder(), "nothing reaches the dead end");
+        assertNull(graph.reservoirs().get(5).inventory().tags(), "and it holds no contents of its own");
+    }
+
+    /** At rest: a line open to a clean crude and shut at its end stands full of it, with its contents, though nothing flows. */
+    @Test void aLineAtRestOnItsSupplyHoldsTheSupplysContents() {
+        var crude = vessel(350, 3e5, .9, 0); var air = MODEL.initialNitrogenCharge(1, 350, 101325, NOOP); int s = tag("sulfur");
+        var supply = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR); supply = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR, supply.inventory().withTags(scaled(supply.inventory().moles(), "sulfur", .01)));
+        var graph = PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(supply, PassiveNetwork.placeholderJunction(2, 0, air), PassiveNetwork.placeholderJunction(3, 0, air), new PassiveNetwork.Reservoir(4, 0, air, NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10, 0, 1, LINE), new PassiveNetwork.Pipe(11, 1, 2, LINE),
+                        new PassiveNetwork.Pipe(12, 2, 3, List.of(LINE), new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 0, new UUID(0x15, 3), 1)))), MODEL);
+        for (int node = 1; node <= 2; node++) {
+            assertFalse(graph.reservoirs().get(node).inventory().placeholder(), "fitting " + node + " is full");
+            assertEquals(.01, content(graph, node, s, pc05), 1e-9, "fitting " + node);
+        }
+    }
+
+    /** Tag {@code t} on carrier {@code c} at node {@code node} of {@code graph}, over the default contents of what it holds. */
+    private double content(PassiveNetwork graph, int node, int t, int c) {
+        var held = graph.reservoirs().get(node).inventory(); double full = tags.profileAt(t, c) * held.moles()[c] * mw[c];
+        return held.tags() == null ? 1 : held.tags().get(t, c) / full;
+    }
+
     /** Two fittings that fill and pass some of it back and forth end on the supply's content, whatever part of each is fill. */
     @Test void aFirstFillInACycleTakesTheContentThatReachesIt() {
         // 0 the supply (fixed), 1 and 2 the fittings, 3 a void; 1 received 10 + 4 and filled with 6, 2 received 12 and filled with 8.
