@@ -133,7 +133,8 @@ public final class PortAccounts {
      * Takes {@code given} (mol by component; a negative entry takes nothing) from {@code held}, in place, each component never
      * below 0, and returns the moles that clamp made: what was given beyond what was held, summed. A booking is what the
      * island moved, so a clamp makes moles from nothing; the units count them and their gates assert 0. A component given
-     * beyond {@code held·(1+1e-9)} and {@link PortPlan#DUST} is reported to {@code overdrawn}.
+     * beyond {@code held·(1+1e-9)} and {@link PortPlan#DUST} of all that was given (of 1 mol at the least) is reported to {@code overdrawn}: the
+     * share of a stream its plan counts as dust, and lets stand off the account.
      */
     public static double take(double[] held,double[] given,Overdrawn overdrawn){return take(held,given,overdrawn,null);}
     /**
@@ -141,8 +142,9 @@ public final class PortAccounts {
      * its port's MINT record (batch review F5): the island holds what it booked, and no account gave it.
      */
     public static double take(double[] held,double[] given,Overdrawn overdrawn,double[] minted) {
-        double clamped=0;
-        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+PortPlan.DUST)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
+        double clamped=0,all=0;for(double n:given)all+=Math.max(0,n);
+        double dust=PortPlan.DUST*Math.max(1,all);
+        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+dust)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
         return clamped;
     }
     /** What a void port's booking {@code n} (mol by component, below 0 into the void) sent back into its island: its entries above 0, which no account gave (REVERSED; booked as the port's MINT record, batch review F5). */

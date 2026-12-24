@@ -34,7 +34,7 @@ import java.util.Objects;
  * slice, Pa: a reactor's inlets move with its bed's pressure drop. NaN: the node's own, which every other port gives.</p>
  */
 public record PortPlan(long node,long valve,double massTarget,double temperature,double[] moles,SolidInventory solids,double enthalpy,com.wormzjl.icheme.science.solute.TagSet tags,double most,double taken,double pressure) {
-    /** What rounds away in an account, mol or kg: a debit this far beyond what the account holds of a part is no overdraft ({@code PortAccounts.take}). */
+    /** What rounds away in an account, of each mol or kg of a stream: a debit this far beyond what the account holds of a part is no overdraft ({@code PortAccounts.take}). */
     public static final double DUST=1e-12;
     /** The sensor a valve the column works reads: the column's own measurement, so the valve regulates without a flowmeter. */
     public static final java.util.UUID COLUMN_SENSOR=new java.util.UUID(0x636f6c756d6e0000L,1);
