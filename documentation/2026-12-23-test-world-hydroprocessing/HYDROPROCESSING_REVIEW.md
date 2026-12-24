@@ -2698,6 +2698,25 @@ Ticks from the world's first tick, factor 4:
 - **Fixed (fault 104, below):** where the wide valve passes more than its set, it keeps its set.
 - **The 7 steps after the feed outage have another cause:** the slice before ended with 4.85 kg/s running back from D-406 to D-405. The first pass stalls on that overhead line (node 39). The carried modes, or the heads, changed alone cure it, so no single part is to blame. Open.
 
+### The last runs, on the merged code (2026-12-25, `b70c3dc04`)
+
+One run each, factor 4, under the strict unit run (a mark after 6,000 ticks fails, the levels' apart; so does an outage that does not stop its named pump). Ticks after the sets, in brackets from the world's first tick:
+
+| | U-300 (x9) | U-400 (y14) |
+|---|---:|---:|
+| Oil at full rate | 908 (1,308) | 901 (1,401) |
+| Last product | 4,257 (4,657) | 5,201 (5,701) |
+| All levels at their sets | 2,301 (2,701) | 7,001 (7,501) |
+| Hottest bed, °C; ticks over 420 °C on the way up | 322.5; 0 | 425.1; 200 |
+| Holds; stops of the charge pump on the way up | 0; 0 | 0; 0 |
+| Hydrogen outage, 600 ticks | no stop, at rest 1,800 after | P-401 stops after 201 ticks, at rest 6,000 after |
+| Feed outage, 600 ticks | at rest 7,800 after | at rest 5,400 after |
+| Solves over 5 s | none | 5 |
+
+- **The slow slice at tick 11,000 is gone** (fault 104): it no longer reaches 5 s, after 33 s and 22 steps with 15 refused.
+- **What is left of U-400's long solves**, all accepted, 48 nodes, steps taken and refused: tick 10,100, 9.7 s, 15 and 6; 10,200, 14.0 s, 10 and 6; 16,700, 15.8 s, 11 and 6; 16,900, 5.7 s, 5 and 1; 17,000, 7.5 s, 7 and 3. They follow the return of each supply. The last one's cause is another than fault 104's (above) and stays open.
+- U-300's sets went in 100 ticks later than in the runs before (400 for 300), so its ticks from the world's first are 100 higher; after the sets all are equal.
+
 ## Faults 101 and 102: U-400's first hydrogen meets a line full of water (2026-12-25)
 
 - **Expected:** the first hydrogen fills D-401 and reaches the line between the drum and its cooler, DN200, full of 620 kg of wash water. The gas can only come in as fast as the water leaves, some 130 kg/s under 0.4 bar: five seconds of process time.
