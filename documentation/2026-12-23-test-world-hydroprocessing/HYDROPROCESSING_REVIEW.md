@@ -1148,6 +1148,7 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
   still changes all its networks (`portIslands`). `withCutGroups` is gone.
 - **Test:** `PurifierWorldTest.anEditOnOneLineEndsAtTheUnit`: the feed's source off and on, the product's pipe at the nozzle, the unit's set pressure; which networks
   are replaced, moles, energy and tags close to 1e-12, no hold.
+- Picks since `208f057ea`: 2,673 tests, 2 failed, both red before it (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
 - **Left:** the networks between two dividers stay as large as they are built; U-500's largest has 90 nodes.
 
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
