@@ -2322,3 +2322,4 @@ The owner's rule: a plant is built with its running sets and every control on, o
 - The other 5,800 ticks from 20 % to the guard are the line: at the first step, 0.075 kg/s, its cold water takes some 2,000 ticks to pass.
 - **Texts:** the world's messages say that the plant runs and comes up by itself, not that it has started. The saved flag's `started` now says that the crude unit's settings are in; nothing reads it.
 - **Tests:** the affected ones since `46aeedbb5`: 4,984, none failed. In a world: `review-test-world`, `review-control-yard`, `control-example-6` and `-7`.
+- **With fault 64's drive limit merged in:** the crude unit's ticks are the same. Its and the vacuum unit's 14 driven machines, all pumps, stand `RUNNING` at rest; one reading in 1,036 is `CURRENT LIMITED`, the circulation pump running up at t=3,100. That world has no piston compressor.
