@@ -159,11 +159,12 @@ public sealed interface FlowControl permits FlowControl.Passive,FlowControl.Move
      * displacement less the liquid's volume (plan section 3.6). It refuses a supply that carries any solid population above
      * {@link com.wormzjl.icheme.science.fluid.transport.SlurryTransport#DEFAULT_TRACE_VOLUME_FRACTION} of its volume.
      *
-     * <p>{@code power} (batch 2026-12-23-test-world-hydroprocessing): the shaft power, W, its driver can give it, 0 for none stated. A
-     * slice input its shaft train sets at dispatch, as the displacement; saved facts carry none. A drive's current limit is a torque, and a
-     * piston's torque at given pressures is the same at every speed, so a driver that cannot turn it stalls: the machine lifts at most the rise
+     * <p>{@code power} (batch 2026-12-23-test-world-hydroprocessing): the shaft power, W, its motor can give it, 0 for none stated. A
+     * slice input its shaft train sets at dispatch, as the displacement; saved facts carry none. A motor's current limit is a torque, and a
+     * piston's torque at given pressures is the same at every speed, so a motor that cannot turn it stalls: the machine lifts at most the rise
      * at which its whole displacement takes that power, and delivers what passes there. Without it a frame on a starved suction drew its line
-     * down to its pressure ratio and its motor gave up to three times its rating.
+     * down to its pressure ratio and its motor gave up to three times its rating. A driver limited in power (Create, a turbine, an engine, a gearbox)
+     * states none: slower, it turns more, and its train slows to where the load fits.
      */
     record Compressor(double requestedVolumeFlow,double maximumPressureRatio,boolean enabled,double setFlow,double setPressure,double power) implements Mover {
         public Compressor(double requestedVolumeFlow,double maximumPressureRatio,boolean enabled,double setFlow,double setPressure){this(requestedVolumeFlow,maximumPressureRatio,enabled,setFlow,setPressure,0);}

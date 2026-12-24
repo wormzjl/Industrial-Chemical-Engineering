@@ -128,7 +128,7 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
     @Override double intake(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long cycle) {
         if (!cut(r) || !(r.spec().purifier().productSet() > 0)) return 0;
         var product = portOf(p.unit(), Nozzle.PRODUCT);
-        double fed = flow(p, cycle, false), made = flow(product, cycle, true), share = fed > 0 && made > 0 ? Math.min(1, made / fed) : 1;
+        double share = operation.productShare(p.unit());
         // The beds' volume of product, and the off gas of the same feed.
         double feed = filled(r.spec(), asOf(p.unit(), Nozzle.PRODUCT, cycle).moles()) / share, most = making(product, cycle, feed, share);
         if (share < 1) most = Math.min(most, making(portOf(p.unit(), Nozzle.REGENERATION_OUTLET), cycle, feed, 1 - share));

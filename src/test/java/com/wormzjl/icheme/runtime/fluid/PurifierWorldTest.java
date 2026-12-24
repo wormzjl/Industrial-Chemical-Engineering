@@ -484,6 +484,31 @@ final class PurifierWorldTest {
         }
     }
 
+    /** A shut off gas line holds the feed shut: the off gas fills its account once and no more, whatever the product line takes. */
+    @Test
+    void aShutOffGasLineShutsTheFeed() throws Exception {
+        var sheet = Sheet.read();
+        var w = new EventPathWorld();
+        w.runTo(100);
+        var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), HydroResidueUnit.PURIFIER_PRESSURE);
+        double feed = bore(HydroResidueUnit.PURIFIER_FEED), product = bore(HydroResidueUnit.RECYCLE), offGas = bore(HydroResidueUnit.PURIFIER_OFF_GAS);
+        line(w, 0, 1, NORTH, feed);
+        var from = HydroReactorWorldTest.source(w, sheet.feed());
+        w.place(0, Y, 2, Kind.GENERATOR, NORTH, new FluidDeviceSpec(1, from.temperature(), from.pressure() + 2e5, from.composition()).withContents(from.contents()), feed);
+        line(w, 0, -1, NORTH, product);
+        sink(w, 0, -2, NORTH, HydroResidueUnit.PURIFIER_PRESSURE - 1e5, product);
+        line(w, 1, 0, EAST, offGas);
+        w.place(2, Y, 0, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 0, new UUID(8, 3), 1), null, offGas);
+        line(w, 3, 0, EAST, offGas);
+        sink(w, 4, 0, EAST, 4e5, offGas);
+        rig.cycles(60);
+        double[] before = rig.held();
+        for (var s : rig.watch(20)) assertEquals(0, s.feed(), 1e-9, "it takes no feed");
+        // Nothing comes in, so nothing gathers: the product account is what its line emptied it to.
+        assertEquals(before[rig.w.model.components().indexOf("Methane")], rig.held()[rig.w.model.components().indexOf("Methane")], 1e-9, "the off gas account stands");
+        rig.sound("a shut off gas line");
+    }
+
     /** An off gas line that takes half of what is made holds the feed to half, and the unit stands there: it does not swing between shut and wide open. */
     @ParameterizedTest
     @ValueSource(ints = {1, SimulationTime.DEFAULT_FACTOR})
