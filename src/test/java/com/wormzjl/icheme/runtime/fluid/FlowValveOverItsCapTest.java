@@ -15,8 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>Expected: at the velocity cap of 100 m/s the line passes 4.5 kg/m3 x 4.91e-4 m2 x 100 m/s = 0.22 kg/s, so the valve stands
  * open and the line carries that. The law of the open line, without the cap, gives 3.0 kg/s, over the set: read alone it reopened
- * the valve regulating, a pass with no root, and the solve's second start began with the same valve shut as the first. The third
- * begins with it open.
+ * the valve regulating, a pass with no root. The balance at the opening finds none at the set and lays the valve out wide open.
  */
 class FlowValveOverItsCapTest {
     private static final int Y = 66;

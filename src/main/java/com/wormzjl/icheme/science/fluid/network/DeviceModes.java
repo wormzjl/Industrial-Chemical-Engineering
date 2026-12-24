@@ -125,8 +125,6 @@ final class DeviceModes {
                     // first, a column outlet starting again from 2.5 bar into a header at rest was solved at the 147 kg/s its
                     // open line passes before it might regulate its 5.46 kg/s, and that pass failed at every step size.
                     if(row&&!(target>band))return FlowControl.Mode.CLOSED;
-                    // The law's flow, not its velocity cap: the cap here is the resting fluid's, and a drum's outlet that stood in froth
-                    // meets a set 10 % over it once it flows. A line whose cap is under the set has the solve's third start.
                     double open=solver.lawFlow(graph,pipe,states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure());
                     return flowValve(stands,open,target);
                 }
@@ -322,13 +320,6 @@ final class DeviceModes {
         var stands=ControlConstraints.standing(graph);
         for(int e=0;e<graph.pipes().size();e++)
             if(graph.pipes().get(e).control() instanceof FlowControl.Valve valve&&ControlConstraints.flowRegulator(graph,e)&&valve.targetMassFlow(1)>0&&!stands.get(e))return true;
-        return false;
-    }
-    /** Whether {@code modes} start a flow valve shut that asks for flow ({@link #opensValves}), one closed for the whole solve aside. */
-    boolean startsShut(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
-        var stands=ControlConstraints.standing(graph);
-        for(int e=0;e<modes.size();e++)
-            if(modes.get(e)==FlowControl.Mode.CLOSED&&!boundaryClosed[e]&&ControlConstraints.flowRegulator(graph,e)&&graph.pipes().get(e).control() instanceof FlowControl.Valve valve&&valve.targetMassFlow(1)>0&&!stands.get(e))return true;
         return false;
     }
     /** The initial device modes of a solve on {@code graph}'s states (the mint reads them too): the switch of {@link PassiveStepSolver#solve}.
