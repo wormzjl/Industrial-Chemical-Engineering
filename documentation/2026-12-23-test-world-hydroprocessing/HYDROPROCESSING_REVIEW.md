@@ -2583,3 +2583,22 @@ The reactors have their data sockets (fault 76). The oil pumps' programs and the
 - **Open, the engine's: a centrifugal pump does not prime itself.** In two runs before the last merge P-402 stood at 2,950 rpm without flow while D-406 filled to 82 %. Its suction pipe held only the nitrogen it was built with, and a pump's head on gas is under 1 kPa. Only a set-flow pump reads its supply's density (`MoverSuction.riseDensity`, read). In y4 and y5 the pipe had filled with oil before the pump started; why it did there and not before is not traced.
 - **Checked, not found:** no branch stands behind K-301's or K-401's flowmeter, and the wash water does not hold the hydrogen back.
 - **Tests:** the picked ones against `0520c88b6`: 4,200, none failed. `LanguageFilesTest` and `UnitTextTest` were left out.
+
+### With the waiting bed's wells read (fault 99, 2026-12-25, `139a0e962`)
+
+One run each, ticks after the sets (in brackets from the world's first tick, the engine's binding included):
+
+| Reached | U-300 (x7) | U-400 (y6) |
+|---|---:|---:|
+| Oil at full rate | 908 | 901 |
+| Last product | 4,257 (4,557) | 5,201 (5,801) |
+| All levels at their sets | 2,301 | 7,001 |
+| Hottest bed, °C; ticks over 420 °C | 322.5; 0 | 426.1; 200 |
+| Stops of the charge pump on the way up; holds | 0; 0 | 0; 0 |
+| Hydrogen outage, 600 ticks | no stop, stands after 1,800 | stands after 6,000 |
+| Feed outage, 600 ticks | not run | stands after 5,400 |
+
+- **Both are within the mark of 6,000 ticks, from the settings and from the build.** The first oil no longer stops its own pump.
+- **The longest solve is U-400's: 19.9 s** at tick 10,100, in the hydrogen outage. None went over the limit.
+- **The pump that does not prime itself** did not show in these runs. It stays open.
+- **Tests:** the picked ones against `8c7bf7e88`: 992, none failed; `LanguageFilesTest` and `UnitTextTest` left out.
