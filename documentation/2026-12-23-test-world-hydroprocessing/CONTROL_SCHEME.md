@@ -48,6 +48,8 @@ H-301, H-401, H-501 and H-503 need no fuel trip: their fire follows the coil's f
 
 OIL OFF: NO HYDROGEN; OIL OFF: DRUM HIGH; OIL OFF: BED HOT; FUEL OFF: NO OIL; a bed over 420 °C; a drum over 75 %. The low flow and low level ones only after the permit has been on once in the run, or the board is red through every start. The vacuum unit of the column world gets a station too.
 
+That gate is for the alarms these programs raise. The equipment's own low alarms stand while a plant comes up, as on a real board (*measured* in the column world): the crude column's LOW_FEED for 4 minutes of play while the desalter fills, the boilers' BOIL_DRY and LEVEL_LOW for 30 s. The engine does not gate them; a boiler's level alarm is the owner's decision of 2026-12-10.
+
 ## Left out, and why
 
 - **Quench on the bed's temperature.** Real units have it. Here the quench comes from the same gas: 0.09 kg/s more on U-400 cools a bed by some 4 K and then trips the oil on its hydrogen mark (*computed*). It needs a larger recycle, not a loop.
