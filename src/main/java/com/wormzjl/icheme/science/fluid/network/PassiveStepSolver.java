@@ -2680,7 +2680,7 @@ public final class PassiveStepSolver {
     private static final System.Logger LOGGER=System.getLogger(PassiveStepSolver.class.getName());
     /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
      * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}).
-     * {@code flows}: the balance's flow on every connection, kg/s, NaN where its coupled set did not converge. */
+     * {@code flows}: the balance's flow on every connection, kg/s, NaN where its coupled set never converged. */
     record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders,double[] flows){}
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
@@ -2697,9 +2697,12 @@ public final class PassiveStepSolver {
      * does the mint (batch 2026-12-23-test-world-hydroprocessing, fault 16): it takes the balance again with the valves so moved
      * ({@link DeviceModes#heldToTheirSets}) until none moves. Before, a gas loop's feed line was filled with 233 kg/s of oil
      * through a valve set to 22.7, and held 1.5 mol of hydrogen per kg for the 11 it carries. A balance that does not
-     * converge moves them too, on the lines' laws between its last ends: wide-open valves can be why it fails. The last balance
-     * that converged stands, within {@link #MINT_ROUNDS} rounds; where none did, the first, as before: a unit's gas loop held to
+     * converge moves them too, on the lines' laws between its last ends: wide-open valves can be why it fails. Each junction
+     * takes the last balance in which its own coupled set converged, within {@link #MINT_ROUNDS} rounds, and each connection its
+     * flow from the last in which the sets at its ends did; where none did, the first, as before: a unit's gas loop held to
      * 0.6 kg/s of make-up ended its second balance with lines at 0.33 bar beside a drum at 47, and its first step stalled there.
+     * A set that never converges keeps no other from its own: idle let-down lines had a reactor's effluent filled with its
+     * valves wide open, at 149.2 bar for the 145.2 its set flow gives.
      * The balance decides the pressure valves itself. */
     Mint balanceStarts(PassiveNetwork graph) {
         var built=graph;
@@ -2717,16 +2720,18 @@ public final class PassiveStepSolver {
         for(int i=0;i<closed.length;i++)if(graph.pipes().get(i).effectiveBlockedDirections()==3){closed[i]=true;if(!(graph.pipes().get(i).control() instanceof FlowControl.Passive))modes.set(i,FlowControl.Mode.CLOSED);}
         if(graph.pipes().stream().anyMatch(pipe->pipe.control() instanceof FlowControl.Mover)){boolean[] refused=InletPhase.decide(model,graph,null,0);for(int i=0;i<refused.length;i++)if(refused[i]){closed[i]=true;modes.set(i,FlowControl.Mode.INLET_WRONG_PHASE);}}
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
-        var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
-        var stands=ControlConstraints.standing(graph);var last=start;
+        var last=balance.balanceStart(graph,modes,closed,null,()->{},null);var stands=ControlConstraints.standing(graph);
+        var stated=new BalanceStart.Start[graph.reservoirs().size()];Arrays.fill(stated,last);var flows=new double[graph.pipes().size()];Arrays.fill(flows,Double.NaN);balancedFlows(last,flows);
         for(int round=0;devices.heldToTheirSets(last,modes,closed,stands);round++) {
             if(round==MINT_ROUNDS){LOGGER.log(System.Logger.Level.WARNING,"A fill's flow valves still move after "+MINT_ROUNDS+" rounds: "+modes);break;}
             last=balance.balanceStart(graph,modes,closed,null,()->{},null);
-            if(last.converged())start=last;
+            for(int i=0;i<stated.length;i++)if(last.settled()[i])stated[i]=last;
+            balancedFlows(last,flows);
         }
         var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];FluidThermodynamics.State ambient=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}
+            var start=stated[i];
             // One rule for every undriven junction (batch 2026-12-08-flow-valve-pocket-hold, O4, the hold of hold-fuzz seed 156):
             // a junction holds nothing a placement put there, whatever it was built on, so one built on a fluid the island holds
             // is decided on the ambient, as one built on an empty vessel's ambient is: whether it rests (its rest on the ambient's
@@ -2748,10 +2753,10 @@ public final class PassiveStepSolver {
             if(at!=null&&at!=own)at=at.withSolidState(own.solids(),own.solidMoments());
             states.add(at==null?own:at);
         }
-        double[] flows=start.transported().clone();
-        for(int e=0;e<flows.length;e++)if(!start.balanced()[e])flows[e]=Double.NaN;
         return new Mint(states,placeholders,flows);
     }
+    /** Writes to {@code flows} what {@code start} carries on each connection whose sets converged. */
+    private static void balancedFlows(BalanceStart.Start start,double[] flows){for(int e=0;e<flows.length;e++)if(start.balanced()[e])flows[e]=start.transported()[e];}
     // ======== end of the t44 balance ========
     static int[][] incidence(PassiveNetwork graph) {
         int nodes=graph.reservoirs().size();int[] degree=new int[nodes];

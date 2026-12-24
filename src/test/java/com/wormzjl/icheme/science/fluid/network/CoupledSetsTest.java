@@ -62,16 +62,39 @@ class CoupledSetsTest extends PortFixture {
         }
     }
 
-    /** A loop beside the effluent, whose balance on the ambient's nitrogen does not converge: its own root to the bit, whichever comes first. */
+    /** Three fittings whose balance does not end: a wide line between a 20 mm and a 50 mm one, 3 bar over all of them. */
+    private PassiveNetwork stiff() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(71,0,nitrogenAt(149*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(72,8),fitting(73,3),fitting(74,9),new PassiveNetwork.Reservoir(75,0,nitrogenAt(146*BAR),PassiveNetwork.NodeKind.VOID));
+        return new PassiveNetwork(nodes,List.of(pipe(171,0,1,line(2,.02)),pipe(172,1,2,line(2,.25)),pipe(173,2,3,line(2,.15)),pipe(174,3,4,line(1,.05))));
+    }
+    /** A loop beside a set that fails: its own root to the bit, whichever comes first. */
     @Test void aSetThatFailsMovesNoOther() {
-        var effluent=effluent();
+        var other=stiff();
         // Its ends are the island's highest and lowest pressures and its caps the largest, so hull and tolerance are the ones it has alone.
         var nodes=List.of(new PassiveNetwork.Reservoir(51,0,nitrogenAt(170*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(52,9),fitting(53,3),new PassiveNetwork.Reservoir(54,12,nitrogenAt(130*BAR),PassiveNetwork.NodeKind.VOID));
         var pipes=List.of(pipe(151,0,1,line(20,.4)),pipe(152,1,2,line(30,.35)),pipe(153,2,3,line(25,.4)));
         double[] alone=solved(new PassiveNetwork(nodes,pipes),0,new boolean[]{true});
-        double[] before=solved(joined(new PassiveNetwork(nodes,pipes),effluent),0,new boolean[]{true,false}),after=solved(joined(effluent,new PassiveNetwork(nodes,pipes)),effluent.reservoirs().size(),new boolean[]{false,true});
+        double[] before=solved(joined(new PassiveNetwork(nodes,pipes),other),0,new boolean[]{true,false}),after=solved(joined(other,new PassiveNetwork(nodes,pipes)),other.reservoirs().size(),new boolean[]{false,true});
         assertTrue(alone[1]>130*BAR&&alone[1]<170*BAR,"a root: "+alone[1]);
         assertArrayEquals(alone,before);assertArrayEquals(alone,after);
+    }
+    /** The fill beside a set whose balance never ends: the effluent's valve is held to its flow all the same. */
+    @Test void aFillHoldsItsValvesBesideASetThatFails() {
+        var alone=new PassiveStepSolver(model).balanceStarts(effluent());var beside=new PassiveStepSolver(model).balanceStarts(joined(effluent(),stiff()));
+        assertTrue(Double.isNaN(beside.flows()[effluent().pipes().size()+1]),"the other set fails");
+        for(int i=0;i<EFFLUENT.length;i++)if(alone.states().get(i)!=null)assertEquals(alone.states().get(i).pressure(),beside.states().get(i).pressure(),1e-5*alone.states().get(i).pressure(),"node "+EFFLUENT[i]);
+        assertEquals(3.998883839999999,alone.flows()[0]);assertEquals(alone.flows()[0],beside.flows()[0]);
+    }
+    /** A shut branch of two fittings above a line in flow: it carries nothing and hangs on its column, and the line balances in a few steps. */
+    @Test void aDeadEndStandsOnItsColumn() {
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,nitrogenAt(150*BAR),PassiveNetwork.NodeKind.GENERATOR),fitting(2,0),fitting(3,0),new PassiveNetwork.Reservoir(4,0,nitrogenAt(145*BAR),PassiveNetwork.NodeKind.VOID),above(5,9),above(6,2));
+        var pipes=List.of(pipe(11,0,1,line(5,.1)),pipe(12,1,2,line(5,.1)),pipe(13,2,3,line(5,.1)),pipe(14,1,4,line(5,.15)),pipe(15,5,4,line(5,.15)));
+        var net=balance(new PassiveNetwork(nodes,pipes),Collections.nCopies(5,FlowControl.Mode.PASSIVE));double[] p=net.solve(NOOP);
+        assertTrue(net.converged,Arrays.toString(p));assertTrue(net.iterations<15,"steps "+net.iterations);
+        assertEquals(0,net.flow(3,p[1],p[4]));assertEquals(0,net.flow(4,p[5],p[4]));
+        double column=nitrogenAt(p[1]).mass()/nitrogenAt(p[1]).volume()*PassiveStepSolver.GRAVITY*9;
+        assertEquals(p[1]-column,p[4],.02*column);assertTrue(p[5]>p[4]&&p[5]<p[1],Arrays.toString(p));
+        assertEquals(net.flow(0,p[0],p[1]),net.flow(2,p[2],p[3]),1e-3);
     }
     private static PassiveNetwork joined(PassiveNetwork a,PassiveNetwork b) {
         var nodes=new ArrayList<>(a.reservoirs());nodes.addAll(b.reservoirs());var pipes=new ArrayList<>(a.pipes());int at=a.reservoirs().size();
@@ -136,4 +159,5 @@ class CoupledSetsTest extends PortFixture {
         assertEquals(in,out,1e-4*in);
     }
     private PassiveNetwork.Reservoir capped(long id){return PassiveNetwork.placeholderJunction(id,0,nitrogenAt(100*BAR));}
+    private PassiveNetwork.Reservoir above(long id,double z){return PassiveNetwork.placeholderJunction(id,z,nitrogenAt(149*BAR));}
 }

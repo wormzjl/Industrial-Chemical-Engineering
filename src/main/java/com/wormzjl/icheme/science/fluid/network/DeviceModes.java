@@ -151,14 +151,14 @@ final class DeviceModes {
      * Moves each open or regulating flow valve of {@code modes} to what it does on the mint's balance {@code start}
      * ({@link #flowValve}): an open one on the flow the balance gives it, a regulating one on what its line would pass wide open
      * between the balanced ends. Whether any moved. {@code stands} is {@link ControlConstraints#standing}. A regulating valve
-     * opens only on a balance that converged: a gas loop's make-up valve into a drum still empty took turns on two that did not,
+     * opens only where the sets at its ends converged ({@link BalanceStart.Start#balanced}; the others say nothing of it): a gas loop's make-up valve into a drum still empty took turns on two that did not,
      * its first end at 59 bar on the open one and drained to 0.3 bar on the regulating one.
      */
     boolean heldToTheirSets(BalanceStart.Start start,List<FlowControl.Mode> modes,boolean[] closed,BitSet stands) {
         var graph=start.graph();boolean moved=false;
         for(int e=0;e<modes.size();e++) {
             var mode=modes.get(e);var pipe=graph.pipes().get(e);
-            if(closed[e]||mode!=FlowControl.Mode.VALVE_OPEN&&(mode!=FlowControl.Mode.VALVE_REGULATING||!start.converged())||!ControlConstraints.flowRegulator(graph,e))continue;
+            if(closed[e]||mode!=FlowControl.Mode.VALVE_OPEN&&(mode!=FlowControl.Mode.VALVE_REGULATING||!start.balanced()[e])||!ControlConstraints.flowRegulator(graph,e))continue;
             double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),pipe.firstPort(),pipe.volume()));
             double open=mode==FlowControl.Mode.VALVE_OPEN?start.transported()[e]:solver.initialMassFlow(graph,pipe);
             var next=flowValve(stands.get(e),open,target);

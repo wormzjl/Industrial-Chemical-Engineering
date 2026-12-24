@@ -634,6 +634,19 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Test:** `UnbalancedValveSetTest`, 4 cases. The affected classes since `6715a704a`, once, faults 30 and 35 together: 3,846 tests, all pass, no reference moved.
 - **Seen on the way, not changed:** `standing` picks among equal supplies by their order. A supply at 170 bar, set to 0.6 kg/s, stood open and passed 1.0, while the one at 160 bar was shut behind its one-way rule.
 
+### The fill beside a set that does not end, and why it did not (two red tests of the batch branch)
+
+- **Red since fault 20 met form V:** `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, 149.24 bar for 145.18, and since fault 21 `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`, one failed pass.
+- **Expected:** a reactor's effluent, 4 kg/s through a set valve, stands 0.03 bar above its separator, whatever else its network holds.
+- **The fill (as read before):** it kept a later balance only where the whole network's converged. Each fitting now takes the last balance in which its own set converged, each line its flow so,
+  and a regulating valve opens again only on its own sets. That alone cured neither test: the effluent's own set was the one that did not converge.
+- **Cause 1 (measured): a dead end.** The effluent's shut bypass carries nothing, and its flow goes with the root of its pressure difference: each full Newton step lands as far on the other side of the answer.
+  24 steps where 3 do, of a budget of 30. A dead end is no unknown any more: it carries exactly nothing and hangs on its neighbour by its column (`BalanceNet.deadEnds`, `standing`).
+- **Cause 2 (measured): a line at its cap.** From 150 bar the only way out runs at the 100 m/s limit, where more pressure gives no more flow. Newton sees no slope there and the sweeps move one fitting at a time.
+  Where the Newton step does not help, the next one takes each flow over what drives it as its slope. A sweep comes only after both.
+- **Random networks of 3 to 10 fittings** (6,000; a scratch probe): 4,087 balances did not end before, 2,208 now; sweeps 38,366 to 18,995, steps 120,521 to 103,146. Fault 20's 4,000 of four fittings: 186 to 114.
+- **Tests:** `CoupledSetsTest`: a dead end, the fill beside a set that fails, and the failing set replaced, as the old one converges now. 3,885 tests picked against the batch tip, all pass, no reference moved.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 

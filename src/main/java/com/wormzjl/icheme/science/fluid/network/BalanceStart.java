@@ -40,9 +40,9 @@ final class BalanceStart {
     static final int BALANCE_ROUNDS=2;
     /** The balance's result for one solve: the graph with its junctions at the balanced states, the law flows of every
      * open connection at the balanced ends, the passive connections the one-way law closes, the device modes it decided, whether
-     * all of it converged and which connections' own sets did ({@link BalanceNet#converged(int)}), which junctions it stated (an unknown or an anchored one; the others keep the state they came with), and
+     * all of it converged and which connections' and which nodes' own sets did ({@link BalanceNet#converged(int)}; {@code settled}, true at a node in no set), which junctions it stated (an unknown or an anchored one; the others keep the state they came with), and
      * the receivers of the unknowns no source drives ({@link BalanceNet#rests}), which only the mint states. */
-    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] balanced,boolean[] stated,double[][] rests,double[] transported) {
+    record Start(PassiveNetwork graph,double[] lawFlows,boolean[] closed,List<FlowControl.Mode> modes,boolean converged,boolean[] balanced,boolean[] settled,boolean[] stated,double[][] rests,double[] transported) {
         /** The rest pressure of junction {@code node} on its state {@code state} ({@link BalanceNet#rests}): its lowest receiver's
          * end pressure and the head from it, on that state's density; NaN for a junction some source drives. */
         double rest(int node,FluidThermodynamics.State state) {
@@ -265,9 +265,10 @@ final class BalanceStart {
         boolean[] stated=new boolean[current.reservoirs().size()];
         for(int i=0;i<stated.length;i++)stated[i]=current.reservoirs().get(i).junction()&&(net.unknown[i]>=0||!Double.isNaN(net.anchor[i])&&net.inScope(i));
         boolean[] balanced=new boolean[edges];for(int e=0;e<edges;e++)balanced[e]=net.states(e)&&net.converged(e);
+        boolean[] settled=new boolean[stated.length];for(int i=0;i<settled.length;i++)settled[i]=net.set[i]<0||net.sets.get(net.set[i]).converged;
         // Where the balance did not converge, or a connection's law flow is not its own root, the transported flow is the law flow.
         for(int e=0;e<edges;e++)if(!balanced[e]||net.suctionLimited[e]||closed[e])transported[e]=law[e];
-        return new Start(current,law,closed,List.copyOf(modes),net.converged,balanced,stated,net.rests,transported);
+        return new Start(current,law,closed,List.copyOf(modes),net.converged,balanced,settled,stated,net.rests,transported);
     }
     /**
      * A junction's bulk density and density times velocity limit as a function of its own pressure: the PH equilibrium of what
@@ -326,6 +327,8 @@ final class BalanceStart {
         /** The junctions' buffers, the solve's input graph ({@link #seeded}); null for the mint, which has none yet. */
         final PassiveNetwork buffers;
         /** Per junction, its index in its set's rows, -1 for a node that holds its pressure or that nothing reaches. */
+        /** The connections of {@link #deadEnds}, which carry nothing; the dead ends from the live junctions outward, each with its connection and the node before it. */
+        final boolean[] dead;private List<int[]> deadEnds=List.of();
         final int[] unknown;final double[] anchor;int count,anchored,iterations,sweeps;boolean converged;
         /**
          * The unknowns in the sets nothing couples ({@link #number}; batch 2026-12-23-test-world-hydroprocessing, fault 20): two
@@ -368,7 +371,7 @@ final class BalanceStart {
             this.buffers=buffers;
             tables=new Table[graph.reservoirs().size()];this.checkpoint=checkpoint;
             suctionLimited=new boolean[graph.pipes().size()];onLaw=new boolean[graph.pipes().size()];nodeEdges=incidence(graph);lastQ=new double[graph.pipes().size()][2];
-            this.graph=graph;this.modes=modes;edges=graph.pipes().size();nodes=graph.reservoirs().size();
+            this.graph=graph;this.modes=modes;edges=graph.pipes().size();nodes=graph.reservoirs().size();dead=new boolean[edges];
             closed=new boolean[edges];hardClosed=new boolean[edges];unknown=new int[nodes];Arrays.fill(unknown,-1);set=new int[nodes];Arrays.fill(set,-1);anchor=new double[nodes];Arrays.fill(anchor,Double.NaN);rests=new double[nodes][];
             rho=new double[edges][2];mu=new double[edges][2];cap=new double[edges][2];column=new double[edges][2];endP=new double[edges][2];filterR=new double[edges][2];
             allowed=new boolean[edges][2];gas=new boolean[nodes];mover=new boolean[edges];reference=new double[nodes];prescribed=new double[edges];Arrays.fill(prescribed,Double.NaN);floors=new double[edges];Arrays.fill(floors,Double.NaN);
@@ -485,9 +488,42 @@ final class BalanceStart {
                 for(var members:found){boolean in=within[members[0]];for(int i:members)if(in)set[i]=own.size();else{set[i]=-1;unknown[i]=-1;count--;}if(in)own.add(members);}
                 found=own;
             }
+            deadEnds();
             sets=new ArrayList<>();for(var members:found)sets.add(new CoupledSet(sets.size(),members));
             rests();
         }
+        /**
+         * The junctions one open connection alone reaches, and then those that one of them alone reaches: a dead end carries nothing
+         * ({@link #flow}), and stands where its connection has no drive ({@link #standing}). As an unknown it has no slope there: its
+         * flow goes with the root of its drive, so each full step landed as far beyond, and a reactor's shut bypass kept its
+         * effluent's balance from ending (batch 2026-12-23-test-world-hydroprocessing). A mover's discharge stands on the mover's rise and stays an unknown.
+         */
+        private void deadEnds() {
+            Arrays.fill(dead,false);var ends=new ArrayDeque<Integer>();var found=new ArrayList<int[]>();
+            for(int i=0;i<nodes;i++)if(unknown[i]>=0)ends.add(i);
+            while(!ends.isEmpty()) {
+                int at=ends.remove(),way=-1;boolean one=true;
+                for(int e:nodeEdges[at]){if(closed[e]||dead[e]||prescribed[e]==0)continue;one&=way<0&&couples(e)&&!mover[e];way=e;}
+                if(way<0||!one)continue;
+                var pipe=graph.pipes().get(way);int from=pipe.first()==at?pipe.second():pipe.first();if(from==at)continue;
+                dead[way]=true;found.add(new int[]{at,way,from});if(unknown[from]>=0)ends.add(from);
+            }
+            Collections.reverse(found);deadEnds=found;
+        }
+        /** Puts the dead ends of set {@code of} where they stand, from the live junction outward: the pressure nearest their own at
+         * which their connection has no drive the way it lets a flow through. */
+        private void standing(CoupledSet of,double[] p) {
+            for(int[] end:deadEnds) {
+                int at=end[0],e=end[1],from=end[2];if(set[at]!=of.index)continue;
+                var pipe=graph.pipes().get(e);int in=pipe.first()==from?0:1,out=1-in;
+                double head=GRAVITY*(graph.reservoirs().get(at).elevation()-graph.reservoirs().get(from).elevation()),pressure=endAt(e,in,p);
+                double least=allowed[e][in]?pressure-columnAt(e,in,from,pressure)*head:low,most=high;
+                if(allowed[e][out]){most=pressure;for(int k=0;k<20;k++){double next=pressure-columnAt(e,out,at,most)*head;boolean stands=Math.abs(next-most)<=1e-12*Math.abs(most);most=next;if(stands)break;}}
+                p[at]=Math.clamp(Math.max(least,Math.min(most,reference[at])),low,high);
+            }
+        }
+        /** The density of connection {@code e}'s column on its end {@code dir}, at junction {@code node}, which stands at {@code pressure}. */
+        private double columnAt(int e,int dir,int node,double pressure){return tabled(node,pressure)?tables[node].density(pressure):column[e][dir]*scale(node,pressure);}
         /**
          * The receivers of every unknown in a coupled set of them ({@link #sets}) that no source drives,
          * into {@link #rests}: a set is driven where one of its open connections carries a stated flow, or leads to an anchored
@@ -550,7 +586,7 @@ final class BalanceStart {
             CoupledSet(int index,int[] members) {
                 this.index=index;this.members=members;byNode=members.clone();Arrays.sort(byNode);
                 var at=new TreeSet<Integer>();int wide=0;
-                for(int node:members)for(int e:nodeEdges[node])if(!closed[e])at.add(e);
+                for(int node:members)for(int e:nodeEdges[node])if(!closed[e]&&!dead[e])at.add(e);
                 for(int e:at){var pipe=graph.pipes().get(e);if(set[pipe.first()]==index&&set[pipe.second()]==index)wide=Math.max(wide,Math.abs(unknown[pipe.first()]-unknown[pipe.second()]));}
                 edges=at.stream().mapToInt(Integer::intValue).toArray();band=wide;
             }
@@ -563,8 +599,10 @@ final class BalanceStart {
         /** {@link #flow}'s law flow before the cap: the root the inversion finds (a mover's own law flow, a prescribed flow as
          * stated), unsaturated; zero where {@link #flow} gives zero. What a pass's edge unknown is. */
         double lawFlow(int e,double pa,double pb){return flow(e,pa,pb,true);}
+        /** What drove the last flow read, Pa. */
+        private double drive;
         private double flow(int e,double pa,double pb,boolean law) {
-            if(closed[e]||!Double.isNaN(fixedOpenings[e])&&fixedOpenings[e]==0)return 0;
+            if(closed[e]||dead[e]||!Double.isNaN(fixedOpenings[e])&&fixedOpenings[e]==0)return 0;
             if(!Double.isNaN(prescribed[e]))return prescribed[e];
             var pipe=graph.pipes().get(e);
             double dz=graph.reservoirs().get(pipe.second()).elevation()-graph.reservoirs().get(pipe.first()).elevation();
@@ -572,13 +610,13 @@ final class BalanceStart {
             boolean tableA=tabled(a,pa);
             double rhoA=tableA?tables[a].density(pa):rho[e][0]*scale(a,pa),capA=tableA?tables[a].cap(pa)*area:cap[e][0]*scale(a,pa),colA=tableA?rhoA:column[e][0]*scale(a,pa);
             double rise=mover[e]?solver.riseLimit(graph,e,rhoA,pa):0;
-            double forward=pa-pb-colA*GRAVITY*dz+rise;
+            double forward=pa-pb-colA*GRAVITY*dz+rise;drive=forward;
             if(forward>0&&mover[e]&&onLaw[e])return allowed[e][0]?curveFlow(e,forward-rise,rhoA,pa,mu[e][0],capA,law):0;
             if(forward>0)return allowed[e][0]?runFlow(e,0,forward,rhoA,mu[e][0],capA,law):0;
             if(mover[e])return 0;
             boolean tableB=tabled(b,pb);
             double rhoB=tableB?tables[b].density(pb):rho[e][1]*scale(b,pb),capB=tableB?tables[b].cap(pb)*area:cap[e][1]*scale(b,pb),colB=tableB?rhoB:column[e][1]*scale(b,pb);
-            double reverse=pa-pb-colB*GRAVITY*dz;
+            double reverse=pa-pb-colB*GRAVITY*dz;drive=-reverse;
             if(reverse<0)return allowed[e][1]?-runFlow(e,1,-reverse,rhoB,mu[e][1],capB,law):0;
             return 0;
         }
@@ -630,14 +668,16 @@ final class BalanceStart {
             return law?q:saturated(q,cap);
         }
         private double endAt(int e,int end,double[] p){var pipe=graph.pipes().get(e);int node=end==0?pipe.first():pipe.second();return unknown[node]>=0?p[node]:!Double.isNaN(anchor[node])?anchor[node]:endP[e][end];}
-        double residual(CoupledSet of,double[] p,double[] residual,double[][] jacobian) {
+        double residual(CoupledSet of,double[] p,double[] residual,double[][] jacobian) {return residual(of,p,residual,jacobian,false);}
+        /** {@link #residual}, its slopes {@code jacobian} those of the chords if {@code chord}: each flow over what drives it. */
+        private double residual(CoupledSet of,double[] p,double[] residual,double[][] jacobian,boolean chord) {
             Arrays.fill(residual,0);int band=of.band;
             for(int e:of.edges) {
                 var pipe=graph.pipes().get(e);int a=pipe.first(),b=pipe.second();boolean ownA=set[a]==of.index,ownB=set[b]==of.index;
                 double pa=endAt(e,0,p),pb=endAt(e,1,p),q=flow(e,pa,pb);
                 if(ownA)residual[unknown[a]]-=q;
                 if(ownB)residual[unknown[b]]+=q;
-                if(jacobian==null)continue;
+                if(jacobian==null)continue;double driven=drive;
                 for(int end=0;end<2;end++) {
                     if(!(end==0?ownA:ownB))continue;int col=unknown[end==0?a:b];
                     // The slope over 1e-9 of the end pressure: over 1e-7 (0.32 Pa at 3.16 MPa) a line between neighbouring junctions carrying
@@ -645,7 +685,7 @@ final class BalanceStart {
                     // Newton step descended (cold seed 729: 124 balances ended unconverged, 117 on the sweep budget; 7 over 1e-9). The
                     // inversion resolves 1e-12 of a drive, so 1e-9 of the pressure is still a thousand times its noise.
                     double at=end==0?pa:pb,delta=1e-9*Math.max(1,Math.abs(at));
-                    double dq=((end==0?flow(e,pa+delta,pb):flow(e,pa,pb+delta))-q)/delta;
+                    double dq=chord?q==0?0:(end==0?1:-1)*Math.abs(q)/driven:((end==0?flow(e,pa+delta,pb):flow(e,pa,pb+delta))-q)/delta;
                     if(ownA)jacobian[unknown[a]][col-unknown[a]+band]-=dq;
                     if(ownB)jacobian[unknown[b]][col-unknown[b]+band]+=dq;
                 }
@@ -697,8 +737,8 @@ final class BalanceStart {
             }
             for(int i:of.members)p[i]=from[i]+.5*(lo+hi);
         }
-        /** The junction pressures, set by set: a damped Newton on the banded Jacobian inside the hull, a Gauss-Seidel sweep where a
-         * step does not descend; the last iterate when the set's budget runs out (its {@code converged} false). */
+        /** The junction pressures, set by set: a damped Newton on the banded Jacobian inside the hull, a step on the chords where it
+         * does not descend, a Gauss-Seidel sweep where neither does; the last iterate when the set's budget runs out (its {@code converged} false). */
         double[] solve(Runnable checkpoint) {
             double[] p=solveOnce(checkpoint);
             // The balance decides no pump's mode (option F2 of START_HOLD_REVIEW.md, batch 2026-11-16-review-plant-sizing): a pump
@@ -758,19 +798,21 @@ final class BalanceStart {
             for(int iteration=0;iteration<30;iteration++) {
                 checkpoint.run();
                 if(maximum(residual)<=tolerance)break;
-                iterations++;
-                double[][] jacobian=new double[count][2*band+1];residual(of,p,new double[count],jacobian);
-                double floor=0;for(int i=0;i<count;i++)floor=Math.max(floor,Math.abs(jacobian[i][band]));floor=Math.max(floor*1e-12,Double.MIN_NORMAL);
-                for(int i=0;i<count;i++)if(Math.abs(jacobian[i][band])<floor)jacobian[i][band]=-floor;
-                double[] step=solveBanded(jacobian,band,residual);boolean accepted=false;double largest=0,took=0;
-                if(step!=null) {
-                    for(double s:step)largest=Math.max(largest,Math.abs(s));
+                iterations++;double largest=0,took=0;boolean accepted=false;
+                // The slopes first. A line at its cap has none, and a set that starts with one at its cap lies on a plateau: there
+                // each flow over what drives it says how far the pressures are from the root.
+                for(int form=0;form<2&&!accepted;form++) {
+                    double[][] jacobian=new double[count][2*band+1];residual(of,p,new double[count],jacobian,form==1);
+                    double floor=0;for(int i=0;i<count;i++)floor=Math.max(floor,Math.abs(jacobian[i][band]));floor=Math.max(floor*1e-12,Double.MIN_NORMAL);
+                    for(int i=0;i<count;i++)if(Math.abs(jacobian[i][band])<floor)jacobian[i][band]=-floor;
+                    double[] step=solveBanded(jacobian,band,residual);if(step==null)continue;
+                    largest=0;for(double s:step)largest=Math.max(largest,Math.abs(s));
                     double limit=Math.min(1,.5*(high-low)/Math.max(largest,Double.MIN_NORMAL));
                     double[] trial=p.clone(),trialResidual=new double[count];
                     for(double fraction=limit;fraction>1e-3*limit;fraction*=.5) {
                         for(int i:of.members)trial[i]=Math.clamp(p[i]-fraction*step[unknown[i]],low,high);
                         double trialMerit=residual(of,trial,trialResidual,null);
-                        if(trialMerit<(1-1e-4*fraction)*merit){System.arraycopy(trial,0,p,0,nodes);System.arraycopy(trialResidual,0,residual,0,count);merit=trialMerit;accepted=true;took=fraction;break;}
+                        if(trialMerit<(1-1e-4*fraction)*merit){System.arraycopy(trial,0,p,0,nodes);System.arraycopy(trialResidual,0,residual,0,count);merit=trialMerit;accepted=true;took=form==1?-fraction:fraction;break;}
                     }
                 }
                 // Where the Newton step does not descend (a cap or a one-way kink), one Gauss-Seidel sweep, and the Newton goes on
@@ -784,7 +826,7 @@ final class BalanceStart {
             }
             of.converged=maximum(residual)<=tolerance;
             if(!of.converged&&bestMerit<merit)for(int i:of.members)p[i]=best[i];
-            rest(of,p);
+            rest(of,p);standing(of,p);
         }
         /**
          * A junction the hull's clamp holds on its bound with nothing flowing through it has no balance there: the bound is
