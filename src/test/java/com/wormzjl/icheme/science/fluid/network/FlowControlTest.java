@@ -179,6 +179,10 @@ class FlowControlTest {
             var stands=ControlConstraints.standing(network(List.of(G,J,J,V,V),List.of(flowValve(11,0,1,product,PortPlan.COLUMN_SENSOR),line(10,1,2),flowValve(12,2,3,.94,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,10000,PortPlan.COLUMN_SENSOR))));
             assertEquals(java.util.BitSet.valueOf(new long[]{product<.94?1L<<2|1L<<3:1L<<3}),stands,"product "+product);
         }
+        // The product back over what both ask for: both regulate, and the product gives what they take.
+        for(double product:new double[]{2,5})
+            assertEquals(java.util.BitSet.valueOf(new long[]{1L}),ControlConstraints.standing(network(List.of(G,J,J,V,V),List.of(flowValve(11,0,1,product,PortPlan.COLUMN_SENSOR),line(10,1,2),
+                    flowValve(12,2,3,.94,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,.5,PortPlan.COLUMN_SENSOR)))),"product "+product);
         var two=network(List.of(G,J,J,V,V,V),List.of(flowValve(11,0,1,1,PortPlan.COLUMN_SENSOR),line(10,1,2),flowValve(12,2,3,.94,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,.5,PortPlan.COLUMN_SENSOR),flowValve(14,2,5,10000,PortPlan.COLUMN_SENSOR)));
         assertEquals(java.util.BitSet.valueOf(new long[]{1L<<2|1L<<4}),ControlConstraints.standing(two));
     }

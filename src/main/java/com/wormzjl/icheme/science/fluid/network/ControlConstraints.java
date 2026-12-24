@@ -63,18 +63,26 @@ public final class ControlConstraints {
      * is not enough. {@code junctions} is not changed.
      */
     private static BitSet undersupplied(PassiveNetwork graph,double[][] junctions,List<Integer> order){
-        int edges=graph.pipes().size();var open=new BitSet(edges);
+        var open=new BitSet(graph.pipes().size());
         while(true){
-            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int asks=-1;
-            for(int e:order){
-                double t=open.get(e)?0:target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
-                if(Double.isNaN(implied)){placed.add(e);continue;}
-                if(!inlet(graph,e)||implied>=-1e-12)continue;
-                for(int k=placed.size()-1;k>=0&&asks<0;k--){int p=placed.get(k);if(inlet(graph,p)&&!open.get(p)&&target(graph,p)>0&&share(junctions,placed,p,e)<-1e-9)asks=p;}
-                if(asks>=0)break;
-            }
-            if(asks<0)return open;
-            open.set(asks);
+            int[] asks={-1};
+            walk(graph,junctions,order,open,(e,target,implied,placed)->{
+                if(!inlet(graph,e)||implied>=-1e-12)return false;
+                for(int k=placed.size()-1;k>=0&&asks[0]<0;k--){int p=placed.get(k);if(inlet(graph,p)&&!open.get(p)&&target(graph,p)>0&&share(junctions,placed,p,e)<-1e-9)asks[0]=p;}
+                return asks[0]>=0;
+            });
+            if(asks[0]<0)return open;
+            open.set(asks[0]);
+        }
+    }
+    /** What a row's predecessors give it: {@code implied} kg/s where they fix its flow already, beside its own {@code target}. True ends the walk. */
+    private interface Fixed{boolean at(int e,double target,double implied,List<Integer> placed);}
+    /** Places the rows of {@code order} one after the other on the junctions' balances, each at its target (nothing for one of {@code open}), and reports each its predecessors already fix. */
+    private static void walk(PassiveNetwork graph,double[][] junctions,List<Integer> order,BitSet open,Fixed row){
+        int edges=graph.pipes().size();var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();
+        for(int e:order){
+            double target=open.get(e)?0:target(graph,e),implied=fixed(basis,fixed,unit(edges,e),target);
+            if(Double.isNaN(implied))placed.add(e);else if(row.at(e,target,implied,placed))return;
         }
     }
     /**
@@ -90,16 +98,16 @@ public final class ControlConstraints {
      * {@code junctions} is not changed.
      */
     private static List<Integer> settled(PassiveNetwork graph,double[][] junctions,List<Integer> regulators){
-        int edges=graph.pipes().size();var order=new ArrayList<>(regulators);
+        var order=new ArrayList<>(regulators);var none=new BitSet();
         for(int round=0;round<=order.size()*order.size();round++){
-            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int over=-1,side=0;
-            for(int e:order){
-                double t=target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
-                if(Double.isNaN(implied)){placed.add(e);continue;}
-                if(implied>t+OVER*Math.max(t,implied)+1e-12)side=1;
-                else if(implied<-OVER*t-1e-12&&rank(graph,e)==2&&placed.stream().anyMatch(p->rank(graph,p)==1&&share(junctions,placed,p,e)<-1e-9))side=-1;
-                if(side!=0){over=e;break;}
-            }
+            int[] found={-1,0};var placed=new ArrayList<Integer>();
+            walk(graph,junctions,order,none,(e,t,implied,before)->{
+                if(implied>t+OVER*Math.max(t,implied)+1e-12)found[1]=1;
+                else if(implied<-OVER*t-1e-12&&rank(graph,e)==2&&before.stream().anyMatch(p->rank(graph,p)==1&&share(junctions,before,p,e)<-1e-9))found[1]=-1;
+                if(found[1]==0)return false;
+                found[0]=e;placed.addAll(before);return true;
+            });
+            int over=found[0],side=found[1];
             if(over<0)return order;
             int moved=-1;
             for(int k=placed.size()-1;k>=0&&moved<0;k--){
