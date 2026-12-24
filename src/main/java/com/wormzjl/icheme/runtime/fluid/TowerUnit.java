@@ -23,7 +23,7 @@ public record TowerUnit(long id,long makeupIn,long makeupGive,long blowdownTake,
      * decision, kg, signed (below 0 where more flowed back into its port than it gave), and the dissolved solids the blowdown
      * took out since then, kg; the GIVE and OUT accounts' mass as the last cycle left
      * them, kg, and the last credit to each (appended, batch 2026-12-23-tower-rest; null for none known): each
-     * generator's plan gives the credit's rate and makeup ({@link UnitCut#outletRate}, {@link UnitCut#give}).
+     * generator's plan gives the credit's rate and makeup ({@link UnitCut#outflow}, {@link UnitCut#give}).
      */
     public record State(long nextCycle,double makeup,double blowdown,TowerControls.Sample sample,double given,double taken,double giveBasis,double outBasis,DesalterUnit.Held giveCredit,DesalterUnit.Held outCredit) {
         public State {

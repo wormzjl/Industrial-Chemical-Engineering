@@ -2046,3 +2046,17 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
   drop, which tells the others to follow, so nothing new is saved and the order of the islands does not matter.
 - **Results that move:** an inlet's pressure, within the band of 0.2 bar round its drop as before.
 - **Tests:** `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit` now also on the way down: feed and hydrogen at one pressure, the quench under them at every cycle.
+
+## Fault 53, fixed: a reactor kept its gas back when its oil stopped
+
+- **What should happen:** the oil stops, the hydrogen goes on. The gas passes the bed at once, and the oil left in it drains behind.
+- **What the code did (measured on U-500 by its thread):** D-503 fell from 142 to 97 bar in 300 ticks and K-502 ran dry. A unit's outlet stands on an account of 1.25 to 2 cycles of its product and gave the mix of all of it, at the last cycle's rate. With the oil gone that
+  mix was mostly old oil, so gas came in at the full rate and went out at a part of it, until the account held 2 cycles of gas for 1.25: 0.75 of a cycle, some 55 kg of the 120 kg that D-503 holds.
+- **Fix** (`UnitCut.outflow`, `give`; every cut unit): the products leave in the order they were made. The account holds the same share of a cycle back as before, but of the newest product; the older ones go out whole. In steady running nothing
+  changes. A reactor keeps its last product whole for it, 5 kB (`ReactorUnit.Entry`, appended to the saved state inside format 58).
+- **Over the bound** the rest of the older product now leaves in one cycle, never faster than the cycle before gave, where half of the account left before.
+- **Results that move:** the composition of a unit's outlet while the unit changes, by up to a cycle earlier.
+- **Tests:** `ReactorCutTest.theGasLeavesWhenTheOilStops`: 31 kg of oil leave in one cycle at the rate before, and the account never holds more gas than it did. The thread's own case (`Fault53`, 0.2 kg/s of oil stopped, 0.026 kg/s of hydrogen going on): 0.140 kg of hydrogen
+  out for 0.140 in, cycle by cycle, none kept back; 0.74 of a cycle's before. The affected tests since `9e1d409e5`: 2,564, none failed.
+- **Found with it:** `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, left out of the lane, was red on `main` since 0.44.4: the recorded text of `schema-37-product-pumps` still named each zone's design mass, which the facts dropped in 0.44.1.
+  The text is corrected; the image is untouched.

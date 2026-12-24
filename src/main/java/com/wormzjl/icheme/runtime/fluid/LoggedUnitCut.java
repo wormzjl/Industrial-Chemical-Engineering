@@ -132,6 +132,11 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /** A booking of {@code c} as the unit's state holds it. */
     abstract E entry(N nozzle, long start, long end, boolean arrival, Contents c);
 
+    /** What the log keeps of booking {@code e} once a newer credit stands in it. */
+    E older(E e) {
+        return e;
+    }
+
     /** What inlet {@code p}'s valve takes, kg/s, as its unit's last cycle, at tick {@code cycle}, left the accounts. */
     abstract double intake(UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, long cycle);
 
@@ -209,12 +214,6 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return new Contents(moles, energy, solids, held);
     }
 
-    private TagSet times(TagSet set, double share) {
-        var kg = set.kg();
-        for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= share;
-        return tags.adopt(kg);
-    }
-
     /** Account {@code nozzle} of {@code unit}'s mass as of {@code t}, kg. */
     double massAsOf(long unit, N nozzle, long t) {
         return mass(asOf(unit, nozzle, t).moles());
@@ -245,7 +244,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
      * The room of account {@code nozzle} of {@code unit} as of {@code t}, 0 to 1 (back-pressure by room): 1 while it holds a
      * trace; 0 while it holds more and nothing came or went over the window; else {@code clamp(2 − m / (r T), 0, 1)}, {@code r}
      * the larger of its arrival and gift rates and {@code T} two cycles (a cycle and a slice of its line). Read at a cycle's
-     * tick: an inlet the cycle empties leaves nothing, and an outlet between its bounds ({@link #outletRate}) at most one
+     * tick: an inlet the cycle empties leaves nothing, and an outlet between its bounds ({@link #outflow}) at most one
      * cycle's credit, so a reader that takes all it plans leaves room 1; one that stops taking lets its account fill, and the
      * room closes.
      */
@@ -284,7 +283,9 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         var c = new Contents(moles, energy, solids, tag);
         var held = shifted(unit, nozzle, u.held(nozzle), arrival, c);
         ledger.put.accept(u.with(nozzle, held));
-        logs.computeIfAbsent(p, k -> new ArrayDeque<>()).addLast(entry(nozzle, tick, tick, arrival, c));
+        var log = logs.computeIfAbsent(p, k -> new ArrayDeque<>());
+        if (arrival) for (int k = log.size(); k > 0; k--) log.addLast(older(log.removeFirst()));
+        log.addLast(entry(nozzle, tick, tick, arrival, c));
     }
 
     /** The logs of {@code unit}'s accounts as saved state. */
@@ -352,10 +353,10 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
             return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
-        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), () -> carried(island, p, start), seconds, outletRate(p, start), true);
+        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), () -> carried(island, p, start), seconds, outflow(p, start), true);
     }
 
-    /** What the last cycle at or before {@code t} credited to outlet {@code p}; null for none in the log, or a log of masses alone (a reactor's). */
+    /** What the last cycle at or before {@code t} credited to outlet {@code p}; null for none in the log, or one saved as a mass alone. */
     private @Nullable Contents made(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
         return credit == null || credit.moles() == null ? null : credited(credit);
@@ -375,10 +376,12 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return new Contents(credit.moles(), credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
     }
 
-    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */
-    private double outletRate(UnitPorts.Port<N> p, long t) {
+    /** What outlet {@code p} gives from {@code t} ({@link #outflow(double, double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */
+    final Outflow outflow(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? PortAccounts.cycleAfter(t) - CYCLE_TICKS : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
+        if (credit == null) return outflow(massAsOf(p.unit(), p.nozzle(), PortAccounts.cycleAfter(t) - CYCLE_TICKS), 0, 0);
+        var before = lastCredit(p, credit.end() - 1);
+        return outflow(massAsOf(p.unit(), p.nozzle(), credit.end()), credit.mass(), before == null ? 0 : before.mass());
     }
 
     /**
