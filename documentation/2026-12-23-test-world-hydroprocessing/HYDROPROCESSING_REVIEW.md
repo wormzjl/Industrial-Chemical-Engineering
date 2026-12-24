@@ -2493,6 +2493,7 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Found** (the U-300 thread, its captured job): not done after 100 s before fault 90's fix; with it 60.8 s, 17 steps and 8 refused. Five of the eight converged and were then refused as "negative transport reconstruction": a drum that holds no methane read -6.6e-24 to -2.6e-23 of it (mass share), while the first reactor's loop held 8e-7. That is a sixteenth to a quarter of the last digit of 8e-7. Each refusal halved the step.
 - **Fix** (`ConservativeTransport.readRoundingZeros`): the bound was 1e-24, fixed. It is that, or the last digit of the compound's largest share in the network where that is more. Nothing real is that small: the solve cannot tell it from zero.
 - **Measured:** the same job 33 s, 10 steps and 3 refused. Fault 90's network has no such step and is unchanged.
+- **Not explained by it:** in run 6 of the U-500 thread one solve of the cracking loop's network (85 fittings and drums) passed the limit while P-502 stood. From the save of that moment it solves in 4 steps, none refused, in 3 to 6 s, with today's fixes and without them.
 - **Test:** `ReconstructionRoundingZeroTest.theLastDigitOfTheComponentsLargestFractionIsAZero`.
 
 ## Fault 96: hydrogen into lines full of water (2026-12-24)
@@ -2506,4 +2507,6 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
   1. `PhaseActiveSet.swollen`: what a full fitting is allowed is what its own contents swell to at the pressure it comes to, less the share that is replaced. The room is stated once, where the fitting is found full, and carried to the row (`full` holds each fitting's `Emptying`).
   2. `DeviceModes.openPumping`: a regulating flow valve whose inlet stands below its outlet in a failed trial is asked to pump. It is opened first, from the step's own point, before the trial's phases are read.
 - **Measured:** the network solves its slice of 16.4 s in 1.8 s, 8 steps and 3 refused. The job of fault 97 and fault 90's network keep their steps. The three jobs of the oil's return after P-502's outage: 5 steps and 1 refused each; one of them had 4 and none without (2), the others were as now.
+- **Left:** a second network of the same kind, 85 fittings and drums of U-500 with its lines full of wash water (the U-300 thread's capture, ticks 600 to 674 of an early start), still holds for a slice and then clears by itself. Read in its trace: a valve
+  opens onto a fitting with 3e-6 of a gas that the first trial takes away, and the rule that keeps amounts above zero cuts the whole network's step to 1e-4. No unit goes there since its wash waters wait for the oil.
 - **Tests:** `FittingVolumeTest.whatItsOwnGasExpandsToStays`; `HydroLoopWorldTest` and the nine others of `FittingVolumeTest` as before.
