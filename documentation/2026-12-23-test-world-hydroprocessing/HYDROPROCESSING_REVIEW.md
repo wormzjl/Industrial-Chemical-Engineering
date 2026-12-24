@@ -716,6 +716,24 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
   phase seeds, the Newton iterations did not move. Candidate, not proven: `StartSeeds.near` (`c06078958`) no longer asks the phases of a fitting whose mixture moved by less than 1e-3, so one on its phase line is
   settled by refused trials in the pass. Counters by seed are not recorded.
 
+### Fault 43, fixed: the first oil into a drum of hydrogen
+
+- **Case (the parent's capture, U-400 alone, tick 9088, island 1280):** oil comes into a line and a 27 m3 drum full of hydrogen. The rebuilt island's first slice is one tick, 0.2 s; it held there and at every
+  shorter step, 100 ticks at a time, while 1 s, 5 s and 18.8 s solved. The capture was replayed on this branch with the column thread's fixes to `fa8b66185` laid over it: the same holds, the same texts.
+- **Expected:** the five fittings of the line hold about 10 kg of hydrogen each. In 0.2 s they keep nearly all the oil; 0.03 mol of liquid reach the drum, by a flash of what it then holds.
+- **What the code did (measured, pass by pass):**
+  - The drum is laid out for the whole flow's oil, 38 mol at 0.2 s and in proportion below. Newton empties it: 0.17 mol, or 0.004 mol at 0.1 s, and stalls. The vanishing rule should fold such a liquid, but it compared it with
+    the step's start, which held none, so it never fired.
+  - Or the pass converges on a false liquid: 3.8 mol, 98.9 % hydrogen, 8.6 times its co-volume (a real one here: 1.05), a liquid by 0.1 % of the test. Hydrogen is the only component it shares with the gas, since the heavy ones are
+    held out of the gas as traces. Let back into the gas for the next pass they leave it, the rest has no liquid root, the first evaluation is refused, and the whole step with it.
+- **Form, two rules in the pass loop, no threshold added:**
+  - `PhaseActiveSet.foldedIterate`: a phase the step's start does not hold is judged from the pass's seed, which laid it out.
+  - `PhaseActiveSet.rootless`: a pass whose first evaluation finds no root starts again with those nodes at the flash of what they hold, once a node and solve; a second refusal refuses the step as before. It acts only where the step was
+    refused before.
+- **Measured (accepted / refused substeps):** 0.2 s: held, now 7/6. 1 s 2/2, 5 s 8/5, 18.8 s 11/5, as before.
+- **Tried and left out:** laying every fitting and drum out for its stock and what arrives, in one sweep. The drum's start fell from 38 to 2.6 mol, but the false liquid stood, and 1 s went from 2/2 to 10/9, 18.8 s from 11/5 to 15/11.
+- **Tests:** `FirstOilTest` (the line and two drums, 1.8 and 5 % oil, at 0.05, 0.2, 1 and 18.8 s: no refused step, no liquid of hydrogen, exact balances).
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
