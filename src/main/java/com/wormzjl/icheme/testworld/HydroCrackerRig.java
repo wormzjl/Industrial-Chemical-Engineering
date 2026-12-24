@@ -84,12 +84,15 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * 0.0334 m³/s, and its suction line takes a part.
      */
     static final int SUCTION_HEAD = 5;
-    /** The levels' sets, percent of the drum's height; a boot's drain opens and shuts, percent of the boot's depth. */
-    public static final double LEVEL = 50, BOOT_LOW = 30, BOOT_HIGH = 70;
-    /** A boot's drain runs at this many times its water while it is open. */
-    static final double DRAIN_MARGIN = 1.5;
-    /** The boots' shutoff valves, the one on H-502's fuel, and the valve at the column feed's end without a column. */
-    static final String TREATER_BOOT_SHUTOFF = "XV-501", CRACKER_BOOT_SHUTOFF = "XV-503", FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
+    /** The levels' sets, percent of the drum's height; the water's in a boot, percent of the boot's depth. */
+    public static final double LEVEL = 50;
+    /**
+     * D-501's and D-502's, percent. The first oil passes a cold bed and is led off until it holds no nitrogen. At 50 % the two drums hold 45 t of it, and at half the
+     * oil the nitrogen falls by a factor e in 17,000 ticks (measured); at 25 % in 5,000 to 6,400.
+     */
+    public static final double TREATED_LEVEL = 25;
+    /** The shutoff valve on H-502's fuel, and the valve at the column feed's end without a column. */
+    static final String FUEL_SHUTOFF = "XV-502", OIL_VALVE = "LV-504";
     /** The heaters' fuel gas lines. */
     static final String FUEL = "FUEL GAS 1", GAS_HEATER_FUEL = "FUEL GAS 2", COLUMN_FUEL = "FUEL GAS 3";
     /** The clean oil's way off the unit while it holds nitrogen; the cracked oil's where no column takes it. */
@@ -365,16 +368,14 @@ public final class HydroCrackerRig extends HydroUnitRig {
         // The let-downs beside what they fill: what flashes over the valve has a short way.
         valve(TREATER_LETDOWN, "flashing oil 1", false, Duty.LEVEL, 0);
         valve(CRACKER_LETDOWN, "flashing oil 3", false, Duty.LEVEL, 0);
-        valve(TREATER_BOOT_SHUTOFF, SOUR_WATER, true, Duty.SHUTOFF, 0);
-        valve(SOUR_WATER, SOUR_WATER, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS);
-        valve(CRACKER_BOOT_SHUTOFF, SOUR_WATER_2, true, Duty.SHUTOFF, 0);
-        valve(SOUR_WATER_2, SOUR_WATER_2, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS_2);
+        valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
+        valve(SOUR_WATER_2, SOUR_WATER_2, true, Duty.LEVEL, 0);
         valve(FUEL_SHUTOFF, GAS_HEATER_FUEL, true, Duty.SHUTOFF, 0);
-        level(TREATER_SEPARATOR, TREATER_LETDOWN, LEVEL);
+        level(TREATER_SEPARATOR, TREATER_LETDOWN, TREATED_LEVEL);
         level(CRACKER_SEPARATOR, CRACKER_LETDOWN, LEVEL);
-        driveLevel(GAS_DRUM, OIL_PUMP, LEVEL, -86, TREATING + 28);
-        boot(TREATER_SEPARATOR, TREATER_BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -30, TREATING + 14);
-        boot(CRACKER_SEPARATOR, CRACKER_BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -70, 14);
+        driveLevel(GAS_DRUM, OIL_PUMP, TREATED_LEVEL, -86, TREATING + 28);
+        boot(TREATER_SEPARATOR, SOUR_WATER, LEVEL);
+        boot(CRACKER_SEPARATOR, SOUR_WATER_2, LEVEL);
         if (column) feedLevel(FLASH_DRUM, LEVEL, -50, 16);
         else {
             valve(OIL_VALVE, COLUMN_FEED, false, Duty.LEVEL, 0);
@@ -418,12 +419,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
     static final double REACHED = .95, GAS_LIMIT = 503.15, GAS_INLET = 493.15, WITHIN = 10, HALF_LOAD = 25;
     /** The oils' share the start runs the beds in at; the level a drum's pump and the column start at, percent; the start-up valve's set, over all the oil: wide open. */
     static final double START_SHARE = .5, PUMP_START = 35, WIDE = 40;
-    /**
-     * D-501's and D-502's level while the first oil is led off, percent, and the level P-502 starts at then. The first oil passes a cold bed; at their sets the
-     * two drums hold 45 t of it, and at half the oil its nitrogen falls by a factor e in some 17,000 ticks. With them half as full it takes half as long. Then
-     * the steps, percent, both go up in: a set raised at once shuts V-501 and starves P-502.
-     */
-    static final double FLUSH_LEVEL = 25, FLUSH_PUMP_START = 20, LEVEL_STEP = 2.5;
+    /** The level P-502 starts at, percent. After half, the shares of the oil the start goes up in: the whole at once cooled the charge by 90 K, and its nitrogen reached R-502. */
+    static final double OIL_PUMP_START = 20, SHARE_STEP = .1;
     /** The most organic nitrogen the oil may carry to R-502, kg/kg. */
     static final double NITROGEN_LIMIT = 5e-6;
     private static final String LED_OFF = "P-502 on D-502's level, its oil led off until it holds no nitrogen";
@@ -568,7 +565,6 @@ public final class HydroCrackerRig extends HydroUnitRig {
         }, () -> hottest(TREATER) <= GAS_LIMIT && hottest(CRACKER) <= GAS_LIMIT && temperature(CRACKER_HYDROGEN) >= GAS_INLET - WITHIN, this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(TREATER, TREATER_HYDROGEN), () -> REACHED * streams.get(TREATER_HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the gas oil through R-501", () -> {
-            levelSet(TREATER_SEPARATOR, FLUSH_LEVEL);
             supply(FEED, true);
             drive(CHARGE_PUMP, START_SHARE * FEED_VOLUME, true);
         }, () -> charged(TREATER) >= REACHED * START_SHARE * streams.get(FEED).mass(), this::status, () -> charged(TREATER), PATIENCE));
@@ -578,18 +574,16 @@ public final class HydroCrackerRig extends HydroUnitRig {
             cascades(true);
         }, () -> temperature(CHARGE) >= inlet() - WITHIN && converting(TREATER) && temperature("feed 2") >= FEED_PREHEAT - HALF_LOAD, this::status, () -> temperature("feed 2"), PATIENCE));
         out.add(new HydroUnitStart.Step("oil in D-502 for P-502", () -> {
-        }, () -> levelPercent(GAS_DRUM, false) >= FLUSH_PUMP_START, this::status, () -> filling(TREATER_SEPARATOR) + filling(GAS_DRUM), PATIENCE));
+        }, () -> levelPercent(GAS_DRUM, false) >= OIL_PUMP_START, this::status, () -> filling(TREATER_SEPARATOR) + filling(GAS_DRUM), PATIENCE));
         out.add(new HydroUnitStart.Step(LED_OFF, () -> {
             flow(START_UP_OIL, WIDE);
             drive(OIL_PUMP, START_SHARE * OIL_VOLUME, true);
-            levelSet(GAS_DRUM, FLUSH_LEVEL);
+            driveLevels(true);
         }, HydroUnitStart.standing(this, () -> bound(GAS_DRUM, "nitrogen") <= NITROGEN_LIMIT && kelvin(GAS_DRUM) >= GAS_DRUM_TEMPERATURE - HALF_LOAD), this::status, () -> -1e6 * bound(GAS_DRUM, "nitrogen"), PATIENCE));
         out.add(HydroUnitStart.hydrogenBeforeOil(() -> hydrogenIn(CRACKER, CRACKER_HYDROGEN), () -> REACHED * streams.get(CRACKER_HYDROGEN).mass(), this::status, this, PATIENCE));
-        out.add(new HydroUnitStart.Step("half the oil through R-502", () -> flow(START_UP_OIL, 0), () -> charged(CRACKER) >= REACHED * START_SHARE * CLEAN_KILOGRAMS, this::status, () -> charged(CRACKER), PATIENCE));
-        out.add(new HydroUnitStart.Step("H-502 at its set, its trip armed, R-502 converting", () -> {
-            tools.fire(unit(GAS_HEATER), gasInlet());
-            arm(true);
-        }, () -> temperature(CRACKER_HYDROGEN) >= gasInlet() - WITHIN && converting(CRACKER), this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
+        out.add(new HydroUnitStart.Step("half the oil through R-502", () -> flow(START_UP_OIL, 0), HydroUnitStart.standing(this, () -> charged(CRACKER) >= REACHED * START_SHARE * CLEAN_KILOGRAMS), this::status, () -> charged(CRACKER), PATIENCE));
+        out.add(new HydroUnitStart.Step("H-502 at its set, R-502 converting", () -> tools.fire(unit(GAS_HEATER), gasInlet()),
+                HydroUnitStart.standing(this, () -> temperature(CRACKER_HYDROGEN) >= gasInlet() - WITHIN && converting(CRACKER)), this::status, () -> temperature(CRACKER_HYDROGEN), PATIENCE));
         if (column) {
             out.add(new HydroUnitStart.Step("oil in D-504 for T-501, its pumps' drives armed, the column complete", () -> {
             }, () -> levelPercent(FLASH_DRUM, false) >= PUMP_START && tools.complete() && tools.prepareColumnDrives(), () -> status() + " " + plant.faults(), () -> levelPercent(FLASH_DRUM, false), PATIENCE));
@@ -602,19 +596,18 @@ public final class HydroCrackerRig extends HydroUnitRig {
             }, () -> tools.past() && tools.fed() && temperature(COLUMN_FEED) >= COLUMN_INLET - WITHIN, this::status, () -> temperature(COLUMN_FEED), PATIENCE));
             out.add(new HydroUnitStart.Step("T-501's feed on D-504's level", () -> feedLevels(true), () -> atLevel(FLASH_DRUM), this::status, null, PATIENCE));
         }
-        out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
-                () -> charged(TREATER) >= REACHED * streams.get(FEED).mass() && charged(CRACKER) >= REACHED * CLEAN_KILOGRAMS && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN,
-                this::status, () -> charged(CRACKER), PATIENCE));
-        for (double set = FLUSH_LEVEL + LEVEL_STEP; set <= LEVEL; set += LEVEL_STEP) {
-            double to = set;
-            out.add(new HydroUnitStart.Step("D-501 and D-502 up to " + to + " %", () -> {
-                levelSet(TREATER_SEPARATOR, to);
-                levelSet(GAS_DRUM, to);
-            }, () -> levelPercent(TREATER_SEPARATOR, false) >= to - 1 && levelPercent(GAS_DRUM, false) >= to - 1, this::status, () -> levelPercent(TREATER_SEPARATOR, false) + levelPercent(GAS_DRUM, false), PATIENCE));
+        for (int step = 1; START_SHARE + step * SHARE_STEP < 1 + 1e-9; step++) {
+            double share = START_SHARE + step * SHARE_STEP;
+            out.add(new HydroUnitStart.Step(String.format(Locale.ROOT, "%.0f %% of the oil", 100 * share), () -> drive(CHARGE_PUMP, share * FEED_VOLUME, true),
+                    HydroUnitStart.standing(this, () -> charged(TREATER) >= REACHED * share * streams.get(FEED).mass() && charged(CRACKER) >= REACHED * share * CLEAN_KILOGRAMS
+                            && temperature(CHARGE) >= inlet() - WITHIN && bound(GAS_DRUM, "nitrogen") <= NITROGEN_LIMIT),
+                    this::status, () -> charged(CRACKER), PATIENCE));
         }
+        // Not before: P-502's level loop swings its flow at half the oil past the trip's 40 %.
+        out.add(new HydroUnitStart.Step("H-502's trip armed, the preheat at its set", () -> arm(true), () -> Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, () -> -Math.abs(temperature("feed 2") - FEED_PREHEAT), PATIENCE));
         out.add(new HydroUnitStart.Step("levels at their sets", () -> {
         }, () -> DRUM_TAGS.stream().allMatch(this::atLevel) && Math.abs(pressure(TREATER_SEPARATOR) / TREATER_SEPARATOR_PRESSURE - 1) <= .02 && Math.abs(pressure(CRACKER_SEPARATOR) / CRACKER_SEPARATOR_PRESSURE - 1) <= .02,
-                this::status, () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - LEVEL)).sum(), PATIENCE));
+                this::status, () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - level(tag))).sum(), PATIENCE));
         return out;
     }
 
@@ -708,12 +701,16 @@ public final class HydroCrackerRig extends HydroUnitRig {
     /** How far drum {@code tag} has filled towards its level's set, percent: a drum ahead fills before the next one gets anything. */
     private double filling(String tag) {
         double level = levelPercent(tag, false);
-        return level > 0 ? Math.min(level, LEVEL) : 0;
+        return level > 0 ? Math.min(level, level(tag)) : 0;
+    }
+
+    private static double level(String tag) {
+        return tag.equals(TREATER_SEPARATOR) || tag.equals(GAS_DRUM) ? TREATED_LEVEL : LEVEL;
     }
 
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
     public boolean atLevel(String tag) {
-        return Math.abs(levelPercent(tag, false) / LEVEL - 1) <= .1;
+        return Math.abs(levelPercent(tag, false) / level(tag) - 1) <= .1;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
