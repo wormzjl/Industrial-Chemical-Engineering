@@ -460,9 +460,9 @@ public final class HydroResidueRig extends HydroUnitRig {
             out.add(new HydroUnitStart.Step(first ? "wash water on, recycle compressor on 1/32 of its flow" : part == 1 ? "recycle compressor on its flow" : "recycle compressor on 1/" + part + " of its flow", () -> {
                 drive(COMPRESSOR, share * RECYCLE_VOLUME, true);
                 if (first) flow(WASH_WATER, WASH_KILOGRAMS);
-            }, () -> steady(driven(COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && purified(PURIFIER) >= REACHED * share * streams.get(RECYCLE).mass()
-                    && purified(PURIFIER) <= SETTLED * driven(COMPRESSOR) / RECYCLE_VOLUME * streams.get(RECYCLE).mass() && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE),
-                    this::status, () -> purified(PURIFIER), PATIENCE));
+            }, () -> steady(driven(COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && product(PURIFIER) >= REACHED * share * streams.get(RECYCLE).mass()
+                    && product(PURIFIER) <= SETTLED * driven(COMPRESSOR) / RECYCLE_VOLUME * streams.get(RECYCLE).mass() && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE),
+                    this::status, () -> product(PURIFIER), PATIENCE));
         }
         int gas = out.size();
         out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, the hydrogen nozzle at its flow", () -> {
@@ -620,8 +620,7 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** The hydrogen sulfide in the gas K-401 takes: the share X-401's product carries, by moles, from its page's readings; NaN while it passes none. */
     public double hydrogenSulfideToReactor() {
-        var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
-        return page == null || page.purifier() == null || page.purifier().sulfideOut() == null ? Double.NaN : page.purifier().sulfideOut();
+        return sulfideOut(PURIFIER);
     }
 
     /** What the unit takes less what it gives, kg since its first tick, its fuel gas aside. */

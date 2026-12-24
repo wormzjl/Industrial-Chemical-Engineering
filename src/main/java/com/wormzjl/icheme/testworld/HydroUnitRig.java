@@ -1038,7 +1038,7 @@ public class HydroUnitRig {
                 if (com.wormzjl.icheme.runtime.fluid.UnitPorts.owner(b.nodeId()) == 0 && ends.values().stream().noneMatch(at -> tools.id(at) == b.nodeId())) elsewhere.merge(b.kind().name(), kilograms, Double::sum);
             }
             crossed.put(snapshot.id(), rates);
-            carried(snapshot.id(), result, rates);
+            carried(snapshot.id(), result, rates, fresh);
         }
     }
 
@@ -1153,12 +1153,6 @@ public class HydroUnitRig {
         return sum;
     }
 
-    /** What the purifier {@code tag} gives, kg/s; 0 before its first cycle. */
-    public double purified(String tag) {
-        var view = plant.world.view(tools.fluidId(unit(tag)));
-        return view == null || view.purifier() == null ? 0 : view.purifier().product();
-    }
-
     /** The coke on reactor {@code tag}'s catalyst, kg. */
     public double coke(String tag) {
         var reactor = plant.world.view(tools.fluidId(unit(tag))).reactor();
@@ -1169,16 +1163,17 @@ public class HydroUnitRig {
         return sum;
     }
 
-    private void carried(long network, com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result, Map<Long, Double> rates) {
+    /** The tags of {@code result}, the sums only at the boundaries {@code fresh}: a network replaced with the same lines carries its last interval on under a new id. */
+    private void carried(long network, com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result result, Map<Long, Double> rates, java.util.Set<Long> fresh) {
         var model = plant.world.diagnosticModel(network);
         int tag = model.tagModel().indexOf("sulfur"), gas = model.components().indexOf("HydrogenSulfide");
         var bound = new HashMap<Long, Double>();
-        for (var b : result.tagBoundaries()) tagged(b.nodeId(), b.direction(), b.kg(), model, tag, bound);
+        for (var b : result.tagBoundaries()) tagged(b.nodeId(), b.direction(), b.kg(), model, tag, bound, fresh);
         // An interval with no record of its tags, in a network that holds none, carries its cuts' own contents (as PortAccounts reads it): the feed's line.
         if (result.tagBoundaries().isEmpty() && result.graph().reservoirs().stream().allMatch(n -> n.inventory().tags() == null)) for (var b : result.boundaries())
             for (int way = -1; way <= 1; way += 2) {
                 double side = way;
-                tagged(b.nodeId(), way, model.tagModel().defaults(java.util.Arrays.stream(b.moles()).map(n -> Math.max(0, side * n)).toArray()), model, tag, bound);
+                tagged(b.nodeId(), way, model.tagModel().defaults(java.util.Arrays.stream(b.moles()).map(n -> Math.max(0, side * n)).toArray()), model, tag, bound, fresh);
             }
         var free = new HashMap<Long, Double>();
         if (gas >= 0) for (var b : result.boundaries()) free.merge(b.nodeId(), b.moles()[gas] * SULFUR, Double::sum);
@@ -1188,8 +1183,10 @@ public class HydroUnitRig {
         });
     }
 
-    private void tagged(long node, double way, com.wormzjl.icheme.science.solute.TagSet kg, FluidThermodynamics model, int sulfur, Map<Long, Double> bound) {
+    private void tagged(long node, double way, com.wormzjl.icheme.science.solute.TagSet kg, FluidThermodynamics model, int sulfur, Map<Long, Double> bound,
+                        java.util.Set<Long> fresh) {
         bound.merge(node, way * kg.total(sulfur), Double::sum);
+        if (!fresh.contains(node)) return;
         var by = tagged.computeIfAbsent(node, id -> new HashMap<>());
         for (int t = 0; t < kg.tags(); t++) by.merge(model.tagModel().tags().get(t).id(), way * kg.total(t), Double::sum);
     }
@@ -1345,7 +1342,13 @@ public class HydroUnitRig {
     /** What purifier {@code tag} gives, kg/s; 0 before its first cycle. */
     public double product(String tag) {
         var view = plant.world.view(tools.fluidId(unit(tag)));
-        return view == null || view.purifier() == null ? 0 : view.purifier().product();
+        return view == null || view.purifier() == null || view.purifier().product() == null ? 0 : view.purifier().product();
+    }
+
+    /** The hydrogen sulfide in purifier {@code tag}'s product, by moles; NaN while its last cycle took no gas. */
+    public double sulfideOut(String tag) {
+        var view = plant.world.view(tools.fluidId(unit(tag)));
+        return view == null || view.purifier() == null || view.purifier().sulfideOut() == null ? Double.NaN : view.purifier().sulfideOut();
     }
 
     /** What {@code tag}'s drive makes its machine carry, m³/s at suction; 0 while it has none. */

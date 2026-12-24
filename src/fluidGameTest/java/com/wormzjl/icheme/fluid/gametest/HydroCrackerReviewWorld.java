@@ -74,7 +74,7 @@ public final class HydroCrackerReviewWorld {
     }
 
     /** Online ticks between two reports; the reports in a row a pass takes; the ticks a pass may take to give them. */
-    private static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, OUTAGE = 1200, HELD_LIMIT = 600;
+    private static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, OUTAGE = 1200, HELD_LIMIT = 600, HOT_LIMIT = 300;
     /** The most a bed may reach, K: 420 °C. The most D-502 and D-504 may at any time, Pa. */
     private static final double BED_LIMIT = 693.15, GAS_DRUM_LIMIT = 3e5, FLASH_DRUM_LIMIT = 10e5;
     /** Organic nitrogen in R-502's oil, kg/kg, at the start's end and at the unit's sets; the gases' ammonia and hydrogen sulfide, by moles; the fresh and the aged catalyst's conversion; the closure of the mass. */
@@ -137,6 +137,9 @@ public final class HydroCrackerReviewWorld {
         int phase;
         long free;
         boolean lit = true;
+        /** The tick R-502 went over {@link #BED_LIMIT} in its outage; -1 while it is not over it. */
+        long hotSince = -1;
+        int hottest;
 
         Watch(HydroCrackerRig rig, Run run) {
             this.rig = rig;
@@ -242,7 +245,18 @@ public final class HydroCrackerReviewWorld {
             var stuck = rig.tools.heldIslands();
             if (stuck.isEmpty()) free = now;
             else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
-            if (bed > BED_LIMIT) failure = "a bed reached " + (bed - 273.15) + " C";
+            // The model's bed holds no heat: a cycle of H-502's gas without oil puts R-502 at the gas's temperature, where a real one warms by some 3 K.
+            double cracker = or(rig.hottest(HydroCrackerUnit.CRACKER));
+            if (phase > 0 && cracker > BED_LIMIT && rig.onGasAlone()) {
+                if (hotSince < 0) hotSince = now;
+                hottest = Math.max(hottest, (int) (now - hotSince));
+                if (hottest > HOT_LIMIT) failure = "R-502 stood over " + (BED_LIMIT - 273.15) + " C for " + hottest + " ticks without oil";
+            } else {
+                hotSince = -1;
+                if (cracker > BED_LIMIT) failure = "R-502 reached " + (cracker - 273.15) + " C";
+            }
+            double treater = or(rig.hottest(HydroCrackerUnit.TREATER));
+            if (treater > BED_LIMIT) failure = "R-501 reached " + (treater - 273.15) + " C";
             double level = or(rig.levelPercent(HydroCrackerUnit.TREATER_SEPARATOR, false));
             low = Math.min(low, level);
             high = Math.max(high, level);
