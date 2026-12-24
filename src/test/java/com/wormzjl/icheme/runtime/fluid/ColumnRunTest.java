@@ -1758,6 +1758,25 @@ class ColumnRunTest {
         assertEquals(0,after-shut,1e-9,"past the floor nothing arrives");
     }
     /**
+     * A product the column makes less of does not fill its receiver: the outlet, blocked and half full, keeps its buffer when the make halves,
+     * and the column runs on until that is full.
+     */
+    @Test void aReceiverDoesNotShrinkWithTheMake() {
+        assertEquals(10,ColumnOperation.capacity(10,null,12),0);assertEquals(20,ColumnOperation.capacity(10,20.0,12),0);
+        assertEquals(10,ColumnOperation.capacity(10,20.0,9),0);assertEquals(30,ColumnOperation.capacity(30,20.0,12),0);
+        var r=rig(0,null,false,true);var world=r.world();
+        double buffer=.5*(ColumnOperation.BUFFER_CYCLES*ColumnOperation.CYCLE_TICKS/20.0);
+        java.util.function.DoubleSupplier held=()->world.ledger.column(r.unit()).station(Port.DISTILLATE,0).account().total();
+        while(held.getAsDouble()<.6*buffer)world.runTo(world.ledger.onlineTick()+100);
+        var u=world.ledger.column(r.unit());var s=u.setpoints();
+        world.ledger.column(u.withSetpoints(new Setpoints(s.designFeedRate()/2,s.feedRate()/2,s.condenserTemperature(),s.refluxRatio(),s.reboilerPerFeed(),s.steamPerFeed(),s.drawsPerFeed(),s.pumparoundsPerFeed())));
+        world.runTo(world.ledger.onlineTick()+1000);
+        assertTrue(held.getAsDouble()>.65*buffer,"it still takes feed: "+held.getAsDouble()+" of "+buffer+" mol, "+r.ops().status(r.unit()));
+        world.runTo(world.ledger.onlineTick()+6000);
+        assertEquals(buffer,held.getAsDouble(),1e-6*buffer,"full at what it could hold before");
+        assertEquals(com.wormzjl.icheme.science.plant.column.Condition.PRODUCT_FULL,r.ops().last(r.unit()).binding().condition());
+    }
+    /**
      * Rule B with A where a solve fails (owner Q1, C1): the steam supply lost, the column first takes its feed as it comes
      * and solves on the short steam's ratio; that solve refused (no steam, no reboiler), it cuts every input together, so the
      * feed stops, and says so. While the steam stays lost its shortage stays inside the refused state's bands: no solve is
