@@ -274,6 +274,8 @@ public final class EquipmentServices {
             case DESALTER, DRUM, COLUMN, TANK, SPHERE, STEEL_STACK, BRICK_CHIMNEY, FLARE_STACK, AIR_COOLER, EXCHANGER, KETTLE,
                     COMPRESSOR, VERTICAL_HEATER, CABIN_HEATER, PUMP, CENTRIFUGAL_COMPRESSOR, INDUCED_DRAFT_COOLING_TOWER,
                     NATURAL_DRAFT_COOLING_TOWER, STEAM_TURBINE, FLUID_CONVERTER, GAS_CONVERTER, SHELL_BOILER -> true;
+            // Its thermowells, alarms and quench handles (batch 2026-12-23-test-world-hydroprocessing, fault 76).
+            case TRICKLE_BED_REACTOR -> true;
             // The vacuum and plunger pumps' channels (BuiltInInputs, as every mover's) take a data case at their shaft end.
             case LIQUID_RING_PUMP, DRY_SCREW_PUMP, PLUNGER_PUMP -> true;
             case MOTOR, GENERATOR -> unit != null && unit.terminalBox != null;
@@ -338,6 +340,26 @@ public final class EquipmentServices {
                     carrier = north.support() > 0 ? Set.of(Material.SUPPORT) : Set.of(Material.SUPPORT, Material.SHELL, Material.HEAD);
                     var on = carrier;
                     anchor = attempt(() -> mountingPoint(surface, 0, new double[] {0, y, z}, 1, on, a));
+                }
+            }
+            // A pilot reactor hangs in its steel frame: on a column of it. A larger one stands on a skirt, its ladders at the back
+            // and the right and its outlet turned by the player: on the skirt's left, else its front, back or right.
+            case TRICKLE_BED_REACTOR -> {
+                if (TrickleBedReactorDesign.pilot(size)) {
+                    further = surface.supports(y, false, fit.zones);
+                    anchor = further.isEmpty() ? null : further.getFirst();
+                    break;
+                }
+                var axis = north.transform().point(unit.fluidPoint);
+                double off = Math.min(Math.max(.6, .16 * size), .6 * size / 2);
+                var skirt = Set.of(Material.SUPPORT);
+                for (int f : new int[] {5, 2, 3, 4}) {
+                    int along = f < 4 ? 2 : 0;
+                    double[] wanted = {axis[0], y, axis[2]};
+                    wanted[2 - along] += off;
+                    var at = attempt(() -> mountingPoint(surface, along, wanted, (f & 1) == 1 ? 1 : -1, skirt, axis[2 - along]));
+                    var on = at == null ? null : fit.onSupport(at, f, skirt);
+                    if (on != null) return on;
                 }
             }
             case COLUMN -> {
@@ -646,6 +668,8 @@ public final class EquipmentServices {
         final EquipmentShape north;
         final ServiceSurface surface;
         final List<double[]> zones, necks;
+        /** The necks a gland's lead must pass clear of too: a trickle-bed reactor's, whose outlet the player turns to any free side. */
+        final List<double[]> leadNecks;
         final boolean fe;
         /** The height of the ground the case's post stands on, m: the frame's (0), or a machine table's deck. */
         final double ground;
@@ -660,6 +684,7 @@ public final class EquipmentServices {
             this.surface = surface;
             this.zones = zones;
             this.necks = necks;
+            this.leadNecks = north.kind() == EquipmentShape.Kind.TRICKLE_BED_REACTOR ? necks : List.of();
             this.fe = fe;
             this.ground = ground;
             // Up to the top of the cell row the case and its glands' leads stand in.
@@ -791,7 +816,7 @@ public final class EquipmentServices {
                         away += (at + .5 - socket[a]) * (at + .5 - socket[a]);
                     }
                     // A cell of the structure: one the equipment's polygons or the case itself reach.
-                    if (!overlap(whole, cell) && !meets(cell)) {
+                    if (!overlap(whole, cell) && !meets(cell) && clearOf(leadNecks, cell)) {
                         reached = away <= LEAD_REACH * LEAD_REACH;
                         break;
                     }
@@ -803,7 +828,7 @@ public final class EquipmentServices {
                 // A lead that finds no free cell in reach ends on the structure's own cell, where no cable is laid.
                 if (!reached) return false;
             }
-            for (var part : parts) if (meets(part)) return false;
+            for (var part : parts) if (meets(part) || !clearOf(leadNecks, part)) return false;
             return true;
         }
     }

@@ -395,6 +395,37 @@ class EquipmentServicesTest {
     }
 
     /**
+     * A trickle-bed reactor's thermowells, alarms and quench handles are reached by a data cable (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 76: it had the channels and no socket): at every size and every side its
+     * outlet can turn to, a case on its skirt's outside, or on a pilot's frame, with its lead clear of the outlet's pipe.
+     */
+    @Test
+    void aReactorsSocketStandsClearOfItsOutletAtEverySide() {
+        var kind = EquipmentShape.Kind.TRICKLE_BED_REACTOR;
+        var fronts = new LinkedHashSet<EquipmentShape>(EquipmentLayoutGoldenTest.shapes());
+        fronts.addAll(ProcessUnitTest.everySize());
+        int checked = 0;
+        for (var front : fronts) {
+            if (front.kind() != kind || front.outlet() != 0) continue;
+            for (int q = 0; q < EquipmentShape.CONNECTION_SIDES; q++) {
+                if ((front.allowedOutlets() >> q & 1) == 0) continue;
+                var shape = ProcessUnitTest.turned(front, q);
+                var place = ShapeRasterizer.services(shape).place();
+                assertNotNull(place, shape.toString());
+                assertNull(standardCase(shape), shape + " outlet " + q);
+                assertNotNull(place.support(), shape + ": on a post, outlet " + q);
+                if (!TrickleBedReactorDesign.pilot(shape.diameter())) {
+                    var axis = shape.transform().point(ProcessUnit.of(shape).fluidPoint);
+                    double out = Math.hypot(place.centre()[0] - axis[0], place.centre()[2] - axis[2]);
+                    assertTrue(out > shape.diameter() / 2 + TrickleBedReactorDesign.wall(shape.diameter()), shape + ": inside the skirt, outlet " + q);
+                }
+                checked++;
+            }
+        }
+        assertTrue(checked > 40, "reactors checked: " + checked);
+    }
+
+    /**
      * Only the electric still has a data port and takes a controller (owner, 2026-11-09), and an FE socket (batch
      * 2026-11-09-batch-distiller, W6); a cable reaches both its glands, nothing of the still in front of them or on their
      * leads (owner, 2026-11-10: the FE socket faced the skirt; the K-A gate), at every pot, option and heading.

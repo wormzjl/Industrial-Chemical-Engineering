@@ -2385,3 +2385,11 @@ The owner's rule: a plant is built with its running sets and every control on, o
 - **Texts:** the world's messages say that the plant runs and comes up by itself, not that it has started. The saved flag's `started` now says that the crude unit's settings are in; nothing reads it.
 - **Tests:** the affected ones since `46aeedbb5`: 4,984, none failed. In a world: `review-test-world`, `review-control-yard`, `control-example-6` and `-7`.
 - **With fault 64's drive limit merged in:** the crude unit's ticks are the same. Its and the vacuum unit's 14 driven machines, all pumps, stand `RUNNING` at rest; one reading in 1,036 is `CURRENT LIMITED`, the circulation pump running up at t=3,100. That world has no piston compressor.
+
+## The reactor's data socket (2026-12-24)
+
+- **Expected:** a data cable to a trickle-bed reactor reads its thermowells and works its quench valves, as the plan of batch 2026-12-11 says. **Found (fault 76, by the U-300 thread):** the channels existed and the reactor had no socket, so no player and no unit could wire them.
+- **Now** it carries the standard service case (`EquipmentServices`): on the outside of its skirt, on the left, else the front, back or right; a pilot reactor's on a column of its frame.
+- **Checked** at all 57 reactors of the size gates and at every side their outlet turns to: none on a post, none inside the skirt, the cable's way clear of the outlet's pipe. The other 949 shapes keep their case's place.
+- **A placed reactor** refreshes to layout 5: up to two cells more, no nozzle moved.
+- **Seen** on rendered drawings of the 0.8, 1, 3 and 5 m reactors, not in a client.
