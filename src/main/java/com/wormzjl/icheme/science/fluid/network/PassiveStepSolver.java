@@ -163,7 +163,7 @@ public final class PassiveStepSolver {
     /** The interval at work, counted ({@link #startInterval}). */
     private long interval;
     /** An interval begins: a curve sampled in an earlier one serves only the state it was sampled at ({@link #standsFor}). */
-    void startInterval(){interval++;phasesRefused.clear();}
+    void startInterval(){interval++;phasesRefused.clear();shutFailed=Double.POSITIVE_INFINITY;}
     /** The nodes in which this interval refused a phase its pass's check had proposed: the next step asks what such a fitting holds, however
      * little its mixture has moved ({@link StartSeeds#near}). One that stood on its phase line was refused the same phase in every step. */
     private final Set<Long> phasesRefused=new HashSet<>();
@@ -499,16 +499,20 @@ public final class PassiveStepSolver {
      * valves closed ({@link DeviceModes#initialModes}), so its first pass is the line at rest, pressed by its pump, and the
      * valve opens from there onto its target. The first start lays the line out wide open, at 151 to 168 kg/s for a vacuum
      * column's feed set to 64, with its high point boiled empty: from there some fills reached no root at any step size.
+     *
+     * <p>A second start that failed is not made again in the interval before the step is {@link #SHUT_AGAIN} times smaller
+     * (batch 2026-12-23-test-world-hydroprocessing): where the oil's front needs a short step, the line at rest does too. The
+     * first oil of a hydrotreater's second reactor, 88 nodes, failed both starts at six sizes; the second ones were half of its 45 s.
      */
     private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         var entry=carry;var kept=keepOpen;
         try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);}
         catch(SparseNewton.Nonconvergence failed) {
             carry=entry;
-            if(!devices.opensValves(inputGraph))throw failed;
+            if(!devices.opensValves(inputGraph)||!rateOnly&&dt>shutFailed/SHUT_AGAIN)throw failed;
             carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=true;
             try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,null);}
-            catch(RuntimeException again){carry=entry;throw failed;}
+            catch(RuntimeException again){carry=entry;if(!rateOnly)shutFailed=dt;throw failed;}
             finally{valvesShut=false;balanceFor=null;}
         }
         catch(RuntimeException failed){carry=entry;throw failed;}
@@ -522,6 +526,10 @@ public final class PassiveStepSolver {
     }
     /** Whether the solve in progress is a second start that closes its flow valves at first ({@link #solve}). */
     boolean valvesShut;
+    /** How many times smaller a step is before a second start that failed is made again. */
+    private static final double SHUT_AGAIN=16;
+    /** The size at which a second start last failed in this interval, infinite while none has. */
+    private double shutFailed=Double.POSITIVE_INFINITY;
     private Result solvePasses(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         // A junction minted by its constructor and not yet sized to its connections is sized here (no-op otherwise).
         inputGraph=PassiveNetwork.sizeJunctionHoldups(inputGraph,model);

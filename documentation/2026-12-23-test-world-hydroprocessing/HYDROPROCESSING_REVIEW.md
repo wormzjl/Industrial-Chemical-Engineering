@@ -2184,3 +2184,14 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
   out for 0.140 in, cycle by cycle, none kept back; 0.74 of a cycle's before. The affected tests since `9e1d409e5`: 2,564, none failed.
 - **Found with it:** `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, left out of the lane, was red on `main` since 0.44.4: the recorded text of `schema-37-product-pumps` still named each zone's design mass, which the facts dropped in 0.44.1.
   The text is corrected; the image is untouched.
+
+## Fault 55, fixed: R-502's first oil took the whole time a solve may take
+
+- **Expected:** the oil's front reaches a line of hot hydrogen; the engine takes a few short steps and goes on.
+- **Found (the held network replayed as the game runs it, 88 nodes, a slice of 3.8 s):** 6 steps taken, 6 refused, 3.0 million checks, 45 s. The step from 3.8 s has to come down to 0.24 s: the fitting behind the reactor (id 25, 205 °C, 142 bar, 470 mol of hydrogen
+  with 0.3 mol of oil) passes the dew point within the step, and the Newton stalls on the equilibrium of its heaviest cuts at every longer one. At each refused size the solve then started again with its flow valves shut (the vacuum unit's second start), and all six of
+  those failed too: 22 of the 45 s.
+- **The fix (`PassiveStepSolver.solve`):** a second start that failed is made again in the interval only where the step is 16 times smaller. The same 6 steps and 6 refusals, 1.6 million checks, 26 s. A solve whose first start succeeds, and one whose second start does, are
+  untouched.
+- **Not changed:** the front itself. A step past a dew point stays a short one.
+- **Tests:** the affected ones since `67678678b`: 3,816, none failed.

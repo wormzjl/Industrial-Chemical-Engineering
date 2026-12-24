@@ -152,6 +152,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 52 | A reactor's quench ends for good when its bed's pressure drop falls a little. | Measured on U-500: each inlet kept a pressure of its own in steps of 0.2 bar. | **Fixed**: the inlets move together, each to its own drop. |
 | 53 | When a reactor's oil stops, its outlet keeps three quarters of a cycle's gas back: U-500's separator falls from 142 to 97 bar and its compressor runs dry. | Measured on the small rig and on U-500: the outlet gave the mix of its whole account. | **Fixed** for every unit: the products leave in the order they were made. |
 | 54 | A fired heater's network is held: "Invalid fired coil". | Met on U-500's H-502 as its oil stopped: the coil's reaction heat was over 0. | With the U-500 thread. |
+| 55 | The first oil of R-502 needs the whole 45 s of a solve, and about one start in three holds once before it goes on. | Measured on the held network, 88 nodes: both starts of a step fail at six sizes in a row, and the second ones are half of the time. | **Fixed**: a second start that failed waits for a step 16 times smaller; 45 s to 26 s, the same steps. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
 partly); no amine absorber and no pressure swing adsorption: one placeholder purifier stands for both (package PG); the cracking law makes no C1 to C3.
