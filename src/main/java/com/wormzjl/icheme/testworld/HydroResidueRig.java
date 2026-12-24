@@ -71,10 +71,10 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The drums' levels, percent of their height, two or three minutes of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in a boot, percent of its depth. */
     public static final double LEVEL = 25, BOOT_LEVEL = 50;
     /**
-     * The sets of D-402, D-404 and D-406, percent of their height. D-402 at 0.3 m holds some 3 m³, 20 minutes of the 1.8 kg/s of oil it lets down. The three are
-     * sized by their gas; half full D-402 would take three hours of process time to fill, while the catalyst ages.
+     * The sets of D-402, D-404 and D-406, percent of their height. The three are sized by their gas. D-402 gets 1.66 l/s of oil: at 10 % it took 3.14 m³ and
+     * 9,500 ticks at factor 4 to come to its set, at 2.5 % 0.39 m³ and 1,200 (measured, computed). D-406 at 5 % holds 0.31 m³, a minute of P-402's flow.
      */
-    private static final double SMALL_LEVEL = 10;
+    private static final double COLD_LEVEL = 2.5, SMALL_LEVEL = 10, OVERHEAD_LEVEL = 5;
     /**
      * X-401's product, Pa: the sheet has it a bar under D-402, and it takes gas from half a bar over its product, so D-401 and D-402 could give the
      * loop nothing. In a feed outage the reactor gives its gas back some 50 kg later than before, K-401's suction ran down to 78 bar and the loop
@@ -269,13 +269,13 @@ public final class HydroResidueRig extends HydroUnitRig {
         valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
         valve(OVERHEAD_WATER, OVERHEAD_WATER, true, Duty.LEVEL, 0);
         level(HOT_SEPARATOR, HOT_LETDOWN, LEVEL);
-        level(COLD_SEPARATOR, COLD_LETDOWN, SMALL_LEVEL);
+        level(COLD_SEPARATOR, COLD_LETDOWN, COLD_LEVEL);
         level(HOT_FLASH, HOT_OIL_VALVE, LEVEL);
         level(COLD_FLASH, COLD_OIL_VALVE, SMALL_LEVEL);
         level(STEAM_FLASH, FUEL_OIL_VALVE, LEVEL);
         boot(COLD_SEPARATOR, SOUR_WATER, BOOT_LEVEL);
         boot(OVERHEAD_DRUM, OVERHEAD_WATER, BOOT_LEVEL);
-        lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, SMALL_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
+        lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, OVERHEAD_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
         refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, makeup(), 104, 14);
         permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.

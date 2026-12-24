@@ -210,9 +210,9 @@ final class HydroControlsTest {
         var box = new Box(HydroControls.lowLevel("P-2", DRIVE, "D-2", new HydroControls.Holds(AHEAD, 10, .04))).with(AHEAD, 0);
         assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
         assertEquals(List.of(), box.alarms());
-        for (double level : new double[]{8, 11.9}) assertEquals("0", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
-        for (double level : new double[]{12.1, 10, 6.1}) assertEquals("1", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
-        assertEquals("0", box.with(AHEAD, 5.9).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        for (double level : new double[]{4, 5.9}) assertEquals("0", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        for (double level : new double[]{6.1, 5, 3.1}) assertEquals("1", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("0", box.with(AHEAD, 2.9).runs(ControlOutput.Kind.DRIVE_RUN, 1));
         assertEquals(List.of("P-2 OFF: LOW LEVEL (D-2)"), box.alarms());
     }
 
