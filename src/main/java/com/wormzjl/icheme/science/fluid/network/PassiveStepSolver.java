@@ -514,7 +514,7 @@ public final class PassiveStepSolver {
         for(int i=0;i<states.size();i++){var node=graph.reservoirs().get(i);nodes.add(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||node.empty()?node:new PassiveNetwork.Reservoir(node.id(),node.elevation(),states.get(i),node.kind(),node.inventory()));}
         return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
     }
-    /** Whether the solve in progress is a second start, its flow valves closed at first ({@link #solve}). */
+    /** Whether the solve in progress is a second start that closes its flow valves at first ({@link #solve}). */
     boolean valvesShut;
     private Result solvePasses(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         // A junction minted by its constructor and not yet sized to its connections is sized here (no-op otherwise).
@@ -2666,8 +2666,9 @@ public final class PassiveStepSolver {
     private static final int MINT_ROUNDS=4;
     private static final System.Logger LOGGER=System.getLogger(PassiveStepSolver.class.getName());
     /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
-     * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}). */
-    record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders){}
+     * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}).
+     * {@code flows}: the balance's flow on every connection, kg/s, NaN where its coupled set did not converge. */
+    record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders,double[] flows){}
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
      * Round 0's seed is a start for the balance's pressures, not an answer: a junction nothing reaches keeps the state it was
@@ -2734,7 +2735,9 @@ public final class PassiveStepSolver {
             if(at!=null&&at!=own)at=at.withSolidState(own.solids(),own.solidMoments());
             states.add(at==null?own:at);
         }
-        return new Mint(states,placeholders);
+        double[] flows=start.transported().clone();
+        for(int e=0;e<flows.length;e++)if(!start.balanced()[e])flows[e]=Double.NaN;
+        return new Mint(states,placeholders,flows);
     }
     // ======== end of the t44 balance ========
     static int[][] incidence(PassiveNetwork graph) {

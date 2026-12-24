@@ -865,7 +865,7 @@ class DesalterOperationTest {
                 var r = w.cut.operation().reading(id);
                 gas = Math.max(gas, r.volumes()[0]);
                 field = field == 0 ? r.field() : Math.min(field, r.field());
-                double credit = w.cut.lastCredit(w.cut.portOf(id, DesalterCut.Nozzle.OIL), next).moles()[nitrogen];
+                double credit = w.cut.lastCredit(w.cut.portOf(id, DesalterCut.Nozzle.OIL), next - DesalterOperation.CYCLE_TICKS).moles()[nitrogen];
                 least = Math.min(least, credit);
                 most = Math.max(most, credit);
                 temperature = r.temperature();

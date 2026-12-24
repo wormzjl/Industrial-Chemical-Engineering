@@ -258,13 +258,22 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return Math.max(0, Math.min(1, 2 - m / (r * 2 * time.seconds(CYCLE_TICKS))));
     }
 
-    /** The last cycle's credit to outlet {@code p} at or before {@code t}, or null for none in the log. */
+    /**
+     * What the last cycle at or before {@code t} credited to outlet {@code p}, or null where it credited nothing or the log does
+     * not say. A credit of an earlier cycle is not the last cycle's: read as that, a blowdown its boiler had stopped went on
+     * leaving at its old rate, and its account was overdrawn (batch 2026-12-23-test-world-hydroprocessing, fault 15).
+     */
     final E lastCredit(UnitPorts.Port<N> p, long t) {
         var log = logs.get(p);
         if (log == null) return null;
         E last = null;
         for (var e : log) if (e.arrival() && e.start() == e.end() && e.end() <= t) last = e;
-        return last;
+        return last != null && last.end() >= cycleBefore(p.unit(), t) ? last : null;
+    }
+
+    /** The tick of {@code unit}'s last cycle at or before {@code t}. */
+    private static long cycleBefore(long unit, long t) {
+        return PortAccounts.cycleAfter(unit, t) - CYCLE_TICKS;
     }
 
     // ---------------- the cycle's bookings ----------------
@@ -353,10 +362,10 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return moles == null ? null : new Contents(moles, credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
     }
 
-    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit in the log (a load's first slices), on the account at {@code t}. */
+    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */
     private double outletRate(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? t : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
+        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? cycleBefore(p.unit(), t) : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
     }
 
     /**
