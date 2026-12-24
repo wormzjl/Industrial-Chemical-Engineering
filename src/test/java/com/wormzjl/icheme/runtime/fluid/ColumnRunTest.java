@@ -2810,6 +2810,11 @@ class ColumnRunTest {
         respond("open",15,false);
         respond("preheat",0,true);
     }
+    /** The tick the network with node or connection {@code part} has committed; 0 while none has it. */
+    private static long committed(EventPathWorld world,long part) {
+        return world.coordinator.snapshots().stream().filter(i->i.graph().reservoirs().stream().anyMatch(n->n.id()==part)||i.graph().pipes().stream().anyMatch(p->p.id()==part))
+                .mapToLong(i->world.coordinator.committedTick(i.id())).findFirst().orElse(0);
+    }
     private void respond(String label,int lag,boolean closed) {
         utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;preheat=closed;feedTemperature=closed?300:340;
         var r=rig(lag,null,false,false,true);var world=r.world();var ops=r.ops();var model=world.model;
@@ -2817,6 +2822,8 @@ class ColumnRunTest {
         long step=8000,end=step+120*ColumnOperation.CYCLE_TICKS,every=20,window=ColumnOperation.CYCLE_TICKS;int lagSamples=(int)(window/every);
         long condenserSide=PhysicalFluidTopology.sideIdentity(r.tube()),paSide=PhysicalFluidTopology.sideIdentity(r.utilityTube());
         var ticks=new ArrayList<Long>();var product=new ArrayList<Double>();var water=new ArrayList<Double>();var pa=new ArrayList<Double>();var feedMoles=new ArrayList<Double>();var feedEnergy=new ArrayList<Double>();
+        // What each series' network has committed at every sample: a network may commit a slice earlier or later against the tick for good.
+        var parts=Map.of("distillate",r.product(),"condenser",condenserSide,"pumparound",paSide);var done=new HashMap<String,ArrayList<Long>>();for(var name:parts.keySet())done.put(name,new ArrayList<>());
         long readyAtStep=0,throughAtStep=0;
         for(long t=0;t<=end;t+=every) {
             world.runTo(t);
@@ -2824,6 +2831,7 @@ class ColumnRunTest {
             ticks.add(t);product.add(sum(r.counting().moles.getOrDefault(r.product(),new double[model.componentCount()])));
             water.add(r.counting().heat.getOrDefault(condenserSide,0.));pa.add(r.counting().heat.getOrDefault(paSide,0.));
             feedMoles.add(-sum(r.counting().moles.getOrDefault(r.feed(),new double[model.componentCount()])));feedEnergy.add(-r.counting().energy.getOrDefault(r.feed(),0.));
+            for(var e:parts.entrySet())done.get(e.getKey()).add(committed(world,e.getValue()));
         }
         double seconds=world.coordinator.time().seconds(window);
         var series=new LinkedHashMap<String,double[]>();
@@ -2832,9 +2840,11 @@ class ColumnRunTest {
         var line=new StringBuilder(String.format(Locale.ROOT,"FENCE_W0 case=%s lag=%d fence=%d",label,lag,r.ops().fence()));
         var finals=new HashMap<String,double[]>();
         for(String name:List.of("distillate","condenser","pumparound")) {
-            double[] rate=series.get(name);double before=0,after=0;int nb=0,na=0;long t63=-1;
-            for(int k=0;k<rate.length;k++){long t=ticks.get(k);if(t>step-2000&&t<=step){before+=rate[k];nb++;}if(t>end-2000){after+=rate[k];na++;}}
-            before/=nb;after/=na;finals.put(name,new double[]{before,after});
+            double[] rate=series.get(name);long t63=-1;
+            // The mean over 2,000 ticks: what was booked, over the time that was committed.
+            var booked=Map.of("distillate",product,"condenser",water,"pumparound",pa).get(name);var clock=done.get(name);double[] mean=new double[2];
+            for(int k=0;k<2;k++){int to=(int)((k==0?step:end)/every),from=to-(int)(2000/every);mean[k]=(booked.get(to)-booked.get(from))/world.coordinator.time().seconds(clock.get(to)-clock.get(from));}
+            double before=mean[0],after=mean[1];finals.put(name,mean);
             for(int k=0;k<rate.length;k++)if(ticks.get(k)>step&&(rate[k]-before)/(after-before)>=.63){t63=ticks.get(k)-step;break;}
             line.append(String.format(Locale.ROOT," | %s %.4f->%.4f t63=%d",name,before,after,t63));
         }

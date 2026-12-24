@@ -124,7 +124,9 @@ public final class PassiveStepSolver {
      * keeps it for its {@code target} (K, NaN for none), and where the stream's curves hold a plateau about it its {@code ramp}
      * instead ({@link #setRamp}, HEAT_CONTROL_PLAN.md section 9), null elsewhere. */
     private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature,
-                             double target,@Nullable SetPointRamp ramp) {}
+                             double target,@Nullable SetPointRamp ramp,long interval) {
+        SideCurve in(long value){return new SideCurve(coldest,hottest,films,port,volume,start,pressure,curve,particles,setSlope,setCurvature,target,ramp,value);}
+    }
     /** A set point's line along the outlet's pressure ({@link #setParabola}): P2's parabola, or the plateau's ramp. */
     private record SetLine(double slope,double curvature,@Nullable SetPointRamp ramp) {static final SetLine NONE=new SetLine(0,0,null);}
     /**
@@ -154,6 +156,13 @@ public final class PassiveStepSolver {
     private static final int DONOR_SAMPLES=3;
     /** The mass share a donor's composition may move, and the temperature (K) its curve may be off by it, without a new sample. */
     private static final double DONOR_SHARE=1e-4,DONOR_KELVIN=.1;
+    /** The mass share a donor's composition, and the share of itself its pressure, may move within one interval while its curve stands
+     * ({@link #standsFor}): each some 0.01 K of the curve. */
+    private static final double CURVE_MOVE=1e-5,CURVE_PRESSURE=1e-4;
+    /** The interval at work, counted ({@link #startInterval}). */
+    private long interval;
+    /** An interval begins: a curve sampled in an earlier one serves only the state it was sampled at ({@link #standsFor}). */
+    void startInterval(){interval++;}
     private long donorSamples;
     long donorSamples(){return donorSamples;}
     /**
@@ -1735,8 +1744,10 @@ public final class PassiveStepSolver {
         int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
         var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node,start);var particles=particles(node);
         if(keeps(old,start,pressure,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
+            // From here on the curve is this interval's: a fresh solver samples it at this very state.
+            if(old.interval()!=interval)kept[end]=old=old.in(interval);
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
-            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature(),old.target(),old.ramp());return curve;
+            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,old.start(),old.pressure(),curve,particles,old.setSlope(),old.setCurvature(),old.target(),old.ramp(),interval);return curve;
         }
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
         HeatCurve curve=null;var line=SetLine.NONE;
@@ -1747,7 +1758,7 @@ public final class PassiveStepSolver {
             curve=HeatCurve.sample(model,amounts,pressure,low,high,law.films(),particles,checkpoint);
             if(law.setPoint())line=setParabola(law,curve,amounts,pressure,particles,checkpoint);
         }
-        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp());
+        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp(),interval);
         return curve;
     }
     /** The state {@code node}'s end of {@code pipe} is sampled at: the donor's as the step starts, or the one this solve moved it to. */
@@ -1920,9 +1931,22 @@ public final class PassiveStepSolver {
         double outlet=graph.reservoirs().get(node==pipe.first()?pipe.second():pipe.first()).state().pressure();
         return outlet>0&&Double.isFinite(outlet)?outlet:inlet;
     }
-    private static boolean keeps(SideCurve old,FluidThermodynamics.State start,double pressure,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
-        return old!=null&&old.start()==start&&old.pressure()==pressure&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest()
-                &&Double.compare(old.target(),law.setPointTemperature())==0;
+    private boolean keeps(SideCurve old,FluidThermodynamics.State start,double pressure,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
+        return old!=null&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest()
+                &&Double.compare(old.target(),law.setPointTemperature())==0&&(old.start()==start&&old.pressure()==pressure||standsFor(old,start,pressure));
+    }
+    /**
+     * Whether curve {@code old}, sampled in this interval, serves the stream of {@code now} at {@code pressure} as well: a steady line's steps
+     * each end on a new state of the same stream, and each took a curve of its own, some twenty flashes (batch
+     * 2026-12-23-test-world-hydroprocessing: four in five of a settled unit's curves). An interval's first curve is always sampled on the
+     * committed state, so a retained solver and a fresh one read the same.
+     */
+    private boolean standsFor(SideCurve old,FluidThermodynamics.State now,double pressure) {
+        if(old.interval()!=interval||old.curve()==null||!(Math.abs(pressure-old.pressure())<=CURVE_PRESSURE*old.pressure()))return false;
+        // The curve spans the stream's temperature and the wall's, 10 K beyond each.
+        if(!(Math.abs(now.temperature()-old.start().temperature())<=5))return false;
+        double[] was=PortStreams.endMoles(model,old.start(),old.port(),old.volume()),is=PortStreams.endMoles(model,now,old.port(),old.volume());
+        return PortStreams.endMass(model,now,old.port(),old.volume())>0&&shareMoved(was,is)<=CURVE_MOVE;
     }
     /** Whether {@link #sideCurve} gives {@code node}'s end of {@code pipe} without a flash march: a curve kept for its
      * stream and span (new films are applied without one), or an end that draws nothing. */
@@ -2046,7 +2070,7 @@ public final class PassiveStepSolver {
      * 2026-10-27-heat-exchanger-design, plan section 5.2, W3; {@link ExchangerRelay#plan}): its wall, give-back and sit-out,
      * from its read in {@code reads} (by connection id) and its own stream at the slice start, drawn at {@code flows} (kg/s
      * per connection in {@code graph}'s order; null where none is known, which plans with no flow). Both streams' curves
-     * span both inlets, 10 K beyond, at each stream's own pressure. A side without a read, or whose end draws nothing,
+     * span both inlets, 10 K beyond on a grid of {@link #SPAN_GRID}, at each stream's own pressure. A side without a read, or whose end draws nothing,
      * gets a flat wall at its own temperature and moves no heat. {@code graph} itself where no side is coupled.
      *
      * <p>A side whose read names an operation (W8, plan section 7) works a real valve. A bypass valve: the side is planned on
@@ -2056,10 +2080,8 @@ public final class PassiveStepSolver {
      * plant keeps its graph.
      */
     public PassiveNetwork couple(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,double seconds,Runnable checkpoint) {
-        // The curves this call has sampled, by their inputs: a request with the same inputs takes the same curve.
-        var curves=new HashMap<CurveRequest,HeatCurve>();
         bypassRows.clear();
-        graph=pools(graph,reads,seconds,curves,checkpoint);
+        graph=pools(graph,reads,seconds,checkpoint);
         graph=flueGas(graph,reads);
         List<PassiveNetwork.Pipe> pipes=null;
         boolean known=flows!=null&&flows.length==graph.pipes().size();
@@ -2100,13 +2122,18 @@ public final class PassiveStepSolver {
                 if(drawn){low=Math.min(low,partner.donor().temperature());high=Math.max(high,partner.donor().temperature());}
                 // A column's heating side (W4) gives its heat down to its floor, through its condensation: the curve spans it.
                 if(read.gives())low=Math.min(low,read.ceiling());
-                low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
-                var curve=spannedCurve(curves,model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
-                var other=!drawn||pool?null:spannedCurve(curves,partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(partnerModel(partner)),checkpoint);
+                // On a grid, so that a stream that stands keeps its curve while the other's temperature creeps.
+                low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,SPAN_GRID*Math.floor((low-10)/SPAN_GRID));high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,SPAN_GRID*Math.ceil((high+10)/SPAN_GRID));
+                var curve=spannedCurve(model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
+                var other=!drawn||pool?null:spannedCurve(partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(partnerModel(partner)),checkpoint);
                 var stream=curve==null?null:new ExchangerRelay.Stream(curve,own,flow,side,true);
                 var remote=other==null?null:new ExchangerRelay.Stream(other,PortStreams.endSpecificEnthalpy(partnerModel(partner),partner.donor(),partner.port(),partner.volume()),partner.massFlow(),partner.law(),false);
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
                 else if(stream!=null)planned=ExchangerRelay.plan(side,stream,remote,read,seconds);
+                // The step reads the side's heat on the curve its wall was planned on: the walls lie between the two inlets.
+                if(curve!=null&&planned.coldest()-10>=low&&planned.hottest()+10<=high)
+                    sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2])[donor==pipe.first()?0:1]=new SideCurve(planned.coldest(),planned.hottest(),side.films(),port,pipe.volume(),start,start.pressure(),curve,
+                            particles(donor),0,0,planned.setPointTemperature(),null,interval);
                 // A column's water side (U2): the flow that carries the heat the column asks for, the water rising its range but
                 // staying under the ceiling; water at or over the ceiling can take nothing, and its valve holds. A column's heating
                 // side (W4, a reboiler's tubes) gives its heat down to the floor: the flow is the heat rate over h(inlet) − h(floor);
@@ -2131,7 +2158,7 @@ public final class PassiveStepSolver {
             // A fitted bypass (HEAT_CONTROL_PLAN.md section 10): the share of the feed through the exchanger is mixing arithmetic on
             // the legs' own outflows as the slice starts (ExchangerRelay.mixing): one leg regulates to its part of the feed, the
             // other stands open, so the feed follows the line (paired).
-            var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,curves,checkpoint):null;var mixing=legs==null?null:legs.mixing();
+            var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,checkpoint):null;var mixing=legs==null?null:legs.mixing();
             if(mixing!=null){trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);}
             pipes=withValveTarget(graph,pipes,trimValve,trimTarget,true);
             // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow). Legs always carry
@@ -2186,7 +2213,7 @@ public final class PassiveStepSolver {
      * any layout of the legs.
      */
     private @Nullable Legs mixing(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int bypassValve,
-                                                   double feed,double[] flows,HeatSide side,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
+                                                   double feed,double[] flows,HeatSide side,Runnable checkpoint) {
         var control=physical.controller();
         int donor=sideFlow>=0?pipe.first():pipe.second(),out=sideFlow>=0?pipe.second():pipe.first();
         var bypass=graph.pipes().get(bypassValve);int from=flows[bypassValve]>=0?bypass.first():bypass.second();
@@ -2205,7 +2232,7 @@ public final class PassiveStepSolver {
             if(control.lowLimit()>0){low=Math.min(low,control.lowLimit());high=Math.max(high,control.lowLimit());}
             low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
             // The same feed recombines downstream: the target and the low limit on its curve at the mixer's pressure.
-            product=coupledCurve(curves,false,model,start,feedPipe.portAt(split),feedPipe.volume(),pressure,low,high,side.films(),particles(split),checkpoint);
+            product=coupledCurve(model,start,feedPipe.portAt(split),feedPipe.volume(),pressure,low,high,side.films(),particles(split),checkpoint);
             if(product==null)return null;
         }
         return new Legs(ExchangerRelay.mixing(control,passage,bypassed,feed,product,Math.clamp(sideFlow/feed,0,1)),passage,bypassed,mixer,product,
@@ -2292,48 +2319,23 @@ public final class PassiveStepSolver {
         bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,inflows.stream().mapToLong(Long::longValue).toArray(),mixing.limit(),regulating!=bypassValve,
                 cools?product.lowestEnthalpyAt(t):product.enthalpyAt(t),legs.pressure(),line.slope(),line.curvature(),line.ramp(),t,highest-lowest));
     }
-    /**
-     * The inputs of one heat curve a {@link #couple} call asks for ({@link #coupledCurve}): whether it is a drawn stream's
-     * ({@link PortStreams#spanned}, null where the end draws nothing) or a sample at a given pressure, the model and the donor
-     * state by identity, the port and the connection volume (these three give {@link PortStreams#endMoles}), the pressure,
-     * the span, the films and the particle vector. Doubles compare by their bits.
-     */
-    private record CurveRequest(boolean drawn,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,
-                                double pressure,double low,double high,HeatCurve.Films films,double[] particles) {
-        @Override public boolean equals(Object other) {
-            return other instanceof CurveRequest r&&drawn==r.drawn&&on==r.on&&state==r.state&&port==r.port&&Double.compare(volume,r.volume)==0
-                    &&Double.compare(pressure,r.pressure)==0&&Double.compare(low,r.low)==0&&Double.compare(high,r.high)==0
-                    &&java.util.Objects.equals(films,r.films)&&Arrays.equals(particles,r.particles);
-        }
-        @Override public int hashCode() {
-            int h=Boolean.hashCode(drawn);h=31*h+System.identityHashCode(on);h=31*h+System.identityHashCode(state);h=31*h+java.util.Objects.hashCode(port);
-            h=31*h+Double.hashCode(volume);h=31*h+Double.hashCode(pressure);h=31*h+Double.hashCode(low);h=31*h+Double.hashCode(high);
-            return 31*(31*h+java.util.Objects.hashCode(films))+Arrays.hashCode(particles);
-        }
-    }
-    /** {@link PortStreams#spanned} of the stream drawn through {@code port} from {@code state} on {@code on}, through
-     * {@link #coupledCurve}: at the state's own pressure, null where the end draws nothing. */
-    private HeatCurve spannedCurve(Map<CurveRequest,HeatCurve> curves,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,
-                                   double volume,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
-        return coupledCurve(curves,true,on,state,port,volume,state.pressure(),low,high,films,particles,checkpoint);
+    /** The curve of the stream drawn through {@code port} from {@code state} on {@code on}, at the state's own pressure ({@link #coupledCurve}). */
+    private @Nullable HeatCurve spannedCurve(FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
+        return coupledCurve(on,state,port,volume,state.pressure(),low,high,films,particles,checkpoint);
     }
     /**
-     * A heat curve for one {@link #couple} call: with {@code drawn} {@link PortStreams#spanned}'s (null where the end draws
-     * nothing), else {@link HeatCurve#sample} of the stream's {@link PortStreams#endMoles} at {@code pressure}. A request
-     * whose inputs ({@link CurveRequest}) are those of an earlier one in {@code curves} takes that one's curve, the same
-     * object: a flash's result is a function of its inputs alone and a curve is never changed after it is built. A null
-     * curve is not kept: {@link PortStreams#spanned} answers it without a flash.
+     * A heat curve for a slice's plan: {@link HeatCurve#sample} of the stream's {@link PortStreams#endMoles} at {@code pressure}, null where the end
+     * draws nothing; the one kept for that request where this side, its partner's or another solver has asked for it ({@link SharedCurves}).
      */
-    private HeatCurve coupledCurve(Map<CurveRequest,HeatCurve> curves,boolean drawn,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,
-                                   double volume,double pressure,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
-        var request=new CurveRequest(drawn,on,state,port,volume,pressure,low,high,films,particles);
-        var kept=curves.get(request);
+    private @Nullable HeatCurve coupledCurve(FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,double pressure,double low,double high,HeatCurve.Films films,
+                                             double[] particles,Runnable checkpoint) {
+        var kept=SharedCurves.kept(on,state,port,volume,pressure,low,high,films,particles);
         if(kept!=null){coupledCurveCalls++;return kept;}
-        var curve=drawn?PortStreams.spanned(on,state,port,volume,low,high,films,particles,checkpoint)
-                :HeatCurve.sample(on,PortStreams.endMoles(on,state,port,volume),pressure,low,high,films,particles,checkpoint);
-        if(curve==null)return null;
+        double[] amounts=PortStreams.endMoles(on,state,port,volume);
+        if(!(PhaseLayout.sum(amounts)>0)||!(PortStreams.endMass(on,state,port,volume)>0))return null;
+        var curve=HeatCurve.sample(on,amounts,pressure,low,high,films,particles,checkpoint);
         coupledCurveCalls++;coupledCurveSamples++;
-        curves.put(request,curve);
+        SharedCurves.keep(on,state,port,volume,pressure,low,high,films,particles,curve);
         return curve;
     }
     private static @Nullable List<PassiveNetwork.Pipe> withValveTarget(PassiveNetwork graph,
@@ -2349,14 +2351,22 @@ public final class PassiveStepSolver {
                 law.targetPressure(),Math.max(0,target),law.volumeTarget(),law.sensor(),law.revision())));
         return pipes;
     }
+    /** The grid (K) the ends of a coupled side's curves lie on ({@link #couple}). */
+    private static final double SPAN_GRID=5;
     /** A planned valve target within this share of the valve's stands (W8): a steady plant keeps its graph, so it certifies. */
     public static final double VALVE_DEADBAND=1e-3;
+    /**
+     * The same for a unit port's valve while its line is solved ({@link #ports}). A line at rest stands within {@link #VALVE_DEADBAND}
+     * (its unit's own question, {@code IslandCoordinator.portPlanned}); a line that is awake took its target in steps of a thousandth
+     * too, and a gas loop, which adds such a step up, swung on it for good (batch 2026-12-23-test-world-hydroprocessing).
+     */
+    static final double PORT_DEADBAND=1e-5;
     /**
      * Batch 2026-10-28-column-operation (plan 4.2 and 4.3): {@code graph} with each running column's port planned for the
      * slice ({@link PortPlan}). An outlet's generator stands at its account's composition and the planned temperature, at
      * the port's pressure and its own volume, holding the account's solids in their ratio to the moles; each port's boundary valve regulates the mass flow planned for it, measured
      * by the column ({@link PortPlan#COLUMN_SENSOR}; a valve the column works is never bare). A generator already at the
-     * planned state and a target within {@link #VALVE_DEADBAND} of the valve's stand, so a steady plant keeps its graph; a
+     * planned state and a target within {@link #PORT_DEADBAND} of the valve's stand, so a steady plant keeps its graph; a
      * standing target above the plan's bound ({@link PortPlan#most}, what the slice may ask of the account) does not, so a
      * valve never takes more than its account (batch 2026-11-26-desalter-unit: a desalter unit plans its whole account, and its valve kept a
      * target up to 0.1 % above it). A valve that bounds two columns takes the lower plan and the lower bound. Whether a
@@ -2426,7 +2436,7 @@ public final class PassiveStepSolver {
             var driven=pipes==null?graph.pipes().get(valve):pipes.get(valve);var law=(FlowControl.Valve)driven.control();
             double target=lowest.get(plan.valve());
             if(law instanceof FlowControl.ControlValve c&&c.source()==FlowControl.ValveSource.MASS_FLOW&&PortPlan.COLUMN_SENSOR.equals(c.sensor())
-                    &&(target>0||c.massTarget()==0)&&Math.abs(target-c.massTarget())<=VALVE_DEADBAND*Math.max(c.massTarget(),target)+1e-6
+                    &&(target>0||c.massTarget()==0)&&Math.abs(target-c.massTarget())<=PORT_DEADBAND*Math.max(c.massTarget(),target)+1e-6
                     &&c.massTarget()<=most.get(plan.valve()))continue;
             var volume=law instanceof FlowControl.ControlValve c?c.volumeTarget():.01;long revision=law instanceof FlowControl.ControlValve c?c.revision():0;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
@@ -2542,7 +2552,7 @@ public final class PassiveStepSolver {
      * makes against the pool as it stands, the give-back and the sit-out. A pool that holds no fluid, or whose tubes draw
      * nothing, moves no heat. {@code graph} itself where it has no pool.
      */
-    private PassiveNetwork pools(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double seconds,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
+    private PassiveNetwork pools(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double seconds,Runnable checkpoint) {
         List<PassiveNetwork.Reservoir> nodes=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             // A still's fired pot (batch 2026-11-09-batch-distiller, W3) has no tubes: the still plans its firing and head at dispatch.
@@ -2557,7 +2567,7 @@ public final class PassiveStepSolver {
                 if(tube!=null&&!tube.pool()&&PortStreams.endMass(partnerModel(tube),tube.donor(),tube.port(),tube.volume())>0) {
                     double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(contents.temperature(),tube.donor().temperature())-10);
                     double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(contents.temperature(),tube.donor().temperature())+10);
-                    var curve=spannedCurve(curves,partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),tube.particlesOn(partnerModel(tube)),checkpoint);
+                    var curve=spannedCurve(partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),tube.particlesOn(partnerModel(tube)),checkpoint);
                     if(curve!=null)stream=new ExchangerRelay.Stream(curve,PortStreams.endSpecificEnthalpy(partnerModel(tube),tube.donor(),tube.port(),tube.volume()),tube.massFlow(),tube.law(),true);
                 }
                 planned=ExchangerRelay.planPool(pool,bath,stream,read,seconds);

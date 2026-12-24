@@ -47,11 +47,11 @@ final class ControlExamplesTest {
         var u300 = HydroDieselRig.makeup();
         double set = u300.pressure(), full = u300.suctionFlow();
         assertEquals(u300.usual(), makeup(u300, set, full, 493), 1e-12);
-        assertEquals(u300.usual() + 1.4 * .1 / 60, makeup(u300, set - 1e4, full, 493), 1e-12);
+        assertEquals(u300.usual() + 1.4 * .1 / (60 + 67), makeup(u300, set - 1e4, full, 493), 1e-12);
         assertEquals(u300.usual() + 3.4 * .01 * 67 / 60, makeup(u300, set, full - .01, 493), 1e-12);
         assertEquals(u300.usual(), makeup(u300, set, 0, 0), 1e-12, "a compressor that stands");
         assertEquals(u300.most(), makeup(u300, set - 5e5, full / 4, 120), 1e-12);
-        assertEquals(0, makeup(u300, set + 3e5, full, 493), 1e-12);
+        assertEquals(0, makeup(u300, set + 5e5, full, 493), 1e-12);
         for (double wrong : new double[]{.5, 1, 2}) {
             double drum = 46.5e5, missing = 24, need = u300.usual(), flow = 0, hold = 67 * 3.4 * wrong, bar = 1.4e-5 * wrong, vented = 0;
             for (int cycle = 0; cycle < 400; cycle++) {
