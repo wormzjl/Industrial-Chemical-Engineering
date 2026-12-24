@@ -796,10 +796,12 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 mint = true;
             }
         if (mint) topology.minted(minted);
+        // Its tags likewise.
+        var consumed = b.tags() == null ? b.consumed() : raised(b.tags(), tags, b.consumed());
         if (PortAccounts.mass(weights, outMoles) > 0 || !solids.empty())
             cut.moved(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, true, outMoles, b.energy(), solids, b.tags() == null ? null : tags.set(b.tags()));
-        if (b.made() != null) topology.converted(b.made(), b.heat(), b.consumed());
-        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), b.consumed(), minted);
+        if (b.made() != null) topology.converted(b.made(), b.heat(), consumed);
+        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), consumed, minted);
         // The wall reads the bed's outlet state as the table states it, on a cycle that took a feed: a
         // value, never a solve (as the desalter's).
         // A burn cycle books no wall wear: the burn gas's own attack on the wall is not modelled, and the table's is the oil's.
@@ -977,6 +979,21 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             for (double v : consumed.values()) if (!Double.isFinite(v)) return "a tag consumed";
             return null;
         }
+    }
+
+    /**
+     * Raises to 0, in {@code rows} (kg by tag and carrier), what the bed's rounding left below it; an account's debt stands. What
+     * a tag is raised by is that much less consumed: returned, {@code consumed} with it, so the totals stay exact.
+     */
+    static Map<String, Double> raised(double[][] rows, TagModel tags, Map<String, Double> consumed) {
+        Map<String, Double> out = consumed;
+        for (int t = 0; t < rows.length; t++) for (int c = 0; c < rows[t].length; c++) {
+            if (!(rows[t][c] < 0) || tags.accountAt(t)) continue;
+            if (out == consumed) out = new TreeMap<>(consumed);
+            out.merge(tags.tags().get(t).id(), rows[t][c], Double::sum);
+            rows[t][c] = 0;
+        }
+        return out;
     }
 
     /** A workspace's rows zeroed, made on first use. */
