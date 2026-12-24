@@ -34,6 +34,11 @@ public sealed interface Block
         return new double[0];
     }
 
+    /** The cells saved {@code values} stand for: themselves, or a longer list where the block's memory has grown since. */
+    default double[] savedCells(double[] values) {
+        return values;
+    }
+
     /**
      * The signal output {@code pin} stands at while the block holds {@code cells}, in {@code dimension} (the compiler's): what a
      * delayed wire's reader takes where no scan before left an output (the first scan, or cells loaded without outputs). A
@@ -369,7 +374,7 @@ public sealed interface Block
 
     /**
      * Holds pv at sp by its output, in {@code out}, kept between low and high: the law is the regulator's
-     * ({@link Scan.Regulator}). Inputs: pv, sp. Cells: the last output, the output and the pv of the scan before it; none
+     * ({@link Scan.Regulator}). Inputs: pv, sp. Cells: the last output, then the regulator's own ({@link SearchLaw}); none
      * (NaN) before its first scan, when its output is bad.
      */
     record Hold(String id, double low, double high, Action action, Dimension out) implements Block {
@@ -388,7 +393,14 @@ public sealed interface Block
         public int inputs() { return 2; }
         public int outputs() { return 1; }
         public boolean memory() { return true; }
-        @Override public double[] initialCells() { return new double[] {Double.NaN, Double.NaN, Double.NaN}; }
+        @Override
+        public double[] initialCells() {
+            var cells = new double[SearchLaw.CELLS];
+            java.util.Arrays.fill(cells, Double.NaN);
+            return cells;
+        }
+
+        @Override public double[] savedCells(double[] values) { return values.length == 3 ? SearchLaw.ofThree(values) : values; }
         @Override public Signal standing(int pin, double[] cells, Dimension dimension) { return Signal.of(cells[0], dimension); }
     }
 

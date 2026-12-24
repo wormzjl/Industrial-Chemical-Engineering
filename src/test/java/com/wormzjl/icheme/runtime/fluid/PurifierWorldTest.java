@@ -20,9 +20,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,6 +135,14 @@ final class PurifierWorldTest {
             assertTrue(moles <= 1e-12, label + ": the components close: " + moles);
             assertTrue(energy <= 1e-12, label + ": the energy closes: " + energy);
             assertTrue(tags <= 1e-12 * booked.grossMoles, label + ": the tags close: " + tags);
+        }
+
+        /** Edits what stands at {@code x}, {@code z}, and runs until the edit has applied. */
+        void edit(int x, int z, UnaryOperator<WorldTopologyLedger.Registration> change) {
+            var was = w.registry.at(ReactorWorldClosureTest.at(x, Y, z)).orElseThrow();
+            w.registry.submit(List.of(new WorldTopologyLedger.Edit(was.device().id(), change.apply(was))), w.ledger.nextIdentity(), null);
+            w.runTo(w.ledger.onlineTick() + CYCLE);
+            assertTrue(!w.ledger.hasPendingEvents(), "the edit applied");
         }
 
         void sound(String label) {
@@ -258,6 +268,42 @@ final class PurifierWorldTest {
         facts.runTo(facts.ledger.onlineTick() + 30L * CYCLE);
         assertTrue(facts.held.isEmpty(), "no held island on the facts: " + facts.held);
         assertEquals(before.product(), facts.purifiers.operation().shown(rig.id).product(), .01 * before.product(), "the product on the facts");
+    }
+
+    /**
+     * The unit divides the networks at it (owner, 2026-12-24): an edit on one of its lines ends at it, and the networks of the other
+     * two keep their results; an edit of the unit itself changes all three. The feed's source is switched off and on, then the
+     * product's pipe at the nozzle is registered again, then the unit's set pressure changes; it runs on and closes after each.
+     */
+    @Test
+    void anEditOnOneLineEndsAtTheUnit() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(sheet, sheet.feed().mass());
+        rig.cycles(30);
+        Long feed = rig.island(PurifierCut.Nozzle.FEED), product = rig.island(PurifierCut.Nozzle.PRODUCT), offGas = rig.island(PurifierCut.Nozzle.REGENERATION_OUTLET);
+        for (boolean on : new boolean[]{false, true}) {
+            rig.edit(0, 4, r -> new WorldTopologyLedger.Registration(r.device().withGeneratorEnabled(on), r.spec(), r.revision() + 1));
+            assertNotEquals(feed, rig.island(PurifierCut.Nozzle.FEED), "the feed's network is another");
+            feed = rig.island(PurifierCut.Nozzle.FEED);
+            assertEquals(product, rig.island(PurifierCut.Nozzle.PRODUCT), "the product's network stands, source " + on);
+            assertEquals(offGas, rig.island(PurifierCut.Nozzle.REGENERATION_OUTLET), "the off gas's network stands, source " + on);
+        }
+        rig.cycles(30);
+        rig.closes(20, "after the feed's source");
+        rig.edit(0, -1, r -> new WorldTopologyLedger.Registration(r.device(), r.spec(), r.revision() + 1));
+        assertNotEquals(product, rig.island(PurifierCut.Nozzle.PRODUCT), "the product's network is another");
+        product = rig.island(PurifierCut.Nozzle.PRODUCT);
+        assertEquals(feed, rig.island(PurifierCut.Nozzle.FEED), "the feed's network stands");
+        assertEquals(offGas, rig.island(PurifierCut.Nozzle.REGENERATION_OUTLET), "the off gas's network stands");
+        rig.closes(20, "after the product's pipe");
+        rig.edit(0, 0, r -> new WorldTopologyLedger.Registration(r.device(), r.spec().withPurifier(new FluidDeviceSpec.Purifier(HydroResidueUnit.PURIFIER_PRESSURE - 1e4)), r.revision() + 1));
+        assertNotEquals(feed, rig.island(PurifierCut.Nozzle.FEED), "an edit of the unit changes the feed's network");
+        assertNotEquals(product, rig.island(PurifierCut.Nozzle.PRODUCT), "and the product's");
+        assertNotEquals(offGas, rig.island(PurifierCut.Nozzle.REGENERATION_OUTLET), "and the off gas's");
+        rig.cycles(30);
+        rig.closes(20, "after the unit");
+        rig.sound("edits");
+        assertEquals(sheet.feed().mass(), rig.shown().feed(), 1e-3 * sheet.feed().mass(), "it takes the sheet's feed again");
     }
 
     /** With no set pressure the unit takes nothing and says so; the set given to it starts it. */

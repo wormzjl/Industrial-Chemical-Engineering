@@ -118,7 +118,7 @@ final class DeviceModes {
                     if(head<-.01||target>equations.capLimit(i,0,equations.cachedTransport[pipe.first()])*(1+1e-8))return FlowControl.Mode.VALVE_OPEN;
                 } else if(mode==FlowControl.Mode.VALVE_OPEN) {
                     if(flow<-band)return FlowControl.Mode.CLOSED;
-                    if(!stands&&flow>target+band)return FlowControl.Mode.VALVE_REGULATING;
+                    return flowValve(stands,flow,target);
                 } else if(mode==FlowControl.Mode.CLOSED&&head>.01) {
                     // Batch 2026-11-23-drum-island-hold (K1): a closed valve with a target reopens regulating where its line, open
                     // on this closed point's pressures, would pass more than the target, and open where it would pass less. Open
@@ -126,7 +126,7 @@ final class DeviceModes {
                     // open line passes before it might regulate its 5.46 kg/s, and that pass failed at every step size.
                     if(row&&!(target>band))return FlowControl.Mode.CLOSED;
                     double open=solver.lawFlow(graph,pipe,states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure());
-                    return !stands&&open>target+band?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
+                    return flowValve(stands,open,target);
                 }
                 return next;
             }
@@ -138,6 +138,33 @@ final class DeviceModes {
             else if(mode==FlowControl.Mode.CLOSED&&up.pressure()>valve.targetPressure()+.01&&head>.01)next=FlowControl.Mode.VALVE_REGULATING;
         }
         return next;
+    }
+    /**
+     * What a flow valve with a target does where its line, wide open, passes {@code open}, kg/s: it regulates where that is more
+     * than its target and stands open where it is not, or where the junction balances fix its flow ({@code stands}). The one
+     * statement for a solve's pass ({@link #nextMode}) and for the mint's balance ({@link #heldToTheirSets}).
+     */
+    private static FlowControl.Mode flowValve(boolean stands,double open,double target) {
+        return !stands&&open>target+Math.max(1e-10,1e-8*Math.abs(target))?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
+    }
+    /**
+     * Moves each open or regulating flow valve of {@code modes} to what it does on the mint's balance {@code start}
+     * ({@link #flowValve}): an open one on the flow the balance gives it, a regulating one on what its line would pass wide open
+     * between the balanced ends. Whether any moved. {@code stands} is {@link ControlConstraints#standing}. A regulating valve
+     * opens only on a balance that converged: a gas loop's make-up valve into a drum still empty took turns on two that did not,
+     * its first end at 59 bar on the open one and drained to 0.3 bar on the regulating one.
+     */
+    boolean heldToTheirSets(BalanceStart.Start start,List<FlowControl.Mode> modes,boolean[] closed,BitSet stands) {
+        var graph=start.graph();boolean moved=false;
+        for(int e=0;e<modes.size();e++) {
+            var mode=modes.get(e);var pipe=graph.pipes().get(e);
+            if(closed[e]||mode!=FlowControl.Mode.VALVE_OPEN&&(mode!=FlowControl.Mode.VALVE_REGULATING||!start.converged())||!ControlConstraints.flowRegulator(graph,e))continue;
+            double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),pipe.firstPort(),pipe.volume()));
+            double open=mode==FlowControl.Mode.VALVE_OPEN?start.transported()[e]:solver.initialMassFlow(graph,pipe);
+            var next=flowValve(stands.get(e),open,target);
+            if(next!=mode){modes.set(e,next);moved=true;}
+        }
+        return moved;
     }
     /**
      * Owner decision D59 (4) on a failed Newton: the first pump on its law whose suction the last iterate

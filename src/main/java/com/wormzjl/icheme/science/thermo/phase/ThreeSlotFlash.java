@@ -58,6 +58,8 @@ final class ThreeSlotFlash {
     /** Newton steps of the slots' Rachford-Rice, and its tolerance on the gradient {@code 1 - sum_i x_ik}. */
     private static final int RACHFORD_RICE_SLOTS_ITERATIONS = 100;
     private static final double SLOT_FRACTION_TOLERANCE = 1.0e-13;
+    /** The most any entry may still move by where the entries are weighed by their phase: rounding, not an unsettled composition. */
+    private static final double SETTLED_LN_PHI = 1.0e-6;
 
     private final DryCore dryCore;
     private final TwoPhaseFlash twoPhase;
@@ -93,8 +95,22 @@ final class ThreeSlotFlash {
      * absent with {@code sum x <} {@link #WATCH_SUM} for {@link #WATCH_STEPS} steps; two present slots that coincide are one.
      * The products are audited by the stability test; a failed audit reseeds an absent slot from its stationary trial,
      * once; a second failure is {@link EquilibriumResult#UNSTABLE_PRODUCT}. Returns SINGLE, SPLIT, MERGED, THREE or FAILED.
+     * A slot takes the root of lower Gibbs energy, so near a boiling line the vapour's slot can fall on the liquid root and no
+     * slot is left for the vapour: where the system failed and its audit's trial stands on the vapour root, it is solved once
+     * more from the seeds with the first slot held on that root (fault 19 of batch 2026-12-23-test-world-hydroprocessing: steam
+     * with 1e-9 of oil at its dew point). Both flags are set anew here, whatever the call before left.
      */
     int threeSlot(double t, TangentPlaneStability.Result feed, Feed material, Workspace w) {
+        w.slots.vapourHeld = false;
+        w.slots.vapourLost = false;
+        int answer = slotSystem(t, feed, material, w);
+        if (answer != FAILED || !w.slots.vapourLost) return answer;
+        w.slots.vapourHeld = true;
+        answer = slotSystem(t, feed, material, w);
+        w.slots.vapourHeld = false;
+        return answer;
+    }
+    private int slotSystem(double t, TangentPlaneStability.Result feed, Feed material, Workspace w) {
         Slots s = w.slots;
         int n = count;
         kernel.wilsonK(t, w.pressure, w.k);
@@ -162,6 +178,7 @@ final class ThreeSlotFlash {
                 }
             }
             if (worst == TangentPlaneStability.Verdict.STABLE) return slotOutcome(t, present, material, w);
+            s.vapourLost |= trialRoot == Root.VAPOR;
             if (trial != null && !s.reseeded) {
                 for (int k = trialRoot == Root.VAPOR ? 0 : 1; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k]) reseed = k;
                 for (int k = 0; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k]) reseed = k;
@@ -189,6 +206,15 @@ final class ThreeSlotFlash {
         Root preferred = k == 0 ? Root.VAPOR : Root.LIQUID;
         for (int halving = 0; ; halving++) {
             try {
+                if (k == 0 && s.vapourHeld) {
+                    kernel.evaluate(t, w.pressure, composition, Root.VAPOR, w.mixture, w.valueFirst);
+                    w.kernelEvaluations++;
+                    for (int i = 0; i < count; i++) s.logPhi[k][i] = w.valueFirst.logFugacityCoefficient(i);
+                    s.root[k] = Root.VAPOR;
+                    s.compressibility[k] = w.valueFirst.compressibility();
+                    System.arraycopy(composition, 0, s.accepted[k], 0, count);
+                    return;
+                }
                 s.root[k] = twoPhase.lowerGibbsRoot(t, composition, preferred, s.logPhi[k], w);
                 s.compressibility[k] = w.chosen.compressibility();
                 System.arraycopy(composition, 0, s.accepted[k], 0, count);
@@ -253,6 +279,19 @@ final class ThreeSlotFlash {
             steps++;
             w.lastChange = change;
             if (change < settings.lnKTolerance() && s.fractionsConverged) break;
+            // After the Newton finish the largest entry can keep moving by rounding in a phase that holds next to nothing: the
+            // entries count by the share of their phase.
+            if (newtonTried && s.fractionsConverged) {
+                double weighed = 0.0, largest = 0.0;
+                for (int k = 0; k < SLOT_COUNT; k++) {
+                    if (!s.present[k]) continue;
+                    double most = 0.0;
+                    for (int a = 0; a < material.presentCount; a++) most = Math.max(most, Math.abs(s.delta[k * count + material.present[a]]));
+                    weighed += s.beta[k] * most;
+                    largest = Math.max(largest, most);
+                }
+                if (weighed < settings.lnKTolerance() && largest <= SETTLED_LN_PHI) break;
+            }
             if (!Double.isFinite(change)) {
                 w.failure = "the three-slot substitution met a non-finite ln phi";
                 w.failureKind = FailureKind.FLASH;
@@ -427,8 +466,19 @@ final class ThreeSlotFlash {
                     double mu = SHIFTS_FROM_1E13[attempt];
                     factored = SmallDenseSolve.factorShifted(s.rrMatrix, free, mu, s.rrFactor);
                 }
+                // A held vapour slot can stand beside a phase of next to nothing, the matrix' entries many orders apart: scaled to a unit diagonal.
+                boolean scaled = !factored && s.vapourHeld;
+                if (scaled) {
+                    for (int a = 0; a < free; a++) s.rrScale[a] = 1.0 / Math.sqrt(s.rrMatrix[a * free + a]);
+                    for (int a = 0; a < free; a++) {
+                        for (int b = 0; b <= a; b++) s.rrMatrix[a * free + b] *= s.rrScale[a] * s.rrScale[b];
+                        s.rrStep[a] *= s.rrScale[a];
+                    }
+                    for (int attempt = 0; attempt < 14 && !factored; attempt++) factored = SmallDenseSolve.factorShifted(s.rrMatrix, free, SHIFTS_FROM_1E13[attempt], s.rrFactor);
+                }
                 if (!factored) break;
                 SmallDenseSolve.solveCholesky(s.rrFactor, free, s.rrStep);
+                if (scaled) for (int a = 0; a < free; a++) s.rrStep[a] *= s.rrScale[a];
                 int kept = 0;
                 for (int a = 0; a < free; a++) if (s.beta[s.freeSlots[a]] > 0.0 || s.rrStep[a] >= 0.0) s.freeSlots[kept++] = s.freeSlots[a];
                 if (kept == free || kept == 0) break;
@@ -753,7 +803,7 @@ final class ThreeSlotFlash {
         final double[] beta = new double[SLOT_COUNT], sums = new double[SLOT_COUNT], totals = new double[SLOT_COUNT];
         final double[] trialBeta = new double[SLOT_COUNT], rrGradient = new double[SLOT_COUNT];
         final double[] rrHessian = new double[SLOT_COUNT * SLOT_COUNT], rrMatrix = new double[SLOT_COUNT * SLOT_COUNT];
-        final double[] rrFactor = new double[SLOT_COUNT * SLOT_COUNT], rrStep = new double[SLOT_COUNT];
+        final double[] rrFactor = new double[SLOT_COUNT * SLOT_COUNT], rrStep = new double[SLOT_COUNT], rrScale = new double[SLOT_COUNT];
         final int[] freeSlots = new int[SLOT_COUNT], others = new int[SLOT_COUNT], absentSteps = new int[SLOT_COUNT];
         final boolean[] watched = new boolean[SLOT_COUNT], present = new boolean[SLOT_COUNT], dense = new boolean[SLOT_COUNT];
         final Root[] root = new Root[SLOT_COUNT];
@@ -765,6 +815,8 @@ final class ThreeSlotFlash {
         final PengRobinsonKernel.Derivatives[] derivatives = new PengRobinsonKernel.Derivatives[SLOT_COUNT];
         final PhaseState[] states = new PhaseState[SLOT_COUNT];
         boolean reseeded, fractionsConverged;
+        /** The first slot is held on the vapour root; the audit of the products found a vapour that no slot holds. */
+        boolean vapourHeld, vapourLost;
         final double[] threeU = new double[4], threeR = new double[4], threeTrial = new double[4], threeShifted = new double[4];
         final double[] threeJacobian = new double[16], threeStep = new double[4];
 

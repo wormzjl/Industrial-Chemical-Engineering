@@ -20,6 +20,8 @@ final class RouteSearch {
     private static final Direction[] DIRECTIONS = Direction.values();
     /** A cell's flags: read; a pipe may stand there (in the box, air, no device); a nozzle's pipe block; a device or a nozzle's pipe block. */
     private static final byte READ = 1, OPEN = 2, RESERVED = 4, TAKEN = 8;
+    /** Whether {@link #free} was asked of the cell, and its answer: a search over headings asks a cell once for each way into it. */
+    private static final byte ASKED = 16, FREE = 32;
     /** States per cell: the first pipe's (no heading) and one per direction. */
     private static final int HEADINGS = 7;
 
@@ -142,6 +144,11 @@ final class RouteSearch {
     /** {@link PlantBuilder#free(BlockPos, Set)} of a cell of the grid. */
     private boolean free(int cell) {
         int f = flags(cell);
+        if ((f & ASKED) == 0) flags[cell] = (byte) (f |= free(cell, f) ? ASKED | FREE : ASKED);
+        return (f & FREE) != 0;
+    }
+
+    private boolean free(int cell, int f) {
         if ((f & OPEN) == 0) return false;
         if ((f & RESERVED) != 0 && !allowed.contains(position(cell))) return false;
         if (laid && allowed.contains(position(cell))) return true;

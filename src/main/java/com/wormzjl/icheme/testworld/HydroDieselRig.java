@@ -75,17 +75,15 @@ public final class HydroDieselRig extends HydroUnitRig {
      * frame's torque goes with its pressures, not its speed: the plan's 160 kW at 800 rpm gave 95 kW at 478 rpm, and stalled.
      */
     static final double COMPRESSOR_KILOWATTS = 160, COMPRESSOR_SPEED = 480;
-    /** The levels' sets, percent of the drum's height; the boot's drain opens and shuts, percent of the boot's depth. */
-    public static final double LEVEL = 50, BOOT_LOW = 30, BOOT_HIGH = 70;
-    /** The boot's drain runs at this many times the wash water while it is open. */
-    static final double DRAIN_MARGIN = 1.5;
+    /** The levels' sets, percent of the drum's height; the water's in the boot, percent of the boot's depth. */
+    public static final double LEVEL = 50;
     /** The loop's oil where no stripper takes it. */
     public static final String LOOP_OIL = "LOOP OIL";
     /** T-301's stripping steam and its products, by their lines' names on the column's rig: gas, naphtha, water and the unit's diesel. */
     public static final String STEAM = "steam", OFF_GAS = "offgas", NAPHTHA = "distillate", STRIPPER_WATER = "water", PRODUCT = CrudeUnitPlant.BOTTOMS;
     private static final List<String> PRODUCTS = List.of(OFF_GAS, NAPHTHA, STRIPPER_WATER, PRODUCT);
-    /** The boot's shutoff valve; the valve at the stripper feed's end without a stripper. */
-    static final String BOOT_SHUTOFF = "XV-301", OIL_VALVE = "LV-302";
+    /** The valve at the stripper feed's end without a stripper. */
+    static final String OIL_VALVE = "LV-302";
 
     /** Whether the stripper stands. */
     public final boolean stripper;
@@ -219,10 +217,10 @@ public final class HydroDieselRig extends HydroUnitRig {
         valve(HydroUnit.PURGE, HydroUnit.PURGE, true, Duty.PRESSURE, HydroUnit.SEPARATOR_PRESSURE);
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
         valve(HydroUnit.FLASH_GAS, HydroUnit.FLASH_GAS, true, Duty.PRESSURE, HydroUnit.FLASH_PRESSURE);
-        valve(BOOT_SHUTOFF, HydroUnit.SOUR_WATER, true, Duty.SHUTOFF, 0);
-        valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS);
+        valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.LEVEL, 0);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
-        boot(HydroUnit.HP_SEPARATOR, BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -46, 14);
+        boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, LEVEL);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, -58, 26);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
@@ -250,6 +248,17 @@ public final class HydroDieselRig extends HydroUnitRig {
     static final double FILLING = .6;
     /** The make-up's set, kg/s: the sheet's 26.75 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
+    /**
+     * What works the make-up once the beds are on gas. X-301 takes gas from 46.5 bar and the purge opens at 47: the make-up holds D-301 between them, so at rest
+     * the purge is shut and the light ends leave with X-301's off gas alone. The unit uses 0.93 of the sheet's make-up with the purge shut. The loop takes up
+     * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
+     */
+    static final double MAKEUP_PRESSURE = 46.8e5, MAKEUP_REST = .93, MAKEUP_MOST = 4;
+
+    static ControlExamples.Makeup makeup() {
+        return new ControlExamples.Makeup(MAKEUP_REST * MAKEUP_KILOGRAMS, MAKEUP_MOST * MAKEUP_KILOGRAMS, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
+    }
+
     /** What the unit's edge takes its products at, Pa: the purge, the purifier's off gas and the flash gas a fuel gas main, the water and the oil their tanks. */
     static final double MAIN = 3e5, TANK = 2e5;
     /** The share of a set a step counts as reached; K the beds may have on gas alone; K a heated stream may lack; K the feed may lack behind E-301 at half load. */
@@ -318,9 +327,8 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     /**
      * The start, in the order a crew takes it (the plan's P4a, step 5). One step stands earlier than the plan has it: the level
-     * controls go on before the hydrogen comes, not last. An automated valve no program works stands open, so the boot's drain
-     * would let the hydrogen out as fast as it comes (measured: 0.60 kg/s in, 0.60 out, the drum at 39 bar), and a level loop keeps
-     * its valve shut under its set, so it costs nothing on an empty drum.
+     * controls go on before the hydrogen comes, not last. A level loop keeps its valve shut under its set, so it costs nothing on an
+     * empty drum, and no drain stands open to the hydrogen.
      */
     public List<HydroUnitStart.Step> steps() {
         var out = new ArrayList<HydroUnitStart.Step>();
@@ -341,19 +349,14 @@ public final class HydroDieselRig extends HydroUnitRig {
         // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
         out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
         }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
-        // The purifier's feed opens twofold a cycle from 0.01 kg/s once its product is taken. Asked for its whole flow at once the compressor starves, runs up to its
-        // highest speed and trips on the first full gas; and the beds would take the oil on a fraction of their hydrogen. So it is raised by the same factor, each
-        // time the purifier gives the share, and the oil waits for the whole.
-        for (int part = 32; part >= 1; part /= 2) {
-            double share = 1.0 / part;
-            boolean first = part == 32;
-            out.add(new HydroUnitStart.Step(first ? "wash water on, recycle compressor on 1/32 of its flow" : part == 1 ? "recycle compressor on its flow" : "recycle compressor on 1/" + part + " of its flow", () -> {
-                drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true);
-                if (first) flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS);
-            }, () -> driven(HydroUnit.COMPRESSOR) >= REACHED * share * RECYCLE_VOLUME && product() >= REACHED * share * streams.get(HydroUnit.RECYCLE).mass()
-                    && pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this::product, PATIENCE));
-        }
-        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS), () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
+        out.add(new HydroUnitStart.Step("wash water on", () -> flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS), () -> true, this::status, null, PATIENCE));
+        out.addAll(HydroUnitStart.compressorBehindPurifier(share -> drive(HydroUnit.COMPRESSOR, share * RECYCLE_VOLUME, true), () -> driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME, () -> product() / streams.get(HydroUnit.RECYCLE).mass(),
+                () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this, PATIENCE));
+        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> {
+            flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS);
+            makeup(HydroUnit.MAKEUP, makeup());
+        }, () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
+        out.add(HydroUnitStart.hydrogenBeforeOil(() -> reactor() == null ? 0 : reactor().hydrogenKilogramsPerSecond(), () -> REACHED * streams.get(HydroUnit.HYDROGEN).mass(), this::status, this, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
             drive(HydroUnit.CHARGE_PUMP, HydroUnit.START_SHARE * FEED_VOLUME, true);
@@ -391,6 +394,16 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
     public boolean atLevel(String tag) {
         return Math.abs(levelPercent(tag, false) / LEVEL - 1) <= .1;
+    }
+
+    /** The share of methane, ethane and propane in D-301's gas, by moles. */
+    public double lightShare() {
+        return gasShare(HydroUnit.HP_SEPARATOR, "Methane") + gasShare(HydroUnit.HP_SEPARATOR, "Ethane") + gasShare(HydroUnit.HP_SEPARATOR, "Propane");
+    }
+
+    /** What K-301 takes, as a share of what it is asked for. */
+    public double recycled() {
+        return driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME;
     }
 
     /** The unit in one line, from the published readings: bar, degrees C, kg/s, percent. */
@@ -456,10 +469,23 @@ public final class HydroDieselRig extends HydroUnitRig {
         return sum;
     }
 
-    /** What the unit keeps, kg: the two drums' contents, the stripper's accounts and the coke on the catalyst, which the oil gives and which a fresh bed takes up fast. */
+    /** What the unit keeps, kg, by where: the two drums' contents, the accounts at the reactor's, the purifier's and the stripper's ports, and the coke on the
+     * catalyst, which the oil gives and which a fresh bed takes up fast. */
+    public Map<String, Double> parts() {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) out.put(tag, state(tag) == null ? 0 : state(tag).mass());
+        var topology = plant.world.powerTopology();
+        var reactor = topology.reactor(tools.fluidId(unit(HydroUnit.REACTOR)));
+        var purifier = topology.purifier(tools.fluidId(unit(HydroUnit.PURIFIER)));
+        out.put(HydroUnit.REACTOR, reactor == null ? 0 : accounts(reactor.accounts()));
+        out.put(HydroUnit.PURIFIER, purifier == null ? 0 : accounts(purifier.accounts()));
+        if (stripper) out.put("T-301", columnHeld());
+        out.put("coke", coke());
+        return out;
+    }
+
+    /** The sum of {@link #parts}, kg. */
     public double held() {
-        double sum = coke() + (stripper ? columnHeld() : 0);
-        for (var tag : List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR)) sum += state(tag) == null ? 0 : state(tag).mass();
-        return sum;
+        return parts().values().stream().mapToDouble(Double::doubleValue).sum();
     }
 }

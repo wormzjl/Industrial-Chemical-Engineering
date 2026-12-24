@@ -98,12 +98,29 @@ public final class HydroReviewWorld {
         double lowest, least;
         String duty = "";
         long back;
+        /** Since the phase began: the last tick K-301 took under 98 % of its flow, the make-up's most, kg/s, the diesel's highest sulfur and the ticks it stood over its limit. */
+        long starved, over, seen;
+        double makeup, sulfur;
+
+        void watch(HydroDieselRig rig, long now) {
+            if (rig.recycled() < .98) starved = now;
+            makeup = Math.max(makeup, rig.crossing(HydroUnit.MAKEUP));
+            if (rig.stripper) {
+                double ppm = 1e6 * rig.sulfur(HydroDieselRig.PRODUCT);
+                if (ppm > sulfur) sulfur = ppm;
+                if (ppm > 10 && seen > 0) over += now - seen;
+            }
+            seen = now;
+        }
 
         void begin(int phase, long now) {
             this.phase = phase;
             begun = now;
             good = 0;
             if (phase % 2 == 0) {
+                starved = now;
+                over = 0;
+                makeup = sulfur = 0;
                 lowest = least = Double.POSITIVE_INFINITY;
                 back = now;
             }
@@ -119,6 +136,7 @@ public final class HydroReviewWorld {
                 naphtha = rig.booked(HydroDieselRig.NAPHTHA);
             }
             opened = now;
+            rig.work.clear();
             next = now + REPORT;
         }
     }
@@ -171,6 +189,7 @@ public final class HydroReviewWorld {
             return false;
         }
         rig.tools.paced();
+        w.watch(rig, now);
         extremes(rig, w, failure);
         if (now < w.next) {
             if (now >= w.logged) {
@@ -180,6 +199,13 @@ public final class HydroReviewWorld {
             return false;
         }
         var misses = misses(rig, w);
+        IChemE.LOGGER.info("hydro_review rest t={} D-301 {} bar make-up {} purge {} kg/s hydrogen {} C1-C3 {} percent, K-301 at {} of its flow", now, rig.pressure(HydroUnit.HP_SEPARATOR) / 1e5, rig.crossing(HydroUnit.MAKEUP),
+                rig.crossing(HydroUnit.PURGE), rig.gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), 100 * rig.lightShare(), rig.recycled());
+        for (var s : rig.plant.world.diagnosticSnapshots()) {
+            var n = rig.work.getOrDefault(s.id(), new long[4]);
+            IChemE.LOGGER.info("hydro_review island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} certificate={} status={}", s.id(), s.graph().reservoirs().size(), s.graph().pipes().size(), n[0], n[1], n[2], n[3],
+                    s.certificate().isPresent(), s.status());
+        }
         IChemE.LOGGER.info("hydro_review t={} phase={} report={} misses={} {} held={}", now, w.phase, w.reports++, misses, rig.status(), rig.tools.heldIslands());
         w.open(rig, now);
         w.good = misses.isEmpty() ? w.good + 1 : 0;
@@ -200,6 +226,7 @@ public final class HydroReviewWorld {
                 if (w.good == REPORTS) {
                     IChemE.LOGGER.info("hydro_review outage of {}: D-301 lowest {} bar with K-301 at {}, its least flow {} m3/s, D-301 back at its set {} ticks after the supply's return",
                             w.phase == 3 ? HydroUnit.FEED : HydroUnit.WASH_WATER, w.lowest / 1e5, w.duty, w.least, Math.max(0, w.back - w.begun));
+                    IChemE.LOGGER.info("hydro_review outage: K-301 at its flow {} ticks after the return, make-up at most {} kg/s, diesel at most {} ppm S and {} ticks over 10", Math.max(0, w.starved - w.begun), w.makeup, w.sulfur, w.over);
                     if (w.phase == 5) return true;
                     rig.supply(HydroUnit.WASH_WATER, false);
                     w.begin(4, now);
@@ -240,7 +267,8 @@ public final class HydroReviewWorld {
         if (!(hydrogen >= .95)) out.add("hydrogen " + hydrogen);
         if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
         double closure = (rig.imbalance() - w.in - (rig.held() - w.held)) / (rig.booked(HydroUnit.FEED) - w.taken);
-        IChemE.LOGGER.info("hydro_review closure={} of the feed, kept {} kg of which coke {} kg", closure, rig.held() - w.held, rig.coke() - w.coke);
+        IChemE.LOGGER.info("hydro_review closure={} of the feed, in less out {} kg, kept {} kg of which coke {} kg", closure, rig.imbalance() - w.in, rig.held() - w.held, rig.coke() - w.coke);
+        IChemE.LOGGER.info("hydro_review holds {} kg; no stock: lines {} kg with {} kg of sulfur, booked elsewhere {} kg", rig.parts(), rig.inLines(), rig.sulfurInLines(), rig.elsewhere());
         if (!(Math.abs(closure) <= .01)) out.add("mass closes to " + closure);
         if (rig.stripper) {
             double seconds = rig.plant.world.time().seconds(rig.plant.world.onlineTick() - w.opened), diesel = (w.diesel - rig.booked(HydroDieselRig.PRODUCT)) / seconds, naphtha = (w.naphtha - rig.booked(HydroDieselRig.NAPHTHA)) / seconds;

@@ -120,7 +120,7 @@ class ControlTemplatesTest {
         var valve = ControlOutput.of(HOST, ControlOutput.Kind.VALVE_VOLUME_FLOW);
         var s = settings(Sensor.Unit.METRE, 2, ControlSettings.Action.OUTLET);
         var seen = new double[2];
-        Scan.Regulator answer = (block, pv, sp, cells) -> {
+        Scan.Regulator answer = (block, pv, sp, cells, seconds) -> {
             seen[0] = pv.value();
             seen[1] = sp.value();
             return Scan.Regulated.of(Signal.of(.25, Dimension.VOLUME_FLOW));
@@ -129,14 +129,14 @@ class ControlTemplatesTest {
         assertArrayEquals(new double[] {1.5, 2}, seen, "the reading in the settings' unit and the target, the doubles the laws read");
         assertEquals(Signal.of(.25, Dimension.VOLUME_FLOW), result.handles().get(valve.id()));
         assertNull(result.status());
-        var refused = scan(compile(valve, s), s, 1.5, Scan.Memory.EMPTY, (block, pv, sp, cells) -> Scan.Regulated.refusal("NO LEVEL BALANCE", Dimension.VOLUME_FLOW));
+        var refused = scan(compile(valve, s), s, 1.5, Scan.Memory.EMPTY, (block, pv, sp, cells, seconds) -> Scan.Regulated.refusal("NO LEVEL BALANCE", Dimension.VOLUME_FLOW));
         assertTrue(refused.handles().isEmpty());
         assertEquals("NO LEVEL BALANCE", refused.status());
-        var corrected = scan(compile(valve, s), s, 1.5, Scan.Memory.EMPTY, (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(3, Dimension.MASS_FLOW)));
+        var corrected = scan(compile(valve, s), s, 1.5, Scan.Memory.EMPTY, (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(3, Dimension.MASS_FLOW)));
         assertEquals(Dimension.MASS_FLOW, corrected.handles().get(valve.id()).dimension(), "the series correction's mass flow passes as the law gave it");
 
         var reflux = ControlOutput.of(HOST, ControlOutput.Kind.STILL_REFLUX);
-        var closed = scan(compile(reflux, s), s, 1.5, Scan.Memory.EMPTY, (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(Double.POSITIVE_INFINITY, Dimension.NUMBER)));
+        var closed = scan(compile(reflux, s), s, 1.5, Scan.Memory.EMPTY, (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(Double.POSITIVE_INFINITY, Dimension.NUMBER)));
         assertFalse(closed.handles().get(reflux.id()).good(), "+Infinity is no good signal");
         var handle = (Block.Handle) ControlTemplates.of(reflux, s, SENSOR).blocks().get(3);
         assertEquals(Block.Handle.Fail.VALUE, handle.fail());

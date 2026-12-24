@@ -168,7 +168,7 @@ public final class Sensor {
                 case LEVEL->{
                     var g=tank.geometry();boolean boot=sensor.key().mount().equals("level_boot");
                     span=boot?g.bootDepth():g.height();
-                    if(state!=null){double v=boot?state.phaseVolumes()[1]+state.solids().volume()*state.phaseVolumes()[1]/Math.max(1e-300,state.phaseVolumes()[0]+state.phaseVolumes()[1]):com.wormzjl.icheme.runtime.fluid.DenseReadings.levelVolume(state,dense);value=v==0?0:g.heightAt(v)+(boot?g.bootDepth():0);}
+                    if(state!=null){double v=boot?com.wormzjl.icheme.runtime.fluid.DenseReadings.waterVolume(state):com.wormzjl.icheme.runtime.fluid.DenseReadings.levelVolume(state,dense);value=v==0?0:g.heightAt(v)+(boot?g.bootDepth():0);}
                     second=span>0?100*value/span:0;quality=Instrument.Availability.AVAILABLE;
                 }
                 default->{}

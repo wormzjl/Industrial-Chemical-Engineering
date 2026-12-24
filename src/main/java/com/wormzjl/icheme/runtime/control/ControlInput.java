@@ -2,7 +2,6 @@ package com.wormzjl.icheme.runtime.control;
 
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -65,11 +64,7 @@ record ControlInput(
 
     static ControlInput builtIn(
             long host, long source, String channel, Sensor.Kind kind, String role) {
-        var id =
-                UUID.nameUUIDFromBytes(
-                        ("icheme:equipment-input:" + host + ":" + channel)
-                                .getBytes(StandardCharsets.UTF_8));
-        return new ControlInput(id, host, source, channel, kind, role, null);
+        return new ControlInput(ControlFacts.builtInTag(host, channel), host, source, channel, kind, role, null);
     }
 
     String label(ControlFacts facts) {

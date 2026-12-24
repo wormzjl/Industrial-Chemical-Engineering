@@ -120,6 +120,9 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * before, it kept that fluid as its guess, and in a dead end nothing washed it out (hold-fuzz seed 156: 5.85 kg of the
      * generator's crude above a flow valve, its column flipping on the valve's line, held the island). Its take, when
      * something first reaches it, is a mint booked at the fitting ({@code StartSeeds.minted}).
+     *
+     * <p>What the balance's flows bring a junction they bring with its contents, its sulfur, nitrogen and salts
+     * ({@link TagTransport#minted}; fault 15 of batch 2026-12-23-test-world-hydroprocessing).
      */
     public static PassiveNetwork mintJunctions(PassiveNetwork graph,FluidThermodynamics model) {
         for(var node:graph.reservoirs)if(unsized(node)) {
@@ -130,7 +133,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                 if(marked==null)marked=new ArrayList<>(sized.reservoirs);
                 var n=sized.reservoirs.get(i);marked.set(i,new Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withPlaceholder(true)));
             }
-            return marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers);
+            return TagTransport.minted(model,graph,marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers),mint.flows());
         }
         return graph;
     }

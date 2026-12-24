@@ -6,8 +6,8 @@ import java.util.function.DoubleUnaryOperator;
 import org.junit.jupiter.api.Test;
 
 /**
- * The search law (batch 2026-12-01-control-system, brief 1 step 1), each loop closed on its plant: the plant answers the
- * output of the scan before.
+ * The search law (batch 2026-12-01-control-system, brief 1 step 1), each loop closed on its plant: one that answers the output of
+ * the scan before, and one that is late and slow, as over an exchanger (batch 2026-12-23-test-world-hydroprocessing, fault 28).
  */
 class SearchLawTest {
     /** A closed loop: the hold's cells, the plant and the output it gave last. */
@@ -26,7 +26,7 @@ class SearchLawTest {
         }
 
         double scan() {
-            last = SearchLaw.LAW.hold(hold, Signal.of(plant.applyAsDouble(out), Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells);
+            last = SearchLaw.LAW.hold(hold, Signal.of(plant.applyAsDouble(out), Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, 20);
             assertFalse(last.refused());
             out = last.out().value();
             return out;
@@ -89,7 +89,7 @@ class SearchLawTest {
     void limitsThatAreNotFiniteAreRefused() {
         var hold = new Block.Hold("h", 0, Double.POSITIVE_INFINITY, Block.Hold.Action.AUTO, Dimension.MASS_FLOW);
         var cells = hold.initialCells();
-        var answer = SearchLaw.LAW.hold(hold, Signal.of(1, Dimension.NUMBER), Signal.of(2, Dimension.NUMBER), cells);
+        var answer = SearchLaw.LAW.hold(hold, Signal.of(1, Dimension.NUMBER), Signal.of(2, Dimension.NUMBER), cells, 20);
         assertTrue(answer.refused());
         assertEquals(SearchLaw.SET_LIMITS, answer.status());
         assertFalse(answer.out().good());
@@ -103,5 +103,121 @@ class SearchLawTest {
         assertEquals(5, loop.scan(), 0);
         assertEquals(4.5, loop.scan(), 0, "direct: pv 10 above 8 steps down");
         assertEquals(4, loop.scan(), 0, "the falling slope is not direct: another step down, away from the target");
+    }
+
+    // ---- a late and slow process ---------------------------------------------------------------------------------------------
+
+    /**
+     * U-400's quench over an exchanger, measured swinging 248 to 320 °C round 274 with the law before: the reading follows the output
+     * 40 s late and with a lag of 30 s, a scan every 20 s.
+     */
+    private static final class Late {
+        final double[] cells;
+        final java.util.ArrayDeque<Double> way = new java.util.ArrayDeque<>();
+        Block.Hold hold;
+        double target = 274, load, reading, out;
+        boolean running = true;
+        int moves;
+        String status;
+
+        Late(Block.Hold.Action action) {
+            hold = new Block.Hold("h", 0, 15, action, Dimension.MASS_FLOW);
+            cells = hold.initialCells();
+            for (int s = 0; s < 40; s++) way.add(0.);
+            reading = steady(0);
+        }
+
+        double steady(double flow) {
+            return running ? 330 - 6 * flow + load : 300;
+        }
+
+        void scan() {
+            var answer = SearchLaw.LAW.hold(hold, Signal.of(reading, Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, 20);
+            double next = answer.out().value();
+            assertTrue(next >= hold.low() && next <= hold.high(), "in the range: " + next);
+            if (next != out) moves++;
+            out = next;
+            status = answer.status();
+            for (int s = 0; s < 20; s++) {
+                way.add(out);
+                reading += (steady(way.remove()) - reading) / 30;
+            }
+        }
+
+        /** Runs {@code scans} scans; the reading is then within 1 °C of the target and stays there over a quarter as many more, with no move. */
+        void settles(int scans, String label) {
+            for (int i = 0; i < scans; i++) scan();
+            int before = moves;
+            for (int i = 0; i < scans / 4; i++) {
+                scan();
+                assertEquals(target, reading, 1, label);
+            }
+            assertEquals(before, moves, label + ": it rests");
+            assertNull(status, label);
+        }
+    }
+
+    @Test
+    void aLateProcessSettlesAndRests() {
+        var loop = new Late(Block.Hold.Action.REVERSE);
+        loop.settles(80, "the start");
+        assertTrue(loop.moves < 15, "few moves: " + loop.moves);
+        loop.load = 15;
+        loop.settles(80, "a load of 15 °C more");
+        loop.target = 300;
+        loop.settles(80, "another target");
+    }
+
+    /** Before its answer is in, the output stands and says so: a box on that status is scanned at every cadence (ControlDue). */
+    @Test
+    void anOutputThatWaitsForItsAnswerSaysSo() {
+        var loop = new Late(Block.Hold.Action.REVERSE);
+        int waits = 0;
+        for (int i = 0; i < 12; i++) {
+            double before = loop.out;
+            loop.scan();
+            if (i > 0 && loop.out == before) {
+                assertEquals(SearchLaw.SETTLING, loop.status);
+                waits++;
+            }
+        }
+        assertTrue(waits > 3, "it waits: " + waits);
+    }
+
+    @Test
+    void aTargetOutOfReachStandsAtTheLimitAndComesOffIt() {
+        var loop = new Late(Block.Hold.Action.REVERSE);
+        loop.target = 200;
+        for (int i = 0; i < 100; i++) loop.scan();
+        assertEquals(15, loop.out);
+        assertEquals(SearchLaw.LIMITED_HIGH, loop.status);
+        loop.target = 274;
+        loop.settles(80, "back in reach");
+    }
+
+    @Test
+    void newLimitsAndANewActionHoldAtOnce() {
+        var loop = new Late(Block.Hold.Action.REVERSE);
+        loop.settles(80, "the start");
+        loop.hold = new Block.Hold("h", 0, 5, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW);
+        loop.scan();
+        assertEquals(5, loop.out, "within the new limits at the next scan");
+        // The wrong way first, then put right.
+        loop = new Late(Block.Hold.Action.DIRECT);
+        for (int i = 0; i < 200; i++) loop.scan();
+        assertEquals(0, loop.out, "the wrong way, to the wrong limit");
+        loop.hold = new Block.Hold("h", 0, 15, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW);
+        loop.settles(80, "the right way");
+    }
+
+    /** AUTO learns which way the reading goes, also where the plant stood still at first and the output ran to its limit. */
+    @Test
+    void autoLearnsTheWay() {
+        new Late(Block.Hold.Action.AUTO).settles(120, "from the start");
+        var loop = new Late(Block.Hold.Action.AUTO);
+        loop.running = false;
+        for (int i = 0; i < 100; i++) loop.scan();
+        loop.running = true;
+        loop.settles(160, "after a plant that stood still");
     }
 }

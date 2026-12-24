@@ -55,6 +55,24 @@ public final class DenseReadings {
         return Math.max(0, state.mass() - (w > 0 ? 1 - w : 1) * gas);
     }
 
+    /** The volume a boot's level reads, m³: the water, with the solids by its share of the two liquids. */
+    public static double waterVolume(FluidView.State state) {
+        double[] v = state.phaseVolumes();
+        return v[1] + state.solids().volume() * waterShare(v);
+    }
+
+    /** The mass that fills {@link #waterVolume}, kg. */
+    public static double waterMass(FluidView.State state, double[] weights) {
+        double[] water = state.phaseMoles()[1];
+        double mass = state.solids().massKg() * waterShare(state.phaseVolumes());
+        for (int c = 0; c < water.length; c++) mass += water[c] * weights[c];
+        return mass;
+    }
+
+    private static double waterShare(double[] v) {
+        return v[1] / Math.max(1e-300, v[0] + v[1]);
+    }
+
     /**
      * The moved stream's {@code w} over pipe {@code pipe}'s transfer {@code moved}: its forward stream left the pipe's first
      * node and its reverse stream the second; the two weighted by their masses. NaN where a side that carried mass left a node

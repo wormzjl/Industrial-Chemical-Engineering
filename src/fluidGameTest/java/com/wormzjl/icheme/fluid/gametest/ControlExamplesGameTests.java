@@ -66,7 +66,8 @@ public final class ControlExamplesGameTests {
     static final int TEARDOWN = 40;
     static final long CADENCE = ControlService.CADENCE;
     /** A hold's cells before its first scan. */
-    static final double[] NONE = {Double.NaN, Double.NaN, Double.NaN};
+    static final double[] NONE = new com.wormzjl.icheme.science.control.Block.Hold("none", 0, 1,
+            com.wormzjl.icheme.science.control.Block.Hold.Action.AUTO, com.wormzjl.icheme.science.control.Dimension.NUMBER).initialCells();
 
     /** A run: the example's job, the test's phase and the online tick its condition has held since. */
     private static final class Run {
@@ -339,10 +340,10 @@ public final class ControlExamplesGameTests {
         if (skipped(helper, 5)) return;
         // 52.5 °C within 2 % in °C (±1.05 K); the cold flow that makes it, 0.5 kg/s. A row a cadence traced (control_trace).
         steady(helper, ControlYard.Example.CASCADE, r -> {
-            r.trace("5", "mix_sp_K,mix_K,outer_out,outer_prev_out,outer_prev_pv,cold_sp_inner_pv,inner_out,cold_plan,cold_flow,hot_flow", () -> {
+            r.trace("5", "mix_sp_K,mix_K,outer_out,outer_gain,outer_quiet_s,cold_sp_inner_pv,inner_out,cold_plan,cold_flow,hot_flow", () -> {
                 var c = r.cells();
                 double[] outer = c.getOrDefault("outer", NONE), inner = c.getOrDefault("inner", NONE);
-                return new double[] {ControlExamples.MIX, r.temperature("mix"), outer[0], outer[1], outer[2], outer[0], inner[0], r.plan("cold"), r.flow("cold"), r.flow("hot")};
+                return new double[] {ControlExamples.MIX, r.temperature("mix"), outer[0], outer[3], outer[9], outer[0], inner[0], r.plan("cold"), r.flow("cold"), r.flow("hot")};
             });
             return Math.abs(r.temperature("mix") - ControlExamples.MIX) <= .02 * 52.5 && near(r.flow("cold"), .5) ? null
                 : "mix " + r.temperature("mix") + " K, cold " + r.flow("cold") + " kg/s, hot " + r.flow("hot") + " kg/s at " + r.valveTemperature("hot") + " K";
