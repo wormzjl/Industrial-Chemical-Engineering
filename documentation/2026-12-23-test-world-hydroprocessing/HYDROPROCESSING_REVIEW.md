@@ -1679,8 +1679,8 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
 
 - **Expected:** with the oil stopped the loop's drum stays at 47 bar: the lines that held oil fill with hydrogen at 46 bar, a hundredth of the oil's mass. **Found:** 34.2 bar after 30 s. A fitting's mass was fixed when it was
   sized (D46), so it took as many kilograms of hydrogen as it had held of oil. In U-400 the lines' hydrogen rose from 104 to 382 kg of the loop's 970, K-401's suction fell from 137 to 77 bar and the recycle stopped.
-- **Built (V):** a fitting's volume is geometry: 0.05 s, by the time factor, of its largest connection at the velocity cap. Where a converged pass leaves it with more than 1.1 times that volume of what it now holds, because
-  another fluid arrives (a mass share 0.05 off its own), the fitting ends the step full (`PhaseActiveSet.full`): its continuity row states the volume at the end's density in place of the fixed mass, and the pass is solved
+- **Built (V):** a fitting's volume is geometry: 0.05 s, by the time factor, of its largest connection at the velocity cap. Where a converged pass leaves one that holds a liquid with more than 1.1 times that volume of what it
+  now holds, because another fluid arrives (a mass share 0.05 off its own), the fitting ends the step full (`PhaseActiveSet.full`): its continuity row states the volume at the end's density in place of the fixed mass, and the pass is solved
   again from its own point. Each fitting is stated full at most once a step. Nothing is minted and no record is needed: components and energy close to 1e-9 in the test. It never grows: one sized on gas mixes a liquid in the mass it finds, as before.
   What it was over its volume from before (its own fluid boiled) goes with the share of its stock that is replaced.
 - **A gas must be fast enough to carry the liquid along:** 0.5 sqrt((rho_l - rho_g) g gap / rho_g) in the gap over the liquid (Wallis and Dobson 1973, read in Chen and Spedding, NZ Geothermal Workshop 1980, p. 137, eq. 2), at a half full pipe a superficial
@@ -1689,6 +1689,8 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
 - **Tried and left:** (1) the excess as a constant drain on the row: the source had to run backwards where a valve holds the outflow, and nine of thirteen `ColumnTagsTest` cases held. (2) The rule also where a fitting's own fluid boils or
   expands: twelve fittings of the crude heater's line pushed 5 t of liquid out in one slice, the feed ran at half its set and a slice booked 1.9 times the burners' duty (`HeldIslandCapturesTest`, `PortLineFirstOpeningTest`). There
   the buffer stays what D46 made it, a mixing lag and no stock. (3) What was over from before passed on at once, or never: 43.9 bar with never; at once it asks a short step for more flow the shorter it is.
+  (4) The rule for one gas after another too: 18 of the 32 cases of `MixedGasJunctionStaticTest`, `VirtualJunctionHoldupTest` and `NetworkRegimeTest`, which state D46's fixed mass for gases of like density, moved. With a limit of 2 volumes in place of 1.1
+  they stood, but the loop kept 45.0 bar. (5) The rule asks for a liquid in the fitting instead: they stand, and the loop is as in the table.
 - **With it, a start the engine did not recover from:** when the oil came back, no step size had an answer. A valve that opens within a solve restarts it from the balance, and that laid the fittings out on the steady mixture though they
   held 1.4 kg of wet hydrogen to 1.2 kg of arriving oil. They now start on their stock and what arrives, as a solve's first pass always did (`StartSeeds.balanced`). Before, 14 kg of hydrogen in each fitting hid it.
 
