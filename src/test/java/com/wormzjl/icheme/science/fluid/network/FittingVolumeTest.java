@@ -126,6 +126,34 @@ class FittingVolumeTest {
         assertEquals(0, solver.phaseSet.emptyings(new PassiveNetwork(arrived, line.pipes()), null, full, 1)[1].over(), 1e-6, "it was not over its volume");
     }
 
+    /**
+     * Water that comes to fittings of water and gas displaces nothing, whatever their gas does as the pressure falls: the fitting behind a blanketed
+     * drum's outlet, 20 kg/s of water into 0.4 % of gas, was asked for its volume again at every step, and the drum's start held.
+     */
+    @Test
+    void aLiquidThatArrivesDisplacesNoGas() {
+        int water = MODEL.components().indexOf("Water"), gas = MODEL.components().indexOf("Hydrogen");
+        var mixed = pure("Water", 35.7e5);
+        var n = PhaseLayout.totalAmounts(mixed);
+        n[gas] = n[water] * .06 / .94 * MODEL.molecularWeight(water) / MODEL.molecularWeight(gas);
+        var line = line("Water", "Water");
+        var solver = new PassiveStepSolver(MODEL);
+        var flows = solver.solve(line, 1, NOOP).massFlows();
+        var foam = new java.util.ArrayList<>(line.reservoirs());
+        var states = new java.util.ArrayList<FluidThermodynamics.State>();
+        for (int i = 0; i < foam.size(); i++) {
+            var node = foam.get(i);
+            if (node.kind() == NodeKind.JUNCTION) {
+                var state = MODEL.flashTP(WARM, 36e5, n, NOOP);
+                foam.set(i, new PassiveNetwork.Reservoir(node.id(), node.elevation(), state, node.kind(), PassiveNetwork.mintedJunction(state, mass(line, i))));
+                states.add(MODEL.flashTP(WARM, 34e5, n, NOOP));
+            } else states.add(node.state());
+        }
+        var held = new PassiveNetwork(foam, line.pipes());
+        solver.solve(held, 1, NOOP);
+        assertNull(solver.phaseSet.full(held, states, flows, null, 1), "its own gas expands");
+    }
+
     /** A line at rest on one fluid is solved in no pass more than before. */
     @Test
     void aStandingLineShedsNothing() {

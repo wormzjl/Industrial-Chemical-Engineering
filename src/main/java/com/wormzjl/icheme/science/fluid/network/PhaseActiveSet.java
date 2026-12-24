@@ -310,8 +310,9 @@ final class PhaseActiveSet {
         return new ConservativeTransport.Emptying(stock,0,volume,Math.max(0,stock*held.volume()/held.mass()-volume),dt);
     }
     /**
-     * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), that would
-     * end the step over what {@code filled} takes ({@code ends}, m3), fast enough to carry a liquid along. Of one gas after another the buffer
+     * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), lighter than
+     * that, that would end the step over what {@code filled} takes ({@code ends}, m3), fast enough to carry a liquid along. Water that comes to a
+     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Of one gas after another the buffer
      * mixes its mass, as it always did: their densities are near, a liquid's is twenty times a gas's at 50 bar. A slower gas runs over or bubbles
      * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
      */
@@ -327,8 +328,8 @@ final class PhaseActiveSet {
             mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,port,pipe.volume());
         }
         if(arriving==null||ends<=filled.ends(mass))return false;
+        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;if(density>=held.mass()/held.volume())return false;
         // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
-        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;
         for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
         double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
         return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)&&solver.shareMoved(graph.reservoirs().get(node).inventory().moles(),arriving)>REPLACED;

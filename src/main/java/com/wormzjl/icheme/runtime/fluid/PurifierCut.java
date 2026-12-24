@@ -44,10 +44,11 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
     }
 
     /**
-     * The share of its beds' volume that holds product gas, and the temperature it is counted at, K: the stock the unit keeps ({@link #intake}). U-300's is
-     * some 20 s of its recycle compressor's flow, so a compressor finds its gas there when it starts.
+     * The share of its beds' volume that holds product gas, and the temperature that gas is counted at, K: the stock the unit keeps ({@link #intake}). The
+     * void between the pellets is 0.35 of a bed, and half of the beds regenerate at the off gas's pressure. It is some 15 s of the flow a set is sized
+     * for: at a start the feed answers two cycles late, and a compressor draws on the stock until then.
      */
-    static final double STOCK = .2, STOCK_KELVIN = 298.15;
+    static final double STOCK = .5 * .35, STOCK_KELVIN = 298.15;
     /** The cycles over which the feed brings the product's stock back to its size. */
     static final double RETURN = 4;
 

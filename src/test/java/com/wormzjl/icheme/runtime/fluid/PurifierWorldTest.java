@@ -434,43 +434,83 @@ final class PurifierWorldTest {
     @Test
     void aCompressorThatTakesLessOpensThePurge() throws Exception {
         var sheet = Sheet.read();
-        var w = new EventPathWorld();
-        w.runTo(100);
-        double feed = bore(HydroResidueUnit.PURIFIER_FEED), product = bore(HydroResidueUnit.RECYCLE), offGas = bore(HydroResidueUnit.PURIFIER_OFF_GAS), hold = 146e5, gas = sheet.feed().mass();
-        var drum = ReactorWorldClosureTest.at(0, Y, 3);
-        long vessel = w.placeVessel(drum, List.of(new PhysicalFluidTopology.Port(drum, WEST, PassiveNetwork.PhasePort.BULK), new PhysicalFluidTopology.Port(drum, NORTH, PassiveNetwork.PhasePort.VAPOR),
-                new PhysicalFluidTopology.Port(drum, EAST, PassiveNetwork.PhasePort.VAPOR)), 12, 3);
-        // The gas into the drum, metered.
-        line(w, -1, 3, EAST, feed);
-        w.place(-2, Y, 3, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, gas, new UUID(8, 1), 1), null, feed);
-        line(w, -3, 3, EAST, feed);
-        var from = HydroReactorWorldTest.source(w, sheet.feed());
-        w.place(-4, Y, 3, Kind.GENERATOR, EAST, new FluidDeviceSpec(1, from.temperature(), 150e5, from.composition()).withContents(from.contents()), feed);
-        // The purge: a valve that holds the drum.
-        line(w, 1, 3, EAST, .1);
-        long purge = w.place(2, Y, 3, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE, hold, new UUID(8, 2), 1), null, .1);
-        line(w, 3, 3, EAST, .1);
-        sink(w, 4, 3, EAST, 101325, .1);
-        // The purifier, its off gas to fuel, its product through the compressor.
-        line(w, 0, 2, NORTH, feed);
-        line(w, 0, 1, NORTH, feed);
-        var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), HydroResidueUnit.PURIFIER_PRESSURE);
-        line(w, 1, 0, EAST, offGas);
-        sink(w, 2, 0, EAST, 4e5, offGas);
-        line(w, 0, -1, NORTH, product);
-        double full = MODEL.flashTP(sheet.product().temperature(), HydroResidueUnit.PURIFIER_PRESSURE, sheet.product().amounts(), FluidTestSupport.NEVER::throwIfCancellationRequested).vaporVolume();
-        long compressor = compressor(w, .9 * full, product);
-        line(w, 0, -4, NORTH, product);
-        sink(w, 0, -5, NORTH, HydroResidueUnit.LOOP_PRESSURE, product);
-
-        double share = sheet.product().mass() / gas;
-        settled(rig, 45, vessel, purge, hold, gas, .9 * sheet.product().mass(), share, "at 90 %");
-        speed(w, compressor, .7 * full);
-        settled(rig, 20, vessel, purge, hold, gas, .7 * sheet.product().mass(), share, "at 70 %");
-        speed(w, compressor, .9 * full);
-        settled(rig, 20, vessel, purge, hold, gas, .9 * sheet.product().mass(), share, "back at 90 %");
+        double full = suction(sheet), gas = sheet.feed().mass(), share = sheet.product().mass() / gas;
+        var loop = Loop.of(sheet, .9 * full);
+        var rig = loop.rig;
+        settled(rig, 45, loop.vessel, loop.purge, HOLD, gas, .9 * sheet.product().mass(), share, "at 90 %");
+        speed(rig.w, loop.compressor, .7 * full);
+        settled(rig, 20, loop.vessel, loop.purge, HOLD, gas, .7 * sheet.product().mass(), share, "at 70 %");
+        speed(rig.w, loop.compressor, .9 * full);
+        settled(rig, 20, loop.vessel, loop.purge, HOLD, gas, .9 * sheet.product().mass(), share, "back at 90 %");
         rig.closes(10, "with the drum");
         rig.sound("with the drum");
+    }
+
+    /**
+     * A compressor finds its gas when it starts: the purifier fills its stock of product while nothing takes it and then takes no more gas;
+     * from the first cycle on the compressor's flow is there, and it stays there while the feed opens.
+     */
+    @Test
+    void aCompressorFindsTheStockWhenItStarts() throws Exception {
+        var sheet = Sheet.read();
+        double full = suction(sheet), wanted = .9 * sheet.product().mass();
+        var loop = Loop.of(sheet, 0);
+        var rig = loop.rig;
+        rig.cycles(60);
+        double stock = mass(rig.w.ledger.purifier(rig.id).held(PurifierCut.Nozzle.PRODUCT).account().moles()), idle = rig.shown().feed();
+        speed(rig.w, loop.compressor, .9 * full);
+        rig.cycles(1);
+        int from = rig.products.size();
+        rig.cycles(30);
+        // Its displacement is a volume, and the stock is warm from the drum's filling: its mass flow rises as cooler gas follows, and never falls.
+        double first = rig.products.get(from), least = rig.products.subList(from, rig.products.size()).stream().mapToDouble(Double::doubleValue).min().orElseThrow();
+        System.out.println("PURIFIER_START stock=" + stock + " kg, idle feed=" + idle + ", product flows=" + rig.products.subList(from - 1, from + 12) + ", least=" + least + " of " + wanted + " kg/s, feed after=" + rig.shown().feed());
+        assertTrue(stock > 15 * wanted, "the stock is over 15 s of the compressor's flow: " + stock);
+        assertEquals(0, idle, 1e-3 * wanted, "no more feed once the stock stands");
+        assertTrue(first > .75 * wanted, "it runs from the first cycle: " + first);
+        assertTrue(least > .97 * first, "and never starves: " + least);
+        rig.sound("a start");
+    }
+
+    private static final double HOLD = 146e5;
+
+    /** What the sheet's compressor takes at its suction, m³/s. */
+    private static double suction(Sheet sheet) {
+        return MODEL.flashTP(sheet.product().temperature(), HydroResidueUnit.PURIFIER_PRESSURE, sheet.product().amounts(), FluidTestSupport.NEVER::throwIfCancellationRequested).vaporVolume();
+    }
+
+    /** A drum the sheet's gas enters, held at {@link #HOLD} by a purge valve; the purifier behind it; a compressor of {@code displacement}, m³/s, on its product. */
+    private record Loop(Rig rig, long vessel, long purge, long compressor) {
+        static Loop of(Sheet sheet, double displacement) {
+            var w = new EventPathWorld();
+            w.runTo(100);
+            double feed = bore(HydroResidueUnit.PURIFIER_FEED), product = bore(HydroResidueUnit.RECYCLE), offGas = bore(HydroResidueUnit.PURIFIER_OFF_GAS), gas = sheet.feed().mass();
+            var drum = ReactorWorldClosureTest.at(0, Y, 3);
+            long vessel = w.placeVessel(drum, List.of(new PhysicalFluidTopology.Port(drum, WEST, PassiveNetwork.PhasePort.BULK), new PhysicalFluidTopology.Port(drum, NORTH, PassiveNetwork.PhasePort.VAPOR),
+                    new PhysicalFluidTopology.Port(drum, EAST, PassiveNetwork.PhasePort.VAPOR)), 12, 3);
+            // The gas into the drum, metered.
+            line(w, -1, 3, EAST, feed);
+            w.place(-2, Y, 3, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, gas, new UUID(8, 1), 1), null, feed);
+            line(w, -3, 3, EAST, feed);
+            var from = HydroReactorWorldTest.source(w, sheet.feed());
+            w.place(-4, Y, 3, Kind.GENERATOR, EAST, new FluidDeviceSpec(1, from.temperature(), 150e5, from.composition()).withContents(from.contents()), feed);
+            // The purge: a valve that holds the drum.
+            line(w, 1, 3, EAST, .1);
+            long purge = w.place(2, Y, 3, Kind.VALVE, EAST, new FlowControl.ControlValve(FlowControl.ValveSource.PRESSURE, HOLD, new UUID(8, 2), 1), null, .1);
+            line(w, 3, 3, EAST, .1);
+            sink(w, 4, 3, EAST, 101325, .1);
+            // The purifier, its off gas to fuel, its product through the compressor.
+            line(w, 0, 2, NORTH, feed);
+            line(w, 0, 1, NORTH, feed);
+            var rig = new Rig(w, ReactorWorldClosureTest.at(0, Y, 0), HydroResidueUnit.PURIFIER_PRESSURE);
+            line(w, 1, 0, EAST, offGas);
+            sink(w, 2, 0, EAST, 4e5, offGas);
+            line(w, 0, -1, NORTH, product);
+            long compressor = PurifierWorldTest.compressor(w, displacement, product);
+            line(w, 0, -4, NORTH, product);
+            sink(w, 0, -5, NORTH, HydroResidueUnit.LOOP_PRESSURE, product);
+            return new Loop(rig, vessel, purge, compressor);
+        }
     }
 
     /** After {@code cycles} cycles the compressor takes {@code wanted} kg/s, the purifier's feed is what that needs, the drum stands at {@code hold}, and the purge takes the rest; none of them swings. */

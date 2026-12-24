@@ -444,7 +444,42 @@ class BoilerOperationTest {
         assertTrue(water <= 1e-9, "the water closes: " + water);
         assertTrue(energy <= 1e-9, "the energy closes: " + energy);
         assertTrue(tags <= 1e-9, "the tags close with the scale: " + tags);
+        var credits = credits(rig);
+        assertTrue(credits.size() > 1 && credits.values().stream().allMatch(c -> c.size() == 1), "one credit a cycle holds the steam and the benzene, since the line's plan is read off the last: " + credits.keySet());
+        assertTrue(credits.values().stream().allMatch(c -> c.getFirst().moles()[ib] > 0 && c.getFirst().moles()[iw] > 0), "both are in it");
         sound(rig, "a trace of benzene");
+    }
+
+    /** A cold drum sends no steam yet, and passes on what its feed brings beside the water all the same. */
+    @Test
+    void aColdDrumPassesOtherCompoundsBeforeItsFirstSteam() {
+        var w0 = new EventPathWorld();
+        var rig = rig(LARGE, .8 * capacity(w0), EnumSet.of(BoilerCut.Nozzle.FEEDWATER), false, TDS, 2000e-6);
+        var w = rig.w;
+        int n = w.model.components().size(), iw = w.model.components().indexOf("Water"), ib = w.model.components().indexOf("Benzene");
+        double[] feed = new double[n];
+        feed[iw] = 1;
+        feed[ib] = .001;
+        w.place(-1, Y, 0, Kind.PIPE, PhysicalFluidTopology.Direction.NORTH, .05);
+        w.place(-2, Y, 0, Kind.GENERATOR, PhysicalFluidTopology.Direction.NORTH, new FluidDeviceSpec(1, 378.15, 20e5, feed), .05);
+        double benzene = 0;
+        while (w.ledger.onlineTick() < 6000 && benzene == 0) {
+            w.tick();
+            var unit = w.ledger.boiler(rig.id);
+            if (unit != null) benzene = unit.held(BoilerCut.Nozzle.STEAM).account().moles()[ib];
+        }
+        var credits = credits(rig);
+        System.out.println("BOILER_COLD_TRACE benzene=" + benzene + " credits=" + credits.size() + " " + line(rig));
+        assertTrue(benzene > 0, "the steam's account holds the benzene");
+        assertEquals(0, w.ledger.boiler(rig.id).held(BoilerCut.Nozzle.STEAM).account().moles()[iw], "and no steam yet");
+        assertTrue(credits.values().stream().allMatch(c -> c.size() == 1), "one credit a cycle");
+        sound(rig, "a cold drum");
+    }
+
+    /** What the cycles in the log credited to the steam's account, by their tick. */
+    private static Map<Long, List<BoilerUnit.Entry>> credits(Rig rig) {
+        return rig.w.ledger.boiler(rig.id).state().logs().stream().filter(e -> e.nozzle() == BoilerCut.Nozzle.STEAM && e.arrival())
+                .collect(java.util.stream.Collectors.groupingBy(BoilerUnit.Entry::end));
     }
 
     /**
