@@ -1778,6 +1778,20 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
 
 - **Against R** (re-size as an interval starts, with a `MINT` record): R lets the hydrogen in first and takes it back at the next interval, 37.3 bar at factor 1 and 20.7 at 4; V never takes it.
 
+**U-400 whole, from cold through the feed outage** (measured by hydro-pc-column, one rig; V on `689c1d4af`, no rule on `be70d6072`, R on `494ede779`; readings every 100 ticks):
+
+| | V, twice | R | No rule |
+|---|---|---|---|
+| Oil off to the recycle on its full flow, ticks | never left it | 1,400 | 4,300 |
+| Oil off to oil back, ticks (1,200 is the least the rig asks) | 1,200 | 2,000 | 4,900 |
+| K-401's suction, lowest, bar (at rest 137.0) | 137.0 | 84.9 | 72.8 |
+| K-401's flow, lowest, m3/s (set 0.198) | 0.198 | 0.105 | 0.025 |
+| Hydrogen in the lines, most, kg (at rest about 100) | 172 and 164 | 161 | 722 |
+| Hottest bed, °C | 404.0 | 404.7 | 403.7 |
+| Holds | none | none | none |
+
+The run without a rule is one that came back: 2 of 4 did, the other two not in 24,000 ticks. In the recycle's lines the gas runs at 0.31 to 0.9 of the root above, calculated; in E-401's bypass, DN300, at 0.18, just over `SWEEP`.
+
 ## First review of the merged diff (2026-12-24, main 0.44.10 to `59f285d74`, by reading; `testworld/` left for the last one)
 
 Four areas (network; thermo, column and reactor; runtime and saves; sheets and screens), each read by one reviewer and its findings by a second one who tried to refute them: 12 findings, 8 confirmed, 2 plausible, 1 refuted (an adsorber of an older
