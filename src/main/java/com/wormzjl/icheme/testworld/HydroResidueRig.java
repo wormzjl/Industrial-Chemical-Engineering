@@ -68,8 +68,8 @@ public final class HydroResidueRig extends HydroUnitRig {
      * speed: 450 kW based at 600 rpm gives 7,160 N·m; based at the frame's rated 800 rpm, 5,370 N·m, and it would stall.
      */
     static final double COMPRESSOR_KILOWATTS = 450, COMPRESSOR_SPEED = 600;
-    /** The levels' sets, percent of the drum's height; a boot's drain opens and shuts, percent of the boot's depth. */
-    public static final double LEVEL = 50, BOOT_LOW = 30, BOOT_HIGH = 70;
+    /** The levels' sets, percent of the drum's height; the water's in a boot, percent of the boot's depth. */
+    public static final double LEVEL = 50;
     /**
      * D-402's set, percent of its height: 0.3 m, some 3 m³, 20 minutes of the 1.8 kg/s of oil it lets down. The drum is sized by its gas;
      * half full it would take three hours of process time to fill, while the catalyst ages.
@@ -81,10 +81,8 @@ public final class HydroResidueRig extends HydroUnitRig {
      * stood still beside 600 kg of gas (measured 2026-12-24). Here the drums may fall 7.5 bar, some 50 kg, and K-401 has the displacement and the power for it.
      */
     private static final double PRODUCT_PRESSURE = 137e5;
-    /** A boot's drain runs at this many times its water while it is open. */
-    static final double DRAIN_MARGIN = 1.5;
-    /** The boots' shutoff valves; the fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
-    static final String COLD_BOOT_SHUTOFF = "XV-402", OVERHEAD_BOOT_SHUTOFF = "XV-406", FUEL_OIL_VALVE = "LV-405";
+    /** The fuel oil's level valve; the pressure valves of the two flashes' gas are the sheet's V-404 and the lines' own. */
+    static final String FUEL_OIL_VALVE = "LV-405";
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
     /** The products by their lines' names, and the unit's other outlets. */
@@ -268,18 +266,17 @@ public final class HydroResidueRig extends HydroUnitRig {
         valve(FLASH_GAS_VALVE, "hot flash gas 2", true, Duty.PRESSURE, FLASH_PRESSURE);
         valve(FLASH_GAS, FLASH_GAS, true, Duty.PRESSURE, FLASH_PRESSURE);
         valve(OFF_GAS, OFF_GAS, true, Duty.PRESSURE, OVERHEAD_PRESSURE);
-        valve(COLD_BOOT_SHUTOFF, SOUR_WATER, true, Duty.SHUTOFF, 0);
-        valve(SOUR_WATER, SOUR_WATER, true, Duty.FLOW, DRAIN_MARGIN * SOUR_KILOGRAMS);
-        valve(OVERHEAD_BOOT_SHUTOFF, OVERHEAD_WATER, true, Duty.SHUTOFF, 0);
-        valve(OVERHEAD_WATER, OVERHEAD_WATER, true, Duty.FLOW, DRAIN_MARGIN * OVERHEAD_WATER_KILOGRAMS);
+        valve(SOUR_WATER, SOUR_WATER, true, Duty.LEVEL, 0);
+        valve(OVERHEAD_WATER, OVERHEAD_WATER, true, Duty.LEVEL, 0);
         level(HOT_SEPARATOR, HOT_LETDOWN, LEVEL);
         level(COLD_SEPARATOR, COLD_LETDOWN, COLD_LEVEL);
         level(HOT_FLASH, HOT_OIL_VALVE, LEVEL);
         level(COLD_FLASH, COLD_OIL_VALVE, LEVEL);
         level(STEAM_FLASH, FUEL_OIL_VALVE, LEVEL);
         driveLevel(OVERHEAD_DRUM, DISTILLATE_PUMP, LEVEL, 161, 24);
-        boot(COLD_SEPARATOR, COLD_BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, 104, 14);
-        boot(OVERHEAD_DRUM, OVERHEAD_BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, 151, 14);
+        boot(COLD_SEPARATOR, SOUR_WATER, LEVEL);
+        boot(OVERHEAD_DRUM, OVERHEAD_WATER, LEVEL);
+        refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, 104, 14);
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.
         cascade(BYPASS, "feed 2", FEED_PREHEAT, BYPASS_MOST, 53, 14);
     }
@@ -303,8 +300,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double BYPASS_BORE = .3;
     /** The purge's bore, m, over the sheet's 0.05: the start sweeps {@link #FILLING} of hot gas through it, some 60 m/s. */
     static final double PURGE_BORE = .1;
-    /** The two waters the boots drain and the flash's steam, kg/s, as the sheet has them. */
-    static final double SOUR_KILOGRAMS = 1.858, OVERHEAD_WATER_KILOGRAMS = 1.040, STEAM_KILOGRAMS = STEAM_FLOW * .01801528;
+    /** The flash's steam, kg/s, as the sheet has it. */
+    static final double STEAM_KILOGRAMS = STEAM_FLOW * .01801528;
     /** The wash water's set, kg/s. */
     static final double WASH_KILOGRAMS = WASH_FLOW * .01801528;
 
@@ -315,6 +312,17 @@ public final class HydroResidueRig extends HydroUnitRig {
      * hydrogen at 145 bar and 45 °C, some 1,200 online ticks at this flow and time factor 4.
      */
     static final double FILLING = 4;
+    /**
+     * What works the make-up once the beds are on gas. X-401 takes gas from half a bar over its product and the purge opens at 145 bar: the make-up holds
+     * D-402 just under it, so at rest the purge is shut. The unit then uses 0.93 of the sheet's make-up: 0.045 of 0.639 kg/s went to the purge (measured).
+     * The loop outside X-401 takes up some 6 kg of hydrogen a bar and holds 240 kg outside D-402, 125 s of K-401's flow (measured); 60 s is three cycles.
+     */
+    static final double MAKEUP_PRESSURE = 144.5e5, MAKEUP_REST = .93, MAKEUP_MOST = 4;
+
+    private ControlExamples.Makeup makeup() {
+        return new ControlExamples.Makeup(MAKEUP_REST * makeupKilograms(), MAKEUP_MOST * makeupKilograms(), MAKEUP_PRESSURE, 6e-5, RECYCLE_VOLUME, 9.7, 125, 60);
+    }
+
     /** What the wash water and the steam stand at behind their valves, Pa. */
     static final double WASH_SUPPLY = 155e5, STEAM_MAIN = 4e5;
     /** What the unit's edge takes its products at, Pa: the gases at pressure a fuel gas main, the rest tanks at the ground: the steam flash and the overhead drum stand at 1.6 and 1.4 bar. */
@@ -327,10 +335,12 @@ public final class HydroResidueRig extends HydroUnitRig {
     private static final double[] OIL_SHARES = {START_SHARE, .625, .75, .875, 1}, HAND_BYPASS = {4, 14.5, 19, 21.5, 24.6};
     /** Online ticks feed 2 and the charge stay in range before the start goes on, and those the loop may take to bring feed 2 to its set. */
     private static final int STANDING = 600, SETTLING = 24000;
+    /** Online ticks without the reactor's hydrogen that stop the oil: three of the reactor's cycles, so that one short reading does not. */
+    private static final int SHORT = 300;
     /** The last tick feed 2 or the charge was out of range. */
     private long swung;
-    /** The steps of the high-pressure loop and its reactor on all of the oil, let down to D-403 and D-404: all of the start but its last three. */
-    public static final int LOOP_STEPS = 14;
+    /** The steps of the high-pressure loop and its reactor on all of the oil, let down to D-403 and D-404: the start up to the bypass on its loop. */
+    public static final int LOOP_STEPS = 18;
     /** Online ticks a step may stand still. */
     static final int PATIENCE = 6000;
 
@@ -454,10 +464,14 @@ public final class HydroResidueRig extends HydroUnitRig {
                     && purified(PURIFIER) <= SETTLED * driven(COMPRESSOR) / RECYCLE_VOLUME * streams.get(RECYCLE).mass() && linePressure(RECYCLE) >= REACHED * PRODUCT_PRESSURE && pressure(COLD_SEPARATOR) >= REACHED * COLD_PRESSURE),
                     this::status, () -> purified(PURIFIER), PATIENCE));
         }
-        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, the hydrogen nozzle at its flow", () -> flow(MAKEUP, makeupKilograms()),
+        int gas = out.size();
+        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C, the hydrogen nozzle at its flow", () -> {
+            flow(MAKEUP, makeupKilograms());
+            makeup(MAKEUP, makeup());
+        },
                 () -> hottest(REACTOR) <= GAS_LIMIT && hydrogenIn() >= REACHED * REACHED * streams.get(HYDROGEN).mass(), this::status, this::hydrogenIn, PATIENCE));
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
-            supply(FEED, true);
+            feedOil(true);
             drive(CHARGE_PUMP, START_SHARE * FEED_VOLUME, true);
         }, () -> charged() >= REACHED * START_SHARE * feed(), this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("heater at its set, the reactor converting, the feed exchanger warm", () -> {
@@ -493,6 +507,14 @@ public final class HydroResidueRig extends HydroUnitRig {
             driveLevels(true);
         }, () -> DRUM_TAGS.stream().allMatch(this::atLevel) && Math.abs(pressure(COLD_SEPARATOR) / COLD_PRESSURE - 1) <= .02, this::status,
                 () -> DRUM_TAGS.stream().mapToDouble(tag -> -Math.abs(levelPercent(tag, false) - set(tag))).sum(), PATIENCE));
+        // The oil's interlock works from the hydrogen's step on.
+        for (int i = gas; i < out.size(); i++) {
+            var step = out.get(i);
+            out.set(i, new HydroUnitStart.Step(step.name(), step.act(), () -> {
+                interlock();
+                return step.reached().getAsBoolean();
+            }, step.missing(), step.progress(), step.patience()));
+        }
         return out;
     }
 
@@ -504,6 +526,38 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** Whether the reactor may take oil: K-401 on its flow and the hydrogen nozzle at its own. Oil on a bed without hydrogen turns to coke. */
     public boolean oilAllowed() {
         return driven(COMPRESSOR) >= REACHED * RECYCLE_VOLUME && hydrogenIn() >= REACHED * REACHED * streams.get(HYDROGEN).mass();
+    }
+
+    private boolean oilAsked, oilRuns, hydrogen;
+    /** The tick the hydrogen came to its flow or left it. */
+    private long turned;
+
+    /** The oil asked for or not: it runs as {@link #interlock} lets it. */
+    public void feedOil(boolean on) {
+        oilAsked = on;
+        interlock();
+    }
+
+    /**
+     * The oil's interlock, called every tick, as every such unit has one: the oil goes off once the reactor's hydrogen has been short for {@link #SHORT}
+     * ticks, and runs once it has stood for {@link #STANDING}: a surge is none.
+     */
+    public void interlock() {
+        long now = plant.world.onlineTick();
+        if (oilAllowed() != hydrogen) {
+            hydrogen = !hydrogen;
+            turned = now;
+        }
+        boolean runs = oilAsked && (oilRuns ? hydrogen || now - turned < SHORT : hydrogen && now - turned >= STANDING);
+        if (runs == oilRuns) return;
+        oilRuns = runs;
+        supply(FEED, runs);
+        com.wormzjl.icheme.IChemE.LOGGER.info("hydro_residue interlock t={} oil={} asked={}", now, runs, oilAsked);
+    }
+
+    /** Whether the interlock has the oil running. */
+    public boolean oilRuns() {
+        return oilRuns;
     }
 
     /** Whether feed 2 has stood within {@code within} K of its set, the charge at its own, for {@link #STANDING} ticks; asked every tick. */
