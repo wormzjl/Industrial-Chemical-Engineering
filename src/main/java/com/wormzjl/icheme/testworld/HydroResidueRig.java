@@ -292,8 +292,6 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
     /** The most the feed exchanger's bypass passes, kg/s: the effluent less a tenth, so the exchanger never stands dry. */
     static final double BYPASS_MOST = 31;
-    /** The bypass's range on all of the oil, kg/s: round the 24 to 25 that hold the set, 72 to 77 % of the effluent ({@link HydroUnitRig#narrow}). */
-    private static final double[] BYPASS_RANGE = {22, 28};
     /**
      * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the
      * built surface takes 76 % ({@link HydroResidueUnit#BYPASSES}), past a shell that then drops a kilopascal: wide open 0.15 m passes 46 %, 0.25 m
@@ -460,7 +458,8 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
                 () -> charged() >= REACHED * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
         // Steam strips oil: let into the empty flash drum it would only fill it, and A-402 and D-406 behind it, with water.
-        out.add(new HydroUnitStart.Step("oil in D-405", () -> narrow(BYPASS, BYPASS_RANGE[0], BYPASS_RANGE[1]), () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
+        out.add(new HydroUnitStart.Step("oil in D-405", () -> {
+        }, () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
         out.add(new HydroUnitStart.Step("steam to D-405, oil in D-406", () -> flow(STEAM, STEAM_KILOGRAMS), () -> levelPercent(OVERHEAD_DRUM, false) >= PUMP_START, this::status,
                 () -> levelPercent(OVERHEAD_DRUM, false), PATIENCE));
         if (!aged) out.add(new HydroUnitStart.Step("heater up for the catalyst's first coke", () -> tools.fire(unit(HEATER), inlet() + FIRST_COKE),
