@@ -130,10 +130,6 @@ public class HydroUnitRig {
         }
     }
 
-    /** A drum's boot, drained by a program on a shutoff valve: open over {@code high} percent of the boot's depth, shut under {@code low}. */
-    private record Boot(String drum, String shutoff, double low, double high, BlockPos box) {
-    }
-
     public final PlantBuilder plant;
     /** The column rig whose helpers the pieces share: power, drives, heaters, supplies. A unit with a column lays it on the same rig. */
     public final CrudeUnitPlant.Rig tools;
@@ -147,7 +143,6 @@ public class HydroUnitRig {
     /** Each reading by what it reads: a valve's own, a drum's level. */
     public final Map<String, UUID> readings = new LinkedHashMap<>();
     private final List<Level> levels = new ArrayList<>();
-    private final List<Boot> boots = new ArrayList<>();
     private final List<FeedLevel> feeds = new ArrayList<>();
     private final List<DriveLevel> driveLevels = new ArrayList<>();
     private final List<Cascade> cascades = new ArrayList<>();
@@ -536,19 +531,6 @@ public class HydroUnitRig {
     }
 
     /**
-     * Drum {@code drum}'s boot drained by the automated shutoff valve {@code shutoff}: a controller box at the offset ({@code x},
-     * 0, {@code z}) opens it over {@code high} percent of the boot's depth and shuts it under {@code low}. A metered valve in
-     * series sets the flow while it is open. Its batches keep the networks round the drum moving: {@link #boot(String, String, double)}.
-     */
-    public void boot(String drum, String shutoff, double low, double high, int x, int z) {
-        if (valves.get(shutoff).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(shutoff + " is no shutoff valve");
-        var at = plant.base.offset(x, 0, z);
-        for (var d : Direction.values()) plant.reserved.add(at.relative(d));
-        plant.reserved.add(at);
-        boots.add(new Boot(drum, shutoff, low, high, at));
-    }
-
-    /**
      * Drum {@code drum}'s body level held at {@code percent} of its height by what the plant's column takes: a controller box at the
      * offset ({@code x}, 0, {@code z}), cabled to the drum and the column. On by {@link #feedLevels}, once the column takes feed.
      */
@@ -714,10 +696,6 @@ public class HydroUnitRig {
         if (!fitted) {
             valves.forEach(this::fit);
             for (var l : levels) sensor(l.reading(), l.drum(), l.boot() ? "level_boot" : "level_body");
-            for (var b : boots) {
-                sensor(b.drum() + " boot", b.drum(), "level_boot");
-                YardKit.panel(plant, b.box(), Direction.NORTH, false);
-            }
             for (var l : feeds) {
                 sensor(l.drum() + " level", l.drum(), "level_body");
                 YardKit.panel(plant, l.box(), Direction.NORTH, false);
@@ -750,7 +728,6 @@ public class HydroUnitRig {
         }
         for (var l : levels) if (!wired(l.reading(), unit(l.drum()).controller(), valves.get(l.valve()).at())) return false;
         for (var l : feeds) if (!wired(l.drum() + " level", unit(l.drum()).controller(), l.box(), plant.column.origin())) return false;
-        for (var b : boots) if (!wired(b.drum() + " boot", unit(b.drum()).controller(), valves.get(b.shutoff()).at(), b.box())) return false;
         for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
         for (var r : refills)
             if (!wired(r.pressure(), unit(r.drum()).controller(), r.meter(), unit(r.compressor()).controller(), valves.get(r.valve()).at(), r.box())) return false;
@@ -875,18 +852,13 @@ public class HydroUnitRig {
                 kilogramsPerSecond, law.volumeTarget())), r.spec());
     }
 
-    /** The level loops and the boots' programs switched on, on their valves' own controllers and their boxes. */
+    /** The level loops switched on, on their valves' own controllers. */
     public void controls() {
         var dimension = plant.level.dimension().location().toString();
         for (var l : levels) {
             var v = valves.get(l.valve());
             long id = tools.id(v.at());
             YardKit.hosted(plant.world, id, v.at(), dimension, new ControlSettings(l.reading(), true, readings.get(l.reading()), id, Sensor.Unit.HEIGHT_PERCENT, l.percent(), ControlSettings.Action.OUTLET));
-        }
-        for (var b : boots) {
-            var box = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(b.box());
-            var draft = ControlExamples.drain(readings.get(b.drum() + " boot"), tools.id(valves.get(b.shutoff()).at()), b.low(), b.high());
-            YardKit.program(plant.world, box.identity(), ControlExamples.programFacts(draft, true));
         }
     }
 

@@ -1524,7 +1524,26 @@ exchanger the answer comes two scans later: a slow swing of the cascade.
 
 ### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
 
-**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in two runs of four. Built is form V, with which it passed twice ("Fault 9, form V").**
+**It passes whole on the batch's engine, with fault 9's form V built: fresh from cold through the feed outage, and the start and stand on 1,000 h old catalyst** (`1269e0c54`, one run each; form V had passed the outage three times before on two rigs).
+
+| Final rig, final engine | Fresh | 1,000 h old |
+|---|---|---|
+| Steady from tick; three good reports after | 30,082; 1,800 | 25,682; 3,000 |
+| Oil off to oil back; stands after | 1,200; 2,400 ticks | not run |
+| K-401 in the outage | never off its full flow | not run |
+| Hottest bed, D-401 | 405 °C, 320 °C | 405 °C, 331 °C |
+| Sulfur removed, vanadium removed (mark 75 %) | 97.5 to 97.9 %, 80 to 82 % at the stand; 94 %, 77 % after the outage | 95.1 to 95.7 %, 74.8 to 75.5 % |
+| Oils of the feed | 95.1 % | 99.1 % |
+
+On old catalyst vanadium stands on its mark: two of five reports miss it by 0.2 points.
+
+**The rig's last changes**
+- **Boots on level valves** (`HoldLaws.level`): both stand at 50.0 % in the start and the stand. XV-402, XV-406 and their boxes are gone, and with U-500's changed too the shutoff-valve form of `HydroUnitRig.boot`.
+- **Make-up on D-402's pressure and K-401's flow**, as U-300's: 0.594 kg/s at 144.5 bar, at most 2.4, 6 kg a bar, 125 s of hold-up. At the stand the purge is shut and the make-up 0.58 to 0.61. It does not bring the loop back by itself: without form V the same rig's outage failed (`boots-1`).
+- **Interlock** (`HydroResidueRig.interlock`), in the start as in the outage: the oil stops once the reactor's hydrogen is short for 300 ticks and runs once it has stood for 600. In no run did the hydrogen trip it.
+- **The bypass at half load is 10 kg/s, not 4.** At 4 feed 2 settles at 310 °C on old catalyst, outside the step's 274 ± 25; the runs before passed on its way through. Fresh catalyst starts 4,800 ticks sooner with it.
+
+**The runs before, on the way to form V**
 
 One tree (`494ede779`: the batch head `bc19cd015` and this rig), one run each, form R the only difference:
 
@@ -1542,7 +1561,7 @@ The last of them is the branch as it stands, `be70d6072`, without form R: it pas
 **Aged catalyst** (`review-hydro-residue-aged`, without form R): passes twice, on `494ede779` and on `be70d6072`, steady from ticks 29,082 and 28,882; hottest bed 402 and 405 °C, D-401 329 and 331 °C. In the first, sulfur removed 94.4 to 95.7 %, oils of the feed 98.6 to 99.1 %. **Vanadium removed is 71.6 to 76.3 % for a mark of 75 %**: 9 of its 13 reports
 miss it by up to 3.4 points, 2 of 5 in the second run by up to 1.4, and the pass is three good ones in a row. Fresh catalyst takes some 3,000 ticks from 67 % to its mark.
 
-- **The oil comes up with E-401's bypass on hand** (4, 14.5, 19, 21.5 and 24.6 kg/s at 50, 62.5, 75, 87.5 and 100 % of the oil), each step once feed 2 has stood within 25 K for 600 ticks. Then the loop takes over and brings feed 2 to 274 °C, where the bypass
+- **The oil comes up with E-401's bypass on hand** (10, 14.5, 19, 21.5 and 24.6 kg/s at 50, 4 at half load before, 62.5, 75, 87.5 and 100 % of the oil), each step once feed 2 has stood within 25 K for 600 ticks. Then the loop takes over and brings feed 2 to 274 °C, where the bypass
   stands at 23.9 to 24.6 kg/s, 26.1 on old catalyst. The start's hottest bed is 402 to 403 °C.
 - **Why on hand (fault 45).** More oil cools feed 2 by some 50 °C for 600 ticks and warms it after. The loop took the dip for its own answer, shut the bypass and came back too late. With the oil in one jump, in eighths, and in eighths that wait for a
   standing feed 2, beds ran to 438, 420, 430, 421 and 421 °C in five starts, while others of the same form passed. Logged: near its set the law reads -6 to -10 K per kg/s; after the oil's steps it held -50 for 2,400 ticks with feed 2 some 30 K too hot.
@@ -1552,7 +1571,7 @@ miss it by up to 3.4 points, 2 of 5 in the second run by up to 1.4, and the pass
 - **`e83fbe4bf`** stopped K-401 at the first oil when it was merged alone; on the batch head it does not. Which later commit cures it was not traced.
 - **Picks:** since `699256d14`, 847 names, 4,011 tests; since `c3af84b6b`, 601 names, 2,836 tests: only the two known reds failed
   (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`). The rig's last form, since the merge
-  `ed76b2f3b`: 35 names, all pass. The branch with the batch head merged (`be70d6072`), since `494ede779`: 1,116 names, all pass.
+  `ed76b2f3b`: 35 names, all pass. The branch with the batch head merged (`be70d6072`), since `494ede779`: 1,116 names, all pass. Fault 47 and the rig's changes, since `9543743f9`: 429 names, all pass; the bypass at half load, since `201fb53f5`: 37, all pass.
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
