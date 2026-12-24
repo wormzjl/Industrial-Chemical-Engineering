@@ -173,6 +173,14 @@ final class HydroControlsTest {
         assertEquals(List.of(), box.alarms());
     }
 
+    /** A pump whose oil cannot bring its reactor near the limit reads no reactor. */
+    @Test
+    void withNoBedThePumpHeedsTheHydrogenAndTheDrum() {
+        var draft = HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), null, null);
+        assertEquals("0001", new Box(draft).with(FLOW, 1).with(DRUM, 25).runs(ControlOutput.Kind.DRIVE_RUN, 4));
+        assertEquals("0000", new Box(draft).with(FLOW, 1).with(DRUM, 90).runs(ControlOutput.Kind.DRIVE_RUN, 4));
+    }
+
     @Test
     void withNoReadingThePumpStands() {
         for (var lost : List.of(FLOW, DRUM, HOT_WELL)) {

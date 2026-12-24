@@ -385,7 +385,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, makeup(), -104, 30);
         refillAlso(MAKEUP, CRACKER_COMPRESSOR, RECYCLE_2, CRACKER_VOLUME, CRACKER_DENSITY, CRACKER_HOLD_UP);
         // Oil on a bed without hydrogen turns to coke.
-        permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, TREATED, -124, TREATING + 14);
+        permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, TREATED, true, -124, TREATING + 14);
         permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, CRACKED, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);
         // With no oil R-502 takes its gas's heat, 460 °C: H-502 goes out with the oil's flow.
         fuel(GAS_HEATER, FUEL_SHUTOFF, "clean oil 2", FUEL_ON * CLEAN_KILOGRAMS, FUEL_OFF * CLEAN_KILOGRAMS, -120, 14);

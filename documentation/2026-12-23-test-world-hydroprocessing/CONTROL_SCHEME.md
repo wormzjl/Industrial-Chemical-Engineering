@@ -20,7 +20,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 
 | Pump or valve | Runs while | Set |
 |---|---|---|
-| P-301, P-401, P-501 (charge) | hydrogen to the first reactor stands ("hydrogen 2") | on 60 s over the high mark; off 60 s under it, or 20 s under the low one |
+| P-301, P-401, P-501 (charge) | hydrogen to the first reactor stands ("hydrogen 2") | on 60 s over the high mark; off 60 s under 5/6 of it (0.75 of the sheet's flow), or 20 s under the low one. With one mark for on and off U-300 cycled after an outage: hot recycle gas weighs less, 0.44 to 0.46 kg/s at the same volume (*measured*). |
 | | and no drum after it is nearly full: D-302 for P-301, D-502 for P-501 | off over 85 %, on again under 65 % (*choice*) |
 | | and no bed is near its limit: R-401 for P-401, R-501 for P-501 | off over 490 °C, on after 120 s (*choice*; the catalyst sinters over 500 °C) |
 | P-502 (clean oil to R-502) | "hydrogen 5" stands, D-504 is not nearly full, R-502 is under 490 °C; its flow holds D-502's level | as above |

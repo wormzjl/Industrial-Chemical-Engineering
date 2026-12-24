@@ -112,10 +112,10 @@ public abstract class HydroUnitRig {
 
     /**
      * What lets pump {@code pump} run ({@link HydroControls}), from a controller box: the hydrogen read on the pipe {@code meter} over and under its marks, kg/s, room in the
-     * drum {@code drum} behind it and the outlet of {@code reactor}, probed on the pipe {@code outlet} (all null: a low level permissive on the drum {@code holds} alone); {@code holds}: the drum
+     * drum {@code drum} behind it and the outlet of {@code reactor}, probed on the pipe {@code outlet} and stopping the pump where {@code bedStops} (all null: a low level permissive on the drum {@code holds} alone); {@code holds}: the drum
      * ahead of it, whose level its flow holds at {@code percent}, m³/s at most {@code most} (null: its flow is its page's own).
      */
-    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable BlockPos outlet, @Nullable String holds, double percent, double most, BlockPos box) {
+    private record Permit(String pump, @Nullable BlockPos meter, double high, double low, @Nullable String drum, @Nullable String reactor, @Nullable BlockPos outlet, boolean bedStops, @Nullable String holds, double percent, double most, BlockPos box) {
         String reading() {
             return pump + " hydrogen";
         }
@@ -593,21 +593,21 @@ public abstract class HydroUnitRig {
 
     /**
      * Oil pump {@code pump} runs while the hydrogen on the line {@code line} stands, over {@code high} kg/s and not under {@code low}, the drum
-     * {@code drum} behind it has room and {@code reactor} is not near its limit: {@link HydroControls#permissive}, on from the build. A flowmeter
+     * {@code drum} behind it has room and, where {@code bedStops}, {@code reactor} is not near its limit: {@link HydroControls#permissive}, on from the build. A flowmeter
      * near the line's start; a temperature probe near the start of {@code effluent}, the line from the reactor's outlet, as a reactor has no data socket for its thermowells; a controller box at the offset ({@code x}, 0, {@code z}). The flow it holds is its page's own ({@link #holds}).
      */
-    public void permissive(String pump, String line, double high, double low, String drum, String reactor, String effluent, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, sensed(effluent, true, "a probe"), null, 0, 0, box(x, z)));
+    public void permissive(String pump, String line, double high, double low, String drum, String reactor, String effluent, boolean bedStops, int x, int z) {
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, sensed(effluent, true, "a probe"), bedStops, null, 0, 0, box(x, z)));
     }
 
     /** The same, its flow holding the level of the drum {@code ahead} at {@code percent} of its height, at most {@code most} m³/s. */
     public void permissive(String pump, String line, double high, double low, String drum, String reactor, String effluent, String ahead, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, sensed(effluent, true, "a probe"), ahead, percent, most, box(x, z)));
+        permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, sensed(effluent, true, "a probe"), true, ahead, percent, most, box(x, z)));
     }
 
     /** Pump {@code pump} runs while the drum {@code drum} ahead of it holds liquid, its flow, at most {@code most} m³/s, holding that drum's level at {@code percent}: {@link HydroControls#lowLevel}. */
     public void lowLevel(String pump, String drum, double percent, double most, int x, int z) {
-        permits.add(new Permit(pump, null, 0, 0, null, null, null, drum, percent, most, box(x, z)));
+        permits.add(new Permit(pump, null, 0, 0, null, null, null, false, drum, percent, most, box(x, z)));
     }
 
     /** Fuel to the heater {@code heater} through {@code shutoff} while its coil's oil, read near the end of the line {@code line}, passes over {@code high} kg/s, none under {@code low}: {@link HydroControls#fuel}. */
@@ -632,7 +632,7 @@ public abstract class HydroUnitRig {
             long driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump()))).id();
             var holds = k.holds() == null ? null : new HydroControls.Holds(readings.get(k.holds() + " level"), k.percent(), k.most());
             program(k.box(), k.meter() == null ? HydroControls.lowLevel(k.pump(), driver, k.holds(), holds) : HydroControls.permissive(k.pump(), driver,
-                    new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), bed(k), holds), k.title());
+                    new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), k.bedStops() ? bed(k) : null, holds), k.title());
         }
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");
         for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(readings::get).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");

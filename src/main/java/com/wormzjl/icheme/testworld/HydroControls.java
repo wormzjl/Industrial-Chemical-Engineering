@@ -75,11 +75,11 @@ public final class HydroControls {
     }
 
     /**
-     * The permissive of oil pump {@code pump} on drive {@code driver}. It runs while the hydrogen {@code hydrogen} stands, no reactor of {@code bed} is
-     * near its limit and the drum {@code drum} has room; {@code holds}: its flow holds the level of the drum ahead of it (null: the flow is its page's).
+     * The permissive of oil pump {@code pump} on drive {@code driver}. It runs while the hydrogen {@code hydrogen} stands, the drum {@code drum} has
+     * room and the reactor {@code bed} is not near its limit (null: one whose oil cannot bring it there); {@code holds}: its flow holds the level of the drum ahead of it (null: the flow is its page's).
      * A thermowell reads nothing while nothing flows: it counts as cool until the hydrogen stands.
      */
-    static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, Bed bed, @Nullable Holds holds) {
+    static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds) {
         var s = new Sheet();
         s.size("flow", hydrogen.meter(), 0, 0);
         s.add(new Block.Constant("high", Dimension.MASS_FLOW, hydrogen.high()), 200, 40).add(new Block.Constant("scarce", Dimension.MASS_FLOW, SCARCE * hydrogen.high()), 200, 80)
@@ -91,16 +91,20 @@ public final class HydroControls {
                 .add(new Block.Or("off"), 680, 60, "short", "gone").add(new Block.Latch("hydrogen"), 800, 10, "stands", "off");
         s.add(new Block.Tag("level", drum.level(), Dimension.LEVEL_SHARE), 0, 200).add(new Block.Constant("full", Dimension.LEVEL_SHARE, (DRUM_FULL + DRUM_ROOM) / 2), 0, 245)
                 .add(new Compare("drum_full", Compare.Mode.ABOVE, (DRUM_FULL - DRUM_ROOM) / 2, false), 320, 210, "level", "full").add(new Block.Not("room"), 440, 210, "drum_full");
-        var hottest = s.hottest(bed.wells(), 0, 320);
-        s.add(new Block.Constant("cool", Dimension.TEMPERATURE, 293.15), 320, 420).add(new Block.Constant("most", Dimension.TEMPERATURE, BED_HOT), 560, 420)
-                .add(new Block.Select("bed"), 440, 330, "hydrogen", hottest, "cool").add(new Compare("too_hot", Compare.Mode.ABOVE, 0, false), 680, 340, "bed", "most")
-                .add(new Timer("hot", Timer.Mode.OFF_DELAY, BED_COOL), 800, 340, "too_hot").add(new Block.Not("bed_fit"), 920, 340, "hot");
-        s.add(new Block.And("oil_may"), 920, 60, "hydrogen", "room").add(new Block.And("run"), 1040, 90, "oil_may", "bed_fit")
-                .handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, "run");
+        s.add(new Block.And("oil_may"), 920, 60, "hydrogen", "room");
+        String run = "oil_may";
+        if (bed != null) {
+            var hottest = s.hottest(bed.wells(), 0, 320);
+            s.add(new Block.Constant("cool", Dimension.TEMPERATURE, 293.15), 320, 420).add(new Block.Constant("most", Dimension.TEMPERATURE, BED_HOT), 560, 420)
+                    .add(new Block.Select("bed"), 440, 330, "hydrogen", hottest, "cool").add(new Compare("too_hot", Compare.Mode.ABOVE, 0, false), 680, 340, "bed", "most")
+                    .add(new Timer("hot", Timer.Mode.OFF_DELAY, BED_COOL), 800, 340, "too_hot").add(new Block.Not("bed_fit"), 920, 340, "hot")
+                    .add(new Block.And("run"), 1040, 90, "oil_may", "bed_fit").add(new Block.Alarm("hot_alarm", STOPPED, "OIL OFF: BED HOT (" + bed.tag() + ")"), 920, 390, "hot");
+            run = "run";
+        }
+        s.handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, run);
         // The start is no fault: the hydrogen's alarm waits until it has stood once.
         s.lost("no_hydrogen", "hydrogen", "OIL OFF: NO HYDROGEN (" + pump + ")", 920, 150)
-                .add(new Block.Alarm("full_alarm", STOPPED, "OIL OFF: DRUM HIGH (" + drum.tag() + ")"), 440, 255, "drum_full")
-                .add(new Block.Alarm("hot_alarm", STOPPED, "OIL OFF: BED HOT (" + bed.tag() + ")"), 920, 390, "hot");
+                .add(new Block.Alarm("full_alarm", STOPPED, "OIL OFF: DRUM HIGH (" + drum.tag() + ")"), 440, 255, "drum_full");
         if (holds != null) s.holds(driver, holds, 480);
         return s.draft();
     }

@@ -62,7 +62,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 
 **It comes up by itself** (`HydroUnitRig.set`; owner, 2026-12-24: no scripted start). Once the engine has bound what was built (`ready()`; the column checked), everything goes in at one tick: the unit's own settings (`settings()`: catalyst, open supplies, coolers, purifiers, heaters), the level loops, every box's program, the compressors, the column's Start. What must wait for something waits by a control of the plant ([CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)):
 
-- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under it or 20 s under 0.5), the drum behind it has room (off over 85 %, on under 65 %) and the reactor is not hot (off over 490 °C at its outlet, on after 120 s under it). P-502's flow also holds the level of D-502.
+- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under 0.75 or 20 s under 0.5), the drum behind it has room (off over 85 %, on under 65 %) and, for P-401, P-501 and P-502, the reactor is not hot (off over 490 °C at its outlet, on after 120 s under it). P-502's flow also holds the level of D-502.
 - *P-402* runs while D-406 holds liquid, its flow holding that level.
 - *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
@@ -94,30 +94,29 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 
 | Batch | Proves |
 |---|---|
-| `review-hydro-rig` | U-300 with its stripper, and its high-pressure loop alone, stand joined and cabled; nothing starts |
-| `review-hydro-loop` | U-300's loop and reactor start, hold their sets for three reports, and come back from an outage of the feed and one of the wash water |
-| `review-hydro-diesel` | The same run on the whole unit, with the stripper's products |
-| `review-hydro-residue-rig` | U-400 stands joined and cabled, its reactor loaded with aged catalyst |
-| `review-hydro-residue-loop` | U-400's start up to its high-pressure loop on all of the oil; then K-401 stops and the plant's own interlock stops the oil |
-| `review-hydro-residue` | The whole U-400 holds its sets, and again after an outage of the feed |
-| `review-hydro-residue-aged` | The whole U-400 starts and holds its sets on 1,000 h old catalyst |
-| `review-hydro-cracker-rig` | U-500 stands joined and cabled, its controls take their settings, both reactors loaded |
-| `review-hydro-cracker-treating` | U-500's start up to the clean oil led off behind D-502, both loops on hydrogen |
-| `review-hydro-cracker-loops` | Both reactors on all of their oil, no column |
-| `review-hydro-cracker` | The whole U-500; then P-502 off (H-502 must go out by itself) and back |
+| `review-hydro-rig` | U-300 with its stripper, and its high-pressure loop alone, stand joined and cabled; nothing is set |
+| `review-hydro-loop` | U-300's loop and reactor come up, hold their sets for three reports, and come back from an outage of the hydrogen supply, of the feed and of the wash water |
+| `review-hydro-diesel` | The whole unit with the stripper's products; an outage of the hydrogen supply |
+| `review-hydro-residue-rig` | U-400 stands joined and cabled |
+| `review-hydro-residue` | The whole U-400; outages of the hydrogen supply and of the feed |
+| `review-hydro-residue-aged` | The whole U-400 on 1,000 h old catalyst |
+| `review-hydro-cracker-rig` | U-500 stands joined and cabled |
+| `review-hydro-cracker-loops` | Both reactors of U-500, no column |
+| `review-hydro-cracker` | The whole U-500; outages of the hydrogen supply and of P-502 (H-502 must go out by itself) |
 | `review-hydro-cracker-aged` | The whole U-500 on 1,000 h old catalyst |
-| `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once; the waiting units take few solves while the first starts |
-| `review-reaction-world` | The world's starts one after the other to their last step, no island held then |
+| `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; the idle units take few solves |
+| `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks, no island held then |
 
-The unit runs fail on a bed over 420 °C (not in `review-hydro-residue-loop` once K-401 stands), a low-pressure drum over its limit, oil that U-300's or U-400's interlock takes off with no outage, and reports that stay off the unit's sets (a held island and a mass balance that does not close among them). `AgedCatalyst` ages the catalyst on the stored sheet's streams.
+The unit runs only watch (`UnitRun`; an outage is the one thing they do to the plant). They log the tick at which each mark of the unit is first reached (`HydroUnitRig.marks`: hydrogen at each reactor, oil at its full rate, the column on its table, each product, the levels), the hottest bed, the oil pumps' stops, the compressors' least suction pressure and most power, each controller box's status where it changes, and every solve over 5 s. They fail on a bed over 500 °C, a low-pressure drum over its limit, a network held for 600 ticks, and reports that stay off the unit's sets. `AgedCatalyst` ages the catalyst on the stored sheet's streams.
 
 The column world's batches: `review-operation` (the crude unit), `review-vacuum` (the vacuum unit alone), `review-vacuum-use` (stopped, cut back and short of fuel, feed or motive steam in turn), `review-vacuum-ring` and `review-vacuum-screw` (on a vacuum pump) and `review-test-world` (both units as the world builds and starts them), all in `ColumnOperationReviewWorld`; `review-column-test-world` (the plant, from `tools/column-soak/`); `review-control-yard` (`ControlYardGameTests`, the station and the wall on the plant) and `control-example-1` to `-8` (`ControlExamplesGameTests`), which run only when named. The soaks of both worlds: [verification.md](verification.md#measurement-tools-beside-the-lane).
 
 ## Traps
 
 - A set point changed in a unit's class makes its sheet, its sizes and its case stale together. Correct them from the unit's test, not by hand.
-- Only the review runs call `HydroUnitRig.book()`. In the world's own start `crossing` reads the published flow and `sulfur` the unit's port instead.
-- A flowmeter counts along its pipe as the pipe was laid. `arm` and `interlocked` therefore set a limit below zero where the stream reads below zero.
-- The review runs are `paced`: each tick waits for the solves. The world's own starts are not.
+- Only the review runs call `HydroUnitRig.book()`. In the world itself `crossing` reads the published flow and `sulfur` the unit's port instead.
+- A flowmeter counts along its pipe as the pipe was laid, so it may read a stream below zero: every program compares a flow's size.
+- A rebuilt network gives no reading until it has solved, and a program that reads it takes its fail action for that scan.
+- The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
 **Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
