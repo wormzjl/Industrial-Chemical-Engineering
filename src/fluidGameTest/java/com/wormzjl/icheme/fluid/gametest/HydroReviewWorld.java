@@ -44,7 +44,7 @@ public final class HydroReviewWorld {
     /** The whole unit, the stripper on the flashed oil: the hydrogen supply off and back. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-diesel")
     public static void theDieselUnitRuns(GameTestHelper helper) {
-        if (!ReviewBatch.skipped(helper, "review-hydro-diesel")) UnitRun.run(helper, () -> new Diesel(built(helper, true), HydroUnit.MAKEUP));
+        if (!ReviewBatch.skipped(helper, "review-hydro-diesel")) UnitRun.run(helper, () -> new Diesel(built(helper, true), HydroUnit.MAKEUP, HydroUnit.FEED));
     }
 
     private static HydroDieselRig built(GameTestHelper helper, boolean stripper) {

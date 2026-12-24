@@ -207,10 +207,10 @@ abstract class UnitRun<R extends HydroUnitRig> {
         }
         var stuck = rig.tools.heldIslands();
         keep(now, stuck);
-        // An outage's first solves are its hardest: the save ahead of each, for a replay of the one that takes too long.
-        if (phase % 2 == 1 && now - begun <= FIRST && now >= saveAt) {
+        // The first solves of an outage and of the supply's return are the hardest: the save ahead of each, for a replay of the one that takes too long.
+        if (phase > 0 && now - begun <= (phase % 2 == 1 ? FIRST : RETURN) && now >= saveAt) {
             saveAt = now + 100;
-            save(now, "the outage's start");
+            save(now, phase % 2 == 1 ? "the outage's start" : "the supply's return");
         }
         if (stuck.isEmpty()) free = now;
         else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
@@ -220,8 +220,8 @@ abstract class UnitRun<R extends HydroUnitRig> {
     private static final int KEPT = 6;
     private final java.util.Set<String> met = new java.util.HashSet<>();
     private int kept;
-    /** The ticks of an outage whose world is saved every 100, and when next. */
-    private static final int FIRST = 500;
+    /** The ticks of an outage, and of its supply's return, whose world is saved every 100, and when next. */
+    private static final int FIRST = 500, RETURN = 1000;
     private long saveAt;
 
     /** The world's save as a network of {@code stuck} goes held, for a replay of its solve: the folder {@code holds/} of the run's own. */

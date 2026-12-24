@@ -18,8 +18,8 @@ import java.util.TreeMap;
 
 /** What the reviews of a unit of the reaction test world read and count on its rig, and the switch of an oil pump's box: nothing the game itself asks for. */
 final class RigWatch {
-    /** A solve that took a worker 5 s or more: its network and its nodes, the tick it solved to, its time, s, and whether it was accepted. */
-    record Slow(long network, int nodes, long tick, double seconds, boolean accepted) {
+    /** A solve that took a worker 5 s or more: its network and its nodes, the tick it solved to, its time, s, whether it was accepted, and then its steps taken and refused (-1 where it was not). */
+    record Slow(long network, int nodes, long tick, double seconds, boolean accepted, int taken, int refused) {
     }
 
     private static final long SLOW = 5_000_000_000L;
@@ -49,11 +49,12 @@ final class RigWatch {
                 continue;
             }
             n[0]++;
-            if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted()));
+            int taken = -1, refused = -1;
             if (m.accepted() && s.lastResult().isPresent()) {
-                n[1] += s.lastResult().get().acceptedSubsteps();
-                n[2] += s.lastResult().get().rejectedSubsteps();
+                n[1] += taken = s.lastResult().get().acceptedSubsteps();
+                n[2] += refused = s.lastResult().get().rejectedSubsteps();
             }
+            if (m.workerNanos() >= SLOW) slow.add(new Slow(s.id(), s.graph().reservoirs().size(), m.endTick(), m.workerNanos() / 1e9, m.accepted(), taken, refused));
         }
     }
 

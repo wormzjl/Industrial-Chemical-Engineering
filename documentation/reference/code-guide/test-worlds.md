@@ -100,7 +100,7 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 |---|---|
 | `review-hydro-rig` | U-300 with its stripper, and its high-pressure loop alone, stand joined and cabled; nothing is set |
 | `review-hydro-loop` | U-300's loop and reactor come up, hold their sets for three reports, and come back from an outage of the hydrogen supply, of the feed and of the wash water |
-| `review-hydro-diesel` | The whole unit with the stripper's products; an outage of the hydrogen supply |
+| `review-hydro-diesel` | The whole unit with the stripper's products; outages of the hydrogen supply and of the feed |
 | `review-hydro-residue-rig` | U-400 stands joined and cabled |
 | `review-hydro-residue` | The whole U-400; outages of the hydrogen supply and of the feed |
 | `review-hydro-residue-aged` | The whole U-400 on 1,000 h old catalyst |
@@ -111,7 +111,7 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 | `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; the idle units take few solves |
 | `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks, no island held then |
 
-The unit runs only watch (`UnitRun`; an outage is the one thing they do to the plant). They log the tick at which each mark of the unit is first reached (`HydroUnitRig.marks`: hydrogen at each reactor, oil at its full rate, the column on its table, each product, the levels), the hottest bed, the oil pumps' stops, the compressors' least suction pressure and most power, each controller box's status where it changes, and every solve over 5 s. They fail on a bed over 500 °C, a low-pressure drum over its limit, a network held for 600 ticks, and reports that stay off the unit's sets. `AgedCatalyst` ages the catalyst on the stored sheet's streams.
+The unit runs only watch (`UnitRun`; an outage is the one thing they do to the plant). They log the tick at which each mark of the unit is first reached (`HydroUnitRig.marks`: hydrogen at each reactor, oil at its full rate, the column on its table, each product, the levels), the hottest bed, the oil pumps' stops, the compressors' least suction pressure and most power, each controller box's status where it changes, and every solve over 5 s with its steps taken and refused. They save the world every 100 ticks in the first 500 of an outage and the first 1,000 after the supply returns (`run/review-world/holds/<unit>-<tick>/data`). They fail on a bed over 500 °C, a low-pressure drum over its limit, a network held for 600 ticks, and reports that stay off the unit's sets. `AgedCatalyst` ages the catalyst on the stored sheet's streams.
 
 The column world's batches: `review-operation` (the crude unit), `review-vacuum` (the vacuum unit alone), `review-vacuum-use` (stopped, cut back and short of fuel, feed or motive steam in turn), `review-vacuum-ring` and `review-vacuum-screw` (on a vacuum pump) and `review-test-world` (both units as the world builds and starts them; it fails where a controller box's alarm sounds on the way or any alarm stands at the end), all in `ColumnOperationReviewWorld`; `review-column-test-world` (the plant, from `tools/column-soak/`); `review-control-yard` (`ControlYardGameTests`, the station and the wall on the plant) and `control-example-1` to `-8` (`ControlExamplesGameTests`), which run only when named. The soaks of both worlds: [verification.md](verification.md#measurement-tools-beside-the-lane).
 
