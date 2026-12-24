@@ -1434,6 +1434,9 @@ The column test world's two units together: 1,809 samples (stored). So U-300 alo
 3. **A solve's cost, cut by 36 % (fault 40).** In 12,000 ticks 1,174 slices took 3,282 steps, and with them:
    - 10,702 flashes asking whether a fitting's mixture brings a phase it lacks. None did. A mixture within a thousandth of its seed, compound by compound (one part in a million of the moles aside) and
      in its heat, is not asked (`StartSeeds.near`): 980 are left. A phase so small a move brings is found where the pass checks its phases, as before.
+     Where that pass refuses the phase it proposed, the interval's next step asks (`PassiveStepSolver.phaseRefused`): in coking seed 118 a fitting on its phase line was
+     refused the same phase in every step, 3,833 times, and the seed took 159 s (run alone); with the question asked once more it takes 25 s, 6 phase trials, 30,669 Newton
+     iterations for 160,562 (27 to 62 s in the stored runs before the change).
    - Some 4,800 heat curves of twenty flashes each, one a step for each side, because each step ends on a new state of the same stream. A curve now serves the interval while its stream stands
      (1e-5 of the mass shares, 1e-4 of the pressure, 5 K); an interval's first curve is always the committed state's. The step also reads the heat on the curve its slice was planned on, and both
      sides of an exchanger take one curve for one stream (`SharedCurves`): 2,000 are left.
