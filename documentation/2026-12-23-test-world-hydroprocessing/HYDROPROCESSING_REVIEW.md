@@ -1513,7 +1513,7 @@ exchanger the answer comes two scans later: a slow swing of the cascade.
 
 ### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
 
-**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in one run of three. Form R waits for the owner (D46).**
+**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in two runs of four. Form R waits for the owner (D46).**
 
 One tree (`494ede779`: the batch head `bc19cd015` and this rig), one run each, form R the only difference:
 
@@ -1525,22 +1525,23 @@ One tree (`494ede779`: the batch head `bc19cd015` and this rig), one run each, f
 | Lowest D-402 in the outage | 137.5 bar | 137.5 bar |
 | Hottest bed, D-401, D-403, D-404 at any time | 403 °C, 319 °C, 6.00, 6.00 bar | 405 °C, 320 °C, 6.00, 6.00 bar |
 
-All outage runs with the rig's interlock, on three trees: without form R the loop came back in 1 of 3 (after 4,500 ticks; the other two never), with form R in 2 of 2.
+All outage runs with the rig's interlock, on four trees: without form R the loop came back in 2 of 4 (after 4,500 and 4,900 ticks at most; the other two never in 24,000), with form R in 2 of 2.
+The last of them is the branch as it stands, `be70d6072`, without form R: it passes whole, the hottest bed 404 °C.
 
-**Aged catalyst** (`review-hydro-residue-aged`, without form R): passes, steady from tick 29,082; hottest bed 402 °C, D-401 329 °C. Sulfur removed 94.4 to 95.7 %, oils of the feed 98.6 to 99.1 %. **Vanadium removed is 71.6 to 76.3 % for a mark of 75 %**: 9 of 13 reports
-miss it by up to 3.4 points, and the pass is three good ones in a row. Fresh catalyst takes some 3,000 ticks from 67 % to its mark.
+**Aged catalyst** (`review-hydro-residue-aged`, without form R): passes twice, on `494ede779` and on `be70d6072`, steady from ticks 29,082 and 28,882; hottest bed 402 and 405 °C, D-401 329 and 331 °C. In the first, sulfur removed 94.4 to 95.7 %, oils of the feed 98.6 to 99.1 %. **Vanadium removed is 71.6 to 76.3 % for a mark of 75 %**: 9 of its 13 reports
+miss it by up to 3.4 points, 2 of 5 in the second run by up to 1.4, and the pass is three good ones in a row. Fresh catalyst takes some 3,000 ticks from 67 % to its mark.
 
 - **The oil comes up with E-401's bypass on hand** (4, 14.5, 19, 21.5 and 24.6 kg/s at 50, 62.5, 75, 87.5 and 100 % of the oil), each step once feed 2 has stood within 25 K for 600 ticks. Then the loop takes over and brings feed 2 to 274 °C, where the bypass
   stands at 23.9 to 24.6 kg/s, 26.1 on old catalyst. The start's hottest bed is 402 to 403 °C.
 - **Why on hand (fault 45).** More oil cools feed 2 by some 50 °C for 600 ticks and warms it after. The loop took the dip for its own answer, shut the bypass and came back too late. With the oil in one jump, in eighths, and in eighths that wait for a
   standing feed 2, beds ran to 438, 420, 430, 421 and 421 °C in five starts, while others of the same form passed. Logged: near its set the law reads -6 to -10 K per kg/s; after the oil's steps it held -50 for 2,400 ticks with feed 2 some 30 K too hot.
-- **Taking over.** `SearchLaw` starts in the middle of its range, not where its valve stands. The rig gives it a range centred on the hand setting first (`HydroUnitRig.takeOver`), then 0 to 27. A player who switches such a loop on gets the jump.
+- **Taking over.** The loop starts from the flow its valve passes (fault 48); on `494ede779` the rig still did that itself.
 - **The range ends at 27 kg/s,** what the valve passes wide open (27 to 29). With 31 the loop had to come back through flows that move nothing: feed 2 stood 16 to 20 K low for 4,000 ticks.
 - **Interlock.** The oil returns once the loop has given its hydrogen for 600 ticks. One tick's surge let it back before, and a bed ran to 425 °C.
 - **`e83fbe4bf`** stopped K-401 at the first oil when it was merged alone; on the batch head it does not. Which later commit cures it was not traced.
 - **Picks:** since `699256d14`, 847 names, 4,011 tests; since `c3af84b6b`, 601 names, 2,836 tests: only the two known reds failed
   (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`). The rig's last form, since the merge
-  `ed76b2f3b`: 35 names, all pass. The merge itself was not picked.
+  `ed76b2f3b`: 35 names, all pass. The branch with the batch head merged (`be70d6072`), since `494ede779`: 1,116 names, all pass.
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
