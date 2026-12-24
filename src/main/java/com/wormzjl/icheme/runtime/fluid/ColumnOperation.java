@@ -504,16 +504,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * A running unit's run: its saved engine state where it holds one this world can use (the network's axis, an outlet for
-     * every product), so a reload takes no solve; otherwise a start. The cycles keep their grid, staggered by the identity.
+     * every product), so a reload takes no solve; otherwise a start. The cycles keep the grid of every unit ({@link PortAccounts#cycleAfter}).
      */
     private Run restore(ColumnUnit u) {
-        var r=new Run(u.id(),firstCycle(u.id()));var s=u.state();
+        var r=new Run(u.id(),PortAccounts.cycleAfter(coordinator.now()));var s=u.state();
         if(s==null||!s.table().axis().equals(axis)||missingStation(u,s.table())!=null)return r;
         r.table=s.table();r.enthalpy=s.enthalpy();r.tableTick=s.tableTick();r.applied=s.applied();r.solvedCondenser=s.solvedCondenser();publish(r,List.of(),null);
         r.lastSolve=s.tableTick();r.probes=s.probes();r.rebuildProbes=s.probes()==null;
         // The draw curves are not saved (D6): a unit whose pumparounds have cooler sides solves once to sample them.
         for(var utility:utilities(u))if(utility.kind()==Utility.Kind.PUMPAROUND&&!sideList(u,utility).isEmpty())r.rebuildProbes=true;
-        for(var l:s.levels())r.levels.computeIfAbsent(l.device(),d->new ArrayDeque<>()).addLast(new Level(l.tick(),l.held(),l.rate(),l.molarMass()));
+        long last=Long.MIN_VALUE;
+        for(var l:s.levels()){r.levels.computeIfAbsent(l.device(),d->new ArrayDeque<>()).addLast(new Level(l.tick(),l.held(),l.rate(),l.molarMass()));last=Math.max(last,l.tick());}
+        // Each cycle logs its levels, so the last one's tick says which cycle is next: one that was due when the world was saved runs.
+        if(last!=Long.MIN_VALUE)r.nextCycle=PortAccounts.cycleAt(last+CYCLE_TICKS);
         for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),c.solids(),AccountTags.onAxis(c.tags(),tags)));
         return r;
     }
@@ -541,11 +544,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private long readFrom(long device) {
         Long owner=registry.owner(device);var island=owner==null?null:coordinator.islands.get(owner);
         return island==null?Long.MAX_VALUE:island.clock.committedTick()-fence();
-    }
-    /** A unit's first cycle: the next multiple of the cycle after now, staggered by its identity. */
-    private long firstCycle(long unit) {
-        long now=coordinator.now();long offset=Math.floorMod(unit*37,CYCLE_TICKS);
-        long base=now-Math.floorMod(now-offset,CYCLE_TICKS);return base<=now?base+CYCLE_TICKS:base;
     }
     /** The run of unit {@code unit}, or null. */
     Run run(long unit){return runs.get(unit);}

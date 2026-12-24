@@ -110,7 +110,7 @@ Under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 
 | Constant | Value | File |
 |---|---|---|
-| `CYCLE_TICKS` | 100 (5 s), staggered by the unit's identity | `BoilerOperation`, `TowerCut` |
+| `CYCLE_TICKS` | 100 (5 s), on the one grid of every unit | `BoilerOperation`, `TowerCut` |
 | `FEED_TEMPERATURE` | 378.15 K | `BoilerLaws` |
 | `TDS_DEFAULT`, `TDS_MIN`, `TDS_MAX` | 3000, 500, 5000 mg/kg (drum) | `BoilerLaws` |
 | `HIGH_FACTOR` | `P_high` = 1.1 × the stored set: the feed void, `DRUM_PRESSURE_HIGH` | `BoilerLaws` |

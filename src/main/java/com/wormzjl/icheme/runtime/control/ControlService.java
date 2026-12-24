@@ -1684,6 +1684,7 @@ public final class ControlService {
         }
         if (cadence) {
             plans.retain(running);
+            for (var panel : facts.panels()) if (panel.program() != null && !running.contains(panel.id())) facts.stopped(panel.id());
             // A box that does not run raises no alarm (brief 15).
             law.retainRaised(running);
         }

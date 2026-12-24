@@ -132,6 +132,27 @@ class TagTransportTest {
         System.out.println("TAG_COUNTERS case3 passes=" + counts[0] + " factorizations=" + counts[1] + " solves=" + counts[2]);
     }
 
+    /** A fill: the fitting of a dead branch between the line and a valve set to 0 holds the line's contents, not those of the supply behind the valve. */
+    @Test void aDeadBranchIsFilledWithNoContentsFromBehindAShutValve() {
+        var crude = vessel(350, 5e5, .9, 0);
+        var moles = new PassiveNetwork.Reservoir(1, 0, crude, NodeKind.GENERATOR).inventory().moles();
+        java.util.function.BiFunction<Long, Double, PassiveNetwork.Reservoir> supply = (id, factor) -> new PassiveNetwork.Reservoir(id, 0, crude, NodeKind.GENERATOR,
+                new PassiveNetwork.Reservoir(id, 0, crude, NodeKind.GENERATOR).inventory().withTags(scaled(moles, "sulfur", factor)));
+        var ambient = NetworkReduction.ambient(MODEL);
+        var graph = new PassiveNetwork(List.of(supply.apply(1L, 1.0), new PassiveNetwork.Reservoir(2, 0, ambient, NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, MODEL.initialNitrogenCharge(1, 350, 101325, NOOP), NodeKind.VOID),
+                new PassiveNetwork.Reservoir(4, 0, ambient, NodeKind.JUNCTION), supply.apply(5L, 7.0)),
+                List.of(new PassiveNetwork.Pipe(11, 0, 1, LINE), new PassiveNetwork.Pipe(12, 1, 2, LINE), new PassiveNetwork.Pipe(13, 1, 3, LINE),
+                        new PassiveNetwork.Pipe(14, 4, 3, LINE, new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, 0, new UUID(5, 1), 1))));
+        var filled = PassiveNetwork.mintJunctions(graph, MODEL);
+        int sulfur = tag("sulfur");
+        for (int i : new int[] {1, 3}) {
+            var node = filled.reservoirs().get(i);
+            assertFalse(node.inventory().placeholder());
+            double normal = tags.defaults(node.inventory().moles()).total(sulfur);
+            assertEquals(1, of(node, tags).total(sulfur) / normal, 1e-9, "fitting " + node.id());
+        }
+    }
+
     // 4.
     @Test void aGasPortCarriesBoundTagsWithTheVapourAndNoDissolvedOne() {
         var donor = vessel(420, 2e5, .3, 0);

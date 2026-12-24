@@ -2745,8 +2745,9 @@ public final class PassiveStepSolver {
     private static final System.Logger LOGGER=System.getLogger(PassiveStepSolver.class.getName());
     /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
      * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}).
-     * {@code flows}: the balance's flow on every connection, kg/s, NaN where its coupled set never converged. */
-    record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders,double[] flows){}
+     * {@code flows}: the balance's flow on every connection, kg/s, NaN where its coupled set never converged. {@code shut}: the
+     * connections nothing comes through ({@link DeviceModes#shut}). */
+    record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders,double[] flows,boolean[] shut){}
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
      * Round 0's seed is a start for the balance's pressures, not an answer: a junction nothing reaches keeps the state it was
@@ -2818,7 +2819,7 @@ public final class PassiveStepSolver {
             if(at!=null&&at!=own)at=at.withSolidState(own.solids(),own.solidMoments());
             states.add(at==null?own:at);
         }
-        return new Mint(states,placeholders,flows);
+        return new Mint(states,placeholders,flows,devices.shut(built));
     }
     /** Writes to {@code flows} what {@code start} carries on each connection whose sets converged. */
     private static void balancedFlows(BalanceStart.Start start,double[] flows){for(int e=0;e<flows.length;e++)if(start.balanced()[e])flows[e]=start.transported()[e];}

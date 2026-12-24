@@ -133,7 +133,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                 if(marked==null)marked=new ArrayList<>(sized.reservoirs);
                 var n=sized.reservoirs.get(i);marked.set(i,new Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withPlaceholder(true)));
             }
-            return TagTransport.minted(model,graph,marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers),mint.flows());
+            return TagTransport.minted(model,graph,marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers),mint.flows(),mint.shut());
         }
         return graph;
     }

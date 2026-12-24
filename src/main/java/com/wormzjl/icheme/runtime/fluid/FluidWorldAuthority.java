@@ -2877,7 +2877,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public InstrumentReading instrumentPipeReading(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;var r=registrations().get(id);if(r==null)return null;var last=runtime.coordinator().lastResult(owner);if(last.isEmpty())return null;
         for(var observed:last.get().observations())for(var sample:observed.flowSamples())if(sample.host()==id)
             return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow(),observed.density()>0?observed.density():Double.NaN);
+        if(r.device().actuator()){var own=atInlet(last.get(),id);if(own!=null)return own;}
         for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0,observed.density()>0?observed.density():Double.NaN);}return null;}
+    /** A valve or a mover {@code id} is read at its own inlet, on the pipe that leaves it: the runs beside it are stated either way. Null where {@code last} moved none. */
+    static InstrumentReading atInlet(com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result last,long id) {
+        var graph=last.graph();
+        for(var pipe:graph.pipes()) {
+            var inlet=graph.reservoirs().get(pipe.first());if(inlet.id()!=id||pipe.control() instanceof FlowControl.Passive)continue;
+            for(var observed:last.observations())if(observed.pipe()==pipe.id()) {
+                boolean dense=observed.density()>0;double flow=observed.massFlow();
+                return new InstrumentReading(inlet.state().pressure(),observed.temperature(),observed.flowing(),flow,dense?flow/observed.density():0,dense?observed.density():Double.NaN);
+            }
+        }
+        return null;
+    }
     /** The volume actuator {@code id}'s controlled pipes carried, as its island booked it, through the tick a view shows; null
      * where none is booked (IslandCoordinator.transported). A read of cached state: it never wakes or advances an island. */
     public IslandCoordinator.Transported transported(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;return runtime.coordinator().transported(owner,id).orElse(null);}

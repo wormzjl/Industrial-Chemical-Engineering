@@ -2033,3 +2033,73 @@ U-400's column before is its last run before the batch head was merged (`1269e0c
 `review-reaction-build` passes: 25, 36 and 49 sockets, none unbound. Picks since `e66211236`: 622 classes, all pass.
 
 **Not run:** U-500, whose rig has no interlock yet; the starts of all three units together; the messages as a player sees them.
+
+## Second review of the merged diff (2026-12-24, `59f285d74` to `e66211236` and `testworld/`, by reading)
+
+Four areas (test world; control and screens; the residue unit; network), each read by one reviewer and its findings by a second one who tried to refute them: 22 findings, all confirmed, one of them high, nine medium. None loses mass, energy or a fact.
+The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in their sections.
+
+| Found | Done |
+|---|---|
+| **High.** A hold on automatic took the plan in force of its handle whatever quantity that plan was in: a pressure hold on a valve under a flow plan started at the flow's number, in pascals | The plan counts only where it is for this very handle (`ControlLaw.standing`). Without one: the handle's own set (a heat side's trim, a reactor's quench, a mover's flow, a column's saved set point), else its last output, else the middle |
+| A valve or a mover without a flow sample of its own was read on the fitting's side the build order gave: a flow with the wrong sign, or the pressure behind the valve. The engine's own valve and pump loops on `main` read the same | Flow as it passes, pressure before it (`FluidWorldAuthority.atInlet`) |
+| A hold lost its state at every change of its program's switch, also when only another block changed; a hold whose handle was reserved, or whose program did not run, went on from what it had learned before | Its state goes where its handle or its quantity changed (`ControlFacts.retainCells`), and it starts anew after a time in which it did not run (`stopped`, `ProgramRun`). The last output stays |
+| A hold that took over read as CONTROLLING before its first move had an answer, so a slow loop could be judged at rest | SETTLING until a real move is answered |
+| A full fitting (form V) was judged on the state of the pass, not on the one the step began with, so a later pass could ask for another emptying | The step's start state |
+| A dead branch was filled from behind a valve that is shut or a check valve that does not let it pass; its contents (sulfur, salt) came from there as well | Both fills pass a connection only in a direction it lets (`BalanceStart.sweepNeighbours`, `TagTransport.minted`) |
+| The station's forced chunks of one world stood in the next world opened in the same game | Let go when the server stops |
+| The purifier's screen gave its off gas pressure as a fixed figure; it is calculated | Among the readings |
+| One comment stated what no longer holds | Restated |
+
+**Results that moved.** Four expectations in `ProgramRunTest` (a hold's first scan reads SETTLING, was CONTROLLING). No number.
+**Tests:** `ValveReadingTest` (new), `ProgramEditTest`, `ProgramRunTest`, `CoupledSetsTest`, `FittingVolumeTest`, `TagTransportTest`, `PurifierUnitTest`.
+
+## One rhythm for all units (P8, 2026-12-24)
+
+- **What should happen:** a line between two units that both stand comes to rest, and costs nothing until one of them moves.
+- **What the code did:** each unit ran its 5 s cycle at a tick of its own, spread by its number. A line's solve ends at every cycle of the units it joins, so a line between two units was solved twice a cycle, over 14 s and 6 s for example.
+  No solve could repeat the one before, so such a line never came to rest.
+- **Change** (`PortAccounts.cycleAfter`): every unit's cycles stand on the multiples of 5 s. A unit saved on another tick goes on at the next one of the grid (`cycleAt`). The spread was there to divide the server's work: that is
+  8 % less here, as fewer solves end.
+- **Measured** (U-300 and U-400 side by side, both started, then 12,000 ticks; other builds beside):
+
+| | Spread | One rhythm |
+|---|---|---|
+| Wall time | 50 s | 27 s |
+| Samples on the solver threads | 4,040 | 2,631 |
+| Samples on the server thread | 321 | 296 |
+| CPU time of U-400's hydrogen loop | 27.6 s | 18.9 s |
+| CPU time of U-300's hydrogen loop | 10.9 s | 5.6 s |
+| Networks held | 0 | 0 |
+
+- **The shared tick** (both units started, then 3,000 ticks at the clock's pace, `soak-beat.csv`; the server thread's time in the mod's part of a tick, by the tick's place in the 5 s): the tick on which every unit cycles takes 4.5 ms, at most
+  6.3 ms, of a tick's 50. It is not the longest: at 11.9 ms, at most 18.2, that is the tick which publishes the readings of U-400's hydrogen loop. A network's devices are presented together, each at its own place in the 5 s; this is as on `main`,
+  and grows with the network. All ticks of a cycle together take 42 ms of 5,000.
+- **Found with it, fixed:** a column did not save which cycle comes next. Loaded, it took the first one after the load, so a world saved while a cycle waited for its lines lost that cycle's products and duties. It reads the next cycle off
+  its last logged levels now (`ColumnOperation.restore`); no saved field is new. Before, one save tick in some hundred could hit it.
+- **Results that moved:** the tick of a unit's cycle, so a transient's numbers. One pin: the cracking heat of the 700 K sump, 6.402096571e5 to 6.402459866e5 J/kg (+0.006 %; `ColumnTagsTest`). `EventPathWorld.assertKeptUp` allows a slice due at the very tick it
+  looks at; the boiler's window in `ColumnRunTest` ends after a cycle, not on its tick.
+- **Tests:** `ColumnTagsTest.aCycleDueAtTheSaveRunsAfterTheLoad` (new). The affected classes ran once (4,586 and 141 tests): four failed, all four from this change, and pass now.
+
+## The phase check of a split asks once (P8, 2026-12-24)
+
+- **What should happen:** a mixture that has split is checked for a phase that is missing. Phases in equilibrium share one tangent plane, so there is one question to ask.
+- **What the code did:** it asked each of the two or three phases, with three to nine searches in all. Most of them ended at one of the other phases, converged to 1e-10, and the search from pure water ran anew for each phase. This took 31 % of a solve of
+  U-400's hydrogen loop.
+- **Change** (`TangentPlaneStability.product`): a search that comes to another phase of the split ends there, as one that comes back to its own phase always did; the searches from pure compounds run for the first phase only; the check ends at the first proof.
+- **Results that moved: none.** The 429 recorded answers of the equilibrium engine are the same to the bit, but for the check's own distance, exactly 0 now where it was round-off under 5e-11. Both units' loops solve to the same bits. The recorded
+  evaluations of the mixture fall by 22 % and their derivatives by 49 %.
+- **Measured** on the settled loops, the same solve again and again, old and new side by side: U-400's 153 ms and 132 ms, U-300's 52 ms and 42 ms.
+- **Tried and taken back:** the mixing rule's classical sums compound by compound, for the processor's vector unit: the same bits, no faster; that loop is 2 % of a solve.
+- **What keeps the big loops awake now** (the soak's log): the units settle. The feeds' temperature creeps by some 5e-5 of its scale an interval, and a loop that could rest is woken by it one interval later. That is a change a resting network must not hide.
+- **Tests:** `TangentPlaneStabilityTest.aProductsTestEndsAtTheOtherProduct` (new); `EngineDigestTest`'s two references are recorded anew.
+
+## Fault 52, fixed: a reactor's quench ended for good
+
+- **What should happen:** the quench enters below the first bed, so its port never stands at a higher pressure than the feed's.
+- **What the code did (measured on U-500's R-501 by its thread, two runs of three):** the bed's drop fell a little as the oil warmed. Each port kept a pressure of its own in steps of 0.2 bar: the feed's and the hydrogen's came down from 136.2 to 135.8 bar, the
+  quench's stayed at 136.0. The compressor's header followed the feed to 135.87 bar; the quench went from 0.94 kg/s to none and never came back.
+- **Fix** (`ReactorCut.inletPressure`): the three inlets move together. When one of them is 0.2 bar off its drop, all go to their own true drop of the same cycle, not rounded. Each island still plans its own port: one that has moved stands at its
+  drop, which tells the others to follow, so nothing new is saved and the order of the islands does not matter.
+- **Results that move:** an inlet's pressure, within the band of 0.2 bar round its drop as before.
+- **Tests:** `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit` now also on the way down: feed and hydrogen at one pressure, the quench under them at every cycle.

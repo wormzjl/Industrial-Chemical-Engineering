@@ -123,9 +123,9 @@ public record FluidDeviceSpec(double volume,double temperature,double pressure,d
      * <li>the thermowells: each one's zone (from 0, top first) and its depth below that zone's top, m;</li>
      * <li>the player's sets: the outlet pressure, Pa absolute (0: none, the vessel takes nothing), each distributor's quench
      * flow set, kg/s;</li>
-     * <li>the port pressure steps a compile starts from, Pa over the outlet set, each a whole number of
-     * {@link ReactorCut#STEP}: the feed and hydrogen ports' ({@code inletStep}, the bed's pressure drop) and the quench port's
-     * ({@code quenchStep}, the drop below the first injecting distributor). The step in force is the port node's pressure, moved
+     * <li>the port pressures a compile starts from, Pa over the outlet set: the feed and hydrogen ports' ({@code inletStep}, the
+     * bed's pressure drop) and the quench port's ({@code quenchStep}, the drop below the first injecting distributor). The
+     * drop in force is the port node's pressure, moved
      * with the slice's plan ({@link ReactorCut#inletPressure}); nothing writes these since batch 2026-12-23-test-world-hydroprocessing.</li>
      * </ul>
      */

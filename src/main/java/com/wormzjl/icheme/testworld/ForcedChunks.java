@@ -16,7 +16,7 @@ import java.util.WeakHashMap;
  * The test world's one ledger of forced chunks: each claim has an owner (a plant's builder, the plant's start, the control
  * yard), and a chunk is un-forced only when its last owner lets go, so one owner's end never unloads a chunk another still
  * works in. A claim forces its chunks every time (a test may have un-forced one by hand); a release un-forces only the
- * chunks no other owner holds. One ledger per level, dropped with the level.
+ * chunks no other owner holds. One ledger per level, dropped when its server stops ({@link #forget}): an owner holds its level.
  */
 public final class ForcedChunks {
     private ForcedChunks() {}
@@ -48,6 +48,11 @@ public final class ForcedChunks {
         var ledger = LEDGERS.get(level);
         for (long chunk : chunks)
             if (ledger == null || !ledger.owned(chunk)) level.setChunkForced(ChunkPos.getX(chunk), ChunkPos.getZ(chunk), false);
+    }
+
+    /** The ledgers of the levels of {@code server}, which has stopped, dropped; what the world saved forced stays saved ({@link #unowned}). */
+    public static synchronized void forget(net.minecraft.server.MinecraftServer server) {
+        LEDGERS.keySet().removeIf(level -> level.getServer() == server);
     }
 
     /** The pure ledger: each chunk's owners. */

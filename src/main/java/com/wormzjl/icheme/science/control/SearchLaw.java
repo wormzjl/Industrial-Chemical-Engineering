@@ -79,19 +79,33 @@ public final class SearchLaw implements Scan.Regulator {
         return hold(block, pv, sp, cells, seconds, Double.NaN);
     }
 
-    /** Whether the hold of {@code cells} has not been scanned yet. */
+    /** Whether the hold of {@code cells} starts at its next scan: it was not scanned yet, or another held its output since ({@link #restart}). */
     public static boolean starts(double[] cells) {
         return Double.isNaN(cells[OUT]);
     }
 
-    /** As the regulator's; a hold that {@linkplain #starts starts} takes over at {@code stands}, what its output stands at now (NaN: not known). */
+    /** Makes the hold of {@code cells} start anew: of its memory only its last output stays, for a start that finds no other. Returns whether it changed. */
+    public static boolean restart(double[] cells) {
+        if (starts(cells)) return false;
+        double last = cells[OUT];
+        java.util.Arrays.fill(cells, Double.NaN);
+        cells[BEFORE] = last;
+        return true;
+    }
+
+    /**
+     * As the regulator's; a hold that {@linkplain #starts starts} takes over at {@code stands}, what its output stands at now;
+     * where that is not known (NaN), at its last output, and without one at the middle of its limits.
+     */
     public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds, double stands) {
         double low = block.low(), high = block.high();
         if (!Double.isFinite(low) || !Double.isFinite(high)) return Scan.Regulated.refusal(SET_LIMITS, block.out());
         double x = pv.value(), target = sp.value(), stood = cells[OUT];
         double out = move(block, x, target, cells, seconds, stands);
         var status = status(block, x, target, out, cells[GAIN]);
-        return new Scan.Regulated(Signal.of(out, block.out()), out != stood && SETTLING.equals(status) ? null : status, false);
+        // A move from a known output is the loop at work; a start only took over what stood, so it reads SETTLING and is scanned again.
+        boolean moved = !Double.isNaN(stood) && out != stood;
+        return new Scan.Regulated(Signal.of(out, block.out()), moved && SETTLING.equals(status) ? null : status, false);
     }
 
     /** What output {@code out} says of a reading off its target, or null where it is on it. */
@@ -111,11 +125,12 @@ public final class SearchLaw implements Scan.Regulator {
         double low = block.low(), high = block.high(), span = high - low, band = band(target), off = target - x;
         boolean auto = block.action() == Block.Hold.Action.AUTO, rising = block.action() == Block.Hold.Action.DIRECT;
         if (starts(c)) {
+            double from = Double.isNaN(stands) ? c[BEFORE] : stands;
             java.util.Arrays.fill(c, 0);
             c[GAIN] = Double.NaN;
             c[FROM] = c[MARK] = x;
-            c[BEFORE] = Math.min(high, Math.max(low, stands));
-            return c[OUT] = Double.isNaN(stands) ? (low + high) / 2 : c[BEFORE];
+            c[BEFORE] = Math.min(high, Math.max(low, from));
+            return c[OUT] = Double.isNaN(from) ? (low + high) / 2 : c[BEFORE];
         }
         // The limits were changed.
         if (c[OUT] < low || c[OUT] > high) {

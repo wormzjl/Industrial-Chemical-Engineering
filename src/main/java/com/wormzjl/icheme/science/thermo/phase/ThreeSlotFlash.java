@@ -165,9 +165,14 @@ final class ThreeSlotFlash {
             Root trialRoot = null;
             TangentPlaneStability.Verdict worst = TangentPlaneStability.Verdict.STABLE;
             w.productDistance = Double.POSITIVE_INFINITY;
-            for (int k = 0; k < SLOT_COUNT; k++) {
+            boolean first = true;
+            // A product proved unstable gives the trial to start again from: the others would add nothing to it.
+            for (int k = 0; k < SLOT_COUNT && worst != TangentPlaneStability.Verdict.UNSTABLE; k++) {
                 if (!s.present[k]) continue;
-                TangentPlaneStability.Result check = dryCore.productStability(t, s.moles[k], material, w);
+                int others = 0;
+                for (int o = 0; o < SLOT_COUNT; o++) if (o != k && s.present[o]) s.sisters[others++] = s.moles[o];
+                TangentPlaneStability.Result check = dryCore.productStability(t, s.moles[k], s.sisters, others, first, material, w);
+                first = false;
                 w.productDistance = Math.min(w.productDistance, check.minimumTangentPlaneDistance());
                 if (check.verdict() != TangentPlaneStability.Verdict.STABLE) {
                     if (worst != TangentPlaneStability.Verdict.UNSTABLE) worst = check.verdict();
@@ -815,6 +820,8 @@ final class ThreeSlotFlash {
         final double[] newtonGradient, newtonHessian, newtonFactor, newtonStep, newtonScale;
         final PengRobinsonKernel.Derivatives[] derivatives = new PengRobinsonKernel.Derivatives[SLOT_COUNT];
         final PhaseState[] states = new PhaseState[SLOT_COUNT];
+        /** The present slots' products beside the one the audit tests. */
+        final double[][] sisters = new double[SLOT_COUNT - 1][];
         boolean reseeded, fractionsConverged;
         /** The first slot is held on the vapour root; the audit of the products found a vapour that no slot holds. */
         boolean vapourHeld, vapourLost;

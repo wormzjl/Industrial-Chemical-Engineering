@@ -32,6 +32,8 @@ public final class TangentPlaneStability {
     /** A Newton step may shrink any {@code alpha_i} by at most this factor, i.e. {@code W_i} by its square. */
     private static final double MINIMUM_ALPHA_RATIO = 0.1;
     private static final int LINE_SEARCH_HALVINGS = 4;
+    /** The products of a split beside the tested one: three fluid phases at most. */
+    private static final int MOST_SIBLINGS = 2;
     /** Roundoff allowance on the decrease test of a Newton step, relative to {@code 1 + |tm|}. */
     private static final double DECREASE_ALLOWANCE = 1.0e-12;
 
@@ -114,7 +116,7 @@ public final class TangentPlaneStability {
         boolean excludes(double[] feed, PengRobinsonKernel.Root feedRoot, double[] trial, PengRobinsonKernel.Root trialRoot);
     }
 
-    private enum Outcome { TRIVIAL, CONVERGED, PROVEN, UNRESOLVED }
+    private enum Outcome { TRIVIAL, SIBLING, CONVERGED, PROVEN, UNRESOLVED }
 
     private static final int NOT_COMPUTED = 0;
     private static final int LOCALLY_STABLE = 1;
@@ -186,6 +188,28 @@ public final class TangentPlaneStability {
     }
 
     /**
+     * {@link #test(double, double, double[], TrialFilter, Workspace)} of one product of a split. The products of a converged
+     * split have one tangent plane, so each asks the same question from other starts: a trial that comes to another product
+     * ({@code others}, the first {@code otherCount}) has found nothing new and ends there, as one at the trivial solution does,
+     * and the trials that start from a pure compound, which are the same for every product, run where {@code first}.
+     *
+     * @param filter may be {@code null}
+     * @param others mole amounts of the split's other products over the kernel's basis, read during the call only
+     */
+    public Result product(double temperatureKelvin, double pressurePascal, double[] product, double[][] others, int otherCount,
+                          boolean first, TrialFilter filter, Workspace workspace) {
+        Objects.requireNonNull(workspace, "workspace");
+        workspace.siblings(others, otherCount);
+        workspace.pureTrials = first;
+        try {
+            return run(temperatureKelvin, pressurePascal, product, filter, false, workspace);
+        } finally {
+            workspace.siblingCount = 0;
+            workspace.pureTrials = true;
+        }
+    }
+
+    /**
      * {@link #test(double, double, double[], Workspace)} for a caller that reads the verdict and the feed's root alone: a
      * trial ends at its first point below {@code -instabilityTolerance}, which proves the instability, instead of
      * converging. The verdict and the feed's root are the full test's, since such a trial can only end proven; the
@@ -245,7 +269,7 @@ public final class TangentPlaneStability {
         boolean proven = false;
         boolean unresolved = false;
         boolean pureTrials = w.presentCount <= settings.pureComponentTrialLimit();
-        int trialCount = 2 + (pureTrials ? w.presentCount : 0)
+        int trialCount = !w.pureTrials ? 2 : 2 + (pureTrials ? w.presentCount : 0)
                 + (!pureTrials && waterRichTrial >= 0 && w.feed[waterRichTrial] > 0.0 ? 1 : 0);
         int trials = 0;
         // The vapour trial (0) that ends on a liquid root duplicates the liquid trial and tells nothing; it is repeated
@@ -269,7 +293,7 @@ public final class TangentPlaneStability {
                 for (int i = 0; i < w.count; i++) w.shares[i] = end.amounts[i] / end.total;
                 if (filter.excludes(w.feed, w.feedRoot, w.shares, end.root)) continue;
             }
-            if (outcome == Outcome.TRIVIAL) {
+            if (outcome == Outcome.TRIVIAL || outcome == Outcome.SIBLING) {
                 if (0.0 < bestDistance) {
                     bestDistance = 0.0;
                     bestRoot = w.feedRoot;
@@ -376,6 +400,7 @@ public final class TangentPlaneStability {
             if (!proven && p.trivial < settings.trivialDistance() && p.distance >= threshold && feedLocallyStable(w)) {
                 return Outcome.TRIVIAL;
             }
+            if (!proven && w.siblingCount > 0 && w.atSibling(settings.trivialDistance())) return Outcome.SIBLING;
             if (iterations >= settings.maximumIterations()) return proven ? Outcome.PROVEN : Outcome.UNRESOLVED;
             if (!newton && (p.error < settings.newtonSwitch() || substitutions >= settings.maximumSuccessiveSubstitutions())) {
                 newton = true;
@@ -675,6 +700,10 @@ public final class TangentPlaneStability {
         private int evaluations;
         private int derivativeEvaluations;
         private int iterations;
+        /** The shares of the tested product's sisters ({@link #product}), none for a feed; and whether the pure compounds' trials run. */
+        private final double[][] sisters;
+        private int siblingCount;
+        private boolean pureTrials = true;
 
         private Workspace(PengRobinsonKernel kernel) {
             owner = kernel;
@@ -697,6 +726,33 @@ public final class TangentPlaneStability {
             present = new int[count];
             current = new Point(kernel, count);
             candidate = new Point(kernel, count);
+            sisters = new double[MOST_SIBLINGS][count];
+        }
+
+        private void siblings(double[][] others, int otherCount) {
+            if (otherCount > MOST_SIBLINGS) throw new IllegalArgumentException("A split has at most " + (MOST_SIBLINGS + 1) + " products");
+            for (int k = 0; k < otherCount; k++) {
+                double total = 0.0;
+                for (int i = 0; i < count; i++) total += others[k][i];
+                for (int i = 0; i < count; i++) sisters[k][i] = others[k][i] / total;
+            }
+            siblingCount = otherCount;
+        }
+
+        /** Whether the current point is one of the split's other products: {@code sum_i (W_i / x_i - 1)^2} below {@code distance}, the squared log distance to first order. */
+        private boolean atSibling(double distance) {
+            for (int k = 0; k < siblingCount; k++) {
+                double[] shares = sisters[k];
+                double sum = 0.0;
+                for (int a = 0; a < presentCount && sum < distance; a++) {
+                    int i = present[a];
+                    double shift = current.amounts[i] / shares[i] - 1.0;
+                    sum += shift * shift;
+                }
+                // A share of zero gives an infinity or a NaN, which is no meeting.
+                if (sum < distance) return true;
+            }
+            return false;
         }
 
         private void accept() {
