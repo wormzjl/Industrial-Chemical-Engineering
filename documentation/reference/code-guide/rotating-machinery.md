@@ -80,6 +80,11 @@ The laws are called, never call:
   line `u = RELIEF_SLOPE (1 − v) + δ`, joined by a smooth minimum of width `ROUNDING`. A set-flow pump's set flow is its
   displacement and its "maximum added pressure" the relief rise on its supply's density; a flow valve above its set flow
   cannot regulate (`ControlConstraints.moverBounds`).
+- A frame on a shaft train lifts at most what its driver can turn (`FlowControl.Compressor.power`, set at dispatch by
+  `ShaftTrains.driverPower`: the drive's limit at its speed, less its gearboxes', shared by load): the rise at which the whole
+  displacement takes that power at `KNEE` stands in the relief rise's place where it is the lesser. There it passes what comes
+  and its drive says CURRENT LIMITED. Its speed for a set flow is the slip line's (`PositiveDisplacement.speed`), at most its
+  rated speed.
 - NPSH3 `= NPSH3_r (0.4 s² + 0.6 q²)`; the suction floor is `p_v + BREAKDOWN ρ g NPSH3`; an in-line pump's NPSH3 is
   its duty design's (`Npsh.forDuty`).
 - No mover refuses gas or liquid: a centrifugal pump's head is `M = 1/(1 + (α/1.6 α_T)^4)` of its curve, with `α` the

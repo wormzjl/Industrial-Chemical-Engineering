@@ -429,32 +429,47 @@ public final class PhaseLayout {
     }
     /**
      * Restates this node's split in {@code candidate} as its phases' equilibrium at the candidate's own amounts, temperature and pressure, by
-     * successive substitution from the split it had in {@code variables}. The candidate keeps its own split where a phase has no state on the way
-     * ({@code StepEquations#project}).
+     * successive substitution from the split it had in {@code variables}. The candidate keeps its own split where that stands within
+     * {@link #SPLIT_NEAR} of the equilibrium, and where a phase has no state on the way ({@code StepEquations#project}).
      */
     public void resplit(double[] variables,double[] candidate,int offset) {
-        double[] own=Arrays.copyOfRange(candidate,offset,offset+size);
+        double[] own=Arrays.copyOfRange(candidate,offset,offset+size),next=new double[size];
+        try{if(split(candidate,offset,next)<=SPLIT_NEAR)return;}catch(IllegalArgumentException|NullPointerException absent){/* no state at its own split: far from any equilibrium */}
         for(int i:components)for(int slot=0;slot<3;slot++){int at=slotIndex[i][slot];if(at>=0&&slot!=referenceSlot[i])candidate[offset+at]=variables[offset+at];}
         try {
             for(int round=0;round<RESPLIT_ROUNDS;round++) {
-                var state=decode(candidate,offset);double moved=0;double[] total={sum(state.amountsView(0)),sum(state.amountsView(1)),sum(state.amountsView(2))};
-                for(int i:components) {
-                    int ref=referenceSlot[i];
-                    for(int slot=0;slot<3;slot++) {
-                        int at=slotIndex[i][slot];if(at<0||slot==ref)continue;
-                        double next=DeterministicMath.log(total[slot]/total[ref])+state.phase(ref).logFugacityView()[i]-state.phase(slot).logFugacityView()[i];
-                        if(!Double.isFinite(next))throw new IllegalArgumentException("A phase vanished in a split");
-                        moved=Math.max(moved,Math.abs(next-candidate[offset+at]));candidate[offset+at]=next;
-                    }
-                }
+                double moved=split(candidate,offset,next);
+                for(int i:components)for(int slot=0;slot<3;slot++){int at=slotIndex[i][slot];if(at>=0&&slot!=referenceSlot[i])candidate[offset+at]=next[at];}
                 if(moved<SPLIT_SETTLED)break;
             }
         }
         catch(IllegalArgumentException|NullPointerException absent){System.arraycopy(own,0,candidate,offset,size);}
     }
-    /** The rounds of {@link #resplit} at most, and the move of a slot ratio, in ln, at which it ends: the Newton takes it from there. */
+    /**
+     * The slot ratios this node's phases ask for at the compositions they have in {@code x}, into {@code next} (by local index), and the largest
+     * move, in ln, from those it has.
+     * @throws IllegalArgumentException where a phase has no state, or holds nothing
+     */
+    private double split(double[] x,int offset,double[] next) {
+        var state=decode(x,offset);double moved=0;double[] total={sum(state.amountsView(0)),sum(state.amountsView(1)),sum(state.amountsView(2))};
+        for(int i:components) {
+            int ref=referenceSlot[i];
+            for(int slot=0;slot<3;slot++) {
+                int at=slotIndex[i][slot];if(at<0||slot==ref)continue;
+                next[at]=DeterministicMath.log(total[slot]/total[ref])+state.phase(ref).logFugacityView()[i]-state.phase(slot).logFugacityView()[i];
+                if(!Double.isFinite(next[at]))throw new IllegalArgumentException("A phase vanished in a split");
+                moved=Math.max(moved,Math.abs(next[at]-x[offset+at]));
+            }
+        }
+        return moved;
+    }
+    /**
+     * The rounds of {@link #resplit} at most, and the move of a slot ratio, in ln, at which it ends: the Newton takes it from there. A trial's own
+     * split within {@code SPLIT_NEAR} of its phases' equilibrium stays: where a phase grows on a condenser's plateau every ratio moves far, and
+     * together, and its share is the energy's to say, not the temperature's.
+     */
     private static final int RESPLIT_ROUNDS=20;
-    private static final double SPLIT_SETTLED=1e-3;
+    private static final double SPLIT_SETTLED=1e-3,SPLIT_NEAR=1;
     private boolean hasOther(int i){for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]>=0)return true;return false;}
     /** {@code ln(n_ik/n_i,ref)} of a supported slot: 0 for the reference, its unknown otherwise. */
     private double ratio(double[] variables,int offset,int i,int slot){return slot==referenceSlot[i]?0:variables[offset+slotIndex[i][slot]];}

@@ -94,4 +94,34 @@ class FirstOilTest extends PortFixture {
         }
         assertNull(solver.phaseSet.stalled(equations,x,seeds,restated,NOOP),"once per fitting and solve");
     }
+
+    /**
+     * Fault 60: a trial that moves a two-phase fitting's split by orders of magnitude takes the phases' equilibrium at its own amounts for it. R-501's
+     * first oil met full, cold fittings: the linear split took the hydrogen out of the oil by e to the 12 and more a step, and no step was left.
+     */
+    @Test void aTrialsSplitThatLeapsFollowsItsPhases() {
+        var graph=line(.05);var solver=new PassiveStepSolver(model);solver.solve(graph,18.8,NOOP);
+        var equations=solver.acceptedEquations();double[] x=solver.acceptedPoint();int node=2;var layout=equations.layout[node];int offset=equations.offsets[node];
+        assertEquals(2,layout.activePhaseCount(),"a fitting of gas and oil");
+        double[] near=x.clone(),far=x.clone();int moved=0;
+        for(int local=0;local<layout.size();local++)if(layout.ratioComponent(local)==index("Hydrogen")){near[offset+local]-=.5;far[offset+local]-=12;moved++;}
+        assertTrue(moved>0);double[] kept=near.clone();
+        equations.project(x,near);assertArrayEquals(kept,near,"a small move is the Newton's own");
+        double before=equations.worstRows(far)[node];equations.project(x,far);double after=equations.worstRows(far)[node];
+        assertTrue(before>1,"hydrogen e^12 off its split: "+before);assertTrue(after<1e-2*before,"on its phases' equilibrium: "+after+" after "+before);
+        for(int c=0;c<x.length;c++)if(c<offset||c>=offset+layout.size())assertEquals(x[c],far[c],"no other node moves");
+    }
+
+    /**
+     * Fault 61: hydrogen comes out of water beside a trace of residue. The flash may try each missing phase once; with one try in all it spent it on
+     * the oil that 1e-34 of a residue cut forms on water, and refused the hydrogen's gas as a fourth phase.
+     */
+    @Test void aTraceOfOilDoesNotHideTheGas() {
+        for(String cut:new String[]{"crude_pc09","crude_pc10","crude_pc11","crude_pc12"})for(double trace:new double[]{0,2e-34,1e-20,1e-12}) {
+            var n=new double[mw.length];n[index("Water")]=.9999063278622744;n[index("Hydrogen")]=9.367213772549065e-5;n[index(cut)]=trace;
+            var state=model.flashTP(318.163808776265,1.4166012418943878e7,n,NOOP);
+            assertTrue(state.vaporAmounts()[index("Hydrogen")]>0,cut+" "+trace+": the hydrogen's gas");
+            assertArrayEquals(n,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(state),1e-12,cut+" "+trace);
+        }
+    }
 }

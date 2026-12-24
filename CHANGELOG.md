@@ -18,7 +18,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 ### Added
 
 - The reaction test world, a world type of its own beside the column test world (batch `2026-12-23-test-world-hydroprocessing`; owner 2026-12-23: "these should be put into a new reaction test world and separated from the column test world"). It builds and starts three units side by side, each with its hydrogen loop, heaters, exchangers, separators and columns, laid out from its process simulator sheet: U-300 takes the sulfur out of diesel, U-400 the metals and sulfur out of residue, U-500 treats vacuum gas oil and cracks it. Each has its catalysts, its control loops, a Control station and a controller box that stops the oil when the hydrogen is gone.
-- The gas purifier (the adsorber beds): it takes hydrogen sulfide and other gases out of a hydrogen stream at a set product pressure, and gives an off gas. Its split is a fixed figure that stands for an amine absorber and a pressure swing adsorption unit; it is on the process simulator's sheets and among the constructor's kinds. It divides the pipe network at its connections, as a reactor does.
+- The gas purifier (the adsorber beds): it takes hydrogen sulfide and other gases out of a hydrogen stream at a set product pressure, and gives an off gas. It keeps a stock of product, so a compressor behind it finds gas when it starts. Its split is a fixed figure that stands for an amine absorber and a pressure swing adsorption unit; it is on the process simulator's sheets and among the constructor's kinds. It divides the pipe network at its connections, as a reactor does.
 
 ### Changed
 

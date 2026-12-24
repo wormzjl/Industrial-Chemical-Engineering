@@ -8,7 +8,7 @@ import java.util.Map;
  * A shaft train's slice input to one connection (batch 2026-11-03-rotating-machinery, W3, build plan section 2): read on
  * the server at dispatch, as a heat side's read is, and applied to the graph the slice solves. Keyed by the actuator's
  * device identity, the id of the node its connection leaves. {@code SPEED}: a machine's share of its rated speed;
- * {@code DISPLACEMENT}: a reciprocating frame's displacement at its train's speed, m³/s (reading A32); {@code GOVERNOR}: a
+ * {@code DISPLACEMENT}: a reciprocating frame's displacement at its train's speed, m³/s (reading A32), and the shaft power its driver can give it there, W ({@code second}, 0 for none stated); {@code GOVERNOR}: a
  * governor valve's mass target, kg/s (owner decision D27); {@code FANS} (W5): the most of full speed an air cooler's or
  * an induced-draft tower's fans may turn, 0 when its electric store ran empty, 1 otherwise (reading A61: the player's
  * fan setting and control stay as they were); {@code FAILED} (W10b, owner decision D34): 0 for a machine whose health reached
@@ -172,7 +172,9 @@ public record ShaftPlan(Kind kind, double value, double second, FlowControl.Cont
                 case FlowControl.Machine machine when plan.kind == Kind.SPEED -> machine.withSpeed(plan.value);
                 case FlowControl.Compressor compressor when plan.kind == Kind.DISPLACEMENT -> {
                     double flow = Math.min(FlowControl.Mover.MAXIMUM_VOLUME_FLOW, plan.value);
-                    yield flow == compressor.requestedVolumeFlow() ? compressor : compressor.withDisplacement(flow);
+                    // The power moves with what else the train turns: inside the governor's deadband it stands, so a steady island stays certified.
+                    double power = Math.abs(plan.second - compressor.power()) <= PassiveStepSolver.VALVE_DEADBAND * plan.second && compressor.power() > 0 ? compressor.power() : plan.second;
+                    yield flow == compressor.requestedVolumeFlow() && power == compressor.power() ? compressor : compressor.withDisplacement(flow, power);
                 }
                 case FlowControl.ControlValve valve when plan.kind == Kind.GOVERNOR && valve.source() == FlowControl.ValveSource.SHAFT_SPEED ->
                         Math.abs(plan.value - valve.massTarget()) <= PassiveStepSolver.VALVE_DEADBAND * Math.max(plan.value, valve.massTarget()) + 1e-9

@@ -452,6 +452,8 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             if(law>=bMax*(1-1e-9)&&bMax>0&&conc>BoilerLaws.HIGH_TDS_FACTOR*target)alarms.add(EquipmentAlarm.HIGH_TDS);
             closed=table.closure(drumWater,energy,volume);
         }
+        // A drum that sent no steam, and one that holds no water, pass them all the same.
+        if(passed!=null)cut.moved(r.unit,BoilerCut.Nozzle.STEAM,tick,true,passed,passedJoule,SolidInventory.EMPTY,passedTags);
         var contents=new DesalterUnit.Held(new Account(n,energy),solids,held==null?null:AccountTags.of(held,c.tags(),tags));
         topology.boiler(cut.unit(r.unit).withContents(contents).withScale(scale));
 

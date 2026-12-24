@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * <li>REGENERATION_OUTLET, the off gas: a generator at {@link PurifierTable#offGasPressure}.</li>
  * </ul>
  * The cycle ({@link PurifierOperation}) splits the whole feed account into the two outlets'. The product's account is the unit's stock, as a
- * pressure swing unit's product drum: the feed's valve makes up what the product's line took and keeps the stock at its size ({@link #intake}).
+ * pressure swing unit's product drum: the feed's valve makes up what the product's line took and keeps the beds' volume of it ({@link #intake}).
  * So a compressor finds gas when it starts, and one that takes less than the unit gives throttles the feed: the vessel the gas comes from
  * rises, and the purge valve there opens.
  */
@@ -44,12 +44,16 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
     }
 
     /**
-     * The share of its beds' volume that holds product gas, and the temperature it is counted at, K: the stock the unit keeps ({@link #intake}). U-300's is
-     * some 20 s of its recycle compressor's flow, so a compressor finds its gas there when it starts.
+     * The least stock of an outlet, in cycles of what its line takes ({@link #intake}). What a line takes in one cycle the feed brings in the next, and
+     * that cycle's end credits it: two cycles go by, and an account under {@link #LEAST_HELD} cycles gives less than its credit.
      */
-    static final double STOCK = .2, STOCK_KELVIN = 298.15;
-    /** The cycles over which the feed brings the product's stock back to its size. */
+    static final double COVERED = 3;
+    /** The temperature the product that fills the beds is counted at, K. */
+    static final double STOCK_KELVIN = 298.15;
+    /** The cycles over which the feed brings an outlet's stock back to its size. */
     static final double RETURN = 4;
+    /** The share of the stock within which it stands: the feed then brings what the line takes, and nothing where that is nothing. */
+    static final double STANDS = 1e-3;
 
     static final UnitPorts.Kind<Nozzle> KIND = new UnitPorts.Kind<>("purifier", List.of(Nozzle.values()), PurifierCut::cut, PurifierCut::pressure, null);
 
@@ -120,23 +124,31 @@ public final class PurifierCut extends LoggedUnitCut<PurifierCut.Nozzle, Purifie
 
     // ---------------- the feed's valve ----------------
 
-    /** The feed that makes what the product's line took over the last cycle, and brings the product's stock back to its size; less where the off gas or the feed's own account backs up. */
+    /** The feed that makes what each outlet's line took over the last cycle and brings that outlet's stock back to its size: the least of the two, so an outlet that backs up holds it. */
     @Override double intake(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long cycle) {
         if (!cut(r) || !(r.spec().purifier().productSet() > 0)) return 0;
         var product = portOf(p.unit(), Nozzle.PRODUCT);
-        double fed = flow(p, cycle, false), made = flow(product, cycle, true), share = fed > 0 && made > 0 ? made / fed : 1;
-        var moles = asOf(p.unit(), Nozzle.PRODUCT, cycle).moles();
-        double most = (flow(product, cycle, false) + (stock(r.spec(), moles) - mass(moles)) / (RETURN * time.seconds(CYCLE_TICKS))) / share;
+        double fed = flow(p, cycle, false), made = flow(product, cycle, true), share = fed > 0 && made > 0 ? Math.min(1, made / fed) : 1;
+        // The beds' volume of product, and the off gas of the same feed.
+        double feed = filled(r.spec(), asOf(p.unit(), Nozzle.PRODUCT, cycle).moles()) / share, most = making(product, cycle, feed, share);
+        if (share < 1) most = Math.min(most, making(portOf(p.unit(), Nozzle.REGENERATION_OUTLET), cycle, feed, 1 - share));
         // A unit whose table was refused takes nothing from its account: the account's own room then closes the valve.
-        return Math.max(0, most) * room(p.unit(), p.nozzle(), cycle) * room(p.unit(), Nozzle.REGENERATION_OUTLET, cycle);
+        return Math.max(0, most) * room(p.unit(), p.nozzle(), cycle);
     }
 
-    /** The product a purifier of {@code spec} keeps, kg, of the gas its account holds ({@code moles}); of hydrogen before it holds any. */
-    private double stock(FluidDeviceSpec spec, double[] moles) {
+    /** The feed, kg/s, of which outlet {@code p} gets {@code share}, that replaces what its line took and a {@link #RETURN}th of what its stock lacks: what {@code feed} kg give, at least {@link #COVERED} cycles of its line. */
+    private double making(UnitPorts.Port<Nozzle> p, long cycle, double feed, double share) {
+        double taken = flow(p, cycle, false), seconds = time.seconds(CYCLE_TICKS);
+        double stock = Math.max(feed * share, COVERED * taken * seconds), lacks = stock - massAsOf(p.unit(), p.nozzle(), cycle);
+        return (taken + (Math.abs(lacks) > STANDS * stock ? lacks / (RETURN * seconds) : 0)) / share;
+    }
+
+    /** The product that fills the beds of a purifier of {@code spec}, kg, of the gas its account holds ({@code moles}); of hydrogen before it holds any. */
+    private double filled(FluidDeviceSpec spec, double[] moles) {
         double held = 0;
         for (double n : moles) held += n;
         double weight = held > 0 ? mass(moles) / held : HYDROGEN_WEIGHT;
-        return STOCK * spec.volume() * spec.purifier().productSet() / (GAS_CONSTANT * STOCK_KELVIN) * weight;
+        return spec.volume() * spec.purifier().productSet() / (GAS_CONSTANT * STOCK_KELVIN) * weight;
     }
 
     private static final double HYDROGEN_WEIGHT = 2.016e-3, GAS_CONSTANT = 8.314462618;

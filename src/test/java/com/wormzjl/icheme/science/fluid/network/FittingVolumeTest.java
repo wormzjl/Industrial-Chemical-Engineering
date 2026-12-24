@@ -6,6 +6,8 @@ import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -48,16 +50,18 @@ class FittingVolumeTest {
         return graph.reservoirs().get(1).inventory().moles()[c] + graph.reservoirs().get(2).inventory().moles()[c];
     }
 
-    @Test
-    void aFittingHoldsWhatItsVolumeTakesOfALighterFluid() {
-        var line = line("Hydrogen", "Water");
+    /** Of a liquid nothing over the volume stays; of a gas at most twice the volume, where what is left is no longer twice as dense as what arrives. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Water", "Nitrogen"})
+    void aFittingHoldsWhatItsVolumeTakesOfALighterFluid(String stood) {
+        var line = line("Hydrogen", stood);
         double full = mass(line, 1);
         var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         for (int node = 1; node <= 2; node++) {
             var state = result.graph().reservoirs().get(node).state();
             double takes = PassiveNetwork.fittingVolume(PassiveNetwork.fittingAreas(result.graph())[node], MODEL) * state.mass() / state.volume();
-            assertTrue(takes < .01 * full, "hydrogen for water: " + takes + " of " + full + " kg");
-            assertTrue(mass(result.graph(), node) <= PhaseActiveSet.OVERFULL * takes, "fitting " + node + " holds " + mass(result.graph(), node) + " kg, its volume " + takes);
+            assertTrue(takes < .1 * full, "hydrogen for " + stood + ": " + takes + " of " + full + " kg");
+            assertTrue(mass(result.graph(), node) <= (stood.equals("Water") ? PhaseActiveSet.OVERFULL : 2) * takes, "fitting " + node + " holds " + mass(result.graph(), node) + " kg, its volume " + takes);
         }
         double[] booked = new double[MODEL.componentCount()];
         double energy = 0;
@@ -65,7 +69,7 @@ class FittingVolumeTest {
             for (int c = 0; c < booked.length; c++) booked[c] += b.moles()[c];
             energy += b.totalEnergyJoule();
         }
-        for (var compound : List.of("Hydrogen", "Water")) {
+        for (var compound : List.of("Hydrogen", stood)) {
             double moved = moles(result.graph(), compound) - moles(line, compound);
             assertEquals(moved, booked[MODEL.components().indexOf(compound)], 1e-9 * full / .018, compound);
         }
@@ -124,6 +128,42 @@ class FittingVolumeTest {
         assertArrayEquals(solver.phaseSet.full(line, states, flows, null, 1), full);
         assertTrue(full[1]);
         assertEquals(0, solver.phaseSet.emptyings(new PassiveNetwork(arrived, line.pipes()), null, full, 1)[1].over(), 1e-6, "it was not over its volume");
+    }
+
+    /**
+     * Water that comes to fittings of water and gas displaces nothing, whatever their gas does as the pressure falls: the fitting behind a blanketed
+     * drum's outlet, 20 kg/s of water into 0.4 % of gas, was asked for its volume again at every step, and the drum's start held.
+     */
+    @Test
+    void aLiquidThatArrivesDisplacesNoGas() {
+        int water = MODEL.components().indexOf("Water"), gas = MODEL.components().indexOf("Hydrogen");
+        var mixed = pure("Water", 35.7e5);
+        var n = PhaseLayout.totalAmounts(mixed);
+        n[gas] = n[water] * .06 / .94 * MODEL.molecularWeight(water) / MODEL.molecularWeight(gas);
+        var line = line("Water", "Water");
+        var solver = new PassiveStepSolver(MODEL);
+        var flows = solver.solve(line, 1, NOOP).massFlows();
+        var foam = new java.util.ArrayList<>(line.reservoirs());
+        var states = new java.util.ArrayList<FluidThermodynamics.State>();
+        for (int i = 0; i < foam.size(); i++) {
+            var node = foam.get(i);
+            if (node.kind() == NodeKind.JUNCTION) {
+                var state = MODEL.flashTP(WARM, 36e5, n, NOOP);
+                foam.set(i, new PassiveNetwork.Reservoir(node.id(), node.elevation(), state, node.kind(), PassiveNetwork.mintedJunction(state, mass(line, i))));
+                states.add(MODEL.flashTP(WARM, 34e5, n, NOOP));
+            } else states.add(node.state());
+        }
+        var held = new PassiveNetwork(foam, line.pipes());
+        solver.solve(held, 1, NOOP);
+        assertNull(solver.phaseSet.full(held, states, flows, null, 1), "its own gas expands");
+    }
+
+    /** Gases of like density mix in the mass the fitting has: methane, 0.57 of nitrogen's density, displaces none of it. */
+    @Test
+    void aGasOfLikeDensityMixesInTheMassAFittingHas() {
+        var line = line("Methane", "Nitrogen");
+        var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+        assertEquals(mass(line, 1), mass(result.graph(), 1), 1e-9 * mass(line, 1));
     }
 
     /** A line at rest on one fluid is solved in no pass more than before. */

@@ -100,7 +100,7 @@ final class RanPlans {
                     !edited ? before : valve.source().planned() ? valve.withMassTarget(before.massTarget()) : valve;
             case FlowControl.Turbine turbine when ran instanceof FlowControl.Turbine before -> turbine.withMassTarget(before.massTarget());
             // Its shaft sets a frame's or a casing's flow where the facts give it none of its own.
-            case FlowControl.Compressor frame when ran instanceof FlowControl.Compressor before -> !edited ? before : frame.requestedVolumeFlow() == 0 ? frame.withDisplacement(before.requestedVolumeFlow()) : frame;
+            case FlowControl.Compressor frame when ran instanceof FlowControl.Compressor before -> !edited ? before : frame.requestedVolumeFlow() == 0 ? frame.withDisplacement(before.requestedVolumeFlow(), before.power()) : frame;
             case FlowControl.Machine machine when ran instanceof FlowControl.Machine before -> !edited ? before : machine.speed() == 0 ? machine.withSpeed(before.speed()) : machine;
             case FlowControl.Pump ignored when ran instanceof FlowControl.Pump before && !edited -> before;
             default -> built;
