@@ -32,6 +32,9 @@ public final class ControlConstraints {
      * one header fixed the column's steam inlet at their sum, so its valve, set to 4.26 kg/s, stood open and passed 7.94; at
      * 3.97 kg/s it sorted first and regulated. The column's level then took one and the other in turn, every cycle. Such a
      * row keeps its row, and the last row of its rank that fixed it stands in its place.</p>
+     *
+     * <p>An inlet port that asks for more than its line brings, beside another that would have to give the rest, stands open
+     * with it ({@link #undersupplied}).</p>
      */
     public static BitSet standing(PassiveNetwork graph){
         int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
@@ -46,8 +49,33 @@ public final class ControlConstraints {
             for(int e:line.valves())if(e!=regulator)result.set(e);
         }
         regulators.sort(Comparator.<Integer>comparingInt(ranks::get).thenComparing(lowest));
-        for(int e:settled(graph,basis,regulators))if(!insert(basis,unit(edges,e)))result.set(e);
+        var order=settled(graph,basis,regulators);result.or(undersupplied(graph,basis,order));
+        for(int e:order)if(!insert(basis,unit(edges,e)))result.set(e);
         return result;
+    }
+    /**
+     * The inlets of {@code order} that stand open because less comes than they ask for (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 25). An inlet port takes and never gives. Where the rows before it fix its flow
+     * below nothing, an inlet of its line asks for more than arrives; that one stands open beside it, and the two share what
+     * comes. A purifier gave 0.004 kg/s to a reactor whose hydrogen port asked for 0.94 and whose quench port took the rest:
+     * the hydrogen regulated on gas from the quench port, the solve shut that port, and no root was left. The last such
+     * inlet of the order opens first; one that stands open counts as taking nothing, so a second opens only where the first
+     * is not enough. {@code junctions} is not changed.
+     */
+    private static BitSet undersupplied(PassiveNetwork graph,double[][] junctions,List<Integer> order){
+        int edges=graph.pipes().size();var open=new BitSet(edges);
+        while(true){
+            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int asks=-1;
+            for(int e:order){
+                double t=open.get(e)?0:target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
+                if(Double.isNaN(implied)){placed.add(e);continue;}
+                if(rank(graph,e)!=1||implied>=-1e-12)continue;
+                for(int k=placed.size()-1;k>=0&&asks<0;k--){int p=placed.get(k);if(rank(graph,p)==1&&!open.get(p)&&target(graph,p)>0&&share(junctions,placed,p,e)<-1e-9)asks=p;}
+                if(asks>=0)break;
+            }
+            if(asks<0)return open;
+            open.set(asks);
+        }
     }
     /**
      * {@code regulators}, in {@link #standing}'s order, rearranged so that no row stands open above its own target: a valve
