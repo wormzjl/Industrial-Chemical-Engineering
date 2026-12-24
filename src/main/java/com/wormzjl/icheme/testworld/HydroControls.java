@@ -40,7 +40,7 @@ public final class HydroControls {
     /** The thermowell that stops the oil, K: 490 °C, ten under what the supports stand; and the process time under it before the oil comes back, s. */
     static final double BED_HOT = 763.15, BED_COOL = 120;
     /** The level a pump runs on and the one it stands under, percent: the liquid at its eye. */
-    static final double HOLDS_OIL = 12, RUNS_DRY = 6;
+    static final double HOLDS_OIL = 6, RUNS_DRY = 3;
     /** What the station's board calls a drum high, percent, and a bed hot, K: 420 °C. */
     static final double DRUM_HIGH = 75, BED_WARM = 693.15;
     /** An alarm's priority: a pump or a fuel valve that was stopped, and a reading on its way there. */

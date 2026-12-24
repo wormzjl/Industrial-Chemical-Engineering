@@ -2573,3 +2573,99 @@ What kept it, and what was done:
 - **Fault 99: a bed that waits for its table had no thermowells.** The permissives read the beds' thermowells since `7f3883c4a`. From the first oil until the first table is in force the reactor gave no reading, so the box said NO SIGNAL and stopped the pump: P-501 and P-502 tripped at their first oil, P-502's restart starved K-502 and tripped it again, and the unit was up at 7,401 ticks (run 8). The bed passes its intake unconverted then, so its wells now read what passes (`ReactorOperation`), as they did for gas alone; so with a refused table and a failed cycle.
 
 **Kept in a run:** `UnitRun` writes the world's save to `holds/<unit>-<tick>/data` of its run folder when a network is newly held, at most six a run, and every 100 ticks in the first 500 of an outage.
+
+## The three units come up by their own controls (2026-12-24; CONTROL_SCHEME.md built)
+
+The owner's rule: no scripted start. A unit is built with its running sets and every control on, and nobody touches it after.
+
+- **Built:** one permissive program for the oil pumps (`HydroControls.permissive`), the fuel permissive of H-502, the loops' sets from the first tick, P-402 by D-406's level, the steam ratio of D-405, K-502 in U-500's make-up, an alarm board at the station. `HydroUnitStart` and every step list are gone.
+- **Marks that differ from the scheme, with the reading:** the pumps' off mark is 5/6 of the on mark (0.75 of the sheet's flow). With one mark for both, U-300 cycled after an outage, its hydrogen hovering at 0.9.
+- **U-500's start-up oil line is gone:** the catalyst keeps no nitrogen; its inhibition depends only on the oil passing now (`RateTerms.nitrogenInhibition`).
+- **U-500's make-up, two errors of mine:** K-502's meter also reads what leaves its line for the treating loop, so a flow over its set was taken as surplus and cut the make-up (measured, z1). And the treating loop holds some 300 kg outside D-501, 150 s of flow and not the 60 s estimated (measured, z2).
+
+**Not as the scheme says: the hot-bed stop.** A trickle-bed reactor has no data socket (`EquipmentServices.serviced`), so no box can read its thermowells. The program reads a probe on the effluent line instead. That probe has no reading while the line has no flow or its network was rebuilt, and the pump then stops (fault 77). Since built: the reactor has its data socket and the programs read the thermowells (below). U-500's columns in this table are superseded by its own thread's runs.
+
+Times in ticks after the sets, factor 4, one run each; a run is named by its log.
+
+| Reached | U-300 (x5) | U-400 (y1) | U-500 without the stop (z3) | U-500 with it (z4) |
+|---|---:|---:|---:|---:|
+| Hydrogen at the first reactor, the second | 102 | 102 | 3,101; 1,101 | 3,101; 1,101 |
+| Oil at full rate, the first reactor, the second | 908 | 1,001 | 4,801; 6,001 | 4,801; 7,008 |
+| Column on its table | 1,729 | none | 6,401 | 7,401 |
+| First product; last | 2,703; 4,257 | 3,001; 7,801 | 6,903; 8,985 | 7,901; 9,640 |
+| All levels at their sets | 2,301 | 16,701 | 6,801 | 7,801 |
+| Hottest bed, °C; ticks over 420 °C | 322.2; 0 | 442.9; 1,100 | 425.6; 500 | not read |
+| Oil pump stops before the first outage | 0 | 3 | 0 | 9, to the end of the run |
+| Hydrogen outage, 600 ticks | stands after 1,800, no stop | stands after 5,400 | held (fault 90) | not reached |
+
+- **U-300 passes** the mark of 6,000 ticks. **U-400 passes** for the oil and the fuel oil (3,601); its distillate and D-402's level come later. **U-500 misses it** and does not come back from the hydrogen outage. P-502's outage and the aged runs are not done.
+- **What sets U-500's time (z3):** some 1,700 kg of hydrogen at the make-up's most, 3 kg/s, is 2,800 ticks (computed). The treating loop then swings between full and short of gas until t=4,400, and the products need 2,600 ticks after the column has its table.
+- **With the probe's stop (z4)** the unit does not settle: from t=8,400 on six stops and 13 holds, the run ended by hand at 11,001.
+
+**Faults found, none of them in the units; the runs above are from before their fixes:**
+
+- **77 (fixed in 74585fd56):** a rebuilt network has no reading until it has solved, and a program reads that as a lost instrument.
+- **90 (fixed in part, 0235cad78):** U-500's reactor network (85 nodes) has no result within the 45 s when the hydrogen returns. Replayed from its captured job: not done after 100 s, 137 active-set passes in 15 implicit solves. 1,149 of 1,161 Jacobians came from whole residuals, some 240 each; `StepEquations.differentiate` does so for any network with a boot outlet (read; that this is the reason here is a candidate). U-400's solves of 44 to 45 s, with holds at t=25,200, look alike.
+- **No number yet:** the same network is held at ticks 600 to 674, "Substep refinement exhausted", and clears by itself. The captured job fails over 20 s and solves 1 s in one step.
+
+**Tests:** the picked ones since `070482236`: 5,516 in `test`, of which `LanguageFilesTest` waits for the translation commit and `TutorialTextTest` failed on a line over 25 words, shortened, and passes now; the hold, column and equipment gates have no failure. The selector also calls the fluid solver's regression due; it is not a picked test and was not run.
+
+### On the merged engine, with the thermowells (2026-12-24, `59e855402`)
+
+The reactors have their data sockets (fault 76). The oil pumps' programs and the station's boards read every thermowell; the effluent probes are gone. One run each, ticks after the sets, factor 4:
+
+| Reached | U-300 (x6) | U-400 (y4) | U-400, catalyst of 1,000 h (y5) |
+|---|---:|---:|---:|
+| Hydrogen at the reactor | 102 | 102 | 102 |
+| Oil at full rate | 1,401 | 1,701 | 1,701 |
+| First product; last | 3,003; 4,557 | 3,301; 6,101 | 4,001; 6,901 |
+| All levels at their sets | 2,601 | 7,701 | 8,501 |
+| Hottest bed, °C; ticks over 420 °C | 324.3; 0 | 443.4; 1,100 | 405.1; 0 |
+| Stops of the charge pump on the way up | 1 | 1 | 2 |
+| Holds | 0 | 0 | 0 |
+| Hydrogen outage, 600 ticks | no stop, stands after 1,800 | stands after 3,000 | not run |
+| Feed outage, 600 ticks | not run | stands after 4,800 | not run |
+
+- **D-402's oil balance:** 10 % is 3.14 m³ (computed), and 1.66 l/s comes (measured from its level): 1,890 s, 9,500 ticks, for the set alone. At 2.5 % it is 0.39 m³. The drum is sized by its gas and stays. D-406 holds 5 % for 10, and P-402 runs over 6 % and stops under 3 % for 12 and 6.
+- **U-400's distillate is 101 ticks over the mark of 6,000.** The first trip of P-401 costs more than that: 600 ticks.
+- **Open, the engine's: the first oil trips its own pump.** A reactor has no readings on a cycle that passes its oil unconverted (`ReactorOperation.Shown`), and the first oil does so until the bed's first table is ready (`TABLE_WAITING`). The program sees thermowells without a signal and stops the pump. U-300 loses 300 ticks, U-400 600.
+- **The second stop with aged catalyst (t=3,301) is a real one:** the hydrogen stood at 0.668 kg/s, under the off mark of 0.671, for the 60 s.
+- **Open, the engine's: a centrifugal pump does not prime itself.** In two runs before the last merge P-402 stood at 2,950 rpm without flow while D-406 filled to 82 %. Its suction pipe held only the nitrogen it was built with, and a pump's head on gas is under 1 kPa. Only a set-flow pump reads its supply's density (`MoverSuction.riseDensity`, read). In y4 and y5 the pipe had filled with oil before the pump started; why it did there and not before is not traced.
+- **Checked, not found:** no branch stands behind K-301's or K-401's flowmeter, and the wash water does not hold the hydrogen back.
+- **Tests:** the picked ones against `0520c88b6`: 4,200, none failed. `LanguageFilesTest` and `UnitTextTest` were left out.
+
+### With the waiting bed's wells read (fault 99, 2026-12-25, `139a0e962`)
+
+One run each, ticks after the sets (in brackets from the world's first tick, the engine's binding included):
+
+| Reached | U-300 (x7) | U-400 (y6) |
+|---|---:|---:|
+| Oil at full rate | 908 | 901 |
+| Last product | 4,257 (4,557) | 5,201 (5,801) |
+| All levels at their sets | 2,301 | 7,001 |
+| Hottest bed, °C; ticks over 420 °C | 322.5; 0 | 426.1; 200 |
+| Stops of the charge pump on the way up; holds | 0; 0 | 0; 0 |
+| Hydrogen outage, 600 ticks | no stop, stands after 1,800 | stands after 6,000 |
+| Feed outage, 600 ticks | not run | stands after 5,400 |
+
+- **Both are within the mark of 6,000 ticks, from the settings and from the build.** The first oil no longer stops its own pump.
+- **The longest solve is U-400's: 19.9 s** at tick 10,100, in the hydrogen outage. None went over the limit.
+- **The pump that does not prime itself** did not show in these runs. It stays open.
+- **Tests:** the picked ones against `8c7bf7e88`: 992, none failed; `LanguageFilesTest` and `UnitTextTest` left out.
+
+- **U-400's levels come last, and no loop is set wrong:** D-402's boot fills with oil until about tick 6,150 from the build, at up to 1.66 l/s, and D-404 behind it gets none before. Left as it is: no product waits for them.
+
+### With fault 100's change: aged U-400 faster, fresh U-400 held (2026-12-25, `a96ae69e6`)
+
+- **Aged (y8), passes:** last product 4,901 ticks after the sets, levels 6,401, hottest bed 407.3 °C, no stop, no hold, no solve over 5 s.
+- **Fresh (y7), held for good:** the reactor's network (48 nodes) at the first hydrogen, committed ticks 700 to 846, "Substep refinement exhausted". A second run (y9) held at tick 700 as well and was stopped there.
+- **The held job, replayed on both codes** (`tmp/p6/hold101/1.bin`, the game asked for 10 s, then 5 s):
+
+| Span, s | `af3039122`, before | `a96ae69e6`, with fault 100 |
+|---:|---|---|
+| 20, 10, 5 | solves, 1.5 to 3.0 s | fails |
+| 2 | solves | solves |
+| 1 | fails after 31 s | solves, 1.1 s |
+| 0.5 | solves in one step | solves in one step |
+
+- The state is hard for both: some 13 to 21 refused steps where it solves. The change moves which spans get through.
