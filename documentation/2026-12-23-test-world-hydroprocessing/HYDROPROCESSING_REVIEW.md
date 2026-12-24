@@ -2268,7 +2268,14 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 | U-500's first oil, 10 s (`job3`) and 20 s (`u500a-6`) | 640,000 and 489,000 | the same | the same |
 | U-500's first oil into R-501, 0.4 s (`r501-1`) | 4.5 million | 6.1 million | 2.5 million (the first form of fault 63) |
 
-- **Open:** `r501-1`. Its first start fails and the second takes 60 passes; one of them spends 12 s in the balance that a valve's opening asks for (measured).
+- `r501-1`'s first start fails and the second takes 60 passes; one of them spent 12 s in the balance. That is fault 66.
+
+## Fault 66: a gas loop's balance never came to rest (2026-12-24)
+
+- **Expected:** the balance a solve starts from mixes each fitting once from what flows into it. It is a start, not an answer.
+- **Found** (measured, `r501-1`): 15 junctions in a ring were mixed 80 times over, the limit, eleven times in one solve. Taken by their number, each round moved the ring's fluids on by one fitting, and its heaters heated them once more, so it could not settle.
+- **Fix** (`BalanceStart.BalanceNet.downstream`, `seeded`): a ring is cut at its lowest number and followed along its flow, and every junction is mixed once. The rounds are gone.
+- **Effect:** `r501-1` 6.1 to 1.2 million checks, `job3` 640,000 to 683,000, the others within 2 %. Two and four rounds cost more than one; without a limit the solve failed, on a ring heated without end.
 
 ## Fourth review (2026-12-24): the first-oil solves, the fitting rule and the purifier's stock
 
