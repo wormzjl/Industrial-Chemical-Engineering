@@ -245,6 +245,7 @@ final class HydroControlsTest {
         var box = new Box(HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, numbers, second)).with(tag(8), numbers.pressure()).with(tag(9), numbers.suctionFlow()).with(tag(10), 493)
                 .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
         assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
+        assertEquals(numbers.usual(), box.with(tag(9), -numbers.suctionFlow()).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "its meter turned round");
         assertEquals(numbers.usual() + .003121 * 10, box.with(tag(12), .3121 * .99).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
         assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
         assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");

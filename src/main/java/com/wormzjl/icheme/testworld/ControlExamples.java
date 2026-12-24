@@ -943,10 +943,6 @@ public final class ControlExamples {
         double settling() {
             return seconds + holdUpSeconds;
         }
-
-        Makeup asked(double flow) {
-            return new Makeup(usual, most, pressure, kilogramsPerPascal, flow, suctionDensity, holdUpSeconds, seconds);
-        }
     }
 
     /** The least speed at which a compressor counts as running, rpm. */
@@ -955,8 +951,8 @@ public final class ControlExamples {
     /**
      * The make-up of a gas loop, from two readings an operator watches: the drum's pressure and the compressor's flow at suction. A drum's pressure adds up the
      * error of the flow, so the search law of a {@code Hold} would swing on it; and while the loop is short of gas a purifier holds the drum at its own inlet's
-     * pressure, so that the pressure no longer says how much is missing. The compressor's flow does. The program has no memory: nothing winds up, and it is
-     * switched on at any time. A compressor that stands ({@code speed}) asks for nothing.
+     * pressure, so that the pressure no longer says how much is missing. The compressor's flow does, by its size: a pipe teed into the suction line may turn
+     * its meter round. The program has no memory: nothing winds up, and it is switched on at any time. A compressor that stands ({@code speed}) asks for nothing.
      */
     static ProgramDraft makeup(UUID pressure, UUID suction, UUID speed, UUID meter, long valve, Makeup m) {
         var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
@@ -968,7 +964,9 @@ public final class ControlExamples {
                 new ProgramDraft.Node(new Block.Entry("usual_flow", Dimension.MASS_FLOW, m.usual()), 230, 70, null),
                 new ProgramDraft.Node(new Block.Add("drum_and_usual"), 350, 35, null),
                 new ProgramDraft.Node(new Block.Entry("compressor_set", Dimension.VOLUME_FLOW, m.suctionFlow()), 0, 100, null),
-                new ProgramDraft.Node(new Block.Tag("compressor_flow", suction, Dimension.VOLUME_FLOW), 0, 145, null),
+                new ProgramDraft.Node(new Block.Tag("compressor_meter", suction, Dimension.VOLUME_FLOW), 0, 520, null),
+                new ProgramDraft.Node(new Block.Linear("compressor_back", -1, 0, Dimension.VOLUME_FLOW), 100, 550, null),
+                new ProgramDraft.Node(new Block.Max("compressor_flow"), 200, 520, null),
                 new ProgramDraft.Node(new Block.Subtract("flow_lack"), 120, 115, null),
                 new ProgramDraft.Node(new Block.Linear("refill_loop", m.suctionDensity() * m.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 115, null),
                 new ProgramDraft.Node(new Block.Tag("speed", speed, Dimension.SPEED), 0, 200, null),
@@ -983,6 +981,7 @@ public final class ControlExamples {
                 new ProgramDraft.Node(new Block.Handle("make_up_valve", out.id(), Block.Handle.Fail.HOLD, 0), 790, 95, out));
         var wires = List.of(new Wire("pressure_set", 0, "pressure_lack", 0), new Wire("drum_pressure", 0, "pressure_lack", 1), new Wire("pressure_lack", 0, "refill_drum", 0),
                 new Wire("refill_drum", 0, "drum_and_usual", 0), new Wire("usual_flow", 0, "drum_and_usual", 1),
+                new Wire("compressor_meter", 0, "compressor_back", 0), new Wire("compressor_meter", 0, "compressor_flow", 0), new Wire("compressor_back", 0, "compressor_flow", 1),
                 new Wire("compressor_set", 0, "flow_lack", 0), new Wire("compressor_flow", 0, "flow_lack", 1), new Wire("flow_lack", 0, "refill_loop", 0),
                 new Wire("speed", 0, "running", 0), new Wire("least_speed", 0, "running", 1),
                 new Wire("running", 0, "if_running", 0), new Wire("refill_loop", 0, "if_running", 1), new Wire("no_flow", 0, "if_running", 2),

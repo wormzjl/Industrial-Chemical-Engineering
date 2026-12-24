@@ -178,6 +178,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 100 | One solve of the cracking loop's network passed the 45 s limit while P-502 stood, in four of five runs of U-500. | A save from just before the slice: 40 s alone, 7 steps and 4 refused. | Fixed: a trace of up to 1e-4 of a fitting no longer bounds the solver's step. 9 s, 3 steps, none refused. |
 | 101 | The first step after a valve opens onto an empty line started every line at its wide-open flow: 813 kg/s through a make-up valve set for 3.17. | Found in U-400's held first hydrogen. | Fixed: the step starts at the flows the solver has just found. |
 | 102 | A fitting full of water, on which the solver had stalled, was started again as steam. | A fresh U-400 held for good at its first hydrogen, which has to push the water out of its wash line; 25 of 50 variants of the captured job held. | Fixed: it starts again at the heat it holds. All 50 solve. |
+| 103 | A reactor gave 7.6 % more of a trace than its account held. | Three lines in the log of the three units' run, 0.2 mmol each. | Fixed: a plan states how much of its own mix the account covers. |
 | 64 | A piston compressor on a short supply draws its line down to its pressure ratio and takes up to three times its motor's rating. | Measured on K-501; the chain read. | **Fixed**: the driver's power is a line of the machine's law; its speed is at most the rated one. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
