@@ -2688,7 +2688,7 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 
 - **Up:** all three build at one tick and come up side by side, no network held in 19,000 ticks. Last product after the settings: U-300 4,257 ticks, U-500 5,285, U-400 5,301; U-400's levels at 7,101.
 - **Cost**, 12,000 ticks from then on (10 minutes of play): 8,629 samples of 10 ms on the workers, 441 on the server thread, 200 ms of collector pauses. That is 14 % of one core and 0.7 % of the server thread.
-  The limit of the plan (section P8), what the column test world's two units cost, was 1,809 and 185: **not met**. Those stand settled and rest; here 27 of 31 networks are solved every 5 s, for the reactors' outlets still move.
+  The limit of the plan (section P8), what the column test world's two units cost, was 1,809 and 185: **not met**. Those stand settled and rest; here 27 of 33 networks are solved every 5 s, for the reactors' outlets still move.
 - **Longest networks:** U-500's loop, 85 nodes, 0.47 s a solve, 119 solves; U-400's, 48 nodes, 0.20 s.
 - Three `OVERDRAWN` lines: fault 103.
 
@@ -2715,3 +2715,5 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 | 7 | `Makeup.asked` had no caller left. | Removed. |
 | 8 | `HydroUnit.START_SHARE` told of a start on half of the feed. | The comment says what the share is: the heater's sizing case. |
 | 9 | CONTROL_SCHEME.md: P-401's drum trip was missing, and rule 7 gave every program an alarm. | Corrected. |
+
+Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f13`): 574 classes, 3,810 tests, none failed; `V3StripperStartTest` was up to date, 203 long tests are left out of the lane.
