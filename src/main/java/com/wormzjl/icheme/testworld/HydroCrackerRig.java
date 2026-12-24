@@ -444,7 +444,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * What works the make-up. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
      * make-up does not hold D-503, whose bleed it would shut, but D-501, at 130.8 bar: X-501 takes gas from 130.5, the purge opens at 131. A treating loop
      * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. With the purge shut the unit uses 0.97 of the sheet's make-up.
-     * The most, kg/s, fills the two empty loops, some 1,700 kg of hydrogen, 590 of it in D-501 and 240 in D-503: 35 m/s in its 0.1 m line at 152 bar.
+     * The most, kg/s, fills the two empty loops, some 1,700 kg of hydrogen, 590 of it in D-501 and 240 in D-503: 52 m/s in its 0.1 m line at 152 bar.
      * The treating loop holds 150 s of K-501's flow outside D-501, some 300 kg in X-501, R-501 and the lines (measured; at the 60 s first estimated the loop
      * stood short of gas for 1,700 ticks with D-501 at its pressure). It takes up some 3.3 kg a bar (estimated).
      */
@@ -452,7 +452,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         return new ControlExamples.Makeup(.97 * makeupKilograms(), MAKEUP_MOST, 130.8e5, 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
     }
 
-    private static final double MAKEUP_MOST = 3;
+    private static final double MAKEUP_MOST = 4.5;
 
     double makeupKilograms() {
         return (aged ? COKED_MAKEUP_FLOW : MAKEUP_FLOW) * .00201588;

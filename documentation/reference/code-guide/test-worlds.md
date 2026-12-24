@@ -68,7 +68,8 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 - *P-402* runs while D-406 holds liquid, its flow holding that level.
 - *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
-- *The make-up* refills the loops at up to 0.6, 4 and 3 kg/s; U-500's also counts what K-502 lacks.
+- *The make-up* refills the loops at up to 0.6, 4 and 4.5 kg/s; U-500's also counts what K-502 lacks, and is wide until D-501 reads.
+- *U-500's wash waters* are in ratio to the oils of P-501 and P-502, and their valves stand shut until the boxes write.
 
 The drums stand in series, and each fills to its set before the next gets any, so their sets are low: 10 to 25 % of the height.
 
