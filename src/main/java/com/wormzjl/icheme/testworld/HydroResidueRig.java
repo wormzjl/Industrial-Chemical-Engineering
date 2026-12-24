@@ -277,7 +277,7 @@ public final class HydroResidueRig extends HydroUnitRig {
         boot(OVERHEAD_DRUM, OVERHEAD_WATER, BOOT_LEVEL);
         lowLevel(DISTILLATE_PUMP, OVERHEAD_DRUM, SMALL_LEVEL, SPARE * DISTILLATE_VOLUME, 161, 24);
         refill(MAKEUP, COLD_SEPARATOR, COMPRESSOR, RECYCLE, makeup(), 104, 14);
-        permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, EFFLUENT, true, 14, 14);
+        permissive(CHARGE_PUMP, HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HOT_FLASH, REACTOR, 14, 14);
         // The steam strips the oil that comes: without oil it would only fill D-405, and A-402 and D-406 behind it, with water.
         ratio(STEAM, List.of(HOT_OIL_VALVE, COLD_OIL_VALVE), STEAM_SHARE, STEAM_KILOGRAMS, 131, 14);
         // The bypass holds the oil out of E-401; the heater adds what the reactor's inlet needs beyond it.

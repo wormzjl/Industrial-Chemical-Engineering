@@ -64,7 +64,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 
 **It comes up by itself** (`HydroUnitRig.set`; owner, 2026-12-24: no scripted start). Once the engine has bound what was built (`ready()`; the column checked), everything goes in at one tick: the unit's own settings (`settings()`: catalyst, open supplies, coolers, purifiers, heaters), the level loops, every box's program, the compressors, the column's Start. What must wait for something waits by a control of the plant ([CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)):
 
-- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under 0.75 or 20 s under 0.5), the drum behind it has room (off over 85 %, on under 65 %) and, for P-401, P-501 and P-502, the reactor is not hot (off over 490 °C at its outlet, on after 120 s under it). P-502's flow also holds the level of D-502.
+- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under 0.75 or 20 s under 0.5), the drum behind it has room (off over 85 %, on under 65 %) and the reactor is not hot (off while any thermowell is over 490 °C, on 120 s after). P-502's flow also holds the level of D-502.
 - *P-402* runs while D-406 holds liquid, its flow holding that level.
 - *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
@@ -76,7 +76,7 @@ The drums stand in series, and each fills to its set before the next gets any, s
 ## Contracts
 
 - **The permissives** are saved programs in controller boxes (`HydroControls`), one box a device: they work after a reload as before it. Each lets go and comes back by itself; with no reading a pump stands and a fuel valve shuts. A flow is compared by its size, so the way a meter's pipe was laid does not matter. Each carries its alarm (`OIL OFF: NO HYDROGEN (P-301)`), which waits until the unit has run once: a start is no alarm.
-- **A reactor is read at its outlet**, by a probe on the effluent pipe: a trickle bed has no data socket, so no cable reaches its thermowells' channels.
+- **A reactor is read by all its thermowells**, over its data socket: a hot zone ahead of a quench is seen, which the outlet would hide. The wells read nothing while nothing flows; the program counts the bed cool until the hydrogen stands.
 - **The make-up** is a saved program too (`ControlExamples.makeup`, with a second compressor `HydroControls.makeup`): the usual flow, plus what the separator lacks in pressure, plus what the compressors lack in flow while they run.
 - **The settings are in memory only until they are in**, some seconds of play. A world closed before that does not resume them: its forced chunks are freed at the next load, and each login says so (`message.icheme.reaction_test.closed`). A world whose flag says built is never built in again.
 - **A world is recognised by its flat settings** (`ColumnTestWorld.isPreset`), so the two presets differ in one layer of dirt. Two presets with the same ground would both build (`ReactionTestWorldTest`).
