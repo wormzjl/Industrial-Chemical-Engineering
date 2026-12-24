@@ -106,12 +106,14 @@ class FluidCheckpointCodecTest {
         var heated=new PassiveNetwork.Reservoir(4,0,charge,PassiveNetwork.NodeKind.RESERVOIR,new PassiveNetwork.Reservoir(4,0,charge).inventory().withPool(pool));
         var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,charge),new PassiveNetwork.Reservoir(2,0,charge),new PassiveNetwork.Reservoir(3,0,charge),heated),
                 List.of(new PassiveNetwork.Pipe(9,0,1,new PipeResistance.Geometry(12,.0212,1.5e-6,1.5,174)).withHeat(side),new PassiveNetwork.Pipe(10,1,2,new PipeResistance.Geometry(1,.05,4.5e-5,0)),
-                        new PassiveNetwork.Pipe(11,2,3,new PipeResistance.Geometry(6,.0212,1.5e-6,1.5,174)).withHeat(cooled)));
+                        new PassiveNetwork.Pipe(11,0,2,new PipeResistance.Geometry(12,.0212,1.5e-6,1.5,174)).withHeat(side.withGiveBack(-12.5,290)),
+                        new PassiveNetwork.Pipe(12,2,3,new PipeResistance.Geometry(6,.0212,1.5e-6,1.5,174)).withHeat(cooled)));
         var full=new PassiveIntervalSolver(model).solve(graph,5,PassiveIntervalSolver.Settings.defaults(),()->{});
         var state=new IslandCoordinator.Snapshot(1,4,full.graph(),new IslandClock.Snapshot(350,200,400,100),Optional.of(full),"FULL");
         var image=FluidCheckpointCodec.encode(new FluidCheckpointCodec.Checkpoint(List.of(new FluidCheckpointCodec.IslandEntry("minecraft:overworld",PACKAGE,state))),key->key.on(model));
         var loaded=FluidCheckpointCodec.decode(image,key->key.on(model));var pipes=loaded.islands().getFirst().snapshot().graph().pipes();
         assertEquals(side,pipes.getFirst().heat());assertNull(pipes.get(1).heat());
+        assertEquals(side.withGiveBack(-12.5,290),pipes.get(2).heat(),"the bound of the heat it gives back (fault 98 of batch 2026-12-23-test-world-hydroprocessing)");
         assertEquals(side.conductance(),((HeatSide)pipes.getFirst().heat()).conductance(),"the UA as last planned");
         assertEquals(3e-4,((HeatSide)pipes.getFirst().heat()).films().deposit(),"the deposit the films hold");
         assertEquals(full.graph().pipes().getLast().heat(),pipes.getLast().heat());

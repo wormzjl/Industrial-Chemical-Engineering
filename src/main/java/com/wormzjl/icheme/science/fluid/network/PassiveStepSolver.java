@@ -2173,8 +2173,8 @@ public final class PassiveStepSolver {
                 boolean pool=partner!=null&&partner.pool();
                 boolean drawn=partner!=null&&(pool||PortStreams.endMass(partnerModel(partner),partner.donor(),partner.port(),partner.volume())>0);
                 if(drawn){low=Math.min(low,partner.donor().temperature());high=Math.max(high,partner.donor().temperature());}
-                // A column's heating side (W4) gives its heat down to its floor, through its condensation: the curve spans it.
-                if(read.gives())low=Math.min(low,read.ceiling());
+                // A column's side gives or takes its heat to the column's floor or ceiling, through its change of phase: the curve spans it.
+                if(read.ceiling()>0){low=Math.min(low,read.ceiling());high=Math.max(high,read.ceiling());}
                 // On a grid, so that a stream that stands keeps its curve while the other's temperature creeps.
                 low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,SPAN_GRID*Math.floor((low-10)/SPAN_GRID));high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,SPAN_GRID*Math.ceil((high+10)/SPAN_GRID));
                 var curve=spannedCurve(model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);

@@ -2511,6 +2511,19 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
   opens onto a fitting with 3e-6 of a gas that the first trial takes away, and the rule that keeps amounts above zero cuts the whole network's step to 1e-4. No unit goes there since its wash waters wait for the oil.
 - **Tests:** `FittingVolumeTest.whatItsOwnGasExpandsToStays`; `HydroLoopWorldTest` and the nine others of `FittingVolumeTest` as before.
 
+## Fault 98: an exchanger's outlet colder than both its streams (2026-12-24)
+
+- **Expected:** a wall between two streams brings neither past the other. U-500's effluent leaves E-505 between the oil's 51 °C and its own inlet.
+- **Found** (the U-500 thread, run 7): the fitting behind E-505's effluent side stood at -107 °C with water in it. Ice shuts a line both ways, a side without flow moves no heat, and so it stayed shut for the 3,500 ticks left of the run.
+- **Cause** (read in the code, shown by the test): what the two sides of an exchanger booked differently waits as heat in transit, and each side gives its share back as a shift of its outlet, J/kg. The shift was bounded where the slice begins and then held. With the
+  oil still, the effluent's outlet was its inlet, 325 °C, and the shift could be 270 K; in the slice the inlet cooled to 150 °C.
+- **Fix** (`HeatSide.returned`): the side bounds what it gives back itself, at every flow and inlet: its outlet stays between its own inlet and the `bound`, the other side's inlet temperature as read, or a column's ceiling or floor. The bounds at the slice's
+  start are gone from `ExchangerRelay.plan` and `column`; what is not given stays in transit, as before. The curve a side is read on spans the bound.
+- **Saves:** a side with a bound is written as heat law tag 7, tag 1 with the bound last. Tag 1 is read as before, so no format number moves.
+- **Results that move:** only slices in which the old bound worked, or the new one does; a side that gives all its heat in transit back keeps every bit. A column's cooling water is sampled on a curve that reaches its ceiling.
+- **Left:** a line that freezes for a real reason (a stream below 0 °C) still stays frozen until something warm reaches it: a fitting takes no heat from a wall or from the air while it has no flow. A question for the owner.
+- **Tests:** `ExchangerRelayTest.theHeatInTransitNeverTakesAnOutletPastTheOtherStream`; `FluidCheckpointCodecTest.aHeatSideRoundTrips` with a bound. Two assertions of `ExchangerRelayTest` read the heat given, 0, in place of the stored shift.
+
 ## The three units come up by their own controls (2026-12-24; CONTROL_SCHEME.md built)
 
 The owner's rule: no scripted start. A unit is built with its running sets and every control on, and nobody touches it after.

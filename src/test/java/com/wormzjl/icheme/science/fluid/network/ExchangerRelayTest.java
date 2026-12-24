@@ -68,7 +68,26 @@ class ExchangerRelayTest {
         var clamped=ExchangerRelay.plan(own,flowing,partner,new ExchangerRelay.Read(null,true,-1e9,5,0),5);
         assertEquals(h(300),flowing.inlet()+clamped.heat(flowing.curve(),flowing.inlet(),2)/2,1e-6,"a give-back stops at the partner's inlet temperature");
         var owed=ExchangerRelay.plan(own,flowing,partner,new ExchangerRelay.Read(null,true,1e6,5,0),5);
-        assertEquals(0,owed.giveBack(),"a hot stream is not heated past its own inlet");
+        assertEquals(0,owed.heat(flowing.curve(),flowing.inlet(),2),1e-9,"a hot stream is not heated past its own inlet");
+    }
+    /**
+     * Fault 98 of batch 2026-12-23-test-world-hydroprocessing: a hydrocracker's effluent left its exchanger at -107 °C, between
+     * streams at 40 and 325 °C. The heat it owed was bounded as the slice began; in the slice its inlet cooled and its flow
+     * fell. At any inlet and flow of the slice the outlet stays between the stream's own inlet and the other side's.
+     */
+    @Test void theHeatInTransitNeverTakesAnOutletPastTheOtherStream() {
+        var own=side(10,2000);var curve=liquid(2000);
+        var cold=new ExchangerRelay.Stream(liquid(2000),h(300),4,side(10,2000),false);
+        for(boolean stopped:new boolean[]{true,false}) for(double due:new double[]{-1e9,1e9}) {
+            double start=due<0?430:310;var other=due<0?cold:new ExchangerRelay.Stream(liquid(2000),h(420),4,side(10,2000),false);double end=due<0?300:420;
+            var planned=ExchangerRelay.plan(own,new ExchangerRelay.Stream(curve,h(start),14,own,true),other,new ExchangerRelay.Read(null,stopped,due,20,0),20);
+            assertEquals(end,planned.bound(),"the other stream's inlet bounds it");
+            for(double inlet:new double[]{430,400,350,310,300,290})for(double flow:new double[]{14,1.3,.01}) {
+                double out=curve.temperatureAt(h(inlet)+planned.heat(curve,h(inlet),flow)/flow);
+                double wall=stopped?inlet:due<0?planned.coldestWall():planned.hottestWall();
+                assertTrue(out>=Math.min(Math.min(inlet,end),wall)-1e-6&&out<=Math.max(Math.max(inlet,end),wall)+1e-6,"stopped "+stopped+", due "+due+", inlet "+inlet+" K, "+flow+" kg/s: outlet "+out+" K");
+            }
+        }
     }
     /**
      * U-400's E-402 (fault 44 of batch 2026-12-23-test-world-hydroprocessing): effluent with a film fifty times the hydrogen's. Its
@@ -102,7 +121,7 @@ class ExchangerRelayTest {
         var deep=ExchangerRelay.plan(own,hot,null,ExchangerRelay.Read.heating(-1e8,5,350,4e4),5);
         assertEquals(h(350),hot.inlet()+deep.heat(hot.curve(),hot.inlet(),2)/2,1e-6,"a debt past the floor: the outlet stops at the floor");
         var cold=new ExchangerRelay.Stream(liquid(2000),h(340),2,own,true);
-        assertEquals(0,ExchangerRelay.plan(own,cold,null,read,5).giveBack(),0.,"a stream under the floor gives nothing");
+        assertEquals(0,ExchangerRelay.plan(own,cold,null,read,5).heat(cold.curve(),cold.inlet(),2),1e-9,"a stream under the floor gives nothing");
         var cooling=ExchangerRelay.Read.column(1e8,5,350,4e4);
         assertFalse(cooling.gives());
         var water=new ExchangerRelay.Stream(liquid(2000),h(300),2,own,true);

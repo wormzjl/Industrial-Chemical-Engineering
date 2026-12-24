@@ -219,9 +219,10 @@ public final class CrackingCoil {
             wall = 0;
             if (law instanceof HeatSide side && side.routing() == HeatRouting.SERIES) {
                 double share = side.active() * (1 - side.bypass()), cell = side.area() / side.cells(), value = hIn, part = tau / side.cells();
+                double back = side.returnedTo(curve, hIn, forward ? massFlow : -massFlow) / side.cells();
                 for (int k = 0; k < side.cells(); k++) {
                     double next = curve.march(value, (1 - side.bypass()) * massFlow, cell, side.wallTemperature(forward ? k : side.cells() - 1 - k));
-                    double q = share * (next - value) + side.giveBack() / side.cells();
+                    double q = share * (next - value) + back;
                     segments.add(new CrackingPlug.Segment(part, q / part)); wall += q; value = next;
                 }
             } else {
