@@ -96,7 +96,7 @@ public final class ColumnSoakReviewWorld {
                     } catch (IOException e) {
                         throw new IllegalStateException(e);
                     }
-                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections");
+                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections,awake_for");
                     out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
                     out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
                     out[3].println("tick,online,phase,alpha,resolving,engine,conditions");
@@ -208,7 +208,7 @@ public final class ColumnSoakReviewWorld {
                     } catch (IOException e) {
                         throw new IllegalStateException(e);
                     }
-                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections");
+                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections,awake_for");
                     out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
                     out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
                     out[3].println("tick,online,phase,alpha,resolving,engine,conditions");
@@ -462,9 +462,9 @@ public final class ColumnSoakReviewWorld {
             var r = s.lastResult();
             var c = s.clock();
             if (s.status().startsWith("HELD")) held++;
-            out[0].printf(Locale.ROOT, "%d,%d,\"%s\",%d,%d,%d,%d,%d,%d,%.3f,\"%s\"%n", tick, s.id(), s.status().replace('"', '\''), c.onlineTick(), c.committedTick(), c.retryAtTick(),
+            out[0].printf(Locale.ROOT, "%d,%d,\"%s\",%d,%d,%d,%d,%d,%d,%.3f,\"%s\",\"%s\"%n", tick, s.id(), s.status().replace('"', '\''), c.onlineTick(), c.committedTick(), c.retryAtTick(),
                     c.cadenceTicks(), r.map(x -> x.acceptedSubsteps()).orElse(-1), r.map(x -> x.rejectedSubsteps()).orElse(-1), r.map(x -> x.advancedSeconds()).orElse(Double.NaN),
-                    r.map(x -> x.rejectionReasons().toString()).orElse(""));
+                    r.map(x -> x.rejectionReasons().toString()).orElse(""), String.valueOf(world.certificationRefusal(s.id())).replace('"', '\''));
         }
         for (var e : world.registrations().entrySet()) {
             var device = e.getValue().device();

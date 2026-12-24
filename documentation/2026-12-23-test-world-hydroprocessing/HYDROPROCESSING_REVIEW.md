@@ -1459,9 +1459,46 @@ The column test world's two units together: 1,809 samples (stored). So U-300 alo
    The engine's level laws refused a boot's sensor, so a player could not throttle a boot's water either. They take it now (`HoldLaws.level`, `LevelRead`): the loop counts the
    water from the boot's floor, as the sensor reads it, for a valve, a drive, an in-line mover and a column's feed. One law instead of three copies. U-300's boot stands at 50.0 %, one
    valve and no controller box where there were two valves and a box. U-400 and U-500 change over with their threads.
-2. **The recycle loop swings by 0.09 bar of 46.8, open.** X-301's feed valve keeps its target until the plan is 0.1 % off it (`VALVE_DEADBAND`). K-301 takes a fixed volume, so what it asks for follows
-   the pressure. A pressure 0.1 % up moves the target by one step, the pressure comes down, and the step goes back: 0.6045 and 0.6052 kg/s by turns, some 1,700 ticks a round. The pressure
-   moves 3e-4 of itself a cycle; a network may rest at 1e-4 a window. The amplitude is what the deadband makes of the loop's 1.4 kg a bar (computed: 0.07 bar).
-3. **A solve's cost:** 35 % the first guess's flashes (`StartSeeds`), 30 % the exchangers' heat curves, 39 % the stability test inside both.
+2. **The recycle loop's swing, fixed (fault 38).** D-301 went up and down by 0.09 bar of 46.8 in some 1,700 ticks, for good. Two causes, and neither cure alone ended it:
+   - X-301's feed valve kept its target until the plan was 0.1 % off it (`VALVE_DEADBAND`). K-301 takes a fixed volume, so what it asks for follows the pressure; the loop adds each step up. A port's
+     valve now keeps its target within 1e-5 while its line is solved (`PORT_DEADBAND`). A line at rest still wakes at 1e-3.
+   - The make-up's law (`ControlExamples.Makeup`) took the drum's pressure as the answer to what it gave a scan ago. The gas needs the time of the drum's hold-up as well; the part for the pressure is
+     now spread over the sum of the two (`settling`).
 
-**Tests:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.
+   D-301 stands at 47.00 bar and the make-up is constant from tick 32,000 on.
+3. **A solve's cost, cut by 36 % (fault 40).** In 12,000 ticks 1,174 slices took 3,282 steps, and with them:
+   - 10,702 flashes asking whether a fitting's mixture brings a phase it lacks. None did. A mixture within a thousandth of its seed, compound by compound (one part in a million of the moles aside) and
+     in its heat, is not asked (`StartSeeds.near`): 980 are left. A phase so small a move brings is found where the pass checks its phases, as before.
+   - Some 4,800 heat curves of twenty flashes each, one a step for each side, because each step ends on a new state of the same stream. A curve now serves the interval while its stream stands
+     (1e-5 of the mass shares, 1e-4 of the pressure, 5 K); an interval's first curve is always the committed state's. The step also reads the heat on the curve its slice was planned on, and both
+     sides of an exchanger take one curve for one stream (`SharedCurves`): 2,000 are left.
+
+| Settled U-300, ticks 12,000 to 24,000 | Before | After |
+|---|---|---|
+| Samples on the solver threads | 2,387 | 1,539 |
+| of them the first guess's flashes | 41 % | 2 % |
+| heat curves | 38 % | 28 % |
+
+The column plant gains more, since most of its lines cross exchangers. Its two units, the first 12,000 ticks, beside the stored run on `main` 0.44.10 (other builds ran beside both, so the
+samples compare within some 15 %):
+
+| | `main` 0.44.10 | This branch |
+|---|---|---|
+| Samples on the solver threads | 3,966 | 2,522 |
+| Network samples at rest, last 4,000 ticks | 57 % | 61 % |
+| Networks held | 0 | 0 |
+
+**Results that moved.** The ends of a coupled side's curves lie on a grid of 5 K and the step reads the plan's curve: a side's heat moves by what a curve's knots allow (its own tolerance, 0.01 K). A line
+awake at a unit's port takes its target 100 times as closely.
+
+**Tried and taken back.** (a) A quiet network's slice in one step for three: a third fewer steps, no fewer samples. (b) Slices of unequal length compared for rest (fault 39: a network between two units
+is cut into 14 s and 6 s): the shares at rest did not move, and five tests in four classes that count on such a network being solved failed.
+
+**What still keeps networks awake.** The effluent line (R-301's outlet is restated by 0.1 K when the bed is solved again), the feed line, the hydrogen line and T-301's feed never rest; eight others rest
+14 to 100 % of the time. The oil's density still creeps at 48,000 ticks, so part of this is the unit itself.
+
+**Tests:** `MovingInletCurveTest` (one curve an interval, a kept solver equal to a fresh one; what a standing mixture is asked), `ExchangerCouplingTest` (a second solver samples nothing for the same states),
+`ControlExamplesTest`. `ColumnRunTest`'s feed step measures its duties over the time its networks committed: over 2,000 ticks one of them booked 21 slices for 20, and the test read 105 W for 100.
+Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`; green on the engine thread's branch, not merged yet).
+
+**Tests of the level laws:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.

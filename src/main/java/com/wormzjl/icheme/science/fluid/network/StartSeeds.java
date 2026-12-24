@@ -286,9 +286,8 @@ final class StartSeeds {
                 // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
                 // whatever it is laid out for (stocked).
                 boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
-                // A seed that already is this mixture stands, as in the balance; the phase check of the accepted point is its verdict.
-                // Three quarters of these flashes answered what the junction held (fault 21 of batch 2026-12-23-test-world-hydroprocessing).
-                if(!stocked&&BalanceStart.BalanceNet.holdsMixture(seed,n,seed.mass(),enthalpy,seed.pressure()))continue;
+                // A seed that already is this mixture stands; the phase check of the accepted point is its verdict.
+                if(!stocked&&near(seed,n,seed.mass(),enthalpy))continue;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
                 catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
@@ -309,6 +308,25 @@ final class StartSeeds {
         var seeded=flashSeeds(restated,modes,boundaryClosed,seeds,result,checkpoint);
         return new Seeded(seeded.states(),seeded.flashRestated(),restated,minted(graph,restated));
     }
+    /**
+     * Whether the mixture of {@code amounts} and {@code enthalpy} (J) over {@code mass} is so near {@code seed} that its phases are asked
+     * nothing: every compound within {@link #NEAR} of itself, one under {@link #NEAR_TRACE} of the moles aside, and the specific
+     * enthalpy within {@link #NEAR} of itself. The answer only says whether the seed lacks a phase; a settled line asked it for
+     * every fitting in every step, and none of 10,702 answers in 600 s of play named one (batch 2026-12-23-test-world-hydroprocessing). A
+     * phase that so small a move brings is found where the pass checks its phases.
+     */
+    static boolean near(FluidThermodynamics.State seed,double[] amounts,double mass,double enthalpy) {
+        double held=seed.mass()-seed.solidMoments().mass();if(!(held>0)||!(mass>0))return false;
+        double was=seed.enthalpy()/held,is=enthalpy/mass;if(!(Math.abs(was-is)<=NEAR*Math.max(1,Math.max(Math.abs(was),Math.abs(is)))))return false;
+        double[] own=PhaseLayout.totalAmounts(seed);double total=0;for(double v:own)total+=v;
+        for(int c=0;c<own.length;c++) {
+            double a=own[c]/held,b=amounts[c]/mass;
+            if(!(Math.abs(a-b)<=NEAR*Math.max(a,b)+NEAR_TRACE*total/held))return false;
+        }
+        return true;
+    }
+    /** The relative move of a mixture, and the share of its moles, under which {@link #near} asks no phases. */
+    private static final double NEAR=1e-3,NEAR_TRACE=1e-6;
     /** Marks in {@code stale} node {@code j}, whose state {@link #arrivingPhases} has just changed, and every node it sends to at {@code flows}. */
     private static void moved(PassiveNetwork graph,double[] flows,int j,boolean[] stale) {
         stale[j]=true;
