@@ -98,7 +98,7 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
 
   | Law | Heat (W into the stream) | Slice inputs, planned by |
   |---|---|---|
-  | `HeatSide` | (1 − bypass) \|ṁ\| marched through the cells against the wall on the donor's curve, times `active`, plus \|ṁ\| · giveBack | wall, bypass, give-back, active, limit: per slice (`ExchangerRelay.plan`) |
+  | `HeatSide` | (1 − bypass) \|ṁ\| marched through the cells against the wall on the donor's curve, times `active`, plus \|ṁ\| · the give-back as far as its bound allows (`returned`) | wall, bypass, give-back and its bound, active, limit: per slice (`ExchangerRelay.plan`) |
   | `AirCooled` | one march against air at `AIR_TEMPERATURE` over the bare surface with `Air.films(draught)`; 0 with the louvers shut | draught and limit: per step (`AirCooled.planned`); `fanLimit` 0 when its store is empty, so an unpowered bank falls to natural draught |
   | `FiredCoil` | β · \|ṁ\| · (h_set − h_in − q), q the slice's `reaction` (0 but on a hot coil), h_set = `curve.enthalpyAt(T_set)` moved along the outlet's pressure in the step (the curve's parabola); into a sized junction β · max(0, \|ṁ\| rise + clamp((\|ṁ\|/In)(m_J/dt)(h_set − h_J), −\|ṁ\| rise, min(\|ṁ\| rise, headroom))), headroom the duty less the stream's start demand; at most its duty at its limit as planned, plus the stream's own change in the step | β per step: 1 within the duty, duty/demand beyond it, 0 at or above the set point or with the burners out; never below 0 (burners never cool a stream that arrives above the set point) |
   | `ConvectionCoil` | counterflow ε C_min (T_bw − T_in) over UA = `CONVECTION_U` × bare tube; the stream's mean capacity rate from its inlet to the bridgewall | flue C_g = Q_r/(T_flame − T_bw): per step from the radiant coil in the same island, else per slice from `Read.heatRate` |
@@ -124,12 +124,12 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
   does (`ExchangerCoupling.moved`).
 - **The give-back**: the side's share of the transit due, W_own Δt_own/(W_own Δt_own + W_other Δt_other), W the capacity
   rate through the cells (`capacityRate`: ṁ Δh/ΔT, or the curve's slope at the inlet; unbounded on a plateau, which then
-  takes it all), an enthalpy shift on the whole flow, scaled so the outlet at the slice start stays between the two inlet
-  temperatures; the rest stays in transit. A side without flow takes none. A kettle's tubes take none: the pool takes
+  takes it all), an enthalpy shift on the whole flow. The side bounds it itself at every flow and inlet of the slice
+  (`HeatSide.returned`): its outlet stays between its own inlet and `bound`, the other side's inlet temperature as read;
+  the rest stays in transit. A side without flow takes none. A kettle's tubes take none: the pool takes
   all of it.
 - **A running column's reads.** `Read.column(due, seconds, ceiling, heatRate)` (a read with no partner and `ceiling` above
-  0): no cell moves; the give-back is all the heat owed over the slice, scaled so the outlet stays at or below the
-  ceiling. `Read.heating(due, seconds, floor, heatRate)`: the heat the side owes the column (negative), the outlet's
+  0): no cell moves; the give-back is all the heat owed over the slice, its `bound` the ceiling. `Read.heating(due, seconds, floor, heatRate)`: the heat the side owes the column (negative), the outlet's
   floor in the ceiling's place; `gives()` says which ([column-run.md](column-run.md)).
 - **Crossflow** (`ExchangerType.CROSSFLOW`): `TWO_PASS_TUBES` against `MIXED_CROSSFLOW` on the 8 × 8 wall grid (shell flow
   mixes along the bundle between transverse rows; tubes traverse two passes, mixing in the return header). It reuses the
@@ -222,7 +222,7 @@ The laws' facts are a heat unit's registration facts; their slice inputs and the
 |---|---|---|
 | A curve, films, the march, a plateau's ends | `HeatCurve` | `HeatCurveTest` (the kernel against the analytic exponential and latent knots; a film step; a pure condensing stream against water; the boundary's resolution bounds the condensing march); `LiquidFilmTest` (the liquid film of viscosity, conductivity and heat capacity); `FoulingEffectTest` (a deposit's films and passage) |
 | An exchanger side's heat, bypass, reversal, zero flow, a boiling junction | `HeatSide`, `StepEquations.sideHeat`, `bookedHeat`, `ConservativeTransport` | `HeatSideNetworkTest` |
-| The wall, the give-back, the plan, the column's reads | `ExchangerRelay` | `ExchangerRelayTest` (`aColumnsHeatingSideGivesItsDueDownToTheFloor`, `aBathWhoseFilmHoldsAScaleMovesLessHeatByItsSeriesResistance`) |
+| The wall, the give-back, the plan, the column's reads | `ExchangerRelay` | `ExchangerRelayTest` (`aColumnsHeatingSideGivesItsDueDownToTheFloor`, `aBathWhoseFilmHoldsAScaleMovesLessHeatByItsSeriesResistance`, `theHeatInTransitNeverTakesAnOutletPastTheOtherStream`) |
 | The unit's UA | `ExchangerRelay.Conductance`, `AirCooled.conductance` | `ConductanceTest` |
 | The controller | `HeatControl` | `HeatControlTest` |
 | A fired heater's coils, the steam coil | `FiredCoil`, `ConvectionCoil`, `ExhaustCoil` | `FiredCoilTest`, `FiredCoilOutletTest`, `ConvectionCoilTest`, `ExhaustCoilTest` |

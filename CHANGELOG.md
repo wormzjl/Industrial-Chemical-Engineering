@@ -38,6 +38,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - Networks that held for good or for the full 45 s a solve may take now go on: valves that open onto an empty line, make-up valves asked for more than their line carries, headers whose set flows do not balance, purifiers, reactors and gas lines at their first fill, a drum's last bubble, first oil into hydrogen, hydrogen into lines full of water, a boot full of water in a drum without oil. A failed second start is not repeated at every step size.
 - A reactor sees its feed's sulfur, nitrogen and metals change; its quench does not end when its pressure drop falls; it goes on giving product when a new compound first reaches it.
 - A level loop on a drum that has never held anything reads it as empty; a column on such a loop took its full feed from it.
+- An exchanger's outlet stays between its two streams: when flows changed quickly it could leave far below 0 °C and freeze its line shut.
 - Coolers, exchangers and coils read the stream that arrives, not the one before it, and a rebuilt network's exchanger keeps its wall.
 - The first fill of a line carries its supply's sulfur, nitrogen and metals; a fill that does not converge no longer stops the server, nor does a contents figure rounded below zero.
 - On a controller's Program page, Direct and Reverse do what their help says; each did what the other's says. A saved program runs as before.
