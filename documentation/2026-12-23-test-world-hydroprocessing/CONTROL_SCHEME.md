@@ -24,7 +24,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 | | and no drum after it is nearly full: D-302 for P-301, D-502 for P-501 | off over 85 %, on again under 65 % (*choice*) |
 | | and no bed is near its limit: R-301 for P-301, R-401 for P-401, R-501 for P-501 | off over 490 °C, on after 120 s (*choice*; the catalyst sinters over 500 °C) |
 | P-502 (clean oil to R-502) | "hydrogen 5" stands, D-504 is not nearly full, R-502 is under 490 °C; its flow holds D-502's level | as above |
-| P-402 (distillate) | D-406 holds oil (the form of the tower's P-103) | on over 12 %, off under 6 % (*choice*) |
+| P-402 (distillate) | D-406 holds oil (the form of the tower's P-103) | on over 6 %, off under 3 %, its flow holds 5 % (*choice*; at 12 % the distillate came at 7,801 ticks, *measured*) |
 | Fuel valve XV-502 of H-502 | clean oil flows ("clean oil 2") | on over 13.05 kg/s, off under 10.45. No latch. Without oil the gas alone goes through that coil. |
 
 Hydrogen marks, high and low, kg/s (*computed*): U-300 0.453 and 0.252; U-400 0.805 and 0.447; U-500 "hydrogen 2" 0.664 and 0.443, "hydrogen 5" 3.006 and 1.670. U-500's are of pure hydrogen, since the gas of a start is lighter than the running gas; R-501's are 0.6 and 0.4 of the sheet's flow (*choice*), since D-501's gas is still hot from its filling: a drum has no wall that takes up heat.
@@ -37,7 +37,7 @@ H-301, H-401, H-501 and H-503 need no fuel trip: their fire follows the coil's f
 | Loop | Change |
 |---|---|
 | Make-up hydrogen (3) | on from the build; the most it gives is what the scripts filled with: 0.6 and 4 kg/s; U-500's gives 4.5 (52 m/s in its line) and stands wide until D-501 reads. U-500's counts K-502's lack of flow as it counts K-501's; more than K-502's set is no surplus, because its meter also reads what leaves the same line for the treating loop. |
-| Levels of the let-down valves | on; D-301, D-302 25 %; D-401, D-403, D-405 25 %; D-501 5 % and D-502 to D-504 10 %, half a minute to a minute of oil each: at 10 % D-501 took 600 ticks to fill and kept the first oil's nitrogen, which stops R-502's cracking (*measured*). The loop shuts under its set, so it is also the seal against gas. |
+| Levels of the let-down valves | on; D-301, D-302 25 %; D-401, D-403, D-405 25 %; D-402 2.5 % (at 10 % its 1.66 l/s of oil took 9,500 ticks to fill it, *measured*), D-404 10 %; D-501 5 % and D-502 to D-504 10 %, half a minute to a minute of oil each: at 10 % D-501 took 600 ticks to fill and kept the first oil's nitrogen, which stops R-502's cracking (*measured*). The loop shuts under its set, so it is also the seal against gas. |
 | Column feed on D-302, D-504 | on; the column started at the build; its set feed is the design's and the loop only lowers it |
 | E-401's bypass (cascade) | on; the valve's own set 24.6 kg/s; the outer loop gives at least 10 kg/s. Shut to 0.77 it once sent the feed in 60 °C too hot (*measured*, fault 45). |
 | E-501, E-503, E-505's legs (cascades) | on; the valves' own sets 6, 16 and 18 kg/s, wide. E-503's outer loop gives at least 8 kg/s: R-502 heats its own oil there, and without the floor its bed stood at 340 °C for 3,000 ticks (*measured*). A leg that never shuts collects no water. |
