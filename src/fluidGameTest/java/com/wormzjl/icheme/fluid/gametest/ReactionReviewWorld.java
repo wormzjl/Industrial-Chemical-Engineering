@@ -28,14 +28,17 @@ public final class ReactionReviewWorld {
 
     /** Ticks the units may take to stand and their stations to cable: the sockets bind and the queued fittings commit within a few seconds. */
     private static final int BUILD_PATIENCE = 2400;
-    /** Online ticks the fitted units are watched over with nothing set, and the solves one of them may take in it: a plant that stands idle rests. */
-    private static final int WATCHED = 2400, IDLE = 24;
+    /**
+     * Online ticks the fitted units are watched over with nothing set, and the last of them, in which no network may solve: a plant
+     * that stands idle rests. The ticks before are for settling, whose solves depend on how soon the stations were cabled.
+     */
+    private static final int WATCHED = 2400, IDLE = 1200;
     /** Online ticks between two reports, and those a unit may take to its marks: twice the 5 minutes of play it is to take. */
     private static final int REPORT = 600, COMES_UP = 12000;
 
     /**
      * The world's first load up to the settings: every unit built, fitted and its Control station cabled, side by side; then
-     * {@link #WATCHED} ticks with nothing set, and what each network takes of the solver meanwhile.
+     * {@link #WATCHED} ticks with nothing set, and what each network takes of the solver in the last {@link #IDLE} of them.
      */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-reaction-build")
     public static void theReactionWorldsUnitsStand(GameTestHelper helper) {
@@ -43,6 +46,7 @@ public final class ReactionReviewWorld {
         String[] failure = {null};
         int[] ticks = {0};
         long[] stood = {-1};
+        boolean[] settled = {false};
         var units = build(helper, failure);
         var fitted = new HashSet<Built<?>>();
         var watch = units.isEmpty() ? null : new RigWatch(units.getFirst().rig);
@@ -58,10 +62,13 @@ public final class ReactionReviewWorld {
                 if (stood[0] < 0) {
                     if (units.stream().allMatch(u -> u.cabled() && fitted.contains(u))) {
                         stood[0] = now;
-                        watch.work.clear();
                     } else if (++ticks[0] > BUILD_PATIENCE)
                         failure[0] = "still waiting for " + units.stream().filter(u -> !u.cabled() || !fitted.contains(u)).map(u -> u.unit.name() + (fitted.contains(u) ? "'s Control station" : ": " + u.rig.missing())).toList();
                 } else if (now - stood[0] >= WATCHED) return;
+                else if (!settled[0] && now - stood[0] >= WATCHED - IDLE) {
+                    settled[0] = true;
+                    watch.work.clear();
+                }
             }
             helper.assertTrue(failure[0] != null, "Waiting for the units");
         }).thenExecute(() -> {
@@ -79,7 +86,7 @@ public final class ReactionReviewWorld {
         }).thenSucceed();
     }
 
-    /** What each network did since the units stood, logged with the unit it lies in; the units that took more than {@link #IDLE} solves. */
+    /** What each network did in the last {@link #IDLE} ticks, logged with the unit it lies in; the networks that solved in them or do not rest at the end. */
     private static List<String> loads(List<Built<?>> units, RigWatch watch) {
         var world = units.getFirst().rig.plant.world;
         var out = new ArrayList<String>();
@@ -92,14 +99,17 @@ public final class ReactionReviewWorld {
             while (in < units.size() && !lies(units.get(in), ids)) in++;
             var n = watch.work.getOrDefault(s.id(), new long[4]);
             if (in < units.size()) solves[in] += n[0];
-            IChemE.LOGGER.info("reaction_review load unit={} island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} status={}", in < units.size() ? units.get(in).unit.name() : "?", s.id(), s.graph().reservoirs().size(),
+            var unit = in < units.size() ? units.get(in).unit.name() : "?";
+            IChemE.LOGGER.info("reaction_review load unit={} island={} nodes={} pipes={} solves={} substeps={} rejected={} advanced_without_solve={} status={}", unit, s.id(), s.graph().reservoirs().size(),
                     s.graph().pipes().size(), n[0], n[1], n[2], n[3], s.status());
-            if (s.certificate().isEmpty()) IChemE.LOGGER.info("reaction_review awake island={} since={}", s.id(), world.certificationRefusal(s.id()));
+            var network = "network " + s.id() + " of " + (in < units.size() ? unit : "no unit");
+            if (n[0] > 0) out.add(network + " took " + n[0] + " solves in the last " + IDLE + " ticks standing idle");
+            if (s.certificate().isEmpty()) {
+                IChemE.LOGGER.info("reaction_review awake island={} since={}", s.id(), world.certificationRefusal(s.id()));
+                out.add(network + " does not rest: " + s.status());
+            }
         }
-        for (int i = 0; i < solves.length; i++) {
-            IChemE.LOGGER.info("reaction_review load unit={} solves={} in {} ticks", units.get(i).unit.name(), solves[i], WATCHED);
-            if (solves[i] > IDLE) out.add(units.get(i).unit.name() + " took " + solves[i] + " solves standing idle");
-        }
+        for (int i = 0; i < solves.length; i++) IChemE.LOGGER.info("reaction_review load unit={} solves={} in {} ticks", units.get(i).unit.name(), solves[i], IDLE);
         return out;
     }
 
