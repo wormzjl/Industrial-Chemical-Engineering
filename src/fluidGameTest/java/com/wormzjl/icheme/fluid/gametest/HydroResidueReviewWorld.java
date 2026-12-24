@@ -224,9 +224,9 @@ public final class HydroResidueReviewWorld {
             }
             rig.tools.paced();
             extremes();
-            // As every such unit is interlocked, the oil comes back only to a loop that gives the reactor its hydrogen.
-            if (phase == 2 && now >= next && !rig.oilAllowed()) {
-                next = now + 1;
+            // As every such unit is interlocked, the oil comes back only to a loop that has given the reactor its hydrogen for a report's ticks: a surge is none.
+            if (phase == 2 && !rig.oilAllowed()) {
+                next = Math.max(next, now + REPORT);
                 if (now - begun > SETTLING) failure = "the hydrogen loop did not come back without oil: " + rig.status();
             }
             if (now < next) {
