@@ -19,6 +19,7 @@ import com.wormzjl.icheme.science.control.Block.Constant;
 import com.wormzjl.icheme.science.control.Block.Handle;
 import com.wormzjl.icheme.science.control.Block.Latch;
 import com.wormzjl.icheme.science.control.Block.Not;
+import com.wormzjl.icheme.science.control.Block.Or;
 import com.wormzjl.icheme.science.control.Block.Tag;
 import com.wormzjl.icheme.science.control.Block.Timer;
 import com.wormzjl.icheme.science.control.Dimension;
@@ -658,12 +659,20 @@ public class HydroUnitRig {
         }
     }
 
-    /** The process time a flow is short before its interlock stops the pump, three cycles of a reactor and its controller, and the time it stands again before the pump runs, s: a surge is none. */
-    static final double INTERLOCK_SHORT = 60, INTERLOCK_STANDS = 120;
+    /**
+     * The process time a flow is short before its interlock stops the pump, three cycles of a reactor and its controller, and the time it stands again before the pump runs, s: a surge is none.
+     * A flow that is gone stops the pump after one cycle of the controller: when the oil comes back at full rate the reactor's inlets give under half of their hydrogen for one cycle.
+     */
+    static final double INTERLOCK_SHORT = 60, INTERLOCK_STANDS = 120, INTERLOCK_GONE = 20;
+    /**
+     * The shares of its sheet's flow under which an interlock's flow is short, and gone. Short: U-300's start gives 0.947 of its hydrogen for some 1,000 ticks, while D-301 is
+     * still warm, and at 0.95 the box took the oil off twice. Gone: a stopped compressor gives none at once, and no start or feed outage of U-300 or U-400 went under 0.8.
+     */
+    static final double INTERLOCK_SHORT_SHARE = .9, INTERLOCK_GONE_SHARE = .5;
 
     /**
      * An interlock on pump {@code pump}, a program saved in a controller box at the offset ({@code x}, 0, {@code z}) called {@code title}: it stops the pump's drive once
-     * the line {@code line} has passed less than its least flow for {@link #INTERLOCK_SHORT}, and runs it again by itself once the flow has stood for
+     * the line {@code line} has been short for {@link #INTERLOCK_SHORT} or gone for {@link #INTERLOCK_GONE}, and runs it again by itself once the flow has stood for
      * {@link #INTERLOCK_STANDS}. A flowmeter on the clear pipe nearest the line's start reads it. The flow the pump holds stays its drive's own set
      * ({@link #drive}). On by {@link #interlocked}; before, the drive runs as its own page has it.
      */
@@ -681,33 +690,39 @@ public class HydroUnitRig {
         throw new IllegalStateException("No clear pipe for a flowmeter on " + line);
     }
 
-    /** The interlock on pump {@code pump} ({@link #interlock}) on, for at least {@code flow}, kg/s: the pump stands until that has stood for its time. */
+    /** The interlock on pump {@code pump} ({@link #interlock}) on, by the sheet's flow {@code flow}, kg/s, on its line: the pump stands until enough of it has stood for its time. */
     public void interlocked(String pump, double flow) {
-        if (!(flow > 0)) throw new IllegalArgumentException("No least flow: " + flow);
+        if (!(flow > 0)) throw new IllegalArgumentException("No flow: " + flow);
         var lock = interlocks.stream().filter(k -> k.pump().equals(pump)).findFirst().orElseThrow();
         var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(lock.box());
         // A flowmeter counts along its pipe as the pipe was laid: a stream the other way reads below zero.
         var reading = plant.world.instrumentPipeReading(tools.id(lock.meter()));
-        double least = reading != null && reading.massFlow() < 0 ? -flow : flow;
-        IChemE.LOGGER.info("hydro_unit_interlock pump={} reads={} kg/s least={}", pump, reading == null ? Double.NaN : reading.massFlow(), least);
+        double whole = reading != null && reading.massFlow() < 0 ? -flow : flow;
+        IChemE.LOGGER.info("hydro_unit_interlock pump={} reads={} kg/s of {}", pump, reading == null ? Double.NaN : reading.massFlow(), whole);
         var driver = plant.world.shafts().driverOf(tools.fluidId(unit(pump)));
-        YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(interlock(readings.get(lock.reading()), least, driver.id()), true), lock.title());
+        YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(interlock(readings.get(lock.reading()), whole, driver.id()), true), lock.title());
     }
 
-    /** The program of {@link #interlock}: the flow {@code flow} of at least {@code least}, kg/s (below zero: a meter whose stream reads below it), and the drive {@code driver}. */
-    static ProgramDraft interlock(UUID flow, double least, long driver) {
+    /** The program of {@link #interlock}: the flow {@code flow}, of {@code whole} by the sheet, kg/s (below zero: a meter whose stream reads below it), and the drive {@code driver}. */
+    static ProgramDraft interlock(UUID flow, double whole, long driver) {
         var out = ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN);
+        boolean back = whole < 0;
         var nodes = List.of(
-                node(new Tag("flow", flow, Dimension.MASS_FLOW), 0, 0),
-                node(new Constant("least", Dimension.MASS_FLOW, least), 0, 45),
-                node(new Compare("enough", least < 0 ? Compare.Mode.BELOW : Compare.Mode.ABOVE, 0, true), 120, 15),
-                node(new Not("not_enough"), 230, 60),
+                node(new Tag("flow", flow, Dimension.MASS_FLOW), 0, 40),
+                node(new Constant("least", Dimension.MASS_FLOW, INTERLOCK_SHORT_SHARE * whole), 0, 0),
+                node(new Constant("half", Dimension.MASS_FLOW, INTERLOCK_GONE_SHARE * whole), 0, 110),
+                node(new Compare("enough", back ? Compare.Mode.BELOW : Compare.Mode.ABOVE, 0, true), 120, 10),
+                node(new Compare("gone", back ? Compare.Mode.ABOVE : Compare.Mode.BELOW, 0, false), 120, 100),
+                node(new Not("not_enough"), 230, 50),
                 node(new Timer("stands", Timer.Mode.ON_DELAY, INTERLOCK_STANDS), 340, 0),
-                node(new Timer("short", Timer.Mode.ON_DELAY, INTERLOCK_SHORT), 340, 60),
-                node(new Latch("run"), 450, 30),
-                new ProgramDraft.Node(new Handle("pump", out.id(), Handle.Fail.HOLD, 0), 560, 42, out));
-        var wires = List.of(new Wire("flow", 0, "enough", 0), new Wire("least", 0, "enough", 1), new Wire("enough", 0, "stands", 0), new Wire("enough", 0, "not_enough", 0),
-                new Wire("not_enough", 0, "short", 0), new Wire("stands", 0, "run", 0), new Wire("short", 0, "run", 1), new Wire("run", 0, "pump", 0));
+                node(new Timer("short", Timer.Mode.ON_DELAY, INTERLOCK_SHORT), 340, 50),
+                node(new Timer("cycle", Timer.Mode.ON_DELAY, INTERLOCK_GONE), 340, 100),
+                node(new Or("off"), 450, 70),
+                node(new Latch("run"), 560, 30),
+                new ProgramDraft.Node(new Handle("pump", out.id(), Handle.Fail.HOLD, 0), 670, 42, out));
+        var wires = List.of(new Wire("flow", 0, "enough", 0), new Wire("least", 0, "enough", 1), new Wire("flow", 0, "gone", 0), new Wire("half", 0, "gone", 1),
+                new Wire("enough", 0, "stands", 0), new Wire("enough", 0, "not_enough", 0), new Wire("not_enough", 0, "short", 0), new Wire("gone", 0, "cycle", 0),
+                new Wire("short", 0, "off", 0), new Wire("cycle", 0, "off", 1), new Wire("stands", 0, "run", 0), new Wire("off", 0, "run", 1), new Wire("run", 0, "pump", 0));
         return new ProgramDraft(true, nodes, wires);
     }
 

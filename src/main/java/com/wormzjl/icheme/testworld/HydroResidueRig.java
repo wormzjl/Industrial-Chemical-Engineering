@@ -334,12 +334,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double START_SHARE = .5, PUMP_START = 35;
     /** The oil's shares on the way up, an eighth of the feed a step, and the bypass's flow on hand at each, kg/s: what holds feed 2 near its set (measured). */
     private static final double[] OIL_SHARES = {START_SHARE, .625, .75, .875, 1}, HAND_BYPASS = {10, 14.5, 19, 21.5, 24.6};
-    /**
-     * The name of the box that stops the oil without hydrogen, U-300's too; the share of the sheet's hydrogen it asks for. U-300's start gives 0.947 of it for
-     * some 1,000 ticks, while D-301 is still warm: at 0.95 the box took the oil off twice.
-     */
+    /** The name of the box that stops the oil without hydrogen, U-300's too. */
     static final String OIL_INTERLOCK = "Oil off if the hydrogen is short";
-    static final double HYDROGEN_SHARE = .9;
     /** Online ticks feed 2 and the charge stay in range before the start goes on, and those the loop may take to bring feed 2 to its set. */
     private static final int STANDING = 600, SETTLING = 24000;
     /** The last tick feed 2 or the charge was out of range. */
@@ -479,7 +475,7 @@ public final class HydroResidueRig extends HydroUnitRig {
             supply(FEED, true);
             drive(CHARGE_PUMP, START_SHARE * FEED_VOLUME, true);
             // From here on the plant's own box has the oil: it comes once the hydrogen has stood, and goes when the hydrogen does.
-            interlocked(CHARGE_PUMP, HYDROGEN_SHARE * streams.get(HYDROGEN).mass());
+            interlocked(CHARGE_PUMP, streams.get(HYDROGEN).mass());
         }, () -> charged() >= REACHED * START_SHARE * feed(), this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("heater at its set, the reactor converting, the feed exchanger warm", () -> {
             tools.fire(unit(HEATER), inlet());

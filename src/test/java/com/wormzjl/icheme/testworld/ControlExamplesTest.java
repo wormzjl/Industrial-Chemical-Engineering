@@ -107,6 +107,57 @@ final class ControlExamplesTest {
     }
 
     /**
+     * The oil's interlock, a scan each 20 s, of a line that passes 1 kg/s by its sheet: the pump runs once enough has stood for 120 s, stands after 60 s under 0.9 of it, after 20 s
+     * under half of it, not after one scan under half (the oil's own return), and the same on a meter that reads the stream below zero.
+     */
+    @Test
+    void theInterlockStopsThePumpSoonForAFlowThatIsGoneAndLateForAShortOne() {
+        for (int way = 1; way >= -1; way -= 2) {
+            assertEquals("0000001111", runs(way, 1, 1, 1, 1, 1, 1, 1, .95, .91, 1), "runs after 120 s of enough");
+            assertEquals("11", runs(way, 1, 1, 1, 1, 1, 1, 1, .08, .77).substring(7), "one scan under half");
+            assertEquals("1000", runs(way, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1).substring(7), "gone");
+            assertEquals("11100", runs(way, 1, 1, 1, 1, 1, 1, 1, .85, .85, .85, .85, 1).substring(7), "short");
+            assertEquals("111111", runs(way, 1, 1, 1, 1, 1, 1, 1, .85, .85, .85, 1, .85, .85).substring(7), "a surge");
+        }
+    }
+
+    /** Whether {@link HydroUnitRig#interlock}'s program has the pump run, 1 or 0, at each of the flows {@code shares}, a scan each. */
+    private static String runs(int way, double... shares) {
+        var tag = new UUID(1, 0);
+        var facts = ControlExamples.programFacts(HydroUnitRig.interlock(tag, way, 7), true);
+        var compiled = ProgramCompiler.compile(facts.program(), new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID asked, Dimension dimension) {
+                return dimension;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                return Dimension.STATE;
+            }
+        });
+        var out = new StringBuilder();
+        var memory = Scan.Memory.EMPTY;
+        for (double share : shares) {
+            var result = Scan.run(compiled, new Scan.Inputs() {
+                @Override
+                public Signal tag(UUID asked, Dimension dimension) {
+                    return Signal.of(way * share, dimension);
+                }
+
+                @Override
+                public Scan.Regulator regulator() {
+                    return (block, pv, sp, cells, seconds) -> Scan.Regulated.of(sp);
+                }
+            }, memory, 20);
+            memory = result.memory();
+            assertEquals(1, result.handles().size());
+            out.append(result.handles().values().iterator().next().on() ? 1 : 0);
+        }
+        return out.toString();
+    }
+
+    /**
      * The class comment's rule: no example moves a level more than 2.5 % a cadence at the default time factor where a program or
      * a valve's controller acts on it. Each tank example's largest net flow at each level it acts at, over a cadence of process
      * time (5 s of play at factor 4: 20 s), against the tank's section there.
