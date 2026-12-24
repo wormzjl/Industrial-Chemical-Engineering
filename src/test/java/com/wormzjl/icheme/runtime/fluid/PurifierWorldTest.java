@@ -6,7 +6,9 @@ import com.wormzjl.icheme.science.flowsheet.FlowStream;
 import com.wormzjl.icheme.science.flowsheet.FlowsheetFile;
 import com.wormzjl.icheme.science.flowsheet.SheetBody;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
+import com.wormzjl.icheme.science.fluid.network.ConservativeTransport;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.VesselGeometry;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -59,6 +61,8 @@ final class PurifierWorldTest {
         final EventPathWorld w;
         final long id;
         final ReactorWorldClosureTest.Booked booked;
+        /** What each booked slice of the product's line drew, kg/s. */
+        final List<Double> products = new ArrayList<>();
 
         Rig(EventPathWorld w, PhysicalFluidTopology.Position node, double set) {
             this.w = w;
@@ -70,6 +74,19 @@ final class PurifierWorldTest {
             booked = new ReactorWorldClosureTest.Booked(w, id) {
                 @Override UnitPorts.Port<?> port(long at) {
                     return PurifierCut.port(at);
+                }
+
+                @Override public void booked(long island, PassiveNetwork graph, long start, long end, PassiveIntervalSolver.Result result) {
+                    super.booked(island, graph, start, end, result);
+                    var own = w.coordinator.model(island);
+                    double kg = 0;
+                    boolean product = false;
+                    for (var b : result.boundaries()) {
+                        if (b.kind() != ConservativeTransport.BoundaryTransfer.Kind.EXCHANGE || !(port(b.nodeId()) instanceof UnitPorts.Port<?> p) || p.nozzle() != PurifierCut.Nozzle.PRODUCT) continue;
+                        product = true;
+                        for (int i = 0; i < b.moles().length; i++) kg += Math.abs(b.moles()[i]) * own.molecularWeights()[i];
+                    }
+                    if (product && end > start) products.add(kg / w.coordinator.time().seconds(end - start));
                 }
             };
             w.coordinator.ports(IslandCoordinator.Ports.both(IslandCoordinator.Ports.both(w.cut, w.purifiers), booked));
@@ -306,6 +323,33 @@ final class PurifierWorldTest {
         assertEquals(sheet.feed().mass(), rig.shown().feed(), 1e-3 * sheet.feed().mass(), "it takes the sheet's feed again");
     }
 
+    /** A compound the lines have never carried reaches the unit: its product's line runs on while its list grows (fault 51). */
+    @Test
+    void aNewCompoundLeavesTheProductRunning() throws Exception {
+        var sheet = Sheet.read();
+        var rig = alone(hydrogen(sheet, 0), 2e5, 2, HydroResidueUnit.PURIFIER_PRESSURE);
+        rig.cycles(20);
+        double before = rig.products.getLast();
+        rig.products.clear();
+        var from = HydroReactorWorldTest.source(rig.w, hydrogen(sheet, 1e-4));
+        rig.edit(0, 4, r -> new WorldTopologyLedger.Registration(r.device(), new FluidDeviceSpec(1, from.temperature(), from.pressure() + 2e5, from.composition()).withContents(from.contents()), r.revision() + 1));
+        rig.cycles(20);
+        double least = rig.products.stream().mapToDouble(Double::doubleValue).min().orElseThrow();
+        System.out.println("PURIFIER new compound: product " + before + " kg/s before, at least " + least + " in " + rig.products.size() + " slices after");
+        assertTrue(rig.w.coordinator.model(rig.island(PurifierCut.Nozzle.PRODUCT)).components().contains("Propane"), "the product's list has grown");
+        assertEquals(before, least, .02 * before, "the product's line never stops");
+        rig.closes(10, "a new compound");
+        rig.sound("a new compound");
+    }
+
+    /** Hydrogen at the sheet's feed's temperature and pressure with {@code propane} of its moles propane. */
+    private static FlowStream hydrogen(Sheet sheet, double propane) {
+        var moles = new double[MODEL.components().size()];
+        moles[MODEL.components().indexOf("Hydrogen")] = 1 - propane;
+        moles[MODEL.components().indexOf("Propane")] = propane;
+        return stream(sheet.feed().temperature(), sheet.feed().pressure(), moles);
+    }
+
     /** With no set pressure the unit takes nothing and says so; the set given to it starts it. */
     @Test
     void aUnitWithNoSetPressureTakesNothing() throws Exception {
@@ -327,6 +371,10 @@ final class PurifierWorldTest {
     private static FlowStream pure(String compound, double kelvin, double pressure) {
         var moles = new double[MODEL.components().size()];
         moles[MODEL.components().indexOf(compound)] = 1;
+        return stream(kelvin, pressure, moles);
+    }
+
+    private static FlowStream stream(double kelvin, double pressure, double[] moles) {
         var state = MODEL.flashTP(kelvin, pressure, moles, FluidTestSupport.NEVER::throwIfCancellationRequested);
         return new FlowStream(kelvin, pressure, moles, state.enthalpy(), mass(moles), state);
     }

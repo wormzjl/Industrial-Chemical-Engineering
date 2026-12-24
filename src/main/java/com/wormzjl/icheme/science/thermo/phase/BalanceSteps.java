@@ -924,14 +924,35 @@ final class BalanceSteps {
      * lambda high} whose enthalpy (PH) or internal energy (UV, both ends at the specified volume) is the specification: the
      * phases the ends share are merged, the leaving phase comes from the lower end and the entering one from the upper.
      * Every component is conserved, as at both ends. A crystal is one of the phases like a fluid, matched by its id: ice
-     * melting under oil at 273.15 K is the step between gas, oil and ice and gas, oil and water. Null where the ends do not
-     * differ so or the specification lies outside them.
+     * melting under oil at 273.15 K is the step between gas, oil and ice and gas, oil and water. Ends that hold the same phases
+     * are mixed too: a closed drum half frozen on its melting line takes 4e11 J a kelvin, so its bracket closes before the
+     * energy is met, on two states that differ in their ice alone. Null where the ends differ otherwise or the specification
+     * lies outside them.
      */
     EquilibriumResult leverStep(Specification specification, BracketSearch s, double target, PhaseCompetition competition, Workspace w) {
         EquilibriumResult low = s.lowerResult, high = s.upperResult;
         if (low == null || high == null || !low.converged() || !high.converged()) return null;
         boolean energy = specification == Specification.PH;
-        double lowValue = energy ? low.enthalpy() : low.internalEnergy(), highValue = energy ? high.enthalpy() : high.internalEnergy();
+        return lever(s, energy ? low.enthalpy() : low.internalEnergy(), energy ? high.enthalpy() : high.internalEnergy(), target,
+                "on the step between " + s.lower + " and " + s.upper + (energy ? " K" : " K at the specified volume"), competition, w);
+    }
+
+    /**
+     * {@link #leverStep} for the pressure search inside UV: at a fixed temperature the volume steps where a phase leaves and another
+     * enters at one pressure whatever stands beside them. Water and its ice under a gas do so on the melting line, whose
+     * pressure the temperature fixes: a drum chilled by its own let-down stands there while its water freezes (fault 29 of batch
+     * 2026-12-23-test-world-hydroprocessing). The answer is the ends' mixture of the specified {@code volume}.
+     */
+    EquilibriumResult leverVolume(BracketSearch s, double t, double volume, PhaseCompetition competition, Workspace w) {
+        EquilibriumResult low = s.lowerResult, high = s.upperResult;
+        if (low == null || high == null || !low.converged() || !high.converged()) return null;
+        return lever(s, low.volume(), high.volume(), volume, "on the step at " + t + " K between " + DeterministicMath.exp(s.lower) + " and "
+                + DeterministicMath.exp(s.upper) + " Pa", competition, w);
+    }
+
+    /** The mixture of bracket {@code s}'s ends that holds {@code target} between their {@code lowValue} and {@code highValue}. */
+    private EquilibriumResult lever(BracketSearch s, double lowValue, double highValue, double target, String step, PhaseCompetition competition, Workspace w) {
+        EquilibriumResult low = s.lowerResult, high = s.upperResult;
         double lambda = (target - lowValue) / (highValue - lowValue);
         if (!(lambda >= 0.0 && lambda <= 1.0)) return null;
         List<PhaseAmounts> lows = low.phases(), highs = high.phases();
@@ -958,7 +979,7 @@ final class BalanceSteps {
             if (leaving >= 0) return null;
             leaving = l;
         }
-        if (entering < 0 || leaving < 0) return null;
+        if (entering < 0 != leaving < 0) return null;
         List<PhaseAmounts> phases = new ArrayList<>(highs.size() + 1);
         for (int h = 0; h < highs.size(); h++) {
             PhaseAmounts up = highs.get(h);
@@ -971,7 +992,7 @@ final class BalanceSteps {
             for (int i = 0; i < merged.length; i++) merged[i] = (1.0 - lambda) * merged[i] + lambda * upper[i];
             phases.add(scaled(lambda < 0.5 ? down : up, 1.0, merged));
         }
-        if (lambda < 1.0) phases.add(scaled(lows.get(leaving), 1.0 - lambda, null));
+        if (leaving >= 0 && lambda < 1.0) phases.add(scaled(lows.get(leaving), 1.0 - lambda, null));
         // The vapour first, then the liquids lighter first.
         phases.sort((a, b) -> a.kind() == b.kind() ? Double.compare(b.state().molarVolume(), a.state().molarVolume())
                 : Integer.compare(order(a.kind()), order(b.kind())));
@@ -997,8 +1018,7 @@ final class BalanceSteps {
             for (double x : crystal.amountsView()) held += x;
             if (c != null && held > 0.0) deposition = new EquilibriumResult.Deposition(c.id(), evaluator.components().get(c.component()), Double.NaN, Double.NaN, held, false, 0, 0);
         }
-        String note = "on the step between " + s.lower + " and " + s.upper + (energy ? " K" : " K at the specified volume")
-                + " by the lever rule (" + lambda + " of the upper end)";
+        String note = step + " by the lever rule (" + lambda + " of the upper end)";
         return new EquilibriumResult(Specification.TP, EquilibriumResult.Status.CONVERGED, null, CONVERGED + "; " + note,
                 contract.identity(), competition, classification, phases, List.of(), crystalEquilibrium.solidCoverage(convergedCoverage, w),
                 diagnostics(w, null, false), deposition);

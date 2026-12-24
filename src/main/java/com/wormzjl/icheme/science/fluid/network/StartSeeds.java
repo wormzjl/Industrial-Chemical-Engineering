@@ -287,7 +287,7 @@ final class StartSeeds {
                 // whatever it is laid out for (stocked).
                 boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
                 // A seed that already is this mixture stands; the phase check of the accepted point is its verdict.
-                if(!stocked&&near(seed,n,seed.mass(),enthalpy))continue;
+                if(!stocked&&!solver.phaseRefused(node.id())&&near(seed,n,seed.mass(),enthalpy))continue;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
                 catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
@@ -313,7 +313,8 @@ final class StartSeeds {
      * nothing: every compound within {@link #NEAR} of itself, one under {@link #NEAR_TRACE} of the moles aside, and the specific
      * enthalpy within {@link #NEAR} of itself. The answer only says whether the seed lacks a phase; a settled line asked it for
      * every fitting in every step, and none of 10,702 answers in 600 s of play named one (batch 2026-12-23-test-world-hydroprocessing). A
-     * phase that so small a move brings is found where the pass checks its phases.
+     * phase that so small a move brings is found where the pass checks its phases; where that pass refuses it, the interval's next step asks
+     * ({@link PassiveStepSolver#phaseRefused}).
      */
     static boolean near(FluidThermodynamics.State seed,double[] amounts,double mass,double enthalpy) {
         double held=seed.mass()-seed.solidMoments().mass();if(!(held>0)||!(mass>0))return false;

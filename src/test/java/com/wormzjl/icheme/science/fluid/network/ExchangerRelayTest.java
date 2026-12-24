@@ -58,7 +58,9 @@ class ExchangerRelayTest {
         var still=new ExchangerRelay.Stream(liquid(2000),h(400),0,own,true);
         var planned=ExchangerRelay.plan(own,still,partner,new ExchangerRelay.Read(null,false,1e6,5,0),5);
         assertEquals(0,planned.giveBack(),"no flow, no give-back");
-        assertEquals(300,planned.wallTemperature(0),1e-9,"its wall stands at the partner's inlet");
+        assertEquals(350,planned.wallTemperature(0),1e-9,"it keeps its last wall");
+        var outside=own.withInputs(new double[]{250,298,299,350,399,401,450,500},0,0);
+        assertArrayEquals(new double[]{300,300,300,350,399,400,400,400},ExchangerRelay.plan(outside,new ExchangerRelay.Stream(liquid(2000),h(400),0,outside,true),partner,new ExchangerRelay.Read(null,false,0,5,0),5).wall(),1e-9,"held between the two inlets");
         var flowing=new ExchangerRelay.Stream(liquid(2000),h(400),2,own,true);
         var stopped=ExchangerRelay.plan(own,flowing,partner,new ExchangerRelay.Read(null,true,-1e5,5,0),5);
         assertEquals(0,stopped.active(),"a stopped partner: its cells move nothing");
@@ -67,6 +69,23 @@ class ExchangerRelayTest {
         assertEquals(h(300),flowing.inlet()+clamped.heat(flowing.curve(),flowing.inlet(),2)/2,1e-6,"a give-back stops at the partner's inlet temperature");
         var owed=ExchangerRelay.plan(own,flowing,partner,new ExchangerRelay.Read(null,true,1e6,5,0),5);
         assertEquals(0,owed.giveBack(),"a hot stream is not heated past its own inlet");
+    }
+    /**
+     * U-400's E-402 (fault 44 of batch 2026-12-23-test-world-hydroprocessing): effluent with a film fifty times the hydrogen's. Its
+     * network was rebuilt, so its flow was not known as the slice began, and it flowed all the same. It gives what it gave the slice
+     * before; against a wall at the hydrogen's inlet it gave eight times that, which overheated the hydrogen for 600 ticks.
+     */
+    @Test void aSideWhoseFlowIsNotKnownGivesWhatItGaveBefore() {
+        var effluent=side(170,5000);var hydrogen=new ExchangerRelay.Stream(liquid(200),h(326),3.6,side(170,200),false);
+        var read=new ExchangerRelay.Read(null,false,0,20,0);
+        var hot=new ExchangerRelay.Stream(liquid(5000),h(430),29,effluent,true);
+        var before=ExchangerRelay.plan(effluent,hot,hydrogen,read,20);
+        double given=before.heat(hot.curve(),hot.inlet(),29);
+        assertTrue(given<-5e5,"the exchanger works: "+given);
+        var unknown=ExchangerRelay.plan(before,new ExchangerRelay.Stream(liquid(5000),h(430),0,before,true),hydrogen,read,20);
+        assertEquals(given,unknown.heat(hot.curve(),hot.inlet(),29),1e-9*Math.abs(given),"over a slice that began on no known flow");
+        double[] inlet=new double[8];java.util.Arrays.fill(inlet,326);
+        assertTrue(before.withInputs(inlet,0,0).heat(hot.curve(),hot.inlet(),29)<5*given,"what a wall at the hydrogen's inlet took");
     }
     /**
      * W4 (batch 2026-11-10-column-failure-modes): a column's heating side, a reboiler's tubes, gives the heat it owes the

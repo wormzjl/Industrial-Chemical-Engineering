@@ -1352,7 +1352,42 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 - **Tests:** `SearchLawTest` (12, five new: a late process settles, rests, takes a load step and a new target; a target out of reach; new limits; a new action; AUTO),
   `ProgramRunTest.aHoldSavedWithThreeCellsKeepsItsOutput`, `ControlDueTest`. The Java and the bench's law give the same 60,000 outputs bit for bit.
 - **Picks** since `39bfb9c19` (without the two language classes): 1,741 tests, 2 failed, both red before it (`CoupledSetsTest`, `CondensingSteamTest`).
-- **To do:** U-400's quench loops back on their full range, and the yard's cascade (`control-example-5`), both in the game.
+- **The yard's cascade in the game** (`control-example-5`, passes; it failed with the old law): 52.5 C asked. The loop moves 8 times in 3,300 ticks, stands within 1.05 K from tick 2,842 and
+  0.1 K off at the end. It learns the gain (-6 to -20 K per kg/s) and a quiet time of 20 s, and at first overshoots twice, by 3.1 and 2.3 K.
+- **To do:** U-400's quench loops back on their full range.
+
+## Fault 29, fixed: a drum whose water freezes had no state
+- **Is 272.6 K a real state?** Yes, for a drum that is let down; no, for one in operation (45 C). Hydrogen let down from 145 to 81 bar cools from 45 C to some 269 K by its own
+  expansion. The drum's water warms it and starts to freeze. From then on water and ice stand together, on water's melting line: 272.56 K at 81 bar. The drum had no wall that
+  gives heat, so this is what the model must show. No log of that run was kept; the pair of numbers is the evidence. U-300's first loops met the same failure at 19 bar and 273.019 K,
+  with a cooler that then gave gas at -94 C (a rig fault, cured before).
+- **What the code did (measured):** the search for a drum's state asks, at each temperature, for the pressure that gives its volume. On the melting line one temperature has one pressure,
+  and the volume steps there from the ice's to the water's. The state is a mix of both; the search called it "no state of the model". The enthalpy and the energy
+  searches already answer such a step by the lever rule; the volume search did not.
+- **Two more on the same path:** (1) freezing 5 % of the water moves the temperature by 3e-5 K, so the energy search ends between two states with the same phases and different ice, and refused them. (2) A trial gas
+  that still holds the water about to freeze lies past the steam correction's reach; its balance volume is negative and ended the whole search, at 19 bar from 200 to 224 K and from 248 to 266 K.
+- **Built** (`8a55b9a0a`): `BalanceSteps.leverVolume`; the lever also mixes ends that differ in their amounts alone; the positive volume is asked of an answer's phases (`PhaseAmounts`), no longer
+  of every trial (`PhaseState.setShare`). No rule for ice, water or a drum.
+- **Tests:** `MeltingLineVesselTest`: four drums (81 bar; the same sour; the same with oil; 19 bar) chilled in 19 steps until 95 % of the water is ice; the plain ones move by less than 0.05 K. The drum is full, the water kept.
+- **Moved reference:** 1 of 429 lines of the engine digest, a synthetic liquid pair's UV: 110.00000000001035 K to 110.00000000001761 K, 27 % fewer evaluations (33,857 to 24,688).
+- **Not changed:** the drum counts its ice with the ice record's constants, the search with the engine's crystal: 1.7 % apart in the ice formed. It was so before.
+- **Picks** since `44d1624d5`: 1,040 names, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`).
+- Fault 30 is another cause (the bound on a trace amount), not touched here.
+
+## Fault 34, fixed: a search for a watery liquid went round for ever
+- **Expected:** U-400's overhead before the steam is on, cooled in A-402 to the air's 288 K at 1.40 bar: hydrogen with 6.4 % hydrogen sulfide, 1.2 % ammonia and 0.04 % water over 1.2 % of oil. The steam is at 56 Pa,
+  a thirtieth of its saturation, so gas and oil are all there is.
+- **What the code did (measured):** gas and oil were found, then each was asked whether a watery liquid could form out of it. That question is a repeated substitution. Water that takes up ammonia and
+  hydrogen sulfide holds them the less the more it has, so each step undid the one before: 91 % water, 59 %, 91 %, for 1,000 steps. The split was refused as unresolved, and since the cooler's
+  curve asks for it at every step, the network from D-401 to D-406 held for good (at about tick 12,600 of the start; K-401 then lost its power and the reactor its outlet).
+- **Built** (`7659a910e`): the substitution's extrapolation (the last step times ratio/(1 - ratio), Michelsen) now also serves a negative ratio at or under -0.5: it takes a part of the last step back, half of it at -1. Once
+  a substitution has swung, the ratio is measured at every step. In the stability test and in the three-slot flash, one rule in `SubstitutionAcceleration`.
+- **Measured:** the overhead's state takes 119 evaluations (4,473 before, and no answer). Around it, 250 to 420 K, 1 to 20 bar, 0.1 to 10 times the water: 0 of 1,725 states refused, 276 before.
+- **Tests:** `SwingingSubstitutionTest` (the state itself; 1,225 states round it, up to 1,000 times the water).
+- **Moved references:** (1) 3 of 429 lines of the engine digest, one ammonia-water feed (TP, PH, UV), by at most 1.3e-12 of a value, 347 to 151 evaluations for the TP; five more lines differ in their counts alone.
+  (2) `BatchStillTest.aWetCrudeOnTheWholeListCostsAFewHundredFlashes`: this wet crude's column rectifies (8 trays, -29 to 17 C, 60 flashes, the same from two starts). Before, the condensate's water swung,
+  the sixth iteration found no bubble point, and the answer was the pot's single stage. The test states the new answer.
+- **Picks** since `8a55b9a0a`: 1,168 names, 3 failed: the still's test above (since corrected and green) and the two red before.
 
 ## P5. U-400's plant in the game
 
@@ -1560,6 +1595,9 @@ The column test world's two units together: 1,809 samples (stored). So U-300 alo
 3. **A solve's cost, cut by 36 % (fault 40).** In 12,000 ticks 1,174 slices took 3,282 steps, and with them:
    - 10,702 flashes asking whether a fitting's mixture brings a phase it lacks. None did. A mixture within a thousandth of its seed, compound by compound (one part in a million of the moles aside) and
      in its heat, is not asked (`StartSeeds.near`): 980 are left. A phase so small a move brings is found where the pass checks its phases, as before.
+     Where that pass refuses the phase it proposed, the interval's next step asks (`PassiveStepSolver.phaseRefused`): in coking seed 118 a fitting on its phase line was
+     refused the same phase in every step, 3,833 times, and the seed took 159 s (run alone); with the question asked once more it takes 25 s, 6 phase trials, 30,669 Newton
+     iterations for 160,562 (27 to 62 s in the stored runs before the change).
    - Some 4,800 heat curves of twenty flashes each, one a step for each side, because each step ends on a new state of the same stream. A curve now serves the interval while its stream stands
      (1e-5 of the mass shares, 1e-4 of the pressure, 5 K); an interval's first curve is always the committed state's. The step also reads the heat on the curve its slice was planned on, and both
      sides of an exchanger take one curve for one stream (`SharedCurves`): 2,000 are left.
@@ -1593,3 +1631,30 @@ is cut into 14 s and 6 s): the shares at rest did not move, and five tests in fo
 Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`; green on the engine thread's branch, not merged yet).
 
 **Tests of the level laws:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.
+
+## Fault 51, fixed: an outlet stopped while its network learned a new compound
+
+- **Expected:** a gas purifier whose feed brings its first 100 ppm of propane goes on giving hydrogen. **Found (measured by hydro-p2a-u300):** its product stood at 0.000 kg/s for two ticks, until the network
+  behind it was compiled again with propane in its list, and the line fell from 128 to 47 bar; in U-500 the compressor behind it then emptied its motor's store and a bed passed 420 °C. Any cut unit could do it.
+- **Built:** where the network lacks a compound of the account, `UnitCut.give` gives the newest credit in the outlet's log that the network carries, at that credit's own makeup, energy, solids and tags, and
+  no more than the account holds of each of its compounds. The new compound waits in the account. An outlet whose log says none (its first credit; a reactor's, which logs masses alone; a tower's) stands idle
+  for those ticks as before.
+- **Test:** `PurifierWorldTest.aNewCompoundLeavesTheProductRunning`: 1.980 kg/s before, at least 1.976 in every slice after; components, energy and tags close to 1e-16.
+
+## Fault 45, law kept: the bypass loop runs away when the oil doubles
+
+- **Found (measured by hydro-pc-column, run `u400o`):** with the oil of U-400 doubled in one step feed 2 reached 334 °C for a set of 274 °C and a bed 438 °C. The bypass had closed to 0.77 kg/s while the
+  beds warmed; when the feed passed its set the law waited 300 ticks for the answer to its last move and then opened by 1.2 and 3.2 kg/s only.
+- **Why (read, and seen on a model):** the effluent heats the feed that heats the beds, so the reading grows by itself. The law books that growth as the answer to its own moves, keeps a gain several times too
+  high and so moves too little.
+- **Tried on the model** (feed, exchanger, bed lag 60 to 250 s, bed heat that grows e-fold in 20 to 40 K, 72 starts each) and on the law's benches: a gain halved after an answer against the action; a wait that ends
+  early once the error has grown by 1, 1.25, 1.5 or 2 times; both; with and without the reading's extrapolation. The best forms cut the starts above 330 °C from 29 to 2 through 12 of 72, but
+
+  | Form | Levels that settle | Drifting loads, swing at the 95th percentile |
+  |---|---|---|
+  | The law | 95 % | 8.6 % |
+  | Early end of the wait | 93 % | 17.8 % |
+  | Early end at twice the error | 90 % | 9.0 % |
+  | Early end and gain halved | 68 % | 30.9 % |
+
+- **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.

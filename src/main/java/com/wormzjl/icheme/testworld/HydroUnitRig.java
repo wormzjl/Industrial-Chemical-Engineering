@@ -106,7 +106,7 @@ public class HydroUnitRig {
     }
 
     /** A cascade: the temperature read on the pipe {@code probe} sets the flow of valve {@code valve}, 0 to {@code most} kg/s, more flow for a higher temperature; from a controller box. */
-    private record Cascade(String valve, BlockPos probe, double kelvin, double least, double most, BlockPos box) {
+    private record Cascade(String valve, BlockPos probe, double kelvin, double most, BlockPos box) {
         String reading() {
             return valve + " temperature";
         }
@@ -585,19 +585,10 @@ public class HydroUnitRig {
         for (int i = 1; i < path.size() - 1; i++) {
             if (!clear(path, i) || !open(path, i)) continue;
             tees.add(path.get(i));
-            cascades.add(new Cascade(valve, path.get(i), kelvin, 0, most, box(x, z)));
+            cascades.add(new Cascade(valve, path.get(i), kelvin, most, box(x, z)));
             return;
         }
         throw new IllegalStateException("No clear pipe for a probe on " + line);
-    }
-
-    /**
-     * The cascade of {@code valve} held to {@code least} to {@code most} kg/s, and on. A hold moves by up to a quarter of its range a scan and
-     * takes the next reading as the answer; over an exchanger, whose sides are two islands, the answer comes two scans later, and a wide range swings.
-     */
-    public void narrow(String valve, double least, double most) {
-        cascades.replaceAll(c -> !c.valve().equals(valve) ? c : new Cascade(valve, c.probe(), c.kelvin(), least, most, c.box()));
-        cascades(true);
     }
 
     /** The programs of {@link #cascade}, on or off. The control yard's cascade: its outer hold's set flow within the valve's range, its inner on the valve's own meter. */
@@ -606,7 +597,7 @@ public class HydroUnitRig {
             var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(c.box());
             var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", readings.get(c.reading()), "flow", readings.get(c.valve())),
                     Map.of("out", ControlOutput.of(tools.id(valves.get(c.valve()).at()), ControlOutput.Kind.VALVE_MASS_FLOW)));
-            draft = ControlExamples.hold(draft, "outer", c.least(), c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
+            draft = ControlExamples.hold(draft, "outer", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
             draft = ControlExamples.hold(draft, "inner", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.DIRECT);
             YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(ControlExamples.set(draft, "sp", c.kelvin()), on));
         }
