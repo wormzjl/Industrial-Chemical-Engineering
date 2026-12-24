@@ -268,11 +268,10 @@ final class PhaseActiveSet {
     }
     /** Per node of {@code graph}, what an emptying vessel, and a fitting stated {@code full} ({@link #full}), pass on over the step beyond what
      * arrives; null where there is neither. */
-    ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,boolean @Nullable [] full,double dt) {
-        if(emptying==null&&full==null)return null;
-        var result=new ConservativeTransport.Emptying[graph.reservoirs().size()];
-        if(full!=null){var areas=PassiveNetwork.fittingAreas(graph);for(int i=0;i<full.length;i++)if(full[i])result[i]=filled(graph.reservoirs().get(i),solver.constants.inputStates.get(i),areas[i],dt);}
-        if(emptying!=null)for(int i=0;i<emptying.length;i++)if(emptying[i]) {
+    ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,ConservativeTransport.Emptying @Nullable [] full,double dt) {
+        if(emptying==null)return full;
+        var result=full==null?new ConservativeTransport.Emptying[graph.reservoirs().size()]:full.clone();
+        for(int i=0;i<emptying.length;i++)if(emptying[i]) {
             var node=graph.reservoirs().get(i);var stock=node.inventory();
             result[i]=ConservativeTransport.Emptying.dry(solver.molarMass(stock.moles())+stock.solids().massKg(),
                     stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()),dt);
@@ -280,7 +279,7 @@ final class PhaseActiveSet {
         return result;
     }
     /**
-     * The fittings that end the step full, or null where {@code full}, the pass's own, stands: a fitting has one volume
+     * The fittings that end the step full, what each of them passes on, or null where {@code full}, the pass's own, stands: a fitting has one volume
      * ({@link PassiveNetwork#fittingVolume}), so a lighter fluid that arrives displaces what it holds. A buffer that kept its mass took 280 kg of
      * hydrogen out of a loop of 970 when its oil stopped, and the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9).
      * A fitting is full where {@code states}, the pass's end, leave it over that volume; its continuity row then states the volume, solved with the
@@ -291,15 +290,16 @@ final class PhaseActiveSet {
      * holds less than its volume filled up: sized on a gas, it mixes a liquid in the mass it finds.
      * <p>What it holds is the step's start state: a step that starts from a balance has the junctions of {@code graph} at what arrives there.
      */
-    boolean @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,boolean @Nullable [] full,double dt) {
-        boolean[] result=null;double[] areas=null;
+    ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,double dt,Runnable checkpoint) {
+        ConservativeTransport.Emptying[] result=null;double[] areas=null;
         for(int i=0;i<states.size();i++) {
-            var node=graph.reservoirs().get(i);var held=solver.constants.inputStates.get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
+            var node=graph.reservoirs().get(i);var held=solver.constants.inputStates.get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]!=null||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
             if(areas==null)areas=PassiveNetwork.fittingAreas(graph);
             var filled=filled(node,held,areas[i],dt);double ends=filled.stock()*states.get(i).volume()/states.get(i).mass();
-            if(!(filled.volume()>0)||ends<=OVERFULL*filled.volume()||!sweeps(graph,i,areas[i],states,flows,filled,ends))continue;
-            if(result==null)result=full==null?new boolean[states.size()]:full.clone();
-            result[i]=true;
+            if(!(filled.volume()>0)||ends<=OVERFULL*filled.volume())continue;
+            filled=swollen(filled,held,states.get(i),checkpoint);if(!sweeps(graph,i,areas[i],states,flows,filled,ends))continue;
+            if(result==null)result=full==null?new ConservativeTransport.Emptying[states.size()]:full.clone();
+            result[i]=filled;
         }
         return result;
     }
@@ -307,6 +307,17 @@ final class PhaseActiveSet {
     private ConservativeTransport.Emptying filled(PassiveNetwork.Reservoir start,FluidThermodynamics.State held,double area,double dt) {
         double stock=PassiveNetwork.bufferMass(start,model),volume=PassiveNetwork.fittingVolume(area,model);
         return new ConservativeTransport.Emptying(stock,0,volume,Math.max(0,stock*held.volume()/held.mass()-volume),dt);
+    }
+    /**
+     * {@code filled} over its volume by what its own contents {@code held} swell to at the temperature and pressure of {@code end}, where that is
+     * more: they keep their mass (decision D46), and only what arrives displaces them. A fitting of 1.4 t of water with 1.3 m3 of gas fell from 8.3 to 0.7 bar
+     * when hydrogen reached its line; its own gas, and what came out of the water, took 16 m3, and a step of 1e-8 s was asked to push that out
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 96).
+     */
+    private ConservativeTransport.Emptying swollen(ConservativeTransport.Emptying filled,FluidThermodynamics.State held,FluidThermodynamics.State end,Runnable checkpoint) {
+        var own=model.flashTP(end.temperature(),end.pressure(),PhaseLayout.totalAmounts(held),checkpoint).withSolids(held.solids());
+        double over=filled.stock()*own.volume()/own.mass()-filled.volume();
+        return over>filled.over()?new ConservativeTransport.Emptying(filled.stock(),0,filled.volume(),over,filled.seconds()):filled;
     }
     /**
      * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), lighter than

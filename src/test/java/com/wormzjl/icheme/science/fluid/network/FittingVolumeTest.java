@@ -123,10 +123,10 @@ class FittingVolumeTest {
             arrived.add(new PassiveNetwork.Reservoir(n.id(), n.elevation(), states.get(i), n.kind(), n.inventory()));
         }
         var flows = result.massFlows();
-        boolean[] full = solver.phaseSet.full(new PassiveNetwork(arrived, line.pipes()), states, flows, null, 1);
+        var full = solver.phaseSet.full(new PassiveNetwork(arrived, line.pipes()), states, flows, null, 1, NOOP);
         assertNotNull(full);
-        assertArrayEquals(solver.phaseSet.full(line, states, flows, null, 1), full);
-        assertTrue(full[1]);
+        assertArrayEquals(solver.phaseSet.full(line, states, flows, null, 1, NOOP), full);
+        assertNotNull(full[1]);
         assertEquals(0, solver.phaseSet.emptyings(new PassiveNetwork(arrived, line.pipes()), null, full, 1)[1].over(), 1e-6, "it was not over its volume");
     }
 
@@ -155,7 +155,40 @@ class FittingVolumeTest {
         }
         var held = new PassiveNetwork(foam, line.pipes());
         solver.solve(held, 1, NOOP);
-        assertNull(solver.phaseSet.full(held, states, flows, null, 1), "its own gas expands");
+        assertNull(solver.phaseSet.full(held, states, flows, null, 1, NOOP), "its own gas expands");
+    }
+
+    /**
+     * Gas that a fitting holds expands as its line's pressure falls, whatever arrives: a step asks it to pass on what the arrivals displace, not
+     * what its own gas grows by, which no flow could in a short one (batch 2026-12-23-test-world-hydroprocessing, fault 96: 1.4 t of water with
+     * gas, 8.3 to 0.7 bar as the first hydrogen came).
+     */
+    @Test
+    void whatItsOwnGasExpandsToStays() {
+        int water = MODEL.components().indexOf("Water"), gas = MODEL.components().indexOf("Hydrogen");
+        var n = PhaseLayout.totalAmounts(pure("Water", 35.7e5));
+        n[gas] = n[water] * .0008;
+        var line = line("Hydrogen", "Water");
+        var solver = new PassiveStepSolver(MODEL);
+        var foam = new java.util.ArrayList<>(line.reservoirs());
+        var states = new java.util.ArrayList<FluidThermodynamics.State>();
+        for (int i = 0; i < foam.size(); i++) {
+            var node = foam.get(i);
+            if (node.kind() == NodeKind.JUNCTION) {
+                var state = MODEL.flashTP(WARM, 36e5, n, NOOP);
+                foam.set(i, new PassiveNetwork.Reservoir(node.id(), node.elevation(), state, node.kind(), PassiveNetwork.mintedJunction(state, mass(line, i))));
+                states.add(MODEL.flashTP(WARM, 3e5, n, NOOP));
+            } else states.add(node.state());
+        }
+        var held = new PassiveNetwork(foam, line.pipes());
+        solver.solve(held, 1, NOOP);
+        double[] flows = {2, 2, 2};
+        var full = solver.phaseSet.full(held, states, flows, null, 1e-6, NOOP);
+        assertNotNull(full);
+        var own = MODEL.flashTP(WARM, 3e5, n, NOOP);
+        double room = mass(held, 1) * own.volume() / own.mass();
+        assertTrue(room > 1.3 * full[1].volume(), "its gas takes more than the fitting: " + room);
+        assertEquals(room, full[1].ends(2), 1e-6 * room);
     }
 
     /** A line at rest on one fluid is solved in no pass more than before. */
@@ -165,6 +198,6 @@ class FittingVolumeTest {
         var solver = new PassiveIntervalSolver(MODEL);
         var first = solver.solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         assertEquals(mass(line, 1), mass(first.graph(), 1), 1e-9 * mass(line, 1));
-        assertNull(solver.implicit.phaseSet.full(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), first.endpointFlows(), null, 1));
+        assertNull(solver.implicit.phaseSet.full(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), first.endpointFlows(), null, 1, NOOP));
     }
 }

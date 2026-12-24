@@ -2487,6 +2487,30 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Fix** (`FluidCheckpointCodec.heat`): any finite heat other than 0, as for a connection. The bytes written are the same, so no format number moves.
 - **Test:** `ReactionHeatTest.aFiredCoilsReactionHeatRoundTripsThroughTheCheckpoint`, one more coil.
 
+## Fault 97: the rounding of a zero refused whole steps (2026-12-24)
+
+- **Expected:** after a hydrogen outage U-500's reactor network (85 fittings and drums) is solved within the 45 s a solve may take.
+- **Found** (the U-300 thread, its captured job): not done after 100 s before fault 90's fix; with it 60.8 s, 17 steps and 8 refused. Five of the eight converged and were then refused as "negative transport reconstruction": a drum that holds no methane read -6.6e-24 to -2.6e-23 of it (mass share), while the first reactor's loop held 8e-7. That is a sixteenth to a quarter of the last digit of 8e-7. Each refusal halved the step.
+- **Fix** (`ConservativeTransport.readRoundingZeros`): the bound was 1e-24, fixed. It is that, or the last digit of the compound's largest share in the network where that is more. Nothing real is that small: the solve cannot tell it from zero.
+- **Measured:** the same job 33 s, 10 steps and 3 refused. Fault 90's network has no such step and is unchanged.
+- **Not explained by it:** in run 6 of the U-500 thread one solve of the cracking loop's network (85 fittings and drums) passed the limit while P-502 stood. From the save of that moment it solves in 4 steps, none refused, in 3 to 6 s, with today's fixes and without them.
+- **Test:** `ReconstructionRoundingZeroTest.theLastDigitOfTheComponentsLargestFractionIsAZero`.
+
+## Fault 96: hydrogen into lines full of water (2026-12-24)
+
+- **Expected:** hydrogen at 145 bar that reaches a network standing full of water at 1 bar pushes the water out. A valve set to 16 kg/s of water passes what comes, once only gas comes.
+- **Found** (the U-500 thread's save, network 2064, 77 fittings and drums): held for over 600 ticks, "line search stalled" down to steps of 1e-9 s. The unit itself no longer comes there; a player's plant can.
+- **Two causes:**
+  1. A fitting of 1.4 t of water with some gas fell from 8.3 to 0.7 bar as the hydrogen came. Its own gas, and what came out of the water, took 17.1 m3. The volume rule (form V) had been written for what arrives, but it asked the step to push that out too, and a step of 1e-8 s cannot.
+  2. The valve's set of 16 kg/s could not come any more. The trial pulled the fitting before the valve to 0.001 bar, where all its water is steam. The solver took that for a sign that the fitting has no water, and went on from there. It opened the valve only later, from the ruined state.
+- **Fix:**
+  1. `PhaseActiveSet.swollen`: what a full fitting is allowed is what its own contents swell to at the pressure it comes to, less the share that is replaced. The room is stated once, where the fitting is found full, and carried to the row (`full` holds each fitting's `Emptying`).
+  2. `DeviceModes.openPumping`: a regulating flow valve whose inlet stands below its outlet in a failed trial is asked to pump. It is opened first, from the step's own point, before the trial's phases are read.
+- **Measured:** the network solves its slice of 16.4 s in 1.8 s, 8 steps and 3 refused. The job of fault 97 and fault 90's network keep their steps. The three jobs of the oil's return after P-502's outage: 5 steps and 1 refused each; one of them had 4 and none without (2), the others were as now.
+- **Left:** a second network of the same kind, 85 fittings and drums of U-500 with its lines full of wash water (the U-300 thread's capture, ticks 600 to 674 of an early start), still holds for a slice and then clears by itself. Read in its trace: a valve
+  opens onto a fitting with 3e-6 of a gas that the first trial takes away, and the rule that keeps amounts above zero cuts the whole network's step to 1e-4. No unit goes there since its wash waters wait for the oil.
+- **Tests:** `FittingVolumeTest.whatItsOwnGasExpandsToStays`; `HydroLoopWorldTest` and the nine others of `FittingVolumeTest` as before.
+
 ## The three units come up by their own controls (2026-12-24; CONTROL_SCHEME.md built)
 
 The owner's rule: no scripted start. A unit is built with its running sets and every control on, and nobody touches it after.

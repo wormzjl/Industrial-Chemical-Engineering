@@ -718,7 +718,7 @@ public final class PassiveStepSolver {
         // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
         final CarriedPoint entered=carry;
         // The fittings that end the step full ({@link PhaseActiveSet#full}); null while none does.
-        boolean[] full=null;
+        ConservativeTransport.Emptying[] full=null;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,full,dt);
@@ -809,6 +809,8 @@ public final class PassiveStepSolver {
                     if(refuted!=0){foldedPhases[proposal.node()]|=refuted;phasesRefused.add(graph.reservoirs().get(proposal.node()).id());SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
                 }
                 var changedSeeds=phaseSet.foldedIterate(graph,seeds,iterate);
+                // A flow valve that the iterate asks to pump is opened first, from this pass's own point (fault 96).
+                if(changedSeeds!=null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
@@ -1077,7 +1079,7 @@ public final class PassiveStepSolver {
             // ends the step with its volume of it ({@link PhaseActiveSet#full}). And a heat side's curve belongs to the stream that leaves in this step:
             // where a donor's composition moved, the curve is taken of the composition it ended with. The restart is counted in the pass's key.
             if(!rateOnly) {
-                var fuller=phaseSet.full(graph,projection.states(),flows,full,dt);boolean moved=resampledDonors(graph,equations,flows,projection.states());
+                var fuller=phaseSet.full(graph,projection.states(),flows,full,dt,checkpoint);boolean moved=resampledDonors(graph,equations,flows,projection.states());
                 // What a fitting just stated full brings the heat sides is counted anew.
                 if(fuller!=null){full=fuller;donorRounds=0;}
                 else if(moved&&++donorRounds>DONOR_SAMPLES){stepTooLong=true;throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");}

@@ -742,13 +742,18 @@ public final class ConservativeTransport {
      * on from them, a filter stopping it. A node outside it holds none of the population after the booking.
      */
     /**
-     * Reads a solved end fraction in {@code [-TRACE_FLUSH_FRACTION, 0)} as zero: the rounding of a zero by the solve, whose
-     * exact solution is never negative (owner, 2026-11-30, batch 2026-11-30-trace-floor). The bound is the flush fraction
-     * ({@link PassiveIntervalSolver#TRACE_FLUSH_FRACTION}): a fraction that small would be flushed at the step's acceptance.
+     * Reads a solved end fraction just below zero as zero: the rounding of a zero by the solve, whose exact solution is never
+     * negative (owner, 2026-11-30, batch 2026-11-30-trace-floor). {@code fractions} is one component's, over every solved node.
+     * The bound is the flush fraction ({@link PassiveIntervalSolver#TRACE_FLUSH_FRACTION}), since a fraction that small would be
+     * flushed at the step's acceptance, or the last digit of the component's largest fraction where that is more: no solve
+     * resolves a zero finer (batch 2026-12-23-test-world-hydroprocessing, fault 97: a drum without methane beside a reactor's
+     * loop with 8e-7 of it read -6.6e-24 to -2.6e-23, a sixteenth to a quarter of that digit, and five steps were refused).
      * A fraction further below zero, or one that is not finite, is left as solved and refused by the bookings.
      */
     static void readRoundingZeros(double[] fractions) {
-        for(int i=0;i<fractions.length;i++)if(fractions[i]<0&&fractions[i]>=-PassiveIntervalSolver.TRACE_FLUSH_FRACTION)fractions[i]=0;
+        double most=0;for(double w:fractions)if(w>most&&w<=1)most=w;
+        double bound=Math.max(PassiveIntervalSolver.TRACE_FLUSH_FRACTION,Math.ulp(most));
+        for(int i=0;i<fractions.length;i++)if(fractions[i]<0&&fractions[i]>=-bound)fractions[i]=0;
     }
     private static boolean[] reach(PassiveNetwork graph,double[] flows,SolidInventory.Key key,double[][] drawn,double[][] fractions,int[] index,int column) {
         int nodes=graph.reservoirs().size();boolean[] reach=new boolean[nodes];var queue=new ArrayDeque<Integer>();
