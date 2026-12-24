@@ -33,8 +33,8 @@ import java.util.LinkedHashMap;
  * The column test world's preset path without a client (COLUMN_TEST_WORLD.md): the preset is loaded from the mod's
  * data and listed in the {@code minecraft:normal} tag (the Create World screen's list), its overworld is recognised and the
  * GameTest world's own flat world is not; then the plant is built through the preset's entry ({@link ColumnTestWorld#build})
- * on clear ground of this world and started by the preset's tick-driven start ({@link ColumnTestWorld.Start}), which must
- * reach its end with the column past its first solve, the desalter full and warm and the column's feed carrying the charge
+ * on clear ground of this world and given its settings as the preset gives them ({@link ColumnTestWorld.Start}); it must
+ * come up by itself ({@link CrudeUnitPlant.Rig#up}) with the column past its first solve, the desalter full and warm and the column's feed carrying the charge
  * ({@link CrudeUnitPlant.Rig#fed}). After 1600 online ticks more the charge and wash pumps hold their discharge targets, the
  * desalter takes its wash water ({@link #assertPumpsAndWash}) and the column's feed still carries the charge ({@link #FEED_SHARE}).
  *
@@ -90,6 +90,10 @@ public final class ColumnTestWorldReviewWorld {
                         rig.plant.release();
                         helper.fail("The column test world's start stopped at " + start.state());
                     }
+                })
+                .thenWaitUntil(() -> {
+                    rig.paced();
+                    if (!rig.up()) throw new net.minecraft.gametest.framework.GameTestAssertException("Waiting for the plant to come up by itself");
                     deadline[0] = rig.plant.world.onlineTick() + 1600;
                 })
                 .thenWaitUntil(() -> {

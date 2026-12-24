@@ -614,6 +614,39 @@ class ProgramRunTest {
         assertEquals(Map.of(MASS, held), result.writes());
     }
 
+    /**
+     * An empty tank's level holds the valve shut behind the Min; the temperature's hold asks for a first step at every scan and waits
+     * for no answer, since none reaches the valve. Once the level lets go, the step passes, and a quick mix is on its target at the third scan.
+     */
+    @Test
+    void aHoldThatASelectPassesOverWaitsForNoAnswer() {
+        var box = override(new Block.Min("min"));
+        box.plant.density = HOT_WATER;
+        box.plant.standing.put(MASS, 0.0);
+        double[] level = {0};
+        box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(level[0], Dimension.VOLUME_FLOW));
+        box.read(HEAT, 298.15, 0);
+        for (int scan = 0; scan < 40; scan++) assertEquals(0, target(box.scan()), "the tank is empty");
+        level[0] = 1.4 / HOT_WATER;
+        java.util.function.DoubleUnaryOperator mix = hot -> 298.15 + 55 * hot / (1 + hot);
+        double hot = target(box.scan());
+        assertEquals(.075, hot, 1e-12, "the first step passes");
+        for (int scan = 0; scan < 12; scan++) {
+            box.read(HEAT, mix.applyAsDouble(hot), 0);
+            hot = target(box.scan());
+        }
+        assertEquals(1, hot, .02, "the hot flow that makes the mix");
+        // The level needs less than the mix: it holds the valve, and gives it back as soon as the mix asks for less.
+        level[0] = .6 / HOT_WATER;
+        for (int scan = 0; scan < 5; scan++) {
+            box.read(HEAT, mix.applyAsDouble(hot), 0);
+            hot = target(box.scan());
+            assertEquals(.6, hot, 1e-9);
+        }
+        box.read(HEAT, 330, 0);
+        assertTrue(target(box.scan()) < .6, "too warm: the temperature takes the valve at once");
+    }
+
     @Test
     void aLevelHoldStraightOnItsValvesMassFlowIsANativePair() {
         var blocks = List.<Block>of(

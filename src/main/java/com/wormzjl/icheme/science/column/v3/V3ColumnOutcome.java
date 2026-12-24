@@ -11,6 +11,9 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
      */
     String STATIC_COOLING_PATH = "input/heat-", CONDENSER_BOUND_PATH = "cold/heat-condenser-bound/heat-", CONDENSATION_CAP_PATH = "cold/heat-cap/heat-";
 
+    /** The solve paths of the two admission gates on the side draws against the liquid the request can bring to their trays ({@link V3Admission}), each followed by the draw count. */
+    String DRAW_BALANCE_PATH = "input/draws-", LIQUID_SUPPLY_PATH = "input/liquid-supply-";
+
     V3SolverDiagnostics diagnostics();
 
     default boolean isSuccess() {
@@ -31,8 +34,17 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
         }
     }
 
-    record Failure(V3SolverFailureCode code, String summary, V3SolverDiagnostics diagnostics)
+    /**
+     * @param withdrawal the largest share of its tray's liquid a side draw asks in the state the solve ended on; 0 where the solve
+     *                   ended before its draws stood, or has none
+     */
+    record Failure(V3SolverFailureCode code, String summary, V3SolverDiagnostics diagnostics, double withdrawal)
             implements V3ColumnOutcome {
+        /** A failure before any side draw stood. */
+        public Failure(V3SolverFailureCode code, String summary, V3SolverDiagnostics diagnostics) {
+            this(code, summary, diagnostics, 0);
+        }
+
         public Failure {
             code = Objects.requireNonNull(code, "code");
             summary = Objects.requireNonNull(summary, "summary");
@@ -40,6 +52,15 @@ public sealed interface V3ColumnOutcome permits V3ColumnOutcome.Success, V3Colum
             if (summary.isBlank() || summary.length() > 512) {
                 throw new IllegalArgumentException("V3 failure summary is blank or exceeds the bounded contract");
             }
+        }
+
+        /**
+         * Whether the same request at lower side draws may solve: an admission gate found them over the liquid that can reach
+         * their trays, or the solve ended with them standing. A solve that ended before they stood fails at any draws.
+         */
+        public boolean drawBound() {
+            String path = diagnostics.solvePath();
+            return withdrawal > 0 || path.startsWith(DRAW_BALANCE_PATH) || path.startsWith(LIQUID_SUPPLY_PATH);
         }
 
         /**

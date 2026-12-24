@@ -48,7 +48,7 @@ final class V3TruncationFallback {
                 previous.closureTolerance());
         return outcome instanceof V3ColumnOutcome.Success success ? new V3ColumnOutcome.Success(success.result(), diagnostics)
                 : new V3ColumnOutcome.Failure(((V3ColumnOutcome.Failure) outcome).code(),
-                        ((V3ColumnOutcome.Failure) outcome).summary(), diagnostics);
+                        ((V3ColumnOutcome.Failure) outcome).summary(), diagnostics, ((V3ColumnOutcome.Failure) outcome).withdrawal());
     }
 
     private static String bounded(String event) { return event.length() <= 256 ? event : event.substring(0, 256); }
