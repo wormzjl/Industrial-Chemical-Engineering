@@ -593,14 +593,24 @@ public class HydroUnitRig {
 
     /** The programs of {@link #cascade}, on or off. The control yard's cascade: its outer hold's set flow within the valve's range, its inner on the valve's own meter. */
     public void cascades(boolean on) {
-        for (var c : cascades) {
-            var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(c.box());
-            var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", readings.get(c.reading()), "flow", readings.get(c.valve())),
-                    Map.of("out", ControlOutput.of(tools.id(valves.get(c.valve()).at()), ControlOutput.Kind.VALVE_MASS_FLOW)));
-            draft = ControlExamples.hold(draft, "outer", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
-            draft = ControlExamples.hold(draft, "inner", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.DIRECT);
-            YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(ControlExamples.set(draft, "sp", c.kelvin()), on));
-        }
+        for (var c : cascades) program(c, 0, on);
+    }
+
+    /**
+     * The cascade of {@code valve} on, starting from the flow {@code from}, kg/s, the valve has on hand: a hold begins in the middle of its range,
+     * so its range is centred there. {@link #cascades} then gives it the whole range; it goes on from where it stands.
+     */
+    public void takeOver(String valve, double from) {
+        for (var c : cascades) if (c.valve().equals(valve)) program(c, 2 * from - c.most(), true);
+    }
+
+    private void program(Cascade c, double least, boolean on) {
+        var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(c.box());
+        var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", readings.get(c.reading()), "flow", readings.get(c.valve())),
+                Map.of("out", ControlOutput.of(tools.id(valves.get(c.valve()).at()), ControlOutput.Kind.VALVE_MASS_FLOW)));
+        draft = ControlExamples.hold(draft, "outer", least, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
+        draft = ControlExamples.hold(draft, "inner", least, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.DIRECT);
+        YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(ControlExamples.set(draft, "sp", c.kelvin()), on));
     }
 
     /**
