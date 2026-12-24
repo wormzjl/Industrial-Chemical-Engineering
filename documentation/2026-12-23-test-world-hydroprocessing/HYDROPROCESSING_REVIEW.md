@@ -681,6 +681,15 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
   those looked at are at 1e-5 of their largest flow, on lines that carry almost nothing.
 - The rule that shifts a set only stated flows feed stays: without it 551 of 2,000 such sets do not end, with it 244.
 
+### Fault 24's first half, fixed: a shut line fed the seeds
+
+- **Expected:** U-500's dead branch behind D-501 holds D-501's hydrogen. **Found:** the fill seeded it with liquid water. The 140 bar wash water stood behind a valve set to 0, and the seeds' sweep asked only whether a line was there.
+  A dead branch has no flow, so it keeps what it is seeded with.
+- **Form:** nothing comes through a shut line, neither from the supplier at its end nor from the next fitting. "Shut" is one statement (`DeviceModes.shut`): a cutoff both ways, a mover at no speed, a flow valve set to nothing. The start modes read the
+  same rule. What depends on the fluid (a vapour-locked pump, a pressure valve) is decided after the seeds and does not count here. A pump's suction line is seeded as before.
+- What only such a source could have reached keeps the state it was built with, a placeholder. The dead end's pressure was cured before (`272a67929`).
+- **Test:** `CoupledSetsTest.aDeadBranchHoldsNothingFromBehindAShutValve`, a small network with the valve laid both ways; it failed before (0 hydrogen in the branch). 768 picked classes pass, no reference moved.
+
 ### Fault 33, fixed: V-501's first oil into the empty D-502
 
 - **The parent's numbers, checked on the case:** 0.2 s of process, 36 balances, 69 rounds, 236 sweeps, 1,702 flashes. 3.25 of its 4.6 million checks were those flashes, and 2.62 of them were 40 flashes that found no answer, 56,000 to 82,000 each.
@@ -1446,8 +1455,10 @@ same, and with a film of 5,000 W/m2K against that wall it gave all it holds down
 Tests: `ExchangerRelayTest.aSideWhoseFlowIsNotKnownGivesWhatItGaveBefore`, and `thePlanMovesNothingWithoutFlowAndGivesBackWithinTheInlets`, which stated the old wall and states the new one.
 
 **Second half: every edit lost the wall** (read, then measured). An edit, also of a set point, rebuilds the networks, and a rebuilt law stood with its wall at the air's 25 °C. Right after the heater's set point was raised feed 2 read 85 °C for 274;
-the charge fell to 274 °C for 306 and the bypass's loop answered the dip. `ExchangerCoupling.withLastWalls` now gives a rebuilt side the wall of its last record, where its partner and its cells are the same.
-Test: `ExchangerCouplingTest.anEditOfBothNetworksLeavesTheOutletsWhereTheyStood` (both outlets within 1 K over the first 20 ticks).
+the charge fell to 274 °C for 306 and the bypass's loop answered the dip. The balance that fills the new network's lines read the cold wall too: at U-500 the oil behind E-501 stood at 39 °C for 313 after an edit of P-501, and was washed out over 400 ticks.
+**Final form:** `RanPlans.mint` puts each side on its last wall for the fill and gives it that wall for its first slice, where its partner and its cells are the same. One place: every replacement of a network is made by the registry, which fills it there (read).
+The first form, `ExchangerCoupling.withLastWalls` (`c3af84b6b`), gave the wall after the fill and is gone. Through the same edit at U-500 the charge now stays at 310 °C or above, for 244.
+Tests: `ExchangerCouplingTest.anEditOfBothNetworksLeavesTheOutletsWhereTheyStood` (both networks edited through the registry: both outlets within 1 K over the next 200 ticks), `RanPlansTest.theLineBehindAnExchangerStaysHot`.
 
 ## P5. U-400's plant in the game
 
@@ -1513,7 +1524,7 @@ exchanger the answer comes two scans later: a slow swing of the cascade.
 
 ### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
 
-**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in two runs of four. Form R waits for the owner (D46).**
+**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in two runs of four. Built is form V, with which it passed twice ("Fault 9, form V").**
 
 One tree (`494ede779`: the batch head `bc19cd015` and this rig), one run each, form R the only difference:
 
@@ -1545,7 +1556,7 @@ miss it by up to 3.4 points, 2 of 5 in the second run by up to 1.4, and the pass
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
-**The rig is built and every nozzle joins; its start is written and compiled, not run.** The start waits for faults 17, 20 and 22.
+**The rig is built and every nozzle joins.** Its start: see the section after this one.
 
 **Built**
 - `HydroCrackerRig`: U-500 from `HydroCrackerUnit.SIZED` with T-501's own rig: 22 units beside the column's, 53 lines, 18 valves, 2,584 pipes, its controls, its start (31 steps) and its readings. The class text holds the ground plan.
@@ -1607,6 +1618,98 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 - Cause (read): `PassiveStepSolver.balanceStarts` takes a balance with the valves at their sets only if `converged()`, and that means every set of the island. The idle set never converges. So in the plant the fill keeps the first
   balance, with the flow valves wide open; alone it takes the second.
 - Proposal: the choice is made by set, like everything else of fault 20. The states of a set come from its own last balance that converged.
+
+## P6, second item: both of U-500's loops run with R-502 on oil
+
+**Passed** (`review-hydro-cracker-loops`, fresh catalyst, without T-501; no scratch change in the engine): the start ends by itself at tick 35,888, and three reports of 600 ticks in a row miss no mark. No network was held.
+The run before it, on `92f7b4c84`, passed too.
+
+| | Mark | Last report (tick 37,688) |
+|---|---|---|
+| Conversion, read at R-502 | 45 to 70 % | 49.5 % |
+| Organic nitrogen to R-502 | 3 ppm | 0.72 ppm |
+| Ammonia in loop 2 | 10 ppm | 1.6 ppm |
+| Hydrogen sulfide in the gas to R-501, R-502 | 0.05 % | 0.0008 %, 0.028 % |
+| Hottest bed, start and rest | 420 °C | 402 °C, 401 °C |
+| D-502, D-504 at all times | 3, 10 bar | 2.00, 8.00 bar |
+| D-501, D-503 | within 2 % | 131.01 of 131, 142.03 of 142 bar |
+| Mass closure | 1 % | 5e-12 |
+| Feed 2, charge, D-502's feed, oil to R-502 | sets 290, 310, 250, 340 °C | 290, 310, 250, 341 °C |
+
+**Solves in 600 ticks at rest** (none refused, none certified: the purge, the make-up and D-503's gas still drift)
+
+| Network | Nodes | Compounds | Solves | Substeps |
+|---|---|---|---|---|
+| Both loops | 88 | 25 | 18 | 30 |
+| K-501 to R-501 | 9 | 20 | 12 | 30 |
+| The feed | 10 | 17 | 6 | 18 |
+| Four small ones | 2 to 4 | 3 to 20 | 6 each, one at rest | 18 each |
+
+**The start in ticks:** loops on hydrogen and swept 10,400; R-501's oil warm 11,800; first oil let down 15,500; flush of D-502 to 5 ppm 30,800; R-502 on oil 32,000; the whole oil in tenths of 400 ticks each 34,000;
+D-503 and D-504 at their levels 35,900. The flush is two fifths of it. U-300 needs 12 solves and 30 substeps at rest.
+
+**A leg left shut fills with water** (measured, run t40). The exchangers' valves stood shut until their loops were switched on. The wash water ran meanwhile, and E-505's leg held some 2.4 t of water. When its valve opened
+D-501 got 14 kg/s of it: the boot drained up to 19 kg/s, D-501 lost 0.5 bar, X-501 passed half its gas, R-501's hydrogen fell from 1.07 to 0.45 kg/s. It settled after 2,000 ticks. The start now opens the three valves with the first
+gas. Through the same step D-501 stays at 131.01 bar and the boot at 1.79 kg/s.
+
+**Open**
+- **R-502's first oil is a slow slice:** 4.85 million checks for 3.8 s, 9 steps and 6 refused. It passed the 45 s limit in one run of three and went on after one hold. Case: the shared notes, `r502-first-oil/NOTE.md`.
+- Not run: T-501 on the cracked oil, P-502's outage, aged catalyst.
+
+### Fault 25, built (`ControlConstraints`): an inlet that asks for more than comes
+- **Expected:** X-501 starts with 0.004 kg/s for K-501. R-501's hydrogen port asks for 0.94 kg/s and its quench port takes the rest. Both get a share of 0.004.
+- **Found (measured, 9 nodes):** the island holds for good with K-501 at 0.15 m3/s or more. The hydrogen valve regulated at 0.94 with 0.936 drawn out of the quench port. The solve shut that port, since a bed gives no gas there, and then
+  no root was left: 0.94 asked, 0.004 there. Opened once, the same valve went back to regulating, and a valve opens only once a solve.
+- **Built:** "lower target wins" (owner, 2026-11-02) now counts a port that can only take. Where the rows before it fix its flow below nothing, the inlet that asks for too much stands open beside it, and they share what comes. With more
+  inlets the last of the order opens first, the next only if that is not enough.
+- **After:** the 9 nodes solve in one step, none refused, at every speed from 0.007 to 0.4 m3/s. Test: `FlowControlTest.anInletThatAsksForMoreThanComesStandsOpen`.
+- **Limited to inlets** after its tests ran for the first time: the rule had also opened a unit's outlet port, which has an inlet's rank (two outlets feeding one inlet). `aMakeUpValveRegulatesBetweenUnitsPorts` states a new
+  answer for a purifier that gives nothing: 0.054 kg/s of make-up for a quench that asks for 0.072 leaves the quench and the bed's inlet both open; before, the bed gave the rest.
+- `settled` and `undersupplied` read one walk over the rows (`walk`). With the product back over what both inlets ask for, both regulate again (tested at 2 and 5 kg/s for 1.44).
+
+### What the start changed
+- "The purifier's product line at pressure" is no longer waited for. The line holds nothing until K-501 draws; what the step read was a placeholder.
+- D-501 is not waited for cold while it fills: the filling heats its gas to 244 C by compression, and the surplus enters behind the drum. A new step after K-501's sweeps it with the loop's own washed flow.
+- The hydrogen to a reactor is counted by moles. K-501 takes a volume, and the start's gas (99.9 % hydrogen) weighs less than the running loop's: 1.069 kg/s where the check asked for 1.082.
+- A reactor's inlet is read at the fitting ahead of it. The port's own end is a boundary that holds nitrogen for show; the conversion of R-502 would have been read from that.
+- "Oil in D-502" counts D-501's filling as progress: D-501 takes some 10,000 ticks to its set at half the oil.
+- **D-501 and D-502 stand at 25 %, not at 50 %.** The first oil passes a cold bed and holds 40 to 170 ppm of organic nitrogen. At 50 % the two drums hold 45 t of it, and at half the oil it falls by a
+  factor e in 17,000 ticks (measured); at 25 % in 5,000 to 6,400. They stay there: raising them to 50 % after the start would only slow the next flush.
+- **The oil goes up in tenths** after half of it, each waited for until D-502 is under 5 ppm again. The whole at once (t27) took the charge from 316 to 226 °C and D-502 to 27 ppm.
+- **H-502's trip is armed last**, with the whole oil through.
+- **The bypassed exchangers are held by a valve in their own leg** (`HydroUnitRig.throttled`), the bypass stands open. The bypass lines were sized for the sheet's 0.6, 0.3 and 0.3 of the effluent; holding the
+  temperatures needs 0.83, 0.52 and 0.62. With the valves in the bypasses all three stood wide open (measured at the whole oil: 15.5 kg/s of 26 round E-501, feed 2 at 333 °C for 290). A wider line does not help E-503:
+  its bypass would need some 0.47 m (computed). E-503's bypass is 0.2 m for the sheet's 0.15. **A loop's range ends a little over what its exchanger needs:** asked for up to 28 kg/s where the open valve
+  passes 6, E-501's loop got no answer to its moves and stood still for 20,000 ticks at 313 °C for 290 (measured).
+- **The trip reads its meter's sign.** H-502 went out some 200 ticks after the trip was armed, with 25 kg/s of clean oil running. A flowmeter counts along its pipe as it was laid; a stream the other way
+  reads below zero, and so below any low limit. `arm` now reads the sign and trips on the other side of zero.
+- **Each boot drains through one level valve**, as U-300's does: no batches, so no edits from them. XV-501, XV-503 and two controller boxes are gone. Both boots stand at 50.0 % on gas (measured).
+
+### V-501's first oil
+- D-501 stays at 131.01 bar and at its level; D-502 goes from 1 to 2.00 bar (measured on scratch: kept contents, the solve limit twenty times longer).
+- On the engine before faults 23 and 24 were fixed the moment did not pass: five jobs in a row reached the 45 s limit, D-502 reached 2.98 bar (the mark is 3), both recycle compressors lost
+  their gas, R-501 ran on oil without hydrogen, and a bed reached 420 C.
+- With those fixes the same 0.2 s costs 1.28 million checks (8.2 before), and 4.8 s ends in 4.18 million (no answer in 20 before). Case: the shared notes, `fault21/let-down/NOTE.md`.
+
+### An exchanger's lines filled cold at every edit, fixed (`RanPlans`)
+- **Expected:** P-501 raised by a fifth cools the charge by 5 to 15 K, and the exchanger takes it back.
+- **Measured:** E-501's oil leaves at 313 °C before the edit and at 39 °C after it, with 251 °C oil going in. It is washed out over 400 ticks. The charge falls from 315 to 244 °C, R-501's beds to 255 °C, and
+  D-502 goes from 4.2 to 17.4 ppm of organic nitrogen. The heat missing is some 540 MJ.
+- **Cause (measured):** a compile builds an exchanger's side with its wall at 25 °C. The balance that fills the fittings of a rebuilt network read that wall. From the second slice on, the wall was right again.
+- **Built:** the fill reads each side on its last wall and bypass, without the heat it was giving back; a coil or a cooler on what it was last given. A side whose facts the
+  edit changes keeps only its wall. The rebuilt side starts from the same wall. This is the second half of fault 44, found on U-400 at the same time.
+- **After:** through the same edit the charge stays at 310 °C or above; the flush ends at tick 30,919 for 36,287. Test: `RanPlansTest.theLineBehindAnExchangerStaysHot`.
+- **An inlet port** of a unit counts too: the fill sees the pressure its unit last put on it (a reactor's stands at its outlet set and its bed's drop, up to 1 bar over the facts), unless the edit changes
+  that unit. Test: `RanPlansTest.theFillSeesAnInletPortAtItsLastPressure`. The port rounds its drop anew on its first slice; that stays.
+- **On U-400 too** (measured there, `c3af84b6b`): its feed left the exchanger at 85 °C for 274 after each edited set.
+
+### Faults this start found in the engine, fixed by other threads
+- **Fault 51:** with R-501's first oil both of X-501's outlets gave 0.000 kg/s for two ticks, with 119 kg in the account. K-501's suction fell from 128 to 45 bar; its drive ran up to 1,108 rpm, asked 4,017 kW and
+  emptied its motor's store. R-501 stood on oil without hydrogen for some 800 ticks, a bed at 423 to 436 °C.
+- **Fault 24's rest:** P-501's start put K-502's discharge at 20 to 50 bar for 145; the first job from there passed the solve limit.
+- **Fault 33:** V-501's first oil into the empty D-502.
+- **The fill that stopped the server** at the wash water's step.
+- With all of them merged (`f6ca14129`) the start passes R-501's first oil with no scratch change: no network held, D-501 at 131.01 bar, K-501 on its set flow.
 
 ## P7. The reaction test world
 
@@ -1750,6 +1853,47 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
   | Early end and gain halved | 68 % | 30.9 % |
 
 - **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.
+
+## Fault 9, form V: a fitting holds no more than its volume takes (owner's yes of 2026-12-24; changes D46)
+
+- **Expected:** with the oil stopped the loop's drum stays at 47 bar: the lines that held oil fill with hydrogen at 46 bar, a hundredth of the oil's mass. **Found:** 34.2 bar after 30 s. A fitting's mass was fixed when it was
+  sized (D46), so it took as many kilograms of hydrogen as it had held of oil. In U-400 the lines' hydrogen rose from 104 to 382 kg of the loop's 970, K-401's suction fell from 137 to 77 bar and the recycle stopped.
+- **Built (V):** a fitting's volume is geometry: 0.05 s, by the time factor, of its largest connection at the velocity cap. Where a converged pass leaves one that holds a liquid with more than 1.1 times that volume of what it
+  now holds, because another fluid arrives (a mass share 0.05 off its own), the fitting ends the step full (`PhaseActiveSet.full`): its continuity row states the volume at the end's density in place of the fixed mass, and the pass is solved
+  again from its own point. Each fitting is stated full at most once a step. Nothing is minted and no record is needed: components and energy close to 1e-9 in the test. It never grows: one sized on gas mixes a liquid in the mass it finds, as before.
+  What it was over its volume from before (its own fluid boiled) goes with the share of its stock that is replaced.
+- **A gas must be fast enough to carry the liquid along:** 0.5 sqrt((rho_l - rho_g) g gap / rho_g) in the gap over the liquid (Wallis and Dobson 1973, read in Chen and Spedding, NZ Geothermal Workshop 1980, p. 137, eq. 2), at a half full pipe a superficial
+  velocity of 0.177 sqrt(g D (rho_l - rho_g)/rho_g) (`SWEEP`). The loop's DN200 lines run at 0.33 of that root, the column rig's off-gas line (3 g/s in a DN50 full of crude) at 0.01: its valve, set to 3 g/s, passed 3 g/s of crude, a
+  hundredth of the gas came in, and the column stopped behind it.
+- **Tried and left:** (1) the excess as a constant drain on the row: the source had to run backwards where a valve holds the outflow, and nine of thirteen `ColumnTagsTest` cases held. (2) The rule also where a fitting's own fluid boils or
+  expands: twelve fittings of the crude heater's line pushed 5 t of liquid out in one slice, the feed ran at half its set and a slice booked 1.9 times the burners' duty (`HeldIslandCapturesTest`, `PortLineFirstOpeningTest`). There
+  the buffer stays what D46 made it, a mixing lag and no stock. (3) What was over from before passed on at once, or never: 43.9 bar with never; at once it asks a short step for more flow the shorter it is.
+  (4) The rule for one gas after another too: 18 of the 32 cases of `MixedGasJunctionStaticTest`, `VirtualJunctionHoldupTest` and `NetworkRegimeTest`, which state D46's fixed mass for gases of like density, moved. With a limit of 2 volumes in place of 1.1
+  they stood, but the loop kept 45.0 bar. (5) The rule asks for a liquid in the fitting instead: they stand, and the loop is as in the table.
+- **With it, a start the engine did not recover from:** when the oil came back, no step size had an answer. A valve that opens within a solve restarts it from the balance, and that laid the fittings out on the steady mixture though they
+  held 1.4 kg of wet hydrogen to 1.2 kg of arriving oil. They now start on their stock and what arrives, as a solve's first pass always did (`StartSeeds.balanced`). Before, 14 kg of hydrogen in each fitting hid it.
+
+| Loop test, 30 s without oil | Mass kept (D46) | V |
+|---|---|---|
+| Drum at the end, bar (set 47) | 34.2 | 46.7 |
+| Reports of 600 ticks until the loop holds again | 40 | 3, the least the test asks |
+| Half the hydrogen for 3,600 ticks, lowest bar | not reached | 46.2 |
+
+- **Against R** (re-size as an interval starts, with a `MINT` record): R lets the hydrogen in first and takes it back at the next interval, 37.3 bar at factor 1 and 20.7 at 4; V never takes it.
+
+**U-400 whole, from cold through the feed outage** (measured by hydro-pc-column, one rig; V on `689c1d4af`, no rule on `be70d6072`, R on `494ede779`; readings every 100 ticks):
+
+| | V, twice | R | No rule |
+|---|---|---|---|
+| Oil off to the recycle on its full flow, ticks | never left it | 1,400 | 4,300 |
+| Oil off to oil back, ticks (1,200 is the least the rig asks) | 1,200 | 2,000 | 4,900 |
+| K-401's suction, lowest, bar (at rest 137.0) | 137.0 | 84.9 | 72.8 |
+| K-401's flow, lowest, m3/s (set 0.198) | 0.198 | 0.105 | 0.025 |
+| Hydrogen in the lines, most, kg (at rest about 100) | 172 and 164 | 161 | 722 |
+| Hottest bed, °C | 404.0 | 404.7 | 403.7 |
+| Holds | none | none | none |
+
+The run without a rule is one that came back: 2 of 4 did, the other two not in 24,000 ticks. In the recycle's lines the gas runs at 0.31 to 0.9 of the root above, calculated; in E-401's bypass, DN300, at 0.18, just over `SWEEP`.
 
 ## First review of the merged diff (2026-12-24, main 0.44.10 to `59f285d74`, by reading; `testworld/` left for the last one)
 

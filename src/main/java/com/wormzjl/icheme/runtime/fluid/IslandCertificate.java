@@ -43,7 +43,7 @@ public final class IslandCertificate {
     /**
      * What the evidence compares, derived once per solved interval. Row n is null for a node that owns no stock (a
      * generator, void or port). A vessel and a junction own stock: a junction's holdup m_J (BE_INTEGRATOR_PLAN.md
-     * section 2) keeps its mass but moves its composition and energy, so its change enters the evidence, the drift,
+     * section 2) keeps its mass, but where a gas replaces its liquid, and moves its composition and energy, so its change enters the evidence, the drift,
      * the zero-crossing limit and the replay exactly like a vessel's.
      */
     static final class Summary {

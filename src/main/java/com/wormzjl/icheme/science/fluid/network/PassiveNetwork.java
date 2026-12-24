@@ -97,7 +97,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), when a
      * replacement of one structure carries it ({@link #withJunctionStates}), and at a solve's entry for a graph built
      * directly. Between those its buffer's mass stays exactly m_J (the mass pin of {@code ConservativeTransport.reconstruct};
-     * a later density only changes the mixing lag), and nothing is booked at a sizing (owner decision D46). A placeholder's
+     * a later density only changes the mixing lag, but for a gas that replaces the liquid it holds, {@link PhaseActiveSet#full}), and nothing is booked at a sizing (owner decision D46). A placeholder's
      * take is sized here too: a take is a mint (owner, 2026-11-29), booked at the fitting and charged to no source
      * ({@code StartSeeds.minted}). A graph with no unsized junction is returned unchanged.
      */
@@ -207,6 +207,14 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         }
         return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
+    /** Per node, the area, m2, of its largest connection, a heat side's apart: the one a fitting's buffer is sized on; 0 where it has none. */
+    static double[] fittingAreas(PassiveNetwork graph) {
+        var areas=new double[graph.reservoirs.size()];
+        for(var pipe:graph.pipes)if(pipe.heat()==null){double area=pipe.minimumArea();areas[pipe.first]=Math.max(areas[pipe.first],area);areas[pipe.second]=Math.max(areas[pipe.second],area);}
+        return areas;
+    }
+    /** The volume, m3, the buffer of a fitting of {@code area} stands for: {@link PassiveStepSolver#HOLDUP_TAU} of it at the velocity cap. */
+    static double fittingVolume(double area,FluidThermodynamics model){return PassiveStepSolver.holdupTau(model.time())*area*model.velocityCap();}
     private static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model,List<FluidThermodynamics.State> starts) {
         List<Reservoir> sized=null;
         for(int i=0;i<graph.reservoirs.size();i++) {

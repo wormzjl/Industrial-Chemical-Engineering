@@ -106,7 +106,7 @@ public class HydroUnitRig {
     }
 
     /** A cascade: the temperature read on the pipe {@code probe} sets the flow of valve {@code valve}, 0 to {@code most} kg/s, more flow for a higher temperature; from a controller box. */
-    private record Cascade(String valve, BlockPos probe, double kelvin, double most, BlockPos box) {
+    private record Cascade(String valve, BlockPos probe, double kelvin, double most, boolean warms, BlockPos box) {
         String reading() {
             return valve + " temperature";
         }
@@ -445,10 +445,28 @@ public class HydroUnitRig {
         valve(name, name, link(name, inlet, outlet, bore), Duty.FLOW, 0);
     }
 
+    /**
+     * An exchanger's bypass that stands open, {@code name} from {@code inlet} to {@code outlet} as {@link #bypass}, with the metered valve {@code valve} in the
+     * exchanger's own leg behind the tee: shut, all goes round; open, the two legs' drops share the stream. For an exchanger that needs little of its stream:
+     * a valve in the bypass can send no more round than an open line takes beside the exchanger. The valve stands {@code back} pipes or more from the exchanger.
+     */
+    public void throttled(String valve, String name, String inlet, String outlet, double bore, int back) {
+        var path = lines.get(inlet);
+        int i = path.size() - 1 - back;
+        while (i > RUN && (!clear(path, i) || !open(path, i))) i--;
+        valve(valve, inlet, path.get(i), Duty.FLOW, 0);
+        link(name, inlet, outlet, bore, i - 2);
+    }
+
     /** A line {@code name} of bore {@code bore} from the line {@code inlet}, near its end, onto the line {@code outlet}, near its start; both stand already. Its second pipe, straight and free for a valve. */
     public BlockPos link(String name, String inlet, String outlet, double bore) {
+        return link(name, inlet, outlet, bore, Integer.MAX_VALUE);
+    }
+
+    /** The same, its tee no later than the pipe {@code last} of the inlet's line. */
+    private BlockPos link(String name, String inlet, String outlet, double bore, int last) {
         var from = lines.get(inlet);
-        for (int i = from.size() - 1 - RUN; i >= RUN; i--) {
+        for (int i = Math.min(last, from.size() - 1 - RUN); i >= RUN; i--) {
             if (!clear(from, i)) continue;
             var at = from.get(i);
             var along = PlantBuilder.toward(at, from.get(i + 1)).getAxis();
@@ -580,12 +598,17 @@ public class HydroUnitRig {
      * at the offset ({@code x}, 0, {@code z}). On by {@link #cascades}.
      */
     public void cascade(String valve, String line, double kelvin, double most, int x, int z) {
+        cascade(valve, line, kelvin, most, false, x, z);
+    }
+
+    /** The same; {@code warms} where more flow raises the temperature, a valve in the exchanger's own leg ({@link #throttled}). */
+    public void cascade(String valve, String line, double kelvin, double most, boolean warms, int x, int z) {
         if (valves.get(valve).duty() != Duty.FLOW) throw new IllegalArgumentException(valve + " has no meter");
         var path = lines.get(line);
         for (int i = 1; i < path.size() - 1; i++) {
             if (!clear(path, i) || !open(path, i)) continue;
             tees.add(path.get(i));
-            cascades.add(new Cascade(valve, path.get(i), kelvin, most, box(x, z)));
+            cascades.add(new Cascade(valve, path.get(i), kelvin, most, warms, box(x, z)));
             return;
         }
         throw new IllegalStateException("No clear pipe for a probe on " + line);
@@ -597,7 +620,7 @@ public class HydroUnitRig {
             var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(c.box());
             var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", readings.get(c.reading()), "flow", readings.get(c.valve())),
                     Map.of("out", ControlOutput.of(tools.id(valves.get(c.valve()).at()), ControlOutput.Kind.VALVE_MASS_FLOW)));
-            draft = ControlExamples.hold(draft, "outer", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
+            draft = ControlExamples.hold(draft, "outer", 0, c.most(), c.warms() ? com.wormzjl.icheme.science.control.Block.Hold.Action.DIRECT : com.wormzjl.icheme.science.control.Block.Hold.Action.REVERSE);
             draft = ControlExamples.hold(draft, "inner", 0, c.most(), com.wormzjl.icheme.science.control.Block.Hold.Action.DIRECT);
             YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(ControlExamples.set(draft, "sp", c.kelvin()), on));
         }
@@ -626,7 +649,11 @@ public class HydroUnitRig {
     public void arm(boolean on) {
         for (var t : trips) {
             var panel = (com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity) plant.level.getBlockEntity(t.box());
-            var draft = ControlExamples.trip(readings.get(t.reading()), tools.id(valves.get(t.shutoff()).at()), t.low(), on);
+            // A flowmeter counts along its pipe as the pipe was laid: a stream the other way reads below zero.
+            var reading = plant.world.instrumentPipeReading(tools.id(t.meter()));
+            double low = reading != null && reading.massFlow() < 0 ? -t.low() : t.low();
+            com.wormzjl.icheme.IChemE.LOGGER.info("hydro_unit_trip shutoff={} reads={} kg/s low={} armed={}", t.shutoff(), reading == null ? Double.NaN : reading.massFlow(), low, on);
+            var draft = ControlExamples.trip(readings.get(t.reading()), tools.id(valves.get(t.shutoff()).at()), low, on);
             YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(draft, true), t.title());
         }
     }

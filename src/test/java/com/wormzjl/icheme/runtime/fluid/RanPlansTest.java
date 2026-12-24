@@ -2,6 +2,8 @@ package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.fluid.support.FluidTestSupport;
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.HeatCurve;
+import com.wormzjl.icheme.science.fluid.network.HeatSide;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PipeResistance;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
@@ -68,6 +70,23 @@ class RanPlansTest {
         assertEquals(.15, ((FlowControl.Compressor) seen.pipes().get(4).control()).requestedVolumeFlow());
     }
 
+    /** A reactor's inlet port stands at its outlet set and its bed's drop: the fill sees the pressure it last had, and the facts' where the edit changes the reactor. */
+    @Test
+    void theFillSeesAnInletPortAtItsLastPressure() {
+        long inlet = UnitPorts.identity(8, 1, true);
+        assertEquals(8, UnitPorts.owner(inlet));
+        for (boolean edited : new boolean[]{false, true}) {
+            var graphs = new ArrayList<PassiveNetwork>();
+            for (double pressure : new double[]{45e5, 46e5})
+                graphs.add(new PassiveNetwork(List.of(node(SUPPLY, "Water", 52e5, PassiveNetwork.NodeKind.GENERATOR), node(TEE, "Water", 50e5, PassiveNetwork.NodeKind.JUNCTION), node(inlet, "Water", pressure, PassiveNetwork.NodeKind.VOID)),
+                        List.of(pipe(1, 0, 1, new FlowControl.Passive()), pipe(2, 1, 2, port(0)))));
+            var seen = seen(graphs.get(0), graphs.get(1), edited ? Set.of(8L) : Set.of());
+            assertEquals(edited ? 45e5 : 46e5, seen.reservoirs().get(2).state().pressure(), 1e-3);
+            var minted = RanPlans.mint(graphs.get(0), MODEL, List.of(new RanPlans.Ran(graphs.get(1), MODEL)), Set.of());
+            assertEquals(45e5, minted.reservoirs().get(2).state().pressure(), 1e-3, "the port itself keeps the facts' until its unit plans it");
+        }
+    }
+
     /** A valve the edit leaves alone keeps its controller's order; the one it changes takes its new set, and a frame it changes still moves what its shaft gave it. */
     @Test
     void anEditedDeviceTakesItsNewSet() {
@@ -102,6 +121,29 @@ class RanPlansTest {
         }
         for (var junction : boundaries) assertTrue(junction.inventory().moles()[WATER] + junction.inventory().moles()[HYDROGEN] > 0, "filled: " + junction.id());
         assertTrue(minted.reservoirs().get(2).inventory().moles()[HYDROGEN] > 0, "the tee holds the port's hydrogen");
+    }
+
+    /** A supply through an exchanger's side to a sink, {@code valve} kg/s, the side's wall at {@code wall} K. */
+    private static PassiveNetwork heated(double valve, double wall) {
+        double[] cells = new double[8];
+        java.util.Arrays.fill(cells, wall);
+        var nodes = List.of(node(SUPPLY, "Water", 52e5, PassiveNetwork.NodeKind.GENERATOR), node(VALVE, "Water", 50e5, PassiveNetwork.NodeKind.JUNCTION), node(TEE, "Water", 50e5, PassiveNetwork.NodeKind.JUNCTION),
+                node(SINK, "Water", 45e5, PassiveNetwork.NodeKind.VOID));
+        return new PassiveNetwork(nodes, List.of(pipe(1, 0, 1, new FlowControl.Passive()), pipe(2, 1, 2, new FlowControl.Passive()).withHeat(new HeatSide(400, HeatCurve.Films.DEFAULT, cells, 0, 0, 99, 1)), pipe(3, 2, 3, valve(valve))));
+    }
+
+    /** The compile's wall stands at the air's 25 °C. An edit of the flow fills the line behind the side as the wall it ran on heats it, not cold, and the side starts from that wall. */
+    @Test
+    void theLineBehindAnExchangerStaysHot() {
+        var ran = heated(1, 420);
+        var minted = RanPlans.mint(heated(1.2, 298.15), MODEL, List.of(new RanPlans.Ran(ran, MODEL)), Set.of(TEE));
+        double hot = minted.reservoirs().get(2).state().temperature(), before = PassiveNetwork.mintJunctions(ran, MODEL).reservoirs().get(2).state().temperature();
+        System.out.println("RAN_PLANS behind the side " + hot + " K, at the old flow " + before);
+        assertTrue(before > 400, "the side heats its water: " + before);
+        assertEquals(before, hot, 5, "a fifth more water leaves a little colder");
+        assertEquals(420, ((HeatSide) minted.pipes().get(1).heat()).wallTemperature(0), "its last wall");
+        var fresh = RanPlans.mint(heated(1.2, 298.15), MODEL, List.of(), Set.of());
+        assertTrue(fresh.reservoirs().get(2).state().temperature() < 314, "a side that never ran heats nothing");
     }
 
     /** The compile's port states no contents; the port gave water with 100 ppm of salts. The fittings its water fills hold that, the edited valve's own set or not. */

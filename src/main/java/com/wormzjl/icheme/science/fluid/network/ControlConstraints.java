@@ -32,6 +32,9 @@ public final class ControlConstraints {
      * one header fixed the column's steam inlet at their sum, so its valve, set to 4.26 kg/s, stood open and passed 7.94; at
      * 3.97 kg/s it sorted first and regulated. The column's level then took one and the other in turn, every cycle. Such a
      * row keeps its row, and the last row of its rank that fixed it stands in its place.</p>
+     *
+     * <p>An inlet port that asks for more than its line brings, beside another that would have to give the rest, stands open
+     * with it ({@link #undersupplied}).</p>
      */
     public static BitSet standing(PassiveNetwork graph){
         int edges=graph.pipes().size();var result=new BitSet(edges);var valves=flowValves(graph);
@@ -46,8 +49,41 @@ public final class ControlConstraints {
             for(int e:line.valves())if(e!=regulator)result.set(e);
         }
         regulators.sort(Comparator.<Integer>comparingInt(ranks::get).thenComparing(lowest));
-        for(int e:settled(graph,basis,regulators))if(!insert(basis,unit(edges,e)))result.set(e);
+        var order=settled(graph,basis,regulators);result.or(undersupplied(graph,basis,order));
+        for(int e:order)if(!insert(basis,unit(edges,e)))result.set(e);
         return result;
+    }
+    /**
+     * The inlets of {@code order} that stand open because less comes than they ask for (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 25). An inlet port takes and never gives. Where the rows before it fix its flow
+     * below nothing, an inlet of its line asks for more than arrives; that one stands open beside it, and the two share what
+     * comes. A purifier gave 0.004 kg/s to a reactor whose hydrogen port asked for 0.94 and whose quench port took the rest:
+     * the hydrogen regulated on gas from the quench port, the solve shut that port, and no root was left. The last such
+     * inlet of the order opens first; one that stands open counts as taking nothing, so a second opens only where the first
+     * is not enough. {@code junctions} is not changed.
+     */
+    private static BitSet undersupplied(PassiveNetwork graph,double[][] junctions,List<Integer> order){
+        var open=new BitSet(graph.pipes().size());
+        while(true){
+            int[] asks={-1};
+            walk(graph,junctions,order,open,(e,target,implied,placed)->{
+                if(!inlet(graph,e)||implied>=-1e-12)return false;
+                for(int k=placed.size()-1;k>=0&&asks[0]<0;k--){int p=placed.get(k);if(inlet(graph,p)&&!open.get(p)&&target(graph,p)>0&&share(junctions,placed,p,e)<-1e-9)asks[0]=p;}
+                return asks[0]>=0;
+            });
+            if(asks[0]<0)return open;
+            open.set(asks[0]);
+        }
+    }
+    /** What a row's predecessors give it: {@code implied} kg/s where they fix its flow already, beside its own {@code target}. True ends the walk. */
+    private interface Fixed{boolean at(int e,double target,double implied,List<Integer> placed);}
+    /** Places the rows of {@code order} one after the other on the junctions' balances, each at its target (nothing for one of {@code open}), and reports each its predecessors already fix. */
+    private static void walk(PassiveNetwork graph,double[][] junctions,List<Integer> order,BitSet open,Fixed row){
+        int edges=graph.pipes().size();var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();
+        for(int e:order){
+            double target=open.get(e)?0:target(graph,e),implied=fixed(basis,fixed,unit(edges,e),target);
+            if(Double.isNaN(implied))placed.add(e);else if(row.at(e,target,implied,placed))return;
+        }
     }
     /**
      * {@code regulators}, in {@link #standing}'s order, rearranged so that no row stands open above its own target: a valve
@@ -62,16 +98,16 @@ public final class ControlConstraints {
      * {@code junctions} is not changed.
      */
     private static List<Integer> settled(PassiveNetwork graph,double[][] junctions,List<Integer> regulators){
-        int edges=graph.pipes().size();var order=new ArrayList<>(regulators);
+        var order=new ArrayList<>(regulators);var none=new BitSet();
         for(int round=0;round<=order.size()*order.size();round++){
-            var basis=copy(junctions);double[] fixed=new double[edges];var placed=new ArrayList<Integer>();int over=-1,side=0;
-            for(int e:order){
-                double t=target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
-                if(Double.isNaN(implied)){placed.add(e);continue;}
-                if(implied>t+OVER*Math.max(t,implied)+1e-12)side=1;
-                else if(implied<-OVER*t-1e-12&&rank(graph,e)==2&&placed.stream().anyMatch(p->rank(graph,p)==1&&share(junctions,placed,p,e)<-1e-9))side=-1;
-                if(side!=0){over=e;break;}
-            }
+            int[] found={-1,0};var placed=new ArrayList<Integer>();
+            walk(graph,junctions,order,none,(e,t,implied,before)->{
+                if(implied>t+OVER*Math.max(t,implied)+1e-12)found[1]=1;
+                else if(implied<-OVER*t-1e-12&&rank(graph,e)==2&&before.stream().anyMatch(p->rank(graph,p)==1&&share(junctions,before,p,e)<-1e-9))found[1]=-1;
+                if(found[1]==0)return false;
+                found[0]=e;placed.addAll(before);return true;
+            });
+            int over=found[0],side=found[1];
             if(over<0)return order;
             int moved=-1;
             for(int k=placed.size()-1;k>=0&&moved<0;k--){
@@ -241,6 +277,8 @@ public final class ControlConstraints {
         for(var p:graph.pipes())if(p.second()==pipe.first()&&graph.reservoirs().get(p.first()).kind()==PassiveNetwork.NodeKind.GENERATOR)return 0;
         return 1;
     }
+    /** Whether {@code e} is a column's inlet valve or a cut unit's inlet port; a cut unit's outlet port has its rank too, on a generator of its own. */
+    private static boolean inlet(PassiveNetwork graph,int e){return rank(graph,e)==1&&graph.reservoirs().get(graph.pipes().get(e).first()).kind()!=PassiveNetwork.NodeKind.GENERATOR;}
     private static double[] unit(int edges,int e){double[] row=new double[edges];row[e]=1;return row;}
     /** Puts {@code row} in the basis. False: the basis already fixes it. */
     private static boolean insert(double[][] basis,double[] row){
