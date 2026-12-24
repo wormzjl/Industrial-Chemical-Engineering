@@ -108,7 +108,7 @@ Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBa
 | `review-hydro-cracker-loops` | Both reactors of U-500, no column |
 | `review-hydro-cracker` | The whole U-500; outages of P-502 (H-502 must go out by itself) and of the hydrogen supply |
 | `review-hydro-cracker-aged` | The whole U-500 on 1,000 h old catalyst |
-| `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; the idle units take few solves |
+| `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; in the last 1,200 of 2,400 ticks no network solves, and all are at rest |
 | `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks, no island held then |
 
 The unit runs only watch (`UnitRun`; an outage is the one thing they do to the plant). They log the tick at which each mark of the unit is first reached (`HydroUnitRig.marks`: hydrogen at each reactor, oil at its full rate, the column on its table, each product, the levels), the hottest bed, the oil pumps' stops, the compressors' least suction pressure and most power, each controller box's status where it changes, and every solve over 5 s with its steps taken and refused. They save the world every 100 ticks in the first 500 of an outage and the first 1,000 after the supply returns (`run/review-world/holds/<unit>-<tick>/data`). They fail on a bed over 500 °C, a low-pressure drum over its limit, a network held for 600 ticks, and reports that stay off the unit's sets. `AgedCatalyst` ages the catalyst on the stored sheet's streams.
