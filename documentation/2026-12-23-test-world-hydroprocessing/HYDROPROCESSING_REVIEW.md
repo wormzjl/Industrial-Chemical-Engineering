@@ -1245,6 +1245,9 @@ withdrawn) both upsets pass at once.
 - Cause (read, and a small case, `MintContents`): `PassiveNetwork.mintJunctions` sizes a junction from the balance's state and gives it no contents, so it holds its compounds' default ones. A supply of crude at 150 ppm fills its two
   fittings at 15,000.
 - It explains the 22 ppm after the wash water's return with K+R. There is one more rise at tick 56,100 of this run, with no edit of the review; not traced.
+- **Gone** (measured, `review-hydro-diesel` whole on `6040ecc2f`: fault 15's second half, the seeds that stop at shut lines, fitting volumes). Wash water off for 1,200 ticks and back: D-301's oil falls from 0.36 to 0.12 ppm of sulfur all the
+  way through (229 and 386 ppm before), the diesel from 5.95 to 0.82 ppm, D-301 no lower than 46.86 bar, K-301 at its flow. The run passes: no network held, closure 1.5e-7.
+  The feed's outage before it still puts 1,466 ppm of real slip into R-301's effluent at the oil's return; the diesel needs some 12,500 ticks to be under 10 ppm again.
 
 **The wash water's upset on the two forms of fault 9** (whole unit before X-301 and before faults 16 and 18, factor 4)
 
@@ -1622,7 +1625,8 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 ## P6, second item: both of U-500's loops run with R-502 on oil
 
 **Passed** (`review-hydro-cracker-loops`, fresh catalyst, without T-501; no scratch change in the engine): the start ends by itself at tick 35,888, and three reports of 600 ticks in a row miss no mark. No network was held.
-The run before it, on `92f7b4c84`, passed too.
+Passed again on the merged engine `6040ecc2f` (fitting volumes, fault 9's form V; the seeds that stop at shut lines): start done at tick 35,188, three clean reports in a row after a first one at 43.2 %, then 50.1 % conversion, 0.61 ppm of
+nitrogen, beds at most 403 °C, closure 5e-12, the same solves at rest, no network held.
 
 | | Mark | Last report (tick 37,688) |
 |---|---|---|
