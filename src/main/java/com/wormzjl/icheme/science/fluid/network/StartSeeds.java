@@ -132,8 +132,9 @@ final class StartSeeds {
      * at the mixed temperature made all of it steam, and the suction limit's row then had no vapour pressure to stand at
      * (bundled fuzz seed 889, hold E9). Where the seed is not laid out for that mixture ({@link #laidOutFor}), the seed
      * becomes the mixture at the seed's mass; a junction donor delivers its own updated seed, so a phase reaches a run of
-     * junctions in one stage. A seed laid out for its mixture is kept to the bit; a rate-only solve holds a junction's
-     * composition at its stock and this does nothing there.
+     * junctions in one stage. A seed laid out for its mixture is kept to the bit; a rate-only solve holds a junction at its stock, and
+     * lays it out for that alone: on the mixture a cold start's balance passes through it, a full fitting of a hydrocracker's first oil stood
+     * 5 to 8 off on its energy row and no rate was found (batch 2026-12-23-test-world-hydroprocessing, fault 60).
      *
      * <p>A vessel that holds no fluid (decision D54) is laid out from what its connections deliver over {@code dt}, beside
      * its solids: the delivered amounts at the bag's own split (decision D26, {@link #emptyBagSplit}), at the ambient while
@@ -144,8 +145,12 @@ final class StartSeeds {
      */
     private Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,List<FlowControl.Mode> modes,
                                   boolean[] boundaryClosed,double dt,Runnable checkpoint) {
-        if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
+        if(graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
         int edges=graph.pipes().size();double[] flows=new double[edges];
+        if(solver.rateOnly) {
+            var balanced=balanced(seeds);
+            return balanced==null?new Seeded(seeds,null):arrivingPhases(graph,seeds,flows,null,false,balanced,modes,boundaryClosed,dt,checkpoint);
+        }
         startPoint(graph,modes,boundaryClosed,solver.identitiesOf(graph),null,flows,new double[edges],new boolean[edges],PassStart.NONE);
         return arrivingPhases(graph,seeds,flows,null,false,balanced(seeds),modes,boundaryClosed,dt,checkpoint);
     }

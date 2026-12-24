@@ -1113,7 +1113,7 @@ final class StepEquations implements SparseNewton.Equations {
     public double maximumStep(double[] variables,double[] direction) {
         double alpha=1;
         for(int c=0;c<edgeOffset;c++)if(amountVariables[c]&&variables[c]>clampFloors[c]&&direction[c]<0)alpha=Math.min(alpha,.99*variables[c]/-direction[c]);
-        for(int c=0;c<edgeOffset;c++)if(ratioComponents[c]>=0&&direction[c]!=0&&losesHeld(variables,c,direction[c]))alpha=Math.min(alpha,LOG_RETENTION/Math.abs(direction[c]));
+        for(int c=0;c<edgeOffset;c++)if(ratioComponents[c]>=0&&direction[c]!=0&&!resplits(ratioNodes[c])&&losesHeld(variables,c,direction[c]))alpha=Math.min(alpha,LOG_RETENTION/Math.abs(direction[c]));
         return alpha;
     }
     /** Whether slot ratio column {@code c} moving by {@code d} takes from a held amount: its own slot's for {@code d < 0}, any other slot's of its component for {@code d > 0} ({@link #maximumStep}). */
@@ -1134,7 +1134,22 @@ final class StepEquations implements SparseNewton.Equations {
         for(int c=0;c<edgeOffset;c++)
             if(amountVariables[c]&&!solidVariables[c]&&variables[c]<=clampFloors[c]&&candidate[c]<TRACE_RETENTION*variables[c])
                 candidate[c]=TRACE_RETENTION*variables[c];
+        for(int node=0;node<layout.length;node++) {
+            if(!resplits(node))continue;boolean leaps=false;int offset=offsets[node],size=layout[node].size();
+            for(int c=offset;c<offset+size&&!leaps;c++)leaps=ratioComponents[c]>=0&&Math.abs(candidate[c]-variables[c])>SPLIT_LEAP;
+            if(leaps)layout[node].resplit(variables,candidate,offset);
+        }
     }
+    /**
+     * Whether a trial that moves a slot ratio of {@code node} by more than {@link #SPLIT_LEAP} takes the phases' equilibrium at its own amounts,
+     * temperature and pressure for its split ({@link PhaseLayout#resplit}): a fitting of two phases. It takes its feed's state within a step, and the
+     * linear split of a first oil arriving there runs over orders of magnitude: hydrogen's share of the oil left by a factor of e to the 12 to 164 a
+     * step, the bound on what a slot loses cut the whole network's steps to a few per cent, and the trial's oil, all hydrogen, had no liquid root
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 60). A step only: the rows decide the split.
+     */
+    private boolean resplits(int node){return layout[node]!=null&&layout[node].activePhaseCount()>=2&&graph.reservoirs().get(node).junction();}
+    /** The move of a slot ratio, in ln, up to which a trial keeps the Newton's own split. */
+    private static final double SPLIT_LEAP=1;
     /** Solid unknowns this point leaves negative, i.e. where {@link PhaseLayout#decode}'s
      * nonnegativity projection would be active. Must be zero at every accepted point. */
     int negativeSolidUnknowns(double[] x) {

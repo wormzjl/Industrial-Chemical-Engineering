@@ -452,6 +452,8 @@ public final class IslandCoordinator {
     public void controlDecisions(Controls value){owned();decisions=Objects.requireNonNull(value);}
 
     long committedTick(long id){return require(id).clock.committedTick();}
+    /** Where island {@code id}'s next slice starts while units' cycles do not wait for it ({@link #through}: it is held); {@code Long.MAX_VALUE} for any other. */
+    long heldFrom(long id){var island=islands.get(id);return island!=null&&(island.held||island.phaseParked||island.suspended)?island.clock.committedTick():Long.MAX_VALUE;}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
     private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
     private long sliceFence(Island island){return Math.min(Math.min(island.fence(),shaftFence(island)),ports.inputThrough(island.id,island.graph,island.clock.committedTick()));}

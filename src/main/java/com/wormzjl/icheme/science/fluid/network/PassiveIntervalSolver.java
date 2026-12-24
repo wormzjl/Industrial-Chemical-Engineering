@@ -482,7 +482,7 @@ public final class PassiveIntervalSolver {
                     // and the jump test's memory were of the unsettled state.
                     accepted=deposited;implicit.particles(NetworkReduction.particles(model,accepted));
                     SolverDiagnostics.count(SolverDiagnostics.junctionCrystalSettles);
-                    consecutiveRejects=0;h=beforeRejects;growth=new GrowthHold();previousStateChange=0;
+                    consecutiveRejects=0;h=beforeRejects;growth=new GrowthHold();implicit.startsAnew();previousStateChange=0;
                 }
             }
         }

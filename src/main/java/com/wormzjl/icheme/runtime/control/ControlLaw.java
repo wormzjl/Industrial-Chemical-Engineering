@@ -331,7 +331,8 @@ final class ControlLaw implements ProgramRun.Plant {
                 var own = device.heat().fittedBypass() ? device.heat().trim() : device.heat().control();
                 // A side with a temperature to hold finds its effort by itself.
                 boolean holds = own.mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.OUTLET_TEMPERATURE;
-                if (output.kind() == ControlOutput.Kind.HEAT_EFFORT) yield holds ? Double.NaN : own.share();
+                if (output.kind() == ControlOutput.Kind.HEAT_EFFORT) // The effort is the duty's: a bypass's or a kettle's tubes' share is what goes round.
+                    yield holds ? Double.NaN : device.heat().fans() ? own.share() : 1 - own.share();
                 yield holds || own.mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.FIRING ? own.target() : Double.NaN;
             }
             case REACTOR_QUENCH -> {

@@ -173,13 +173,15 @@ public final class PhaseLayout {
      * {@code 1e-12} entry trace negative by orders of magnitude, and the {@code .99*x/-d} rule of
      * {@code StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12 until the line search stalled
      * (73 of the 76 Newton failures of a three-tank pumped fill). Safe because such a trace moves every row it enters by
-     * less than 1e-10, and inventories are rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
+     * less than 1e-9, the tolerance a solve ends at, and inventories are rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
+     * At 1e-10 of the node, a tenth of that, amounts of 1e-10 to 3e-9 still cut the steps of a hydrotreater's first oil to a
+     * millionth (fault 59 of batch 2026-12-23-test-world-hydroprocessing).
      * The floor is the node's, not the trace's own: a layout that resolves traces (a liquid-full node) differences each
      * trace against its own value, and a floor of 1e-6 of that left every trace above it (batch
      * 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at
      * 2e-21, and the island held). Moved here from {@code PassiveStepSolver} (batch 2026-11-30-trace-floor).
      */
-    public static final double TRACE_CLAMP_FRACTION=1e-6;
+    public static final double TRACE_CLAMP_FRACTION=1e-5;
     /**
      * The share of itself a held amount keeps at least in one Newton step, through its total or its split ({@code StepEquations.LOG_RETENTION}),
      * and what a trial keeps of a trace below its floor ({@link #TRACE_CLAMP_FRACTION}).
@@ -425,6 +427,34 @@ public final class PhaseLayout {
         if(mass<0||volume<0||capacity<0)SolverDiagnostics.count(SolverDiagnostics.solidMomentProjections);
         return state.withSolidState(solidBasis,new SolidInventory.Moments(Math.max(0,mass),Math.max(0,volume),Math.max(0,capacity)));
     }
+    /**
+     * Restates this node's split in {@code candidate} as its phases' equilibrium at the candidate's own amounts, temperature and pressure, by
+     * successive substitution from the split it had in {@code variables}. The candidate keeps its own split where a phase has no state on the way
+     * ({@code StepEquations#project}).
+     */
+    public void resplit(double[] variables,double[] candidate,int offset) {
+        double[] own=Arrays.copyOfRange(candidate,offset,offset+size);
+        for(int i:components)for(int slot=0;slot<3;slot++){int at=slotIndex[i][slot];if(at>=0&&slot!=referenceSlot[i])candidate[offset+at]=variables[offset+at];}
+        try {
+            for(int round=0;round<RESPLIT_ROUNDS;round++) {
+                var state=decode(candidate,offset);double moved=0;double[] total={sum(state.amountsView(0)),sum(state.amountsView(1)),sum(state.amountsView(2))};
+                for(int i:components) {
+                    int ref=referenceSlot[i];
+                    for(int slot=0;slot<3;slot++) {
+                        int at=slotIndex[i][slot];if(at<0||slot==ref)continue;
+                        double next=DeterministicMath.log(total[slot]/total[ref])+state.phase(ref).logFugacityView()[i]-state.phase(slot).logFugacityView()[i];
+                        if(!Double.isFinite(next))throw new IllegalArgumentException("A phase vanished in a split");
+                        moved=Math.max(moved,Math.abs(next-candidate[offset+at]));candidate[offset+at]=next;
+                    }
+                }
+                if(moved<SPLIT_SETTLED)break;
+            }
+        }
+        catch(IllegalArgumentException|NullPointerException absent){System.arraycopy(own,0,candidate,offset,size);}
+    }
+    /** The rounds of {@link #resplit} at most, and the move of a slot ratio, in ln, at which it ends: the Newton takes it from there. */
+    private static final int RESPLIT_ROUNDS=20;
+    private static final double SPLIT_SETTLED=1e-3;
     private boolean hasOther(int i){for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]>=0)return true;return false;}
     /** {@code ln(n_ik/n_i,ref)} of a supported slot: 0 for the reference, its unknown otherwise. */
     private double ratio(double[] variables,int offset,int i,int slot){return slot==referenceSlot[i]?0:variables[offset+slotIndex[i][slot]];}

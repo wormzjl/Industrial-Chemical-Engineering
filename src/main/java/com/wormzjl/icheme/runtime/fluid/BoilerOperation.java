@@ -317,6 +317,8 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
         // 1. The feed account, whole, into the drum: water, its tags and solids, enthalpy. Every other compound, whatever its
         // amount, passes on to the steam account in the same cycle with its tags, at its share of the feed's enthalpy by mass;
         // above a trace, with a notice (Q6 A).
+        // One credit a cycle holds them and the steam, since the line's plan is read off the last one (UnitCut#outflow).
+        double[] passed=null;double passedJoule=0,passedKg=0;TagSet passedTags=null;
         var feed=cut.asOf(r.unit,BoilerCut.Nozzle.FEEDWATER,tick);
         double feedKg=PortAccounts.mass(weights,feed.moles());
         if(feedKg>BoilerCut.TRACE_KG) {
@@ -337,7 +339,7 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
             if(passes) {
                 // The rest of the feed's enthalpy, so the drum's share and this one sum to it exactly.
                 double joule=feed.energy()-toDrum;
-                cut.moved(r.unit,BoilerCut.Nozzle.STEAM,tick,true,other,joule,SolidInventory.EMPTY,otherTags);
+                passed=other;passedJoule=joule;passedKg=otherKg;passedTags=otherTags;
                 out+=joule;outKg+=otherKg;
                 if(otherKg>BoilerCut.TRACE_KG)notices.add(String.format(Locale.ROOT,"%s: %.3f kg of compounds other than water passed to the steam",OTHER_COMPOUNDS,otherKg));
             }
@@ -387,12 +389,13 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
         }
         if(drumWater>0) {
             // 4. The steam release, at h_g of the floor (Q1 B): the difference stays in the drum, energy exact.
-            double account=cut.massAsOf(r.unit,BoilerCut.Nozzle.STEAM,tick);
+            double account=cut.massAsOf(r.unit,BoilerCut.Nozzle.STEAM,tick)+passedKg;
             steam=BoilerLaws.release(table,drumWater,energy,volume,floor,hStated,account,C,capacity);
             if(steam>0) {
                 var moles=new double[n.length];moles[waterIndex]=steam/mw;
                 double joule=steam*hStated;
-                cut.moved(r.unit,BoilerCut.Nozzle.STEAM,tick,true,moles,joule,SolidInventory.EMPTY,null);
+                var credit=passed==null?moles:passed.clone();if(passed!=null)credit[waterIndex]=moles[waterIndex];
+                cut.moved(r.unit,BoilerCut.Nozzle.STEAM,tick,true,credit,passedJoule+joule,SolidInventory.EMPTY,passedTags);passed=null;
                 n[waterIndex]=Math.max(0,n[waterIndex]-moles[waterIndex]);energy-=joule;drumWater=n[waterIndex]*mw;out+=joule;outKg+=steam;
             }
             // 4b. The safety valve's lift (batch 2026-12-09-boiler-revision, plan 2.2): where the drum stands over the valve's

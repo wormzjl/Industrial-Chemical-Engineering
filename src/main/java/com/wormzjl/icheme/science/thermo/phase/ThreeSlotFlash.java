@@ -94,7 +94,8 @@ final class ThreeSlotFlash {
      * compounds (of the whole feed without one), and the water-rich (else the largest polar compound's) liquid. An absent slot is watched (one evaluation per step) until it has been
      * absent with {@code sum x <} {@link #WATCH_SUM} for {@link #WATCH_STEPS} steps; two present slots that coincide are one.
      * The products are audited by the stability test; a failed audit reseeds an absent slot from its stationary trial,
-     * once; a second failure is {@link EquilibriumResult#UNSTABLE_PRODUCT}. Returns SINGLE, SPLIT, MERGED, THREE or FAILED.
+     * each slot once (batch 2026-12-23-test-world-hydroprocessing: water with 1e-4 of hydrogen and 2e-34 of a residue cut spent the one reseed
+     * on the cut, and the hydrogen's gas was refused as a fourth phase); a failure with no slot left is {@link EquilibriumResult#UNSTABLE_PRODUCT}. Returns SINGLE, SPLIT, MERGED, THREE or FAILED.
      * A slot takes the root of lower Gibbs energy, so near a boiling line the vapour's slot can fall on the liquid root and no
      * slot is left for the vapour: where the system failed and its audit's trial stands on the vapour root, it is solved once
      * more from the seeds with the first slot held on that root (fault 19 of batch 2026-12-23-test-world-hydroprocessing: steam
@@ -146,7 +147,7 @@ final class ThreeSlotFlash {
             s.beta[k] = 1.0 / SLOT_COUNT;
             evaluateSlot(t, k, s.composition[k], w);
         }
-        s.reseeded = false;
+        Arrays.fill(s.reseeded, false);
         w.tieLine = Double.NaN;
         w.seedDistance = Double.NaN;
         // d_i of the feed on its stability root: the Newton finish's reference.
@@ -184,18 +185,18 @@ final class ThreeSlotFlash {
             }
             if (worst == TangentPlaneStability.Verdict.STABLE) return slotOutcome(t, present, material, w);
             s.vapourLost |= trialRoot == Root.VAPOR;
-            if (trial != null && !s.reseeded) {
-                for (int k = trialRoot == Root.VAPOR ? 0 : 1; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k]) reseed = k;
-                for (int k = 0; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k]) reseed = k;
+            if (trial != null) {
+                for (int k = trialRoot == Root.VAPOR ? 0 : 1; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k] && !s.reseeded[k]) reseed = k;
+                for (int k = 0; k < SLOT_COUNT && reseed < 0; k++) if (!s.present[k] && !s.reseeded[k]) reseed = k;
             }
             if (reseed < 0) {
                 w.failure = (worst == TangentPlaneStability.Verdict.UNSTABLE ? EquilibriumResult.UNSTABLE_PRODUCT
                         : EquilibriumResult.UNRESOLVED_PRODUCT) + ": a product of the three-slot system is not stable ("
-                        + present + " phases present" + (s.reseeded ? ", after one reseed" : "") + ")";
+                        + present + " phases present" + (s.reseeded[0] || s.reseeded[1] || s.reseeded[2] ? ", after a reseed" : "") + ")";
                 w.failureKind = worst == TangentPlaneStability.Verdict.UNSTABLE ? FailureKind.UNSTABLE_PRODUCT : FailureKind.UNRESOLVED_PRODUCT;
                 return FAILED;
             }
-            s.reseeded = true;
+            s.reseeded[reseed] = true;
             System.arraycopy(trial, 0, s.composition[reseed], 0, n);
             System.arraycopy(trial, 0, s.accepted[reseed], 0, n);
             s.watched[reseed] = true;
@@ -822,7 +823,9 @@ final class ThreeSlotFlash {
         final PhaseState[] states = new PhaseState[SLOT_COUNT];
         /** The present slots' products beside the one the audit tests. */
         final double[][] sisters = new double[SLOT_COUNT - 1][];
-        boolean reseeded, fractionsConverged;
+        boolean fractionsConverged;
+        /** The slots an audit of this system has reseeded. */
+        final boolean[] reseeded = new boolean[SLOT_COUNT];
         /** The first slot is held on the vapour root; the audit of the products found a vapour that no slot holds. */
         boolean vapourHeld, vapourLost;
         final double[] threeU = new double[4], threeR = new double[4], threeTrial = new double[4], threeShifted = new double[4];
