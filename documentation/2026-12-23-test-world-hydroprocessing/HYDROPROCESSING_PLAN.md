@@ -163,6 +163,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 63 | D-503 falls from 142 to 93 bar when P-502 stops. | Measured: thirteen fittings of hot oil vapour took 52 kg of hydrogen in a cycle. | **Fixed**: a lighter fluid displaces what a fitting holds by volume, a gas too. |
 | 65 | Steps that cannot succeed are tried again from rest, or go on for up to 18 failed passes. | Measured on the captured outage. | **Fixed**: refused and halved at once. |
 | 66 | The balance mixes a gas loop's fittings 80 times over, 12 s in one pass. | Measured on U-500's first oil. | **Fixed**: once, along the flow. |
+| 67 | On fault 64's law K-501's first start is held for good. | Measured in the game and replayed; the cause concluded. | **Fixed**: the row's scale is the ratio's rise. |
 | 64 | A piston compressor on a short supply draws its line down to its pressure ratio and takes up to three times its motor's rating. | Measured on K-501; the chain read. | **Fixed**: the driver's power is a line of the machine's law; its speed is at most the rated one. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:

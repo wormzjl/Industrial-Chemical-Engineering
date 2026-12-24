@@ -2295,6 +2295,15 @@ Three readers (the solver's step and starts; the books and the units at the netw
 - **Selected tests** (`c08e3e687`, since `7080c321b`; faults 63, 64 and the off gas): 5,162 ran, none failed, no reference moved.
 - **Open to veto:** the machine keeps running at its limit and says CURRENT LIMITED; a real one would stall and trip, and wait for its operator.
 
+## Fault 67: on the driver's limit a compressor's first start was held (2026-12-24, found and solved by the U-500 thread)
+
+- **Expected:** K-501 is switched on at rest and has its 0.2191 m³/s within a cycle.
+- **Found** (measured, three game runs of three): its network was held from the first slice, "Newton line search stalled at residual 12", and still 6,000 ticks later. Replayed: 16 displacements of 16 stalled with 400 kW behind them, none without a stated power.
+- **Cause:** the machine's row is its lack of flow times its relief rise. The ratio's rise falls with the suction pressure; the driver's (fault 64) grows as it falls. With the suction in the driver's rise held fixed, 7 of 7 converged. That the growing row stops the line search is concluded, not traced.
+- **Fix** (`FlowControl.Compressor.lawResidual`): the row keeps the ratio's rise as its scale. The law and its solution are the same; where the driver does not bind, the row is the one without a driver.
+- **Effect:** 24 of 24 replayed starts converge, four displacements and a tenth of each at 400, 120 and no stated kW, in the same steps. With 120 kW K-501 lifts nothing at its full displacement, as a motor that weak would.
+- **Test:** `FrameDriveTest.theLawGivesNoMoreThanTheDriver` states the row's scale.
+
 ## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
 
 - **Before:** the feed followed the product taken last cycle, opened at 0.01 kg/s and at most doubled each cycle. A compressor held on its flow found nothing at its suction, sped up to 1,200 rpm, drew 709 kW on a motor of 160 kW and tripped; the test world brought it up in six steps to avoid that.
