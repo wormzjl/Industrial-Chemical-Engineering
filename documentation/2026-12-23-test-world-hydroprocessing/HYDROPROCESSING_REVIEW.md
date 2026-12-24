@@ -2717,3 +2717,10 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 | 9 | CONTROL_SCHEME.md: P-401's drum trip was missing, and rule 7 gave every program an alarm. | Corrected. |
 
 Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f13`): 574 classes, 3,810 tests, none failed; `V3StripperStartTest` was up to date, 203 long tests are left out of the lane.
+
+## The unit runs fail on what they are named for (2026-12-25)
+
+- **Marks:** `UnitRun` fails when a mark is not reached within 6,000 ticks of the settings; "levels at their sets", for which no product waits, has a phase's 24,000.
+- **Trips:** an outage names the oil pump it must stop, and the run fails as the outage ends if that pump did not. U-500: P-502 in its own outage, P-501 in the 3,000 ticks without hydrogen. U-400: P-401 without hydrogen (it stopped 200 ticks in, in runs y6, y10 and y12). None in U-500's 600 ticks without hydrogen, in U-400's feed outage or in U-300's.
+- **Review-only code** left `HydroUnitRig` for `RigWatch` in the game tests. The package cannot be the rig's own: two modules that export one package are refused at the server's start (tried). `marks()` and `offLevels()` read private parts and stay until it is decided whether those become public; `elsewhere()` and `booked(stream, tag)` read the rig's booking. `ControlService.raisedAlarms()` stays: the game gives raised alarms only to an open console page or a beacon.
+- **U-500, run 13** (on `70f1e7d8a` and this change): all marks 5,185 ticks after the settings, 5,685 after the build; the three outages passed, P-501 stopped in the long one; no network held, no overdrawn account.
