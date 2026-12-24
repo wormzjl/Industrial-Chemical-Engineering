@@ -2033,3 +2033,13 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Tried and taken back:** the mixing rule's classical sums compound by compound, for the processor's vector unit: the same bits, no faster; that loop is 2 % of a solve.
 - **What keeps the big loops awake now** (the soak's log): the units settle. The feeds' temperature creeps by some 5e-5 of its scale an interval, and a loop that could rest is woken by it one interval later. That is a change a resting network must not hide.
 - **Tests:** `TangentPlaneStabilityTest.aProductsTestEndsAtTheOtherProduct` (new); `EngineDigestTest`'s two references are recorded anew.
+
+## Fault 52, fixed: a reactor's quench ended for good
+
+- **What should happen:** the quench enters below the first bed, so its port never stands at a higher pressure than the feed's.
+- **What the code did (measured on U-500's R-501 by its thread, two runs of three):** the bed's drop fell a little as the oil warmed. Each port kept a pressure of its own in steps of 0.2 bar: the feed's and the hydrogen's came down from 136.2 to 135.8 bar, the
+  quench's stayed at 136.0. The compressor's header followed the feed to 135.87 bar; the quench went from 0.94 kg/s to none and never came back.
+- **Fix** (`ReactorCut.inletPressure`): the three inlets move together. When one of them is 0.2 bar off its drop, all go to their own true drop of the same cycle, not rounded. Each island still plans its own port: one that has moved stands at its
+  drop, which tells the others to follow, so nothing new is saved and the order of the islands does not matter.
+- **Results that move:** an inlet's pressure, within the band of 0.2 bar round its drop as before.
+- **Tests:** `ReactorCutTest.theInletPortsFollowTheBedsDropWithoutAnEdit` now also on the way down: feed and hydrogen at one pressure, the quench under them at every cycle.
