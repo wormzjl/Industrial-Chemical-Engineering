@@ -55,7 +55,8 @@ public final class PassiveStepSolver {
      * {@code m_J = HOLDUP_TAU * max over its connections of rho_seed * minimumArea * velocityLimit(seed)}, minted from its
      * seed when first solved ({@link PassiveNetwork#sizeJunctionHoldups}). Without a buffer a junction mixes by a ratio
      * closure that is singular at zero through-flow; with one its mixing and enthalpy rows are the backward-Euler vessel
-     * rows {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, regular at Q = 0. The buffer is the row's state, not
+     * rows {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, regular at Q = 0. A lighter fluid fills the same volume with less:
+     * what is over goes on with the flow ({@link PhaseActiveSet#overfull}). The buffer is the row's state, not
      * inventory (owner decision D46): nothing is booked at a mint, and the ledger reports the buffers' change as its own
      * term ({@link StepObservations#checkConservation}). A numerical regularisation sized to the flow: its mixing lag at full flow is tau.
      */
@@ -693,9 +694,11 @@ public final class PassiveStepSolver {
         // The point this solve entered its passes with (the step's start: none, the committed stand-in or the previous step's
         // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
         final CarriedPoint entered=carry;
+        // What the fittings that hold more than their volume takes pass on over the step, kg ({@link PhaseActiveSet#overfull}); null while none does.
+        double[] shed=null;int shedRounds=0;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
-            graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
+            graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,shed,dt);
             // New for each pass: the keys of the passes before hold theirs ({@link WorkspaceKey}).
             kinds=new byte[nodeIds.length];for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
             // Decision D34: the phases a pass is laid out for are the flash's, decided here once per pass and never inside a
@@ -958,9 +961,9 @@ public final class PassiveStepSolver {
                     // Its flows and its pressures are one point: behind a valve that was shut the fittings stand where the balance has them,
                     // not where that pass left them, and a line at its cap keeps the law flow of those pressures. A 25 mm fitting at 1 bar,
                     // laid out for the 0.22 kg/s it passes at 16, had no step in reach.
-                    var laidOut=states;
-                    if(opened){laidOut=new ArrayList<>(states);for(int i=0;i<laidOut.size();i++)if(regulated.stated()[i]&&regulated.settled()[i])laidOut.set(i,regulated.graph().reservoirs().get(i).state());}
-                    var laid=seeding.changedArrivals(graph,laidOut,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
+                    var laidOut=states;boolean[] balanced=null;
+                    if(opened){laidOut=new ArrayList<>(states);balanced=new boolean[states.size()];for(int i=0;i<balanced.length;i++)if(regulated.stated()[i]&&regulated.settled()[i]){laidOut.set(i,regulated.graph().reservoirs().get(i).state());balanced[i]=true;}}
+                    var laid=seeding.changedArrivals(graph,laidOut,balanceLawFlows,-1,balanced,modes,boundaryClosed,dt,checkpoint);
                     seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
                     // A vessel that holds nothing is laid out from the flows a pass converged to (below), not from the balance's.
                     if(opened){var kept=new ArrayList<>(seeds);for(int i=0;i<kept.size();i++)if(equations.dry[i])kept.set(i,graph.reservoirs().get(i).state());seeds=kept;}
@@ -971,7 +974,7 @@ public final class PassiveStepSolver {
             }
             if(changed){
                 seeds=states;
-                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,startLaw,deviceChange,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
+                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,startLaw,deviceChange,null,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
                     if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}}
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),startLaw,heads.clone(),List.copyOf(modes),taken);continue;
             }
@@ -1038,6 +1041,15 @@ public final class PassiveStepSolver {
                 if(++donorRounds>DONOR_SAMPLES)throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");
                 restarts++;seeds=projection.states();
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+            }
+            // A fitting this step fills with a lighter fluid passes on what its volume no longer takes ({@link PhaseActiveSet#overfull}): the pass is
+            // solved again from its own point with that on the fittings' continuity rows.
+            if(!rateOnly&&shedRounds<PhaseActiveSet.SHED_ROUNDS) {
+                var more=phaseSet.overfull(graph,projection.states(),shed);
+                if(more!=null) {
+                    shed=more;shedRounds++;restarts++;seeds=projection.states();
+                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+                }
             }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}

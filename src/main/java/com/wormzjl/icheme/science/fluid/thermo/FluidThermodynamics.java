@@ -562,6 +562,8 @@ public final class FluidThermodynamics {
      * stay here.
      */
     public double velocityLimit(State state){return streams.velocityLimit(state);}
+    /** The velocity cap every stream has, m/s; {@link #velocityLimit} is a state's own where sound is slower. */
+    public double velocityCap(){return maximumVelocity;}
     public double isothermalAcousticBound(State state){return streams.isothermalAcousticBound(state);}
     public double heatCapacityRatio(State state){return streams.heatCapacityRatio(state);}
     /** The isentropic exponent {@code K_s/P} of the phase a plunger pump draws from {@code state} ({@link NetworkStreams#isentropicExponent}). */

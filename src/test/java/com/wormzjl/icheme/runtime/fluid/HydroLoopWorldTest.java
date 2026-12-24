@@ -530,11 +530,12 @@ class HydroLoopWorldTest {
         rest(rig);
         balance(rig);
 
-        // Upset 1: no oil for 30 s, and back. The line's junctions, minted on oil, fill with their own mass of hydrogen and
-        // take it from the drum (12 bar), so the way back is the make-up's (HYDROPROCESSING_REVIEW.md, P4a).
+        // Upset 1: no oil for 30 s, and back. The line's fittings, sized on oil, fill with hydrogen: with what their volume takes, not
+        // with their mass, which was 12 of the drum's 47 bar (HYDROPROCESSING_REVIEW.md, fault 9).
         rig.oil(false);
         rig.run(600);
         System.out.println(line(rig, "no oil"));
+        assertEquals(HydroUnit.SEPARATOR_PRESSURE, rig.pressure(), .01 * HydroUnit.SEPARATOR_PRESSURE, () -> "the drum without its oil\n" + line(rig, "no oil"));
         rig.oil(true);
         settle(rig, "oil back", 40);
 

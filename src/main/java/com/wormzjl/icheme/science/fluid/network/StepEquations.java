@@ -1465,7 +1465,7 @@ final class StepEquations implements SparseNewton.Equations {
             // one product the transport books as its REACTION boundary (PassiveNetwork.Pipe#reactionPower).
             if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
         }
-        // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives.
+        // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives, an overfull fitting its excess.
         int sole=soleConnection[node];
         if(sole>=0){double y=x[edgeOffset+sole];net=graph.pipes().get(sole).second()==node?y:-y;}
         energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].drain():net;
@@ -1513,7 +1513,7 @@ final class StepEquations implements SparseNewton.Equations {
         var line=passLines[edge]==null?null:passLines[edge][end];
         if(line==null)return pipe.heat().heat(curve,specificEnthalpy,flow);
         var fit=passFits[edge][end];int receiver=end==0?pipe.second():pipe.first();
-        boolean fits=fit!=null&&receiverIncoming>0&&(solver.emptyings==null||solver.emptyings[receiver]==null);
+        boolean fits=fit!=null&&receiverIncoming>0&&!ConservativeTransport.Emptying.empties(solver.emptyings,receiver);
         return pipe.heat().heat(curve,specificEnthalpy,flow,line[1],line[2],receiverPressure-line[0],fits?fit[0]*Math.abs(flow)/receiverIncoming:0,fits?fit[1]:0,solver.headroom(pipe.id()),passRamps[edge][end]);
     }
     /** {@link #sideHeat} for the reconstruction, outside every evaluation, at the solved {@code receiverPressure} and the

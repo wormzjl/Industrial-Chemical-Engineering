@@ -1,0 +1,89 @@
+package com.wormzjl.icheme.science.fluid.network;
+
+import com.wormzjl.icheme.fluid.support.FluidTestSupport;
+import com.wormzjl.icheme.science.fluid.network.PassiveNetwork.NodeKind;
+import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
+import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Fault 9 of batch 2026-12-23-test-world-hydroprocessing: a fitting has a volume. One full of water that hydrogen then fills passed on as
+ * much mass as it took in, and so ended with a hundred times the hydrogen its volume holds, drawn from the plant behind it.
+ */
+class FittingVolumeTest {
+    private static final FluidThermodynamics MODEL = FluidTestSupport.networkModel();
+    private static final Runnable NOOP = () -> {};
+    private static final double WARM = 313.15;
+
+    private static FluidThermodynamics.State pure(String compound, double pressure) {
+        var n = new double[MODEL.componentCount()];
+        n[MODEL.components().indexOf(compound)] = 1;
+        var once = MODEL.flashTP(WARM, pressure, n, NOOP);
+        for (int c = 0; c < n.length; c++) n[c] /= once.volume();
+        return MODEL.flashTP(WARM, pressure, n, NOOP);
+    }
+
+    /** {@code feed} at 36 bar through two fittings sized on {@code held} to a void at 35 bar. */
+    private static PassiveNetwork line(String feed, String held) {
+        var run = new PipeResistance.Geometry(10, .05, .000045, 0);
+        return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, pure(feed, 36e5), NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2, 0, pure(held, 35.7e5), NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, pure(held, 35.3e5), NodeKind.JUNCTION),
+                new PassiveNetwork.Reservoir(4, 0, pure("Nitrogen", 35e5), NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(5, 0, 1, run), new PassiveNetwork.Pipe(6, 1, 2, run), new PassiveNetwork.Pipe(7, 2, 3, run))), MODEL);
+    }
+
+    private static double mass(PassiveNetwork graph, int node) {
+        return PassiveNetwork.bufferMass(graph.reservoirs().get(node), MODEL);
+    }
+
+    private static double moles(PassiveNetwork graph, String compound) {
+        int c = MODEL.components().indexOf(compound);
+        return graph.reservoirs().get(1).inventory().moles()[c] + graph.reservoirs().get(2).inventory().moles()[c];
+    }
+
+    @Test
+    void aFittingHoldsWhatItsVolumeTakesOfALighterFluid() {
+        var line = line("Hydrogen", "Water");
+        double full = mass(line, 1);
+        var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+        for (int node = 1; node <= 2; node++) {
+            double takes = PassiveNetwork.fittingMass(result.graph(), node, result.graph().reservoirs().get(node).state(), MODEL);
+            assertTrue(takes < .01 * full, "hydrogen for water: " + takes + " of " + full + " kg");
+            assertTrue(mass(result.graph(), node) <= PhaseActiveSet.OVERFULL * takes, "fitting " + node + " holds " + mass(result.graph(), node) + " kg, its volume " + takes);
+        }
+        double[] booked = new double[MODEL.componentCount()];
+        double energy = 0;
+        for (var b : result.boundaries()) {
+            for (int c = 0; c < booked.length; c++) booked[c] += b.moles()[c];
+            energy += b.totalEnergyJoule();
+        }
+        for (var compound : List.of("Hydrogen", "Water")) {
+            double moved = moles(result.graph(), compound) - moles(line, compound);
+            assertEquals(moved, booked[MODEL.components().indexOf(compound)], 1e-9 * full / .018, compound);
+        }
+        double held = 0;
+        for (int node = 1; node <= 2; node++) held += result.graph().reservoirs().get(node).inventory().internalEnergy() - line.reservoirs().get(node).inventory().internalEnergy();
+        assertEquals(held, energy, 1e-9 * Math.abs(held), "the energy");
+    }
+
+    /** What a fitting was sized with is the most it holds: water that follows hydrogen mixes in the mass it finds. */
+    @Test
+    void aFittingSizedOnAGasTakesNoMoreOfALiquid() {
+        var line = line("Water", "Hydrogen");
+        var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+        assertEquals(mass(line, 1), mass(result.graph(), 1), 1e-9 * mass(line, 1));
+        assertTrue(moles(result.graph(), "Water") > 0 && PhaseLayout.totalAmounts(result.graph().reservoirs().get(1).state())[MODEL.components().indexOf("Water")] > 0);
+    }
+
+    /** A line at rest on one fluid is solved in no pass more than before. */
+    @Test
+    void aStandingLineShedsNothing() {
+        var line = line("Hydrogen", "Hydrogen");
+        var solver = new PassiveIntervalSolver(MODEL);
+        var first = solver.solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+        assertEquals(mass(line, 1), mass(first.graph(), 1), 1e-9 * mass(line, 1));
+        assertNull(solver.implicit.phaseSet.overfull(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), null));
+    }
+}

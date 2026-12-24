@@ -207,6 +207,14 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         }
         return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
+    /**
+     * What the fitting at {@code node} takes of {@code state}, kg: the volume its buffer stands for ({@link PassiveStepSolver#HOLDUP_TAU} of
+     * its largest connection at the velocity cap) at that state's density. 0 where it has no connection but a heat side's.
+     */
+    static double fittingMass(PassiveNetwork graph,int node,FluidThermodynamics.State state,FluidThermodynamics model) {
+        double area=0;for(var pipe:graph.pipes)if((pipe.first==node||pipe.second==node)&&pipe.heat()==null)area=Math.max(area,pipe.minimumArea());
+        return PassiveStepSolver.holdupTau(model.time())*area*model.velocityCap()*state.mass()/state.volume();
+    }
     private static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model,List<FluidThermodynamics.State> starts) {
         List<Reservoir> sized=null;
         for(int i=0;i<graph.reservoirs.size();i++) {

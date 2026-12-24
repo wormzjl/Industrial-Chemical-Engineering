@@ -6,6 +6,7 @@ import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.solver.StepPhaseRules;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The phase active set of a step solve's passes: the outer phase check of a converged point ({@link #phaseCorrection},
@@ -216,16 +217,41 @@ final class PhaseActiveSet {
         }
         return result==null?seeds:result;
     }
-    /** Per node of {@code graph}, the stock an emptying vessel passes over the step and the ambient's work on its bag. */
-    ConservativeTransport.Emptying[] emptyings(PassiveNetwork graph,boolean[] emptying,double dt) {
-        var result=new ConservativeTransport.Emptying[emptying.length];
-        for(int i=0;i<emptying.length;i++)if(emptying[i]) {
+    /** Per node of {@code graph}, the stock an emptying vessel passes over the step and the ambient's work on its bag, or what a fitting sheds
+     * ({@code shed}, kg, {@link #overfull}); null where none does. */
+    ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,double @Nullable [] shed,double dt) {
+        if(emptying==null&&shed==null)return null;
+        var result=new ConservativeTransport.Emptying[graph.reservoirs().size()];
+        if(shed!=null)for(int i=0;i<shed.length;i++)if(shed[i]>0)result[i]=new ConservativeTransport.Emptying(shed[i]/dt,0,false);
+        if(emptying!=null)for(int i=0;i<emptying.length;i++)if(emptying[i]) {
             var node=graph.reservoirs().get(i);var stock=node.inventory();
             result[i]=new ConservativeTransport.Emptying((solver.molarMass(stock.moles())+stock.solids().massKg())/dt,
-                    stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()));
+                    stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()),true);
         }
         return result;
     }
+    /**
+     * What each fitting passes on over the step beyond what arrives, kg, or null where {@code shed}, the pass's own, stands: a fitting is full
+     * and of one volume, so where a lighter fluid replaces a heavier one it holds less ({@link PassiveNetwork#fittingMass} of what it ends the
+     * step with, {@code states}). A buffer that kept its mass took 280 kg of hydrogen out of a loop of 970 when its oil stopped, and
+     * the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9). Within {@link #OVERFULL} it stands: a line's
+     * pressure and temperature move it that far. It never takes more than arrives: a fitting sized on a gas mixes a liquid in less mass than it could hold.
+     */
+    double @Nullable [] overfull(PassiveNetwork graph,List<FluidThermodynamics.State> states,double @Nullable [] shed) {
+        double[] result=null;
+        for(int i=0;i<states.size();i++) {
+            var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
+            double held=PassiveNetwork.bufferMass(node,model),takes=PassiveNetwork.fittingMass(graph,i,states.get(i),model);
+            if(!(takes>0)||held-(shed==null?0:shed[i])<=OVERFULL*takes)continue;
+            if(result==null)result=shed==null?new double[states.size()]:shed.clone();
+            result[i]=held-takes;
+        }
+        return result;
+    }
+    /** How far over its volume a fitting is let stand, a tenth: each time it is passed costs the step a pass. */
+    static final double OVERFULL=1.1;
+    /** The passes that state again what the fittings shed: what is left goes on with the next step. */
+    static final int SHED_ROUNDS=3;
     /**
      * {@code emptying} with every vessel released that a converged pass puts above the ambient (it holds contents at the
      * step's end after all), or null when none is. A vessel a converged pass of this solve has held at or below the ambient
