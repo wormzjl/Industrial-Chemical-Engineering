@@ -57,15 +57,19 @@ public final class ReactionSoakReviewWorld {
         var world = built.getFirst().rig.plant.world;
         var out = new PrintWriter[3];
         long[] wall = {0};
-        boolean[] held = {false};
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the starts")).thenExecute(() -> {
+        boolean[] held = {false}, stopped = {false};
+        helper.startSequence().thenWaitUntil(() -> {
+            // A hold in a start is captured as it happens.
+            if (!stopped[0]) stopped[0] = ColumnSoakReviewWorld.firstHold(world, (int) world.onlineTick());
+            helper.assertTrue(ended[0], "Waiting for the starts");
+        }).thenExecute(() -> {
             try {
                 String[] names = {"soak-islands.csv", "soak-devices.csv", "soak-feed.csv"};
                 for (int i = 0; i < names.length; i++) out[i] = new PrintWriter(Files.newBufferedWriter(Path.of(names[i])));
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
-            out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections");
+            out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections,awake_for");
             out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
             out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
             // The chunks a start lets go are held again: every unit runs through the soak.

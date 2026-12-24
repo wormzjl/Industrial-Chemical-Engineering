@@ -160,7 +160,7 @@ public final class TowerCut extends UnitCut {
         boolean give=id==u.makeupGive();var held=contents(u.held(u.account(id)));
         var credit=give?run.giveCredit:run.outCredit;var made=credit==null?null:contents(credit);
         double basis=give?run.giveBasis:run.outBasis;if(!(basis>0))basis=mass(held.moles());
-        return give(island,node,id,held,made,seconds,outletRate(basis,made==null?0:mass(made.moles())/time.seconds(CYCLE_TICKS)),true);
+        return give(island,node,id,held,made,()->null,seconds,outletRate(basis,made==null?0:mass(made.moles())/time.seconds(CYCLE_TICKS)),true);
     }
     /** The compounds port node {@code node} may give, for its island's list: Water, and those its account holds. */
     public Set<String> compounds(long node) {

@@ -68,6 +68,62 @@ class OpeningValveTest extends PortFixture {
         }
     }
 
+    /**
+     * Hydrogen at 60 bar opens 25 mm into fittings that stood shut at 1 bar, before a drum at 1 bar. To pass 0.1 kg/s the first of them have to
+     * stand at some 2 bar and more: laid out for that flow at the pressures of the shut line, or on a balance that had not
+     * ended, no step size had a solution.
+     */
+    @Test void aThinLineOpensIntoFittingsAtRest() {
+        double[][][] lines={{{10,.05},{1,.1},{3,.05},{10,.1},{1,.15}},{{1,.25},{3,.1},{3,.25}}};
+        for(int k=0;k<2;k++) {
+            var runs=lines[k];int last=runs.length;var nodes=new ArrayList<PassiveNetwork.Reservoir>(List.of(hydrogen(1)));for(int i=0;i<last;i++)nodes.add(fitting(2+i,0));
+            nodes.add(gas(20,0,20,1.01325*BAR,PassiveNetwork.NodeKind.RESERVOIR));
+            var pipes=new ArrayList<PassiveNetwork.Pipe>(List.of(pipe(100,0,1,3,.025,flow(0))));for(int i=0;i<last;i++)pipes.add(pipe(101+i,1+i,2+i,runs[i][0],runs[i][1],new FlowControl.Passive()));
+            int at=k==0?5:2;nodes.add(hydrogen(31));pipes.add(pipe(121,nodes.size()-1,at,3,.025,flow(0)));
+            if(k==1){nodes.add(gas(33,0,1,1.05*BAR,PassiveNetwork.NodeKind.VOID));pipes.add(pipe(123,3,nodes.size()-1,3,.025,new FlowControl.Passive()));nodes.add(fitting(34,0));pipes.add(pipe(124,3,nodes.size()-1,3,.1,new FlowControl.Passive()));}
+            var solver=new PassiveIntervalSolver(model);var graph=solver.solve(PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model),5,SETTINGS,NOOP).graph();
+            var open=new ArrayList<>(pipes);open.set(0,pipe(100,0,1,3,.025,flow(.1)));graph=new PassiveNetwork(graph.reservoirs(),open,graph.scheduledTransfers());
+            for(int j=0;j<4;j++) {
+                var result=solver.solve(graph,5,SETTINGS,NOOP);graph=result.graph();
+                assertTrue(result.rejectionReasons().keySet().stream().allMatch(reason->reason.contains("state change")||reason.contains("boundary reopened")),"case "+k+": "+result.rejectionReasons());
+                assertEquals(FlowControl.Mode.VALVE_REGULATING,result.endpointModes().getFirst(),"case "+k);
+            }
+        }
+    }
+    private PassiveNetwork.Reservoir hydrogen(long id){var n=new double[mw.length];n[index("Hydrogen")]=1000;return new PassiveNetwork.Reservoir(id,0,model.flashTP(313.15,60*BAR,n,NOOP),PassiveNetwork.NodeKind.GENERATOR);}
+
+    /**
+     * A line filled at another pressure than its supplies give, far under them and far over: a fitting holds a fraction of a second of its flow, so
+     * the first step has it right again, at its whole length.
+     */
+    @Test void aLineFilledWrongIsRightAfterOneStep() {
+        for(double wrong:new double[]{1.2,14,400}) {
+            var nodes=List.of(gas(1,0,1,149*BAR,PassiveNetwork.NodeKind.GENERATOR),fitting(2,3),fitting(3,8),fitting(4,5),fitting(5,0),fitting(6,9),gas(7,0,1,131*BAR,PassiveNetwork.NodeKind.VOID),gas(8,0,1,147*BAR,PassiveNetwork.NodeKind.GENERATOR),gas(9,0,4,135*BAR,PassiveNetwork.NodeKind.RESERVOIR));
+            var open=new FlowControl.Passive();
+            var pipes=List.of(pipe(11,0,1,20,.05,open),pipe(12,1,2,20,.25,open),pipe(13,2,3,20,.1,open),pipe(14,3,4,5,.15,open),pipe(15,4,6,10,.05,open),pipe(16,2,5,3,.25,open),pipe(17,7,3,3,.1,flow(4)),pipe(18,3,8,10,.1,open));
+            var right=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model);var filled=new ArrayList<PassiveNetwork.Reservoir>();
+            for(var node:right.reservoirs()) {
+                if(!node.junction()){filled.add(node);continue;}
+                var state=model.flashTP(node.state().temperature(),wrong*BAR,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(node.state()),NOOP);
+                filled.add(new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind(),PassiveNetwork.mintedJunction(state,PassiveNetwork.bufferMass(node,model))));
+            }
+            var graph=new PassiveNetwork(filled,right.pipes(),right.scheduledTransfers());
+            var before=owned(graph);var external=new double[mw.length];var turnover=new double[mw.length];double energy=ownedEnergy(graph),externalEnergy=0,energyTurnover=0;int[] checks={0};
+            var solver=new PassiveIntervalSolver(model);var first=solver.solve(graph,.2,SETTINGS,()->checks[0]++);var second=solver.solve(first.graph(),1,SETTINGS,()->checks[0]++);
+            var as=new PassiveIntervalSolver(model).solve(right,.2,SETTINGS,NOOP);
+            for(var result:List.of(first,second)) {
+                assertEquals(0,result.rejectedSubsteps(),wrong+" bar: "+result.rejectionReasons());
+                for(var b:result.boundaries()) {
+                    var n=b.moles();for(int c=0;c<n.length;c++){external[c]+=n[c];turnover[c]+=Math.abs(n[c]);}
+                    externalEnergy+=b.totalEnergyJoule();energyTurnover+=Math.abs(b.totalEnergyJoule());
+                }
+            }
+            assertTrue(checks[0]<6_000,wrong+" bar: checks "+checks[0]);
+            for(int i=1;i<6;i++)assertEquals(pressure(as.graph(),i),pressure(first.graph(),i),.002*pressure(as.graph(),i),"fitting "+i+" from "+wrong+" bar");
+            ConservationAssertions.components(before,owned(second.graph()),external,turnover);ConservationAssertions.energy(energy,ownedEnergy(second.graph()),externalEnergy,energyTurnover);
+        }
+    }
+
     /** Solved cold, the feed starts wide open and lifts the drum over the valve's set; once it regulates, the pressure valve shuts again. */
     @Test void aValveOpensAndShutsAgainWithinOneSolve() {
         var nodes=List.of(gas(1,0,1,10*BAR,PassiveNetwork.NodeKind.GENERATOR),gas(2,4,1,5.9*BAR,PassiveNetwork.NodeKind.RESERVOIR),fitting(3,8),gas(4,0,1,1.05*BAR,PassiveNetwork.NodeKind.VOID));

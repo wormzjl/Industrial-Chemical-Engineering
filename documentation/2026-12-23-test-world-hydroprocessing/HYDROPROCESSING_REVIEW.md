@@ -607,6 +607,115 @@ A pass that states a drained vessel as a junction wrote that into the array the 
 the store of four structures grew without end, 600 MB per 5 s interval on this island, and a repeated pass was not seen as one. Each pass now has its
 own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeavesNoStructureBehind`.
 
+### Fault 30, fixed: a vessel that holds 2e-18 mol of something never closes
+
+- **Expected:** a cold separator of 365,011 mol of hydrogen and water does not notice the first oil's traces.
+- **Measured:** D-402 held for good at tick 8,788, `Newton line search stalled at residual 0.422`, in 1 of 3 starts. It fails before the first step: the closure of the
+  vessel to its own inventory. The heavy cuts, 1e-9 mol, are stated in the gas and belong in the water slot (42 ln units); beside them stand 1.9e-18 mol of butane.
+- **Cause (measured):** no total may lose more than 99 % of itself in one Newton step. The linear solve's rounding moves the butane by -3e-18 of the vessel, 7e5 times what it
+  holds, so every step is cut to 1.5e-6 of itself, then 1.5e-8, then 3e-10.
+- **Form:** the step solver has had a floor for this since WPD-2: a total under 1e-10 of its node bounds nothing and keeps 1 % of itself in a trial. The three closures (a vessel's,
+  a junction's, a vessel with crystals) had a copy of the bound without the floor. They now share it: `PhaseLayout.amountStep` and `keepTraces`. `TRACE_RETENTION` moved there.
+- **After:** the vessel closes, and the held save (`cap9`) runs six jobs without a hold, 5 or 6 steps each.
+- **Test:** `TraceVesselClosureTest` (the measured vessel; the bound itself). The affected classes since `6715a704a`, faults 30 and 42 together: see fault 42.
+- **Seen on the way, not traced:** the same save after 6,000 lost ticks bleeds D-402 down to 81 bar and 272.6 K, where its water begins to freeze: `Crystal equilibrium did not converge`.
+
+### Fault 42, fixed: a header whose set flows do not balance has no solution
+
+- **Expected:** in a feed outage 1.264 kg/s of gas comes to U-400's reactor header and its quench valve asks for 1.53. The header's pressure falls until that valve stands wide open and passes 1.264.
+- **Measured:** the header's network held for good at tick 34,781, with a singular matrix. A second hold, 1,200 ticks later: K-401 turns slowly and gives 0.27 kg/s, the make-up 0.639, and 1.53 is asked.
+- **Cause (measured):** `ControlConstraints.standing` decides once a step, from the targets, which valve stands open. It chose the reactor's hydrogen nozzle, which asks for all there is. That one would run
+  backwards, so the one-way rule shut it. Every way in and out left was a set flow; no pressure gives them all. The failed pass then opened every valve at once and came back to the same set.
+- **Form:** `DeviceModes.openForLevel`. On a failed pass, a set of junctions between set flows that do not balance opens one valve: an outlet where more is asked than comes, an inlet where less is.
+  A displacement compressor counts as a set flow into the header, and gives its suction a pressure.
+- **With it, a second rule:** of the connections that run a forbidden way, the one that carries most is shut first. It was the lowest number. A weak supply that swallowed a header's flow drew the outlet backwards, the
+  outlet was shut for the step, and every other step was committed with a 170 bar header beside a shut 150 bar outlet (measured in the test's third case).
+- **After:** both saves (`cap11`, `cap15`) run 700 ticks without a hold.
+- **Test:** `UnbalancedValveSetTest`, 4 cases. The affected classes since `6715a704a`, once, faults 30 and 42 together: 3,846 tests, all pass, no reference moved.
+- **Seen on the way, not changed:** `standing` picks among equal supplies by their order. A supply at 170 bar, set to 0.6 kg/s, stood open and passed 1.0, while the one at 160 bar was shut behind its one-way rule.
+
+### The fill beside a set that does not end, and why it did not (two red tests of the batch branch)
+
+- **Red since fault 20 met form V:** `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, 149.24 bar for 145.18, and since fault 21 `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`, one failed pass.
+- **Expected:** a reactor's effluent, 4 kg/s through a set valve, stands 0.03 bar above its separator, whatever else its network holds.
+- **The fill (as read before):** it kept a later balance only where the whole network's converged. Each fitting now takes the last balance in which its own set converged, each line its flow so,
+  and a regulating valve opens again only on its own sets. That alone cured neither test: the effluent's own set was the one that did not converge.
+- **Cause 1 (measured): a dead end.** The effluent's shut bypass carries nothing, and its flow goes with the root of its pressure difference: each full Newton step lands as far on the other side of the answer.
+  24 steps where 3 do, of a budget of 30. A dead end is no unknown any more: it carries exactly nothing and hangs on its neighbour by its column (`BalanceNet.deadEnds`, `standing`).
+- **Cause 2 (measured): a line at its cap.** From 150 bar the only way out runs at the 100 m/s limit, where more pressure gives no more flow. Newton sees no slope there and the sweeps move one fitting at a time.
+  Where the Newton step does not help, the next one takes each flow over what drives it as its slope. A sweep comes only after both.
+- **Random networks of 3 to 10 fittings** (6,000; a scratch probe): 4,087 balances did not end before, 2,208 now; sweeps 38,366 to 18,995, steps 120,521 to 103,146. Fault 20's 4,000 of four fittings: 186 to 114.
+- **Tests:** `CoupledSetsTest`: a dead end, the fill beside a set that fails, and the failing set replaced, as the old one converges now. 3,885 tests picked against the batch tip, all pass, no reference moved.
+
+### Run D, fixed: a line that opens is laid out at one point, and the balance goes as far as a step is good
+
+- **Expected (run D's README):** hydrogen at 60 bar opens into a 25 mm line at rest. Its first fitting stands near 16 bar to pass the 0.22 kg/s on.
+- **Cause 1 (hydro-pc-column's, confirmed):** the pass after the opening took the balance's flows and the shut line's pressures: 16 times the flow the fitting passes at 1 bar.
+  Both now come from the balance, for each fitting it states and whose own set converged. So does a capped line's law flow (2.6 kg/s of law for 0.22 passed): started at the capped flow its row was off by all of its drive,
+  the first step moved the lines by 6 bar, and `FlowValveOverItsCapTest` held.
+- **Cause 2 (measured, on 300 random openings):** that form cured the five that stalled and held one new. There the balance at the valve's set had not ended in 30 steps, which reads as "asked for more than the line passes",
+  and the valve opened wide. Two fittings joined by a wide line had to rise 2 bar together. Each step was judged by the size of the mismatches it left, and a few mPa across the wide line outweigh all that a step wins: they crept.
+- **Form:** a step goes to where the net inflows, weighed with the step itself, have halved (`BalanceNet.along`). The inflows are, but for the densities, the slope of one convex function, so this sum tells how far a step is good.
+  Mismatches across a wide line cancel in it. The best point is kept, and a sweep comes after four steps that got no nearer.
+
+| | Before both | Dead ends, chords | With this search |
+|---|---|---|---|
+| Balances that do not end, of 6,000 random networks | 4,087 | 2,208 | 816 |
+| Fault 20's 4,000 sets of four fittings | 186 | 114 | 8 |
+| Openings with a stalled pass, of 300; held | 5; 1 | 1; 1 | 0; 0 (of 1,000 too) |
+
+- **Run D:** no hold to its end, tick 37,100. Its probe's last check is older than the shipped test's (the recycle's moles at a colder drum).
+- **A wrong fill:** lines filled at 1.2, 14 and 400 bar between supplies at 131 to 150 bar are right again after the first step of 0.2 s, none refused, for 1.5 to nine times the checks. That was so before this change too:
+  a small network recovers. U-500's case is the next section.
+- **`CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`** failed or passed with each form of the balance. Its drum holds a few grams; where one of their phases vanishes, a pass can stall and the next, smaller step passes it.
+  The test now asks for no hold, at most four attempts more a second, the checks and conservation. The stall itself is open.
+- **Tests:** `OpeningValveTest`, two openings and the wrong fills. The affected classes since `272a67929`: 3,779 tests, all pass, no reference moved.
+
+### Fault 24's rest, fixed: a compressor's discharge line filled far under its receiver
+
+- **Expected:** U-500's K-502 sends 3.2 kg/s to R-502 at 145 bar. Its line stands at 145 bar and a little over. **Found (p2a-u300):** 20 to 50 bar after the edit that starts P-501; the first step passed 45 s and a bed reached 423 C.
+- **Cause (read, measured on their small case):** the compressor's flow does not answer to its discharge, and the reactor's shut inlet takes nothing under its own pressure. So nothing in the matrix says where the line stands,
+  the elimination met a zero pivot and gave no step, and one fitting at a time rose 1.3 kPa a sweep.
+- **Form:** a vanished pivot takes a small value: those fittings move as one, as far as the step's inflow lasts. A search that runs out of trials keeps the part it found good.
+- **Measured:** all 25 cases stand within 0.07 bar of the receiver, 2,910 checks for their first steps. U-500's network: 0.2 s in one step, 4.8 s in 2.5 million checks (45 s limit passed before). Random networks that do not end: 816, now 591;
+  those looked at are at 1e-5 of their largest flow, on lines that carry almost nothing.
+- The rule that shifts a set only stated flows feed stays: without it 551 of 2,000 such sets do not end, with it 244.
+
+### Fault 33, fixed: V-501's first oil into the empty D-502
+
+- **The parent's numbers, checked on the case:** 0.2 s of process, 36 balances, 69 rounds, 236 sweeps, 1,702 flashes. 3.25 of its 4.6 million checks were those flashes, and 2.62 of them were 40 flashes that found no answer, 56,000 to 82,000 each.
+- **Cause (measured):** the balance restates a fitting as it goes, but read the air cooler behind it on the curve of the stream it held before. It gave gas at 318 K with 212 kJ/kg too little, which put the search at 259 K, where the flash has no stable answer.
+  The stability test was not at fault, and stays.
+- **Form:** the balance's stream gets its own curve by the rule the step has for a composition that moved (`misreads`, one method for both). The fill goes down the flow, so each fitting mixes streams that are already right: two sweeps a round for up to nine.
+
+| V-501's let-down | Before | Now |
+|---|---|---|
+| Flashes in 0.2 s; their checks | 1,702; 3.25 M | 1,041; 0.32 M |
+| 0.2 s, all checks | 8.2 M, 3 steps; 4.6 M with the new balance | 1.57 M, 1 step |
+| 4.8 s | no answer in 20 M | 8.6 M, 21 steps, 17 refused |
+
+- The refused steps are the step's own, not the balance's. With hydro-pc-column's faults 29 and 34 in, p2a-u300 measured 13 refused and 4.2 M before this change; the two together are not measured.
+
+### The fill that stopped the server, fixed
+
+- **Case (p2a-u300):** nitrogen with wash water at 13.5 K and 131 bar has no answer, and the flash behind a heat side's curve stood outside the fill's `try`. No line there holds nitrogen: a fitting shows it before it is filled (read; not traced in the game).
+- **Form:** the fill goes down the flow, so it is not mixed from such a fitting; and a flash that is refused, curve or mixture, leaves the fitting as it is.
+- **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved. With the batch branch's `c06078958` merged: 3,884, all pass; the let-down's 4.8 s 8.4 M, the discharge line's 0.77 M.
+
+### The 68 watch seeds, once, on this tree (`b96f15c24`: faults 30, 33, 42, the fills, the batch to `c06078958`; without 25, 29 and 34)
+
+| Set | Held, `main` 0.44.10 | Held now | Newton iterations, `main`, this branch's last run, now |
+|---|---|---|---|
+| cold, 18 seeds | 226, 514 | 226, 514, same ticks; **431** | 482,327; 366,437; 321,290 |
+| bundled, 14 seeds | none | none | 105,810; 110,974; 103,870 |
+| coking, 36 seeds | 6, 246, 279, 431, 621, 908 | 6, 279, 621 | 657,992; 1,139,250; 1,140,472 |
+
+- **Cold 431** at tick 4985: "the specified volume 1.0 m3 lies in a step of V(P) at 157.17 K: no state of the model has it", a drum whose crystal set changes. It has flipped between lanes before. Its text is fault 29's, whose fix
+  (`8a55b9a0a`) is not on this tree; that it cures this seed is a candidate, not measured.
+- **Coking 118** ends as before, with no hold, but took 183 s of worker time against 27 to 47 in three earlier runs (indicative), while the other long seeds took less. In the same set the refused phase trials went from 1,775 to 4,845 on fewer
+  phase seeds, the Newton iterations did not move. Candidate, not proven: `StartSeeds.near` (`c06078958`) no longer asks the phases of a fitting whose mixture moved by less than 1e-3, so one on its phase line is
+  settled by refused trials in the pass. Counters by seed are not recorded.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
@@ -1225,70 +1334,104 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 - **Tests:** `SearchLawTest` (12, five new: a late process settles, rests, takes a load step and a new target; a target out of reach; new limits; a new action; AUTO),
   `ProgramRunTest.aHoldSavedWithThreeCellsKeepsItsOutput`, `ControlDueTest`. The Java and the bench's law give the same 60,000 outputs bit for bit.
 - **Picks** since `39bfb9c19` (without the two language classes): 1,741 tests, 2 failed, both red before it (`CoupledSetsTest`, `CondensingSteamTest`).
-- **To do:** U-400's quench loops back on their full range, and the yard's cascade (`control-example-5`), both in the game.
+- **The yard's cascade in the game** (`control-example-5`, passes; it failed with the old law): 52.5 C asked. The loop moves 8 times in 3,300 ticks, stands within 1.05 K from tick 2,842 and
+  0.1 K off at the end. It learns the gain (-6 to -20 K per kg/s) and a quiet time of 20 s, and at first overshoots twice, by 3.1 and 2.3 K.
+- **To do:** U-400's quench loops back on their full range.
 
-## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
+## Fault 29, fixed: a drum whose water freezes had no state
+- **Is 272.6 K a real state?** Yes, for a drum that is let down; no, for one in operation (45 C). Hydrogen let down from 145 to 81 bar cools from 45 C to some 269 K by its own
+  expansion. The drum's water warms it and starts to freeze. From then on water and ice stand together, on water's melting line: 272.56 K at 81 bar. The drum had no wall that
+  gives heat, so this is what the model must show. No log of that run was kept; the pair of numbers is the evidence. U-300's first loops met the same failure at 19 bar and 273.019 K,
+  with a cooler that then gave gas at -94 C (a rig fault, cured before).
+- **What the code did (measured):** the search for a drum's state asks, at each temperature, for the pressure that gives its volume. On the melting line one temperature has one pressure,
+  and the volume steps there from the ice's to the water's. The state is a mix of both; the search called it "no state of the model". The enthalpy and the energy
+  searches already answer such a step by the lever rule; the volume search did not.
+- **Two more on the same path:** (1) freezing 5 % of the water moves the temperature by 3e-5 K, so the energy search ends between two states with the same phases and different ice, and refused them. (2) A trial gas
+  that still holds the water about to freeze lies past the steam correction's reach; its balance volume is negative and ended the whole search, at 19 bar from 200 to 224 K and from 248 to 266 K.
+- **Built** (`8a55b9a0a`): `BalanceSteps.leverVolume`; the lever also mixes ends that differ in their amounts alone; the positive volume is asked of an answer's phases (`PhaseAmounts`), no longer
+  of every trial (`PhaseState.setShare`). No rule for ice, water or a drum.
+- **Tests:** `MeltingLineVesselTest`: four drums (81 bar; the same sour; the same with oil; 19 bar) chilled in 19 steps until 95 % of the water is ice; the plain ones move by less than 0.05 K. The drum is full, the water kept.
+- **Moved reference:** 1 of 429 lines of the engine digest, a synthetic liquid pair's UV: 110.00000000001035 K to 110.00000000001761 K, 27 % fewer evaluations (33,857 to 24,688).
+- **Not changed:** the drum counts its ice with the ice record's constants, the search with the engine's crystal: 1.7 % apart in the ice formed. It was so before.
+- **Picks** since `44d1624d5`: 1,040 names, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`).
+- Fault 30 is another cause (the bound on a trace amount), not touched here.
 
-**The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.
+## Fault 34, fixed: a search for a watery liquid went round for ever
+- **Expected:** U-400's overhead before the steam is on, cooled in A-402 to the air's 288 K at 1.40 bar: hydrogen with 6.4 % hydrogen sulfide, 1.2 % ammonia and 0.04 % water over 1.2 % of oil. The steam is at 56 Pa,
+  a thirtieth of its saturation, so gas and oil are all there is.
+- **What the code did (measured):** gas and oil were found, then each was asked whether a watery liquid could form out of it. That question is a repeated substitution. Water that takes up ammonia and
+  hydrogen sulfide holds them the less the more it has, so each step undid the one before: 91 % water, 59 %, 91 %, for 1,000 steps. The split was refused as unresolved, and since the cooler's
+  curve asks for it at every step, the network from D-401 to D-406 held for good (at about tick 12,600 of the start; K-401 then lost its power and the reactor its outlet).
+- **Built** (`7659a910e`): the substitution's extrapolation (the last step times ratio/(1 - ratio), Michelsen) now also serves a negative ratio at or under -0.5: it takes a part of the last step back, half of it at -1. Once
+  a substitution has swung, the ratio is measured at every step. In the stability test and in the three-slot flash, one rule in `SubstitutionAcceleration`.
+- **Measured:** the overhead's state takes 119 evaluations (4,473 before, and no answer). Around it, 250 to 420 K, 1 to 20 bar, 0.1 to 10 times the water: 0 of 1,725 states refused, 276 before.
+- **Tests:** `SwingingSubstitutionTest` (the state itself; 1,225 states round it, up to 1,000 times the water).
+- **Moved references:** (1) 3 of 429 lines of the engine digest, one ammonia-water feed (TP, PH, UV), by at most 1.3e-12 of a value, 347 to 151 evaluations for the TP; five more lines differ in their counts alone.
+  (2) `BatchStillTest.aWetCrudeOnTheWholeListCostsAFewHundredFlashes`: this wet crude's column rectifies (8 trays, -29 to 17 C, 60 flashes, the same from two starts). Before, the condensate's water swung,
+  the sixth iteration found no bubble point, and the answer was the pot's single stage. The test states the new answer.
+- **Picks** since `8a55b9a0a`: 1,168 names, 3 failed: the still's test above (since corrected and green) and the two red before.
+
+## P5. U-400's plant in the game
+
+**The whole unit starts, stands and passes on fresh and on 1,000 h old catalyst. The feed outage does not pass: the recycle stops, because the lines swallow the loop's hydrogen (fault 9, an engine law, open).**
+Faults 17, 20 to 22, 30 and 35 were found on the way and are fixed; each has its own section.
 
 **Built**
-- `HydroResidueRig`: U-400 from `HydroResidueUnit.SIZED`, 16 units, 36 lines, 17 valves, its controls, its start (17 steps) and its readings. The class text holds the ground plan.
-- `HydroResidueReviewWorld`: `review-hydro-residue-rig` (builds, joins, cables), `review-hydro-residue-loop` (the start up to all of the oil, let down to D-403 and D-404),
-  `review-hydro-residue` (whole unit, feed off for 1,200 ticks and back), `review-hydro-residue-aged` (1,000 h catalyst, 605.15 K, 289 mol/s of make-up). They are not gates.
-- Footprint: 168 by 73 blocks (x 0..167, z -32..40 from the base), 38 high. U-300's box is 158 by 73. U-400 fits south or north of it with the same depth, 10 blocks wider.
+- `HydroResidueRig`: U-400 from `HydroResidueUnit.SIZED`, 16 units, 36 lines, 17 valves, its controls, its start and its readings. The class text holds the ground plan.
+- `HydroResidueReviewWorld`: `review-hydro-residue-rig` (builds, joins, cables), `review-hydro-residue-loop` (the start up to all of the oil), `review-hydro-residue` (whole unit, feed off for 1,200 ticks and back),
+  `review-hydro-residue-aged` (1,000 h catalyst, 289 mol/s of make-up). They are not gates. A bed over 420 C, D-401 over 340 C, D-403 or D-404 over 8 bar, or a network held for 600 ticks ends a run.
+- Footprint: 168 by 73 blocks (x 0..167, z -32..40 from the base), 38 high; U-300's box is 158 by 73.
+- Added to the shared rig (`HydroUnitRig`): `standing`, `driveLevel`, `cascade`, `narrow`, `cooler` at a height, `load` with one state a zone, and readings (`accounts`, `buffers`, `purified`, `cycle`, `hottest`,
+  `coke`, `booked(stream, tag)`, `oil`, `hydrogen`, `footprint`).
 
-**Added to the shared rig** (`HydroUnitRig`; nothing U-300 uses changed)
-- `standing`: a drum on a skirt with a side inlet (D-404, D-405).
-- `driveLevel`: a drum's level held by its pump's drive (P-402 on D-406).
-- `cascade`: a temperature probe on a line sets a metered valve's flow, the control yard's cascade (E-401's bypass, on 274 C of heated oil).
-- `cooler` at a height (A-402). `accounts`, `buffers`, `purified`: what the ports' accounts and the junctions hold, what a purifier gives. The mass balance's `held` now counts the accounts.
-- `load` with one catalyst state a zone (the aged start). Readings: `cycle`, `hottest`, `coke` for any reactor; `booked(stream, tag)` for sulfur and vanadium; `footprint`.
+**Three reports of 600 ticks in a row** (measured, 2026-12-24)
 
-**K-401's motor** (read and computed; `HydroResidueUnitTest.theCompressorsMotorTurnsItAtItsSetFlow`)
+| | Pass mark | Fresh, ticks 32,882 to 34,682 | 1,000 h, ticks 29,982 to 31,782 |
+|---|---|---|---|
+| Held networks | 0 | 0 | 0 |
+| Sulfur, vanadium removed | 75 % | 91.9 to 93.4 %, 75.5 to 77.5 % | 95.4 to 95.7 %, 76.1 to 76.8 % |
+| Oils made, of the feed | 97 % | 94.7 to 95.3 %, with the coke 98.9 % | 98.6 to 99.0 % |
+| Hydrogen sulfide in the fuel oil, by mass | 50 ppm | 5 to 7 ppm | 2 to 3 ppm |
+| Hydrogen in D-402's gas; its sulfide to the reactor | 95 %; 0.05 % | 97.7 %; 0.002 % | 97.8 %; 0.002 % |
+| C1 to C3 in the gas | report | 0 | 0 |
+| D-402 | 145 bar +- 2 % | 145.01 bar | 145.01 bar |
+| D-403, D-404, highest at any time | 8 bar | 6.00 bar | 6.00 bar |
+| Levels | +- 10 % | within 1 % of their sets | within 1 % |
+| Mass closure | 1 % | 0.007 % | 0.006 % |
+| Hottest bed, D-401 at any time | 420 C, 340 C | 418 C, 318 C (start and stand) | 416 C, 334 C |
 
-| | Value |
-|---|---|
-| Frame, 2 throws of 0.2 m | 0.01885 m3 a turn, rated 800 rpm |
-| Speed at the set flow, 0.189 m3/s | 601 rpm |
-| Shaft power and torque there (sheet) | 375 kW, 5,950 N m |
-| 450 kW based at 800 rpm | 5,370 N m: 0.90 of the need, it would stall |
-| 450 kW based at 600 rpm (built) | 7,160 N m: 1.20 of the need |
+- **Yield on fresh catalyst.** A plant year of ageing is 500 process hours, 17.5 times as fast as the process, so fresh catalyst lays its first coke at 17.5 times a real unit's share of the feed: 3.6 %. The review counts the coke
+  with the oils, and what the drums hold more; the boots push 5 % of the feed out of a drum as they fill.
+- **C1 to C3 are 0** because U-400's catalysts have no reaction that makes them; the shares read 1e-12.
 
-**Choices, open to veto**
-- No drum stands above another. Each oil is moved by the pressure it is let down from. D-406 is raised on 4 m legs for P-402's suction (1.2 m of NPSH needed), and A-402 on 12 m legs so that `overhead 2` does not rise 8 m on the 0.2 bar between D-405 and D-406.
-- The purge's bore is 0.1 m, not the sheet's 0.05: the start sweeps 4 kg/s of hot gas through it, some 55 m/s.
-- The wash water is supplied at 155 bar, the steam at 4 bar. The fuel oil, the overhead water, the sour water, the distillate and D-406's off gas leave to 1.05 bar, because D-405 and D-406 stand at 1.6 and 1.4 bar. The other gases leave to 3 bar.
-- The level sets are 50 %. A boot's drain opens at 70 % and shuts at 30 %, at 1.5 times its water.
+**Solver work** (counters, 600 ticks at rest, 5 networks)
 
-**Expected of the start.** D-401 and D-402 hold 92 m3: 930 kg of hydrogen at 145 bar and 45 C. At 4 kg/s that is 233 s of process time, some 1,200 online ticks at factor 4, and a few hundred more while the 0.15 m lines cap the
-flow at low pressure.
+| Nodes, pipes, compounds | Solves | Steps | Refused |
+|---|---|---|---|
+| 50, 52, 25 (separation, fractionation) | 12 | 24 | 0 |
+| 12, 11, 22 (gas to the reactor) | 12 | 24 | 0 |
+| 10, 9, 19 (feed to the reactor) | 6 | 18 | 0 |
+| 3, 2, 3 (H-401's fuel gas); 2, 1, 22 (X-401's off gas) | 6; 6 | 18; 18 | 0 |
 
-**The first start, committed engine** (measured, two runs, the same): 145 bar after some 1,010 ticks (1,200 expected). Then D-402 holds for good, at the edit by which X-401 grows an outlet's compound list.
-**Fault 20** (read, then measured): `BalanceStart` has one Newton, one merit and one sweep budget for all the junctions of an island, although vessels and shut valves split them into sets that nothing couples.
-An idle set in the fractionation keeps 90 kg/s of residual, so the merit refuses the effluent line's good steps, and its junctions are filled at 70 to 139 bar between a 150 bar port and a 145 bar drum. Newton stalls at its first point.
-The same nine lines filled alone give 149.2 bar; with the unconnected rest 32 bar. Smallest case: 16 nodes, 14 lines. Proposal: each coupled set solved by itself. The roots do not change.
+None rests for long: K-401's and the drums' controls and the exchangers' other sides move them each cycle.
 
-**The compressor's steps** (measured, scratch). X-401 opens twofold a cycle past what its line takes, then falls back to a fifth of it. A step taken on that spike starved K-401: 1,075 kW on a 450 kW motor, a trip on NO POWER,
-again and again. A step now waits until the product has stood for three cycles at no more than 1.15 times what K-401 takes. At 1/32 and 1/16 of its flow K-401 stands at its lowest speed, 80 rpm, and takes 0.0251 m3/s, 1/7.5 of its flow.
+**Feed outage** (measured): with the feed off, X-401 gets 0.7 kg/s after 300 ticks instead of 2.7, K-401's suction falls from 137 to 77 bar and the recycle stops after some 700. The hydrogen in the lines climbs from 104 to 382 kg:
+a junction keeps the mass it was sized with on oil and gas, so it fills with pure hydrogen at that mass (fault 9). The returning oil then finds no gas; in one run a bed reached 438 C, in another a network held. To be run again after fault 9.
 
-**`review-hydro-residue-loop`** (measured, scratch): passes in both runs, all of the oil at ticks 10,795 and 10,903.
+**What the operator does, and why** (choices, open to veto)
+- E-401's bypass is 0.3 m, not the sheet's bore: wide open 0.15 m passes 46 % of the effluent, and 72 to 77 % are needed. Its loop is narrowed to 22 to 28 kg/s once the exchanger is warm; before, feed 2 swung from 248 to 320 C.
+- H-401 is set 4 K under the sheet's inlet, 8 K on old catalyst: E-402 has no control in the plant and warms the hydrogen to 311 C (358 C as the old catalyst starts) for the sheet's 300. At the sheet's set a bed reached 421 C.
+  Fresh catalyst gets 6 K more after its first coke, or the vanadium removed falls to 70 %.
+- D-402's level is 10 %, 3 m3, 20 minutes of its 1.8 kg/s of oil. The drum is sized by its gas; half full would take tens of thousands of ticks. The others are at 50 %. A boot's drain opens at 70 % and shuts at 30 %.
+- X-401's product is at 137 bar, not 144: the drums can lend the loop 7.5 bar, some 50 kg. K-401 is set to 0.198 m3/s for it and takes 351 kW of its 450 (`HydroResidueUnitTest.theCompressorsMotorTurnsItAtItsSetFlow`).
+- X-401 opens twofold a cycle past what its line takes, so K-401 is raised in steps of two, each after three quiet cycles.
+- Oil stands in D-405 before the steam opens: an operator strips oil, not an empty drum.
+- No drum stands above another; D-406 is raised 4 m for P-402's suction and A-402 12 m. The purge's bore is 0.1 m for the start's sweep. The distillate leaves to 5 bar; the other liquids to 1.05 bar, the gases to 3 bar.
 
-| | Value |
-|---|---|
-| K-401 at its set, 0.189 m3/s | 602 rpm, 188 kW (sheet at the design ratio: 375 kW) |
-| R-401's inlet, hottest bed over the start | 304 C, 368 and 349 C |
-| D-401's highest, D-402's lowest pressure after the sweep | 174 and 170 C, 144.51 bar |
-| Junction buffers before the oil, at their most (fault 9) | 26 kg, 154 kg: D-402 dips by at most 0.49 bar |
-| Short holds, cleared by themselves | ticks 7,887 and 8,081, as the oil starts; not traced |
+**Seen, not traced:** a short hold at tick 8,000 of a fresh start, which clears itself; `Crystal equilibrium did not converge` in the cold separator once the loop has stopped. `SearchLaw` takes each reading as the answer to its last move, while over an
+exchanger the answer comes two scans later: a slow swing of the cascade.
 
-**`review-hydro-residue`** (measured, scratch): stopped before the first report, twice.
-- Fault 21: steam into the empty D-405, A-402 and D-406. No solve comes back within the 45 s limit. For 20 s, D-405 alone takes 8,830 solver checks; with A-402 and D-406 166,557; with D-406's outlets 1,245,688.
-- Fault 22, with the oil first: D-403 reaches 6.00 bar and V-404 opens onto a line that holds nothing. The matrix is singular in every step that crosses 6.00 bar. Smallest case: 5 nodes, 4 lines, the same without the scratch form.
-  The gas island waits behind that solve, R-401 loses its hydrogen and a bed reaches 468 C.
-- The start now waits for oil in D-405 before the steam: an operator strips oil, not an empty drum. This does not cure fault 21.
-
-**Checked:** `review-hydro-residue-rig` passes: every nozzle joins, every loop's cable and every drive's power is laid, the cascade's and P-402's settings are accepted, R-401 takes the 1,000 h catalyst.
-The affected tests since `54e1d1b5c`: 16 classes, 74 tests, all pass. U-300's own rig world was not built again. **Not run:** the whole unit's reports, the outage, the aged start, the counters at rest. They need fault 22.
+**Checked:** `review-hydro-residue` up to the outage and `review-hydro-residue-aged` on this form; `-rig` and `-loop` on earlier ones. The affected tests after each item, last on the rig: all pass. **Not run:** the outage and return after fault 9, U-300's rig world.
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
@@ -1473,9 +1616,76 @@ The column test world's two units together: 1,809 samples (stored). So U-300 alo
    The engine's level laws refused a boot's sensor, so a player could not throttle a boot's water either. They take it now (`HoldLaws.level`, `LevelRead`): the loop counts the
    water from the boot's floor, as the sensor reads it, for a valve, a drive, an in-line mover and a column's feed. One law instead of three copies. U-300's boot stands at 50.0 %, one
    valve and no controller box where there were two valves and a box. U-400 and U-500 change over with their threads.
-2. **The recycle loop swings by 0.09 bar of 46.8, open.** X-301's feed valve keeps its target until the plan is 0.1 % off it (`VALVE_DEADBAND`). K-301 takes a fixed volume, so what it asks for follows
-   the pressure. A pressure 0.1 % up moves the target by one step, the pressure comes down, and the step goes back: 0.6045 and 0.6052 kg/s by turns, some 1,700 ticks a round. The pressure
-   moves 3e-4 of itself a cycle; a network may rest at 1e-4 a window. The amplitude is what the deadband makes of the loop's 1.4 kg a bar (computed: 0.07 bar).
-3. **A solve's cost:** 35 % the first guess's flashes (`StartSeeds`), 30 % the exchangers' heat curves, 39 % the stability test inside both.
+2. **The recycle loop's swing, fixed (fault 38).** D-301 went up and down by 0.09 bar of 46.8 in some 1,700 ticks, for good. Two causes, and neither cure alone ended it:
+   - X-301's feed valve kept its target until the plan was 0.1 % off it (`VALVE_DEADBAND`). K-301 takes a fixed volume, so what it asks for follows the pressure; the loop adds each step up. A port's
+     valve now keeps its target within 1e-5 while its line is solved (`PORT_DEADBAND`). A line at rest still wakes at 1e-3.
+   - The make-up's law (`ControlExamples.Makeup`) took the drum's pressure as the answer to what it gave a scan ago. The gas needs the time of the drum's hold-up as well; the part for the pressure is
+     now spread over the sum of the two (`settling`).
 
-**Tests:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.
+   D-301 stands at 47.00 bar and the make-up is constant from tick 32,000 on.
+3. **A solve's cost, cut by 36 % (fault 40).** In 12,000 ticks 1,174 slices took 3,282 steps, and with them:
+   - 10,702 flashes asking whether a fitting's mixture brings a phase it lacks. None did. A mixture within a thousandth of its seed, compound by compound (one part in a million of the moles aside) and
+     in its heat, is not asked (`StartSeeds.near`): 980 are left. A phase so small a move brings is found where the pass checks its phases, as before.
+     Where that pass refuses the phase it proposed, the interval's next step asks (`PassiveStepSolver.phaseRefused`): in coking seed 118 a fitting on its phase line was
+     refused the same phase in every step, 3,833 times, and the seed took 159 s (run alone); with the question asked once more it takes 25 s, 6 phase trials, 30,669 Newton
+     iterations for 160,562 (27 to 62 s in the stored runs before the change).
+   - Some 4,800 heat curves of twenty flashes each, one a step for each side, because each step ends on a new state of the same stream. A curve now serves the interval while its stream stands
+     (1e-5 of the mass shares, 1e-4 of the pressure, 5 K); an interval's first curve is always the committed state's. The step also reads the heat on the curve its slice was planned on, and both
+     sides of an exchanger take one curve for one stream (`SharedCurves`): 2,000 are left.
+
+| Settled U-300, ticks 12,000 to 24,000 | Before | After |
+|---|---|---|
+| Samples on the solver threads | 2,387 | 1,539 |
+| of them the first guess's flashes | 41 % | 2 % |
+| heat curves | 38 % | 28 % |
+
+The column plant gains more, since most of its lines cross exchangers. Its two units, the first 12,000 ticks, beside the stored run on `main` 0.44.10 (other builds ran beside both, so the
+samples compare within some 15 %):
+
+| | `main` 0.44.10 | This branch |
+|---|---|---|
+| Samples on the solver threads | 3,966 | 2,522 |
+| Network samples at rest, last 4,000 ticks | 57 % | 61 % |
+| Networks held | 0 | 0 |
+
+**Results that moved.** The ends of a coupled side's curves lie on a grid of 5 K and the step reads the plan's curve: a side's heat moves by what a curve's knots allow (its own tolerance, 0.01 K). A line
+awake at a unit's port takes its target 100 times as closely.
+
+**Tried and taken back.** (a) A quiet network's slice in one step for three: a third fewer steps, no fewer samples. (b) Slices of unequal length compared for rest (fault 39: a network between two units
+is cut into 14 s and 6 s): the shares at rest did not move, and five tests in four classes that count on such a network being solved failed.
+
+**What still keeps networks awake.** The effluent line (R-301's outlet is restated by 0.1 K when the bed is solved again), the feed line, the hydrogen line and T-301's feed never rest; eight others rest
+14 to 100 % of the time. The oil's density still creeps at 48,000 ticks, so part of this is the unit itself.
+
+**Tests:** `MovingInletCurveTest` (one curve an interval, a kept solver equal to a fresh one; what a standing mixture is asked), `ExchangerCouplingTest` (a second solver samples nothing for the same states),
+`ControlExamplesTest`. `ColumnRunTest`'s feed step measures its duties over the time its networks committed: over 2,000 ticks one of them booked 21 slices for 20, and the test read 105 W for 100.
+Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`; green on the engine thread's branch, not merged yet).
+
+**Tests of the level laws:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.
+
+## Fault 51, fixed: an outlet stopped while its network learned a new compound
+
+- **Expected:** a gas purifier whose feed brings its first 100 ppm of propane goes on giving hydrogen. **Found (measured by hydro-p2a-u300):** its product stood at 0.000 kg/s for two ticks, until the network
+  behind it was compiled again with propane in its list, and the line fell from 128 to 47 bar; in U-500 the compressor behind it then emptied its motor's store and a bed passed 420 °C. Any cut unit could do it.
+- **Built:** where the network lacks a compound of the account, `UnitCut.give` gives the newest credit in the outlet's log that the network carries, at that credit's own makeup, energy, solids and tags, and
+  no more than the account holds of each of its compounds. The new compound waits in the account. An outlet whose log says none (its first credit; a reactor's, which logs masses alone; a tower's) stands idle
+  for those ticks as before.
+- **Test:** `PurifierWorldTest.aNewCompoundLeavesTheProductRunning`: 1.980 kg/s before, at least 1.976 in every slice after; components, energy and tags close to 1e-16.
+
+## Fault 45, law kept: the bypass loop runs away when the oil doubles
+
+- **Found (measured by hydro-pc-column, run `u400o`):** with the oil of U-400 doubled in one step feed 2 reached 334 °C for a set of 274 °C and a bed 438 °C. The bypass had closed to 0.77 kg/s while the
+  beds warmed; when the feed passed its set the law waited 300 ticks for the answer to its last move and then opened by 1.2 and 3.2 kg/s only.
+- **Why (read, and seen on a model):** the effluent heats the feed that heats the beds, so the reading grows by itself. The law books that growth as the answer to its own moves, keeps a gain several times too
+  high and so moves too little.
+- **Tried on the model** (feed, exchanger, bed lag 60 to 250 s, bed heat that grows e-fold in 20 to 40 K, 72 starts each) and on the law's benches: a gain halved after an answer against the action; a wait that ends
+  early once the error has grown by 1, 1.25, 1.5 or 2 times; both; with and without the reading's extrapolation. The best forms cut the starts above 330 °C from 29 to 2 through 12 of 72, but
+
+  | Form | Levels that settle | Drifting loads, swing at the 95th percentile |
+  |---|---|---|
+  | The law | 95 % | 8.6 % |
+  | Early end of the wait | 93 % | 17.8 % |
+  | Early end at twice the error | 90 % | 9.0 % |
+  | Early end and gain halved | 68 % | 30.9 % |
+
+- **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.

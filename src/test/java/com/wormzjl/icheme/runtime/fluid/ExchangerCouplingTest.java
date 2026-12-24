@@ -627,7 +627,8 @@ class ExchangerCouplingTest {
      * {@link PassiveStepSolver#coupledCurveSamples}), printed one line per case: on the paired rig's cold side reading the
      * hot side's stream as the engine reads it ({@link ExchangerCoupling#stream}), a plain coupled side, a paired trim to an
      * outlet temperature; and both sides of the feed-effluent loop in one graph, each reading the other.
-     * A second fresh solver plans the same graph from the same inputs.
+     * The next plan on the same states, by any solver, samples none of them again ({@code SharedCurves}): the outlet's trim asks for the plain
+     * side's two and its product's, and a second fresh solver plans the same graph from the same inputs without a sample.
      */
     @Test void aSlicePlanCountsTheHeatCurvesItAsksForAndSamples() {
         var rig=lined(true,HeatUnit.Control.OFF,ExchangerBypass.SHELL_PAIRED);
@@ -652,7 +653,7 @@ class ExchangerCouplingTest {
         }
         flows[graph.pipes().indexOf(pipe(graph,COLD))]=2;
         curves("plain",graph,Map.of(side,live),flows,2,2);
-        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,3,3);
+        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,3,1);
 
         // Both sides of one exchanger in one island, each reading the other's stream from the same graph.
         var devices=new ArrayList<PhysicalFluidTopology.Device>(List.of(plain(1,0,0,0,Kind.GENERATOR),plain(110,1,0,0,Kind.PIPE),
@@ -671,8 +672,7 @@ class ExchangerCouplingTest {
         curves("loop",loopGraph,Map.of(coldSide,new ExchangerRelay.Read(hotStream,false,0,5,0),hotSide,new ExchangerRelay.Read(coldStream,false,0,5,0)),loopFlows,4,2);
     }
     /** Plans {@code graph} once on a fresh solver, prints its curve counters as {@code CURVES <label> calls=<n> samples=<n>},
-     * checks them (a paired trim's curves each have their own stream, span or pressure, so none is taken again; the loop's two
-     * sides ask for the same two curves), and checks that a second fresh solver plans every connection's control and heat law the same. */
+     * checks them (the loop's two sides ask for the same two curves), and checks that a second fresh solver plans every connection's control and heat law the same. */
     private void curves(String label,PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,long expectedCalls,long expectedSamples) {
         var solver=new PassiveStepSolver(model);
         var planned=solver.couple(graph,reads,flows,5,()->{});
@@ -680,7 +680,8 @@ class ExchangerCouplingTest {
         System.out.println("CURVES "+label+" calls="+calls+" samples="+samples);
         assertEquals(expectedCalls,calls,label+": the curves the plan asks for");
         assertEquals(expectedSamples,samples,label+": the curves it samples");
-        var again=new PassiveStepSolver(model).couple(graph,reads,flows,5,()->{});
+        var second=new PassiveStepSolver(model);var again=second.couple(graph,reads,flows,5,()->{});
+        assertEquals(0,second.coupledCurveSamples(),label+": a second solver samples nothing for the same states");
         assertEquals(planned.pipes().size(),again.pipes().size(),label);
         for(int e=0;e<planned.pipes().size();e++) {
             var a=planned.pipes().get(e);var b=again.pipes().get(e);

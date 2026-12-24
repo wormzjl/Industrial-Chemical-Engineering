@@ -357,14 +357,27 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
             return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
-        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), seconds, outletRate(p, start), true);
+        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), () -> carried(island, p, start), seconds, outletRate(p, start), true);
     }
 
     /** What the last cycle at or before {@code t} credited to outlet {@code p}; null for none in the log, or a log of masses alone (a reactor's). */
     private @Nullable Contents made(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        var moles = credit == null ? null : credit.moles();
-        return moles == null ? null : new Contents(moles, credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
+        return credit == null || credit.moles() == null ? null : credited(credit);
+    }
+
+    /** The newest credit to outlet {@code p} by {@code t} of compounds island {@code island} all carries, of those the log keeps (its last four cycles); null for none. */
+    private @Nullable Contents carried(long island, UnitPorts.Port<N> p, long t) {
+        var log = logs.get(p);
+        if (log == null) return null;
+        var model = coordinator.model(island);
+        E last = null;
+        for (var e : log) if (e.arrival() && e.start() == e.end() && e.end() <= t && e.moles() != null && PortAccounts.onIsland(model, axis, e.moles()) != null) last = e;
+        return last == null ? null : credited(last);
+    }
+
+    private Contents credited(E credit) {
+        return new Contents(credit.moles(), credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
     }
 
     /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */

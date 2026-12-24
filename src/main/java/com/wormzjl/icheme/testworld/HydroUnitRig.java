@@ -1114,11 +1114,43 @@ public class HydroUnitRig {
         return sum;
     }
 
+    /** Where the plant's hydrogen is, kg: each unit's accounts in its nozzles' order, each vessel, the lines. */
+    public String hydrogen(List<String> accounts, List<String> vessels) {
+        int h = model().components().indexOf("Hydrogen");
+        double weight = model().molecularWeights()[h], lines = 0;
+        var out = new StringBuilder("H2 kg");
+        for (var tag : accounts) {
+            long id = tools.fluidId(unit(tag));
+            var reactor = plant.world.powerTopology().reactor(id);
+            var purifier = plant.world.powerTopology().purifier(id);
+            for (var nozzle : reactor != null ? reactor.accounts() : purifier.accounts()) out.append(String.format(java.util.Locale.ROOT, " %s %.1f", tag, nozzle.account().moles()[h] * weight));
+        }
+        for (var tag : vessels) {
+            var state = state(tag);
+            double n = 0;
+            if (state != null) for (var phase : state.phaseMoles()) n += phase[h];
+            out.append(String.format(java.util.Locale.ROOT, " %s %.1f", tag, n * weight));
+        }
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            int at = plant.world.diagnosticModel(snapshot.id()).components().indexOf("Hydrogen");
+            for (var node : snapshot.graph().reservoirs()) if (at >= 0 && node.junction() && !node.empty() && !node.inventory().placeholder()) lines += node.inventory().moles()[at] * weight;
+        }
+        return out.append(String.format(java.util.Locale.ROOT, " lines %.1f", lines)).toString();
+    }
+
     /** What the lines' junctions hold in all, kg: the buffers of the network's nodes that are no vessel. */
     public double buffers() {
         double sum = 0;
-        for (var snapshot : plant.world.diagnosticSnapshots())
-            for (var node : snapshot.graph().reservoirs()) if (node.junction() && !node.empty() && !node.inventory().placeholder()) sum += node.state().mass();
+        for (var snapshot : plant.world.diagnosticSnapshots()) {
+            var mass = plant.world.diagnosticModel(snapshot.id()).molecularWeights();
+            for (var node : snapshot.graph().reservoirs()) {
+                if (!node.junction() || node.empty() || node.inventory().placeholder()) continue;
+                // the buffer is the inventory; the node's state is its fluid's properties, at a mass of its own
+                var moles = node.inventory().moles();
+                for (int c = 0; c < moles.length; c++) sum += moles[c] * mass[c];
+                sum += node.inventory().solids().massKg();
+            }
+        }
         return sum;
     }
 
@@ -1142,17 +1174,38 @@ public class HydroUnitRig {
         var model = plant.world.diagnosticModel(network);
         int tag = model.tagModel().indexOf("sulfur"), gas = model.components().indexOf("HydrogenSulfide");
         var bound = new HashMap<Long, Double>();
-        for (var b : result.tagBoundaries()) {
-            bound.merge(b.nodeId(), b.direction() * b.kg().total(tag), Double::sum);
-            var by = tagged.computeIfAbsent(b.nodeId(), id -> new HashMap<>());
-            for (int t = 0; t < b.kg().tags(); t++) by.merge(model.tagModel().tags().get(t).id(), b.direction() * b.kg().total(t), Double::sum);
-        }
+        for (var b : result.tagBoundaries()) tagged(b.nodeId(), b.direction(), b.kg(), model, tag, bound);
+        // An interval with no record of its tags, in a network that holds none, carries its cuts' own contents (as PortAccounts reads it): the feed's line.
+        if (result.tagBoundaries().isEmpty() && result.graph().reservoirs().stream().allMatch(n -> n.inventory().tags() == null)) for (var b : result.boundaries())
+            for (int way = -1; way <= 1; way += 2) {
+                double side = way;
+                tagged(b.nodeId(), way, model.tagModel().defaults(java.util.Arrays.stream(b.moles()).map(n -> Math.max(0, side * n)).toArray()), model, tag, bound);
+            }
         var free = new HashMap<Long, Double>();
         if (gas >= 0) for (var b : result.boundaries()) free.merge(b.nodeId(), b.moles()[gas] * SULFUR, Double::sum);
         rates.forEach((node, rate) -> {
             double kilograms = Math.abs(rate) * result.advancedSeconds();
             if (kilograms > 0) sulfur.put(node, new double[]{Math.abs(bound.getOrDefault(node, 0.0)) / kilograms, Math.abs(free.getOrDefault(node, 0.0)) / kilograms});
         });
+    }
+
+    private void tagged(long node, double way, com.wormzjl.icheme.science.solute.TagSet kg, FluidThermodynamics model, int sulfur, Map<Long, Double> bound) {
+        bound.merge(node, way * kg.total(sulfur), Double::sum);
+        var by = tagged.computeIfAbsent(node, id -> new HashMap<>());
+        for (int t = 0; t < kg.tags(); t++) by.merge(model.tagModel().tags().get(t).id(), way * kg.total(t), Double::sum);
+    }
+
+    /** The oil the drums {@code tags} hold, kg. */
+    public double oil(Iterable<String> tags) {
+        var mass = plant.world.model().molecularWeights();
+        double sum = 0;
+        for (var tag : tags) {
+            var state = state(tag);
+            if (state == null) continue;
+            var oil = state.phaseMoles()[0];
+            for (int c = 0; c < oil.length; c++) sum += oil[c] * mass[c];
+        }
+        return sum;
     }
 
     /** Sulfur, kg/mol. */
