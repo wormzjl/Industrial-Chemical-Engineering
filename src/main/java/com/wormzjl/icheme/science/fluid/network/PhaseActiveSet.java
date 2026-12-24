@@ -2,6 +2,7 @@ package com.wormzjl.icheme.science.fluid.network;
 
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.holdsNoFluid;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.phaseCode;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.solver.StepPhaseRules;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
@@ -85,6 +86,34 @@ final class PhaseActiveSet {
         }
         return null;
     }
+    /**
+     * On a failed Newton with nothing else to change: every two-phase junction whose rows carry the stall ({@link #STALLED} of
+     * the network's worst row at the iterate) at the flash of what the iterate gives it, at the iterate's temperature and
+     * pressure, once per junction per solve ({@code restated}); null where none is (fault 58 of batch
+     * 2026-12-23-test-world-hydroprocessing). A fitting takes its feed's state within a step, so where the first oil passes one
+     * that held hot hydrogen its split runs over orders of magnitude of the heaviest cuts: Newton, which walks the split and the
+     * mixing together, stalls on the phases' equilibrium with the amounts already near. The flash answers it at those amounts.
+     * A start only, as {@link #rootless}: the pass's rows decide the split.
+     */
+    List<FluidThermodynamics.State> stalled(StepEquations equations,double[] last,List<FluidThermodynamics.State> seeds,boolean[] restated,Runnable checkpoint) {
+        List<FluidThermodynamics.State> states;double[] rows;
+        try{states=equations.states(last);rows=equations.worstRows(last);}catch(IllegalArgumentException outsideDomain){return null;}
+        double worst=0;for(double row:rows)worst=Math.max(worst,row);
+        List<FluidThermodynamics.State> result=null;
+        for(int i=0;i<seeds.size();i++) {
+            if(restated[i]||equations.graph.reservoirs().get(i).kind()!=PassiveNetwork.NodeKind.JUNCTION||!(rows[i]>=STALLED*worst))continue;
+            var at=states.get(i);if(Integer.bitCount(FluidThermodynamics.phaseBits(at))<2)continue;
+            FluidThermodynamics.State own;
+            try{own=model.flashTP(at.temperature(),at.pressure(),PhaseLayout.totalAmounts(at),checkpoint);}
+            catch(IllegalArgumentException refused){continue;}
+            restated[i]=true;if(result==null)result=new ArrayList<>(seeds);
+            result.set(i,own.withSolidState(at.solids(),at.solidMoments()));
+        }
+        if(result!=null)SolverDiagnostics.count(SolverDiagnostics.stalledFittings);
+        return result;
+    }
+    /** The share of the network's worst row from which a junction's own rows carry a stall ({@link #stalled}). */
+    private static final double STALLED=.1;
     /**
      * The check of a failed pass's last iterate, node by node (owner decisions D28 A' and D39): the iterate with the
      * phases it empties folded, by the trace fold and the vanishing rule against the step's start (the solve's input states, {@link PassiveStepSolver.SolveConstants}),

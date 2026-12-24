@@ -262,7 +262,7 @@ public final class PortAccounts {
      * An outlet's give rate, kg/s: what the last cycle produced, {@code produced} kg/s, times the account's fill against its
      * aim, clamp({@code held}/{@code aim}, 0, 2) with {@code held} and {@code aim} in kg, and never more than {@code cap}
      * kg/s (what the account holds over the slice). {@code cap} where there is no aim. A column's outlet aims at half its
-     * buffer ({@code ColumnOperation.outletPlan}); a cut unit's outlet has its own law ({@code LoggedUnitCut.outletRate}).
+     * buffer ({@code ColumnOperation.outletPlan}); a cut unit's outlet has its own law ({@code UnitCut.outflow}).
      */
     public static double outletRate(double produced,double held,double aim,double cap) {
         double rate=cap;

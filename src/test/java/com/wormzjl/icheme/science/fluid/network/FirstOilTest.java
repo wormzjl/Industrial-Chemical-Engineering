@@ -67,4 +67,31 @@ class FirstOilTest extends PortFixture {
             ConservationAssertions.energy(ownedEnergy(graph),ownedEnergy(result.graph()),energy,energyTurnover);
         }
     }
+
+    /**
+     * Fault 58: where Newton stalls on the phases of a fitting, the next pass starts it from the flash of what the iterate gave
+     * it. R-502's first oil passed hot hydrogen fittings at their dew point and stalled at every step over 0.5 s, 45 s of solving
+     * in all. The stall is stated here, by the split of two fittings moved off a solved step's.
+     */
+    @Test void aFittingNewtonStalledOnStartsFromItsOwnFlash() {
+        var graph=line(.05);var solver=new PassiveStepSolver(model);var seeds=solver.solve(graph,18.8,NOOP).states();
+        var equations=solver.acceptedEquations();double[] x=solver.acceptedPoint().clone();var stalled=new int[]{2,3};
+        for(int node:stalled) {
+            var layout=equations.layout[node];assertEquals(PassiveNetwork.NodeKind.JUNCTION,graph.reservoirs().get(node).kind());
+            for(int local=0;local<layout.size();local++)if(layout.ratioComponent(local)==index("crude_pc06"))x[equations.offsets[node]+local]+=2;
+        }
+        double[] rows=equations.worstRows(x);
+        for(int node:stalled)assertTrue(rows[node]>1,"node "+node+" stands off its equilibrium: "+rows[node]);
+        var restated=new boolean[graph.reservoirs().size()];
+        var next=solver.phaseSet.stalled(equations,x,seeds,restated,NOOP);assertNotNull(next,"two fittings to start again");
+        var at=equations.states(x);
+        for(int i=0;i<seeds.size();i++) {
+            boolean moved=i==stalled[0]||i==stalled[1];assertEquals(moved,restated[i],"node "+i);
+            if(!moved){assertSame(seeds.get(i),next.get(i),"node "+i);continue;}
+            double[] held=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(at.get(i)),own=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(next.get(i));
+            assertArrayEquals(held,own,1e-9*Arrays.stream(held).sum(),"node "+i+" holds what the iterate gave it");
+            assertArrayEquals(model.flashTP(at.get(i).temperature(),at.get(i).pressure(),held,NOOP).vaporAmounts(),next.get(i).vaporAmounts(),"node "+i+" stands at its flash");
+        }
+        assertNull(solver.phaseSet.stalled(equations,x,seeds,restated,NOOP),"once per fitting and solve");
+    }
 }

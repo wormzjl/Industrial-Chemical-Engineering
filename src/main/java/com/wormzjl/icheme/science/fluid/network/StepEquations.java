@@ -1268,6 +1268,12 @@ final class StepEquations implements SparseNewton.Equations {
             if(evaluated(failed))return f;
         }
     }
+    /** Each node's largest row at {@code x}, times its weight; 0 for a node without unknowns. */
+    double[] worstRows(double[] x) {
+        var f=residual(x);var worst=new double[layout.length];
+        for(int i=0;i<layout.length;i++)if(layout[i]!=null)for(int r=offsets[i],end=r+layout[i].size();r<end;r++)worst[i]=Math.max(worst[i],(rowWeights==null?1:rowWeights[r])*Math.abs(f[r]));
+        return worst;
+    }
     /** The largest row, each times its {@link #rowWeights} weight. */
     @Override public double residualNorm(double[] residual) {
         if(rowWeights==null)return SparseNewton.Equations.super.residualNorm(residual);

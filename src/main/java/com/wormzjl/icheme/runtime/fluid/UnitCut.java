@@ -211,13 +211,15 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         var older = made == null || !(out.keep > 0) ? c : less(c, made, out.keep);
         // Hardly anything but the newest left, over a cycle's last ticks: what the line drifted would show in it. The account as it is.
         if (!(mass(older.moles) > LEFT * whole)) older = c;
-        double m = older == c ? whole : covers(c, older) * mass(older.moles);
+        if (older != c) older = covered(c, older);
+        double m = mass(older.moles);
         double most = m / seconds * PortAccounts.TAKE_MARGIN, target = Math.min(most, rate), taken = asked ? target * seconds / m : 1;
         var plan = makeup(island, node, older, target, most, taken);
         if (plan == null) {
             growth.add(device);
-            var before = carried.get();
-            double held = before == null ? 0 : covers(c, before) * mass(before.moles);
+            var last = carried.get();
+            var before = last == null ? null : covered(c, last);
+            double held = before == null ? 0 : mass(before.moles);
             if (!(held > TRACE_KG)) return PortAccounts.idle(node, node.id());
             most = held / seconds * PortAccounts.TAKE_MARGIN;
             target = Math.min(most, rate);
@@ -266,6 +268,24 @@ abstract class UnitCut implements IslandCoordinator.Ports {
         for (double n : part.moles) dust += PortPlan.DUST * n;
         for (int i = 0; i < c.moles.length; i++) if (part.moles[i] > dust) times = Math.min(times, c.moles[i] / part.moles[i]);
         return Double.isFinite(times) ? times : 0;
+    }
+
+    /**
+     * The most of {@code part} that account {@code c} covers ({@link #covers}), and of no compound or tag more than it holds: the dust the count
+     * leaves aside is given as far as it is there. A plan states this amount, so its {@link PortPlan#taken} is a share of what the port may give.
+     */
+    private Contents covered(Contents c, Contents part) {
+        double times = covers(c, part);
+        var moles = part.moles.clone();
+        for (int i = 0; i < moles.length; i++) moles[i] = Math.min(times * moles[i], c.moles[i]);
+        TagSet with = part.tags;
+        if (with != null && c.tags != null) {
+            var kg = with.kg();
+            var holds = c.tags.kg();
+            for (int q = 0; q < kg.length; q++) for (int i = 0; i < kg[q].length; i++) kg[q][i] = tags.accountAt(q) ? times * kg[q][i] : Math.min(times * kg[q][i], holds[q][i]);
+            with = tags.adopt(kg);
+        }
+        return new Contents(moles, times * part.energy, part.solids.scale(times), with);
     }
 
     /** Account {@code c} less {@code share} of {@code part}, which came into it, no part below none. */
