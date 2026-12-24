@@ -332,7 +332,7 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** The feed's share the start runs the beds in at; the overhead drum's level P-402 starts at, percent. */
     static final double START_SHARE = .5, PUMP_START = 35;
     /** The oil's shares on the way up, an eighth of the feed a step, and the bypass's flow on hand at each, kg/s: what holds feed 2 near its set (measured). */
-    private static final double[] OIL_SHARES = {START_SHARE, .625, .75, .875, 1}, HAND_BYPASS = {4, 14.5, 19, 21.5, 24.6};
+    private static final double[] OIL_SHARES = {START_SHARE, .625, .75, .875, 1}, HAND_BYPASS = {10, 14.5, 19, 21.5, 24.6};
     /** Online ticks feed 2 and the charge stay in range before the start goes on, and those the loop may take to bring feed 2 to its set. */
     private static final int STANDING = 600, SETTLING = 24000;
     /** Online ticks without the reactor's hydrogen that stop the oil: three of the reactor's cycles, so that one short reading does not. */
