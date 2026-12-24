@@ -21,11 +21,12 @@ import java.util.Set;
  * rest and a controller's valve at its page's own set, until the first dispatch sets them. Filled on that graph, a loop saw no
  * reactor, boiler or compressor giving anything at any edit: a side line switched on again filled its tee with its own fluid,
  * 625 kg of water where 0.05 kg stood. So the fill reads each outlet port's fluid, and the law of each device the edit leaves
- * alone, as they last ran; of a device it does change, only the flow the engine sets. A compiled exchanger side has its wall at
+ * alone, as they last ran; of a device it does change, only the flow the engine sets. An inlet port stands where its unit last put
+ * it, a reactor's at its outlet set and its bed's drop, unless the edit changes that unit. A compiled exchanger side has its wall at
  * the air's temperature: filled on that, every line behind an exchanger stood cold after any edit, a tonne of feed at 39 °C for
  * 313. So a side is read on its last wall, a coil or a cooler on what it was last given. The compiled graph keeps its own
- * boundaries and laws; only its junctions come back filled ({@link ExchangerCoupling#withLastWalls} gives a side the wall its
- * first slice starts from). A device the edit touches, or one that never ran, starts as the facts state it, as before.
+ * boundaries and laws; its junctions come back filled, and each side with its last wall, against which its first slice gives what
+ * the slice before gave (fault 44). A device the edit touches, or one that never ran, starts as the facts state it, as before.
  */
 final class RanPlans {
     private RanPlans() {
@@ -42,7 +43,12 @@ final class RanPlans {
         if (seen == built) return minted;
         var nodes = new ArrayList<PassiveNetwork.Reservoir>(built.reservoirs().size());
         for (int i = 0; i < built.reservoirs().size(); i++) nodes.add((built.reservoirs().get(i).junction() ? minted : built).reservoirs().get(i));
-        return new PassiveNetwork(nodes, built.pipes(), built.scheduledTransfers());
+        var pipes = new ArrayList<PassiveNetwork.Pipe>(built.pipes().size());
+        for (int e = 0; e < built.pipes().size(); e++) {
+            var pipe = built.pipes().get(e);
+            pipes.add(pipe.heat() instanceof HeatSide side && seen.pipes().get(e).heat() instanceof HeatSide ran && ran != side ? pipe.withHeat(side.withInputs(ran.wall(), side.bypass(), side.giveBack(), side.active(), side.limit())) : pipe);
+        }
+        return new PassiveNetwork(nodes, pipes, built.scheduledTransfers());
     }
 
     /** {@code built} as {@code originals} last ran it; {@code built} itself where nothing of it ran on another law. */
@@ -52,7 +58,8 @@ final class RanPlans {
         var heats = new HashMap<Long, HeatLaw>();
         for (var original : originals) {
             for (var node : original.graph.reservoirs())
-                if (node.kind() == PassiveNetwork.NodeKind.GENERATOR && UnitPorts.owner(node.id()) != 0 && listed(node, original.model, own)) ports.put(node.id(), IslandSets.node(node, original.model, own));
+                if (UnitPorts.owner(node.id()) != 0 && (node.kind() == PassiveNetwork.NodeKind.GENERATOR || node.kind() == PassiveNetwork.NodeKind.VOID && !edited.contains(UnitPorts.owner(node.id())))
+                        && listed(node, original.model, own)) ports.put(node.id(), IslandSets.node(node, original.model, own));
             for (var pipe : original.graph.pipes()) if (!(pipe.control() instanceof FlowControl.Passive)) laws.putIfAbsent(place(original.graph, pipe), pipe.control());
             for (var pipe : original.graph.pipes()) if (pipe.heat() != null) heats.put(pipe.id(), pipe.heat());
         }

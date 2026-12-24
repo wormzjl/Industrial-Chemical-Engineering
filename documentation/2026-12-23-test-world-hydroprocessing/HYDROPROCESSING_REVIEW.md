@@ -1455,8 +1455,10 @@ same, and with a film of 5,000 W/m2K against that wall it gave all it holds down
 Tests: `ExchangerRelayTest.aSideWhoseFlowIsNotKnownGivesWhatItGaveBefore`, and `thePlanMovesNothingWithoutFlowAndGivesBackWithinTheInlets`, which stated the old wall and states the new one.
 
 **Second half: every edit lost the wall** (read, then measured). An edit, also of a set point, rebuilds the networks, and a rebuilt law stood with its wall at the air's 25 °C. Right after the heater's set point was raised feed 2 read 85 °C for 274;
-the charge fell to 274 °C for 306 and the bypass's loop answered the dip. `ExchangerCoupling.withLastWalls` now gives a rebuilt side the wall of its last record, where its partner and its cells are the same.
-Test: `ExchangerCouplingTest.anEditOfBothNetworksLeavesTheOutletsWhereTheyStood` (both outlets within 1 K over the first 20 ticks).
+the charge fell to 274 °C for 306 and the bypass's loop answered the dip. The balance that fills the new network's lines read the cold wall too: at U-500 the oil behind E-501 stood at 39 °C for 313 after an edit of P-501, and was washed out over 400 ticks.
+**Final form:** `RanPlans.mint` puts each side on its last wall for the fill and gives it that wall for its first slice, where its partner and its cells are the same. One place: every replacement of a network is made by the registry, which fills it there (read).
+The first form, `ExchangerCoupling.withLastWalls` (`c3af84b6b`), gave the wall after the fill and is gone. Through the same edit at U-500 the charge now stays at 310 °C or above, for 244.
+Tests: `ExchangerCouplingTest.anEditOfBothNetworksLeavesTheOutletsWhereTheyStood` (both networks edited through the registry: both outlets within 1 K over the next 200 ticks), `RanPlansTest.theLineBehindAnExchangerStaysHot`.
 
 ## P5. U-400's plant in the game
 
@@ -1695,8 +1697,10 @@ gas. Through the same step D-501 stays at 131.01 bar and the boot at 1.79 kg/s.
   D-502 goes from 4.2 to 17.4 ppm of organic nitrogen. The heat missing is some 540 MJ.
 - **Cause (measured):** a compile builds an exchanger's side with its wall at 25 °C. The balance that fills the fittings of a rebuilt network read that wall. From the second slice on, the wall was right again.
 - **Built:** the fill reads each side on its last wall and bypass, without the heat it was giving back; a coil or a cooler on what it was last given. A side whose facts the
-  edit changes keeps only its wall. The rebuilt side's own first wall is `c3af84b6b`'s (fault 36), found on U-400 at the same time.
+  edit changes keeps only its wall. The rebuilt side starts from the same wall. This is the second half of fault 44, found on U-400 at the same time.
 - **After:** through the same edit the charge stays at 310 °C or above; the flush ends at tick 30,919 for 36,287. Test: `RanPlansTest.theLineBehindAnExchangerStaysHot`.
+- **An inlet port** of a unit counts too: the fill sees the pressure its unit last put on it (a reactor's stands at its outlet set and its bed's drop, up to 1 bar over the facts), unless the edit changes
+  that unit. Test: `RanPlansTest.theFillSeesAnInletPortAtItsLastPressure`. The port rounds its drop anew on its first slice; that stays.
 - **On U-400 too** (measured there, `c3af84b6b`): its feed left the exchanger at 85 °C for 274 after each edited set.
 
 ### Faults this start found in the engine, fixed by other threads

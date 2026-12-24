@@ -112,7 +112,7 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
   island can certify.
 - **A still or stopped partner** gives an active share of 0: the side's cells move nothing and it keeps its wall. A side
   whose own flow is unknown (its network just rebuilt) or still keeps its last wall, held between the two inlet temperatures. An edit
-  rebuilds the law, and `ExchangerCoupling.withLastWalls` gives it the wall of the side's last record.
+  rebuilds the law, and `RanPlans.mint` gives it its last wall, on which it also fills the lines behind it.
 - **The partner's contents**: `Partner.particles` is its donor node's particle vector on the partner's model
   (`ExchangerCoupling.stream`), so both islands rate one exchanger on the same liquid films; a short-built `Partner` and a
   pool read the default (`particlesOn`). A vector moved by more than 1 % wakes the certified reader as a moved temperature
