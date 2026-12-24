@@ -123,8 +123,11 @@ public class HydroUnitRig {
         }
     }
 
-    /** A trip: automated shutoff valve {@code shutoff} shuts for good once the flow read on the pipe {@code meter} falls under {@code low}, kg/s, while it is armed; from a controller box called {@code title}. */
-    private record Trip(String title, String shutoff, BlockPos meter, double low, BlockPos box) {
+    /**
+     * A trip: automated shutoff valve {@code shutoff} shuts for good once the flow read on the pipe {@code meter} falls under {@code low}, kg/s, while it is armed; from a controller box called
+     * {@code title}. With a fired heater {@code heater} it holds that coil at {@code outlet}, K, and puts it out too.
+     */
+    private record Trip(String title, String shutoff, BlockPos meter, double low, BlockPos box, @Nullable String heater, java.util.function.DoubleSupplier outlet) {
         String reading() {
             return shutoff + " flow";
         }
@@ -634,16 +637,30 @@ public class HydroUnitRig {
      * shut. Off, the valve stands open; on by {@link #arm}.
      */
     public void trip(String title, String shutoff, String line, double low, int x, int z) {
+        trip(title, shutoff, line, low, x, z, null, () -> 0);
+    }
+
+    /** {@link #trip} that also puts the fired heater {@code heater} out, which it holds at {@code outlet}, K, while it is armed ({@link ControlExamples#burnerTrip}). */
+    public void trip(String title, String shutoff, String line, double low, int x, int z, @Nullable String heater, java.util.function.DoubleSupplier outlet) {
         if (title.length() > com.wormzjl.icheme.science.equipment.DeviceName.MAX) throw new IllegalArgumentException("A longer title than a box holds: " + title);
         if (valves.get(shutoff).duty() != Duty.SHUTOFF) throw new IllegalArgumentException(shutoff + " is no shutoff valve");
         var path = lines.get(line);
         for (int i = path.size() - 2; i >= 1; i--) {
             if (!clear(path, i) || !open(path, i)) continue;
             tees.add(path.get(i));
-            trips.add(new Trip(title, shutoff, path.get(i), low, box(x, z)));
+            trips.add(new Trip(title, shutoff, path.get(i), low, box(x, z), heater, outlet));
             return;
         }
         throw new IllegalStateException("No clear pipe for a flowmeter on " + line);
+    }
+
+    /** The radiant coil of fired heater {@code heater}. */
+    private long coil(String heater) {
+        var vessel = unit(heater);
+        var sides = com.wormzjl.icheme.science.equipment.HeatSides.of(vessel.shape());
+        var ids = com.wormzjl.icheme.world.level.block.EquipmentStructure.sideIdentities(plant.level, vessel);
+        for (int i = 0; i < sides.size(); i++) if (sides.get(i).side() == com.wormzjl.icheme.science.equipment.HeatSides.Side.RADIANT) return ids[i];
+        throw new IllegalArgumentException(heater + " has no radiant coil");
     }
 
     /** The trips of {@link #trip}, armed or not: an operator's switch, whose off also resets them. */
@@ -654,7 +671,9 @@ public class HydroUnitRig {
             var reading = plant.world.instrumentPipeReading(tools.id(t.meter()));
             double low = reading != null && reading.massFlow() < 0 ? -t.low() : t.low();
             com.wormzjl.icheme.IChemE.LOGGER.info("hydro_unit_trip shutoff={} reads={} kg/s low={} armed={}", t.shutoff(), reading == null ? Double.NaN : reading.massFlow(), low, on);
-            var draft = ControlExamples.trip(readings.get(t.reading()), tools.id(valves.get(t.shutoff()).at()), low, on);
+            long valve = tools.id(valves.get(t.shutoff()).at());
+            var draft = on && t.heater() != null ? ControlExamples.burnerTrip(readings.get(t.reading()), valve, low, coil(t.heater()), t.outlet().getAsDouble())
+                    : ControlExamples.trip(readings.get(t.reading()), valve, low, on);
             YardKit.program(plant.world, panel.identity(), ControlExamples.programFacts(draft, true), t.title());
         }
     }
@@ -861,7 +880,11 @@ public class HydroUnitRig {
         for (var c : cascades) if (!wired(c.reading(), c.probe(), valves.get(c.valve()).at(), c.box())) return false;
         for (var r : refills)
             if (!wired(r.pressure(), unit(r.drum()).controller(), r.meter(), unit(r.compressor()).controller(), valves.get(r.valve()).at(), r.box())) return false;
-        for (var t : trips) if (!wired(t.reading(), t.meter(), valves.get(t.shutoff()).at(), t.box())) return false;
+        for (var t : trips) {
+            var hosts = new ArrayList<>(List.of(t.meter(), valves.get(t.shutoff()).at(), t.box()));
+            if (t.heater() != null) hosts.add(unit(t.heater()).controller());
+            if (!wired(t.reading(), hosts.toArray(BlockPos[]::new))) return false;
+        }
         for (var k : interlocks) {
             var driver = plant.world.shafts().driverOf(tools.fluidId(unit(k.pump())));
             if (!wired(k.reading(), driver == null ? null : tools.drivePort(driver.id()), k.pump() + "'s drive", k.meter(), k.box())) return false;

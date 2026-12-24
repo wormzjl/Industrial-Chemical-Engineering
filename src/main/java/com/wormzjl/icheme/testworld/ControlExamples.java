@@ -957,6 +957,26 @@ public final class ControlExamples {
         return new ProgramDraft(true, nodes, wires);
     }
 
+    /** An outlet no gas preheated by its own effluent stands under, K: a coil set to it fires nothing. */
+    static final double COIL_OUT = 373.15;
+
+    /**
+     * {@link #trip}, armed, that also puts a fired heater out: it holds the coil {@code coil} at {@code outlet}, K, and once it has tripped at {@link #COIL_OUT}. The
+     * shutoff valve alone leaves the burners the heater's own fuel store, a minute of full fire: a gas that wants a quarter of it stays hot for four.
+     */
+    static ProgramDraft burnerTrip(UUID flow, long valve, double low, long coil, double outlet) {
+        var trip = trip(flow, valve, low, true);
+        var out = ControlOutput.of(coil, ControlOutput.Kind.HEAT_OUTLET);
+        var nodes = new java.util.ArrayList<>(trip.nodes());
+        nodes.add(new ProgramDraft.Node(new Block.Constant("coil_out", Dimension.TEMPERATURE, COIL_OUT), 230, 120, null));
+        nodes.add(new ProgramDraft.Node(new Block.Constant("coil_set", Dimension.TEMPERATURE, outlet), 230, 170, null));
+        nodes.add(new ProgramDraft.Node(new Block.Select("holds"), 340, 120, null));
+        nodes.add(new ProgramDraft.Node(new Block.Handle("coil", out.id(), Block.Handle.Fail.HOLD, 0), 440, 132, out));
+        var wires = new java.util.ArrayList<>(trip.wires());
+        wires.addAll(List.of(new Wire("tripped", 0, "holds", 0), new Wire("coil_out", 0, "holds", 1), new Wire("coil_set", 0, "holds", 2), new Wire("holds", 0, "coil", 0)));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
     /**
      * What a make-up gas program works with. The gas a loop lacks is made good over {@code seconds}: what its compressor lacks in flow, m³/s, times the
      * suction's density and the loop's hold-up in seconds of flow; and over {@link #settling} what its drum lacks in pressure times the loop's kilograms a pascal.
