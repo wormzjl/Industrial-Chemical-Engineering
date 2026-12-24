@@ -1513,7 +1513,7 @@ exchanger the answer comes two scans later: a slow swing of the cascade.
 
 ### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
 
-**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in two runs of four. Form R waits for the owner (D46).**
+**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in two runs of four. Built is form V, with which it passed twice ("Fault 9, form V").**
 
 One tree (`494ede779`: the batch head `bc19cd015` and this rig), one run each, form R the only difference:
 
@@ -1751,7 +1751,7 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
 
 - **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.
 
-## Fault 9, form V: a fitting holds no more than its volume takes (on `claude/hydro-fitting-volume`; changes the owner's D46)
+## Fault 9, form V: a fitting holds no more than its volume takes (owner's yes of 2026-12-24; changes D46)
 
 - **Expected:** with the oil stopped the loop's drum stays at 47 bar: the lines that held oil fill with hydrogen at 46 bar, a hundredth of the oil's mass. **Found:** 34.2 bar after 30 s. A fitting's mass was fixed when it was
   sized (D46), so it took as many kilograms of hydrogen as it had held of oil. In U-400 the lines' hydrogen rose from 104 to 382 kg of the loop's 970, K-401's suction fell from 137 to 77 bar and the recycle stopped.
