@@ -1494,28 +1494,34 @@ exchanger the answer comes two scans later: a slow swing of the cascade.
 
 ### U-400 whole after faults 34, 35 and 44 (2026-12-24, measured)
 
-**It passes whole, with fault 9's form R, on a scratch tree: this branch, the engine thread's branch up to `272a67929`, and form R. Form R waits for the owner (D46).**
+**The start and the stand pass on fresh and on 1,000 h old catalyst on the batch's engine. The feed outage passes with fault 9's form R; without it, it passed in one run of three. Form R waits for the owner (D46).**
 
-| Same tree | Without form R | With form R |
+One tree (`494ede779`: the batch head `bc19cd015` and this rig), one run each, form R the only difference:
+
+| | Without form R | With form R |
 |---|---|---|
-| Start and 6 steady reports | pass, steady from tick 38,382 | pass, steady from tick 37,982 |
-| Hydrogen loop after the oil goes off | not back after 24,000 ticks; K-401 at 0.019 m3/s of 0.198 | on its full flow after 1,400 ticks |
-| Oil back, then 3 good reports in a row | not reached | oil back after 1,900 ticks; stands 7,200 ticks later |
+| Start and stand | pass, steady from tick 34,382 | pass, steady from tick 34,482 |
+| Hydrogen loop after the oil goes off | not back after 24,000 ticks: K-401 surges and trips, the lines hold 750 kg of hydrogen | K-401 on its full flow after 1,500 ticks |
+| Oil back, then 3 good reports in a row | not reached | oil back after 2,000 ticks; stands 9,000 ticks later |
 | Lowest D-402 in the outage | 137.5 bar | 137.5 bar |
-| Hottest bed, D-401, D-403, D-404 at any time | 403 °C, 318 °C, 6.00, 6.00 bar (up to the outage) | 406 °C, 332 °C, 6.00, 6.00 bar |
+| Hottest bed, D-401, D-403, D-404 at any time | 403 °C, 319 °C, 6.00, 6.00 bar | 405 °C, 320 °C, 6.00, 6.00 bar |
 
-Last reports of the passing run, before the outage and after the oil's return: sulfur removed 95.9 and 95.1 %, vanadium 78.7 and 78.9 %, oils of the feed 95.3 and 95.8 % (the coke is counted with them, as above), hydrogen sulfide in the
-fuel oil 2.4 and 2.3 ppm, in the gas 0.002 %.
+All outage runs with the rig's interlock, on three trees: without form R the loop came back in 1 of 3 (after 4,500 ticks; the other two never), with form R in 2 of 2.
 
-- **Start.** The oil goes from half to all in eighths, each once feed 2 is within 10 K of its set. In one jump feed 2 dipped to 204 °C, its loop shut the bypass on the dip and came back too late: a bed ran to 438 °C.
-- **At rest** the bypass stands at 23.8 to 24.6 kg/s with its cascade on the full range of 0 to 31 (`narrow` is gone), and feed 2 holds 274 °C within 1 K.
-- **Open: the loop after a disturbance (fault 45).** Near its set `SearchLaw` reads -6 to -10 K per kg/s. After the oil's steps it held -50 for 2,400 ticks with feed 2 some 30 K too hot; after the outage it held -33, and feed 2 stood at 254 °C for more than
-  5,000 ticks. A feed/effluent exchanger feeds its heat back, so a reading can go on rising after a move that should cool it; the law drops an answer against its action and keeps its gain. The marks do not cover feed 2, so the review passes all the same.
+**Aged catalyst** (`review-hydro-residue-aged`, without form R): passes, steady from tick 29,082; hottest bed 402 °C, D-401 329 °C. Sulfur removed 94.4 to 95.7 %, oils of the feed 98.6 to 99.1 %. **Vanadium removed is 71.6 to 76.3 % for a mark of 75 %**: 9 of 13 reports
+miss it by up to 3.4 points, and the pass is three good ones in a row. Fresh catalyst takes some 3,000 ticks from 67 % to its mark.
+
+- **The oil comes up with E-401's bypass on hand** (4, 14.5, 19, 21.5 and 24.6 kg/s at 50, 62.5, 75, 87.5 and 100 % of the oil), each step once feed 2 has stood within 25 K for 600 ticks. Then the loop takes over and brings feed 2 to 274 °C, where the bypass
+  stands at 23.9 to 24.6 kg/s, 26.1 on old catalyst. The start's hottest bed is 402 to 403 °C.
+- **Why on hand (fault 45).** More oil cools feed 2 by some 50 °C for 600 ticks and warms it after. The loop took the dip for its own answer, shut the bypass and came back too late. With the oil in one jump, in eighths, and in eighths that wait for a
+  standing feed 2, beds ran to 438, 420, 430, 421 and 421 °C in five starts, while others of the same form passed. Logged: near its set the law reads -6 to -10 K per kg/s; after the oil's steps it held -50 for 2,400 ticks with feed 2 some 30 K too hot.
+- **Taking over.** `SearchLaw` starts in the middle of its range, not where its valve stands. The rig gives it a range centred on the hand setting first (`HydroUnitRig.takeOver`), then 0 to 27. A player who switches such a loop on gets the jump.
+- **The range ends at 27 kg/s,** what the valve passes wide open (27 to 29). With 31 the loop had to come back through flows that move nothing: feed 2 stood 16 to 20 K low for 4,000 ticks.
 - **Interlock.** The oil returns once the loop has given its hydrogen for 600 ticks. One tick's surge let it back before, and a bed ran to 425 °C.
-- **Regression found.** `e83fbe4bf` stops K-401 at the first oil (2,397 kW, then trips) and a bed runs to 431 °C; `272a67929` does not. With the engine thread.
-- **Aged catalyst** (`review-hydro-residue-aged`, the same tree with form R, the inlet 8 K under the sheet's): passes. It stands from tick 28,482; five reports, the last three good: sulfur removed 95.4 to 95.8 %, vanadium 75.1 to 76.4 %, oils of
-  the feed 98.5 to 99.0 %; the hottest bed 404 °C and D-401 330 °C at any time. The first two reports miss on vanadium alone, 73.0 and 73.5 %, as the start's oil washes out.
-- **Picks** of this branch since `699256d14`: 847 names, 4,011 tests, 2 failed, both red before (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
+- **`e83fbe4bf`** stopped K-401 at the first oil when it was merged alone; on the batch head it does not. Which later commit cures it was not traced.
+- **Picks:** since `699256d14`, 847 names, 4,011 tests; since `c3af84b6b`, 601 names, 2,836 tests: only the two known reds failed
+  (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`). The rig's last form, since the merge
+  `ed76b2f3b`: 35 names, all pass. The merge itself was not picked.
 
 ## P6. U-500's plant in the game (first item: it stands, joins and is cabled)
 
