@@ -50,6 +50,18 @@ OIL OFF: NO HYDROGEN; OIL OFF: DRUM HIGH; OIL OFF: BED HOT; FUEL OFF: NO OIL; a 
 
 That gate is for the alarms these programs raise. The equipment's own low alarms stand while a plant comes up, as on a real board (*measured* in the column world): the crude column's LOW_FEED for 4 minutes of play while the desalter fills, the boilers' BOIL_DRY and LEVEL_LOW for 30 s. The engine does not gate them; a boiler's level alarm is the owner's decision of 2026-12-10.
 
+## The column test world (built, `UnitPermissives`)
+
+| Machine | What protects it | Set |
+|---|---|---|
+| Cooling water circulation pump | its box, on the tower's basin | runs over 60 %, stops under 50 %; CIRCULATION OFF: BASIN LOW |
+| Crude charge pump, wash pump, vacuum unit's charge pump | a box each, on the pump's own flow (new). Their suctions are open supplies and cannot run empty; without the box a shut line downstream leaves them dead-headed, which the engine only shows as LOW FLOW and wears | stops after 120 s under a tenth of the design flow, stands 300 s, tries again (*choice*); PUMP OFF: NO FLOW |
+| Reflux, pumparound and product pumps of both columns (10) | the column: it books their flows, no suction runs empty | none needed |
+| H-101's two, the startup heater H-102, the vacuum heater H-201 | the engine: fire follows the coil's flow and goes out on a still one | none needed |
+| Desalter | an alarm only: it holds its set pressure from the first gram, so a pressure alarm could never sound; its temperature does | DESALTER COLD under 105 °C once it has been over 110 °C |
+
+Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEAM, COOLING_LIMITED, BLOCKED) and the boilers' low level are the equipment's own channels.
+
 ## Left out, and why
 
 - **Quench on the bed's temperature.** Real units have it. Here the quench comes from the same gas: 0.09 kg/s more on U-400 cools a bed by some 4 K and then trips the oil on its hydrogen mark (*computed*). It needs a larger recycle, not a loop.
