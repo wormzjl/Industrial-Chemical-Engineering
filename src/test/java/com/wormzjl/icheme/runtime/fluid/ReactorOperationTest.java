@@ -454,6 +454,8 @@ class ReactorOperationTest {
         for (int k = 0; k < 20 && op.shown(rig.id()).feedKilogramsPerSecond() == 0; k++) cycles(rig, 1);
         var shown = op.shown(rig.id());
         assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING) && !shown.converting(), "the oil passes and waits: " + shown);
+        assertNotNull(shown.readings(), "its thermowells read what passes");
+        for (double well : shown.readings().wellKelvin()) assertTrue(well > 500 && well < 700, "a well in oil at the intake's temperature: " + well);
         cycles(rig, 3);
         assertEquals(1, counting.asked, "one table");
         shown = op.shown(rig.id());
