@@ -111,7 +111,7 @@ final class ReactionTestWorldTest {
     @Test
     void everyTextIsInEnglish() throws IOException {
         var english = read(ENGLISH).getAsJsonObject();
-        var keys = new ArrayList<>(List.of("generator.icheme.reaction_test", ReactionTestWorld.MESSAGES + "started", ReactionTestWorld.MESSAGES + "stopped", ReactionTestWorld.MESSAGES + "unfinished"));
+        var keys = new ArrayList<>(List.of("generator.icheme.reaction_test", ReactionTestWorld.MESSAGES + "started", ReactionTestWorld.MESSAGES + "stopped", ReactionTestWorld.MESSAGES + "closed"));
         for (var unit : ReactionTestWorld.UNITS) keys.add(unit.title());
         for (var key : keys) assertTrue(english.has(key), key);
     }
@@ -120,38 +120,23 @@ final class ReactionTestWorldTest {
     void theFlagSurvivesASaveAndALoad() {
         var flag = new ReactionTestWorld.Flag();
         flag.built = true;
-        flag.started.addAll(List.of("U-300", "U-500"));
         flag.chunks = new long[] {3, -7, 1L << 40};
         var read = ReactionTestWorld.Flag.load(flag.save(new CompoundTag(), null), null);
         assertTrue(read.built);
-        assertEquals(flag.started, read.started);
         assertArrayEquals(flag.chunks, read.chunks);
         var empty = ReactionTestWorld.Flag.load(new ReactionTestWorld.Flag().save(new CompoundTag(), null), null);
         assertFalse(empty.built);
-        assertTrue(empty.started.isEmpty());
         assertEquals(0, empty.chunks.length);
     }
 
     @Test
     void aNewerFlagReadsAsBuiltAndNothingElse() {
         var flag = new ReactionTestWorld.Flag();
-        flag.started.add("U-300");
         flag.chunks = new long[] {5};
         var tag = flag.save(new CompoundTag(), null);
         tag.putInt("format", ReactionTestWorld.FORMAT + 1);
         var read = ReactionTestWorld.Flag.load(tag, null);
         assertTrue(read.built);
-        assertTrue(read.started.isEmpty());
         assertEquals(0, read.chunks.length);
-        assertEquals(List.of(), ReactionTestWorld.unfinished(read, name -> false), "it does not say which units started");
-    }
-
-    @Test
-    void aUnitThatNeitherStartedNorIsAtItIsUnfinished() {
-        var flag = new ReactionTestWorld.Flag();
-        assertEquals(List.of(), ReactionTestWorld.unfinished(flag, name -> false), "nothing built");
-        flag.built = true;
-        flag.started.add("U-300");
-        assertEquals(List.of("U-400"), ReactionTestWorld.unfinished(flag, "U-500"::equals).stream().map(ReactionTestWorld.Unit::name).toList());
     }
 }

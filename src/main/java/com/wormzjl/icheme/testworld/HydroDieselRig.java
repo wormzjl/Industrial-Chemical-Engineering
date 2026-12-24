@@ -75,8 +75,8 @@ public final class HydroDieselRig extends HydroUnitRig {
      * frame's torque goes with its pressures, not its speed: the plan's 160 kW at 800 rpm gave 95 kW at 478 rpm, and stalled.
      */
     static final double COMPRESSOR_KILOWATTS = 160, COMPRESSOR_SPEED = 480;
-    /** The levels' sets, percent of the drum's height; the water's in the boot, percent of the boot's depth. */
-    public static final double LEVEL = 50;
+    /** The drums' levels, percent of their height, a minute or two of the oil: the drums stand in series, and each fills to its set before the next gets any. The water's in the boot, percent of its depth. */
+    public static final double LEVEL = 25, BOOT_LEVEL = 50;
     /** The loop's oil where no stripper takes it. */
     public static final String LOOP_OIL = "LOOP OIL";
     /** T-301's stripping steam and its products, by their lines' names on the column's rig: gas, naphtha, water and the unit's diesel. */
@@ -212,16 +212,16 @@ public final class HydroDieselRig extends HydroUnitRig {
         line(HydroUnit.SOUR_WATER, boot, sour, sized.bore(HydroUnit.SOUR_WATER));
         line(HydroUnit.FLASH_GAS, flashGas, flash, sized.bore(HydroUnit.FLASH_GAS));
 
-        valve(HydroUnit.WASH_WATER, HydroUnit.WASH_WATER, true, Duty.FLOW, 0);
-        valve(HydroUnit.MAKEUP, HydroUnit.MAKEUP, true, Duty.FLOW, 0);
+        valve(HydroUnit.WASH_WATER, HydroUnit.WASH_WATER, true, Duty.FLOW, WASH_KILOGRAMS);
+        valve(HydroUnit.MAKEUP, HydroUnit.MAKEUP, true, Duty.FLOW, MAKEUP_KILOGRAMS);
         valve(HydroUnit.PURGE, HydroUnit.PURGE, true, Duty.PRESSURE, HydroUnit.SEPARATOR_PRESSURE);
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
         valve(HydroUnit.FLASH_GAS, HydroUnit.FLASH_GAS, true, Duty.PRESSURE, HydroUnit.FLASH_PRESSURE);
         valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.LEVEL, 0);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
-        boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, LEVEL);
-        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, -58, 26);
-        interlock(HydroResidueRig.OIL_INTERLOCK, HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, -114, 14);
+        boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, BOOT_LEVEL);
+        refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, makeup(), -58, 26);
+        permissive(HydroUnit.CHARGE_PUMP, HydroUnit.HYDROGEN, HYDROGEN_STANDS, HYDROGEN_GONE, HydroUnit.LP_SEPARATOR, HydroUnit.REACTOR, HydroUnit.EFFLUENT, -114, 14);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
             level(HydroUnit.LP_SEPARATOR, OIL_VALVE, LEVEL);
@@ -233,51 +233,57 @@ public final class HydroDieselRig extends HydroUnitRig {
      * purified gas at 321 K and 46 bar.
      */
     static final double FEED_VOLUME = .0336, RECYCLE_VOLUME = .1547;
-    /** The purge's bore, m, over the sheet's 0.025: the start sweeps 0.6 kg/s of hot gas through it, 66 m/s, and a loop that takes less hydrogen vents there. */
+    /** The purge's bore, m, over the sheet's 0.025: the most the make-up gives, 0.6 kg/s of hot gas, passes it at 66 m/s, and a loop that takes less hydrogen vents there. */
     static final double PURGE_BORE = .05;
     /** The heater's fuel gas line. */
     static final String FUEL = "FUEL GAS";
     /** The wash water's set, kg/s. */
     static final double WASH_KILOGRAMS = HydroUnit.WASH_FLOW * .01801528;
 
-    // ---- the start ------------------------------------------------------------------------------------------------------
-
-    /**
-     * The make-up while the loop is filled, kg/s: 75 m/s in its 0.05 m line at 54 bar. The drums and lines hold about 80 kg of
-     * hydrogen at 47 bar.
-     */
-    static final double FILLING = .6;
-    /** The make-up's set, kg/s: the sheet's 26.75 mol/s of hydrogen. */
+    /** The marks of the hydrogen to R-301, kg/s, its oil waits for: 0.9 and 0.5 of the sheet's. */
+    static final double HYDROGEN_STANDS = .453, HYDROGEN_GONE = .252;
+    /** The make-up valve's own set, kg/s: the sheet's 26.75 mol/s of hydrogen. */
     static final double MAKEUP_KILOGRAMS = HydroUnit.MAKEUP_FLOW * .00201588;
     /**
-     * What works the make-up once the beds are on gas. X-301 takes gas from 46.5 bar and the purge opens at 47: the make-up holds D-301 between them, so at rest
+     * What works the make-up. X-301 takes gas from 46.5 bar and the purge opens at 47: the make-up holds D-301 between them, so at rest
      * the purge is shut and the light ends leave with X-301's off gas alone. The unit uses 0.93 of the sheet's make-up with the purge shut. The loop takes up
      * some 1.4 kg a bar (1.15 while it was filled, hot) and holds 67 s of K-301's flow outside D-301 (its return from an outage); 60 s is three cycles.
+     * The most, kg/s, fills the empty loop, 80 kg of hydrogen at 47 bar: 75 m/s in its 0.05 m line at 54 bar.
      */
-    static final double MAKEUP_PRESSURE = 46.8e5, MAKEUP_REST = .93, MAKEUP_MOST = 4;
+    static final double MAKEUP_PRESSURE = 46.8e5, MAKEUP_REST = .93, MAKEUP_MOST = .6;
 
     static ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(MAKEUP_REST * MAKEUP_KILOGRAMS, MAKEUP_MOST * MAKEUP_KILOGRAMS, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
+        return new ControlExamples.Makeup(MAKEUP_REST * MAKEUP_KILOGRAMS, MAKEUP_MOST, MAKEUP_PRESSURE, 1.4e-5, RECYCLE_VOLUME, 3.4, 67, 60);
     }
 
     /** What the unit's edge takes its products at, Pa: the purge, the purifier's off gas and the flash gas a fuel gas main, the water and the oil their tanks. */
     static final double MAIN = 3e5, TANK = 2e5;
-    /** The share of a set a step counts as reached; K the beds may have on gas alone; K a heated stream may lack; K the feed may lack behind E-301 at half load. */
-    static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10, HALF_LOAD = 25;
-    /** D-302's level the stripper starts at, percent. */
-    static final double COLUMN_START = 35;
     /** The most sulfur the oil may carry, kg/kg. */
     static final double SULFUR_LIMIT = 10e-6;
-    /** Online ticks a step may stand still. */
-    static final int PATIENCE = 6000;
 
     private final Map<String, FlowStream> streams = new LinkedHashMap<>();
 
-    /**
-     * The supplies at the settled sheet's own streams and the products' voids. The make-up and the wash water stand open behind
-     * their shut valves, as a unit's supplies do; the feed and the fuel gas, which have none, are shut.
-     */
-    public void boundaries() {
+    @Override
+    protected void settings() {
+        load(HydroUnit.REACTOR, HydroUnit.reactor(), HydroCatalysts.LOADED);
+        boundaries();
+        cools(HydroUnit.EFFLUENT_COOLER, HydroUnit.SEPARATOR_TEMPERATURE);
+        purifies(HydroUnit.PURIFIER, HydroUnit.PURIFIER_PRESSURE);
+        tools.fire(unit(HydroUnit.HEATER), HydroUnit.REACTOR_INLET);
+    }
+
+    @Override
+    protected Map<String, Double> oils() {
+        return Map.of(HydroUnit.REACTOR, feed());
+    }
+
+    @Override
+    protected List<String> products() {
+        return stripper ? PRODUCTS : List.of(LOOP_OIL);
+    }
+
+    /** The supplies at the settled sheet's own streams, open, and the products' voids. */
+    private void boundaries() {
         try {
             var body = SheetBody.unpack(HydroUnit.simulatorCase());
             var catalog = MaterialRuntime.active();
@@ -286,9 +292,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         } catch (SheetBody.Refused e) {
             throw new IllegalStateException("The stored sheet of U-300 is refused", e);
         }
-        for (var stream : List.of(HydroUnit.FEED, HydroUnit.WASH_WATER, HydroUnit.MAKEUP)) supply(stream, source(streams.get(stream)), sized.bore(stream), !stream.equals(HydroUnit.FEED));
+        for (var stream : List.of(HydroUnit.FEED, HydroUnit.WASH_WATER, HydroUnit.MAKEUP)) supply(stream, source(streams.get(stream)), sized.bore(stream), true);
         var catalog = MaterialRuntime.active();
-        supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HydroUnit.HEATER).fuelBore(), false);
+        supply(FUEL, new FluidDeviceSpec(1, 298.15, CrudeUnitPlant.FUEL_SUPPLY, tools.only(catalog, "Methane")), sized.fires().get(HydroUnit.HEATER).fuelBore(), true);
         sink(HydroUnit.PURGE, PURGE_BORE, MAIN, tools.only(catalog, "Hydrogen"));
         sink(HydroUnit.PURIFIER_OFF_GAS, sized.bore(HydroUnit.PURIFIER_OFF_GAS), MAIN, tools.only(catalog, "Hydrogen"));
         sink(HydroUnit.FLASH_GAS, sized.bore(HydroUnit.FLASH_GAS), MAIN, tools.only(catalog, "Hydrogen"));
@@ -325,73 +331,6 @@ public final class HydroDieselRig extends HydroUnitRig {
     /** The oil the unit is laid out for, kg/s. */
     public double feed() {
         return streams.get(HydroUnit.FEED).mass();
-    }
-
-    /**
-     * The start, in the order a crew takes it (the plan's P4a, step 5). One step stands earlier than the plan has it: the level
-     * controls go on before the hydrogen comes, not last. A level loop keeps its valve shut under its set, so it costs nothing on an
-     * empty drum, and no drain stands open to the hydrogen.
-     */
-    public List<HydroUnitStart.Step> steps() {
-        var out = new ArrayList<HydroUnitStart.Step>();
-        out.add(new HydroUnitStart.Step("valves, meters, cables and power stand", () -> {
-        }, this::ready, this::missing, null, PATIENCE));
-        out.add(new HydroUnitStart.Step("every nozzle joined, catalyst in, level controls on", () -> {
-            var open = unjoined();
-            if (open != null) throw new IllegalStateException(open);
-            boundaries();
-            cools(HydroUnit.EFFLUENT_COOLER, HydroUnit.SEPARATOR_TEMPERATURE);
-            purifies(HydroUnit.PURIFIER, HydroUnit.PURIFIER_PRESSURE);
-            load(HydroUnit.REACTOR, HydroUnit.reactor(), HydroCatalysts.LOADED);
-            controls();
-        }, () -> true, () -> "", null, PATIENCE));
-        out.add(new HydroUnitStart.Step("loop filled with hydrogen", () -> flow(HydroUnit.MAKEUP, FILLING), () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE,
-                this::status, () -> pressure(HydroUnit.HP_SEPARATOR) / 1e5, PATIENCE));
-        // Filling heats the gas in the drum to some 140 C by compression. Cooled in a closed loop it would lose a quarter of its pressure and stall the compressor,
-        // which works against the reactor's inlet: the make-up sweeps it out through the purge valve first, which holds the pressure.
-        out.add(new HydroUnitStart.Step("the hot gas swept out", () -> {
-        }, () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE && drumTemperature() <= HydroUnit.SEPARATOR_TEMPERATURE + WITHIN, this::status, () -> -drumTemperature(), PATIENCE));
-        out.add(new HydroUnitStart.Step("wash water on", () -> flow(HydroUnit.WASH_WATER, WASH_KILOGRAMS), () -> true, this::status, null, PATIENCE));
-        out.add(HydroUnitStart.compressorOnFlow("recycle compressor", () -> drive(HydroUnit.COMPRESSOR, RECYCLE_VOLUME, true), () -> driven(HydroUnit.COMPRESSOR) / RECYCLE_VOLUME,
-                () -> pressure(HydroUnit.HP_SEPARATOR) >= REACHED * HydroUnit.SEPARATOR_PRESSURE, this::status, this, PATIENCE));
-        out.add(new HydroUnitStart.Step("beds on gas, at most 230 C", () -> {
-            flow(HydroUnit.MAKEUP, MAKEUP_KILOGRAMS);
-            makeup(HydroUnit.MAKEUP, makeup());
-        }, () -> hottest() <= GAS_LIMIT, this::status, null, PATIENCE));
-        out.add(HydroUnitStart.hydrogenBeforeOil(() -> reactor() == null ? 0 : reactor().hydrogenKilogramsPerSecond(), () -> REACHED * streams.get(HydroUnit.HYDROGEN).mass(), this::status, this, PATIENCE));
-        out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
-            supply(HydroUnit.FEED, true);
-            drive(HydroUnit.CHARGE_PUMP, HydroUnit.START_SHARE * FEED_VOLUME, true);
-            interlocked(HydroUnit.CHARGE_PUMP, streams.get(HydroUnit.HYDROGEN).mass());
-        }, () -> charged() >= REACHED * HydroUnit.START_SHARE * feed(), this::status, this::charged, PATIENCE));
-        out.add(new HydroUnitStart.Step("heater at 335 C, the reactor converting, the exchanger at its duty", () -> {
-            tools.fire(unit(HydroUnit.HEATER), HydroUnit.REACTOR_INLET);
-            supply(FUEL, true);
-        }, () -> temperature(HydroUnit.CHARGE) >= HydroUnit.REACTOR_INLET - WITHIN && reactor() != null && reactor().converting() && temperature("feed 2") >= HydroUnit.FEED_PREHEAT - HALF_LOAD,
-                this::status, () -> temperature("feed 2"), PATIENCE));
-        out.add(new HydroUnitStart.Step("all of the oil", () -> drive(HydroUnit.CHARGE_PUMP, FEED_VOLUME, true),
-                () -> charged() >= REACHED * feed() && temperature(HydroUnit.CHARGE) >= HydroUnit.REACTOR_INLET - WITHIN, this::status, this::charged, PATIENCE));
-        if (stripper) {
-            // The column takes nothing until it runs: D-302 collects the oil it starts on, a third of the drum in some 60 s of the process.
-            out.add(new HydroUnitStart.Step("oil in D-302 for the stripper, its pumps' drives armed, the column complete", () -> {
-            }, () -> levelPercent(HydroUnit.LP_SEPARATOR, false) >= COLUMN_START && tools.complete() && tools.prepareColumnDrives(), () -> status() + " " + plant.faults(),
-                    () -> levelPercent(HydroUnit.LP_SEPARATOR, false), PATIENCE));
-            out.add(new HydroUnitStart.Step("T-301 runs on the flashed oil", () -> {
-                String[] refused = {null};
-                tools.start(refused);
-                if (refused[0] != null) throw new IllegalStateException(refused[0]);
-            }, () -> tools.past() && tools.fed(), this::status, null, PATIENCE));
-            out.add(new HydroUnitStart.Step("T-301's feed on D-302's level", () -> feedLevels(true), () -> atLevel(HydroUnit.LP_SEPARATOR), this::status, null, PATIENCE));
-        }
-        out.add(new HydroUnitStart.Step("levels at their sets", () -> {
-        }, () -> offLevels().isEmpty() && Math.abs(pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE - 1) <= .02,
-                this::status, () -> levelPercent(HydroUnit.LP_SEPARATOR, false), PATIENCE));
-        // The separator still holds the start's oil: it washes out with what follows, by half in some 280 s of the process.
-        out.add(new HydroUnitStart.Step("the separator's oil on its specification", () -> {
-        }, () -> boundSulfur(HydroUnit.HP_SEPARATOR) <= SULFUR_LIMIT, this::status, () -> -1e6 * boundSulfur(HydroUnit.HP_SEPARATOR), PATIENCE));
-        if (stripper) out.add(new HydroUnitStart.Step("the diesel on its specification", () -> {
-        }, () -> sulfur(PRODUCT) <= SULFUR_LIMIT, this::status, () -> -1e6 * sulfur(PRODUCT), PATIENCE));
-        return out;
     }
 
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */

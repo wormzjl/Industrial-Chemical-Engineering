@@ -50,7 +50,7 @@ final class ControlExamplesTest {
         assertEquals(u300.usual() + 1.4 * .1 / (60 + 67), makeup(u300, set - 1e4, full, 493), 1e-12);
         assertEquals(u300.usual() + 3.4 * .01 * 67 / 60, makeup(u300, set, full - .01, 493), 1e-12);
         assertEquals(u300.usual(), makeup(u300, set, 0, 0), 1e-12, "a compressor that stands");
-        assertEquals(u300.most(), makeup(u300, set - 5e5, full / 4, 120), 1e-12);
+        assertEquals(u300.most(), makeup(u300, set - 2e6, full / 4, 120), 1e-12);
         assertEquals(0, makeup(u300, set + 5e5, full, 493), 1e-12);
         for (double wrong : new double[]{.5, 1, 2}) {
             double drum = 46.5e5, missing = 24, need = u300.usual(), flow = 0, hold = 67 * 3.4 * wrong, bar = 1.4e-5 * wrong, vented = 0;
@@ -106,21 +106,6 @@ final class ControlExamplesTest {
         return asked[0];
     }
 
-    /**
-     * The oil's interlock, a scan each 20 s, of a line that passes 1 kg/s by its sheet: the pump runs once enough has stood for 120 s, stands after 60 s under 0.9 of it, after 20 s
-     * under half of it, not after one scan under half (the oil's own return), and the same on a meter that reads the stream below zero.
-     */
-    @Test
-    void theInterlockStopsThePumpSoonForAFlowThatIsGoneAndLateForAShortOne() {
-        for (int way = 1; way >= -1; way -= 2) {
-            assertEquals("0000001111", runs(way, 1, 1, 1, 1, 1, 1, 1, .95, .91, 1), "runs after 120 s of enough");
-            assertEquals("11", runs(way, 1, 1, 1, 1, 1, 1, 1, .08, .77).substring(7), "one scan under half");
-            assertEquals("1000", runs(way, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1).substring(7), "gone");
-            assertEquals("11100", runs(way, 1, 1, 1, 1, 1, 1, 1, .85, .85, .85, .85, 1).substring(7), "short");
-            assertEquals("111111", runs(way, 1, 1, 1, 1, 1, 1, 1, .85, .85, .85, 1, .85, .85).substring(7), "a surge");
-        }
-    }
-
     /** The circulation pump's permissive, a scan each 20 s: it stands on an empty basin, runs above 60 %, and stops under 50 % and starts again by itself. */
     @Test
     void theCirculationPumpStandsUntilItsBasinFills() {
@@ -138,12 +123,6 @@ final class ControlExamplesTest {
         assertEquals("11111111", states(draft, 22, p1, passing));
         for (long b : new long[] {11, 12}) assertEquals("0000000111", states(draft, b, p1, standing));
         for (long a : new long[] {21, 22}) assertEquals("1111111000", states(draft, a, p1, standing));
-    }
-
-    /** Whether {@link HydroUnitRig#interlock}'s program has the pump run, 1 or 0, at each of the flows {@code shares}, a scan each. */
-    private static String runs(int way, double... shares) {
-        var tag = new UUID(1, 0);
-        return states(HydroUnitRig.interlock(tag, way, 7), 7, tag, java.util.Arrays.stream(shares).map(share -> way * share).toArray());
     }
 
     private static String states(com.wormzjl.icheme.client.gui.control.ProgramDraft draft, long device, double... values) {
