@@ -1759,3 +1759,13 @@ save does become a purifier: it was no fluid device before), 1 in part. None los
 | The full fittings' areas were read off all pipes for each fitting | Once a call, and only where a fitting holds a liquid |
 | The pressure rise of fault 3 runs in every rung of a running column's duty ladder under one 45 s deadline | Fault 47, with the column thread |
 | Six comments stated what no longer holds | Restated |
+
+## Fault 48, fixed: a loop switched on bumped its plant
+
+- **What should happen:** a loop put on automatic takes over the output as it stands and moves from there. A plant that stands on its target stays there.
+- **What the code did:** a hold of the search law gave the middle of its range at its first scan, whatever the valve passed. U-400's bypass, by hand on 24.6 kg/s of 0 to 27, went to 13.5 for a scan or more, and feed 2 ran hot. A loop switched
+  off, set by hand and switched on again went back to the output it had before.
+- **Fix:** the first scan gives what the output stands at (`ProgramRun.Plant.standing`): the flow or the pressure at the valve in its network's last solve, any other handle's plan in force, and in a cascade the reading of the inner hold. It is kept in the
+  range. Where none is known (a network not solved yet) it is the middle as before. A program switched on again starts its holds anew (`ControlFacts.retainCells`); its timers, latches and totalizers remember. AUTO at a limit it started at tries the one way there is.
+- **By the law's bench** (25 processes, each from a shut valve, the farthest start there is): all settle; the late ones take longer than from the middle (an exchanger 1,196 s for 498), as they have farther to go at 25 % of the range a move.
+- **Tests:** `SearchLawTest` (two new), `ProgramRunTest` (straight, behind a select, a cascade), `ProgramEditTest` (off and on). No expected number changed.

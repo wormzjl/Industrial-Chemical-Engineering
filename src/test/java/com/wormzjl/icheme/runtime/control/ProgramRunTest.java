@@ -98,6 +98,10 @@ class ProgramRunTest {
         double density = Double.NaN;
 
         public double density(long host) { return density; }
+
+        final Map<ControlOutput, Double> standing = new HashMap<>();
+
+        public double standing(ControlOutput output) { return standing.getOrDefault(output, Double.NaN); }
     }
 
     private static Sensor.Reading reading(ControlInput input, double value, double secondary) {
@@ -285,6 +289,37 @@ class ProgramRunTest {
         expected = new double[] {1, 1.1, 1.6, 2};
         for (int i = 0; i < 4; i++) assertEquals(expected[i], (double) at400.get(i), 1e-9, "scan " + (i + 1));
         assertEquals(SearchLaw.LIMITED_HIGH, at400.get(4));
+    }
+
+    /** Switched on, a hold writes what its valve passes, straight, behind a select, or as another hold's target. */
+    @Test
+    void aSearchHoldTakesOverWhereItsHandleStands() {
+        var box = search(330, 0, 2);
+        box.plant.standing.put(MASS, 1.7);
+        box.read(HEAT, 326, 0);
+        assertEquals(1.7, target(box.scan()), "the valve's own flow");
+        assertEquals(1.8, target(box.scan()), 1e-12, "then a step");
+        var select = override(new Block.Max("max"));
+        select.plant.density = HOT_WATER;
+        select.plant.standing.put(MASS, 1.2);
+        assertEquals(1.2, target(select.scan()));
+        var blocks = List.<Block>of(
+                new Block.Tag("t", HEAT.instance(), Dimension.TEMPERATURE), new Block.Constant("sp", Dimension.TEMPERATURE, 330),
+                new Block.Hold("outer", 0, 2, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW),
+                new Block.Tag("f", FLOW.instance(), Dimension.MASS_FLOW),
+                new Block.Hold("hold", 0, 2, Block.Hold.Action.DIRECT, Dimension.MASS_FLOW),
+                new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0));
+        var wires = List.of(new Wire("t", 0, "outer", 0), new Wire("sp", 0, "outer", 1), new Wire("outer", 0, "hold", 1),
+                new Wire("f", 0, "hold", 0), new Wire("hold", 0, "out", 0));
+        var cascade = new Box(facts(blocks, wires, Map.of("out", MASS)), HEAT, FLOW);
+        cascade.read(HEAT, 326, 0);
+        cascade.read(FLOW, 1.4, .0014);
+        assertEquals(1.4, target(cascade.scan()), "the flow the inner hold reads");
+        assertEquals(1, cascade.plant.natives.size(), "the inner hold is the engine's");
+    }
+
+    private static double target(ProgramRun.Result result) {
+        return ((HandleWrite.Valve) result.writes().get(MASS)).law().massTarget();
     }
 
     @Test

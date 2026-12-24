@@ -26,7 +26,11 @@ class SearchLawTest {
         }
 
         double scan() {
-            last = SearchLaw.LAW.hold(hold, Signal.of(plant.applyAsDouble(out), Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, 20);
+            return scan(Double.NaN);
+        }
+
+        double scan(double stands) {
+            last = SearchLaw.LAW.hold(hold, Signal.of(plant.applyAsDouble(out), Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, 20, stands);
             assertFalse(last.refused());
             out = last.out().value();
             return out;
@@ -42,6 +46,33 @@ class SearchLawTest {
         assertEquals(22, 3 * loop.out + 1, 0);
         assertEquals(7, loop.scan(), 0, "inside the dead band the output stays");
         assertNull(loop.last.status());
+    }
+
+    /** A loop switched on moves nothing; what its output stands at is kept in the range. */
+    @Test
+    void aLoopTakesOverWhereItsOutputStands() {
+        var loop = new Loop(0, 10, Block.Hold.Action.AUTO, u -> 3 * u + 1, 22);
+        for (double[] stands : new double[][] {{7, 7}, {2, 2}, {-1, 0}, {40, 10}}) {
+            var first = SearchLaw.LAW.hold(loop.hold, Signal.of(5, Dimension.NUMBER), Signal.of(22, Dimension.NUMBER), loop.hold.initialCells(), 20, stands[0]);
+            assertEquals(stands[1], first.out().value(), 0);
+        }
+        loop.out = 7;
+        for (int i = 0; i < 5; i++) assertEquals(7, loop.scan(7), 0, "on its target it stays");
+        assertNull(loop.last.status());
+        loop = new Loop(0, 10, Block.Hold.Action.DIRECT, u -> 3 * u + 1, 22);
+        loop.out = 2;
+        assertEquals(2, loop.scan(2), 0);
+        assertEquals(2.5, loop.scan(), 0, "then a step");
+        assertEquals(5, loop.scan(), 0, "the secant's 7 held to a move of 25 % of the span");
+        assertEquals(7, loop.scan(), 1e-12);
+    }
+
+    /** Off, the valve is shut; AUTO may only go one way from there, whatever the reading does. */
+    @Test
+    void autoStartsFromAShutValve() {
+        var loop = new Late(Block.Hold.Action.AUTO);
+        loop.stands = 0;
+        loop.settles(160, "330 °C with the quench shut, over the target");
     }
 
     @Test
@@ -115,7 +146,7 @@ class SearchLawTest {
         final double[] cells;
         final java.util.ArrayDeque<Double> way = new java.util.ArrayDeque<>();
         Block.Hold hold;
-        double target = 274, load, reading, out;
+        double target = 274, load, reading, out, stands = Double.NaN;
         boolean running = true;
         int moves;
         String status;
@@ -132,7 +163,7 @@ class SearchLawTest {
         }
 
         void scan() {
-            var answer = SearchLaw.LAW.hold(hold, Signal.of(reading, Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, 20);
+            var answer = SearchLaw.LAW.hold(hold, Signal.of(reading, Dimension.NUMBER), Signal.of(target, Dimension.NUMBER), cells, 20, stands);
             double next = answer.out().value();
             assertTrue(next >= hold.low() && next <= hold.high(), "in the range: " + next);
             if (next != out) moves++;

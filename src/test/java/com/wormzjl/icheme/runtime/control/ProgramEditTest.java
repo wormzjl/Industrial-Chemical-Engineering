@@ -172,6 +172,26 @@ class ProgramEditTest {
         assertEquals(Set.of("cmp"), facts.cells(BOX).keySet());
     }
 
+    /** Off, the output is another's: a hold switched on again takes over what it stands at then; the other blocks remember. */
+    @Test
+    void aHoldSwitchedOnAgainStartsAnew() throws Exception {
+        var facts = store();
+        var hold = new Block.Hold("hold", 0, 2, Block.Hold.Action.AUTO, Dimension.MASS_FLOW);
+        var on = facts(List.of(new Block.Tag("f", FLOW.instance(), Dimension.MASS_FLOW), new Block.Constant("sp", Dimension.MASS_FLOW, 1), hold,
+                new Block.Compare("cmp", Block.Compare.Mode.ABOVE, 0, false), new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0)),
+                List.of(new Wire("f", 0, "hold", 0), new Wire("sp", 0, "hold", 1), new Wire("f", 0, "cmp", 0), new Wire("sp", 0, "cmp", 1),
+                        new Wire("hold", 0, "out", 0)), Map.of("out", MASS));
+        var off = new ProgramFacts(false, on.program(), on.places(), on.handles());
+        var stands = hold.initialCells();
+        java.util.Arrays.fill(stands, 1);
+        facts.panel(ControlService.Intent.NONE.program(on).apply(facts.panel(BOX)));
+        facts.cells(BOX, Map.of("hold", stands, "cmp", new double[] {1}));
+        facts.panel(ControlService.Intent.NONE.program(off).apply(facts.panel(BOX)));
+        assertEquals(Set.of("hold", "cmp"), facts.cells(BOX).keySet());
+        facts.panel(ControlService.Intent.NONE.program(on).apply(facts.panel(BOX)));
+        assertEquals(Set.of("cmp"), facts.cells(BOX).keySet());
+    }
+
     @Test
     void droppingTheProgramMakesTheSettingsActAgain() throws Exception {
         var facts = store();
