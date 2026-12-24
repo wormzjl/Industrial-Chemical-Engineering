@@ -282,13 +282,16 @@ final class StartSeeds {
                 double stock=buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
                 double scale=seed.mass()/mass,enthalpy=(stock+heat)*scale;
                 for(int c=0;c<n.length;c++)n[c]*=scale;
-                FluidThermodynamics.State engine;
-                try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
-                catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
                 // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
                 // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
                 // whatever it is laid out for (stocked).
                 boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
+                // A seed that already is this mixture stands, as in the balance; the phase check of the accepted point is its verdict.
+                // Three quarters of these flashes answered what the junction held (fault 21 of batch 2026-12-23-test-world-hydroprocessing).
+                if(!stocked&&BalanceStart.BalanceNet.holdsMixture(seed,n,seed.mass(),enthalpy,seed.pressure()))continue;
+                FluidThermodynamics.State engine;
+                try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
+                catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
                 if(!stocked&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
                 // The engine's answer is the start of the junction's own split, not its verdict (D26): its rows decide the phase.
                 var own=StepPhaseRules.junctionSplit(model,n,enthalpy,solver.molarMass(n),seed.pressure(),engine,checkpoint);

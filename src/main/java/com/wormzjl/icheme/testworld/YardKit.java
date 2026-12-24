@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.registry.ModItems;
+import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.ControlSettings;
 import com.wormzjl.icheme.runtime.control.DataBus;
@@ -15,10 +16,13 @@ import com.wormzjl.icheme.runtime.instrument.InstrumentHosts;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.ConduitGeometry;
+import com.wormzjl.icheme.science.equipment.EquipmentShape;
+import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.science.equipment.SubBlockRoute;
 import com.wormzjl.icheme.world.level.block.entity.ConduitBlockEntity;
 import com.wormzjl.icheme.world.level.block.ControlPanelBlock;
 import com.wormzjl.icheme.world.level.block.DisplayPanelBlock;
+import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.DisplayPanelBlockEntity;
 import com.wormzjl.icheme.world.level.block.entity.EquipmentShellBlockEntity;
@@ -36,8 +40,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -193,7 +199,7 @@ public final class YardKit {
         if (free.size() < 2) return 0;
         var sockets = new ArrayList<CableTree.Socket>();
         for (var p : free) sockets.add(new CableTree.Socket(p.cell(), p.cell().relative(p.face())));
-        var plan = CableTree.plan(sockets, c -> plant.inside(c) && c.getY() >= plant.base.getY() && !plant.reserved.contains(c) && level.getBlockState(c).isAir());
+        var plan = CableTree.plan(sockets, c -> plant.inside(c) && c.getY() >= plant.base.getY() && !plant.reserved.contains(c) && level.getBlockState(c).isAir(), c -> laid(level, c));
         var joined = new HashSet<>(plan.joined());
         for (int i = 0; i < free.size(); i++)
             if (!joined.contains(i))
@@ -204,6 +210,70 @@ public final class YardKit {
         var cells = lay(plant, order, plan.links());
         IChemE.LOGGER.info("control_yard cable={} sockets={} cells={}", what, order.size(), cells.size());
         return order.size();
+    }
+
+    /**
+     * The column, then every other unit of the plant in the order placed whose shape has a data socket (owner, 2026-12-11:
+     * "Data cable should connect to all equipment in the test world"): the heaters, exchangers, coolers and condensers, the
+     * desalter, the pumps and their motors, the boilers and the cooling tower. A drum the built column holds has no socket
+     * of its own ({@code ControlHosts}: the column's carries its readings); a sensor fitted on it brings its connector, which
+     * a station cables as the sensor's.
+     */
+    static List<Vessel> dataUnits(PlantBuilder plant) {
+        var out = new ArrayList<Vessel>();
+        if (plant.column != null) out.add(plant.column);
+        for (var v : plant.structures) {
+            if (v == plant.column || ShapeRasterizer.services(v.shape()).data() == null) continue;
+            if (v.shape().kind() == EquipmentShape.Kind.DRUM && AssemblyService.columnHolds(plant.level, v.origin())) continue;
+            out.add(v);
+        }
+        return out;
+    }
+
+    /** Unit {@code unit}'s socket named for the log: its kind and its origin. */
+    static String socketName(Vessel unit) {
+        return unit.shape().kind().name().toLowerCase(java.util.Locale.ROOT) + " at " + unit.origin().toShortString();
+    }
+
+    /**
+     * The cells where a plant's start ends the power cables of {@code motors}: each motor's power socket, null where not yet
+     * bound. A power cable laid into a cell holding a data cable would replace it, so a station's cable keeps out of them; the
+     * start's data cable joins it ({@code PlantBuilder.lay}).
+     */
+    static List<@Nullable BlockPos> powerEnds(PlantBuilder plant, Collection<Vessel> motors) {
+        var out = new ArrayList<@Nullable BlockPos>();
+        for (var motor : motors) {
+            var port = PlantBuilder.port(plant, motor.origin(), CableMedium.POWER);
+            out.add(port == null ? null : port.cell());
+        }
+        return out;
+    }
+
+    /** What {@link #cableBound} did: the sockets its cable joins, and the names of those not bound. */
+    record Cabled(int sockets, List<String> unbound) {}
+
+    /**
+     * A station's cable ({@link #cable}, called {@code what}) through those of {@code ports} that are bound, after {@code waited}
+     * ticks; the others logged by their {@code names} under {@code station}. Clear of the {@code powerEnds} bound.
+     */
+    static Cabled cableBound(PlantBuilder site, String station, List<@Nullable DataPort> ports, List<String> names, List<@Nullable BlockPos> powerEnds, int waited, String what) {
+        for (var end : powerEnds) if (end != null) site.reserved.add(end);
+        var bound = present(ports);
+        var unbound = new ArrayList<String>();
+        if (bound.size() < ports.size()) {
+            for (int i = 0; i < ports.size(); i++) if (ports.get(i) == null) unbound.add(names.get(i));
+            IChemE.LOGGER.warn("control_yard {}: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", station, bound.size(), ports.size(), waited,
+                    String.join(", ", unbound));
+        }
+        return new Cabled(cable(site, bound, what), List.copyOf(unbound));
+    }
+
+    /** The joints of the data cable block at {@code cell}; none where there is none. */
+    private static Set<Direction> laid(net.minecraft.world.level.Level level, BlockPos cell) {
+        if (!(level.getBlockEntity(cell) instanceof ConduitBlockEntity cable) || cable.geometry().medium() != CableMedium.DATA) return Set.of();
+        var out = EnumSet.noneOf(Direction.class);
+        for (var d : Direction.values()) if ((cable.geometry().joints() & 1 << d.ordinal()) != 0) out.add(d);
+        return out;
     }
 
     /** The cable blocks of {@code links} with the sockets {@code ports}' joints; a cell already holding a data cable keeps its own. */

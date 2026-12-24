@@ -4,15 +4,19 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -23,6 +27,10 @@ import java.util.function.Predicate;
  * A socket no free run reaches is left out. A socket's cell is entered whether or not it
  * is free (it may hold a cable already); a socket's front cell (the device its face joins) never carries the cable. Pure:
  * cells and a predicate, no level.
+ *
+ * <p>A cable that lies already is one piece with every socket on it (batch 2026-12-23-test-world-hydroprocessing, P7): a run
+ * ends at any of its cells, and what it joins is joined. No cell takes more than {@link #JOINTS} joints, its sockets' among
+ * them: a unit's station branched a fifth from the cell where the unit's own controls met.
  */
 public final class CableTree {
     private CableTree() {}
@@ -39,8 +47,16 @@ public final class CableTree {
         }
     }
 
-    /** The cable through {@code sockets}, the first first, over the cells {@code free} allows. */
+    /** The joints a cable block takes at most ({@link com.wormzjl.icheme.runtime.control.DataBus.Cable}). */
+    static final int JOINTS = 4;
+
+    /** The cable through {@code sockets}, the first first, over the cells {@code free} allows; no cable lies there yet. */
     public static Plan plan(List<Socket> sockets, Predicate<BlockPos> free) {
+        return plan(sockets, free, cell -> Set.of());
+    }
+
+    /** {@link #plan(List, Predicate)} where cables lie: {@code laid} gives the joints of the cable at a cell, none where there is none. */
+    public static Plan plan(List<Socket> sockets, Predicate<BlockPos> free, Function<BlockPos, Set<Direction>> laid) {
         var links = new LinkedHashMap<BlockPos, Set<Direction>>();
         var joined = new ArrayList<Integer>();
         if (sockets.isEmpty()) return new Plan(joined, links);
@@ -54,14 +70,23 @@ public final class CableTree {
         }
         var targets = new HashMap<BlockPos, List<Integer>>();
         for (int i = 1; i < sockets.size(); i++) targets.computeIfAbsent(sockets.get(i).cell(), k -> new ArrayList<>()).add(i);
+        BiPredicate<BlockPos, Direction> takes = (cell, d) -> {
+            var joints = EnumSet.of(d);
+            joints.addAll(laid.apply(cell));
+            joints.addAll(socketFaces.getOrDefault(cell, Set.of()));
+            joints.addAll(links.getOrDefault(cell, Set.of()));
+            return joints.size() <= JOINTS;
+        };
         joined.add(0);
         links.put(sockets.getFirst().cell(), EnumSet.noneOf(Direction.class));
-        // Sockets on the first socket's cell join at once.
-        var first = targets.remove(sockets.getFirst().cell());
-        if (first != null) joined.addAll(first);
+        // Sockets on the first socket's cell, or on the cable that lies there, join at once.
+        var tree = new LinkedHashSet<BlockPos>();
+        join(sockets.getFirst().cell(), laid, tree, targets, joined, links);
         while (!targets.isEmpty()) {
-            var run = shortestRun(links.keySet(), targets.keySet(), socketFaces,
-                    cell -> !fronts.contains(cell) && (targets.containsKey(cell) || free.test(cell)));
+            // A socket's cell, and every cell of the cable that lies through it.
+            var goals = new HashSet<BlockPos>();
+            for (var cell : targets.keySet()) if (!goals.contains(cell)) goals.addAll(piece(cell, laid));
+            var run = shortestRun(tree, goals, socketFaces, cell -> !fronts.contains(cell) && (goals.contains(cell) || free.test(cell)), takes);
             if (run == null) break;
             for (int k = run.size() - 1; k > 0; k--) {
                 var c = run.get(k);
@@ -70,9 +95,40 @@ public final class CableTree {
                 links.computeIfAbsent(c, x -> EnumSet.noneOf(Direction.class)).add(d);
                 links.computeIfAbsent(run.get(k - 1), x -> EnumSet.noneOf(Direction.class)).add(d.getOpposite());
             }
-            joined.addAll(targets.remove(run.getLast()));
+            tree.addAll(run);
+            join(run.getLast(), laid, tree, targets, joined, links);
         }
         return new Plan(List.copyOf(joined), links);
+    }
+
+    /** The cable that lies at {@code cell} joined to {@code tree}, with the sockets of {@code targets} on it; {@code cell} alone where none lies. */
+    private static void join(BlockPos cell, Function<BlockPos, Set<Direction>> laid, Set<BlockPos> tree, Map<BlockPos, List<Integer>> targets, List<Integer> joined, Map<BlockPos, Set<Direction>> links) {
+        for (var at : piece(cell, laid)) {
+            tree.add(at);
+            var sockets = targets.remove(at);
+            if (sockets == null) continue;
+            joined.addAll(sockets);
+            links.computeIfAbsent(at, x -> EnumSet.noneOf(Direction.class));
+        }
+    }
+
+    /** The cells of the cable that lies at {@code cell}, itself first: those whose joints meet. */
+    private static Set<BlockPos> piece(BlockPos cell, Function<BlockPos, Set<Direction>> laid) {
+        var seen = new LinkedHashSet<BlockPos>();
+        var open = new ArrayDeque<BlockPos>();
+        seen.add(cell);
+        open.add(cell);
+        while (!open.isEmpty()) {
+            var at = open.removeFirst();
+            for (var d : laid.apply(at)) {
+                var next = at.relative(d);
+                if (!seen.contains(next) && laid.apply(next).contains(d.getOpposite())) {
+                    seen.add(next);
+                    open.add(next);
+                }
+            }
+        }
+        return seen;
     }
 
     private static final int BEND_COST = 3, SOCKET_BEND_COST = 4;
@@ -85,6 +141,13 @@ public final class CableTree {
     static @Nullable List<BlockPos> shortestRun(
             Set<BlockPos> sources, Set<BlockPos> targets, Map<BlockPos, Set<Direction>> socketFaces,
             Predicate<BlockPos> admitted) {
+        return shortestRun(sources, targets, socketFaces, admitted, (cell, d) -> true);
+    }
+
+    /** {@link #shortestRun(Set, Set, Map, Predicate)} from a source, and into a target, only by a face where {@code takes} lets its cable take a joint. */
+    static @Nullable List<BlockPos> shortestRun(
+            Set<BlockPos> sources, Set<BlockPos> targets, Map<BlockPos, Set<Direction>> socketFaces,
+            Predicate<BlockPos> admitted, BiPredicate<BlockPos, Direction> takes) {
         var visited = new HashSet<>(sources);
         var frontier = new ArrayList<Step>();
         for (var cell : sources) {
@@ -98,6 +161,7 @@ public final class CableTree {
                 for (var direction : directions) {
                     var next = step.cell.relative(direction);
                     if (visited.contains(next)) continue;
+                    if (step.heading == null && !takes.test(step.cell, direction) || targets.contains(next) && !takes.test(next, direction.getOpposite())) continue;
                     var arrivals = layer.get(next);
                     if (arrivals == null) {
                         if (!admitted.test(next)) {

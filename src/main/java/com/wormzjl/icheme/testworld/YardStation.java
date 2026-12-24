@@ -4,11 +4,9 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
-import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
-import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
@@ -113,15 +111,7 @@ final class YardStation implements ControlYard.Job {
                 var ends = startPowerEnds();
                 boolean all = ports.stream().allMatch(p -> p != null) && ends.stream().allMatch(e -> e != null);
                 if (!all && waited++ < PATIENCE) return false;
-                for (var end : ends) if (end != null) site.reserved.add(end);
-                var bound = YardKit.present(ports);
-                if (bound.size() < ports.size()) {
-                    var names = names();
-                    for (int i = 0; i < ports.size(); i++) if (ports.get(i) == null) unbound.add(names.get(i));
-                    IChemE.LOGGER.warn("control_yard station: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", bound.size(), ports.size(), waited,
-                            String.join(", ", unbound));
-                }
-                YardKit.cable(site, bound, "monitoring");
+                unbound.addAll(YardKit.cableBound(site, "station", ports, names(), ends, waited, "monitoring").unbound());
                 phase = Phase.FACTS;
                 return false;
             }
@@ -138,19 +128,9 @@ final class YardStation implements ControlYard.Job {
         return true;
     }
 
-    /**
-     * The cells where the plant's start ends its motors' power cables ({@link CrudeUnitPlant.Rig#motorsWired}: each motor's
-     * power socket), null where not yet bound; empty where the start lays none. A power cable laid into a cell holding this
-     * data cable would replace it; the start's data cable joins it ({@code PlantBuilder.lay}).
-     */
+    /** The cells where the plant's start ends its motors' power cables ({@link CrudeUnitPlant.Rig#motorsWired}, {@link YardKit#powerEnds}); empty where the start lays none. */
     private List<@Nullable BlockPos> startPowerEnds() {
-        var out = new ArrayList<@Nullable BlockPos>();
-        if (rig.motorSources.isEmpty()) return out;
-        for (var motor : rig.motors) {
-            var port = PlantBuilder.port(rig.plant, motor.origin(), CableMedium.POWER);
-            out.add(port == null ? null : port.cell());
-        }
-        return out;
+        return rig.motorSources.isEmpty() ? List.of() : YardKit.powerEnds(rig.plant, rig.motors);
     }
 
     /** The sensors of section 3 fitted where a mount takes them, at the build (the channels are found on their sockets later). */
@@ -199,28 +179,14 @@ final class YardStation implements ControlYard.Job {
         var out = new ArrayList<String>();
         out.add("station");
         out.add("wall");
-        for (var unit : units()) out.add(unit.shape().kind().name().toLowerCase(java.util.Locale.ROOT) + " at " + unit.origin().toShortString());
+        for (var unit : units()) out.add(YardKit.socketName(unit));
         for (var host : hosts) out.add("sensor pipe at " + host.toShortString());
         return out;
     }
 
-    /**
-     * The column, then every other unit of the plant in the order placed whose shape has a data socket (owner, 2026-12-11:
-     * "Data cable should connect to all equipment in the test world"): the heaters, exchangers, coolers and condensers, the
-     * desalter, the pumps and their motors, the boilers and the cooling tower. A drum the built column holds has no socket
-     * of its own ({@code ControlHosts}: the column's carries its readings); a sensor fitted on it brings its connector, which
-     * {@link #ports()} cables as the sensor's.
-     */
+    /** The plant's units with a data socket ({@link YardKit#dataUnits}). */
     List<Vessel> units() {
-        var plant = rig.plant;
-        var out = new ArrayList<Vessel>();
-        if (plant.column != null) out.add(plant.column);
-        for (var v : plant.structures) {
-            if (v == plant.column || ShapeRasterizer.services(v.shape()).data() == null) continue;
-            if (v.shape().kind() == EquipmentShape.Kind.DRUM && AssemblyService.columnHolds(plant.level, v.origin())) continue;
-            out.add(v);
-        }
-        return out;
+        return YardKit.dataUnits(rig.plant);
     }
 
     private void facts(UUID wall) {

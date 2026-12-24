@@ -175,6 +175,8 @@ public final class PassiveStepSolver {
     public long coupledCurveSamples(){return coupledCurveSamples;}
     private final Map<WorkspaceKey,SparseNewton.Workspace> workspaces=new LinkedHashMap<>();
     private final Map<WorkspaceKey,SparseNewton.Workspace> structures=new LinkedHashMap<>();
+    /** How many structures' workspaces this solver keeps, at most four: a test's reading. */
+    int keptStructures(){return structures.size();}
     /**
      * The point a solve carries to the next (S-04, batch 2026-11-13-codebase-review), set in one statement wherever a pass
      * hands its point on. {@code pipes} and {@code nodeIds}: the structure it was solved on. {@code flows} and {@code heads}:
@@ -689,7 +691,8 @@ public final class PassiveStepSolver {
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
             graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
-            for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
+            // New for each pass: the keys of the passes before hold theirs ({@link WorkspaceKey}).
+            kinds=new byte[nodeIds.length];for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
             // Decision D34: the phases a pass is laid out for are the flash's, decided here once per pass and never inside a
             // residual or a Jacobian probe; a seed taken from a converged point of an earlier pass may still hold a phase its
             // Newton drove below the trace share.
@@ -917,15 +920,23 @@ public final class PassiveStepSolver {
             // decide whether the balance states it; a connection of a set that did not converge keeps this pass's flow.
             // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
+            // The inverse of openStarved: a flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
+            if(emptying!=null&&deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&flowValve(graph.pipes().get(deviceChange))) {
+                var held=PhaseActiveSet.heldBack(original,deviceChange,emptying);
+                if(held!=null) {
+                    states=new ArrayList<>(states);for(int i=0;i<held.length;i++)if(emptying[i]&&!held[i])states.set(i,original.reservoirs().get(i).state());
+                    emptying=held;graph=PhaseActiveSet.emptyingGraph(original,emptying);
+                }
+            }
             double[] startLaw=lawFlows;
             boolean opened=deviceChange>=0&&changedFrom==FlowControl.Mode.CLOSED&&deviceNext!=FlowControl.Mode.CLOSED;
             if(deviceChange>=0&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&(opened||deviceNext==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())) {
                 if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveBalanceRestarts);
                 double relieved=opened&&valve.pressureControl()&&!rateOnly?DeviceModes.relief(graph,states,modes,boundaryClosed,deviceChange,dt):Double.NaN;
-                var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved);
+                var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved,deviceChange);
                 // Asked for more than its line passes, a flow valve has no balance at its target: it opens wide, and the line passes what it can.
                 if(opened&&!valve.pressureControl()&&!regulated.balanced()[deviceChange]&&deviceNext==FlowControl.Mode.VALVE_REGULATING) {
-                    var wide=new ArrayList<>(modes);wide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);regulated=balance.balanceStart(from,wide,boundaryClosed,keep,checkpoint);
+                    var wide=new ArrayList<>(modes);wide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);regulated=balance.balanceStart(from,wide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
                 }
                 if(regulated.balanced()[deviceChange]){
                     if(opened) {

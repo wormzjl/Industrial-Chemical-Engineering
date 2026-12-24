@@ -513,6 +513,44 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - Picks since `be9b0ccb0`: 3,735 tests, 0 failed. No reference moved. The 68 watch seeds, once for faults 20, 17 and 22
   together: 6 held, against 5 before them. The new one, cold seed 6, comes from fault 20's form (it holds on `be9b0ccb0` alone, and not on `5de24f10c`).
 
+### Fault 21, fixed: steam into empty drums
+- **Expected:** steam at 4 bar meets cold steel and water, condenses in part, and the condensate runs down the drains in slugs.
+- **What the code did (measured on U-400's fractionation, the island of 50 nodes):** a 5 s interval took 2.07 million checks, the next had no end in
+  2.5 million; a job is four of them. The island held on its 45 s limit. No single cause; seven, each multiplied by the passes:
+  1. The balance stated two-phase water all liquid or all steam, a sixtyfold density either way.
+  2. A layout leaves 1e-12 of hydrogen in the water. One PH answer then took 1,000 to 1,400 checks and was none; pure water takes 27.
+  3. Each change of a valve in the pass loop solved and restated the whole island's balance.
+  4. A junction's phase split had no limit on its Newton step. It overshot, and passes stalled at residuals of 0.01 at every step size.
+  5. The balance flashed all five points of every density table beforehand; a search reads two or three.
+  6. A drum stated to run dry behind a flow valve stayed so when the valve began to regulate: 2.16 kg/s given, 1.56 taken, singular, up to seven times a solve.
+  7. Every pass flashed every junction for its layout again, three quarters of them junctions that already held what arrives: 40 % of all checks.
+- **Built:** 1 and 2 state one component by its own equilibrium (`FluidThermodynamics.alone`, and no special case for water in `mixed`); 3 `scope`; 4 the
+  rule for vessels now holds for junctions too, so its exception is gone; 5 `BalanceStart.Table`; 6 `PhaseActiveSet.heldBack`, the inverse of `openStarved`;
+  7 the balance's own test for that, `holdsMixture`, in `StartSeeds` too. The phase check of the accepted point is unchanged.
+- **After (measured):**
+
+| Case | Before | Now |
+|---|---|---|
+| The fractionation's 25 lines alone, 20 s | about 560,000 checks | 247,839 |
+| The island of 50 nodes, its first six jobs of 20 s with steam, one after another | the first had no end in 4.5 million checks | 2,026,984, 1,177,934, 575,010, 372,577, 535,188, 706,215 |
+| The same island on the game's scheduler, 900 ticks | held on its limit again and again | no hold |
+| 72 small lines of steam and cold water, networks with a failed step, without and with cure 4 | 8 | 4 |
+
+- **The scope of cure 3** goes on through every junction a regulating pressure valve holds: that valve passes what arrives. Without it a crude case with a
+  meter ahead of a pressure valve held (`MeterBeforePressureValveTest`).
+- **A result that moved, by cure 1:** `FlowValveLineTest`, a line asked for more than its pump lifts over 40 m. From an empty line it now runs at 35.502 kg/s, the
+  valve wide open and the top on its boiling point at 3,182 Pa with 3.6e-6 of its moles as steam; before, 35.447 kg/s with the valve held on the line's limit at 4,178 Pa.
+  Bound of the test: 0.5 %. Before, the top's first fill was stated all liquid with 43 kJ/kg too little heat, and stood at 288.1 K in a line of 298 K; now 298.2 K.
+- **A stated choice reversed, by cure 4:** a junction's ratio bounded no step (`SlotRatioStepTest`, `SetPointPlateauTest`). The first now states the bound; the second passes unchanged.
+- **Left as it is:** one step more each time the drain of an empty drum, shut at a step's start, is found open at its end. The drain does run in slugs.
+- **`CondensingSteamTest`** (the PH answer with a trace, wet steam in the balance, steam on cold water above an empty drum), **`DrainedVesselTest`**.
+- Picks since `8c876533a`: 5,304 tests, 3 failed (above); after the scope and the two tests, 3,662 of them again, 0 failed. The solver regression, the GameTests and the watch seeds were not run.
+
+### A leak found on the way, fixed (on `main` too): kept factorizations
+A pass that states a drained vessel as a junction wrote that into the array the stored keys hold. The keys could not be found or removed any more:
+the store of four structures grew without end, 600 MB per 5 s interval on this island, and a repeated pass was not seen as one. Each pass now has its
+own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeavesNoStructureBehind`.
+
 ### References that moved
 Faults 8 and 11: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
@@ -1101,6 +1139,18 @@ Only these four left their bounds. How far others moved inside theirs was not me
 
 The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a text test, left out): 5,353 tests, two failed, the first two rows of the table; both classes green after it (25 tests). `HydroLoopWorldTest` is green.
 
+## Fault 27, fixed: an edit ends at the unit that divides the networks
+- **Expected:** a purifier, a reactor, a boiler or a desalter takes gas and liquid on one side and gives on another. Its lines share no pressure, so a valve or a
+  source switched on one side leaves the lines on the other as they run.
+- **What the code did:** each such unit ends its lines at port nodes, so its networks are solved apart. At an edit `PhysicalRegistry.withCutGroups` took every network at
+  the unit into the rebuild, and from there every network at the next unit. All of them were compiled anew and their fittings refilled.
+- **Built:** `PhysicalRegistry.divides`: an edit's walks and its compile end at such a unit as they end at a generator or a void. An edit of the unit itself
+  still changes all its networks (`portIslands`). `withCutGroups` is gone.
+- **Test:** `PurifierWorldTest.anEditOnOneLineEndsAtTheUnit`: the feed's source off and on, the product's pipe at the nozzle, the unit's set pressure; which networks
+  are replaced, moles, energy and tags close to 1e-12, no hold.
+- Picks since `208f057ea`: 2,673 tests, 2 failed, both red before it (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
+- **Left:** the networks between two dividers stay as large as they are built; U-500's largest has 90 nodes.
+
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
 **The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.
@@ -1248,3 +1298,41 @@ Note, saves and probe: the batch's shared notes, `fault24/FAULT24.md`. The balan
 - The hydrogen to a reactor is counted by moles. K-501 takes a volume, and the start's gas (99.9 % hydrogen) weighs less than the running loop's: 1.069 kg/s where the check asked for 1.082.
 - A reactor's inlet is read at the fitting ahead of it. The port's own end is a boundary that holds nitrogen for show; the conversion of R-502 would have been read from that.
 - "Oil in D-502" counts D-501's filling as progress: D-501 takes some 10,000 ticks to its set at half the oil.
+
+## P7. The reaction test world
+
+**Built: all three units stand in one world, every nozzle joined and every Control station cabled (`review-reaction-build`). Not started together yet.** The world type "IChemE reaction test" builds U-300, U-400 and U-500 in a fresh world and starts them one after the other.
+
+**Built**
+- Preset `reaction_test.json`: the column test world's, with three layers of dirt for its two. `ColumnTestWorld.isPreset` and `presetSettings` take the preset's key; each world type returns at once in the other's world.
+- `ReactionTestWorld`: the list `UNITS`, the row, the build, the starts, the flag `icheme_reaction_test_world` (format 1, a row in `FORMATS.md`), the messages. A further unit is one entry of `UNITS`, and its title in `en_us.json`.
+- `UnitStation`: one Control station for each unit, cabled to every unit with a data socket and to the pipes that carry the rig's sensors. It shares `YardKit.dataUnits`, `powerEnds` and `cableBound` with the yard's `YardStation`, whose code moved there unchanged.
+- `ReactionTestWorldTest`; `ReactionReviewWorld` with `review-reaction-build` (all three stand and are cabled) and `review-reaction-world` (their starts to the end). Neither is a gate.
+
+**Where things stand**, from the spawn S (computed from the rigs' boxes)
+
+| | x | z |
+|---|---|---|
+| Simulators | S + 2, + 4, + 6 | S + 2 |
+| Control stations | the middle of each box | S + 5 |
+| Boxes' north edges | the row is 511 blocks wide, S in its middle | S + 8 |
+
+**A station's limits** (read and counted): U-500 has 22 units, 4 motors and its column's condenser, receiver, reflux pump and motor, 31 structures with the column. A station keeps 512 tile places and 512 stream names, and draws 256 tiles.
+It plots 8 readings at most; the lists name 7, 8 and 8.
+
+**Choices, open to veto**
+- The spawn is 8 blocks north of the boxes, so that an operator stands between the simulators and a station.
+- A unit's chunks are let go when its start ends, in the review as in the world. A station that has not cabled by then cables what is bound in that tick.
+- A start that ends at its first step leaves its station without a cable: the unit's own cables are not all laid.
+- A unit whose build fails keeps its place in the row and its simulator.
+- No mass balance is booked: a world has one observer, and three rigs would take it from each other.
+
+**A fault met on the way, fixed: a cable cell with five joints.** A cable block takes four. The station's cable (`CableTree`) branched from a cell where the unit's own control cables met, and laying it threw: two of the three stations stayed dark.
+Two rules, in the planner and so for every cable it lays: no cell takes a fifth joint, its sockets counted; and a cable that lies already is one piece, joined at its nearest cell with every socket on it. Where no cable lies, the plan is the same as before.
+Two tests in `CableTreeTest`. The rigs' own cables get shorter too: the stations' take 200, 308 and 388 cells (454 for U-400 before).
+
+**Measured in `review-reaction-build`:** 24, 34 and 49 sockets, none unbound; 1,103, 1,497 and 2,567 devices; ready and cabled after 84 ticks. The build takes some 20 s in one tick, 14 of them for U-500; that is for P8.
+
+**Tests:** the picks since `9fa03571b` without the two language classes: 3,969 tests, 1 failed, `CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, red on this branch since `9bbad06ee`.
+
+**Not run:** the starts together (`review-reaction-world`), the `ServerStarted` path in a fresh world (preset, flag, messages), `review-control-yard` and `review-test-world` after the shared code moved. Pass values for each unit in this world come later.

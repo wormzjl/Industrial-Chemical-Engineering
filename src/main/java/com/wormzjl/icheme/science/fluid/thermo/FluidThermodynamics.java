@@ -1045,8 +1045,27 @@ public final class FluidThermodynamics {
     public State equilibriumPH(double t,double p,double h,double[] overall,Runnable checkpoint){return equilibriumPH(t,p,h,overall,stepCompetition(t,overall),checkpoint);}
     /** {@link #equilibriumPH} of the fluid phases alone, for the balanced start's density tables ({@code PassiveStepSolver.BalanceNet}). */
     public State fluidPH(double t,double p,double h,double[] overall,Runnable checkpoint){return equilibriumPH(t,p,h,overall,PhaseCompetition.FLUID_ONLY,checkpoint);}
+    /**
+     * The component {@code overall} is but for traces, {@link #PHASE_TRACE_FRACTION} of its moles in all, or -1: a mixture, or
+     * one component and nothing else. Such a fluid boils over a range as narrow as its traces, inside which a PH answer has
+     * no temperature to find: water with 1e-12 of the hydrogen a step's layout leaves in it took 1,000 to 1,400 kernel
+     * evaluations where pure water takes 27, and got none (batch 2026-12-23-test-world-hydroprocessing, fault 21). It is
+     * answered as the pure component, the traces carried in its vapour, or in its liquid where it has none.
+     */
+    private static int alone(double[] overall) {
+        double total=0;int most=0;boolean traces=false;for(int i=0;i<overall.length;i++){total+=overall[i];if(overall[i]>overall[most])most=i;}
+        double rest=0;for(int i=0;i<overall.length;i++)if(i!=most){rest+=overall[i];traces|=overall[i]>0;}
+        return traces&&rest<PHASE_TRACE_FRACTION*total?most:-1;
+    }
     private State equilibriumPH(double t,double p,double h,double[] overall,PhaseCompetition competition,Runnable checkpoint) {
         checkpoint.run();
+        int alone=alone(overall);
+        if(alone>=0) {
+            double[] bulk=new double[overall.length];bulk[alone]=overall[alone];var state=equilibriumPH(t,p,h,bulk,competition,checkpoint);if(state==null)return null;
+            double[] liquid=state.liquidAmountsView().clone(),vapour=state.vaporAmountsView().clone(),aqueous=state.aqueousAmountsView().clone();
+            double[] into=vapour[alone]>0?vapour:liquid[alone]>0?liquid:aqueous;for(int i=0;i<overall.length;i++)if(i!=alone)into[i]+=overall[i];
+            try{return adoptingState(state.temperature(),p,vapour,liquid,aqueous,null);}catch(IllegalArgumentException refused){return null;}
+        }
         var result=phaseEngine().ph(p,engineEnergy(h,overall),overall,competition);
         for(int evaluation=result.diagnostics().kernelEvaluations();evaluation>0;evaluation--)checkpoint.run();
         if(!result.converged()||result.phases().isEmpty())return null;
