@@ -2546,3 +2546,27 @@ Times in ticks after the sets, factor 4, one run each; a run is named by its log
 - **No number yet:** the same network is held at ticks 600 to 674, "Substep refinement exhausted", and clears by itself. The captured job fails over 20 s and solves 1 s in one step.
 
 **Tests:** the picked ones since `070482236`: 5,516 in `test`, of which `LanguageFilesTest` waits for the translation commit and `TutorialTextTest` failed on a line over 25 words, shortened, and passes now; the hold, column and equipment gates have no failure. The selector also calls the fluid solver's regression due; it is not a picked test and was not run.
+
+### On the merged engine, with the thermowells (2026-12-24, `59e855402`)
+
+The reactors have their data sockets (fault 76). The oil pumps' programs and the station's boards read every thermowell; the effluent probes are gone. One run each, ticks after the sets, factor 4:
+
+| Reached | U-300 (x6) | U-400 (y4) | U-400, catalyst of 1,000 h (y5) |
+|---|---:|---:|---:|
+| Hydrogen at the reactor | 102 | 102 | 102 |
+| Oil at full rate | 1,401 | 1,701 | 1,701 |
+| First product; last | 3,003; 4,557 | 3,301; 6,101 | 4,001; 6,901 |
+| All levels at their sets | 2,601 | 7,701 | 8,501 |
+| Hottest bed, °C; ticks over 420 °C | 324.3; 0 | 443.4; 1,100 | 405.1; 0 |
+| Stops of the charge pump on the way up | 1 | 1 | 2 |
+| Holds | 0 | 0 | 0 |
+| Hydrogen outage, 600 ticks | no stop, stands after 1,800 | stands after 3,000 | not run |
+| Feed outage, 600 ticks | not run | stands after 4,800 | not run |
+
+- **D-402's oil balance:** 10 % is 3.14 m³ (computed), and 1.66 l/s comes (measured from its level): 1,890 s, 9,500 ticks, for the set alone. At 2.5 % it is 0.39 m³. The drum is sized by its gas and stays. D-406 holds 5 % for 10, and P-402 runs over 6 % and stops under 3 % for 12 and 6.
+- **U-400's distillate is 101 ticks over the mark of 6,000.** The first trip of P-401 costs more than that: 600 ticks.
+- **Open, the engine's: the first oil trips its own pump.** A reactor has no readings on a cycle that passes its oil unconverted (`ReactorOperation.Shown`), and the first oil does so until the bed's first table is ready (`TABLE_WAITING`). The program sees thermowells without a signal and stops the pump. U-300 loses 300 ticks, U-400 600.
+- **The second stop with aged catalyst (t=3,301) is a real one:** the hydrogen stood at 0.668 kg/s, under the off mark of 0.671, for the 60 s.
+- **Open, the engine's: a centrifugal pump does not prime itself.** In two runs before the last merge P-402 stood at 2,950 rpm without flow while D-406 filled to 82 %. Its suction pipe held only the nitrogen it was built with, and a pump's head on gas is under 1 kPa. Only a set-flow pump reads its supply's density (`MoverSuction.riseDensity`, read). In y4 and y5 the pipe had filled with oil before the pump started; why it did there and not before is not traced.
+- **Checked, not found:** no branch stands behind K-301's or K-401's flowmeter, and the wash water does not hold the hydrogen back.
+- **Tests:** the picked ones against `0520c88b6`: 4,200, none failed. `LanguageFilesTest` and `UnitTextTest` were left out.
