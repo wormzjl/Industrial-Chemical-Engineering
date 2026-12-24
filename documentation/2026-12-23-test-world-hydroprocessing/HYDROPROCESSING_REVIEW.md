@@ -2203,6 +2203,49 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Result** on the held job (before, after): 1,598,172 to 187,700 samples, 27.6 to 8.1 s, 6 steps and 6 refused to 2 and 1. A job of 1.9 s passes in one step, one of 0.475 s in one step. The test `FirstOilTest.aFittingNewtonStalledOnStartsFromItsOwnFlash` states the stall on two fittings of a solved step.
 - **Not moved**: a pass that converges never asks the rule.
 
+## Faults 59 to 61, fixed: the first oil of R-501 and R-502 had no answer at the size it was asked (2026-12-24)
+
+- **Expected:** oil and hydrogen reach cold fittings; the engine takes a few steps of a tenth of a second to some seconds.
+- **Found, on four captured networks** (checks count the solver's work):
+
+| Network | Before | After |
+|---|---|---|
+| R-501's first oil, 0.4 s | no answer in 45 s of solving | 1 step, 2,533,885 checks |
+| R-502's first oil, 0.2 s | 1 step, 768,003 checks | 1 step, 323,542 |
+| R-502's, 20 s | held | 3 steps, none refused, 465,951 |
+| An older start, 10 s | over 7 million checks, not finished | 9 steps, 2 refused, 647,113 |
+
+- **Fault 59, the trace floor:** an amount under a floor bounds no Newton step. The floor stood at 1e-10 of a node's amount; amounts of 1e-10 to 3e-9 cut the steps to a millionth. It is 1e-9 now, the tolerance a solve ends at (`PhaseLayout.TRACE_CLAMP_FRACTION` 1e-5, was 1e-6).
+- **Fault 60, the start itself,** four causes:
+  - The rate solve before the first step laid a fitting out for what arrives, not for its stock. It takes the stock alone (`StartSeeds`).
+  - The balance a cold start begins from left every flow valve wide open: twelve stood far over their sets, one at 84 kg/s for 0.0066, and each went back in a pass of its own. The balance is repeated with them on their sets (`PassiveStepSolver.balancedOnSets`): 833,000 checks to 466,000 on the third network.
+  - The step then opened the valves that the rate solve had on their sets. It keeps their modes.
+  - A trial moved a fitting's split by e to the 12 and more, and the ratios then cut every step. A trial that moves one by more than e takes the phases' equilibrium at its own amounts (`StepEquations.project`, `PhaseLayout.resplit`).
+- **Fault 61, one try for three phases:** the flash may put back a phase it had dropped once in all. Water with 9.4e-5 of hydrogen and 2e-34 of a residue cut spent the try on the cut, and refused the hydrogen's gas as a fourth phase. Each phase has one try now (`ThreeSlotFlash`).
+- **Tests:** `FirstOilTest`, three new.
+
+## Fault 9, form V: only a lighter fluid displaces (2026-12-24)
+
+- **Expected:** the rule states the volume of a fitting in which a gas pushes a liquid out.
+- **Found** (`LevelLoopBlanketStartTest`, a blanketed drum that was never filled): the drum's outlet fitting held 978 kg, 6 % of it nitrogen. 20 kg/s of water came to it, its own gas expanded as the pressure fell, and the rule fired. The first pass of every step converged in 9 rounds, the second, with the volume on its row, did
+  not: down to 1e-10 s, and the network held. The start came to it with the trace floor of fault 59 and at no other of the five tried: the rule's limit, a mass share of 0.05 that differs, was passed by a little (0.0530).
+- **Fix:** what arrives must be lighter than what the fitting holds (`PhaseActiveSet.sweeps`). The case the owner approved, hydrogen for oil, is the same: `HydroLoopWorldTest` gives its readings, and the four networks above their counts.
+- **Tests:** `FittingVolumeTest.aLiquidThatArrivesDisplacesNoGas`. The start holds at none of five trace floors from 1e-6 to 5e-5.
+
+## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
+
+- **Before:** the feed followed the product taken last cycle, opened at 0.01 kg/s and at most doubled each cycle. A compressor held on its flow found nothing at its suction, sped up to 1,200 rpm, drew 709 kW on a motor of 160 kW and tripped; the test world brought it up in six steps to avoid that.
+- **Now** (`PurifierCut.intake`): the unit keeps a stock of product, 0.175 of its beds' volume (a void of 0.35, half of the beds regenerating) at the set pressure and 25 °C. The feed is what was taken last cycle plus a quarter of what the stock lacks, over the product's share of the feed; full accounts slow it as before.
+- **Effect:** at rest the same flows (feed 2.66383, product 1.91603, off gas 0.74780 kg/s). A compressor that starts on its flow has 1.38 kg/s from the first cycle, 1.72 after 40 s (its displacement is a volume, and the stock is still warm from filling). While the stock fills, the drum before it falls from 146.0 to 144.5 bar for some 20 cycles.
+- **A simplification, open to veto:** the stock's size and temperature are fixed numbers, not a model of the beds.
+- **Test:** `PurifierWorldTest.aCompressorFindsTheStockWhenItStarts`.
+
+## Third review of the merged diff (2026-12-24, findings built)
+
+- A boiler lost the other compounds of its feed in a cycle without steam, and credited them apart from the steam in one with: one credit a cycle now, also from a cold or dry drum. `BoilerOperationTest`, one new.
+- A phase check with a filter ran its trials from pure compounds for the first product alone; they run for each. A bypass's or a kettle's share kept its program's last value where the program had none; it keeps the device's own. A held line's retry reads its inlets again. The step loop forgets a failed second start when it starts from another state of the same time.
+- Refuted: the sixth finding.
+
 ## Fault 55, fixed: R-502's first oil took the whole time a solve may take
 
 - **Expected:** the oil's front reaches a line of hot hydrogen; the engine takes a few short steps and goes on.
