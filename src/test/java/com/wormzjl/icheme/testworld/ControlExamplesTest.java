@@ -31,11 +31,11 @@ final class ControlExamplesTest {
     void theVesselsHoldTheBriefsVolumes() {
         assertEquals(1.047, ControlExamples.TANK.volume(), .005, "the tank of examples 1, 3, 6 and 8: the smallest at or above 1 m³");
         assertEquals(4.42, ControlExamples.STANDING.volume(), .05, "example 2's standing drum, about 4 m³");
-        // Example 6 switches its program on at 35 %: 337 kg of water at 80 °C (972 kg/m³), 539 process s (135 s of play) at the
+        // Example 6's empty tank reaches its low limit, 20 %, on 167 kg of water at 80 °C (972 kg/m³): 267 process s (67 s of play) at the
         // 0.625 kg/s refill.
         var tank = com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM, 1, 1, 0, 0);
         assertEquals(1.047, tank.capacity(), .005);
-        assertEquals(337, 972 * tank.volumeAt(ControlExamples.Rig.SWITCH_ON / 100 * tank.height()), 5);
+        assertEquals(167, 972 * tank.volumeAt(.2 * tank.height()), 6);
     }
 
     /**
@@ -121,10 +121,40 @@ final class ControlExamplesTest {
         }
     }
 
+    /** The circulation pump's permissive, a scan each 20 s: it stands on an empty basin, runs above 60 %, and stops under 50 % and starts again by itself. */
+    @Test
+    void theCirculationPumpStandsUntilItsBasinFills() {
+        assertEquals("000111100011", states(CrudeUnitPlant.Rig.permissive(new UUID(1, 0), 7), 7, 0, 55, 59, 61, 100, 55, 51, 49, 55, 59, 61, 100));
+    }
+
+    /** Example 7's changeover: a pressure difference that passes, as the empty lines' fill, changes nothing; one that stands changes over for good. */
+    @Test
+    void theFiltersChangeOverForADifferenceThatStandsAlone() {
+        var p1 = new UUID(1, 0);
+        var draft = ControlExamples.changeover(p1, new UUID(2, 0), 11, 12, 21, 22);
+        double fill = 3e5, runs = 1.03e5;
+        double[] passing = {fill, fill, fill, fill, runs, runs, runs, runs}, standing = {runs, fill, fill, fill, fill, fill, fill, fill, runs, runs};
+        assertEquals("00000000", states(draft, 11, p1, passing));
+        assertEquals("11111111", states(draft, 22, p1, passing));
+        for (long b : new long[] {11, 12}) assertEquals("0000000111", states(draft, b, p1, standing));
+        for (long a : new long[] {21, 22}) assertEquals("1111111000", states(draft, a, p1, standing));
+    }
+
     /** Whether {@link HydroUnitRig#interlock}'s program has the pump run, 1 or 0, at each of the flows {@code shares}, a scan each. */
     private static String runs(int way, double... shares) {
         var tag = new UUID(1, 0);
-        var facts = ControlExamples.programFacts(HydroUnitRig.interlock(tag, way, 7), true);
+        return states(HydroUnitRig.interlock(tag, way, 7), 7, tag, java.util.Arrays.stream(shares).map(share -> way * share).toArray());
+    }
+
+    private static String states(com.wormzjl.icheme.client.gui.control.ProgramDraft draft, long device, double... values) {
+        return states(draft, device, new UUID(1, 0), values);
+    }
+
+    /** What {@code draft} writes on {@code device}'s switch, 1 or 0, at each of {@code values} on reading {@code tag} (any other reads 1 atm), a scan each 20 s. */
+    private static String states(com.wormzjl.icheme.client.gui.control.ProgramDraft draft, long device, UUID tag, double[] values) {
+        var facts = ControlExamples.programFacts(draft, true);
+        var handles = draft.nodes().stream().filter(n -> n.handle() != null && n.handle().host() == device).map(n -> n.handle().id()).toList();
+        assertEquals(1, handles.size());
         var compiled = ProgramCompiler.compile(facts.program(), new ProgramCompiler.Catalog() {
             @Override
             public Dimension tag(UUID asked, Dimension dimension) {
@@ -138,11 +168,11 @@ final class ControlExamplesTest {
         });
         var out = new StringBuilder();
         var memory = Scan.Memory.EMPTY;
-        for (double share : shares) {
+        for (double value : values) {
             var result = Scan.run(compiled, new Scan.Inputs() {
                 @Override
                 public Signal tag(UUID asked, Dimension dimension) {
-                    return Signal.of(way * share, dimension);
+                    return Signal.of(asked.equals(tag) ? value : 101325, dimension);
                 }
 
                 @Override
@@ -151,8 +181,7 @@ final class ControlExamplesTest {
                 }
             }, memory, 20);
             memory = result.memory();
-            assertEquals(1, result.handles().size());
-            out.append(result.handles().values().iterator().next().on() ? 1 : 0);
+            out.append(result.handles().get(handles.getFirst()).on() ? 1 : 0);
         }
         return out.toString();
     }
@@ -176,7 +205,7 @@ final class ControlExamplesTest {
         cases.put("1 at 50 %", moved.apply(one.fitting("feed").setFlow(), 50.0));
         cases.put("3 filling at 90 %", moved.apply(feed3 - drain3, 90.0));
         cases.put("3 draining at 90 %", moved.apply(drain3, 90.0));
-        cases.put("6 refilling at 35 %", moved.apply(six.fitting("refill").setFlow(), ControlExamples.Rig.SWITCH_ON));
+        cases.put("6 refilling at 20 %", moved.apply(six.fitting("refill").setFlow(), 20.0));
         cases.put("6 the hot at its top at 20 %", moved.apply(ControlExamples.HOT_HIGH - six.fitting("refill").setFlow(), 20.0));
         for (double at : new double[] {20, 80}) {
             cases.put("8 filling at " + at + " %", moved.apply(eight.fitting("feed").setFlow(), at));
