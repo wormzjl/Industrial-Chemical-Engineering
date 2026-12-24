@@ -563,8 +563,9 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **Found on the way:** the stand-in's cubic metre comes back a rounding off at some pressures, and the island then refused its own solve ("candidate
   identity or interval mismatch"). The node keeps its volume to the bit.
 - **Tests:** `ReactorCutTest`: 0.5 to 8 kg/s through a deep bed, the ports from 0.2 to 1.2 bar; the hydrogen's, quench's and effluent's islands stand throughout, moles, energy
-  and tags close to 1e-15 at each rung, no hold. A save with the step up comes back exactly; from facts alone the port starts at 0 and finds the step again.
+  and tags close within 6e-15 at each rung, no hold. A save with the step up comes back exactly; from facts alone the port starts at 0 and finds the step again.
 - **U-300's whole run:** edits by the pressure step 6 before, 0 now (24 islands replaced before). It passes both upsets, no miss, mass within 2e-14 of the feed.
+- **Picks** since `1dc0fb4b3`, over the merge of `a15f24ce0` and without the third start: 919 names, 2 failed, both red on the batch branch before (`CoupledSetsTest`, `CondensingSteamTest`).
 - **Left:** a player's edit on one inlet line makes that port round the drop afresh, so for a while it can stand one step (0.2 bar) from the other inlet; its fittings
   fill against the facts' pressure. `RanPlans` could hand the pressure over (asked of package P2a).
 
