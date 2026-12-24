@@ -43,6 +43,7 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - The first fill of a line carries its supply's sulfur, nitrogen and metals; a fill that does not converge no longer stops the server, nor does a contents figure rounded below zero.
 - On a controller's Program page, Direct and Reverse do what their help says; each did what the other's says. A saved program runs as before.
 - The process simulator's splitters pass what arrives while a recycle settles, and vacuum products keep their sulfur on a sheet.
+- A vessel's layout leaves out a compound only where its smallest phase would not miss it. The stored 100-vessel chain (chain-100) is recorded again: its pressures move by 2.7e-7 of themselves at the most, its temperatures by 3.7e-5 K.
 
 ## [0.44.10] - 2026-12-24
 

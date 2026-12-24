@@ -1371,7 +1371,7 @@ rounds.
 | `HydroLoopWorldTest`, purge | 7 ± 1.4 mol/s | the run's balance ± 3 % | above |
 | `HydroLoopWorldTest`, recycle | 260 mol/s ± 3 % | the compressor's volume at the drum's density ± 3 % | above |
 
-Only these four left their bounds. How far others moved inside theirs was not measured; chain-100 and the GameTests are due at the final lane.
+Only these four left their bounds. How far others moved inside theirs was not measured; chain-100 moved too ("The final lane", at the end).
 
 ### The 68 watch seeds, once, beside the stored lane of 2026-12-24 (`main` 0.44.10)
 

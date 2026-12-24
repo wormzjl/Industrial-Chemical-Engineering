@@ -23,6 +23,19 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
   over 5 bar would start. The change moves every column's result, so it is not made here.
 - A splitter on set flows whose inlet is empty now fails its sheet and names itself; before, it was silent.
 
+Choices made without the owner's word, open to veto:
+
+- **Beat:** reactors, purifiers, boilers, desalters and cooling towers end their cycles together, about every 5 s.
+- **Start:** drums are held at 2.5 to 25 % of their height; the oil waits for 60 s of steady hydrogen and then comes at its full flow. U-400's D-402 and D-404 reach their
+  levels some 7,000 ticks after the settings; no product waits for them. The column test world aims for the same 6,000 ticks.
+- **Trips and alarms:** an oil pump stops at 490 °C in a bed; H-502's mark is no bed zone over 500 °C; R-501's hydrogen permissive stands at 0.6 and 0.4 of the sheet's flow; a nearly full drum
+  stops the pump that feeds it over 85 % and lets it go under 65 %. NO FLOW is an alarm after 120 s, not a trip, on the column world's charge, wash and vacuum charge pumps. A unit's own low alarms stand through a start.
+- **Machines:** a compressor at its motor's limit goes on and says CURRENT LIMITED. A side draw is cut to what its tray holds.
+- **Purifier:** it keeps the beds' volume of product, 3 cycles of its line's flow at the least.
+- **Fitting:** a fitting holds no more than its volume of a gas too. A frozen fitting does not thaw through an exchanger's wall.
+- **Quench:** its flow is fixed by hand, not by a temperature loop.
+- **Cost:** the plan's limit is not met: the three units take 14 % of one processor core, about five times the target.
+
 ## History
 
 - 2026-12-23: planned on main 0.44.8. The laws were run on the test world's own streams (`tmp/hydroprocessing-plan/`).
@@ -88,3 +101,4 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-25: the unit runs fail on a late mark and on a trip that does not come; the reviews' readings left `HydroUnitRig` (`RigWatch`).
 - 2026-12-25: fault 104 fixed (a small valve that opens was started wide open: U-400's slice of 41 s takes 6); the unit runs fail on a late mark and on a trip that does not come; the code guide checked against the batch.
 - 2026-12-25: the last runs on the merged code: the three units together and U-500 with its outages pass; `review-reaction-build` fails on its limit of solves for idle units, whose form is open.
+- 2026-12-25: the column test world's reviews pass; `review-reaction-build` measures rest itself (no solve in the last 1,200 of 2,400 ticks); fault 105 (dust reported as an overdraft). The final lane started.
