@@ -1613,3 +1613,12 @@ is cut into 14 s and 6 s): the shares at rest did not move, and five tests in fo
 Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`; green on the engine thread's branch, not merged yet).
 
 **Tests of the level laws:** `LevelReadTest`. Picks since `9beac005c` (without the two language classes): 2,139 tests, 2 failed, both red before.
+
+## Fault 51, fixed: an outlet stopped while its network learned a new compound
+
+- **Expected:** a gas purifier whose feed brings its first 100 ppm of propane goes on giving hydrogen. **Found (measured by hydro-p2a-u300):** its product stood at 0.000 kg/s for two ticks, until the network
+  behind it was compiled again with propane in its list, and the line fell from 128 to 47 bar; in U-500 the compressor behind it then emptied its motor's store and a bed passed 420 °C. Any cut unit could do it.
+- **Built:** where the network lacks a compound of the account, `UnitCut.give` gives the newest credit in the outlet's log that the network carries, at that credit's own makeup, energy, solids and tags, and
+  no more than the account holds of each of its compounds. The new compound waits in the account. An outlet whose log says none (its first credit; a reactor's, which logs masses alone; a tower's) stands idle
+  for those ticks as before.
+- **Test:** `PurifierWorldTest.aNewCompoundLeavesTheProductRunning`: 1.980 kg/s before, at least 1.976 in every slice after; components, energy and tags close to 1e-16.
