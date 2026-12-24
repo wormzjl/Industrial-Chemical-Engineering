@@ -108,8 +108,8 @@ public final class TowerCut extends UnitCut {
     private Run run(long tower) {
         var r=runs.get(tower);if(r!=null)return r;
         var u=topology.tower(tower);var s=u==null?null:u.state();
-        if(s==null)r=new Run(tower,PortAccounts.cycleAfter(tower,coordinator.now()));
-        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();r.giveCredit=listed(s.giveCredit());r.outCredit=listed(s.outCredit());controls.restore(tower,s.sample());}
+        if(s==null)r=new Run(tower,PortAccounts.cycleAfter(coordinator.now()));
+        else {r=new Run(tower,PortAccounts.cycleAt(s.nextCycle()));r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();r.giveCredit=listed(s.giveCredit());r.outCredit=listed(s.outCredit());controls.restore(tower,s.sample());}
         runs.put(tower,r);return r;
     }
     /** A saved credit on the world list, or null (another list: none known). */

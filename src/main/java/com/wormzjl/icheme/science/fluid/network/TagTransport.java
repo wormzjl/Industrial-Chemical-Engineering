@@ -347,10 +347,10 @@ public final class TagTransport {
      * stream of its donor's end, pass once through the junctions {@code graph} came without a buffer for, every one filled by what
      * arrives, so its contents per mole of carrier are the arriving streams' mean. Its vessels and its other junctions give their
      * own. A junction no balanced flow reaches (a line at rest on its supply, a set that did not converge) holds what it is joined
-     * to, hop by hop, equal shares of each, as its fluid does ({@link BalanceStart#supplierSeeds}). A placeholder keeps the
-     * defaults. Nothing is booked (D46).
+     * to, hop by hop, equal shares of each, as its fluid does ({@link BalanceStart#supplierSeeds}): nothing comes through a connection of
+     * {@code shut}. A placeholder keeps the defaults. Nothing is booked (D46).
      */
-    static PassiveNetwork minted(FluidThermodynamics thermo, PassiveNetwork graph, PassiveNetwork minted, double[] flows) {
+    static PassiveNetwork minted(FluidThermodynamics thermo, PassiveNetwork graph, PassiveNetwork minted, double[] flows, boolean[] shut) {
         if (graph.reservoirs().stream().allMatch(node -> node.inventory().tags() == null)) return minted;
         int n = graph.reservoirs().size();
         var reached = new boolean[n]; var filling = new boolean[n]; var pipes = minted.pipes(); var nodes = minted.reservoirs(); flows = flows.clone();
@@ -359,7 +359,7 @@ public final class TagTransport {
         for (boolean grew = true; grew; ) {
             grew = false; var next = reached.clone();
             for (int e = 0; e < flows.length; e++) {
-                if (Math.abs(flows[e]) > 0) continue;
+                if (Math.abs(flows[e]) > 0 || shut[e]) continue;
                 int a = pipes.get(e).first(), b = pipes.get(e).second(); boolean forward = reached[a] && !reached[b] && filling[b], back = reached[b] && !reached[a] && filling[a];
                 if (!forward && !back || !PassiveStepSolver.boundaryAllowed(minted, pipes.get(e), forward ? 1 : -1)) continue;
                 flows[e] = forward ? 1 : -1; next[forward ? b : a] = grew = true;

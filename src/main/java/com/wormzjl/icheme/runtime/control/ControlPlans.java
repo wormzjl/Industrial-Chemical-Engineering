@@ -294,6 +294,11 @@ final class ControlPlans {
         };
     }
 
+    /** Set point {@code key}'s saved value on column unit {@code unit}, NaN where it holds none. */
+    double saved(long unit, ControlOutput key) {
+        return savedValue(saved.apply(unit), key);
+    }
+
     /** Set point {@code key}'s saved value in {@code s} (its kind and index), or NaN where the set points hold none. */
     static double savedValue(com.wormzjl.icheme.science.plant.column.Setpoints s, ControlOutput key) {
         if (s == null) return Double.NaN;

@@ -132,9 +132,9 @@ public final class PurifierOperation implements LoggedUnitCut.Cycles {
         if (r != null) return r;
         var u = topology.purifier(unit);
         var s = u == null ? null : u.state();
-        if (s == null) r = new Run(unit, PortAccounts.cycleAfter(unit, coordinator.now()));
+        if (s == null) r = new Run(unit, PortAccounts.cycleAfter(coordinator.now()));
         else {
-            r = new Run(unit, s.nextCycle());
+            r = new Run(unit, PortAccounts.cycleAt(s.nextCycle()));
             r.restored = s.inForce();
             cut.restore(unit, s.logs());
         }

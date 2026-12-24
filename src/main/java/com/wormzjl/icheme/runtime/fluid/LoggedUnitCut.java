@@ -268,12 +268,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         if (log == null) return null;
         E last = null;
         for (var e : log) if (e.arrival() && e.start() == e.end() && e.end() <= t) last = e;
-        return last != null && last.end() >= cycleBefore(p.unit(), t) ? last : null;
-    }
-
-    /** The tick of {@code unit}'s last cycle at or before {@code t}. */
-    private static long cycleBefore(long unit, long t) {
-        return PortAccounts.cycleAfter(unit, t) - CYCLE_TICKS;
+        return last != null && last.end() > t - CYCLE_TICKS ? last : null;
     }
 
     // ---------------- the cycle's bookings ----------------
@@ -383,7 +378,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */
     private double outletRate(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? cycleBefore(p.unit(), t) : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
+        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? PortAccounts.cycleAfter(t) - CYCLE_TICKS : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
     }
 
     /**

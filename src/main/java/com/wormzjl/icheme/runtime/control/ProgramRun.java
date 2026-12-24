@@ -106,7 +106,8 @@ final class ProgramRun {
 
         /**
          * What handle {@code output} stands at now, in its kind's dimension: where a search hold takes over. A valve's flow or
-         * pressure at its island's last solve, any other handle's plan in force; NaN where none is known.
+         * inlet pressure at its island's last solve; any other handle's plan in force, else the device's own set value; NaN where
+         * neither is known.
          */
         default double standing(ControlOutput output) {
             return Double.NaN;
@@ -291,7 +292,11 @@ final class ProgramRun {
             @Override
             public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
                 var off = shut.get(block.id());
-                if (off != null) return Scan.Regulated.refusal(off, block.out());
+                if (off != null) {
+                    // Its output is another's now, not its own last one put again: it takes over anew when it comes back.
+                    if (off.equals(OUTPUT_RESERVED)) SearchLaw.restart(cells);
+                    return Scan.Regulated.refusal(off, block.out());
+                }
                 var pair = pairs.get(block.id());
                 var answer = pair != null ? nativeHold(plant, panel, pair, block, pv, sp, cells, seconds)
                         : SearchLaw.LAW.hold(block, pv, sp, cells, seconds, SearchLaw.starts(cells) ? standing(block) : Double.NaN);
@@ -428,6 +433,12 @@ final class ProgramRun {
             if (wires == 0) return null;
         }
         return only == null ? null : new Reach(only, straight);
+    }
+
+    /** The one output hold {@code hold} of program {@code facts} reaches, or null where it reaches none or several. */
+    static ControlOutput reached(ProgramFacts facts, Block.Hold hold) {
+        var reach = reach(facts, hold);
+        return reach == null ? null : facts.handles().get(reach.handle().id());
     }
 
     /**

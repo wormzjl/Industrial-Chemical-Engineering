@@ -68,6 +68,7 @@ final class BalanceStart {
      *
      * <p>Nothing comes through a line that is shut ({@link DeviceModes#shut}; batch 2026-12-23-test-world-hydroprocessing, fault 24): a
      * dead branch has no flow, so it keeps what it is seeded with, and a hydrogen branch held the wash water that stood behind a shut valve.
+     * Nor does the sweep go backwards through a check valve.
      *
      * <p>A mover's suction line is seeded first, from the stream it draws (owner's fix A of F2): the junctions its supply
      * walk crosses ({@link InletPhase#walk}) take the stream of the supplier the walk ends at, as that end draws it
@@ -136,7 +137,7 @@ final class BalanceStart {
         }
         return states;
     }
-    /** The junctions one hop from junction {@code j} for {@link #supplierSeeds}' sweep: joined to it by a connection that is not shut, or
+    /** The junctions one hop from junction {@code j} for {@link #supplierSeeds}' sweep: joined to it by a connection that lets a flow come from them, or
      * through one or more vessels that hold no fluid ({@link PassiveStepSolver#holdsNoFluid}: none of their own to send). */
     private static List<Integer> sweepNeighbours(PassiveNetwork graph,boolean[] shut,int j) {
         var found=new ArrayList<Integer>();var seen=new HashSet<Integer>();var open=new ArrayDeque<Integer>();open.add(j);seen.add(j);
@@ -145,7 +146,7 @@ final class BalanceStart {
             for(int e=0;e<shut.length;e++) {
                 if(shut[e])continue;
                 var pipe=graph.pipes().get(e);int other=pipe.first()==at?pipe.second():pipe.second()==at?pipe.first():-1;
-                if(other<0||!seen.add(other))continue;
+                if(other<0||pipe.blocked(pipe.first()==other?1:-1)||!seen.add(other))continue;
                 var node=graph.reservoirs().get(other);
                 if(node.junction())found.add(other);else if(holdsNoFluid(node))open.add(other);
             }

@@ -145,7 +145,6 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
     /** A unit gone: its run forgotten. */
     @Override public void forget(long desalter){runs.remove(desalter);}
     /** A unit's first cycle: its first cycle tick after now. */
-    private long firstCycle(long unit){return PortAccounts.cycleAfter(unit,coordinator.now());}
     /**
      * The run of a unit from its saved state (plan section 5): its next cycle, its interface sample, its accounts' logs, and
      * each table it had asked for, asked again (a table is a pure function of its job) to apply at the tick it was to apply.
@@ -153,8 +152,8 @@ public final class DesalterOperation implements LoggedUnitCut.Cycles {
      */
     private Run restore(long desalter) {
         var u=topology.desalter(desalter);var s=u==null?null:u.state();
-        if(s==null)return new Run(desalter,firstCycle(desalter));
-        var r=new Run(desalter,s.nextCycle());
+        if(s==null)return new Run(desalter,PortAccounts.cycleAfter(coordinator.now()));
+        var r=new Run(desalter,PortAccounts.cycleAt(s.nextCycle()));
         r.sample=s.sample();
         cut.restore(desalter,s.logs());
         var reg=topology.active().get(desalter);

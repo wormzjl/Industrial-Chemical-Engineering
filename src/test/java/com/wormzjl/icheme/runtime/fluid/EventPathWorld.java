@@ -303,7 +303,7 @@ class EventPathWorld {
             b.append("  pipe ").append(i).append(' ').append(p.first()).append("->").append(p.second()).append(' ').append(p.control()).append(" blocked=").append(p.blockedDirections()).append(" filter=").append(p.filter()!=null).append('\n');}
         return b.toString();
     }
-    /** No hold, every placement applied, and every island within one cadence of the online tick. */
+    /** No hold, every placement applied, and every island within one cadence of the online tick: a slice due at this very tick is still in work. */
     void assertKeptUp(String label) {
         for(var h:held)System.out.println("EVENT_PATH_HELD "+label+" "+h);
         if(!held.isEmpty())for(var s:coordinator.snapshots()) {
@@ -314,6 +314,6 @@ class EventPathWorld {
         }
         assertTrue(held.isEmpty(),label+": holds "+held);
         assertTrue(ledger.events().isEmpty(),label+": every placement applied");
-        for(var s:coordinator.snapshots())assertTrue(ledger.onlineTick()-s.clock().committedTick()<s.clock().cadenceTicks(),label+": island "+s.id()+" keeps up: committed "+s.clock().committedTick()+" at "+ledger.onlineTick()+", "+s.status());
+        for(var s:coordinator.snapshots())assertTrue(ledger.onlineTick()-s.clock().committedTick()<=s.clock().cadenceTicks(),label+": island "+s.id()+" keeps up: committed "+s.clock().committedTick()+" at "+ledger.onlineTick()+", "+s.status());
     }
 }

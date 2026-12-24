@@ -604,6 +604,7 @@ public final class IChemE {
             // ServerStopped can still fire after an abnormal lifecycle path that skipped ServerStopping.
             com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.forget(event.getServer());
             com.wormzjl.icheme.runtime.power.PowerNetwork.forget(event.getServer());
+            com.wormzjl.icheme.testworld.ForcedChunks.forget(event.getServer());
             com.wormzjl.icheme.runtime.assembly.AssemblyService.forget(event.getServer());
             com.wormzjl.icheme.runtime.fluid.FluidRuntimeDiagnostics.Meter.forget(event.getServer());
             ProcessSolveCoordinator.stopCalculations(event.getServer());

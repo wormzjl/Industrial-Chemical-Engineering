@@ -151,7 +151,7 @@ abstract class UnitCut implements IslandCoordinator.Ports {
      */
     @Override public long inputThrough(long island, PassiveNetwork graph, long committed) {
         long through = Long.MAX_VALUE;
-        for (var node : graph.reservoirs()) if (paced(node.id())) through = Math.min(through, PortAccounts.cycleAfter(unitAt(node.id()), committed));
+        for (var node : graph.reservoirs()) if (paced(node.id())) through = Math.min(through, PortAccounts.cycleAfter(committed));
         return through;
     }
 
@@ -166,7 +166,7 @@ abstract class UnitCut implements IslandCoordinator.Ports {
             long unit = unitAt(node.id());
             if (unit == 0) continue;
             long next = cycleDue(unit);
-            through = Math.min(through, next >= committed ? next : PortAccounts.cycleAfter(unit, committed));
+            through = Math.min(through, next >= committed ? next : PortAccounts.cycleAfter(committed));
         }
         return through;
     }

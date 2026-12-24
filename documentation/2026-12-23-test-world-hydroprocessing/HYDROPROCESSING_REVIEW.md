@@ -1976,3 +1976,47 @@ save does become a purifier: it was no fluid device before), 1 in part. None los
 - **Numbers** (calculated for R-401: 264 m3, some 170 t of catalyst, 32 kg/s of oil, ageing at 17 times the process): share of the oil laid as coke in a cycle, at a tenth of the hydrogen 17 % before and now, at a hundredth 69 % and 19 %, at none all of it and 19 %.
   A real bed's share is a seventeenth of these.
 - **Tests:** `WearTest.aBedWithoutHydrogenCokesTowardFullPores`; `CatalystLawFixtureTest`, `CatalystBookkeepingTest` and `BedLifeSolveTest` pass unchanged. The law check's fixture was not written again: its run takes eight minutes and no constant or case the tests compare moved.
+
+## Second review of the merged diff (2026-12-24, `59f285d74` to `e66211236` and `testworld/`, by reading)
+
+Four areas (test world; control and screens; the residue unit; network), each read by one reviewer and its findings by a second one who tried to refute them: 22 findings, all confirmed, one of them high, nine medium. None loses mass, energy or a fact.
+The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in their sections.
+
+| Found | Done |
+|---|---|
+| **High.** A hold on automatic took the plan in force of its handle whatever quantity that plan was in: a pressure hold on a valve under a flow plan started at the flow's number, in pascals | The plan counts only where it is for this very handle (`ControlLaw.standing`). Without one: the handle's own set (a heat side's trim, a reactor's quench, a mover's flow, a column's saved set point), else its last output, else the middle |
+| A valve or a mover without a flow sample of its own was read on the fitting's side the build order gave: a flow with the wrong sign, or the pressure behind the valve. The engine's own valve and pump loops on `main` read the same | Flow as it passes, pressure before it (`FluidWorldAuthority.atInlet`) |
+| A hold lost its state at every change of its program's switch, also when only another block changed; a hold whose handle was reserved, or whose program did not run, went on from what it had learned before | Its state goes where its handle or its quantity changed (`ControlFacts.retainCells`), and it starts anew after a time in which it did not run (`stopped`, `ProgramRun`). The last output stays |
+| A hold that took over read as CONTROLLING before its first move had an answer, so a slow loop could be judged at rest | SETTLING until a real move is answered |
+| A full fitting (form V) was judged on the state of the pass, not on the one the step began with, so a later pass could ask for another emptying | The step's start state |
+| A dead branch was filled from behind a valve that is shut or a check valve that does not let it pass; its contents (sulfur, salt) came from there as well | Both fills pass a connection only in a direction it lets (`BalanceStart.sweepNeighbours`, `TagTransport.minted`) |
+| The station's forced chunks of one world stood in the next world opened in the same game | Let go when the server stops |
+| The purifier's screen gave its off gas pressure as a fixed figure; it is calculated | Among the readings |
+| One comment stated what no longer holds | Restated |
+
+**Results that moved.** Four expectations in `ProgramRunTest` (a hold's first scan reads SETTLING, was CONTROLLING). No number.
+**Tests:** `ValveReadingTest` (new), `ProgramEditTest`, `ProgramRunTest`, `CoupledSetsTest`, `FittingVolumeTest`, `TagTransportTest`, `PurifierUnitTest`.
+
+## One rhythm for all units (P8, 2026-12-24)
+
+- **What should happen:** a line between two units that both stand comes to rest, and costs nothing until one of them moves.
+- **What the code did:** each unit ran its 5 s cycle at a tick of its own, spread by its number. A line's solve ends at every cycle of the units it joins, so a line between two units was solved twice a cycle, over 14 s and 6 s for example.
+  No solve could repeat the one before, so such a line never came to rest.
+- **Change** (`PortAccounts.cycleAfter`): every unit's cycles stand on the multiples of 5 s. A unit saved on another tick goes on at the next one of the grid (`cycleAt`). The spread was there to divide the server's work: that is
+  8 % less here, as fewer solves end.
+- **Measured** (U-300 and U-400 side by side, both started, then 12,000 ticks; other builds beside):
+
+| | Spread | One rhythm |
+|---|---|---|
+| Wall time | 50 s | 27 s |
+| Samples on the solver threads | 4,040 | 2,631 |
+| Samples on the server thread | 321 | 296 |
+| CPU time of U-400's hydrogen loop | 27.6 s | 18.9 s |
+| CPU time of U-300's hydrogen loop | 10.9 s | 5.6 s |
+| Networks held | 0 | 0 |
+
+- **Found with it, fixed:** a column did not save which cycle comes next. Loaded, it took the first one after the load, so a world saved while a cycle waited for its lines lost that cycle's products and duties. It reads the next cycle off
+  its last logged levels now (`ColumnOperation.restore`); no saved field is new. Before, one save tick in some hundred could hit it.
+- **Results that moved:** the tick of a unit's cycle, so a transient's numbers. One pin: the cracking heat of the 700 K sump, 6.402096571e5 to 6.402459866e5 J/kg (+0.006 %; `ColumnTagsTest`). `EventPathWorld.assertKeptUp` allows a slice due at the very tick it
+  looks at; the boiler's window in `ColumnRunTest` ends after a cycle, not on its tick.
+- **Tests:** `ColumnTagsTest.aCycleDueAtTheSaveRunsAfterTheLoad` (new). The affected classes ran once (4,586 and 141 tests): four failed, all four from this change, and pass now.

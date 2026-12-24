@@ -242,7 +242,7 @@ final class PhaseActiveSet {
     ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,boolean @Nullable [] full,double dt) {
         if(emptying==null&&full==null)return null;
         var result=new ConservativeTransport.Emptying[graph.reservoirs().size()];
-        if(full!=null){var areas=PassiveNetwork.fittingAreas(graph);for(int i=0;i<full.length;i++)if(full[i])result[i]=filled(graph.reservoirs().get(i),areas[i],dt);}
+        if(full!=null){var areas=PassiveNetwork.fittingAreas(graph);for(int i=0;i<full.length;i++)if(full[i])result[i]=filled(graph.reservoirs().get(i),solver.constants.inputStates.get(i),areas[i],dt);}
         if(emptying!=null)for(int i=0;i<emptying.length;i++)if(emptying[i]) {
             var node=graph.reservoirs().get(i);var stock=node.inventory();
             result[i]=ConservativeTransport.Emptying.dry(solver.molarMass(stock.moles())+stock.solids().massKg(),
@@ -260,13 +260,14 @@ final class PhaseActiveSet {
      * A fitting whose own fluid only boils or expands keeps its mass: the buffer is a mixing lag, not a stock (decision D46), and a heater's line
      * would push tonnes of its crude out in one step; so does one whose arrivals only bubble through what it holds ({@link #sweeps}). Nor is one that
      * holds less than its volume filled up: sized on a gas, it mixes a liquid in the mass it finds.
+     * <p>What it holds is the step's start state: a step that starts from a balance has the junctions of {@code graph} at what arrives there.
      */
     boolean @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,boolean @Nullable [] full,double dt) {
         boolean[] result=null;double[] areas=null;
         for(int i=0;i<states.size();i++) {
-            var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]||!holdsLiquid(node.state())||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
+            var node=graph.reservoirs().get(i);var held=solver.constants.inputStates.get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]||!holdsLiquid(held)||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
             if(areas==null)areas=PassiveNetwork.fittingAreas(graph);
-            var filled=filled(node,areas[i],dt);double ends=filled.stock()*states.get(i).volume()/states.get(i).mass();
+            var filled=filled(node,held,areas[i],dt);double ends=filled.stock()*states.get(i).volume()/states.get(i).mass();
             if(!(filled.volume()>0)||ends<=OVERFULL*filled.volume()||!sweeps(graph,i,areas[i],states,flows,filled,ends))continue;
             if(result==null)result=full==null?new boolean[states.size()]:full.clone();
             result[i]=true;
@@ -274,10 +275,10 @@ final class PhaseActiveSet {
         return result;
     }
     private static boolean holdsLiquid(FluidThermodynamics.State s){return FluidThermodynamics.holdsPhase(s,FluidThermodynamics.OIL)||FluidThermodynamics.holdsPhase(s,FluidThermodynamics.AQUEOUS);}
-    /** The full fitting {@code start}, its largest connection of {@code area}, over a step of {@code dt} s ({@link #full}); its volume is 0 where no connection sizes it. */
-    private ConservativeTransport.Emptying filled(PassiveNetwork.Reservoir start,double area,double dt) {
+    /** The full fitting {@code start}, its stock at {@code held}, its largest connection of {@code area}, over a step of {@code dt} s ({@link #full}); its volume is 0 where no connection sizes it. */
+    private ConservativeTransport.Emptying filled(PassiveNetwork.Reservoir start,FluidThermodynamics.State held,double area,double dt) {
         double stock=PassiveNetwork.bufferMass(start,model),volume=PassiveNetwork.fittingVolume(area,model);
-        return new ConservativeTransport.Emptying(stock,0,volume,Math.max(0,stock*start.state().volume()/start.state().mass()-volume),dt);
+        return new ConservativeTransport.Emptying(stock,0,volume,Math.max(0,stock*held.volume()/held.mass()-volume),dt);
     }
     /**
      * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), that would
@@ -298,10 +299,10 @@ final class PhaseActiveSet {
         }
         if(arriving==null||ends<=filled.ends(mass))return false;
         // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
-        var held=graph.reservoirs().get(node);double density=mass/volume,liquid=0;
-        for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held.state(),phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held.state(),phase));
+        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;
+        for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
         double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
-        return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)&&solver.shareMoved(held.inventory().moles(),arriving)>REPLACED;
+        return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)&&solver.shareMoved(graph.reservoirs().get(node).inventory().moles(),arriving)>REPLACED;
     }
     /**
      * The superficial gas velocity, over sqrt(g D (rho_l - rho_g)/rho_g), from which a gas carries the liquid of a level pipe with it: the onset of slugs in

@@ -516,8 +516,9 @@ class ColumnTagsTest {
      * 2026-11-23-column-fence-lag, W2) moved the 700 K pin from 6.374877047e5 (+0.20 %): a transient, the window sums
      * the unsettled draw, which reaches the sump at other ticks now. Batch 2026-12-23-engine-rest-rhythm moved it from
      * 6.387680300e5 (+0.23 %) for the same reason: the ports' islands rest while a cycle leaves their plans within a thousandth.
+     * Batch 2026-12-23-test-world-hydroprocessing moved it from 6.402096571e5 (+0.006 %): every unit cycles on one grid now.
      */
-    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.402096571e5;
+    private static final double T3_HEAT620=1.030121493e4,T3_HEAT700_PER_KG=6.402459866e5;
 
     /**
      * T3 stage 3: a column whose table has no off-gas (the light ends leave with the distillate) keeps the cracking's gas in
@@ -673,13 +674,22 @@ class ColumnTagsTest {
     // ---------------- 5. save and load ----------------
 
     /**
-     * A column with tagged accounts and credits inside the fence, saved and loaded at a slice boundary: the stations' tags and
-     * the credits' read back equal, and the next 20 slices' tag bookings at the ports are the same bits as the world that
-     * went on without the load.
+     * A column with tagged accounts and credits inside the fence, saved and loaded between two cycles while its feed line rests:
+     * the stations' tags and the credits' read back equal, and the next 20 slices' tag bookings at the ports are the same bits as
+     * the world that went on without the load.
      */
-    @Test void aSavedColumnsTagsAndCreditsReloadToTheSameBookings() {
+    @Test void aSavedColumnsTagsAndCreditsReloadToTheSameBookings(){reloads(5080,0);}
+
+    /**
+     * The same, saved while the column's cycle of that very tick waits for its ports: the loaded world runs it too. The feed line is
+     * awake then, and one that wakes with a load rests a slice later, so the numbers agree to round-off.
+     */
+    @Test void aCycleDueAtTheSaveRunsAfterTheLoad(){reloads(5000,1e-12);}
+
+    private void reloads(long at,double bound) {
         var r=rig(true);var world=r.world();var axis=world.model.tagModel();
-        world.runTo(5000);
+        world.runTo(at);
+        assertEquals(at-Math.floorMod(at,ColumnOperation.CYCLE_TICKS)+(bound>0?0:ColumnOperation.CYCLE_TICKS),r.ops().run(r.unit()).nextCycle,"the next cycle at the save");
         // The islands first, as a save reads them: a resting one books its replay up to now into the column's accounts.
         var islands=world.entries();
         var bytes=FluidCheckpointCodec.encodeTopology(world.ledger.snapshot());
@@ -698,8 +708,9 @@ class ColumnTagsTest {
         for(int k=0;k<3;k++) {
             long p=r.products()[k];var first=r.tally().fresh.get(p);var second=tally.fresh.get(p);
             assertNotNull(first,PORTS[k]+" gave after the load");
-            for(int t=0;t<axis.tagCount();t++)assertEquals(first[t],second[t],0,PORTS[k]+" "+axis.tags().get(t).id()+": the bookings after the load, bit for bit");
+            for(int t=0;t<axis.tagCount();t++)assertEquals(first[t],second[t],bound*Math.abs(first[t]),PORTS[k]+" "+axis.tags().get(t).id()+": the bookings after the load");
             var a=world.ledger.column(r.unit()).station(PORTS[k],0);var b=again.ledger.column(r.unit()).station(PORTS[k],0);
+            if(bound>0){for(int c=0;c<a.account().moles().length;c++)assertEquals(a.account().moles()[c],b.account().moles()[c],bound*a.account().total(),PORTS[k]+": the account after 20 slices");continue;}
             assertArrayEquals(a.account().moles(),b.account().moles(),PORTS[k]+": the account after 20 slices");assertEquals(a.tags(),b.tags(),PORTS[k]+": its tags after 20 slices");
         }
     }

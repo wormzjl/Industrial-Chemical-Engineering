@@ -23,8 +23,8 @@ import java.util.List;
  */
 public final class PurifierUnit implements UnitModel {
     public static final String TYPE = "adsorber", IN = "in", PRODUCT = "product", OFF_GAS = "off_gas";
-    /** The hydrogen sulfide in the feed and in the product, mole shares; the hydrogen in the product and in the off gas, mol/s; the temperature both leave at, K. */
-    public static final String TEMPERATURE = "temperature", SULFIDE_IN = "sulfide_in", SULFIDE_OUT = "sulfide_out", HYDROGEN = "hydrogen_out", HYDROGEN_LOST = "hydrogen_lost";
+    /** The hydrogen sulfide in the feed and in the product, mole shares; the hydrogen in the product and in the off gas, mol/s; the temperature both leave at, K; the off gas's pressure, Pa. */
+    public static final String TEMPERATURE = "temperature", SULFIDE_IN = "sulfide_in", SULFIDE_OUT = "sulfide_out", HYDROGEN = "hydrogen_out", HYDROGEN_LOST = "hydrogen_lost", OFF_GAS_PRESSURE = "off_gas_pressure";
     private static final String H2 = "Hydrogen", H2S = "HydrogenSulfide";
 
     @Override public List<Port> ports(Params params) {
@@ -55,6 +55,7 @@ public final class PurifierUnit implements UnitModel {
             var offGas = thermo.atEnthalpy(vent, split.offGasEnergy(), split.offGas(), split.temperature(), in.solids(), in.tags());
             int sulfide = thermo.axis().indexOf(H2S), hydrogen = thermo.axis().indexOf(H2);
             report.reading(TEMPERATURE, split.temperature());
+            report.reading(OFF_GAS_PRESSURE, vent);
             report.reading(SULFIDE_IN, share(in, sulfide));
             report.reading(SULFIDE_OUT, share(product, sulfide));
             report.reading(HYDROGEN, hydrogen < 0 ? 0 : split.product()[hydrogen]);

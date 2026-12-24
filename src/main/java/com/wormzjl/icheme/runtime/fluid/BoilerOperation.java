@@ -167,8 +167,8 @@ public final class BoilerOperation implements LoggedUnitCut.Cycles {
     double inletPlan(long boiler,BoilerCut.Nozzle nozzle){var r=unit(boiler);return nozzle==BoilerCut.Nozzle.FEEDWATER?r.feed:nozzle==BoilerCut.Nozzle.FUEL?r.fuel:0;}
     private Run restore(long boiler) {
         var u=topology.boiler(boiler);var s=u==null?null:u.state();
-        if(s==null)return new Run(boiler,PortAccounts.cycleAfter(boiler,coordinator.now()));
-        var r=new Run(boiler,s.nextCycle());
+        if(s==null)return new Run(boiler,PortAccounts.cycleAfter(coordinator.now()));
+        var r=new Run(boiler,PortAccounts.cycleAt(s.nextCycle()));
         r.level=s.level();r.salts=s.salts();r.feed=s.feed();r.firing=s.firing();r.fuel=s.fuel();r.out=s.out();r.in=s.in();
         cut.restore(boiler,s.logs());
         return r;

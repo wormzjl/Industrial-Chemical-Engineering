@@ -297,7 +297,9 @@ class ProgramRunTest {
         var box = search(330, 0, 2);
         box.plant.standing.put(MASS, 1.7);
         box.read(HEAT, 326, 0);
-        assertEquals(1.7, target(box.scan()), "the valve's own flow");
+        var first = box.scan();
+        assertEquals(1.7, target(first), "the valve's own flow");
+        assertEquals(SearchLaw.SETTLING, first.status(), "it moved nothing yet: it is scanned again on a plant at rest");
         assertEquals(1.8, target(box.scan()), 1e-12, "then a step");
         var select = override(new Block.Max("max"));
         select.plant.density = HOT_WATER;
@@ -316,6 +318,12 @@ class ProgramRunTest {
         cascade.read(FLOW, 1.4, .0014);
         assertEquals(1.4, target(cascade.scan()), "the flow the inner hold reads");
         assertEquals(1, cascade.plant.natives.size(), "the inner hold is the engine's");
+        // Its valve is another's for a while: it takes over anew after it.
+        box.plant.reserved.add(VALVE);
+        assertEquals(ProgramRun.OUTPUT_RESERVED, box.scan().status());
+        box.plant.reserved.clear();
+        box.plant.standing.put(MASS, .4);
+        assertEquals(.4, target(box.scan()));
     }
 
     private static double target(ProgramRun.Result result) {
@@ -522,7 +530,7 @@ class ProgramRunTest {
         var box = held(TOLUENE, Dimension.FRACTION, .9, REFLUX, 0, 10);
         box.read(TOLUENE, .8, 0);
         var result = box.scan();
-        assertEquals(ProgramRun.CONTROLLING, result.status(), "no refusal");
+        assertEquals(SearchLaw.SETTLING, result.status(), "no refusal");
         assertTrue(box.plant.natives.isEmpty(), "the search law, not the engine's");
         var write = (HandleWrite.Value) result.writes().get(REFLUX);
         assertEquals(5, write.value(), 1e-12, "the search's first step: the middle of its limits");
@@ -541,7 +549,7 @@ class ProgramRunTest {
         var box = held(TOLUENE, Dimension.FRACTION, .9, MASS, 0, 2);
         box.read(TOLUENE, .8, 0);
         var result = box.scan();
-        assertEquals(ProgramRun.CONTROLLING, result.status());
+        assertEquals(SearchLaw.SETTLING, result.status());
         assertTrue(box.plant.natives.isEmpty());
         var law = ((HandleWrite.Valve) result.writes().get(MASS)).law();
         assertEquals(1, law.massTarget(), 1e-12);
@@ -585,7 +593,7 @@ class ProgramRunTest {
         var box = override(new Block.Min("min"));
         box.plant.density = HOT_WATER;
         var result = box.scan();
-        assertEquals(ProgramRun.CONTROLLING, result.status());
+        assertEquals(SearchLaw.SETTLING, result.status());
         // The level hold is the native pair (on the settings the simple form's level loop would hold); the temperature is not.
         assertEquals(1, box.plant.natives.size());
         var stands = box.plant.natives.getFirst();
@@ -630,7 +638,7 @@ class ProgramRunTest {
     void aHoldBehindAnyOtherBlockOrOnAnotherHandleKeepsTheSearchLaw() {
         // Through a sum, not a select: the search law.
         var box = override(new Block.Add("min"));
-        assertEquals(ProgramRun.CONTROLLING, box.scan().status());
+        assertEquals(SearchLaw.SETTLING, box.scan().status());
         assertTrue(box.plant.natives.isEmpty());
         // A flow held on a still's reflux behind a Max: native straight (aCompositionHoldsAStillsRefluxThroughTheSearchLaw), but
         // a select compares only a control valve's set points.
@@ -645,7 +653,7 @@ class ProgramRunTest {
                 new Wire("floor", 0, "max", 1), new Wire("max", 0, "out", 0));
         var reflux = new Box(facts(blocks, wires, Map.of("out", REFLUX)), FLOW);
         reflux.read(FLOW, 1.2, .0012);
-        assertEquals(ProgramRun.CONTROLLING, reflux.scan().status());
+        assertEquals(SearchLaw.SETTLING, reflux.scan().status());
         assertTrue(reflux.plant.natives.isEmpty());
     }
 }
