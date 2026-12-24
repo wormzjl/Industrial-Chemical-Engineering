@@ -2694,7 +2694,9 @@ Ticks from the world's first tick, factor 4:
 | tick 17,100 | 3.1 s, 4 steps, 0 refused | 28 to 32 s, 7 steps, 4 refused |
 
 - **The game counts the same:** on `49bdff7f5` (run y13, up at 5,701 ticks, no hold) the slice, 48 nodes, took 22 steps and refused 15, as the replay does. Counts, not seconds, compare: other runs shared the machine.
-- Which part of the committed interval does it, its end flows or its pumps' refused inlets (`PassiveIntervalSolver.replayStart`), is not traced. Open, the engine's.
+- **The 22 steps, traced (*measured*, a marked solver copy):** the carried valve modes do it, and one valve of them: D-405's stripping steam valve. Its set went from 0 to 0.7 g/s in this slice (0.0369 kg/kg of 19 g/s of oil), so it starts shut and opens in a pass. The balance at its set does not converge; the code takes that for "asked for more than its line passes" and starts it wide open, at 13 to 16 kg/s of steam into the tower's overhead (`PassiveStepSolver`, the retry after `balanceStart`). The passes after it stall on the heat rows of nodes 47, 33 and 10 at every step size from 4 to 0.25 s.
+- **Tried in the copy, not in the solver:** where the wide valve passes more than its set, it keeps its set. The slice then takes 4 steps and refuses none.
+- **The 7 steps after the feed outage have another cause:** the slice before ended with 4.85 kg/s running back from D-406 to D-405. The first pass stalls on that overhead line (node 39). The carried modes, or the heads, changed alone cure it, so no single part is to blame. Open.
 
 ## Faults 101 and 102: U-400's first hydrogen meets a line full of water (2026-12-25)
 
