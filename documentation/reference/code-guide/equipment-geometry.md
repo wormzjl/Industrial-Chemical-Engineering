@@ -151,4 +151,4 @@ In `equipmentGates` (`src/test/java/com/wormzjl/icheme/science/equipment/`; run 
 - Fittings, dials and a tank's roof are not baked from a cell key alone: fittings from the pipe's state and drawn geometry, the roof, ladder, level bands, sight-glass liquid and needles per frame ([client-rendering.md](client-rendering.md)).
 - `NozzleBore.proposed` keeps no geometry in the cache: proposed sizes are shapes no world places.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

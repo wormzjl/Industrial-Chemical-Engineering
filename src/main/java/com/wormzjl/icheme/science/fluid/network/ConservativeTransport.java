@@ -737,11 +737,6 @@ public final class ConservativeTransport {
         return new Projection(inventories,states,boundaries,external,externalEnergy,pumpWork,filters,held,meltedRecord);
     }
     /**
-     * The nodes population {@code key} can be booked into over this step: the solved nodes holding it, those an injection or
-     * a fixed or drawn donor delivers it to (entry {@code column} of its fractions), and every node the booked flows carry
-     * on from them, a filter stopping it. A node outside it holds none of the population after the booking.
-     */
-    /**
      * Reads a solved end fraction just below zero as zero: the rounding of a zero by the solve, whose exact solution is never
      * negative (owner, 2026-11-30, batch 2026-11-30-trace-floor). {@code fractions} is one component's, over every solved node.
      * The bound is the flush fraction ({@link PassiveIntervalSolver#TRACE_FLUSH_FRACTION}), since a fraction that small would be
@@ -755,6 +750,11 @@ public final class ConservativeTransport {
         double bound=Math.max(PassiveIntervalSolver.TRACE_FLUSH_FRACTION,Math.ulp(most));
         for(int i=0;i<fractions.length;i++)if(fractions[i]<0&&fractions[i]>=-bound)fractions[i]=0;
     }
+    /**
+     * The nodes population {@code key} can be booked into over this step: the solved nodes holding it, those an injection or
+     * a fixed or drawn donor delivers it to (entry {@code column} of its fractions), and every node the booked flows carry
+     * on from them, a filter stopping it. A node outside it holds none of the population after the booking.
+     */
     private static boolean[] reach(PassiveNetwork graph,double[] flows,SolidInventory.Key key,double[][] drawn,double[][] fractions,int[] index,int column) {
         int nodes=graph.reservoirs().size();boolean[] reach=new boolean[nodes];var queue=new ArrayDeque<Integer>();
         for(int node=0;node<nodes;node++)if(index[node]>=0&&graph.reservoirs().get(node).inventory().solids().mass(key)>0){reach[node]=true;queue.add(node);}

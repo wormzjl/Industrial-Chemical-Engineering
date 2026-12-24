@@ -501,7 +501,7 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   timing.
 - A boundary valve's target changes each slice: identity comparisons that decide "same line" ignore a flow valve's
   target (`PassiveNetwork.Pipe.Identity.line`).
-- `ScheduledTransfer` is not a port; its one runtime producer is a desalter's field (`Separators`).
+- `ScheduledTransfer` is not a port, and nothing in the runtime makes one ([fluid-interval.md](fluid-interval.md)).
 - An ejector's steam is no stripping steam: it is in no steam row, no table solve and no steam ratio. Its station is
   skipped where the inlets are read as rows (`BuiltInInputs`, the view's streams).
 - A running column is mechanically still joined: read `suspendedBy` first when you walk the registry.
@@ -514,4 +514,4 @@ Off-line tools: `tools/column-operation/`, `tools/valve-hold-probes/`, `tools/co
   matching; the running column's solve and duty contract do not depend on them, and a layout or type mismatch is an
   assembly issue.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

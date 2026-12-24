@@ -36,7 +36,7 @@ snapshot.
 | [`V3ColumnProblem`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnProblem.java) | The resolved immutable problem: pressures, support, wet set, water profile (`waterVaporFlow`, `nodePressurePascal`); nested `WaterCondenserRegime` | 351 |
 | [`V3ColumnTopology`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnTopology.java) | Node map and condenser branch; `dryTopTrayCount` | 119 |
 | [`V3DegreeOfFreedomLedger`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3DegreeOfFreedomLedger.java) | Enumerates unknowns and rows, checks count and structural rank, fixes the order; int tables (an index table in `UnknownId` order, sorted references, Kuhn's matching); `Equation` records built only when `equations()` is read; `equationIds()`; nested `ContractDiagnostic` | 517 |
-| [`V3StageBlockLayout`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3StageBlockLayout.java) | Validates and exposes the ledger's contiguous per-node block layout, with the index of every row and column; one a solve | 111 |
+| [`V3StageBlockLayout`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3StageBlockLayout.java) | Validates and exposes the ledger's contiguous per-node block layout, with the index of every row and column; one a solve | 234 |
 | [`V3ComponentBasis`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ComponentBasis.java), `V3ActiveComponentBasis` (pp) | The public axis (at most 64 compounds); the exact-zero elimination to active coordinates | 58, 65 |
 | `V3OperatingDomainValidator` (pp) | The pressure profile against the package envelope; may ask for pressure continuation (`PROPERTY_OUT_OF_RANGE`) | 129 |
 | **State and equations** | | |

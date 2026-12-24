@@ -60,7 +60,7 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 3. *Case.* `data/icheme/test_world/u300.case`, `u400.case` and `u500.case` hold the settled sheet with its results, as a simulator block stores it. The spawn's simulators load it, and a rig's `settings()` takes its supplies' streams from it.
 4. *Blocks.* A rig's `build()` lays its column first where it has one (`CrudeUnitPlant.Rig.layout`), then the units (`exchanger`, `drum`, `pump`, `compressor`, `heater`, `cooler`, `purifier`, `reactor`), all of stainless steel, each at its size and with its box kept clear.
 5. *Pipes.* Every nozzle's straight run and every edge's (`lead`, `edge`), then the lines between them (`line`, `tee`, `link`) at the sized bores. All leads come first, so that no line takes another's way.
-6. *Controls.* Valves by `Duty` (`FLOW`, `PRESSURE`, `LEVEL`, `SHUTOFF`), each with its own set, and the declared loops: `level`, `boot`, `feedLevel` (a column's feed on a drum's level), `cascade` (a temperature by an exchanger's bypass or its own leg), `refill` and `refillAlso` (the make-up), `ratio` (the stripping steam to the oil), `permissive`, `lowLevel`, `fuel`. `holds` gives a pump's or a compressor's drive its flow. `fitted()` adds meters, probes, controller boxes and data cables once the valves stand and the sockets bind.
+6. *Controls.* Valves by `Duty` (`FLOW`, `PRESSURE`, `LEVEL`, `SHUTOFF`), each with its own set, and the declared loops: `level`, `boot`, `feedLevel` (a column's feed on a drum's level), `cascade` (a temperature by an exchanger's bypass or its own leg), `refill` and `refillAlso` (the make-up), `ratio` (the stripping steam or a wash water to the oils, read at valves or at pumps), `permissive`, `lowLevel`, `fuel`. `holds` gives a pump's or a compressor's drive its flow. `fitted()` adds meters, probes, controller boxes and data cables once the valves stand and the sockets bind.
 
 **It comes up by itself** (`HydroUnitRig.set`; owner, 2026-12-24: no scripted start). Once the engine has bound what was built (`ready()`; the column checked), everything goes in at one tick: the unit's own settings (`settings()`: catalyst, open supplies, coolers, purifiers, heaters), the level loops, every box's program, the compressors, the column's Start. What must wait for something waits by a control of the plant ([CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)):
 
@@ -123,4 +123,4 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 - A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `a96ae69e6`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

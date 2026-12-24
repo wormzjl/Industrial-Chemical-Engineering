@@ -166,7 +166,7 @@ One phase evaluation, as every engine calls it:
 - **Stability** (`TangentPlaneStability`): tm(W) = 1 + Σ W_i (ln W_i + ln phi_i(W) − d_i − 1) with
   d_i = ln z_i + ln phi_i(z); tm below the instability tolerance proves instability. Trials in a fixed order: Wilson
   vapour, Wilson liquid (water at `SEED_TRACE` of its Wilson value where water and another compound are present), each
-  pure present component while at most `pureComponentTrialLimit` are present, else the water-rich trial. A vapour trial that
+  pure present component while at most `pureComponentTrialLimit` are present, else the water-rich trial (`product` runs these for the first product alone, or for each with a `TrialFilter`). A vapour trial that
   ends on a liquid root is repeated with every iterate held on the vapour root; the repeat counts only where it proves a
   phase or converges. Substitution with the extrapolation, then Newton on α = 2√W. Once a step has undone the last
   (`SubstitutionAcceleration.undoes`), the ratio is measured at every step of the trial, not once a cycle. A one-component feed compares its two roots' fugacities.
@@ -217,4 +217,4 @@ in `test` only.
   the network's sensible datum (zero at 298.15 K and 1e5 Pa).
 - `SteamVirial` is the column's steam and the engine's gas gap (`WaterShare`), not a free-water model.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

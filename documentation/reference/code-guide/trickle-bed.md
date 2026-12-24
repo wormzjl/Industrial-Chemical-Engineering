@@ -133,7 +133,8 @@ that carbon back as carbon dioxide, so neither mints mass. Coke lost another way
 
 **A late table.** A cycle never waits for the worker: with its table late it passes the intake unconverted, and the next
 cycle after the table is in converts. Only a table asked again after a load is waited for, so a saved run goes on as it
-was. A slow server therefore converts less for the cycles after a large change. Test:
+was. A slow server therefore converts less for the cycles after a large change. Oil that passes unconverted, with the first
+table or a late one still out, heats nothing in the bed: the thermowells read the stream that passes (`gasInlets`, `Heated`). Test:
 `ReactorOperationTest.aLateTableHoldsNoCycle`.
 
 **Stopped and rebuilt.** A cycle that took no feed and no hydrogen has no readings and wears nothing: the bed holds no heat. A
@@ -141,7 +142,7 @@ trace under `ReactorCut.TRACE_KG` a cycle is booked and is no flow, so the react
 A changed layout is taken at the next cycle (`ReactorOperation.fit`): new zones empty, a lost zone's catalyst and what a
 shortened one has no room for dropped as items, tables on another zone count dropped once.
 
-**Control and the page.** A control loop's quench plan (`ReactorCut.controlPlans`, `REACTOR_QUENCH` handle k+1) replaces
+**Control and the page.** The data socket is on the reactor's service case ([equipment-geometry.md](equipment-geometry.md)). A control loop's quench plan (`ReactorCut.controlPlans`, `REACTOR_QUENCH` handle k+1) replaces
 its valve's stored set for the cycle and its tables (`ReactorCut.planned`); the facts keep the stored set. The alarms read
 the conditions by name, `NOT_SULFIDED` below a share of 0.9 (`ReactorOperation.SULFIDED_LEVEL`). The page
 (`FluidView.Reactor`) carries per zone its design, activity, mouth fill, sulfided and sintered shares, coke, capacity and
@@ -182,3 +183,5 @@ properties' Henry constants, the kernel's carbon), `BedThermoTest` (the engine's
 `BedCycleShortageTest`, `BedBandsTest`. `BedMemoryTest` pins what a reactor keeps (primitives, primitive arrays sized by the
 zone's entries, shared references; at most 8 kB for four zones); `BedBits` (test sources) prints `BITS` hashes so that a change
 that only moves code shows it moved nothing.
+
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

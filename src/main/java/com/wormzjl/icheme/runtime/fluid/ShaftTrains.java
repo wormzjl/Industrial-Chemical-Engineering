@@ -963,7 +963,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
      * torque, and a piston's torque does not fall as it slows: there the frame stalls ({@link FlowControl.Compressor}). Every other limit, a gearbox's
      * rating too, is a power, and the train slows until its load fits ({@link ShaftTrain#step}).
      *
-     * <p>A frame has what the train's other loads (Create shafts) leave, at least an even share. By its share of the load alone a frame that stood
+     * <p>A frame has what the train's other loads leave, at least an even share. By its share of the load alone a frame that stood
      * shut had half a motor beside an idle one, and never opened on a header that asked for more.
      */
     private double motorPower(long device) {

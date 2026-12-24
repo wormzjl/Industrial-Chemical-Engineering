@@ -192,7 +192,7 @@ fixtures, warm starts and factorizations.
   shortened (`SubstitutionAcceleration.undoes`). Every other feed keeps the two-slot path.
 - **Products' check** (`DryCore.productStability`, `TangentPlaneStability.product`): the products of a split share one
   tangent plane, so a trial from one that comes within `trivialDistance` of another ends there, the trials
-  after Wilson's two (the pure compounds' or the water-rich one) run for the first product only, and the three-slot audit stops at the first product proved unstable.
+  after Wilson's two (the pure compounds' or the water-rich one) run for the first product only (for every product where a trial filter judges them), and the three-slot audit stops at the first product proved unstable.
 - **Merge and labels**: a split with Σ z_i (ln K_i)² < `mergeTieLine` and molar volumes within `mergeVolumeGap` is one
   fluid (`SINGLE_FLUID`); otherwise both products are re-tested. Of two fluid phases the denser by mass (mean molar mass over molar
   volume, `CubicPhaseEvaluator.liquidOfTwo`, the one rule of every split, `DryCore` and `CarriedCrystals` alike) is
@@ -265,4 +265,4 @@ boundary). Qualification families `science/thermo/qualification` (G3F1..G3F10, G
 - `IdealGasFunction` states a formation datum, but a spine-less package's `CoefficientIdealGas` sits on the network's
   sensible datum; a crystal anchored to such a family (CO2-I and ice in `icheme:refinery`) is on that datum too.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

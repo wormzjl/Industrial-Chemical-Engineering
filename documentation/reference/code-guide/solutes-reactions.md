@@ -62,7 +62,7 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
 | [`TagPlan`](../../../src/main/java/com/wormzjl/icheme/science/reaction/TagPlan.java) | The coefficients the tag pass applies over one interval: per node and pipe the first-order terms, the at-once records, `Crack`, `Salt`, `Entry`, `Wash`, `Burn`, the hot pipes (`hotIds`) and the paid cracking (`withPaid`); `steady()`, `EMPTY` | 371 |
 | [`SiteReaction`](../../../src/main/java/com/wormzjl/icheme/science/reaction/SiteReaction.java) | Records acting on one site's tags for one residence time: a column's bottom and a sheet's heat side; `crack` | 235 |
 | [`SaltEquilibrium`](../../../src/main/java/com/wormzjl/icheme/science/reaction/SaltEquilibrium.java) | `reacted(pa, pb, K)`, `depositionKelvin` | 36 |
-| [`Cracking`](../../../src/main/java/com/wormzjl/icheme/science/reaction/Cracking.java), [`CrackingPlug`](../../../src/main/java/com/wormzjl/icheme/science/reaction/CrackingPlug.java) | The thermal cracking table (`Table`: ladder, products, rate, heat, hydrogen); the hot coil's plug (`hold`, `Gas`) on `science/math/StiffMarch` | 160, 253 |
+| [`Cracking`](../../../src/main/java/com/wormzjl/icheme/science/reaction/Cracking.java), [`CrackingPlug`](../../../src/main/java/com/wormzjl/icheme/science/reaction/CrackingPlug.java) | The thermal cracking table (`Table`: ladder, products, rate, heat, hydrogen); the hot coil's plug (`hold`, `Gas`) on `science/math/StiffMarch` | 160, 327 |
 
 **The network and the server**
 
@@ -254,7 +254,8 @@ stream and a column's products read the same numbers, the oil's per kg of oil an
     difference by `T / T_in` alone, since a difference step far above a trace gas amount gives a wrong slope; a field
     without slopes (combustion's `Plug`) marches on forward differences. `SolverDiagnostics.crackingPlugEvaluations` counts
     the plug fields' calls beside `crackingPlugs` and `crackingPlugSteps`. A fired coil's wall
-    heat is held at its set point by a secant on `Q = D − q(Q)` (`CrackingPlug.hold`). A complete pass sets the pipe's
+    heat is held at its set point by a secant on `Q = D − q(Q)` (`CrackingPlug.hold`), never below 0: the reaction heat `q`
+    is above 0 where the light compounds' steps run back, and a stream they heat past the set point gets none. A complete pass sets the pipe's
     reaction heat, the coil's `FiredCoil.reaction` and the plan's paid cracking (`TagPlan.withPaid`); an incomplete one leaves
     the slice warm. A pipe still over the committed interval gets no pass and stays warm: the rest rule of the solids
     (`SolidEventIntegrator.still`, a mean flow within `NEWTON_TOLERANCE` of the island's largest, at least 1 kg/s).
@@ -314,4 +315,4 @@ Numbers and their notes: [FORMATS.md](../FORMATS.md).
 - A record whose law uses or makes no tag (`Ionisation`, `Equilibrium`, `Cracking`) is skipped by the tag pass's record
   loop and by `Reactions`' first-order sites; its own path applies it.
 
-**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).
