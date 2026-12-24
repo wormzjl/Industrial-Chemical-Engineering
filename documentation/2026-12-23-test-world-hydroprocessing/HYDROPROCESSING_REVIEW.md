@@ -2486,3 +2486,35 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Found** (by the U-500 thread, on a save with a heat of 0.593 J/kg): since fault 54 a coil's reaction heat is of either sign, and it is written so; the reader still asked for one below 0. The network lost its state and was rebuilt from what the player had built.
 - **Fix** (`FluidCheckpointCodec.heat`): any finite heat other than 0, as for a connection. The bytes written are the same, so no format number moves.
 - **Test:** `ReactionHeatTest.aFiredCoilsReactionHeatRoundTripsThroughTheCheckpoint`, one more coil.
+
+## U-500 comes up by its own controls (2026-12-24)
+
+`review-hydro-cracker`: the whole unit built, its settings and controls on, nothing else done to it. Ticks since the settings, which go in 400 to 500 ticks after the build; run 7 was up whole 5,785 ticks after its build:
+
+| Reached | Run 1 (base) | Run 5 | Run 6 | Run 7 |
+|---|---|---|---|---|
+| hydrogen to R-502 | 1,101 | 501 | 501 | 101 |
+| hydrogen to R-501 | 5,801 | 1,701 | 1,701 | 1,301 |
+| oil on R-501 | 6,701 | 2,401 | 2,401 | 2,001 |
+| oil on R-502 | 7,901 | 3,801 | 3,501 | 3,101 |
+| unconverted oil | 8,903 | 4,829 | 3,903 | 3,503 |
+| jet fuel and diesel | 9,156 | 5,658 | 5,059 | 4,358 |
+| naphtha | 10,724 | 6,185 | 5,585 | 5,157 |
+| off gas | 9,788 | 6,285 | 5,885 | 5,385 |
+
+What kept it, and what was done:
+
+- **Fault 91, wash water without oil.** The wash waters ran from the build and filled the treating loop: some 8 t left by D-501's boot, in surges of 83 kg/s. They now run in ratio to the oils of P-501 and P-502 (`HydroControls.ratio` reads a pump's own flow too), and their valves stand shut until the boxes write: the 100 ticks before the first scan had filled every empty fitting they reached.
+- **Fault 92, a make-up short by the bleed.** V-503's branch left behind K-502's flowmeter, so the make-up counted what went to the treating loop as K-502's surplus and gave 0.33 kg/s of the 0.65 wanted. The branch leaves ahead of the meter now, and the flow counts by its size: a meter's sign follows the way its pipe was laid.
+- **The make-up is wide until D-501 gives a pressure**, and its most is 4.5 kg/s in place of 3 (52 m/s in its 0.1 m line): the loops take up some 1,700 kg of hydrogen.
+- **R-501's hydrogen marks are 0.6 and 0.4 of its sheet's flow**, 0.664 and 0.443 kg/s, in place of 0.9 and 0.5. Filling compresses D-501's gas to 204 °C, for the engine's drums have no wall that takes up heat; K-501 takes a volume, so it carries 0.7 of its moles for some 2,000 ticks. The quench, 0.95 kg/s, comes on top.
+- **D-502 to D-504 hold 10 % of oil** in place of 15, 15 and 20.
+- **Fault 97, open:** a network filled with water at 1 bar that hydrogen at 145 bar reaches is held for over 600 ticks (run 4, network 2064). The unit does not go there any more; a player's can.
+
+**The outages** (run 6, both without a hand):
+
+- *Hydrogen off, 600 ticks:* no trip. D-503 falls to 133 bar and the loops' stock carries the unit; no bed over 403 °C.
+- *P-502 off, 1,200 ticks:* H-502 goes out, the hottest bed is R-502's at 469 °C. One solve of the cracking loop passes the limit (**fault 96**, open), the networks it feeds wait, and P-501 trips 400 ticks later on R-501's hydrogen. Both oils are back within 400 ticks of the pump's return and the unit stands on its sheet with three clean reports.
+- **Fault 96** (measured, network of 85 nodes, one slice of 20 s: 7 steps, 112 passes, 182 Newton solves, 1,030 Jacobians): 23 of the 37 failed passes are in two refused steps of 8 s, tried again right after one accepted of 4 s. The saturated gas fittings by D-501 and D-503 gain a trace of condensate in a step's last passes, and the next step's first pass stalls with it.
+
+**Kept in a run:** `UnitRun` writes the world's save to `holds/<unit>-<tick>/data` of its run folder when a network is newly held, at most six a run.
