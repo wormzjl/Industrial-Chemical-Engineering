@@ -393,7 +393,7 @@ the recycle and its controls; `review-hydro-diesel`, `-residue`, `-cracker` a wh
 10. Three dirt layers under the grass instead of two, so that the game can tell the two worlds apart.
 11. Choices inside the fixes: a short splitter serves its rows in order while a recycle settles (alternative: in proportion); the column's pressure
    rung applies above 2.5 bar, starts at 2 bar and rises by a factor 1.25.
-12. Boot water on an on/off valve. The alternative is a new boot level law for modulating valves, an engine change.
+12. Boot water on an on/off valve. The alternative is a new boot level law for modulating valves, an engine change. **Changed 2026-12-24:** the engine change is made, U-300's boot is on a level valve (review, P8).
 
 ## 5. Evidence
 

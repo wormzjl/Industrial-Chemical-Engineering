@@ -75,17 +75,15 @@ public final class HydroDieselRig extends HydroUnitRig {
      * frame's torque goes with its pressures, not its speed: the plan's 160 kW at 800 rpm gave 95 kW at 478 rpm, and stalled.
      */
     static final double COMPRESSOR_KILOWATTS = 160, COMPRESSOR_SPEED = 480;
-    /** The levels' sets, percent of the drum's height; the boot's drain opens and shuts, percent of the boot's depth. */
-    public static final double LEVEL = 50, BOOT_LOW = 30, BOOT_HIGH = 70;
-    /** The boot's drain runs at this many times the wash water while it is open. */
-    static final double DRAIN_MARGIN = 1.5;
+    /** The levels' sets, percent of the drum's height; the water's in the boot, percent of the boot's depth. */
+    public static final double LEVEL = 50;
     /** The loop's oil where no stripper takes it. */
     public static final String LOOP_OIL = "LOOP OIL";
     /** T-301's stripping steam and its products, by their lines' names on the column's rig: gas, naphtha, water and the unit's diesel. */
     public static final String STEAM = "steam", OFF_GAS = "offgas", NAPHTHA = "distillate", STRIPPER_WATER = "water", PRODUCT = CrudeUnitPlant.BOTTOMS;
     private static final List<String> PRODUCTS = List.of(OFF_GAS, NAPHTHA, STRIPPER_WATER, PRODUCT);
-    /** The boot's shutoff valve; the valve at the stripper feed's end without a stripper. */
-    static final String BOOT_SHUTOFF = "XV-301", OIL_VALVE = "LV-302";
+    /** The valve at the stripper feed's end without a stripper. */
+    static final String OIL_VALVE = "LV-302";
 
     /** Whether the stripper stands. */
     public final boolean stripper;
@@ -219,10 +217,9 @@ public final class HydroDieselRig extends HydroUnitRig {
         valve(HydroUnit.PURGE, HydroUnit.PURGE, true, Duty.PRESSURE, HydroUnit.SEPARATOR_PRESSURE);
         valve(HydroUnit.LETDOWN, "separator oil", false, Duty.LEVEL, 0);
         valve(HydroUnit.FLASH_GAS, HydroUnit.FLASH_GAS, true, Duty.PRESSURE, HydroUnit.FLASH_PRESSURE);
-        valve(BOOT_SHUTOFF, HydroUnit.SOUR_WATER, true, Duty.SHUTOFF, 0);
-        valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.FLOW, DRAIN_MARGIN * WASH_KILOGRAMS);
+        valve(HydroUnit.SOUR_WATER, HydroUnit.SOUR_WATER, true, Duty.LEVEL, 0);
         level(HydroUnit.HP_SEPARATOR, HydroUnit.LETDOWN, LEVEL);
-        boot(HydroUnit.HP_SEPARATOR, BOOT_SHUTOFF, BOOT_LOW, BOOT_HIGH, -46, 14);
+        boot(HydroUnit.HP_SEPARATOR, HydroUnit.SOUR_WATER, LEVEL);
         refill(HydroUnit.MAKEUP, HydroUnit.HP_SEPARATOR, HydroUnit.COMPRESSOR, HydroUnit.RECYCLE, -58, 26);
         if (!stripper) {
             valve(OIL_VALVE, HydroUnit.STRIPPER_FEED, false, Duty.LEVEL, 0);
@@ -330,9 +327,8 @@ public final class HydroDieselRig extends HydroUnitRig {
 
     /**
      * The start, in the order a crew takes it (the plan's P4a, step 5). One step stands earlier than the plan has it: the level
-     * controls go on before the hydrogen comes, not last. An automated valve no program works stands open, so the boot's drain
-     * would let the hydrogen out as fast as it comes (measured: 0.60 kg/s in, 0.60 out, the drum at 39 bar), and a level loop keeps
-     * its valve shut under its set, so it costs nothing on an empty drum.
+     * controls go on before the hydrogen comes, not last. A level loop keeps its valve shut under its set, so it costs nothing on an
+     * empty drum, and no drain stands open to the hydrogen.
      */
     public List<HydroUnitStart.Step> steps() {
         var out = new ArrayList<HydroUnitStart.Step>();
