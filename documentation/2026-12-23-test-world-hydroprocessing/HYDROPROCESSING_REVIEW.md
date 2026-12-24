@@ -2669,3 +2669,17 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 | 0.5 | solves in one step | solves in one step |
 
 - The state is hard for both: some 13 to 21 refused steps where it solves. The change moves which spans get through.
+
+## Faults 101 and 102: U-400's first hydrogen meets a line full of water (2026-12-25)
+
+- **Expected:** the first hydrogen fills D-401 and reaches the line between the drum and its cooler, DN200, full of 620 kg of wash water. The gas can only come in as fast as the water leaves, some 130 kg/s under 0.4 bar: five seconds of process time.
+- **Found** (the U-400 thread, `a96ae69e6`): with fault 100's change the reactor's network (48 nodes) held for good there; without it the same job solved.
+- **What it was not:** fault 100's trace limit. The captured job was run with ten limits from 1e-9 to 1e-2 and over five spans: 25 of the 50 solved, at any limit. The runs that passed before had been lucky.
+- **Fault 101** (read, then measured): the step starts from the flows of a rate solve of the same moment. Whether it may was asked twice: before its empty fittings took what reached them (yes, so the solve made no balance), and again when the start was read (no, for the fittings' states had changed).
+  Every line then started on its own wide-open law: 813 kg/s through a valve set for 3.17, 94 through one set for 1.80. The question is asked of the states the solve was given (`SolveConstants.givenStates`). On its own it left 25 of 50.
+- **Fault 102** (read, then measured): a fitting on which Newton stalls is laid out again by a flash of what the failed trial gives it (fault 58), at the trial's temperature and pressure. The trial stood at 0.078 bar, under water's vapour pressure at 316 K, so 55 mol of water became steam alone, 2.4 MJ/kg over what the fitting holds;
+  no step from there closed its heat balance. It is flashed at the trial's enthalpy (`PhaseActiveSet.stalled`): water with some steam, a little colder. 50 of 50 solve, a slice of 20 s in 4 to 9 s with four at once.
+- **Checked on the other captured jobs:** the eight of U-500 and the three of the 88-node loop keep their steps. The water-filled network of fault 96's second capture still solves only in part of its variants (5 of 12): it is a start of an early build of U-500, and no run since has met it.
+- **Left:** a sealed pocket of empty pipe between a drum at 1 bar and a shut port at 137.5 bar takes the port's pressure in the rate solve, though the port gives nothing. The step's first passes fail on it and it then starts from rest: some ten passes, about a second.
+- **Results that move:** none beyond the solver's tolerance; the way to the root is another one.
+- **Tests:** `PlaceholderJunctionTest.aValveOntoAnEmptyLineStartsItsStepAtItsTarget`, `FirstOilTest.aStalledFittingOfWaterDoesNotStartAgainAsSteam`.
