@@ -388,8 +388,8 @@ public final class HydroCrackerRig extends HydroUnitRig {
         refill(MAKEUP, TREATER_SEPARATOR, TREATER_COMPRESSOR, RECYCLE, makeup(), -104, 30);
         refillAlso(MAKEUP, CRACKER_COMPRESSOR, RECYCLE_2, CRACKER_VOLUME, CRACKER_DENSITY, CRACKER_HOLD_UP);
         // Oil on a bed without hydrogen turns to coke.
-        permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, TREATED, true, -124, TREATING + 14);
-        permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, CRACKED, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);
+        permissive(CHARGE_PUMP, TREATER_HYDROGEN, TREATER_STANDS, TREATER_GONE, GAS_DRUM, TREATER, -124, TREATING + 14);
+        permissive(OIL_PUMP, CRACKER_HYDROGEN, CRACKER_STANDS, CRACKER_GONE, FLASH_DRUM, CRACKER, GAS_DRUM, level(GAS_DRUM), SPARE * OIL_VOLUME, -86, TREATING + 28);
         // The wash waters take the ammonia out of what the oils gave: without oil they only fill the lines, which the gas then has to push clear.
         ratio(WASH_WATER, List.of(CHARGE_PUMP), WASH_KILOGRAMS / FEED_KILOGRAMS, WASH_KILOGRAMS, -66, TREATING - 28);
         ratio(WASH_WATER_2, List.of(OIL_PUMP), WASH_KILOGRAMS_2 / CLEAN_KILOGRAMS, WASH_KILOGRAMS_2, -95, -26);

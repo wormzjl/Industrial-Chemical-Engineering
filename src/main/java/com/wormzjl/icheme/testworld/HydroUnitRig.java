@@ -597,13 +597,8 @@ public abstract class HydroUnitRig {
         permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, null, 0, 0, box(x, z)));
     }
 
-    /** {@link #permissive(String, String, double, double, String, String, int, int)}: the bed is read by its thermowells, whatever {@code effluent} and {@code bedStops} say; U-500's calls still name them. */
-    public void permissive(String pump, String line, double high, double low, String drum, String reactor, String effluent, boolean bedStops, int x, int z) {
-        permissive(pump, line, high, low, drum, reactor, x, z);
-    }
-
     /** The same, its flow holding the level of the drum {@code ahead} at {@code percent} of its height, at most {@code most} m³/s. */
-    public void permissive(String pump, String line, double high, double low, String drum, String reactor, String effluent, String ahead, double percent, double most, int x, int z) {
+    public void permissive(String pump, String line, double high, double low, String drum, String reactor, String ahead, double percent, double most, int x, int z) {
         permits.add(new Permit(pump, sensed(line, true, "a flowmeter"), high, low, drum, reactor, ahead, percent, most, box(x, z)));
     }
 
