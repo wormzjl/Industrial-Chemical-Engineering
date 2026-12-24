@@ -1,6 +1,7 @@
 package com.wormzjl.icheme.fluid.gametest;
 
 import com.wormzjl.icheme.IChemE;
+import com.wormzjl.icheme.science.catalyst.CatalystState;
 import com.wormzjl.icheme.testworld.CrudeUnitPlant;
 import com.wormzjl.icheme.testworld.HydroCrackerRig;
 import com.wormzjl.icheme.testworld.HydroCrackerUnit;
@@ -35,7 +36,7 @@ public final class HydroCrackerReviewWorld {
         HydroCrackerRig[] rig = {null};
         int[] ticks = {0};
         try {
-            rig[0] = rig(helper, true);
+            rig[0] = rig(helper, true, List.of(), List.of());
             rig[0].build();
         } catch (RuntimeException e) {
             failure[0] = "build: " + e.getMessage();
@@ -73,18 +74,26 @@ public final class HydroCrackerReviewWorld {
     }
 
     /** Online ticks between two reports; the reports in a row a pass takes; the ticks a pass may take to give them. */
-    private static final int REPORT = 600, REPORTS = 3, SETTLING = 24000;
+    private static final int REPORT = 600, REPORTS = 3, SETTLING = 24000, OUTAGE = 1200, HELD_LIMIT = 600;
     /** The most a bed may reach, K: 420 °C. The most D-502 and D-504 may at any time, Pa. */
     private static final double BED_LIMIT = 693.15, GAS_DRUM_LIMIT = 3e5, FLASH_DRUM_LIMIT = 10e5;
-    /** Organic nitrogen in R-502's oil, kg/kg, at the start's end and at the unit's sets; the gases' ammonia and hydrogen sulfide, by moles; the fresh catalyst's conversion; the closure of the mass. */
-    private static final double RUN_IN_NITROGEN = 5e-6, NITROGEN = 3e-6, AMMONIA = 10e-6, SULFIDE = 5e-4, LEAST_CONVERSION = .45, MOST_CONVERSION = .70, CLOSURE = .01;
+    /** Organic nitrogen in R-502's oil, kg/kg, at the start's end and at the unit's sets; the gases' ammonia and hydrogen sulfide, by moles; the fresh and the aged catalyst's conversion; the closure of the mass. */
+    private static final double RUN_IN_NITROGEN = 5e-6, NITROGEN = 3e-6, AMMONIA = 10e-6, SULFIDE = 5e-4, LEAST_CONVERSION = .45, LEAST_AGED_CONVERSION = .25, MOST_CONVERSION = .70, CLOSURE = .01;
 
     /** What a run brings up. */
     private enum Run {
         /** Both loops on hydrogen and R-501 on half its oil, led off after D-502. */
         TREATING,
         /** Both reactors on all of their oil, no column. */
-        LOOPS
+        LOOPS,
+        /** The whole unit, T-501 on the cracked oil; then P-502 off for {@link #OUTAGE} ticks and back. */
+        WHOLE,
+        /** The whole unit on catalyst 1,000 h old. */
+        AGED;
+
+        boolean column() {
+            return this == WHOLE || this == AGED;
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-cracker-treating")
@@ -95,6 +104,16 @@ public final class HydroCrackerReviewWorld {
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-cracker-loops")
     public static void bothLoopsRun(GameTestHelper helper) {
         if (!ReviewBatch.skipped(helper, "review-hydro-cracker-loops")) runs(helper, Run.LOOPS);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-cracker")
+    public static void theWholeCrackerRuns(GameTestHelper helper) {
+        if (!ReviewBatch.skipped(helper, "review-hydro-cracker")) runs(helper, Run.WHOLE);
+    }
+
+    @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-cracker-aged")
+    public static void theAgedCrackerRuns(GameTestHelper helper) {
+        if (!ReviewBatch.skipped(helper, "review-hydro-cracker-aged")) runs(helper, Run.AGED);
     }
 
     /** One run and what it watches. */
@@ -114,6 +133,10 @@ public final class HydroCrackerReviewWorld {
         double low = Double.POSITIVE_INFINITY, high, nitrogen;
         /** As the report began: what the plant had taken less given, what it held and the feed, kg. */
         double in, held, fed;
+        /** 0 the start and the first reports, 1 the clean oil's outage, 2 its return; the last tick no network stood held. */
+        int phase;
+        long free;
+        boolean lit = true;
 
         Watch(HydroCrackerRig rig, Run run) {
             this.rig = rig;
@@ -153,7 +176,10 @@ public final class HydroCrackerReviewWorld {
                 return false;
             }
             rig.tools.paced();
+            rig.interlock();
             extremes(now);
+            if (phase > 0) outage(now);
+            if (failure != null) return false;
             if (now < next) {
                 log(now, "running");
                 return false;
@@ -162,12 +188,38 @@ public final class HydroCrackerReviewWorld {
             IChemE.LOGGER.info("hydro_cracker t={} report={} misses={} {}", now, reports++, misses, rig.status());
             good = misses.isEmpty() ? good + 1 : 0;
             open(now);
+            if (phase == 1) return false;
             if (good == REPORTS) {
-                IChemE.LOGGER.info("hydro_cracker {} stands after {} ticks", run, now - begun);
-                return true;
+                IChemE.LOGGER.info("hydro_cracker {} phase={} stands after {} ticks; the hottest bed since it began {} C", run, phase, now - begun, bed - 273.15);
+                if (run != Run.WHOLE || phase == 2) return true;
+                phase = 1;
+                begun = now;
+                good = 0;
+                lit = false;
+                bed = 0;
+                rig.oilPump(false);
+                IChemE.LOGGER.info("hydro_cracker t={} P-502 off, H-502 burns {} kg/s", now, rig.gasFired());
+                return false;
             }
             if (now - begun > SETTLING) failure = "the unit did not come to its sets: " + misses;
             return false;
+        }
+
+        /** P-502's outage: H-502 goes out by itself; the pump comes back after {@link #OUTAGE} ticks, and H-502 is lit once the clean oil flows. */
+        private void outage(long now) {
+            if (phase == 1 && now - begun >= OUTAGE) {
+                IChemE.LOGGER.info("hydro_cracker t={} P-502 on again, H-502 burns {} kg/s, the hottest bed of the outage {} C", now, rig.gasFired(), bed - 273.15);
+                if (rig.gasFired() > 0) failure = "H-502 still burned at the end of the outage: " + rig.gasFired() + " kg/s";
+                rig.oilPump(true);
+                phase = 2;
+                begun = now;
+                good = 0;
+            }
+            if (phase == 2 && !lit && rig.oilBack()) {
+                lit = true;
+                rig.relight();
+                IChemE.LOGGER.info("hydro_cracker t={} the clean oil is back, H-502 lit", now);
+            }
         }
 
         private void log(long now, String where) {
@@ -187,6 +239,9 @@ public final class HydroCrackerReviewWorld {
                 }
                 if (p >= (i == 0 ? GAS_DRUM_LIMIT : FLASH_DRUM_LIMIT)) failure = tags.get(i) + " reached " + p / 1e5 + " bar";
             }
+            var stuck = rig.tools.heldIslands();
+            if (stuck.isEmpty()) free = now;
+            else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
             if (bed > BED_LIMIT) failure = "a bed reached " + (bed - 273.15) + " C";
             double level = or(rig.levelPercent(HydroCrackerUnit.TREATER_SEPARATOR, false));
             low = Math.min(low, level);
@@ -214,8 +269,9 @@ public final class HydroCrackerReviewWorld {
             if (both) {
                 if (!(sulfide[1] <= SULFIDE)) out.add("H2S to R-502 " + 100 * sulfide[1] + " %");
                 if (!(ammonia <= AMMONIA)) out.add("ammonia " + 1e6 * ammonia + " ppm");
-                if (!(conversion >= LEAST_CONVERSION && conversion <= MOST_CONVERSION)) out.add("conversion " + conversion);
+                if (!(conversion >= (run == Run.AGED ? LEAST_AGED_CONVERSION : LEAST_CONVERSION) && conversion <= MOST_CONVERSION)) out.add("conversion " + conversion);
             }
+            if (run.column()) rig.columnMisses(reports, out);
             IChemE.LOGGER.info("hydro_cracker rest D-501 {} bar D-503 {} bar make-up {} bleed {} purge {} kg/s K-501 {} K-502 {} of their flows; nitrogen {} ppm conversion {} H2S {} {} percent ammonia {} ppm closure {}",
                     rig.pressure(HydroCrackerUnit.TREATER_SEPARATOR) / 1e5, rig.pressure(HydroCrackerUnit.CRACKER_SEPARATOR) / 1e5, rig.crossing(HydroCrackerUnit.MAKEUP), rig.bled(), rig.crossing(HydroCrackerUnit.PURGE), recycled[0], recycled[1],
                     1e6 * n, conversion, 100 * sulfide[0], 100 * sulfide[1], 1e6 * ammonia, closure);
@@ -240,7 +296,7 @@ public final class HydroCrackerReviewWorld {
         HydroCrackerRig[] rig = {null};
         Watch[] watch = {null};
         try {
-            rig[0] = rig(helper, false);
+            rig[0] = run == Run.AGED ? aged(helper) : rig(helper, run.column(), List.of(), List.of());
             rig[0].build();
             watch[0] = new Watch(rig[0], run);
         } catch (RuntimeException e) {
@@ -265,8 +321,20 @@ public final class HydroCrackerReviewWorld {
         }).thenSucceed();
     }
 
+    /** The whole unit on both reactors' catalyst after 1,000 h, at the inlets that catalyst needs. */
+    private static HydroCrackerRig aged(GameTestHelper helper) {
+        var model = AgedCatalyst.model();
+        var streams = AgedCatalyst.streams(HydroCrackerUnit.simulatorCase(), model);
+        var treater = AgedCatalyst.of(HydroCrackerUnit.treater(), model, streams.get(HydroCrackerUnit.CHARGE), HydroCrackerUnit.COKED_INLET, streams.get(HydroCrackerUnit.TREATER_HYDROGEN), Double.NaN,
+                streams.get(HydroCrackerUnit.TREATER_QUENCH));
+        var cracker = AgedCatalyst.of(HydroCrackerUnit.cracker(), model, streams.get(HydroCrackerUnit.CLEAN_CHARGE), Double.NaN, streams.get(HydroCrackerUnit.CRACKER_HYDROGEN), HydroCrackerUnit.COKED_HYDROGEN_INLET,
+                streams.get(HydroCrackerUnit.CRACKER_QUENCH));
+        IChemE.LOGGER.info("hydro_cracker aged R-501 {} R-502 {}", treater, cracker);
+        return rig(helper, true, treater, cracker);
+    }
+
     /** The unit on clear ground north of the test's own structure block, as {@link HydroReviewWorld#rig(GameTestHelper, boolean)} finds it. */
-    static HydroCrackerRig rig(GameTestHelper helper, boolean column) {
+    static HydroCrackerRig rig(GameTestHelper helper, boolean column, List<CatalystState> treater, List<CatalystState> cracker) {
         var level = helper.getLevel();
         BlockPos below = HydroCrackerRig.BELOW, above = HydroCrackerRig.ABOVE;
         var corner = helper.absolutePos(new BlockPos(-below.getX() + 48, 0, -above.getZ() - 22));
@@ -274,7 +342,7 @@ public final class HydroCrackerReviewWorld {
             var at = corner.north(k * (above.getZ() - below.getZ() + 9));
             level.getChunk(at.getX() >> 4, at.getZ() >> 4);
             int ground = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
-            if (CrudeUnitPlant.clear(level, at.offset(below), at.offset(above), ground)) return HydroCrackerRig.of(level, new BlockPos(at.getX(), ground, at.getZ()), column, List.of(), List.of());
+            if (CrudeUnitPlant.clear(level, at.offset(below), at.offset(above), ground)) return HydroCrackerRig.of(level, new BlockPos(at.getX(), ground, at.getZ()), column, treater, cracker);
         }
         throw new IllegalStateException("No clear ground for the unit north of " + corner.toShortString());
     }

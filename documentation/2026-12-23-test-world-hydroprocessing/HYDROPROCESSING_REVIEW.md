@@ -1700,7 +1700,74 @@ gas. Through the same step D-501 stays at 131.01 bar and the boot at 1.79 kg/s.
 **Open**
 - **R-502's first oil is a slow slice:** 4.85 million checks for 3.8 s, 9 steps and 6 refused. It passed the 45 s limit in one run and went on after one hold. Case: the shared notes, `r502-first-oil/NOTE.md`.
   Replayed with form V: 4.61 million checks, 9 steps and 5 refused, so V does not change it. The three runs since the one that held did not hold there.
-- Not run: T-501 on the cracked oil, P-502's outage, aged catalyst.
+- T-501 on the cracked oil, P-502's outage and the aged catalyst: the three items below.
+
+### P6, third item: U-500 whole, T-501 on the cracked oil
+
+**Passed** (`review-hydro-cracker`, fresh catalyst): three reports of 600 ticks in a row miss no mark (start done at tick 45,008, last report at 50,408).
+
+| | Mark | Last report |
+|---|---|---|
+| Conversion, read at R-502 | 45 to 70 % | 50.3 % |
+| Organic nitrogen to R-502 | 3 ppm | 0.48 ppm |
+| Ammonia in loop 2 | 10 ppm | 1.5 ppm |
+| Hydrogen sulfide in the gas to R-501, R-502 | 0.05 % | 0.0008 %, 0.032 % |
+| Hottest bed, start and rest | 420 °C | 401 °C |
+| D-502, D-504 at all times | 3, 10 bar | 2.00, 8.00 bar |
+| Every level | within 10 % of its set | 25.0, 25.0, 50.0, 50.0 % |
+| Mass closure | 1 % | 4e-8 |
+| T-501 | runs on a solved table, takes all its feed | so |
+
+T-501's products against the sheet's, kg/s: naphtha 2.6 (4.9), jet 3.9 (4.2), diesel 4.5 (5.3), unconverted oil 13.9 (11.7). They still rise with the conversion, which comes up as D-502's nitrogen falls: 22 % at tick 45,000,
+50 % at 50,400.
+
+**Solves in 600 ticks at rest:** both loops (88 nodes, 25 compounds) 18 and 30 substeps; K-501 to R-501 (9 nodes) 12 and 30; the others, 1 to 10 nodes, 6 and 18 each. T-501 adds small networks of 2 to 4 nodes and changes none of the large ones.
+
+**What T-501's start needed** (each measured in a run that failed without it)
+- **Its feed set starts at 35 % of its design's.** Half the oil at a fifth converted flashes to some 13 kg/s. At the design's feed T-501 emptied D-504 from 35 % to 1 % in 900 ticks and its solves were refused.
+- **Its side draws start at 40 % of theirs,** and go to their sets once all the oil is in. They are shares of the feed, not of what is converted. At 50 % the diesel tray was asked for 1.05 of its liquid.
+- **The feed set goes back to the design's once D-504's level loop holds.** A loop takes a column's feed below its set, never over it: left at 35 %, D-504 filled to 98 %.
+
+**R-501's quench has a push of its own.** At the sized 0.15 m the hydrogen line took 0.03 bar, and that was all that pushed the quench beyond the bed's own drop. The ports then stepped (fault 52) and the quench stood at 0 for 18,000 ticks. The
+line is now 0.075 m and takes 0.3 bar, as a real unit throttles its main gas. With the ports upside down in the same way the quench keeps its 0.94 kg/s.
+
+**The fresh oil's interlock, carried over from U-400** (`HydroCrackerRig.interlock`): the oil goes off once K-501's flow or R-501's hydrogen has been short for 100 ticks. In two runs of six R-501's first oil passed the 45 s limit, three networks were held,
+K-501 lost its suction, and without the interlock a bed reached 461 °C. With it the bed stays under 210 °C. K-501 did not come back to its flow in the 2,000 ticks after that. The four runs whose oil came 100 ticks later had no such hold.
+
+### P6, fourth item: P-502's outage
+
+H-502 goes out by itself, but R-502 misses its mark. **Open: faults 52, 53, 54 and the mark itself, with the main thread.**
+
+- **Expected:** the oil stops, the trip shuts H-502's fuel, loop 2 goes on with gas alone and R-502 cools.
+- **Found (measured):** the fuel is off within 100 ticks. D-503 falls from 142 to 97 bar in 300 ticks, K-502 from 0.312 to 0.032 m3/s. What little gas still flows comes at 460 °C for some 800 ticks. R-502's first zone reads 467 °C and is over 420 °C for 793 ticks.
+- **Fault 53, a reactor's outlet keeps the gas back when its oil stops** (read in `UnitCut.give`, measured on the small reactor rig). It gives its account's mix at the last cycle's rate. When only gas comes, mostly old oil goes out until the account has
+  turned to gas: 0.74 of a cycle's hydrogen stays back. On U-500 that is some 55 kg of the 120 kg D-503 holds (calculated).
+- **Fault 54, "Invalid fired coil"** held H-502's network twice. `FiredCoil` refuses a reaction heat over 0. That the light compounds' steps give it off at a small flow is a candidate, not measured.
+- **The bed holds no heat** (read): one cycle of 460 °C gas without oil puts a zone at the gas's temperature. A real R-502 holds some 55 t of catalyst and would warm by some 3 K in the time H-502 needs to go out (calculated).
+
+### P6, fifth item: aged catalyst
+
+**Passed** (`review-hydro-cracker-aged`): both reactors on catalyst 1,000 h old, the charge at 341 °C, R-502's hydrogen at 480 °C, make-up 281 mol/s. The first three reports miss no mark (start done at tick 40,051, last report at 41,851). No network was held
+at any time, R-502's first oil included.
+
+| | Mark | Last report |
+|---|---|---|
+| Conversion, read at R-502 | at least 25 % | 26.8, 30.2, 32.3 %, still rising |
+| Organic nitrogen to R-502 | 3 ppm | 0.59 ppm |
+| Ammonia in loop 2 | 10 ppm | 1.2 ppm |
+| Hydrogen sulfide in the gas to R-501, R-502 | 0.05 % | 0.0007 %, 0.025 % |
+| Hottest bed, start and rest | 420 °C | 417 °C (R-501's third zone) |
+| D-502, D-504 at all times | 3, 10 bar | 2.00, 8.00 bar |
+| Mass closure | 1 % | 3e-8 |
+
+The solves at rest are the fresh unit's: 18 for both loops (28 compounds here), 12 for K-501 to R-501.
+The catalyst's ages come from bed solves on the stored sheet's streams, one every 100 h (`AgedCatalyst`). U-400's world has the same code of its own (`HydroResidueReviewWorld.agedCatalyst`, not mine); it can take this helper.
+
+### Fault 52: a reactor's quench port can stand over its inlet
+
+- **Expected:** the inlet is upstream of the quench, so it is never at the lower pressure.
+- **Found (measured, R-501, two runs):** the feed and hydrogen ports step from 136.2 to 135.8 bar, the quench port stays at 136.0. K-501's header follows the inlet to 135.87 bar, and the quench goes from 0.94 to 0 kg/s for good.
+- **Why (read):** `ReactorCut.inletPressure` steps each port by itself, 0.2 bar with a hysteresis of its own. The top zone here drops 0.1 bar at the most.
 
 ### Fault 25, built (`ControlConstraints`): an inlet that asks for more than comes
 - **Expected:** X-501 starts with 0.004 kg/s for K-501. R-501's hydrogen port asks for 0.94 kg/s and its quench port takes the rest. Both get a share of 0.004.
