@@ -1,0 +1,62 @@
+# Control scheme of the reaction test world
+
+Date 2026-12-24. The owner: "hardcoded startup sequence should not exist at all"; "implement appropriate automation control"; a unit runs within 5 minutes of play.
+Read as: each unit has the loops, permissives and trips a real one has. They are on from the build, bring it up and protect it. Nothing else does.
+
+Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, the mod's controllers, real practice). Labels: *computed* from the stored sheets; *measured* in this batch's runs; *choice* is mine and open to veto.
+
+## Rules for every control
+
+1. **One box per device.** Two boxes on one pump or valve refuse each other (`OUTPUT CONFLICT`). All conditions of a pump are `And` blocks in its one program. A program may write both `DRIVE_RUN` and `DRIVE_FLOW` of one drive.
+2. **Self-resetting.** No latch that waits for a hand. A permissive lets go when its cause has gone and stood for its time.
+3. **Safe on no reading.** `DRIVE_RUN` and the fuel valve fail to 0, not to their last value.
+4. **No live reading at the build.** A flow limit compares the magnitude, `Max(x, −x)`, so the meter's direction does not matter.
+5. **The device's own page holds its running set** (flow, temperature, level), also where a program takes it over later. A valve in a cascade stands wide until its temperature reads.
+6. **No controller writes a fired heater's set** (owner, 2026-12-02). Each heater has one set: H-301 335 °C, H-401 306, H-501 310, H-502 460, H-503 350.
+7. **Every program carries an alarm** with a text that says what it did.
+8. Everything is cabled. Supplies stand open from the build.
+
+## Permissives and trips
+
+| Pump or valve | Runs while | Set |
+|---|---|---|
+| P-301, P-401, P-501 (charge) | hydrogen to the first reactor stands ("hydrogen 2") | on 60 s over the high mark; off 60 s under it, or 20 s under the low one |
+| | and no drum after it is nearly full: D-302 for P-301, D-502 for P-501 | off over 85 %, on again under 65 % (*choice*) |
+| | and no bed is near its limit: R-401 for P-401, R-501 for P-501 | off over 490 °C, on after 120 s (*choice*; the catalyst sinters over 500 °C) |
+| P-502 (clean oil to R-502) | "hydrogen 5" stands, D-504 is not nearly full, R-502 is under 490 °C; its flow holds D-502's level | as above |
+| P-402 (distillate) | D-406 holds oil (the form of the tower's P-103) | on over 12 %, off under 6 % (*choice*) |
+| Fuel valve XV-502 of H-502 | clean oil flows ("clean oil 2") | on over 13.05 kg/s, off under 10.45. No latch. Without oil the gas alone goes through that coil. |
+
+Hydrogen marks, high and low, kg/s (*computed*): U-300 0.453 and 0.252; U-400 0.805 and 0.447; U-500 "hydrogen 2" 0.996 and 0.553, "hydrogen 5" 3.006 and 1.670. U-500's are of pure hydrogen, since the gas of a start is lighter than the running gas.
+A reactor's thermowells read nothing while nothing flows: a `Select` passes "cool" until the hydrogen permit is on.
+
+H-301, H-401, H-501 and H-503 need no fuel trip: their fire follows the coil's flow and goes out on a still one.
+
+## Loops
+
+| Loop | Change |
+|---|---|
+| Make-up hydrogen (3) | on from the build; the most it gives is what the scripts filled with: 0.6, 4 and 3 kg/s. U-500's counts K-502's lack of flow as it counts K-501's. |
+| Levels of the let-down valves | on; D-301, D-302 25 %; D-401, D-403, D-405 25 %; D-501 10 %; D-502, D-503 15 %; D-504 20 %. The loop shuts under its set, so it is also the seal against gas. |
+| Column feed on D-302, D-504 | on; the column started at the build; its set feed is the design's and the loop only lowers it |
+| E-401's bypass (cascade) | on; the valve's own set 24.6 kg/s; the outer loop gives at least 10 kg/s. Shut to 0.77 it once sent the feed in 60 °C too hot (*measured*, fault 45). |
+| E-501, E-503, E-505's legs (cascades) | on; the valves' own sets 6, 16 and 18 kg/s, wide. A leg that never shuts collects no water. |
+| Stripping steam to D-405 | in ratio to the oil into it, 0.0369 kg/kg, at most 1.081 kg/s |
+| Purge and flash gas pressures, coolers, wash water, compressors on their flows | on from the build, as they are |
+
+## Alarms at each unit's station
+
+OIL OFF: NO HYDROGEN; OIL OFF: DRUM HIGH; OIL OFF: BED HOT; FUEL OFF: NO OIL; a bed over 420 °C; a drum over 75 %. The low flow and low level ones only after the permit has been on once in the run, or the board is red through every start. The vacuum unit of the column world gets a station too.
+
+## Left out, and why
+
+- **Quench on the bed's temperature.** Real units have it. Here the quench comes from the same gas: 0.09 kg/s more on U-400 cools a bed by some 4 K and then trips the oil on its hydrogen mark (*computed*). It needs a larger recycle, not a loop.
+- **Spillback and suction pressure trips of the compressors.** A piston compressor does not surge, and it now lifts only what its motor can turn (fault 64).
+- **Relief to a flare, emergency depressuring.** Their own package (owner, 2026-11-24).
+- **Loops on a running column's sets.** Low priority (owner, 2026-12-03).
+- **Things only a start needs:** oil in shares, hand rates, waits for a clean or cooled drum, late arming. They go.
+
+## What the start takes, computed
+
+Process seconds from the build to the last product; 1,200 s are 6,000 ticks. Hydrogen in, 110 to 300; the permissive, 60; the drums, 220 (U-300), 402 (U-400), 291 (U-500); each reactor's first table, 40; a column's start, 40 to 60. In all about 720, 920 and 890.
+To be measured on each unit alone, then on the three together.

@@ -97,7 +97,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), when a
      * replacement of one structure carries it ({@link #withJunctionStates}), and at a solve's entry for a graph built
      * directly. Between those its buffer's mass stays exactly m_J (the mass pin of {@code ConservativeTransport.reconstruct};
-     * a later density only changes the mixing lag, but for a gas that replaces the liquid it holds, {@link PhaseActiveSet#full}), and nothing is booked at a sizing (owner decision D46). A placeholder's
+     * a later density only changes the mixing lag, but for a lighter fluid that replaces what it holds, {@link PhaseActiveSet#full}), and nothing is booked at a sizing (owner decision D46). A placeholder's
      * take is sized here too: a take is a mint (owner, 2026-11-29), booked at the fitting and charged to no source
      * ({@code StartSeeds.minted}). A graph with no unsized junction is returned unchanged.
      */
