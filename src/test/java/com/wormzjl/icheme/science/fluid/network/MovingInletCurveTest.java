@@ -79,13 +79,12 @@ class MovingInletCurveTest {
         long curves=solver.heatCurveSamples();solver.delivered(graph,graph.pipes().get(1),hydrogen,sampled,.2,35e5,NOOP);
         assertEquals(curves,solver.heatCurveSamples(),"its curve is kept");
     }
-    /** A side whose curve holds a point no flash answers, 13.5 K and 131 bar for nitrogen with water: the fill ends, and it stopped the server. */
-    @Test void aFillEndsWhereASideHasNoCurve() {
+    /** A side whose curve reaches 13.5 K at 131 bar, nitrogen with water: no flash answered there until fault 34, and the fill stopped the server. */
+    @Test void aFillEndsAtASideNearAbsoluteZero() {
         var n=new double[MODEL.componentCount()];n[MODEL.components().indexOf("Nitrogen")]=32.0947;n[MODEL.components().indexOf("Water")]=5.6019;
         var feed=MODEL.flashTP(300,1.3141153622188687e7,n,NOOP);var run=new PipeResistance.Geometry(10,.05,.000045,0);
         var graph=new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,0,feed,NodeKind.GENERATOR),PassiveNetwork.placeholderJunction(2,0,feed),PassiveNetwork.placeholderJunction(3,0,feed),new PassiveNetwork.Reservoir(4,0,pure("Nitrogen",AMBIENT,125e5),NodeKind.VOID)),
             List.of(new PassiveNetwork.Pipe(5,0,1,run),new PassiveNetwork.Pipe(6,1,2,run).withHeat(new HeatSide(20,HeatCurve.Films.DEFAULT,new double[]{23.4939453125},0,0)),new PassiveNetwork.Pipe(7,2,3,run)));
-        assertThrows(IllegalArgumentException.class,()->new PassiveStepSolver(MODEL).sideCurve(graph,graph.pipes().get(1),1,NOOP),"the case: a side with no curve");
         var filled=PassiveNetwork.mintJunctions(graph,MODEL);
         assertTrue(filled.reservoirs().get(1).state().pressure()<131.4e5&&filled.reservoirs().get(1).state().pressure()>125e5);
     }

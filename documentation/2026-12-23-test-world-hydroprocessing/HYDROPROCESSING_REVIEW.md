@@ -700,6 +700,8 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 - **Case (p2a-u300):** nitrogen with wash water at 13.5 K and 131 bar has no answer, and the flash behind a heat side's curve stood outside the fill's `try`. No line there holds nitrogen: a fitting shows it before it is filled (read; not traced in the game).
 - **Form:** the fill goes down the flow, so it is not mixed from such a fitting; and a flash that is refused, curve or mixture, leaves the fitting as it is.
+- **Since fault 34's fix (`7659a910e`) that flash has an answer.** The test keeps the case and no longer asks for a refusal first (`aFillEndsAtASideNearAbsoluteZero`). No wall between 0.001 and 100,000 K gives that stream a side without a
+  curve now, so the guard for a refused flash stands without a case that reaches it.
 - **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved. With the batch branch's `c06078958` merged: 3,884, all pass; the let-down's 4.8 s 8.4 M, the discharge line's 0.77 M.
 
 ### The 68 watch seeds, once, on this tree (`b96f15c24`: faults 30, 33, 42, the fills, the batch to `c06078958`; without 25, 29 and 34)
@@ -732,7 +734,10 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
     refused before.
 - **Measured (accepted / refused substeps):** 0.2 s: held, now 7/6. 1 s 2/2, 5 s 8/5, 18.8 s 11/5, as before.
 - **Tried and left out:** laying every fitting and drum out for its stock and what arrives, in one sweep. The drum's start fell from 38 to 2.6 mol, but the false liquid stood, and 1 s went from 2/2 to 10/9, 18.8 s from 11/5 to 15/11.
-- **Tests:** `FirstOilTest` (the line and two drums, 1.8 and 5 % oil, at 0.05, 0.2, 1 and 18.8 s: no refused step, no liquid of hydrogen, exact balances).
+- **Tests:** `FirstOilTest` (the line and two drums, 1.8 and 5 % oil, at 0.05, 0.2, 1 and 18.8 s: no refused step, no liquid of hydrogen, exact balances). With the batch to `fa6da1a25` merged (`7025b84d3`): 5,448 affected tests, all pass but the cold side's above, whose
+  precondition had gone; corrected, it passes. No reference moved by this fix.
+- **Beside the refusal memory (`9edca2f54`):** no contradiction (read). It records a proposed phase that a failed Newton refuted, before the fold here is asked; `rootless` acts only where a first evaluation throws, and leaves the proposal standing.
+- **U-400 whole is not run with it here.** The column thread's failure at the first oil (a bed at 431 C on `e83fbe4bf`) shows the same picture in its log at t=9,200: the separator island's flows undefined, K-401's suction at 53 bar.
 
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
