@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A gas header whose every way in and out is a flow valve (batch 2026-12-23-test-world-hydroprocessing, fault 24): two supplies
+ * A gas header whose every way in and out is a flow valve (batch 2026-12-23-test-world-hydroprocessing, fault 35): two supplies
  * at 160 and 170 bar, an outlet into 150 bar and a branch into 158 bar that passes only where the header stands above it. Where
  * the set flows do not balance no pressure of the header gives them all, and the plant's header moves until one valve stands
  * wide open. The hydroprocessing unit's recycle header held its network for good in a feed outage: 1.264 kg/s came, its

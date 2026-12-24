@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * A vessel closes to what it holds beside traces far under what a linear solve resolves (batch 2026-12-23-test-world-hydroprocessing,
- * fault 23): the cold separator of a hydrogen loop, 330,531 mol of hydrogen over water, as the first oil's traces reach it.
+ * fault 30): the cold separator of a hydrogen loop, 330,531 mol of hydrogen over water, as the first oil's traces reach it.
  */
 class TraceVesselClosureTest extends PortFixture {
     /** The separator: the butane and the heaviest cuts as they were measured, all of them stated in the gas. */

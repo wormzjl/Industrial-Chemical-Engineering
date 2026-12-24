@@ -547,7 +547,7 @@ A pass that states a drained vessel as a junction wrote that into the array the 
 the store of four structures grew without end, 600 MB per 5 s interval on this island, and a repeated pass was not seen as one. Each pass now has its
 own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeavesNoStructureBehind`.
 
-### Fault 23, fixed: a vessel that holds 2e-18 mol of something never closes
+### Fault 30, fixed: a vessel that holds 2e-18 mol of something never closes
 
 - **Expected:** a cold separator of 365,011 mol of hydrogen and water does not notice the first oil's traces.
 - **Measured:** D-402 held for good at tick 8,788, `Newton line search stalled at residual 0.422`, in 1 of 3 starts. It fails before the first step: the closure of the
@@ -557,10 +557,10 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Form:** the step solver has had a floor for this since WPD-2: a total under 1e-10 of its node bounds nothing and keeps 1 % of itself in a trial. The three closures (a vessel's,
   a junction's, a vessel with crystals) had a copy of the bound without the floor. They now share it: `PhaseLayout.amountStep` and `keepTraces`. `TRACE_RETENTION` moved there.
 - **After:** the vessel closes, and the held save (`cap9`) runs six jobs without a hold, 5 or 6 steps each.
-- **Test:** `TraceVesselClosureTest` (the measured vessel; the bound itself). The affected classes since `6715a704a`, faults 23 and 24 together: see fault 24.
+- **Test:** `TraceVesselClosureTest` (the measured vessel; the bound itself). The affected classes since `6715a704a`, faults 30 and 35 together: see fault 35.
 - **Seen on the way, not traced:** the same save after 6,000 lost ticks bleeds D-402 down to 81 bar and 272.6 K, where its water begins to freeze: `Crystal equilibrium did not converge`.
 
-### Fault 24, fixed: a header whose set flows do not balance has no solution
+### Fault 35, fixed: a header whose set flows do not balance has no solution
 
 - **Expected:** in a feed outage 1.264 kg/s of gas comes to U-400's reactor header and its quench valve asks for 1.53. The header's pressure falls until that valve stands wide open and passes 1.264.
 - **Measured:** the header's network held for good at tick 34,781, with a singular matrix. A second hold, 1,200 ticks later: K-401 turns slowly and gives 0.27 kg/s, the make-up 0.639, and 1.53 is asked.
@@ -571,7 +571,7 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **With it, a second rule:** of the connections that run a forbidden way, the one that carries most is shut first. It was the lowest number. A weak supply that swallowed a header's flow drew the outlet backwards, the
   outlet was shut for the step, and every other step was committed with a 170 bar header beside a shut 150 bar outlet (measured in the test's third case).
 - **After:** both saves (`cap11`, `cap15`) run 700 ticks without a hold.
-- **Test:** `UnbalancedValveSetTest`, 4 cases. The affected classes since `6715a704a`, once, faults 23 and 24 together: 3,846 tests, all pass, no reference moved.
+- **Test:** `UnbalancedValveSetTest`, 4 cases. The affected classes since `6715a704a`, once, faults 30 and 35 together: 3,846 tests, all pass, no reference moved.
 - **Seen on the way, not changed:** `standing` picks among equal supplies by their order. A supply at 170 bar, set to 0.6 kg/s, stood open and passed 1.0, while the one at 160 bar was shut behind its one-way rule.
 
 ### References that moved
@@ -1092,8 +1092,8 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 
 ## P5. U-400's plant in the game
 
-**The whole unit starts, stands and passes on fresh and on 1,000 h old catalyst. The feed outage does not pass: the recycle stops, because the lines swallow the loop's hydrogen (fault 25, an engine law, open).**
-Faults 17, 20 to 24 were found on the way and are fixed; each has its own section.
+**The whole unit starts, stands and passes on fresh and on 1,000 h old catalyst. The feed outage does not pass: the recycle stops, because the lines swallow the loop's hydrogen (fault 9, an engine law, open).**
+Faults 17, 20 to 22, 30 and 35 were found on the way and are fixed; each has its own section.
 
 **Built**
 - `HydroResidueRig`: U-400 from `HydroResidueUnit.SIZED`, 16 units, 36 lines, 17 valves, its controls, its start and its readings. The class text holds the ground plan.
@@ -1135,7 +1135,7 @@ Faults 17, 20 to 24 were found on the way and are fixed; each has its own sectio
 None rests for long: K-401's and the drums' controls and the exchangers' other sides move them each cycle.
 
 **Feed outage** (measured): with the feed off, X-401 gets 0.7 kg/s after 300 ticks instead of 2.7, K-401's suction falls from 137 to 77 bar and the recycle stops after some 700. The hydrogen in the lines climbs from 104 to 382 kg:
-a junction keeps the mass it was sized with on oil and gas, so it fills with pure hydrogen at that mass (fault 25). The returning oil then finds no gas; in one run a bed reached 438 C, in another a network held. To be run again after fault 25.
+a junction keeps the mass it was sized with on oil and gas, so it fills with pure hydrogen at that mass (fault 9). The returning oil then finds no gas; in one run a bed reached 438 C, in another a network held. To be run again after fault 9.
 
 **What the operator does, and why** (choices, open to veto)
 - E-401's bypass is 0.3 m, not the sheet's bore: wide open 0.15 m passes 46 % of the effluent, and 72 to 77 % are needed. Its loop is narrowed to 22 to 28 kg/s once the exchanger is warm; before, feed 2 swung from 248 to 320 C.
@@ -1150,4 +1150,4 @@ a junction keeps the mass it was sized with on oil and gas, so it fills with pur
 **Seen, not traced:** a short hold at tick 8,000 of a fresh start, which clears itself; `Crystal equilibrium did not converge` in the cold separator once the loop has stopped. `SearchLaw` takes each reading as the answer to its last move, while over an
 exchanger the answer comes two scans later: a slow swing of the cascade.
 
-**Checked:** `review-hydro-residue` up to the outage and `review-hydro-residue-aged` on this form; `-rig` and `-loop` on earlier ones. The affected tests after each item, last on the rig: all pass. **Not run:** the outage and return after fault 25, U-300's rig world.
+**Checked:** `review-hydro-residue` up to the outage and `review-hydro-residue-aged` on this form; `-rig` and `-loop` on earlier ones. The affected tests after each item, last on the rig: all pass. **Not run:** the outage and return after fault 9, U-300's rig world.

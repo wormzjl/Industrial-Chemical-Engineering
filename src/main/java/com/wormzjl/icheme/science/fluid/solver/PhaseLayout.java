@@ -192,7 +192,7 @@ public final class PhaseLayout {
      * above its trace floor loses more than 99 % of itself. A trace below it bounds nothing, and {@link #keepTraces} holds it. Without the
      * floor a vessel of 365,011 mol of hydrogen and water with 2e-18 mol of butane did not close: the linear solve's rounding moved that
      * total by -3e-18 of the vessel, 7e5 times what it held, and every step was cut to 1.5e-6 and then 1.5e-8 of itself (batch
-     * 2026-12-23-test-world-hydroprocessing, fault 23).
+     * 2026-12-23-test-world-hydroprocessing, fault 30).
      */
     public double amountStep(double[] x,double[] direction) {
         double alpha=1;
