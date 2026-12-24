@@ -72,6 +72,8 @@ public final class HydroReviewWorld {
     private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, RETURN = 12000, WASHING = 24000;
     /** The most a bed may reach, K: 420 C. The most the low-pressure drum may, Pa. */
     private static final double BED_LIMIT = 693.15, DRUM_LIMIT = 9e5;
+    /** How far the feed's rate over a report may lie from the sheet's. */
+    private static final double FEED_BAND = .05;
 
     /** The high-pressure loop with its reactor: started, three reports at its sets; the feed off and back, three reports again; the wash water's supply off and back, and three more. */
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = "review-hydro-loop")
@@ -98,6 +100,7 @@ public final class HydroReviewWorld {
         double lowest, least;
         String duty = "";
         long back;
+        boolean oiled;
         /** Since the phase began: the last tick K-301 took under 98 % of its flow, the make-up's most, kg/s, the diesel's highest sulfur and the ticks it stood over its limit. */
         long starved, over, seen;
         double makeup, sulfur;
@@ -243,6 +246,10 @@ public final class HydroReviewWorld {
         double drum = rig.pressure(HydroUnit.LP_SEPARATOR), bed = rig.hottest();
         if (drum > w.highest) w.highest = drum;
         if (bed > w.hottest) w.hottest = bed;
+        // Once the start has its oil, only an outage takes it off: the interlock does not trip in between.
+        double oil = rig.driven(HydroUnit.CHARGE_PUMP);
+        if (oil > 0) w.oiled = true;
+        else if (w.oiled && w.phase < 2) failure[0] = "the oil went off without an outage: " + rig.status();
         if (w.phase > 1) {
             double p = rig.pressure(HydroUnit.HP_SEPARATOR);
             if (p < w.lowest) {
@@ -261,8 +268,10 @@ public final class HydroReviewWorld {
         var out = new java.util.ArrayList<>(rig.tools.heldIslands());
         double p = rig.pressure(HydroUnit.HP_SEPARATOR) / HydroUnit.SEPARATOR_PRESSURE;
         if (!(Math.abs(p - 1) <= .02)) out.add("D-301 at " + p + " of its pressure");
-        for (var tag : java.util.List.of(HydroUnit.HP_SEPARATOR, HydroUnit.LP_SEPARATOR))
-            if (!rig.atLevel(tag)) out.add(tag + " level " + rig.levelPercent(tag, false));
+        out.addAll(rig.offLevels());
+        double rate = (rig.booked(HydroUnit.FEED) - w.taken) / rig.plant.world.time().seconds(rig.plant.world.onlineTick() - w.opened), asked = rig.feed();
+        if (!(Math.abs(rate / asked - 1) <= FEED_BAND)) out.add("feed " + rate + " kg/s for " + asked);
+        if (!(rig.recycled() >= .95)) out.add("K-301 at " + rig.recycled() + " of its flow");
         double hydrogen = rig.gasShare(HydroUnit.HP_SEPARATOR, "Hydrogen"), sulfur = rig.boundSulfur(HydroUnit.HP_SEPARATOR);
         if (!(hydrogen >= .95)) out.add("hydrogen " + hydrogen);
         if (!(sulfur <= 10e-6)) out.add("sulfur " + sulfur * 1e6 + " ppm");
