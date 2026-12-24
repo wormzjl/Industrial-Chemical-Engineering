@@ -2767,10 +2767,18 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 
 | Batch | Result |
 |---|---|
-| `review-reaction-build` | **Fails on its own limit:** 30, 21 and 45 solves of the idle U-300, U-400 and U-500 in 2,400 ticks, 24 a unit allowed. Every nozzle joined, every socket bound. |
-| `review-reaction-world` | Passes. Last product 4,257 (U-300), 5,301 (U-400) and 5,030 (U-500) ticks after the settings; U-400's levels at 7,101. No network held, no overdrawn account. |
-| `review-hydro-cracker` (run 14) | Passes: `failure=null`. All marks 5,185 ticks after the settings; P-501 stopped in the 3,000 ticks without hydrogen, 2,001 ticks in. No network held. Longest solve 20.9 s (run 13: 11.7 s), in P-502's outage. One overdrawn trace, below. |
+| `review-reaction-build` | Passes on its third run (`2fa25e2f3`), with rest measured in place of a count: no solve of any of the 40 networks in the last 1,200 of the 2,400 idle ticks, all at rest at the end. The first two runs failed on their limits, below. Every nozzle joined, every socket bound. |
+| `review-reaction-world` | Passes. Last product 4,257 (U-300), 5,301 (U-400) and 5,030 (U-500) ticks after the settings; U-400's levels at 7,101. No network held, no overdrawn account. This batch logs no solve times. |
+| `review-hydro-cracker` (run 14) | Passes: `failure=null`. All marks 5,185 ticks after the settings; the three outages: 600 ticks without hydrogen stop no pump; P-502's own 1,200 ticks stop P-502 alone; 3,000 ticks without hydrogen stop P-502 and P-501, 1,801 and 2,001 ticks in, and P-502 once more 1,201 ticks after its return. The unit then stands again within 6,600 ticks. No network held. Longest solve 20.9 s (run 13: 11.7 s), in P-502's outage. One overdrawn trace, below. |
 
-- **The limit of the build batch** (*measured*): all 40 networks rest at the end, each after 2 or 3 solves, so a unit's sum follows its number of networks (11, 8 and 16). The last stored pass, at a limit of 240, had 68, 134 and 193 solves, up to 76 of one network. Proposed, not made: a limit of 4 for each network.
+- **The build batch's two failed runs** (*measured*): the engine was right both times, the limits were not.
+
+| Run | Limit | Stations cabled after | Solves of U-300, U-400, U-500 | Of one network | At rest since |
+|---|---|---|---|---|---|
+| 1 | 24 a unit | 81 ticks | 30, 21, 45 | 2 or 3 | 45.0 to 47.4 s of play |
+| 2 | 4 a network | 23 ticks | 55, 40, 80 | 5 | 40.0 to 40.3 s |
+| 3 | none in the last 1,200 ticks | 79 ticks | 0, 0, 0 in them | 0 | 45.0 to 47.5 s |
+
+- **Reason:** 24 a unit (`48b2d711d`; 240 before) was never measured, and a unit's sum follows its number of networks (11, 8 and 16). Both limits counted from the cabling on, so the solves a network settles with counted too, and how many fall after the cabling depends on how soon that is done (*read*; not traced solve by solve). The review now counts the second half of the watch alone, asks every network to be at rest at its end, and names the network and its unit where one is not.
 - **The overdrawn trace** (*measured*): at tick 28,900, in the calm after the last outage, R-501's effluent gave 9.85e-12 mol of compound 29 for 8.41e-12 held: 1.4e-12 mol booked as a mint. Run 13 had none; runs 10 and 12, before fault 103's fix, had the same compound.
 - **Cause** (*candidate*, from reading): `UnitCut.covers` leaves out a compound under `PortPlan.DUST` of the credit's moles, so `share` does not hold the line to the account for it, while `PortAccounts.take` reports an overdraft over `DUST` in moles. Between the two a trace is not held and is reported. Not fixed.
