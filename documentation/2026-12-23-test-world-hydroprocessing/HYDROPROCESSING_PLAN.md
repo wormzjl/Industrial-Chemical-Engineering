@@ -160,6 +160,7 @@ Each is fixed in its own stage, as the project rules ask. None is worked round i
 | 60 | R-501's first oil has no answer at 0.4 s: the start lays fittings out wrong, opens every flow valve and loses the phases' equilibrium in one trial. | Measured on four held networks. | **Fixed**: stock first, valves on their sets, modes kept, a split that leaps follows its phases. The step passes in one. |
 | 61 | The flash refuses hydrogen over water as a fourth phase beside 2e-34 of a residue cut. | Measured: its one try to put a phase back went to the cut. | **Fixed**: one try for each phase. |
 | 62 | A blanketed drum that was never filled holds at its start. | Measured: form V of fault 9 fired where water came to water and gas. | **Fixed**: only a lighter fluid displaces what a fitting holds. |
+| 63 | D-503 falls from 142 to 93 bar when P-502 stops. | Measured: thirteen fittings of hot oil vapour took 52 kg of hydrogen in a cycle. | **Fixed**: a gas less than half as dense as the gas it replaces displaces it by volume. |
 
 Known limits left as they are: no vapour-phase reaction law, so naphtha and light kerosene do not react (naphtha: none, kerosene:
 partly); no amine absorber and no pressure swing adsorption: one placeholder purifier stands for both (package PG); the cracking law makes no C1 to C3.

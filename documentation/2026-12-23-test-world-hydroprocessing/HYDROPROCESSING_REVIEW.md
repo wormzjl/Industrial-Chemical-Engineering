@@ -2232,6 +2232,21 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Fix:** what arrives must be lighter than what the fitting holds (`PhaseActiveSet.sweeps`). The case the owner approved, hydrogen for oil, is the same: `HydroLoopWorldTest` gives its readings, and the four networks above their counts.
 - **Tests:** `FittingVolumeTest.aLiquidThatArrivesDisplacesNoGas`. The start holds at none of five trace floors from 1e-6 to 5e-5.
 
+## The selected tests of 2026-12-24 (commit `7080c321b`, selected since `36604c2e6`)
+
+- 6,307 tests ran in the four tasks, one failed: `EngineDigestTest.everyAnswerTakesTheRecordedEvaluations`. An earlier run of the day had been cut short by a crash of Java's own compiler (C2, `Stills.arrive`), not by the code.
+- **Moved reference:** `thermo/engine-digest-diagnostics.txt`, 21 of 428 requests, 472,829 property evaluations to 482,084 (+2.0 %; the largest single request 20,173 to 22,875). Cause: the phase check of a split with a solid's filter runs the trials from pure compounds for every product again, which `7d0fa0bb1` had left out though the filter judges each by the product it started from. All answers are the same to the bit.
+
+## Fault 63: hydrogen that replaces hot oil vapour (2026-12-24)
+
+- **Expected:** P-502 stops, R-502 goes on with gas alone and gives back what it takes a cycle later. D-503 stays near 142 bar.
+- **Found** (the U-500 thread, on its save): D-503 read 142.0, 135.9, 120.8, 93.4 bar over four cycles. The hydrogen balances exactly; thirteen fittings of the effluent line took up 52 kg of it in a cycle, 6 to 24 kg in 0.02 to 0.1 m³ each.
+- **Cause:** the volume rule asked for a liquid in the fitting. At 390 °C the effluent is oil vapour in hydrogen: no liquid, so the fitting kept its mass and took as many kilograms of hydrogen.
+- **Fix** (`PhaseActiveSet.full`, `sweeps`, `LIGHT` 0.5): a fitting that holds no liquid follows the rule where what arrives is less than half as dense as what it holds. The thread's form, a limit of 2 volumes and no density, moved three tests of gases of like density at every limit tried (1.1 to 4); at a density ratio of 0.5 or 0.3 none moves, at 0.7 two do (methane is 0.57 of nitrogen). The four captured starts keep their counts.
+- **What remains:** as the hydrogen goes in the fitting's density falls to twice the arriving gas's, and there the rule ends, so a fitting ends with up to twice its volume of gas.
+- **Tests:** `FittingVolumeTest.aFittingHoldsWhatItsVolumeTakesOfALighterFluid` with nitrogen beside water; `aGasOfLikeDensityMixesInTheMassAFittingHas`.
+- **Not verified here:** D-503 on this form; the thread runs it.
+
 ## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
 
 - **Before:** the feed followed the product taken last cycle, opened at 0.01 kg/s and at most doubled each cycle. A compressor held on its flow found nothing at its suction, sped up to 1,200 rpm, drew 709 kW on a motor of 160 kW and tripped; the test world brought it up in six steps to avoid that.
