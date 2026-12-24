@@ -739,6 +739,17 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - **Beside the refusal memory (`9edca2f54`):** no contradiction (read). It records a proposed phase that a failed Newton refuted, before the fold here is asked; `rootless` acts only where a first evaluation throws, and leaves the proposal standing.
 - **U-400 whole is not run with it here.** The column thread's failure at the first oil (a bed at 431 C on `e83fbe4bf`) shows the same picture in its log at t=9,200: the separator island's flows undefined, K-401's suction at 53 bar.
 
+### Four watch seeds, once each, with fault 43 and the batch to `fa6da1a25` (`4de79e44f`): all four hold, at the ticks of the run before
+
+| Seed | Tick, `main` 0.44.10 | Tick now | Hold's text now |
+|---|---|---|---|
+| cold 226 | 2705 | 2705 | Substep refinement exhausted: Newton iteration limit at residual 0.593 |
+| cold 514 | 2421 | 2421 | Interval substep limit: 0.06 of 0.8 s advanced, 925 accepted, 99 rejected; last, a line search stalled at 1.00001e-11 |
+| cold 431 | none | 4985 | the specified volume 1.0 m3 lies in a step of V(P) at 157.17135 K between 1,415,245.4094908 and 1,415,245.4094991 Pa |
+| coking 621 | 2179, another text | 1554 | Newton iteration limit at residual 5.88e-9 |
+
+Fault 29's fix is on this tree and does not cure cold 431: the candidate above is wrong. No mechanism is traced for any of the four, and none is cured here.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
