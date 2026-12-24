@@ -2,7 +2,6 @@ package com.wormzjl.icheme.science.fluid.network;
 
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.GRAVITY;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.SOLID_CLAMP_FRACTION;
-import static com.wormzjl.icheme.science.fluid.solver.PhaseLayout.TRACE_CLAMP_FRACTION;
 import static com.wormzjl.icheme.science.fluid.solver.PhaseLayout.TRACE_RETENTION;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.FILTER_CAPACITY_MARGIN;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.CHORD_CONTRACTION;
@@ -154,7 +153,7 @@ final class StepEquations implements SparseNewton.Equations {
     /** Below this value an amount unknown's nonnegativity is not a live constraint on the step
      * length: a solid moment at or below it is dust (see {@link PassiveStepSolver#SOLID_CLAMP_FRACTION}), and a
      * fluid amount at or below it is a trace that {@link #project} keeps positive instead (see
-     * {@link PhaseLayout#TRACE_CLAMP_FRACTION}). */
+     * {@link PhaseLayout#TRACE_SHARE}). */
     final double[] clampFloors;
     /**
      * Per column, for a slot ratio ({@link PhaseLayout#ratioComponent}): its component, its slot, its node and the
@@ -352,9 +351,7 @@ final class StepEquations implements SparseNewton.Equations {
             if(amountVariables[column])seedDifferenceScales[column]=layout[node].seedDifferenceScale(local);
             solidVariables[column]=layout[node].solidVariable(local);
             if(solidVariables[column])clampFloors[column]=SOLID_CLAMP_FRACTION*differenceFloors[column];
-            // On the node's scale in every layout: a layout that resolves traces differences a trace against its own value,
-            // and a floor read from that would let a 1e-24 trace bound the step (WPD-2).
-            else if(amountVariables[column])clampFloors[column]=TRACE_CLAMP_FRACTION*Math.max(PhaseLayout.BULK_DIFFERENCE_FLOOR,differenceFloors[column]);
+            else if(amountVariables[column])clampFloors[column]=PhaseLayout.TRACE_SHARE;
             int component=layout[node].ratioComponent(local);
             if(component>=0){ratioComponents[column]=component;ratioSlots[column]=layout[node].ratioSlot(local);ratioNodes[column]=node;ratioTotals[column]=offsets[node]+layout[node].amountVariable(component);}
         }
@@ -1136,7 +1133,7 @@ final class StepEquations implements SparseNewton.Equations {
      * The other half of the trace rule in {@link #maximumStep}: a fluid amount at or below its floor does not bound the
      * step, so a trial that would take it below {@value #TRACE_RETENTION} of its value keeps that fraction instead, the
      * share the {@code .99} rule would have left it; the rest of the step is taken as the Newton direction says
-     * ({@link PhaseLayout#TRACE_CLAMP_FRACTION}). Solid moments keep their own projection in {@link PhaseLayout#decode}.
+     * ({@link PhaseLayout#TRACE_SHARE}). Solid moments keep their own projection in {@link PhaseLayout#decode}.
      */
     @Override public void project(double[] variables,double[] candidate) {
         for(int c=0;c<edgeOffset;c++)

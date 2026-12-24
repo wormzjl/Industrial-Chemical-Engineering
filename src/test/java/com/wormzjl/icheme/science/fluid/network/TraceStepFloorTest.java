@@ -105,7 +105,7 @@ class TraceStepFloorTest {
         int hcl = island.model().components().indexOf("HydrogenChloride");
         var layout = equations.layout[node]; int column = equations.offsets[node] + layout.amountVariable(hcl);
         double floor = equations.clampFloors[column], value = equations.initial()[column];
-        assertTrue(floor >= 1e-6 * PhaseLayout.BULK_DIFFERENCE_FLOOR, form + ": the floor is the node's: " + floor);
+        assertEquals(PhaseLayout.TRACE_SHARE, floor, form + ": the floor is the node's");
         assertTrue(value <= floor, form + ": the trace " + value + " stands at or below its floor " + floor);
         double line = result.massFlows()[3];
         System.out.printf(Locale.ROOT, "TRACE_STEP_FLOOR %s: accepted at dt 4 in %d Newton iterations (residual %.3e); trace %.6e against its floor %.6e; tank line %.6f kg/s%n",
@@ -121,5 +121,26 @@ class TraceStepFloorTest {
     @Test void aTraceInAJunctionDoesNotBoundTheStepWithTheLineExactlyAtRest() throws IOException {
         var island = island(); var flows = island.flows().clone(); flows[3] = 0;
         accepted(island, flows, "line at 0");
+    }
+
+    /**
+     * Fault 100 of batch 2026-12-23-test-world-hydroprocessing: a line of water at rest, each fitting with a few millionths of
+     * hydrogen, takes up its flow. In one step of 4 s the flow changes each fitting's water some hundred times over, so the
+     * linear step asks every trace to fall far below zero. Each of them cut the step to 1e-5 of itself, one after the other.
+     */
+    @Test void theTracesASweepingFlowCarriesOutBoundNoStep() {
+        var model = FluidTestSupport.networkModel(); int n = model.componentCount(), water = model.components().indexOf("Water"), hydrogen = model.components().indexOf("Hydrogen");
+        double[] clean = new double[n], traced = new double[n]; clean[water] = 55; traced[water] = 55; traced[hydrogen] = 55 * 5e-6;
+        var source = model.flashTP(313.15, 6e5, clean, NOOP); var sink = model.flashTP(313.15, 3e5, clean, NOOP); var held = model.flashTP(313.15, 3e5, traced, NOOP);
+        var nodes = new ArrayList<PassiveNetwork.Reservoir>(); var pipes = new ArrayList<PassiveNetwork.Pipe>(); int fittings = 6;
+        nodes.add(new PassiveNetwork.Reservoir(1, 0, source, PassiveNetwork.NodeKind.GENERATOR));
+        for (int k = 0; k < fittings; k++) nodes.add(new PassiveNetwork.Reservoir(2 + k, 0, held, PassiveNetwork.NodeKind.JUNCTION));
+        nodes.add(new PassiveNetwork.Reservoir(2 + fittings, 0, sink, PassiveNetwork.NodeKind.VOID));
+        for (int k = 0; k <= fittings; k++) pipes.add(new PassiveNetwork.Pipe(20 + k, k, k + 1, new PipeResistance.Geometry(5, .1, 4.5e-5, 0)));
+        var graph = PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(nodes, pipes), model);
+        var result = carried(new Island(model, graph, new double[pipes.size()]), new double[pipes.size()]).solve(graph, 4, NOOP);
+        System.out.printf(Locale.ROOT, "TRACE_SWEEP %d fittings: %.3f kg/s in %d Newton iterations%n", fittings, result.massFlows()[0], result.numerical().iterations());
+        assertTrue(result.massFlows()[0] > 10, "the line takes up its flow: " + result.massFlows()[0]);
+        assertTrue(result.numerical().iterations() <= 15, "in " + result.numerical().iterations() + " Newton iterations");
     }
 }
