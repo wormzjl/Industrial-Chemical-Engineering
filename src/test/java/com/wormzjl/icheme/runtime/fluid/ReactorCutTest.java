@@ -1,6 +1,9 @@
 package com.wormzjl.icheme.runtime.fluid;
 
 import com.wormzjl.icheme.science.fluid.network.FlowControl;
+import com.wormzjl.icheme.science.fluid.network.PassiveStepSolver;
+import com.wormzjl.icheme.science.fluid.network.PortPlan;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -74,6 +77,35 @@ class ReactorCutTest {
         assertTrue(most <= 1.3 * held, "no gas is kept back: " + most + " kg for " + held);
         ReactorWorldClosureTest.close(rig, 4, "the oil off");
         ReactorWorldClosureTest.sound(rig, "the oil off");
+    }
+
+    /**
+     * Fault 103: an outlet that takes four fifths of its older products may state its last credit's makeup in place of theirs, and
+     * its line may stand off what is stated, each by a fifth of a trace. Together they gave more than the account held (measured
+     * on U-400's purifier, whose shares these are: 6.69e-9 on the line, 6.10e-9 in the credit, 5.22e-9 in the older products).
+     */
+    @Test
+    void aLineAndItsCreditTogetherStandOffNoFurtherThanTheAccountCovers() {
+        double[] older = {1, 5.224667504716417e-9}, made = {1, 6.096012172881037e-9}, line = {1, 6.6943560749299924e-9};
+        double taken = .7999535508314362, mass = 1;
+        var plan = plan(older, taken);
+        assertTrue(PassiveStepSolver.stands(plan(made, 1), mass, plan), "the credit's makeup stands for the older products'");
+        assertFalse(PassiveStepSolver.stands(plan(line, 1), mass, plan), "the line's own does not");
+        assertTrue(PassiveStepSolver.stands(plan(line, 1), mass, plan(made, taken)), "as it did: the line stood for the credit's, read with the older products' share");
+        double share = UnitCut.share(taken * mass, mass, contents(older), contents(made));
+        assertEquals(taken * made[1] / older[1], share, 1e-12, "the account covers less of the credit's makeup");
+        assertFalse(PassiveStepSolver.stands(plan(line, 1), mass, plan(made, share)), "the line is set to the credit's makeup");
+        assertTrue(PassiveStepSolver.stands(plan(made, 1), mass, plan(made, share)), "and rests on it");
+        assertEquals(1, UnitCut.share(taken * mass, mass, contents(new double[]{1, 0}), contents(made)), "a trace the older products lack lets nothing stand off");
+        assertEquals(taken, UnitCut.share(taken * mass, mass, contents(made), contents(made)), 1e-15, "a steady unit's share is the older products' own");
+    }
+
+    private static PortPlan plan(double[] moles, double taken) {
+        return new PortPlan(1, 1, .01, 350, moles, SolidInventory.EMPTY, Double.NaN, null, Double.POSITIVE_INFINITY, taken);
+    }
+
+    private static UnitCut.Contents contents(double[] moles) {
+        return new UnitCut.Contents(moles, 0, SolidInventory.EMPTY, null);
     }
 
     /** Each nozzle's island. */

@@ -13,7 +13,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 4. **No live reading at the build.** A flow limit compares the magnitude, `Max(x, −x)`, so the meter's direction does not matter.
 5. **The device's own page holds its running set** (flow, temperature, level), also where a program takes it over later. A valve in a cascade stands wide until its temperature reads.
 6. **No controller writes a fired heater's set** (owner, 2026-12-02). Each heater has one set: H-301 335 °C, H-401 306, H-501 310, H-502 460, H-503 350.
-7. **Every program carries an alarm** with a text that says what it did.
+7. **A program that starts or stops something carries an alarm** with a text that says what it did. One that only sets a flow (a cascade, a ratio, a make-up) has none: the station's board says when a drum or a bed is off.
 8. Everything is cabled. Supplies stand open from the build.
 
 ## Permissives and trips
@@ -21,7 +21,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 | Pump or valve | Runs while | Set |
 |---|---|---|
 | P-301, P-401, P-501 (charge) | hydrogen to the first reactor stands ("hydrogen 2") | on 60 s over the high mark; off 60 s under 5/6 of it (0.75 of the sheet's flow), or 20 s under the low one. With one mark for on and off U-300 cycled after an outage: hot recycle gas weighs less, 0.44 to 0.46 kg/s at the same volume (*measured*). |
-| | and no drum after it is nearly full: D-302 for P-301, D-502 for P-501 | off over 85 %, on again under 65 % (*choice*) |
+| | and no drum after it is nearly full: D-302 for P-301, D-403 for P-401, D-502 for P-501 | off over 85 %, on again under 65 % (*choice*) |
 | | and no bed is near its limit: R-301 for P-301, R-401 for P-401, R-501 for P-501 | off over 490 °C, on after 120 s (*choice*; the catalyst sinters over 500 °C) |
 | P-502 (clean oil to R-502) | "hydrogen 5" stands, D-504 is not nearly full, R-502 is under 490 °C; its flow holds D-502's level | as above |
 | P-402 (distillate) | D-406 holds oil (the form of the tower's P-103) | on over 6 %, off under 3 %, its flow holds 5 % (*choice*; at 12 % the distillate came at 7,801 ticks, *measured*) |

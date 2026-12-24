@@ -2694,3 +2694,49 @@ Ticks from the world's first tick, factor 4:
 | tick 17,100 | 3.1 s, 4 steps, 0 refused | 28 to 32 s, 7 steps, 4 refused |
 
 - Which part of the committed interval does it, its end flows or its pumps' refused inlets (`PassiveIntervalSolver.replayStart`), is not traced. Open, the engine's.
+
+## Faults 101 and 102: U-400's first hydrogen meets a line full of water (2026-12-25)
+
+- **Expected:** the first hydrogen fills D-401 and reaches the line between the drum and its cooler, DN200, full of 620 kg of wash water. The gas can only come in as fast as the water leaves, some 130 kg/s under 0.4 bar: five seconds of process time.
+- **Found** (the U-400 thread, `a96ae69e6`): with fault 100's change the reactor's network (48 nodes) held for good there; without it the same job solved.
+- **What it was not:** fault 100's trace limit. The captured job was run with ten limits from 1e-9 to 1e-2 and over five spans: 25 of the 50 solved, at any limit. The runs that passed before had been lucky.
+- **Fault 101** (read, then measured): the step starts from the flows of a rate solve of the same moment. Whether it may was asked twice: before its empty fittings took what reached them (yes, so the solve made no balance), and again when the start was read (no, for the fittings' states had changed).
+  Every line then started on its own wide-open law: 813 kg/s through a valve set for 3.17, 94 through one set for 1.80. The question is asked of the states the solve was given (`SolveConstants.givenStates`). On its own it left 25 of 50.
+- **Fault 102** (read, then measured): a fitting on which Newton stalls is laid out again by a flash of what the failed trial gives it (fault 58), at the trial's temperature and pressure. The trial stood at 0.078 bar, under water's vapour pressure at 316 K, so 55 mol of water became steam alone, 2.4 MJ/kg over what the fitting holds;
+  no step from there closed its heat balance. It is flashed at the trial's enthalpy (`PhaseActiveSet.stalled`): water with some steam, a little colder. 50 of 50 solve, a slice of 20 s in 4 to 9 s with four at once.
+- **Checked on the other captured jobs:** the eight of U-500 and the three of the 88-node loop keep their steps. The water-filled network of fault 96's second capture still solves only in part of its variants (5 of 12): it is a start of an early build of U-500, and no run since has met it.
+- **Left:** a sealed pocket of empty pipe between a drum at 1 bar and a shut port at 137.5 bar takes the port's pressure in the rate solve, though the port gives nothing. The step's first passes fail on it and it then starts from rest: some ten passes, about a second.
+- **Results that move:** none beyond the solver's tolerance; the way to the root is another one.
+- **Tests:** `PlaceholderJunctionTest.aValveOntoAnEmptyLineStartsItsStepAtItsTarget`, `FirstOilTest.aStalledFittingOfWaterDoesNotStartAgainAsSteam`.
+
+## The three units together (2026-12-25, `e90449f13`)
+
+- **Up:** all three build at one tick and come up side by side, no network held in 19,000 ticks. Last product after the settings: U-300 4,257 ticks, U-500 5,285, U-400 5,301; U-400's levels at 7,101.
+- **Cost**, 12,000 ticks from then on (10 minutes of play): 8,629 samples of 10 ms on the workers, 441 on the server thread, 200 ms of collector pauses. That is 14 % of one core and 0.7 % of the server thread.
+  The limit of the plan (section P8), what the column test world's two units cost, was 1,809 and 185: **not met**. Those stand settled and rest; here 27 of 31 networks are solved every 5 s, for the reactors' outlets still move.
+- **Longest networks:** U-500's loop, 85 nodes, 0.47 s a solve, 119 solves; U-400's, 48 nodes, 0.20 s.
+- Three `OVERDRAWN` lines: fault 103.
+
+## Fault 103: an outlet gave more of a trace than its account held (2026-12-25)
+
+- **Expected:** a unit's outlet gives out of its account; no compound more than is there.
+- **Instead:** R-501's effluent gave 0.985 mmol of a heavy cut for 0.915 held, and two more such: 0.26 mmol made from nothing, booked as a mint and logged. An older run's log has three of the purifier's, at 2e-12 mol (that was fault 57).
+- **Cause** (read, then measured in a second run): a plan may state the last credit's mix in place of the older products', and the line may stand on a mix off the stated one, so that steady lines rest. Each may differ by a trace as far as the account has to spare, a fifth where four fifths are taken.
+  Each was checked against the next, never the line against the account: shares of 6.69e-9 on the line, 6.10e-9 in the credit, 5.22e-9 in the older products of U-400's purifier, 2.5 % more than the plan had to give.
+- **Fix** (`UnitCut.share`): a plan that states the credit's mix states the share of what the account covers *of that mix*, moles and tags. The line is then held to the account whichever way it is asked.
+- **Results that move:** none but a trace's; a line is set anew one cycle earlier where such a trace falls.
+- **Test:** `ReactorCutTest.aLineAndItsCreditTogetherStandOffNoFurtherThanTheAccountCovers`, on the measured shares.
+
+## Sixth review (2026-12-25, `070482236` to `e90449f13`, by reading): nine findings, none blocks the merge
+
+| # | Finding | Result |
+|---|---|---|
+| 1 | The make-up program read the first compressor's flow with its sign: a pipe teed into the suction line may turn the meter round, and the make-up would then stand at its most. | Fixed: compared by its size, as every other flow. |
+| 2 | `PhaseActiveSet.swollen` flashes contents that may not exist at the step's end, without a catch: a refusal would end a step that had converged. | Fixed: the fitting is then taken as it stands. |
+| 3 | The unit runs did not fail on a unit late in coming up, nor on a trip that did not come. | Fixed (`UnitRun`). |
+| 4 | A column's receiver keeps its size when the make falls, in memory only: after a load an outlet that holds more than the new size takes nothing until it has drained to it. | Left: some cycles, no mass lost, and a save of it would change a format. |
+| 5 | A network that an edit rebuilt shows its predecessor's readings until its first solve, without a limit of time. | Left: a held network keeps its last readings in the same way, and says that it is held. |
+| 6 | Code that only reviews use stood in `src/main`. | Moved to `src/fluidGameTest`. |
+| 7 | `Makeup.asked` had no caller left. | Removed. |
+| 8 | `HydroUnit.START_SHARE` told of a start on half of the feed. | The comment says what the share is: the heater's sizing case. |
+| 9 | CONTROL_SCHEME.md: P-401's drum trip was missing, and rule 7 gave every program an alarm. | Corrected. |
