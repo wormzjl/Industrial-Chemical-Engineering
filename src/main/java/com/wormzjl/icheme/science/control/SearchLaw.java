@@ -8,9 +8,10 @@ package com.wormzjl.icheme.science.control;
  * <p>It knows one number of the process, the gain: how far the reading goes for a unit of output. Each move is the error over the
  * gain. A move is also a question, and the next move waits for its answer.
  * <ol>
- * <li>A limit that is not finite: a refusal, {@link #SET_LIMITS}. The first scan: the middle of the range, a move
- * from nowhere: its answer is waited for and shows how late the process is, but no gain. Without a gain: a step of {@link #STEP} of
- * the span the way the action says (AUTO as DIRECT).</li>
+ * <li>A limit that is not finite: a refusal, {@link #SET_LIMITS}. The first scan gives what the output stands at already, so a loop
+ * switched on moves nothing. Where that is not known: the middle of the range, a move from nowhere: its answer is waited for and
+ * shows how late the process is, but no gain. Without a gain: a step of {@link #STEP} of the span the way the action says (AUTO as
+ * DIRECT; from a limit it starts at, the way there is).</li>
  * <li>Trust: the first reading that moved is the answer, as long as it is the first of all or lies within a factor {@link #FACTOR}
  * of what the gain foretold. A process that answers at once is so held by the plain secant, on its target at the third scan.</li>
  * <li>Verify: any other answer shows a process that is slow or late (an exchanger's sides are two networks: two scans), and from
@@ -75,10 +76,20 @@ public final class SearchLaw implements Scan.Regulator {
 
     @Override
     public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
+        return hold(block, pv, sp, cells, seconds, Double.NaN);
+    }
+
+    /** Whether the hold of {@code cells} has not been scanned yet. */
+    public static boolean starts(double[] cells) {
+        return Double.isNaN(cells[OUT]);
+    }
+
+    /** As the regulator's; a hold that {@linkplain #starts starts} takes over at {@code stands}, what its output stands at now (NaN: not known). */
+    public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds, double stands) {
         double low = block.low(), high = block.high();
         if (!Double.isFinite(low) || !Double.isFinite(high)) return Scan.Regulated.refusal(SET_LIMITS, block.out());
         double x = pv.value(), target = sp.value(), stood = cells[OUT];
-        double out = move(block, x, target, cells, seconds);
+        double out = move(block, x, target, cells, seconds, stands);
         var status = status(block, x, target, out, cells[GAIN]);
         return new Scan.Regulated(Signal.of(out, block.out()), out != stood && SETTLING.equals(status) ? null : status, false);
     }
@@ -96,14 +107,15 @@ public final class SearchLaw implements Scan.Regulator {
     }
 
     /** The next output, and the cells it leaves. */
-    private static double move(Block.Hold block, double x, double target, double[] c, double seconds) {
+    private static double move(Block.Hold block, double x, double target, double[] c, double seconds, double stands) {
         double low = block.low(), high = block.high(), span = high - low, band = band(target), off = target - x;
         boolean auto = block.action() == Block.Hold.Action.AUTO, rising = block.action() == Block.Hold.Action.DIRECT;
-        if (Double.isNaN(c[OUT])) {
+        if (starts(c)) {
             java.util.Arrays.fill(c, 0);
-            c[GAIN] = c[BEFORE] = Double.NaN;
+            c[GAIN] = Double.NaN;
             c[FROM] = c[MARK] = x;
-            return c[OUT] = (low + high) / 2;
+            c[BEFORE] = Math.min(high, Math.max(low, stands));
+            return c[OUT] = Double.isNaN(stands) ? (low + high) / 2 : c[BEFORE];
         }
         // The limits were changed.
         if (c[OUT] < low || c[OUT] > high) {
@@ -153,8 +165,8 @@ public final class SearchLaw implements Scan.Regulator {
         double way = blind ? step : Math.min(MOVE * span, Math.max(-MOVE * span, (c[SLOW] != 0 ? SHARE : 1) * error / c[GAIN]));
         double out = Math.min(high, Math.max(low, u + way));
         if (out == u) {
-            // At a limit.
-            if (auto && c[SLOW] != 0 && (blind ? Math.abs(x - c[FROM]) > band : Math.abs(off) > Math.abs(was) + band))
+            // At a limit. Blind there with nothing asked yet: it started at it.
+            if (auto && (blind ? c[SLOW] == 0 || Math.abs(x - c[FROM]) > band : c[SLOW] != 0 && Math.abs(off) > Math.abs(was) + band))
                 c[GAIN] = blind ? -error / step : -c[GAIN];
             return u;
         }

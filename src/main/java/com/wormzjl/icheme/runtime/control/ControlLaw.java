@@ -295,6 +295,31 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     @Override
+    public double standing(ControlOutput output) {
+        return switch (output.kind()) {
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> {
+                var reading = world.instrumentPipeReading(output.host());
+                if (reading == null) yield Double.NaN;
+                yield switch (output.kind()) {
+                    case VALVE_MASS_FLOW -> Math.max(0, reading.massFlow());
+                    case VALVE_VOLUME_FLOW -> reading.volumeFlow() == null ? Double.NaN : Math.max(0, reading.volumeFlow());
+                    default -> reading.pressure();
+                };
+            }
+            default -> {
+                var put = inForce(output);
+                yield put == null ? Double.NaN : switch (put.write()) {
+                    case HandleWrite.Value held -> held.value();
+                    case HandleWrite.Setpoint held -> held.value();
+                    case HandleWrite.Valve v -> Double.NaN;
+                    case HandleWrite.Outlet o -> Double.NaN;
+                    case HandleWrite.Feed feed -> feed.molPerSecond();
+                };
+            }
+        };
+    }
+
+    @Override
     public ProgramRun.Put inForce(ControlOutput output) {
         long host = output.host();
         return switch (output.kind()) {
