@@ -197,8 +197,34 @@ abstract class UnitRun<R extends HydroUnitRig> {
             }
         }
         var stuck = rig.tools.heldIslands();
+        keep(now, stuck);
         if (stuck.isEmpty()) free = now;
         else if (now - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
+    }
+
+    /** The most holds a run keeps, and the ones it met. */
+    private static final int KEPT = 6;
+    private final java.util.Set<String> met = new java.util.HashSet<>();
+    private int kept;
+
+    /** The world's save as a network of {@code stuck} goes held, for a replay of its solve: the folder {@code holds/} of the run's own. */
+    private void keep(long now, List<String> stuck) {
+        boolean fresh = !met.containsAll(stuck);
+        met.clear();
+        met.addAll(stuck);
+        if (!fresh || kept == KEPT) return;
+        kept++;
+        var folder = java.nio.file.Path.of("holds", unit + "-" + now).toAbsolutePath();
+        try {
+            java.nio.file.Files.createDirectories(folder);
+            var world = rig.plant.world;
+            var capture = world.capture();
+            var store = com.wormzjl.icheme.runtime.fluid.FluidCheckpointStore.directory(folder.resolve("data"), Runnable::run, true);
+            store.commit(store.prepare(capture.checkpoint(), java.util.Optional.of(capture.world()), capture.world().onlineTick(), key -> key.on(world.model())));
+            IChemE.LOGGER.info("unit_run {} t={} save kept in {} of {}", unit, now, folder, stuck);
+        } catch (RuntimeException | java.io.IOException e) {
+            IChemE.LOGGER.warn("unit_run {} t={} no save of the hold", unit, now, e);
+        }
     }
 
     /** Each control's status where it changed since the last look, a level loop's regulating words aside: a program the engine refuses or a reading that is lost shows here. */

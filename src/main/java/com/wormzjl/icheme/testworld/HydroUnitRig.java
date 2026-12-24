@@ -136,7 +136,7 @@ public abstract class HydroUnitRig {
         }
     }
 
-    /** A flow in ratio: valve {@code valve} passes {@code share} kg for each kg through the valves {@code oils}, at most {@code most} kg/s; from a controller box. */
+    /** A flow in ratio: valve {@code valve} passes {@code share} kg for each kg through the valves and pumps {@code oils}, at most {@code most} kg/s; from a controller box. */
     private record Ratio(String valve, List<String> oils, double share, double most, BlockPos box) {
     }
 
@@ -482,7 +482,7 @@ public abstract class HydroUnitRig {
     }
 
     /** The same, its tee no later than the pipe {@code last} of the inlet's line. */
-    private BlockPos link(String name, String inlet, String outlet, double bore, int last) {
+    public BlockPos link(String name, String inlet, String outlet, double bore, int last) {
         var from = lines.get(inlet);
         for (int i = Math.min(last, from.size() - 1 - RUN); i >= RUN; i--) {
             if (!clear(from, i)) continue;
@@ -616,7 +616,7 @@ public abstract class HydroUnitRig {
         fuels.add(new Fuel(heater, shutoff, sensed(line, false, "a flowmeter"), high, low, box(x, z)));
     }
 
-    /** Metered valve {@code valve} passes {@code share} kg for each kg that goes through the level valves {@code oils}, at most {@code most} kg/s: {@link HydroControls#ratio}. */
+    /** Metered valve {@code valve} passes {@code share} kg for each kg that goes through {@code oils}, metered valves by their meters and pumps by their casings' own flow, at most {@code most} kg/s: {@link HydroControls#ratio}. */
     public void ratio(String valve, List<String> oils, double share, double most, int x, int z) {
         ratios.add(new Ratio(valve, List.copyOf(oils), share, most, box(x, z)));
     }
@@ -635,7 +635,7 @@ public abstract class HydroUnitRig {
                     new HydroControls.Hydrogen(readings.get(k.reading()), k.high(), k.low()), drum(k.drum()), k.bedStops() ? bed(k) : null, holds), k.title());
         }
         for (var f : fuels) program(f.box(), HydroControls.fuel(readings.get(f.reading()), device(f.shutoff()), f.high(), f.low()), f.heater() + " fuel permissive");
-        for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(readings::get).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");
+        for (var r : ratios) program(r.box(), HydroControls.ratio(r.oils().stream().map(oil -> valves.containsKey(oil) ? readings.get(oil) : casing(oil, "flow_rate")).toList(), device(r.valve()), r.share(), r.most()), r.valve() + " in ratio");
         for (var r : refills) {
             var first = r.takers().getFirst();
             HydroControls.Second second = null;
@@ -660,7 +660,12 @@ public abstract class HydroUnitRig {
     }
 
     private UUID speed(String machine) {
-        return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(vessel(machine), "shaft_speed");
+        return casing(machine, "shaft_speed");
+    }
+
+    /** What the casing of {@code machine} reads by itself on {@code channel}. */
+    private UUID casing(String machine, String channel) {
+        return com.wormzjl.icheme.runtime.control.ControlFacts.builtInTag(vessel(machine), channel);
     }
 
     private HydroControls.Drum drum(String tag) {
@@ -812,7 +817,7 @@ public abstract class HydroUnitRig {
         for (var f : fuels) if (!wired(f.reading(), f.meter(), valves.get(f.shutoff()).at(), f.box())) return false;
         for (var r : ratios) {
             var hosts = new ArrayList<>(List.of(valves.get(r.valve()).at(), r.box()));
-            for (var oil : r.oils()) hosts.add(valves.get(oil).at());
+            for (var oil : r.oils()) hosts.add(valves.containsKey(oil) ? valves.get(oil).at() : unit(oil).controller());
             if (!wired(r.valve() + " in ratio", hosts.toArray(BlockPos[]::new))) return false;
         }
         return true;
