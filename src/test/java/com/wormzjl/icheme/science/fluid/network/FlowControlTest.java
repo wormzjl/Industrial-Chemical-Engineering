@@ -158,13 +158,15 @@ class FlowControlTest {
     /**
      * Fault 18 (batch 2026-12-23-test-world-hydroprocessing): a purifier's product, a make-up valve behind the compressor, a
      * bed's inlet that takes what comes (set to 10,000 kg/s) and its quench. The make-up regulates and the bed's inlet stands
-     * open, with the purifier at its full product and at none.
+     * open. With the purifier at none the make-up brings less than the quench asks for: the quench stands open too, and the two
+     * share it; regulated, it would draw the rest out of the bed (fault 25).
      */
     @Test void aMakeUpValveRegulatesBetweenUnitsPorts(){
         var G=PassiveNetwork.NodeKind.GENERATOR;var J=PassiveNetwork.NodeKind.JUNCTION;var V=PassiveNetwork.NodeKind.VOID;var player=new java.util.UUID(1,1);
-        for(double product:new double[]{.524,0})
-            assertEquals(java.util.Set.of(13L),standing(network(List.of(G,G,J,J,V,V),List.of(flowValve(11,0,2,product,PortPlan.COLUMN_SENSOR),flowValve(12,1,2,.054,player),line(10,2,3),
-                    flowValve(13,3,4,10000,PortPlan.COLUMN_SENSOR),flowValve(14,3,5,.072,PortPlan.COLUMN_SENSOR))),1),"product "+product);
+        java.util.function.DoubleFunction<PassiveNetwork> plant=product->network(List.of(G,G,J,J,V,V),List.of(flowValve(11,0,2,product,PortPlan.COLUMN_SENSOR),flowValve(12,1,2,.054,player),line(10,2,3),
+                flowValve(13,3,4,10000,PortPlan.COLUMN_SENSOR),flowValve(14,3,5,.072,PortPlan.COLUMN_SENSOR)));
+        assertEquals(java.util.Set.of(13L),standing(plant.apply(.524),1));
+        assertEquals(java.util.BitSet.valueOf(new long[]{1L<<3|1L<<4}),ControlConstraints.standing(plant.apply(0)));
     }
     /**
      * Fault 25 (batch 2026-12-23-test-world-hydroprocessing): a purifier's product feeds a bed's hydrogen inlet, set to 0.94 kg/s, and its

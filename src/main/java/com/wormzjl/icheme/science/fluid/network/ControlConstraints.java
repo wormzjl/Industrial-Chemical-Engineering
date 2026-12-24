@@ -69,8 +69,8 @@ public final class ControlConstraints {
             for(int e:order){
                 double t=open.get(e)?0:target(graph,e),implied=fixed(basis,fixed,unit(edges,e),t);
                 if(Double.isNaN(implied)){placed.add(e);continue;}
-                if(rank(graph,e)!=1||implied>=-1e-12)continue;
-                for(int k=placed.size()-1;k>=0&&asks<0;k--){int p=placed.get(k);if(rank(graph,p)==1&&!open.get(p)&&target(graph,p)>0&&share(junctions,placed,p,e)<-1e-9)asks=p;}
+                if(!inlet(graph,e)||implied>=-1e-12)continue;
+                for(int k=placed.size()-1;k>=0&&asks<0;k--){int p=placed.get(k);if(inlet(graph,p)&&!open.get(p)&&target(graph,p)>0&&share(junctions,placed,p,e)<-1e-9)asks=p;}
                 if(asks>=0)break;
             }
             if(asks<0)return open;
@@ -269,6 +269,8 @@ public final class ControlConstraints {
         for(var p:graph.pipes())if(p.second()==pipe.first()&&graph.reservoirs().get(p.first()).kind()==PassiveNetwork.NodeKind.GENERATOR)return 0;
         return 1;
     }
+    /** Whether {@code e} is a column's inlet valve or a cut unit's inlet port; a cut unit's outlet port has its rank too, on a generator of its own. */
+    private static boolean inlet(PassiveNetwork graph,int e){return rank(graph,e)==1&&graph.reservoirs().get(graph.pipes().get(e).first()).kind()!=PassiveNetwork.NodeKind.GENERATOR;}
     private static double[] unit(int edges,int e){double[] row=new double[edges];row[e]=1;return row;}
     /** Puts {@code row} in the basis. False: the basis already fixes it. */
     private static boolean insert(double[][] basis,double[] row){

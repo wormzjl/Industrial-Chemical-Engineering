@@ -1601,7 +1601,39 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
   balance, with the flow valves wide open; alone it takes the second.
 - Proposal: the choice is made by set, like everything else of fault 20. The states of a set come from its own last balance that converged.
 
-## P6, second item: U-500's treating stage starts (SECTION OPEN)
+## P6, second item: both of U-500's loops run with R-502 on oil
+
+**Passed** on the committed tree `92f7b4c84` (`review-hydro-cracker-loops`, fresh catalyst, without T-501): the start ends by itself at tick 37,088, and three reports of 600 ticks in a row miss no mark. No network was held.
+
+| | Mark | Last report (tick 39,488) |
+|---|---|---|
+| Conversion, read at R-502 | 45 to 70 % | 49.9 %, rising (43 % at the first report) |
+| Organic nitrogen to R-502 | 3 ppm | 0.62 ppm |
+| Ammonia in loop 2 | 10 ppm | 1.6 ppm |
+| Hydrogen sulfide in the gas to R-501, R-502 | 0.05 % | 0.0008 %, 0.028 % |
+| Hottest bed, start and rest | 420 °C | 403 °C, 401 °C |
+| D-502, D-504 at all times | 3, 10 bar | 2.00, 8.00 bar |
+| D-501, D-503 | within 2 % | 131.01 of 131, 142.03 of 142 bar |
+| Mass closure | 1 % | 5e-12 |
+| Feed 2, charge, D-502's feed, oil to R-502 | sets 290, 310, 250, 340 °C | 290, 310, 250, 341 °C |
+
+**Solves in 600 ticks at rest** (none refused, none certified: the purge, the make-up and D-503's gas still drift)
+
+| Network | Nodes | Compounds | Solves | Substeps |
+|---|---|---|---|---|
+| Both loops | 88 | 25 | 18 | 30 |
+| K-501 to R-501 | 9 | 20 | 12 | 30 |
+| The feed | 10 | 17 | 6 | 18 |
+| Four small ones | 2 to 4 | 3 to 20 | 6 each, one at rest | 18 each |
+
+**The start in ticks:** loops on hydrogen and swept 10,400; R-501's oil warm 11,800; D-501 full, first oil let down 15,600; flush of D-502 to 5 ppm 32,000; R-502 on oil 33,200; the whole oil in tenths of 400 ticks each 35,200.
+The flush is two fifths of it. U-300 needs 12 solves and 30 substeps at rest.
+
+**Open**
+- **The first oil through V-501 upsets D-501 for some 2,000 ticks** (measured, not explained). The boot's valve passes up to 19 kg/s where 1.8 kg/s of water comes in, with the boot at 50 %; V-501 passes almost nothing
+  meanwhile. D-501 loses 0.5 bar, X-501 passes half its gas, R-501's hydrogen falls from 1.07 to 0.45 kg/s for some 600 ticks. Beds stay under 380 °C and it settles by itself. With E-505 hot at the start (run t36) it took 300 ticks.
+- **R-502's first oil is a slow slice:** 4.85 million checks for 3.8 s, 9 steps and 6 refused. It passed the 45 s limit in one run of three and went on after one hold. Case: the shared notes, `r502-first-oil/NOTE.md`.
+- Not run: T-501 on the cracked oil, P-502's outage, aged catalyst.
 
 ### Fault 25, built (`ControlConstraints`): an inlet that asks for more than comes
 - **Expected:** X-501 starts with 0.004 kg/s for K-501. R-501's hydrogen port asks for 0.94 kg/s and its quench port takes the rest. Both get a share of 0.004.
@@ -1610,6 +1642,8 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 - **Built:** "lower target wins" (owner, 2026-11-02) now counts a port that can only take. Where the rows before it fix its flow below nothing, the inlet that asks for too much stands open beside it, and they share what comes. With more
   inlets the last of the order opens first, the next only if that is not enough.
 - **After:** the 9 nodes solve in one step, none refused, at every speed from 0.007 to 0.4 m3/s. Test: `FlowControlTest.anInletThatAsksForMoreThanComesStandsOpen`.
+- **Limited to inlets** after its tests ran for the first time: the rule had also opened a unit's outlet port, which has an inlet's rank (two outlets feeding one inlet). `aMakeUpValveRegulatesBetweenUnitsPorts` states a new
+  answer for a purifier that gives nothing: 0.054 kg/s of make-up for a quench that asks for 0.072 leaves the quench and the bed's inlet both open; before, the bed gave the rest.
 
 ### What the start changed
 - "The purifier's product line at pressure" is no longer waited for. The line holds nothing until K-501 draws; what the step read was a placeholder.
