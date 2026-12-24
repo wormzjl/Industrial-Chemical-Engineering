@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
  * -6.0e-172 at 7.6e-6 s; the reconstruction refused all 20 attempts. The traced state is not kept as literals (the probe
  * printed that junction's fractions and flows, not its neighbours' states), so this test covers the reading on the traced
  * values. A fraction below the bound is not built by a graph: the reconstruction's matrix is diagonally dominant, so its
- * exact solution is never negative, and only rounding gives one; a rounding below -1e-24 was not met.
+ * exact solution is never negative, and only rounding gives one. Roundings of -6.6e-24 to -2.6e-23 were met later, beside a
+ * largest fraction of 6e-7 to 8e-7 (batch 2026-12-23-test-world-hydroprocessing, fault 97).
  */
 class ReconstructionRoundingZeroTest {
     @Test void theTracedRoundingNegativesAreReadAsZero() {
@@ -32,6 +33,16 @@ class ReconstructionRoundingZeroTest {
         double[] before=w.clone();
         ConservativeTransport.readRoundingZeros(w);
         assertArrayEquals(before,w);
+    }
+    @Test void theLastDigitOfTheComponentsLargestFractionIsAZero() {
+        // U-500's reactor network, methane: drum 185 holds none of it, the first reactor's loop 8.3e-7.
+        double[] w={8.3040038797123e-7,-6.617444900424222e-24,-2.6469779601696886e-23,0,4.1e-9};
+        ConservativeTransport.readRoundingZeros(w);
+        assertArrayEquals(new double[]{8.3040038797123e-7,0,0,0,4.1e-9},w);
+        double[] real={6.0e-7,-Math.nextUp(Math.ulp(6.0e-7)),Double.POSITIVE_INFINITY};
+        double[] before=real.clone();
+        ConservativeTransport.readRoundingZeros(real);
+        assertArrayEquals(before,real,"further below zero than a rounding");
     }
     @Test void theBoundIsTheFlushFraction() {
         assertEquals(1e-24,PassiveIntervalSolver.TRACE_FLUSH_FRACTION);
