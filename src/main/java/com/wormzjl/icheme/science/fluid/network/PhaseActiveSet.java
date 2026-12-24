@@ -88,7 +88,8 @@ final class PhaseActiveSet {
     /**
      * The check of a failed pass's last iterate, node by node (owner decisions D28 A' and D39): the iterate with the
      * phases it empties folded, by the trace fold and the vanishing rule against the step's start (the solve's input states, {@link PassiveStepSolver.SolveConstants}),
-     * one node per call; null when it empties none. A failed iterate is not a state: this trial layout neither reads nor
+     * a phase that start does not hold against the pass's seed, which laid it out (fault 43 of batch 2026-12-23-test-world-hydroprocessing:
+     * a drum of hydrogen laid out for 19 mol of oil that a 0.1 s step does not bring stalled with 0.004 mol left of it), one node per call; null when it empties none. A failed iterate is not a state: this trial layout neither reads nor
      * writes the A85 record and adds no phase, so no own split is formed and no hold is raised at a point the network
      * never reaches.
      */
@@ -96,14 +97,33 @@ final class PhaseActiveSet {
     static boolean rigid(PassiveNetwork.Reservoir node){return node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!node.junction()&&node.inventory()!=null&&node.inventory().rigid();}
     /** Whether {@code node} is an open vessel, whose gas the share test judges by moles alone ({@code FluidThermodynamics.belowShare}). */
     static boolean open(PassiveNetwork.Reservoir node){return node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!node.junction()&&node.inventory()!=null&&node.inventory().open();}
-    List<FluidThermodynamics.State> foldedIterate(PassiveNetwork graph,List<FluidThermodynamics.State> states) {
+    List<FluidThermodynamics.State> foldedIterate(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,List<FluidThermodynamics.State> states) {
         for(int i=0;i<states.size();i++) {
             var state=states.get(i);var node=graph.reservoirs().get(i);if(node.fixed())continue;
-            var folded=model.folded(state,node.junction(),rigid(node),open(node),solver.constants.inputStates.get(i));
+            var from=solver.constants.inputStates.get(i);boolean rigid=rigid(node),open=open(node);
+            int emptied=from==null?0:FluidThermodynamics.collapsing(from,state,rigid,open)|FluidThermodynamics.collapsing(seeds.get(i),state,rigid,open)&~FluidThermodynamics.phaseBits(from);
+            var folded=model.folded(state,rigid,emptied);
             if(folded==state)continue;
             var corrected=new ArrayList<>(states);corrected.set(i,folded);return corrected;
         }
         return null;
+    }
+    /**
+     * The seeds with every node of {@code nodes} that this solve has not laid out so before ({@code relaid}) at the flash of what
+     * it holds, at its temperature and pressure; null where none is left (fault 43 of batch 2026-12-23-test-world-hydroprocessing).
+     * A start only: the pass's rows decide the split, and its converged point's phase check the phases.
+     */
+    List<FluidThermodynamics.State> rootless(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,BitSet nodes,boolean[] relaid,Runnable checkpoint) {
+        List<FluidThermodynamics.State> result=null;
+        for(int i=nodes.nextSetBit(0);i>=0;i=nodes.nextSetBit(i+1)) {
+            if(relaid[i]||graph.reservoirs().get(i).fixed())continue;
+            var seed=seeds.get(i);FluidThermodynamics.State own;
+            try{own=model.flashTP(seed.temperature(),seed.pressure(),PhaseLayout.totalAmounts(seed),checkpoint);}
+            catch(IllegalArgumentException refused){continue;}
+            relaid[i]=true;if(result==null)result=new ArrayList<>(seeds);
+            result.set(i,own.withSolidState(seed.solids(),seed.solidMoments()));
+        }
+        return result;
     }
     /**
      * Owner decision D26: a vessel's own split at a pass's point {@code state} ({@link InventoryEquilibrium#split}), from
