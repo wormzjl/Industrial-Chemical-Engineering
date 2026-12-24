@@ -989,8 +989,15 @@ public final class PassiveStepSolver {
                 double relieved=opened&&valve.pressureControl()&&!rateOnly?DeviceModes.relief(graph,states,modes,boundaryClosed,deviceChange,dt):Double.NaN;
                 var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved,deviceChange);
                 // Asked for more than its line passes, a flow valve has no balance at its target: it opens wide, and the line passes what it can.
+                // One that passes more than its target there is not such a valve: its balance failed for another reason, and it regulates from this
+                // pass's own flows, as every other change does. A stripper's steam valve, set for 0.7 g/s, started at 13 kg/s, and no pass from
+                // there had a root at any step size (batch 2026-12-23-test-world-hydroprocessing, fault 104).
                 if(opened&&!valve.pressureControl()&&!regulated.balanced()[deviceChange]&&deviceNext==FlowControl.Mode.VALVE_REGULATING) {
-                    var wide=new ArrayList<>(modes);wide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);regulated=balance.balanceStart(from,wide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
+                    var modesWide=new ArrayList<>(modes);modesWide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);
+                    var wide=balance.balanceStart(from,modesWide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
+                    var pipe=graph.pipes().get(deviceChange);
+                    double target=lines.target(deviceChange,valve,PortStreams.endDensity(model,states.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+                    if(!(wide.balanced()[deviceChange]&&wide.transported()[deviceChange]>target))regulated=wide;
                 }
                 if(regulated.balanced()[deviceChange]){
                     if(opened) {
