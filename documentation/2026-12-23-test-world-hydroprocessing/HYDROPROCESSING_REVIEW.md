@@ -1640,3 +1640,21 @@ Picks since `dcd1958fa`: 3,987 tests, 2 failed, both red before (`CoupledSetsTes
   | Early end and gain halved | 68 % | 30.9 % |
 
 - **Kept:** the law, for a level or a load that drifts is the common case. With the oil raised in eighths the model stays under 285 °C in every case, so the rig does that.
+
+## Fault 9, form V: a fitting holds no more than its volume takes (on `claude/hydro-fitting-volume`; changes the owner's D46)
+
+- **Expected:** with the oil stopped the loop's drum stays at 47 bar: the lines that held oil fill with hydrogen at 46 bar, a hundredth of the oil's mass. **Found:** 34.2 bar after 30 s. A fitting's mass was fixed when it was
+  sized (D46), so it took as many kilograms of hydrogen as it had held of oil. In U-400 the lines' hydrogen rose from 104 to 382 kg of the loop's 970, K-401's suction fell from 137 to 77 bar and the recycle stopped.
+- **Built (V):** a fitting's volume is geometry: 0.05 s, by the time factor, of its largest connection at the velocity cap. Where a converged pass leaves it with more than 1.1 times what that volume takes of what it now holds
+  (`PhaseActiveSet.overfull`), the excess goes on with the flow: one constant on the fitting's continuity row, the term an emptying vessel already has, and the pass is solved again, three times a step at most. Nothing is minted
+  and no record is needed: components and energy close to 1e-9 in the test. It never grows: a fitting sized on gas mixes a liquid in the mass it finds, as before.
+- **With it, a start the engine did not recover from:** when the oil came back, no step size had an answer. A valve that opens within a solve restarts it from the balance, and that laid the fittings out on the steady mixture though they
+  held 1.4 kg of wet hydrogen to 1.2 kg of arriving oil. They now start on their stock and what arrives, as a solve's first pass always did (`StartSeeds.balanced`). Before, 14 kg of hydrogen in each fitting hid it.
+
+| Loop test, 30 s without oil | Mass kept (D46) | V |
+|---|---|---|
+| Drum at the end, bar (set 47) | 34.2 | 46.9 |
+| Reports of 600 ticks until the loop holds again | 40 | 3, the least the test asks |
+| Half the hydrogen for 3,600 ticks, lowest bar | not reached | 46.2 |
+
+- **Against R** (re-size as an interval starts, with a `MINT` record): R lets the hydrogen in first and takes it back at the next interval, 37.3 bar at factor 1 and 20.7 at 4; V never takes it.
