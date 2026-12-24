@@ -95,7 +95,7 @@ public final class HydroResidueReviewWorld {
      * Online ticks between two reports, and of the feed's outage; the reports in a row a pass takes; the ticks a pass may take to
      * give them: the oil of the start washes out of D-401, D-403 and D-405 in turn.
      */
-    private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, SETTLING = 24000;
+    private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, SETTLING = 24000, HELD_LIMIT = 600;
     /** The most a bed may reach and the most D-401 may, K: 420 C, and its design's 340 C. The most a low-pressure separator may, Pa. */
     private static final double BED_LIMIT = 693.15, HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
     /** The feed's sulfur and vanadium that must go; the feed's share its two oils make; hydrogen in D-402's gas; H2S in the fuel oil, kg/kg, and in the gas to the reactor, by moles; the closure of the mass. */
@@ -144,8 +144,8 @@ public final class HydroResidueReviewWorld {
         double lowest = Double.POSITIVE_INFINITY;
         String lowestAt = "";
         final double[] drums = new double[2];
-        /** As the report began: what the plant had taken less given and what it held, kg. */
-        double in, held, coke;
+        /** As the report began: what the plant had taken less given, what it held, the coke and the drums' oil, kg. */
+        double in, held, coke, oil;
         final Map<String, Double> crossed = new HashMap<>();
         /** Solves, accepted and rejected substeps by island since the report began, and the last metric counted. */
         final Map<Long, long[]> work = new TreeMap<>();
@@ -183,10 +183,14 @@ public final class HydroResidueReviewWorld {
             return tag == null ? rig.booked(stream) : rig.booked(stream, tag);
         }
 
+        /** The last tick no network was held. */
+        private long free;
+
         void open(long now) {
             in = rig.imbalance();
             held = rig.held();
             coke = rig.coke(HydroResidueUnit.REACTOR);
+            oil = rig.oil(HydroResidueRig.DRUM_TAGS);
             for (var stream : List.of(HydroResidueUnit.FEED, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE))
                 for (var tag : new String[]{null, "sulfur", "vanadium"}) crossed.put(stream + "/" + tag, total(stream, tag));
             work.clear();
@@ -258,6 +262,9 @@ public final class HydroResidueReviewWorld {
                 lowest = p;
                 lowestAt = (phase == 0 ? "step \"" + start.state() + "\"" : "phase " + phase) + " t=" + rig.plant.world.onlineTick();
             }
+            var stuck = rig.tools.heldIslands();
+            if (stuck.isEmpty()) free = rig.plant.world.onlineTick();
+            else if (rig.plant.world.onlineTick() - free > HELD_LIMIT) failure = "a network stands held: " + stuck;
             if (bed > BED_LIMIT) failure = "a bed reached " + (bed - 273.15) + " C";
             if (hot > HOT_LIMIT) failure = "D-401 reached " + (hot - 273.15) + " C";
         }
@@ -272,14 +279,17 @@ public final class HydroResidueReviewWorld {
             double p = rig.pressure(HydroResidueUnit.COLD_SEPARATOR) / HydroResidueUnit.COLD_PRESSURE;
             if (!(Math.abs(p - 1) <= .02)) out.add("D-402 at " + p + " of its pressure");
             for (var tag : HydroResidueRig.DRUM_TAGS) if (!rig.atLevel(tag)) out.add(tag + " level " + rig.levelPercent(tag, false));
-            double feed = crossed(null, HydroResidueUnit.FEED), oils = -crossed(null, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE);
+            double feed = crossed(null, HydroResidueUnit.FEED), laid = rig.coke(HydroResidueUnit.REACTOR) - coke;
+            // What the unit makes: the oil that left and what the drums hold more. A boot that fills pushes oil out of its drum, 5 % of the feed.
+            double oils = rig.oil(HydroResidueRig.DRUM_TAGS) - oil - crossed(null, HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE);
             double sulfur = 1 + crossed("sulfur", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("sulfur", HydroResidueUnit.FEED);
             double vanadium = 1 + crossed("vanadium", HydroResidueUnit.FUEL_OIL, HydroResidueUnit.DISTILLATE) / crossed("vanadium", HydroResidueUnit.FEED);
             double hydrogen = rig.gasShare(HydroResidueUnit.COLD_SEPARATOR, "Hydrogen"), sulfide = rig.dissolvedSulfur(HydroResidueUnit.FUEL_OIL) * SULFIDE_PER_SULFUR, gas = rig.hydrogenSulfideToReactor();
             double kept = rig.held() - held, closure = (rig.imbalance() - in - kept) / feed;
             if (!(sulfur >= REMOVED)) out.add("sulfur removed " + sulfur);
             if (!(vanadium >= REMOVED)) out.add("vanadium removed " + vanadium);
-            if (!(oils >= YIELD * feed)) out.add("oils " + oils / feed + " of the feed");
+            // The coke counts with them: catalyst ages 17.5 times as fast as the process runs, so its coke is 17.5 times a real unit's share of the feed.
+            if (!(oils + laid >= YIELD * feed)) out.add("oils " + oils / feed + " and coke " + laid / feed + " of the feed");
             if (!(hydrogen >= HYDROGEN)) out.add("hydrogen " + hydrogen);
             if (!(sulfide <= OIL_SULFIDE)) out.add("H2S in the fuel oil " + sulfide * 1e6 + " ppm");
             if (!(gas <= GAS_SULFIDE)) out.add("H2S to the reactor " + 100 * gas + " %");
