@@ -21,7 +21,7 @@ import java.util.Set;
 
 /**
  * Soak of the reaction test world (tools/column-soak; batch 2026-12-23-test-world-hydroprocessing, P8): its units built and
- * started as the world does, then run for {@code ticks}. Every 100 ticks {@code soak-islands.csv} and {@code soak-devices.csv}
+ * set as the world does, left to come up by themselves until each has reached its marks, then run for {@code ticks}. Every 100 ticks {@code soak-islands.csv} and {@code soak-devices.csv}
  * as {@link ColumnSoakReviewWorld} writes them, every 20 {@code soak-feed.csv}. Reads only. Not a gate.
  *
  * <p>Settings of {@code column-soak.properties} ({@code profile.gradle} writes them): {@code units} ({@code U-300,U-400}; empty:
@@ -33,6 +33,8 @@ public final class ReactionSoakReviewWorld {
     private ReactionSoakReviewWorld() {}
 
     static final String BATCH = "review-reaction-soak";
+    /** Online ticks a unit may take to its marks before the soak goes on without them. */
+    private static final int COMES_UP = 12000;
 
     @GameTest(template = "empty", timeoutTicks = Integer.MAX_VALUE, batch = BATCH)
     public static void theReactionTestWorldRunsSteady(GameTestHelper helper) {
@@ -47,13 +49,11 @@ public final class ReactionSoakReviewWorld {
             helper.fail("Not every unit was built");
             return;
         }
-        // A fault met in a start is logged by the world; the soak goes on with what runs.
-        boolean[] ended = {false};
-        int[] left = {built.size()}, ticks = {0};
-        ReactionTestWorld.start(built, true, (unit, reached) -> {
-            IChemE.LOGGER.info("reaction_soak start unit={} reached={}", unit.unit.name(), reached);
-            if (--left[0] == 0) ended[0] = true;
-        });
+        // Settings that stop are logged by the world, a mark not reached here; the soak goes on with what runs.
+        int[] ticks = {0};
+        var set = new java.util.HashMap<Built<?>, Boolean>();
+        var left = new java.util.HashMap<Built<?>, java.util.Map<String, java.util.function.BooleanSupplier>>();
+        ReactionTestWorld.set(built, true, set::put);
         var world = built.getFirst().rig.plant.world;
         var out = new PrintWriter[3];
         long[] wall = {0};
@@ -63,7 +63,23 @@ public final class ReactionSoakReviewWorld {
         helper.startSequence().thenWaitUntil(() -> {
             // A hold in a start is captured as it happens.
             if (!stopped[0]) stopped[0] = ColumnSoakReviewWorld.firstHold(world, (int) world.onlineTick());
-            helper.assertTrue(ended[0], "Waiting for the starts");
+            long at = world.onlineTick();
+            built.getFirst().rig.tools.paced();
+            boolean up = set.size() == built.size();
+            for (var unit : built) if (Boolean.TRUE.equals(set.get(unit))) {
+                var marks = left.computeIfAbsent(unit, u -> new java.util.LinkedHashMap<>(u.rig.marks()));
+                marks.entrySet().removeIf(mark -> {
+                    if (!mark.getValue().getAsBoolean()) return false;
+                    IChemE.LOGGER.info("reaction_soak start unit={} reached \"{}\" since_set={}", unit.unit.name(), mark.getKey(), at - unit.rig.setAt());
+                    return true;
+                });
+                if (at - unit.rig.setAt() > COMES_UP && !marks.isEmpty()) {
+                    IChemE.LOGGER.warn("reaction_soak start unit={} has not reached {}", unit.unit.name(), marks.keySet());
+                    marks.clear();
+                }
+                up &= marks.isEmpty();
+            }
+            helper.assertTrue(up, "Waiting for the units to come up");
         }).thenExecute(() -> {
             try {
                 String[] names = {"soak-islands.csv", "soak-devices.csv", "soak-feed.csv"};
@@ -74,7 +90,7 @@ public final class ReactionSoakReviewWorld {
             out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections,awake_for");
             out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
             out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
-            // The chunks a start lets go are held again: every unit runs through the soak.
+            // The chunks the settings let go are held again: every unit runs through the soak.
             for (var r : world.registrations().values()) helper.getLevel().setChunkForced(r.device().position().x() >> 4, r.device().position().z() >> 4, true);
             world.observe(cost::count);
             beats.listen(world);
