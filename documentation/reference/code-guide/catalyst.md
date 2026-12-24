@@ -73,7 +73,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
   - the dissolved hydrogen against 380 °C and 12 MPa, to the power −0.5;
   - 27.1 kJ/mol.
 - `start(level)`: three quarters of the level on a fresh bed section.
-- `step(coke, level, hours, open)`: the exact exponential toward the level with 60 h, never above the open pore volume.
+- `step(coke, level, hours, open)`: the exact exponential with 60 h toward the level, or toward full pores where they hold less (without hydrogen the level has no bound).
 
 ## Wear and the burn
 

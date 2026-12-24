@@ -657,7 +657,7 @@ function life(design, f, o, kM0, hours, classes) {
       // each class lays its deposit over its own shell; the mouth layer takes its share of every class
       s2.Mo += q.removed.reduce((x, r, c) => x + r * k * Math.min(1, s2.fm / q.fc[c]), 0);
       s2.M += sum(q.removed) * k;
-      s2.C += Math.min((cEq - s2.C) * (1 - Math.exp(-dt / TAUSLOW)), Math.max(0, free(s2)) * RHOC);
+      s2.C += (Math.min(cEq, s2.C + Math.max(0, free(s2)) * RHOC) - s2.C) * (1 - Math.exp(-dt / TAUSLOW)); // toward the level, or full pores
       must(free(s2) > -1e-9, `deposit and coke exceed the pore volume in ${design.name}`);
     }
     if (o.trace) o.trace.push({ hours: t + dt, metal: sl[0].M, coke: sl[0].C, mouthMetal: sl[0].Mo, mouthShare: sl[0].fm, mouthFill: states[0].th, mouthPore: states[0].ds, sitesLeft: states[0].aSite, removed: states[0].removed.slice(), effectiveness: states[0].fc.slice() });

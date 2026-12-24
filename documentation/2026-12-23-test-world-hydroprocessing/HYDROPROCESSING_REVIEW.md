@@ -1966,3 +1966,13 @@ save does become a purifier: it was no fluid device before), 1 in part. None los
   range. Where none is known (a network not solved yet) it is the middle as before. A program switched on again starts its holds anew (`ControlFacts.retainCells`); its timers, latches and totalizers remember. AUTO at a limit it started at tries the one way there is.
 - **By the law's bench** (25 processes, each from a shut valve, the farthest start there is): all settle; the late ones take longer than from the middle (an exchanger 1,196 s for 498), as they have farther to go at 25 % of the range a move.
 - **Tests:** `SearchLawTest` (two new), `ProgramRunTest` (straight, behind a select, a cascade), `ProgramEditTest` (off and on). No expected number changed.
+
+## Fault 49, fixed: without hydrogen a bed laid all of its oil as coke
+
+- **What should happen:** a residue bed that loses its hydrogen at 400 °C cokes hard and is spoiled in hours to days. Most of the oil still leaves it.
+- **What the code did:** the level the coke moves to goes with the dissolved hydrogen to the power -0.5, read between 2 and 15 MPa. At a hundredth of the hydrogen it is 1.8 kg per kg of catalyst, at none it is infinite, and the pores hold some 0.6.
+  The bed moved toward that level with 60 h and was cut only at full pores, so one cycle could fill them.
+- **Fix** (`CokeLaw.step`, and the law check's own line): the bed moves toward the level or toward full pores, whichever is less, with the same 60 h. Where the pores hold the level nothing changes.
+- **Numbers** (calculated for R-401: 264 m3, some 170 t of catalyst, 32 kg/s of oil, ageing at 17 times the process): share of the oil laid as coke in a cycle, at a tenth of the hydrogen 17 % before and now, at a hundredth 69 % and 19 %, at none all of it and 19 %.
+  A real bed's share is a seventeenth of these.
+- **Tests:** `WearTest.aBedWithoutHydrogenCokesTowardFullPores`; `CatalystLawFixtureTest`, `CatalystBookkeepingTest` and `BedLifeSolveTest` pass unchanged. The law check's fixture was not written again: its run takes eight minutes and no constant or case the tests compare moved.
