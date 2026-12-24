@@ -80,4 +80,33 @@ class MovingInletCurveTest {
         assertTrue(result.massFlows()[1]>0,"the condenser draws");
         assertEquals(0,solver.donorSamples(),"pure water: its composition stands");
     }
+    /**
+     * A steady stream's curve serves every step of an interval: each step ends on a new state of the same stream, and each took a curve of its
+     * own. The next interval takes the curve of its own start, so a solver that ran before and a fresh one read the same.
+     */
+    @Test void aStandingStreamTakesOneCurveAnInterval() {
+        var law=new HeatSide(20,HeatCurve.Films.DEFAULT,new double[]{353.15},0,0);
+        var water=pure("Water",WARM,36e5);var settings=new PassiveIntervalSolver.Settings(4,8,64);
+        var retained=new PassiveIntervalSolver(MODEL);
+        var first=retained.solve(line(law,water,water,20,35e5),20,settings,NOOP);long once=retained.implicit.heatCurveSamples();
+        assertTrue(first.acceptedSubsteps()>=3,"several steps: "+first.acceptedSubsteps());
+        assertEquals(1,once,"one curve for all of them");
+        var second=retained.solve(first.graph(),20,settings,NOOP);
+        assertTrue(retained.implicit.heatCurveSamples()<=once+1,"the next interval's own");
+        var fresh=new PassiveIntervalSolver(MODEL).solve(first.graph(),20,settings,NOOP);
+        for(int i=0;i<second.graph().reservoirs().size();i++) {
+            var a=second.graph().reservoirs().get(i).state();var b=fresh.graph().reservoirs().get(i).state();
+            assertEquals(b.temperature(),a.temperature(),"node "+i);assertEquals(b.enthalpy(),a.enthalpy(),"node "+i);assertEquals(b.pressure(),a.pressure(),"node "+i);
+        }
+    }
+    /** A fitting asks what phases reach it only where its mixture moves: by a thousandth of a compound or of the heat, or by a new one over a millionth of the moles. */
+    @Test void aMixtureThatStandsIsAskedForNoPhases() {
+        var held=pure("Water",WARM,36e5);double[] n=PhaseLayout.totalAmounts(held);double mass=held.mass(),heat=held.enthalpy();
+        assertTrue(StartSeeds.near(held,n.clone(),mass,heat),"itself");
+        assertTrue(StartSeeds.near(held,n.clone(),mass,heat*(1+5e-4)),"a little warmer");
+        assertFalse(StartSeeds.near(held,n.clone(),mass,heat*(1+5e-3)),"a kelvin or so");
+        int hydrogen=MODEL.components().indexOf("Hydrogen");double total=PhaseLayout.sum(n);
+        var trace=n.clone();trace[hydrogen]=1e-7*total;assertTrue(StartSeeds.near(held,trace,mass,heat),"a trace of hydrogen");
+        var gas=n.clone();gas[hydrogen]=1e-4*total;assertFalse(StartSeeds.near(held,gas,mass,heat),"hydrogen that may bring a phase");
+    }
 }

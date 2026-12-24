@@ -70,6 +70,9 @@ cp tools/column-soak/ColumnSoakReviewWorld.java tools/column-soak/ReactionSoakRe
 ./gradlew runReviewWorldServer -I tools/column-soak/profile.gradle -PbenchDir=tmp/bench/u300 -PbenchTicks=12000 -PbenchClock=false -PbenchUnits=U-300 -PreviewBatch=review-reaction-soak --max-workers=4 > tmp/bench/u300.log
 ```
 
+`soak-islands.csv` ends with `awake_for`: why the network was not at rest when it was last compared (`certificationRefusal`). `python -I tools/column-soak/awake.py <dir>...` prints each network's share at
+rest per 12,000 ticks and its three commonest reasons.
+
 ## Unloaded plant review
 
 The unloaded save review uses a fresh, disposable game directory. Put a copy of the two-heater save in its `world/` subdirectory and run the command below from the worktree. The review prepares spawn outside the plant, checks both creative sources, the heater nodes and the column shell every tick, changes the column condenser set point by 0.01 K, and checks for an accepted table and actual FE receipts during 6,000 ticks.
@@ -92,4 +95,4 @@ The five follow-up fixes have an isolated review group, `-PreviewBatch=chunk-dep
 - 2026-12-03: control system batch, brief 24: length setting, `soak-control.csv`, first-hold capture, stopped-start diagnostics and `continueStopped`. Proof run (2400 ticks, `continueStopped`, the batch branch at c13ed3c79 with this thread's perfs 1 to 10): all six files written, 336 island rows all STEADY, no hold; `soak-control.csv` header only (no controllers in the test world yet). The start stops at DRIVE: two charge-pump motors register at an origin cell that is air, so their data ports never bind (sent to the main thread).
 - 2026-12-23: codebase optimization batch: `profile.gradle`, `JfrInclusive.java`, `histogram.sh` and `compare.py` (section "Profile").
 - 2026-12-23: engine rest rhythm batch: the vacuum unit, `soak-vacuum.csv`, the settings `vacuum` and `clock` (`-PbenchClock=false` with `profile.gradle`).
-- 2026-12-24: test world hydroprocessing batch: `ReactionSoakReviewWorld.java` and the setting `units` (`-PbenchUnits`).
+- 2026-12-24: test world hydroprocessing batch: `ReactionSoakReviewWorld.java` and the setting `units` (`-PbenchUnits`); the column `awake_for` of `soak-islands.csv` and `awake.py`.

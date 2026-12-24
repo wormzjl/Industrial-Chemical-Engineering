@@ -23,7 +23,7 @@ public final class PassiveIntervalSolver {
      * and their mass is pinned. 0.02 and 0.05 gave the same zero nonconvergence; 0.05 takes fewer steps (review 8.6 (e)).
      */
     static final double STATE_CAP=.05;
-    private final PassiveStepSolver implicit;
+    final PassiveStepSolver implicit;
     private final FluidThermodynamics model;
     /** The island's kept LU storages of the solves that run on a workspace of their own (vessel closures, junction splits;
      * P-17b), bound to the worker for each interval solve; they answer to the same latch as the step solver. */
@@ -166,6 +166,7 @@ public final class PassiveIntervalSolver {
         return nodes==null?initial:new PassiveNetwork(nodes,initial.pipes(),initial.scheduledTransfers());
     }
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
+        implicit.startInterval();
         // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
         implicit.particles(NetworkReduction.particles(model,initial));
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);

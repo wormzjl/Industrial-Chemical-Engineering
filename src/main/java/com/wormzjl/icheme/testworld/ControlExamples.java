@@ -974,8 +974,8 @@ public final class ControlExamples {
     }
 
     /**
-     * What a make-up gas program works with. The gas a loop lacks is made good over {@code seconds}: what its drum lacks in pressure times the loop's
-     * kilograms a pascal, and what its compressor lacks in flow, m³/s, times the suction's density and the loop's hold-up in seconds of flow.
+     * What a make-up gas program works with. The gas a loop lacks is made good over {@code seconds}: what its compressor lacks in flow, m³/s, times the
+     * suction's density and the loop's hold-up in seconds of flow; and over {@link #settling} what its drum lacks in pressure times the loop's kilograms a pascal.
      *
      * @param usual             what the loop uses at rest, kg/s
      * @param most              the most the valve may pass, kg/s
@@ -990,6 +990,14 @@ public final class ControlExamples {
         public Makeup {
             for (double v : new double[]{usual, most, pressure, kilogramsPerPascal, suctionFlow, suctionDensity, holdUpSeconds, seconds})
                 if (!(v > 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid make-up: " + v);
+        }
+
+        /**
+         * The process time the drum's pressure is made good in. The drum feels a change of the make-up only once the gas has been round the loop, so
+         * its part takes that much longer: at {@code seconds} alone U-300's loop swung for good by 0.09 bar, a round in 300 s, some four times its delay.
+         */
+        double settling() {
+            return seconds + holdUpSeconds;
         }
 
         Makeup asked(double flow) {
@@ -1012,7 +1020,7 @@ public final class ControlExamples {
                 new ProgramDraft.Node(new Block.Entry("pressure_set", Dimension.PRESSURE, m.pressure()), 0, 0, null),
                 new ProgramDraft.Node(new Block.Tag("drum_pressure", pressure, Dimension.PRESSURE), 0, 45, null),
                 new ProgramDraft.Node(new Block.Subtract("pressure_lack"), 120, 15, null),
-                new ProgramDraft.Node(new Block.Linear("refill_drum", m.kilogramsPerPascal() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 15, null),
+                new ProgramDraft.Node(new Block.Linear("refill_drum", m.kilogramsPerPascal() / m.settling(), 0, Dimension.MASS_FLOW), 230, 15, null),
                 new ProgramDraft.Node(new Block.Entry("usual_flow", Dimension.MASS_FLOW, m.usual()), 230, 70, null),
                 new ProgramDraft.Node(new Block.Add("drum_and_usual"), 350, 35, null),
                 new ProgramDraft.Node(new Block.Entry("compressor_set", Dimension.VOLUME_FLOW, m.suctionFlow()), 0, 100, null),
