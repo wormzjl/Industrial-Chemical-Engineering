@@ -55,7 +55,7 @@ class FittingVolumeTest {
         var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         for (int node = 1; node <= 2; node++) {
             var state = result.graph().reservoirs().get(node).state();
-            double takes = PassiveNetwork.fittingVolume(PassiveNetwork.fittingArea(result.graph(), node), MODEL) * state.mass() / state.volume();
+            double takes = PassiveNetwork.fittingVolume(PassiveNetwork.fittingAreas(result.graph())[node], MODEL) * state.mass() / state.volume();
             assertTrue(takes < .01 * full, "hydrogen for water: " + takes + " of " + full + " kg");
             assertTrue(mass(result.graph(), node) <= PhaseActiveSet.OVERFULL * takes, "fitting " + node + " holds " + mass(result.graph(), node) + " kg, its volume " + takes);
         }
@@ -85,6 +85,14 @@ class FittingVolumeTest {
         var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         assertEquals(mass(line, 1), mass(result.graph(), 1), 1e-9 * mass(line, 1));
         assertEquals(set, result.averageMassFlows()[0], 1e-6 * set, "the gas arrives at the valve's set");
+    }
+
+    /** A fitting full of a gas in one pass is not filled up by the water a later pass brings: it passes what arrives. */
+    @Test
+    void aFullFittingNeverTakesMoreThanItHeld() {
+        var water = pure("Water", 36e5);
+        assertEquals(0, new ConservativeTransport.Emptying(10, 0, 1, 0, 5).passes(water, 2));
+        assertTrue(new ConservativeTransport.Emptying(2000, 0, 1, 0, 5).passes(water, 2) > 0);
     }
 
     /** What a fitting was sized with is the most it holds: water that follows hydrogen mixes in the mass it finds. */

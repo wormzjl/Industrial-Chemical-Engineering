@@ -132,7 +132,8 @@ public final class ConservativeTransport {
         static Emptying dry(double stock,double work,double seconds){return new Emptying(stock,work,0,0,seconds);}
         /** The volume, m3, a full fitting that takes {@code arriving} kg/s ends the step with. */
         double ends(double arriving){return volume+over*stock/(stock+arriving*seconds);}
-        double passes(FluidThermodynamics.State end,double arriving){return (volume>0?stock-ends(arriving)*end.mass()/end.volume():stock)/seconds;}
+        /** Never less than 0: a fitting is not filled up, one full of a gas in one pass mixes the liquid a later pass brings in the mass it has. */
+        double passes(FluidThermodynamics.State end,double arriving){return (volume>0?Math.max(0,stock-ends(arriving)*end.mass()/end.volume()):stock)/seconds;}
         /** Whether {@code node} is a vessel of {@code all} that ends the step with nothing. */
         static boolean empties(Emptying[] all,int node){return all!=null&&all[node]!=null&&!(all[node].volume>0);}
     }
@@ -276,7 +277,7 @@ public final class ConservativeTransport {
         if(candidate.size()!=nodes||solvedFlows.length!=graph.pipes().size()||heads.length!=solvedFlows.length)throw new IllegalArgumentException("Invalid transport reconstruction");
         for(double q:solvedFlows)if(!Double.isFinite(q))throw new IllegalArgumentException("Nonfinite candidate flow/head");
         // The flows this reconstruction books: the solved flows with every junction's mass held (an emptying vessel's taken
-        // to zero); see pinnedFlows.
+        // to zero, a full fitting's to what its volume takes); see pinnedFlows.
         final double[] flows=pinnedFlows(graph,candidate,solvedFlows,model,draws,emptying);
         TowerExchange.Rates[] towerExchanges=null;
         for(int n=0;n<nodes;n++)if(graph.reservoirs().get(n).inventory().tower()!=null){
