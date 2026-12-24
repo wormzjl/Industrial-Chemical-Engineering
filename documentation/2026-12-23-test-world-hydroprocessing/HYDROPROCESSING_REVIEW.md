@@ -2463,7 +2463,7 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Not the cause, tried:** the feed valve shut (as long: 22 steps), fewer failed passes before a step is refused (4 in place of 6: 5 % fewer checks), a failed pass's successor from the step's start in place of the failed trial (18 steps, 7 refused). A Newton solve that stands still for 10 iterations is no sign either: of the 4,200 converged ones kept from this batch 98 would have been given up.
 - **What is hard in it:** the oil line out of D-503 stood full of hydrogen; the hydrogen goes through first (84 mol/s at 0.4 kg/s), then the oil, into a drum that is empty.
 - **Test:** `SeparationDrawTest.aBootsWaterOverItsWeirIsPartOfTheBlockJacobian`: the water under the weir, at it and over it under oil; the weir's entries are the whole residual's own differences to 1e-9 of their row.
-- **Left, older than this batch:** a drum with water over its weir and no oil at all does not converge at 11 of 24 step sizes and flows tried, with either form (residuals 1e-9 to 8e-4).
+- **Seen on the way:** a drum with water over its weir and no oil did not always converge, with either form: fault 94.
 
 ## Fault 93: a drum that never held anything gave its loop no answer (2026-12-24)
 
@@ -2471,3 +2471,11 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Found** in fault 90's network: the column's feed valve stood at its full 62.8 kg/s with D-504 empty. The level's sensor reads 0 % on a vessel that has never been filled; the loop asked for its contents, got none and answered NO LEVEL BALANCE, so the column took its set rate.
 - **Fix** (`ViewBuilder.levelRead`, `LevelRead`): such a vessel counts 0, as its sensor reads. A loop that fills a vessel now opens on an empty one too; it kept its page's set before.
 - **Test:** `LevelReadTest.anEmptyDrumCountsWhatItsSensorReads`.
+
+## Fault 94: a boot full of water and no oil stalled the solver (2026-12-24)
+
+- **Expected:** a drum whose water stands over the weir, without oil, passes water alone through its oil port, as much as the line takes.
+- **Found** while testing fault 90 (older than this batch): of 24 single steps of such a drum (fed or not, 5 or 30 % of its volume over the weir, bores 20 and 50 mm, 0.1 to 4 s) 11 did not converge. The port's draw of water stands at its most there, what the line passes. The Jacobian tried a little more water than that, which changes nothing, so the solver saw no way for gas or oil to take the water's place.
+- **Fix** (`StepEquations.differenceSide`): that unknown is differenced towards less water. 22 of the 24 converge; the two left (50 mm, 1 and 4 s) creep, and the engine cuts such a step shorter. With oil in the drum all 24 converged before and do now.
+- **U-500's network of fault 90** solves the same: 22.3 s, 16 steps, 6 refused.
+- **Test:** `SeparationDrawTest.anOilPortUnderWaterDrawsWaterAlone`.
