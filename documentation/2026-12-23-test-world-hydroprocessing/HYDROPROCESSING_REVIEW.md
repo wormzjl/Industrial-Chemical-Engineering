@@ -2695,7 +2695,7 @@ Ticks from the world's first tick, factor 4:
 
 - **The game counts the same:** on `49bdff7f5` (run y13, up at 5,701 ticks, no hold) the slice, 48 nodes, took 22 steps and refused 15, as the replay does. Counts, not seconds, compare: other runs shared the machine.
 - **The 22 steps, traced (*measured*, a marked solver copy):** the carried valve modes do it, and one valve of them: D-405's stripping steam valve. Its set went from 0 to 0.7 g/s in this slice (0.0369 kg/kg of 19 g/s of oil), so it starts shut and opens in a pass. The balance at its set does not converge; the code takes that for "asked for more than its line passes" and starts it wide open, at 13 to 16 kg/s of steam into the tower's overhead (`PassiveStepSolver`, the retry after `balanceStart`). The passes after it stall on the heat rows of nodes 47, 33 and 10 at every step size from 4 to 0.25 s.
-- **Tried in the copy, not in the solver:** where the wide valve passes more than its set, it keeps its set. The slice then takes 4 steps and refuses none.
+- **Fixed (fault 104, below):** where the wide valve passes more than its set, it keeps its set.
 - **The 7 steps after the feed outage have another cause:** the slice before ended with 4.85 kg/s running back from D-406 to D-405. The first pass stalls on that overhead line (node 39). The carried modes, or the heads, changed alone cure it, so no single part is to blame. Open.
 
 ## Faults 101 and 102: U-400's first hydrogen meets a line full of water (2026-12-25)
@@ -2752,3 +2752,13 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 - **Trips:** an outage names the oil pump it must stop, and the run fails as the outage ends if that pump did not. U-500: P-502 in its own outage, P-501 in the 3,000 ticks without hydrogen. U-400: P-401 without hydrogen (it stopped 200 ticks in, in runs y6, y10 and y12). None in U-500's 600 ticks without hydrogen, in U-400's feed outage or in U-300's.
 - **Review-only code** left `HydroUnitRig` for `RigWatch` in the game tests. The package cannot be the rig's own: two modules that export one package are refused at the server's start (tried). `marks()` and `offLevels()` read private parts and stay until it is decided whether those become public; `elsewhere()` and `booked(stream, tag)` read the rig's booking. `ControlService.raisedAlarms()` stays: the game gives raised alarms only to an open console page or a beacon.
 - **U-500, run 13** (on `70f1e7d8a` and this change): all marks 5,185 ticks after the settings, 5,685 after the build; the three outages passed, P-501 stopped in the long one; no network held, no overdrawn account.
+
+## Fault 104: a small valve that opens is started wide open (2026-12-25)
+
+- **Expected:** a steam valve set from 0 to 0.7 g/s opens to 0.7 g/s, and the slice costs what the one before it did.
+- **Instead:** the solver started it wide open, at 13 to 16 kg/s, and halved the step five times and more: 22 steps and 15 refused, 37 to 41 s in the game for U-400's slice after the hydrogen outage.
+- **Cause** (*measured*, section above): a valve that opens takes its start from a balance at its set. Where that balance fails, the code took the valve for one asked for more than its line passes, and opened it wide. The wide balance itself says that it is not: it passes 20,000 times the set.
+- **Fix** (`PassiveStepSolver.solvePasses`): the wide start is taken only where it passes no more than the set. Otherwise the valve regulates from the pass's own flows, as every other change does.
+- **Result** (*measured*, the captured slice): 4 steps, none refused; 1,107 evaluations of the network for 23,633. U-500's three captured slices are unchanged.
+- **No small test:** 32 lines of one valve (four layouts, sets of 0.7 mg/s to 5 kg/s) never fail the balance at the set. The captured slice and U-400's own run are the proof.
+- **Tried and left out:** a first step that fails at two sizes is tried once from a rate solve's flows in place of the carried ones. With fault 104 fixed it saves 43 % and 68 % of the evaluations of the two slices after the feed outage (tick 17,000: 9,015 to 5,148; tick 16,900: 19,045 to 6,102), which take 7 to 11 steps and are accepted. It is a further start for every network, for two slices that come through; open, the engine's.
