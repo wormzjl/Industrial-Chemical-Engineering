@@ -226,13 +226,14 @@ final class HoldLaws implements Scan.Regulator {
      * A column loop's law (W6.3): the feed rate it plans for its column unit, which the column's cycle takes below its set
      * rate. FLOW: the target mass flow over the feed's molar mass. LEVEL on a vessel upstream with action OUTLET: the mass
      * flow that brings the vessel's liquid to its target at the vessel's own density, as a valve's level loop does by volume, in
-     * mol/s with the same molar mass; then the plan at which the column's feed valve passes it ({@code columnFeedPlan}).
+     * mol/s with the same molar mass; then the plan at which the column's feed valve passes it ({@code columnFeedPlan}). A vessel
+     * under its level gives nothing, and that needs no feed data: a column started before its first feed waits for its drum.
      */
     private Scan.Regulated column(double goal) {
         var s = settings;
         double molarMass = world.columnFeedMolarMass(unit);
-        if (!(molarMass > 0)) return refusal("NO FEED DATA");
         if (sensor.kind() == Sensor.Kind.FLOW) {
+            if (!(molarMass > 0)) return refusal("NO FEED DATA");
             double mass = goal;
             if (s.unit() == Sensor.Unit.CUBIC_METRE_PER_SECOND) {
                 // A volume target: to mass at the reading's own density.
@@ -244,8 +245,7 @@ final class HoldLaws implements Scan.Regulator {
         }
         if (s.action() != ControlSettings.Action.OUTLET) return refusal("LEVEL: OUTLET ACTION");
         var level = world.levelRead(sensor.key().host());
-        var valve = world.instrumentPipeReading(world.columnFeedValve(unit));
-        if (level == null || valve == null) return refusal("NO LEVEL BALANCE");
+        if (level == null) return refusal("NO LEVEL BALANCE");
         double height = s.unit() == Sensor.Unit.HEIGHT_PERCENT ? goal * reading.span() / 100 : goal;
         if (height > reading.span()) return refusal("TARGET OUT OF RANGE");
         boolean boot = boot();
@@ -253,14 +253,26 @@ final class HoldLaws implements Scan.Regulator {
         double volume = level.volume(boot, weight);
         // An empty vessel has nothing to give.
         if (!(volume > 0)) return Scan.Regulated.of(Signal.of(0, Dimension.NUMBER));
+        var valve = world.instrumentPipeReading(world.columnFeedValve(unit));
+        if (valve == null) return refusal("NO LEVEL BALANCE");
         // The valve's loop's law (level(...)) on mass: a preheater or a flash may stand between the vessel and the feed valve, so
         // a volume at the valve is not the volume that left the vessel. The target height at the vessel's own liquid density.
         double held = level.mass(boot, weight, world.model().molecularWeights());
         double asked = level(world.columnFeedValve(unit), held, held * level.volumeAt(boot, height) / volume,
                 Math.abs(valve.massFlow()), true, true);
         // The column's account stands between the plan and its valve: the plan at which the valve passes what is asked.
-        double plan = world.columnFeedPlan(unit, ControlLaw.flowFeed(asked, molarMass));
-        return Double.isNaN(plan) ? refusal("NO FEED DATA") : Scan.Regulated.of(Signal.of(plan, Dimension.NUMBER));
+        return columnFeed(asked, molarMass, moles -> world.columnFeedPlan(unit, moles));
+    }
+
+    /**
+     * The feed a column's level loop plans, mol/s: {@code plan} (NaN: the column has no cycle yet) of the mass flow {@code asked}, kg/s, over the
+     * feed's molar mass {@code molarMass}, kg/mol. No flow asked needs neither.
+     */
+    static Scan.Regulated columnFeed(double asked, double molarMass, java.util.function.DoubleUnaryOperator plan) {
+        if (asked > 0 && !(molarMass > 0)) return Scan.Regulated.refusal("NO FEED DATA", Dimension.NUMBER);
+        double feed = plan.applyAsDouble(asked > 0 ? ControlLaw.flowFeed(asked, molarMass) : 0);
+        if (Double.isNaN(feed) && !(asked > 0)) feed = 0;
+        return Double.isNaN(feed) ? Scan.Regulated.refusal("NO FEED DATA", Dimension.NUMBER) : Scan.Regulated.of(Signal.of(feed, Dimension.NUMBER));
     }
 
     /** Whether the loop's level sensor stands on a drum's boot: it counts the water ({@link LevelRead}). */
