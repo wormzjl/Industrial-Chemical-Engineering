@@ -2602,3 +2602,18 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 - **The longest solve is U-400's: 19.9 s** at tick 10,100, in the hydrogen outage. None went over the limit.
 - **The pump that does not prime itself** did not show in these runs. It stays open.
 - **Tests:** the picked ones against `8c7bf7e88`: 992, none failed; `LanguageFilesTest` and `UnitTextTest` left out.
+
+### With fault 100's change: aged U-400 faster, fresh U-400 held (2026-12-25, `a96ae69e6`)
+
+- **Aged (y8), passes:** last product 4,901 ticks after the sets, levels 6,401, hottest bed 407.3 °C, no stop, no hold, no solve over 5 s.
+- **Fresh (y7), held for good:** the reactor's network (48 nodes) at the first hydrogen, committed ticks 700 to 846, "Substep refinement exhausted". A second run (y9) held at tick 700 as well and was stopped there.
+- **The held job, replayed on both codes** (`tmp/p6/hold101/1.bin`, the game asked for 10 s, then 5 s):
+
+| Span, s | `af3039122`, before | `a96ae69e6`, with fault 100 |
+|---:|---|---|
+| 20, 10, 5 | solves, 1.5 to 3.0 s | fails |
+| 2 | solves | solves |
+| 1 | fails after 31 s | solves, 1.1 s |
+| 0.5 | solves in one step | solves in one step |
+
+- The state is hard for both: some 13 to 21 refused steps where it solves. The change moves which spans get through.
