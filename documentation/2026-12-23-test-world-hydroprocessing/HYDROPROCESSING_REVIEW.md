@@ -1141,7 +1141,6 @@ The runs used patched copies of the engine's classes under `tmp/p1/f12/`; `src` 
 - Measured on 1,782 points (300 to 460 K by 5, 1 to 54 bar by 1): 65 refused before, 0 after, all 65 oil and water, volumes within 8e-6 of their neighbours in pressure. The 1,717 others are equal to the bit. 41 % fewer evaluations.
 - **It rests on an assumption:** a gas that the held trial does not find within 1,000 points is not there. The other form damps the held trial so that it stays where a gas root exists; more code, not tried.
 
-
 ## P4r. U-300's plant in the game
 
 Branch `claude/hydro-p2a-u300-2b648c`. The whole diesel unit stands with its gas purifier, starts by itself and runs to the sheet's numbers. Faults 14, 16 and 18 are built here. With them the
@@ -2789,13 +2788,12 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 - **Tests** (`b70c3dc04`, affected since `20634e7b2`): 641 classes, 4,236 tests, none failed; 214 long tests are left out of the lane, `V3StripperStartTest` was up to date.
 - **Tried and left out:** a first step that fails at two sizes is tried once from a rate solve's flows in place of the carried ones. With fault 104 fixed it saves 43 % and 68 % of the evaluations of the two slices after the feed outage (tick 17,000: 9,015 to 5,148; tick 16,900: 19,045 to 6,102), which take 7 to 11 steps and are accepted. It is a further start for every network, for two slices that come through; open, the engine's.
 
-<<<<<<< HEAD
 ## The column test world on the merged code (2026-12-25, `143fdd11d`)
 
 - `review-test-world` passed: the vacuum column is up 660 ticks after the settings, the crude column 5,420.
 - `review-control-yard` failed once and passes now. The station's drawing was read one tick after the plant's settings, before the column's steam line had joined it. Yesterday the station was cabled 6 s later and read the whole plant.
   A player's open drawing completes itself: 99 ticks after opening, one publication of the engine. The test now waits for the finished drawing.
-=======
+
 ## The last runs of the reaction test world on the merged code (2026-12-25, `b70c3dc04`)
 
 | Batch | Result |
@@ -2807,4 +2805,11 @@ Tests of fault 103 and the review's fixes (`20634e7b2`, affected since `e90449f1
 - **The limit of the build batch** (*measured*): all 40 networks rest at the end, each after 2 or 3 solves, so a unit's sum follows its number of networks (11, 8 and 16). The last stored pass, at a limit of 240, had 68, 134 and 193 solves, up to 76 of one network. Proposed, not made: a limit of 4 for each network.
 - **The overdrawn trace** (*measured*): at tick 28,900, in the calm after the last outage, R-501's effluent gave 9.85e-12 mol of compound 29 for 8.41e-12 held: 1.4e-12 mol booked as a mint. Run 13 had none; runs 10 and 12, before fault 103's fix, had the same compound.
 - **Cause** (*candidate*, from reading): `UnitCut.covers` leaves out a compound under `PortPlan.DUST` of the credit's moles, so `share` does not hold the line to the account for it, while `PortAccounts.take` reports an overdraft over `DUST` in moles. Between the two a trace is not held and is reported. Not fixed.
->>>>>>> claude/hydro-pc-column-6ddfbf
+
+## Fault 105: dust reported as an overdraft (2026-12-25)
+
+- **Expected:** `OVERDRAWN` says that an outlet gave more than its account held. What rounds away is no overdraft.
+- **Instead:** U-500's run 14 logged one for 1.4e-12 mol of a trace, one part in 1e15 of R-501's effluent.
+- **Cause** (*read*): a plan leaves a compound aside under 1e-12 of the stream's moles (`UnitCut.covers`), so a line may stand off the account by it; the report (`PortAccounts.take`) began at 1e-12 mol, whatever the stream.
+- **Fix:** the report begins at 1e-12 of the moles given, of 1 mol at the least. The moles are booked as a mint as before, to the last digit; only the log line goes.
+- **Test:** `PortAccountsTest.theDustOfALargeStreamIsNoOverdraw`.
