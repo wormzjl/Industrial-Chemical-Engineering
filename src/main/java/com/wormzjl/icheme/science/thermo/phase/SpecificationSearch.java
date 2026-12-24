@@ -825,7 +825,8 @@ final class SpecificationSearch {
      * {@code innerLooseness} in {@code ln V} (the nested search's inexact solves far from the answer) or at the
      * specification. A step of {@code V(P)} is the volume jump between the bracket's ends (owner decision
      * D40 A): a pure coexistence, a crystal's step, a binary's three-phase pressure,
-     * each answered from the volume balance, or a typed failure.
+     * a phase that melts or boils beside others (the lever rule, {@link BalanceSteps#leverVolume}), each answered from the
+     * volume balance, or a typed failure.
      */
     private int innerUv(double t, double v, PhaseCompetition competition, Workspace w) {
         BracketSearch s = w.inner;
@@ -984,6 +985,8 @@ final class SpecificationSearch {
         }
         // Not closed yet: the search goes on (the step is not where the volume lies).
         if (!closed) return INNER_BELOW;
+        EquilibriumResult lever = balanceSteps.leverVolume(s, t, v, competition, w);
+        if (lever != null) return found(lever, true, w);
         w.innerFailure = crystalStepType(crystalStep) + "the specified volume " + v + " m3 lies in a step of V(P) at " + t
                 + " K between " + DeterministicMath.exp(s.lower) + " and " + DeterministicMath.exp(s.upper)
                 + " Pa: no state of the model has it";

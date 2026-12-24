@@ -234,7 +234,7 @@ final class ThreeSlotFlash {
      */
     private boolean slotSubstitution(double t, Feed material, Workspace w) {
         Slots s = w.slots;
-        boolean hasPrevious = false, newtonTried = false;
+        boolean hasPrevious = false, newtonTried = false, swings = false;
         int plainSteps = 0, steps = 0;
         w.lambda = 0.0;
         while (true) {
@@ -304,7 +304,7 @@ final class ThreeSlotFlash {
             }
             plainSteps++;
             boolean extrapolated = false;
-            if (hasPrevious && plainSteps >= settings.accelerationCycle()) {
+            if (hasPrevious && (plainSteps >= settings.accelerationCycle() || swings)) {
                 double numerator = 0.0, denominator = 0.0;
                 for (int k = 0; k < SLOT_COUNT; k++) {
                     if (!s.watched[k]) continue;
@@ -316,7 +316,8 @@ final class ThreeSlotFlash {
                 }
                 double lambda = numerator / denominator;
                 w.lambda = lambda;
-                if (SubstitutionAcceleration.admissible(lambda)) {
+                swings |= SubstitutionAcceleration.undoes(lambda);
+                if (SubstitutionAcceleration.admissible(lambda) || SubstitutionAcceleration.undoes(lambda)) {
                     double factor = SubstitutionAcceleration.factor(lambda);
                     double scale = SubstitutionAcceleration.scale(change, factor);
                     for (int k = 0; k < SLOT_COUNT; k++) {

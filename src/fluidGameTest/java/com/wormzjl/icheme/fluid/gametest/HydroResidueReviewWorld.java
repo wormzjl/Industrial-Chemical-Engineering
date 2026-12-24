@@ -224,6 +224,11 @@ public final class HydroResidueReviewWorld {
             }
             rig.tools.paced();
             extremes();
+            // As every such unit is interlocked, the oil comes back only to a loop that gives the reactor its hydrogen.
+            if (phase == 2 && now >= next && !rig.oilAllowed()) {
+                next = now + 1;
+                if (now - begun > SETTLING) failure = "the hydrogen loop did not come back without oil: " + rig.status();
+            }
             if (now < next) {
                 if (now >= logged) {
                     logged = now + 100;

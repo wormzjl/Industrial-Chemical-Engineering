@@ -7,6 +7,12 @@ package com.wormzjl.icheme.science.thermo;
  * (the flash and the three-slot balance) share these pieces, each in its old operation order (S16 of batch
  * 2026-11-13-codebase-review).
  *
+ * <p>A negative ratio is a substitution that overshoots: at -1 each step undoes the last and it goes round between two
+ * points for ever, as a trial liquid of water, ammonia and hydrogen sulfide does, whose gases dissolve the better the less
+ * of them it holds (batch 2026-12-23-test-world-hydroprocessing, fault 34). The same series then takes a part of the last
+ * step back, half of it at -1 ({@link #undoes}), and from then on the
+ * ratio is measured at every step: a swing that grows is back within the steps of a cycle.</p>
+ *
  * <p>Two parts stay with their callers on purpose, because merging them would change results at the edges: the
  * stability test accepts the ratio when {@code denominator > 0 && numerator < denominator} (a quotient that rounds to
  * one is accepted there, refused by {@link #admissible}) and caps the added multiple itself
@@ -26,6 +32,14 @@ public final class SubstitutionAcceleration {
     /** The engine's acceptance of a ratio: strictly inside {@code (0, 1)} (false for NaN). */
     public static boolean admissible(double lambda) {
         return lambda > 0.0 && lambda < 1.0;
+    }
+
+    /** The ratio at and below which a step undoes so much of the last one that it is shortened by {@link #factor}. */
+    private static final double OSCILLATION = -0.5;
+
+    /** Whether the substitution goes back and forth: {@code lambda} at or below {@link #OSCILLATION} (false for NaN). */
+    public static boolean undoes(double lambda) {
+        return lambda <= OSCILLATION;
     }
 
     /**

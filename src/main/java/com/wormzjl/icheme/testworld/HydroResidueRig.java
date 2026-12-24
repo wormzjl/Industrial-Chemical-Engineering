@@ -292,8 +292,6 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
     /** The most the feed exchanger's bypass passes, kg/s: the effluent less a tenth, so the exchanger never stands dry. */
     static final double BYPASS_MOST = 31;
-    /** The bypass's range on all of the oil, kg/s: round the 24 to 25 that hold the set, 72 to 77 % of the effluent ({@link HydroUnitRig#narrow}). */
-    private static final double[] BYPASS_RANGE = {22, 28};
     /**
      * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the
      * built surface takes 76 % ({@link HydroResidueUnit#BYPASSES}), past a shell that then drops a kilopascal: wide open 0.15 m passes 46 %, 0.25 m
@@ -322,6 +320,8 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10, HALF_LOAD = 25;
     /** The feed's share the start runs the beds in at; the overhead drum's level P-402 starts at, percent. */
     static final double START_SHARE = .5, PUMP_START = 35;
+    /** The oil's shares between the start's half and all of it: an eighth of the feed a step. */
+    private static final double[] OIL_SHARES = {.625, .75, .875};
     /** The steps of the high-pressure loop and its reactor on all of the oil, let down to D-403 and D-404: all of the start but its last three. */
     public static final int LOOP_STEPS = 14;
     /** Online ticks a step may stand still. */
@@ -335,8 +335,6 @@ public final class HydroResidueRig extends HydroUnitRig {
      * leaves at 403 °C, the sheet's 406; at the sheet's inlet it would leave at 415 (sheet runs with E-402 at its surface, 2026-12-24).
      */
     private static final double WARM_HYDROGEN = 4;
-    /** The same on 1,000 h old catalyst, whose hotter effluent warms the hydrogen to 358 °C as the unit starts: 4 K lower ran a bed to 422 °C (measured 2026-12-24). At 8 K the sheet has 406 °C and removes 97 % of the sulfur. */
-    private static final double WARM_HYDROGEN_AGED = 8;
     /**
      * What the heater's set rises once fresh catalyst has its first coke, K. That coke comes in the first hours: by the end of the start the
      * hottest bed has fallen from 405 to 391 °C and the vanadium removed to 70 % (measured 2026-12-24). Later coke is slow, and the 1,000 h
@@ -346,7 +344,7 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** The oil's temperature into the reactor, K, and the make-up's set, kg/s, for the catalyst's age. */
     public double inlet() {
-        return aged ? COKED_INLET - WARM_HYDROGEN_AGED : REACTOR_INLET - WARM_HYDROGEN;
+        return (aged ? COKED_INLET : REACTOR_INLET) - WARM_HYDROGEN;
     }
 
     double makeupKilograms() {
@@ -459,10 +457,15 @@ public final class HydroResidueRig extends HydroUnitRig {
             cascades(true);
         }, () -> temperature(CHARGE) >= inlet() - WITHIN && cycle(REACTOR) != null && cycle(REACTOR).converting() && temperature("feed 2") >= FEED_PREHEAT - HALF_LOAD,
                 this::status, () -> temperature("feed 2"), PATIENCE));
+        // More oil cools the feed exchanger first and warms it later. Raised in one jump the bypass's loop shut on the dip and came back too late: a bed ran to 438 °C.
+        for (double share : OIL_SHARES)
+            out.add(new HydroUnitStart.Step("oil to " + Math.round(100 * share) + " %", () -> drive(CHARGE_PUMP, share * FEED_VOLUME, true),
+                    () -> charged() >= REACHED * share * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
                 () -> charged() >= REACHED * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
         // Steam strips oil: let into the empty flash drum it would only fill it, and A-402 and D-406 behind it, with water.
-        out.add(new HydroUnitStart.Step("oil in D-405", () -> narrow(BYPASS, BYPASS_RANGE[0], BYPASS_RANGE[1]), () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
+        out.add(new HydroUnitStart.Step("oil in D-405", () -> {
+        }, () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
         out.add(new HydroUnitStart.Step("steam to D-405, oil in D-406", () -> flow(STEAM, STEAM_KILOGRAMS), () -> levelPercent(OVERHEAD_DRUM, false) >= PUMP_START, this::status,
                 () -> levelPercent(OVERHEAD_DRUM, false), PATIENCE));
         if (!aged) out.add(new HydroUnitStart.Step("heater up for the catalyst's first coke", () -> tools.fire(unit(HEATER), inlet() + FIRST_COKE),
@@ -478,6 +481,11 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** Drum {@code tag}'s level set, percent of its body's height. */
     private static double set(String tag) {
         return tag.equals(COLD_SEPARATOR) ? COLD_LEVEL : LEVEL;
+    }
+
+    /** Whether the reactor may take oil: K-401 on its flow and the hydrogen nozzle at its own. Oil on a bed without hydrogen turns to coke. */
+    public boolean oilAllowed() {
+        return driven(COMPRESSOR) >= REACHED * RECYCLE_VOLUME && hydrogenIn() >= REACHED * REACHED * streams.get(HYDROGEN).mass();
     }
 
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
