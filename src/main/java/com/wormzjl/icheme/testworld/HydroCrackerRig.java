@@ -437,11 +437,12 @@ public final class HydroCrackerRig extends HydroUnitRig {
      * What works the make-up. All of it enters the cracking loop, and the treating loop lives on that loop's surplus through V-503. So the
      * make-up does not hold D-503, whose bleed it would shut, but D-501, at 130.8 bar: X-501 takes gas from 130.5, the purge opens at 131. A treating loop
      * short of gas asks for more, D-503 rises to its 142 bar, and V-503 passes the rest on. With the purge shut the unit uses 0.97 of the sheet's make-up.
-     * The most, kg/s, fills the two empty loops, 243 and 597 kg of hydrogen: 35 m/s in its 0.1 m line at 152 bar.
-     * Estimated, for the first run to correct: the treating loop takes up 3.3 kg a bar and holds 60 s of K-501's flow outside D-501.
+     * The most, kg/s, fills the two empty loops, some 1,700 kg of hydrogen, 590 of it in D-501 and 240 in D-503: 35 m/s in its 0.1 m line at 152 bar.
+     * The treating loop holds 150 s of K-501's flow outside D-501, some 300 kg in X-501, R-501 and the lines (measured; at the 60 s first estimated the loop
+     * stood short of gas for 1,700 ticks with D-501 at its pressure). It takes up some 3.3 kg a bar (estimated).
      */
     ControlExamples.Makeup makeup() {
-        return new ControlExamples.Makeup(.97 * makeupKilograms(), MAKEUP_MOST, 130.8e5, 3.3e-5, TREATER_VOLUME, 9.2, 60, 60);
+        return new ControlExamples.Makeup(.97 * makeupKilograms(), MAKEUP_MOST, 130.8e5, 3.3e-5, TREATER_VOLUME, 9.2, 150, 60);
     }
 
     private static final double MAKEUP_MOST = 3;
@@ -649,7 +650,7 @@ public final class HydroCrackerRig extends HydroUnitRig {
         for (var stream : outlets()) out.append(String.format(Locale.ROOT, " %s %.4f", stream.toLowerCase(Locale.ROOT), crossing(stream)));
         var page = plant.world.view(tools.fluidId(unit(PURIFIER)));
         if (page != null && page.purifier() != null) out.append(String.format(Locale.ROOT, "; X-501 line %.2f bar %s feed %.3f product %.3f off gas %.4f", linePressure(RECYCLE) / 1e5, page.status(), page.purifier().feed(), page.purifier().product(), page.purifier().offGas()));
-        return out.toString();
+        return out.append("; ").append(hydrogen(List.of(TREATER, CRACKER, PURIFIER), List.of(TREATER_SEPARATOR, CRACKER_SEPARATOR))).toString();
     }
 
     /** Every stream that leaves the unit, by its name. */
