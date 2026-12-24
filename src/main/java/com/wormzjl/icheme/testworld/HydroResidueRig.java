@@ -290,8 +290,11 @@ public final class HydroResidueRig extends HydroUnitRig {
     private long standsSince = Long.MAX_VALUE;
     /** What the drives hold at suction, m³/s: the sheet's 31.97 kg/s of residue at 473 K, its 950 mol/s of purified gas at 318 K and {@link #PRODUCT_PRESSURE}, its 4.10 kg/s of distillate. */
     static final double FEED_VOLUME = .03656, RECYCLE_VOLUME = .1980, DISTILLATE_VOLUME = .00469;
-    /** The most the feed exchanger's bypass passes, kg/s: the effluent less a tenth, so the exchanger never stands dry. */
-    static final double BYPASS_MOST = 31;
+    /**
+     * The most the feed exchanger's bypass is asked for, kg/s: what its valve passes wide open, 27 to 29 (measured). Fresh catalyst takes 24.6
+     * and 1,000 h old 26.4. Asked for 31, the loop had to come back through 3 kg/s that move nothing, and feed 2 stood 16 K low for 4,000 ticks.
+     */
+    static final double BYPASS_MOST = 27;
     /**
      * The bypass's bore, m, over the sheet's 0.15, which is sized for the sheet's fixed 40 % of the effluent. Holding the oil at its set on the
      * built surface takes 76 % ({@link HydroResidueUnit#BYPASSES}), past a shell that then drops a kilopascal: wide open 0.15 m passes 46 %, 0.25 m
@@ -320,8 +323,12 @@ public final class HydroResidueRig extends HydroUnitRig {
     static final double REACHED = .95, GAS_LIMIT = 503.15, WITHIN = 10, HALF_LOAD = 25;
     /** The feed's share the start runs the beds in at; the overhead drum's level P-402 starts at, percent. */
     static final double START_SHARE = .5, PUMP_START = 35;
-    /** The oil's shares between the start's half and all of it: an eighth of the feed a step. */
-    private static final double[] OIL_SHARES = {.625, .75, .875};
+    /** The oil's shares on the way up, an eighth of the feed a step, and the bypass's flow on hand at each, kg/s: what holds feed 2 near its set (measured). */
+    private static final double[] OIL_SHARES = {START_SHARE, .625, .75, .875, 1}, HAND_BYPASS = {4, 14.5, 19, 21.5, 24.6};
+    /** Online ticks feed 2 and the charge stay in range before the start goes on, and those the loop may take to bring feed 2 to its set. */
+    private static final int STANDING = 600, SETTLING = 24000;
+    /** The last tick feed 2 or the charge was out of range. */
+    private long swung;
     /** The steps of the high-pressure loop and its reactor on all of the oil, let down to D-403 and D-404: all of the start but its last three. */
     public static final int LOOP_STEPS = 14;
     /** Online ticks a step may stand still. */
@@ -456,15 +463,24 @@ public final class HydroResidueRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("heater at its set, the reactor converting, the feed exchanger warm", () -> {
             tools.fire(unit(HEATER), inlet());
             supply(FUEL, true);
+            flow(BYPASS, HAND_BYPASS[0]);
+            swung = plant.world.onlineTick();
+        }, () -> feedStands(HALF_LOAD) && cycle(REACTOR) != null && cycle(REACTOR).converting(), this::status, () -> temperature("feed 2"), PATIENCE));
+        // More oil cools the feed exchanger for some 600 ticks and warms it after. The bypass's loop took each dip for its own answer, shut the bypass
+        // and came back too late: beds ran to 421 to 438 °C. So the bypass is on hand on the way up, as an operator has it.
+        for (int i = 1; i < OIL_SHARES.length; i++) {
+            double share = OIL_SHARES[i], bypass = HAND_BYPASS[i];
+            out.add(new HydroUnitStart.Step(share == 1 ? "all of the oil" : "oil to " + Math.round(100 * share) + " %", () -> {
+                swung = plant.world.onlineTick();
+                flow(BYPASS, bypass);
+                drive(CHARGE_PUMP, share * FEED_VOLUME, true);
+            }, () -> feedStands(HALF_LOAD) && charged() >= REACHED * share * feed(), this::status, this::charged, PATIENCE));
+        }
+        // It takes over where the valve stands.
+        out.add(new HydroUnitStart.Step("the bypass's loop on, feed 2 at its set", () -> {
+            swung = plant.world.onlineTick();
             cascades(true);
-        }, () -> temperature(CHARGE) >= inlet() - WITHIN && cycle(REACTOR) != null && cycle(REACTOR).converting() && temperature("feed 2") >= FEED_PREHEAT - HALF_LOAD,
-                this::status, () -> temperature("feed 2"), PATIENCE));
-        // More oil cools the feed exchanger first and warms it later. Raised in one jump the bypass's loop shut on the dip and came back too late: a bed ran to 438 °C.
-        for (double share : OIL_SHARES)
-            out.add(new HydroUnitStart.Step("oil to " + Math.round(100 * share) + " %", () -> drive(CHARGE_PUMP, share * FEED_VOLUME, true),
-                    () -> charged() >= REACHED * share * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
-        out.add(new HydroUnitStart.Step("all of the oil", () -> drive(CHARGE_PUMP, FEED_VOLUME, true),
-                () -> charged() >= REACHED * feed() && temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= WITHIN, this::status, this::charged, PATIENCE));
+        }, () -> feedStands(WITHIN), this::status, null, SETTLING));
         // Steam strips oil: let into the empty flash drum it would only fill it, and A-402 and D-406 behind it, with water.
         out.add(new HydroUnitStart.Step("oil in D-405", () -> {
         }, () -> levelPercent(STEAM_FLASH, false) >= PUMP_START, this::status, () -> levelPercent(STEAM_FLASH, false) + levelPercent(HOT_SEPARATOR, false), PATIENCE));
@@ -488,6 +504,13 @@ public final class HydroResidueRig extends HydroUnitRig {
     /** Whether the reactor may take oil: K-401 on its flow and the hydrogen nozzle at its own. Oil on a bed without hydrogen turns to coke. */
     public boolean oilAllowed() {
         return driven(COMPRESSOR) >= REACHED * RECYCLE_VOLUME && hydrogenIn() >= REACHED * REACHED * streams.get(HYDROGEN).mass();
+    }
+
+    /** Whether feed 2 has stood within {@code within} K of its set, the charge at its own, for {@link #STANDING} ticks; asked every tick. */
+    private boolean feedStands(double within) {
+        long now = plant.world.onlineTick();
+        if (!(temperature(CHARGE) >= inlet() - WITHIN && Math.abs(temperature("feed 2") - FEED_PREHEAT) <= within)) swung = now;
+        return now - swung >= STANDING;
     }
 
     /** Whether drum {@code tag}'s body stands within a tenth of its level's set. */
