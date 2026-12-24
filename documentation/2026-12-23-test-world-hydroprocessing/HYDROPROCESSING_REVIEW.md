@@ -1225,7 +1225,27 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 - **Tests:** `SearchLawTest` (12, five new: a late process settles, rests, takes a load step and a new target; a target out of reach; new limits; a new action; AUTO),
   `ProgramRunTest.aHoldSavedWithThreeCellsKeepsItsOutput`, `ControlDueTest`. The Java and the bench's law give the same 60,000 outputs bit for bit.
 - **Picks** since `39bfb9c19` (without the two language classes): 1,741 tests, 2 failed, both red before it (`CoupledSetsTest`, `CondensingSteamTest`).
-- **To do:** U-400's quench loops back on their full range, and the yard's cascade (`control-example-5`), both in the game.
+- **The yard's cascade in the game** (`control-example-5`, passes; it failed with the old law): 52.5 C asked. The loop moves 8 times in 3,300 ticks, stands within 1.05 K from tick 2,842 and
+  0.1 K off at the end. It learns the gain (-6 to -20 K per kg/s) and a quiet time of 20 s, and at first overshoots twice, by 3.1 and 2.3 K.
+- **To do:** U-400's quench loops back on their full range.
+
+## Fault 29, fixed: a drum whose water freezes had no state
+- **Is 272.6 K a real state?** Yes, for a drum that is let down; no, for one in operation (45 C). Hydrogen let down from 145 to 81 bar cools from 45 C to some 269 K by its own
+  expansion. The drum's water warms it and starts to freeze. From then on water and ice stand together, on water's melting line: 272.56 K at 81 bar. The drum had no wall that
+  gives heat, so this is what the model must show. No log of that run was kept; the pair of numbers is the evidence. U-300's first loops met the same failure at 19 bar and 273.019 K,
+  with a cooler that then gave gas at -94 C (a rig fault, cured before).
+- **What the code did (measured):** the search for a drum's state asks, at each temperature, for the pressure that gives its volume. On the melting line one temperature has one pressure,
+  and the volume steps there from the ice's to the water's. The state is a mix of both; the search called it "no state of the model". The enthalpy and the energy
+  searches already answer such a step by the lever rule; the volume search did not.
+- **Two more on the same path:** (1) freezing 5 % of the water moves the temperature by 3e-5 K, so the energy search ends between two states with the same phases and different ice, and refused them. (2) A trial gas
+  that still holds the water about to freeze lies past the steam correction's reach; its balance volume is negative and ended the whole search, at 19 bar from 200 to 224 K and from 248 to 266 K.
+- **Built** (`8a55b9a0a`): `BalanceSteps.leverVolume`; the lever also mixes ends that differ in their amounts alone; the positive volume is asked of an answer's phases (`PhaseAmounts`), no longer
+  of every trial (`PhaseState.setShare`). No rule for ice, water or a drum.
+- **Tests:** `MeltingLineVesselTest`: four drums (81 bar; the same sour; the same with oil; 19 bar) chilled in 19 steps until 95 % of the water is ice; the plain ones move by less than 0.05 K. The drum is full, the water kept.
+- **Moved reference:** 1 of 429 lines of the engine digest, a synthetic liquid pair's UV: 110.00000000001035 K to 110.00000000001761 K, 27 % fewer evaluations (33,857 to 24,688).
+- **Not changed:** the drum counts its ice with the ice record's constants, the search with the engine's crystal: 1.7 % apart in the ice formed. It was so before.
+- **Picks** since `44d1624d5`: 1,040 names, 2 failed, both red before (`CoupledSetsTest`, `CondensingSteamTest`).
+- Fault 30 is another cause (the bound on a trace amount), not touched here.
 
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
