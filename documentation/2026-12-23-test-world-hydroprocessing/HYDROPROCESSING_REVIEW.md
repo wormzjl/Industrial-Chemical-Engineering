@@ -2065,11 +2065,14 @@ All nine were read again in the code and are true; one needs a word: the steam's
 
 **The oil interlock** (`HydroUnitRig.interlock`, `interlocked`)
 - **Form:** one controller box on the feed pump's drive, with a handle on its run alone. The flow the pump holds stays the drive's own set, so there is one box and one handle on the motor. A flowmeter on the clear pipe nearest the reactor hydrogen line's start gives the flow.
-- **Law:** under its least flow for 60 s of process (300 ticks at factor 4) the pump stops; after 120 s of enough it runs again by itself. The start arms it at the first oil, so the pump stands those 600 ticks once in every start.
-- **Its least flow is 90 % of the sheet's, not 95 %.** U-300's hydrogen stands at 0.477 kg/s for some 1,000 ticks of the start, while D-301 is still warm: 94.7 % of the sheet's 0.503. At 95 % the box took the oil off twice in that start (measured). At 90 % it does not trip.
+- **Law:** under 90 % of the sheet's flow for 60 s of process (300 ticks at factor 4) the pump stops, under half of it after 20 s, one cycle of the controller; after 120 s of enough it runs again by itself. The start arms it at the first oil, so the pump stands those 600 ticks once in every start.
+- **The mark for a short flow is 90 %, not 95 %.** U-300's hydrogen stands at 0.477 kg/s for some 1,000 ticks of the start, while D-301 is still warm: 94.7 % of the sheet's 0.503. At 95 % the box took the oil off twice in that start (measured). At 90 % it does not trip.
   Both reviews now fail if the oil goes off before an outage.
-- **It trips when it must:** K-401 stopped at full oil, the oil goes off 401 ticks later, with nothing but the plant's own box (`review-hydro-residue-loop`, its new last part).
-- **Open: the hottest bed reaches 476 °C in those ticks.** With K-401 gone the quench is gone at once, while the oil runs on. The unit's limit is 420 °C. A real unit cuts the oil at the compressor's trip and does not wait for the flow. A second condition on K-401's run would do that here.
+- **The mark for a flow that is gone is half.** A stopped compressor gives the reactor no hydrogen from the next cycle on. After the arming no stored run went near half without that: 94.7 % in U-300's start, 81 % in its feed outage, 101 % in U-400's starts, 104 % after its outage.
+  The one cycle of delay is needed: when a trip's oil comes back at full rate, U-300's inlets give 16 to 17 % of their hydrogen for one cycle and 97 % or more in the next (two returns, measured). Without the delay the box would trip again at each return.
+- **It trips when it must:** K-401 stopped at full oil, the oil goes off 301 ticks later (401 with the 60 s alone), with nothing but the plant's own box (`review-hydro-residue-loop`, its new last part).
+- **The hottest bed still reads 476 °C, for two cycles where it was three.** No interlock can lower it: a bed holds no heat in this model (`catalyst.md`), so the first cycle without the recycle gas shows the temperature a bed would come to in the end.
+  A real bed warms slowly. R-401 has some 170 t of catalyst, and 32 kg/s of oil carry some 96 kW/K: toward 76 K more it moves some 0.04 K a second, 2 to 3 K before the oil is off (calculated, with 1 kJ/(kg K) for the catalyst and 3 for the oil).
 
 **The waiting units' load** (solves in the first 4,800 ticks of U-300's start)
 
@@ -2097,7 +2100,7 @@ Their intervals differ in length, so they never certify (fault 39, read from `ce
 
 U-300's column before is a run of the batch head `e66211236` on the same day. In the outages neither unit's interlock tripped.
 U-400's column before is its last run before the batch head was merged (`1269e0c54`); why the bed is 7 °C hotter after the oil's return was not traced.
-`review-reaction-build` passes: 25, 36 and 49 sockets, none unbound. Picks since `e66211236`: 622 classes, all pass.
+`review-reaction-build` passes: 25, 36 and 49 sockets, none unbound. Picks since `e66211236`: 622 classes, all pass; with the second mark, since `2f8bfcce8`: 41, all pass (`ControlExamplesTest` has the program's cases).
 
 **Not run:** U-500, whose rig has no interlock yet; the starts of all three units together; the messages as a player sees them.
 

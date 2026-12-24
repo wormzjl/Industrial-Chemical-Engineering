@@ -362,7 +362,7 @@ public final class HydroDieselRig extends HydroUnitRig {
         out.add(new HydroUnitStart.Step("half the oil through the beds", () -> {
             supply(HydroUnit.FEED, true);
             drive(HydroUnit.CHARGE_PUMP, HydroUnit.START_SHARE * FEED_VOLUME, true);
-            interlocked(HydroUnit.CHARGE_PUMP, HydroResidueRig.HYDROGEN_SHARE * streams.get(HydroUnit.HYDROGEN).mass());
+            interlocked(HydroUnit.CHARGE_PUMP, streams.get(HydroUnit.HYDROGEN).mass());
         }, () -> charged() >= REACHED * HydroUnit.START_SHARE * feed(), this::status, this::charged, PATIENCE));
         out.add(new HydroUnitStart.Step("heater at 335 C, the reactor converting, the exchanger at its duty", () -> {
             tools.fire(unit(HydroUnit.HEATER), HydroUnit.REACTOR_INLET);

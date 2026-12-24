@@ -93,8 +93,8 @@ public final class HydroResidueReviewWorld {
      * give them: the oil of the start washes out of D-401, D-403 and D-405 in turn.
      */
     private static final int REPORT = 600, OUTAGE = 1200, REPORTS = 3, SETTLING = 24000, HELD_LIMIT = 600;
-    /** Online ticks the plant's box may take to stop the oil once K-401 stands: the 300 it waits, and the cycles that read and act. How far the feed's rate may lie from the sheet's. */
-    private static final int INTERLOCK = 900;
+    /** Online ticks the plant's box may take to stop the oil once K-401 stands: one cycle it waits, and those that read, act and pass it on. How far the feed's rate may lie from the sheet's. */
+    private static final int INTERLOCK = 400;
     private static final double FEED_BAND = .05;
     /** The most a bed may reach and the most D-401 may, K: 420 C, and its design's 340 C. The most a low-pressure separator may, Pa. */
     private static final double BED_LIMIT = 693.15, HOT_LIMIT = 613.15, DRUM_LIMIT = 8e5;
