@@ -335,6 +335,8 @@ public final class HydroResidueRig extends HydroUnitRig {
      * leaves at 403 °C, the sheet's 406; at the sheet's inlet it would leave at 415 (sheet runs with E-402 at its surface, 2026-12-24).
      */
     private static final double WARM_HYDROGEN = 4;
+    /** The same on 1,000 h old catalyst, whose hotter effluent warms the hydrogen to 358 °C as the unit starts: 4 K lower ran a bed to 422 °C (measured 2026-12-24). At 8 K the sheet has 406 °C and removes 97 % of the sulfur. */
+    private static final double WARM_HYDROGEN_AGED = 8;
     /**
      * What the heater's set rises once fresh catalyst has its first coke, K. That coke comes in the first hours: by the end of the start the
      * hottest bed has fallen from 405 to 391 °C and the vanadium removed to 70 % (measured 2026-12-24). Later coke is slow, and the 1,000 h
@@ -344,7 +346,7 @@ public final class HydroResidueRig extends HydroUnitRig {
 
     /** The oil's temperature into the reactor, K, and the make-up's set, kg/s, for the catalyst's age. */
     public double inlet() {
-        return (aged ? COKED_INLET : REACTOR_INLET) - WARM_HYDROGEN;
+        return aged ? COKED_INLET - WARM_HYDROGEN_AGED : REACTOR_INLET - WARM_HYDROGEN;
     }
 
     double makeupKilograms() {
