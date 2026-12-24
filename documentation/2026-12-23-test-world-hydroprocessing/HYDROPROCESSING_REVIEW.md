@@ -690,6 +690,15 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 - What only such a source could have reached keeps the state it was built with, a placeholder. The dead end's pressure was cured before (`272a67929`).
 - **Test:** `CoupledSetsTest.aDeadBranchHoldsNothingFromBehindAShutValve`, a small network with the valve laid both ways; it failed before (0 hydrogen in the branch). 768 picked classes pass, no reference moved.
 
+### Fault 24's second half, gone: a running network filled anew at the wrong pressures
+
+- **Found first:** U-500's gas loop, compiled anew at K-501's first step, was filled up to 135.7 bar from the pressures it had just run at, and 19.6 s of process had no answer within 4 million checks.
+- **Now** (the same save, on `6040ecc2f`): the furthest fitting stands 0.73 bar from its last pressure; 19.6 s take 5 steps, 2 refused, 0.38 million checks. At R-501's first oil: 4 steps, none refused, 0.46 million; there one line stands
+  25 bar from what it last ran at, and the slices take it back.
+- Cured by the balance's own fixes above (sets apart, dead ends stated, a line that moves as one, the fill down the flow) and the last walls. No last pressure is handed to the fill.
+- **Open, no case today:** the compile counts its own fittings anew at each compile, and a save holds those numbers. After a load and an edit an island can count as new once, so its fittings are filled and not carried. It becomes a case when such
+  a fill does harm; stable numbers need state format 59.
+
 ### Fault 33, fixed: V-501's first oil into the empty D-502
 
 - **The parent's numbers, checked on the case:** 0.2 s of process, 36 balances, 69 rounds, 236 sweeps, 1,702 flashes. 3.25 of its 4.6 million checks were those flashes, and 2.62 of them were 40 flashes that found no answer, 56,000 to 82,000 each.
@@ -1245,6 +1254,22 @@ withdrawn) both upsets pass at once.
 - Cause (read, and a small case, `MintContents`): `PassiveNetwork.mintJunctions` sizes a junction from the balance's state and gives it no contents, so it holds its compounds' default ones. A supply of crude at 150 ppm fills its two
   fittings at 15,000.
 - It explains the 22 ppm after the wash water's return with K+R. There is one more rise at tick 56,100 of this run, with no edit of the review; not traced.
+- **Gone** (measured, `review-hydro-diesel` whole on `6040ecc2f`: fault 15's second half, the seeds that stop at shut lines, fitting volumes). Wash water off for 1,200 ticks and back: D-301's oil falls from 0.36 to 0.12 ppm of sulfur all the
+  way through (229 and 386 ppm before), the diesel from 5.95 to 0.82 ppm, D-301 no lower than 46.86 bar, K-301 at its flow. The run passes: no network held, closure 1.5e-7.
+  The feed's outage before it still puts 1,466 ppm of real slip into R-301's effluent at the oil's return.
+
+| U-300, whole unit | Last (fault 20 in) | `6040ecc2f`, with form V |
+|---|---|---|
+| Start, ticks | 28,662 | 22,962 |
+| Hottest bed at any time | 324 °C | 320 °C |
+| Feed off 1,200 ticks: D-301 lowest | 46.50 bar | 46.50 bar |
+| K-301 at 98 % of its flow, ticks after the return | 614 | 84 |
+| Make-up at most | 0.216 kg/s, its limit | 0.201 kg/s |
+| Diesel's highest sulfur; over 10 ppm | 1,719 ppm; 16,800 ticks | 112 ppm; 12,700 ticks |
+| Wash water off 1,200 ticks: D-301 lowest | 46.50 bar | 46.86 bar |
+| Diesel's highest sulfur then | 578 ppm | 5.95 ppm |
+
+  Between the two runs lie all the fixes of this batch since; no single one is measured here.
 
 **The wash water's upset on the two forms of fault 9** (whole unit before X-301 and before faults 16 and 18, factor 4)
 
@@ -1641,7 +1666,8 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 ## P6, second item: both of U-500's loops run with R-502 on oil
 
 **Passed** (`review-hydro-cracker-loops`, fresh catalyst, without T-501; no scratch change in the engine): the start ends by itself at tick 35,888, and three reports of 600 ticks in a row miss no mark. No network was held.
-The run before it, on `92f7b4c84`, passed too.
+Passed again on the merged engine `6040ecc2f` (fitting volumes, fault 9's form V; the seeds that stop at shut lines): start done at tick 35,188, three clean reports in a row after a first one at 43.2 %, then 50.1 % conversion, 0.61 ppm of
+nitrogen, beds at most 403 °C, closure 5e-12, the same solves at rest, no network held.
 
 | | Mark | Last report (tick 37,688) |
 |---|---|---|
@@ -1672,7 +1698,8 @@ D-501 got 14 kg/s of it: the boot drained up to 19 kg/s, D-501 lost 0.5 bar, X-5
 gas. Through the same step D-501 stays at 131.01 bar and the boot at 1.79 kg/s.
 
 **Open**
-- **R-502's first oil is a slow slice:** 4.85 million checks for 3.8 s, 9 steps and 6 refused. It passed the 45 s limit in one run of three and went on after one hold. Case: the shared notes, `r502-first-oil/NOTE.md`.
+- **R-502's first oil is a slow slice:** 4.85 million checks for 3.8 s, 9 steps and 6 refused. It passed the 45 s limit in one run and went on after one hold. Case: the shared notes, `r502-first-oil/NOTE.md`.
+  Replayed with form V: 4.61 million checks, 9 steps and 5 refused, so V does not change it. The three runs since the one that held did not hold there.
 - Not run: T-501 on the cracked oil, P-502's outage, aged catalyst.
 
 ### Fault 25, built (`ControlConstraints`): an inlet that asks for more than comes
