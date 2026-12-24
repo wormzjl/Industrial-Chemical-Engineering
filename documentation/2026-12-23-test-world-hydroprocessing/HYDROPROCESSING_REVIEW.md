@@ -681,6 +681,15 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
   those looked at are at 1e-5 of their largest flow, on lines that carry almost nothing.
 - The rule that shifts a set only stated flows feed stays: without it 551 of 2,000 such sets do not end, with it 244.
 
+### Fault 24's first half, fixed: a shut line fed the seeds
+
+- **Expected:** U-500's dead branch behind D-501 holds D-501's hydrogen. **Found:** the fill seeded it with liquid water. The 140 bar wash water stood behind a valve set to 0, and the seeds' sweep asked only whether a line was there.
+  A dead branch has no flow, so it keeps what it is seeded with.
+- **Form:** nothing comes through a shut line, neither from the supplier at its end nor from the next fitting. "Shut" is one statement (`DeviceModes.shut`): a cutoff both ways, a mover at no speed, a flow valve set to nothing. The start modes read the
+  same rule. What depends on the fluid (a vapour-locked pump, a pressure valve) is decided after the seeds and does not count here. A pump's suction line is seeded as before.
+- What only such a source could have reached keeps the state it was built with, a placeholder. The dead end's pressure was cured before (`272a67929`).
+- **Test:** `CoupledSetsTest.aDeadBranchHoldsNothingFromBehindAShutValve`, a small network with the valve laid both ways; it failed before (0 hydrogen in the branch). 768 picked classes pass, no reference moved.
+
 ### Fault 33, fixed: V-501's first oil into the empty D-502
 
 - **The parent's numbers, checked on the case:** 0.2 s of process, 36 balances, 69 rounds, 236 sweeps, 1,702 flashes. 3.25 of its 4.6 million checks were those flashes, and 2.62 of them were 40 flashes that found no answer, 56,000 to 82,000 each.
@@ -1654,6 +1663,7 @@ gas. Through the same step D-501 stays at 131.01 bar and the boot at 1.79 kg/s.
 - **After:** the 9 nodes solve in one step, none refused, at every speed from 0.007 to 0.4 m3/s. Test: `FlowControlTest.anInletThatAsksForMoreThanComesStandsOpen`.
 - **Limited to inlets** after its tests ran for the first time: the rule had also opened a unit's outlet port, which has an inlet's rank (two outlets feeding one inlet). `aMakeUpValveRegulatesBetweenUnitsPorts` states a new
   answer for a purifier that gives nothing: 0.054 kg/s of make-up for a quench that asks for 0.072 leaves the quench and the bed's inlet both open; before, the bed gave the rest.
+- `settled` and `undersupplied` read one walk over the rows (`walk`). With the product back over what both inlets ask for, both regulate again (tested at 2 and 5 kg/s for 1.44).
 
 ### What the start changed
 - "The purifier's product line at pressure" is no longer waited for. The line holds nothing until K-501 draws; what the step read was a placeholder.
