@@ -666,10 +666,41 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 - **Run D:** no hold to its end, tick 37,100. Its probe's last check is older than the shipped test's (the recycle's moles at a colder drum).
 - **A wrong fill:** lines filled at 1.2, 14 and 400 bar between supplies at 131 to 150 bar are right again after the first step of 0.2 s, none refused, for 1.5 to nine times the checks. That was so before this change too:
-  a small network recovers. So U-500's island holds for a reason these cases do not have; its save was not in the shared folder.
+  a small network recovers. U-500's case is the next section.
 - **`CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`** failed or passed with each form of the balance. Its drum holds a few grams; where one of their phases vanishes, a pass can stall and the next, smaller step passes it.
   The test now asks for no hold, at most four attempts more a second, the checks and conservation. The stall itself is open.
 - **Tests:** `OpeningValveTest`, two openings and the wrong fills. The affected classes since `272a67929`: 3,779 tests, all pass, no reference moved.
+
+### Fault 24's rest, fixed: a compressor's discharge line filled far under its receiver
+
+- **Expected:** U-500's K-502 sends 3.2 kg/s to R-502 at 145 bar. Its line stands at 145 bar and a little over. **Found (p2a-u300):** 20 to 50 bar after the edit that starts P-501; the first step passed 45 s and a bed reached 423 C.
+- **Cause (read, measured on their small case):** the compressor's flow does not answer to its discharge, and the reactor's shut inlet takes nothing under its own pressure. So nothing in the matrix says where the line stands,
+  the elimination met a zero pivot and gave no step, and one fitting at a time rose 1.3 kPa a sweep.
+- **Form:** a vanished pivot takes a small value: those fittings move as one, as far as the step's inflow lasts. A search that runs out of trials keeps the part it found good.
+- **Measured:** all 25 cases stand within 0.07 bar of the receiver, 2,910 checks for their first steps. U-500's network: 0.2 s in one step, 4.8 s in 2.5 million checks (45 s limit passed before). Random networks that do not end: 816, now 591;
+  those looked at are at 1e-5 of their largest flow, on lines that carry almost nothing.
+- The rule that shifts a set only stated flows feed stays: without it 551 of 2,000 such sets do not end, with it 244.
+
+### Fault 33, fixed: V-501's first oil into the empty D-502
+
+- **The parent's numbers, checked on the case:** 0.2 s of process, 36 balances, 69 rounds, 236 sweeps, 1,702 flashes. 3.25 of its 4.6 million checks were those flashes, and 2.62 of them were 40 flashes that found no answer, 56,000 to 82,000 each.
+- **Cause (measured):** the balance restates a fitting as it goes, but read the air cooler behind it on the curve of the stream it held before. It gave gas at 318 K with 212 kJ/kg too little, which put the search at 259 K, where the flash has no stable answer.
+  The stability test was not at fault, and stays.
+- **Form:** the balance's stream gets its own curve by the rule the step has for a composition that moved (`misreads`, one method for both). The fill goes down the flow, so each fitting mixes streams that are already right: two sweeps a round for up to nine.
+
+| V-501's let-down | Before | Now |
+|---|---|---|
+| Flashes in 0.2 s; their checks | 1,702; 3.25 M | 1,041; 0.32 M |
+| 0.2 s, all checks | 8.2 M, 3 steps; 4.6 M with the new balance | 1.57 M, 1 step |
+| 4.8 s | no answer in 20 M | 8.6 M, 21 steps, 17 refused |
+
+- The refused steps are the step's own, not the balance's. With hydro-pc-column's faults 29 and 34 in, p2a-u300 measured 13 refused and 4.2 M before this change; the two together are not measured.
+
+### The fill that stopped the server, fixed
+
+- **Case (p2a-u300):** nitrogen with wash water at 13.5 K and 131 bar has no answer, and the flash behind a heat side's curve stood outside the fill's `try`. No line there holds nitrogen: a fitting shows it before it is filled (read; not traced in the game).
+- **Form:** the fill goes down the flow, so it is not mixed from such a fitting; and a flash that is refused, curve or mixture, leaves the fitting as it is.
+- **Tests of these three:** `CoupledSetsTest` (the compressor's line at 4 receivers and 5 lengths, the fill both ways round), `MovingInletCurveTest` (the balance's side, the side with no curve). The affected classes since `e83fbe4bf`: 3,783 tests, all pass, no reference moved.
 
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.

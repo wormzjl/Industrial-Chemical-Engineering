@@ -794,8 +794,8 @@ final class BalanceStart {
         }
         /**
          * Moves set {@code of} from {@code p} along {@code step}, at most {@code limit} of it, to where the net inflows weighed with the
-         * step have fallen to {@link #LEFT} of their sum here; the inflows there go to {@code residual}. False, and nothing moved, where there is
-         * no such place. A network's inflows are, but for its densities, the slope of one convex function of its pressures, so this
+         * step have fallen to {@link #LEFT} of their sum here, or as far as the trials found it good; the inflows there go to {@code residual}. False, and
+         * nothing moved, where no part of it is. A network's inflows are, but for its densities, the slope of one convex function of its pressures, so this
          * sum tells how far a step is good. The size of the inflows does not: two fittings a wide line joins have to rise
          * 2 bar together, and any step they took left some mismatch across that line, a few mPa of it, larger than what the step
          * had won, so they crept (batch 2026-12-23-test-world-hydroprocessing).
@@ -811,7 +811,9 @@ final class BalanceStart {
                 if(there>0){near=at;atNear=there;}else{far=at;atFar=there;}
                 at=Math.clamp(atFar<0?near+(far-near)*atNear/(atNear-atFar):.5*(near+far),near+.1*(far-near),far-.1*(far-near));
             }
-            return false;
+            if(!(near>0))return false;
+            for(int i:of.members)p[i]=Math.clamp(p[i]-near*step[unknown[i]],low,high);
+            residual(of,p,residual,null);return true;
         }
         private static final double LEFT=.5;
         private void solve(CoupledSet of,double[] p,Runnable checkpoint) {
@@ -884,39 +886,12 @@ final class BalanceStart {
             double[] q=new double[edges];
             for(int e=0;e<edges;e++)q[e]=closed[e]?0:flow(e,endAt(e,0,p),endAt(e,1,p));
             var states=new ArrayList<FluidThermodynamics.State>(nodes);for(var node:graph.reservoirs())states.add(node.state());
-            int count=model.hydrocarbon.componentCount()+1;boolean any=false;
+            boolean any=false;int[] order=downstream(q);var sampled=new FluidThermodynamics.State[edges][2];
             for(int sweep=0;sweep<=nodes;sweep++) {
                 boolean changed=false;
-                for(int j=0;j<nodes;j++) {
-                    var node=graph.reservoirs().get(j);if(!node.junction()||unknown[j]<0&&(Double.isNaN(anchor[j])||!inScope(j)))continue;
-                    double pressure=!Double.isNaN(anchor[j])?anchor[j]:p[j];
-                    double[] amounts=new double[count];double mass=0,heat=0,weighted=0,tLow=Double.POSITIVE_INFINITY,tHigh=Double.NEGATIVE_INFINITY;
-                    for(int e=0;e<edges;e++) {
-                        var pipe=graph.pipes().get(e);double flow=q[e];
-                        if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j)continue;
-                        int donor=flow>=0?pipe.first():pipe.second();var stream=states.get(donor);var port=pipe.drawPort(flow);
-                        double rate=Math.abs(flow),streamMass=PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=PortStreams.endMoles(model,stream,port,pipe.volume());
-                        if(!(streamMass>0))continue;
-                        for(int c=0;c<count;c++)amounts[c]+=rate*moles[c]/streamMass;
-                        var through=solver.delivered(graph,pipe,PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume()),stream.temperature(),flow,pressure,checkpoint);
-                        mass+=rate;heat+=rate*through[0];weighted+=rate*through[1];
-                        tLow=Math.min(tLow,through[1]);tHigh=Math.max(tHigh,through[1]);
-                    }
-                    var old=states.get(j);FluidThermodynamics.State next;
-                    try {
-                        // A junction that already holds the delivered mixture at that pressure is not flashed again (the second
-                        // round's unchanged junctions, a structure balanced once more): the flashes were the balance's cost.
-                        if(mass>0) {
-                            next=holdsMixture(old,amounts,mass,heat,pressure)?null:mixed(amounts,mass,heat,weighted/mass,tLow,tHigh,pressure,checkpoint);
-                            // At the junction's own scale (the mixture is stated per kilogram): the solid event integrator reads a junction's
-                            // populations against its state's volume, and the rate seed writes the state back into the step's graph.
-                            if(next!=null){double oldFluid=old.mass()-old.solidMoments().mass(),newFluid=next.mass()-next.solidMoments().mass();if(oldFluid>0&&newFluid>0)next=scaled(next,oldFluid/newFluid);}
-                        }
-                        else if(!(Math.abs(pressure-old.pressure())>1e-9*old.pressure()))next=null;
-                        else if(buffers==null)next=model.flashTP(old.temperature(),pressure,PhaseLayout.totalAmounts(old),checkpoint);
-                        else{next=held(buffers.reservoirs().get(j).state(),pressure,checkpoint);
-                            if(next!=null){double oldFluid=old.mass()-old.solidMoments().mass(),newFluid=next.mass()-next.solidMoments().mass();if(oldFluid>0&&newFluid>0)next=scaled(next,oldFluid/newFluid);}}
-                    } catch(IllegalArgumentException refused){next=null;}
+                for(int j:order) {
+                    // A stream or a mixture no flash answers leaves the junction as it is: a step refuses a trial there, and a fill has none to fall back on.
+                    var old=states.get(j);FluidThermodynamics.State next;try{next=mixture(j,q,p,states,sampled,checkpoint);}catch(IllegalArgumentException refused){next=null;}
                     if(next==null)continue;
                     // The junction's solids ride its fluid: the moments scale with the fluid mass the mixture is stated for.
                     double oldFluid=old.mass()-old.solidMoments().mass(),ratio=oldFluid>0?next.mass()/oldFluid:1;var m=old.solidMoments();
@@ -929,6 +904,53 @@ final class BalanceStart {
             var reservoirs=new ArrayList<PassiveNetwork.Reservoir>(nodes);
             for(int i=0;i<nodes;i++){var node=graph.reservoirs().get(i);reservoirs.add(states.get(i)==node.state()?node:new PassiveNetwork.Reservoir(node.id(),node.elevation(),states.get(i),node.kind(),node.inventory()));}
             return new PassiveNetwork(reservoirs,graph.pipes(),graph.scheduledTransfers());
+        }
+        /** Junction {@code j}'s fluid at its pressure: what the flows {@code q} (kg/s) deliver from {@code states}, or its own buffer where they
+         * bring nothing; null where it already is that. {@code sampled} keeps, per connection end, the stream its heat side's curve was sampled on. */
+        private FluidThermodynamics.State mixture(int j,double[] q,double[] p,List<FluidThermodynamics.State> states,FluidThermodynamics.State[][] sampled,Runnable checkpoint) {
+            double pressure=!Double.isNaN(anchor[j])?anchor[j]:p[j];
+            var old=states.get(j);int count=model.hydrocarbon.componentCount()+1;
+            double[] amounts=new double[count];double mass=0,heat=0,weighted=0,tLow=Double.POSITIVE_INFINITY,tHigh=Double.NEGATIVE_INFINITY;
+            for(int e=0;e<edges;e++) {
+                var pipe=graph.pipes().get(e);double flow=q[e];
+                if(!(Math.abs(flow)>0)||(flow>=0?pipe.second():pipe.first())!=j)continue;
+                int donor=flow>=0?pipe.first():pipe.second();var stream=states.get(donor);var port=pipe.drawPort(flow);
+                double rate=Math.abs(flow),streamMass=PortStreams.endMass(model,stream,port,pipe.volume());double[] moles=PortStreams.endMoles(model,stream,port,pipe.volume());
+                if(!(streamMass>0))continue;
+                for(int c=0;c<count;c++)amounts[c]+=rate*moles[c]/streamMass;
+                var through=solver.delivered(graph,pipe,stream,sampled[e],flow,pressure,checkpoint);
+                mass+=rate;heat+=rate*through[0];weighted+=rate*through[1];
+                tLow=Math.min(tLow,through[1]);tHigh=Math.max(tHigh,through[1]);
+            }
+            // A junction that already holds the delivered mixture at that pressure is not flashed again (the second
+            // round's unchanged junctions, a structure balanced once more): the flashes were the balance's cost.
+            FluidThermodynamics.State next;
+            if(mass>0){if(holdsMixture(old,amounts,mass,heat,pressure))return null;next=mixed(amounts,mass,heat,weighted/mass,tLow,tHigh,pressure,checkpoint);}
+            else if(!(Math.abs(pressure-old.pressure())>1e-9*old.pressure()))return null;
+            else if(buffers==null)return model.flashTP(old.temperature(),pressure,PhaseLayout.totalAmounts(old),checkpoint);
+            else next=held(buffers.reservoirs().get(j).state(),pressure,checkpoint);
+            if(next==null)return null;
+            // At the junction's own scale (the mixture is stated per kilogram): the solid event integrator reads a junction's
+            // populations against its state's volume, and the rate seed writes the state back into the step's graph.
+            double oldFluid=old.mass()-old.solidMoments().mass(),newFluid=next.mass()-next.solidMoments().mass();
+            return oldFluid>0&&newFluid>0?scaled(next,oldFluid/newFluid):next;
+        }
+        /**
+         * The junctions this balance states, each after those that flow into it at the flows {@code q} (kg/s); a ring of them last, by
+         * number. By number alone a fitting was first mixed from one not filled yet: a wash water line met the nitrogen its placeholders
+         * show at 13 K, a point no flash answers, and the plant's other fittings were flashed twice.
+         */
+        private int[] downstream(double[] q) {
+            boolean[] stated=new boolean[nodes];int[] waits=new int[nodes],order=new int[nodes];int n=0;
+            for(int j=0;j<nodes;j++)stated[j]=graph.reservoirs().get(j).junction()&&(unknown[j]>=0||!Double.isNaN(anchor[j])&&inScope(j));
+            for(int e=0;e<edges;e++){if(!(Math.abs(q[e])>0))continue;var pipe=graph.pipes().get(e);int to=q[e]>0?pipe.second():pipe.first(),from=q[e]>0?pipe.first():pipe.second();if(stated[from]&&stated[to])waits[to]++;}
+            for(int j=0;j<nodes;j++)if(stated[j]&&waits[j]==0)order[n++]=j;
+            for(int k=0;k<n;k++)for(int e:nodeEdges[order[k]]) {
+                var pipe=graph.pipes().get(e);if(!(Math.abs(q[e])>0)||(q[e]>0?pipe.first():pipe.second())!=order[k])continue;
+                int to=q[e]>0?pipe.second():pipe.first();if(stated[to]&&--waits[to]==0)order[n++]=to;
+            }
+            for(int j=0;j<nodes;j++)if(stated[j]&&waits[j]>0)order[n++]=j;
+            return Arrays.copyOf(order,n);
         }
         /** {@code buffer}'s fluid at {@code pressure} at its own enthalpy (PH), per kilogram; null where it holds no fluid. */
         private FluidThermodynamics.State held(FluidThermodynamics.State buffer,double pressure,Runnable checkpoint) {
@@ -967,14 +989,17 @@ final class BalanceStart {
     }
     private static double maximum(double[] values){double m=0;for(double v:values)m=Math.max(m,Math.abs(v));return m;}
     /** Banded Gaussian elimination without pivoting ({@code a} in band storage of half-width {@code band}, overwritten):
-     * the solution of {@code a x = b}, or null at a pivot that vanishes against its row. The balance's Jacobian is a
-     * weighted graph Laplacian (diagonally dominant up to the gas scaling), which needs no pivoting. */
+     * the solution of {@code a x = b}, or null at an empty row. The balance's Jacobian is a weighted graph Laplacian (diagonally
+     * dominant up to the gas scaling), which needs no pivoting. A pivot that vanishes against its row belongs to fittings that only each
+     * other's pressures hold: a compressor's discharge line under a shut inlet, whose inflow does not answer to where it stands. It
+     * takes a small one, so the step moves them together, as far as {@link BalanceNet#along} finds it good. */
     private static double[] solveBanded(double[][] a,int band,double[] rightHandSide) {
         int n=rightHandSide.length;double[] b=rightHandSide.clone();
         for(int column=0;column<n;column++) {
             double pivot=a[column][band],size=0;
             for(int k=0;k<=2*band;k++)size=Math.max(size,Math.abs(a[column][k]));
-            if(!(Math.abs(pivot)>1e-14*size))return null;
+            if(!(size>0))return null;
+            if(!(Math.abs(pivot)>1e-12*size))a[column][band]=pivot=-1e-12*size;
             for(int row=column+1;row<=Math.min(n-1,column+band);row++) {
                 double factor=a[row][column-row+band]/pivot;if(factor==0)continue;
                 for(int k=column;k<=Math.min(n-1,column+band);k++)a[row][k-row+band]-=factor*a[column][k-column+band];
