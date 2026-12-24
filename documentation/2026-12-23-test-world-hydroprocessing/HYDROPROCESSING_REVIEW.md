@@ -2479,3 +2479,10 @@ Neither unit has a feed drum, so no 75 % alarm. The column's held feed (LOW_STEA
 - **Fix** (`StepEquations.differenceSide`): that unknown is differenced towards less water. 22 of the 24 converge; the two left (50 mm, 1 and 4 s) creep, and the engine cuts such a step shorter. With oil in the drum all 24 converged before and do now.
 - **U-500's network of fault 90** solves the same: 22.3 s, 16 steps, 6 refused.
 - **Test:** `SeparationDrawTest.anOilPortUnderWaterDrawsWaterAlone`.
+
+## Fault 95: a coil that gives heat was refused on load (2026-12-24)
+
+- **Expected:** a saved network comes back as it was, whichever way its coils' reactions go.
+- **Found** (by the U-500 thread, on a save with a heat of 0.593 J/kg): since fault 54 a coil's reaction heat is of either sign, and it is written so; the reader still asked for one below 0. The network lost its state and was rebuilt from what the player had built.
+- **Fix** (`FluidCheckpointCodec.heat`): any finite heat other than 0, as for a connection. The bytes written are the same, so no format number moves.
+- **Test:** `ReactionHeatTest.aFiredCoilsReactionHeatRoundTripsThroughTheCheckpoint`, one more coil.
