@@ -12,7 +12,7 @@ Up: [code guide](README.md) · the equations, Newton, linear algebra and thermo:
 - You touch the worker service that runs a running column's solve, or the column's wire form (`ColumnWire`).
 - You need to know what a published label, digest or audit check means before trusting a number in the GUI.
 
-The column has one entry for the game, `ColumnSolve.calculate`, and two callers: the process simulator's column unit,
+The column has one entry for the game, `ColumnSolve` (`calculate`; `descend` for a running column with pumparounds), and two callers: the process simulator's column unit,
 on the client's run thread ([simulator-units.md](simulator-units.md)), and a running column, on the server's bounded
 worker ([column-operation.md](column-operation.md)). Save design and Import: [process-simulator.md](process-simulator.md),
 [equipment-structure.md](equipment-structure.md).
@@ -39,14 +39,14 @@ snapshot. The solver core's classes are mapped in [column-v3-solver.md](column-v
 | Class | Role | Lines |
 |---|---|---|
 | **Game glue** | | |
-| [`network/ColumnWire`](../../../src/main/java/com/wormzjl/icheme/network/ColumnWire.java) | A column's input, component choices, saved design and display result on the wire, for Save design, a constructor's template and a run's stored results; every decoder bounds what it reads (`readInput`, `readChoices`) | 377 |
+| [`network/ColumnWire`](../../../src/main/java/com/wormzjl/icheme/network/ColumnWire.java) | A column's input, component choices, saved design and display result on the wire, for Save design, a constructor's template and a run's stored results; every decoder bounds what it reads (`readInput`, `readChoices`) | 383 |
 | [`network/V3InspectionCodec`](../../../src/main/java/com/wormzjl/icheme/network/V3InspectionCodec.java) | Bounded byte form of the per-node inspection and audit (`encode`, `decode`) | 88 |
-| [`runtime/ProcessSolveCoordinator`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveCoordinator.java) | The one server-thread router of worker completions (`drainCompletedCalculations`, `stopCalculations`) | 87 |
-| [`runtime/ProcessSolveServices`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveServices.java) | Lifecycle adapter of the bounded service; three job families: a fluid island's slice, a running column unit's solve, a still's column solve (`submitFluidIsland`, `submitColumnUnit`, `submitStill`) | 609 |
-| [`runtime/ProcessSolveJobs`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveJobs.java) | The worker side: the command each family runs and its result (`ColumnUnitCommand` among them); no Minecraft type | 179 |
+| [`runtime/ProcessSolveCoordinator`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveCoordinator.java) | The one server-thread router of worker completions (`drainCompletedCalculations`, `stopCalculations`) | 91 |
+| [`runtime/ProcessSolveServices`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveServices.java) | Lifecycle adapter of the bounded service; of its job families ([runtime-engine.md](runtime-engine.md)) a running column unit's solve (`submitColumnUnit`) alone reaches V3 | 661 |
+| [`runtime/ProcessSolveJobs`](../../../src/main/java/com/wormzjl/icheme/runtime/ProcessSolveJobs.java) | The worker side: the command each family runs and its result (`ColumnUnitCommand` among them); no Minecraft type | 203 |
 | [`runtime/BoundedCpuSolveService`](../../../src/main/java/com/wormzjl/icheme/runtime/BoundedCpuSolveService.java) | Generic bounded worker pool: one job per owner, a ready queue, deadlines, cooperative cancellation (`trySubmit`, `Admission`, `TerminalStatus`, `CancellationToken`) | 870 |
 | **Contract** | | |
-| [`V3ColumnInput`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnInput.java) | Immutable SI request (`SCHEMA_VERSION`); limits `MIN_STAGE_COUNT`, `MAX_STAGE_COUNT`, `MAX_SIDE_DRAWS`; `usesTrayHydraulics` | 216 |
+| [`V3ColumnInput`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnInput.java) | Immutable SI request (`SCHEMA_VERSION`); limits `MIN_STAGE_COUNT`, `MAX_STAGE_COUNT`, `MAX_SIDE_DRAWS`; `usesTrayHydraulics` | 261 |
 | [`V3ColumnSpecification`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnSpecification.java) | The three controls (nested `ControlledQuantity`): condenser outlet T, organic reflux ratio, reboiler duty | 62 |
 | [`V3SideDrawSpec`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3SideDrawSpec.java), [`V3SteamFeedSpec`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3SteamFeedSpec.java), [`V3PumparoundSpec`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3PumparoundSpec.java) | Feature rows and their pp arithmetic (draw withdrawal, steam node feeds and `upwardVaporProfile`, pumparound stage heat, `Split`) read by the residual, the audit and the streams | 37, 36, 97 |
 | [`V3ColumnPresets`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnPresets.java) | The column's reading of a server column preset (`MaterialPresets.Column`): `input(preset, catalog)`, `validate`, `matches` | 73 |
@@ -54,14 +54,14 @@ snapshot. The solver core's classes are mapped in [column-v3-solver.md](column-v
 | [`V3Admission`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3Admission.java) (pp) | The request-only gates (`requestOnlyAdmission`: total draw below feed, `liquidSupplyScreen`, `staticCoolingAdmission`) and their verdict `RequestAdmission` | 131 |
 | `V3LiquidSupplyScreen`, `V3HeatFeasibility` (pp) | The request-only liquid-supply check of each draw; necessary bounds on authored cooling | 176, 143 |
 | **Route** | | |
-| [`V3ColumnCalculator`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnCalculator.java) | Stateless façade: the entry points (`calculate`, `calculateWithStrategy`, `calculateWithAcceptedProfile`) and the catalog pin, the branch order (`calculateInCatalog`, `preferredCondenserBranch`), `calculateBranch` (the direct and base solves of a dry-top column or a pot, the continuation, the material-closed fallback, the coarse finite-difference recovery, the published failure), the warm start (`warmStartPass`, `warmCompatible`, `retargetWarmSeed`), the gates (`publishesSuccess`, `publishesRequestedGeometry`), `withPriorSupportNotes`, `diagnostics`, `closureTolerance`, and aliases the tests and tools read | 626 |
+| [`V3ColumnCalculator`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnCalculator.java) | Stateless façade: the entry points (`calculate`, `calculateWithStrategy`, `calculateWithoutPressureRise`, `calculatePressureRise` with its `mayRiseInPressure`, `calculateWithAcceptedProfile`) and the catalog pin, the branch order (`calculateInCatalog`, `preferredCondenserBranch`), `calculateBranch` (the direct and base solves of a dry-top column or a pot, the continuation, the material-closed fallback, the coarse finite-difference recovery, the published failure), the warm start (`warmStartPass`, `warmCompatible`, `retargetWarmSeed`), the gates (`publishesSuccess`, `publishesRequestedGeometry`), `withPriorSupportNotes`, `diagnostics`, `closureTolerance`, and aliases the tests and tools read | 701 |
 | `V3LearnedRoute` (pp) | The learned route: `calculateInCatalog` (validation, the screens, the candidates under `budgetPolls`, the classical backup), `correctNeuralSeed`, `neuralRungBudget`, `neuralExtension`, `initializationEvent`, `neuralFailure` | 230 |
-| `V3ContinuationLadder` (pp) | The stage grid (`solveStageContinuation`, `continuationStageCounts`, `recoverContinuationStage`), the pressure legs (`requiresPressureContinuation`, `solvePressureContinuation`), the seed hand-off (`continuationSeed`, `projectedSeedOrPrevious`), `recoverWithBubblePointProjection`, `hasCondenserPhaseMismatch`, `initializeForSolve`, the auxiliary inputs (`withStageGeometry`, `withoutSideDraws`, `withoutPumparounds`, `withoutSteamWithSurrogateDuty`, `withTopPressure`) | 555 |
+| `V3ContinuationLadder` (pp) | The stage grid (`solveStageContinuation`, `continuationStageCounts`, `recoverContinuationStage`), the pressure legs (`requiresPressureContinuation`, `solvePressureContinuation`), the rise in pressure (`risesInPressure`, `pressureRiseAnchor`, `solvePressureRise`), the seed hand-off (`continuationSeed`, `projectedSeedOrPrevious`), `recoverWithBubblePointProjection`, `hasCondenserPhaseMismatch`, `initializeForSolve`, the auxiliary inputs (`withStageGeometry`, `withoutSideDraws`, `withoutPumparounds`, `withoutSteamWithSurrogateDuty`, `withTopPressure`) | 629 |
 | `V3FeatureRamp` (pp) | `recoverWithDrawRamp` (steam, then stage heat, then draws, or one coupled homotopy): `rampSteps`, `steamRampFractions`, `fastRampSteps`, `rampRungBudget`, `INTERMEDIATE_RUNG_BUDGET`, the heat bounds (`requireCoolingBelowBaseCondenserDuty`, `condensationCappedTray`); nested `RampStep`, `EnergyShiftLog`, `HeatSubdivisions` | 711 |
 | `V3AttemptLoop` (pp) | One rung's solve: `solveSingleProblem` (feed flash, `prepareAttempt` with the floor lift, the Newton attempt on the rung's Jacobian route, `audit`, the floor-support and wet-set refreshes with the free-water continuation), `feedFlash`, `correctCondenserPhase`, `runRung` | 485 |
 | `V3HydraulicPublish` (pp) | The publication seam `publishAccepted` (digest, duty ledger, profile) and the tray pressure profile: `trayHydraulics`, `hydraulicCorrection` (`HYDRAULIC_CORRECTION_BUDGET_POLLS`), `summarised`, `advisory` | 246 |
 | [`V3RampKind`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3RampKind.java), [`V3AttemptCode`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3AttemptCode.java), [`V3AuditFamily`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3AuditFamily.java) | Enums that carry their texts: a ramp rung's kind (`steam-ramp`, `wet-ramp`, `heat-ramp`, `draw-ramp`, `coupled-ramp`); why a Newton attempt stopped; an acceptance check's family | 31, 47, 44 |
-| `V3SolvePass`, `V3SolvePolicy`, `RungOptions`, `ContinuationJacobianPolicy`, `PreparedAttempt`, `PhaseCorrection`, `CondenserAttempts`, `HydraulicPublication`, `NeuralProgress` (pp) | Shared types: one solve's pass and evidence; the chain's cutoff and closure (`OFF`, `OFF_FAST`); how a rung's Newton solve runs (`RungOptions.of`); the Jacobian route (`NONE`, `STAGE_LOCAL_BLOCKS`, `PRESSURE_LOCAL_PREDICTOR`); an attempt's frozen problem, support, wet set and seed; a rung's pass after its condenser correction; the request's attempt history; what the hydraulic step publishes; the learned pass's in-flight evidence | 38, 60, 20, 16, 19, 12, 34, 11, 95 |
+| `V3SolvePass`, `V3SolvePolicy`, `RungOptions`, `ContinuationJacobianPolicy`, `PreparedAttempt`, `PhaseCorrection`, `CondenserAttempts`, `HydraulicPublication`, `NeuralProgress` (pp) | Shared types: one solve's pass and evidence; the chain's cutoff and closure (`OFF`, `OFF_FAST`); how a rung's Newton solve runs (`RungOptions.of`); the Jacobian route (`NONE`, `STAGE_LOCAL_BLOCKS`, `PRESSURE_LOCAL_PREDICTOR`); an attempt's frozen problem, support, wet set and seed; a rung's pass after its condenser correction; the request's attempt history; what the hydraulic step publishes; the learned pass's in-flight evidence | 38, 66, 20, 16, 19, 12, 36, 11, 95 |
 | `HydraulicBudgetExceeded`, `NeuralBudgetExceeded`, `InitializationFailure`, `PathDependentHeatBound` (pp) | The two poll budgets' exceptions; a classical seed that failed (`INITIALIZATION_FAILURE`); a heat bound read off the continuation state (`NONCONVERGENCE`, `PATH_DEPENDENT_BOUND_SUFFIX`) | 9, 10, 14, 41 |
 | `V3TruncationFallback` (pp) | Retries a failed chain with the optional cutoff off | 55 |
 | [`V3SolveStrategy`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3SolveStrategy.java), [`V3SolveControl`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3SolveControl.java) | Warm-start policies (`AGGRESSIVE`, `DRIFT_SPEC`); the cooperative checkpoint (cancellation, deadline) | 14, 15 |
@@ -73,7 +73,7 @@ snapshot. The solver core's classes are mapped in [column-v3-solver.md](column-v
 | `V3AnchorTransformerInitializer` (pp, nested `NativeAnchor`) | The shipped Transformer and its material-closed input anchor; `supported` (formulation revision, topology, pressure window, global bounds, `Family.holds`); `propertyRevision` | 416 |
 | [`V3NeuralSeed`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3NeuralSeed.java), [`V3GeneralNeuralFeatures`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3GeneralNeuralFeatures.java), [`V3FactorizedNeuralFeatures`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3FactorizedNeuralFeatures.java) | The seed on the public axis (`stateFor`); the input encoding (`global`, `nodes`); the output side (`decode`, `targets`) | 109, 116, 156 |
 | **Acceptance and output** | | |
-| `V3AcceptanceAuditor` (pp), [`V3AcceptanceAudit`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3AcceptanceAudit.java) | A fresh physical audit of a candidate from its state, never a cached residual; checks and advisories (`Check`, `hasFamily`) | 1093, 69 |
+| `V3AcceptanceAuditor` (pp), [`V3AcceptanceAudit`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3AcceptanceAudit.java) | A fresh physical audit of a candidate from its state, never a cached residual; checks and advisories (`Check`, `hasFamily`) | 1182, 69 |
 | [`V3ConvergenceEvidence`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ConvergenceEvidence.java) | The final Newton step's certificate | 95 |
 | [`V3TrayHydraulics`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3TrayHydraulics.java), [`V3TrayHydraulicsSummary`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3TrayHydraulicsSummary.java) | Sieve-tray pressure drop, flooding and the entrainment limit on the accepted state; its bounded summary | 414, 70 |
 | [`V3ColumnResult`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnResult.java), [`V3ColumnOutcome`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3ColumnOutcome.java), [`V3SolverDiagnostics`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3SolverDiagnostics.java), [`V3SolverFailureCode`](../../../src/main/java/com/wormzjl/icheme/science/column/v3/V3SolverFailureCode.java) | Accepted result (`accepted`); success or typed failure; bounded evidence; the eight failure codes | 136, 38, 57, 13 |
@@ -88,7 +88,7 @@ book's transcribed tables.
 
 ## Main flow
 
-1. **Caller.** Both callers go through `ColumnSolve.calculate(input, seed, catalog, screen, cold, checkpoint)` inside
+1. **Caller.** Both callers use `ColumnSolve.calculate(input, seed, catalog, screen, cold, checkpoint)` inside
    `MaterialRuntime.with` on the input's package: `ColumnSolve.warm` keeps the seed only on the input's basis and with
    no wet tray; with it, `calculateWithStrategy` (`AGGRESSIVE`). What a solve with no seed, or one whose warm pass does
    not answer, starts from is the caller's `ColumnSolve.ColdStart`. The simulator (`ColumnBlockSolve`, and the sizing's
@@ -97,7 +97,9 @@ book's transcribed tables.
    on `LNN_FIRST`, `AUTO`, 16 iterations, `DEFAULT_BUDGET_POLLS`, at the strict closure. A Stop is the checkpoint's
    cancellation and drops the seeds (`FlowsheetRun.cold`). A running column: `ProcessSolveServices.submitColumnUnit`
    admits a `ColumnUnitCommand` under the solve deadline; `ColumnSolve.run` passes `CLASSICAL` from the table's seed:
-   `calculateWithStrategy` alone, which with no seed is V3's fast classical first solve (`OFF_FAST`).
+   `calculateWithStrategy` alone, which with no seed is V3's fast classical first solve (`OFF_FAST`). With pumparounds it
+   goes through `ColumnSolve.descend` ([column-operation.md](column-operation.md)): each try
+   `calculateWithoutPressureRise`, then at most one `calculatePressureRise`.
 2. **Warm start** (`calculateWithStrategy`): `warmCompatible` judges the seed (same package, basis, stage count, feed
    tray, draw, steam and pumparound trays; top pressure, feed temperature, condenser temperature, each feed flow and the
    reboiler duty within a relative drift of 0.50 under `AGGRESSIVE`); `warmStartPass` corrects it; else the cold route.
@@ -111,9 +113,9 @@ book's transcribed tables.
    `solvePressureContinuation` → `V3FeatureRamp.recoverWithDrawRamp` → `V3AttemptLoop.solveSingleProblem` per rung.
    A rung that only solves and corrects its condenser phase goes through `runRung`. Fallbacks: a material-closed cold
    seed, `recoverWithBubblePointProjection`, a coarse-FD recovery; a failed preferred branch tries the alternate once.
-   With both failed (`calculateBranches`) and the top above 250 kPa, `calculatePressureRise` solves the column cold at
-   200 kPa and raises it to the request; where that fails too, the first failure is the outcome. An invalid input, a
-   property range, an infeasible specification and a path-dependent heat bound never reach it. A caller with other requests
+   Where no branch solves (`calculateBranches`) and the top is above 250 kPa, `calculatePressureRise` solves the column cold
+   at 200 kPa and raises it to the request; where that fails too, the first failure is the outcome. An invalid input, a
+   property range, an infeasible specification, an internal error and a path-dependent heat bound never reach it. A caller with other requests
    to try first solves with `calculateWithoutPressureRise` and asks for the rise once, after them (`calculatePressureRise`).
 5. **A rung** (`solveSingleProblem`, its `RungOptions`): feed flash, `prepareAttempt` (lifts the seed with
    `V3FloorLift.liftFloorSupport`, derives support and wet set), `V3SimultaneousColumnSolver.solve`, the audit, at most 3
@@ -157,7 +159,8 @@ book's transcribed tables.
   liquid/vapour pairs and refuses a tray whose two are one fluid: compositions, roots and enthalpies alike within the
   larger of 1e-7 and the closure. A TP flash of the combined flows chooses the text: one phase is a tray at or above its
   mixture's critical point (lower the pressure or change the cut); two phases is a trivial root (`trivialRootText`). The
-  ladder's seed rule (`projectedSeedOrPrevious`) uses the same check but lets the trivial root pass. `CARRY_OVER` always passes: under a drum that decants free water, tray 1's free water leaves with the vapour
+  ladder's seed rule (`projectedSeedOrPrevious`) uses the same check, its roots and enthalpies always within 1e-7, and lets the trivial root pass, since the
+  projection may separate the tray. `CARRY_OVER` always passes: under a drum that decants free water, tray 1's free water leaves with the vapour
   and decants in the drum (tray 1 books its latent heat, the condenser duty falls by the same); above the entrainment
   limit (`V3TrayHydraulics.entrainmentLimitMolPerSecond`) the column publishes with a warning naming the tray; a
   carry-over seed is not warm-startable.
@@ -197,7 +200,7 @@ book's transcribed tables.
   (`STAGE_LOCAL_BLOCKS`). Pressure: a top pressure at most 100 kPa starts from a 150 kPa anchor, 10 kPa steps above
   110 kPa, 5 kPa below (feature cases 5 kPa throughout).
 - **Pressure rise** (`V3ContinuationLadder.solvePressureRise`, path `cold/pressure-rise/from-200kpa`): from the 200 kPa
-  solution the top pressure rises by 1.25 a leg, each leg from the last solution with all features on; a failed leg is
+  solution (`pressureRiseAnchor`: the authored drop per tray, no hydraulic correction) the top pressure rises by 1.25 a leg, each leg from the last solution with all features on; a failed leg is
   halved in ratio at most twice, 24 iterations a leg. Heavy feeds need it: above a few bar at a cold tray's temperature
   the feed's own fluid has no vapour root, so a cold seed closes on x = y.
 - **Feature ramp** (`V3FeatureRamp`): steam, then heat, then draws; 4 heat increments (subdivided at most 4 times, 2
@@ -246,6 +249,7 @@ All under `src/test/java/com/wormzjl/icheme/`, `science/column/v3/` unless named
 | Request refused before any solve | `V3Admission`, `V3LiquidSupplyScreen`, `V3HeatFeasibility` | `V3LiquidSupplyScreenTest`, `V3PathDependentInfeasibilityTest`, `V3PumparoundContractTest` |
 | Input limits | `V3ColumnInput`, `V3ColumnProblemResolver` | `V3ColumnInputTest`, `V3SideDrawContractTest`, `V3SteamFeedContractTest`, `V3PotColumnTest`, `V3ColumnFeedAndDrawLimitsTest`, `ColumnWireTest` |
 | Continuation, ramp, recovery | `V3ContinuationLadder`, `V3FeatureRamp`, `calculateBranch` | `V3StageContinuationTest`, `V3ContinuationSeedTest`, `V3BoundedSolvePathTest`, `V3LearnedRecoveryTest`, `V3PumparoundSteamCalculatorTest` |
+| The rise in pressure, a trivial root on a tray | `V3ContinuationLadder.solvePressureRise`, `V3ColumnCalculator`, `V3AcceptanceAuditor.interiorPhaseIdentity` | `V3StripperStartTest`; the ladder of duties before it `ColumnSolveTest.theDutiesRiseInPressureOnceAndOnlyAfterAllOfThemFailed` |
 | Condenser phase | `V3AttemptLoop.correctCondenserPhase`, `preferredCondenserBranch` | `V3CondenserPhaseAuditTest`, `V3CondenserPhaseTransitionTest` |
 | Zero reflux, dry top, false interior phase | resolver, initializer, calculator, auditor | `V3VacuumStartupTest`, `V3ExactWarmStartSweepTest` |
 | Learned seed | `V3NeuralRegistry`, `V3AnchorTransformerInitializer`, `V3LearnedRoute` | `V3NeuralInitializationTest`, `V3NeuralRegistryTest`, `V3BundledModelTest` (`aFourthSideDrawIsAValidInputTheBundledModelDeclines`), `CrystalPackageConsumersTest` |
@@ -276,4 +280,4 @@ references: `IndependentIdealMeshOracleTest`, `V3StructuralMatchingOracleTest`, 
 - Save design checks structure only (`ColumnDesign.of`); it never runs the solver. Import reads the saved design, not
   the input.
 
-**Snapshot:** `bfb1f9b4c`, 2026-11-30.
+**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).

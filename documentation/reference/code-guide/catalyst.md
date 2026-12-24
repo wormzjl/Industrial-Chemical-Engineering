@@ -43,7 +43,7 @@ reactor's (`science/reactor`, package K3), not this package's.
 - `hindrance(λ)`: `(1 − λ)^3.5`, and 0 from λ = 1.
 - `moleculeDiameter(M, ρ)`.
 - `bulk(T, μ, d)`: Stokes and Einstein.
-- `effective(D, pellet, d, mesopore)`: the macropores (100 nm) and the mesopores in parallel, over the tortuosity 1.4.
+- `effective(D, pellet, d, mesopore)`: the macropores (100 nm) and the mesopores in parallel, over the tortuosity 1.4. `open(pellet, d, mesopore)` is the part of it that no temperature changes.
 - `modulus` and `effectiveness`: `tanh φ / φ`, with `tanh` from its exponential and 1 below φ = 1e-6.
 
 A rate constant here is m³ per kg of catalyst per second.
@@ -60,7 +60,7 @@ layer, the mouth layer's share (0 until the first step), and the sintered share,
 - the share the metals cover: of the open pore volume, and at least the mouth layer's;
 - `sites`: the share of the fresh sites that works for sulfur, nitrogen, saturation and cracking, times sulfided and unsintered;
 - `metalSites`: what the metals' and the asphaltenes' laws read;
-- `effective(D, pellet, d)`: the mouth layer and the core in series.
+- `effective(D, pellet, d)`: the mouth layer and the core in series; `effective(pellet, d)` gives it as a function of `D`, for a march that calls it often.
 
 ## Coke
 
@@ -163,4 +163,4 @@ Package W3.1 to W3.3: a trickle-bed reactor's zones hold catalyst as a bulk soli
 When the law check's fixture changes, run `node tools/catalyst-law/records.mjs` (the catalytic records' constants),
 copy the fixture here byte for byte, and rerun these tests.
 
-**Snapshot:** 2026-12-22, commit 8c9145330 (batch 2026-12-22-catalyst-reactor-cleanup; batch 2026-12-12-catalyst-records, K2; batch 2026-12-12-catalyst-item-shop, C1, C1.6 and C2; batch 2026-12-11-catalyst-trickle-bed, the spent rule, W3 part A and W3.1 to W3.3 with the loading screen, the final review's fixes).
+**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).

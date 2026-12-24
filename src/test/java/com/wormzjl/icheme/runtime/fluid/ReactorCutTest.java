@@ -66,7 +66,7 @@ class ReactorCutTest {
         assertTrue(oilHeld > held, "mostly oil: " + oilHeld + " kg for " + held);
         ReactorWorldClosureTest.shut(rig, -2);
         double most = 0;
-        for (int cycle = 0; cycle < 12; cycle++) {
+        for (int cycle = 0; cycle < 40; cycle++) {
             w.runTo(w.ledger.onlineTick() + ReactorOperation.CYCLE_TICKS);
             most = Math.max(most, effluent(rig, gas));
         }

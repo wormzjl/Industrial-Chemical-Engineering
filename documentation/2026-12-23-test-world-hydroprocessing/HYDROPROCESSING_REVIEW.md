@@ -2188,6 +2188,21 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Found with it:** `FluidFactsCompatTest.everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals`, left out of the lane, was red on `main` since 0.44.4: the recorded text of `schema-37-product-pumps` still named each zone's design mass, which the facts dropped in 0.44.1.
   The text is corrected; the image is untouched.
 
+## Fault 57, fixed: a purifier gave what it did not hold
+
+- **Expected**: a cut unit gives out of its account; the share of the account that is older than its last cycle leaves first (fault 53).
+- **Instead**: the plan states a flow of the older part's mix for the whole slice. A slice may take several times that part, and a compound the part holds as dust ran out: 1.9e-12 mol of a heavy cut given, 1.7e-15 mol held, three lines in the log of the three-unit run (`purifier status=OVERDRAWN unit=960 nozzle=PRODUCT component=13`).
+- **Fix**: `UnitCut.covered` caps each compound and tag of the part at what the account holds over the times the slice takes it; the mix's mass is that of what is left. `ReactorCutTest.theGasLeavesWhenTheOilStops` runs 40 cycles for 12.
+
+## Fault 58, fixed: a fitting at its dew point stalled R-502's first oil
+
+- **Expected**: oil vapour and hydrogen leave R-502 at 200 C into fittings that hold hydrogen at 100 to 210 C. A fitting holds 1 kg and passes 4 to 9 kg/s, so within a step it has its feed's state; the gas passes its dew point there and a liquid of 0.05 mol in 440 forms.
+- **Measured** (the network held at t=86900, 88 nodes, a job of 3.8 s): every step above 0.5 s stalled on the equilibrium rows of one fitting at a time (nodes 19, 54, 55 and 56 in turn), residual 2 to 6, the amounts already near. The bound that cuts the step was another node's; to cut each node by its own bound helped only from 1,598,172 samples to 989,193. In the three-unit run the job passed its 45 s: 14 holds from t=87001 on, the interlock took the oil off (rightly: the hydrogen had stopped), and U-500 did not start.
+- **Cause**: Newton walks the split of a fitting and its mixing together. Where the liquid just appears, the ratios of gas to liquid run from e^7 for the light cuts to e^-10 for the heaviest, whose rows stand worst, and the line search finds no descent.
+- **Fix** (`PhaseActiveSet.stalled`): on a failed pass that nothing else changes, each two-phase fitting whose rows carry the stall (a tenth of the network's worst row) starts the next pass at the flash of what the iterate gave it, once per fitting and solve. A start only: the rows decide the split.
+- **Result** on the held job (before, after): 1,598,172 to 187,700 samples, 27.6 to 8.1 s, 6 steps and 6 refused to 2 and 1. A job of 1.9 s passes in one step, one of 0.475 s in one step. The test `FirstOilTest.aFittingNewtonStalledOnStartsFromItsOwnFlash` states the stall on two fittings of a solved step.
+- **Not moved**: a pass that converges never asks the rule.
+
 ## Fault 55, fixed: R-502's first oil took the whole time a solve may take
 
 - **Expected:** the oil's front reaches a line of hot hydrogen; the engine takes a few short steps and goes on.

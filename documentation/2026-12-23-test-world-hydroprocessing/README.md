@@ -81,5 +81,6 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
 - 2026-12-24: the second review of the merged diff (22 findings, all confirmed, none loses mass or a fact): the engine's and the controls' are fixed, the test world's are with the unit threads. All units cycle on one 5 s rhythm: U-300 and U-400 together cost a third less.
 - 2026-12-24: the phase check of a split asks its question once: a solve of the two hydrogen loops is 14 and 19 % shorter, the results the same to the bit.
 - 2026-12-24: fault 55 fixed (found by the U-500 thread): a failed second start is not repeated at every step size; R-502's first oil takes 26 s of solving in place of 45.
+- 2026-12-24: faults 57 and 58 fixed, both met by the first run of all three units in one world: a purifier no longer gives a trace it does not hold, and a fitting whose gas passes its dew point starts from its own flash; R-502's first oil takes 8 s of solving in place of 27.
 - 2026-12-24: fault 53 fixed (found by the U-500 thread): a unit's products leave in the order they were made, so a reactor passes its gas on when its oil stops.
 - 2026-12-24: fault 52 fixed (found by the U-500 thread): a reactor's inlets move their pressures together, so its quench no longer ends for good when the bed's drop falls. Affected tests since `e66211236`: 5,824, none failed.
