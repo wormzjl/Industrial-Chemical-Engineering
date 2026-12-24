@@ -246,6 +246,7 @@ final class HydroControlsTest {
                 .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
         assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
         assertEquals(numbers.usual() + .003121 * 10, box.with(tag(12), .3121 * .99).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
+        assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
         assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
     }
 
@@ -253,15 +254,15 @@ final class HydroControlsTest {
     @Test
     void everyProgramIsWhatABoxTakes() {
         var holds = new HydroControls.Holds(AHEAD, 15, .04);
-        var eight = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 28).mapToObj(HydroControlsTest::tag).toList());
+        var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList());
         var drafts = new LinkedHashMap<String, ProgramDraft>();
-        drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), eight, holds));
+        drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
         drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, "D-406", holds));
         drafts.put("fuel", HydroControls.fuel(FLOW, VALVE, 13, 10));
         drafts.put("ratio", HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081));
         drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));
         drafts.put("make-up", HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, HydroDieselRig.makeup(), new HydroControls.Second(tag(12), tag(13), .3, 10, 60)));
-        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(eight, new HydroControls.Bed("R-502", eight.wells()))));
+        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells()))));
         drafts.forEach((name, draft) -> {
             assertDoesNotThrow(() -> compiled(draft), name);
             assertDoesNotThrow(() -> HydroControls.on(draft), name);

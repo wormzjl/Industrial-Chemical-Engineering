@@ -64,7 +64,9 @@ public final class HydroCrackerReviewWorld {
 
         Cracker(HydroCrackerRig rig, boolean outages) {
             super("U-500", rig, !outages ? List.of() : List.of(new Outage(HydroCrackerUnit.MAKEUP, 600, () -> rig.supply(HydroCrackerUnit.MAKEUP, false), () -> rig.supply(HydroCrackerUnit.MAKEUP, true)),
-                    new Outage(HydroCrackerUnit.OIL_PUMP, 1200, () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, false), () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, true))));
+                    new Outage(HydroCrackerUnit.OIL_PUMP, 1200, () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, false), () -> rig.permitted(HydroCrackerUnit.OIL_PUMP, true)),
+                    // Long enough that the loops run down and the oil trips on its hydrogen.
+                    new Outage(HydroCrackerUnit.MAKEUP + ", LONG", 3000, () -> rig.supply(HydroCrackerUnit.MAKEUP, false), () -> rig.supply(HydroCrackerUnit.MAKEUP, true))));
         }
 
         @Override

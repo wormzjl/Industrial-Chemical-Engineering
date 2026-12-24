@@ -167,11 +167,13 @@ public final class HydroControls {
         if (second == null) return draft;
         var s = new Sheet(draft);
         s.wires.remove(new Wire("wanted", 0, "valve_range", 0));
-        s.add(new Block.Entry("second_set", Dimension.VOLUME_FLOW, second.flow()), 0, 290).add(new Block.Tag("second_flow", second.suction(), Dimension.VOLUME_FLOW), 0, 335)
-                .add(new Block.Subtract("second_lack"), 120, 305, "second_set", "second_flow")
+        s.add(new Block.Entry("second_set", Dimension.VOLUME_FLOW, second.flow()), 0, 290).size("flow_2", second.suction(), Dimension.VOLUME_FLOW, 0, 450)
+                .add(new Block.Subtract("second_lack"), 120, 305, "second_set", "flow_2")
                 .add(new Block.Linear("refill_second", second.density() * second.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 305, "second_lack")
                 .add(new Block.Tag("second_speed", second.speed(), Dimension.SPEED), 0, 390).add(new Compare("second_runs", Compare.Mode.ABOVE, 0, false), 120, 405, "second_speed", "least_speed")
-                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "if_second");
+                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow")
+                // Its meter reads what leaves the same line for the other loop too: more than its set is no surplus.
+                .add(new Block.Max("second_needs"), 460, 320, "if_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "second_needs");
         s.wires.add(new Wire("wanted_both", 0, "valve_range", 0));
         return s.draft();
     }
@@ -232,8 +234,12 @@ public final class HydroControls {
 
         /** The size of the flow {@code meter}, kg/s, whichever way it reads, as the block {@code id}. */
         void size(String id, UUID meter, int x, int y) {
-            add(new Block.Tag(id + "_meter", meter, Dimension.MASS_FLOW), x, y).add(new Block.Linear(id + "_back", -1, 0, Dimension.MASS_FLOW), x + 100, y + 30, id + "_meter")
-                    .add(new Block.Max(id), x + 200, y, id + "_meter", id + "_back");
+            size(id, meter, Dimension.MASS_FLOW, x, y);
+        }
+
+        /** The same of the unit {@code unit}. */
+        Sheet size(String id, UUID meter, Dimension unit, int x, int y) {
+            return add(new Block.Tag(id + "_meter", meter, unit), x, y).add(new Block.Linear(id + "_back", -1, 0, unit), x + 100, y + 30, id + "_meter").add(new Block.Max(id), x + 200, y, id + "_meter", id + "_back");
         }
 
         /** The hottest of {@code wells}; the block that gives it. */
