@@ -928,15 +928,23 @@ public final class PassiveStepSolver {
             // decide whether the balance states it; a connection of a set that did not converge keeps this pass's flow.
             // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
+            // The inverse of openStarved: a flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
+            if(emptying!=null&&deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&flowValve(graph.pipes().get(deviceChange))) {
+                var held=PhaseActiveSet.heldBack(original,deviceChange,emptying);
+                if(held!=null) {
+                    states=new ArrayList<>(states);for(int i=0;i<held.length;i++)if(emptying[i]&&!held[i])states.set(i,original.reservoirs().get(i).state());
+                    emptying=held;graph=PhaseActiveSet.emptyingGraph(original,emptying);
+                }
+            }
             double[] startLaw=lawFlows;
             boolean opened=deviceChange>=0&&changedFrom==FlowControl.Mode.CLOSED&&deviceNext!=FlowControl.Mode.CLOSED;
             if(deviceChange>=0&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&(opened||deviceNext==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())) {
                 if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveBalanceRestarts);
                 double relieved=opened&&valve.pressureControl()&&!rateOnly?DeviceModes.relief(graph,states,modes,boundaryClosed,deviceChange,dt):Double.NaN;
-                var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved);
+                var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved,deviceChange);
                 // Asked for more than its line passes, a flow valve has no balance at its target: it opens wide, and the line passes what it can.
                 if(opened&&!valve.pressureControl()&&!regulated.balanced()[deviceChange]&&deviceNext==FlowControl.Mode.VALVE_REGULATING) {
-                    var wide=new ArrayList<>(modes);wide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);regulated=balance.balanceStart(from,wide,boundaryClosed,keep,checkpoint);
+                    var wide=new ArrayList<>(modes);wide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);regulated=balance.balanceStart(from,wide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
                 }
                 if(regulated.balanced()[deviceChange]){
                     if(opened) {

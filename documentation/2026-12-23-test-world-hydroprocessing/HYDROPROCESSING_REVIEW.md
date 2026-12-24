@@ -536,6 +536,44 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - Picks since `be9b0ccb0`: 3,735 tests, 0 failed. No reference moved. The 68 watch seeds, once for faults 20, 17 and 22
   together: 6 held, against 5 before them. The new one, cold seed 6, comes from fault 20's form (it holds on `be9b0ccb0` alone, and not on `5de24f10c`).
 
+### Fault 21, fixed: steam into empty drums
+- **Expected:** steam at 4 bar meets cold steel and water, condenses in part, and the condensate runs down the drains in slugs.
+- **What the code did (measured on U-400's fractionation, the island of 50 nodes):** a 5 s interval took 2.07 million checks, the next had no end in
+  2.5 million; a job is four of them. The island held on its 45 s limit. No single cause; seven, each multiplied by the passes:
+  1. The balance stated two-phase water all liquid or all steam, a sixtyfold density either way.
+  2. A layout leaves 1e-12 of hydrogen in the water. One PH answer then took 1,000 to 1,400 checks and was none; pure water takes 27.
+  3. Each change of a valve in the pass loop solved and restated the whole island's balance.
+  4. A junction's phase split had no limit on its Newton step. It overshot, and passes stalled at residuals of 0.01 at every step size.
+  5. The balance flashed all five points of every density table beforehand; a search reads two or three.
+  6. A drum stated to run dry behind a flow valve stayed so when the valve began to regulate: 2.16 kg/s given, 1.56 taken, singular, up to seven times a solve.
+  7. Every pass flashed every junction for its layout again, three quarters of them junctions that already held what arrives: 40 % of all checks.
+- **Built:** 1 and 2 state one component by its own equilibrium (`FluidThermodynamics.alone`, and no special case for water in `mixed`); 3 `scope`; 4 the
+  rule for vessels now holds for junctions too, so its exception is gone; 5 `BalanceStart.Table`; 6 `PhaseActiveSet.heldBack`, the inverse of `openStarved`;
+  7 the balance's own test for that, `holdsMixture`, in `StartSeeds` too. The phase check of the accepted point is unchanged.
+- **After (measured):**
+
+| Case | Before | Now |
+|---|---|---|
+| The fractionation's 25 lines alone, 20 s | about 560,000 checks | 247,839 |
+| The island of 50 nodes, its first six jobs of 20 s with steam, one after another | the first had no end in 4.5 million checks | 2,026,984, 1,177,934, 575,010, 372,577, 535,188, 706,215 |
+| The same island on the game's scheduler, 900 ticks | held on its limit again and again | no hold |
+| 72 small lines of steam and cold water, networks with a failed step, without and with cure 4 | 8 | 4 |
+
+- **The scope of cure 3** goes on through every junction a regulating pressure valve holds: that valve passes what arrives. Without it a crude case with a
+  meter ahead of a pressure valve held (`MeterBeforePressureValveTest`).
+- **A result that moved, by cure 1:** `FlowValveLineTest`, a line asked for more than its pump lifts over 40 m. From an empty line it now runs at 35.502 kg/s, the
+  valve wide open and the top on its boiling point at 3,182 Pa with 3.6e-6 of its moles as steam; before, 35.447 kg/s with the valve held on the line's limit at 4,178 Pa.
+  Bound of the test: 0.5 %. Before, the top's first fill was stated all liquid with 43 kJ/kg too little heat, and stood at 288.1 K in a line of 298 K; now 298.2 K.
+- **A stated choice reversed, by cure 4:** a junction's ratio bounded no step (`SlotRatioStepTest`, `SetPointPlateauTest`). The first now states the bound; the second passes unchanged.
+- **Left as it is:** one step more each time the drain of an empty drum, shut at a step's start, is found open at its end. The drain does run in slugs.
+- **`CondensingSteamTest`** (the PH answer with a trace, wet steam in the balance, steam on cold water above an empty drum), **`DrainedVesselTest`**.
+- Picks since `8c876533a`: 5,304 tests, 3 failed (above); after the scope and the two tests, 3,662 of them again, 0 failed. The solver regression, the GameTests and the watch seeds were not run.
+
+### A leak found on the way, fixed (on `main` too): kept factorizations
+A pass that states a drained vessel as a junction wrote that into the array the stored keys hold. The keys could not be found or removed any more:
+the store of four structures grew without end, 600 MB per 5 s interval on this island, and a repeated pass was not seen as one. Each pass now has its
+own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeavesNoStructureBehind`.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 

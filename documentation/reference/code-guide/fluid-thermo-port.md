@@ -124,7 +124,7 @@ Gradle: `fluidScienceTest` (all of `science.fluid.*`). A change to the model's n
 
 - **`thermodynamicRevision()` starts with `fluid-trbdf2-r1`, but the integrator is backward Euler.** The string is a revision key only; checkpoints save it in each package record and compare it at load.
 - **"Stand-in".** Between refreshes a crystal's condensed share is carried in a liquid slot (`condensedShareOnly`), ice's as supercooled water in the aqueous slot. The solids appear at the next refresh. The phase check never counts a stand-in as the node's own liquid.
-- **`equilibriumPH` is not fluid-only**: it carries crystals where they would compete; use `fluidPH` for the fluid phases alone.
+- **`equilibriumPH` is not fluid-only**: it carries crystals where they would compete; use `fluidPH` for the fluid phases alone. One component with traces under `PHASE_TRACE_FRACTION` is answered as that component, the traces in its vapour (`alone`).
 - **`FluidMaterialCatalog.conservedCount`/`waterIndex` read `MaterialRuntime.current()`**, a global, not the model you hold.
 - **A dry model's water `ln phi` is not a number.** Code that reads a water fugacity must test `wet()` first.
 - **The coefficient translations are the kernel's pure liquid.** `CoefficientTranslations.pureLiquidVolume` evaluates one pure component on the kernel's liquid root at its anchor's own T and P: a kernel change changes the calibration. The network's translations are its derived evaluator's anchoring (`PackageBinding.derivedEvaluator`); a spine package takes `SpinePackageData`'s.
