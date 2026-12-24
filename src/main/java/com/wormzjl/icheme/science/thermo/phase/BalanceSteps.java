@@ -919,15 +919,16 @@ final class BalanceSteps {
 
     /**
      * A closed bracket's step answered by the lever rule (section 12 of the W3b plan, the binary's three-phase step
-     * generalised): where the two ends of a closed PH or UV bracket differ by one fluid phase leaving and one entering, as
+     * generalised): where the two ends of a closed PH or UV bracket differ by at most one phase leaving and one entering, as
      * water's boiling under a heavy cut does (a step 3e-9 K wide), the answer is the ends' mixture {@code (1 - lambda) low +
      * lambda high} whose enthalpy (PH) or internal energy (UV, both ends at the specified volume) is the specification: the
      * phases the ends share are merged, the leaving phase comes from the lower end and the entering one from the upper.
      * Every component is conserved, as at both ends. A crystal is one of the phases like a fluid, matched by its id: ice
      * melting under oil at 273.15 K is the step between gas, oil and ice and gas, oil and water. Ends that hold the same phases
      * are mixed too: a closed drum half frozen on its melting line takes 4e11 J a kelvin, so its bracket closes before the
-     * energy is met, on two states that differ in their ice alone. Null where the ends differ otherwise or the specification
-     * lies outside them.
+     * energy is met, on two states that differ in their ice alone. A phase may stand at one end only: the stability test finds a
+     * gas from {@code 1e-8} below the tangent plane, so the last bubble of a liquid leaves at a finite size. Null where the ends
+     * differ by more or the specification lies outside them.
      */
     EquilibriumResult leverStep(Specification specification, BracketSearch s, double target, PhaseCompetition competition, Workspace w) {
         EquilibriumResult low = s.lowerResult, high = s.upperResult;
@@ -941,7 +942,8 @@ final class BalanceSteps {
      * {@link #leverStep} for the pressure search inside UV: at a fixed temperature the volume steps where a phase leaves and another
      * enters at one pressure whatever stands beside them. Water and its ice under a gas do so on the melting line, whose
      * pressure the temperature fixes: a drum chilled by its own let-down stands there while its water freezes (fault 29 of batch
-     * 2026-12-23-test-world-hydroprocessing). The answer is the ends' mixture of the specified {@code volume}.
+     * 2026-12-23-test-world-hydroprocessing). A vessel that goes full of liquid stands on the step its last bubble leaves (fault
+     * 46). The answer is the ends' mixture of the specified {@code volume}.
      */
     EquilibriumResult leverVolume(BracketSearch s, double t, double volume, PhaseCompetition competition, Workspace w) {
         EquilibriumResult low = s.lowerResult, high = s.upperResult;
@@ -979,7 +981,6 @@ final class BalanceSteps {
             if (leaving >= 0) return null;
             leaving = l;
         }
-        if (entering < 0 != leaving < 0) return null;
         List<PhaseAmounts> phases = new ArrayList<>(highs.size() + 1);
         for (int h = 0; h < highs.size(); h++) {
             PhaseAmounts up = highs.get(h);

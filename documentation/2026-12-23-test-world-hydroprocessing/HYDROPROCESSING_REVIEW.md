@@ -750,6 +750,25 @@ own array. Live memory stays at 47 MB. `DrainedVesselTest.aVesselThatRunsDryLeav
 
 Fault 29's fix is on this tree and does not cure cold 431: the candidate above is wrong. No mechanism is traced for any of the four, and none is cured here.
 
+Cold 226, cold 514 and coking 621 hold on `main` 0.44.10 too and are left as they are. Cold 431 is fault 46, next.
+
+### Fault 46, fixed: a vessel's last bubble fell in a gap of the volume search (cold seed 431)
+
+- **Case:** a rigid tank of 1 m3 just going full: 21,112 mol of liquid, 97 % methane, beside 634 mol of dry ice at 157.17 K and 14.15 bar.
+- **Expected:** the gas shrinks smoothly to nothing as the tank fills. V(P) at one temperature is continuous at the bubble point.
+- **What the code did (measured):** the crystal test's volume search (`VesselCrystals.settle`, `SpecificationSearch.closedInner`) closed on two ends 8e-6 Pa apart: with 0.00266 mol of gas, 1.0000000020 m3; without gas, 0.9999982155 m3.
+  The stability test calls a liquid unstable only from 1e-8 below the tangent plane, so the bubble leaves at a finite size, 1.26e-7 of the moles, and the volume steps by 1.8e-6, over the search's 1e-6. `BalanceSteps.lever` mixed two ends
+  only where a phase leaves and another enters, or where both hold the same phases (fault 29); here the gas leaves alone, and the state was refused. The span refused is some 300 J wide on this tank.
+- **On `main` too:** its classes refuse the same amounts, energy and volume with the same text. The seed's path first meets the span at `6715a704a` (fault 21; its parent `d02f7ddfc` does not hold); which of that commit's changes moves the path is
+  not traced.
+- **Form:** the condition is deleted, no threshold added. The ends share temperature, pressure and the composition of every other phase, so each mixture of them is an equilibrium; amounts and the specified volume are met exactly.
+- **How wide it was (scratch scan, not a test):** 8 cryogenic mixtures at 1.01, 14 and 30 bar, with and without crystals, by volume and by enthalpy, 96 scans across the bubble point, 7 of which cross none. Before: 66 meet a refusal at the edge and 5 more at the scan's end, among them the enthalpy search over
+  727 J for methane with a ten-thousandth of nitrogen at 14 bar. After: 88 are answered throughout; one still ends on a fluid that is stable only with dry ice, asked without it. The nearer to one compound, the wider the span.
+- **The energy search has no such gap:** none of its brackets asked for a mixture with a phase at one end only (0, against 3,953 in the volume search and 788 in the enthalpy search). At a fixed temperature and volume, leaving out a bubble that
+  small changes the energy in second order only (reasoned). No test case for it.
+- **Tests:** `LastBubbleTest`: the seed's tank from 1 kJ below to 1 kJ above the refused energy, and the enthalpy case at 14 bar; the gas falls at each step to zero, each component kept to 1e-12. The affected classes on `bc19cd015` with the fix: 5,019 tests, all pass; no stored reference was changed.
+- **The seed:** with the line out, in a scratch build of `669456f1a`, it runs to its end at tick 14,158 with no hold. The watch seeds run once at the end of the group.
+
 ### References that moved
 Faults 8, 11, 17 and 19: none. Fault 15: `ConvertersTest`, hardness and dissolved salts on the island 14.460 to 14.708 g, the fill's own; its second half moved none. `fluidSolverRegression`, the GameTests and the campaign are due and wait for the final lane.
 
