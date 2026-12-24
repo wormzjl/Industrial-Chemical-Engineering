@@ -376,8 +376,8 @@ for 1,200 ticks and back, no bed over 420 °C.
 ```
 
 6. Feed, hydrogen, wash water, stripping steam and fuel come from generators at each unit's edge; products, gases and sour water go to voids.
-   One Control station stands at each unit's edge. Messages `message.icheme.reaction_test.<unit>_started`, `_stopped`, `closed`.
-7. `review-reaction-world` runs the world type's own path with all three units: starts done, no held island, each unit's pass values.
+   One Control station stands at each unit's edge. Messages `message.icheme.reaction_test.started`, `.stopped` and `.closed`.
+7. `review-reaction-world` runs the world type's own path with all three units: every mark of each unit reached, no held island.
    `review-test-world` runs once, to show that the column test world still builds and starts as before.
 
 ### P8. Performance

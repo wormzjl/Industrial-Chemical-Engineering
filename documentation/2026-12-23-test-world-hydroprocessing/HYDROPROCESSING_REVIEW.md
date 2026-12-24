@@ -2533,7 +2533,7 @@ The owner's rule: no scripted start. A unit is built with its running sets and e
 - **U-500's start-up oil line is gone:** the catalyst keeps no nitrogen; its inhibition depends only on the oil passing now (`RateTerms.nitrogenInhibition`).
 - **U-500's make-up, two errors of mine:** K-502's meter also reads what leaves its line for the treating loop, so a flow over its set was taken as surplus and cut the make-up (measured, z1). And the treating loop holds some 300 kg outside D-501, 150 s of flow and not the 60 s estimated (measured, z2).
 
-**Not as the scheme says: the hot-bed stop.** A trickle-bed reactor has no data socket (`EquipmentServices.serviced`), so no box can read its thermowells. The program reads a probe on the effluent line instead. That probe has no reading while the line has no flow or its network was rebuilt, and the pump then stops (fault 77). Open: a data socket on the reactor.
+**Not as the scheme says: the hot-bed stop.** A trickle-bed reactor has no data socket (`EquipmentServices.serviced`), so no box can read its thermowells. The program reads a probe on the effluent line instead. That probe has no reading while the line has no flow or its network was rebuilt, and the pump then stops (fault 77). Since built: the reactor has its data socket and the programs read the thermowells (below). U-500's columns in this table are superseded by its own thread's runs.
 
 Times in ticks after the sets, factor 4, one run each; a run is named by its log.
 
@@ -2602,6 +2602,8 @@ One run each, ticks after the sets (in brackets from the world's first tick, the
 - **The longest solve is U-400's: 19.9 s** at tick 10,100, in the hydrogen outage. None went over the limit.
 - **The pump that does not prime itself** did not show in these runs. It stays open.
 - **Tests:** the picked ones against `8c7bf7e88`: 992, none failed; `LanguageFilesTest` and `UnitTextTest` left out.
+
+- **U-400's levels come last, and no loop is set wrong:** D-402's boot fills with oil until about tick 6,150 from the build, at up to 1.66 l/s, and D-404 behind it gets none before. Left as it is: no product waits for them.
 
 ### With fault 100's change: aged U-400 faster, fresh U-400 held (2026-12-25, `a96ae69e6`)
 

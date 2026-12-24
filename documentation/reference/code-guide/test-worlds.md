@@ -70,12 +70,12 @@ All in `src/main/java/com/wormzjl/icheme/testworld/`.
 - *The stripping steam to D-405* is in ratio to the oils let down to it.
 - *The make-up* refills the loops at up to 0.6, 4 and 3 kg/s; U-500's also counts what K-502 lacks, and takes nothing off where K-502's line passes more than its set.
 
-The drums stand in series, and each fills to its set before the next gets any, so their sets are low: 10 to 25 % of the height.
+The drums stand in series, and each fills to its set before the next gets any, so their sets are low: 2.5 to 25 % of the height.
 
 ## Contracts
 
 - **The permissives** are saved programs in controller boxes (`HydroControls`), one box a device: they work after a reload as before it. Each lets go and comes back by itself; with no reading a pump stands and a fuel valve shuts. A flow is compared by its size, so the way a meter's pipe was laid does not matter. Each carries its alarm (`OIL OFF: NO HYDROGEN (P-301)`), which waits until the unit has run once: a start is no alarm.
-- **A reactor is read by all its thermowells**, over its data socket: a hot zone ahead of a quench is seen, which the outlet would hide. The wells read nothing while nothing flows; the program counts the bed cool until the hydrogen stands.
+- **A reactor is read by all its thermowells**, over its data socket: a hot zone ahead of a quench is seen, which the outlet would hide. The wells read nothing while nothing flows; the program counts the bed cool until the hydrogen stands. A bed that waits for its first table reads what passes.
 - **The make-up** is a saved program too (`ControlExamples.makeup`, with a second compressor `HydroControls.makeup`): the usual flow, plus what the separator lacks in pressure, plus what the compressors lack in flow while they run.
 - **The settings are in memory only until they are in**, some seconds of play. A world closed before that does not resume them: its forced chunks are freed at the next load, and each login says so (`message.icheme.reaction_test.closed`). A world whose flag says built is never built in again.
 - **A world is recognised by its flat settings** (`ColumnTestWorld.isPreset`), so the two presets differ in one layer of dirt. Two presets with the same ground would both build (`ReactionTestWorldTest`).
@@ -118,7 +118,7 @@ The column world's batches: `review-operation` (the crude unit), `review-vacuum`
 - A set point changed in a unit's class makes its sheet, its sizes and its case stale together. Correct them from the unit's test, not by hand.
 - Only the review runs call `HydroUnitRig.book()`. In the world itself `crossing` reads the published flow and `sulfur` the unit's port instead.
 - A flowmeter counts along its pipe as the pipe was laid, so it may read a stream below zero: every program compares a flow's size.
-- A rebuilt network gives no reading until it has solved, and a program that reads it takes its fail action for that scan.
+- A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
 - The review runs are `paced`: each tick waits for the solves. The world itself is not.
 
-**Snapshot:** `59e855402`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).
+**Snapshot:** `a96ae69e6`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

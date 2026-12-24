@@ -28,7 +28,7 @@ Sources: four readers and a critic on `21b58edf3` (the rigs, the column world, t
 | Fuel valve XV-502 of H-502 | clean oil flows ("clean oil 2") | on over 13.05 kg/s, off under 10.45. No latch. Without oil the gas alone goes through that coil. |
 
 Hydrogen marks, high and low, kg/s (*computed*): U-300 0.453 and 0.252; U-400 0.805 and 0.447; U-500 "hydrogen 2" 0.996 and 0.553, "hydrogen 5" 3.006 and 1.670. U-500's are of pure hydrogen, since the gas of a start is lighter than the running gas.
-A reactor's thermowells read nothing while nothing flows: a `Select` passes "cool" until the hydrogen permit is on.
+A reactor's thermowells read nothing while nothing flows: a `Select` passes "cool" until the hydrogen permit is on. From the first oil until the bed's first table they read what passes through it (fault 99); before that fix each oil pump stopped once at its first oil, 300 ticks on U-300 and 600 on U-400 (*measured*).
 
 H-301, H-401, H-501 and H-503 need no fuel trip: their fire follows the coil's flow and goes out on a still one.
 
@@ -61,4 +61,15 @@ That gate is for the alarms these programs raise. The equipment's own low alarms
 ## What the start takes, computed
 
 Process seconds from the build to the last product; 1,200 s are 6,000 ticks. Hydrogen in, 110 to 300; the permissive, 60; the drums, 220 (U-300), 402 (U-400), 291 (U-500); each reactor's first table, 40; a column's start, 40 to 60. In all about 720, 920 and 890.
-To be measured on each unit alone, then on the three together.
+
+**Measured** on U-300 and U-400 alone, one run each on `139a0e962`, ticks from the build with the engine's binding (300 and 600 ticks):
+
+| | U-300 | U-400 |
+|---|---:|---:|
+| Oil at full rate | 1,208 | 1,501 |
+| Last product | 4,557 | 5,801 |
+| Every level at its set | 2,601 | 7,601 |
+| Hydrogen shut for 600 ticks | the oil never stops | the oil stops and comes back by itself; at rest again 6,000 ticks after |
+| Feed shut for 600 ticks | not run | at rest again 5,400 ticks after |
+
+U-400's levels come last because its cold oil passes two drums in series: D-402's boot fills first, until about tick 6,150, and D-404 gets oil only then. No loop is set wrong, and no product waits for them.
