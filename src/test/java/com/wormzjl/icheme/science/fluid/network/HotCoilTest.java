@@ -167,6 +167,41 @@ class HotCoilTest {
     }
 
     /**
+     * Fault 54 of batch 2026-12-23-test-world-hydroprocessing: the reaction heat of a coil in a hydrogen loop is of either sign. A trace of
+     * ethylene in hydrogen at 145 bar takes hydrogen up and gives heat, 137 kJ a mole: at 460 °C the coil fires that much less for the
+     * same outlet, and one set just above its inlet, or put out, fires nothing. The coil refused any heat above 0 and held its network.
+     */
+    @Test void aTraceOfEthyleneInHydrogenGivesTheCoilHeat() {
+        var model = FluidTestSupport.model(CATALOG, "icheme:refinery").on(List.of("Hydrogen", "Ethylene"));
+        double[] feed = new double[model.componentCount()];
+        feed[model.components().indexOf("Hydrogen")] = 1000; feed[model.components().indexOf("Ethylene")] = 1;
+        var plan = TagPlan.of(RECORDS, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(COIL), Map.of());
+        var settings = PassiveIntervalSolver.Settings.defaults();
+        // The inlet and the set point, K: heated, set 0.2 K above the inlet, put out.
+        for (double[] at : new double[][]{{700, SET}, {SET, SET + .2}, {SET, 373.15}}) {
+            String name = at[0] + " K to " + at[1] + " K";
+            var supply = new PassiveNetwork.Reservoir(SUPPLY, 0, model.flashTP(at[0], 145e5, feed, NOOP), NodeKind.GENERATOR);
+            var sink = new PassiveNetwork.Reservoir(VESSEL, 0, model.flashTP(at[0], 144e5, feed, NOOP), NodeKind.VOID);
+            var coil = new PassiveNetwork.Pipe(COIL, 0, 1, List.of(new PipeResistance.Geometry(200, .15, PipeResistance.DEFAULT_ROUGHNESS_METRES, 0)), new FlowControl.Passive()).withHeat(new FiredCoil(at[1], 2e7, 1, 0));
+            var graph = new PassiveNetwork(List.of(supply, sink), List.of(coil));
+            var committed = new PassiveIntervalSolver(model).solve(graph, 5, settings, NOOP, settings.initialStep(), Map.of(), Map.of(), TagPlan.EMPTY);
+            var applied = CrackingCoil.apply(model, committed, ShaftPlan.apply(committed.graph(), Map.of()), plan, NOOP);
+            var term = applied.terms().get(COIL);
+            assertNotNull(term, name);
+            var result = new PassiveIntervalSolver(model).solve(applied.snapshot(), 5, settings, NOOP, settings.initialStep(), Map.of(), Map.of(), applied.plan());
+            var t = transfer(result);
+            double moved = t.forward().massKg() + t.reverse().massKg(), heat = booked(result, BoundaryTransfer.Kind.HEAT) / moved, reaction = booked(result, BoundaryTransfer.Kind.REACTION) / moved;
+            double demand = (model.flashTP(at[1], 144e5, feed, NOOP).enthalpy() - supply.state().enthalpy()) / supply.state().mass();
+            System.out.printf(Locale.ROOT, "FAULT54 %s: reaction %.6g J/kg (plug %.6g), fired %.6g J/kg (plug %.6g), demand %.6g J/kg, extents %s%n", name, reaction, term.joulePerKg(), heat, term.wall(), demand, Arrays.toString(term.extents()));
+            assertTrue(term.joulePerKg() > 0, name + ": the hydrogen taken up gives heat");
+            assertEquals(term.joulePerKg(), reaction, 1e-9 * reaction, name + ": the pipe takes it once");
+            assertTrue(term.wall() >= 0, name + ": a coil never cools");
+            assertEquals(Math.max(0, demand - reaction), heat, 1e-3 * Math.abs(demand), name + ": the coil fires what the reaction leaves of its demand");
+            if (at[1] < SET + 1 && at[0] == SET) assertEquals(0, term.wall(), name + ": fires nothing");
+        }
+    }
+
+    /**
      * T3 stage 2 engine test: the coil holds its outlet at 733.15 K and fires the wall heat that holds it with the reaction
      * heat counted, its pipe takes the reaction heat once (REACTION, q times the mass moved), the vessel receives
      * {@code cracked_paid} (the plug's {@code w_c X_c} per kg of the stream) and turns it into the yield rows' products at the

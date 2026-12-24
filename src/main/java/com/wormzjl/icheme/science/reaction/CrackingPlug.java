@@ -144,8 +144,8 @@ public final class CrackingPlug {
     }
 
     /**
-     * A pass: the shares cracked {@code x} (by the feed's terms), the reaction heat {@code heat} (J per kg of stream, at or
-     * below 0: the cuts' and the gas steps'), the outlet temperature {@code outlet} (K), the march's steps tried, whether it
+     * A pass: the shares cracked {@code x} (by the feed's terms), the reaction heat {@code heat} (J per kg of stream:
+     * the cuts', at or below 0, and the gas steps', above 0 where they run back), the outlet temperature {@code outlet} (K), the march's steps tried, whether it
      * completed, the gas steps' extents {@code extents} (mol per kg of stream, T4; empty without gas steps) and the march's
      * field evaluations {@code evaluations} (each call of the field, its slopes' temperature difference one more).
      */
@@ -298,7 +298,7 @@ public final class CrackingPlug {
      * The wall heat that holds a fired coil's set point, and the pass at it: {@code Q = D - q(Q)} (the coil's demand, S2),
      * {@code D = h_set - h_in} J/kg, at most {@code cap} J/kg (the duty at its limit over the mass flow; infinite for none).
      * A secant on {@code Q} from {@code Q_0 = D} and {@code Q_1 = D - q(Q_0)}; a round whose pass does not complete ends it
-     * with no result. {@code D} at or below 0 fires nothing: the pass at no wall heat.
+     * with no result. {@code D} at or below 0 fires nothing: the pass at no wall heat. So does a stream whose own reactions heat it past the set point: a coil never cools.
      */
     public static Held hold(Feed feed, double inlet, double cp, double seconds, double demand, double cap) {
         if (!(demand > 0) || !(cap > 0)) { var none = fired(feed, inlet, cp, seconds, 0); return new Held(0, none, false, 1, none.steps(), none.evaluations()); }
@@ -310,7 +310,7 @@ public final class CrackingPlug {
         double g0 = q0 - demand + r0.heat();
         if (q0 == cap && g0 <= 0) return new Held(q0, r0, true, 1, steps, evaluations);
         if (Math.abs(g0) <= HOLD_TOLERANCE * scale) return new Held(q0, r0, false, 1, steps, evaluations);
-        double q1 = Math.min(cap, demand - r0.heat());
+        double q1 = Math.min(cap, Math.max(0, demand - r0.heat()));
         int rounds = 1;
         while (true) {
             var r1 = fired(feed, inlet, cp, seconds, q1);
@@ -318,6 +318,7 @@ public final class CrackingPlug {
             if (!r1.complete()) return new Held(q1, r1, false, rounds, steps, evaluations);
             double g1 = q1 - demand + r1.heat();
             if (q1 == cap && g1 <= 0) return new Held(q1, r1, true, rounds, steps, evaluations);
+            if (q1 == 0 && g1 >= 0) return new Held(0, r1, false, rounds, steps, evaluations);
             if (Math.abs(g1) <= HOLD_TOLERANCE * scale || rounds >= ROUNDS || g1 == g0) return new Held(q1, r1, false, rounds, steps, evaluations);
             double next = Math.min(cap, Math.max(0, q1 - g1 * (q1 - q0) / (g1 - g0)));
             q0 = q1; g0 = g1; q1 = next;
