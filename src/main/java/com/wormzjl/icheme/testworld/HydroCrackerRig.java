@@ -547,6 +547,10 @@ public final class HydroCrackerRig extends HydroUnitRig {
             fill();
             controls();
             arm(false);
+            // Open from the first gas: E-505's leg, shut while the wash water ran, held 2.5 t of water and gave it to D-501 at 14 kg/s when its loop opened the valve.
+            flow(FEED_HEAT, FEED_HEAT_MOST);
+            flow(LETDOWN_HEAT, LETDOWN_HEAT_MOST);
+            flow(OIL_HEAT, OIL_HEAT_MOST);
         }, () -> true, () -> "", null, PATIENCE));
         out.add(new HydroUnitStart.Step("the cracking loop filled with hydrogen", () -> flow(MAKEUP, FILLING), () -> pressure(CRACKER_SEPARATOR) >= REACHED * CRACKER_SEPARATOR_PRESSURE, this::status,
                 () -> pressure(CRACKER_SEPARATOR) / 1e5, PATIENCE));

@@ -1603,15 +1603,16 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 
 ## P6, second item: both of U-500's loops run with R-502 on oil
 
-**Passed** on the committed tree `92f7b4c84` (`review-hydro-cracker-loops`, fresh catalyst, without T-501): the start ends by itself at tick 37,088, and three reports of 600 ticks in a row miss no mark. No network was held.
+**Passed** (`review-hydro-cracker-loops`, fresh catalyst, without T-501; no scratch change in the engine): the start ends by itself at tick 35,888, and three reports of 600 ticks in a row miss no mark. No network was held.
+The run before it, on `92f7b4c84`, passed too.
 
-| | Mark | Last report (tick 39,488) |
+| | Mark | Last report (tick 37,688) |
 |---|---|---|
-| Conversion, read at R-502 | 45 to 70 % | 49.9 %, rising (43 % at the first report) |
-| Organic nitrogen to R-502 | 3 ppm | 0.62 ppm |
+| Conversion, read at R-502 | 45 to 70 % | 49.5 % |
+| Organic nitrogen to R-502 | 3 ppm | 0.72 ppm |
 | Ammonia in loop 2 | 10 ppm | 1.6 ppm |
 | Hydrogen sulfide in the gas to R-501, R-502 | 0.05 % | 0.0008 %, 0.028 % |
-| Hottest bed, start and rest | 420 °C | 403 °C, 401 °C |
+| Hottest bed, start and rest | 420 °C | 402 °C, 401 °C |
 | D-502, D-504 at all times | 3, 10 bar | 2.00, 8.00 bar |
 | D-501, D-503 | within 2 % | 131.01 of 131, 142.03 of 142 bar |
 | Mass closure | 1 % | 5e-12 |
@@ -1626,12 +1627,14 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 | The feed | 10 | 17 | 6 | 18 |
 | Four small ones | 2 to 4 | 3 to 20 | 6 each, one at rest | 18 each |
 
-**The start in ticks:** loops on hydrogen and swept 10,400; R-501's oil warm 11,800; D-501 full, first oil let down 15,600; flush of D-502 to 5 ppm 32,000; R-502 on oil 33,200; the whole oil in tenths of 400 ticks each 35,200.
-The flush is two fifths of it. U-300 needs 12 solves and 30 substeps at rest.
+**The start in ticks:** loops on hydrogen and swept 10,400; R-501's oil warm 11,800; first oil let down 15,500; flush of D-502 to 5 ppm 30,800; R-502 on oil 32,000; the whole oil in tenths of 400 ticks each 34,000;
+D-503 and D-504 at their levels 35,900. The flush is two fifths of it. U-300 needs 12 solves and 30 substeps at rest.
+
+**A leg left shut fills with water** (measured, run t40). The exchangers' valves stood shut until their loops were switched on. The wash water ran meanwhile, and E-505's leg held some 2.4 t of water. When its valve opened
+D-501 got 14 kg/s of it: the boot drained up to 19 kg/s, D-501 lost 0.5 bar, X-501 passed half its gas, R-501's hydrogen fell from 1.07 to 0.45 kg/s. It settled after 2,000 ticks. The start now opens the three valves with the first
+gas. Through the same step D-501 stays at 131.01 bar and the boot at 1.79 kg/s.
 
 **Open**
-- **The first oil through V-501 upsets D-501 for some 2,000 ticks** (measured, not explained). The boot's valve passes up to 19 kg/s where 1.8 kg/s of water comes in, with the boot at 50 %; V-501 passes almost nothing
-  meanwhile. D-501 loses 0.5 bar, X-501 passes half its gas, R-501's hydrogen falls from 1.07 to 0.45 kg/s for some 600 ticks. Beds stay under 380 °C and it settles by itself. With E-505 hot at the start (run t36) it took 300 ticks.
 - **R-502's first oil is a slow slice:** 4.85 million checks for 3.8 s, 9 steps and 6 refused. It passed the 45 s limit in one run of three and went on after one hold. Case: the shared notes, `r502-first-oil/NOTE.md`.
 - Not run: T-501 on the cracked oil, P-502's outage, aged catalyst.
 
