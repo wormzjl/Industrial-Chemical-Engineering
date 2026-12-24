@@ -4,7 +4,7 @@ Purpose: a new world type, the reaction test world, with three hydroprocessing u
 desulfurisation, residue demetallation and desulfurisation, and two-stage hydrocracking of vacuum gas oil. Tested as modules first,
 the reactor alone, then whole units, then built into the world. The column test world stays as it is.
 
-Status: in progress since 2026-12-23; everything is built, the last game runs and the final lane passed; it waits for its version number (2026-12-25). The owner approved the plan: "Start, and keep all in the reactor test world (not 3 worlds)". One world type holds the
+Status: merged 2026-12-25 (0.44.11). The owner approved the plan: "Start, and keep all in the reactor test world (not 3 worlds)". One world type holds the
 three units.
 
 Lane: thermodynamics (`DryCore`), column solver (`V3ColumnCalculator`), flowsheet, plant and test world; the fluid step if the performance package
@@ -102,3 +102,4 @@ Choices made without the owner's word, open to veto:
 - 2026-12-25: fault 104 fixed (a small valve that opens was started wide open: U-400's slice of 41 s takes 6); the unit runs fail on a late mark and on a trip that does not come; the code guide checked against the batch.
 - 2026-12-25: the last runs on the merged code: the build batch, the three units together, each unit with its outages and the column test world's reviews pass; `review-reaction-build` measures rest in place of a count of solves.
 - 2026-12-25: fault 105 (dust reported as an overdraft). The final lane passed on `37963c9e2` but for chain-100, which moved with fault 12 and is recorded again.
+- 2026-12-25: merged into main as 0.44.11, the owner's choice of version. Nobody has looked at the new world in a client yet.

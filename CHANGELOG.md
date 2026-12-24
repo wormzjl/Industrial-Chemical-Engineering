@@ -13,11 +13,11 @@ All notable changes to Industrial Chemical Engineering (IChemE, formerly CreateC
 - One line per batch of work, with its main commits and the name of its batch folder in the local `documentation/` index (`documentation/INDEX.md`).
 - `0.1.0` is the state of `main` before this changelog existed. Its section was backfilled from `git log --first-parent main --date=short` since 2026-08-01. No git tags exist for these versions; they are identified by commit id (`0.1.0` = `3c27271`).
 
-## [Unreleased]
+## [0.44.11] - 2026-12-25
 
 ### Added
 
-- The reaction test world, a world type of its own beside the column test world (batch `2026-12-23-test-world-hydroprocessing`; owner 2026-12-23: "these should be put into a new reaction test world and separated from the column test world"). Three units stand side by side and come up by themselves, on their own controls, each with its hydrogen loop, heaters, exchangers, separators and columns, laid out from its process simulator sheet: U-300 takes the sulfur out of diesel, U-400 the metals and sulfur out of residue, U-500 treats vacuum gas oil and cracks it. Each has its catalysts, its control loops, permissives and trips, a Control station and a controller box that stops the oil when the hydrogen is gone.
+- The reaction test world, a world type of its own beside the column test world (batch `2026-12-23-test-world-hydroprocessing`; owner 2026-12-23: "these should be put into a new reaction test world and separated from the column test world"). Three units stand side by side and come up by themselves, on their own controls, each with its hydrogen loop, heaters, exchangers, separators and columns, laid out from its process simulator sheet: U-300 takes the sulfur out of diesel, U-400 the metals and sulfur out of residue, U-500 treats vacuum gas oil and cracks it. Each has its catalysts, its control loops, permissives and trips, a Control station and a controller box that stops the oil when the hydrogen is gone (commits `2dda197f0` to `ccc674601`).
 - The gas purifier (the adsorber beds): it takes hydrogen sulfide and other gases out of a hydrogen stream at a set product pressure, and gives an off gas. It keeps a stock of product, so a compressor behind it finds gas when it starts. Its split is a fixed figure that stands for an amine absorber and a pressure swing adsorption unit; it is on the process simulator's sheets and among the constructor's kinds. It divides the pipe network at its connections, as a reactor does.
 
 ### Changed
