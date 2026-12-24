@@ -22,9 +22,12 @@ package com.wormzjl.icheme.science.machine;
  * (vertical: singular behind a flow valve; curved over the whole top sixth of the rise).
  *
  * @param displacement Q_d, the suction volume flow at rated speed and no rise, m³/s
- * @param reliefRise   Δp_relief, the rise at which the relief valve passes the whole delivery back, Pa
+ * @param reliefRise   Δp_relief, the rise at which the relief valve passes the whole delivery back, Pa; or the rise at which
+ *                     the driver stalls where that is the lesser ({@code FlowControl.Compressor#power})
+ * @param slip         the share of the displacement the slip loses per {@code reliefRise}: {@link #SLIP}, less where the driver's
+ *                     rise stands in the relief's place, since the leakage is the machine's own
  */
-public record PositiveDisplacement(double displacement, double reliefRise) {
+public record PositiveDisplacement(double displacement, double reliefRise, double slip) {
     /** The share of the displacement the slip loses per relief rise. */
     public static final double SLIP = .004;
     /** The relief line's slope, displacements per relief rise: the relief valve's accumulation is a tenth of the rise. */
@@ -32,30 +35,46 @@ public record PositiveDisplacement(double displacement, double reliefRise) {
     /** The corner's rounding ε, in displacements: 1 % below both lines where they cross, at 90 % of the relief rise. */
     public static final double ROUNDING = .02;
     /** δ, the relief line's lift that puts no flow on the relief rise: {@code (1 − SLIP) δ = ε²/4} there. */
-    private static final double LIFT = ROUNDING * ROUNDING / (4 * (1 - SLIP));
+    private static final double LIFT = lift(SLIP);
+    /** The rise, in relief rises, at which the two lines cross: the most of it at which the machine still gives its displacement. */
+    public static final double KNEE = .9;
 
     public PositiveDisplacement {
-        if (!(displacement > 0) || !(reliefRise > 0) || !Double.isFinite(displacement) || !Double.isFinite(reliefRise))
-            throw new IllegalArgumentException("Invalid displacement " + displacement + " m3/s or relief rise " + reliefRise + " Pa");
+        if (!(displacement > 0) || !(reliefRise > 0) || !Double.isFinite(displacement) || !Double.isFinite(reliefRise) || !(slip >= 0) || slip > SLIP)
+            throw new IllegalArgumentException("Invalid displacement " + displacement + " m3/s, relief rise " + reliefRise + " Pa or slip " + slip);
+    }
+
+    public PositiveDisplacement(double displacement, double reliefRise) {
+        this(displacement, reliefRise, SLIP);
+    }
+
+    private static double lift(double slip) {
+        return ROUNDING * ROUNDING / (4 * (1 - slip));
     }
 
     /** The suction volume flow, m³/s, at pressure rise {@code rise} (Pa) and speed {@code speed}. */
     public double flow(double rise, double speed) {
-        return capacity(speed) * share(rise / reliefRise);
+        return capacity(speed) * share(rise / reliefRise, slip);
+    }
+
+    /** The speed whose displacement, less its slip at {@code rise} (Pa), is {@code flow} (m³/s). The relief line asks for none: more speed
+     * there gives no more flow. */
+    public double speed(double flow, double rise) {
+        return flow / (displacement * (1 - slip * Math.min(1, rise / reliefRise)));
     }
 
     /** The rise, Pa, at suction volume flow {@code flow} and speed {@code speed}, the inverse of {@link #flow}: finite at every
      * flow, the relief rise at no flow. */
     public double rise(double flow, double speed) {
-        return reliefRise * level(flow / capacity(speed));
+        return reliefRise * level(flow / capacity(speed), slip);
     }
 
     /** {@code d(rise)/dQ}, Pa per m³/s: between {@code −1/SLIP} and {@code −1/m} relief rises per displacement. */
     public double riseSlope(double flow, double speed) {
-        double capacity = capacity(speed), u = flow / capacity, v = level(u);
-        // The flow's distances below the two lines, both positive on the law: dv/du = −(a + b)/(SLIP b + m a).
-        double a = 1 - SLIP * v - u, b = RELIEF_SLOPE * (1 - v) + LIFT - u;
-        return -reliefRise / capacity * (a + b) / (SLIP * b + RELIEF_SLOPE * a);
+        double capacity = capacity(speed), u = flow / capacity, v = level(u, slip);
+        // The flow's distances below the two lines, both positive on the law: dv/du = −(a + b)/(slip b + m a).
+        double a = 1 - slip * v - u, b = RELIEF_SLOPE * (1 - v) + lift(slip) - u;
+        return -reliefRise / capacity * (a + b) / (slip * b + RELIEF_SLOPE * a);
     }
 
     /** The law as a row, Pa: the relief rise times the flow less the law's flow at {@code rise}, over the displacement. Zero
@@ -72,7 +91,11 @@ public record PositiveDisplacement(double displacement, double reliefRise) {
 
     /** The share of the displacement at a rise of {@code v} relief rises: the smooth minimum of the two lines. */
     static double share(double v) {
-        double x = 1 - SLIP * v, y = RELIEF_SLOPE * (1 - v) + LIFT, d = x - y;
+        return share(v, SLIP);
+    }
+
+    private static double share(double v, double slip) {
+        double x = 1 - slip * v, y = RELIEF_SLOPE * (1 - v) + lift(slip), d = x - y;
         return .5 * (x + y - Math.sqrt(d * d + ROUNDING * ROUNDING));
     }
 
@@ -84,11 +107,11 @@ public record PositiveDisplacement(double displacement, double reliefRise) {
     }
 
     /** The rise in relief rises at which the law passes the share {@code u}: {@code (x − u)(y − u) = ε²/4} with both factors
-     * positive, the smaller root of {@code SLIP m v² − (A m + B SLIP) v + A B − ε²/4 = 0} ({@code A = 1 − u},
-     * {@code B = m + δ − u}), whose discriminant is {@code (A m − B SLIP)² + SLIP m ε²}; the root form without cancellation. */
-    private static double level(double u) {
-        double a = SLIP * RELIEF_SLOPE, along = 1 - u, across = RELIEF_SLOPE + LIFT - u, b = along * RELIEF_SLOPE + across * SLIP;
-        double c = along * across - .25 * ROUNDING * ROUNDING, e = along * RELIEF_SLOPE - across * SLIP;
+     * positive, the smaller root of {@code slip m v² − (A m + B slip) v + A B − ε²/4 = 0} ({@code A = 1 − u},
+     * {@code B = m + δ − u}), whose discriminant is {@code (A m − B slip)² + slip m ε²}; the root form without cancellation. */
+    private static double level(double u, double slip) {
+        double a = slip * RELIEF_SLOPE, along = 1 - u, across = RELIEF_SLOPE + lift(slip) - u, b = along * RELIEF_SLOPE + across * slip;
+        double c = along * across - .25 * ROUNDING * ROUNDING, e = along * RELIEF_SLOPE - across * slip;
         double root = Math.sqrt(e * e + a * ROUNDING * ROUNDING);
         return b > 0 ? 2 * c / (b + root) : (b - root) / (2 * a);
     }

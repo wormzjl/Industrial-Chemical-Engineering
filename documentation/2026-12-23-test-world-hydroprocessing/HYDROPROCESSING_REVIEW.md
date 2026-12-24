@@ -2247,12 +2247,32 @@ The world's own (0, 2, 3, 10 to 17) are with the two unit threads and stand in t
 - **Tests:** `FittingVolumeTest.aFittingHoldsWhatItsVolumeTakesOfALighterFluid` with nitrogen beside water; `aGasOfLikeDensityMixesInTheMassAFittingHas`.
 - **Not verified here:** D-503 on this form; the thread runs it.
 
+## Fourth review (2026-12-24): the first-oil solves, the fitting rule and the purifier's stock
+
+Three readers (the solver's step and starts; the books and the units at the networks' edges; the equilibrium and its cost) on `553e2cfc5..955cea705`, read only; a fourth tried to refute what they found.
+
+- The solver and the equilibrium: no finding.
+- The books: two, both on the purifier's intake and both confirmed. An off gas line that takes less than is made sets the feed swinging: fixed. A stock under two cycles of the line's flow comes up slowly: stated as a limit. Both are below.
+- Not covered: faults 63 and 64, which came after it.
+
+## Fault 64: a compressor stronger than its motor (2026-12-24; START_SEQUENCES_REVIEW.md, issue 1)
+
+- **Expected:** a piston compressor takes its swept volume. Where its supply is short its suction falls and its work for each cubic metre rises, until its motor can no longer turn it: a drive limits its current, so its torque, and a piston's torque at given pressures is the same at every speed. It is never run above its rated speed.
+- **Found** (measured by the U-500 thread; the chain read in the code): K-501 drew its suction from 130 to 45 bar, the limit of its pressure ratio (3), and took 367 to 1,257 kW where 171 is usual. Its store emptied, it tripped on NO POWER, came back at its set speed and did it again. The solve gave the machine any work its law asked; the drive learnt the power after the slice and answered with the step of a cube-law load, which never gets a piston load under a torque limit. On the relief line it also asked for up to 1.5 times the rated speed.
+- **Fix, one:** the driver's power is a line of the machine's law (`FlowControl.Compressor.power`, a slice input beside the displacement, set by `ShaftTrains.driverPower`). The rise it stalls at takes the place of the relief rise where it is the lesser; at nine tenths of it, where the law leaves the slip line, the whole displacement takes the driver's power. The booked work is never above that power. The slip stays the machine's own. A train that turns several machines shares its limit by their load, at least evenly.
+- **Fix, two:** the speed for a set flow comes from the slip line alone and is at most the rated speed, as a pump's since 2026-11-18 (`PositiveDisplacement.speed`; before, a search up to 1.5 on the whole law, which asked for speed where the relief valve already passed the flow back).
+- **Effect** (`FrameDriveTest`: 20 bar nitrogen lifted to 22 bar, a motor of 20 kW, a third of the set flow supplied): the suction stands at 18.48 bar (its pressure ratio alone would let it fall to 7.3), 6.1 kW, 480 rpm as set, CURRENT LIMITED; the whole flow is back when the supply is. K-501 stops at about 121 bar by calculation; not yet run.
+- **Selected tests** (`c08e3e687`, since `7080c321b`; faults 63, 64 and the off gas): 5,162 ran, none failed, no reference moved.
+- **Open to veto:** the machine keeps running at its limit and says CURRENT LIMITED; a real one would stall and trip, and wait for its operator.
+
 ## The purifier's intake, made simple (2026-12-24; the owner: "takes input, divides it into hydrogen and others, done")
 
 - **Before:** the feed followed the product taken last cycle, opened at 0.01 kg/s and at most doubled each cycle. A compressor held on its flow found nothing at its suction, sped up to 1,200 rpm, drew 709 kW on a motor of 160 kW and tripped; the test world brought it up in six steps to avoid that.
 - **Now** (`PurifierCut.intake`): the unit keeps a stock of product, its beds' volume at the set pressure and 25 °C, and at least three cycles of what its line takes. The feed is what was taken last cycle plus a quarter of what the stock lacks, over the product's share of the feed; a lack within a thousandth counts as none; full accounts slow it as before.
 - **The first form of today was too small:** 0.2 and then 0.175 of the volume, 10 to 15 s of flow. The feed answers after two cycles, 10 s at factor 1 but 40 s at the game's factor 4: K-501, started at once on its 2.0 kg/s, drew X-501's product line from 130 to 45 bar within a cycle and tripped (measured by the U-500 thread, `48b2d711d`). The test had run at factor 1 alone; it runs at both now.
 - **Effect:** at rest the same flows (feed 2.66383, product 1.91603, off gas 0.74780 kg/s). X-401 holds 161 kg, 84 s of its flow. A compressor that starts on its flow has 1.50 kg/s from the first cycle at factor 1 and 1.58 at 4, and 1.72 once the gas that warmed as it filled the stock is used. While the stock fills, the drum before it stands at the purifier's own 144.5 bar for 146.
+- **The off gas has the same law** (found by the fourth review): the feed was multiplied by the room of the off gas's account, and an off gas line that took less than was made set the feed swinging between 0 and 6 kg/s without end (computed). Now each outlet asks for the feed that replaces what its line took and brings its own stock back, the off gas's stock being what comes with the product's, and the feed is the lesser. With half of the off gas taken the feed stands at 1.33192 kg/s at factors 1 and 4 (`PurifierWorldTest.aSlowOffGasLineHoldsTheFeed`).
+- **Known limit:** the stock covers a start while it holds more than about two cycles of the line's flow. At a time factor over about 24, or in beds far smaller than the sizer gives, the flow comes up over some 20 cycles in place of at once (computed).
 - **A simplification, open to veto:** the stock's size and temperature are fixed numbers, not a model of the beds; a bed holds about a third of its volume as gas, the rest stands for the product drum and the lines.
 - **Test:** `PurifierWorldTest.aCompressorFindsTheStockWhenItStarts`.
 

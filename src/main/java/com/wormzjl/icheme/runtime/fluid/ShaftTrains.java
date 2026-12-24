@@ -144,7 +144,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
 
     /**
      * A driven machine's duty at its last booking: its flow (m³/s) and discharge pressure (Pa), its set points, and the
-     * speed shares that meet them. The shares are two 40-step bisections; they are solved when a regulating driver first
+     * speed shares that meet them. A machine's shares are two 40-step bisections; they are solved when a regulating driver first
      * reads them, from the booking's own inputs, so a train whose driver holds a set speed never solves them (M-11).
      */
     private static final class Duty {
@@ -159,6 +159,8 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         private final double speed, valveDrop;
         private double flowSpeed, pressureSpeed;
         private boolean flowSolved, pressureSolved;
+        /** The driver held the frame below its displacement in the booked slice ({@link FlowControl.Compressor#stalls}). */
+        boolean stalled;
 
         private Duty(double flow, double pressure, double setFlow, double setPressure, com.wormzjl.icheme.science.machine.MachineLaw law,
                      com.wormzjl.icheme.science.machine.PositiveDisplacement frame, double head, double density, double suction, double kappa,
@@ -221,7 +223,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         }
 
         private double flowShare(double set) {
-            return !(set > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, set, head, .1, 1.5)
+            return !(set > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, set, head)
                     : com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(law, set, head, density, suction, kappa, com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, com.wormzjl.icheme.science.machine.SpeedControl.REGULATED_TOP);
         }
 
@@ -262,7 +264,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         }
 
         private double pressureShare(double set) {
-            return !(set > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, flow, set - suction, .1, 1.5)
+            return !(set > 0) ? Double.NaN : frame != null ? com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(frame, flow, set - suction)
                     : com.wormzjl.icheme.science.machine.SpeedControl.requiredSpeed(law, flow, set - suction, density, suction, kappa, com.wormzjl.icheme.science.machine.Motor.LOWEST_SPEED, com.wormzjl.icheme.science.machine.SpeedControl.REGULATED_TOP);
         }
     }
@@ -907,7 +909,7 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             Double share = shares.get(id);
             if (share != null) plan = switch (pipe.control()) {
                 case FlowControl.Machine m -> new ShaftPlan(ShaftPlan.Kind.SPEED, share);
-                case FlowControl.Compressor c -> new ShaftPlan(ShaftPlan.Kind.DISPLACEMENT, displacement(id, c) * share);
+                case FlowControl.Compressor c -> new ShaftPlan(ShaftPlan.Kind.DISPLACEMENT, displacement(id, c) * share, share > 0 ? driverPower(id) : 0);
                 default -> null;
             };
             Double target = governorTargets.get(id);
@@ -947,6 +949,31 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
             var r = topology.latest().get(d);
             return r != null && r.device().control() instanceof FlowControl.Compressor c ? c.requestedVolumeFlow() : dispatched.requestedVolumeFlow();
         });
+    }
+
+    /**
+     * The shaft power, W, the driver of frame {@code device} can give it at its present speed: the drive's limit there and its gearboxes', in
+     * the share of the train's load that is the frame's, at least an even one. The shares sum to the limit where the train stands at it.
+     */
+    private double driverPower(long device) {
+        Long unit = unitOfDevice.get(device), key = unit == null ? null : trainOf.get(unit);
+        var run = key == null ? null : runs.get(key);
+        var d = run == null ? null : topology.shaft(run.train.driver());
+        if (d == null || d.state() == null) return 0;
+        var driver = driver(d);
+        double limit = driver.limit();
+        if (driver.drive() == ShaftTrain.Drive.VARIABLE_MOTOR) limit = com.wormzjl.icheme.science.machine.Motor.availablePower(limit, driver.designSpeed(), d.state().speed());
+        limit = Math.min(limit, ShaftNetwork.gearLimit(run.train, id -> {var u = topology.shaft(id); return u == null ? 0 : u.ratedPower();}, run::power));
+        double load = 0, own = 0, efficiency = 1;
+        for (var m : run.train.driven()) {
+            double power = run.power(m.id()) / m.efficiency();
+            load += power;
+            if (m.id() == unit) {
+                own = power;
+                efficiency = m.efficiency();
+            }
+        }
+        return limit * efficiency * Math.max(1. / run.train.driven().size(), load > 0 ? own / load : 0);
     }
 
     @Override
@@ -1089,7 +1116,9 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
                     if(density>0&&registration!=null&&registration.device().control() instanceof FlowControl.Compressor design&&design.requestedVolumeFlow()>0){
                         double q=Math.max(0,flows[e])/density,pressure=solved.reservoirs().get(pipe.second()).state().pressure();
                         var law=new com.wormzjl.icheme.science.machine.PositiveDisplacement(design.requestedVolumeFlow(),design.riseLimit(density,suction.pressure(),density,kappa));
-                        run.duty(unit,Duty.frame(q,pressure,design.setFlow(),design.setPressure(),law,heads[e],suction.pressure()));
+                        var duty=Duty.frame(q,pressure,design.setFlow(),design.setPressure(),law,heads[e],suction.pressure());
+                        duty.stalled=c.stalls(pressure-suction.pressure(),suction.pressure(),kappa);
+                        run.duty(unit,duty);
                     }
                 }
                 case FlowControl.Turbine t -> {
@@ -1323,6 +1352,11 @@ public final class ShaftTrains implements IslandCoordinator.Shafts {
         for(var m:train.driven())if(createLoads.contains(m.id())){var u=topology.shaft(m.id());if(u!=null)host.output(u.position(),step.speed()*m.ratio(),step.speed()>0?Math.max(0,capacity-internal)*m.efficiency()/Math.max(1,train.driven().stream().filter(part->createLoads.contains(part.id())).count()):0);}
         run.trip = step.trip();
         run.status = step.status();
+        // The solve held a frame at the rise its driver can lift: the drive stands at its limit, though its speed is the one asked.
+        if (run.status.equals("RUNNING")) for (var m : train.driven()) {
+            var duty = run.duty(m.id());
+            if (duty != null && duty.stalled) run.status = driver.drive() == ShaftTrain.Drive.VARIABLE_MOTOR ? "CURRENT LIMITED" : "POWER LIMITED";
+        }
         // A drive idling on a shut flow valve in its pump's series says so (the trim's lowest speed, not a fault).
         if (shut && step.trip() == ShaftTrain.Trip.NONE && driver.running() && step.speed() > 0) run.status = run.status + VALVE_SHUT;
         if (d.kind() == ShaftNetwork.Kind.STEAM_TURBINE && bindings.containsKey(d.id()) && step.trip() == ShaftTrain.Trip.NONE) run.status = run.status + " / " + bindings.get(d.id());
