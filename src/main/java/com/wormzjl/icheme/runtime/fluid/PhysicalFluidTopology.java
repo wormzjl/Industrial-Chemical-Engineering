@@ -600,9 +600,9 @@ public final class PhysicalFluidTopology {
         return null;
     }
     /**
-     * Whether {@code device} is a desalter unit's vessel (batch 2026-11-26-desalter-unit): a vessel with a built-in valve on
-     * each of its four nozzles. It is no node of any island: its contents are the unit's ({@link DesalterUnit#contents}), and
-     * each piped nozzle's line ends at its port node ({@link DesalterCut}). A pipe at any other of its ports is a dead end.
+     * Whether {@code device} is the vessel of a unit that divides the networks (a desalter, a boiler, a reactor, a gas purifier): a
+     * vessel with a built-in valve on each of its nozzles. It is no node of any island: its contents are the unit's ({@link DesalterUnit#contents}, say), and
+     * each piped nozzle's line ends at its port node ({@link UnitCut}). A pipe at any other of its ports is a dead end.
      */
     static boolean unitVessel(Device device,Map<Long,List<OutletValve>> outlets) {
         var valves=outlets.get(device.id);if(valves==null||device.kind!=TopologyCompiler.Kind.RESERVOIR)return false;

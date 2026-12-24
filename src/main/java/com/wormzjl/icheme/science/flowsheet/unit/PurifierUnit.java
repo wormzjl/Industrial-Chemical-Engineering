@@ -11,14 +11,15 @@ import com.wormzjl.icheme.science.flowsheet.UnitModel;
 import com.wormzjl.icheme.science.flowsheet.WiredUnit;
 import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.purifier.GasPurifier;
+import com.wormzjl.icheme.science.purifier.PurifierTable;
 
 import java.util.List;
 
 /**
  * The adsorber set as a gas purifier on a sheet (batch 2026-12-23-test-world-hydroprocessing, PG), by {@link GasPurifier}: gas in, purified
  * gas and off gas out at the one temperature that keeps the energy. The product leaves at the feed's pressure less
- * {@link GasPurifier#PRESSURE_DROP}, or at the door's set pressure; the off gas at {@link GasPurifier#OFF_GAS_PRESSURE}, or at the
- * feed's pressure where that is lower.
+ * {@link GasPurifier#PRESSURE_DROP}, or at the door's set pressure; the off gas as the built set gives it
+ * ({@link PurifierTable#offGasPressure}), or at the feed's pressure where that is lower.
  */
 public final class PurifierUnit implements UnitModel {
     public static final String TYPE = "adsorber", IN = "in", PRODUCT = "product", OFF_GAS = "off_gas";
@@ -47,7 +48,7 @@ public final class PurifierUnit implements UnitModel {
             double pressure = pressure(u.params(), in.pressure());
             if (!(pressure > 0)) throw new FlowsheetFailure("unit.pressure");
             if (in.pressure() < pressure + GasPurifier.PRESSURE_DROP * (1 - 1e-9)) report.note(Note.warning(u.id(), "purifier.pressure"));
-            double vent = Math.min(GasPurifier.OFF_GAS_PRESSURE, in.pressure());
+            double vent = Math.min(PurifierTable.offGasPressure(pressure), in.pressure());
             var split = GasPurifier.split(in.amountsView(), in.enthalpy(), thermo.axis().indexOf(H2), in.temperature(),
                     (moles, kelvin) -> thermo.atTemperature(kelvin, pressure, moles, SolidInventory.EMPTY).enthalpy(), (moles, kelvin) -> thermo.atTemperature(kelvin, vent, moles, in.solids()).enthalpy());
             var product = thermo.atTemperature(split.temperature(), pressure, split.product(), SolidInventory.EMPTY, SheetTags.share(thermo, in.tags(), 0));
