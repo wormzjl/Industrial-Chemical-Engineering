@@ -611,7 +611,7 @@ public final class PassiveIntervalSolver {
      * Newton iterations where the converged rate point costs 1, and on a multistable island the start picked the branch
      * (cold fuzz seed 197 never certified STEADY).
      */
-    private PassiveNetwork coldRateSeed(PassiveNetwork graph,Runnable checkpoint) {
+    PassiveNetwork coldRateSeed(PassiveNetwork graph,Runnable checkpoint) {
         if(graph.pipes().isEmpty()||graph.reservoirs().stream().noneMatch(PassiveNetwork.Reservoir::junction))return graph;
         var rate=implicit.portRate(graph,checkpoint);
         if(rate==null)return graph;

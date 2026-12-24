@@ -313,6 +313,8 @@ public final class PassiveStepSolver {
      */
     static final class SolveConstants {
         final List<FluidThermodynamics.State> inputStates;
+        /** {@link #inputStates} as the solve was given them, before it took any placeholder ({@code adopt}). */
+        final List<FluidThermodynamics.State> givenStates;
         final double[] suctionFloors,zoneEdges,clearFloors,clearZones;final FluidThermodynamics.State[] floorSuppliers;final InletPhase.Drawn[] drawnStreams;final Runnable suctionCheckpoint;final boolean[] vapourLocked;
         final double[] heldOpenings;final BitSet standing,shutLines;final int[] series;
         final PassiveNetwork supplyGraph;final double supplyDuration;final double[] supplyDensities;
@@ -322,7 +324,7 @@ public final class PassiveStepSolver {
                                boolean[] vapourLocked,double[] heldOpenings,BitSet standing,BitSet shutLines,int[] series,PassiveNetwork supplyGraph,double supplyDuration,double[] supplyDensities,
                                FlowControl[] readControls,FlowControl.Mover[] suctionMovers,com.wormzjl.icheme.science.machine.Npsh[] npshDesigns,
                                double[] liquidDensities,double[] wetShares,double[] vapourShares,double[] condensedShares,double[] bubbleShares) {
-            this.inputStates=inputStates;this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.clearFloors=clearFloors;this.clearZones=clearZones;this.floorSuppliers=floorSuppliers;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
+            this.inputStates=inputStates;givenStates=List.copyOf(inputStates);this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.clearFloors=clearFloors;this.clearZones=clearZones;this.floorSuppliers=floorSuppliers;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
             this.vapourLocked=vapourLocked;this.heldOpenings=heldOpenings;this.standing=standing;this.shutLines=shutLines;this.series=series;
             this.supplyGraph=supplyGraph;this.supplyDuration=supplyDuration;this.supplyDensities=supplyDensities;
             this.readControls=readControls;this.suctionMovers=suctionMovers;this.npshDesigns=npshDesigns;
@@ -2732,8 +2734,10 @@ public final class PassiveStepSolver {
      * identities, node ids, a flow per connection) and its point is this solve's own. A rate solve warm-starts only on
      * value-identical input states (review 7.7); a rate solve's point starts a step only where it was written back into the
      * step's graph (the cold rate seed, {@code PassiveIntervalSolver.coldRateSeed}: owner decision of 2026-10-19, the plan's
-     * fallback), so a step whose rate seed failed, or any solve on other states, starts from the balance instead. A point
-     * found after a solve took a placeholder ({@link CarriedPoint#taken}) is this solve's own only where the junctions it took
+     * fallback), so a step whose rate seed failed, or any solve on other states, starts from the balance instead. The test reads
+     * the states the solve was given: read again once its placeholders held what reached them, it took back the answer that had
+     * spared the solve its balance, and every line started on its own wide-open law (813 kg/s through a make-up valve set for
+     * 3.17: fault 101 of batch 2026-12-23-test-world-hydroprocessing). A point found after a solve took a placeholder ({@link CarriedPoint#taken}) is this solve's own only where the junctions it took
      * are no longer placeholders in this input: the interval retries a step it refused from the same unadvanced start, where
      * they still are, and the point found on what they took has no root there (a fill valve's 4.985 kg/s regulated onto
      * water, laid onto the line's ambient nitrogen with the valve shut: residual 0.3156 at every step size, batch
@@ -2742,7 +2746,7 @@ public final class PassiveStepSolver {
     boolean carriedPoint(PassiveNetwork graph,List<PassiveNetwork.Pipe.Identity> pipeIdentities) {
         if(!(sameLines(carry.pipes(),pipeIdentities)&&Arrays.equals(carry.nodeIds(),nodeIds(graph))&&carry.flows().length==graph.pipes().size()&&carry.lawFlows().length==graph.pipes().size()))return false;
         if(rateOnly&&!sameStates(carry.inputStates(),constants.inputStates))return false;
-        if(carry.rateOnly()&&!rateOnly&&!sameFluidStates(carry.outputStates(),constants.inputStates))return false;
+        if(carry.rateOnly()&&!rateOnly&&!sameFluidStates(carry.outputStates(),constants.givenStates))return false;
         var taken=carry.taken();
         if(taken!=null)for(int i=0;i<taken.length&&i<graph.reservoirs().size();i++)if(taken[i]&&graph.reservoirs().get(i).inventory().placeholder())return false;
         return true;

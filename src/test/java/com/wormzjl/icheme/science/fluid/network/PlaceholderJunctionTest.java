@@ -101,6 +101,30 @@ class PlaceholderJunctionTest extends PortFixture {
         assertEquals(2,waterToVoid/2,.1,"the port valve passes its 2 kg/s of water");
     }
 
+    /**
+     * Fault 101 of batch 2026-12-23-test-world-hydroprocessing: the first step after a port valve opens onto its empty line starts from the
+     * rate solve's flows, the valve at its target. The fittings had taken their arrivals by the time the start was read, the rate solve's
+     * point no longer read as this step's own, and a valve set for 3 kg/s started at the 813 its wide-open line would pass.
+     */
+    @Test void aValveOntoAnEmptyLineStartsItsStepAtItsTarget() {
+        double[] n=new double[mw.length];n[water]=1;
+        var given=model.flashTP(358.7,1e6,n,NOOP);var port=NetworkReduction.ambient(model,1e6);var air=nitrogenAt(101325);
+        var minted=PassiveNetwork.mintJunctions(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1,1,port,PassiveNetwork.NodeKind.GENERATOR),
+                PassiveNetwork.placeholderJunction(2,0,port),PassiveNetwork.placeholderJunction(3,0,port),new PassiveNetwork.Reservoir(4,0,air,PassiveNetwork.NodeKind.VOID)),
+                List.of(new PassiveNetwork.Pipe(10,0,1,List.of(PIPE),new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,0,PortPlan.COLUMN_SENSOR,1)),
+                        new PassiveNetwork.Pipe(11,1,2,PIPE),new PassiveNetwork.Pipe(12,2,3,PIPE))),model);
+        var nodes=new ArrayList<>(minted.reservoirs());nodes.set(0,new PassiveNetwork.Reservoir(1,1,given,PassiveNetwork.NodeKind.GENERATOR));
+        var pipes=new ArrayList<>(minted.pipes());
+        pipes.set(0,pipes.get(0).withControl(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,2,PortPlan.COLUMN_SENSOR,2)));
+        var solver=new PassiveIntervalSolver(model);
+        var seeded=solver.coldRateSeed(new PassiveNetwork(nodes,pipes,minted.scheduledTransfers()),NOOP);
+        for(int node=1;node<=2;node++)assertTrue(seeded.reservoirs().get(node).inventory().placeholder(),"fitting "+node+" has taken nothing yet");
+        var result=solver.implicit.solve(seeded,.1,NOOP,null);var equations=solver.implicit.acceptedEquations();double[] start=equations.initial();
+        // The other lines' law flows stand over it: the rate solve passed the fittings' nitrogen near the velocity cap.
+        assertEquals(2,start[equations.edgeOffset],1e-6,"the valve starts at its target");
+        for(int edge=0;edge<3;edge++)assertEquals(2,result.massFlows()[edge],1e-6,"connection "+edge);
+    }
+
     @Test void aJunctionASourceDrivesIsNoPlaceholder() {
         double[] n=new double[mw.length];n[water]=1;
         var generator=model.flashTP(358.7,180000,n,NOOP);var air=nitrogenAt(101325);

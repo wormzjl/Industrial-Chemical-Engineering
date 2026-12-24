@@ -88,11 +88,14 @@ final class PhaseActiveSet {
     }
     /**
      * On a failed Newton with nothing else to change: every two-phase junction whose rows carry the stall ({@link #STALLED} of
-     * the network's worst row at the iterate) at the flash of what the iterate gives it, at the iterate's temperature and
-     * pressure, once per junction per solve ({@code restated}); null where none is (fault 58 of batch
+     * the network's worst row at the iterate) at the flash of what the iterate gives it, at the iterate's pressure and
+     * enthalpy, once per junction per solve ({@code restated}); null where none is (fault 58 of batch
      * 2026-12-23-test-world-hydroprocessing). A fitting takes its feed's state within a step, so where the first oil passes one
      * that held hot hydrogen its split runs over orders of magnitude of the heaviest cuts: Newton, which walks the split and the
      * mixing together, stalls on the phases' equilibrium with the amounts already near. The flash answers it at those amounts.
+     * At its enthalpy, for the pressure of an iterate may stand below the fluid's vapour pressure: flashed at the iterate's
+     * temperature, a fitting of water at 316 K and 0.078 bar started again as steam alone, 2.4 MJ/kg over what it held, and the
+     * line hydrogen was to push that water out of held at every step size (fault 102 of the same batch).
      * A start only, as {@link #rootless}: the pass's rows decide the split.
      */
     List<FluidThermodynamics.State> stalled(StepEquations equations,double[] last,List<FluidThermodynamics.State> seeds,boolean[] restated,Runnable checkpoint) {
@@ -104,7 +107,11 @@ final class PhaseActiveSet {
             if(restated[i]||equations.graph.reservoirs().get(i).kind()!=PassiveNetwork.NodeKind.JUNCTION||!(rows[i]>=STALLED*worst))continue;
             var at=states.get(i);if(Integer.bitCount(FluidThermodynamics.phaseBits(at))<2)continue;
             FluidThermodynamics.State own;
-            try{own=model.flashTP(at.temperature(),at.pressure(),PhaseLayout.totalAmounts(at),checkpoint);}
+            try{
+                double[] n=PhaseLayout.totalAmounts(at);
+                own=model.equilibriumPH(at.temperature(),at.pressure(),at.enthalpy()-at.solidMoments().enthalpy(at.temperature(),at.pressure()),n,checkpoint);
+                if(own==null)own=model.flashTP(at.temperature(),at.pressure(),n,checkpoint);
+            }
             catch(IllegalArgumentException refused){continue;}
             restated[i]=true;if(result==null)result=new ArrayList<>(seeds);
             result.set(i,own.withSolidState(at.solids(),at.solidMoments()));

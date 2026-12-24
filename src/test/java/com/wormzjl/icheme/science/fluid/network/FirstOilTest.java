@@ -90,9 +90,31 @@ class FirstOilTest extends PortFixture {
             if(!moved){assertSame(seeds.get(i),next.get(i),"node "+i);continue;}
             double[] held=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(at.get(i)),own=com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(next.get(i));
             assertArrayEquals(held,own,1e-9*Arrays.stream(held).sum(),"node "+i+" holds what the iterate gave it");
-            assertArrayEquals(model.flashTP(at.get(i).temperature(),at.get(i).pressure(),held,NOOP).vaporAmounts(),next.get(i).vaporAmounts(),"node "+i+" stands at its flash");
+            assertArrayEquals(model.equilibriumPH(at.get(i).temperature(),at.get(i).pressure(),at.get(i).enthalpy(),held,NOOP).vaporAmounts(),next.get(i).vaporAmounts(),"node "+i+" stands at its flash");
         }
         assertNull(solver.phaseSet.stalled(equations,x,seeds,restated,NOOP),"once per fitting and solve");
+    }
+
+    /**
+     * Fault 102: a fitting of water and a little hydrogen that an iterate leaves below its vapour pressure starts again as the water it
+     * holds, a few hundredths of it steam. Flashed at the iterate's temperature it was steam alone, with 2.4 MJ/kg it did not hold.
+     */
+    @Test void aStalledFittingOfWaterDoesNotStartAgainAsSteam() {
+        double[] n=hydrogen(.02);n[index("Water")]=55;
+        var nodes=List.of(new PassiveNetwork.Reservoir(1,0,model.flashTP(316.4,2*BAR,n,NOOP),PassiveNetwork.NodeKind.GENERATOR),
+                new PassiveNetwork.Reservoir(2,0,model.flashTP(316.4,1.5*BAR,n,NOOP),PassiveNetwork.NodeKind.JUNCTION),
+                new PassiveNetwork.Reservoir(3,0,model.flashTP(316.4,BAR,n,NOOP),PassiveNetwork.NodeKind.VOID));
+        var graph=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(pipe(11,0,1,20,.1),pipe(12,1,2,20,.1))),model);
+        var solver=new PassiveStepSolver(model);var seeds=solver.solve(graph,1,NOOP).states();
+        var equations=solver.acceptedEquations();double[] x=solver.acceptedPoint().clone();var layout=equations.layout[1];
+        assertEquals(2,layout.activePhaseCount(),"water and hydrogen");
+        x[equations.offsets[1]+layout.pressureVariable()]=Math.log(.078);
+        var at=equations.states(x).get(1);var own=solver.phaseSet.stalled(equations,x,seeds,new boolean[3],NOOP).get(1);
+        assertEquals(.078*BAR,own.pressure(),1e-6*BAR);
+        double water=own.aqueousAmounts()[index("Water")]+own.liquidAmounts()[index("Water")];
+        assertTrue(water>.95*com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(at)[index("Water")],"still water: "+water);
+        assertEquals(at.enthalpy(),own.enthalpy(),1e-6*Math.abs(at.enthalpy()),"at the heat it holds");
+        assertTrue(own.temperature()<at.temperature(),"what boils cools the rest: "+own.temperature());
     }
 
     /**
