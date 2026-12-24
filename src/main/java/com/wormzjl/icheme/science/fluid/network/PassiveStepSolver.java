@@ -56,7 +56,7 @@ public final class PassiveStepSolver {
      * seed when first solved ({@link PassiveNetwork#sizeJunctionHoldups}). Without a buffer a junction mixes by a ratio
      * closure that is singular at zero through-flow; with one its mixing and enthalpy rows are the backward-Euler vessel
      * rows {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, regular at Q = 0. A lighter fluid fills the same volume with less:
-     * what is over goes on with the flow ({@link PhaseActiveSet#overfull}). The buffer is the row's state, not
+     * what is displaced goes on with the flow ({@link PhaseActiveSet#full}). The buffer is the row's state, not
      * inventory (owner decision D46): nothing is booked at a mint, and the ledger reports the buffers' change as its own
      * term ({@link StepObservations#checkConservation}). A numerical regularisation sized to the flow: its mixing lag at full flow is tau.
      */
@@ -694,11 +694,11 @@ public final class PassiveStepSolver {
         // The point this solve entered its passes with (the step's start: none, the committed stand-in or the previous step's
         // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
         final CarriedPoint entered=carry;
-        // What the fittings that hold more than their volume takes pass on over the step, kg ({@link PhaseActiveSet#overfull}); null while none does.
-        double[] shed=null;int shedRounds=0;
+        // The fittings that end the step full ({@link PhaseActiveSet#full}); null while none does.
+        boolean[] full=null;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
-            graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,shed,dt);
+            graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,full,dt);
             // New for each pass: the keys of the passes before hold theirs ({@link WorkspaceKey}).
             kinds=new byte[nodeIds.length];for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
             // Decision D34: the phases a pass is laid out for are the flash's, decided here once per pass and never inside a
@@ -1052,14 +1052,12 @@ public final class PassiveStepSolver {
                 restarts++;seeds=projection.states();
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
             }
-            // A fitting in which a lighter fluid replaces another passes on what its volume no longer takes ({@link PhaseActiveSet#overfull}): the pass is
-            // solved again from its own point with that on the fittings' continuity rows.
-            if(!rateOnly&&shedRounds<PhaseActiveSet.SHED_ROUNDS) {
-                var more=phaseSet.overfull(graph,projection.states(),flows,shed);
-                if(more!=null) {
-                    shed=more;shedRounds++;restarts++;seeds=projection.states();
-                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
-                }
+            // A fitting in which a lighter fluid replaces another ends the step with its volume of it ({@link PhaseActiveSet#full}): the pass is
+            // solved again from its own point with that on the fitting's continuity row.
+            var fuller=rateOnly?null:phaseSet.full(graph,projection.states(),flows,full,dt);
+            if(fuller!=null) {
+                full=fuller;restarts++;seeds=projection.states();
+                carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
             }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}

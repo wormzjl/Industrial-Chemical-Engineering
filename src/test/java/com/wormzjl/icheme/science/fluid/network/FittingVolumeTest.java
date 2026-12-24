@@ -27,11 +27,16 @@ class FittingVolumeTest {
 
     /** {@code feed} at 36 bar through two fittings sized on {@code held} to a void at 35 bar. */
     private static PassiveNetwork line(String feed, String held) {
+        return line(feed, held, new FlowControl.Passive());
+    }
+
+    /** The same, {@code outlet} on its last run. */
+    private static PassiveNetwork line(String feed, String held, FlowControl outlet) {
         var run = new PipeResistance.Geometry(10, .05, .000045, 0);
         return PassiveNetwork.sizeJunctionHoldups(new PassiveNetwork(List.of(new PassiveNetwork.Reservoir(1, 0, pure(feed, 36e5), NodeKind.GENERATOR),
                 new PassiveNetwork.Reservoir(2, 0, pure(held, 35.7e5), NodeKind.JUNCTION), new PassiveNetwork.Reservoir(3, 0, pure(held, 35.3e5), NodeKind.JUNCTION),
                 new PassiveNetwork.Reservoir(4, 0, pure("Nitrogen", 35e5), NodeKind.VOID)),
-                List.of(new PassiveNetwork.Pipe(5, 0, 1, run), new PassiveNetwork.Pipe(6, 1, 2, run), new PassiveNetwork.Pipe(7, 2, 3, run))), MODEL);
+                List.of(new PassiveNetwork.Pipe(5, 0, 1, run), new PassiveNetwork.Pipe(6, 1, 2, run), new PassiveNetwork.Pipe(7, 2, 3, run, outlet))), MODEL);
     }
 
     private static double mass(PassiveNetwork graph, int node) {
@@ -49,7 +54,8 @@ class FittingVolumeTest {
         double full = mass(line, 1);
         var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         for (int node = 1; node <= 2; node++) {
-            double takes = PassiveNetwork.fittingMass(result.graph(), node, result.graph().reservoirs().get(node).state(), MODEL);
+            var state = result.graph().reservoirs().get(node).state();
+            double takes = PassiveNetwork.fittingVolume(PassiveNetwork.fittingArea(result.graph(), node), MODEL) * state.mass() / state.volume();
             assertTrue(takes < .01 * full, "hydrogen for water: " + takes + " of " + full + " kg");
             assertTrue(mass(result.graph(), node) <= PhaseActiveSet.OVERFULL * takes, "fitting " + node + " holds " + mass(result.graph(), node) + " kg, its volume " + takes);
         }
@@ -68,6 +74,19 @@ class FittingVolumeTest {
         assertEquals(held, energy, 1e-9 * Math.abs(held), "the energy");
     }
 
+    /**
+     * A gas too slow to carry the liquid along leaves it standing: behind a valve set to the gas's grams a second, a line that had to pass its
+     * water first took a hundredth of them, and the column whose off gas it was stopped.
+     */
+    @Test
+    void aTrickleOfGasDoesNotPushTheLiquidOut() {
+        double set = 1e-3;
+        var line = line("Hydrogen", "Water", new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW, set, new java.util.UUID(5, 1), 1));
+        var result = new PassiveIntervalSolver(MODEL).solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
+        assertEquals(mass(line, 1), mass(result.graph(), 1), 1e-9 * mass(line, 1));
+        assertEquals(set, result.averageMassFlows()[0], 1e-6 * set, "the gas arrives at the valve's set");
+    }
+
     /** What a fitting was sized with is the most it holds: water that follows hydrogen mixes in the mass it finds. */
     @Test
     void aFittingSizedOnAGasTakesNoMoreOfALiquid() {
@@ -84,6 +103,6 @@ class FittingVolumeTest {
         var solver = new PassiveIntervalSolver(MODEL);
         var first = solver.solve(line, 20, new PassiveIntervalSolver.Settings(4, 8, 64), NOOP);
         assertEquals(mass(line, 1), mass(first.graph(), 1), 1e-9 * mass(line, 1));
-        assertNull(solver.implicit.phaseSet.overfull(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), first.endpointFlows(), null));
+        assertNull(solver.implicit.phaseSet.full(first.graph(), first.graph().reservoirs().stream().map(PassiveNetwork.Reservoir::state).toList(), first.endpointFlows(), null, 1));
     }
 }

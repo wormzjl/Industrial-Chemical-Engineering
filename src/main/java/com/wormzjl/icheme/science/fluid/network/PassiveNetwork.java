@@ -207,14 +207,12 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         }
         return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
-    /**
-     * What the fitting at {@code node} takes of {@code state}, kg: the volume its buffer stands for ({@link PassiveStepSolver#HOLDUP_TAU} of
-     * its largest connection at the velocity cap) at that state's density. 0 where it has no connection but a heat side's.
-     */
-    static double fittingMass(PassiveNetwork graph,int node,FluidThermodynamics.State state,FluidThermodynamics model) {
-        double area=0;for(var pipe:graph.pipes)if((pipe.first==node||pipe.second==node)&&pipe.heat()==null)area=Math.max(area,pipe.minimumArea());
-        return PassiveStepSolver.holdupTau(model.time())*area*model.velocityCap()*state.mass()/state.volume();
+    /** The area, m2, of the largest connection of the fitting at {@code node}, a heat side's apart: the one its buffer is sized on; 0 where it has none. */
+    static double fittingArea(PassiveNetwork graph,int node) {
+        double area=0;for(var pipe:graph.pipes)if((pipe.first==node||pipe.second==node)&&pipe.heat()==null)area=Math.max(area,pipe.minimumArea());return area;
     }
+    /** The volume, m3, the buffer of a fitting of {@code area} stands for: {@link PassiveStepSolver#HOLDUP_TAU} of it at the velocity cap. */
+    static double fittingVolume(double area,FluidThermodynamics model){return PassiveStepSolver.holdupTau(model.time())*area*model.velocityCap();}
     private static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model,List<FluidThermodynamics.State> starts) {
         List<Reservoir> sized=null;
         for(int i=0;i<graph.reservoirs.size();i++) {

@@ -237,57 +237,78 @@ final class PhaseActiveSet {
         }
         return result==null?seeds:result;
     }
-    /** Per node of {@code graph}, the stock an emptying vessel passes over the step and the ambient's work on its bag, or what a fitting sheds
-     * ({@code shed}, kg, {@link #overfull}); null where none does. */
-    ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,double @Nullable [] shed,double dt) {
-        if(emptying==null&&shed==null)return null;
+    /** Per node of {@code graph}, what an emptying vessel, and a fitting stated {@code full} ({@link #full}), pass on over the step beyond what
+     * arrives; null where there is neither. */
+    ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,boolean @Nullable [] full,double dt) {
+        if(emptying==null&&full==null)return null;
         var result=new ConservativeTransport.Emptying[graph.reservoirs().size()];
-        if(shed!=null)for(int i=0;i<shed.length;i++)if(shed[i]>0)result[i]=new ConservativeTransport.Emptying(shed[i]/dt,0,false);
+        if(full!=null)for(int i=0;i<full.length;i++)if(full[i])result[i]=filled(graph,i,dt);
         if(emptying!=null)for(int i=0;i<emptying.length;i++)if(emptying[i]) {
             var node=graph.reservoirs().get(i);var stock=node.inventory();
-            result[i]=new ConservativeTransport.Emptying((solver.molarMass(stock.moles())+stock.solids().massKg())/dt,
-                    stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()),true);
+            result[i]=ConservativeTransport.Emptying.dry(solver.molarMass(stock.moles())+stock.solids().massKg(),
+                    stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()),dt);
         }
         return result;
     }
     /**
-     * What each fitting passes on over the step beyond what arrives, kg, or null where {@code shed}, the pass's own, stands: a fitting has one
-     * volume, so where a lighter fluid replaces what it holds it ends the step with less ({@link PassiveNetwork#fittingMass} of {@code states},
-     * the pass's own). A buffer that kept its mass took 280 kg of hydrogen out of a loop of 970 when its oil stopped, and
-     * the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9). A fitting whose own fluid only boils or expands keeps its
-     * mass: the buffer is a mixing lag, not a stock (decision D46), and a heater's line would push tonnes of its crude out in one step.
-     * Nor does it take more than arrives: one sized on a gas mixes a liquid in less mass than it could hold.
+     * The fittings that end the step full, or null where {@code full}, the pass's own, stands: a fitting has one volume
+     * ({@link PassiveNetwork#fittingVolume}), so a lighter fluid that arrives displaces what it holds. A buffer that kept its mass took 280 kg of
+     * hydrogen out of a loop of 970 when its oil stopped, and the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9).
+     * A fitting is full where {@code states}, the pass's end, leave it over that volume; its continuity row then states the volume, solved with the
+     * flows: behind a flow valve what is displaced sets what can arrive. What it was over its volume from before goes with the share
+     * of its stock that is replaced: passed on at once it would ask a short step for more flow the shorter the step is.
+     * A fitting whose own fluid only boils or expands keeps its mass: the buffer is a mixing lag, not a stock (decision D46), and a heater's line
+     * would push tonnes of its crude out in one step; so does one whose arrivals only bubble through what it holds ({@link #sweeps}). Nor is one that
+     * holds less than its volume filled up: sized on a gas, it mixes a liquid in the mass it finds.
      */
-    double @Nullable [] overfull(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,double @Nullable [] shed) {
-        double[] result=null;
+    boolean @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,boolean @Nullable [] full,double dt) {
+        boolean[] result=null;
         for(int i=0;i<states.size();i++) {
-            var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
-            double held=PassiveNetwork.bufferMass(node,model),takes=PassiveNetwork.fittingMass(graph,i,states.get(i),model);
-            if(!(takes>0)||held-(shed==null?0:shed[i])<=OVERFULL*takes||!replaced(graph,i,states,flows))continue;
-            if(result==null)result=shed==null?new double[states.size()]:shed.clone();
-            result[i]=held-takes;
+            var node=graph.reservoirs().get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
+            var filled=filled(graph,i,dt);double ends=filled.stock()*states.get(i).volume()/states.get(i).mass();
+            if(!(filled.volume()>0)||ends<=OVERFULL*filled.volume()||!sweeps(graph,i,states,flows,filled,ends))continue;
+            if(result==null)result=full==null?new boolean[states.size()]:full.clone();
+            result[i]=true;
         }
         return result;
     }
-    /** Whether what {@code flows} bring to the fitting at {@code node} is another fluid than it held as the step began ({@link #REPLACED}). */
-    private boolean replaced(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows) {
-        double[] arriving=null;
+    /** The full fitting at {@code node} over a step of {@code dt} s from its start state ({@link #full}); its volume is 0 where no connection sizes it. */
+    private ConservativeTransport.Emptying filled(PassiveNetwork graph,int node,double dt) {
+        var start=graph.reservoirs().get(node);double stock=PassiveNetwork.bufferMass(start,model),volume=PassiveNetwork.fittingVolume(PassiveNetwork.fittingArea(graph,node),model);
+        return new ConservativeTransport.Emptying(stock,0,volume,Math.max(0,stock*start.state().volume()/start.state().mass()-volume),dt);
+    }
+    /**
+     * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), that would
+     * end the step over what {@code filled} takes ({@code ends}, m3), and fast enough to carry a heavier one along. A slower gas runs over or bubbles
+     * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
+     */
+    private boolean sweeps(PassiveNetwork graph,int node,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying filled,double ends) {
+        double[] arriving=null;double mass=0,volume=0;
         for(int edge=0;edge<flows.length;edge++) {
             var pipe=graph.pipes().get(edge);if(flows[edge]==0||(flows[edge]>0?pipe.second():pipe.first())!=node)continue;
-            var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var port=pipe.drawPort(flows[edge]);double mass=PortStreams.endMass(model,donor,port,pipe.volume());
-            if(!(mass>0))continue;
-            var moles=PortStreams.endMoles(model,donor,port,pipe.volume());
+            var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var port=pipe.drawPort(flows[edge]);double own=PortStreams.endMass(model,donor,port,pipe.volume());
+            if(!(own>0))continue;
+            var moles=PortStreams.endMoles(model,donor,port,pipe.volume());double rate=Math.abs(flows[edge]);
             if(arriving==null)arriving=new double[moles.length];
-            for(int c=0;c<moles.length;c++)arriving[c]+=Math.abs(flows[edge])*moles[c]/mass;
+            for(int c=0;c<moles.length;c++)arriving[c]+=rate*moles[c]/own;
+            mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,port,pipe.volume());
         }
-        return arriving!=null&&solver.shareMoved(graph.reservoirs().get(node).inventory().moles(),arriving)>REPLACED;
+        if(arriving==null||ends<=filled.ends(mass))return false;
+        // The liquid is the heaviest phase it holds, not its mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
+        var held=graph.reservoirs().get(node);double area=PassiveNetwork.fittingArea(graph,node),density=mass/volume,liquid=0;
+        for(int phase=0;phase<3;phase++)if(FluidThermodynamics.phaseVolume(held.state(),phase)>0)liquid=Math.max(liquid,PortStreams.phaseDensity(model,held.state(),phase));
+        double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
+        return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)&&solver.shareMoved(held.inventory().moles(),arriving)>REPLACED;
     }
-    /** How far over its volume a fitting is let stand, a tenth: each time it is passed costs the step a pass. */
+    /**
+     * The superficial gas velocity, over sqrt(g D (rho_l - rho_g)/rho_g), from which a gas carries the liquid of a level pipe with it: the onset of slugs in
+     * a pipe half full, {@code 0.5 alpha^1.5} at a gas share {@code alpha} of 0.5 (Wallis and Dobson 1973, Int. J. Multiphase Flow 1, 173).
+     */
+    static final double SWEEP=.177;
+    /** How far over its volume a fitting is let stand, a tenth: stating it full costs the step a pass. */
     static final double OVERFULL=1.1;
     /** Another fluid arrives where a compound's mass share differs by more than this from the fitting's own. */
     static final double REPLACED=.05;
-    /** The passes that state again what the fittings shed: what is left goes on with the next step. */
-    static final int SHED_ROUNDS=3;
     /**
      * {@code emptying} with every vessel released that a converged pass puts above the ambient (it holds contents at the
      * step's end after all), or null when none is. A vessel a converged pass of this solve has held at or below the ambient

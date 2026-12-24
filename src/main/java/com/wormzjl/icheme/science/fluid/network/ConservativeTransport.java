@@ -123,13 +123,21 @@ public final class ConservativeTransport {
         return reconstruct(graph,candidate,flows,heads,dt,model,checkpoint,null,false,null,null,null,null);
     }
     /**
-     * What a node passes on over the step beyond what arrives, {@code drain} kg/s: a vessel that runs dry within it (decision D54), its whole
-     * stock, with the ambient's {@code work}; or a fitting that holds more than its volume takes, and stands on ({@code empties} false).
+     * What a node passes on over the step beyond what arrives: its {@code stock}, kg, less what it ends the step with. A vessel that runs dry
+     * within it (decision D54) ends with nothing ({@code volume} 0), the ambient's {@code work} on its bag booked. A full fitting ends with its
+     * {@code volume}, m3, of what it then holds, and with what it was {@code over} that as the step began in the share the arrivals leave of its
+     * stock ({@link PhaseActiveSet#full}).
      */
-    public record Emptying(double drain,double work,boolean empties) {
+    public record Emptying(double stock,double work,double volume,double over,double seconds) {
+        static Emptying dry(double stock,double work,double seconds){return new Emptying(stock,work,0,0,seconds);}
+        /** The volume, m3, a full fitting that takes {@code arriving} kg/s ends the step with. */
+        double ends(double arriving){return volume+over*stock/(stock+arriving*seconds);}
+        double passes(FluidThermodynamics.State end,double arriving){return (volume>0?stock-ends(arriving)*end.mass()/end.volume():stock)/seconds;}
         /** Whether {@code node} is a vessel of {@code all} that ends the step with nothing. */
-        static boolean empties(Emptying[] all,int node){return all!=null&&all[node]!=null&&all[node].empties;}
+        static boolean empties(Emptying[] all,int node){return all!=null&&all[node]!=null&&!(all[node].volume>0);}
     }
+
+
     /** The heat (W, into the stream) heat-exchanging connection {@code edge} takes up at the donor specific enthalpy it
      * books and its flow: the Newton's own function ({@code PassiveStepSolver.Equations}), so the booking and the equation
      * gate read one number, as a mover's work does. {@code receiverPressure}: the solved pressure (Pa) of the end the flow
@@ -810,8 +818,8 @@ public final class ConservativeTransport {
         return solved;
     }
     /**
-     * The flows a reconstruction books so that every junction passes exactly what it receives, and what its buffer holds over
-     * its volume ({@link Emptying}): a junction is a fitting full of fluid (the fitting's mass continuity, owner decision D46). The Newton's net-mass row at a junction
+     * The flows a reconstruction books so that every junction passes exactly what it receives, a full one also what its volume
+     * does not take ({@link Emptying}): a junction is a fitting full of fluid (the fitting's mass continuity, owner decision D46). The Newton's net-mass row at a junction
      * closes only to its tolerance, so {@code dt (In - Out) != 0} by that residual, which a buffer with no restoring term
      * would integrate into m. The residual is booked onto the junction's own connections, per junction J in flow order:
      * with a positive outflow its outflows are scaled by {@code f_J = In'/Out}, In' what its inflows deliver as booked (an
@@ -845,13 +853,13 @@ public final class ConservativeTransport {
                 if(receiver==node){double delivered=rate*factor[edge];if(pipe.filter()!=null)delivered*=1-drawnSolidShare(model,draws==null?null:draws[edge],candidate.get(donor),graph.reservoirs().get(donor).state());if(junction[donor])fromJunctions+=delivered;else fromOthers+=delivered;}
                 if(donor==node)out+=rate;
             }
-            // An emptying vessel (decision D54) passes what reaches it and its whole stock, dt (In' - Out') = -m_stock; an overfull fitting its excess.
+            // An emptying vessel (decision D54) passes what reaches it and its whole stock, dt (In' - Out') = -m_stock; a full fitting what its volume does not take.
             double atmospheric=0;
             if(graph.reservoirs().get(node).inventory().tower()!=null) {
                 var booked=flows.clone();for(int edge=0;edge<flows.length;edge++)booked[edge]*=factor[edge];
                 atmospheric=TowerExchange.at(graph,node,candidate,booked,draws,model).massLoss();
             }
-            double outflow=fromJunctions+fromOthers-atmospheric+(emptying!=null&&emptying[node]!=null?emptying[node].drain():0),inflow=out-fromJunctions+atmospheric;
+            double outflow=fromJunctions+fromOthers-atmospheric+(emptying!=null&&emptying[node]!=null?emptying[node].passes(candidate.get(node),fromJunctions+fromOthers):0),inflow=out-fromJunctions+atmospheric;
             if(out>0&&Double.isFinite(outflow)){double f=outflow/out;for(int edge=0;edge<flows.length;edge++){if(flows[edge]==0)continue;var pipe=graph.pipes().get(edge);if((flows[edge]>0?pipe.first():pipe.second())==node)factor[edge]=f;}}
             else if(fromOthers>0&&inflow>=0&&inflow<=fromOthers){double g=inflow/fromOthers;for(int edge=0;edge<flows.length;edge++){if(flows[edge]==0)continue;var pipe=graph.pipes().get(edge);int donor=flows[edge]>0?pipe.first():pipe.second(),receiver=flows[edge]>0?pipe.second():pipe.first();if(receiver==node&&!junction[donor])factor[edge]=g;}}
             for(int edge=0;edge<flows.length;edge++){if(flows[edge]==0)continue;var pipe=graph.pipes().get(edge);int donor=flows[edge]>0?pipe.first():pipe.second(),receiver=flows[edge]>0?pipe.second():pipe.first();if(donor==node&&junction[receiver]&&--indegree[receiver]==0)queue.add(receiver);}

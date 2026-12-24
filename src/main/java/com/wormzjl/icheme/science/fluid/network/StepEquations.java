@@ -1472,10 +1472,10 @@ final class StepEquations implements SparseNewton.Equations {
             // one product the transport books as its REACTION boundary (PassiveNetwork.Pipe#reactionPower).
             if(receiver){double reacted=pipe.reactionPower(flow);if(reacted!=0){stored+=dt*reacted;heat+=reacted;}}
         }
-        // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives, an overfull fitting its excess.
+        // An emptying vessel standing as a junction (decision D54, emptyingGraph) passes its stock as well as what arrives, a full fitting what its volume does not take.
         int sole=soleConnection[node];
         if(sole>=0){double y=x[edgeOffset+sole];net=graph.pipes().get(sole).second()==node?y:-y;}
-        energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].drain():net;
+        energy[node]=stored;incomingMass[node]=mass;incomingEnergy[node]=heat;netMass[node]=solver.emptyings!=null&&solver.emptyings[node]!=null?net+solver.emptyings[node].passes(st[node],mass):net;
     }
     /** {@code moments.values()} written into {@code into} (P-07): the same three doubles in the same order (mass, volume,
      * heat capacity), every element written. */
