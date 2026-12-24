@@ -226,7 +226,7 @@ public final class PhysicalRegistry {
             if (!island.boundaryContacts().isEmpty()) boundaryContacts.put(saved, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())pipeDiverters.put(saved,island.pipeDiverters());
             var membersOfIsland=island.physicalIds().stream().sorted().toList();members.put(saved,membersOfIsland);for(long id:membersOfIsland)bind(id,saved);
-            for(var node:graph.reservoirs())if(desalterPortOwner(node.id())!=0)portOwners.put(node.id(),saved);
+            for(var node:graph.reservoirs())if(UnitPorts.owner(node.id())!=0)portOwners.put(node.id(),saved);
             // A checkpoint does not carry the flowmeter taps: the restored island takes the ones compiled here.
             var taps=new HashMap<Long,List<PassiveNetwork.Pipe.ObservationPoint>>();
             for(var pipe:graph.pipes())if(!pipe.observationPoints().isEmpty())taps.put(pipe.id(),pipe.observationPoints());
@@ -398,20 +398,18 @@ public final class PhysicalRegistry {
     public Long owner(long device){return owners.get(device);}
     /** The island that holds a cut desalter's process or safety outlet boundary, or null. */
     public Long portOwner(long node){return portOwners.get(node);}
-    private static long desalterPortOwner(long node){return UnitPorts.owner(node);}
-    /**
-     * {@code islands} with every island of each desalter unit one of them holds a port node of: the unit's vessel is no
-     * node, so its port islands are one connected component of the registry through it, and an event that changes one
-     * of them recompiles them together (batch 2026-11-24-test-world-desalter, the island cut; batch 2026-11-26-desalter-unit).
-     */
-    private Set<Long> withCutGroups(Set<Long> islands) {
-        if(portOwners.isEmpty())return islands;
-        var groups=new HashMap<Long,Set<Long>>();
-        for(var e:portOwners.entrySet()){long d=desalterPortOwner(e.getKey());groups.computeIfAbsent(d,x->new HashSet<>()).add(e.getValue());}
-        var out=new HashSet<>(islands);
-        for(boolean grew=true;grew;){grew=false;for(var group:groups.values())if(!out.containsAll(group)&&group.stream().anyMatch(out::contains)){out.addAll(group);grew=true;}}
-        return out;
+    /** Every island that holds a port node of cut unit {@code unit}. */
+    private Set<Long> portIslands(long unit) {
+        var found=new TreeSet<Long>();for(var port:portOwners.entrySet())if(UnitPorts.owner(port.getKey())==unit)found.add(port.getValue());
+        return found;
     }
+    /**
+     * Whether {@code record} divides the networks at it: a generator or a void (owner decision D17), or a cut unit (a desalter, a
+     * boiler, a reactor, a gas purifier), whose lines end at port nodes of their own. An edit that does not edit it ends there, and
+     * the networks beyond keep their results; an edit of it changes every network at it (owner, 2026-12-24: such equipment divides
+     * a plant's networks).
+     */
+    private static boolean divides(WorldTopologyLedger.Registration record){return record.device().fixed()||Placement.cutUnit(record);}
     /** Every island a device belongs to (several only for a generator or a void, owner decision D17), in identity order. */
     public Set<Long> islands(long device){return Collections.unmodifiableSet(new TreeSet<>(islandsOf(device)));}
     /** The devices an island owns, in identity order. */
@@ -475,8 +473,8 @@ public final class PhysicalRegistry {
      * touched set is the edited devices, every device joined to an edited position before or after the edit, and every
      * device reached from them through applied devices that no island owns and no queued event edits. An owned device
      * stands for its island, which the fence covers whole, and a queued device for the event that edits it; the walk
-     * stops at both. A fixed boundary (a generator or a void) the event does not edit stops the walk and stands for none
-     * of its islands (owner decision D17); one the event edits stands for all of them.
+     * stops at both. A divider ({@link #divides}) the event does not edit stops the walk and stands for none of its islands; one
+     * the event edits stands for all of them.
      */
     public WorldTopologyLedger.Event submit(List<WorldTopologyLedger.Edit> edits,long nextId,WorldTopologyLedger.Recovery recovery) {
         var latest=topology.latest();var proposed=new HashMap<Long,Optional<WorldTopologyLedger.Registration>>();var proposedAt=new HashMap<PhysicalFluidTopology.Position,WorldTopologyLedger.Registration>();
@@ -508,14 +506,14 @@ public final class PhysicalRegistry {
         }
         while(!queue.isEmpty()) {
             var position=queue.removeFirst();var record=at.apply(position);if(record==null)continue;long id=record.device().id();if(!seen.add(id))continue;touched.add(id);
-            // A fixed boundary the event does not edit is never walked through: what lies beyond it is another island.
-            if(!starts.contains(record.device().position())&&(record.device().fixed()||standsForItsComponent(id)||topology.pending(id)))continue;
+            // A divider the event does not edit is never walked through: what lies beyond it is another island.
+            if(!starts.contains(record.device().position())&&(divides(record)||standsForItsComponent(id)||topology.pending(id)))continue;
             for(var contact:record.device().contacts()) {
                 var neighbor=PhysicalFluidTopology.across(at,WorldTopologyLedger.Registration::device,record.device(),contact.cell(),contact.direction());if(neighbor!=null&&record.device().joins(neighbor.device(),contact.cell(),contact.direction()))queue.add(neighbor.device().position());
             }
         }
         var edited=new HashSet<Long>();for(var edit:edits)edited.add(edit.id());
-        var prepared=topology.queue(edits,touched,nextId,recovery);var standing=new HashSet<Long>();for(long id:touched)standing.addAll(standsFor(id,edited));var affected=withCutGroups(standing);
+        var prepared=topology.queue(edits,touched,nextId,recovery);var affected=new HashSet<Long>();for(long id:touched)affected.addAll(standsFor(id,edited));
         host.coordinator().fence(prepared.event().id(),prepared.event().tick(),affected);topology.commit(prepared);unapplied++;
         if(!built.isEmpty())validatedStock.put(prepared.event().id(),built);
         return prepared.event();
@@ -553,7 +551,6 @@ public final class PhysicalRegistry {
     private Set<Long> owners(WorldTopologyLedger.Event event) {
         var coordinator=host.coordinator();var affected=new HashSet<Long>(coordinator.fencedIslands(event.id()));
         var edited=edited(event);for(long id:event.touched())affected.addAll(standsFor(id,edited));
-        affected=new HashSet<>(withCutGroups(affected));
         for(long id:affected)if(!coordinator.hasFence(id,event.id()))coordinator.fence(event.id(),event.tick(),List.of(id));
         return affected;
     }
@@ -631,14 +628,14 @@ public final class PhysicalRegistry {
             var mine=changedAt.get(p);if(mine!=null)return mine;var record=topology.activeAt(p);return record==null||changed.containsKey(record.device().id())?null:record;
         };
         // The connected components, after the batch, of every device the events touched and every device of the islands
-        // they replace: the only part of the registry the batch can change. A fixed boundary the batch does not edit ends
-        // the walk (it is a leaf of what is compiled): beyond it lie other islands, which the batch does not change.
+        // they replace: the only part of the registry the batch can change. A divider the batch does not edit ends the
+        // walk (it is a leaf of what is compiled): beyond it lie other islands, which the batch does not change.
         var editedIds=new HashSet<Long>();for(var event:events)editedIds.addAll(edited(event));
         var selected=new HashSet<Long>();for(var event:events)selected.addAll(event.touched());for(long island:affected)selected.addAll(members(island));
         var component=new LinkedHashMap<Long,WorldTopologyLedger.Registration>();var queue=new ArrayDeque<WorldTopologyLedger.Registration>();
         for(long id:selected){var record=current(changed,active,id);if(record!=null&&component.putIfAbsent(id,record)==null)queue.add(record);}
         while(!queue.isEmpty()) {
-            var record=queue.removeFirst();if(record.device().fixed()&&!editedIds.contains(record.device().id()))continue;
+            var record=queue.removeFirst();if(divides(record)&&!editedIds.contains(record.device().id()))continue;
             for(var contact:record.device().contacts()) {
                 var neighbor=PhysicalFluidTopology.across(at,WorldTopologyLedger.Registration::device,record.device(),contact.cell(),contact.direction());
                 if(neighbor!=null&&record.device().joins(neighbor.device(),contact.cell(),contact.direction())&&component.putIfAbsent(neighbor.device().id(),neighbor)==null)queue.add(neighbor);
@@ -714,7 +711,7 @@ public final class PhysicalRegistry {
                     +": separate its parts to run it":null;
             var own=model.island(compounds);
             long id=nextId++;replacements.add(new IslandCoordinator.Replacement(id,RanPlans.mint(IslandSets.onto(island.graph(),model,own,origins),own,ran,changed.keySet()),own,held,restatedHere));replacementMembers.put(id,island.physicalIds().stream().sorted().toList());
-            for(var node:island.graph().reservoirs())if(desalterPortOwner(node.id())!=0)replacementPorts.put(node.id(),id);
+            for(var node:island.graph().reservoirs())if(UnitPorts.owner(node.id())!=0)replacementPorts.put(node.id(),id);
             if (!island.boundaryContacts().isEmpty()) replacementContacts.put(id, island.boundaryContacts());
             if(!island.pipeDiverters().isEmpty())replacementDiverters.put(id,island.pipeDiverters());
         }
@@ -786,7 +783,7 @@ public final class PhysicalRegistry {
     /**
      * The owners of the applied devices reached from an event's touched devices (those of them in {@code within}, a union
      * of connected components of the applied registry): an owned device stands for its island, and the walk goes on through
-     * devices no island owns, following connections as {@link #apply} compiles them. A fixed boundary stands for its
+     * devices no island owns, following connections as {@link #apply} compiles them. A divider stands for its
      * islands only when the event edits it, and is never walked through.
      */
     private Set<Long> reached(WorldTopologyLedger.Event event,Set<Long> within) {
@@ -794,13 +791,13 @@ public final class PhysicalRegistry {
         for(long id:event.touched())if(within.contains(id)&&seen.add(id)){var record=topology.active().get(id);if(record!=null)queue.add(record);}
         while(!queue.isEmpty()) {
             var record=queue.removeFirst();long id=record.device().id();
-            found.addAll(standsFor(id,edited));if(record.device().fixed()||standsForItsComponent(id))continue;
+            found.addAll(standsFor(id,edited));if(divides(record)||standsForItsComponent(id))continue;
             for(var contact:record.device().contacts()) {
                 var neighbor=PhysicalFluidTopology.across(topology::activeAt,WorldTopologyLedger.Registration::device,record.device(),contact.cell(),contact.direction());
                 if(neighbor!=null&&record.device().joins(neighbor.device(),contact.cell(),contact.direction())&&seen.add(neighbor.device().id()))queue.add(neighbor);
             }
         }
-        return withCutGroups(found);
+        return found;
     }
     /**
      * Whether a device's island stands for everything connected to it, so a walk may stop there: it is owned, and not a
@@ -832,14 +829,14 @@ public final class PhysicalRegistry {
         Long owner=owners.get(device);return owner==null?Set.of():Set.of(owner);
     }
     /**
-     * The islands an event's touched device stands for: every island of a device the event edits, the island of any
+     * The islands an event's touched device stands for: every island of a device the event edits (a cut unit's are those of its ports), the island of any
      * other owned device, and none for a fixed boundary it only passes (islands that share a generator or a void are
      * independent of each other, owner decision D17). A lone boundary is the exception: an edit that touches it joins it,
      * and the batch that puts it into the joined island ends its island of one, so that island is fenced and replaced
      * with the rest (D32).
      */
     private Set<Long> standsFor(long device,Set<Long> edited) {
-        if(edited.contains(device))return islandsOf(device);
+        if(edited.contains(device)){var record=topology.active().get(device);return record!=null&&Placement.cutUnit(record)?portIslands(device):islandsOf(device);}
         if(!fixedDevice(device))return islandsOf(device);
         Long lone=loneIsland(device);return lone==null?Set.of():Set.of(lone);
     }
