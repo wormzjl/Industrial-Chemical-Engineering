@@ -564,6 +564,11 @@ public final class ControlService {
         alarms.remove(id);
     }
 
+    /** Every alarm raised at the last cadence, equipment's and programs', in words: a review's reading. */
+    public List<String> raisedAlarms() {
+        return alarms.words();
+    }
+
     /** A hand's acknowledgement of beacon {@code id}, queued for the next cadence. */
     public boolean acknowledge(UUID id, Consumer<Boolean> outcome) {
         return alarms.acknowledge(id, outcome);

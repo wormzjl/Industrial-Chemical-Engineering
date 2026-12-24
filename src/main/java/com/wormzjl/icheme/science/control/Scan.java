@@ -64,7 +64,7 @@ public final class Scan {
     /**
      * The cells each memory block keeps between scans, by block id, and the outputs a delayed wire reads at the next scan. An
      * immutable value: a scan returns the next one. A block with no cells yet starts from its {@linkplain Block#initialCells
-     * initial cells}; a delayed wire with no output yet reads what its block's cells {@linkplain Block#standing stand for}.
+     * initial cells}; a delayed wire with no output yet, or a bad one, reads what its block's cells {@linkplain Block#standing stand for}.
      */
     public static final class Memory {
         public static final Memory EMPTY = new Memory(Map.of(), Map.of());
@@ -142,7 +142,8 @@ public final class Scan {
                 if (s.delayed()) {
                     var source = blocks.get(s.block());
                     var last = memory.output(source.id(), s.out());
-                    in[k] = last != null ? last : source.standing(s.out(), cells(source, memory), compiled.dimensions().get(s.block()).get(s.out()));
+                    // A loop keeps no bad signal: a reading missing at one scan would circle in it for good.
+                    in[k] = last != null && last.good() ? last : source.standing(s.out(), cells(source, memory), compiled.dimensions().get(s.block()).get(s.out()));
                 } else {
                     in[k] = out[s.block()][s.out()];
                     inRefused[k] = refusedOut[s.block()][s.out()];

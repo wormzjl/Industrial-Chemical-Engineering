@@ -165,7 +165,9 @@ a product or a utility side after one cycle plus how late its island is. The bat
 unit's feed rate, or a control loop's plan below it, `feedRate`; the requested ones before any table). Room in each
 product is the design feed rate × `bufferSeconds()` × its share per feed, less its account and what the outlet gave
 after the fence (`Gift`, `givenSince`): the account as of the cycle's tick, since an outlet slice that crossed the tick
-has booked past it. Each utility's room, the air's most feed and the members' power (`powered`) go
+has booked past it. An outlet that holds more than a new table's buffer keeps the buffer it had (`capacity`,
+`Run.capacities`, memory only) until it has given the rest: a receiver does not shrink when the column makes less of its
+product, so no table change alone raises `PRODUCT_FULL`. Each utility's room, the air's most feed and the members' power (`powered`) go
 into `ColumnCycle.Rooms`. After the step: accounts move, every inert solid that arrived by the tick moves to the
 bottoms, a `Credit` is logged, totals grow, each utility is owed its duty (`owed`), new levels are logged, `publish` sets
 conditions, status and phase, and `save` writes the state. Every CLOSURE trip passes the feed to the bottoms

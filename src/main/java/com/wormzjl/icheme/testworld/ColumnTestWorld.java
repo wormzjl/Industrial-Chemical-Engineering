@@ -238,6 +238,7 @@ public final class ColumnTestWorld {
         var below = options.layout().below();
         var rig = build(level, new BlockPos(crude.plant.high.getX() + UNIT_GAP - below.getX(), crude.plant.base.getY(), crude.plant.low.getZ() - below.getZ()), options);
         try {
+            rig.station = VacuumUnitPlant.station(rig);
             placeSimulator(level, spawnPosition(crude.plant).offset(4, 0, 2), sized.simulatorCase());
         } catch (RuntimeException failure) {
             rig.plant.release();
@@ -314,13 +315,13 @@ public final class ColumnTestWorld {
     /**
      * A built unit's settings, one step a tick at most: the valves installed; 20 ticks; every nozzle joined; the column's
      * multistructure checked complete ({@link CrudeUnitPlant.Rig#complete}; owner, 2026-12-01); then every setting at once
-     * ({@link CrudeUnitPlant.Rig#set}). Each step waits for the engine to register and bind what was built, none for the process: the
+     * ({@link CrudeUnitPlant.Rig#set}); then the unit's own Control station, where it has one ({@link UnitStation}). Each step waits for the engine to register and bind what was built, none for the process: the
      * plant comes up by itself, an order it needs being a control of its own (the circulation pump's low level permissive, the
      * boilers' and the desalter's own controls, the column's own refusal of feed without steam or water). A step that does
      * not come within {@link #PATIENCE} ticks logs {@code column_test_world step=<name> not reached} and ends it.
      */
     public static final class Start {
-        public enum Step { VALVES, SETTLE, CHECK, SET, DONE, STOPPED }
+        public enum Step { VALVES, SETTLE, CHECK, SET, STATION, DONE, STOPPED }
 
         final CrudeUnitPlant.Rig rig;
         private final String unit;
@@ -380,6 +381,12 @@ public final class ColumnTestWorld {
                         if (rig.set(failure)) {
                             IChemE.LOGGER.info("column_test_world set t={} column={}", rig.plant.world.onlineTick(), rig.plant.column.origin().toShortString());
                             tell(Component.translatable("message.icheme.column_test." + unit + "started"));
+                            next(Step.STATION);
+                        }
+                    }
+                    // A unit's own station, once the unit's cables are laid; it cables what is bound after its own patience.
+                    case STATION -> {
+                        if (rig.station == null || rig.station.step(false)) {
                             finish(Step.DONE);
                             return true;
                         }
