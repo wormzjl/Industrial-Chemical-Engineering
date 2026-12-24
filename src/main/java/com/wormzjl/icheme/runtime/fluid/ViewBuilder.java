@@ -237,18 +237,18 @@ final class ViewBuilder {
      * Vessel {@code id}'s contents and geometry for a level loop: the state and the tank's geometry that {@link #view} gives
      * on a fresh island cache, read from the same presented snapshot, the same node (the last of the id's, as the index keeps)
      * and the same rules (no state for an empty node or a filter, no tank but on a vessel's node). Null where that view has
-     * no state or no tank. No index, no status, no outlets, and no view counted.
+     * no tank; a vessel that holds nothing has no state and reads 0, as its sensor does. No index, no status, no outlets, and no view counted.
      */
     @org.jetbrains.annotations.Nullable LevelRead levelRead(long id) {
         var registration=authority.registrations().get(id);if(registration==null||registration.device().kind()!=TopologyCompiler.Kind.RESERVOIR||registration.device().filter())return null;
         Long owner=authority.registry.owner(id);
         // A desalter unit's vessel is no node: its contents as its last cycle's table states them (DesalterOperation.shown).
         if(owner==null&&authority.topology.desalter(id)!=null){var shown=authority.desalters.operation().shown(id,registration.spec().geometry().capacity());
-            return shown==null||shown.state()==null?null:new LevelRead(shown.state(),registration.spec().geometry());}
+            return shown==null?null:new LevelRead(shown.state(),registration.spec().geometry());}
         if(owner==null)return null;
         var reservoirs=authority.presentation(owner).graph().reservoirs();
         int at=-1;for(int i=reservoirs.size()-1;i>=0;i--)if(reservoirs.get(i).id()==id){at=i;break;}
-        if(at<0)return null;var node=reservoirs.get(at);if(node.empty())return null;
+        if(at<0)return null;var node=reservoirs.get(at);if(node.empty())return new LevelRead(null,node.inventory().geometry());
         return new LevelRead(FluidView.State.from(node.state(),node.kind()==PassiveNetwork.NodeKind.RESERVOIR?node.inventory().volume():node.state().volume()),node.inventory().geometry());
     }
     /** Heat readings reuse the same bucket indexes for both coil entry points and the fuel receiver. */
@@ -308,6 +308,7 @@ final class ViewBuilder {
         if(owner==null&&authority.topology.desalter(id)!=null)return unitView(id,registration,islands);
         if(owner==null&&BoilerCut.cut(registration))return boilerView(id,registration,islands);
         if(owner==null&&ReactorCut.cut(registration))return reactorView(id,registration,islands);
+        if(owner==null&&PurifierCut.cut(registration))return purifierView(id,registration,islands);
         if (owner == null) {
             var view = new FluidView(id,registration.revision(),0,authority.topology.onlineTick(),heldClause(id)+islandless(registration.device(),id),null,0,List.of());
             var drive=drive(id);
@@ -625,17 +626,9 @@ final class ViewBuilder {
         var seen=new HashMap<PassiveNetwork.PhasePort,Integer>();
         for(var port:device.ports()) {
             int index=seen.merge(port.port(),1,Integer::sum)-1;
-            var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
             var nozzle=ReactorCut.Nozzle.of(port.port(),index);
-            long node=nozzle==null?0:ReactorCut.identity(id,nozzle,true);
-            Long island=nozzle==null?null:authority.registry.portOwner(node);
-            FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
-            Integer at=ix==null?null:ix.nodes.get(node);
-            PassiveNetwork.Pipe line=null;int end=-1;
-            if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
-            if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));continue;}
-            nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
-            var outlet=TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
+            var outlet=unitNozzle(device,port,nozzle==null?0:ReactorCut.identity(id,nozzle,true),islands,weights,nozzles);
+            if(outlet==null)continue;
             outlets.add(outlet);if(nozzle==ReactorCut.Nozzle.EFFLUENT)flow+=outlet.massFlow();
         }
         int zones=x.zones();
@@ -694,6 +687,42 @@ final class ViewBuilder {
         var integrity=wall(id,registration);
         if(integrity!=null)view=view.withIntegrity(integrity,null);
         return view;
+    }
+
+    /** Samples a unit's declared {@code port} from the island its port node {@code node} ends (0: none) into {@code nozzles}; what its line passes, or null where none is known. */
+    private FluidView.Outlet unitNozzle(PhysicalFluidTopology.Device device,PhysicalFluidTopology.Port port,long node,Map<Long,IslandCoordinator.Snapshot> islands,double[] weights,List<FluidView.VesselNozzle> nozzles) {
+        var contact=new PhysicalFluidTopology.Contact(port.cell(),port.face());
+        Long island=node==0?null:authority.registry.portOwner(node);
+        FluidWorldAuthority.ViewIndex ix=island==null?null:index(island,islands);
+        Integer at=ix==null?null:ix.nodes.get(node);
+        PassiveNetwork.Pipe line=null;int end=-1;
+        if(at!=null)for(int i:ix.incident(at)){line=ix.snapshot.graph().pipes().get(i);end=line.first()==at?0:1;break;}
+        if(line==null){nozzles.add(TankOutlets.unavailable(contact,authority.registry.nozzleAttached(device,contact)));return null;}
+        nozzles.add(TankOutlets.nozzleSample(contact,true,end==0?line.firstPort():line.secondPort(),at,ix,line,true,authority.contentsAxis,authority.componentNames));
+        return TankOutlets.outlet(line,end,ix.snapshot.lastResult().orElse(null),weights,0,port.face());
+    }
+
+    /**
+     * A gas purifier's view (batch 2026-12-23-test-world-hydroprocessing, PG): its nozzles from their port islands, its page
+     * ({@link FluidView.Purifier}) its last cycle's readings and its set. A read of cached data: nothing here solves.
+     */
+    private FluidView purifierView(long id,WorldTopologyLedger.Registration registration,Map<Long,IslandCoordinator.Snapshot> islands) {
+        var spec=registration.spec();var geometry=spec.geometry();var device=registration.device();
+        var shown=authority.purifiers.operation().shown(id);
+        var nozzles=new ArrayList<FluidView.VesselNozzle>();var outlets=new ArrayList<FluidView.Outlet>();
+        double[] weights=authority.model.molecularWeights();int index=0;
+        for(var port:device.ports()) {
+            var nozzle=PurifierCut.Nozzle.of(port.port(),index++);
+            var outlet=unitNozzle(device,port,nozzle==null?0:PurifierCut.identity(id,nozzle,true),islands,weights,nozzles);
+            if(outlet!=null)outlets.add(outlet);
+        }
+        boolean fed=shown!=null&&shown.feed()>0;
+        var page=new FluidView.Purifier(spec.purifier().productSet(),shown==null?null:shown.feed(),shown==null?null:shown.product(),shown==null?null:shown.offGas(),shown==null?null:shown.hydrogen(),shown==null?null:shown.hydrogenLost(),
+                fed?finite(shown.temperature()):null,fed?shown.sulfideIn():null,fed?shown.sulfideOut():null);
+        String status=shown==null?"WAITING: the unit's first cycle":"RUNNING";
+        if(shown!=null)for(var notice:shown.notices())status=notice+" / "+status;
+        var view=new FluidView(id,registration.revision(),authority.topology.onlineTick(),authority.topology.onlineTick(),clauses(id,registration,status,""),null,shown==null?0:shown.feed(),List.of(),null,authority.model.time().seconds(PurifierOperation.CYCLE_TICKS),List.of(),null);
+        return view.withOutlets(List.copyOf(outlets)).withTank(new FluidView.Tank(spec.levelHeight(),spec.vented(),0,0,geometry.capacity(),null,null,geometry,null,List.copyOf(nozzles),null)).withPurifier(page);
     }
 
     private static Double finite(Double value){return value==null||!Double.isFinite(value)?null:value;}

@@ -454,6 +454,8 @@ class ReactorOperationTest {
         for (int k = 0; k < 20 && op.shown(rig.id()).feedKilogramsPerSecond() == 0; k++) cycles(rig, 1);
         var shown = op.shown(rig.id());
         assertTrue(shown.conditions().contains(com.wormzjl.icheme.science.reactor.BedCycle.Condition.TABLE_WAITING) && !shown.converting(), "the oil passes and waits: " + shown);
+        assertNotNull(shown.readings(), "its thermowells read what passes");
+        for (double well : shown.readings().wellKelvin()) assertTrue(well > 500 && well < 700, "a well in oil at the intake's temperature: " + well);
         cycles(rig, 3);
         assertEquals(1, counting.asked, "one table");
         shown = op.shown(rig.id());
@@ -470,9 +472,9 @@ class ReactorOperationTest {
         var rig = rig(true, 150);
         var w = rig.w();
         var op = rig.cuts().operation();
-        // no wear: only the outlet set moves a band
+        // no wear, and the line's first fill gone (its sulfur is the cuts' default, 2.3 % for this oil's 1.0 %, and asks tables up to tick 6737): only the outlet set moves a band
         op.catalystYear(() -> 1e12);
-        w.runTo(3000);
+        w.runTo(9000);
         var table = op.table(rig.id());
         assertNotNull(table);
         int[] asked = {0};
@@ -650,5 +652,30 @@ class ReactorOperationTest {
         cycles(rig, 2);
         assertNotSame(table, op.table(rig.id()), "and takes the new one when it comes");
         sound(rig, "late tables");
+    }
+
+    /**
+     * A tag the bed's rounding leaves below 0 is raised to 0 and booked as that much less consumed; an account's debt stands. U-400
+     * restarted after an outage left -2e-28 kg of one and stopped the server (batch 2026-12-23-test-world-hydroprocessing, fault 35).
+     */
+    @Test
+    void aTagTheRoundingLeavesBelowZeroIsRaisedAndBooked() {
+        var tags = com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics.forNetwork(com.wormzjl.icheme.science.material.MaterialCatalog.bundled(), "icheme:refinery").tagModel();
+        int plain = -1, account = -1;
+        for (int t = 0; t < tags.tagCount(); t++) if (tags.accountAt(t)) account = t; else if (plain < 0) plain = t;
+        assertTrue(plain >= 0 && account >= 0);
+        var rows = new double[tags.tagCount()][tags.carrierCount()];
+        rows[plain][0] = 3;
+        rows[plain][1] = -2.0194839173657902E-28;
+        rows[account][0] = -1;
+        var id = tags.tags().get(plain).id();
+        var consumed = java.util.Map.of(id, 1e-28);
+        var booked = ReactorOperation.raised(rows, tags, consumed);
+        assertEquals(0, rows[plain][1]);
+        assertEquals(3, rows[plain][0]);
+        assertEquals(-1, rows[account][0], "a debt stands");
+        assertEquals(1e-28 - 2.0194839173657902E-28, booked.get(id));
+        assertDoesNotThrow(() -> tags.set(rows));
+        assertSame(booked, ReactorOperation.raised(rows, tags, booked), "nothing below 0: nothing booked");
     }
 }

@@ -1,5 +1,8 @@
 package com.wormzjl.icheme.science.reactor;
 
+import com.wormzjl.icheme.science.reaction.Reaction;
+
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -16,24 +19,58 @@ public final class BedBands {
     /**
      * The bands: the composition's summed share moves (the feed's by mass, the hydrogen stream's by moles), the hydrogen per kg
      * of oil's, the inlet temperature's (K), the oil flow's, a quench's and a zone's activity's. The hydrogen stream's 1 % is half a
-     * per cent of hydrogen sulfide for hydrogen: at 60 bar it takes about 9 % of the sulfur's rate, as 3 K of the inlet do.
+     * per cent of hydrogen sulfide for hydrogen: at 60 bar it takes about 9 % of the sulfur's rate, as 3 K of the inlet do. The
+     * nitrogen's is on what it leaves of the cracking rate ({@link #cracking}): no other band sees a few ppm of it.
+     * The sulfur's is on the oil's own per kg of it ({@link #sulfur}): its removal makes most of a treater's heat, and an old table puts that heat in the wrong bed. A move under
+     * {@link #SULFUR_FLOOR} kg per kg of oil, about 0.01 K of a residue's rise, asks nothing.
      */
-    public static final double COMPOSITION = .01, HYDROGEN = .03, INLET_KELVIN = 3, FLOW = .2, QUENCH = .05, ACTIVITY = .02;
+    public static final double COMPOSITION = .01, HYDROGEN = .03, INLET_KELVIN = 3, FLOW = .2, QUENCH = .05, ACTIVITY = .02, NITROGEN = .05, SULFUR = .05, SULFUR_FLOOR = 1e-5;
 
     /**
      * The bed now: the components it holds, the feed's mass shares, the hydrogen stream's mole shares, the hydrogen that both
      * bring per kg of oil (mol/kg), the mixed inlet's temperature (K), the oil's flow (kg/s, {@link BedCycle#oil}), each quench
-     * valve's flow (kg/s), each zone's activity, and whether a set point changed since the table.
+     * valve's flow (kg/s), each zone's activity, what the nitrogen leaves of the cracking rate ({@link #cracking}), the oil's sulfur
+     * ({@link #sulfur}), and whether a set point changed since the table.
      */
     public record Now(Set<String> components, double[] feedShares, double[] gasShares, double hydrogenPerKilogram, double inletKelvin, double feedKilogramsPerSecond,
-                      List<Double> quenchKilogramsPerSecond, double[] zoneActivity, boolean setChanged) {
+                      List<Double> quenchKilogramsPerSecond, double[] zoneActivity, double[] cracking, double sulfur, boolean setChanged) {
     }
 
     /**
-     * The first band {@code now} leaves against {@code reference} and {@code gasShares}, the mole shares of the hydrogen stream the
-     * table was solved on, as a reason; empty inside every band.
+     * The organic sulfur that {@code feed} and {@code hydrogen} bring per kg of oil, kg/kg; NaN where no zone of {@code table} treats: none
+     * holds wetted catalyst (an entry of any record), or {@code records} has no desulfurisation. A table solved on an oil with no sulfur counts as treating, so that the
+     * first sulfur asks another. Hydrogen sulfide is a compound, the compositions' band's.
      */
-    public static Optional<String> check(BedTable.Reference reference, double[] gasShares, Now now) {
+    public static double sulfur(BedTable table, List<Reaction> records, BedStream feed, BedStream hydrogen) {
+        var axis = table.axis();
+        int tag = axis.tag("sulfur");
+        double oil = BedCycle.oil(axis.molarMass(), axis.cutIndices(), feed, hydrogen);
+        boolean treats = records.stream().anyMatch(r -> r.law() instanceof Reaction.Catalytic law && law.family() == Reaction.Catalytic.Family.DESULFURISATION)
+                && table.zones().stream().anyMatch(zone -> Arrays.stream(zone.entries().mask()).anyMatch(bits -> bits != 0));
+        return treats && tag >= 0 && oil > 0 ? (feed.tag(tag) + hydrogen.tag(tag)) / oil : Double.NaN;
+    }
+
+    /**
+     * What the nitrogen of {@code feed} and {@code hydrogen} leaves of each hydrocracking record's rate at the bed's inlet
+     * ({@link RateTerms#nitrogenInhibition}), in the order of {@code records}; empty where no zone of {@code table} cracks. Organic nitrogen comes
+     * with the oil, ammonia with either stream.
+     */
+    public static double[] cracking(BedTable table, List<Reaction> records, BedStream feed, BedStream hydrogen) {
+        if (table.zones().stream().allMatch(zone -> zone.entries().kernel() == null)) return new double[0];
+        var axis = table.axis();
+        int tag = axis.tag("nitrogen"), ammonia = axis.ammonia();
+        double oil = BedCycle.oil(axis.molarMass(), axis.cutIndices(), feed, hydrogen), organic = tag < 0 ? 0 : feed.tag(tag) + hydrogen.tag(tag),
+                basic = ammonia < 0 ? 0 : feed.moles()[ammonia] + hydrogen.moles()[ammonia], atom = tag < 0 ? .014007 : axis.tagMolarMass(tag);
+        return records.stream().map(Reaction::law).filter(Reaction.Catalytic.class::isInstance).map(Reaction.Catalytic.class::cast)
+                .filter(law -> law.family() == Reaction.Catalytic.Family.HYDROCRACKING)
+                .mapToDouble(law -> RateTerms.nitrogenInhibition(law.nitrogenConstant(), law.kernel().map(Reaction.Catalytic.Kernel::ammoniaWeight).orElse(0.0), organic, basic, atom, oil)).toArray();
+    }
+
+    /**
+     * The first band {@code now} leaves against {@code reference}, {@code gasShares}, the mole shares of the hydrogen stream the
+     * table was solved on, {@code cracking}, what the nitrogen of its inlet left of the cracking rate, and {@code sulfur}, its oil's, as a reason; empty inside every band.
+     */
+    public static Optional<String> check(BedTable.Reference reference, double[] gasShares, double[] cracking, double sulfur, Now now) {
         if (now.setChanged) return Optional.of("a set point changed");
         for (String c : now.components) if (!reference.holds(c)) return Optional.of("a new component: " + c);
         double feed = moved(now.feedShares, reference.feedShares()), gas = moved(now.gasShares, gasShares);
@@ -53,6 +90,9 @@ public final class BedBands {
             double was = z < activity.length ? activity[z] : 0;
             if (relative(now.zoneActivity[z], was, ACTIVITY)) return Optional.of("zone " + (z + 1) + "'s activity moved to " + now.zoneActivity[z]);
         }
+        for (int k = 0; k < now.cracking.length; k++)
+            if (relative(now.cracking[k], k < cracking.length ? cracking[k] : 0, NITROGEN)) return Optional.of("the nitrogen leaves " + now.cracking[k] + " of the cracking rate");
+        if (Math.abs(now.sulfur - sulfur) >= SULFUR_FLOOR && relative(now.sulfur, sulfur, SULFUR)) return Optional.of("the sulfur moved to " + now.sulfur + " kg/kg of oil");
         return Optional.empty();
     }
 

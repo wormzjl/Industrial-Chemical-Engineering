@@ -18,10 +18,12 @@ import java.util.function.LongFunction;
  * <li>QUENCH, an inlet: a void at the outlet set plus the drop below the first injecting distributor, whose valve takes the
  * sum of the distributors' flow sets, each within its valve's capacity, times its account's room;</li>
  * <li>EFFLUENT, the outlet: the cycle ({@link ReactorOperation}) credits its account; a generator at the outlet set gives it
- * into the downstream line, each cycle's credit flat over the next cycle.</li>
+ * into the downstream line, each cycle's credit flat over the next cycle, in the order they were made.</li>
  * </ul>
- * The inlet ports' pressures move in steps of {@link #STEP} with a hysteresis of half a step, each move a
- * registration revision.
+ * The inlet ports' pressures follow the bed's drop together, when one of them is off by more than {@link #STEP}
+ * ({@link #inletPressure}), given to their nodes with the slice's plan ({@link PortPlan#pressure}): no pipe is touched and no
+ * island is compiled. The drop a port stands at is the island's state, its node's pressure over the outlet set; a compile starts
+ * at the registration's.
  *
  * <p>An account's log keeps the masses booked into and out of it (state), for the readers that ask a mass as of an earlier
  * tick or a rate. A composition is read from the account itself: no island books past its unit's next cycle (a port island's
@@ -51,8 +53,10 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
         }
     }
 
-    /** A port pressure step, Pa: 0.2 bar. */
+    /** How far a port's pressure may stand off its drop before the inlets move, Pa: 0.2 bar. */
     public static final double STEP = 2e4;
+    /** Two pressures this near are one, Pa. */
+    private static final double SAME = .5;
     /**
      * The most an inlet's valve with no flow set asks, kg/s: the desalter's crude valve's most ({@code MAX_FEED_RATE}). A target
      * above what the line carries leaves the valve fully open and the flow what the line gives.
@@ -105,17 +109,6 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
         };
     }
 
-    /**
-     * The step a pressure drop {@code drop} stands at, Pa, from the step {@code held} in force: {@code held} while the
-     * drop lies within one step of it (the rounding's half step and a hysteresis of half a step), else the drop rounded to the
-     * nearest step.
-     */
-    static double step(double drop, double held) {
-        if (!(drop >= 0) || !Double.isFinite(drop)) return held;
-        if (Math.abs(drop - held) <= STEP) return held;
-        return Math.rint(drop / STEP) * STEP;
-    }
-
     /** The port nodes' states of every reactor unit among {@code records} ({@link UnitPorts.Kind#boundaries}). */
     static void boundaries(Collection<WorldTopologyLedger.Registration> records, Map<Long, PassiveNetwork.Reservoir> stock, FluidThermodynamics model) {
         KIND.boundaries(records, stock, model);
@@ -155,9 +148,15 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
         return ReactorUnit.empty(unit, axis.size(), x == null ? 1 : x.zones());
     }
 
-    /** The log keeps masses alone, for the readers that ask a mass as of an earlier tick or a rate. */
+    /** The log keeps masses, for the readers that ask a mass as of an earlier tick or a rate; and the last cycle's credit to the effluent whole, for the credits leave in their order. */
     @Override ReactorUnit.Entry entry(Nozzle nozzle, long start, long end, boolean arrival, Contents c) {
-        return new ReactorUnit.Entry(nozzle, start, end, arrival, mass(c.moles()));
+        if (nozzle != Nozzle.EFFLUENT || !arrival) return new ReactorUnit.Entry(nozzle, start, end, arrival, mass(c.moles()));
+        return new ReactorUnit.Entry(nozzle, start, end, true, mass(c.moles()), c.moles(), c.energy(), c.solids(), c.tags() == null ? null : AccountTags.of(c.tags(), null, tags));
+    }
+
+    /** A mass alone: a reactor keeps its newest product whole, 5 kB with its tags, no more. */
+    @Override ReactorUnit.Entry older(ReactorUnit.Entry e) {
+        return e.moles() == null ? e : new ReactorUnit.Entry(e.nozzle(), e.start(), e.end(), e.arrival(), e.mass());
     }
 
     /** The compounds a bed makes whatever it is fed. */
@@ -268,6 +267,48 @@ public final class ReactorCut extends LoggedUnitCut<ReactorCut.Nozzle, ReactorUn
     }
 
     // ---------------- the islands' ports ----------------
+
+    /**
+     * The outlet set plus the drop between the port and the outlet, once any inlet of the reactor stands off its own by more than
+     * {@link #STEP}; until then where it stands. All inlets move by one cycle's table, so the quench, which enters below the first
+     * bed, never stands above the feed. While each port kept a step of its own, the quench's could stay a step up where the feed's
+     * had come down, and the quench ended for good (fault 52 of batch 2026-12-23-test-world-hydroprocessing).
+     *
+     * <p>The ports are of several islands, planned one after the other on the same cycle. One that has moved already stands at
+     * its drop, which tells the others to follow, so the order of the plans changes nothing.
+     */
+    @Override double inletPressure(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        var x = facts(r);
+        if (x == null || !(x.outletSet() > 0)) return Double.NaN;
+        double own = standing(p, x), stands = node.state().pressure();
+        if (!Double.isFinite(own) || Math.abs(stands - own) <= SAME) return Double.NaN;
+        boolean move = Math.abs(stands - own) > STEP;
+        for (var n : Nozzle.values()) {
+            if (move) break;
+            if (n == Nozzle.EFFLUENT || n == p.nozzle()) continue;
+            var other = portOf(p.unit(), n);
+            double drop = standing(other, x), at = pressure(other);
+            // A quench no distributor injects has no drop and stands at the outlet set for ever: it says nothing.
+            if (!(drop > x.outletSet()) || !Double.isFinite(at)) continue;
+            double off = Math.abs(at - drop);
+            move = off > STEP || off <= SAME;
+        }
+        return move ? own : Double.NaN;
+    }
+
+    /** The pressure inlet {@code p} stands at by the table in force, Pa: the outlet set plus its drop; NaN with no table. */
+    private double standing(UnitPorts.Port<Nozzle> p, FluidDeviceSpec.Reactor x) {
+        double drop = operation.drop(p.unit(), p.nozzle() == Nozzle.QUENCH, x);
+        return drop >= 0 ? x.outletSet() + drop : Double.NaN;
+    }
+
+    /** The pressure port {@code p}'s node stands at in its island, Pa; NaN where no island holds it. */
+    private double pressure(UnitPorts.Port<Nozzle> p) {
+        Long owner = this.owner.apply(p.id());
+        var island = owner == null ? null : coordinator.islands.get(owner);
+        if (island != null) for (var node : island.graph.reservoirs()) if (node.id() == p.id()) return node.state().pressure();
+        return Double.NaN;
+    }
 
     /** The quench's sets, or what the line gives, times the account's room; an account whose room closes takes what it took. */
     @Override double intake(UnitPorts.Port<Nozzle> p, WorldTopologyLedger.Registration r, long cycle) {

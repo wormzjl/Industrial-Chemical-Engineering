@@ -1024,10 +1024,11 @@ class BatchStillTest {
     }
 
     /**
-     * A wet crude on the refinery package's whole list (2 % water) at 8 trays, R 3: the hot pot's vapour is mostly steam, so the
-     * condensate's oil layer is under the reflux, which draws on the water layer: trays holding free water for real. The
-     * iteration fails, and the answer is the pot's single stage with the marker (W4 plan section 12). Solved cold, then again
-     * from the answer's own profile (two stages, so cold too: pitfall a). Within a few hundred flashes a solve.
+     * A wet crude on the refinery package's whole list (2 % water) at 8 trays, R 3: the condensate settles a water layer and the
+     * oil layer covers the reflux, so the column rectifies, a little free water on its cold trays reported and not refused. Until
+     * fault 34 of batch 2026-12-23-test-world-hydroprocessing the condensate's own water, with ammonia in it, went round
+     * between two compositions: the sixth iteration found no bubble point and the answer was the pot's single stage. Solved
+     * cold, then again from the answer's own profile. Within a few hundred flashes a solve.
      */
     @Test
     void aWetCrudeOnTheWholeListCostsAFewHundredFlashes() {
@@ -1050,17 +1051,11 @@ class BatchStillTest {
             System.out.printf(java.util.Locale.ROOT, "W4 wet crude, %d components, 8 trays R 3, pass %d: %s, notice %s, stages %d, trays %s, %d iterations, %d flashes, %.0f ms%n",
                     n, pass, split.converged() ? "converged" : split.failure(), split.notice(), split.stages(), trays(split), split.iterations(), split.flashes(), ms);
             assertTrue(split.converged(), split.failure());
-            assertEquals(StillColumn.POT_STILL, split.notice());
-            assertEquals(0, split.stages());
+            assertNull(split.notice(), "the wet crude rectifies");
+            assertEquals(8, split.stages());
+            assertTrue(split.twoLiquidCondensate(), "the condensate settles a water layer");
+            assertTrue(split.settlingTrays().length > 0, "free water on cold trays is reported");
             assertTrue(split.flashes() <= 400, "flashes " + split.flashes());
-            if (pass == 0) {
-                // The first decanter's O against R: the pot vapour's condensate, its oil layer's share of R + 1 = 4 moles.
-                var model = REFINERY;
-                var condensate = model.flashTP(split.condensateTemperature() - .5, P, split.distillate(), () -> {
-                });
-                double oil = java.util.Arrays.stream(FluidThermodynamics.phaseMoles(condensate, FluidThermodynamics.OIL)).sum() / java.util.Arrays.stream(split.distillate()).sum();
-                System.out.printf(java.util.Locale.ROOT, "W4 wet crude: condensate's oil layer O = %.3f against R = 3 (water %.3f of the vapour)%n", 4 * oil, split.distillate()[w]);
-            }
             assertConserves(split);
             warm = split.profile();
         }

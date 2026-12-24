@@ -135,6 +135,114 @@ class FlowControlTest {
             for(int e=0;e<2;e++)assertTrue(result.massFlows()[e]<=.02+1e-9,"an outlet within its target at "+inlet);
         }
     }
+    /** The valves of {@code graph} that stand open ({@link ControlConstraints#standing}), each with what the regulating ones leave it, none above its set. */
+    private static java.util.Set<Long> standing(PassiveNetwork graph,int expected){
+        var stands=ControlConstraints.standing(graph);int edges=graph.pipes().size();assertEquals(expected,stands.cardinality(),"one valve stands for each row too many");
+        // The flows: the junction balances and each regulating valve at its set, eliminated.
+        var rows=new java.util.ArrayList<double[]>();
+        for(int n=0;n<graph.reservoirs().size();n++)if(graph.reservoirs().get(n).junction()){double[] row=new double[edges+1];for(int e=0;e<edges;e++){var p=graph.pipes().get(e);if(p.first()==n)row[e]--;if(p.second()==n)row[e]++;}rows.add(row);}
+        for(int e=0;e<edges;e++)if(graph.pipes().get(e).control() instanceof FlowControl.ControlValve v&&!stands.get(e)){double[] row=new double[edges+1];row[e]=1;row[edges]=v.massTarget();rows.add(row);}
+        for(int c=0,at=0;c<edges;c++){int pivot=-1;for(int k=at;k<rows.size();k++)if(Math.abs(rows.get(k)[c])>1e-10){pivot=k;break;}
+            assertTrue(pivot>=0,"connection "+c+" is fixed");java.util.Collections.swap(rows,at,pivot);double scale=rows.get(at)[c];for(int j=0;j<=edges;j++)rows.get(at)[j]/=scale;
+            for(int k=0;k<rows.size();k++)if(k!=at){double f=rows.get(k)[c];for(int j=0;j<=edges;j++)rows.get(k)[j]-=f*rows.get(at)[j];}at++;}
+        var open=new java.util.TreeSet<Long>();
+        for(int e=0;e<edges;e++)if(graph.pipes().get(e).control() instanceof FlowControl.ControlValve v){assertTrue(rows.get(e)[edges]<=v.massTarget()+1e-9,"valve "+graph.pipes().get(e).id()+" passes "+rows.get(e)[edges]+" for "+v.massTarget());if(stands.get(e))open.add(graph.pipes().get(e).id());}
+        return open;
+    }
+    private PassiveNetwork network(List<PassiveNetwork.NodeKind> kinds,List<PassiveNetwork.Pipe> pipes){
+        double[] n=new double[model.componentCount()];n[0]=1;var s=model.flashTP(350,200000,n,()->{});var nodes=new java.util.ArrayList<PassiveNetwork.Reservoir>();
+        for(var kind:kinds)nodes.add(new PassiveNetwork.Reservoir(nodes.size()+1,0,s,kind));
+        return new PassiveNetwork(nodes,pipes);
+    }
+    private PassiveNetwork.Pipe line(long id,int first,int second){return new PassiveNetwork.Pipe(id,first,second,new PipeResistance.Geometry(10,.05,.000045,0),new FlowControl.Passive());}
+    /**
+     * Fault 18 (batch 2026-12-23-test-world-hydroprocessing): a purifier's product, a make-up valve behind the compressor, a
+     * bed's inlet that takes what comes (set to 10,000 kg/s) and its quench. The make-up regulates and the bed's inlet stands
+     * open. With the purifier at none the make-up brings less than the quench asks for: the quench stands open too, and the two
+     * share it; regulated, it would draw the rest out of the bed (fault 25).
+     */
+    @Test void aMakeUpValveRegulatesBetweenUnitsPorts(){
+        var G=PassiveNetwork.NodeKind.GENERATOR;var J=PassiveNetwork.NodeKind.JUNCTION;var V=PassiveNetwork.NodeKind.VOID;var player=new java.util.UUID(1,1);
+        java.util.function.DoubleFunction<PassiveNetwork> plant=product->network(List.of(G,G,J,J,V,V),List.of(flowValve(11,0,2,product,PortPlan.COLUMN_SENSOR),flowValve(12,1,2,.054,player),line(10,2,3),
+                flowValve(13,3,4,10000,PortPlan.COLUMN_SENSOR),flowValve(14,3,5,.072,PortPlan.COLUMN_SENSOR)));
+        assertEquals(java.util.Set.of(13L),standing(plant.apply(.524),1));
+        assertEquals(java.util.BitSet.valueOf(new long[]{1L<<3|1L<<4}),ControlConstraints.standing(plant.apply(0)));
+    }
+    /**
+     * Fault 25 (batch 2026-12-23-test-world-hydroprocessing): a purifier's product feeds a bed's hydrogen inlet, set to 0.94 kg/s, and its
+     * quench, which takes the rest. While the product is less than the hydrogen asks for, both inlets stand open and share it: the quench
+     * is never asked to give. Two quenches: the last inlet of the order opens first, the smaller set keeps its row while the product covers it.
+     */
+    @Test void anInletThatAsksForMoreThanComesStandsOpen(){
+        var G=PassiveNetwork.NodeKind.GENERATOR;var J=PassiveNetwork.NodeKind.JUNCTION;var V=PassiveNetwork.NodeKind.VOID;
+        for(double product:new double[]{.0042,.5,2}){
+            var stands=ControlConstraints.standing(network(List.of(G,J,J,V,V),List.of(flowValve(11,0,1,product,PortPlan.COLUMN_SENSOR),line(10,1,2),flowValve(12,2,3,.94,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,10000,PortPlan.COLUMN_SENSOR))));
+            assertEquals(java.util.BitSet.valueOf(new long[]{product<.94?1L<<2|1L<<3:1L<<3}),stands,"product "+product);
+        }
+        // The product back over what both ask for: both regulate, and the product gives what they take.
+        for(double product:new double[]{2,5})
+            assertEquals(java.util.BitSet.valueOf(new long[]{1L}),ControlConstraints.standing(network(List.of(G,J,J,V,V),List.of(flowValve(11,0,1,product,PortPlan.COLUMN_SENSOR),line(10,1,2),
+                    flowValve(12,2,3,.94,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,.5,PortPlan.COLUMN_SENSOR)))),"product "+product);
+        var two=network(List.of(G,J,J,V,V,V),List.of(flowValve(11,0,1,1,PortPlan.COLUMN_SENSOR),line(10,1,2),flowValve(12,2,3,.94,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,.5,PortPlan.COLUMN_SENSOR),flowValve(14,2,5,10000,PortPlan.COLUMN_SENSOR)));
+        assertEquals(java.util.BitSet.valueOf(new long[]{1L<<2|1L<<4}),ControlConstraints.standing(two));
+    }
+    /** Two players' valves feed one column inlet: the inlet stands open where they bring less than it asks, the higher of them where they bring more. */
+    @Test void twoPlayersValvesOnOneInletKeepTheirSets(){
+        var G=PassiveNetwork.NodeKind.GENERATOR;var J=PassiveNetwork.NodeKind.JUNCTION;var V=PassiveNetwork.NodeKind.VOID;var player=new java.util.UUID(1,1);
+        for(double inlet:new double[]{5,2})
+            assertEquals(java.util.Set.of(inlet>3?13L:12L),standing(network(List.of(G,G,J,J,V),List.of(flowValve(11,0,2,1,player),flowValve(12,1,2,2,player),line(10,2,3),flowValve(13,3,4,inlet,PortPlan.COLUMN_SENSOR))),1),"inlet "+inlet);
+    }
+    /** Two inlets behind one player's valve: the higher stands open where the valve brings less than both ask, the valve where it brings more. */
+    @Test void twoInletsBehindOnePlayersValve(){
+        var G=PassiveNetwork.NodeKind.GENERATOR;var J=PassiveNetwork.NodeKind.JUNCTION;var V=PassiveNetwork.NodeKind.VOID;var player=new java.util.UUID(1,1);
+        for(double supply:new double[]{2,9})
+            assertEquals(java.util.Set.of(supply<4?13L:11L),standing(network(List.of(G,J,J,V,V),List.of(flowValve(11,0,1,supply,player),line(10,1,2),flowValve(12,2,3,1,PortPlan.COLUMN_SENSOR),flowValve(13,2,4,3,PortPlan.COLUMN_SENSOR))),1),"supply "+supply);
+    }
+    /** A column's outlet that branches to an inlet that takes what comes and to a player's valve keeps its row: it never yields to another rank. */
+    @Test void aColumnsOutletYieldsToNoOtherRank(){
+        var G=PassiveNetwork.NodeKind.GENERATOR;var J=PassiveNetwork.NodeKind.JUNCTION;var V=PassiveNetwork.NodeKind.VOID;var player=new java.util.UUID(1,1);
+        assertEquals(java.util.Set.of(11L),standing(network(List.of(G,J,J,V,V),List.of(line(9,0,1),flowValve(10,1,2,5,PortPlan.COLUMN_SENSOR),flowValve(11,2,3,10000,PortPlan.COLUMN_SENSOR),flowValve(12,2,4,1,player))),1));
+        // Both branches together ask for less than the outlet gives: its row stays all the same, as before, and the last branch takes the rest.
+        assertEquals(java.util.BitSet.valueOf(new long[]{1L<<2}),ControlConstraints.standing(network(List.of(G,J,J,V,V),List.of(line(9,0,1),flowValve(10,1,2,5,PortPlan.COLUMN_SENSOR),flowValve(11,2,3,2,player),flowValve(12,2,4,1,player)))));
+    }
+    /** A generator's end on {@code component} alone. */
+    private PassiveNetwork.Reservoir end(long id,String component,double pressure,PassiveNetwork.NodeKind kind){
+        double[] n=new double[model.componentCount()];n[model.components().indexOf(component)]=1;
+        return new PassiveNetwork.Reservoir(id,0,model.flashTP(313.15,pressure,n,()->{}),kind);
+    }
+    /**
+     * Fault 16's second cause (batch 2026-12-23-test-world-hydroprocessing): two set valves meet at a tee, the wide-open line of
+     * one passing far more than its set. The mint fills the tee with the two sets' share, with and without a dead-end pipe on it.
+     * Before, the gas loop's oil line was filled with 233 kg/s through a valve set to 22.7 and its tee held 1.5 mol of hydrogen
+     * per kg for the 11 the line carries.
+     */
+    @Test void theMintFillsATeeWithItsValvesSets(){
+        var J=PassiveNetwork.NodeKind.JUNCTION;var player=new java.util.UUID(1,1);double water=22.7;int gas=model.components().indexOf("Hydrogen");
+        double hydrogen=11*water/(1-11*model.molecularWeights()[gas])*model.molecularWeights()[gas];
+        for(boolean deadEnd:new boolean[]{false,true}){
+            var nodes=new java.util.ArrayList<>(List.of(end(1,"Water",60e5,PassiveNetwork.NodeKind.GENERATOR),end(2,"Hydrogen",60e5,PassiveNetwork.NodeKind.GENERATOR),end(3,"Water",47e5,J),end(4,"Water",47e5,J),end(5,"Water",47e5,PassiveNetwork.NodeKind.VOID)));
+            var pipes=new java.util.ArrayList<>(List.of(wide(11,0,2,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,water,player,1)),wide(12,1,2,new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,hydrogen,player,1)),wide(13,2,3,new FlowControl.Passive()),wide(14,3,4,new FlowControl.Passive())));
+            if(deadEnd){nodes.add(end(6,"Water",47e5,J));pipes.add(wide(15,2,5,new FlowControl.Passive()));}
+            var tee=PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,pipes),model).reservoirs().get(2).state();
+            assertEquals(11,com.wormzjl.icheme.science.fluid.solver.PhaseLayout.totalAmounts(tee)[gas]/tee.mass(),.11,"mol of hydrogen per kg, dead end "+deadEnd);
+        }
+    }
+    /** A valve its line cannot serve stands open in the mint, as in a solve: the mint is that of the bare valve. */
+    @Test void aValveItsLineCannotServeStandsOpenInTheMint(){
+        var J=PassiveNetwork.NodeKind.JUNCTION;var player=new java.util.UUID(1,1);
+        var minted=new java.util.ArrayList<List<PassiveNetwork.Reservoir>>();
+        for(double set:new double[]{1e5,1}){
+            var nodes=List.of(end(1,"Water",3e5,PassiveNetwork.NodeKind.GENERATOR),end(2,"Water",2e5,J),end(3,"Water",2e5,J),end(4,"Water",1e5,PassiveNetwork.NodeKind.VOID));
+            for(var law:List.<FlowControl>of(new FlowControl.ControlValve(FlowControl.ValveSource.MASS_FLOW,set,player,1),FlowControl.ControlValve.unconfigured()))
+                minted.add(PassiveNetwork.mintJunctions(new PassiveNetwork(nodes,List.of(wide(11,0,1,new FlowControl.Passive()),wide(12,1,2,law),wide(13,2,3,new FlowControl.Passive()))),model).reservoirs());
+        }
+        for(int j=1;j<3;j++){
+            assertEquals(minted.get(1).get(j).state().pressure(),minted.get(0).get(j).state().pressure(),1e-3,"asked for more than it can pass: open");
+            assertEquals(minted.get(1).get(j).state().enthalpy(),minted.get(0).get(j).state().enthalpy(),1e-9*Math.abs(minted.get(1).get(j).state().enthalpy()));
+        }
+        assertTrue(minted.get(2).get(1).state().pressure()>minted.get(3).get(1).state().pressure()+1e4,"set to 1 kg/s it holds the line back: "+minted.get(2).get(1).state().pressure());
+    }
+    private PassiveNetwork.Pipe wide(long id,int first,int second,FlowControl law){return new PassiveNetwork.Pipe(id,first,second,new PipeResistance.Geometry(10,.1,.000045,0),law);}
     /** A single valve that bounds two columns takes the lower plan, whichever comes first. */
     @Test void aValveBoundingTwoColumnsTakesTheLowerPlan(){
         double[] n=new double[model.componentCount()];n[0]=1;var s=model.flashTP(350,200000,n,()->{});

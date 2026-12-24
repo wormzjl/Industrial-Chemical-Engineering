@@ -193,7 +193,42 @@ class BedCycleConservationTest {
         close(h.consumed(), h.inProducts() + (h.takenGained() + h.givenRepaid() + h.cracked()) / hMass, h.consumed(), at + ": hydrogen's four terms");
         double eIn = r.intake().enthalpy() + r.quench().enthalpy();
         close(eIn + r.heat(), r.effluent().enthalpy(), Math.abs(eIn) + Math.abs(r.heat()), at + ": energy in + heat = energy out");
-        for (int i = 0; i < m.length; i++) assertTrue(r.effluent().moles()[i] >= -1e-12 * in / m[i], at + ": component " + i + " not below 0");
+        for (int i = 0; i < m.length; i++) assertTrue(r.effluent().moles()[i] >= 0, at + ": component " + i + " below 0: " + r.effluent().moles()[i]);
+        for (int t = 0; t < axis.tags().size(); t++) for (int i = 0; i < m.length; i++)
+            assertTrue(r.effluent().tags()[t][i] >= 0, at + ": " + axis.tags().get(t) + " on component " + i + " below 0: " + r.effluent().tags()[t][i]);
+    }
+
+    /**
+     * Beds that take a tag to nothing (batch 2026-12-23, fault 5): the extents of random tables raised 1, 10 and 1000 times by the
+     * feed's rate. Each take is bounded by what is left, so no tag and no cut ends below 0 by a rounding (before: -8.6e-22 kg of vanadium
+     * at once the extents, -1.8e-18 kg of sulfur at ten times), and every book closes with the amount taken.
+     */
+    @Test void whatABedTakesNeverPassesWhatArrives() {
+        var axis = axis();
+        var records = records();
+        for (double factor : new double[]{1, 10, 1000}) {
+            var random = new Random(5);
+            BedTable table = null;
+            for (int cycle = 0; cycle < 300; cycle++) {
+                if (cycle % 20 == 0) table = table(axis, records, random, 2.5 * factor, -3e5);
+                var taken = new BedCycle.Taken(feed(axis, random, 1, 5), gas(axis, 1e5, .05, 5e3), gas(axis, 15, 0, 2.5e3), 5);
+                closes(axis, BedCycle.step(table, taken, 1e9, design(.3)), "extents x" + factor + ", cycle " + cycle);
+            }
+        }
+    }
+
+    @Test void aBedThatRemovesAMetalWholeHoldsExactlyWhatCame() {
+        var axis = axis();
+        var random = new Random(3);
+        var feed = feed(axis, random, 1, 5);
+        for (String tag : List.of("vanadium", "asphaltene_vanadium")) java.util.Arrays.fill(feed.tags()[axis.tag(tag)], 0);
+        set(axis, feed, "vanadium", 11, 1.7e-4);
+        var r = BedCycle.step(table(axis, records(), random, 2500, -3e5), new BedCycle.Taken(feed, gas(axis, 1e5, .05, 5e3), gas(axis, 15, 0, 2.5e3), 5), 1e9, design(.3));
+        assertEquals(0, r.effluent().tag(axis.tag("vanadium")), "nothing leaves");
+        double held = 0;
+        for (var zone : r.deposits()) held += zone[0] + zone[2];
+        assertEquals(1.7e-4, held, 0, "the deposit is what came");
+        closes(axis, r, "vanadium removed whole");
     }
 
     @Test void everyComponentTagAndTheEnergyCloseOverAThousandDriftingCycles() {

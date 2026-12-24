@@ -140,6 +140,11 @@ final class ControlAlarms {
         return book.acknowledged(r.id(), r.level());
     }
 
+    /** Every alarm raised at the last cadence, as its host or box and its words. */
+    List<String> words() {
+        return current.values().stream().map(r -> (r.program() ? r.label() : "host " + r.host()) + " " + r.words()).sorted().toList();
+    }
+
     /** The alarms raised at the last cadence that beacon {@code alarm} reaches: its bus's hosts' channels and the boxes it reaches. */
     private List<Raised> reachedBy(UUID alarm) {
         var reached = hosts.visibleHosts(alarm);

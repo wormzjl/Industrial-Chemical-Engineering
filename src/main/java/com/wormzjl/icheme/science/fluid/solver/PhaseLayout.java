@@ -161,25 +161,49 @@ public final class PhaseLayout {
     /**
      * The bulk difference floor of a total amount unknown, as a share of its node's amount scale (the unknown is the
      * component's amount over the node's summed amounts, {@link #encode}): a layout that does not resolve traces
-     * differences every amount at least this coarsely, and the step's trace floor ({@code StepEquations}'s clamp
-     * floors) is read against it in every layout.
+     * differences every amount at least this coarsely.
      */
     public static final double BULK_DIFFERENCE_FLOOR=1e-4;
     /**
-     * How far below its difference floor, never finer than {@link #BULK_DIFFERENCE_FLOOR} of its node's amount scale, a
-     * fluid amount unknown stops bounding the Newton step length; {@code StepEquations#project} then holds such a trace at
-     * {@code PassiveStepSolver.TRACE_RETENTION} of its value rather than let the whole step shrink to the trace's size. The
-     * case: a connection the step reverses predicts that the far vessel loses the near side's composition, drives a
-     * {@code 1e-12} entry trace negative by orders of magnitude, and the {@code .99*x/-d} rule of
-     * {@code StepEquations#maximumStep} cut every step of the island to 2e-10 and then 2e-12 until the line search stalled
-     * (73 of the 76 Newton failures of a three-tank pumped fill). Safe because such a trace moves every row it enters by
-     * less than 1e-10, and inventories are rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
-     * The floor is the node's, not the trace's own: a layout that resolves traces (a liquid-full node) differences each
-     * trace against its own value, and a floor of 1e-6 of that left every trace above it (batch
-     * 2026-11-16-solute-reaction-system, WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at
-     * 2e-21, and the island held). Moved here from {@code PassiveStepSolver} (batch 2026-11-30-trace-floor).
+     * The share of its node's summed amounts at and below which a fluid amount unknown stops bounding the Newton step length;
+     * {@code StepEquations#project} then holds such a trace at {@link #TRACE_RETENTION} of its value rather than let the whole
+     * step shrink to the trace's size. A flow that grows or turns carries a fitting's or a drum's traces out, and the linear
+     * step, which reads that flow at its old size, asks them to fall below zero by orders of magnitude; the {@code .99*x/-d}
+     * rule of {@code StepEquations#maximumStep} then cuts every step of the whole island to 1e-5 or less. Held is only the
+     * trial of that one unknown: the line search judges the trial as it stands, the rows decide the root, and inventories are
+     * rebuilt from the converged flows by {@code ConservativeTransport#reconstruct}.
+     *
+     * <p>It was 1e-9 of the node at the least, the tolerance a solve ends at. A hydrocracker's loop of 85 nodes then spent 1 to 3
+     * iterations of each pass on every compound of every fitting that a new flow swept, all 30 iterations of seven passes in a
+     * row at steps of 1e-5 and less: 54 s for a slice of 20 s that takes 12 s without. And a loop full of water that hydrogen
+     * reached held on 3e-6 of hydrogen in a drum (fault 100 of batch 2026-12-23-test-world-hydroprocessing). At 1e-6 the loop still
+     * lost two steps; from 1e-4 to 1e-2 it loses none. An amount above it is a part of the node's stock, and bounds the step.
+     * Of the node, not of the trace's own amount: a layout that resolves traces (a liquid-full node) differences each trace
+     * against its own value, and a floor read from that left every trace above it (batch 2026-11-16-solute-reaction-system,
+     * WPD-2: 6.9e-24 mol of hydrogen chloride in a junction of 5.9 mol bounded a step at 2e-21, and the island held).</p>
      */
-    public static final double TRACE_CLAMP_FRACTION=1e-6;
+    public static final double TRACE_SHARE=1e-4;
+    /**
+     * The share of itself a held amount keeps at least in one Newton step, through its total or its split ({@code StepEquations.LOG_RETENTION}),
+     * and what a trial keeps of a trace ({@link #TRACE_SHARE}).
+     */
+    public static final double TRACE_RETENTION=.01;
+    /**
+     * The longest step of a closure along {@code direction}, the step solver's rule ({@code StepEquations#maximumStep}): no total amount
+     * above {@link #TRACE_SHARE} loses more than 99 % of itself. A trace below it bounds nothing, and {@link #keepTraces} holds it. Without
+     * that a vessel of 365,011 mol of hydrogen and water with 2e-18 mol of butane did not close: the linear solve's rounding moved that
+     * total by -3e-18 of the vessel, 7e5 times what it held, and every step was cut to 1.5e-6 and then 1.5e-8 of itself (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 30).
+     */
+    public double amountStep(double[] x,double[] direction) {
+        double alpha=1;
+        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]>TRACE_SHARE&&direction[c]<0)alpha=Math.min(alpha,(1-TRACE_RETENTION)*x[c]/-direction[c]);
+        return alpha;
+    }
+    /** The other half of {@link #amountStep}: a trial keeps {@link #TRACE_RETENTION} of a trace it would take below that. */
+    public void keepTraces(double[] x,double[] candidate) {
+        for(int c=0;c<size;c++)if(totalAmountVariable(c)&&x[c]<=TRACE_SHARE&&candidate[c]<TRACE_RETENTION*x[c])candidate[c]=TRACE_RETENTION*x[c];
+    }
     /**
      * The finest a balance row is stated, as a share of the node's summed amounts: in a layout that resolves traces a row is
      * scaled by its component's own amount, but not below this share of the node's (owner, 2026-11-30, batch
@@ -268,7 +292,7 @@ public final class PhaseLayout {
     public double amountScale(){return amountScale;}
     public double energyScale(){return energyScale;}
     /** Resolve trace amounts relative to their own scale rather than the bulk inventory. This is also the floor
-     * {@code PassiveStepSolver} derives its trace clamp from; the finite-difference step itself is
+     * {@code StepEquations} reads a solid moment's clamp from; the finite-difference step itself is
      * {@link #differenceStepScale}. */
     public double differenceScale(int local,double value){return Math.max(Math.abs(value),totalAmountVariable(local)?Math.max(TRACE_DIFFERENCE_GUARD,Math.abs(differenceScales[local])):1);}
     /** The difference scale an amount takes when its value and its seed are both zero. */
@@ -402,6 +426,49 @@ public final class PhaseLayout {
         if(mass<0||volume<0||capacity<0)SolverDiagnostics.count(SolverDiagnostics.solidMomentProjections);
         return state.withSolidState(solidBasis,new SolidInventory.Moments(Math.max(0,mass),Math.max(0,volume),Math.max(0,capacity)));
     }
+    /**
+     * Restates this node's split in {@code candidate} as its phases' equilibrium at the candidate's own amounts, temperature and pressure, by
+     * successive substitution from the split it had in {@code variables}. The candidate keeps its own split where that stands within
+     * {@link #SPLIT_NEAR} of the equilibrium, and where a phase has no state on the way ({@code StepEquations#project}).
+     */
+    public void resplit(double[] variables,double[] candidate,int offset) {
+        double[] own=Arrays.copyOfRange(candidate,offset,offset+size),next=new double[size];
+        try{if(split(candidate,offset,next)<=SPLIT_NEAR)return;}catch(IllegalArgumentException|NullPointerException absent){/* no state at its own split: far from any equilibrium */}
+        for(int i:components)for(int slot=0;slot<3;slot++){int at=slotIndex[i][slot];if(at>=0&&slot!=referenceSlot[i])candidate[offset+at]=variables[offset+at];}
+        try {
+            for(int round=0;round<RESPLIT_ROUNDS;round++) {
+                double moved=split(candidate,offset,next);
+                for(int i:components)for(int slot=0;slot<3;slot++){int at=slotIndex[i][slot];if(at>=0&&slot!=referenceSlot[i])candidate[offset+at]=next[at];}
+                if(moved<SPLIT_SETTLED)break;
+            }
+        }
+        catch(IllegalArgumentException|NullPointerException absent){System.arraycopy(own,0,candidate,offset,size);}
+    }
+    /**
+     * The slot ratios this node's phases ask for at the compositions they have in {@code x}, into {@code next} (by local index), and the largest
+     * move, in ln, from those it has.
+     * @throws IllegalArgumentException where a phase has no state, or holds nothing
+     */
+    private double split(double[] x,int offset,double[] next) {
+        var state=decode(x,offset);double moved=0;double[] total={sum(state.amountsView(0)),sum(state.amountsView(1)),sum(state.amountsView(2))};
+        for(int i:components) {
+            int ref=referenceSlot[i];
+            for(int slot=0;slot<3;slot++) {
+                int at=slotIndex[i][slot];if(at<0||slot==ref)continue;
+                next[at]=DeterministicMath.log(total[slot]/total[ref])+state.phase(ref).logFugacityView()[i]-state.phase(slot).logFugacityView()[i];
+                if(!Double.isFinite(next[at]))throw new IllegalArgumentException("A phase vanished in a split");
+                moved=Math.max(moved,Math.abs(next[at]-x[offset+at]));
+            }
+        }
+        return moved;
+    }
+    /**
+     * The rounds of {@link #resplit} at most, and the move of a slot ratio, in ln, at which it ends: the Newton takes it from there. A trial's own
+     * split within {@code SPLIT_NEAR} of its phases' equilibrium stays: where a phase grows on a condenser's plateau every ratio moves far, and
+     * together, and its share is the energy's to say, not the temperature's.
+     */
+    private static final int RESPLIT_ROUNDS=20;
+    private static final double SPLIT_SETTLED=1e-3,SPLIT_NEAR=1;
     private boolean hasOther(int i){for(int slot=0;slot<3;slot++)if(slot!=referenceSlot[i]&&slotIndex[i][slot]>=0)return true;return false;}
     /** {@code ln(n_ik/n_i,ref)} of a supported slot: 0 for the reference, its unknown otherwise. */
     private double ratio(double[] variables,int offset,int i,int slot){return slot==referenceSlot[i]?0:variables[offset+slotIndex[i][slot]];}
@@ -734,8 +801,9 @@ public final class PhaseLayout {
      * layout's own equilibrium relation: at a converged point the retained slots satisfy
      * {@code ln x_ik = ln x_i,ref + ln phi_i,ref - ln phi_ik}, and the equation of state fills {@code ln phi_ik} of an
      * absent component at infinite dilution, so the same expression says what mole fraction the omitted slot would hold;
-     * when that reaches {@link TraceTruncationPolicy#REINSERTION_FACTOR} times the cutoff the component gets every slot
-     * back (the factor is the hysteresis against alternation). {@link #encode} already seeds a component with an empty
+     * when the amount that fraction makes there reaches {@link TraceTruncationPolicy#REINSERTION_FACTOR} times the cutoff of the node's
+     * smallest phase, {@link #support}'s own measure, the component gets every slot back (the factor is the hysteresis against
+     * alternation, and one measure for both rules is what makes it one). {@link #encode} already seeds a component with an empty
      * slot at exactly this ratio.
      */
     public int reactivate(FluidThermodynamics.State state,TraceTruncationPolicy policy,boolean[] promoted) {
@@ -749,7 +817,7 @@ public final class PhaseLayout {
             slotTotal[slot]=sum(state.amountsView(slot));f[slot]=phase.logFugacityView();
             if(!(slotTotal[slot]>0))return 0;
         }
-        double threshold=DeterministicMath.log(TraceTruncationPolicy.REINSERTION_FACTOR*policy.cutoffMoleFraction());
+        double threshold=DeterministicMath.log(TraceTruncationPolicy.REINSERTION_FACTOR*policy.cutoffMoleFraction()*smallest(slotTotal,active));
         int restored=0;
         for(int i:components) {
             if(support[i]==active||promoted[i])continue;
@@ -757,7 +825,7 @@ public final class PhaseLayout {
             double held=DeterministicMath.log(state.amountsView(ref)[i]/slotTotal[ref])+f[ref][i];
             for(int slot=0;slot<3;slot++) {
                 if((active&bit(slot))==0||(support[i]&bit(slot))!=0)continue;
-                if(held-f[slot][i]>=threshold){promoted[i]=true;restored++;break;}
+                if(held-f[slot][i]+DeterministicMath.log(slotTotal[slot])>=threshold){promoted[i]=true;restored++;break;}
             }
         }
         return restored;
@@ -767,8 +835,11 @@ public final class PhaseLayout {
      * the seed's own phase compositions, over every slot the seed holds. The reference is the seed the layout is built
      * from and never a Newton iterate, so the unknown set of a pass is fixed before the pass starts, which lets the
      * sparsity pattern, the colouring, the ordering and the retained factorization be keyed on it. A component is dropped
-     * from a slot where its mole fraction is below the cutoff while some other slot's is not; when every slot's is below
-     * it every slot is kept. {@code promoted} components keep every slot (a reactivation may not be undone by a later pass
+     * from a slot where its amount is below the cutoff times the moles of the node's smallest phase while some other slot's is not;
+     * when every slot's is below it every slot is kept. What is dropped goes to the kept slots ({@link #encode}), so it is
+     * measured on the smallest phase that can receive it: measured on the phase it leaves, a hot hydrogen gas gave
+     * the mist carried into it, 1e-9 of the node's moles, every cut it held under 1e-6, 350 times the mist (fault 12 of batch
+     * 2026-12-23-test-world-hydroprocessing). {@code promoted} components keep every slot (a reactivation may not be undone by a later pass
      * of the same solve). A node with one slot gets that slot for every present component; at
      * {@link TraceTruncationPolicy#OFF} the support is the unreduced layout's.
      *
@@ -784,6 +855,7 @@ public final class PhaseLayout {
         var support=new byte[n];
         int active=activeBits(seed);double cutoff=policy.cutoffMoleFraction();
         double[] slotTotal={sum(seed.amountsView(0)),sum(seed.amountsView(1)),sum(seed.amountsView(2))};
+        double negligible=cutoff*smallest(slotTotal,active);
         for(int i=0;i<n;i++) {
             // A masked component this reference holds none of, on a point with no phase to hold it in, is an omitted trace:
             // inventing a phase for a species nothing delivers is the phantom-trace defect. It stays in the mask, so a pass
@@ -793,12 +865,18 @@ public final class PhaseLayout {
             int kept=0;boolean any=false;
             for(int slot=0;slot<3;slot++) {
                 if((active&bit(slot))==0)continue;
-                boolean trace=seed.amountsView(slot)[i]/slotTotal[slot]<cutoff;
+                boolean trace=seed.amountsView(slot)[i]<negligible;
                 if(!trace){kept|=bit(slot);any=true;}
             }
             support[i]=(byte)(any?kept:active);
         }
         return support;
+    }
+    /** The least of {@code slotTotal} over the slots of {@code active}. */
+    private static double smallest(double[] slotTotal,int active) {
+        double least=Double.POSITIVE_INFINITY;
+        for(int slot=0;slot<3;slot++)if((active&bit(slot))!=0)least=Math.min(least,slotTotal[slot]);
+        return least;
     }
     /**
      * {@link #support(FluidThermodynamics.State, boolean[], TraceTruncationPolicy, boolean[])} of a node of {@code model}'s
@@ -834,7 +912,8 @@ public final class PhaseLayout {
             private volatile FluidThermodynamics.Prepared prepared;
             public int size(){return PhaseLayout.this.size;}
             public double differenceScale(int column,double value){return PhaseLayout.this.differenceStepScale(column,value);}
-            public double maximumStep(double[] x,double[] direction){double alpha=1;for(int c=0;c<x.length;c++)if(totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);return alpha;}
+            public double maximumStep(double[] x,double[] direction){return amountStep(x,direction);}
+            public void project(double[] x,double[] candidate){keepTraces(x,candidate);}
             public boolean dense(){return true;}
             public double[] residual(double[] x){
                 double temperature=PhaseLayout.this.temperature(x,0);var local=prepared;
@@ -883,7 +962,8 @@ public final class PhaseLayout {
             private Wall sweeping,built;
             public int size(){return PhaseLayout.this.size;}
             public double differenceScale(int column,double value){return PhaseLayout.this.differenceStepScale(column,value);}
-            public double maximumStep(double[] x,double[] direction){double alpha=1;for(int c=0;c<x.length;c++)if(totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);return alpha;}
+            public double maximumStep(double[] x,double[] direction){return amountStep(x,direction);}
+            public void project(double[] x,double[] candidate){keepTraces(x,candidate);}
             public boolean dense(){return true;}
             public void linearising(double[] x){built=sweeping=wall(decode(x,0,prepare(x)),capacity);}
             public void linearised(){sweeping=null;}

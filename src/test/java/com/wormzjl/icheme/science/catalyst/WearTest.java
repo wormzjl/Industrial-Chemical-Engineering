@@ -49,6 +49,20 @@ class WearTest {
         }
     }
 
+    /** Without hydrogen the level has no bound: the pores still fill with the time constant of any coke, not in one step. */
+    @Test void aBedWithoutHydrogenCokesTowardFullPores() {
+        double open = 4e-4, full = .1 + open * Wear.COKE_DENSITY;
+        for (double level : new double[] {1, 100, Double.POSITIVE_INFINITY}) {
+            assertEquals(.1 + (full - .1) * (1 - Math.exp(-1 / CokeLaw.SLOW_HOURS)), CokeLaw.step(.1, level, 1, open), 1e-12, "level " + level);
+            double coke = .1;
+            for (int hour = 0; hour < 60; hour++) coke = CokeLaw.step(coke, level, 1, (full - coke) / Wear.COKE_DENSITY);
+            assertEquals(full - (full - .1) * Math.exp(-1), coke, 1e-9, "the step's length does not count");
+        }
+        assertEquals(.1 + .2 * (1 - Math.exp(-1 / CokeLaw.SLOW_HOURS)), CokeLaw.step(.1, .3, 1, open), 1e-12, "a level the pores hold is met as before");
+        assertEquals(.1, CokeLaw.step(.1, 1, 1, 0), 0, "full pores take none");
+        assertTrue(CokeLaw.step(.1, .05, 1, 0) < .1, "and give some back where the level falls");
+    }
+
     @Test void aDepositThePoresCannotTakeStaysInTheOil() {
         var pellet = Pellet.of(CATALOG.designs().get("residue_desulfurisation").design(), CATALOG);
         double open = pellet.poreVolume() * .001; // one thousandth left open

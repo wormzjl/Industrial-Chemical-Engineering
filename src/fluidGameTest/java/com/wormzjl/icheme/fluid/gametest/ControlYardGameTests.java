@@ -57,6 +57,7 @@ public final class ControlYardGameTests {
         var rig = ColumnTestWorld.build(level, base);
         boolean[] ended = {false, false};
         ControlLoopGameTests.ViewCapture[] operator = {null};
+        long[] opened = {-1};
         var start = new ColumnTestWorld.Start(rig, ok -> {
             ended[0] = true;
             ended[1] = ok;
@@ -93,17 +94,18 @@ public final class ControlYardGameTests {
                     // The station's Flowsheet page, as a player opens it (batch 2026-12-12-dcs-boiler-lines).
                     operator[0] = ControlLoopGameTests.operator(level, layout.station());
                     ControlPanelMenu.open(operator[0].player, layout.station());
+                    opened[0] = helper.getTick();
                 })
-                .thenWaitUntil(() -> helper.assertTrue(stationSheet(helper, operator[0], layout) != null, "Waiting for the station's plant sheet"))
+                // The sheet is the plant's as the engine last published it: the column's lines join it some ticks after the settings, before or after the station is cabled.
+                .thenWaitUntil(() -> {
+                    var sheet = stationSheet(helper, operator[0], layout);
+                    helper.assertTrue(sheet != null, "Waiting for the station's plant sheet");
+                    assertUtilities(helper, rig, sheet);
+                })
                 .thenExecute(() -> {
-                    try {
-                        var sheet = stationSheet(helper, operator[0], layout);
-                        IChemE.LOGGER.info("control_yard station_sheet {}", sheet.save());
-                        assertUtilities(helper, rig, sheet);
-                    } finally {
-                        operator[0].player.closeContainer();
-                        rig.plant.release();
-                    }
+                    IChemE.LOGGER.info("control_yard station_sheet t={} opened={} {}", helper.getTick(), opened[0], stationSheet(helper, operator[0], layout).save());
+                    operator[0].player.closeContainer();
+                    rig.plant.release();
                 })
                 .thenSucceed();
     }

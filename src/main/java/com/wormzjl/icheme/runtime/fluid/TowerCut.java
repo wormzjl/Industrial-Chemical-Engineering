@@ -28,7 +28,7 @@ import java.util.function.LongFunction;
  * law, with no bound of its own, on the basin and the water in transit in GIVE) and the blowdown (the salts law) on the basin's
  * state at the tick ({@link TowerControls}), paired with what the makeup gave and the blowdown took since the last decision;</li>
  * <li>a void takes its rate in force; a generator gives what the last cycle credited to its account, at that credit's makeup,
- * while the account keeps {@link #LEAST_HELD} to {@link #MOST_HELD} cycles of it ({@link #outletRate}, {@link #give}: every cut
+ * while the account keeps {@link #LEAST_HELD} to {@link #MOST_HELD} cycles of it ({@link #outflow}, {@link #give}: every cut
  * unit's outlet law), never more than it holds;</li>
  * <li>after the cycle each port is asked whether it may stand as it is ({@link IslandCoordinator#portPlanned}), so a steady
  * tower's lines rest.</li>
@@ -108,8 +108,8 @@ public final class TowerCut extends UnitCut {
     private Run run(long tower) {
         var r=runs.get(tower);if(r!=null)return r;
         var u=topology.tower(tower);var s=u==null?null:u.state();
-        if(s==null)r=new Run(tower,PortAccounts.cycleAfter(tower,coordinator.now()));
-        else {r=new Run(tower,s.nextCycle());r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();r.giveCredit=listed(s.giveCredit());r.outCredit=listed(s.outCredit());controls.restore(tower,s.sample());}
+        if(s==null)r=new Run(tower,PortAccounts.cycleAfter(coordinator.now()));
+        else {r=new Run(tower,PortAccounts.cycleAt(s.nextCycle()));r.makeup=s.makeup();r.blowdown=s.blowdown();r.given=s.given();r.taken=s.taken();r.giveBasis=s.giveBasis();r.outBasis=s.outBasis();r.giveCredit=listed(s.giveCredit());r.outCredit=listed(s.outCredit());controls.restore(tower,s.sample());}
         runs.put(tower,r);return r;
     }
     /** A saved credit on the world list, or null (another list: none known). */
@@ -159,8 +159,8 @@ public final class TowerCut extends UnitCut {
         if(!live)return PortAccounts.idle(node,id);
         boolean give=id==u.makeupGive();var held=contents(u.held(u.account(id)));
         var credit=give?run.giveCredit:run.outCredit;var made=credit==null?null:contents(credit);
-        double basis=give?run.giveBasis:run.outBasis;if(!(basis>0))basis=mass(held.moles());
-        return give(island,node,id,held,made,seconds,outletRate(basis,made==null?0:mass(made.moles())/time.seconds(CYCLE_TICKS)),true);
+        double basis=give?run.giveBasis:run.outBasis,credited=made==null?0:mass(made.moles());if(!(basis>0))basis=mass(held.moles());
+        return give(island,node,id,held,made,()->null,seconds,outflow(basis,credited,credited),true);
     }
     /** The compounds port node {@code node} may give, for its island's list: Water, and those its account holds. */
     public Set<String> compounds(long node) {

@@ -56,19 +56,6 @@ public final class StiffMarch {
         void at(double[] z, double[] gz, double[] jacobian);
     }
 
-    /** Newton on {@code g(z) = 0} with the forward-difference Jacobian. */
-    static Solved newton(Field g, double[] z0, double scale, int rounds, double tolerance) {
-        int m = z0.length; double[] gk = new double[m], zk = new double[m];
-        return newton(g, (z, gz, jacobian) -> {
-            for (int k = 0; k < m; k++) {
-                double e = Math.max(DIFFERENCE * scale, Math.abs(z[k]) * RELATIVE_DIFFERENCE);
-                System.arraycopy(z, 0, zk, 0, m); zk[k] += e;
-                g.apply(zk, gk);
-                for (int i = 0; i < m; i++) jacobian[i * m + k] = (gk[i] - gz[i]) / e;
-            }
-        }, z0, scale, rounds, tolerance);
-    }
-
     /** Newton on {@code g(z) = 0} with the Jacobian {@code slopes}: the pivoted solve, the hold at 0 and the tolerance. */
     static Solved newton(Field g, Jacobian slopes, double[] z0, double scale, int rounds, double tolerance) {
         int m = z0.length; double[] z = z0.clone(), gz = new double[m], jacobian = new double[m * m], dz = new double[m];
@@ -89,19 +76,70 @@ public final class StiffMarch {
         return new Solved(z, false);
     }
 
+    /** The forward difference's step at {@code z}. */
+    private static double difference(double z, double scale) {
+        return Math.max(DIFFERENCE * scale, Math.abs(z) * RELATIVE_DIFFERENCE);
+    }
+
+    /**
+     * The field at an accepted state and beside it, one entry moved at a time: what the first Newton round of every implicit solve from
+     * that state reads, whatever its step. The full step, its first half and each try after a rejection share it.
+     */
+    private static final class Start {
+        private double[] field;
+        private double[][] beside;
+
+        double[] field(Field f, double[] y) {
+            if (field == null) f.apply(y, field = new double[y.length]);
+            return field;
+        }
+
+        /** The field at {@code y} with entry {@code k} at {@code value}, always the same for one {@code k}. */
+        double[] beside(Field f, double[] y, int k, double value) {
+            if (beside == null) beside = new double[y.length][];
+            if (beside[k] == null) {
+                double[] moved = y.clone();
+                moved[k] = value;
+                f.apply(moved, beside[k] = new double[y.length]);
+            }
+            return beside[k];
+        }
+    }
+
     /**
      * One backward Euler step of {@code h} from {@code y}: Newton on {@code z - y - h f(z)}. For a {@link Sloped} field its
      * Jacobian is {@code I - h J_f(z)}, {@code J_f} the field's slopes at the round's {@code z} with the {@code f(z)} the round
      * just evaluated; for any other field, forward differences.
      */
-    private static Solved euler(Field f, double[] y, double h, double scale) {
-        double[] fz = new double[y.length];
+    private static Solved euler(Field f, double[] y, double h, double scale, Start start) {
+        int m = y.length;
+        double[] fz = new double[m];
+        if (!(f instanceof Sloped sloped)) {
+            double[] zk = new double[m];
+            boolean[] first = {true};
+            return newton((z, out) -> {
+                double[] at = fz;
+                if (first[0]) at = start.field(f, y);
+                else f.apply(z, fz);
+                for (int i = 0; i < m; i++) out[i] = z[i] - y[i] - h * at[i];
+            }, (z, gz, jacobian) -> {
+                for (int k = 0; k < m; k++) {
+                    double e = difference(z[k], scale), at = z[k] + e;
+                    double[] fk = fz;
+                    if (first[0]) fk = start.beside(f, y, k, at);
+                    else {
+                        System.arraycopy(z, 0, zk, 0, m); zk[k] = at;
+                        f.apply(zk, fz);
+                    }
+                    for (int i = 0; i < m; i++) jacobian[i * m + k] = ((i == k ? at : z[i]) - y[i] - h * fk[i] - gz[i]) / e;
+                }
+                first[0] = false;
+            }, y, scale, ROUNDS, NEWTON_TOLERANCE);
+        }
         Field g = (z, out) -> {
             f.apply(z, fz);
             for (int i = 0; i < z.length; i++) out[i] = z[i] - y[i] - h * fz[i];
         };
-        if (!(f instanceof Sloped sloped)) return newton(g, y, scale, ROUNDS, NEWTON_TOLERANCE);
-        int m = y.length;
         return newton(g, (z, gz, jacobian) -> {
             sloped.slopes(z, fz, jacobian);
             for (int i = 0; i < m; i++) for (int k = 0; k < m; k++) jacobian[i * m + k] = (i == k ? 1 : 0) - h * jacobian[i * m + k];
@@ -126,12 +164,12 @@ public final class StiffMarch {
 
     /** {@link #march(Field, double[], double, double, double, Predicate)} with {@code observer}, when not null, told each accepted step before {@code stop} reads it. */
     public static Outcome march(Field f, double[] y0, double x1, double tolerance, double scale, Predicate<double[]> stop, Observer observer) {
-        int m = y0.length; double[] y = y0.clone(); double x = 0, h = x1 / 16; int rejected = 0, forced = 0, steps = 0;
+        int m = y0.length; double[] y = y0.clone(); double x = 0, h = x1 / 16; int rejected = 0, forced = 0, steps = 0; var start = new Start();
         while (x < x1 - 1e-15) {
             if (steps == STEPS) return new Outcome(y, rejected, forced, false, false, steps);
             steps++;
             h = Math.min(h, x1 - x);
-            var full = euler(f, y, h, scale); var half = euler(f, y, h / 2, scale); var halves = euler(f, half.z(), h / 2, scale);
+            var full = euler(f, y, h, scale, start); var half = euler(f, y, h / 2, scale, start); var halves = euler(f, half.z(), h / 2, scale, new Start());
             double error = 0;
             for (int i = 0; i < m; i++) error = Math.max(error, Math.abs(full.z()[i] - halves.z()[i]) / (scale * tolerance));
             boolean good = full.ok() && half.ok() && halves.ok() && Double.isFinite(error), last = h < SMALLEST * x1;
@@ -143,7 +181,7 @@ public final class StiffMarch {
                 x += h;
                 double[] rich = new double[m]; boolean positive = true;
                 for (int i = 0; i < m; i++) { rich[i] = 2 * halves.z()[i] - full.z()[i]; positive &= rich[i] >= 0; }
-                y = good && positive ? rich : halves.z();
+                y = good && positive ? rich : halves.z(); start = new Start();
                 if (observer != null) observer.accepted(x, y);
                 if (stop != null && stop.test(y)) return new Outcome(y, rejected, forced, true, true, steps);
                 // After a forced step the march tries to grow again.

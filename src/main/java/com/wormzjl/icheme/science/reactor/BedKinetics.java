@@ -6,6 +6,8 @@ import com.wormzjl.icheme.science.catalyst.PoreDiffusion;
 import com.wormzjl.icheme.science.math.DeterministicMath;
 import com.wormzjl.icheme.science.reaction.Reaction;
 
+import java.util.function.DoubleUnaryOperator;
+
 /**
  * The rate of a catalytic class in a bed zone (K3.5): its parameter row's constant, energy and hydrogen terms
  * ({@link Row}, {@link RateTerms}) on the dissolved concentrations ({@link Solubility}), the pellet's sites and functions against the
@@ -47,6 +49,11 @@ public final class BedKinetics {
         double sites();
 
         double effective(double bulk, double diameter);
+
+        /** {@link #effective} of a molecule of {@code diameter} as a function of its bulk diffusivity: what a march calls again and again. */
+        default DoubleUnaryOperator effective(double diameter) {
+            return bulk -> effective(bulk, diameter);
+        }
     }
 
     /** {@code activity}'s pores in {@code pellet}: its sites and its mouth layer and core in series ({@link Activity#effective}). */
@@ -58,6 +65,10 @@ public final class BedKinetics {
 
             @Override public double effective(double bulk, double diameter) {
                 return activity.effective(bulk, pellet, diameter);
+            }
+
+            @Override public DoubleUnaryOperator effective(double diameter) {
+                return activity.effective(pellet, diameter);
             }
         };
     }
@@ -94,8 +105,7 @@ public final class BedKinetics {
      * hydrogenation) × term × share of sites working}; {@code η = tanh φ / φ} on the zone's effective diffusivity.
      */
     public static Rate first(Row law, Pellet pellet, Pellet reference, Pores pores, Liquid liquid, double diameter) {
-        double term = hydrogenTerm(law, pellet, liquid);
-        double intrinsic = RateTerms.classRate(law, liquid.kelvin, pellet.sites() / reference.sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites();
+        double intrinsic = intrinsic(law, pellet, reference, pores, liquid);
         double effective = pores.effective(PoreDiffusion.bulk(liquid.kelvin, liquid.viscosity, diameter), diameter);
         double eta = PoreDiffusion.effectiveness(pellet, intrinsic, effective);
         double hydrogen;
@@ -105,5 +115,16 @@ public final class BedKinetics {
             hydrogen = (law.hydrogenDirect() * direct + law.hydrogenHydrogenation() * hydrogenation) / (direct + hydrogenation);
         }
         return new Rate(intrinsic, eta, intrinsic * eta * liquid.wetting, hydrogen);
+    }
+
+    /** {@link #first}'s intrinsic constant on the zone's sites: the same for every molecule {@code law} takes. */
+    static double intrinsic(Row law, Pellet pellet, Pellet reference, Pores pores, Liquid liquid) {
+        double term = hydrogenTerm(law, pellet, liquid);
+        return RateTerms.classRate(law, liquid.kelvin, pellet.sites() / reference.sites(), pellet.direct(), pellet.hydrogenation(), term, term) * pores.sites();
+    }
+
+    /** {@link #first}'s acting constant from its {@code intrinsic} one, for a molecule of {@code diameter} (m) whose effective diffusivity is {@code effective}. */
+    static double constant(double intrinsic, Pellet pellet, DoubleUnaryOperator effective, Liquid liquid, double diameter) {
+        return intrinsic * PoreDiffusion.effectiveness(pellet, intrinsic, effective.applyAsDouble(PoreDiffusion.bulk(liquid.kelvin, liquid.viscosity, diameter))) * liquid.wetting;
     }
 }

@@ -2,17 +2,19 @@ package com.wormzjl.icheme.science.fluid.network;
 
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.holdsNoFluid;
 import static com.wormzjl.icheme.science.fluid.network.PassiveStepSolver.phaseCode;
+import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
 import com.wormzjl.icheme.science.fluid.solver.StepPhaseRules;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The phase active set of a step solve's passes: the outer phase check of a converged point ({@link #phaseCorrection},
  * a vessel's own split {@link #vesselSplit}) and of a failed pass's iterate ({@link #foldedIterate}), the seeds' trace
  * folds ({@link #foldedSeeds}) and the reconstruction's ({@link #phaseFolded}, {@link #recordFolds},
  * {@link #phaseAppeared}), a rigid vessel flashed at its volume on a failed Newton ({@link #flashes}), the vessels a
- * pass runs dry ({@link #emptyingGraph}, {@link #emptyings}, {@link #stockSeeds}, {@link #keptEmptying}) and the
+ * pass runs dry ({@link #emptyingGraph}, {@link #emptyings}, {@link #stockSeeds}, {@link #keptEmptying}, {@link #heldBack}) and the
  * vessels it lays out dry ({@link #anyDry}, {@link #filled}). One per solver ({@code PassiveStepSolver.phaseSet}), built
  * with it; it reads the solve's input states through {@code solver} and holds no state of its own: the pass's emptying
  * vessels and folded phases are the solve's (S-01, batch 2026-11-13-codebase-review, D-S5: moved out of the solver with
@@ -85,9 +87,45 @@ final class PhaseActiveSet {
         return null;
     }
     /**
+     * On a failed Newton with nothing else to change: every two-phase junction whose rows carry the stall ({@link #STALLED} of
+     * the network's worst row at the iterate) at the flash of what the iterate gives it, at the iterate's pressure and
+     * enthalpy, once per junction per solve ({@code restated}); null where none is (fault 58 of batch
+     * 2026-12-23-test-world-hydroprocessing). A fitting takes its feed's state within a step, so where the first oil passes one
+     * that held hot hydrogen its split runs over orders of magnitude of the heaviest cuts: Newton, which walks the split and the
+     * mixing together, stalls on the phases' equilibrium with the amounts already near. The flash answers it at those amounts.
+     * At its enthalpy, for the pressure of an iterate may stand below the fluid's vapour pressure: flashed at the iterate's
+     * temperature, a fitting of water at 316 K and 0.078 bar started again as steam alone, 2.4 MJ/kg over what it held, and the
+     * line hydrogen was to push that water out of held at every step size (fault 102 of the same batch).
+     * A start only, as {@link #rootless}: the pass's rows decide the split.
+     */
+    List<FluidThermodynamics.State> stalled(StepEquations equations,double[] last,List<FluidThermodynamics.State> seeds,boolean[] restated,Runnable checkpoint) {
+        List<FluidThermodynamics.State> states;double[] rows;
+        try{states=equations.states(last);rows=equations.worstRows(last);}catch(IllegalArgumentException outsideDomain){return null;}
+        double worst=0;for(double row:rows)worst=Math.max(worst,row);
+        List<FluidThermodynamics.State> result=null;
+        for(int i=0;i<seeds.size();i++) {
+            if(restated[i]||equations.graph.reservoirs().get(i).kind()!=PassiveNetwork.NodeKind.JUNCTION||!(rows[i]>=STALLED*worst))continue;
+            var at=states.get(i);if(Integer.bitCount(FluidThermodynamics.phaseBits(at))<2)continue;
+            FluidThermodynamics.State own;
+            try{
+                double[] n=PhaseLayout.totalAmounts(at);
+                own=model.equilibriumPH(at.temperature(),at.pressure(),at.enthalpy()-at.solidMoments().enthalpy(at.temperature(),at.pressure()),n,checkpoint);
+                if(own==null)own=model.flashTP(at.temperature(),at.pressure(),n,checkpoint);
+            }
+            catch(IllegalArgumentException refused){continue;}
+            restated[i]=true;if(result==null)result=new ArrayList<>(seeds);
+            result.set(i,own.withSolidState(at.solids(),at.solidMoments()));
+        }
+        if(result!=null)SolverDiagnostics.count(SolverDiagnostics.stalledFittings);
+        return result;
+    }
+    /** The share of the network's worst row from which a junction's own rows carry a stall ({@link #stalled}). */
+    private static final double STALLED=.1;
+    /**
      * The check of a failed pass's last iterate, node by node (owner decisions D28 A' and D39): the iterate with the
      * phases it empties folded, by the trace fold and the vanishing rule against the step's start (the solve's input states, {@link PassiveStepSolver.SolveConstants}),
-     * one node per call; null when it empties none. A failed iterate is not a state: this trial layout neither reads nor
+     * a phase that start does not hold against the pass's seed, which laid it out (fault 43 of batch 2026-12-23-test-world-hydroprocessing:
+     * a drum of hydrogen laid out for 19 mol of oil that a 0.1 s step does not bring stalled with 0.004 mol left of it), one node per call; null when it empties none. A failed iterate is not a state: this trial layout neither reads nor
      * writes the A85 record and adds no phase, so no own split is formed and no hold is raised at a point the network
      * never reaches.
      */
@@ -95,14 +133,33 @@ final class PhaseActiveSet {
     static boolean rigid(PassiveNetwork.Reservoir node){return node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!node.junction()&&node.inventory()!=null&&node.inventory().rigid();}
     /** Whether {@code node} is an open vessel, whose gas the share test judges by moles alone ({@code FluidThermodynamics.belowShare}). */
     static boolean open(PassiveNetwork.Reservoir node){return node.kind()==PassiveNetwork.NodeKind.RESERVOIR&&!node.junction()&&node.inventory()!=null&&node.inventory().open();}
-    List<FluidThermodynamics.State> foldedIterate(PassiveNetwork graph,List<FluidThermodynamics.State> states) {
+    List<FluidThermodynamics.State> foldedIterate(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,List<FluidThermodynamics.State> states) {
         for(int i=0;i<states.size();i++) {
             var state=states.get(i);var node=graph.reservoirs().get(i);if(node.fixed())continue;
-            var folded=model.folded(state,node.junction(),rigid(node),open(node),solver.constants.inputStates.get(i));
+            var from=solver.constants.inputStates.get(i);boolean rigid=rigid(node),open=open(node);
+            int emptied=from==null?0:FluidThermodynamics.collapsing(from,state,rigid,open)|FluidThermodynamics.collapsing(seeds.get(i),state,rigid,open)&~FluidThermodynamics.phaseBits(from);
+            var folded=model.folded(state,rigid,emptied);
             if(folded==state)continue;
             var corrected=new ArrayList<>(states);corrected.set(i,folded);return corrected;
         }
         return null;
+    }
+    /**
+     * The seeds with every node of {@code nodes} that this solve has not laid out so before ({@code relaid}) at the flash of what
+     * it holds, at its temperature and pressure; null where none is left (fault 43 of batch 2026-12-23-test-world-hydroprocessing).
+     * A start only: the pass's rows decide the split, and its converged point's phase check the phases.
+     */
+    List<FluidThermodynamics.State> rootless(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,BitSet nodes,boolean[] relaid,Runnable checkpoint) {
+        List<FluidThermodynamics.State> result=null;
+        for(int i=nodes.nextSetBit(0);i>=0;i=nodes.nextSetBit(i+1)) {
+            if(relaid[i]||graph.reservoirs().get(i).fixed())continue;
+            var seed=seeds.get(i);FluidThermodynamics.State own;
+            try{own=model.flashTP(seed.temperature(),seed.pressure(),PhaseLayout.totalAmounts(seed),checkpoint);}
+            catch(IllegalArgumentException refused){continue;}
+            relaid[i]=true;if(result==null)result=new ArrayList<>(seeds);
+            result.set(i,own.withSolidState(seed.solids(),seed.solidMoments()));
+        }
+        return result;
     }
     /**
      * Owner decision D26: a vessel's own split at a pass's point {@code state} ({@link InventoryEquilibrium#split}), from
@@ -216,16 +273,96 @@ final class PhaseActiveSet {
         }
         return result==null?seeds:result;
     }
-    /** Per node of {@code graph}, the stock an emptying vessel passes over the step and the ambient's work on its bag. */
-    ConservativeTransport.Emptying[] emptyings(PassiveNetwork graph,boolean[] emptying,double dt) {
-        var result=new ConservativeTransport.Emptying[emptying.length];
+    /** Per node of {@code graph}, what an emptying vessel, and a fitting stated {@code full} ({@link #full}), pass on over the step beyond what
+     * arrives; null where there is neither. */
+    ConservativeTransport.Emptying @Nullable [] emptyings(PassiveNetwork graph,boolean @Nullable [] emptying,ConservativeTransport.Emptying @Nullable [] full,double dt) {
+        if(emptying==null)return full;
+        var result=full==null?new ConservativeTransport.Emptying[graph.reservoirs().size()]:full.clone();
         for(int i=0;i<emptying.length;i++)if(emptying[i]) {
             var node=graph.reservoirs().get(i);var stock=node.inventory();
-            result[i]=new ConservativeTransport.Emptying((solver.molarMass(stock.moles())+stock.solids().massKg())/dt,
-                    stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()));
+            result[i]=ConservativeTransport.Emptying.dry(solver.molarMass(stock.moles())+stock.solids().massKg(),
+                    stock.wallWorkPressure()*PhaseLayout.bagVolume(node.state(),stock.wallCapacity()),dt);
         }
         return result;
     }
+    /**
+     * The fittings that end the step full, what each of them passes on, or null where {@code full}, the pass's own, stands: a fitting has one volume
+     * ({@link PassiveNetwork#fittingVolume}), so a lighter fluid that arrives displaces what it holds. A buffer that kept its mass took 280 kg of
+     * hydrogen out of a loop of 970 when its oil stopped, and the compressor lost its suction (batch 2026-12-23-test-world-hydroprocessing, fault 9).
+     * A fitting is full where {@code states}, the pass's end, leave it over that volume; its continuity row then states the volume, solved with the
+     * flows: behind a flow valve what is displaced sets what can arrive. What it was over its volume from before goes with the share
+     * of its stock that is replaced: passed on at once it would ask a short step for more flow the shorter the step is.
+     * A fitting whose own fluid only boils or expands keeps its mass: the buffer is a mixing lag, not a stock (decision D46), and a heater's line
+     * would push tonnes of its crude out in one step; so does one whose arrivals only bubble through what it holds ({@link #sweeps}). Nor is one that
+     * holds less than its volume filled up: sized on a gas, it mixes a liquid in the mass it finds.
+     * <p>What it holds is the step's start state: a step that starts from a balance has the junctions of {@code graph} at what arrives there.
+     */
+    ConservativeTransport.Emptying @Nullable [] full(PassiveNetwork graph,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying @Nullable [] full,double dt,Runnable checkpoint) {
+        ConservativeTransport.Emptying[] result=null;double[] areas=null;
+        for(int i=0;i<states.size();i++) {
+            var node=graph.reservoirs().get(i);var held=solver.constants.inputStates.get(i);if(!node.junction()||node.inventory().placeholder()||full!=null&&full[i]!=null||ConservativeTransport.Emptying.empties(solver.emptyings,i))continue;
+            if(areas==null)areas=PassiveNetwork.fittingAreas(graph);
+            var filled=filled(node,held,areas[i],dt);double ends=filled.stock()*states.get(i).volume()/states.get(i).mass();
+            if(!(filled.volume()>0)||ends<=OVERFULL*filled.volume())continue;
+            filled=swollen(filled,held,states.get(i),checkpoint);if(!sweeps(graph,i,areas[i],states,flows,filled,ends))continue;
+            if(result==null)result=full==null?new ConservativeTransport.Emptying[states.size()]:full.clone();
+            result[i]=filled;
+        }
+        return result;
+    }
+    /** The full fitting {@code start}, its stock at {@code held}, its largest connection of {@code area}, over a step of {@code dt} s ({@link #full}); its volume is 0 where no connection sizes it. */
+    private ConservativeTransport.Emptying filled(PassiveNetwork.Reservoir start,FluidThermodynamics.State held,double area,double dt) {
+        double stock=PassiveNetwork.bufferMass(start,model),volume=PassiveNetwork.fittingVolume(area,model);
+        return new ConservativeTransport.Emptying(stock,0,volume,Math.max(0,stock*held.volume()/held.mass()-volume),dt);
+    }
+    /**
+     * {@code filled} over its volume by what its own contents {@code held} swell to at the temperature and pressure of {@code end}, where that is
+     * more: they keep their mass (decision D46), and only what arrives displaces them. A fitting of 1.4 t of water with 1.3 m3 of gas fell from 8.3 to 0.7 bar
+     * when hydrogen reached its line; its own gas, and what came out of the water, took 16 m3, and a step of 1e-8 s was asked to push that out
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 96). Contents the flash cannot state there, near a critical point, say nothing: {@code filled} stands.
+     */
+    private ConservativeTransport.Emptying swollen(ConservativeTransport.Emptying filled,FluidThermodynamics.State held,FluidThermodynamics.State end,Runnable checkpoint) {
+        FluidThermodynamics.State own;
+        try{own=model.flashTP(end.temperature(),end.pressure(),PhaseLayout.totalAmounts(held),checkpoint).withSolids(held.solids());}
+        catch(IllegalArgumentException refused){return filled;}
+        double over=filled.stock()*own.volume()/own.mass()-filled.volume();
+        return over>filled.over()?new ConservativeTransport.Emptying(filled.stock(),0,filled.volume(),over,filled.seconds()):filled;
+    }
+    /**
+     * Whether what {@code flows} bring to the fitting at {@code node} displaces what it holds: another fluid ({@link #REPLACED}), lighter than
+     * that, that would end the step over what {@code filled} takes ({@code ends}, m3), fast enough to carry a liquid along. Water that comes to a
+     * fitting of water and gas displaces nothing: where that swells, its own gas expands, which keeps its mass. Hydrogen after a reactor's hot oil
+     * vapour is a twentieth as dense: thirteen fittings took 52 kg of it in a cycle, and the loop's drum fell from 142 to 93 bar (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 63). A slower gas runs over or bubbles
+     * through the liquid and leaves it standing: 3 g/s of off gas into a DN50 line full of crude, whose valve is set to those 3 g/s, would first have to push out the crude.
+     */
+    private boolean sweeps(PassiveNetwork graph,int node,double area,List<FluidThermodynamics.State> states,double[] flows,ConservativeTransport.Emptying filled,double ends) {
+        double[] arriving=null;double mass=0,volume=0;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);if(flows[edge]==0||(flows[edge]>0?pipe.second():pipe.first())!=node)continue;
+            var donor=states.get(flows[edge]>0?pipe.first():pipe.second());var port=pipe.drawPort(flows[edge]);double own=PortStreams.endMass(model,donor,port,pipe.volume());
+            if(!(own>0))continue;
+            var moles=PortStreams.endMoles(model,donor,port,pipe.volume());double rate=Math.abs(flows[edge]);
+            if(arriving==null)arriving=new double[moles.length];
+            for(int c=0;c<moles.length;c++)arriving[c]+=rate*moles[c]/own;
+            mass+=rate;volume+=rate/PortStreams.endDensity(model,donor,port,pipe.volume());
+        }
+        if(arriving==null||ends<=filled.ends(mass))return false;
+        var held=solver.constants.inputStates.get(node);double density=mass/volume,liquid=0;if(density>=held.mass()/held.volume())return false;
+        // The liquid's own density, not the mean: a buffer that keeps its mass counts many volumes of gas in one that is nearly all oil.
+        for(int phase:new int[]{FluidThermodynamics.OIL,FluidThermodynamics.AQUEOUS})if(FluidThermodynamics.holdsPhase(held,phase))liquid=Math.max(liquid,PortStreams.phaseDensity(model,held,phase));
+        double diameter=2*Math.sqrt(area/Math.PI),speed=volume/area;
+        return speed*speed*density>SWEEP*SWEEP*PassiveStepSolver.GRAVITY*diameter*(liquid-density)&&solver.shareMoved(graph.reservoirs().get(node).inventory().moles(),arriving)>REPLACED;
+    }
+    /**
+     * The superficial gas velocity, over sqrt(g D (rho_l - rho_g)/rho_g), from which a gas carries the liquid of a level pipe with it: the onset of slugs in
+     * a pipe half full, {@code 0.5 alpha^1.5} at a gas share {@code alpha} of 0.5 (Wallis and Dobson 1973, Int. J. Multiphase Flow 1, 173).
+     */
+    static final double SWEEP=.177;
+    /** How far over its volume a fitting is let stand, a tenth: stating it full costs the step a pass. */
+    static final double OVERFULL=1.1;
+    /** Another fluid arrives where a compound's mass share differs by more than this from the fitting's own. */
+    static final double REPLACED=.05;
     /**
      * {@code emptying} with every vessel released that a converged pass puts above the ambient (it holds contents at the
      * step's end after all), or null when none is. A vessel a converged pass of this solve has held at or below the ambient
@@ -239,6 +376,24 @@ final class PhaseActiveSet {
             if(!emptying[i]||emptied[i])continue;
             // A rigid vessel (batch 2026-11-10-rigid-reservoir) holds contents at any pressure above none.
             if(!(states.get(i).pressure()>graph.reservoirs().get(i).inventory().wallWorkPressure()*(1+1e-9))){emptied[i]=true;continue;}
+            if(result==null)result=emptying.clone();
+            result[i]=false;
+        }
+        return result;
+    }
+    /**
+     * {@code emptying} with the vessels released that feed flow valve {@code edge}, which starts to regulate, where nothing else
+     * feeds it ({@link InletPhase#starved}); null where none is. Their pass gave the valve all they held within the step, more
+     * than its target, so at the target they hold contents at the step's end. Stated empty behind it, they have no root: a drum
+     * of 2.16 kg stood to give 2.16 kg/s to a valve set to 1.56 for a step of 1 s, and {@link DeviceModes#openStarved} opened
+     * the valve again, pass after pass (batch 2026-12-23-test-world-hydroprocessing, fault 21).
+     */
+    static boolean[] heldBack(PassiveNetwork graph,int edge,boolean[] emptying) {
+        if(!InletPhase.starved(graph,edge,node->emptying[node]))return null;
+        boolean[] result=null;
+        for(int i=0;i<emptying.length;i++)if(emptying[i]) {
+            var held=emptying.clone();held[i]=false;
+            if(InletPhase.starved(graph,edge,node->held[node]))continue;
             if(result==null)result=emptying.clone();
             result[i]=false;
         }

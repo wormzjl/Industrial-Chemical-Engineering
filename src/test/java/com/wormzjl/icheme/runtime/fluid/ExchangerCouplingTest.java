@@ -468,6 +468,42 @@ class ExchangerCouplingTest {
         assertEquals(0,cold.law.bypass());
         assertLedger(rig,0,"direct passage across a hot inlet step");
     }
+    /**
+     * An edit rebuilds a network with its laws as the compile makes them, the wall at the air's temperature, and with no flow known
+     * (fault 44 of batch 2026-12-23-test-world-hydroprocessing). A player who edits both supplies by a hundredth of a kelvin sees no
+     * change at the exchanger: both outlets stand after the first slices as before ({@link RanPlans}). U-400's feed left its
+     * exchanger at 85 °C for 274 after each edited set point.
+     */
+    @Test void anEditOfBothNetworksLeavesTheOutletsWhereTheyStood() {
+        var w=new EventPathWorld();var type=com.wormzjl.icheme.science.equipment.ExchangerType.STANDARD;
+        long[] supplies=new long[2];double[] inlets={360,300};
+        for(int row=0;row<2;row++) {
+            supplies[row]=w.place(0,0,5*row,Kind.GENERATOR,EAST,supply(w,inlets[row]),.05);w.place(1,0,5*row,Kind.PIPE,EAST,.05);w.place(5,0,5*row,Kind.PIPE,EAST,.05);w.place(6,0,5*row,Kind.VOID,EAST,.05);
+        }
+        long tube=w.ledger.nextIdentity(),shell=tube+1;
+        w.registry.submit(List.of(placed(w,side(tube,at(2,0,0),at(4,0,0),type.tubePassage(SHELL,TUBES),new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.TUBE,AREA,shell))),
+                placed(w,side(shell,at(2,0,5),at(4,0,5),type.shellPassage(SHELL,TUBES),new HeatUnit(HeatSides.Unit.EXCHANGER,HeatSides.Side.SHELL,AREA,tube)))),shell+1,null);
+        w.runTo(3000);
+        double hot=outlet(w,tube),cold=outlet(w,shell);assertTrue(cold>inlets[1]+5&&hot<inlets[0]-5,"the exchanger works: "+hot+" and "+cold+" K");
+        var before=w.coordinator.snapshots().stream().map(IslandCoordinator.Snapshot::id).toList();
+        for(int row=0;row<2;row++) {
+            var r=w.ledger.active().get(supplies[row]);
+            w.registry.submit(List.of(new WorldTopologyLedger.Edit(supplies[row],new WorldTopologyLedger.Registration(r.device(),supply(w,inlets[row]+.01),r.revision()+1))),w.ledger.nextIdentity(),null);
+        }
+        double most=0;
+        for(long tick=w.ledger.onlineTick()+1,end=tick+200;tick<end;tick++){w.runTo(tick);most=Math.max(most,Math.max(Math.abs(outlet(w,tube)-hot),Math.abs(outlet(w,shell)-cold)));}
+        assertTrue(w.coordinator.snapshots().stream().noneMatch(s->before.contains(s.id())),"both networks were built anew");
+        assertTrue(most<1,"the outlets moved by "+most+" K");
+        assertEquals(List.of(),w.held);
+    }
+    /** Water at {@code temperature} K and 1.5 bar. */
+    private static FluidDeviceSpec supply(EventPathWorld w,double temperature){return new FluidDeviceSpec(1,temperature,150_000,FluidDeviceSpec.water(w.catalog).composition());}
+    private static WorldTopologyLedger.Edit placed(EventPathWorld w,PhysicalFluidTopology.Device device){return new WorldTopologyLedger.Edit(device.id(),new WorldTopologyLedger.Registration(device,FluidDeviceSpec.nitrogen(w.catalog),0));}
+    /** The temperature in the outlet fitting of side {@code id}, K. */
+    private static double outlet(EventPathWorld w,long id) {
+        for(var s:w.coordinator.snapshots())for(var p:s.graph().pipes())if(p.id()==PhysicalFluidTopology.sideIdentity(id))return s.graph().reservoirs().get(p.second()).state().temperature();
+        throw new AssertionError("no side "+id);
+    }
     // ---- the exchanger's real lines (W8, plan section 7) ----
 
     private static final long BYPASS_VALVE=30,FEED_VALVE=31,EXCHANGER_VALVE=32,INLET_TEE=120,OUTLET_TEE=121;
@@ -627,7 +663,8 @@ class ExchangerCouplingTest {
      * {@link PassiveStepSolver#coupledCurveSamples}), printed one line per case: on the paired rig's cold side reading the
      * hot side's stream as the engine reads it ({@link ExchangerCoupling#stream}), a plain coupled side, a paired trim to an
      * outlet temperature; and both sides of the feed-effluent loop in one graph, each reading the other.
-     * A second fresh solver plans the same graph from the same inputs.
+     * The next plan on the same states, by any solver, samples none of them again ({@code SharedCurves}): the outlet's trim asks for the plain
+     * side's two and its product's, and a second fresh solver plans the same graph from the same inputs without a sample.
      */
     @Test void aSlicePlanCountsTheHeatCurvesItAsksForAndSamples() {
         var rig=lined(true,HeatUnit.Control.OFF,ExchangerBypass.SHELL_PAIRED);
@@ -652,7 +689,7 @@ class ExchangerCouplingTest {
         }
         flows[graph.pipes().indexOf(pipe(graph,COLD))]=2;
         curves("plain",graph,Map.of(side,live),flows,2,2);
-        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,3,3);
+        curves("outlet",graph,Map.of(side,live.withOperation(outlet)),flows,3,1);
 
         // Both sides of one exchanger in one island, each reading the other's stream from the same graph.
         var devices=new ArrayList<PhysicalFluidTopology.Device>(List.of(plain(1,0,0,0,Kind.GENERATOR),plain(110,1,0,0,Kind.PIPE),
@@ -671,8 +708,7 @@ class ExchangerCouplingTest {
         curves("loop",loopGraph,Map.of(coldSide,new ExchangerRelay.Read(hotStream,false,0,5,0),hotSide,new ExchangerRelay.Read(coldStream,false,0,5,0)),loopFlows,4,2);
     }
     /** Plans {@code graph} once on a fresh solver, prints its curve counters as {@code CURVES <label> calls=<n> samples=<n>},
-     * checks them (a paired trim's curves each have their own stream, span or pressure, so none is taken again; the loop's two
-     * sides ask for the same two curves), and checks that a second fresh solver plans every connection's control and heat law the same. */
+     * checks them (the loop's two sides ask for the same two curves), and checks that a second fresh solver plans every connection's control and heat law the same. */
     private void curves(String label,PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,long expectedCalls,long expectedSamples) {
         var solver=new PassiveStepSolver(model);
         var planned=solver.couple(graph,reads,flows,5,()->{});
@@ -680,7 +716,8 @@ class ExchangerCouplingTest {
         System.out.println("CURVES "+label+" calls="+calls+" samples="+samples);
         assertEquals(expectedCalls,calls,label+": the curves the plan asks for");
         assertEquals(expectedSamples,samples,label+": the curves it samples");
-        var again=new PassiveStepSolver(model).couple(graph,reads,flows,5,()->{});
+        var second=new PassiveStepSolver(model);var again=second.couple(graph,reads,flows,5,()->{});
+        assertEquals(0,second.coupledCurveSamples(),label+": a second solver samples nothing for the same states");
         assertEquals(planned.pipes().size(),again.pipes().size(),label);
         for(int e=0;e<planned.pipes().size();e++) {
             var a=planned.pipes().get(e);var b=again.pipes().get(e);

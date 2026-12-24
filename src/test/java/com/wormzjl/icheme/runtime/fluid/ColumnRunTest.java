@@ -1758,6 +1758,25 @@ class ColumnRunTest {
         assertEquals(0,after-shut,1e-9,"past the floor nothing arrives");
     }
     /**
+     * A product the column makes less of does not fill its receiver: the outlet, blocked and half full, keeps its buffer when the make halves,
+     * and the column runs on until that is full.
+     */
+    @Test void aReceiverDoesNotShrinkWithTheMake() {
+        assertEquals(10,ColumnOperation.capacity(10,null,12),0);assertEquals(20,ColumnOperation.capacity(10,20.0,12),0);
+        assertEquals(10,ColumnOperation.capacity(10,20.0,9),0);assertEquals(30,ColumnOperation.capacity(30,20.0,12),0);
+        var r=rig(0,null,false,true);var world=r.world();
+        double buffer=.5*(ColumnOperation.BUFFER_CYCLES*ColumnOperation.CYCLE_TICKS/20.0);
+        java.util.function.DoubleSupplier held=()->world.ledger.column(r.unit()).station(Port.DISTILLATE,0).account().total();
+        while(held.getAsDouble()<.6*buffer)world.runTo(world.ledger.onlineTick()+100);
+        var u=world.ledger.column(r.unit());var s=u.setpoints();
+        world.ledger.column(u.withSetpoints(new Setpoints(s.designFeedRate()/2,s.feedRate()/2,s.condenserTemperature(),s.refluxRatio(),s.reboilerPerFeed(),s.steamPerFeed(),s.drawsPerFeed(),s.pumparoundsPerFeed())));
+        world.runTo(world.ledger.onlineTick()+1000);
+        assertTrue(held.getAsDouble()>.65*buffer,"it still takes feed: "+held.getAsDouble()+" of "+buffer+" mol, "+r.ops().status(r.unit()));
+        world.runTo(world.ledger.onlineTick()+6000);
+        assertEquals(buffer,held.getAsDouble(),1e-6*buffer,"full at what it could hold before");
+        assertEquals(com.wormzjl.icheme.science.plant.column.Condition.PRODUCT_FULL,r.ops().last(r.unit()).binding().condition());
+    }
+    /**
      * Rule B with A where a solve fails (owner Q1, C1): the steam supply lost, the column first takes its feed as it comes
      * and solves on the short steam's ratio; that solve refused (no steam, no reboiler), it cuts every input together, so the
      * feed stops, and says so. While the steam stays lost its shortage stays inside the refused state's bands: no solve is
@@ -2593,12 +2612,16 @@ class ColumnRunTest {
         var world=r.world();var ops=r.ops();
         while(k.next<=until) {
             f.runTo(k.next);
-            for(int guard=0;ops.run(r.unit()).nextCycle<=k.next;guard++){assertTrue(guard<2000,"the column cycles through the unit's tick "+k.next);f.runTo(world.ledger.onlineTick()+1);}
+            cycled(r,f,k.next);
             double take=ColumnOperation.kettleTakes(ops.owed(r.utilityTube(),k.next),k.saturation);
             ops.taken(r.utilityTube(),k.next,take);k.taken+=take;if(take>0)k.takes++;
             k.next+=ColumnOperation.CYCLE_TICKS;ops.decide();
         }
         f.runTo(until);
+    }
+    /** Runs the rig until its column has cycled through {@code tick}. */
+    private static void cycled(Rig r,Fake f,long tick) {
+        for(int guard=0;r.ops().run(r.unit()).nextCycle<=tick;guard++){assertTrue(guard<2000,"the column cycles through tick "+tick);f.runTo(r.world().ledger.onlineTick()+1);}
     }
     /**
      * The kettle rig's solves (WP6): the pumparound's draw tray at {@code draw} K on an oil curve of 2000 J/kgK from 380 to 560 K
@@ -2656,9 +2679,10 @@ class ColumnRunTest {
         var f=kettleSolves(493.15);var r=rig(0,f);f.world=r.world();double tsat=saturation(r,17e5);
         assertEquals(477.56,tsat,.05,"T_sat at 17 bar on the model's table");
         var k=new StandIn(r.utilityTube(),150,tsat);r.ops().kettles(k);
-        runKettle(r,f,k,7000);
+        // Each end of the window stands after the column's cycle of its tick, which runs once its ports' lines are through it.
+        runKettle(r,f,k,7000);cycled(r,f,7000);
         var before=r.world().ledger.column(r.unit()).totals();double fedBefore=before.taken().total(),paBefore=before.pumparounds(),takenBefore=k.taken;
-        runKettle(r,f,k,8000);
+        runKettle(r,f,k,8000);cycled(r,f,8000);
         var u=r.world().ledger.column(r.unit());double removed=-u.totals().pumparounds(),transit=pumparoundTransit(r);
         double seconds=r.world().coordinator.time().seconds(8000-7000),gives=2000/600.*(493.15-(tsat+5)),set=pumparoundPerFeed*feedRate;
         double rate=(k.taken-takenBefore)/seconds,booked=(paBefore-u.totals().pumparounds())/seconds;
@@ -2810,6 +2834,11 @@ class ColumnRunTest {
         respond("open",15,false);
         respond("preheat",0,true);
     }
+    /** The tick the network with node or connection {@code part} has committed; 0 while none has it. */
+    private static long committed(EventPathWorld world,long part) {
+        return world.coordinator.snapshots().stream().filter(i->i.graph().reservoirs().stream().anyMatch(n->n.id()==part)||i.graph().pipes().stream().anyMatch(p->p.id()==part))
+                .mapToLong(i->world.coordinator.committedTick(i.id())).findFirst().orElse(0);
+    }
     private void respond(String label,int lag,boolean closed) {
         utility=Utility.PUMPAROUND;utilityTemperature=300;openOutlet=true;preheat=closed;feedTemperature=closed?300:340;
         var r=rig(lag,null,false,false,true);var world=r.world();var ops=r.ops();var model=world.model;
@@ -2817,6 +2846,8 @@ class ColumnRunTest {
         long step=8000,end=step+120*ColumnOperation.CYCLE_TICKS,every=20,window=ColumnOperation.CYCLE_TICKS;int lagSamples=(int)(window/every);
         long condenserSide=PhysicalFluidTopology.sideIdentity(r.tube()),paSide=PhysicalFluidTopology.sideIdentity(r.utilityTube());
         var ticks=new ArrayList<Long>();var product=new ArrayList<Double>();var water=new ArrayList<Double>();var pa=new ArrayList<Double>();var feedMoles=new ArrayList<Double>();var feedEnergy=new ArrayList<Double>();
+        // What each series' network has committed at every sample: a network may commit a slice earlier or later against the tick for good.
+        var parts=Map.of("distillate",r.product(),"condenser",condenserSide,"pumparound",paSide);var done=new HashMap<String,ArrayList<Long>>();for(var name:parts.keySet())done.put(name,new ArrayList<>());
         long readyAtStep=0,throughAtStep=0;
         for(long t=0;t<=end;t+=every) {
             world.runTo(t);
@@ -2824,6 +2855,7 @@ class ColumnRunTest {
             ticks.add(t);product.add(sum(r.counting().moles.getOrDefault(r.product(),new double[model.componentCount()])));
             water.add(r.counting().heat.getOrDefault(condenserSide,0.));pa.add(r.counting().heat.getOrDefault(paSide,0.));
             feedMoles.add(-sum(r.counting().moles.getOrDefault(r.feed(),new double[model.componentCount()])));feedEnergy.add(-r.counting().energy.getOrDefault(r.feed(),0.));
+            for(var e:parts.entrySet())done.get(e.getKey()).add(committed(world,e.getValue()));
         }
         double seconds=world.coordinator.time().seconds(window);
         var series=new LinkedHashMap<String,double[]>();
@@ -2832,9 +2864,11 @@ class ColumnRunTest {
         var line=new StringBuilder(String.format(Locale.ROOT,"FENCE_W0 case=%s lag=%d fence=%d",label,lag,r.ops().fence()));
         var finals=new HashMap<String,double[]>();
         for(String name:List.of("distillate","condenser","pumparound")) {
-            double[] rate=series.get(name);double before=0,after=0;int nb=0,na=0;long t63=-1;
-            for(int k=0;k<rate.length;k++){long t=ticks.get(k);if(t>step-2000&&t<=step){before+=rate[k];nb++;}if(t>end-2000){after+=rate[k];na++;}}
-            before/=nb;after/=na;finals.put(name,new double[]{before,after});
+            double[] rate=series.get(name);long t63=-1;
+            // The mean over 2,000 ticks: what was booked, over the time that was committed.
+            var booked=Map.of("distillate",product,"condenser",water,"pumparound",pa).get(name);var clock=done.get(name);double[] mean=new double[2];
+            for(int k=0;k<2;k++){int to=(int)((k==0?step:end)/every),from=to-(int)(2000/every);mean[k]=(booked.get(to)-booked.get(from))/world.coordinator.time().seconds(clock.get(to)-clock.get(from));}
+            double before=mean[0],after=mean[1];finals.put(name,mean);
             for(int k=0;k<rate.length;k++)if(ticks.get(k)>step&&(rate[k]-before)/(after-before)>=.63){t63=ticks.get(k)-step;break;}
             line.append(String.format(Locale.ROOT," | %s %.4f->%.4f t63=%d",name,before,after,t63));
         }

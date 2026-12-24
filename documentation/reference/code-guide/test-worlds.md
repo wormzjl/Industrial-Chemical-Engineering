@@ -1,0 +1,126 @@
+# The test worlds: two world types that build plants
+
+Up: [code guide](README.md). The control yard's stations and examples: [wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard). The reactors: [trickle-bed.md](trickle-bed.md). The gas purifier and the cut units: [runtime-units.md](runtime-units.md). The Gradle tasks that run the review worlds: [verification.md](verification.md).
+
+## Read this when
+
+- You change what a test world builds, its layout, a unit's set points or its controls.
+- A plant's settings do not go in (`reaction_test_world unit=… settings stopped`, `Column test plant: its settings stopped at …`), a plant does not come up, or a station's cable leaves a socket out.
+- You add a hydroprocessing unit, a control on one, or a review GameTest for one.
+- `HydroDieselUnitTest`, `HydroResidueUnitTest` or `HydroCrackerUnitTest` says that a stored case or a size is stale.
+
+## What it does
+
+The mod ships two world types. A player picks one in Create World, World Type (`runClient` or a released jar; `data/minecraft/tags/worldgen/world_preset/normal.json` lists both). Each is a superflat creative world with a fixed noon, no weather and no mob spawning (`ColumnTestWorld.setUp`). At its first load the server builds plants in it from code with their settings and every control on. The plants come up by themselves: no code gives them an order or waits for the process, and nothing solves on the tick.
+
+| World type | Preset | Entry class | What stands |
+|---|---|---|---|
+| IChemE column test | `icheme:column_test` | `ColumnTestWorld` | The crude unit with its utilities, the vacuum unit east of it, the control yard north of the spawn |
+| IChemE reaction test | `icheme:reaction_test` | `ReactionTestWorld` | Three hydroprocessing units in a row south of the spawn: U-300 (diesel hydrotreater), U-400 (residue hydrotreater), U-500 (two-stage hydrocracker) |
+
+The two worlds share the plant builder, the column rig, the cable planner and the chunk ledger. Nothing passes between them: the reaction world's feeds are data in `HydroUnitSheets`, taken from the column world's products (its diesel, a third of its residue, its vacuum gas oils).
+
+## Class map
+
+All in `src/main/java/com/wormzjl/icheme/testworld/`.
+
+| Class | Role |
+|---|---|
+| `ColumnTestWorld`, `CrudeUnitPlant`, `VacuumUnitPlant`, `SizingCache` | The column world's build and start; the crude unit's rig, which every column here is laid on (`CrudeUnitPlant.Rig`, `Options`); the vacuum unit; the sizes computed at Create World |
+| `ControlYard`, `YardStation`, `ControlExamples` | The yard. `ControlExamples` also holds the programs the reaction units use: `makeup` (a gas loop's make-up) and `trip` |
+| `PlantBuilder`, `RouteSearch`, `ForcedChunks` | Places structures, lays lines as the laying tool does (`lay`: each pipe joined only to its neighbours on the line), keeps service spaces clear (`keep`); the line search; the forced chunks with an owner a claim |
+| `YardKit`, `CableTree` | Fits sensors, writes panels, loops and programs, cables sockets; the pure planner of a data cable through a set of sockets |
+| `ReactionTestWorld` | The reaction world: `UNITS`, the row's layout, the build, each unit's settings, the messages, the saved flag |
+| `UnitPermissives` | The programs of the column world's controller boxes: the circulation pump's basin, a pump that turns without flow, the desalter's temperature |
+| `UnitStation` | A unit's Control station north of its box (the reaction units' and the vacuum unit's): cabled to every data socket and sensor pipe of the unit; it only reads. Beside a reaction unit's a controller box holds the unit's alarm board (`HydroControls.board`) |
+| `HydroUnit` (U-300), `HydroResidueUnit` (U-400), `HydroCrackerUnit` (U-500) | A unit without a world: tags, stream names, set points, `SIZED` (a `HydroUnit.Sized`), its reactors' designs, its column's rig options (U-400 has no column), `simulatorCase()` |
+| `HydroUnitSheets` | The units' flowsheets (`diesel`, `residue`, `cracker`), their feeds, and the sheets of the charge heater's cold start (`dieselCharge` and the like) |
+| `HydroCatalysts` | Five catalyst designs in code, no catalog records and not in the Catalyst Shop: `HDM`, `HDM2`, `COMO`, `NIMO`, `NIW_Y`; `LOADED` is fresh presulfided catalyst |
+| `HydroUnitRig` | The pieces a unit's plant is built from, by tag, its controls, and `set()`, which puts every setting in at once; it names no unit |
+| `HydroControls` | The programs of the units' controller boxes: `permissive`, `lowLevel`, `fuel`, `ratio`, `cascade`, `makeup`, `board` |
+| `HydroDieselRig`, `HydroResidueRig`, `HydroCrackerRig` | One unit's layout (drawn in the class comment), controls, settings and status line |
+
+## Main flow
+
+**The column world.** `ColumnTestWorld.started` builds the crude unit at spawn, then the yard, then the vacuum unit.
+
+- *The crude unit*, in the refinery's equipment and pipe finishes (`ColumnTestWorld.refineryBuilder`: bodies light silver #C9CBCA, support steel #A6ADAE, `EQUIPMENT_PAINT`; every plant of both worlds and the yard share them). A Process Simulator beside the spawn path holds the player's crude unit sheet (each heater's coils set apart) with its steady results. The start checks that the column's multistructure is complete ([COLUMN_TEST_WORLD.md](../../2026-11-16-review-plant-sizing/COLUMN_TEST_WORLD.md)).
+- *Its utilities.* The plant makes its own utilities (`CrudeUnitPlant.Utilities`, [batch 2026-12-10-test-world-utilities](../../2026-12-10-test-world-utilities/README.md)): fuel-fired shell boilers east of the column, sized on the sizing sheet by Size all from the column's steam (`SteamGeneratorSizing`, the 20 % spare), their drums set to 5.2 bar (`CrudeUnitPlant.BOILER_SET`, the header's 5 bar plus `BoilerLaws.OUTLET_LOSS`; `Rig.drumsSet`), so their saturated steam leaves at 5 bar onto one header into the column's steam line (feedwater and methane from generators, blowdown to a void), and an induced-draft cooling tower west of the receiver, on a 4 m plinth so that its basin outlet is level with the circulation pump's suction (a flooded suction, the pump's eye under the basin's lowest operating water; D15), whose circulation pump (flow-regulated on its own motor) runs the condenser's tubes in a closed loop (makeup from a generator, blowdown to a void); both waters carry the intake water's hardness and dissolved salts. The world column's start table is solved on the delivered steam, not the preset's 533.15 K (D18).
+- *It comes up by itself.* `ColumnTestWorld.Start` waits for the engine to bind what was built (valves, joints, the column checked), then puts every setting in at once (`Rig.set`) and is done: the drums' set, each drive's target before it has power, the motors' power, the heaters, the column's Start. Supplies are on from the build. Both units' settings go in side by side. Nothing in the code waits for the process or gives it an order. An order the process needs is a permissive in a controller box (next point). The column takes no feed before it has steam and cooling water. `Rig.up` is for the reviews: it logs the tick each stage is first reached. The column tests' plants (`Options.REVIEW`) keep their steam and water generators. The pumps run on motors fed with FE: the reflux and pumparound motors regulate head, the charge and wash pumps hold their own discharge targets (with no desalter, the charge pump holds its set flow).
+- *Its controller boxes* (`Rig.guarded`, programs in `UnitPermissives`; the rules are in [CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)). The circulation pump's works its drive, lets go by itself and stands the pump without a reading: it runs over 60 % of the basin's level and stops under 50 %, where the water stands at its eye. The others only sound: NO FLOW at the charge pump, the wash pump and the vacuum unit's charge pump, after 120 s of process time turning under a tenth of their design flow; DESALTER COLD under 105 °C once it has been over 110 °C. An alarm on a low reading sounds only after the reading has been good. The column's own pumps need no box (the column books their flows), nor do the heaters (their fire follows the coil's flow).
+- *The vacuum unit.* East of the crude unit, a vacuum unit (`VacuumUnitPlant`, [batch 2026-12-22-test-world-vacuum-unit](../../2026-12-22-test-world-vacuum-unit/README.md)): two thirds of the crude unit's residue, with its own contents (`CrudeUnitPlant.Residue`), from a generator, through a charge pump holding 4 bar and a vertical heater at 420 °C into a column at 10 kPa on the least skirt, on a steam ejector fed with 10 bar steam from a generator, with a pump on each gas oil and on the residue; the simulator sizes it on its own sheet, held in a second Process Simulator, and it comes up beside the crude unit (`ColumnTestWorld.start`, `buildVacuum`). Its Control station (`VacuumUnitPlant.station`) stands 3 blocks north of its box; its sensors are fitted at the build and it is cabled as the last step of the unit's settings (`Step.STATION`).
+- *The control yard* stands north of the spawn (`ControlYard`): the plant's monitoring Control station with its 7 by 4 wall, and eight control examples on pads, each with its own station and 4 by 2 wall ([wired-control-power.md](wired-control-power.md#the-column-test-worlds-control-yard)).
+
+**The reaction world.** `ReactionTestWorld.started` acts on a world whose generator is the preset's and whose game time is 0. It sets the world up, saves the flag as built, then calls `build`: each unit's box in a row, 8 blocks apart and centred on the spawn's x, north edges in line 8 south of the spawn; a Control station 3 north of each box; and for each unit a Process Simulator beside the spawn with the unit's settled sheet. A fault in one unit is logged and leaves the others. `set` then asks each unit every tick for its settings (`HydroUnitRig.set`) until they are in, the three side by side. A unit's station is then cabled, its chunks are freed and the players are told.
+
+**From sheet to plant.**
+
+1. *Sheet.* `HydroUnitSheets` draws the flowsheet from the unit's set points. The game never runs it.
+2. *Sizes.* `HydroSizing` (a test class) runs the sheet and Size all on fresh and on 1,000 h old catalyst. The larger size of each item is a constant in the unit's class (`SIZED`): equipment, pumps, line bores, heater duties, the column. `SIZED` also holds the product streams of both cases.
+3. *Case.* `data/icheme/test_world/u300.case`, `u400.case` and `u500.case` hold the settled sheet with its results, as a simulator block stores it. The spawn's simulators load it, and a rig's `settings()` takes its supplies' streams from it.
+4. *Blocks.* A rig's `build()` lays its column first where it has one (`CrudeUnitPlant.Rig.layout`), then the units (`exchanger`, `drum`, `pump`, `compressor`, `heater`, `cooler`, `purifier`, `reactor`), all of stainless steel, each at its size and with its box kept clear.
+5. *Pipes.* Every nozzle's straight run and every edge's (`lead`, `edge`), then the lines between them (`line`, `tee`, `link`) at the sized bores. All leads come first, so that no line takes another's way.
+6. *Controls.* Valves by `Duty` (`FLOW`, `PRESSURE`, `LEVEL`, `SHUTOFF`), each with its own set, and the declared loops: `level`, `boot`, `feedLevel` (a column's feed on a drum's level), `cascade` (a temperature by an exchanger's bypass or its own leg), `refill` and `refillAlso` (the make-up), `ratio` (the stripping steam or a wash water to the oils, read at valves or at pumps), `permissive`, `lowLevel`, `fuel`. `holds` gives a pump's or a compressor's drive its flow. `fitted()` adds meters, probes, controller boxes and data cables once the valves stand and the sockets bind.
+
+**It comes up by itself** (`HydroUnitRig.set`; owner, 2026-12-24: no scripted start). Once the engine has bound what was built (`ready()`; the column checked), everything goes in at one tick: the unit's own settings (`settings()`: catalyst, open supplies, coolers, purifiers, heaters), the level loops, every box's program, the compressors, the column's Start. What must wait for something waits by a control of the plant ([CONTROL_SCHEME.md](../../2026-12-23-test-world-hydroprocessing/CONTROL_SCHEME.md)):
+
+- *An oil pump* runs while the hydrogen to its reactor stands (on 60 s over 0.9 of the sheet's, off 60 s under 0.75 or 20 s under 0.5; 0.6, 0.5 and 0.4 for R-501), the drum behind it has room (off over 85 %, on under 65 %) and the reactor is not hot (off while any thermowell is over 490 °C, on 120 s after). P-502's flow also holds the level of D-502.
+- *P-402* runs while D-406 holds liquid, its flow holding that level.
+- *H-502's fuel* is open while the clean oil flows (on over 13.05 kg/s, off under 10.45): with no oil R-502 would take its gas's heat.
+- *The stripping steam to D-405* is in ratio to the oils let down to it.
+- *The make-up* refills the loops at up to 0.6, 4 and 4.5 kg/s; U-500's also counts what K-502 lacks, and is wide until D-501 reads.
+- *U-500's wash waters* are in ratio to the oils of P-501 and P-502, and their valves stand shut until the boxes write.
+- *E-503's loop* (U-500) gives at least 8 kg/s: R-502 heats its own oil there, and the loop starts while only gas passes.
+
+The drums stand in series, and each fills to its set before the next gets any, so their sets are low: 2.5 to 25 % of the height.
+
+## Contracts
+
+- **The permissives** are saved programs in controller boxes (`HydroControls`), one box a device: they work after a reload as before it. Each lets go and comes back by itself; with no reading a pump stands and a fuel valve shuts. A flow is compared by its size, so the way a meter's pipe was laid does not matter. Each carries its alarm (`OIL OFF: NO HYDROGEN (P-301)`), which waits until the unit has run once: a start is no alarm.
+- **A reactor is read by all its thermowells**, over its data socket: a hot zone ahead of a quench is seen, which the outlet would hide. The wells read nothing while nothing flows; the program counts the bed cool until the hydrogen stands. A bed that waits for its first table reads what passes.
+- **The make-up** is a saved program too (`ControlExamples.makeup`, with a second compressor `HydroControls.makeup`): the usual flow, plus what the separator lacks in pressure, plus what the compressors lack in flow while they run.
+- **The settings are in memory only until they are in**, some seconds of play. A world closed before that does not resume them: its forced chunks are freed at the next load, and each login says so (`message.icheme.reaction_test.closed`). A world whose flag says built is never built in again.
+- **A world is recognised by its flat settings** (`ColumnTestWorld.isPreset`), so the two presets differ in one layer of dirt. Two presets with the same ground would both build (`ReactionTestWorldTest`).
+- **A cable cell takes at most four joints** (`CableTree.JOINTS`), its sockets' among them. A cable that lies already counts as one piece with every socket on it, so a station joins the unit's own cables instead of replacing them.
+- **To add a unit**: its class, its sheet, its case, its rig, one entry in `ReactionTestWorld.UNITS` (its box, build, status line and the readings its station plots), and its title in `en_us.json`.
+
+## Formats
+
+Two saved flags on the overworld, `icheme_column_test_world` and `icheme_reaction_test_world`: whether the world is built and the chunks still held ([FORMATS.md](../FORMATS.md)). A newer reaction world flag reads as built and nothing else. The programs, loops and sensors are ordinary control and instrument facts.
+
+## Tests and gates
+
+Offline, task `test`: `ReactionTestWorldTest` (the presets, the row, the texts, the flag), `HydroControlsTest` (the units' programs on tables of readings), `ControlExamplesTest` (the make-up's among them), `CableTreeTest`, `UnitPermissivesTest` (the column world's programs through the refusal at Apply, and what they write). The unit classes are slow gates (`holdGates`): `HydroDieselUnitTest`, `HydroResidueUnitTest` and `HydroCrackerUnitTest` run each sheet, close its balances, and compare the products and the stored case with what the simulator gives. A stale case is written to `build/hydro-cases/`, to copy over the resource once its change is understood. Their tests that size the unit again and hold old catalyst are in `left-out.txt`: run them by name when the unit changes. `HydroReactorWorldTest`, `PurifierWorldTest` and `HydroLoopWorldTest` run the reactors, the purifier and U-300's gas loop in the fluid engine without a level ([verification-tests.md](verification-tests.md)).
+
+GameTests of `icheme_fluid_test`, each piece alone on its sheet's streams: batches `hydro-reactor` (R-301), `hydro-reactor-residue` (R-401), `hydro-reactor-treater` (R-501), `hydro-reactor-cracker` (R-502), `hydro-purifier` (X-401).
+
+Review GameTests of `icheme_review`, not gates: `runReviewWorldServer -PreviewBatch=<batch>` leaves the world in `run/review-world/world`.
+
+| Batch | Proves |
+|---|---|
+| `review-hydro-rig` | U-300 with its stripper, and its high-pressure loop alone, stand joined and cabled; nothing is set |
+| `review-hydro-loop` | U-300's loop and reactor come up, hold their sets for three reports, and come back from an outage of the hydrogen supply, of the feed and of the wash water |
+| `review-hydro-diesel` | The whole unit with the stripper's products; outages of the hydrogen supply and of the feed |
+| `review-hydro-residue-rig` | U-400 stands joined and cabled |
+| `review-hydro-residue` | The whole U-400; outages of the hydrogen supply and of the feed |
+| `review-hydro-residue-aged` | The whole U-400 on 1,000 h old catalyst |
+| `review-hydro-cracker-rig` | U-500 stands joined and cabled |
+| `review-hydro-cracker-loops` | Both reactors of U-500, no column |
+| `review-hydro-cracker` | The whole U-500; outages of P-502 (H-502 must go out by itself) and of the hydrogen supply |
+| `review-hydro-cracker-aged` | The whole U-500 on 1,000 h old catalyst |
+| `review-reaction-build` | The world's own build: all units fitted and their stations cabled at once, nothing set; in the last 1,200 of 2,400 ticks no network solves, and all are at rest |
+| `review-reaction-world` | The world's units set as the world sets them, side by side, until each has reached all its marks, no island held then |
+
+The unit runs only watch (`UnitRun`; an outage is the one thing they do to the plant). They log the tick at which each mark of the unit is first reached (`HydroUnitRig.marks`: hydrogen at each reactor, oil at its full rate, the column on its table, each product, the levels), the hottest bed, the oil pumps' stops, the compressors' least suction pressure and most power, each controller box's status where it changes, and every solve over 5 s with its steps taken and refused. They save the world every 100 ticks in the first 500 of an outage and the first 1,000 after the supply returns (`run/review-world/holds/<unit>-<tick>/data`). They fail on a bed over 500 °C, a low-pressure drum over its limit, a network held for 600 ticks, and reports that stay off the unit's sets. `AgedCatalyst` ages the catalyst on the stored sheet's streams.
+
+The column world's batches: `review-operation` (the crude unit), `review-vacuum` (the vacuum unit alone), `review-vacuum-use` (stopped, cut back and short of fuel, feed or motive steam in turn), `review-vacuum-ring` and `review-vacuum-screw` (on a vacuum pump) and `review-test-world` (both units as the world builds and starts them; it fails where a controller box's alarm sounds on the way or any alarm stands at the end), all in `ColumnOperationReviewWorld`; `review-column-test-world` (the plant, from `tools/column-soak/`); `review-control-yard` (`ControlYardGameTests`, the station and the wall on the plant) and `control-example-1` to `-8` (`ControlExamplesGameTests`), which run only when named. The soaks of both worlds: [verification.md](verification.md#measurement-tools-beside-the-lane).
+
+## Traps
+
+- A set point changed in a unit's class makes its sheet, its sizes and its case stale together. Correct them from the unit's test, not by hand.
+- Only the review runs call `HydroUnitRig.book()`. In the world itself `crossing` reads the published flow and `sulfur` the unit's port instead.
+- A flowmeter counts along its pipe as the pipe was laid, so it may read a stream below zero: every program compares a flow's size.
+- A program takes its fail action on a scan without a reading. A rebuilt network's pipes hold their last reading until it has solved, so they give none only where nothing was read before.
+- The review runs are `paced`: each tick waits for the solves. The world itself is not.
+
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

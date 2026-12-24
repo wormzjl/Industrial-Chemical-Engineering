@@ -180,6 +180,51 @@ final class FlowsheetUnitsTest {
                 .feed("in", "S", "in", feed(420, 8e5, WET_CRUDE, 100)).product("a", "S", "out/a").product("b", "S", "out/b").run();
         assertEquals(FlowsheetRun.Status.FAILED, over.status());
         assertTrue(logged(over, "splitter.over"), () -> "log " + over.log());
+        assertEquals(25, reading(over, "S", "short"), 1e-9);
+        assertEquals(0, over.streams().get("b").total(), "the rest is none");
+        var shares = sheet().unit("S", "splitter", "{\"outlets\":[{\"id\":\"a\",\"share\":1.25},{\"id\":\"b\"}]}")
+                .feed("in", "S", "in", feed(420, 8e5, WET_CRUDE, 100)).product("a", "S", "out/a").product("b", "S", "out/b").run();
+        assertEquals(FlowsheetRun.Outcome.FAILED, shares.outcomes().get("S"));
+        assertTrue(logged(shares, "splitter.over"), () -> "log " + shares.log());
+        assertFalse(shares.streams().containsKey("a"), "shares over one are refused before anything is split");
+    }
+
+    /**
+     * A treat gas loop that starts empty (batch 2026-12-23, fault 4): {@code makeUp} mol/s of hydrogen and the recycle, compressed and split
+     * on set flows into quench (20) and treat gas (60), the rest purged. Half of what the reactor gets leaves in its product, so 40 mol/s
+     * of the 80 come back, and the loop fills only on a make-up of 40 or more.
+     */
+    private static FlowsheetRun treatGasLoop(double makeUp) {
+        return sheet().unit("M", "mixer", "{\"inlets\":2}").unit("K", "compressor", "{\"target\":\"outlet\",\"pressure\":5.4e6}")
+                .unit("S", "splitter", "{\"mode\":\"flows\",\"outlets\":[{\"id\":\"quench\",\"flow\":20},{\"id\":\"treat\",\"flow\":60},{\"id\":\"purge\"}]}")
+                .unit("R", "mixer", "{\"inlets\":2}").unit("A", "cooler", "{\"temperature\":318.15,\"drop\":4e5}")
+                .unit("L", "splitter", "{\"outlets\":[{\"id\":\"product\",\"share\":0.5},{\"id\":\"recycle\"}]}")
+                .feed("makeup", "M", "in/1", feed(313.15, 5e6, only("Hydrogen"), makeUp))
+                .line("suction", "M", "out", "K", "in").line("discharge", "K", "out", "S", "in")
+                .line("quench", "S", "out/quench", "R", "in/1").line("treat", "S", "out/treat", "R", "in/2").product("purge", "S", "out/purge")
+                .line("effluent", "R", "out", "A", "a").line("cold", "A", "b", "L", "in")
+                .product("product", "L", "out/product").line("recycle", "L", "out/recycle", "M", "in/2").run();
+    }
+
+    @Test void aGasLoopOnSetFlowsFillsFromEmpty() {
+        var run = closes(treatGasLoop(50));
+        assertTrue(run.loops().getFirst().passes() > 1, "it starts with less than the 80 mol/s the compressor's splitter sets");
+        assertEquals(20, run.streams().get("quench").total(), 1e-9);
+        assertEquals(60, run.streams().get("treat").total(), 1e-9);
+        assertEquals(10, run.streams().get("purge").total(), 1e-3, "make-up 50 = 40 with the product + 10 purged");
+        assertEquals(0, reading(run, "S", "short"));
+        assertFalse(logged(run, "splitter.over"), () -> "log " + run.log());
+    }
+
+    @Test void aGasLoopWithTooLittleMakeUpNamesItsSplitter() {
+        var run = treatGasLoop(30);
+        assertEquals(FlowsheetRun.Status.FAILED, run.status(), () -> "log " + run.log());
+        assertTrue(run.loops().getFirst().closed(), "the loop itself settles, at 60 of the 80 mol/s");
+        assertTrue(run.log().stream().anyMatch(n -> n.key().equals("splitter.over") && n.subject().equals("S")), () -> "log " + run.log());
+        assertEquals(20, reading(run, "S", "short"), 1e-2, "make-up 30 + half of what passes = 60 arrive");
+        assertEquals(20, run.streams().get("quench").total(), 1e-9, "the first row is served first");
+        assertEquals(40, run.streams().get("treat").total(), 1e-2);
+        assertEquals(0, run.streams().get("purge").total());
     }
 
     /**

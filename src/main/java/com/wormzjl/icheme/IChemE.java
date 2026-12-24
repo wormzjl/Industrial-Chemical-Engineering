@@ -321,6 +321,8 @@ public final class IChemE {
         gameEventBus.addListener(IChemE::onPlayerLoggedOut);
         // The world type "IChemE column test": builds and starts the crude unit test plant in a fresh world of its preset.
         com.wormzjl.icheme.testworld.ColumnTestWorld.register(gameEventBus);
+        // The world type "IChemE reaction test": builds the three hydroprocessing units in a fresh world of its preset and starts them in turn.
+        com.wormzjl.icheme.testworld.ReactionTestWorld.register(gameEventBus);
         gameEventBus.addListener(com.wormzjl.icheme.network.TutorialNetwork::earned);
         gameEventBus.addListener(IChemE::onLevelTickPost);
         // An explosion inside a flammable cube ignites it at the next ignition pass (pollution WP6a); the handler only queues.
@@ -602,6 +604,7 @@ public final class IChemE {
             // ServerStopped can still fire after an abnormal lifecycle path that skipped ServerStopping.
             com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority.forget(event.getServer());
             com.wormzjl.icheme.runtime.power.PowerNetwork.forget(event.getServer());
+            com.wormzjl.icheme.testworld.ForcedChunks.forget(event.getServer());
             com.wormzjl.icheme.runtime.assembly.AssemblyService.forget(event.getServer());
             com.wormzjl.icheme.runtime.fluid.FluidRuntimeDiagnostics.Meter.forget(event.getServer());
             ProcessSolveCoordinator.stopCalculations(event.getServer());

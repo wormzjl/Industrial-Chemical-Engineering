@@ -1,5 +1,9 @@
 package com.wormzjl.icheme.testworld;
 
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.ProgramCompiler;
+import com.wormzjl.icheme.science.control.Scan;
+import com.wormzjl.icheme.science.control.Signal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
@@ -11,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,11 +31,138 @@ final class ControlExamplesTest {
     void theVesselsHoldTheBriefsVolumes() {
         assertEquals(1.047, ControlExamples.TANK.volume(), .005, "the tank of examples 1, 3, 6 and 8: the smallest at or above 1 m³");
         assertEquals(4.42, ControlExamples.STANDING.volume(), .05, "example 2's standing drum, about 4 m³");
-        // Example 6 switches its program on at 35 %: 337 kg of water at 80 °C (972 kg/m³), 539 process s (135 s of play) at the
+        // Example 6's empty tank reaches its low limit, 20 %, on 167 kg of water at 80 °C (972 kg/m³): 267 process s (67 s of play) at the
         // 0.625 kg/s refill.
         var tank = com.wormzjl.icheme.science.fluid.network.VesselGeometry.round(com.wormzjl.icheme.science.fluid.network.VesselGeometry.Form.VERTICAL_DRUM, 1, 1, 0, 0);
         assertEquals(1.047, tank.capacity(), .005);
-        assertEquals(337, 972 * tank.volumeAt(ControlExamples.Rig.SWITCH_ON / 100 * tank.height()), 5);
+        assertEquals(167, 972 * tank.volumeAt(.2 * tank.height()), 6);
+    }
+
+    /**
+     * The make-up program: its usual flow at the drum's set, more for a lower pressure and for what the compressor lacks, nothing for a compressor that
+     * stands, within 0 and its most; and a loop of one inventory comes to rest on it, short of gas or not, on numbers wrong by a factor of 2 too.
+     */
+    @Test
+    void theMakeupProgramRefillsAGasLoopAndRests() {
+        var u300 = HydroDieselRig.makeup();
+        double set = u300.pressure(), full = u300.suctionFlow();
+        assertEquals(u300.usual(), makeup(u300, set, full, 493), 1e-12);
+        assertEquals(u300.usual() + 1.4 * .1 / (60 + 67), makeup(u300, set - 1e4, full, 493), 1e-12);
+        assertEquals(u300.usual() + 3.4 * .01 * 67 / 60, makeup(u300, set, full - .01, 493), 1e-12);
+        assertEquals(u300.usual(), makeup(u300, set, 0, 0), 1e-12, "a compressor that stands");
+        assertEquals(u300.most(), makeup(u300, set - 2e6, full / 4, 120), 1e-12);
+        assertEquals(0, makeup(u300, set + 5e5, full, 493), 1e-12);
+        for (double wrong : new double[]{.5, 1, 2}) {
+            double drum = 46.5e5, missing = 24, need = u300.usual(), flow = 0, hold = 67 * 3.4 * wrong, bar = 1.4e-5 * wrong, vented = 0;
+            for (int cycle = 0; cycle < 400; cycle++) {
+                flow = makeup(u300, drum, full - missing / hold, 493);
+                missing -= (flow - need) * 20;
+                if (missing < 0) {
+                    drum -= missing / bar;
+                    missing = 0;
+                }
+                if (drum > 47e5) {
+                    vented += (drum - 47e5) * bar;
+                    drum = 47e5;
+                }
+            }
+            assertEquals(need, flow, 1e-4 * need, "at rest");
+            assertEquals(set, drum, 100);
+            assertTrue(vented < 5, "vented " + vented + " kg");
+        }
+    }
+
+    private static double makeup(ControlExamples.Makeup numbers, double pressure, double suction, double rpm) {
+        var tags = new UUID[4];
+        for (int i = 0; i < 4; i++) tags[i] = new UUID(1, i);
+        var read = Map.of(tags[0], pressure, tags[1], suction, tags[2], rpm, tags[3], 0.0);
+        var facts = ControlExamples.programFacts(ControlExamples.makeup(tags[0], tags[1], tags[2], tags[3], 7, numbers), true);
+        var compiled = ProgramCompiler.compile(facts.program(), new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID tag, Dimension dimension) {
+                return dimension;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                return Dimension.MASS_FLOW;
+            }
+        });
+        double[] asked = {Double.NaN};
+        Scan.run(compiled, new Scan.Inputs() {
+            @Override
+            public Signal tag(UUID tag, Dimension dimension) {
+                return Signal.of(read.get(tag), dimension);
+            }
+
+            @Override
+            public Scan.Regulator regulator() {
+                return (block, pv, sp, cells, seconds) -> {
+                    asked[0] = sp.value();
+                    return Scan.Regulated.of(sp);
+                };
+            }
+        }, Scan.Memory.EMPTY, 20);
+        return asked[0];
+    }
+
+    /** The circulation pump's permissive, a scan each 20 s: it stands on an empty basin, runs above 60 %, and stops under 50 % and starts again by itself. */
+    @Test
+    void theCirculationPumpStandsUntilItsBasinFills() {
+        assertEquals("000111100011", states(UnitPermissives.basin(new UUID(1, 0), 7), 7, 0, 55, 59, 61, 100, 55, 51, 49, 55, 59, 61, 100));
+    }
+
+    /** Example 7's changeover: a pressure difference that passes, as the empty lines' fill, changes nothing; one that stands changes over for good. */
+    @Test
+    void theFiltersChangeOverForADifferenceThatStandsAlone() {
+        var p1 = new UUID(1, 0);
+        var draft = ControlExamples.changeover(p1, new UUID(2, 0), 11, 12, 21, 22);
+        double fill = 3e5, runs = 1.03e5;
+        double[] passing = {fill, fill, fill, fill, runs, runs, runs, runs}, standing = {runs, fill, fill, fill, fill, fill, fill, fill, runs, runs};
+        assertEquals("00000000", states(draft, 11, p1, passing));
+        assertEquals("11111111", states(draft, 22, p1, passing));
+        for (long b : new long[] {11, 12}) assertEquals("0000000111", states(draft, b, p1, standing));
+        for (long a : new long[] {21, 22}) assertEquals("1111111000", states(draft, a, p1, standing));
+    }
+
+    private static String states(com.wormzjl.icheme.client.gui.control.ProgramDraft draft, long device, double... values) {
+        return states(draft, device, new UUID(1, 0), values);
+    }
+
+    /** What {@code draft} writes on {@code device}'s switch, 1 or 0, at each of {@code values} on reading {@code tag} (any other reads 1 atm), a scan each 20 s. */
+    private static String states(com.wormzjl.icheme.client.gui.control.ProgramDraft draft, long device, UUID tag, double[] values) {
+        var facts = ControlExamples.programFacts(draft, true);
+        var handles = draft.nodes().stream().filter(n -> n.handle() != null && n.handle().host() == device).map(n -> n.handle().id()).toList();
+        assertEquals(1, handles.size());
+        var compiled = ProgramCompiler.compile(facts.program(), new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID asked, Dimension dimension) {
+                return dimension;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                return Dimension.STATE;
+            }
+        });
+        var out = new StringBuilder();
+        var memory = Scan.Memory.EMPTY;
+        for (double value : values) {
+            var result = Scan.run(compiled, new Scan.Inputs() {
+                @Override
+                public Signal tag(UUID asked, Dimension dimension) {
+                    return Signal.of(asked.equals(tag) ? value : 101325, dimension);
+                }
+
+                @Override
+                public Scan.Regulator regulator() {
+                    return (block, pv, sp, cells, seconds) -> Scan.Regulated.of(sp);
+                }
+            }, memory, 20);
+            memory = result.memory();
+            out.append(result.handles().get(handles.getFirst()).on() ? 1 : 0);
+        }
+        return out.toString();
     }
 
     /**
@@ -52,7 +184,7 @@ final class ControlExamplesTest {
         cases.put("1 at 50 %", moved.apply(one.fitting("feed").setFlow(), 50.0));
         cases.put("3 filling at 90 %", moved.apply(feed3 - drain3, 90.0));
         cases.put("3 draining at 90 %", moved.apply(drain3, 90.0));
-        cases.put("6 refilling at 35 %", moved.apply(six.fitting("refill").setFlow(), ControlExamples.Rig.SWITCH_ON));
+        cases.put("6 refilling at 20 %", moved.apply(six.fitting("refill").setFlow(), 20.0));
         cases.put("6 the hot at its top at 20 %", moved.apply(ControlExamples.HOT_HIGH - six.fitting("refill").setFlow(), 20.0));
         for (double at : new double[] {20, 80}) {
             cases.put("8 filling at " + at + " %", moved.apply(eight.fitting("feed").setFlow(), at));

@@ -4,11 +4,9 @@ import com.wormzjl.icheme.IChemE;
 import com.wormzjl.icheme.registry.ModBlocks;
 import com.wormzjl.icheme.runtime.control.ControlFacts;
 import com.wormzjl.icheme.runtime.control.DataPort;
-import com.wormzjl.icheme.runtime.assembly.AssemblyService;
 import com.wormzjl.icheme.runtime.instrument.Sensor;
 import com.wormzjl.icheme.science.equipment.CableMedium;
 import com.wormzjl.icheme.science.equipment.EquipmentShape;
-import com.wormzjl.icheme.science.equipment.ShapeRasterizer;
 import com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel;
 import com.wormzjl.icheme.world.level.block.FluidDeviceBlock;
 import com.wormzjl.icheme.world.level.block.entity.ControlPanelBlockEntity;
@@ -113,15 +111,7 @@ final class YardStation implements ControlYard.Job {
                 var ends = startPowerEnds();
                 boolean all = ports.stream().allMatch(p -> p != null) && ends.stream().allMatch(e -> e != null);
                 if (!all && waited++ < PATIENCE) return false;
-                for (var end : ends) if (end != null) site.reserved.add(end);
-                var bound = YardKit.present(ports);
-                if (bound.size() < ports.size()) {
-                    var names = names();
-                    for (int i = 0; i < ports.size(); i++) if (ports.get(i) == null) unbound.add(names.get(i));
-                    IChemE.LOGGER.warn("control_yard station: {} of {} sockets bound after {} ticks; cabling those; unbound: {}", bound.size(), ports.size(), waited,
-                            String.join(", ", unbound));
-                }
-                YardKit.cable(site, bound, "monitoring");
+                unbound.addAll(YardKit.cableBound(site, "station", ports, names(), ends, waited, "monitoring").unbound());
                 phase = Phase.FACTS;
                 return false;
             }
@@ -138,33 +128,23 @@ final class YardStation implements ControlYard.Job {
         return true;
     }
 
-    /**
-     * The cells where the plant's start ends its motors' power cables ({@link CrudeUnitPlant.Rig#motorsWired}: each motor's
-     * power socket), null where not yet bound; empty where the start lays none. A power cable laid into a cell holding this
-     * data cable would replace it; the start's data cable joins it ({@code PlantBuilder.lay}).
-     */
+    /** The cells where the plant's start ends its motors' power cables ({@link CrudeUnitPlant.Rig#motorsWired}, {@link YardKit#powerEnds}); empty where the start lays none. */
     private List<@Nullable BlockPos> startPowerEnds() {
-        var out = new ArrayList<@Nullable BlockPos>();
-        if (rig.motorSources.isEmpty()) return out;
-        for (var motor : rig.motors) {
-            var port = PlantBuilder.port(rig.plant, motor.origin(), CableMedium.POWER);
-            out.add(port == null ? null : port.cell());
-        }
-        return out;
+        return rig.motorSources.isEmpty() ? List.of() : YardKit.powerEnds(rig.plant, rig.motors);
     }
 
     /** The sensors of section 3 fitted where a mount takes them, at the build (the channels are found on their sockets later). */
     private void fit() {
         var plant = rig.plant;
-        fit(CRUDE_FEED, straight(rig.routes.get(CrudeUnitPlant.preheat(0)), true), Sensor.Kind.FLOW);
-        fit(HEATER_OUTLET, straight(rig.routes.get(CrudeUnitPlant.CHARGE), false), Sensor.Kind.TEMPERATURE);
-        fit(COLUMN_TOP, straight(rig.routes.get("overhead"), true), Sensor.Kind.PRESSURE);
+        fit(CRUDE_FEED, straight(plant, rig.routes.get(CrudeUnitPlant.preheat(0)), true), Sensor.Kind.FLOW);
+        fit(HEATER_OUTLET, straight(plant, rig.routes.get(CrudeUnitPlant.CHARGE), false), Sensor.Kind.TEMPERATURE);
+        fit(COLUMN_TOP, straight(plant, rig.routes.get("overhead"), true), Sensor.Kind.PRESSURE);
         fit(REFLUX_DRUM, plant.drum == null ? null : plant.drum.controller(), Sensor.Kind.LEVEL);
-        fit(NAPHTHA, beside(rig.ends.get("distillate")), Sensor.Kind.FLOW);
-        fit(KEROSENE, beside(rig.ends.get("draw1")), Sensor.Kind.FLOW);
-        fit(DIESEL, beside(rig.ends.get("draw2")), Sensor.Kind.FLOW);
-        fit(GAS_OIL, beside(rig.ends.get("draw3")), Sensor.Kind.FLOW);
-        fit(RESIDUE, beside(rig.ends.get(CrudeUnitPlant.RESIDUE)), Sensor.Kind.FLOW);
+        fit(NAPHTHA, beside(plant, rig.ends.get("distillate")), Sensor.Kind.FLOW);
+        fit(KEROSENE, beside(plant, rig.ends.get("draw1")), Sensor.Kind.FLOW);
+        fit(DIESEL, beside(plant, rig.ends.get("draw2")), Sensor.Kind.FLOW);
+        fit(GAS_OIL, beside(plant, rig.ends.get("draw3")), Sensor.Kind.FLOW);
+        fit(RESIDUE, beside(plant, rig.ends.get(CrudeUnitPlant.RESIDUE)), Sensor.Kind.FLOW);
     }
 
     private void fit(String name, @Nullable BlockPos host, Sensor.Kind kind) {
@@ -199,28 +179,14 @@ final class YardStation implements ControlYard.Job {
         var out = new ArrayList<String>();
         out.add("station");
         out.add("wall");
-        for (var unit : units()) out.add(unit.shape().kind().name().toLowerCase(java.util.Locale.ROOT) + " at " + unit.origin().toShortString());
+        for (var unit : units()) out.add(YardKit.socketName(unit));
         for (var host : hosts) out.add("sensor pipe at " + host.toShortString());
         return out;
     }
 
-    /**
-     * The column, then every other unit of the plant in the order placed whose shape has a data socket (owner, 2026-12-11:
-     * "Data cable should connect to all equipment in the test world"): the heaters, exchangers, coolers and condensers, the
-     * desalter, the pumps and their motors, the boilers and the cooling tower. A drum the built column holds has no socket
-     * of its own ({@code ControlHosts}: the column's carries its readings); a sensor fitted on it brings its connector, which
-     * {@link #ports()} cables as the sensor's.
-     */
+    /** The plant's units with a data socket ({@link YardKit#dataUnits}). */
     List<Vessel> units() {
-        var plant = rig.plant;
-        var out = new ArrayList<Vessel>();
-        if (plant.column != null) out.add(plant.column);
-        for (var v : plant.structures) {
-            if (v == plant.column || ShapeRasterizer.services(v.shape()).data() == null) continue;
-            if (v.shape().kind() == EquipmentShape.Kind.DRUM && AssemblyService.columnHolds(plant.level, v.origin())) continue;
-            out.add(v);
-        }
-        return out;
+        return YardKit.dataUnits(rig.plant);
     }
 
     private void facts(UUID wall) {
@@ -279,30 +245,30 @@ final class YardStation implements ControlYard.Job {
      * A plain pipe of the laid paths {@code paths} (the first): the first straight one two or more cells from its start, or
      * ({@code first} false) the last straight one before its end; null where there is none.
      */
-    @Nullable BlockPos straight(@Nullable List<List<BlockPos>> paths, boolean first) {
+    static @Nullable BlockPos straight(PlantBuilder plant, @Nullable List<List<BlockPos>> paths, boolean first) {
         if (paths == null || paths.isEmpty()) return null;
         var path = paths.getFirst();
         if (first) {
-            for (int i = 2; i < path.size() - 1; i++) if (PlantBuilder.straight(path, i) && plain(path.get(i))) return path.get(i);
+            for (int i = 2; i < path.size() - 1; i++) if (PlantBuilder.straight(path, i) && plain(plant, path.get(i))) return path.get(i);
         } else {
-            for (int i = path.size() - 2; i >= 1; i--) if (PlantBuilder.straight(path, i) && plain(path.get(i))) return path.get(i);
+            for (int i = path.size() - 2; i >= 1; i--) if (PlantBuilder.straight(path, i) && plain(plant, path.get(i))) return path.get(i);
         }
         return null;
     }
 
     /** The plain pipe beside the boundary end {@code end} (a void's or a generator's line), or null. */
-    @Nullable BlockPos beside(@Nullable BlockPos end) {
+    static @Nullable BlockPos beside(PlantBuilder plant, @Nullable BlockPos end) {
         if (end == null) return null;
         for (var d : Direction.values()) {
             var at = end.relative(d);
-            if (rig.plant.devices.contains(at) && plain(at)) return at;
+            if (plant.devices.contains(at) && plain(plant, at)) return at;
         }
         return null;
     }
 
     /** Whether {@code at} is a pipe with no valve and two neighbours on its line (no tee). */
-    private boolean plain(BlockPos at) {
-        var level = rig.plant.level;
+    private static boolean plain(PlantBuilder plant, BlockPos at) {
+        var level = plant.level;
         var state = level.getBlockState(at);
         if (!state.is(ModBlocks.FLUID_PIPE.get()) || FluidDeviceBlock.hasPressureValve(state)) return false;
         int joined = 0;

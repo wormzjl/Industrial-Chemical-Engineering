@@ -98,6 +98,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
     /** The boiler units' accounts, port plans and cycles (steam generation batch, WP3). */
     final BoilerCut boilers;
     final ReactorCut reactors;
+    final PurifierCut purifiers;
     /** The boilers' heat sources (steam generation batch, WP4): their stacks' read for the flue display and the noise watch. */
     final BoilerHeaters boilerHeaters;
     /** The cooling towers' makeup and blowdown units (steam generation batch, WP7). */
@@ -279,8 +280,15 @@ public final class FluidWorldAuthority implements AutoCloseable {
             var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.ReactorTarget(dimension,unit),0,done);
             return com.wormzjl.icheme.runtime.ProcessSolveServices.submitReactor(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.ReactorCommand(inputs,unitModel)).accepted();
         });
+        // The gas purifier units: their port nodes share the port hooks; their tables on the workers, so the server thread runs no flash.
+        purifiers=new PurifierCut(topology,runtime.coordinator(),registry::portOwner,model);
+        purifiers.operation().solves((unit,unitModel,job,done)->{
+            var at=registrations().get(unit);if(at==null)return false;
+            var request=new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierRequest(com.wormzjl.icheme.runtime.ProcessSolveServices.nextRequestId(),new com.wormzjl.icheme.runtime.ProcessSolveServices.PurifierTarget(dimension(at.device().position().dimension()),unit),0,done);
+            return com.wormzjl.icheme.runtime.ProcessSolveServices.submitPurifier(server,request,new com.wormzjl.icheme.runtime.ProcessSolveJobs.PurifierCommand(job,unitModel)).accepted();
+        });
         towers=new TowerCut(topology,runtime.coordinator(),registry::owner,model);
-        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator()))))))))));
+        stills.refresh();runtime.coordinator().ports(IslandCoordinator.Ports.both(columns,IslandCoordinator.Ports.both(stills,IslandCoordinator.Ports.both(ejectors,IslandCoordinator.Ports.both(converters,IslandCoordinator.Ports.both(desalters,IslandCoordinator.Ports.both(boilers,IslandCoordinator.Ports.both(reactors,IslandCoordinator.Ports.both(purifiers,IslandCoordinator.Ports.both(towers,new Separators(runtime.coordinator())))))))))));
         stills.solves((pot,island,job,done)->{
             var at=registrations().get(pot);if(at==null)return false;
             var dimension=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,net.minecraft.resources.ResourceLocation.parse(at.device().position().dimension()));
@@ -447,6 +455,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public BoilerCut boilers(){owned();return boilers;}
     /** The trickle-bed reactor units' line side and cycles. */
     public ReactorCut reactors(){owned();return reactors;}
+    /** The gas purifier units' line side and cycles. */
+    public PurifierCut purifiers(){owned();return purifiers;}
     /** The cooling towers' makeup and blowdown units (WP7). */
     public TowerCut towers(){owned();return towers;}
     /** The island holding device {@code id}'s node, or null for none (a cut unit's vessel has none). */
@@ -1696,6 +1706,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public WorldTopologyLedger.Registration placeVessel(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,boolean open,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,com.wormzjl.icheme.science.fluid.network.CoolingTower tower,double gridArea,double operatingPressure,double designFeed,double designRatio){owned();return placement.placeVessel(node,ports,volume,levelHeight,open,geometry,tower,gridArea,operatingPressure,designFeed,designRatio);}
     /** A trickle-bed reactor's vessel with its reactor facts {@code reactor}: a reactor unit off every island. */
     public WorldTopologyLedger.Registration placeReactor(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Reactor reactor){owned();return placement.placeReactor(node,ports,volume,levelHeight,geometry,reactor);}
+    /** A gas purifier (an adsorber set) with its purifier facts {@code purifier}: a purifier unit off every island. */
+    public WorldTopologyLedger.Registration placePurifier(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Purifier purifier){owned();return placement.placePurifier(node,ports,volume,levelHeight,geometry,purifier);}
     /** A shell boiler's drum with its boiler facts {@code boiler} (steam generation batch, WP4): a boiler unit off every island. */
     public WorldTopologyLedger.Registration placeBoiler(PhysicalFluidTopology.Position node,List<PhysicalFluidTopology.Port> ports,double volume,double levelHeight,com.wormzjl.icheme.science.fluid.network.VesselGeometry geometry,FluidDeviceSpec.Boiler boiler){owned();return placement.placeBoiler(node,ports,volume,levelHeight,geometry,boiler);}
     /**
@@ -2063,6 +2075,8 @@ public final class FluidWorldAuthority implements AutoCloseable {
     }
     /** The molar mass column unit {@code unit}'s feed inlet meters by, kg/mol, or NaN (W6.3). */
     public double columnFeedMolarMass(long unit){owned();return columns.feedMolarMass(unit);}
+    /** The feed rate to plan so that column unit {@code unit}'s feed valve passes {@code asked} mol/s, or NaN (ColumnOperation.feedPlan). */
+    public double columnFeedPlan(long unit,double asked){owned();return columns.feedPlan(unit,asked);}
     /** The feed boundary valve of column unit {@code unit}, or 0 (W6.3). */
     public long columnFeedValve(long unit){owned();var u=topology.column(unit);var s=u==null?null:u.station(com.wormzjl.icheme.science.plant.column.Port.FEED,0);return s==null?0:s.valve();}
     /** The alarms of the column at {@code master} (W6.1): a read of its run's last conditions; none where it does not run. */
@@ -2387,7 +2401,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         return event;
     }
     /**
-     * An edit the engine makes by itself (a port's package grown, a reactor's pressure step). It changes no set of a player's, so
+     * An edit the engine makes by itself (a port's package grown). It changes no set of a player's, so
      * the pages open on its devices follow the new revision and what a player has typed there still applies.
      */
     private void engineEdit(List<WorldTopologyLedger.Edit> edits) {
@@ -2438,7 +2452,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         desalters.grow(this::engineEdit);
         boilers.grow(this::engineEdit);
         reactors.grow(this::engineEdit);
-        reactors.operation().submitSteps(this::engineEdit);
+        purifiers.grow(this::engineEdit);
         // So does a tower's generator whose account holds a compound its island lacks (WP7).
         towers.grow(this::engineEdit);
         // So does a vessel holding the ions of an acid or base its island does not list (WP4b-2, Reactions.ions).
@@ -2858,12 +2872,20 @@ public final class FluidWorldAuthority implements AutoCloseable {
     public boolean removePipeAccessory(long id,double plate){owned();return registry.removePipeAccessory(id,plate);}
     /** A pipe instrument's reading; {@code density}, kg/m³, the fluid's in the observed pipe (NaN where none is known). */
     public record InstrumentReading(double pressure,double temperature,boolean flowing,double massFlow,Double volumeFlow,double density){public InstrumentReading(double pressure,double temperature,boolean flowing){this(pressure,temperature,flowing,0,0.0,Double.NaN);}}
-    /** A pipe's instrument reading: its observations in its island's last solved interval, which carry no compound amounts, so
-     * they are read as stored, with no island snapshot, preview or world-list padding (code base review R1). */
-    public InstrumentReading instrumentPipeReading(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;var r=registrations().get(id);if(r==null)return null;var last=runtime.coordinator().lastResult(owner);if(last.isEmpty())return null;
-        for(var observed:last.get().observations())for(var sample:observed.flowSamples())if(sample.host()==id)
-            return new InstrumentReading(sample.pressure(),observed.temperature(),observed.flowing(),sample.massFlow(),sample.volumeFlow(),observed.density()>0?observed.density():Double.NaN);
-        for(var mapping:registry.pipeViews(id)){if(!Double.isFinite(mapping.tap()))continue;for(var observed:last.get().observations())if(observed.pipe()==mapping.pipeId())return new InstrumentReading(observed.pressure(mapping.tap(),r.device().position().y(),!mapping.forward()),observed.temperature(),observed.flowing(),observed.massFlow()*(mapping.forward()?1:-1),observed.density()>0?observed.massFlow()/observed.density()*(mapping.forward()?1:-1):0,observed.density()>0?observed.density():Double.NaN);}return null;}
+    /** {@link PhysicalRegistry#pipeReading}. */
+    public InstrumentReading instrumentPipeReading(long id){owned();return registry.pipeReading(id);}
+    /** A valve or a mover {@code id} is read at its own inlet, on the pipe that leaves it: the runs beside it are stated either way. Null where {@code last} moved none. */
+    static InstrumentReading atInlet(com.wormzjl.icheme.science.fluid.network.PassiveIntervalSolver.Result last,long id) {
+        var graph=last.graph();
+        for(var pipe:graph.pipes()) {
+            var inlet=graph.reservoirs().get(pipe.first());if(inlet.id()!=id||pipe.control() instanceof FlowControl.Passive)continue;
+            for(var observed:last.observations())if(observed.pipe()==pipe.id()) {
+                boolean dense=observed.density()>0;double flow=observed.massFlow();
+                return new InstrumentReading(inlet.state().pressure(),observed.temperature(),observed.flowing(),flow,dense?flow/observed.density():0,dense?observed.density():Double.NaN);
+            }
+        }
+        return null;
+    }
     /** The volume actuator {@code id}'s controlled pipes carried, as its island booked it, through the tick a view shows; null
      * where none is booked (IslandCoordinator.transported). A read of cached state: it never wakes or advances an island. */
     public IslandCoordinator.Transported transported(long id){owned();Long owner=registry.owner(id);if(owner==null)return null;return runtime.coordinator().transported(owner,id).orElse(null);}
@@ -3286,6 +3308,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
                 if(BoilerCut.cut(unit))return boilers==null?Set.of():boilers.compoundsOf(port);
                 if(DesalterCut.cut(unit))return desalters==null?Set.of():desalters.compoundsOf(port);
                 if(ReactorCut.cut(unit))return reactors==null?Set.of():reactors.compoundsOf(port);
+                if(PurifierCut.cut(unit))return purifiers==null?Set.of():purifiers.compoundsOf(port);
                 return Set.of();
             }
             var column=columns==null?Set.<String>of():columns.compounds(port);var still=stills==null?Set.<String>of():stills.compounds(port);
@@ -3352,6 +3375,7 @@ public final class FluidWorldAuthority implements AutoCloseable {
         // A desalter unit's vessel is no island's member: it is presented with its port islands (batch 2026-11-26-desalter-unit).
         for(long unit:topology.desalters().keySet())for(var nozzle:DesalterCut.Nozzle.values()){Long port=registry.portOwner(DesalterCut.port(unit,nozzle).id());if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         for(long unit:topology.boilers().keySet())for(var nozzle:BoilerCut.Nozzle.values()){Long port=registry.portOwner(BoilerCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
+        for(long unit:topology.purifiers().keySet())for(var nozzle:PurifierCut.Nozzle.values()){Long port=registry.portOwner(PurifierCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         for(long unit:topology.reactors().keySet())for(var nozzle:ReactorCut.Nozzle.values()){Long port=registry.portOwner(ReactorCut.identity(unit,nozzle,true));if(port!=null&&ids.contains(port)){presentation.markIfLoaded(unit);break;}}
         if(options.debugChat()&&(lastDebugChat==Long.MIN_VALUE||topology.onlineTick()-lastDebugChat>=20)) {
             changed.stream().filter(s->s.status().startsWith("HELD")).findFirst().ifPresent(s->{

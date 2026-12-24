@@ -391,10 +391,8 @@ final class VesselCrystals {
             for(int read:logRead)if(column==read)return layout.logReadScale(column,value);
             return column<fluidSize?layout.differenceStepScale(column,value):Math.max(Math.abs(value),crystalScale[column-fluidSize]);
         }
-        @Override public double maximumStep(double[] x,double[] direction) {
-            double alpha=1;for(int c=0;c<fluidSize;c++)if(layout.totalAmountVariable(c)&&x[c]>0&&direction[c]<0)alpha=Math.min(alpha,.99*x[c]/-direction[c]);
-            return alpha;
-        }
+        @Override public double maximumStep(double[] x,double[] direction){return layout.amountStep(x,direction);}
+        @Override public void project(double[] x,double[] candidate){layout.keepTraces(x,candidate);}
         @Override public boolean dense(){return true;}
         @Override public void linearising(double[] x){built=sweeping=PhaseLayout.wall(trial(fluid(x),x),capacity);}
         @Override public void linearised(){sweeping=null;}

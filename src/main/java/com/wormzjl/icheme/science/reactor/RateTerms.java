@@ -23,6 +23,23 @@ public final class RateTerms {
     }
 
     /**
+     * What the nitrogen leaves of hydrocracking's acid function: {@code 1 / (1 + K (N + w A))}, {@code N} the organic nitrogen and {@code A} the
+     * ammonia's, kg per kg of oil. The bed's march reads it along a zone, and {@link BedBands} at the inlet for when a table no longer stands.
+     *
+     * @param constant      {@code K}, per kg of nitrogen a kg of oil
+     * @param ammoniaWeight {@code w}, the share of the ammonia's nitrogen that counts
+     * @param nitrogen      the organic nitrogen, kg
+     * @param ammonia       the ammonia, mol
+     * @param atom          nitrogen's molar mass, kg/mol
+     * @param oil           the petroleum cuts, kg
+     */
+    static double nitrogenInhibition(double constant, double ammoniaWeight, double nitrogen, double ammonia, double atom, double oil) {
+        double organic = oil > 0 ? Math.max(0, nitrogen) / oil : 0;
+        double basic = oil > 0 ? ammonia * atom / oil : 0;
+        return 1 / (1 + constant * (organic + ammoniaWeight * basic));
+    }
+
+    /**
      * The sulfur law's hydrogen terms (T13), the same on both routes: {@code C_H2^n / (1 + K kS C_H2S (C_ref / C_H2)^m)²}, the
      * dissolved concentrations {@code hydrogen} and {@code hydrogenSulfide} in mol/m³, {@code n} the record's hydrogen order, {@code m}
      * its ratio power, {@code C_ref} its reference hydrogen (Ma's; 0 with no dissolved hydrogen), {@code K} its hydrogen sulfide constant at {@code kelvin}

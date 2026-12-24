@@ -1,0 +1,277 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.client.gui.control.ProgramDraft;
+import com.wormzjl.icheme.client.gui.control.ProgramTemplates;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
+import com.wormzjl.icheme.runtime.control.ProgramFacts;
+import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.Block.Compare;
+import com.wormzjl.icheme.science.control.Block.Timer;
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.Wire;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The programs of the reaction test world's controller boxes (batch 2026-12-23-test-world-hydroprocessing, CONTROL_SCHEME.md): what lets a pump, a
+ * fuel valve or a flow run, on from the build. One box works one device, so every condition of a pump stands in its one program. Each program lets
+ * go and comes back by itself. A flow is compared by its size, so the way a meter's pipe was laid does not matter. With no reading a pump stands and
+ * a fuel valve shuts.
+ */
+public final class HydroControls {
+    private HydroControls() {}
+
+    /**
+     * The process time the hydrogen stands before the oil may come, the time it is short before the oil goes, three cycles of a reactor and its
+     * controller, and the time it is gone, one cycle, s: when the oil comes back a reactor's inlet gives under half of its hydrogen for one cycle.
+     */
+    static final double STANDS = 60, SHORT = 60, GONE = 20;
+    /**
+     * The share of the high mark under which the hydrogen is short, 0.75 of the sheet's flow where the mark is 0.9. A compressor takes a volume: on gas at 80 °C, as it
+     * comes back after an outage, the same flow weighs a tenth less, and with one mark for both the pump stopped and started for good (measured, U-300: 0.44 to 0.46 kg/s of 0.506).
+     */
+    static final double SCARCE = 5 / 6.;
+    /** The level a drum behind a pump stops it at, and the one that lets it run again, percent. */
+    static final double DRUM_FULL = 85, DRUM_ROOM = 65;
+    /** The thermowell that stops the oil, K: 490 °C, ten under what the supports stand; and the process time under it before the oil comes back, s. */
+    static final double BED_HOT = 763.15, BED_COOL = 120;
+    /** The level a pump runs on and the one it stands under, percent: the liquid at its eye. */
+    static final double HOLDS_OIL = 6, RUNS_DRY = 3;
+    /** What the station's board calls a drum high, percent, and a bed hot, K: 420 °C. */
+    static final double DRUM_HIGH = 75, BED_WARM = 693.15;
+    /** An alarm's priority: a pump or a fuel valve that was stopped, and a reading on its way there. */
+    private static final int STOPPED = 1, WARNS = 2;
+
+    /** The hydrogen a pump's oil waits for: the line's meter, and the marks, kg/s, over which it stands and under which it is gone; it is short under {@link #SCARCE} of the first. */
+    record Hydrogen(UUID meter, double high, double low) {
+        Hydrogen {
+            if (!(low > 0 && low < high)) throw new IllegalArgumentException("Marks " + high + ", " + low);
+        }
+    }
+
+    /** A drum behind the pump, by its level's reading. */
+    record Drum(String tag, UUID level) {
+    }
+
+    /** A reactor on the pump's oil, by its thermowells. */
+    record Bed(String tag, List<UUID> wells) {
+        Bed {
+            wells = List.copyOf(wells);
+            if (wells.isEmpty()) throw new IllegalArgumentException(tag + " has no thermowell");
+        }
+    }
+
+    /** A drum ahead of a pump whose level, percent, the pump's flow holds, m³/s at most {@code most}. */
+    record Holds(UUID level, double percent, double most) {
+    }
+
+    /** The box of draft {@code draft}: its program on. */
+    static ProgramFacts on(ProgramDraft draft) {
+        return ControlExamples.programFacts(draft, true);
+    }
+
+    /**
+     * The permissive of oil pump {@code pump} on drive {@code driver}. It runs while the hydrogen {@code hydrogen} stands, the drum {@code drum} has
+     * room and the reactor {@code bed} is not near its limit (null: one whose oil cannot bring it there); {@code holds}: its flow holds the level of the drum ahead of it (null: the flow is its page's).
+     * A thermowell reads nothing while nothing flows: it counts as cool until the hydrogen stands.
+     */
+    static ProgramDraft permissive(String pump, long driver, Hydrogen hydrogen, Drum drum, @Nullable Bed bed, @Nullable Holds holds) {
+        var s = new Sheet();
+        s.size("flow", hydrogen.meter(), 0, 0);
+        s.add(new Block.Constant("high", Dimension.MASS_FLOW, hydrogen.high()), 200, 40).add(new Block.Constant("scarce", Dimension.MASS_FLOW, SCARCE * hydrogen.high()), 200, 80)
+                .add(new Block.Constant("low", Dimension.MASS_FLOW, hydrogen.low()), 200, 120)
+                .add(new Compare("enough", Compare.Mode.ABOVE, 0, true), 320, 0, "flow", "high").add(new Compare("little", Compare.Mode.BELOW, 0, false), 320, 90, "flow", "low")
+                .add(new Compare("too_little", Compare.Mode.BELOW, 0, false), 320, 45, "flow", "scarce")
+                .add(new Timer("stands", Timer.Mode.ON_DELAY, STANDS), 560, 0, "enough").add(new Timer("short", Timer.Mode.ON_DELAY, SHORT), 560, 45, "too_little")
+                .add(new Timer("gone", Timer.Mode.ON_DELAY, GONE), 560, 90, "little")
+                .add(new Block.Or("off"), 680, 60, "short", "gone").add(new Block.Latch("hydrogen"), 800, 10, "stands", "off");
+        s.add(new Block.Tag("level", drum.level(), Dimension.LEVEL_SHARE), 0, 200).add(new Block.Constant("full", Dimension.LEVEL_SHARE, (DRUM_FULL + DRUM_ROOM) / 2), 0, 245)
+                .add(new Compare("drum_full", Compare.Mode.ABOVE, (DRUM_FULL - DRUM_ROOM) / 2, false), 320, 210, "level", "full").add(new Block.Not("room"), 440, 210, "drum_full");
+        s.add(new Block.And("oil_may"), 920, 60, "hydrogen", "room");
+        String run = "oil_may";
+        if (bed != null) {
+            var hottest = s.hottest(bed.wells(), 0, 320);
+            s.add(new Block.Constant("cool", Dimension.TEMPERATURE, 293.15), 320, 420).add(new Block.Constant("most", Dimension.TEMPERATURE, BED_HOT), 560, 420)
+                    .add(new Block.Select("bed"), 440, 330, "hydrogen", hottest, "cool").add(new Compare("too_hot", Compare.Mode.ABOVE, 0, false), 680, 340, "bed", "most")
+                    .add(new Timer("hot", Timer.Mode.OFF_DELAY, BED_COOL), 800, 340, "too_hot").add(new Block.Not("bed_fit"), 920, 340, "hot")
+                    .add(new Block.And("run"), 1040, 90, "oil_may", "bed_fit").add(new Block.Alarm("hot_alarm", STOPPED, "OIL OFF: BED HOT (" + bed.tag() + ")"), 920, 390, "hot");
+            run = "run";
+        }
+        s.handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 1160, 100, run);
+        // The start is no fault: the hydrogen's alarm waits until it has stood once.
+        s.lost("no_hydrogen", "hydrogen", "OIL OFF: NO HYDROGEN (" + pump + ")", 920, 150)
+                .add(new Block.Alarm("full_alarm", STOPPED, "OIL OFF: DRUM HIGH (" + drum.tag() + ")"), 440, 255, "drum_full");
+        if (holds != null) s.holds(driver, holds, 480);
+        return s.draft();
+    }
+
+    /**
+     * The low level permissive of pump {@code pump} on drive {@code driver}: it runs once the drum {@code drum} holds {@link #HOLDS_OIL} percent, stands
+     * under {@link #RUNS_DRY}, and its flow holds that drum's level as {@code holds} says.
+     */
+    static ProgramDraft lowLevel(String pump, long driver, String drum, Holds holds) {
+        var s = new Sheet();
+        s.add(new Block.Tag("level", holds.level(), Dimension.LEVEL_SHARE), 0, 0).add(new Block.Constant("low", Dimension.LEVEL_SHARE, (HOLDS_OIL + RUNS_DRY) / 2), 0, 45)
+                .add(new Compare("holds_oil", Compare.Mode.ABOVE, (HOLDS_OIL - RUNS_DRY) / 2, false), 200, 10, "level", "low")
+                .handle("pump", ControlOutput.of(driver, ControlOutput.Kind.DRIVE_RUN), 440, 20, "holds_oil")
+                .lost("dry", "holds_oil", pump + " OFF: LOW LEVEL (" + drum + ")", 440, 70).holds(driver, holds, 180);
+        return s.draft();
+    }
+
+    /** The permissive of a heater's fuel valve {@code valve}: open while the coil's oil {@code meter} passes over {@code high}, kg/s, shut under {@code low}. */
+    static ProgramDraft fuel(UUID meter, long valve, double high, double low) {
+        if (!(low > 0 && low < high)) throw new IllegalArgumentException("Marks " + high + ", " + low);
+        var s = new Sheet();
+        s.size("flow", meter, 0, 0);
+        s.add(new Block.Constant("least", Dimension.MASS_FLOW, (high + low) / 2), 200, 40).add(new Compare("oil", Compare.Mode.ABOVE, (high - low) / 2, false), 320, 0, "flow", "least")
+                .handle("fuel", ControlOutput.of(valve, ControlOutput.Kind.VALVE_SWITCH), 560, 10, "oil").lost("no_oil", "oil", "FUEL OFF: NO OIL", 440, 60);
+        return s.draft();
+    }
+
+    /** Valve {@code valve}'s flow in the ratio {@code share}, kg/kg, to the sum of the flows {@code meters}, kg/s, at most {@code most}. No oil, no steam. */
+    static ProgramDraft ratio(List<UUID> meters, long valve, double share, double most) {
+        var s = new Sheet();
+        String sum = null;
+        for (int i = 0; i < meters.size(); i++) {
+            String flow = "flow_" + (i + 1);
+            s.size(flow, meters.get(i), 0, 90 * i);
+            if (sum != null) s.add(new Block.Add("sum_" + i), 320, 90 * i - 45, sum, flow);
+            sum = sum == null ? flow : "sum_" + i;
+        }
+        s.add(new Block.Entry("share", Dimension.NUMBER, share), 320, 90 * meters.size()).add(new Block.Ratio("ratio"), 440, 20, sum, "share")
+                .add(new Block.Limit("range", 0, most), 560, 20, "ratio").handle("valve", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW), 680, 30, "range");
+        return s.draft();
+    }
+
+    /**
+     * A temperature {@code temperature} held at {@code kelvin} by the flow of metered valve {@code valve}, {@code least} to {@code most} kg/s; {@code warms}
+     * where more flow raises it. The control yard's cascade. Until the temperature reads, the valve keeps its page's own set.
+     */
+    static ProgramDraft cascade(UUID temperature, UUID meter, long valve, double kelvin, double least, double most, boolean warms) {
+        var draft = ProgramTemplates.of(ProgramTemplates.Template.CASCADE, Map.of("pv", temperature, "flow", meter), Map.of("out", ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW)));
+        draft = ControlExamples.hold(draft, "outer", least, most, warms ? Block.Hold.Action.DIRECT : Block.Hold.Action.REVERSE);
+        return ControlExamples.set(ControlExamples.hold(draft, "inner", 0, most, Block.Hold.Action.DIRECT), "sp", kelvin);
+    }
+
+    /** A second compressor on the loops a make-up feeds: its suction meter, its speed, the flow it is to take, m³/s, that gas's density, kg/m³, and the process time of its flow the loop holds, s. */
+    record Second(UUID suction, UUID speed, double flow, double density, double holdUpSeconds) {
+    }
+
+    /** {@link ControlExamples#makeup}, counting what a second compressor lacks as it counts the first's. */
+    static ProgramDraft makeup(UUID pressure, UUID suction, UUID speed, UUID meter, long valve, ControlExamples.Makeup m, @Nullable Second second) {
+        var draft = ControlExamples.makeup(pressure, suction, speed, meter, valve, m);
+        if (second == null) return draft;
+        var s = new Sheet(draft);
+        s.wires.remove(new Wire("wanted", 0, "valve_range", 0));
+        s.add(new Block.Entry("second_set", Dimension.VOLUME_FLOW, second.flow()), 0, 290).size("flow_2", second.suction(), Dimension.VOLUME_FLOW, 0, 450)
+                .add(new Block.Subtract("second_lack"), 120, 305, "second_set", "flow_2")
+                .add(new Block.Linear("refill_second", second.density() * second.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 305, "second_lack")
+                .add(new Block.Tag("second_speed", second.speed(), Dimension.SPEED), 0, 390).add(new Compare("second_runs", Compare.Mode.ABOVE, 0, false), 120, 405, "second_speed", "least_speed")
+                .add(new Block.Select("if_second"), 350, 320, "second_runs", "refill_second", "no_flow")
+                // Its meter reads what leaves the same line for the other loop too: more than its set is no surplus.
+                .add(new Block.Max("second_needs"), 460, 320, "if_second", "no_flow").add(new Block.Add("wanted_both"), 460, 160, "wanted", "second_needs");
+        s.wires.add(new Wire("wanted_both", 0, "valve_range", 0));
+        return s.draft();
+    }
+
+    /** The board of a unit's station: it works nothing; an alarm for each drum over {@link #DRUM_HIGH} percent and each reactor with a thermowell over 420 °C. */
+    static ProgramDraft board(List<Drum> drums, List<Bed> beds) {
+        var s = new Sheet();
+        s.add(new Block.Constant("drum_high", Dimension.LEVEL_SHARE, DRUM_HIGH), 0, 0).add(new Block.Constant("bed_warm", Dimension.TEMPERATURE, BED_WARM), 0, 45);
+        int y = 90;
+        for (int i = 0; i < drums.size(); i++, y += 45)
+            s.add(new Block.Tag("level_" + i, drums.get(i).level(), Dimension.LEVEL_SHARE), 0, y).add(new Compare("high_" + i, Compare.Mode.ABOVE, 1, false), 200, y, "level_" + i, "drum_high")
+                    .add(new Block.Alarm("drum_" + i, WARNS, "LEVEL OVER " + Math.round(DRUM_HIGH) + " % (" + drums.get(i).tag() + ")"), 320, y, "high_" + i);
+        for (int i = 0; i < beds.size(); y += 45 * beds.get(i++).wells().size()) {
+            var part = new Sheet("r" + i + "_");
+            var hottest = part.hottest(beds.get(i).wells(), 0, y);
+            s.nodes.addAll(part.nodes);
+            s.wires.addAll(part.wires);
+            s.add(new Compare("warm_" + i, Compare.Mode.ABOVE, 1, false), 480, y, hottest, "bed_warm").add(new Block.Alarm("bed_" + i, WARNS, "BED OVER 420 °C (" + beds.get(i).tag() + ")"), 600, y, "warm_" + i);
+        }
+        return s.draft();
+    }
+
+    /** A draft in the making: each block named with the blocks its inputs read. */
+    private static final class Sheet {
+        final List<ProgramDraft.Node> nodes = new ArrayList<>();
+        final List<Wire> wires = new ArrayList<>();
+        private final String prefix;
+
+        Sheet() {
+            this("");
+        }
+
+        /** Its thermowells' blocks named with {@code prefix}. */
+        Sheet(String prefix) {
+            this.prefix = prefix;
+        }
+
+        Sheet(ProgramDraft draft) {
+            this("");
+            nodes.addAll(draft.nodes());
+            wires.addAll(draft.wires());
+        }
+
+        Sheet add(Block block, int x, int y, String... from) {
+            return add(new ProgramDraft.Node(block, x, y, null), from);
+        }
+
+        private Sheet add(ProgramDraft.Node node, String... from) {
+            nodes.add(node);
+            for (int i = 0; i < from.length; i++) wires.add(new Wire(from[i], 0, node.id(), i));
+            return this;
+        }
+
+        /** Output {@code output} written from the block {@code from}; with no reading it goes to 0. */
+        Sheet handle(String id, ControlOutput output, int x, int y, String from) {
+            return add(new ProgramDraft.Node(new Block.Handle(id, output.id(), Block.Handle.Fail.VALUE, 0), x, y, output), from);
+        }
+
+        /** The size of the flow {@code meter}, kg/s, whichever way it reads, as the block {@code id}. */
+        void size(String id, UUID meter, int x, int y) {
+            size(id, meter, Dimension.MASS_FLOW, x, y);
+        }
+
+        /** The same of the unit {@code unit}. */
+        Sheet size(String id, UUID meter, Dimension unit, int x, int y) {
+            return add(new Block.Tag(id + "_meter", meter, unit), x, y).add(new Block.Linear(id + "_back", -1, 0, unit), x + 100, y + 30, id + "_meter").add(new Block.Max(id), x + 200, y, id + "_meter", id + "_back");
+        }
+
+        /** The hottest of {@code wells}; the block that gives it. */
+        String hottest(List<UUID> wells, int x, int y) {
+            String so = null;
+            for (int i = 0; i < wells.size(); i++) {
+                String well = prefix + "well_" + (i + 1);
+                add(new Block.Tag(well, wells.get(i), Dimension.TEMPERATURE), x + 110 * (i % 2), y + 45 * i);
+                if (so != null) {
+                    add(new Block.Max(prefix + "hottest_" + i), x + 220, y + 45 * i, so, well);
+                    so = prefix + "hottest_" + i;
+                } else so = well;
+            }
+            return so;
+        }
+
+        /** An alarm {@code text} while the state {@code state} is off, from the first time it was on. */
+        Sheet lost(String id, String state, String text, int x, int y) {
+            return add(new Block.Toggle(id + "_0", false), x - 120, y + 45).add(new Block.Latch(id + "_been"), x, y + 45, state, id + "_0").add(new Block.Not(id + "_off"), x, y, state)
+                    .add(new Block.And(id + "_now"), x + 120, y + 20, id + "_been", id + "_off").add(new Block.Alarm(id, STOPPED, text), x + 240, y + 20, id + "_now");
+        }
+
+        /** Drive {@code driver}'s flow by the level of {@code holds}: its reading straight into the hold and the hold straight into the handle, so the engine's own level law works it. */
+        void holds(long driver, Holds holds, int y) {
+            var out = ControlOutput.of(driver, ControlOutput.Kind.DRIVE_FLOW);
+            add(new Block.Tag("held_level", holds.level(), Dimension.LEVEL_SHARE), 0, y).add(new Block.Entry("level_set", Dimension.LEVEL_SHARE, holds.percent()), 0, y + 45)
+                    .add(new Block.Hold("hold_level", 0, holds.most(), Block.Hold.Action.DIRECT, Dimension.VOLUME_FLOW), 200, y + 10, "held_level", "level_set")
+                    .add(new ProgramDraft.Node(new Block.Handle("pump_flow", out.id(), Block.Handle.Fail.HOLD, 0), 440, y + 20, out), "hold_level");
+        }
+
+        ProgramDraft draft() {
+            return new ProgramDraft(true, nodes, wires);
+        }
+    }
+}

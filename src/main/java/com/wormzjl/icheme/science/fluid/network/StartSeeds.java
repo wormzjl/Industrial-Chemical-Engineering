@@ -18,6 +18,7 @@ import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.thermo.NumericalBox;
 import java.util.*;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The start of a step solve's passes: the connection flows and actuator heads a pass starts from ({@link #startPoint}),
@@ -131,8 +132,9 @@ final class StartSeeds {
      * at the mixed temperature made all of it steam, and the suction limit's row then had no vapour pressure to stand at
      * (bundled fuzz seed 889, hold E9). Where the seed is not laid out for that mixture ({@link #laidOutFor}), the seed
      * becomes the mixture at the seed's mass; a junction donor delivers its own updated seed, so a phase reaches a run of
-     * junctions in one stage. A seed laid out for its mixture is kept to the bit; a rate-only solve holds a junction's
-     * composition at its stock and this does nothing there.
+     * junctions in one stage. A seed laid out for its mixture is kept to the bit; a rate-only solve holds a junction at its stock, and
+     * lays it out for that alone: on the mixture a cold start's balance passes through it, a full fitting of a hydrocracker's first oil stood
+     * 5 to 8 off on its energy row and no rate was found (batch 2026-12-23-test-world-hydroprocessing, fault 60).
      *
      * <p>A vessel that holds no fluid (decision D54) is laid out from what its connections deliver over {@code dt}, beside
      * its solids: the delivered amounts at the bag's own split (decision D26, {@link #emptyBagSplit}), at the ambient while
@@ -143,10 +145,14 @@ final class StartSeeds {
      */
     private Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,List<FlowControl.Mode> modes,
                                   boolean[] boundaryClosed,double dt,Runnable checkpoint) {
-        if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
+        if(graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
         int edges=graph.pipes().size();double[] flows=new double[edges];
+        if(solver.rateOnly) {
+            var balanced=balanced(seeds);
+            return balanced==null?new Seeded(seeds,null):arrivingPhases(graph,seeds,flows,null,false,balanced,modes,boundaryClosed,dt,checkpoint);
+        }
         startPoint(graph,modes,boundaryClosed,solver.identitiesOf(graph),null,flows,new double[edges],new boolean[edges],PassStart.NONE);
-        return arrivingPhases(graph,seeds,flows,null,false,true,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,seeds,flows,null,false,balanced(seeds),modes,boundaryClosed,dt,checkpoint);
     }
     /**
      * Group L again after a pass changed a device's mode (owner, 2026-11-25, batch 2026-11-24-test-world-desalter, option
@@ -158,18 +164,18 @@ final class StartSeeds {
      * junction's enthalpy row at every step size (run 40 of that batch). {@code start} is what the next pass starts from
      * (the balance's law flows, or the changed pass's own); {@code changed}, where not -1, is the connection whose mode
      * changed and whose new mode states a flow the start does not hold ({@link #changedFlows}). A seed laid out for its
-     * mixture is kept to the bit. A closure brings nothing to any junction, so a connection closed by the change lays out
+     * mixture is kept to the bit, one the balance restated ({@code balanced}) is not. A closure brings nothing to any junction, so a connection closed by the change lays out
      * nothing: on the start's flows, which the closure stops, the column test world's feed valve closing at the column's
      * start laid H-101's passes, which hold gas behind it, out for 120 kg/s of crude, and every pass after stalled on
      * their equilibrium rows (run 43 of batch 2026-11-24-test-world-desalter). Where a closure turns a flow into another
      * branch, that branch's junctions are not laid out for it here.
      */
-    Seeded changedArrivals(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,List<FlowControl.Mode> modes,
+    Seeded changedArrivals(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] start,int changed,boolean @Nullable [] balanced,List<FlowControl.Mode> modes,
                            boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         if(solver.rateOnly||graph.reservoirs().stream().noneMatch(node->node.junction()&&!node.fixed()||holdsNoFluidVessel(node)))return new Seeded(seeds,null);
         if(changed>=0&&(boundaryClosed[changed]||modes.get(changed)==FlowControl.Mode.CLOSED))return new Seeded(seeds,null);
         var flows=changed<0?start:changedFlows(graph,seeds,start,changed,modes,boundaryClosed);
-        return arrivingPhases(graph,seeds,flows,null,false,false,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,seeds,flows,null,false,balanced,modes,boundaryClosed,dt,checkpoint);
     }
     /**
      * {@code start} with connection {@code changed}, which the change left open, at the flow its new mode states: a
@@ -216,11 +222,11 @@ final class StartSeeds {
      * with it ({@link Seeded}). */
     Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,List<FlowControl.Mode> modes,
                                   boolean[] boundaryClosed,double dt,Runnable checkpoint) {
-        return arrivingPhases(graph,seeds,flows,draws,vesselsOnly,false,modes,boundaryClosed,dt,checkpoint);
+        return arrivingPhases(graph,seeds,flows,draws,vesselsOnly,null,modes,boundaryClosed,dt,checkpoint);
     }
-    /** {@link #arrivingPhases}; {@code solveSeed} where {@code seeds} are the solve's first ({@link #initialPhaseSeeds}), the
-     * balance's restatement among them ({@link #stocked}); a later pass's seeds are its own states. */
-    private Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,boolean solveSeed,
+    /** {@link #arrivingPhases}; {@code balanced} marks the seeds that are the balance's restatement of their junction ({@link #balanced}), null where
+     * none is: a later pass's seeds are its own states. */
+    private Seeded arrivingPhases(PassiveNetwork graph,List<FluidThermodynamics.State> seeds,double[] flows,double[][] draws,boolean vesselsOnly,boolean @Nullable [] balanced,
                                   List<FlowControl.Mode> modes,boolean[] boundaryClosed,double dt,Runnable checkpoint) {
         int nodes=graph.reservoirs().size();
         List<FluidThermodynamics.State> result=null;
@@ -282,13 +288,15 @@ final class StartSeeds {
                 double stock=buffer.internalEnergy()-buffer.solids().moments().enthalpy(at.temperature(),at.pressure());
                 double scale=seed.mass()/mass,enthalpy=(stock+heat)*scale;
                 for(int c=0;c<n.length;c++)n[c]*=scale;
+                // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
+                // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
+                // whatever it is laid out for.
+                boolean stocked=balanced!=null&&balanced[j]&&seed==seeds.get(j)&&heldMass>=mass-heldMass;
+                // A seed that already is this mixture stands; the phase check of the accepted point is its verdict.
+                if(!stocked&&!solver.phaseRefused(node.id())&&near(seed,n,seed.mass(),enthalpy))continue;
                 FluidThermodynamics.State engine;
                 try{var split=model.equilibriumPH(weighted/mass,seed.pressure(),enthalpy,n,checkpoint);engine=split!=null?split:model.flashTP(weighted/mass,seed.pressure(),n,checkpoint);}
                 catch(com.wormzjl.icheme.science.fluid.thermo.ThermoHold outside){continue;}
-                // A cold solve's seed is the balance's upwind mixture (balanceStart), right for a junction the step flushes. One
-                // that keeps at least half its stock over the step is stated by that stock: its seed is the stock's mixture
-                // whatever it is laid out for (stocked).
-                boolean stocked=solveSeed&&stocked(j,seed,seeds,heldMass,mass);
                 if(!stocked&&laidOutFor(phaseCode(model.folded(engine,true)),phaseCode(seed)))continue;
                 // The engine's answer is the start of the junction's own split, not its verdict (D26): its rows decide the phase.
                 var own=StepPhaseRules.junctionSplit(model,n,enthalpy,solver.molarMass(n),seed.pressure(),engine,checkpoint);
@@ -306,6 +314,26 @@ final class StartSeeds {
         var seeded=flashSeeds(restated,modes,boundaryClosed,seeds,result,checkpoint);
         return new Seeded(seeded.states(),seeded.flashRestated(),restated,minted(graph,restated));
     }
+    /**
+     * Whether the mixture of {@code amounts} and {@code enthalpy} (J) over {@code mass} is so near {@code seed} that its phases are asked
+     * nothing: every compound within {@link #NEAR} of itself, one under {@link #NEAR_TRACE} of the moles aside, and the specific
+     * enthalpy within {@link #NEAR} of itself. The answer only says whether the seed lacks a phase; a settled line asked it for
+     * every fitting in every step, and none of 10,702 answers in 600 s of play named one (batch 2026-12-23-test-world-hydroprocessing). A
+     * phase that so small a move brings is found where the pass checks its phases; where that pass refuses it, the interval's next step asks
+     * ({@link PassiveStepSolver#phaseRefused}).
+     */
+    static boolean near(FluidThermodynamics.State seed,double[] amounts,double mass,double enthalpy) {
+        double held=seed.mass()-seed.solidMoments().mass();if(!(held>0)||!(mass>0))return false;
+        double was=seed.enthalpy()/held,is=enthalpy/mass;if(!(Math.abs(was-is)<=NEAR*Math.max(1,Math.max(Math.abs(was),Math.abs(is)))))return false;
+        double[] own=PhaseLayout.totalAmounts(seed);double total=0;for(double v:own)total+=v;
+        for(int c=0;c<own.length;c++) {
+            double a=own[c]/held,b=amounts[c]/mass;
+            if(!(Math.abs(a-b)<=NEAR*Math.max(a,b)+NEAR_TRACE*total/held))return false;
+        }
+        return true;
+    }
+    /** The relative move of a mixture, and the share of its moles, under which {@link #near} asks no phases. */
+    private static final double NEAR=1e-3,NEAR_TRACE=1e-6;
     /** Marks in {@code stale} node {@code j}, whose state {@link #arrivingPhases} has just changed, and every node it sends to at {@code flows}. */
     private static void moved(PassiveNetwork graph,double[] flows,int j,boolean[] stale) {
         stale[j]=true;
@@ -386,19 +414,21 @@ final class StartSeeds {
         return new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind());
     }
     /**
-     * Whether junction {@code j} of a cold solve is seeded by its stock: its {@code seed} is the balance's restatement
-     * ({@link BalanceStart#balanceStart}), not its own state, and the step's start flows bring it no more than it holds
-     * ({@code heldMass} of the mixture's {@code mass}). The balance states a junction as the mixture of what flows through
+     * Which junctions of a cold solve stand in {@code seeds} as the balance's restatement ({@link BalanceStart#balanceStart}), not as their
+     * own state; null where no balance stated them. The balance states a junction as the mixture of what flows through
      * it; the backward-Euler rows state it as its stock and what arrives, and where the stock outweighs the arrivals the
-     * two differ by the whole stock. The level loop's outlet junction (1 kg of water with 0.15 % of nitrogen, 72 % gas by
-     * volume) stood behind a shut valve; the balance seeded it as the drum's liquid with 1e-7 of its volume as gas, its
-     * rows asked for the stock back, and the Newton crossed to all vapour at every step size (batch
-     * 2026-11-11-aqueous-solvents, FINAL_LANE_FIXES_REVIEW.md section 3). A seed starts a pass and decides nothing.
+     * two differ by the whole stock, so {@link #arrivingPhases} seeds such a junction by its stock. The level loop's outlet junction (1 kg of
+     * water with 0.15 % of nitrogen, 72 % gas by volume) stood behind a shut valve; the balance seeded it as the drum's liquid with 1e-7 of its
+     * volume as gas, its rows asked for the stock back, and the Newton crossed to all vapour at every step size (batch
+     * 2026-11-11-aqueous-solvents, FINAL_LANE_FIXES_REVIEW.md section 3). The same holds where a valve that opens within a solve restarts it
+     * from the balance: fittings of 1.4 kg of wet hydrogen took 1.2 kg of oil, stood on the steady mixture, and no step size had an answer (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 9). A seed starts a pass and decides nothing.
      */
-    private boolean stocked(int j,FluidThermodynamics.State seed,List<FluidThermodynamics.State> seeds,double heldMass,double mass) {
-        var supplyGraph=solver.constants.supplyGraph;
-        return solver.balanceLawFlows!=null&&supplyGraph!=null&&j<supplyGraph.reservoirs().size()&&seed==seeds.get(j)
-                &&seed!=supplyGraph.reservoirs().get(j).state()&&heldMass>=mass-heldMass;
+    private boolean @Nullable [] balanced(List<FluidThermodynamics.State> seeds) {
+        var supplyGraph=solver.constants.supplyGraph;if(solver.balanceLawFlows==null||supplyGraph==null)return null;
+        var result=new boolean[seeds.size()];
+        for(int j=0;j<result.length&&j<supplyGraph.reservoirs().size();j++)result[j]=seeds.get(j)!=supplyGraph.reservoirs().get(j).state();
+        return result;
     }
     /**
      * Decisions D54 and D26: an empty bag's own split of what arrives over a step, the amounts {@code n} with the enthalpy

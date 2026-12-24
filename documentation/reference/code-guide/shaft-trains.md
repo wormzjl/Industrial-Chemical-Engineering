@@ -38,13 +38,13 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
 
 | Class | Role | Lines |
 |---|---|---|
-| [`science/fluid/network/ShaftPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ShaftPlan.java) | A slice input keyed by device identity: `Kind` SPEED (share of rated), DISPLACEMENT, GOVERNOR, FANS, FAILED (0 closes, 1 reopens), BURNERS, FUEL, FLARE, EXHAUST, TRIM, REACTION; `apply(graph, plans)`, `planned` | 213 |
-| [`runtime/fluid/ShaftTrains`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftTrains.java) | The world's trains, `IslandCoordinator.Shafts`: `plans` (at dispatch, reads), `booked` (at commit and replay, records), `decide` (one driver step per train per tick for the trains that booked); `Event` Put, Remove, Configure, Reset, Governor, CreateInput, Hold (at most `MAXIMUM_EVENTS`), `apply` at the tick drain; `held` (a column's member, with its reconstructed duty `Duty.columnPump`), `failures`, `view`, `unitOf`, `driverOf`, `drawnSize`, `forget`, `time()`; `STEAM_K` | 1788 |
+| [`science/fluid/network/ShaftPlan`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ShaftPlan.java) | A slice input keyed by device identity: `Kind` SPEED (share of rated), DISPLACEMENT (m³/s, with the shaft power the frame's motor can give, W, in `second`), GOVERNOR, FANS, FAILED (0 closes, 1 reopens), BURNERS, FUEL, FLARE, EXHAUST, TRIM, REACTION; `apply(graph, plans)`, `planned` | 213 |
+| [`runtime/fluid/ShaftTrains`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftTrains.java) | The world's trains, `IslandCoordinator.Shafts`: `plans` (at dispatch, reads), `booked` (at commit and replay, records), `decide` (one driver step per train per tick for the trains that booked); `Event` Put, Remove, Configure, Reset, Governor, CreateInput, Hold (at most `MAXIMUM_EVENTS`), `apply` at the tick drain; `held` (a column's member, with its reconstructed duty `Duty.columnPump`), `motorPower` and `freed` (what a frame's motor can give it, and whether that frees a stalled one), `failures`, `view`, `unitOf`, `driverOf`, `drawnSize`, `forget`, `time()`; `STEAM_K` | 1788 |
 | [`runtime/fluid/ShaftUnit`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ShaftUnit.java) | A part as saved: id, kind, position, axis, `End`s, fluid device, rated power, design speed, poles, drive, `Settings(running, mode, setPoint, powerLimit, ratio)`, trip; `State(speed, previousSpeed, previousMeasured)` in the topology state; `held`: engine state, in the topology state's held list, never a fact | 90 |
 | [`runtime/fluid/ElectricStores`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ElectricStores.java) | One store per powered unit (motor, generator, air cooler side, induced tower basin): `receive`/`extract` (FE now, nothing wakes), `draw`/`give` (at a train's step), `booked` (fans and in-line movers at commit), `member` (a column's member), the cadence every `CADENCE` ticks (rest booking, restart, facts to the ledger); `fanDraw`, `towerDraw`, `feJoules`; `Settings(joulesPerFE, needPower)` | 756 |
 | [`runtime/fluid/MachineHealth`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/MachineHealth.java) | Health per machine device (a fact only below 1): `faults(control)`, `worn`, `pump(registration)`, `booked`, `cadence`, `plans` (FAILED), `queue`/`apply` (a `Repair`); each device's standing fault and its intensity (state); `status` words; `GAS_RATIO` | 663 |
 | [`runtime/fluid/PrimeMovers`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/PrimeMovers.java) | Driven by `ShaftTrains`, on the server thread: the heat fired from the fuel void's inflow times its LHV (`Burners.perKilogram`), the governor's fuel target and a gas turbine's coil gas; status words | 353 |
-| [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | A running column's members' power: a casing (`ShaftTrains.unitOf`) to its train, with its suction volume flow, an in-line pump to its own store; `undriven` | 78 |
+| [`runtime/fluid/ColumnPower`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/ColumnPower.java) | A running column's members' power: a casing (`ShaftTrains.unitOf`) to its train, with its suction volume flow, an in-line pump to its own store; a vacuum pump books its largest power, a steam ejector none; `undriven` (reflux, pumparound and product pumps, by name) | 93 |
 | [`runtime/fluid/MachineView`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/MachineView.java), [`MachinePresentation`](../../../src/main/java/com/wormzjl/icheme/runtime/fluid/MachinePresentation.java) | One part's page view (status, speed, shaft power, electric power and FE/t, settings, trip, rating, store share and seconds left, governor valve, gearbox ratio, turbine steam, `Coupling`, `Fuel`); sessions: replay on open, the buckets after, one unanswered edit per session | 156, 97 |
 | `world/level/block/ShaftBlock`, `ShaftParts`, `ShaftCommand`, `CreativeMotorBlock` | The `shaft` block (drawn size from the train's torque, `ProcessUnit.shaftPixels`; before its train draws it `ProcessUnit.SHAFT_DEFAULT_SIZE`; no block entity; a creative motor's train draws the torque its machines take at their drawn ends, `ShaftTrains.usersTorque` with `ProcessUnit.drawnTorque`, and its stub the same, `CreativeMotorBlock.SIZE` set by `ShaftHost.resize`); the queued part events; `/icheme shaft` (operators: list, settings, start, stop, reset, ratio); the `creative_motor` block | 81, 166, 101, 88 |
 | `world/level/block/entity/TerminalEnergy` | The FE capability on a structure's terminal cell, every face; consumers receive, a generator extracts | 68 |
@@ -60,7 +60,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    (`ShaftParts`); a removal a `Remove`. They apply at the tick drain (`ShaftTrains.apply`), and only then do trains
    recompile (`ShaftNetwork.compile`). A train is state; its key is its lowest part identity.
 2. At an island's dispatch, `ShaftTrains.plans` gives each driven machine its speed share (from the driver's speed and
-   the gear ratios), a frame its displacement, a governor valve its mass target, a fan unit its limit and a failed
+   the gear ratios), a frame its displacement and the power its motor can give it (`motorPower`: a variable motor's limit at
+   its speed less the train's other loads, an even share at least; 0 with any other driver), a governor valve its mass target, a fan unit its limit and a failed
    machine its closure, in one map per dispatch in a fixed order (fans, burners, prime movers, flares, shares and
    governors, then health). `ShaftPlan.apply` writes them into the graph.
 3. The worker solves every mover on its law. At the commit `booked` records each machine's shaft power and a turbine's
@@ -70,7 +71,8 @@ Paths are relative to `src/main/java/com/wormzjl/icheme/`.
    their gears; `ShaftTrain.step` gives the next speed, trip and status. A motor draws from its store
    (`ElectricStores.draw`; an empty store gives `NO_POWER` and steps again stopped), a generator gives into its own
    (`give`, within `SPEED_WINDOW` of its rated speed). A speed past the deadband, a trip, a start or a reset wakes the
-   driven islands (`IslandCoordinator.shaftsMoved`).
+   driven islands (`IslandCoordinator.shaftsMoved`), and so does a motor that can give a stalled frame more than it had
+   (`freed`). A frame its motor held below its displacement (`Duty.stalled`) makes the status `CURRENT LIMITED`.
 5. On the presentation cadence a resting unit books its last power, a stopped unit whose store holds its restart share
    restarts, a machine at 0 health fails, and the stores' and health facts go to the ledger. Pages and the Drive, Power,
    Suction and Health groups read what was decided; no read solves.
@@ -83,7 +85,8 @@ is its power limit, 0 or less stops it). Every reader of a unit's settings at a 
 mover's fuel `open` at dispatch, and the view's STOPPED word. The Configure edits and the page's settings stay the
 player's own. In `step` an order's target replaces the set point (SPEED: rpm, clamped below by the lowest speed and above
 by `MAXIMUM_RPM` for a variable motor, the design speed for a turbine or a prime mover, else the set speed); a flow or
-pressure order goes through `Duty.flowSpeed` / `pressureSpeed`, the same function as the cached share; an order whose
+pressure order goes through `Duty.flowSpeed` / `pressureSpeed`, the same function as the cached share (a frame's pressure
+through the secant, below); an order whose
 target is not above 0 asks `Motor.LOWEST_SPEED`, stepped down as the shut valve's trim steps it (the unit's own unset
 set flow keeps NO DUTY TARGET). A unit's run in force going from running to stopped, by Configure or by an order
 (`ordered`, from `controlInputsChanged`), takes one path (`ran`): a gas turbine cuts its coil's gas off at that tick
@@ -205,7 +208,9 @@ cables reach (`regulated`, through `host.linked` on its data socket's host: a tu
 the socket, else the unit): none says
 `NO DATA LINK`, several `MULTIPLE DUTIES`. It reads that casing's duty sample, booked at the casing's own commit
 (`booked`: `Run.duty`), and turns the target (the casing's set flow or set pressure, or a controller's order) into a
-speed on the casing's curve (`Duty.flowSpeed`, `pressureSpeed`; Head below), or the shut series valve's trim; no target
+speed on the casing's curve (`Duty.flowSpeed`, `pressureSpeed`; Head below), or the shut series valve's trim. A frame gives
+one flow at any pressure, so its `pressureSpeed` is NaN and its discharge pressure is held by the secant
+(`SpeedControl.regulate`, from `Motor.LOWEST_SPEED` to `REGULATED_TOP`). No target
 says `NO DUTY TARGET`. The speed goes in as `requestedRpm` and the driver is stepped at it (`Driver.atSpeed`, Mode
 SPEED), clamped between `Motor.LOWEST_SPEED` of its design speed and its top (a motor's `MAXIMUM_RPM`, a turbine's design
 speed, a creative motor's set speed), so a turbine's governor asks the steam that speed needs and says `STEAM LIMITED`
@@ -303,4 +308,4 @@ read by `IChemE.joulesPerFE`, `machinesNeedPower`, `stressPerFE`, `wearSettings`
   and a unit's machine page (`MachineNetwork.openUnit`). Readers that use the position only as an identity (`unitAt`,
   the console's Open page's lookup `ConsoleOpens.target`, the ShaftTrains index, the driver sounds, `Displays.rotationSpeed`) keep it.
 
-**Snapshot:** `25dd29823`, 2026-12-21.
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

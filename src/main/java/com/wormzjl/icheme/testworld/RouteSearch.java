@@ -20,17 +20,26 @@ final class RouteSearch {
     private static final Direction[] DIRECTIONS = Direction.values();
     /** A cell's flags: read; a pipe may stand there (in the box, air, no device); a nozzle's pipe block; a device or a nozzle's pipe block. */
     private static final byte READ = 1, OPEN = 2, RESERVED = 4, TAKEN = 8;
+    /** Whether {@link #free} was asked of the cell, and its answer: a search over headings asks a cell once for each way into it. */
+    private static final byte ASKED = 16, FREE = 32;
     /** States per cell: the first pipe's (no heading) and one per direction. */
     private static final int HEADINGS = 7;
 
     private final PlantBuilder plant;
     private final BlockPos from, to;
     private final Set<BlockPos> allowed;
+    /** Whether the line is laid with joints of its own ({@link PlantBuilder#lay}): then its ends, which its caller holds, may stand beside another line's. */
+    private final boolean laid;
     private final int x0, y0, z0, nx, ny, nz, cells;
     private final int[] step = new int[6];
     private final byte[] flags;
 
     RouteSearch(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> allowed) {
+        this(plant, from, to, allowed, false);
+    }
+
+    RouteSearch(PlantBuilder plant, BlockPos from, BlockPos to, Set<BlockPos> allowed, boolean laid) {
+        this.laid = laid;
         this.plant = plant;
         this.from = from;
         this.to = to;
@@ -135,8 +144,14 @@ final class RouteSearch {
     /** {@link PlantBuilder#free(BlockPos, Set)} of a cell of the grid. */
     private boolean free(int cell) {
         int f = flags(cell);
+        if ((f & ASKED) == 0) flags[cell] = (byte) (f |= free(cell, f) ? ASKED | FREE : ASKED);
+        return (f & FREE) != 0;
+    }
+
+    private boolean free(int cell, int f) {
         if ((f & OPEN) == 0) return false;
         if ((f & RESERVED) != 0 && !allowed.contains(position(cell))) return false;
+        if (laid && allowed.contains(position(cell))) return true;
         // An open cell is in the box: its neighbours are on the grid.
         for (int d = 0; d < 6; d++) {
             int n = cell + step[d];
@@ -151,7 +166,7 @@ final class RouteSearch {
         var at = position(cell);
         boolean device = plant.devices.contains(at), reserved = plant.reserved.contains(at);
         f = READ;
-        if (plant.inside(at) && !device && plant.level.getBlockState(at).isAir()) f |= OPEN;
+        if (plant.inside(at) && !device && (!plant.kept.contains(at) || allowed.contains(at)) && plant.level.getBlockState(at).isAir()) f |= OPEN;
         if (reserved) f |= RESERVED;
         if (device || reserved) f |= TAKEN;
         flags[cell] = (byte) f;

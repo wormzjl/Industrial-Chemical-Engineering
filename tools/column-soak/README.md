@@ -4,7 +4,7 @@ Stability soak of the default column test world (owner, 2026-11-18: "do a stabil
 anything's drifting abnormally"). Not a gate; never committed under `src/`.
 
 - `ColumnSoakReviewWorld.java`: a review GameTest (`icheme_review`, batch `review-column-soak`). It builds and starts the
-  plant as `ColumnTestWorldReviewWorld` does (paced start), then runs it unpaced for 24 000 ticks
+  plant as `ColumnTestWorldReviewWorld` does (its sets written once; it comes up by itself), then runs it unpaced for 24 000 ticks
   (20 minutes of game time), held to 20 ticks a second of wall time. Every 100 ticks it writes each island's status, clock and solver counters to
   `soak-islands.csv`, and each non-pipe device's status, pressure, temperature, mass, flow, level and heat to
   `soak-devices.csv`, both in the game directory (`run/review-world/`). It only reads.
@@ -32,7 +32,7 @@ anything's drifting abnormally"). Not a gate; never committed under `src/`.
 
 - `ColumnTestWorldReviewWorld.java`: the column test world's preset path without a client (batch
   `review-column-test-world`, moved out of `src/fluidGameTest` on 2026-12-06). It loads the preset, builds the plant through
-  `ColumnTestWorld.build`, runs the preset's paced start to its end, then reviews 1 600 ticks: the charge and wash pumps
+  `ColumnTestWorld.build`, waits until the plant is up by its own controls, then reviews 1 600 ticks: the charge and wash pumps
   hold their discharge targets, the desalter takes its wash water and the column's feed still carries the charge. It logs
   `review_operation` lines. Run it the same way as the soak, with `-PreviewBatch=review-column-test-world` and its own
   file copied in and removed after.
@@ -60,6 +60,22 @@ python -I tools/column-soak/compare.py tmp/bench/before tmp/bench/after tmp/benc
 
 `from` is the log's "column_soak started", `to` 300 s later. `-Dunder=Class.method` keeps the stacks that hold a method.
 
+## The reaction test world
+
+`ReactionSoakReviewWorld.java` (batch `review-reaction-soak`) soaks the units of the reaction test world, built and set as the world does, from when each has reached its marks by itself. It uses the column soak's sampler: copy both files in,
+and remove both after. `-PbenchUnits=U-300,U-400` runs those units alone; without it all three.
+
+```
+cp tools/column-soak/ColumnSoakReviewWorld.java tools/column-soak/ReactionSoakReviewWorld.java src/fluidGameTest/java/com/wormzjl/icheme/fluid/gametest/
+./gradlew runReviewWorldServer -I tools/column-soak/profile.gradle -PbenchDir=tmp/bench/u300 -PbenchTicks=12000 -PbenchClock=false -PbenchUnits=U-300 -PreviewBatch=review-reaction-soak --max-workers=4 > tmp/bench/u300.log
+```
+
+`soak-islands.csv` ends with `awake_for`: why the network was not at rest when it was last compared (`certificationRefusal`). `python -I tools/column-soak/awake.py <dir>...` prints each network's share at
+rest per 12,000 ticks and its three commonest reasons.
+
+`soak-cost.csv` has each network's solves, replays and processor time over the soak. `soak-beat.csv` has how long the server thread is in the tick's listeners, the mod's engine among them, by the tick's place in
+the units' cycle of 100 ticks: run it with the clock (`-PbenchClock=true`), so that the solves come back as they do in play.
+
 ## Unloaded plant review
 
 The unloaded save review uses a fresh, disposable game directory. Put a copy of the two-heater save in its `world/` subdirectory and run the command below from the worktree. The review prepares spawn outside the plant, checks both creative sources, the heater nodes and the column shell every tick, changes the column condenser set point by 0.01 K, and checks for an accepted table and actual FE receipts during 6,000 ticks.
@@ -82,3 +98,4 @@ The five follow-up fixes have an isolated review group, `-PreviewBatch=chunk-dep
 - 2026-12-03: control system batch, brief 24: length setting, `soak-control.csv`, first-hold capture, stopped-start diagnostics and `continueStopped`. Proof run (2400 ticks, `continueStopped`, the batch branch at c13ed3c79 with this thread's perfs 1 to 10): all six files written, 336 island rows all STEADY, no hold; `soak-control.csv` header only (no controllers in the test world yet). The start stops at DRIVE: two charge-pump motors register at an origin cell that is air, so their data ports never bind (sent to the main thread).
 - 2026-12-23: codebase optimization batch: `profile.gradle`, `JfrInclusive.java`, `histogram.sh` and `compare.py` (section "Profile").
 - 2026-12-23: engine rest rhythm batch: the vacuum unit, `soak-vacuum.csv`, the settings `vacuum` and `clock` (`-PbenchClock=false` with `profile.gradle`).
+- 2026-12-24: test world hydroprocessing batch: `ReactionSoakReviewWorld.java` and the setting `units` (`-PbenchUnits`); the column `awake_for` of `soak-islands.csv` and `awake.py`; `soak-cost.csv` and `soak-beat.csv`.

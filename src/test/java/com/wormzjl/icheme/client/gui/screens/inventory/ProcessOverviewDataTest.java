@@ -97,6 +97,17 @@ class ProcessOverviewDataTest {
         assertTrue(waiting.stream().noneMatch(OverviewSample::sampled));
     }
 
+    @Test
+    void aGasPurifierShowsItsThreeWorkingNozzlesAndNoOther() {
+        var shape = com.wormzjl.icheme.testworld.HydroResidueUnit.SIZED.shape(com.wormzjl.icheme.testworld.HydroResidueUnit.PURIFIER);
+        var overview = ProcessOverviewData.of(new com.wormzjl.icheme.world.level.block.EquipmentStructure.Vessel(net.minecraft.core.BlockPos.ZERO, shape), net.minecraft.core.BlockPos.ZERO).view(null, null, null, Double.NaN, KEYS, KEYS);
+        assertEquals(Kind.PURIFIER, overview.figure().kind());
+        var ports = overview.figure().ports();
+        assertEquals(java.util.Set.of("vessel.role.feed", "vessel.role.product", "purifier.off_gas"), ports.stream().map(p -> p.label()).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(List.of("vessel.role.feed"), ports.stream().filter(p -> p.inlet()).map(p -> p.label()).toList());
+        assertEquals(3, ports.size());
+    }
+
     private static PipeTransfer.Stream vapor(double mass, double moles) {
         return new PipeTransfer.Stream(mass, new double[][]{{0}, {0}, {moles}}, new double[]{0, 0, moles * .01});
     }

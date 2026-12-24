@@ -171,6 +171,7 @@ class FluidFactsCompatTest {
         gridSeamLanes(world);
         boilerUnit(world);
         reactorUnit(world);
+        purifierUnit(world);
         world.runTo(world.ledger.onlineTick()+20);return world;
     }
     /** A rack lane's position: a lane number that is not a running column's port ({@code PORT_LANE}), seam lanes 16 and 17 included. */
@@ -279,6 +280,33 @@ class FluidFactsCompatTest {
                 .with(ReactorCut.Nozzle.QUENCH,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(quench,3.9e5),none,null))
                 .with(ReactorCut.Nozzle.EFFLUENT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(out,-1.1e6),none,null));
         world.ledger.reactor(unit);
+    }
+    /** A gas purifier (facts schema 37 appended, batch 2026-12-23-test-world-hydroprocessing, PG): its set pressure and its three accounts. The image {@code schema-37-purifiers} holds it. */
+    private static void purifierUnit(EventPathWorld world) {
+        var node=new PhysicalFluidTopology.Position(EventPathWorld.DIM,0,64,-160);
+        var faces=List.of(Direction.SOUTH,Direction.NORTH,Direction.EAST);
+        var ports=new ArrayList<PhysicalFluidTopology.Port>();
+        for(var n:PurifierCut.Nozzle.values())ports.add(new PhysicalFluidTopology.Port(node,faces.get(n.ordinal()),n.port()));
+        long id=world.placePurifier(node,ports,ReactorWorldClosureTest.SHELL,145.5e5);
+        world.runTo(world.ledger.onlineTick()+20);
+        var list=world.model.components();int h2=list.indexOf("Hydrogen"),h2s=list.indexOf("HydrogenSulfide");
+        double[] feed=new double[list.size()],product=new double[list.size()],offGas=new double[list.size()];
+        feed[h2]=900;feed[h2s]=20;product[h2]=850;product[h2s]=.02;offGas[h2]=9.5;offGas[h2s]=19;
+        var none=com.wormzjl.icheme.science.fluid.state.SolidInventory.EMPTY;
+        world.ledger.purifier(PurifierUnit.empty(id,list.size())
+                .with(PurifierCut.Nozzle.FEED,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(feed,1.5e5),none,null))
+                .with(PurifierCut.Nozzle.PRODUCT,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(product,5.5e5),none,null))
+                .with(PurifierCut.Nozzle.REGENERATION_OUTLET,new DesalterUnit.Held(new com.wormzjl.icheme.science.plant.column.ColumnCycle.Account(offGas,-3.8e5),none,null)));
+    }
+    /** The gas purifiers: by unit, its product's set pressure, then each account in nozzle order, its moles and energy. */
+    private static String purifiers(WorldTopologyLedger.Snapshot world) {
+        var text=new StringBuilder();
+        for(var e:new TreeMap<>(world.purifiers()).entrySet()) {
+            if(text.length()>0)text.append(';');
+            text.append(e.getKey()).append('=').append(world.active().get(e.getKey()).spec().purifier().productSet());
+            for(var h:e.getValue().accounts())text.append('|').append(Arrays.toString(h.account().moles())).append('@').append(h.account().energy()).append(h.tags()==null?"":h.tags().totals().toString());
+        }
+        return text.toString();
     }
     /**
      * The trickle-bed reactors (facts schema 37 appended, W2.8): by unit, its facts (diameter, zone heights, quench
@@ -1527,7 +1555,7 @@ class FluidFactsCompatTest {
 
     private static final Path CORPUS=Path.of("src/test/resources/compat/fluid");
     /** The newest corpus image: this build's facts schema with every section and name appended to it so far (a column's product pumps, last). */
-    private static final String NEWEST="schema-37-product-pumps";
+    private static final String NEWEST="schema-37-purifiers";
     /** A package label for hand-written facts rows. */
     private static final String CORPUS_PACKAGE="icheme:tjl20_methane_nitrogen";
     /** A batch still's facts (schema 16) survive an exact load and a facts-only rebuild, every field as saved. */
@@ -1806,7 +1834,8 @@ class FluidFactsCompatTest {
      * trickle-bed reactor, its facts, its zones' catalyst and its four accounts (batch 2026-12-11-catalyst-trickle-bed, W2.8),
      * every image before it none; {@code schema-37-reduced} a zone's catalyst with a reduced share (final review FR-15), every
      * image before it a share of 0; {@code schema-37-product-pumps} a column's pumps on its products (batch
-     * 2026-12-22-test-world-vacuum-unit), every image before it none.
+     * 2026-12-22-test-world-vacuum-unit), every image before it none; {@code schema-37-purifiers} a gas purifier, its set pressure and
+     * its three accounts (batch 2026-12-23-test-world-hydroprocessing, PG), every image before it none.
      */
     @Test void everyCorpusImageRebuildsFromItsFactsToItsRecordedTotals() throws IOException {
         assertTrue(NEWEST.equals("schema-"+FluidFacts.SCHEMA)||NEWEST.startsWith("schema-"+FluidFacts.SCHEMA+"-"),"the newest corpus image "+NEWEST+" is of facts schema "+FluidFacts.SCHEMA);
@@ -1855,6 +1884,7 @@ class FluidFactsCompatTest {
                 // An image written before the reactors (batch 2026-12-11-catalyst-trickle-bed, W2.8) reads no reactor unit.
                 assertEquals(expected.getProperty("reactors",""),reactors(ledger),folder+": reactor units");
                 // An image written before the buffers section (control system brief 18) reads no buffer unit.
+                assertEquals(expected.getProperty("purifiers",""),purifiers(ledger),folder+": gas purifiers");
                 assertEquals(expected.getProperty("buffers",""),buffers(ledger),folder+": buffer units");
                 // An image written before the boilers section (steam generation batch, WP3) reads no boiler unit.
                 // An image written before the boiler's one pressure (0.43.2, S1) names the delivery setting the spec no longer has.
@@ -1904,6 +1934,7 @@ class FluidFactsCompatTest {
         props.setProperty("demisters",Long.toString(demisters(loaded.world().orElseThrow())));
         props.setProperty("desalters",desalters(loaded.world().orElseThrow()));
         props.setProperty("reactors",reactors(loaded.world().orElseThrow()));
+        props.setProperty("purifiers",purifiers(loaded.world().orElseThrow()));
         props.setProperty("buffers",buffers(loaded.world().orElseThrow()));
         props.setProperty("boilers",boilers(loaded.world().orElseThrow()));
         props.setProperty("internals",internals(loaded.world().orElseThrow()));

@@ -36,18 +36,18 @@ Paths under `src/main/java/com/wormzjl/icheme/`. Lines at the snapshot.
 |---|---|---|
 | **`science/fluid/network/`** (Minecraft-free) | | |
 | [`HeatLaw`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatLaw.java) | Sealed: `heat(curve, inlet, massFlow)` (W into the stream), `coldest`, `hottest` (the span the donor's curve covers), `films`, `shape()` (the facts that shape the equations, part of the connection's identity); a fired coil's step heat at the outlet's pressure and for its fitting (the nine-argument `heat`) | 54 |
-| [`HeatSide`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatSide.java) | An exchanger side or a kettle's tubes: facts `area`, `films`, `partner`, `control`; slice inputs `wall` (K per cell, in a forward flow's order), `bypass`, `giveBack` (J/kg on the whole flow), `active` (the sit-out), `limit`; `conductance`, the unit's UA as last planned, a reading outside `equals` (`withConductance`) | 96 |
+| [`HeatSide`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatSide.java) | An exchanger side or a kettle's tubes: facts `area`, `films`, `partner`, `control`; slice inputs `wall` (K per cell, in a forward flow's order), `bypass`, `giveBack` (J/kg on the whole flow) and its `bound` (K, the temperature it may bring the outlet to at most, 0 for none; `withGiveBack`), `active` (the sit-out), `limit`; `returnedTo` (what a flow gets of the give-back); `conductance`, the unit's UA as last planned, a reading outside `equals` (`withConductance`) | 118 |
 | [`AirCooled`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/AirCooled.java) | An air cooler's process side against air at a constant temperature; `Air` (per m² of face: bare tube, fin film, air capacity rate, `natural` draught share); `draught` (0 louvers shut, `natural` fans still, 1 full fans), `fans()`, `louvers()`, `fanLimit` (the most of full speed its fans may turn this slice), `planned`; `Air.films(draught)` the process films with the air as their `Films.Outer`; `conductance`, the bank's UA as last planned, a reading outside `equals`, and `conductance(curve, inlet, massFlow)` over `PIECES` pieces | 197 |
-| [`FiredCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/FiredCoil.java) | A fired heater's radiant coil: `setTemperature`, `duty`, `firing` (β), `limit` (the share its burners can fire), `partner`, `reaction` (a hot coil's cracking heat, J/kg: the cuts' and the light compounds' gas steps'); `planned`, `headroom` (the duty over the stream's start demand), `setEnthalpy` (h_set on the outlet-pressure parabola); `unplanned` (full firing where the limit allows any heat, none at limit 0, for a step whose stream's curve is not known) | 126 |
+| [`FiredCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/FiredCoil.java) | A fired heater's radiant coil: `setTemperature`, `duty`, `firing` (β), `limit` (the share its burners can fire), `partner`, `reaction` (a hot coil's cracking heat, J/kg: the cuts' and the light compounds' gas steps'; above 0 where the gas steps run back, and the coil then fires that much less); `planned`, `headroom` (the duty over the stream's start demand), `setEnthalpy` (h_set on the outlet-pressure parabola); `unplanned` (full firing where the limit allows any heat, none at limit 0, for a step whose stream's curve is not known) | 126 |
 | [`ConvectionCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ConvectionCoil.java) | The convection coil: counterflow against the flue gas leaving the radiant box; `conductance`, `radiant`, `flue`; `FLAME`, `BRIDGEWALL`, `flueOf(radiantHeat)`, `stackTemperature` | 61 |
 | [`ExhaustCoil`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExhaustCoil.java) | A gas turbine's steam coil, designed to its pinch: `APPROACH`, `PINCH`, `COLD` | 67 |
-| [`HeatCurve`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatCurve.java) | One stream's h-T-film curve, fixed for a step: `sample`, `of`, `march` (exact per segment), `temperatureAt`, `enthalpyAt` (a plateau's vapour end), `lowestEnthalpyAt` (its liquid end), `temperatureSlope`, `withFilms`, `liquidLikeWeight`, `liquidResistance(mu, k, cp)`, `liquidResistance(knot)`, `waterConductivity`, `oilConductivity`; `Films` (`DEFAULT`, `at(x, w)`, `at(x, w, resistance)`, `fouled`, `deposit` (what `fouled` added), `clean`, `withOuter`, `Outer`, `wallLiquid`); `LIQUID_UNTIL`, `GAS_FROM`, `FILM_GAS_UNTIL`, `FILM_LIQUID_FROM`, `BOUNDARY_KELVIN`, `CHORD_KELVIN`, `VISCOUS_REFERENCE`, `CONDUCTIVITY_REFERENCE`, `HEAT_CAPACITY_REFERENCE` and their exponents, `LIQUID_RESISTANCE_MOST`, `OIL_CONDUCTIVITY_FLOOR` | 536 |
-| [`ExchangerRelay`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExchangerRelay.java) | The relay as pure functions: `Partner` (the other side as read, or a kettle's pool as a `Bath`; `model`, `withModel`), `Read` (`NONE`, `column`, `heating`, `withOperation`, `gives`), `Operation` (`bypass`, `feed`, `column`), `plan`, `wall`, `planPool`, `bathWall`, `capacityRate`, `TOLERANCE`; `Conductance` (`ua`, `clean`, `DEADBAND`, `same`), `conductance` (two streams, or tubes against a `Bath`), `cellFilms`; `mixing` (a fitted bypass's share, `Mixing`, `MIXING_FLOOR`) | 549 |
+| [`HeatCurve`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatCurve.java) | One stream's h-T-film curve, fixed for a pass: `sample`, `of`, `march` (exact per segment), `temperatureAt`, `enthalpyAt` (a plateau's vapour end), `lowestEnthalpyAt` (its liquid end), `temperatureSlope`, `withFilms`, `liquidLikeWeight`, `liquidResistance(mu, k, cp)`, `liquidResistance(knot)`, `waterConductivity`, `oilConductivity`; `Films` (`DEFAULT`, `at(x, w)`, `at(x, w, resistance)`, `fouled`, `deposit` (what `fouled` added), `clean`, `withOuter`, `Outer`, `wallLiquid`); `LIQUID_UNTIL`, `GAS_FROM`, `FILM_GAS_UNTIL`, `FILM_LIQUID_FROM`, `BOUNDARY_KELVIN`, `CHORD_KELVIN`, `VISCOUS_REFERENCE`, `CONDUCTIVITY_REFERENCE`, `HEAT_CAPACITY_REFERENCE` and their exponents, `LIQUID_RESISTANCE_MOST`, `OIL_CONDUCTIVITY_FLOOR` | 574 |
+| [`ExchangerRelay`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/ExchangerRelay.java) | The relay as pure functions: `Partner` (the other side as read, or a kettle's pool as a `Bath`; `model`, `withModel`), `Read` (`NONE`, `column`, `heating`, `withOperation`, `gives`), `Operation` (`bypass`, `feed`, `column`), `plan`, `wall`, `planPool`, `bathWall`, `capacityRate`, `TOLERANCE`; `Conductance` (`ua`, `clean`, `DEADBAND`, `same`), `conductance` (two streams, or tubes against a `Bath`), `cellFilms`; `mixing` (a fitted bypass's share, `Mixing`, `MIXING_FLOOR`) | 555 |
 | [`CrossflowHeat`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/CrossflowHeat.java), [`HeatRouting`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatRouting.java) | A two-pass tube bundle against a shell mixed between crossflow rows, on the relay's wall solver; the routings `SERIES`, `TWO_PASS_TUBES`, `MIXED_CROSSFLOW` (`grid`) | 123, 112 |
 | [`HeatControl`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/HeatControl.java) | The built-in controller: `Target` MANUAL, OUTLET_TEMPERATURE; `value`, `lowLimit`, `manual`; `Limit` NONE, LOWEST, HIGHEST, LOW_LIMIT; `setting` (an Illinois root on the side's own law) | 82 |
 | [`Pool`](../../../src/main/java/com/wormzjl/icheme/science/fluid/network/Pool.java) | A kettle's pool on its vessel's `Inventory`: facts `id`, `partner`, `area`, the bundle's `bottom` (0.05 Ds over the shell's bottom, `HeatSides.kettleBundleBottom`) and diameter; slice inputs `wall`, `giveBack` (W), `active`; `wetted`, `film`, `heat` | 128 |
 | **`science/equipment/`** | | |
-| [`HeatSides`](../../../src/main/java/com/wormzjl/icheme/science/equipment/HeatSides.java) | `Unit` EXCHANGER, KETTLE, AIR_COOLER, FIRED_HEATER, PRIME_MOVER; `Side` TUBE, SHELL, PROCESS, CONVECTION, RADIANT, EXHAUST; `unit(kind)`, `of(shape)` (each side's nozzle roles, surface and passage, in registration order), `pool(kind)`, `kettleBundle`, `kettleShell`, `heatSide(...)`, `coilDuty`, `airFilms`, `fanPower`, `airCoolerSurface`; `AIR`, `AIR_TEMPERATURE`, `EXCHANGER_CELLS`, `CONVECTION_U`, `NATURAL_DRAUGHT`; the cooling utilities the column and the simulator share: `AIR_SPLIT_TEMPERATURE`, `airSplit`, `TOWER_WATER_TEMPERATURE`, `WATER_RANGE`, `WATER_APPROACH`, `coolingWaterOutlet`; `KETTLE_APPROACH` (20 K, the design approach the simulator sizes a pumparound's kettle in steam service on; the world's take uses `WATER_APPROACH`, [column-run.md](column-run.md)) | 272 |
+| [`HeatSides`](../../../src/main/java/com/wormzjl/icheme/science/equipment/HeatSides.java) | `Unit` EXCHANGER, KETTLE, AIR_COOLER, FIRED_HEATER, PRIME_MOVER; `Side` TUBE, SHELL, PROCESS, CONVECTION, RADIANT, EXHAUST; `unit(kind)`, `of(shape)` (each side's nozzle roles, surface and passage, in registration order), `pool(kind)`, `kettleBundle`, `kettleShell`, `heatSide(...)`, `coilDuty`, `airFilms`, `fanPower`, `airCoolerSurface`; `AIR`, `AIR_TEMPERATURE`, `EXCHANGER_CELLS`, `CONVECTION_U`, `NATURAL_DRAUGHT`; the cooling utilities the column and the simulator share: `AIR_SPLIT_TEMPERATURE`, `airSplit`, `TOWER_WATER_TEMPERATURE`, `WATER_RANGE`, `WATER_APPROACH`, `coolingWaterOutlet`; `KETTLE_APPROACH` (20 K, the design approach the simulator sizes a pumparound's kettle in steam service on; the world's take uses `WATER_APPROACH`, [column-run.md](column-run.md)) | 289 |
 | [`ExchangerType`](../../../src/main/java/com/wormzjl/icheme/science/equipment/ExchangerType.java) | The exchanger configuration catalog (`CATALOG`: `STANDARD`, `CROSSFLOW`), saved by name: `key`, `cells`, `routing(side)`, `Layout`, `tubePassage`, `shellPassage` | 71 |
 
 ## Main flow
@@ -61,7 +61,9 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
 2. **Slice plan** (worker, once per interval, `PassiveStepSolver.couple`): `ExchangerRelay.plan` gives the side its
    wall, bypass, give-back and active share; `planPool` the pool's wall; each convection coil its flue from
    `Read.heatRate`; each complete side its valve's target. Both curves (`HeatCurve.sample`) span both inlets, 10 K
-   beyond, each at its own stream's pressure. A side without a read gets a flat wall at its own temperature and moves no
+   beyond on a 5 K grid (`SPAN_GRID`), each at its own stream's pressure; a column side's curve also spans its ceiling or floor; the two islands of an exchanger share them
+   (`SharedCurves`, kept as long as the committed state they were sampled on), and the step reads the side's heat on the
+   curve its wall was planned on. A side without a read gets a flat wall at its own temperature and moves no
    heat.
 3. **Step plan** (worker, every step, `PassiveStepSolver.plan`): `FiredCoil.planned` (firing), `AirCooled.planned`
    (draught), `ConvectionCoil.flueOf` of the radiant coil's planned heat in the same island; from the last accepted
@@ -70,7 +72,10 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
    (`StepEquations.sideHeat`, on the donor end's curve `sideCurve`). A curve is never sampled inside a residual or a
    Jacobian: an evaluation that reaches an end without a kept curve (`heldCurves`, `curveKept`) reads zero there, is
    discarded, the end is sampled between evaluations, and the evaluation is done again from the same point
-   (`evaluating`, `evaluated`). A pool's heat enters its vessel's energy row on the step's start state
+   (`evaluating`, `evaluated`). Where a converged pass leaves the donor with another composition than its curve's (a mass
+   share moved by over 1e-4, and the curve reads the temperature over 0.1 K further off), the curve is sampled on the new
+   state and the pass solved again (`resampledDonors`), at most `DONOR_SAMPLES` (3) times; then the step is refused. A pool's
+   heat enters its vessel's energy row on the step's start state
    (`poolHeat`), and its boil-up (`boilUp`) counts as gas the vessel's ports may draw within the step.
 5. **Booking**: `ConservativeTransport` books each side's heat (`EdgeHeat`) into the receiver and as a `HEAT` boundary at
    the connection id, a pool's at its key (`bookedHeat` samples a missing end first).
@@ -93,7 +98,7 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
 
   | Law | Heat (W into the stream) | Slice inputs, planned by |
   |---|---|---|
-  | `HeatSide` | (1 − bypass) \|ṁ\| marched through the cells against the wall on the donor's curve, times `active`, plus \|ṁ\| · giveBack | wall, bypass, give-back, active, limit: per slice (`ExchangerRelay.plan`) |
+  | `HeatSide` | (1 − bypass) \|ṁ\| marched through the cells against the wall on the donor's curve, times `active`, plus \|ṁ\| · the give-back as far as its bound allows (`returned`) | wall, bypass, give-back and its bound, active, limit: per slice (`ExchangerRelay.plan`) |
   | `AirCooled` | one march against air at `AIR_TEMPERATURE` over the bare surface with `Air.films(draught)`; 0 with the louvers shut | draught and limit: per step (`AirCooled.planned`); `fanLimit` 0 when its store is empty, so an unpowered bank falls to natural draught |
   | `FiredCoil` | β · \|ṁ\| · (h_set − h_in − q), q the slice's `reaction` (0 but on a hot coil), h_set = `curve.enthalpyAt(T_set)` moved along the outlet's pressure in the step (the curve's parabola); into a sized junction β · max(0, \|ṁ\| rise + clamp((\|ṁ\|/In)(m_J/dt)(h_set − h_J), −\|ṁ\| rise, min(\|ṁ\| rise, headroom))), headroom the duty less the stream's start demand; at most its duty at its limit as planned, plus the stream's own change in the step | β per step: 1 within the duty, duty/demand beyond it, 0 at or above the set point or with the burners out; never below 0 (burners never cool a stream that arrives above the set point) |
   | `ConvectionCoil` | counterflow ε C_min (T_bw − T_in) over UA = `CONVECTION_U` × bare tube; the stream's mean capacity rate from its inlet to the bridgewall | flue C_g = Q_r/(T_flame − T_bw): per step from the radiant coil in the same island, else per slice from `Read.heatRate` |
@@ -111,19 +116,20 @@ One coupled exchanger side in one slice (the engine side is in [heat-units.md](h
   the first sweep moves by less than the tolerance is kept unchanged, so a steady side plans the same wall and its
   island can certify.
 - **A still or stopped partner** gives an active share of 0: the side's cells move nothing and it keeps its wall. A side
-  whose own flow is unknown or still gets a wall at the partner's inlet.
+  whose own flow is unknown (its network just rebuilt) or still keeps its last wall, held between the two inlet temperatures. An edit
+  rebuilds the law, and `RanPlans.mint` gives it its last wall, on which it also fills the lines behind it.
 - **The partner's contents**: `Partner.particles` is its donor node's particle vector on the partner's model
   (`ExchangerCoupling.stream`), so both islands rate one exchanger on the same liquid films; a short-built `Partner` and a
   pool read the default (`particlesOn`). A vector moved by more than 1 % wakes the certified reader as a moved temperature
   does (`ExchangerCoupling.moved`).
 - **The give-back**: the side's share of the transit due, W_own Δt_own/(W_own Δt_own + W_other Δt_other), W the capacity
   rate through the cells (`capacityRate`: ṁ Δh/ΔT, or the curve's slope at the inlet; unbounded on a plateau, which then
-  takes it all), an enthalpy shift on the whole flow, scaled so the outlet at the slice start stays between the two inlet
-  temperatures; the rest stays in transit. A side without flow takes none. A kettle's tubes take none: the pool takes
+  takes it all), an enthalpy shift on the whole flow. The side bounds it itself at every flow and inlet of the slice
+  (`HeatSide.returned`): its outlet stays between its own inlet and `bound`, the other side's inlet temperature as read;
+  the rest stays in transit. A side without flow takes none. A kettle's tubes take none: the pool takes
   all of it.
 - **A running column's reads.** `Read.column(due, seconds, ceiling, heatRate)` (a read with no partner and `ceiling` above
-  0): no cell moves; the give-back is all the heat owed over the slice, scaled so the outlet stays at or below the
-  ceiling. `Read.heating(due, seconds, floor, heatRate)`: the heat the side owes the column (negative), the outlet's
+  0): no cell moves; the give-back is all the heat owed over the slice, its `bound` the ceiling. `Read.heating(due, seconds, floor, heatRate)`: the heat the side owes the column (negative), the outlet's
   floor in the ceiling's place; `gives()` says which ([column-run.md](column-run.md)).
 - **Crossflow** (`ExchangerType.CROSSFLOW`): `TWO_PASS_TUBES` against `MIXED_CROSSFLOW` on the 8 × 8 wall grid (shell flow
   mixes along the bundle between transverse rows; tubes traverse two passes, mixing in the return header). It reuses the
@@ -216,7 +222,7 @@ The laws' facts are a heat unit's registration facts; their slice inputs and the
 |---|---|---|
 | A curve, films, the march, a plateau's ends | `HeatCurve` | `HeatCurveTest` (the kernel against the analytic exponential and latent knots; a film step; a pure condensing stream against water; the boundary's resolution bounds the condensing march); `LiquidFilmTest` (the liquid film of viscosity, conductivity and heat capacity); `FoulingEffectTest` (a deposit's films and passage) |
 | An exchanger side's heat, bypass, reversal, zero flow, a boiling junction | `HeatSide`, `StepEquations.sideHeat`, `bookedHeat`, `ConservativeTransport` | `HeatSideNetworkTest` |
-| The wall, the give-back, the plan, the column's reads | `ExchangerRelay` | `ExchangerRelayTest` (`aColumnsHeatingSideGivesItsDueDownToTheFloor`, `aBathWhoseFilmHoldsAScaleMovesLessHeatByItsSeriesResistance`) |
+| The wall, the give-back, the plan, the column's reads | `ExchangerRelay` | `ExchangerRelayTest` (`aColumnsHeatingSideGivesItsDueDownToTheFloor`, `aBathWhoseFilmHoldsAScaleMovesLessHeatByItsSeriesResistance`, `theHeatInTransitNeverTakesAnOutletPastTheOtherStream`) |
 | The unit's UA | `ExchangerRelay.Conductance`, `AirCooled.conductance` | `ConductanceTest` |
 | The controller | `HeatControl` | `HeatControlTest` |
 | A fired heater's coils, the steam coil | `FiredCoil`, `ConvectionCoil`, `ExhaustCoil` | `FiredCoilTest`, `FiredCoilOutletTest`, `ConvectionCoilTest`, `ExhaustCoilTest` |
@@ -234,4 +240,4 @@ The laws' facts are a heat unit's registration facts; their slice inputs and the
 - The air is a constant 25 °C (no weather, biome or altitude).
 - The curve's extension past its end knots raises no notice: the property models' own data-range notices do.
 
-**Snapshot:** `9a9fd2ca2`, 2026-12-10. Codebase optimization (batch 2026-12-23): `5749c83c6`, 2026-12-23.
+**Snapshot:** `20634e7b2`, 2026-12-25 (batch 2026-12-23-test-world-hydroprocessing).

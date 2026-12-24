@@ -97,7 +97,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * positive. A junction is sized wherever it is given a state: when its island is minted ({@link #mintJunctions}), when a
      * replacement of one structure carries it ({@link #withJunctionStates}), and at a solve's entry for a graph built
      * directly. Between those its buffer's mass stays exactly m_J (the mass pin of {@code ConservativeTransport.reconstruct};
-     * a later density only changes the mixing lag), and nothing is booked at a sizing (owner decision D46). A placeholder's
+     * a later density only changes the mixing lag, but for a lighter fluid that replaces what it holds, {@link PhaseActiveSet#full}), and nothing is booked at a sizing (owner decision D46). A placeholder's
      * take is sized here too: a take is a mint (owner, 2026-11-29), booked at the fitting and charged to no source
      * ({@code StartSeeds.minted}). A graph with no unsized junction is returned unchanged.
      */
@@ -120,6 +120,9 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
      * before, it kept that fluid as its guess, and in a dead end nothing washed it out (hold-fuzz seed 156: 5.85 kg of the
      * generator's crude above a flow valve, its column flipping on the valve's line, held the island). Its take, when
      * something first reaches it, is a mint booked at the fitting ({@code StartSeeds.minted}).
+     *
+     * <p>What the balance's flows bring a junction they bring with its contents, its sulfur, nitrogen and salts
+     * ({@link TagTransport#minted}; fault 15 of batch 2026-12-23-test-world-hydroprocessing).
      */
     public static PassiveNetwork mintJunctions(PassiveNetwork graph,FluidThermodynamics model) {
         for(var node:graph.reservoirs)if(unsized(node)) {
@@ -130,7 +133,7 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
                 if(marked==null)marked=new ArrayList<>(sized.reservoirs);
                 var n=sized.reservoirs.get(i);marked.set(i,new Reservoir(n.id(),n.elevation(),n.state(),n.kind(),n.inventory().withPlaceholder(true)));
             }
-            return marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers);
+            return TagTransport.minted(model,graph,marked==null?sized:new PassiveNetwork(marked,sized.pipes,sized.scheduledTransfers),mint.flows(),mint.shut());
         }
         return graph;
     }
@@ -204,6 +207,14 @@ public record PassiveNetwork(List<Reservoir> reservoirs,List<Pipe> pipes,List<Sc
         }
         return tagged==null?sized:new PassiveNetwork(tagged,sized.pipes,sized.scheduledTransfers);
     }
+    /** Per node, the area, m2, of its largest connection, a heat side's apart: the one a fitting's buffer is sized on; 0 where it has none. */
+    static double[] fittingAreas(PassiveNetwork graph) {
+        var areas=new double[graph.reservoirs.size()];
+        for(var pipe:graph.pipes)if(pipe.heat()==null){double area=pipe.minimumArea();areas[pipe.first]=Math.max(areas[pipe.first],area);areas[pipe.second]=Math.max(areas[pipe.second],area);}
+        return areas;
+    }
+    /** The volume, m3, the buffer of a fitting of {@code area} stands for: {@link PassiveStepSolver#HOLDUP_TAU} of it at the velocity cap. */
+    static double fittingVolume(double area,FluidThermodynamics model){return PassiveStepSolver.holdupTau(model.time())*area*model.velocityCap();}
     private static PassiveNetwork sizeJunctionHoldups(PassiveNetwork graph,FluidThermodynamics model,List<FluidThermodynamics.State> starts) {
         List<Reservoir> sized=null;
         for(int i=0;i<graph.reservoirs.size();i++) {

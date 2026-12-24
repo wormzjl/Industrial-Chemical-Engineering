@@ -3,6 +3,7 @@ package com.wormzjl.icheme.science.plant.column;
 import com.wormzjl.icheme.science.plant.column.ColumnCycle.Account;
 import com.wormzjl.icheme.science.column.v3.V3ColumnCalculator;
 import com.wormzjl.icheme.science.column.v3.V3ColumnInput;
+import com.wormzjl.icheme.science.column.v3.V3ColumnOutcome;
 import com.wormzjl.icheme.science.column.v3.V3ColumnPresets;
 import com.wormzjl.icheme.science.column.v3.V3PumparoundSpec;
 import com.wormzjl.icheme.science.equipment.ColumnComponents;
@@ -852,5 +853,105 @@ class ColumnSolveTest {
         assertEquals(new ColumnSolve.Solid(model.components().get(m - 1), "icheme:crystal_ice_ih"), ColumnSolve.frozen(model, 260, 101325, water, cold, none));
         double warm = model.flashTP(300, 101325, water.clone(), none).enthalpy();
         assertNull(ColumnSolve.frozen(model, 300, 101325, water, warm, none));
+    }
+
+    /**
+     * The rise in pressure is a last resort of the whole request (fault 47 of batch 2026-12-23-test-world-hydroprocessing): none
+     * where a later rung of the duties solves, one where all fail, at the first duties the column's heat does not bound.
+     */
+    @Test void theDutiesRiseInPressureOnceAndOnlyAfterAllOfThemFailed() {
+        double[] asked = {-100}, half = {-50}, tenth = {-10};
+        var ladder = List.of(asked, half, tenth);
+        var rises = new ArrayList<double[]>();
+        java.util.function.BiPredicate<double[], V3ColumnOutcome.Failure> mayRise = (duties, failure) -> !failure.coolingBound();
+        java.util.function.Function<double[], V3ColumnOutcome> noRise = duties -> {
+            rises.add(duties);
+            return null;
+        };
+        var unsolved = failure("cold/stages");
+        var bound = failure(V3ColumnOutcome.CONDENSER_BOUND_PATH + "1");
+        // A later share solves: no rise. The solve is a test's stand-in, told by its duties alone.
+        var solves = new ArrayList<double[]>();
+        var success = solved();
+        var at = ColumnSolve.descend(asked, ladder, duties -> {
+            solves.add(duties);
+            return duties == tenth ? success : unsolved;
+        }, mayRise, noRise);
+        assertSame(success, at.outcome());
+        assertSame(tenth, at.duties());
+        assertEquals(List.of(asked, half, tenth), solves, "each duty once");
+        assertTrue(rises.isEmpty(), "no rise before the ladder's end");
+        // All fail: one rise, at the asked duties, and the first failure where it fails too.
+        at = ColumnSolve.descend(asked, ladder, duties -> unsolved, mayRise, noRise);
+        assertSame(unsolved, at.outcome());
+        assertSame(asked, at.duties());
+        assertEquals(List.of(asked), rises);
+        assertSame(success, ColumnSolve.descend(asked, ladder, duties -> unsolved, mayRise, duties -> success).outcome());
+        // The column's heat bounds the asked duties: the rise is at the first below them that it does not.
+        rises.clear();
+        at = ColumnSolve.descend(asked, ladder, duties -> duties == asked ? bound : unsolved, mayRise, noRise);
+        assertSame(bound, at.outcome());
+        assertEquals(List.of(half), rises);
+        // Bounded at every duty: none.
+        rises.clear();
+        ColumnSolve.descend(asked, ladder, duties -> bound, mayRise, noRise);
+        assertTrue(rises.isEmpty());
+    }
+
+    /**
+     * The side draws are lowered last, and only for a failure they stood in (batch 2026-12-23-test-world-hydroprocessing, start
+     * review issue 5): a solve accepted without that is asked exactly as before.
+     */
+    @Test void theDrawsAreLoweredLastAndOnlyWhereTheyStoodInTheFailure() {
+        double[] asked = {-100}, half = {-50}, tenth = {-10};
+        var success = solved();
+        var early = failure("cold/stages");
+        var drawn = new V3ColumnOutcome.Failure(early.code(), early.summary(), early.diagnostics(), .8);
+        assertTrue(drawn.drawBound() && !early.drawBound());
+        assertTrue(failure(V3ColumnOutcome.LIQUID_SUPPLY_PATH + "2").drawBound(), "the admission's own bound");
+        var solves = new ArrayList<String>();
+        ColumnSolve.DrawSolve draws = (duties, share) -> {
+            solves.add((int) duties[0] + "@" + share);
+            return share <= .5 ? success : share < 1 || duties != asked ? drawn : early;
+        };
+        // The ladder at the set draws: fails before the draws stand at the asked duties, with them at half. The shares at the last duties that failed so.
+        var at = ColumnSolve.lowered(asked, List.of(), 1, () -> ColumnSolve.descend(asked, List.of(half), q -> draws.at(q, 1), (q, f) -> false, q -> null), draws);
+        assertSame(success, at.outcome());
+        assertEquals(List.of("-100@1.0", "-50@1.0", "-50@0.75", "-50@0.5"), solves);
+        assertEquals(.5, at.draws());
+        assertSame(half, at.duties());
+        // Accepted, or failed before the draws stood: nothing more is asked.
+        solves.clear();
+        assertEquals(1, ColumnSolve.lowered(asked, List.of(), 1, () -> new ColumnSolve.AtDuties(success, tenth, asked), draws).draws());
+        assertSame(early, ColumnSolve.lowered(asked, List.of(), 1, () -> new ColumnSolve.AtDuties(early, asked, null), draws).outcome());
+        assertTrue(solves.isEmpty());
+        // On a table at lowered draws: the set ones once, then its own.
+        at = ColumnSolve.lowered(asked, List.of(tenth), .5, () -> fail("not the whole ladder again"), draws);
+        assertEquals(List.of("-100@1.0", "-100@0.5"), solves);
+        assertEquals(.5, at.draws());
+        // Its own fails too: the shares below it.
+        solves.clear();
+        at = ColumnSolve.lowered(asked, List.of(tenth), .6, () -> fail("not the whole ladder again"), draws);
+        assertEquals(List.of("-100@1.0", "-100@0.6", "-10@0.6", "-10@0.5"), solves);
+        assertSame(success, at.outcome());
+    }
+
+    private static V3ColumnOutcome.Failure failure(String path) {
+        var d = solved().diagnostics();
+        return new V3ColumnOutcome.Failure(com.wormzjl.icheme.science.column.v3.V3SolverFailureCode.NONCONVERGENCE, "a test's failure",
+                new com.wormzjl.icheme.science.column.v3.V3SolverDiagnostics(d.initializerIterations(), d.newtonIterations(), d.residualEvaluations(), d.linearSolves(),
+                        d.maximumScaledResidual(), d.finalStepNorm(), path, d.events(), d.acceptanceAudit(), d.convergenceEvidence(), d.closureTolerance()));
+    }
+
+    private static V3ColumnOutcome.Success solved;
+
+    /** Any accepted solve: the preset's. */
+    private static V3ColumnOutcome.Success solved() {
+        if (solved == null) {
+            var catalog = com.wormzjl.icheme.science.material.TiaJuanaTestCatalog.catalog();
+            solved = (V3ColumnOutcome.Success) ColumnSolve.calculate(V3ColumnPresets.input(catalog.presets().column("tia_juana_nitrogen"), catalog), null, catalog,
+                    com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.DEFAULT_LIQUID_SUPPLY_SCREEN_RATIO, ColumnSolve.ColdStart.CLASSICAL, () -> {});
+        }
+        return solved;
     }
 }

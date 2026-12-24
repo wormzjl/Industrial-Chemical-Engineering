@@ -18,7 +18,7 @@ import java.util.UUID;
  * makes every output of its block bad, except where a block says otherwise ({@link Block.Select}). A {@link Block.Hold} asks
  * the regulator for its output. A refusal of the regulator is the scan's status (the first in scan order), and no handle fed
  * from that block, directly or through other blocks, is written. A status that is no refusal ({@code LIMITED LOW},
- * {@code LIMITED HIGH}) is the scan's status where no refusal stands, and its handles are written. Only +, -, *, / and
+ * {@code LIMITED HIGH}, {@code SETTLING}) is the scan's status where no refusal stands, and its handles are written. Only +, -, *, / and
  * comparisons: no transcendental math.
  */
 public final class Scan {
@@ -34,9 +34,9 @@ public final class Scan {
         Regulator regulator();
     }
 
-    /** The law of a {@link Block.Hold}: its output from pv, sp and its cells, which it may change. */
+    /** The law of a {@link Block.Hold}: its output from pv, sp and its cells, which it may change, over the {@code seconds} since the last scan. */
     public interface Regulator {
-        Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells);
+        Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds);
     }
 
     /**
@@ -64,7 +64,7 @@ public final class Scan {
     /**
      * The cells each memory block keeps between scans, by block id, and the outputs a delayed wire reads at the next scan. An
      * immutable value: a scan returns the next one. A block with no cells yet starts from its {@linkplain Block#initialCells
-     * initial cells}; a delayed wire with no output yet reads what its block's cells {@linkplain Block#standing stand for}.
+     * initial cells}; a delayed wire with no output yet, or a bad one, reads what its block's cells {@linkplain Block#standing stand for}.
      */
     public static final class Memory {
         public static final Memory EMPTY = new Memory(Map.of(), Map.of());
@@ -142,7 +142,8 @@ public final class Scan {
                 if (s.delayed()) {
                     var source = blocks.get(s.block());
                     var last = memory.output(source.id(), s.out());
-                    in[k] = last != null ? last : source.standing(s.out(), cells(source, memory), compiled.dimensions().get(s.block()).get(s.out()));
+                    // A loop keeps no bad signal: a reading missing at one scan would circle in it for good.
+                    in[k] = last != null && last.good() ? last : source.standing(s.out(), cells(source, memory), compiled.dimensions().get(s.block()).get(s.out()));
                 } else {
                     in[k] = out[s.block()][s.out()];
                     inRefused[k] = refusedOut[s.block()][s.out()];
@@ -223,7 +224,7 @@ public final class Scan {
                 }
                 case Block.Hold h -> {
                     if (good(in)) {
-                        var regulated = inputs.regulator().hold(h, in[0], in[1], cells);
+                        var regulated = inputs.regulator().hold(h, in[0], in[1], cells, seconds);
                         result[0] = regulated.out();
                         if (regulated.refused()) {
                             tainted = true;

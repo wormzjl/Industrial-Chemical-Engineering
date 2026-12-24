@@ -438,12 +438,12 @@ public final class ExchangerRelay {
      * is known), {@code other} the other side's as read (null where none is known). With both streams flowing the wall is
      * the quasi-steady wall. With the other stopped or still the wall, which holds no heat, stands at the side's own stream:
      * its cells move nothing for the slice, and it keeps its last wall to start from when the other moves again. With the
-     * side's own flow unknown or still the wall stands at the other's inlet. A side's controller (W4, plan section 6) sets its
+     * side's own flow unknown or still the wall is its last one, held between the two inlets ({@link #controlled}). A side's controller (W4, plan section 6) sets its
      * bypass against the wall: the two are solved in turn, the wall at the bypass and the bypass on the wall
      * ({@link HeatControl#setting}, the give-back not counted), until the bypass settles, so the quasi-steady exchanger as
      * planned meets the target at the other side as read. With the other side not moving, the bypass stands. The give-back
-     * is the side's share of {@code read}'s transit due, an enthalpy shift on its whole flow, scaled down so that its outlet
-     * at the slice start stays between the two inlet temperatures (the rest stays in transit); none without flow or without
+     * is the side's share of {@code read}'s transit due, an enthalpy shift on its whole flow, bounded by the other side's inlet
+     * temperature for the whole slice ({@link HeatSide#bound}; the rest stays in transit); none without flow or without
      * a read of the other side. The planned side carries the unit's UA ({@link #conductance}) on its planned wall and bypass,
      * at the whole surface whatever the sit-out; none where the other side is not read or counts as stopped.
      */
@@ -456,16 +456,12 @@ public final class ExchangerRelay {
         if(other==null||mass==0||read.transitDue()==0)return planned;
         double share=share(capacityRate(at,wall),seconds,moving?capacityRate(other,wall):0,read.partnerSeconds());
         if(share==0)return planned;
-        double shift=share*read.transitDue()/(mass*seconds);
-        double mixed=stream.inlet+planned.heat(stream.curve,stream.inlet,stream.massFlow)/mass;
-        double bound=stream.curve.enthalpyAt(other.temperature()),lo=Math.min(stream.inlet,bound),hi=Math.max(stream.inlet,bound);
-        double allowed=Math.clamp(mixed+shift,lo,hi),scale=Math.clamp((allowed-mixed)/shift,0,1);
-        return planned.withInputs(wall,bypass,scale*shift,planned.active(),limit);
+        return planned.withGiveBack(share*read.transitDue()/(mass*seconds),other.temperature());
     }
     /**
      * A side whose other side is a running column's condenser (C6b, plan section 10): no cells move (the column is no stream),
-     * and the give-back is all the heat the column owes over the slice, an enthalpy shift on the side's whole flow, scaled
-     * down so that its outlet at the slice start stays at or below the ceiling (the rest stays owed, and the column, finding
+     * and the give-back is all the heat the column owes over the slice, an enthalpy shift on the side's whole flow, its
+     * outlet kept at or below the ceiling ({@link HeatSide#bound}; the rest stays owed, and the column, finding
      * its condenser short, cuts its throughput). None without flow. A column's heating side (W4, {@link Read#heating}: a
      * reboiler's tubes) is the same with the other sign: the transit due is negative, the shift takes heat from the stream,
      * and its outlet stays at or above the floor the read carries in the ceiling's place. Where the read carries the column's
@@ -476,11 +472,8 @@ public final class ExchangerRelay {
         var still=controlled(own,stream,null,0,read);double mass=Math.abs(stream.massFlow());
         if(mass==0||read.transitDue()==0||!(seconds>0))return still;
         double shift=read.transitDue()/(mass*seconds);
-        double mixed=stream.inlet+still.heat(stream.curve,stream.inlet,stream.massFlow)/mass;
-        double bound=stream.curve.enthalpyAt(read.ceiling()),lo=Math.min(stream.inlet,bound),hi=Math.max(stream.inlet,bound);
-        if(read.stream()!=null&&shift>0)hi=Math.min(hi,mixed+wallHeat(still,stream,read.stream())/mass);
-        double allowed=Math.clamp(mixed+shift,Math.min(lo,hi),hi),scale=Math.clamp((allowed-mixed)/shift,0,1);
-        return own.withInputs(still.wall(),still.bypass(),scale*shift,still.active(),still.limit());
+        if(read.stream()!=null&&shift>0)shift=Math.clamp(wallHeat(still,stream,read.stream())/mass,0,shift);
+        return still.withGiveBack(shift,read.ceiling());
     }
     /**
      * The heat (W, into {@code stream}) the wall between {@code stream}, through {@code side}'s cells, and the column's
@@ -512,8 +505,11 @@ public final class ExchangerRelay {
     /**
      * {@code own}'s wall, bypass and active share for a slice: with {@code wallAt} (null where the other side does not move,
      * so the cells move nothing and keep their last wall) the wall at a bypass, from the last wall, and the bypass on the wall
-     * by the side's controller ({@link HeatControl#setting}, the give-back not counted), in turn until the bypass settles; a
-     * flow that passes no cells gets a flat wall at {@code still} K. Its give-back is 0.
+     * by the side's controller ({@link HeatControl#setting}, the give-back not counted), in turn until the bypass settles. A
+     * flow that passes no cells keeps the last wall, held between its own temperature and the other side's, {@code still} K: the
+     * flow may only be unknown (a network just rebuilt), and a wall at the other's inlet then took from a stream with the better
+     * film all it holds down to that, 640 MJ in a slice for 77 (fault 44 of batch 2026-12-23-test-world-hydroprocessing). Its
+     * give-back is 0.
      */
     private static HeatSide controlled(HeatSide own,Stream stream,@Nullable java.util.function.BiFunction<Stream,double[],double[]> wallAt,double still,Read read) {
         int n=own.cells();double[] wall=own.wall();double active=1-read.sitOut(),bypass=own.bypass(),mass=Math.abs(stream.massFlow());
@@ -521,7 +517,10 @@ public final class ExchangerRelay {
         if(wallAt==null)active=0;
         else for(int round=1;;round++) {
             var at=stream.through(own.withInputs(wall,bypass,0,1));
-            if(at.through()==0){wall=new double[n];Arrays.fill(wall,still);}
+            if(at.through()==0) {
+                double cold=Math.min(stream.temperature(),still),hot=Math.max(stream.temperature(),still);
+                wall=own.wall();for(int k=0;k<n;k++)wall[k]=Math.clamp(wall[k],cold,hot);
+            }
             else wall=wallAt.apply(at,wall);
             if(own.control()==null||round>MAXIMUM_ROUNDS)break;
             double[] fixed=wall;

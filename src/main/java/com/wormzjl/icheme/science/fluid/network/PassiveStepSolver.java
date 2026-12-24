@@ -28,14 +28,6 @@ public final class PassiveStepSolver {
      */
     static final double SOLID_CLAMP_FRACTION=1e-6;
     /**
-     * What a trial keeps of a fluid amount unknown below its trace floor ({@link PhaseLayout#TRACE_CLAMP_FRACTION}, which
-     * says why): {@link StepEquations#project} holds such a trace at {@value #TRACE_RETENTION} of its value rather than let
-     * the whole step shrink to the trace's size.
-     * {@value #TRACE_RETENTION} is also the share of itself a held amount keeps at least in one Newton step through its split:
-     * {@link StepEquations#maximumStep} bounds a slot ratio's move at {@code ln(1/TRACE_RETENTION)} ({@link StepEquations#LOG_RETENTION}).
-     */
-    static final double TRACE_RETENTION=.01;
-    /**
      * How far below its stated capacity the saturated filter inlet aims: the committed cake is reconstructed by another
      * summation than the loading row solves, so a law aimed exactly at capacity lands one ULP over it on either side;
      * aiming a hair under makes the landing one-sided, and {@link SolidEventIntegrator} treats a cake this close as full.
@@ -63,7 +55,8 @@ public final class PassiveStepSolver {
      * {@code m_J = HOLDUP_TAU * max over its connections of rho_seed * minimumArea * velocityLimit(seed)}, minted from its
      * seed when first solved ({@link PassiveNetwork#sizeJunctionHoldups}). Without a buffer a junction mixes by a ratio
      * closure that is singular at zero through-flow; with one its mixing and enthalpy rows are the backward-Euler vessel
-     * rows {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, regular at Q = 0. The buffer is the row's state, not
+     * rows {@code (m_J/dt + Q) w = (m_J/dt) w_old + sum q w_e}, regular at Q = 0. A lighter fluid fills the same volume with less:
+     * what is displaced goes on with the flow ({@link PhaseActiveSet#full}). The buffer is the row's state, not
      * inventory (owner decision D46): nothing is booked at a mint, and the ledger reports the buffers' change as its own
      * term ({@link StepObservations#checkConservation}). A numerical regularisation sized to the flow: its mixing lag at full flow is tau.
      */
@@ -132,7 +125,9 @@ public final class PassiveStepSolver {
      * keeps it for its {@code target} (K, NaN for none), and where the stream's curves hold a plateau about it its {@code ramp}
      * instead ({@link #setRamp}, HEAT_CONTROL_PLAN.md section 9), null elsewhere. */
     private record SideCurve(double coldest,double hottest,HeatCurve.Films films,PassiveNetwork.PhasePort port,double volume,FluidThermodynamics.State start,double pressure,HeatCurve curve,double[] particles,double setSlope,double setCurvature,
-                             double target,@Nullable SetPointRamp ramp) {}
+                             double target,@Nullable SetPointRamp ramp,long interval) {
+        SideCurve in(long value){return new SideCurve(coldest,hottest,films,port,volume,start,pressure,curve,particles,setSlope,setCurvature,target,ramp,value);}
+    }
     /** A set point's line along the outlet's pressure ({@link #setParabola}): P2's parabola, or the plateau's ramp. */
     private record SetLine(double slope,double curvature,@Nullable SetPointRamp ramp) {static final SetLine NONE=new SetLine(0,0,null);}
     /**
@@ -151,6 +146,38 @@ public final class PassiveStepSolver {
     long heatCurveSamples(){return heatCurveSamples;}
     long heatCurvesInResidual(){return heatCurvesInResidual;}
     /**
+     * The donor states this solve samples its curves on in place of the step's start states, per connection id and end: a heat
+     * side takes the stream that leaves in the step, and where that stream's composition moves within the step the start's
+     * curve reads its enthalpy at another temperature ({@link #resampledDonors}; fault 11 of batch
+     * 2026-12-23-test-world-hydroprocessing: water giving way to hydrogen at 39 °C was read at 63 °C, and an air cooler in
+     * 25 °C air sent it out at 7 °C). Empty outside a solve and wherever the compositions stand.
+     */
+    private final Map<Long,FluidThermodynamics.State[]> movedDonors=new HashMap<>();
+    /**
+     * How many passes in a row may fail in a step that goes on from an accepted one before it is refused: a shorter step starts closer to its
+     * end. The captured steps of batch 2026-12-23-test-world-hydroprocessing that converged had at most 5; those that did not went on for up to 18.
+     */
+    private static final int FAILURES=6;
+    /** How many samples of one solve's curves on its own end states it may take before the step is refused. */
+    private static final int DONOR_SAMPLES=3;
+    /** The mass share a donor's composition may move, and the temperature (K) its curve may be off by it, without a new sample. */
+    private static final double DONOR_SHARE=1e-4,DONOR_KELVIN=.1;
+    /** The mass share a donor's composition, and the share of itself its pressure, may move within one interval while its curve stands
+     * ({@link #standsFor}): each some 0.01 K of the curve. */
+    private static final double CURVE_MOVE=1e-5,CURVE_PRESSURE=1e-4;
+    /** The interval at work, counted ({@link #startInterval}). */
+    private long interval;
+    /** An interval begins: a curve sampled in an earlier one serves only the state it was sampled at ({@link #standsFor}). */
+    void startInterval(){interval++;phasesRefused.clear();startsAnew();}
+    /** The step loop starts again from another state of the same time ({@link JunctionCrystals#settle}): what a second start failed at was of the state before. */
+    void startsAnew(){shutFailed=Double.POSITIVE_INFINITY;}
+    /** The nodes in which this interval refused a phase its pass's check had proposed: the next step asks what such a fitting holds, however
+     * little its mixture has moved ({@link StartSeeds#near}). One that stood on its phase line was refused the same phase in every step. */
+    private final Set<Long> phasesRefused=new HashSet<>();
+    boolean phaseRefused(long node){return phasesRefused.contains(node);}
+    private long donorSamples;
+    long donorSamples(){return donorSamples;}
+    /**
      * The heat curves this solver's slice plans ({@link #couple}: each coupled side's own and other stream, a paired trim's
      * feed, other and mixer curves, a kettle's tube stream) have asked for where the stream draws something, and of them those
      * sampled; the rest each took the curve an earlier request of the same {@link #couple} call got for the same inputs
@@ -161,6 +188,8 @@ public final class PassiveStepSolver {
     public long coupledCurveSamples(){return coupledCurveSamples;}
     private final Map<WorkspaceKey,SparseNewton.Workspace> workspaces=new LinkedHashMap<>();
     private final Map<WorkspaceKey,SparseNewton.Workspace> structures=new LinkedHashMap<>();
+    /** How many structures' workspaces this solver keeps, at most four: a test's reading. */
+    int keptStructures(){return structures.size();}
     /**
      * The point a solve carries to the next (S-04, batch 2026-11-13-codebase-review), set in one statement wherever a pass
      * hands its point on. {@code pipes} and {@code nodeIds}: the structure it was solved on. {@code flows} and {@code heads}:
@@ -284,6 +313,8 @@ public final class PassiveStepSolver {
      */
     static final class SolveConstants {
         final List<FluidThermodynamics.State> inputStates;
+        /** {@link #inputStates} as the solve was given them, before it took any placeholder ({@code adopt}). */
+        final List<FluidThermodynamics.State> givenStates;
         final double[] suctionFloors,zoneEdges,clearFloors,clearZones;final FluidThermodynamics.State[] floorSuppliers;final InletPhase.Drawn[] drawnStreams;final Runnable suctionCheckpoint;final boolean[] vapourLocked;
         final double[] heldOpenings;final BitSet standing,shutLines;final int[] series;
         final PassiveNetwork supplyGraph;final double supplyDuration;final double[] supplyDensities;
@@ -293,7 +324,7 @@ public final class PassiveStepSolver {
                                boolean[] vapourLocked,double[] heldOpenings,BitSet standing,BitSet shutLines,int[] series,PassiveNetwork supplyGraph,double supplyDuration,double[] supplyDensities,
                                FlowControl[] readControls,FlowControl.Mover[] suctionMovers,com.wormzjl.icheme.science.machine.Npsh[] npshDesigns,
                                double[] liquidDensities,double[] wetShares,double[] vapourShares,double[] condensedShares,double[] bubbleShares) {
-            this.inputStates=inputStates;this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.clearFloors=clearFloors;this.clearZones=clearZones;this.floorSuppliers=floorSuppliers;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
+            this.inputStates=inputStates;givenStates=List.copyOf(inputStates);this.suctionFloors=suctionFloors;this.zoneEdges=zoneEdges;this.clearFloors=clearFloors;this.clearZones=clearZones;this.floorSuppliers=floorSuppliers;this.drawnStreams=drawnStreams;this.suctionCheckpoint=suctionCheckpoint;
             this.vapourLocked=vapourLocked;this.heldOpenings=heldOpenings;this.standing=standing;this.shutLines=shutLines;this.series=series;
             this.supplyGraph=supplyGraph;this.supplyDuration=supplyDuration;this.supplyDensities=supplyDensities;
             this.readControls=readControls;this.suctionMovers=suctionMovers;this.npshDesigns=npshDesigns;
@@ -477,26 +508,46 @@ public final class PassiveStepSolver {
      * valves closed ({@link DeviceModes#initialModes}), so its first pass is the line at rest, pressed by its pump, and the
      * valve opens from there onto its target. The first start lays the line out wide open, at 151 to 168 kg/s for a vacuum
      * column's feed set to 64, with its high point boiled empty: from there some fills reached no root at any step size.
+     *
+     * <p>A second start that failed is not made again in the interval before the step is {@link #SHUT_AGAIN} times smaller
+     * (batch 2026-12-23-test-world-hydroprocessing): where the oil's front needs a short step, the line at rest does too. The
+     * first oil of a hydrotreater's second reactor, 88 nodes, failed both starts at six sizes; the second ones were half of its 45 s.
+     * Nor is it made at first in a step that goes on from an accepted one: that step's end is closer to it than any line at rest, and a shorter
+     * step comes closer still. Nor where the first start found the step itself too long ({@link #stepTooLong}).
      */
     private Result solve(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         var entry=carry;var kept=keepOpen;
         try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,acceptedEndpointModes);}
         catch(SparseNewton.Nonconvergence failed) {
             carry=entry;
-            if(!devices.opensValves(inputGraph))throw failed;
+            if(acceptedEndpointModes!=null&&!rateOnly&&!stepTooLong&&Double.isInfinite(shutFailed)){shutFailed=dt;throw failed;}
+            if(stepTooLong||!devices.opensValves(inputGraph)||!rateOnly&&dt>shutFailed/SHUT_AGAIN)throw failed;
             carry=CarriedPoint.none();keepOpen=kept;balanceFor=null;valvesShut=true;
             try{return solvePasses(inputGraph,dt,checkpoint,rateOnly,null);}
-            catch(RuntimeException again){carry=entry;throw failed;}
+            catch(RuntimeException again){carry=entry;if(!rateOnly)shutFailed=dt;throw failed;}
             finally{valvesShut=false;balanceFor=null;}
         }
         catch(RuntimeException failed){carry=entry;throw failed;}
+        finally{movedDonors.clear();}
     }
-    /** Whether the solve in progress is a second start, its flow valves closed at first ({@link #solve}). */
+    /** {@code graph} with its vessels at {@code states}, the end a pass of this step converged to: a valve that opened there opened on those pressures. */
+    private static PassiveNetwork standing(PassiveNetwork graph,List<FluidThermodynamics.State> states) {
+        var nodes=new ArrayList<PassiveNetwork.Reservoir>(states.size());
+        for(int i=0;i<states.size();i++){var node=graph.reservoirs().get(i);nodes.add(node.kind()!=PassiveNetwork.NodeKind.RESERVOIR||node.empty()?node:new PassiveNetwork.Reservoir(node.id(),node.elevation(),states.get(i),node.kind(),node.inventory()));}
+        return new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers());
+    }
+    /** Whether the last solve found its step too long: no other start makes it shorter ({@link #solve}). */
+    private boolean stepTooLong;
+    /** Whether the solve in progress is a second start that closes its flow valves at first ({@link #solve}). */
     boolean valvesShut;
+    /** How many times smaller a step is before a second start that failed is made again. */
+    private static final double SHUT_AGAIN=16;
+    /** The size at which a second start last failed in this interval, infinite while none has. */
+    private double shutFailed=Double.POSITIVE_INFINITY;
     private Result solvePasses(PassiveNetwork inputGraph,double dt,Runnable checkpoint,boolean rateOnly,List<FlowControl.Mode> acceptedEndpointModes) {
         // A junction minted by its constructor and not yet sized to its connections is sized here (no-op otherwise).
         inputGraph=PassiveNetwork.sizeJunctionHoldups(inputGraph,model);
-        this.rateOnly=rateOnly;
+        this.rateOnly=rateOnly;movedDonors.clear();stepTooLong=false;int donorRounds=0,failures=0;boolean goesOn=acceptedEndpointModes!=null&&!rateOnly;
         // The solve's constants (S-02), set here once: its input states, the valves' held openings, standing set and series
         // (functions of the graph and the accepted openings alone), its supply graph and slice; then, written into them, the
         // suction readings before the lock: the zone edge the lock reads is read on the stream they find (InletPhase.drawn).
@@ -529,6 +580,9 @@ public final class PassiveStepSolver {
         // At exactly its setpoint a regulating valve may carry positive flow and throttling head. Re-closing it at
         // every substep creates a different branch that must converge before it can reopen, coupled to phase draws.
         // This seed is passed per attempt by the interval controller; the carried modes can include failed trials.
+        // A point carried without modes to go with it is the rate-only solve's of a cold start: its valves come along with its flows. Laid out open at
+        // flows that had them on their sets, 13 of them went back one pass at a time (batch 2026-12-23-test-world-hydroprocessing, fault 60).
+        if(acceptedEndpointModes==null&&carryModes&&!needsBalance(graph))acceptedEndpointModes=carry.modes();
         if(acceptedEndpointModes!=null) {
             if(acceptedEndpointModes.size()!=graph.pipes().size())throw new IllegalArgumentException("Accepted endpoint mode count differs from graph");
             double[] bound=null;
@@ -602,7 +656,7 @@ public final class PassiveStepSolver {
         if(!keepOpen.isEmpty()&&!rateOnly){var ids=identitiesOf(graph);keep=new boolean[ids.size()];for(int i=0;i<keep.length;i++)keep[i]=keepOpen.contains(ids.get(i));keepOpen=Set.of();}
         keep=devices.suppliesOfOpening(graph,modes,boundaryClosed,keep);
         closures.closeDeadHeads(graph,boundaryClosed,keep);
-        balanceLawFlows=null;
+        balanceLawFlows=null;var beforeStart=boundaryClosed.clone();
         if(needsBalance(graph)) {
             // Owner decision of 2026-10-19 (junction seeding): a solve without a carried point ({@link #carriedPoint}) starts from
             // the island's quasi-steady balance ({@link BalanceStart#balanceStart}), the pump modes it decides included: the cold rate seed's
@@ -611,13 +665,15 @@ public final class PassiveStepSolver {
             relieveSealedPockets(graph,modes,boundaryClosed);
             BalanceStart.Start start;
             if(balanceFor==inputGraph&&balanceCache!=null&&Arrays.equals(balanceClosedFor,boundaryClosed))start=balanceCache;
-            else{start=balance.balanceStart(graph,modes,boundaryClosed,keep,checkpoint);balanceFor=inputGraph;balanceCache=start;balanceClosedFor=boundaryClosed.clone();}
+            else{start=balancedOnSets(graph,modes,boundaryClosed,keep,checkpoint);balanceFor=inputGraph;balanceCache=start;balanceClosedFor=boundaryClosed.clone();}
             graph=start.graph();balanceLawFlows=start.lawFlows();
             for(int i=0;i<modes.size();i++)modes.set(i,start.modes().get(i));
             carry=carry.withoutFlows();
             for(int i=0;i<boundaryClosed.length;i++)if(start.closed()[i])boundaryClosed[i]=true;
         }
         closures.closeIllegalStarts(graph,modes,boundaryClosed,keep);
+        // The connections closed on the pressures this solve starts from; a valve that opens takes back those of its line ({@link OneWayClosures#reopenLine}).
+        boolean[] startClosed=boundaryClosed.clone();for(int i=0;i<startClosed.length;i++)startClosed[i]&=!beforeStart[i];
         // Owner decision D58: a running mover with a sealed side carries nothing and starts closed.
         relieveSealedPockets(graph,modes,boundaryClosed);
         // The species this island can carry, and the trial states built from them, are read off the connections this pass
@@ -652,21 +708,24 @@ public final class PassiveStepSolver {
         // Decision D54: the vessels this solve has found running dry within the step (a failed Newton drove what they hold to
         // nothing); each pass solves them as junctions holding their stock (emptyingGraph), null while there is none.
         // A vessel a converged pass has confirmed as emptying is not released again within the solve ({@link PhaseActiveSet#keptEmptying}).
-        var original=graph;boolean[] emptying=null,emptied=new boolean[graph.reservoirs().size()],flashedNodes=new boolean[graph.reservoirs().size()];
+        var original=graph;boolean[] emptying=null,emptied=new boolean[graph.reservoirs().size()],flashedNodes=new boolean[graph.reservoirs().size()],relaid=new boolean[graph.reservoirs().size()];
         // Owner decision of 2026-11-10 (option A, batch 2026-11-10-custom-shader-system): the connections at a void or generator
         // end this solve has restarted in their allowed direction ({@link OneWayClosures#allowedRestart}), and how many restarts it took.
         boolean[] restarted=new boolean[graph.pipes().size()];int restarts=0;
         // The flow valves a failed pass has opened in this solve ({@link DeviceModes#openFailedRegulators}).
-        boolean[] openedOnFailure=new boolean[graph.pipes().size()];
+        boolean[] openedOnFailure=new boolean[graph.pipes().size()],unstalled=new boolean[graph.reservoirs().size()];
         // What the next pass's start point is handed (S-03): the first pass the junctions the seeds restated; each pass consumes it.
         var passStart=new PassStart(null,false,seeded.flashRestated());
         // The point this solve entered its passes with (the step's start: none, the committed stand-in or the previous step's
         // end); a pass that carries another is this solve's own (see the carry after the converged point's flows).
         final CarriedPoint entered=carry;
+        // The fittings that end the step full ({@link PhaseActiveSet#full}); null while none does.
+        ConservativeTransport.Emptying[] full=null;
         for(int pass=0;pass<maximumPasses;pass++) {
             checkpoint.run();SolverDiagnostics.count(SolverDiagnostics.activeSetPasses);if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.flowValvePasses);
-            graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=emptying==null?null:phaseSet.emptyings(original,emptying,dt);
-            for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
+            graph=emptying==null?original:PhaseActiveSet.emptyingGraph(original,emptying);emptyings=phaseSet.emptyings(original,emptying,full,dt);
+            // New for each pass: the keys of the passes before hold theirs ({@link WorkspaceKey}).
+            kinds=new byte[nodeIds.length];for(int i=0;i<kinds.length;i++)kinds[i]=(byte)graph.reservoirs().get(i).kind().ordinal();
             // Decision D34: the phases a pass is laid out for are the flash's, decided here once per pass and never inside a
             // residual or a Jacobian probe; a seed taken from a converged point of an earlier pass may still hold a phase its
             // Newton drove below the trace share.
@@ -701,9 +760,22 @@ public final class PassiveStepSolver {
             // the tolerance a small headspace used to impose on the whole island.
             double tolerance=NEWTON_TOLERANCE;
             try{numerical=SparseNewton.solve(equations,equations.initial(),new SparseNewton.Settings(SparseNewton.ITERATIONS,tolerance,1e-6,24),checkpoint,workspace);}
+            // Batch 2026-12-23-test-world-hydroprocessing, fault 43: a refusal that leaves the Newton is its first evaluation's (a
+            // trial's or a column's only backtracks). The start asks a node for a liquid the equation of state does not have: a drum
+            // of hydrogen reached by its first oil converged, the oil's heavy components held out of the gas, on 3.8 mol of a "liquid"
+            // 99 % hydrogen, and the components let back into the gas left that liquid hydrogen alone. Such a node starts at the flash
+            // of what it holds, once in a solve ({@link PhaseActiveSet#rootless}).
+            catch(com.wormzjl.icheme.science.fluid.thermo.HydrocarbonModel.RootAbsent absent) {
+                var laid=phaseSet.rootless(graph,seeds,equations.rootless(),relaid,checkpoint);
+                if(laid==null)throw absent;
+                seeds=laid;continue;
+            }
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
+                if(goesOn&&++failures>FAILURES)throw failure;
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
+                // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
+                if(DeviceModes.openForLevel(graph,modes,boundaryClosed,trialFlows)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;
@@ -736,9 +808,11 @@ public final class PassiveStepSolver {
                 // (a tank on its bubble point proposed 3.4e-6 of its moles as vapour and stalled at every step size).
                 if(proposal!=null) {
                     int refuted=proposal.phases()&FluidThermodynamics.collapsing(proposal.seed(),iterate.get(proposal.node()),PhaseActiveSet.rigid(graph.reservoirs().get(proposal.node())),PhaseActiveSet.open(graph.reservoirs().get(proposal.node())));
-                    if(refuted!=0){foldedPhases[proposal.node()]|=refuted;SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
+                    if(refuted!=0){foldedPhases[proposal.node()]|=refuted;phasesRefused.add(graph.reservoirs().get(proposal.node()).id());SolverDiagnostics.count(SolverDiagnostics.phaseRefusals);seeds=proposal.point();proposal=null;continue;}
                 }
-                var changedSeeds=phaseSet.foldedIterate(graph,iterate);
+                var changedSeeds=phaseSet.foldedIterate(graph,seeds,iterate);
+                // A flow valve that the iterate asks to pump is opened first, from this pass's own point (fault 96).
+                if(changedSeeds!=null&&devices.openPumping(graph,modes,boundaryClosed,openedOnFailure,iterate)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Decision D11: a phase a vessel's ports draw at their full capacity leaves the vessel within the step; a
                 // pass whose seed still holds it may have no root (see drainedSeeds).
                 if(changedSeeds==null)changedSeeds=equations.drainedSeeds(checkpoint);
@@ -763,12 +837,16 @@ public final class PassiveStepSolver {
                 // The regulated pass that failed has not been decided (a column outlet's valve planned from 2 kg/s down to 0.148
                 // kg/s started from the old plan's flows and stalled with its void line reversed): the open pass may hand it back
                 // to regulation from its own point or the balance's, a new start for its key (PassRecord).
+                // Fault 58 of batch 2026-12-23-test-world-hydroprocessing: a fitting whose phases' equilibrium Newton stalled on starts
+                // again from its own flash (PhaseActiveSet.stalled), before a flow valve is taken for what has no root.
+                // A pass of its own key, as an allowed restart is: under the failed pass's it would take the one retry that key has.
+                if(changedSeeds==null){changedSeeds=phaseSet.stalled(equations,failure.lastVariables(),seeds,unstalled,checkpoint);if(changedSeeds!=null)restarts++;}
                 if(changedSeeds==null&&DeviceModes.openFailedRegulators(original,modes,openedOnFailure)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 if(changedSeeds==null)throw new SparseNewton.Nonconvergence(failure.getMessage()+"; active-set pass="+pass,failure.lastVariables(),failure.phaseHold());
                 seeds=changedSeeds;continue;
             }
             // A pass that converges ends the proposal it was laid out with (D39 B): the network's closure kept it.
-            proposal=null;passRecord.converged=true;
+            proposal=null;passRecord.converged=true;failures=0;
             double[] x=numerical.variables();var states=equations.states(x);double[] flows=new double[graph.pipes().size()],heads=new double[flows.length];
             // The edge unknowns are the law flows; the transported flows are their saturation at the caps (saturated).
             double[] lawFlows=Arrays.copyOfRange(x,equations.edgeOffset,equations.edgeOffset+flows.length);
@@ -780,7 +858,7 @@ public final class PassiveStepSolver {
             // dry (what reaches it is more than its outlets take at the ambient): it holds contents at the step's end and is
             // solved again as the vessel it is, unless an earlier converged pass of this solve has confirmed it emptying.
             if(emptying!=null){var kept=PhaseActiveSet.keptEmptying(original,states,emptying,emptied);if(kept!=null){emptying=kept;continue;}}
-            boolean changed=false;int illegalDirection=-1,deviceChange=-1,pressureEntry=-1;FlowControl.Mode deviceNext=null;
+            boolean changed=false;int illegalDirection=-1,deviceChange=-1,pressureEntry=-1;FlowControl.Mode deviceNext=null,changedFrom=null;boolean[] reopened=null;
             for(int i=0;i<flows.length;i++) {
                 flows[i]=equations.flow(i,x[equations.edgeOffset+i],equations.cachedTransport);heads[i]=equations.controlOffsets[i]<0?0:x[equations.controlOffsets[i]]*1e5;
                 if(boundaryClosed[i]||modes.get(i)==FlowControl.Mode.CLOSED){flows[i]=0;x[equations.edgeOffset+i]=0;lawFlows[i]=0;}
@@ -791,7 +869,9 @@ public final class PassiveStepSolver {
                 // What the first (suction) end draws at this flow: its bulk at a BULK end, the priority stream at a phase port.
                 var up=states.get(pipe.first());var suction=equations.drawn(i,0,equations.cachedTransport[pipe.first()],flows[i]);
                 var mode=modes.get(i);var next=mode;
-                if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0)illegalDirection=i;continue;}
+                // Of several, the one that carries most: a weak supply that swallows a header's flow draws its outlets backwards, and
+                // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 42).
+                if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
                 next=devices.nextMode(equations,x,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
@@ -825,11 +905,12 @@ public final class PassiveStepSolver {
             // closure is never taken back within a solve, and a forbidden direction can be the symptom of a wrong device
             // mode, so the reversible correction comes first.
             if(deviceChange>=0) {
-                var deviceBefore=modes.get(deviceChange);
+                var deviceBefore=modes.get(deviceChange);changedFrom=deviceBefore;
                 if(SolverDiagnostics.ENABLED&&flowValve(graph.pipes().get(deviceChange))
                         &&(deviceBefore==FlowControl.Mode.VALVE_OPEN&&deviceNext==FlowControl.Mode.VALVE_REGULATING||deviceBefore==FlowControl.Mode.VALVE_REGULATING&&deviceNext==FlowControl.Mode.VALVE_OPEN))
                     SolverDiagnostics.count(SolverDiagnostics.valveModeChanges);
                 modes.set(deviceChange,deviceNext);changed=true;
+                if(deviceBefore==FlowControl.Mode.CLOSED&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve)reopened=OneWayClosures.reopenLine(graph,deviceChange,startClosed,boundaryClosed,modes);
                 // Option E1 (START_HOLD_REVIEW.md): a flow valve regulating below a pump on its suction limit puts the pump on its law.
                 if(deviceNext==FlowControl.Mode.VALVE_REGULATING){var dp=graph.pipes().get(deviceChange);int law=DeviceModes.lawBelowSuctionLimit(graph,modes,deviceChange,deviceNext,flows,equations.drawn(deviceChange,0,equations.cachedTransport[dp.first()],flows[deviceChange]).density());if(law>=0)modes.set(law,FlowControl.Mode.MOVER_LAW);}
                 // A flow valve that opens takes the pumps its shut line held closed back onto their law.
@@ -885,15 +966,56 @@ public final class PassiveStepSolver {
             // is laid out for what its flows deliver, the changed connection at the flow its new mode states (owner, 2026-11-25,
             // option (v1) of batch 2026-11-24-test-world-desalter, {@link StartSeeds#changedArrivals}, brought by batch
             // 2026-11-27-port-lines-and-desalter-unit); a placeholder that takes what they bring stands as that from here ({@link #adopt}).
+            // A valve that opens, of flow or of pressure, takes this branch whatever mode it opens to (batch
+            // 2026-12-23-test-world-hydroprocessing, faults 17 and 22): the pass that ends with it shut holds no flow behind it,
+            // and a line's rows at no flow say nothing of the pressures that carry one. Its balance stands on the vessels' pressures at
+            // that pass's end, which opened it, and on the line without the closures those pressures no longer give (reopenLine); a
+            // pressure valve passes what the vessels behind it hold above its set ({@link DeviceModes#relief}). The valve's own sets
+            // decide whether the balance states it; a connection of a set that did not converge keeps this pass's flow.
             // The law flows the next pass starts from: this pass's own; after a flow valve's change to regulation, each connection
             // whose law flow stands past its cap starts at its transported flow, off the plateau ({@link #offPlateau}).
+            // The inverse of openStarved: a flow valve that regulates passes less than the pass that ran its vessels dry gave it, so they keep stock.
+            if(emptying!=null&&deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&flowValve(graph.pipes().get(deviceChange))) {
+                var held=PhaseActiveSet.heldBack(original,deviceChange,emptying);
+                if(held!=null) {
+                    states=new ArrayList<>(states);for(int i=0;i<held.length;i++)if(emptying[i]&&!held[i])states.set(i,original.reservoirs().get(i).state());
+                    emptying=held;graph=PhaseActiveSet.emptyingGraph(original,emptying);
+                }
+            }
             double[] startLaw=lawFlows;
-            if(deviceChange>=0&&deviceNext==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()) {
+            boolean opened=deviceChange>=0&&changedFrom==FlowControl.Mode.CLOSED&&deviceNext!=FlowControl.Mode.CLOSED;
+            if(deviceChange>=0&&graph.pipes().get(deviceChange).control() instanceof FlowControl.Valve valve&&(opened||deviceNext==FlowControl.Mode.VALVE_REGULATING&&!valve.pressureControl())) {
                 if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveBalanceRestarts);
-                var regulated=balance.balanceStart(graph,new ArrayList<>(modes),boundaryClosed,keep,checkpoint);
-                if(regulated.converged()){
-                    balanceLawFlows=offPlateau(regulated.lawFlows(),regulated.transported());var laid=seeding.changedArrivals(graph,states,balanceLawFlows,-1,modes,boundaryClosed,dt,checkpoint);
+                double relieved=opened&&valve.pressureControl()&&!rateOnly?DeviceModes.relief(graph,states,modes,boundaryClosed,deviceChange,dt):Double.NaN;
+                var from=opened?standing(graph,states):graph;var regulated=balance.balanceStart(from,new ArrayList<>(modes),boundaryClosed,keep,checkpoint,from,deviceChange,relieved,deviceChange);
+                // Asked for more than its line passes, a flow valve has no balance at its target: it opens wide, and the line passes what it can.
+                // One that passes more than its target there is not such a valve: its balance failed for another reason, and it regulates from this
+                // pass's own flows, as every other change does. A stripper's steam valve, set for 0.7 g/s, started at 13 kg/s, and no pass from
+                // there had a root at any step size (batch 2026-12-23-test-world-hydroprocessing, fault 104).
+                if(opened&&!valve.pressureControl()&&!regulated.balanced()[deviceChange]&&deviceNext==FlowControl.Mode.VALVE_REGULATING) {
+                    var modesWide=new ArrayList<>(modes);modesWide.set(deviceChange,FlowControl.Mode.VALVE_OPEN);
+                    var wide=balance.balanceStart(from,modesWide,boundaryClosed,keep,checkpoint,from,-1,Double.NaN,deviceChange);
+                    var pipe=graph.pipes().get(deviceChange);
+                    double target=lines.target(deviceChange,valve,PortStreams.endDensity(model,states.get(pipe.first()),pipe.firstPort(),pipe.volume()));
+                    if(!(wide.balanced()[deviceChange]&&wide.transported()[deviceChange]>target))regulated=wide;
+                }
+                if(regulated.balanced()[deviceChange]){
+                    if(opened) {
+                        // A valve that cannot hold its set stands open in the balance; the pass takes that mode with its flows.
+                        if(regulated.modes().get(deviceChange)!=FlowControl.Mode.CLOSED)modes.set(deviceChange,regulated.modes().get(deviceChange));
+                        var again=boundaryClosed.clone();closures.closeIllegalStarts(regulated.graph(),modes,again,keep);
+                        for(int e=0;e<again.length;e++)if(reopened[e]&&(again[e]||regulated.closed()[e]))OneWayClosures.closeBoundary(graph,e,boundaryClosed,modes);
+                    }
+                    balanceLawFlows=opened?regulated.lawFlows().clone():offPlateau(regulated.lawFlows(),regulated.transported());for(int e=0;e<balanceLawFlows.length;e++)if(!regulated.balanced()[e])balanceLawFlows[e]=lawFlows[e];
+                    // Its flows and its pressures are one point: behind a valve that was shut the fittings stand where the balance has them,
+                    // not where that pass left them, and a line at its cap keeps the law flow of those pressures. A 25 mm fitting at 1 bar,
+                    // laid out for the 0.22 kg/s it passes at 16, had no step in reach.
+                    var laidOut=states;boolean[] balanced=null;
+                    if(opened){laidOut=new ArrayList<>(states);balanced=new boolean[states.size()];for(int i=0;i<balanced.length;i++)if(regulated.stated()[i]&&regulated.settled()[i]){laidOut.set(i,regulated.graph().reservoirs().get(i).state());balanced[i]=true;}}
+                    var laid=seeding.changedArrivals(graph,laidOut,balanceLawFlows,-1,balanced,modes,boundaryClosed,dt,checkpoint);
                     seeds=laid.states();passStart=new PassStart(null,true,laid.flashRestated());
+                    // A vessel that holds nothing is laid out from the flows a pass converged to (below), not from the balance's.
+                    if(opened){var kept=new ArrayList<>(seeds);for(int i=0;i<kept.size();i++)if(equations.dry[i])kept.set(i,graph.reservoirs().get(i).state());seeds=kept;}
                     if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}
                     carry=carry.withModes(List.copyOf(modes));continue;
                 }
@@ -901,7 +1023,7 @@ public final class PassiveStepSolver {
             }
             if(changed){
                 seeds=states;
-                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,startLaw,deviceChange,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
+                if(deviceChange>=0){var laid=seeding.changedArrivals(graph,states,startLaw,deviceChange,null,modes,boundaryClosed,dt,checkpoint);seeds=laid.states();if(laid.flashRestated()!=null)passStart=new PassStart(null,false,laid.flashRestated());
                     if(laid.graph()!=null){if(taken==null)taken=new boolean[original.reservoirs().size()];original=adopt(original,graph,laid,inputStates,taken,takes);}}
                 carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,states,rateOnly,flows.clone(),startLaw,heads.clone(),List.copyOf(modes),taken);continue;
             }
@@ -962,6 +1084,19 @@ public final class PassiveStepSolver {
             if(PhaseActiveSet.recordFolds(graph,states,projection.states(),foldedPhases,equations.dry)){SolverDiagnostics.count(SolverDiagnostics.traceFoldPasses);seeds=projection.states();continue;}
             var changedSeeds=phaseSet.phaseCorrection(graph,projection.states(),checkpoint,equations.cachedPrepared,foldedPhases);
             if(changedSeeds!=null){var flashed=seeding.flashSeeds(graph,modes,boundaryClosed,projection.states(),changedSeeds,checkpoint);changedSeeds=flashed.states();passStart=new PassStart(null,false,flashed.flashRestated());proposal=Proposal.of(projection.states(),changedSeeds);seeds=changedSeeds;continue;}
+            // Two things the converged point can ask to be solved again for, from its own point. A fitting in which a lighter fluid replaces another
+            // ends the step with its volume of it ({@link PhaseActiveSet#full}). And a heat side's curve belongs to the stream that leaves in this step:
+            // where a donor's composition moved, the curve is taken of the composition it ended with. The restart is counted in the pass's key.
+            if(!rateOnly) {
+                var fuller=phaseSet.full(graph,projection.states(),flows,full,dt,checkpoint);boolean moved=resampledDonors(graph,equations,flows,projection.states());
+                // What a fitting just stated full brings the heat sides is counted anew.
+                if(fuller!=null){full=fuller;donorRounds=0;}
+                else if(moved&&++donorRounds>DONOR_SAMPLES){stepTooLong=true;throw new SparseNewton.Nonconvergence("A heat side's inlet changes its composition too fast for the step");}
+                if(fuller!=null||moved) {
+                    restarts++;seeds=projection.states();
+                    carry=new CarriedPoint(pipeIdentities,nodeIds,inputStates,projection.states(),rateOnly,flows.clone(),lawFlows,heads.clone(),List.copyOf(modes),taken);continue;
+                }
+            }
             var reconstructed=x.clone();
             for(int node=0;node<projection.states().size();node++)if(equations.layout[node]!=null){var encoded=equations.layout[node].encode(projection.states().get(node));System.arraycopy(encoded,0,reconstructed,equations.offsets[node],encoded.length);}
             SolverDiagnostics.count(SolverDiagnostics.verificationResiduals);
@@ -1620,7 +1755,25 @@ public final class PassiveStepSolver {
      * set temperature. */
     double[] delivered(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double specificEnthalpy,double temperature,double flow,double receiverPressure,Runnable checkpoint) {
         int donor=flow>0?pipe.first():pipe.second();
-        var curve=pipe.heat()==null||flow==0?null:sideCurve(graph,pipe,donor,checkpoint);
+        return through(pipe,donor,pipe.heat()==null||flow==0?null:sideCurve(graph,pipe,donor,checkpoint),specificEnthalpy,temperature,flow,receiverPressure);
+    }
+    /**
+     * The same for {@code stream}, which a balance states at the donor as it goes: its curve is the one of the state {@code sampled}
+     * keeps for the connection's end (the donor's own where it keeps none), or a new one where that misreads the stream
+     * ({@link #misreads}). On the old stream's curve an air cooler that hydrogen reached first and oil after it gave gas at its set
+     * temperature with 212 kJ/kg too little: no state of that gas, and each search for it took 75,000 evaluations to say so
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 33).
+     */
+    double[] delivered(PassiveNetwork graph,PassiveNetwork.Pipe pipe,FluidThermodynamics.State stream,FluidThermodynamics.State[] sampled,double flow,double receiverPressure,Runnable checkpoint) {
+        int end=flow>0?0:1,donor=end==0?pipe.first():pipe.second();var port=pipe.drawPort(flow);
+        double specificEnthalpy=PortStreams.endSpecificEnthalpy(model,stream,port,pipe.volume());HeatCurve curve=null;
+        if(pipe.heat()!=null&&flow!=0) {
+            var base=sampled[end]!=null?sampled[end]:curveState(graph,pipe,donor);curve=sideCurve(graph,pipe,donor,base,checkpoint);
+            if(base!=stream&&(curve==null||misreads(curve,pipe,donor,base,stream))){sampled[end]=stream;curve=sideCurve(graph,pipe,donor,stream,checkpoint);}
+        }
+        return through(pipe,donor,curve,specificEnthalpy,stream.temperature(),flow,receiverPressure);
+    }
+    private double[] through(PassiveNetwork.Pipe pipe,int donor,@Nullable HeatCurve curve,double specificEnthalpy,double temperature,double flow,double receiverPressure) {
         if(curve==null)return new double[]{specificEnthalpy,temperature};
         var line=pipe.heat().setPoint()&&Double.isFinite(receiverPressure)?setLine(pipe,donor):null;
         if(line==null) {
@@ -1648,12 +1801,15 @@ public final class PassiveStepSolver {
      * Null where the end draws nothing. A curve kept for the same stream and span takes new films without a flash (an air
      * cooler's planned fans, W4).
      */
-    HeatCurve sideCurve(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node,Runnable checkpoint) {
-        var start=graph.reservoirs().get(node).state();int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
-        var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node);var particles=particles(node);
+    HeatCurve sideCurve(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node,Runnable checkpoint){return sideCurve(graph,pipe,node,curveState(graph,pipe,node),checkpoint);}
+    private HeatCurve sideCurve(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node,FluidThermodynamics.State start,Runnable checkpoint) {
+        int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
+        var kept=sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2]);var old=kept[end];var law=pipe.heat();double pressure=curvePressure(graph,pipe,node,start);var particles=particles(node);
         if(keeps(old,start,pressure,port,volume,law)&&Arrays.equals(old.particles(),particles)) {
+            // From here on the curve is this interval's: a fresh solver samples it at this very state.
+            if(old.interval()!=interval)kept[end]=old=old.in(interval);
             if(old.films().equals(law.films())||old.curve()==null)return old.curve();
-            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,start,pressure,curve,particles,old.setSlope(),old.setCurvature(),old.target(),old.ramp());return curve;
+            var curve=old.curve().withFilms(law.films());kept[end]=new SideCurve(old.coldest(),old.hottest(),law.films(),port,volume,old.start(),old.pressure(),curve,particles,old.setSlope(),old.setCurvature(),old.target(),old.ramp(),interval);return curve;
         }
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
         HeatCurve curve=null;var line=SetLine.NONE;
@@ -1664,8 +1820,47 @@ public final class PassiveStepSolver {
             curve=HeatCurve.sample(model,amounts,pressure,low,high,law.films(),particles,checkpoint);
             if(law.setPoint())line=setParabola(law,curve,amounts,pressure,particles,checkpoint);
         }
-        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp());
+        kept[end]=new SideCurve(law.coldest(),law.hottest(),law.films(),port,volume,start,pressure,curve,particles,line.slope(),line.curvature(),law.setPointTemperature(),line.ramp(),interval);
         return curve;
+    }
+    /** The state {@code node}'s end of {@code pipe} is sampled at: the donor's as the step starts, or the one this solve moved it to. */
+    private FluidThermodynamics.State curveState(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
+        var moved=movedDonors.get(pipe.id());var state=moved==null?null:moved[node==pipe.first()?0:1];
+        return state!=null?state:graph.reservoirs().get(node).state();
+    }
+    /**
+     * Whether a converged pass's heat sides drew a stream of another composition than their curves': each such donor's curve is
+     * then sampled on {@code states}, the pass's own ({@link #misreads}). A composition that stands never samples again.
+     */
+    private boolean resampledDonors(PassiveNetwork graph,StepEquations equations,double[] flows,List<FluidThermodynamics.State> states) {
+        boolean any=false;
+        for(int edge=0;edge<flows.length;edge++) {
+            var pipe=graph.pipes().get(edge);if(pipe.heat()==null||flows[edge]==0)continue;
+            int end=flows[edge]>0?0:1,node=end==0?pipe.first():pipe.second();if(graph.reservoirs().get(node).fixed())continue;
+            var curve=equations.passCurve(edge,end);if(curve==null)continue;
+            var now=states.get(node);if(!misreads(curve,pipe,node,curveState(graph,pipe,node),now))continue;
+            movedDonors.computeIfAbsent(pipe.id(),id->new FluidThermodynamics.State[2])[end]=now;donorSamples++;any=true;
+        }
+        return any;
+    }
+    /**
+     * Whether {@code curve}, sampled on the stream {@code pipe} draws from {@code node} at {@code base}, is not the curve of the one it
+     * draws at {@code now}: a mass share moved by more than {@link #DONOR_SHARE}, and that puts the temperature the curve reads more
+     * than {@link #DONOR_KELVIN} further off the state's than on {@code base} (the curve's own interpolation is not the composition's error).
+     */
+    private boolean misreads(HeatCurve curve,PassiveNetwork.Pipe pipe,int node,FluidThermodynamics.State base,FluidThermodynamics.State now) {
+        var port=pipe.portAt(node);double volume=pipe.volume();
+        if(!(PortStreams.endMass(model,base,port,volume)>0)||!(PortStreams.endMass(model,now,port,volume)>0))return false;
+        if(!(shareMoved(PortStreams.endMoles(model,base,port,volume),PortStreams.endMoles(model,now,port,volume))>DONOR_SHARE))return false;
+        double read=curve.temperatureAt(PortStreams.endSpecificEnthalpy(model,now,port,volume))-now.temperature();
+        double own=curve.temperatureAt(PortStreams.endSpecificEnthalpy(model,base,port,volume))-base.temperature();
+        return Math.abs(read-own)>DONOR_KELVIN;
+    }
+    /** The largest change of a compound's mass share between two streams, by their moles. */
+    double shareMoved(double[] a,double[] b) {
+        double ma=0,mb=0,moved=0;for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);ma+=a[c]*w;mb+=b[c]*w;}
+        for(int c=0;c<a.length;c++){double w=model.molecularWeight(c);moved=Math.max(moved,Math.abs(a[c]*w/ma-b[c]*w/mb));}
+        return moved;
     }
     /**
      * A set point's enthalpy along its outlet's pressure (P2 for a fired coil; HEAT_CONTROL_PLAN.md section 9 for an air cooler
@@ -1791,20 +1986,34 @@ public final class PassiveStepSolver {
      * starts; the step reads the set enthalpy at the outlet's pressure in its own iterate, on the parabola sampled about this
      * one ({@link #setParabola}, P2 of batch 2026-11-23-drum-island-hold).
      */
-    static double curvePressure(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
-        double inlet=graph.reservoirs().get(node).state().pressure();
+    double curvePressure(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node){return curvePressure(graph,pipe,node,curveState(graph,pipe,node));}
+    private static double curvePressure(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node,FluidThermodynamics.State start) {
+        double inlet=start.pressure();
         if(!(pipe.heat() instanceof FiredCoil))return inlet;
         double outlet=graph.reservoirs().get(node==pipe.first()?pipe.second():pipe.first()).state().pressure();
         return outlet>0&&Double.isFinite(outlet)?outlet:inlet;
     }
-    private static boolean keeps(SideCurve old,FluidThermodynamics.State start,double pressure,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
-        return old!=null&&old.start()==start&&old.pressure()==pressure&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest()
-                &&Double.compare(old.target(),law.setPointTemperature())==0;
+    private boolean keeps(SideCurve old,FluidThermodynamics.State start,double pressure,PassiveNetwork.PhasePort port,double volume,HeatLaw law) {
+        return old!=null&&old.port()==port&&old.volume()==volume&&old.coldest()==law.coldest()&&old.hottest()==law.hottest()
+                &&Double.compare(old.target(),law.setPointTemperature())==0&&(old.start()==start&&old.pressure()==pressure||standsFor(old,start,pressure));
+    }
+    /**
+     * Whether curve {@code old}, sampled in this interval, serves the stream of {@code now} at {@code pressure} as well: a steady line's steps
+     * each end on a new state of the same stream, and each took a curve of its own, some twenty flashes (batch
+     * 2026-12-23-test-world-hydroprocessing: four in five of a settled unit's curves). An interval's first curve is always sampled on the
+     * committed state, so a retained solver and a fresh one read the same.
+     */
+    private boolean standsFor(SideCurve old,FluidThermodynamics.State now,double pressure) {
+        if(old.interval()!=interval||old.curve()==null||!(Math.abs(pressure-old.pressure())<=CURVE_PRESSURE*old.pressure()))return false;
+        // The curve spans the stream's temperature and the wall's, 10 K beyond each.
+        if(!(Math.abs(now.temperature()-old.start().temperature())<=5))return false;
+        double[] was=PortStreams.endMoles(model,old.start(),old.port(),old.volume()),is=PortStreams.endMoles(model,now,old.port(),old.volume());
+        return PortStreams.endMass(model,now,old.port(),old.volume())>0&&shareMoved(was,is)<=CURVE_MOVE;
     }
     /** Whether {@link #sideCurve} gives {@code node}'s end of {@code pipe} without a flash march: a curve kept for its
      * stream and span (new films are applied without one), or an end that draws nothing. */
     boolean curveKept(PassiveNetwork graph,PassiveNetwork.Pipe pipe,int node) {
-        var start=graph.reservoirs().get(node).state();int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
+        var start=curveState(graph,pipe,node);int end=node==pipe.first()?0:1;var port=pipe.portAt(node);double volume=pipe.volume();
         var kept=sideCurves.get(pipe.id());
         if(keeps(kept==null?null:kept[end],start,curvePressure(graph,pipe,node),port,volume,pipe.heat()))return true;
         double[] amounts=PortStreams.endMoles(model,start,port,volume);double total=0;for(double n:amounts)total+=n;
@@ -1923,7 +2132,7 @@ public final class PassiveStepSolver {
      * 2026-10-27-heat-exchanger-design, plan section 5.2, W3; {@link ExchangerRelay#plan}): its wall, give-back and sit-out,
      * from its read in {@code reads} (by connection id) and its own stream at the slice start, drawn at {@code flows} (kg/s
      * per connection in {@code graph}'s order; null where none is known, which plans with no flow). Both streams' curves
-     * span both inlets, 10 K beyond, at each stream's own pressure. A side without a read, or whose end draws nothing,
+     * span both inlets, 10 K beyond on a grid of {@link #SPAN_GRID}, at each stream's own pressure. A side without a read, or whose end draws nothing,
      * gets a flat wall at its own temperature and moves no heat. {@code graph} itself where no side is coupled.
      *
      * <p>A side whose read names an operation (W8, plan section 7) works a real valve. A bypass valve: the side is planned on
@@ -1933,10 +2142,8 @@ public final class PassiveStepSolver {
      * plant keeps its graph.
      */
     public PassiveNetwork couple(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double[] flows,double seconds,Runnable checkpoint) {
-        // The curves this call has sampled, by their inputs: a request with the same inputs takes the same curve.
-        var curves=new HashMap<CurveRequest,HeatCurve>();
         bypassRows.clear();
-        graph=pools(graph,reads,seconds,curves,checkpoint);
+        graph=pools(graph,reads,seconds,checkpoint);
         graph=flueGas(graph,reads);
         List<PassiveNetwork.Pipe> pipes=null;
         boolean known=flows!=null&&flows.length==graph.pipes().size();
@@ -1975,15 +2182,20 @@ public final class PassiveStepSolver {
                 boolean pool=partner!=null&&partner.pool();
                 boolean drawn=partner!=null&&(pool||PortStreams.endMass(partnerModel(partner),partner.donor(),partner.port(),partner.volume())>0);
                 if(drawn){low=Math.min(low,partner.donor().temperature());high=Math.max(high,partner.donor().temperature());}
-                // A column's heating side (W4) gives its heat down to its floor, through its condensation: the curve spans it.
-                if(read.gives())low=Math.min(low,read.ceiling());
-                low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
-                var curve=spannedCurve(curves,model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
-                var other=!drawn||pool?null:spannedCurve(curves,partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(partnerModel(partner)),checkpoint);
+                // A column's side gives or takes its heat to the column's floor or ceiling, through its change of phase: the curve spans it.
+                if(read.ceiling()>0){low=Math.min(low,read.ceiling());high=Math.max(high,read.ceiling());}
+                // On a grid, so that a stream that stands keeps its curve while the other's temperature creeps.
+                low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,SPAN_GRID*Math.floor((low-10)/SPAN_GRID));high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,SPAN_GRID*Math.ceil((high+10)/SPAN_GRID));
+                var curve=spannedCurve(model,start,port,pipe.volume(),low,high,side.films(),particles(donor),checkpoint);
+                var other=!drawn||pool?null:spannedCurve(partnerModel(partner),partner.donor(),partner.port(),partner.volume(),low,high,partner.law().films(),partner.particlesOn(partnerModel(partner)),checkpoint);
                 var stream=curve==null?null:new ExchangerRelay.Stream(curve,own,flow,side,true);
                 var remote=other==null?null:new ExchangerRelay.Stream(other,PortStreams.endSpecificEnthalpy(partnerModel(partner),partner.donor(),partner.port(),partner.volume()),partner.massFlow(),partner.law(),false);
                 if(stream!=null&&pool)planned=ExchangerRelay.plan(side,stream,partner.bath(),read);
                 else if(stream!=null)planned=ExchangerRelay.plan(side,stream,remote,read,seconds);
+                // The step reads the side's heat on the curve its wall was planned on: the walls lie between the two inlets.
+                if(curve!=null&&planned.coldest()-10>=low&&planned.hottest()+10<=high)
+                    sideCurves.computeIfAbsent(pipe.id(),id->new SideCurve[2])[donor==pipe.first()?0:1]=new SideCurve(planned.coldest(),planned.hottest(),side.films(),port,pipe.volume(),start,start.pressure(),curve,
+                            particles(donor),0,0,planned.setPointTemperature(),null,interval);
                 // A column's water side (U2): the flow that carries the heat the column asks for, the water rising its range but
                 // staying under the ceiling; water at or over the ceiling can take nothing, and its valve holds. A column's heating
                 // side (W4, a reboiler's tubes) gives its heat down to the floor: the flow is the heat rate over h(inlet) − h(floor);
@@ -2008,7 +2220,7 @@ public final class PassiveStepSolver {
             // A fitted bypass (HEAT_CONTROL_PLAN.md section 10): the share of the feed through the exchanger is mixing arithmetic on
             // the legs' own outflows as the slice starts (ExchangerRelay.mixing): one leg regulates to its part of the feed, the
             // other stands open, so the feed follows the line (paired).
-            var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,curves,checkpoint):null;var mixing=legs==null?null:legs.mixing();
+            var legs=trimValid?mixing(graph,pipe,flow,physical,trimValve,feed,flows,side,checkpoint):null;var mixing=legs==null?null:legs.mixing();
             if(mixing!=null){trimTarget=paired(graph,pipes,exchangerValve,trimValve,mixing.share(),feed,flows);pipes=withValveTarget(graph,pipes,exchangerValve,pairedPassage,true);}
             pipes=withValveTarget(graph,pipes,trimValve,trimTarget,true);
             // Stage 2: the regulating leg holds the target by the legs' energy balance in the step (bypassRow). Legs always carry
@@ -2063,7 +2275,7 @@ public final class PassiveStepSolver {
      * any layout of the legs.
      */
     private @Nullable Legs mixing(PassiveNetwork graph,PassiveNetwork.Pipe pipe,double sideFlow,ExchangerRelay.PhysicalBypass physical,int bypassValve,
-                                                   double feed,double[] flows,HeatSide side,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
+                                                   double feed,double[] flows,HeatSide side,Runnable checkpoint) {
         var control=physical.controller();
         int donor=sideFlow>=0?pipe.first():pipe.second(),out=sideFlow>=0?pipe.second():pipe.first();
         var bypass=graph.pipes().get(bypassValve);int from=flows[bypassValve]>=0?bypass.first():bypass.second();
@@ -2082,7 +2294,7 @@ public final class PassiveStepSolver {
             if(control.lowLimit()>0){low=Math.min(low,control.lowLimit());high=Math.max(high,control.lowLimit());}
             low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,low-10);high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,high+10);
             // The same feed recombines downstream: the target and the low limit on its curve at the mixer's pressure.
-            product=coupledCurve(curves,false,model,start,feedPipe.portAt(split),feedPipe.volume(),pressure,low,high,side.films(),particles(split),checkpoint);
+            product=coupledCurve(model,start,feedPipe.portAt(split),feedPipe.volume(),pressure,low,high,side.films(),particles(split),checkpoint);
             if(product==null)return null;
         }
         return new Legs(ExchangerRelay.mixing(control,passage,bypassed,feed,product,Math.clamp(sideFlow/feed,0,1)),passage,bypassed,mixer,product,
@@ -2169,48 +2381,23 @@ public final class PassiveStepSolver {
         bypassRows.put(valve,new BypassRow(pipe.id(),around,mixer,inflows.stream().mapToLong(Long::longValue).toArray(),mixing.limit(),regulating!=bypassValve,
                 cools?product.lowestEnthalpyAt(t):product.enthalpyAt(t),legs.pressure(),line.slope(),line.curvature(),line.ramp(),t,highest-lowest));
     }
-    /**
-     * The inputs of one heat curve a {@link #couple} call asks for ({@link #coupledCurve}): whether it is a drawn stream's
-     * ({@link PortStreams#spanned}, null where the end draws nothing) or a sample at a given pressure, the model and the donor
-     * state by identity, the port and the connection volume (these three give {@link PortStreams#endMoles}), the pressure,
-     * the span, the films and the particle vector. Doubles compare by their bits.
-     */
-    private record CurveRequest(boolean drawn,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,
-                                double pressure,double low,double high,HeatCurve.Films films,double[] particles) {
-        @Override public boolean equals(Object other) {
-            return other instanceof CurveRequest r&&drawn==r.drawn&&on==r.on&&state==r.state&&port==r.port&&Double.compare(volume,r.volume)==0
-                    &&Double.compare(pressure,r.pressure)==0&&Double.compare(low,r.low)==0&&Double.compare(high,r.high)==0
-                    &&java.util.Objects.equals(films,r.films)&&Arrays.equals(particles,r.particles);
-        }
-        @Override public int hashCode() {
-            int h=Boolean.hashCode(drawn);h=31*h+System.identityHashCode(on);h=31*h+System.identityHashCode(state);h=31*h+java.util.Objects.hashCode(port);
-            h=31*h+Double.hashCode(volume);h=31*h+Double.hashCode(pressure);h=31*h+Double.hashCode(low);h=31*h+Double.hashCode(high);
-            return 31*(31*h+java.util.Objects.hashCode(films))+Arrays.hashCode(particles);
-        }
-    }
-    /** {@link PortStreams#spanned} of the stream drawn through {@code port} from {@code state} on {@code on}, through
-     * {@link #coupledCurve}: at the state's own pressure, null where the end draws nothing. */
-    private HeatCurve spannedCurve(Map<CurveRequest,HeatCurve> curves,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,
-                                   double volume,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
-        return coupledCurve(curves,true,on,state,port,volume,state.pressure(),low,high,films,particles,checkpoint);
+    /** The curve of the stream drawn through {@code port} from {@code state} on {@code on}, at the state's own pressure ({@link #coupledCurve}). */
+    private @Nullable HeatCurve spannedCurve(FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
+        return coupledCurve(on,state,port,volume,state.pressure(),low,high,films,particles,checkpoint);
     }
     /**
-     * A heat curve for one {@link #couple} call: with {@code drawn} {@link PortStreams#spanned}'s (null where the end draws
-     * nothing), else {@link HeatCurve#sample} of the stream's {@link PortStreams#endMoles} at {@code pressure}. A request
-     * whose inputs ({@link CurveRequest}) are those of an earlier one in {@code curves} takes that one's curve, the same
-     * object: a flash's result is a function of its inputs alone and a curve is never changed after it is built. A null
-     * curve is not kept: {@link PortStreams#spanned} answers it without a flash.
+     * A heat curve for a slice's plan: {@link HeatCurve#sample} of the stream's {@link PortStreams#endMoles} at {@code pressure}, null where the end
+     * draws nothing; the one kept for that request where this side, its partner's or another solver has asked for it ({@link SharedCurves}).
      */
-    private HeatCurve coupledCurve(Map<CurveRequest,HeatCurve> curves,boolean drawn,FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,
-                                   double volume,double pressure,double low,double high,HeatCurve.Films films,double[] particles,Runnable checkpoint) {
-        var request=new CurveRequest(drawn,on,state,port,volume,pressure,low,high,films,particles);
-        var kept=curves.get(request);
+    private @Nullable HeatCurve coupledCurve(FluidThermodynamics on,FluidThermodynamics.State state,PassiveNetwork.PhasePort port,double volume,double pressure,double low,double high,HeatCurve.Films films,
+                                             double[] particles,Runnable checkpoint) {
+        var kept=SharedCurves.kept(on,state,port,volume,pressure,low,high,films,particles);
         if(kept!=null){coupledCurveCalls++;return kept;}
-        var curve=drawn?PortStreams.spanned(on,state,port,volume,low,high,films,particles,checkpoint)
-                :HeatCurve.sample(on,PortStreams.endMoles(on,state,port,volume),pressure,low,high,films,particles,checkpoint);
-        if(curve==null)return null;
+        double[] amounts=PortStreams.endMoles(on,state,port,volume);
+        if(!(PhaseLayout.sum(amounts)>0)||!(PortStreams.endMass(on,state,port,volume)>0))return null;
+        var curve=HeatCurve.sample(on,amounts,pressure,low,high,films,particles,checkpoint);
         coupledCurveCalls++;coupledCurveSamples++;
-        curves.put(request,curve);
+        SharedCurves.keep(on,state,port,volume,pressure,low,high,films,particles,curve);
         return curve;
     }
     private static @Nullable List<PassiveNetwork.Pipe> withValveTarget(PassiveNetwork graph,
@@ -2226,18 +2413,27 @@ public final class PassiveStepSolver {
                 law.targetPressure(),Math.max(0,target),law.volumeTarget(),law.sensor(),law.revision())));
         return pipes;
     }
+    /** The grid (K) the ends of a coupled side's curves lie on ({@link #couple}). */
+    private static final double SPAN_GRID=5;
     /** A planned valve target within this share of the valve's stands (W8): a steady plant keeps its graph, so it certifies. */
     public static final double VALVE_DEADBAND=1e-3;
+    /**
+     * The same for a unit port's valve while its line is solved ({@link #ports}). A line at rest stands within {@link #VALVE_DEADBAND}
+     * (its unit's own question, {@code IslandCoordinator.portPlanned}); a line that is awake took its target in steps of a thousandth
+     * too, and a gas loop, which adds such a step up, swung on it for good (batch 2026-12-23-test-world-hydroprocessing).
+     */
+    static final double PORT_DEADBAND=1e-5;
     /**
      * Batch 2026-10-28-column-operation (plan 4.2 and 4.3): {@code graph} with each running column's port planned for the
      * slice ({@link PortPlan}). An outlet's generator stands at its account's composition and the planned temperature, at
      * the port's pressure and its own volume, holding the account's solids in their ratio to the moles; each port's boundary valve regulates the mass flow planned for it, measured
      * by the column ({@link PortPlan#COLUMN_SENSOR}; a valve the column works is never bare). A generator already at the
-     * planned state and a target within {@link #VALVE_DEADBAND} of the valve's stand, so a steady plant keeps its graph; a
+     * planned state and a target within {@link #PORT_DEADBAND} of the valve's stand, so a steady plant keeps its graph; a
      * standing target above the plan's bound ({@link PortPlan#most}, what the slice may ask of the account) does not, so a
      * valve never takes more than its account (batch 2026-11-26-desalter-unit: a desalter unit plans its whole account, and its valve kept a
      * target up to 0.1 % above it). A valve that bounds two columns takes the lower plan and the lower bound. Whether a
-     * generator is already at the planned state is {@link #stands}.
+     * generator is already at the planned state is {@link #stands}. A plan that states its node's pressure ({@link PortPlan#pressure}) moves
+     * the node there: an outlet's fluid at that pressure, an inlet's stand-in, the ambient, as its compile makes it.
      */
     public PassiveNetwork ports(PassiveNetwork graph,Map<Long,PortPlan> plans,Runnable checkpoint) {
         if(plans.isEmpty())return graph;
@@ -2248,12 +2444,18 @@ public final class PassiveStepSolver {
             int node=-1;for(int i=0;i<graph.reservoirs().size();i++)if(graph.reservoirs().get(i).id()==plan.node()){node=i;break;}
             if(node<0)continue;
             var n=graph.reservoirs().get(node);
+            if(plan.moles()==null&&!plan.holds(n)) {
+                if(nodes==null)nodes=new ArrayList<>(graph.reservoirs());
+                var state=NetworkReduction.ambient(model,plan.pressure());
+                // The node keeps its volume to the bit: the stand-in's cubic metre comes back a rounding off at some pressures.
+                nodes.set(node,new PassiveNetwork.Reservoir(n.id(),n.elevation(),state,n.kind(),new PassiveNetwork.Inventory(n.inventory().volume(),PhaseLayout.totalAmounts(state),state.internalEnergy(),state.solids())));
+            }
             if(plan.moles()!=null) {
                 if(n.kind()!=PassiveNetwork.NodeKind.GENERATOR)throw new IllegalArgumentException("An outlet port is a generator");
-                double t=plan.temperature(),p=n.state().pressure();var x=plan.moles();
+                double t=plan.temperature(),p=plan.holds(n)?n.state().pressure():plan.pressure();var x=plan.moles();
                 // An outlet at its account's enthalpy (L0 of batch 2026-11-17-column-cold-feed): already there within the deadband,
                 // else the temperature whose flash holds it, the planned one where the PH equilibrium does not converge.
-                if(!stateStands(n,plan)) {
+                if(!plan.holds(n)||!stateStands(n,plan)) {
                     if(plan.byEnthalpy())t=enthalpyTemperature(plan,p,x,checkpoint);
                     var unit=model.flashTP(t,p,x,checkpoint);double factor=n.inventory().volume()/unit.volume();
                     for(int c=0;c<x.length;c++)x[c]*=factor;
@@ -2296,7 +2498,7 @@ public final class PassiveStepSolver {
             var driven=pipes==null?graph.pipes().get(valve):pipes.get(valve);var law=(FlowControl.Valve)driven.control();
             double target=lowest.get(plan.valve());
             if(law instanceof FlowControl.ControlValve c&&c.source()==FlowControl.ValveSource.MASS_FLOW&&PortPlan.COLUMN_SENSOR.equals(c.sensor())
-                    &&(target>0||c.massTarget()==0)&&Math.abs(target-c.massTarget())<=VALVE_DEADBAND*Math.max(c.massTarget(),target)+1e-6
+                    &&(target>0||c.massTarget()==0)&&Math.abs(target-c.massTarget())<=PORT_DEADBAND*Math.max(c.massTarget(),target)+1e-6
                     &&c.massTarget()<=most.get(plan.valve()))continue;
             var volume=law instanceof FlowControl.ControlValve c?c.volumeTarget():.01;long revision=law instanceof FlowControl.ControlValve c?c.revision():0;
             if(pipes==null)pipes=new ArrayList<>(graph.pipes());
@@ -2329,7 +2531,7 @@ public final class PassiveStepSolver {
      * differ by stays in the account and moves it, until this says no.
      */
     public static boolean stands(PassiveNetwork.Reservoir n,PortPlan plan) {
-        return plan.moles()==null||stateStands(n,plan)&&tagsStand(n,plan);
+        return plan.holds(n)&&(plan.moles()==null||stateStands(n,plan)&&tagsStand(n,plan));
     }
     /** As {@link #stands(PassiveNetwork.Reservoir, PortPlan)}, for a generator set to {@code given}, an outlet's plan of another makeup, whose moles weigh {@code mass} kg. */
     public static boolean stands(PortPlan given,double mass,PortPlan plan) {
@@ -2412,7 +2614,7 @@ public final class PassiveStepSolver {
      * makes against the pool as it stands, the give-back and the sit-out. A pool that holds no fluid, or whose tubes draw
      * nothing, moves no heat. {@code graph} itself where it has no pool.
      */
-    private PassiveNetwork pools(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double seconds,Map<CurveRequest,HeatCurve> curves,Runnable checkpoint) {
+    private PassiveNetwork pools(PassiveNetwork graph,Map<Long,ExchangerRelay.Read> reads,double seconds,Runnable checkpoint) {
         List<PassiveNetwork.Reservoir> nodes=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             // A still's fired pot (batch 2026-11-09-batch-distiller, W3) has no tubes: the still plans its firing and head at dispatch.
@@ -2427,7 +2629,7 @@ public final class PassiveStepSolver {
                 if(tube!=null&&!tube.pool()&&PortStreams.endMass(partnerModel(tube),tube.donor(),tube.port(),tube.volume())>0) {
                     double low=Math.max(NumericalBox.MINIMUM_TEMPERATURE,Math.min(contents.temperature(),tube.donor().temperature())-10);
                     double high=Math.min(NumericalBox.MAXIMUM_TEMPERATURE,Math.max(contents.temperature(),tube.donor().temperature())+10);
-                    var curve=spannedCurve(curves,partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),tube.particlesOn(partnerModel(tube)),checkpoint);
+                    var curve=spannedCurve(partnerModel(tube),tube.donor(),tube.port(),tube.volume(),low,high,tube.law().films(),tube.particlesOn(partnerModel(tube)),checkpoint);
                     if(curve!=null)stream=new ExchangerRelay.Stream(curve,PortStreams.endSpecificEnthalpy(partnerModel(tube),tube.donor(),tube.port(),tube.volume()),tube.massFlow(),tube.law(),true);
                 }
                 planned=ExchangerRelay.planPool(pool,bath,stream,read,seconds);
@@ -2468,6 +2670,10 @@ public final class PassiveStepSolver {
      * set point) and a pump on its suction limit (the vapour pressure, owner decision D59 (4)). A regulating flow valve's
      * row prescribes a flow. */
     private static boolean anchors(PassiveNetwork.Pipe pipe,FlowControl.Mode mode){return mode==FlowControl.Mode.VALVE_REGULATING&&!flowValve(pipe)||mode==FlowControl.Mode.PUMP_SUCTION_LIMIT;}
+    /** Whether {@code pipe} is a set-flow pump or compressor on its law: no machine on a curve, whose flow follows its rise. */
+    static boolean displaces(PassiveNetwork.Pipe pipe,FlowControl.Mode mode,boolean closed) {
+        return !closed&&mode==FlowControl.Mode.MOVER_LAW&&pipe.control() instanceof FlowControl.Mover&&!(pipe.control() instanceof FlowControl.Machine);
+    }
     /** Whether {@code pipe} is a configured valve on a flow target. */
     private static boolean flowValve(PassiveNetwork.Pipe pipe){return pipe.control() instanceof FlowControl.Valve valve&&!valve.bare()&&!valve.pressureControl();}
     static boolean closedEdge(FlowControl.Mode mode,boolean closed){return closed||mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE;}
@@ -2479,12 +2685,18 @@ public final class PassiveStepSolver {
      * algebraic, and nothing places a pocket's level: shifting every member's pressure together changes no row but those
      * of the connections on its boundary, all prescribed-flow rows with a free head or none.
      */
-    static int[] pockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
+    static int[] pockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed){return pockets(graph,modes,boundaryClosed,false);}
+    /**
+     * {@link #pockets(PassiveNetwork, List, boolean[])}; with {@code displaced}, a set-flow mover on its law ({@link #displaces}) joins no
+     * pressures: it gives its discharge the flow its displacement takes at its suction's density, and so its suction a level.
+     */
+    static int[] pockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean displaced) {
         int nodes=graph.reservoirs().size();int[] parent=new int[nodes];for(int i=0;i<nodes;i++)parent[i]=i;
         boolean[] anchored=new boolean[nodes];
         for(int i=0;i<nodes;i++)anchored[i]=!graph.reservoirs().get(i).junction();
         for(int e=0;e<graph.pipes().size();e++) {
             var pipe=graph.pipes().get(e);var mode=modes.get(e);
+            if(displaced&&displaces(pipe,mode,boundaryClosed[e])){anchored[pipe.first()]=true;continue;}
             if(!boundaryClosed[e]&&anchors(pipe,mode))anchored[pipe.first()]=true;
             if(couples(mode,boundaryClosed[e])){int a=root(parent,pipe.first()),b=root(parent,pipe.second());if(a!=b)parent[Math.max(a,b)]=Math.min(a,b);}
         }
@@ -2529,8 +2741,10 @@ public final class PassiveStepSolver {
      * identities, node ids, a flow per connection) and its point is this solve's own. A rate solve warm-starts only on
      * value-identical input states (review 7.7); a rate solve's point starts a step only where it was written back into the
      * step's graph (the cold rate seed, {@code PassiveIntervalSolver.coldRateSeed}: owner decision of 2026-10-19, the plan's
-     * fallback), so a step whose rate seed failed, or any solve on other states, starts from the balance instead. A point
-     * found after a solve took a placeholder ({@link CarriedPoint#taken}) is this solve's own only where the junctions it took
+     * fallback), so a step whose rate seed failed, or any solve on other states, starts from the balance instead. The test reads
+     * the states the solve was given: read again once its placeholders held what reached them, it took back the answer that had
+     * spared the solve its balance, and every line started on its own wide-open law (813 kg/s through a make-up valve set for
+     * 3.17: fault 101 of batch 2026-12-23-test-world-hydroprocessing). A point found after a solve took a placeholder ({@link CarriedPoint#taken}) is this solve's own only where the junctions it took
      * are no longer placeholders in this input: the interval retries a step it refused from the same unadvanced start, where
      * they still are, and the point found on what they took has no root there (a fill valve's 4.985 kg/s regulated onto
      * water, laid onto the line's ambient nitrogen with the valve shut: residual 0.3156 at every step size, batch
@@ -2539,7 +2753,7 @@ public final class PassiveStepSolver {
     boolean carriedPoint(PassiveNetwork graph,List<PassiveNetwork.Pipe.Identity> pipeIdentities) {
         if(!(sameLines(carry.pipes(),pipeIdentities)&&Arrays.equals(carry.nodeIds(),nodeIds(graph))&&carry.flows().length==graph.pipes().size()&&carry.lawFlows().length==graph.pipes().size()))return false;
         if(rateOnly&&!sameStates(carry.inputStates(),constants.inputStates))return false;
-        if(carry.rateOnly()&&!rateOnly&&!sameFluidStates(carry.outputStates(),constants.inputStates))return false;
+        if(carry.rateOnly()&&!rateOnly&&!sameFluidStates(carry.outputStates(),constants.givenStates))return false;
         var taken=carry.taken();
         if(taken!=null)for(int i=0;i<taken.length&&i<graph.reservoirs().size();i++)if(taken[i]&&graph.reservoirs().get(i).inventory().placeholder())return false;
         return true;
@@ -2566,9 +2780,14 @@ public final class PassiveStepSolver {
         takes.records.addAll(seeded.takeRecords());
         return nodes==null?into:new PassiveNetwork(nodes,into.pipes(),into.scheduledTransfers());
     }
+    /** The balances the mint takes again at most as its flow valves are held to their sets ({@link #balanceStarts}). */
+    private static final int MINT_ROUNDS=4;
+    private static final System.Logger LOGGER=System.getLogger(PassiveStepSolver.class.getName());
     /** The mint's junction states ({@link #balanceStarts}, null at a node that is not a junction) and which of them are
-     * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}). */
-    record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders){}
+     * placeholders: no source drives them and the balance states them nowhere, so they hold the ambient ({@link PassiveNetwork#mintJunctions}).
+     * {@code flows}: the balance's flow on every connection, kg/s, NaN where its coupled set never converged. {@code shut}: the
+     * connections nothing comes through ({@link DeviceModes#shut}). */
+    record Mint(List<FluidThermodynamics.State> states,boolean[] placeholders,double[] flows,boolean[] shut){}
     /** The mint ({@link PassiveNetwork#mintJunctions}): every junction's state from the balance on the island's own states
      * under the start modes, its round 0 the supplier composition ({@link BalanceStart#supplierSeeds}); null for every other node.
      * Round 0's seed is a start for the balance's pressures, not an answer: a junction nothing reaches keeps the state it was
@@ -2578,7 +2797,19 @@ public final class PassiveStepSolver {
      * takes the balance's state. A junction built on a fluid is decided as if built on the ambient ({@link NetworkReduction#ambient};
      * batch 2026-12-08-flow-valve-pocket-hold, O4): every undriven junction is a placeholder on the ambient.
      * The test world's crude train at the crude's opening (batch 2026-11-24-test-world-desalter, F6) stood at the range's
-     * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water. */
+     * floor, 400 Pa, and kept at round 0, its lines behind a stopped pump held the wash supply's 4 bar water.
+     *
+     * <p>The start modes leave every flow valve open, and a solve's passes then regulate those that pass more than their set. So
+     * does the mint (batch 2026-12-23-test-world-hydroprocessing, fault 16): it takes the balance again with the valves so moved
+     * ({@link DeviceModes#heldToTheirSets}) until none moves. Before, a gas loop's feed line was filled with 233 kg/s of oil
+     * through a valve set to 22.7, and held 1.5 mol of hydrogen per kg for the 11 it carries. A balance that does not
+     * converge moves them too, on the lines' laws between its last ends: wide-open valves can be why it fails. Each junction
+     * takes the last balance in which its own coupled set converged, within {@link #MINT_ROUNDS} rounds, and each connection its
+     * flow from the last in which the sets at its ends did; where none did, the first, as before: a unit's gas loop held to
+     * 0.6 kg/s of make-up ended its second balance with lines at 0.33 bar beside a drum at 47, and its first step stalled there.
+     * A set that never converges keeps no other from its own: idle let-down lines had a reactor's effluent filled with its
+     * valves wide open, at 149.2 bar for the 145.2 its set flow gives.
+     * The balance decides the pressure valves itself. */
     Mint balanceStarts(PassiveNetwork graph) {
         var built=graph;
         // Round 0 from what reaches each junction ({@link BalanceStart#supplierSeeds}); the balance solves the pressures from there.
@@ -2595,10 +2826,18 @@ public final class PassiveStepSolver {
         for(int i=0;i<closed.length;i++)if(graph.pipes().get(i).effectiveBlockedDirections()==3){closed[i]=true;if(!(graph.pipes().get(i).control() instanceof FlowControl.Passive))modes.set(i,FlowControl.Mode.CLOSED);}
         if(graph.pipes().stream().anyMatch(pipe->pipe.control() instanceof FlowControl.Mover)){boolean[] refused=InletPhase.decide(model,graph,null,0);for(int i=0;i<refused.length;i++)if(refused[i]){closed[i]=true;modes.set(i,FlowControl.Mode.INLET_WRONG_PHASE);}}
         closures.closeDeadHeads(graph,closed,null);relieveSealedPockets(graph,modes,closed);
-        var start=balance.balanceStart(graph,modes,closed,null,()->{},null);
+        var last=balance.balanceStart(graph,modes,closed,null,()->{},null);var stands=ControlConstraints.standing(graph);
+        var stated=new BalanceStart.Start[graph.reservoirs().size()];Arrays.fill(stated,last);var flows=new double[graph.pipes().size()];Arrays.fill(flows,Double.NaN);balancedFlows(last,flows);
+        for(int round=0;devices.heldToTheirSets(last,modes,closed,stands);round++) {
+            if(round==MINT_ROUNDS){LOGGER.log(System.Logger.Level.WARNING,"A fill's flow valves still move after "+MINT_ROUNDS+" rounds: "+modes);break;}
+            last=balance.balanceStart(graph,modes,closed,null,()->{},null);
+            for(int i=0;i<stated.length;i++)if(last.settled()[i])stated[i]=last;
+            balancedFlows(last,flows);
+        }
         var states=new ArrayList<FluidThermodynamics.State>();boolean[] placeholders=new boolean[graph.reservoirs().size()];FluidThermodynamics.State ambient=null;
         for(int i=0;i<graph.reservoirs().size();i++) {
             if(!graph.reservoirs().get(i).junction()){states.add(null);continue;}
+            var start=stated[i];
             // One rule for every undriven junction (batch 2026-12-08-flow-valve-pocket-hold, O4, the hold of hold-fuzz seed 156):
             // a junction holds nothing a placement put there, whatever it was built on, so one built on a fluid the island holds
             // is decided on the ambient, as one built on an empty vessel's ambient is: whether it rests (its rest on the ambient's
@@ -2620,8 +2859,27 @@ public final class PassiveStepSolver {
             if(at!=null&&at!=own)at=at.withSolidState(own.solids(),own.solidMoments());
             states.add(at==null?own:at);
         }
-        return new Mint(states,placeholders);
+        return new Mint(states,placeholders,flows,devices.shut(built));
     }
+    /**
+     * The balance a cold start takes, its flow valves where it leaves them: one whose balance passes more than its set regulates, one that regulated
+     * short of its set stands open, and the network balances again from the point it reached, the mint's rule ({@link #mint}) at a start. All of them
+     * wide open, twelve valves of a hydrocracker's first oil stood far over their sets, one at 84 kg/s for 0.0066, and each went back in a pass
+     * of its own (batch 2026-12-23-test-world-hydroprocessing, fault 60). A round that does not balance keeps the one before it.
+     */
+    private BalanceStart.Start balancedOnSets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] keep,Runnable checkpoint) {
+        var start=balance.balanceStart(graph,modes,boundaryClosed,keep,checkpoint);
+        for(int round=0;round<MINT_ROUNDS;round++) {
+            var moved=new ArrayList<>(start.modes());
+            if(!devices.heldToTheirSets(start,moved,boundaryClosed,constants.standing))break;
+            var next=balance.balanceStart(start.graph(),moved,boundaryClosed,keep,checkpoint,graph);
+            if(start.converged()&&!next.converged())break;
+            start=next;
+        }
+        return start;
+    }
+    /** Writes to {@code flows} what {@code start} carries on each connection whose sets converged. */
+    private static void balancedFlows(BalanceStart.Start start,double[] flows){for(int e=0;e<flows.length;e++)if(start.balanced()[e])flows[e]=start.transported()[e];}
     // ======== end of the t44 balance ========
     static int[][] incidence(PassiveNetwork graph) {
         int nodes=graph.reservoirs().size();int[] degree=new int[nodes];

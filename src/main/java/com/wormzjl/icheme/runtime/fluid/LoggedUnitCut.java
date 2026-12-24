@@ -15,7 +15,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A cut unit's line side ({@link DesalterCut}, {@link BoilerCut}, {@link ReactorCut}): its vessel is no node of any island; each
+ * A cut unit's line side ({@link DesalterCut}, {@link BoilerCut}, {@link ReactorCut}, {@link PurifierCut}): its vessel is no node of any island; each
  * of its valved nozzles ends its line at one fixed boundary node ({@link UnitPorts}) with an account behind it, and the unit's
  * cycle takes the inlets' accounts and credits the outlets'. Beyond {@link UnitCut} the three share dated logs: each account
  * keeps what was booked into and out of it (state), so a plan or a cycle reads it as of its own tick, whatever another island
@@ -29,6 +29,8 @@ import org.jetbrains.annotations.Nullable;
 abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut.Booking<N>, U extends LoggedUnitCut.Unit<N, E, U>> extends UnitCut {
     /** The window, online ticks, over which an account's arrival and gift rates are read (longer than any slice and four cycles). */
     static final long RATE_TICKS = 400;
+    /** How far back a held line's log is kept for its retry, ticks: five minutes of online time. */
+    static final long HELD_TICKS = 6000;
 
     /** A unit's facts as this class reads and changes them. */
     interface Unit<N, E, U> {
@@ -132,6 +134,11 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /** A booking of {@code c} as the unit's state holds it. */
     abstract E entry(N nozzle, long start, long end, boolean arrival, Contents c);
 
+    /** What the log keeps of booking {@code e} once a newer credit stands in it. */
+    E older(E e) {
+        return e;
+    }
+
     /** What inlet {@code p}'s valve takes, kg/s, as its unit's last cycle, at tick {@code cycle}, left the accounts. */
     abstract double intake(UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, long cycle);
 
@@ -209,12 +216,6 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return new Contents(moles, energy, solids, held);
     }
 
-    private TagSet times(TagSet set, double share) {
-        var kg = set.kg();
-        for (var row : kg) for (int c = 0; c < row.length; c++) row[c] *= share;
-        return tags.adopt(kg);
-    }
-
     /** Account {@code nozzle} of {@code unit}'s mass as of {@code t}, kg. */
     double massAsOf(long unit, N nozzle, long t) {
         return mass(asOf(unit, nozzle, t).moles());
@@ -245,7 +246,7 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
      * The room of account {@code nozzle} of {@code unit} as of {@code t}, 0 to 1 (back-pressure by room): 1 while it holds a
      * trace; 0 while it holds more and nothing came or went over the window; else {@code clamp(2 − m / (r T), 0, 1)}, {@code r}
      * the larger of its arrival and gift rates and {@code T} two cycles (a cycle and a slice of its line). Read at a cycle's
-     * tick: an inlet the cycle empties leaves nothing, and an outlet between its bounds ({@link #outletRate}) at most one
+     * tick: an inlet the cycle empties leaves nothing, and an outlet between its bounds ({@link #outflow}) at most one
      * cycle's credit, so a reader that takes all it plans leaves room 1; one that stops taking lets its account fill, and the
      * room closes.
      */
@@ -258,13 +259,17 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return Math.max(0, Math.min(1, 2 - m / (r * 2 * time.seconds(CYCLE_TICKS))));
     }
 
-    /** The last cycle's credit to outlet {@code p} at or before {@code t}, or null for none in the log. */
+    /**
+     * What the last cycle at or before {@code t} credited to outlet {@code p}, or null where it credited nothing or the log does
+     * not say. A credit of an earlier cycle is not the last cycle's: read as that, a blowdown its boiler had stopped went on
+     * leaving at its old rate, and its account was overdrawn (batch 2026-12-23-test-world-hydroprocessing, fault 15).
+     */
     final E lastCredit(UnitPorts.Port<N> p, long t) {
         var log = logs.get(p);
         if (log == null) return null;
         E last = null;
         for (var e : log) if (e.arrival() && e.start() == e.end() && e.end() <= t) last = e;
-        return last;
+        return last != null && last.end() > t - CYCLE_TICKS ? last : null;
     }
 
     // ---------------- the cycle's bookings ----------------
@@ -280,7 +285,9 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         var c = new Contents(moles, energy, solids, tag);
         var held = shifted(unit, nozzle, u.held(nozzle), arrival, c);
         ledger.put.accept(u.with(nozzle, held));
-        logs.computeIfAbsent(p, k -> new ArrayDeque<>()).addLast(entry(nozzle, tick, tick, arrival, c));
+        var log = logs.computeIfAbsent(p, k -> new ArrayDeque<>());
+        if (arrival) for (int k = log.size(); k > 0; k--) log.addLast(older(log.removeFirst()));
+        log.addLast(entry(nozzle, tick, tick, arrival, c));
     }
 
     /** The logs of {@code unit}'s accounts as saved state. */
@@ -335,28 +342,51 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
         return plan;
     }
 
+    /** The pressure inlet {@code p}'s node moves to, Pa; NaN where it stands: a unit whose inlets follow a pressure drop says so. */
+    double inletPressure(UnitPorts.Port<N> p, WorldTopologyLedger.Registration r, PassiveNetwork.Reservoir node) {
+        return Double.NaN;
+    }
+
     /** Port {@code p}'s plan over {@code seconds} from {@code start}, its unit's cycles run through there. */
     private PortPlan planned(long island, PassiveNetwork.Reservoir node, UnitPorts.Port<N> p, long start, double seconds) {
         var r = topology.active().get(p.unit());
         if (!p.generator()) {
-            double target = intake(p, r, operation().nextCycle(p.unit()) - CYCLE_TICKS);
-            return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null);
+            // As of the slice's own start where that is before the last cycle: a held line's, whose unit went on meanwhile. Its account then
+            // moved nothing, which closes the valve ({@link #room}), and the retry was of a plant with every inlet shut, a harder solve
+            // than the one that was held (fault 59 of batch 2026-12-23-test-world-hydroprocessing).
+            double target = intake(p, r, Math.min(operation().nextCycle(p.unit()), PortAccounts.cycleAfter(start)) - CYCLE_TICKS);
+            return new PortPlan(node.id(), node.id(), Double.isFinite(target) ? Math.max(0, target) : 0, 0, null).at(inletPressure(p, r, node));
         }
         if (!kind.cut().test(r)) return PortAccounts.idle(node, node.id());
-        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), seconds, outletRate(p, start), true);
+        return give(island, node, p.unit(), asOf(p.unit(), p.nozzle(), start), made(p, start), () -> carried(island, p, start), seconds, outflow(p, start), true);
     }
 
-    /** What the last cycle at or before {@code t} credited to outlet {@code p}; null for none in the log, or a log of masses alone (a reactor's). */
+    /** What the last cycle at or before {@code t} credited to outlet {@code p}; null for none in the log, or one saved as a mass alone. */
     private @Nullable Contents made(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        var moles = credit == null ? null : credit.moles();
-        return moles == null ? null : new Contents(moles, credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
+        return credit == null || credit.moles() == null ? null : credited(credit);
     }
 
-    /** What outlet {@code p} gives from {@code t}, kg/s ({@link #outletRate(double, double)}); with no credit in the log (a load's first slices), on the account at {@code t}. */
-    private double outletRate(UnitPorts.Port<N> p, long t) {
+    /** The newest credit to outlet {@code p} by {@code t} of compounds island {@code island} all carries, of those the log keeps (its last four cycles); null for none. */
+    private @Nullable Contents carried(long island, UnitPorts.Port<N> p, long t) {
+        var log = logs.get(p);
+        if (log == null) return null;
+        var model = coordinator.model(island);
+        E last = null;
+        for (var e : log) if (e.arrival() && e.start() == e.end() && e.end() <= t && e.moles() != null && PortAccounts.onIsland(model, axis, e.moles()) != null) last = e;
+        return last == null ? null : credited(last);
+    }
+
+    private Contents credited(E credit) {
+        return new Contents(credit.moles(), credit.energy(), credit.solids(), credit.tags() == null ? null : AccountTags.onAxis(credit.tags(), tags));
+    }
+
+    /** What outlet {@code p} gives from {@code t} ({@link #outflow(double, double, double)}); with no credit of the last cycle's, on the account as that cycle left it. */
+    final Outflow outflow(UnitPorts.Port<N> p, long t) {
         var credit = lastCredit(p, t);
-        return outletRate(massAsOf(p.unit(), p.nozzle(), credit == null ? t : credit.end()), credit == null ? 0 : credit.mass() / time.seconds(CYCLE_TICKS));
+        if (credit == null) return outflow(massAsOf(p.unit(), p.nozzle(), PortAccounts.cycleAfter(t) - CYCLE_TICKS), 0, 0);
+        var before = lastCredit(p, credit.end() - 1);
+        return outflow(massAsOf(p.unit(), p.nozzle(), credit.end()), credit.mass(), before == null ? 0 : before.mass());
     }
 
     /**
@@ -458,12 +488,17 @@ abstract class LoggedUnitCut<N extends UnitPorts.Nozzle, E extends LoggedUnitCut
     /**
      * Drops the entries of {@code p}'s log no plan can ask for again: a cycle runs once every port has booked through its tick,
      * so every later plan reads the accounts as of the last cycle or after it, and their rates over the window before that. A
-     * line at rest plans nothing, so what it last planned says nothing of what may go.
+     * line at rest plans nothing, so what it last planned says nothing of what may go. A held line's cycles do not wait for it, and
+     * its retry plans from where it stands: its entries stay as far back as that, {@link #HELD_TICKS} at most.
      */
     final void prune(UnitPorts.Port<N> p) {
         var log = logs.get(p);
         long next = operation().nextCycle(p.unit());
-        if (log != null && next != Long.MAX_VALUE) PortAccounts.keep(log, E::end, next - CYCLE_TICKS - RATE_TICKS);
+        if (log == null || next == Long.MAX_VALUE) return;
+        Long island = owner.apply(p.id());
+        long read = next - CYCLE_TICKS, held = island == null ? Long.MAX_VALUE : coordinator.heldFrom(island);
+        if (held < read) read = Math.max(PortAccounts.cycleAfter(held) - CYCLE_TICKS, read - HELD_TICKS);
+        PortAccounts.keep(log, E::end, read - RATE_TICKS);
     }
 
     /** A unit no longer registered as one leaves with its accounts and contents, booked as destroyed. */

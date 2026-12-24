@@ -23,7 +23,7 @@ public final class PassiveIntervalSolver {
      * and their mass is pinned. 0.02 and 0.05 gave the same zero nonconvergence; 0.05 takes fewer steps (review 8.6 (e)).
      */
     static final double STATE_CAP=.05;
-    private final PassiveStepSolver implicit;
+    final PassiveStepSolver implicit;
     private final FluidThermodynamics model;
     /** The island's kept LU storages of the solves that run on a workspace of their own (vessel closures, junction splits;
      * P-17b), bound to the worker for each interval solve; they answer to the same latch as the step solver. */
@@ -166,6 +166,7 @@ public final class PassiveIntervalSolver {
         return nodes==null?initial:new PassiveNetwork(nodes,initial.pipes(),initial.scheduledTransfers());
     }
     private Result solveKept(PassiveNetwork initial,double duration,Settings settings,Runnable checkpoint,double startingStep,Map<Long,ExchangerRelay.Read> reads,Map<Long,PortPlan> ports) {
+        implicit.startInterval();
         // WP5v: each node's particle vector from its own contents at the interval's start; every stream leaving it reads it.
         implicit.particles(NetworkReduction.particles(model,initial));
         var committed=PassiveNetwork.sizeJunctionHoldups(initial,model);
@@ -481,7 +482,7 @@ public final class PassiveIntervalSolver {
                     // and the jump test's memory were of the unsettled state.
                     accepted=deposited;implicit.particles(NetworkReduction.particles(model,accepted));
                     SolverDiagnostics.count(SolverDiagnostics.junctionCrystalSettles);
-                    consecutiveRejects=0;h=beforeRejects;growth=new GrowthHold();previousStateChange=0;
+                    consecutiveRejects=0;h=beforeRejects;growth=new GrowthHold();implicit.startsAnew();previousStateChange=0;
                 }
             }
         }
@@ -527,8 +528,8 @@ public final class PassiveIntervalSolver {
     /**
      * Removes every component below {@link #TRACE_FLUSH_FRACTION} of its vessel's or junction's total amount, and every
      * solid population below that share of the node's mass (its fluid's and its solids', {@link PassiveNetwork#bufferMass}),
-     * restates the node at its temperature and pressure (by a flash only where a component left; the state's solids lose
-     * the same populations by key), and books exactly what it removed: a boundary transfer at the node's own id, signed
+     * restates the node on the phases it has less what left ({@link #without(FluidThermodynamics,FluidThermodynamics.State,double[])};
+     * the state's solids lose the same populations by key), and books exactly what it removed: a boundary transfer at the node's own id, signed
      * like a port's (the removed moles negative, the removed solids leaving the node), with no energy (no stream carries
      * potential energy, owner decision D37); the inventory keeps its energy field, as the removed share is under its last bit. The interval's ledger therefore closes by construction and a checkpoint sees the flush as any
      * other boundary transfer; a certificate is not issued on an interval that contains one, since a one-time removal
@@ -554,7 +555,7 @@ public final class PassiveIntervalSolver {
             var keptSolids=gone==null?solids:without(solids,removedSolids);
             var old=node.state();var stateSolids=gone==null?old.solids():without(old.solids(),removedSolids);
             FluidThermodynamics.State state;
-            if(kept!=null){state=model.flashTP(old.temperature(),old.pressure(),kept,checkpoint);if(!stateSolids.empty())state=state.withSolids(stateSolids);}
+            if(kept!=null){state=without(model,old,kept);if(!stateSolids.empty())state=state.withSolids(stateSolids);}
             else state=old.withSolids(stateSolids);
             if(nodes==null){nodes=new ArrayList<>(graph.reservoirs());booked=new ArrayList<>();}
             nodes.set(i,new PassiveNetwork.Reservoir(node.id(),node.elevation(),state,node.kind(),
@@ -563,6 +564,17 @@ public final class PassiveIntervalSolver {
             SolverDiagnostics.count(SolverDiagnostics.traceFlushes);
         }
         return nodes==null?null:new Flush(new PassiveNetwork(nodes,graph.pipes(),graph.scheduledTransfers()),booked);
+    }
+    /**
+     * {@code state} without the compounds {@code kept} holds none of, each phase's other amounts as they are: a removal under the
+     * last bit changes no split, and a phase that held nothing else goes with them. Never a flash: at a pure fluid's boiling
+     * point its temperature and pressure state no split, and wet steam came back all steam on a stock still wet (fault 19 of
+     * batch 2026-12-23-test-world-hydroprocessing).
+     */
+    static FluidThermodynamics.State without(FluidThermodynamics model,FluidThermodynamics.State state,double[] kept) {
+        var vapour=state.vaporAmounts();var liquid=state.liquidAmounts();var aqueous=state.aqueousAmounts();
+        for(int c=0;c<kept.length;c++)if(kept[c]==0){vapour[c]=0;liquid[c]=0;aqueous[c]=0;}
+        return model.state(state.temperature(),state.pressure(),vapour,liquid,aqueous);
     }
     /** {@code stock} without the populations of {@code flushed}, by key. */
     private static com.wormzjl.icheme.science.fluid.state.SolidInventory without(com.wormzjl.icheme.science.fluid.state.SolidInventory stock,com.wormzjl.icheme.science.fluid.state.SolidInventory flushed) {
@@ -599,7 +611,7 @@ public final class PassiveIntervalSolver {
      * Newton iterations where the converged rate point costs 1, and on a multistable island the start picked the branch
      * (cold fuzz seed 197 never certified STEADY).
      */
-    private PassiveNetwork coldRateSeed(PassiveNetwork graph,Runnable checkpoint) {
+    PassiveNetwork coldRateSeed(PassiveNetwork graph,Runnable checkpoint) {
         if(graph.pipes().isEmpty()||graph.reservoirs().stream().noneMatch(PassiveNetwork.Reservoir::junction))return graph;
         var rate=implicit.portRate(graph,checkpoint);
         if(rate==null)return graph;

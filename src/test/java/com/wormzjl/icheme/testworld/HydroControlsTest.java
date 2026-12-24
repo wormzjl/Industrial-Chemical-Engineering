@@ -1,0 +1,275 @@
+package com.wormzjl.icheme.testworld;
+
+import com.wormzjl.icheme.client.gui.control.ProgramDraft;
+import com.wormzjl.icheme.runtime.control.ControlOutput;
+import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.Dimension;
+import com.wormzjl.icheme.science.control.Program;
+import com.wormzjl.icheme.science.control.ProgramCompiler;
+import com.wormzjl.icheme.science.control.Scan;
+import com.wormzjl.icheme.science.control.Signal;
+import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The programs of the reaction test world's controller boxes ({@link HydroControls}), scanned every 20 s of process time on tables of readings. */
+final class HydroControlsTest {
+    private static final long DRIVE = 7, VALVE = 9;
+    private static final UUID FLOW = tag(1), DRUM = tag(2), COOL_WELL = tag(3), HOT_WELL = tag(4), AHEAD = tag(5), SECOND_OIL = tag(6);
+    private static final HydroControls.Hydrogen HYDROGEN = new HydroControls.Hydrogen(FLOW, .9, .5);
+
+    private static UUID tag(int n) {
+        return new UUID(1, n);
+    }
+
+    private static ProgramDraft pump(HydroControls.Holds holds) {
+        return HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), new HydroControls.Bed("R-1", List.of(COOL_WELL, HOT_WELL)), holds);
+    }
+
+    /** A program scanned with its memory kept; a reading set to NaN gives none. */
+    private static final class Box {
+        private final ProgramDraft draft;
+        private final ProgramCompiler.Compiled compiled;
+        private Scan.Memory memory = Scan.Memory.EMPTY;
+        private Scan.Result last;
+        final Map<UUID, Double> read = new HashMap<>();
+
+        Box(ProgramDraft draft) {
+            this.draft = draft;
+            compiled = compiled(draft);
+        }
+
+        Box with(UUID tag, double value) {
+            read.put(tag, value);
+            return this;
+        }
+
+        /** {@code scans} scans; what stood on the handle of {@code kind} after each, 1 or 0. */
+        String runs(ControlOutput.Kind kind, int scans) {
+            var out = new StringBuilder();
+            for (int i = 0; i < scans; i++) out.append(scan(kind).on() ? 1 : 0);
+            return out.toString();
+        }
+
+        Signal scan(ControlOutput.Kind kind) {
+            last = Scan.run(compiled, new Scan.Inputs() {
+                @Override
+                public Signal tag(UUID asked, Dimension dimension) {
+                    double value = read.getOrDefault(asked, Double.NaN);
+                    return Double.isNaN(value) ? Signal.bad(dimension) : Signal.of(value, dimension);
+                }
+
+                @Override
+                public Scan.Regulator regulator() {
+                    return (block, pv, sp, cells, seconds) -> Scan.Regulated.of(sp);
+                }
+            }, memory, 20);
+            memory = last.memory();
+            var handle = draft.nodes().stream().filter(n -> n.handle() != null && n.handle().kind() == kind).findFirst().orElseThrow().handle();
+            return last.handles().get(handle.id());
+        }
+
+        /** The texts of the alarms on after the last scan. */
+        List<String> alarms() {
+            return last.alarms().stream().map(Scan.Raised::text).toList();
+        }
+    }
+
+    private static ProgramCompiler.Compiled compiled(ProgramDraft draft) {
+        var handles = new HashMap<UUID, Dimension>();
+        for (var node : draft.nodes()) if (node.handle() != null) assertNull(handles.put(node.handle().id(), node.handle().dimension()), "one handle twice");
+        return ProgramCompiler.compile(draft.program(), new ProgramCompiler.Catalog() {
+            @Override
+            public Dimension tag(UUID tag, Dimension dimension) {
+                return dimension;
+            }
+
+            @Override
+            public Dimension handle(UUID handle) {
+                return handles.get(handle);
+            }
+        });
+    }
+
+    private static Box running() {
+        var box = new Box(pump(null)).with(FLOW, 1).with(DRUM, 25).with(COOL_WELL, 600).with(HOT_WELL, 650);
+        assertEquals("0001", box.runs(ControlOutput.Kind.DRIVE_RUN, 4), "runs after 60 s of hydrogen");
+        assertEquals(List.of(), box.alarms());
+        return box;
+    }
+
+    @Test
+    void thePumpWaitsForHydrogenAndAStartIsNoAlarm() {
+        // The bed reads nothing before anything flows.
+        var box = new Box(pump(null)).with(FLOW, 0).with(DRUM, 0);
+        assertEquals("000", box.runs(ControlOutput.Kind.DRIVE_RUN, 3));
+        assertEquals(List.of(), box.alarms());
+        box.with(FLOW, .7).with(COOL_WELL, 600).with(HOT_WELL, 650);
+        assertEquals("00000", box.runs(ControlOutput.Kind.DRIVE_RUN, 5), "between the marks");
+        box.with(FLOW, .95);
+        assertEquals("0001111", box.runs(ControlOutput.Kind.DRIVE_RUN, 7));
+    }
+
+    @Test
+    void aMetersDirectionDoesNotMatter() {
+        var box = new Box(pump(null)).with(FLOW, -1).with(DRUM, 25).with(COOL_WELL, 600).with(HOT_WELL, 650);
+        assertEquals("0001", box.runs(ControlOutput.Kind.DRIVE_RUN, 4));
+        box.with(FLOW, -.1);
+        assertEquals("10", box.runs(ControlOutput.Kind.DRIVE_RUN, 2));
+    }
+
+    @Test
+    void aSurgeLetsThePumpRunAndHydrogenThatIsGoneStopsIt() {
+        var box = running().with(FLOW, .1);
+        assertEquals("1", box.runs(ControlOutput.Kind.DRIVE_RUN, 1), "gone for one cycle");
+        box.with(FLOW, 1);
+        assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2));
+        box.with(FLOW, .76);
+        assertEquals("11111111", box.runs(ControlOutput.Kind.DRIVE_RUN, 8), "hot gas weighs less");
+        box.with(FLOW, .7);
+        assertEquals("111", box.runs(ControlOutput.Kind.DRIVE_RUN, 3), "short for three cycles");
+        box.with(FLOW, 1);
+        assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2), "a surge under 60 s");
+        box.with(FLOW, .7);
+        assertEquals("1110", box.runs(ControlOutput.Kind.DRIVE_RUN, 4), "short for 60 s");
+        assertEquals(List.of("OIL OFF: NO HYDROGEN (P-1)"), box.alarms());
+        box.with(FLOW, 1);
+        assertEquals("0001", box.runs(ControlOutput.Kind.DRIVE_RUN, 4), "back by itself");
+        box.with(FLOW, .85);
+        assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2), "between the marks it runs on");
+        assertEquals(List.of(), box.alarms());
+        box.with(FLOW, 0);
+        assertEquals("10", box.runs(ControlOutput.Kind.DRIVE_RUN, 2), "gone for 20 s");
+    }
+
+    @Test
+    void aFullDrumStopsThePumpUntilItHasRoom() {
+        var box = running().with(DRUM, 84);
+        assertEquals("11", box.runs(ControlOutput.Kind.DRIVE_RUN, 2));
+        box.with(DRUM, 86);
+        assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("OIL OFF: DRUM HIGH (D-1)"), box.alarms());
+        box.with(DRUM, 66);
+        assertEquals("00", box.runs(ControlOutput.Kind.DRIVE_RUN, 2));
+        box.with(DRUM, 64);
+        assertEquals("1", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of(), box.alarms());
+    }
+
+    @Test
+    void aHotBedStopsThePumpUntilItHasBeenCoolForTwoMinutes() {
+        var box = running().with(HOT_WELL, 764);
+        assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("OIL OFF: BED HOT (R-1)"), box.alarms());
+        box.with(HOT_WELL, 700);
+        assertEquals("0000001", box.runs(ControlOutput.Kind.DRIVE_RUN, 7));
+        assertEquals(List.of(), box.alarms());
+    }
+
+    /** A pump whose oil cannot bring its reactor near the limit reads no reactor. */
+    @Test
+    void withNoBedThePumpHeedsTheHydrogenAndTheDrum() {
+        var draft = HydroControls.permissive("P-1", DRIVE, HYDROGEN, new HydroControls.Drum("D-1", DRUM), null, null);
+        assertEquals("0001", new Box(draft).with(FLOW, 1).with(DRUM, 25).runs(ControlOutput.Kind.DRIVE_RUN, 4));
+        assertEquals("0000", new Box(draft).with(FLOW, 1).with(DRUM, 90).runs(ControlOutput.Kind.DRIVE_RUN, 4));
+    }
+
+    @Test
+    void withNoReadingThePumpStands() {
+        for (var lost : List.of(FLOW, DRUM, HOT_WELL)) {
+            var signal = running().with(lost, Double.NaN).scan(ControlOutput.Kind.DRIVE_RUN);
+            assertFalse(signal.on(), "no reading of " + lost);
+        }
+        // What a bad signal writes is the handle's own fail action: the pump stands.
+        for (var node : pump(null).nodes())
+            if (node.block() instanceof Block.Handle handle) {
+                assertEquals(Block.Handle.Fail.VALUE, handle.fail());
+                assertEquals(0, handle.failValue());
+            }
+    }
+
+    @Test
+    void aPumpsFlowHoldsTheDrumAheadOfItByTheEnginesOwnLaw() {
+        for (var draft : List.of(pump(new HydroControls.Holds(AHEAD, 15, .04)), HydroControls.lowLevel("P-2", DRIVE, "D-2", new HydroControls.Holds(AHEAD, 10, .04)))) {
+            compiled(draft);
+            // A native pair: the reading straight into the hold, the hold straight into the handle.
+            assertTrue(draft.wires().stream().anyMatch(w -> w.from().equals("held_level") && w.to().equals("hold_level")));
+            assertTrue(draft.wires().stream().anyMatch(w -> w.from().equals("hold_level") && w.to().equals("pump_flow")));
+        }
+    }
+
+    @Test
+    void theDistillatePumpRunsWhileItsDrumHoldsLiquid() {
+        var box = new Box(HydroControls.lowLevel("P-2", DRIVE, "D-2", new HydroControls.Holds(AHEAD, 10, .04))).with(AHEAD, 0);
+        assertEquals("0", box.runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of(), box.alarms());
+        for (double level : new double[]{4, 5.9}) assertEquals("0", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        for (double level : new double[]{6.1, 5, 3.1}) assertEquals("1", box.with(AHEAD, level).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals("0", box.with(AHEAD, 2.9).runs(ControlOutput.Kind.DRIVE_RUN, 1));
+        assertEquals(List.of("P-2 OFF: LOW LEVEL (D-2)"), box.alarms());
+    }
+
+    @Test
+    void theFuelFollowsTheOil() {
+        var box = new Box(HydroControls.fuel(FLOW, VALVE, 13.05, 10.45)).with(FLOW, 0);
+        assertEquals("0", box.runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals(List.of(), box.alarms());
+        assertEquals("0", box.with(FLOW, 12).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("1", box.with(FLOW, -13.1).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("1", box.with(FLOW, 10.5).runs(ControlOutput.Kind.VALVE_SWITCH, 1));
+        assertEquals("0", box.with(FLOW, 10.4).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "at once");
+        assertEquals(List.of("FUEL OFF: NO OIL"), box.alarms());
+        assertEquals("1", box.with(FLOW, 26).runs(ControlOutput.Kind.VALVE_SWITCH, 1), "back by itself");
+    }
+
+    @Test
+    void theStripperSteamFollowsBothOils() {
+        var box = new Box(HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081)).with(FLOW, 0).with(SECOND_OIL, 0);
+        assertEquals(0, box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value());
+        assertEquals(.0369 * 12, box.with(FLOW, -10).with(SECOND_OIL, 2).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
+        assertEquals(1.081, box.with(FLOW, 60).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
+    }
+
+    /** U-500's make-up counts what each running compressor lacks: 1 % of K-502's flow at 10 kg/m³ and 60 s of hold-up, over 60 s. */
+    @Test
+    void theMakeupCountsASecondCompressor() {
+        var numbers = HydroDieselRig.makeup();
+        var second = new HydroControls.Second(tag(12), tag(13), .3121, 10, 60);
+        var box = new Box(HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, numbers, second)).with(tag(8), numbers.pressure()).with(tag(9), numbers.suctionFlow()).with(tag(10), 493)
+                .with(tag(11), 0).with(tag(12), .3121).with(tag(13), 500);
+        assertEquals(numbers.usual(), box.scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12);
+        assertEquals(numbers.usual(), box.with(tag(9), -numbers.suctionFlow()).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "its meter turned round");
+        assertEquals(numbers.usual() + .003121 * 10, box.with(tag(12), .3121 * .99).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-9);
+        assertEquals(numbers.usual(), box.with(tag(12), .3121 + .03).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "more than its set is no surplus");
+        assertEquals(numbers.usual(), box.with(tag(12), 0).with(tag(13), 0).scan(ControlOutput.Kind.VALVE_MASS_FLOW).value(), 1e-12, "it stands");
+    }
+
+    /** Every program as a box takes it: it compiles, within a box's blocks, its handles each once, its texts in what an alarm holds. */
+    @Test
+    void everyProgramIsWhatABoxTakes() {
+        var holds = new HydroControls.Holds(AHEAD, 15, .04);
+        var twelve = new HydroControls.Bed("R-501", java.util.stream.IntStream.range(20, 32).mapToObj(HydroControlsTest::tag).toList());
+        var drafts = new LinkedHashMap<String, ProgramDraft>();
+        drafts.put("permissive", HydroControls.permissive("P-502", DRIVE, HYDROGEN, new HydroControls.Drum("D-504", DRUM), twelve, holds));
+        drafts.put("low level", HydroControls.lowLevel("P-402", DRIVE, "D-406", holds));
+        drafts.put("fuel", HydroControls.fuel(FLOW, VALVE, 13, 10));
+        drafts.put("ratio", HydroControls.ratio(List.of(FLOW, SECOND_OIL), VALVE, .0369, 1.081));
+        drafts.put("cascade", HydroControls.cascade(COOL_WELL, FLOW, VALVE, 500, 10, 27, false));
+        drafts.put("make-up", HydroControls.makeup(tag(8), tag(9), tag(10), tag(11), VALVE, HydroDieselRig.makeup(), new HydroControls.Second(tag(12), tag(13), .3, 10, 60)));
+        drafts.put("board", HydroControls.board(java.util.stream.IntStream.range(0, 5).mapToObj(i -> new HydroControls.Drum("D-50" + i, tag(40 + i))).toList(), List.of(twelve, new HydroControls.Bed("R-502", twelve.wells()))));
+        drafts.forEach((name, draft) -> {
+            assertDoesNotThrow(() -> compiled(draft), name);
+            assertDoesNotThrow(() -> HydroControls.on(draft), name);
+            assertTrue(draft.nodes().size() <= Program.LIMIT, name + " has " + draft.nodes().size() + " blocks");
+            var cells = new HashSet<List<Integer>>();
+            for (var node : draft.nodes()) assertTrue(cells.add(List.of(node.x(), node.y())), name + ": " + node.id() + " lies on another block");
+        });
+    }
+}

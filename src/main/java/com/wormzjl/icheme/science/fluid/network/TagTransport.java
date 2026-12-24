@@ -4,6 +4,7 @@ import com.wormzjl.icheme.science.fluid.diagnostics.SolverDiagnostics;
 import com.wormzjl.icheme.science.fluid.linalg.SparseLuSolver;
 import com.wormzjl.icheme.science.fluid.linalg.SparseMatrix;
 import com.wormzjl.icheme.science.fluid.network.ConservativeTransport.BoundaryTransfer;
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.thermo.FluidThermodynamics;
 import com.wormzjl.icheme.science.reaction.Reaction;
 import com.wormzjl.icheme.science.reaction.TagPlan;
@@ -69,8 +70,9 @@ public final class TagTransport {
     static final int ALL = 0, LIQUID = 1, GAS = 2, FREE = 3;
     /** The removal kinds a boundary can book against a vessel or junction, in this order in {@link Rows#removed}. A take's
      * {@code MINT} record (owner, 2026-11-29) removes the placeholder's ambient whole, in every scope, as a flush does, and
-     * what it adds is booked at the model's default contents, as every boundary's positive amounts are: a compile's mint
-     * holds the defaults. */
+     * what it adds carries what arrives at the junction ({@link Rows#filled}; fault 15 of batch
+     * 2026-12-23-test-world-hydroprocessing). Every other boundary's positive amounts, a blanket's gas and an atmosphere's
+     * air, hold the model's default contents. */
     static final List<BoundaryTransfer.Kind> REMOVALS = List.of(BoundaryTransfer.Kind.EXCHANGE, BoundaryTransfer.Kind.FLUSH,
             BoundaryTransfer.Kind.VENT, BoundaryTransfer.Kind.SPILL, BoundaryTransfer.Kind.ATMOSPHERE, BoundaryTransfer.Kind.MINT);
 
@@ -87,13 +89,17 @@ public final class TagTransport {
      * in the links. {@code loss[i]} (WP4a, D-r1): the node's transformation term {@code R_i = k dt N_i} in the carrier's
      * moles, added to {@code S_i}; {@code conversion[l]} (D-r2): the share {@code X} in [0, 1] of what link {@code l}
      * carries that arrives as product; null for none, and then every operation and its order are those of WP2.
+     * {@code filled[i]}, 1 at every other node (null: at all), is a junction that first filled in the interval: the moles that
+     * arrived and its fill over those that arrived. Its fill is more of the stream that reached it, so everything the node
+     * keeps, sends and loses of a tag is that many times what arrived: its content per mole of carrier is the arriving
+     * streams' mean, and what the fill added ({@code filled - 1} times what arrived) is the {@code MINT} record's.
      */
     record Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
-                double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing, double[] loss, double[] conversion) {
+                double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing, double[] loss, double[] conversion, double[] filled) {
         /** The rows without transformations. */
         Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
              double[] moved, double[] heldTotal, double[][] removedTotal, double[] movedTotal, int[][] outgoing) {
-            this(nodes, fixed, junction, held, removed, donor, receiver, moved, heldTotal, removedTotal, movedTotal, outgoing, null, null);
+            this(nodes, fixed, junction, held, removed, donor, receiver, moved, heldTotal, removedTotal, movedTotal, outgoing, null, null, null);
         }
         /** The rows with {@code outgoing} derived from {@code donor}. */
         Rows(int nodes, boolean[] fixed, boolean[] junction, double[] held, double[][] removed, int[] donor, int[] receiver,
@@ -121,9 +127,9 @@ public final class TagTransport {
      * {@code reacted[t][i] = A_i R_i / S_i}, what node {@code i} transformed, and {@code converted[t][l] = A_i share_l X_l},
      * what link {@code l} delivered to its receiver as product (WP4a); null where the rows have no loss or no conversion.
      * {@code passed[t][l] = A_i share_l}, what link {@code l} carried of the tag from a donor {@code i} that is not fixed
-     * (WP4d-2), 0 from a fixed one.
+     * (WP4d-2), 0 from a fixed one. {@code minted[t][i]} what a first fill added at junction {@code i}; null without one.
      */
-    record Solved(double[][] end, double[][] toFixed, double[][][] left, double[][] roundoff, boolean factored, double[][] reacted, double[][] converted, double[][] passed) {}
+    record Solved(double[][] end, double[][] toFixed, double[][][] left, double[][] roundoff, boolean factored, double[][] reacted, double[][] converted, double[][] passed, double[][] minted) {}
 
     /**
      * Solves {@code (I - G^T) A = b[t]} for every tag {@code t} of the system with one factorization (none where no link joins
@@ -163,6 +169,15 @@ public final class TagTransport {
             keep[i] = rows.heldTotal()[i] / total;
             for (int l : outgoing[i]) share[l] = rows.movedTotal()[l] / total;
             for (int k = 0; k < kinds; k++) lost[k][i] = rows.removedTotal()[k][i] / total;
+        }
+        // A first fill: what the node keeps, sends, loses and transforms is of what arrived and its fill together.
+        var filled = rows.filled();
+        if (filled != null) for (int i = 0; i < n; i++) {
+            if (filled[i] == 1) continue;
+            keep[i] *= filled[i];
+            for (int l : outgoing[i]) share[l] *= filled[i];
+            for (int k = 0; k < kinds; k++) lost[k][i] *= filled[i];
+            if (reactShare != null) reactShare[i] *= filled[i];
         }
         // D-r2: a link passes g (1 - X) as the tag; the converted part g X reaches the receiver as product.
         double[] convertShare = null;
@@ -214,7 +229,7 @@ public final class TagTransport {
         }
         var end = new double[tags][n]; var toFixed = new double[tags][links]; var left = new double[tags][kinds][n]; var roundoff = new double[tags][n];
         var reacted = loss == null ? null : new double[tags][n]; var converted = conversion == null ? null : new double[tags][links];
-        var passed = new double[tags][links];
+        var passed = new double[tags][links]; var minted = filled == null ? null : new double[tags][n];
         for (int t = 0; t < tags; t++) {
             double largest = 0;
             for (double value : b[t]) largest = Math.max(largest, Math.abs(value));
@@ -229,7 +244,7 @@ public final class TagTransport {
                     // amounts, so the stocks gain -a[i] times the share not sent to them; booked as entered here.
                     double inside = 0;
                     for (int l : outgoing[i]) if (!rows.fixed()[rows.receiver()[l]]) inside += share[l];
-                    roundoff[t][i] = -a[i] * Math.max(0, 1 - inside);
+                    roundoff[t][i] = -a[i] * Math.max(0, (filled == null ? 1 : filled[i]) - inside);
                     a[i] = 0;
                 }
             }
@@ -238,6 +253,7 @@ public final class TagTransport {
                 end[t][i] = a[i] * keep[i];
                 for (int k = 0; k < kinds; k++) left[t][k][i] = a[i] * lost[k][i];
                 if (reacted != null) reacted[t][i] = a[i] * reactShare[i];
+                if (minted != null) minted[t][i] = a[i] * (filled[i] - 1);
             }
             for (int l = 0; l < links; l++) {
                 int i = rows.donor()[l], j = rows.receiver()[l];
@@ -246,7 +262,7 @@ public final class TagTransport {
                 if (converted != null && !rows.fixed()[i]) converted[t][l] = a[i] * convertShare[l];
             }
         }
-        return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted, passed);
+        return new Solved(end, toFixed, left, roundoff, coupled && tags > 0, reacted, converted, passed, minted);
     }
 
     /**
@@ -325,6 +341,64 @@ public final class TagTransport {
      * without a plan, the sources in its right-hand side; then the at-once records on their nodes' end amounts; then the
      * stranding.
      */
+    /**
+     * {@code minted} with the contents of what a mint's balance brought its junctions (fault 15 of batch
+     * 2026-12-23-test-world-hydroprocessing): the balance's {@code flows} (kg/s by pipe, NaN where they balance nothing), each a
+     * stream of its donor's end, pass once through the junctions {@code graph} came without a buffer for, every one filled by what
+     * arrives, so its contents per mole of carrier are the arriving streams' mean. Its vessels and its other junctions give their
+     * own. A junction no balanced flow reaches (a line at rest on its supply, a set that did not converge) holds what it is joined
+     * to, hop by hop, equal shares of each, as its fluid does ({@link BalanceStart#supplierSeeds}): nothing comes through a connection of
+     * {@code shut}. A placeholder keeps the defaults. Nothing is booked (D46).
+     */
+    static PassiveNetwork minted(FluidThermodynamics thermo, PassiveNetwork graph, PassiveNetwork minted, double[] flows, boolean[] shut) {
+        if (graph.reservoirs().stream().allMatch(node -> node.inventory().tags() == null)) return minted;
+        int n = graph.reservoirs().size();
+        var reached = new boolean[n]; var filling = new boolean[n]; var pipes = minted.pipes(); var nodes = minted.reservoirs(); flows = flows.clone();
+        for (int i = 0; i < n; i++) { filling[i] = PassiveNetwork.unsized(graph.reservoirs().get(i)) && !nodes.get(i).inventory().placeholder(); reached[i] = !filling[i] && !nodes.get(i).inventory().placeholder(); }
+        for (int e = 0; e < flows.length; e++) if (Math.abs(flows[e]) > 0) reached[flows[e] > 0 ? pipes.get(e).second() : pipes.get(e).first()] = true;
+        for (boolean grew = true; grew; ) {
+            grew = false; var next = reached.clone();
+            for (int e = 0; e < flows.length; e++) {
+                if (Math.abs(flows[e]) > 0 || shut[e]) continue;
+                int a = pipes.get(e).first(), b = pipes.get(e).second(); boolean forward = reached[a] && !reached[b] && filling[b], back = reached[b] && !reached[a] && filling[a];
+                if (!forward && !back || !PassiveStepSolver.boundaryAllowed(minted, pipes.get(e), forward ? 1 : -1)) continue;
+                flows[e] = forward ? 1 : -1; next[forward ? b : a] = grew = true;
+            }
+            reached = next;
+        }
+        var start = new ArrayList<PassiveNetwork.Reservoir>(n); var end = new ArrayList<PassiveNetwork.Reservoir>(n); var fills = new ArrayList<BoundaryTransfer>();
+        for (int i = 0; i < n; i++) {
+            var node = nodes.get(i); var held = node.inventory();
+            if (!filling[i] || !reached[i]) {
+                var port = node.fixed() ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), PassiveNetwork.NodeKind.PORT, held);
+                start.add(port); end.add(port);
+                continue;
+            }
+            start.add(new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), held.with(new double[held.moles().length], 0, SolidInventory.EMPTY)));
+            end.add(node);
+            fills.add(new BoundaryTransfer(node.id(), held.moles(), 0, SolidInventory.EMPTY, 0, BoundaryTransfer.Kind.MINT));
+        }
+        if (fills.isEmpty()) return minted;
+        var streams = new ArrayList<PipeTransfer>(flows.length);
+        for (int e = 0; e < flows.length; e++) {
+            if (!(Math.abs(flows[e]) > 0)) continue;
+            var pipe = pipes.get(e); boolean forward = flows[e] > 0;
+            var stream = PortStreams.endStream(thermo, nodes.get(forward ? pipe.first() : pipe.second()).state(), forward ? pipe.firstPort() : pipe.secondPort(), pipe.volume());
+            // A moment of the flow: against it every buffer is large, so what a junction passes on is its mean whatever the balance leaves open.
+            if (stream != null) streams.add(PipeTransfer.of(pipe.id(), stream, Math.abs(flows[e]) * MOMENT, forward));
+        }
+        var filled = apply(thermo.tagModel(), new PassiveNetwork(start, pipes), new PassiveIntervalSolver.Result(new PassiveNetwork(end, pipes), MOMENT, new double[pipes.size()], 0, 0, 0,
+                fills, Map.of(), List.of(), new double[pipes.size()], new double[pipes.size()], streams)).graph();
+        var out = new ArrayList<PassiveNetwork.Reservoir>(n);
+        for (int i = 0; i < n; i++) {
+            var node = nodes.get(i); boolean fixed = end.get(i).fixed();
+            out.add(fixed ? node : new PassiveNetwork.Reservoir(node.id(), node.elevation(), node.state(), node.kind(), node.inventory().withTags(filled.reservoirs().get(i).inventory().tags())));
+        }
+        return new PassiveNetwork(out, pipes, minted.scheduledTransfers());
+    }
+    /** The seconds of flow {@link #minted} passes through the junctions. */
+    private static final double MOMENT = 1e-9;
+
     /** Whether {@code boundary}'s solids are all a salt plan's material (WP4d-4): its compounds exchanged with the solid, no tag moved. */
     static boolean salt(TagModel model, BoundaryTransfer boundary) {
         var salts = model.salts();
@@ -474,7 +548,7 @@ public final class TagTransport {
         if (model.cracking() != null && !plan.passageIds().isEmpty()) { spent = new boolean[tagCount]; for (int t : model.cracking().spent()) spent[t] = true; }
         var pass = new Pass(model, nodes, n, carriers, tagCount, fixed, junction, start, held, donor, receiver, outgoing, moved, removed, added,
                 heldTotal, removedTotal, movedTotal, new double[n][tagCount][carriers], new TreeMap<>(), spent, spent == null ? null : new double[carriers][links],
-                new ConservativeTransport.Workspace(com.wormzjl.icheme.science.fluid.SolverOwnership.confinedToCurrentThread()));
+                new ConservativeTransport.Workspace(com.wormzjl.icheme.science.fluid.SolverOwnership.confinedToCurrentThread()), new double[carriers][]);
         // WP4b-2: the interval's speciation exchanges on the start amounts of their vessels, before every system. T2: each part
         // reads the vessel's moles as the parts before it left them (the cracking part reads what the solid part left).
         var exchanged = new HashMap<Integer, double[]>();
@@ -532,7 +606,7 @@ public final class TagTransport {
                 if (tags.isEmpty()) continue;
                 var debts = new boolean[tags.size()];
                 for (int m = 0; m < debts.length; m++) debts[m] = signed.get(m);
-                var rows = new Rows(n, fixed, junction, system.held, system.removed, donor, receiver, system.moved, heldTotal, removedTotal, movedTotal, outgoing);
+                var rows = new Rows(n, fixed, junction, system.held, system.removed, donor, receiver, system.moved, heldTotal, removedTotal, movedTotal, outgoing, null, null, pass.filled(c));
                 var solved = solve(rows, rhs.toArray(double[][]::new), "carrier " + c + " (" + model.tags().get(tags.getFirst()).id() + ", " + TagKind.jsonName(tagClass) + ")", debts, pass.factors);
                 if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves, tags.size()); }
                 for (int m = 0; m < tags.size(); m++) pass.book(tags.get(m), c, solved, m);
@@ -583,7 +657,36 @@ public final class TagTransport {
                         double[][][] start, double[][][] held, int[] donor, int[] receiver, int[][] outgoing, double[][][] moved, double[][][][] removed,
                         EnumMap<BoundaryTransfer.Kind, double[][]> added, double[] heldTotal, double[][] removedTotal, double[] movedTotal,
                         double[][][] end, TreeMap<Key, double[][]> booked, boolean[] spent, double[][] spentPassed,
-                        ConservativeTransport.Workspace factors) {
+                        ConservativeTransport.Workspace factors, double[][] fills) {
+        private static final double[] NONE = new double[0];
+        /**
+         * Carrier {@code c}'s {@link Rows#filled}: at a junction with a {@code MINT} record that adds {@code c}, the moles its pipes
+         * brought and the record's over those brought, where some of them came from outside the junctions that filled with it;
+         * null where no junction fills. With nothing arriving the record keeps the default contents ({@link #rhs}).
+         */
+        double[] filled(int c) {
+            var kept = fills[c];
+            if (kept == null) fills[c] = kept = fill(c);
+            return kept == NONE ? null : kept;
+        }
+        private double[] fill(int c) {
+            var mint = added.get(BoundaryTransfer.Kind.MINT);
+            if (mint == null) return NONE;
+            var arrived = new double[n]; var fed = new boolean[n]; boolean more = true, any = false;
+            for (int l = 0; l < donor.length; l++) arrived[receiver[l]] += moved[ALL][l][c];
+            for (int i = 0; i < n; i++) fed[i] = !(mint[i][c] > 0);
+            while (more) {
+                more = false;
+                for (int l = 0; l < donor.length; l++) if (moved[ALL][l][c] > 0 && fed[donor[l]] && !fed[receiver[l]]) { fed[receiver[l]] = true; more = true; }
+            }
+            var factor = new double[n];
+            for (int i = 0; i < n; i++) {
+                factor[i] = mint[i][c] > 0 && fed[i] ? 1 + mint[i][c] / arrived[i] : 1;
+                any |= factor[i] != 1;
+            }
+            return any ? factor : NONE;
+        }
+
         /** The rows of carrier {@code c} in the scope of {@code tagClass}. */
         Scoped system(int c, TagKind.TagClass tagClass) {
             int links = donor.length;
@@ -621,8 +724,9 @@ public final class TagTransport {
             var b = new double[n]; boolean holds = false;
             // A debt (an account below 0, WP4d-1) holds as an amount does.
             for (int i = 0; i < n; i++) if (!fixed[i]) { b[i] = start[i][t][c]; holds |= b[i] != 0; }
-            double content = model.profileAt(t, c) * model.molarMassAt(c);
+            double content = model.profileAt(t, c) * model.molarMassAt(c); var filled = filled(c);
             if (content > 0) for (var entry : added.entrySet()) for (int i = 0; i < n; i++) {
+                if (entry.getKey() == BoundaryTransfer.Kind.MINT && filled != null && filled[i] != 1) continue;
                 double value = content * entry.getValue()[i][c];
                 if (!(value > 0)) continue;
                 b[i] += value; holds = true;
@@ -657,6 +761,8 @@ public final class TagTransport {
             for (int i = 0; i < n; i++) {
                 if (fixed[i]) continue;
                 end[i][t][c] = solved.end()[m][i];
+                // A debt's fill is negative; it is turned to the other direction at the end, as its removal is.
+                if (solved.minted() != null && solved.minted()[m][i] != 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.MINT, 1)[t][c] += solved.minted()[m][i];
                 if (solved.roundoff()[m][i] > 0) book(nodes.get(i).id(), BoundaryTransfer.Kind.FLUSH, 1)[t][c] += solved.roundoff()[m][i];
                 // A debt's removal is negative (WP4d-1); it is booked as any and turned to the other direction at the end.
                 for (int k = 0; k < REMOVALS.size(); k++) if (solved.left()[m][k][i] != 0) book(nodes.get(i).id(), REMOVALS.get(k), -1)[t][c] += solved.left()[m][k][i];
@@ -1021,7 +1127,7 @@ public final class TagTransport {
             // is booked at the fixed nodes already; the ledger still takes it.
             if (!holds) { double net = source - lost[0]; if (net >= 0) made[t] += net; else used[t] -= net; return; }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
-                    pass.movedTotal, pass.outgoing, loss, conversion);
+                    pass.movedTotal, pass.outgoing, loss, conversion, pass.filled(c));
             var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", cracking)", new boolean[]{false}, pass.factors);
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);
@@ -1219,7 +1325,7 @@ public final class TagTransport {
                 if (sources[t] != null) for (int i = 0; i < n; i++) if (sources[t][i][c] != 0) { b[i] += sources[t][i][c]; holds = true; }
                 if (!holds && c != w) continue;
                 var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
-                        pass.movedTotal, pass.outgoing);
+                        pass.movedTotal, pass.outgoing, null, null, pass.filled(c));
                 var s = new SaltSystem(system, rows, b);
                 solveSalt(s, t, c);
                 systems.put((long) t * pass.carriers + c, s);
@@ -1327,7 +1433,7 @@ public final class TagTransport {
                 for (int l = 0; l < links; l++) conversion[l] = 1 - keep[l];
             }
             var rows = new Rows(n, pass.fixed, pass.junction, system.held, system.removed, pass.donor, pass.receiver, system.moved, pass.heldTotal, pass.removedTotal,
-                    pass.movedTotal, pass.outgoing, loss, conversion);
+                    pass.movedTotal, pass.outgoing, loss, conversion, pass.filled(c));
             var solved = solve(rows, new double[][]{b}, "carrier " + c + " (" + model.tags().get(t).id() + ", alone)", new boolean[]{model.accountAt(t)}, pass.factors);
             if (solved.factored()) { SolverDiagnostics.count(SolverDiagnostics.tagFactorizations); SolverDiagnostics.count(SolverDiagnostics.tagSolves); }
             pass.book(t, c, solved, 0);

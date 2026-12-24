@@ -93,6 +93,11 @@ public final class SelectionColumn {
                 rows.add(Door.meter(x.text("door.power"), read.of("power", 1e3, 1), "kW"));
                 rows.add(Door.meter(x.text("door.temperature"), read.temperature(u), u.temperature().symbol()));
             }
+            // The gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): the hydrogen sulfide it takes out.
+            case "adsorber" -> {
+                rows.add(Door.meter(x.text("door.sulfide_in"), read.of(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_IN, 1e-6, 0), "ppm"));
+                rows.add(Door.meter(x.text("door.sulfide_out"), read.of(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_OUT, 1e-6, 0), "ppm"));
+            }
             // A trickle bed (batch 2026-12-11-catalyst-trickle-bed, S1.4): the product's sulfur and the hydrogen it took.
             case "trickle_bed" -> {
                 rows.add(Door.meter(x.text("door.sulfur_out"), read.of(com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.SULFUR_OUT, 1e-6, 1), "mg/kg"));

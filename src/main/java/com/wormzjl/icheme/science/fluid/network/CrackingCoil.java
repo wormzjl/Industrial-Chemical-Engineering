@@ -15,7 +15,7 @@ import java.util.TreeMap;
 /**
  * The hot coil in the engine's job (batch 2026-11-16-solute-reaction-system, T3 stage 2): per hot passage of the plan
  * ({@link TagPlan#hotIds}, the server's switch), before the solve, the plug ({@link CrackingPlug}) on the island's committed
- * interval. On a complete pass the pipe takes the reaction heat {@code q} (J/kg, at or below 0) on the snapshot, a fired coil
+ * interval. On a complete pass the pipe takes the reaction heat {@code q} (J/kg, above 0 where the light compounds' steps run back) on the snapshot, a fired coil
  * the same {@code q} in its demand ({@link FiredCoil#reaction}), and the plan the paid cracking ({@link TagPlan#withPaid}: per
  * carrier {@code w_c X_c} kg per kg of the stream, posted as {@code cracked_paid} in place of the passage's warm terms). A
  * pass that does not complete leaves the passage warm for the slice, and so does a pipe still over the committed interval
@@ -219,9 +219,10 @@ public final class CrackingCoil {
             wall = 0;
             if (law instanceof HeatSide side && side.routing() == HeatRouting.SERIES) {
                 double share = side.active() * (1 - side.bypass()), cell = side.area() / side.cells(), value = hIn, part = tau / side.cells();
+                double back = side.returnedTo(curve, hIn, forward ? massFlow : -massFlow) / side.cells();
                 for (int k = 0; k < side.cells(); k++) {
                     double next = curve.march(value, (1 - side.bypass()) * massFlow, cell, side.wallTemperature(forward ? k : side.cells() - 1 - k));
-                    double q = share * (next - value) + side.giveBack() / side.cells();
+                    double q = share * (next - value) + back;
                     segments.add(new CrackingPlug.Segment(part, q / part)); wall += q; value = next;
                 }
             } else {

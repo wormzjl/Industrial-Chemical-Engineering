@@ -28,6 +28,8 @@ final class CondenserAttempts {
     // condenser branch: the bound is about the authored duty against that accepted state, not about the
     // condenser phase, so the alternate branch would re-derive the same stop at twice the cost.
     void recordPathDependentHeatBound() { pathDependentHeatBound = true; }
+    /** A heat bound is about the authored duty, so it buys no second cold chain at a lower pressure either. */
+    boolean allowsPressureRise() { return !pathDependentHeatBound; }
     boolean allowsColdRecovery() {
         return !unresolvedPhaseMismatch && !requestedDrawRampFailed && !pathDependentHeatBound;
     }

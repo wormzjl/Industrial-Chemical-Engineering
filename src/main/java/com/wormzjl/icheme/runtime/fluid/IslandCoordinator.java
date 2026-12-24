@@ -181,6 +181,8 @@ public final class IslandCoordinator {
         PassiveNetwork graph;
         final IslandClock clock;
         Optional<PassiveIntervalSolver.Result> lastResult;
+        // What the pipes' instruments read until this island has a result of its own ({@link Before}). Memory only.
+        List<Before> before=List.of();
         final PipePresentation.SpeedWindow pipeSpeed = new PipePresentation.SpeedWindow();
         String status;
         // The data-range notice of the last accepted interval (DataRangeNotices.line, empty for none): an accepted or certified
@@ -452,6 +454,8 @@ public final class IslandCoordinator {
     public void controlDecisions(Controls value){owned();decisions=Objects.requireNonNull(value);}
 
     long committedTick(long id){return require(id).clock.committedTick();}
+    /** Where island {@code id}'s next slice starts while units' cycles do not wait for it ({@link #through}: it is held); {@code Long.MAX_VALUE} for any other. */
+    long heldFrom(long id){var island=islands.get(id);return island!=null&&(island.held||island.phaseParked||island.suspended)?island.clock.committedTick():Long.MAX_VALUE;}
     long admittedThrough(long id){var island=islands.get(id);return island==null?-1:island.clock.admittedThrough();}
     private long shaftFence(Island island){return shafts.inputThrough(island.id,island.clock.committedTick());}
     private long sliceFence(Island island){return Math.min(Math.min(island.fence(),shaftFence(island)),ports.inputThrough(island.id,island.graph,island.clock.committedTick()));}
@@ -606,7 +610,7 @@ public final class IslandCoordinator {
      * rate is within the valves' deadband of the one its last plan read ({@link #portRead}) and, for an outlet that gives,
      * while the account covers another cycle at that rate and the generator keeps its makeup by the solver's own rule
      * ({@link PassiveStepSolver#stands}). An island at rest gives what it gave; the difference stays in the account until this
-     * says no. An inlet stands too while its valve is wide open and its line brings less than the new rate: open under either.
+     * says no. No port stands whose node the plan moves to another pressure. An inlet stands too while its valve is wide open and its line brings less than the new rate: open under either.
      */
     void portPlanned(@org.jetbrains.annotations.Nullable Long id,long node,boolean anew,long tick,java.util.function.Function<PassiveNetwork.Reservoir,PortPlan> plan) {
         owned();var island=id==null?null:islands.get(id);if(island==null)return;
@@ -616,9 +620,9 @@ public final class IslandCoordinator {
             if(!anew&&was!=null) {
                 var now=plan.apply(n);
                 // A plan of 0 closes the valve, however little it gave: an account that holds nothing covers no replay of a trace.
-                if(!UnitCut.moved(was,now.massTarget(),now.massTarget()>0?UnitCut.TRACE_KG/time().seconds(PortAccounts.CYCLE_TICKS):0)
+                if(now.holds(n)&&!UnitCut.moved(was,now.massTarget(),now.massTarget()>0?UnitCut.TRACE_KG/time().seconds(PortAccounts.CYCLE_TICKS):0)
                         &&(!(now.massTarget()>0)||now.moles()==null||now.taken()*(1+UnitCut.DEADBAND)<=1&&PassiveStepSolver.stands(n,now)))return;
-                if(now.moles()==null&&brought(island,node)*(1+2*UnitCut.DEADBAND)<now.massTarget())return;
+                if(now.moles()==null&&now.holds(n)&&brought(island,node)*(1+2*UnitCut.DEADBAND)<now.massTarget())return;
             }
             portWake(id,tick);return;
         }
@@ -681,6 +685,16 @@ public final class IslandCoordinator {
      * builds no snapshot: an instrument reads its observations (code base review R1). */
     public Optional<PassiveIntervalSolver.Result> lastResult(long id){owned();return require(id).lastResult;}
     /**
+     * The last interval of an island a topology change replaced, and where its devices' pipes lay in it. A transmitter holds
+     * its last sample: a pipe laid on a running line, or a network the engine compiles anew, blanks no reading for the cycle
+     * until the replacement has solved, so no permissive on it trips (batch 2026-12-23-test-world-hydroprocessing, fault 77).
+     */
+    public record Before(PassiveIntervalSolver.Result last,Map<Long,List<PhysicalFluidTopology.View>> views) {}
+    /** What island {@code id}'s instruments read while it has no result: the islands its devices come from. */
+    List<Before> before(long id){owned();return require(id).before;}
+    /** Sets {@link #before(long)} on a new island; one that carried a result, or can never solve, keeps none. */
+    void before(long id,List<Before> samples){owned();var island=require(id);if(island.lastResult.isEmpty()&&island.capability==null)island.before=List.copyOf(samples);}
+    /**
      * A presentation read, for a view of a loaded device, an open menu or an instrument: a preview that changes nothing on
      * the island (code base review R5). A certified island behind its {@link #previewTarget} is shown as its certificate's
      * state at that tick ({@link IslandCertificate#graphAt}), with its taps and a clock that reads the target committed;
@@ -731,12 +745,12 @@ public final class IslandCoordinator {
         return Map.copyOf(rates);
     }
     /**
-     * The volume an actuator's controlled pipes carried, m³ gross, from the totaliser's {@code origin} through {@code tick}
+     * The volume, m³, and the mass, kg, an actuator's controlled pipes carried, gross, from the totaliser's {@code origin} through {@code tick}
      * (the tick a view of the island shows); {@code island}, {@code revision} and {@code origin} say which history it counts,
      * {@code sliceTicks} the island's cadence. A level loop takes the difference of two as its valve's mean flow between two
      * samples (LEVEL_LOOP_REVIEW.md option A2).
      */
-    public record Transported(long island,long revision,long origin,long tick,double volume,int sliceTicks) {
+    public record Transported(long island,long revision,long origin,long tick,double volume,double mass,int sliceTicks) {
         /** Whether {@code earlier} counts the same history, so the two differ by what flowed between their ticks. */
         public boolean continues(Transported earlier){return earlier!=null&&island==earlier.island&&revision==earlier.revision&&origin==earlier.origin&&tick>=earlier.tick;}
     }
@@ -754,12 +768,12 @@ public final class IslandCoordinator {
         var pipes=new HashSet<Long>();
         for(var pipe:island.graph.pipes())if(island.graph.reservoirs().get(pipe.first()).id()==device&&!(pipe.control() instanceof FlowControl.Passive))pipes.add(pipe.id());
         if(pipes.isEmpty())return Optional.empty();
-        double volume=0;for(long pipe:pipes)volume+=window.total(pipe);
+        double volume=0,mass=0;for(long pipe:pipes){volume+=window.total(pipe);mass+=window.totalMass(pipe);}
         if(target>committed) {
             var summary=island.certificate.summary();double g=(target-committed)/(double)summary.durationTicks;
-            for(var t:summary.result.pipeTransfers())if(pipes.contains(t.pipeId()))volume+=g*(PipePresentation.volume(t.forward())+PipePresentation.volume(t.reverse()));
+            for(var t:summary.result.pipeTransfers())if(pipes.contains(t.pipeId())){volume+=g*(PipePresentation.volume(t.forward())+PipePresentation.volume(t.reverse()));mass+=g*PipePresentation.mass(t);}
         }
-        return Optional.of(new Transported(island.id,island.revision,window.origin(),target,volume,island.clock.snapshot().cadenceTicks()));
+        return Optional.of(new Transported(island.id,island.revision,window.origin(),target,volume,mass,island.clock.snapshot().cadenceTicks()));
     }
 
     /** Every island, certified ones materialised first; see {@link #snapshot(long)}. */
@@ -882,7 +896,7 @@ public final class IslandCoordinator {
      */
     public void schedule(IslandScheduler.Kind kind,long epochTick,Runnable action) {
         owned();Objects.requireNonNull(action);
-        if(kind!=IslandScheduler.Kind.RECOVERY_RETRY&&kind!=IslandScheduler.Kind.COLUMN_CYCLE&&kind!=IslandScheduler.Kind.DESALTER_CYCLE&&kind!=IslandScheduler.Kind.BOILER_CYCLE&&kind!=IslandScheduler.Kind.REACTOR_CYCLE)throw new IllegalArgumentException("Not an external deadline kind: "+kind);
+        if(kind!=IslandScheduler.Kind.RECOVERY_RETRY&&kind!=IslandScheduler.Kind.COLUMN_CYCLE&&kind!=IslandScheduler.Kind.DESALTER_CYCLE&&kind!=IslandScheduler.Kind.BOILER_CYCLE&&kind!=IslandScheduler.Kind.REACTOR_CYCLE&&kind!=IslandScheduler.Kind.PURIFIER_CYCLE)throw new IllegalArgumentException("Not an external deadline kind: "+kind);
         if(stopped)return;
         externalActions.put(kind,action);
         if(Objects.equals(externalTicks.get(kind),epochTick))return;
@@ -962,7 +976,7 @@ public final class IslandCoordinator {
                     if(shrinkTick!=due.tick())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);shrinkTick=Long.MAX_VALUE;shrinkDue=true;
                 }
-                case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE,BOILER_CYCLE,REACTOR_CYCLE->{
+                case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE,BOILER_CYCLE,REACTOR_CYCLE,PURIFIER_CYCLE->{
                     var tick=externalTicks.get(due.kind());if(tick==null||tick!=due.tick())continue;
                     FluidRuntimeDiagnostics.count(FluidRuntimeDiagnostics.deadlinesFired);externalTicks.remove(due.kind());externalActions.get(due.kind()).run();
                 }
@@ -1078,7 +1092,7 @@ public final class IslandCoordinator {
                 else {
                     // A slice input's transfers (a desalter's field heat, WP6 P2) are resolved into the committed state.
                     candidate=candidate.resolved();
-                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
+                    island.graph=candidate.graph();island.lastResult=Optional.of(candidate);island.before=List.of();island.plan=entry.plan;island.particles=entry.particles;island.decokeTerms=island.retained.decokeTerms();
                     island.pipeSpeed.accepted(attempt.slice.startTick(),attempt.slice.endTick(),candidate.pipeTransfers());
                     island.notice=releaseLine(island.lastResult,island.model)+com.wormzjl.icheme.science.fluid.thermo.DataRangeNotices.line(outcome.notices(),nodeNames);
                     island.status=outcome.detail()+island.notice;
@@ -1373,7 +1387,7 @@ public final class IslandCoordinator {
             case SLICE_DUE,RETRY,CERTIFICATE_HORIZON->{var island=islands.get(entry.id());yield island!=null&&island.generation==entry.generation();}
             case ROUND_TIMEOUT->rounds.stream().anyMatch(round->round.id==entry.id());
             case ALLOCATOR_SHRINK->shrinkTick==entry.tick();
-            case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE,BOILER_CYCLE,REACTOR_CYCLE->Objects.equals(externalTicks.get(entry.kind()),entry.tick());
+            case RECOVERY_RETRY,COLUMN_CYCLE,DESALTER_CYCLE,BOILER_CYCLE,REACTOR_CYCLE,PURIFIER_CYCLE->Objects.equals(externalTicks.get(entry.kind()),entry.tick());
             default->false;
         };
     }

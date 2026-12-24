@@ -216,15 +216,17 @@ class ReactionHeatTest {
         var base = vessels(3e5, 2e5, 0);
         var coil = new FiredCoil(733.15, 1e6, .8, 0, .9);
         var graph = new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil.withReaction(-43.76e3)).withReactionHeat(-43.76e3),
-                new PassiveNetwork.Pipe(8, 0, 1, RUN).withHeat(coil)));
+                new PassiveNetwork.Pipe(8, 0, 1, RUN).withHeat(coil), new PassiveNetwork.Pipe(9, 0, 1, RUN).withHeat(coil.withReaction(.593)).withReactionHeat(.593)));
         var back = roundTrip(graph).graph().pipes();
         assertEquals(coil.withReaction(-43.76e3), back.get(0).heat(), "tag 6: the reaction heat after the five fields");
         assertEquals(-43.76e3, back.get(0).reactionHeat());
         assertEquals(coil, back.get(1).heat(), "tag 2, no reaction heat");
+        assertEquals(coil.withReaction(.593), back.get(2).heat(), "a heat above 0 as well (batch 2026-12-23-test-world-hydroprocessing, fault 95)");
         assertEquals(CheckpointImages.unitBytes(image(new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil.withReaction(-1))))), 7).length,
                 CheckpointImages.unitBytes(image(new PassiveNetwork(base.reservoirs(), List.of(base.pipes().getFirst().withHeat(coil)))), 7).length + 8, "one f64 more");
         assertSame(coil, coil.withReaction(-0.0), "0 either sign is no reaction heat");
-        assertThrows(IllegalArgumentException.class, () -> coil.withReaction(1), "a cracking coil's heat is taken, never given");
+        assertEquals(1, coil.withReaction(1).reaction(), "a trace of ethylene that takes up hydrogen gives heat (fault 54)");
+        assertThrows(IllegalArgumentException.class, () -> coil.withReaction(Double.NaN), "a finite heat");
     }
 
     // 7. An island with the input does not certify; with q back at 0 it does.

@@ -581,7 +581,8 @@ def slowGateClasses = ['runtime.fluid.HoldClassWorldsTest', 'runtime.fluid.Junct
         'runtime.fluid.ExtremeTopologyIslandTest', 'science.flowsheet.FlowsheetColumnTest', 'science.flowsheet.ColumnEjectorTest',
         'client.gui.flowsheet.CrudeUnitSampleTest', 'client.gui.flowsheet.UtilityRegulationTest',
         'client.gui.flowsheet.SmallCrudeUnitTest', 'client.gui.flowsheet.SmallUnitRecordingTest', 'science.fluid.network.PortLineFirstOpeningTest',
-        'runtime.fluid.HeldIslandCapturesTest'].collect { "com.wormzjl.icheme.${it}" }
+        'runtime.fluid.HeldIslandCapturesTest', 'testworld.HydroDieselUnitTest',
+        'runtime.fluid.HydroReactorWorldTest', 'runtime.fluid.PurifierWorldTest', 'runtime.fluid.HydroLoopWorldTest', 'testworld.HydroResidueUnitTest', 'testworld.HydroCrackerUnitTest'].collect { "com.wormzjl.icheme.${it}" }
 // A class of @Nested groups needs its nested classes named too (CrudeUnitSampleTest$SimulatorRunTest and the like).
 slowGateClasses += ['com.wormzjl.icheme.client.gui.flowsheet.CrudeUnitSampleTest$*']
 tasks.named('test', Test) {

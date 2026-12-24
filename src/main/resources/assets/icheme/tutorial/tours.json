@@ -656,6 +656,17 @@
       { "anchor": "status" }
     ]
   },
+  "fluid_device.purifier": {
+    "stops": [
+      { "anchor": "title" },
+      { "anchor": "figure" },
+      { "anchor": "glass" },
+      { "anchor": "overview:readings" },
+      { "anchor": "group:device_group.boiler_controls" },
+      { "anchor": "group:device_group.purifier_hydrogen" },
+      { "anchor": "status" }
+    ]
+  },
   "fluid_device.reactor": {
     "stops": [
       { "anchor": "title" },

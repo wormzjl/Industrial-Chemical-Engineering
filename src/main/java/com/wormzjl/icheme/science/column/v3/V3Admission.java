@@ -69,7 +69,7 @@ final class V3Admission {
             return new RequestAdmission(RequestAdmission.TOTAL_DRAW_AT_LEAST_TOTAL_FEED,
                     terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION,
                             "V3 total side draw rate must be less than the feed rate",
-                            "input/draws-" + input.sideDraws().size(), List.of()));
+                            V3ColumnOutcome.DRAW_BALANCE_PATH + input.sideDraws().size(), List.of()));
         }
         // Generalises the gate above from the column's total balance to each tray's own liquid supply, on the
         // same request-only terms and still before any flash or property evaluation.
@@ -98,7 +98,7 @@ final class V3Admission {
         if (!verdict.fires(liquidSupplyScreenRatio)) return null;
         return terminalFailure(V3SolverFailureCode.INFEASIBLE_SPECIFICATION,
                 V3LiquidSupplyScreen.detail(verdict, liquidSupplyScreenRatio),
-                "input/liquid-supply-" + input.sideDraws().size(), List.of());
+                V3ColumnOutcome.LIQUID_SUPPLY_PATH + input.sideDraws().size(), List.of());
     }
 
     /**

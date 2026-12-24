@@ -60,12 +60,6 @@ public final class UnloadedFixturesReview {
         if (!skipped(helper, "unloaded-alarm")) AlarmBeaconGameTests.aBeaconSoundsOnItsInputAndClearsWithItsBand(helper);
     }
 
-    @GameTest(template = "empty", timeoutTicks = 3000, batch = "unloaded-legacy-still")
-    public static void aLegacyStillFuelSlotMigratesFromDiskOnceWhileThePotIsUnloaded(GameTestHelper helper) {
-        if (!skipped(helper, "unloaded-legacy-still"))
-            StillFuelGameTests.aLegacyStillFuelSlotMigratesFromDiskOnceWhileThePotIsUnloaded(helper);
-    }
-
     @GameTest(template = "empty", timeoutTicks = 3000, batch = "unloaded-legacy-blast")
     public static void anUnloadedBlastFindsTheOldShellWhenTheBuildFactIsAbsent(GameTestHelper helper) {
         if (!skipped(helper, "unloaded-legacy-blast"))

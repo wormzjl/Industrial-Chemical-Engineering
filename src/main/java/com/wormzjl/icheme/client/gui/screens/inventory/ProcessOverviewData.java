@@ -69,6 +69,7 @@ final class ProcessOverviewData {
             case KETTLE -> Kind.KETTLE;
             case BATCH_STILL -> Kind.STILL;
             case EJECTOR -> Kind.EJECTOR;
+            case ADSORBER -> Kind.PURIFIER;
             default -> shape.kind().mover() ? Kind.COMPRESSOR : null;
         };
         if (kind == null) return null;
@@ -79,7 +80,13 @@ final class ProcessOverviewData {
             var at = vessel.origin().offset(cell.x(), cell.y(), cell.z());
             var face = Direction.fromDelta(port.dx(), port.dy(), port.dz());
             var role = nozzles.get(port.nozzle()).role();
-            if (face != null && (kind != Kind.PUMP || role == Role.SUCTION || role == Role.DISCHARGE))
+            boolean piped = switch (kind) {
+                case PUMP -> role == Role.SUCTION || role == Role.DISCHARGE;
+                // A gas purifier's other nozzles carry nothing (PurifierCut.Nozzle).
+                case PURIFIER -> role == Role.FEED || role == Role.PRODUCT || role == Role.REGENERATION_OUTLET;
+                default -> true;
+            };
+            if (face != null && piped)
                 connections.add(new Connection(port.nozzle() + "/" + face.name(), role, at, face));
         }
         Role passageInlet = kind == Kind.KETTLE ? Role.TUBE_INLET : kind == Kind.STILL ? Role.WATER_INLET : null;
@@ -192,6 +199,7 @@ final class ProcessOverviewData {
                 yield still != null && still.stages() > 0 && still.condenser() ? DeviceTour.Layout.STILL_COLUMN : DeviceTour.Layout.STILL;
             }
             case EJECTOR -> DeviceTour.Layout.EJECTOR;
+            case PURIFIER -> DeviceTour.Layout.PURIFIER;
             case FILTER -> DeviceTour.Layout.FILTER;
             case VALVE -> DeviceTour.Layout.VALVE;
             case DIVERTER -> DeviceTour.Layout.DIVERTER;
@@ -279,7 +287,8 @@ final class ProcessOverviewData {
                 case LIQUID_OUTLET -> Role.BLOWDOWN;
                 default -> connection.role();
             } : connection.role();
-            String label = names.get("vessel.role." + shown.name().toLowerCase(Locale.ROOT));
+            // A purifier's regeneration outlet is where its off gas leaves.
+            String label = kind == Kind.PURIFIER && shown == Role.REGENERATION_OUTLET ? texts.get("purifier.off_gas") : names.get("vessel.role." + shown.name().toLowerCase(Locale.ROOT));
             var port = publishedPort(view, connection.role(), condenser);
             boolean flowing = flowing(reading);
             String status = nozzleStatus(reading, texts);
@@ -306,7 +315,8 @@ final class ProcessOverviewData {
                 case WATER_OUTLET -> "water_out";
                 case STEAM, MOTIVE -> "steam";
                 case SUCTION -> kind == Kind.EJECTOR ? "suction" : "inlet";
-                case DISTILLATE -> "product";
+                case DISTILLATE, PRODUCT -> "product";
+                case REGENERATION_OUTLET -> "gas";
                 default -> connection.inlet() ? "inlet" : "outlet";
             });
             ports.add(new ProcessEquipmentFigure.Port(connection.key(), shortLabel, label, connection.inlet(), flowing, status));

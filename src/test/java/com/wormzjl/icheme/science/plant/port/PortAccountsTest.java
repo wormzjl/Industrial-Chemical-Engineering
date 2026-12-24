@@ -81,6 +81,19 @@ class PortAccountsTest {
         assertEquals(0.5, d.clamped(), "the clamp made the 0.5 mol given beyond the 2 held");
     }
 
+    /** A thousand moles of a stream leave 1e-9 mol as dust: a trace 1.4e-12 mol beyond its account is made and counted, not reported; one of 1e-8 is reported. */
+    @Test
+    void theDustOfALargeStreamIsNoOverdraw() {
+        var overdrawn = new ArrayList<Integer>();
+        double[] held = {2_000, 8.4e-12, 0}, minted = new double[3];
+        assertEquals(1.4e-12, PortAccounts.take(held, new double[] {1_000, 9.8e-12, 0}, (component, had, gave) -> overdrawn.add(component), minted), 1e-24);
+        assertArrayEquals(new double[] {1_000, 0, 0}, held);
+        assertEquals(1.4e-12, minted[1], 1e-24);
+        assertTrue(overdrawn.isEmpty());
+        PortAccounts.take(held, new double[] {500, 0, 1e-8}, (component, had, gave) -> overdrawn.add(component));
+        assertEquals(java.util.List.of(2), overdrawn);
+    }
+
     @Test
     void aGiftWithinTheToleranceIsNoOverdrawAndTheEnergyShareStopsAtAll() {
         var overdrawn = new ArrayList<double[]>();

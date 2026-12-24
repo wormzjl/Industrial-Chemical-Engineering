@@ -60,7 +60,7 @@ CRACKING)` reads the light compounds' cracking steps instead (a hot coil's plug,
 
 ## The integrator
 
-`StiffMarch` (`science/math`, shared with the cracking plug) is the one integrator.
+`StiffMarch` (`science/math`, shared with the cracking plug and the trickle bed) is the one integrator. An accepted state's first Newton round serves the full step, the first half step and the retries, so a field answers the same for the same state.
 
 - **Step:** backward Euler with step doubling (one full step and two half steps), and Richardson extrapolation when no
   entry goes negative.
@@ -124,4 +124,4 @@ In the engine:
 - The tag pass runs for a plan with a burn even where no node holds a tag (a decoking gas of steam and air holds none
   before its first slice). `Integrity` books the burn ([integrity.md](integrity.md)).
 
-**Snapshot:** `e93e91394`, 2026-11-22.
+**Snapshot:** `1460e820a`, 2026-12-24 (batch 2026-12-23-test-world-hydroprocessing).

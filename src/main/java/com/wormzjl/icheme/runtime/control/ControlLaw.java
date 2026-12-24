@@ -295,6 +295,61 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     @Override
+    public double standing(ControlOutput output) {
+        return switch (output.kind()) {
+            case VALVE_MASS_FLOW, VALVE_VOLUME_FLOW, VALVE_PRESSURE -> {
+                var reading = world.instrumentPipeReading(output.host());
+                if (reading == null) yield Double.NaN;
+                yield switch (output.kind()) {
+                    case VALVE_MASS_FLOW -> Math.max(0, reading.massFlow());
+                    case VALVE_VOLUME_FLOW -> reading.volumeFlow() == null ? Double.NaN : Math.max(0, reading.volumeFlow());
+                    default -> reading.pressure();
+                };
+            }
+            default -> {
+                var put = inForce(output);
+                // A heat side's order may be of its other handle, in another unit: then nothing is known.
+                if (put != null && !put.key().equals(output)) yield Double.NaN;
+                yield put == null ? own(output) : switch (put.write()) {
+                    case HandleWrite.Value held -> held.value();
+                    case HandleWrite.Setpoint held -> held.value();
+                    case HandleWrite.Valve v -> Double.NaN;
+                    case HandleWrite.Outlet o -> Double.NaN;
+                    case HandleWrite.Feed feed -> feed.molPerSecond();
+                };
+            }
+        };
+    }
+
+    /** The device's own set value of handle {@code output}, which acts while no plan is in force; NaN where it holds none, or it is not read here. */
+    private double own(ControlOutput output) {
+        var record = world.registrations().get(output.host());
+        var device = record == null ? null : record.device();
+        return switch (output.kind()) {
+            case HEAT_OUTLET, HEAT_EFFORT -> {
+                if (device == null || device.heat() == null) yield Double.NaN;
+                var own = device.heat().fittedBypass() ? device.heat().trim() : device.heat().control();
+                // A side with a temperature to hold finds its effort by itself.
+                boolean holds = own.mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.OUTLET_TEMPERATURE;
+                if (output.kind() == ControlOutput.Kind.HEAT_EFFORT) // The effort is the duty's: a bypass's or a kettle's tubes' share is what goes round.
+                    yield holds ? Double.NaN : device.heat().fans() ? own.share() : 1 - own.share();
+                yield holds || own.mode() == com.wormzjl.icheme.runtime.fluid.HeatUnit.Mode.FIRING ? own.target() : Double.NaN;
+            }
+            case REACTOR_QUENCH -> {
+                var reactor = record == null ? null : record.spec().reactor();
+                var sets = reactor == null ? new double[0] : reactor.quenchSets();
+                yield output.index() >= 1 && output.index() <= sets.length ? sets[output.index() - 1] : Double.NaN;
+            }
+            case MOVER_FLOW -> device != null && device.control() instanceof FlowControl.Mover mover ? mover.targetVolumeFlow() : Double.NaN;
+            case COLUMN_CONDENSER, COLUMN_REFLUX, COLUMN_REBOILER, COLUMN_STEAM, COLUMN_DRAW, COLUMN_PUMPAROUND -> {
+                long unit = columnLoop(output.host());
+                yield unit == 0 ? Double.NaN : plans.saved(unit, output);
+            }
+            default -> Double.NaN;
+        };
+    }
+
+    @Override
     public ProgramRun.Put inForce(ControlOutput output) {
         long host = output.host();
         return switch (output.kind()) {
@@ -579,22 +634,17 @@ final class ControlLaw implements ProgramRun.Plant {
     }
 
     /**
-     * A column feed valve's density, kg/m³, from its pipe reading's mass and volume flow; NaN where nothing flows. The
-     * magnitudes: a reading's sign is its pipe run's compiled sense, and a running column's feed flows only into it.
+     * A pipe reading's density, kg/m³, from its mass and volume flow; NaN where nothing flows. The magnitudes: a reading's
+     * sign is its pipe run's compiled sense.
      */
     static double feedDensity(double massFlow, double volumeFlow) {
         double v = Math.abs(volumeFlow), m = Math.abs(massFlow);
         return v > 1e-12 && m > 1e-12 ? m / v : Double.NaN;
     }
 
-    /** A flow loop's planned feed, mol/s: the target mass flow, kg/s, over the feed's molar mass, kg/mol (W6.3). */
+    /** A mass flow on a column's feed, kg/s, in mol/s: over the feed's molar mass, kg/mol (W6.3). */
     static double flowFeed(double massTarget, double molarMass) {
         return Math.max(0, massTarget) / molarMass;
-    }
-
-    /** A level loop's planned feed, mol/s: the volume flow, m³/s, at the feed's density, kg/m³, over its molar mass, kg/mol (W6.3). */
-    static double levelFeed(double volumeFlow, double density, double molarMass) {
-        return Math.max(0, volumeFlow) * density / molarMass;
     }
 
     /** The reading in the settings' unit: its primary value, or its secondary one. */

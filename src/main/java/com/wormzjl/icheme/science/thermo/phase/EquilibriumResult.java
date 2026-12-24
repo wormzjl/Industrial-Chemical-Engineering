@@ -58,8 +58,9 @@ public final class EquilibriumResult {
         LIQUID_LIQUID,
         /**
          * Three fluid phases of a list with water in the equation of state (batch 2026-11-11-aqueous-solvents, W3a D3): the
-         * lightest (largest molar volume) labelled {@link PhaseKind#VAPOR}, then the two liquids labelled
-         * {@link PhaseKind#LIQUID}, the lighter first; neither is named aqueous.
+         * phase of least mass density labelled {@link PhaseKind#VAPOR} (not the largest molar volume: above about 8 MPa a heavy
+         * oil's exceeds that of the hydrogen beside it), then the two liquids labelled {@link PhaseKind#LIQUID}, the larger molar
+         * volume first; neither is named aqueous.
          */
         VAPOR_LIQUID_LIQUID,
         /** A pure component at its own coexistence pressure: two phases, split undetermined by T and P. */

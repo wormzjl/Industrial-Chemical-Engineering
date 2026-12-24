@@ -8,6 +8,7 @@ import java.util.List;
 
 import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.correctCondenserPhase;
 import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.feedFlash;
+import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.runRung;
 import static com.wormzjl.icheme.science.column.v3.V3AttemptLoop.solveSingleProblem;
 import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.MAXIMUM_NEWTON_ITERATIONS;
 import static com.wormzjl.icheme.science.column.v3.V3ColumnCalculator.publishesSuccess;
@@ -35,6 +36,13 @@ final class V3ContinuationLadder {
     private static final double PRESSURE_CONTINUATION_FINE_STEP_FROM_PASCAL = 110_000.0;
     private static final int PRESSURE_CONTINUATION_CORRECTOR_MAXIMUM_ITERATIONS = 12;
     private static final int PRESSURE_CONTINUATION_RECOVERY_MAXIMUM_ITERATIONS = 24;
+    /** A failed cold start above this top pressure is tried once more from {@link #PRESSURE_RISE_ANCHOR_PASCAL} upward. */
+    private static final double PRESSURE_RISE_TRIGGER_PASCAL = 250_000.0;
+    private static final double PRESSURE_RISE_ANCHOR_PASCAL = 200_000.0;
+    /** Each leg of the rise multiplies the top pressure by this; a failed leg takes the square root, at most twice. */
+    private static final double PRESSURE_RISE_RATIO = 1.25;
+    private static final int PRESSURE_RISE_MAXIMUM_HALVINGS = 2;
+    private static final int PRESSURE_RISE_MAXIMUM_ITERATIONS = 24;
 
     private V3ContinuationLadder() {}
 
@@ -196,6 +204,71 @@ final class V3ContinuationLadder {
                 mergedEvents(pressureEvents, pass.solverEvents()), pass.prepared());
     }
 
+    /** Whether a failed cold start of this request may rise from a lower pressure ({@link #solvePressureRise}). */
+    static boolean risesInPressure(V3ColumnInput input) {
+        return input.topPressurePascal() > PRESSURE_RISE_TRIGGER_PASCAL;
+    }
+
+    /**
+     * The request at 0.2 MPa: every authored feature and the authored drop per tray, without the hydraulic correction,
+     * since its profile is only a seed.
+     */
+    static V3ColumnInput pressureRiseAnchor(V3ColumnInput input) {
+        V3ColumnInput low = withTopPressure(input, PRESSURE_RISE_ANCHOR_PASCAL);
+        return new V3ColumnInput(low.schemaVersion(), low.packageId(), low.assayId(), low.componentBasis(),
+                low.feedComponentMolarFlowsMolPerSecond(), low.feedTemperatureKelvin(), low.stageCount(),
+                low.feedStageNumber(), low.topPressurePascal(), low.stagePressureDropPascal(), low.specifications(),
+                low.sideDraws(), low.steamFeeds(), low.pumparounds(), V3ColumnInput.PRESCRIBED_DROP_DIAMETER,
+                low.refluxFreeWaterMolPerSecond());
+    }
+
+    /**
+     * Raises an accepted profile of {@link #pressureRiseAnchor} to the requested top pressure, each leg a warm solve of
+     * the whole authored column from the last accepted one (fault 3 of batch 2026-12-23-test-world-hydroprocessing).
+     *
+     * <p>A cold seed gives a tray above the feed nearly the feed's composition. At 0.2 MPa that fluid still has a vapour
+     * root of its own at the tray's temperature. Higher up it has only the liquid one (a diesel at 420 to 440 K from 0.36
+     * to 0.41 MPa), so asking for its vapour returns the liquid and equal compositions satisfy the tray's equilibrium: the
+     * trivial root the audit refuses. A separated profile's vapour is lighter and keeps its root to higher pressures.</p>
+     *
+     * @return the accepted pass at the requested pressure, or null where a leg fails at a quarter of its step
+     */
+    static V3SolvePass solvePressureRise(V3ColumnInput input, V3PengRobinsonThermo thermo, V3SolveControl control,
+            V3NeuralSeed anchor, V3SolvePolicy policy) {
+        V3DryMeshState state = anchor.stateFor(V3ColumnProblemResolver.resolve(anchor.input(), anchor.branch()));
+        V3CondenserPhaseBranch branch = anchor.branch();
+        double pressure = anchor.input().topPressurePascal(), target = input.topPressurePascal();
+        double ratio = PRESSURE_RISE_RATIO;
+        int halvings = 0, legs = 0;
+        while (true) {
+            control.checkpoint();
+            double next = Math.min(target, pressure * ratio);
+            boolean requested = next == target;
+            V3ColumnProblem problem = V3ColumnProblemResolver.resolve(requested ? input : withTopPressure(input, next), branch);
+            V3SolvePass pass = runRung(problem, thermo, state, control, "cold/pressure-rise/from-"
+                            + Math.round(PRESSURE_RISE_ANCHOR_PASCAL / 1_000.0) + "kpa/fine-fd",
+                    RungOptions.of(ContinuationJacobianPolicy.STAGE_LOCAL_BLOCKS, PRESSURE_RISE_MAXIMUM_ITERATIONS),
+                    requested ? policy : policy.withoutCutoff(), new CondenserAttempts());
+            if (!publishesSuccess(pass.attempt(), pass.audit())) {
+                if (++halvings > PRESSURE_RISE_MAXIMUM_HALVINGS) return null;
+                ratio = Math.sqrt(ratio);
+                continue;
+            }
+            legs++;
+            if (requested) {
+                return new V3SolvePass(pass.attempt(), pass.audit(), pass.feedMolarEnthalpyJoulesPerMol(), pass.solvePath(),
+                        pass.recoverySeed(), pass.terminalStageCount(), true, true, false,
+                        mergedEvents(List.of("cold start failed; risen from " + Math.round(PRESSURE_RISE_ANCHOR_PASCAL / 1_000.0)
+                                + " kPa in " + legs + " legs"), pass.solverEvents()), pass.prepared());
+            }
+            state = pass.attempt().state();
+            branch = pass.prepared().problem().topology().condenserPhaseBranch();
+            pressure = next;
+            ratio = PRESSURE_RISE_RATIO;
+            halvings = 0;
+        }
+    }
+
     /** Applies the material/VLE hand-off projection only in the qualified low-pressure operating region. */
     static V3DryMeshState continuationSeed(
             V3ColumnProblem targetProblem,
@@ -227,7 +300,7 @@ final class V3ContinuationLadder {
         if (!isLogCoordinateFeasible(problem, projected)) return previousState;
         try {
             double h = feedFlash(problem, thermo, control, V3SolvePolicy.OFF).referenceMolarEnthalpyJoulesPerMol();
-            if (!new V3AcceptanceAuditor(problem, thermo, h).interiorPhaseIdentity(previousState, workspace, control).passed()) return previousState;
+            if (!new V3AcceptanceAuditor(problem, thermo, h).interiorPhaseIdentity(previousState, workspace, control, false).passed()) return previousState;
             if (problem.topology().dryTopTrayCount() == 0) return projected;
             V3MeshResidualEvaluator evaluator = new V3MeshResidualEvaluator(problem, thermo, h);
             V3MeshResidual before = evaluator.evaluate(previousState, workspace);

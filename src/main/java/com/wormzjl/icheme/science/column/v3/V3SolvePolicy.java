@@ -53,6 +53,12 @@ record V3SolvePolicy(double requestedCutoff, double attemptCutoff, double closur
                 ? this : new V3SolvePolicy(0.0, 0.0, closureTolerance, observer, progress, fastPublication);
     }
 
+    /** The same chain without an export hook: for an auxiliary request, whose accepted profile is only a seed. */
+    V3SolvePolicy unobserved() {
+        return observer == null ? this
+                : new V3SolvePolicy(requestedCutoff, attemptCutoff, closureTolerance, null, progress, fastPublication);
+    }
+
     /** The trace a solve on this policy reports through; unobserved classical solves report nowhere. */
     NewtonTrace trace() {
         return progress == null ? NewtonTrace.NONE : progress;

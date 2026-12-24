@@ -61,9 +61,11 @@ public final class CokeLaw {
 
     /**
      * The coke after {@code hours} at {@code level} from {@code coke}: the exact exponential toward the level with
-     * {@link #SLOW_HOURS}, never more than the open pore volume {@code openVolume} (m³/kg) holds.
+     * {@link #SLOW_HOURS}, or toward full pores where they hold less: {@code coke} and the open pore volume {@code openVolume} (m³/kg).
+     * The level grows without bound as the hydrogen goes ({@link #HYDROGEN_POWER}, read between 2 and 15 MPa): aimed at it, a bed that lost its
+     * hydrogen filled its pores in one cycle and laid all of its oil as coke (batch 2026-12-23-test-world-hydroprocessing, fault 49).
      */
     public static double step(double coke, double level, double hours, double openVolume) {
-        return coke + Math.min((level - coke) * (1 - DeterministicMath.exp(-hours / SLOW_HOURS)), Math.max(0, openVolume) * Wear.COKE_DENSITY);
+        return coke + (Math.min(level, coke + Math.max(0, openVolume) * Wear.COKE_DENSITY) - coke) * (1 - DeterministicMath.exp(-hours / SLOW_HOURS));
     }
 }

@@ -75,8 +75,9 @@ class EquipmentNetworkCodecTest {
         // icheme-43 (batch 2026-12-12-catalyst-item-shop, C1.5 and C2's design list): the catalyst shop's payloads.
         // icheme-44 (batch 2026-12-11-catalyst-trickle-bed, S1.6): a trickle bed's design in the sent designs and the draft.
         // icheme-45 (batch 2026-12-12-turbine-duty-mode): a driver's DUTY mode in its settings, its control in the live data.
+        // icheme-49: a gas purifier's product pressure in the fluid menu's controls (batch 2026-12-23-test-world-hydroprocessing).
         // icheme-48: the catalyst shop's Make and the reactor's catalyst menu (batch 2026-12-22-catalyst-reactor-cleanup).
-        assertEquals("icheme-48", NetworkProtocol.VERSION);
+        assertEquals("icheme-49", NetworkProtocol.VERSION);
         var request = new EquipmentNetwork.Deconstruct(AT, AT.north(5), 12345, 99, new VesselPlacement(4, -3, 2));
         assertEquals(request, roundTrip(EquipmentNetwork.Deconstruct.STREAM_CODEC, request));
 

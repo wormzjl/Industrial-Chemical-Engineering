@@ -31,7 +31,12 @@ record Reader(@Nullable SheetResults results, String unit) {
     }
 
     String pressure(SheetUnits u) {
-        double value = value("pressure");
+        return pressure(u, "pressure");
+    }
+
+    /** Pressure reading {@code key} in the player's unit. */
+    String pressure(SheetUnits u, String key) {
+        double value = value(key);
         return Double.isNaN(value) ? "" : u.p(value);
     }
 }

@@ -19,7 +19,7 @@ import java.util.Objects;
  * may map a phase by them instead of by its label.</p>
  *
  * @param amounts mole numbers over the contract basis: finite, nonnegative, some positive
- * @param state a frozen state at the same temperature and pressure
+ * @param state a frozen state at the same temperature and pressure, its balance volume positive
  * @param traits the fluid phase's traits ({@link PhaseState#traits()} of its state); {@code null} for a crystal, and
  *        for a fluid phase built without them
  */
@@ -40,6 +40,7 @@ public record PhaseAmounts(PhaseKind kind, String crystal, double temperature, d
         if (temperature != state.temperature() || pressure != state.pressure()) {
             throw new IllegalArgumentException("Phase state is at another temperature or pressure");
         }
+        if (!(state.balanceVolume() > 0.0)) throw new IllegalArgumentException("A phase's balance volume must be positive");
         amounts = amounts.clone();
         double total = 0.0;
         for (double amount : amounts) {

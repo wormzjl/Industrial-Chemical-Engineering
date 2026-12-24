@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
  * into a closed 0.0235 m3 tank of nitrogen over an oil film, whose bottom liquid port drains through 2 m of 0.05 m line to a
  * void 2 m below. In 0.1 s the tank receives about 73 g of crude against a 2.30 g film; before the bound, the first Newton step
  * moved the oil cuts' vapour ratios by -32 (ten times their true move), the nitrogen cushion went into the liquid slot and the
- * step held. A junction's ratio bounds nothing: it holds no content, its split is the flash of what passes.
+ * step held. A junction's ratio takes the same bound.
  */
 class SlotRatioStepTest {
     private static final Runnable NOOP = () -> {};
@@ -91,11 +91,12 @@ class SlotRatioStepTest {
     }
 
     /**
-     * A junction holds nothing: its split is the flash of what passes, so its ratios bound no step. A feed of the light crude
-     * under nitrogen at 2 bar through a junction into the void; at the solved point, a ratio of the junction whose own slot is
-     * held far above its floor, moved by -50, leaves the step whole, and the amounts' own bound still holds.
+     * A junction's split, the flash of what passes, bounds no step: the trial that moves it far takes its phases' equilibrium (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 60; from fault 21 until then it took the vessels' bound, ln 100).
+     * A feed of the light crude under nitrogen at 2 bar through a junction into the void; at the solved point, a ratio of the
+     * junction whose own slot is held far above its floor, moved by -50, comes back to where it stood, and the amounts' own bound still holds.
      */
-    @Test void aJunctionsRatioBoundsNoStep() {
+    @Test void aJunctionsRatioFollowsItsPhases() {
         int nitrogen = model.components().indexOf("Nitrogen");
         var n = oil(.05); n[nitrogen] = 2e5 * .01 / (FluidThermodynamics.R * T);
         var feed = model.flashTP(T, 2e5, n, NOOP);
@@ -117,7 +118,10 @@ class SlotRatioStepTest {
         }
         assertTrue(ratio >= 0, "the junction lays out a ratio whose slot is held far above its floor");
         double[] d = new double[x.length]; d[ratio] = -50;
-        assertEquals(1, equations.maximumStep(x, d), "a junction's ratio leaves the whole step (its slot " + decades + " decades above its floor)");
+        assertEquals(1, equations.maximumStep(x, d), "a junction's ratio bounds no step (its slot " + decades + " decades above its floor)");
+        double[] trial = x.clone(); trial[ratio] -= 50;
+        equations.project(x, trial);
+        assertEquals(x[ratio], trial[ratio], 1e-2, "the trial takes its phases' split");
         d[total] = -99 * x[total];
         assertEquals(.01, equations.maximumStep(x, d), 1e-12, "the .99 rule on the junction's total still holds");
     }

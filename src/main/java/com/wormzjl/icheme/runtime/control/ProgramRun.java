@@ -104,6 +104,15 @@ final class ProgramRun {
         /** The plan in force for handle {@code output} (as the simple form keeps it as its last setpoint), or null. */
         Put inForce(ControlOutput output);
 
+        /**
+         * What handle {@code output} stands at now, in its kind's dimension: where a search hold takes over. A valve's flow or
+         * inlet pressure at its island's last solve; any other handle's plan in force, else the device's own set value; NaN where
+         * neither is known.
+         */
+        default double standing(ControlOutput output) {
+            return Double.NaN;
+        }
+
         /** The fluid's density, kg/m³, in the pipe of valve {@code host} at its island's last solve; NaN where none is known. */
         default double density(long host) {
             return Double.NaN;
@@ -264,28 +273,56 @@ final class ProgramRun {
         // 3. Holds: the native pairs, and the holds whose only handle is closed.
         var pairs = new HashMap<String, Pair>();
         var shut = new HashMap<String, String>();
+        var reached = new HashMap<String, ControlOutput>();
+        // The holds of the search law behind a select, with the handle the select leads to.
+        var selected = new HashMap<String, Block.Handle>();
         for (int i = 0; i < blocks.size(); i++)
             if (blocks.get(i) instanceof Block.Hold hold) {
                 var reach = reach(facts, hold);
                 if (reach == null) continue;
                 var handle = reach.handle();
+                reached.put(hold.id(), facts.handles().get(handle.id()));
                 if (closed.containsKey(handle.id())) shut.put(hold.id(), closed.get(handle.id()));
                 else {
                     var pair = pair(plant, compiled, i, facts.handles().get(handle.id()), reach.straight(), sensors, readings);
                     if (pair != null) pairs.put(hold.id(), pair);
+                    else if (!reach.straight()) selected.put(hold.id(), handle);
                 }
             }
         var regulator = new Scan.Regulator() {
             String refusal;
 
             @Override
-            public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells) {
+            public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
                 var off = shut.get(block.id());
-                if (off != null) return Scan.Regulated.refusal(off, block.out());
+                if (off != null) {
+                    // Its output is another's now, not its own last one put again: it takes over anew when it comes back.
+                    if (off.equals(OUTPUT_RESERVED)) SearchLaw.restart(cells);
+                    return Scan.Regulated.refusal(off, block.out());
+                }
                 var pair = pairs.get(block.id());
-                var answer = pair == null ? SearchLaw.LAW.hold(block, pv, sp, cells) : nativeHold(plant, panel, pair, block, pv, sp, cells);
+                var answer = pair != null ? nativeHold(plant, panel, pair, block, pv, sp, cells, seconds)
+                        : SearchLaw.LAW.hold(block, pv, sp, cells, seconds, SearchLaw.starts(cells) ? standing(block) : Double.NaN);
                 if (answer.refused() && refusal == null) refusal = answer.status();
                 return answer;
+            }
+
+            /** What {@code block}'s output stands at: its handle, or the reading of the hold whose target it is (a cascade). */
+            private double standing(Block.Hold block) {
+                var output = reached.get(block.id());
+                if (output != null) return plant.standing(output);
+                String inner = null;
+                for (var wire : program.wires())
+                    if (wire.from().equals(block.id())) {
+                        if (inner != null || wire.in() != 1 || !(facts.block(wire.to()) instanceof Block.Hold)) return Double.NaN;
+                        inner = wire.to();
+                    }
+                for (var wire : program.wires())
+                    if (wire.to().equals(inner) && wire.in() == 0 && facts.block(wire.from()) instanceof Block.Tag tag) {
+                        var signal = read(plant, panel, sensors, readings, tag.tag(), tag.dimension());
+                        return signal.good() ? signal.value() : Double.NaN;
+                    }
+                return Double.NaN;
             }
         };
         // 1 and 4. The tags, and the scan.
@@ -300,6 +337,13 @@ final class ProgramRun {
                 return regulator;
             }
         }, memory, seconds);
+        // A hold whose output a select passed over goes on from the one that won.
+        var next = result.memory();
+        for (var e : selected.entrySet()) {
+            var won = result.handles().get(e.getValue().handle());
+            var cells = next.cells(e.getKey());
+            if (won != null && won.good() && cells != null && SearchLaw.passedOver(cells, won.value())) next = next.with(e.getKey(), cells);
+        }
         // 5. Writes.
         var byHandle = new HashMap<ControlOutput, Pair>();
         for (var pair : pairs.values()) if (pair.straight()) byHandle.put(pair.output(), pair);
@@ -343,7 +387,7 @@ final class ProgramRun {
                 : invalid ? INVALID_SETTINGS
                 : result.status() != null ? result.status()
                 : CONTROLLING;
-        return new Result(held ? status + LAST_SETPOINT : status, writes, result.memory(), result.values(), result.alarms());
+        return new Result(held ? status + LAST_SETPOINT : status, writes, next, result.values(), result.alarms());
     }
 
     /**
@@ -399,6 +443,12 @@ final class ProgramRun {
             if (wires == 0) return null;
         }
         return only == null ? null : new Reach(only, straight);
+    }
+
+    /** The one output hold {@code hold} of program {@code facts} reaches, or null where it reaches none or several. */
+    static ControlOutput reached(ProgramFacts facts, Block.Hold hold) {
+        var reach = reach(facts, hold);
+        return reach == null ? null : facts.handles().get(reach.handle().id());
     }
 
     /**
@@ -458,7 +508,7 @@ final class ProgramRun {
      * coupling; a column loop's sensor is a flow or a level), then the engine's law on the settings the pair stands for, with
      * the sp's value as the target ({@link #INVALID_SETTINGS} where the record refuses it).
      */
-    private static Scan.Regulated nativeHold(Plant plant, UUID panel, Pair pair, Block.Hold block, Signal pv, Signal sp, double[] cells) {
+    private static Scan.Regulated nativeHold(Plant plant, UUID panel, Pair pair, Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
         var sensor = pair.sensor();
         long host = pair.output().host();
         if (pair.device() == null && pair.column() == 0) {
@@ -481,7 +531,7 @@ final class ProgramRun {
             return Scan.Regulated.refusal(INVALID_SETTINGS, block.out());
         }
         var answer = plant.nativeLaw(key(panel, block.id()), settings, sensor, pair.reading(), pair.output(), pair.column())
-                .hold(block, pv, sp, cells);
+                .hold(block, pv, sp, cells, seconds);
         return pair.holdUnit() ? inHoldUnit(plant, host, block, answer) : answer;
     }
 

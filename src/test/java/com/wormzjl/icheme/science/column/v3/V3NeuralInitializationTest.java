@@ -11,13 +11,14 @@ import org.junit.jupiter.api.Test;
 
 @org.junit.jupiter.api.extension.ExtendWith(com.wormzjl.icheme.science.material.TiaJuanaExtension.class)
 class V3NeuralInitializationTest {
+    /** A binary whose trays separate: at 0.25 MPa and no boilup its trays held one fluid as liquid and vapour. */
     private static V3ColumnInput input() {
         var thermo = V3PengRobinsonThermo.fromRegisteredPackage("icheme:tjl19_dwsim");
         double[] feed = new double[thermo.componentBasis().componentCount()];
         feed[7] = 50; feed[15] = 50;
-        return V3TestInputs.dry(1,thermo.packageId(),"test:neural",thermo.componentBasis(),feed,550,2,1,250_000,750,
+        return V3TestInputs.dry(1,thermo.packageId(),"test:neural",thermo.componentBasis(),feed,600,2,1,120_000,750,
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(300),
-                        new V3ColumnSpecification.OrganicRefluxRatio(2),new V3ColumnSpecification.ReboilerDuty(0)));
+                        new V3ColumnSpecification.OrganicRefluxRatio(2),new V3ColumnSpecification.ReboilerDuty(200_000)));
     }
 
     private static V3InitializationOptions options(V3InitializationOptions.Mode mode) {

@@ -65,9 +65,10 @@ public final class SpeedControl {
         if(!(flow>=0)||!(density>0)||!(pressure>0)||!Double.isFinite(flow+head+density+pressure))return Double.NaN;
         return speedFor(head, lowest, highest, speed -> law.rise(flow, speed, density, pressure, k));
     }
-    public static double requiredSpeed(PositiveDisplacement law,double flow,double head,double lowest,double highest) {
+    /** A frame's speed for a duty ({@link PositiveDisplacement#speed}), at most its rated speed, as a pump's. */
+    public static double requiredSpeed(PositiveDisplacement law,double flow,double head) {
         if(!(flow>=0)||!Double.isFinite(flow+head))return Double.NaN;
-        return speedFor(head, lowest, highest, speed -> law.rise(flow, speed));
+        return clamp(law.speed(flow, head), Motor.LOWEST_SPEED, REGULATED_TOP);
     }
 
     /** Speed share that gives the requested head in metres at this suction volume flow. */

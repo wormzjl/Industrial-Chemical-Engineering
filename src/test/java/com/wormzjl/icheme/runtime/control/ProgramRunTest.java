@@ -67,7 +67,7 @@ class ProgramRunTest {
         final List<ControlSettings> natives = new ArrayList<>();
         boolean coupled = true;
         /** The engine's law: the target as a mass flow (no series correction). */
-        Scan.Regulator law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.MASS_FLOW));
+        Scan.Regulator law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.MASS_FLOW));
 
         Fake() {
             devices.put(VALVE, pipe(VALVE, LAW));
@@ -98,6 +98,10 @@ class ProgramRunTest {
         double density = Double.NaN;
 
         public double density(long host) { return density; }
+
+        final Map<ControlOutput, Double> standing = new HashMap<>();
+
+        public double standing(ControlOutput output) { return standing.getOrDefault(output, Double.NaN); }
     }
 
     private static Sensor.Reading reading(ControlInput input, double value, double secondary) {
@@ -287,6 +291,45 @@ class ProgramRunTest {
         assertEquals(SearchLaw.LIMITED_HIGH, at400.get(4));
     }
 
+    /** Switched on, a hold writes what its valve passes, straight, behind a select, or as another hold's target. */
+    @Test
+    void aSearchHoldTakesOverWhereItsHandleStands() {
+        var box = search(330, 0, 2);
+        box.plant.standing.put(MASS, 1.7);
+        box.read(HEAT, 326, 0);
+        var first = box.scan();
+        assertEquals(1.7, target(first), "the valve's own flow");
+        assertEquals(SearchLaw.SETTLING, first.status(), "it moved nothing yet: it is scanned again on a plant at rest");
+        assertEquals(1.8, target(box.scan()), 1e-12, "then a step");
+        var select = override(new Block.Max("max"));
+        select.plant.density = HOT_WATER;
+        select.plant.standing.put(MASS, 1.2);
+        assertEquals(1.2, target(select.scan()));
+        var blocks = List.<Block>of(
+                new Block.Tag("t", HEAT.instance(), Dimension.TEMPERATURE), new Block.Constant("sp", Dimension.TEMPERATURE, 330),
+                new Block.Hold("outer", 0, 2, Block.Hold.Action.REVERSE, Dimension.MASS_FLOW),
+                new Block.Tag("f", FLOW.instance(), Dimension.MASS_FLOW),
+                new Block.Hold("hold", 0, 2, Block.Hold.Action.DIRECT, Dimension.MASS_FLOW),
+                new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0));
+        var wires = List.of(new Wire("t", 0, "outer", 0), new Wire("sp", 0, "outer", 1), new Wire("outer", 0, "hold", 1),
+                new Wire("f", 0, "hold", 0), new Wire("hold", 0, "out", 0));
+        var cascade = new Box(facts(blocks, wires, Map.of("out", MASS)), HEAT, FLOW);
+        cascade.read(HEAT, 326, 0);
+        cascade.read(FLOW, 1.4, .0014);
+        assertEquals(1.4, target(cascade.scan()), "the flow the inner hold reads");
+        assertEquals(1, cascade.plant.natives.size(), "the inner hold is the engine's");
+        // Its valve is another's for a while: it takes over anew after it.
+        box.plant.reserved.add(VALVE);
+        assertEquals(ProgramRun.OUTPUT_RESERVED, box.scan().status());
+        box.plant.reserved.clear();
+        box.plant.standing.put(MASS, .4);
+        assertEquals(.4, target(box.scan()));
+    }
+
+    private static double target(ProgramRun.Result result) {
+        return ((HandleWrite.Valve) result.writes().get(MASS)).law().massTarget();
+    }
+
     @Test
     void aSearchHoldWithoutFiniteLimitsWritesNothing() {
         var box = search(330, 0, Double.POSITIVE_INFINITY);
@@ -440,7 +483,26 @@ class ProgramRunTest {
         var box = search(330, 0, 2);
         box.read(HEAT, 300, 0);
         box.scan();
-        assertArrayEquals(new double[] {1, Double.NaN, 300}, ProgramRun.cells(box.facts, box.memory).get("hold"));
+        var cells = ProgramRun.cells(box.facts, box.memory).get("hold");
+        assertEquals(1, cells[0], "its output");
+        assertEquals(300, cells[2], "the reading it stood on");
+    }
+
+    /** A hold saved with the three cells it kept before 2026-12-24 loads, and its output stands. */
+    @Test
+    void aHoldSavedWithThreeCellsKeepsItsOutput() {
+        var box = search(330, 0, 2);
+        var saved = box.facts.saveCells(Map.of("hold", new double[] {1.3, 1.2, 326}));
+        var cells = ProgramFacts.loadCells(box.facts, saved);
+        assertEquals(new Block.Hold("h", 0, 1, Block.Hold.Action.AUTO, Dimension.NUMBER).initialCells().length, cells.get("hold").length);
+        box.memory = ProgramRun.memory(cells, Scan.Memory.EMPTY);
+        box.read(HEAT, 330, 0);
+        box.scan();
+        assertEquals(1.3, ProgramRun.cells(box.facts, box.memory).get("hold")[0], "on its target it stays");
+        box.read(HEAT, 326, 0);
+        box.scan();
+        assertEquals(1.4, ProgramRun.cells(box.facts, box.memory).get("hold")[0], 1e-12, "off it, a step from where it stood");
+        assertThrows(IllegalArgumentException.class, () -> ProgramFacts.loadCells(box.facts, box.facts.saveCells(Map.of("hold", new double[] {1, 2}))));
     }
 
     // ---- (i) a tag the simple form does not regulate is held by the search law (brief 6) --------------------------------------
@@ -468,7 +530,7 @@ class ProgramRunTest {
         var box = held(TOLUENE, Dimension.FRACTION, .9, REFLUX, 0, 10);
         box.read(TOLUENE, .8, 0);
         var result = box.scan();
-        assertEquals(ProgramRun.CONTROLLING, result.status(), "no refusal");
+        assertEquals(SearchLaw.SETTLING, result.status(), "no refusal");
         assertTrue(box.plant.natives.isEmpty(), "the search law, not the engine's");
         var write = (HandleWrite.Value) result.writes().get(REFLUX);
         assertEquals(5, write.value(), 1e-12, "the search's first step: the middle of its limits");
@@ -487,7 +549,7 @@ class ProgramRunTest {
         var box = held(TOLUENE, Dimension.FRACTION, .9, MASS, 0, 2);
         box.read(TOLUENE, .8, 0);
         var result = box.scan();
-        assertEquals(ProgramRun.CONTROLLING, result.status());
+        assertEquals(SearchLaw.SETTLING, result.status());
         assertTrue(box.plant.natives.isEmpty());
         var law = ((HandleWrite.Valve) result.writes().get(MASS)).law();
         assertEquals(1, law.massTarget(), 1e-12);
@@ -520,7 +582,7 @@ class ProgramRunTest {
                 new Wire("set", 0, "main", 1), new Wire("hold", 0, select.id(), 0), new Wire("main", 0, select.id(), 1),
                 new Wire(select.id(), 0, "out", 0));
         var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL, HEAT);
-        box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
         box.read(LEVEL, .5, 21);
         box.read(HEAT, 320, 0);
         return box;
@@ -531,7 +593,7 @@ class ProgramRunTest {
         var box = override(new Block.Min("min"));
         box.plant.density = HOT_WATER;
         var result = box.scan();
-        assertEquals(ProgramRun.CONTROLLING, result.status());
+        assertEquals(SearchLaw.SETTLING, result.status());
         // The level hold is the native pair (on the settings the simple form's level loop would hold); the temperature is not.
         assertEquals(1, box.plant.natives.size());
         var stands = box.plant.natives.getFirst();
@@ -552,6 +614,39 @@ class ProgramRunTest {
         assertEquals(Map.of(MASS, held), result.writes());
     }
 
+    /**
+     * An empty tank's level holds the valve shut behind the Min; the temperature's hold asks for a first step at every scan and waits
+     * for no answer, since none reaches the valve. Once the level lets go, the step passes, and a quick mix is on its target at the third scan.
+     */
+    @Test
+    void aHoldThatASelectPassesOverWaitsForNoAnswer() {
+        var box = override(new Block.Min("min"));
+        box.plant.density = HOT_WATER;
+        box.plant.standing.put(MASS, 0.0);
+        double[] level = {0};
+        box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(level[0], Dimension.VOLUME_FLOW));
+        box.read(HEAT, 298.15, 0);
+        for (int scan = 0; scan < 40; scan++) assertEquals(0, target(box.scan()), "the tank is empty");
+        level[0] = 1.4 / HOT_WATER;
+        java.util.function.DoubleUnaryOperator mix = hot -> 298.15 + 55 * hot / (1 + hot);
+        double hot = target(box.scan());
+        assertEquals(.075, hot, 1e-12, "the first step passes");
+        for (int scan = 0; scan < 12; scan++) {
+            box.read(HEAT, mix.applyAsDouble(hot), 0);
+            hot = target(box.scan());
+        }
+        assertEquals(1, hot, .02, "the hot flow that makes the mix");
+        // The level needs less than the mix: it holds the valve, and gives it back as soon as the mix asks for less.
+        level[0] = .6 / HOT_WATER;
+        for (int scan = 0; scan < 5; scan++) {
+            box.read(HEAT, mix.applyAsDouble(hot), 0);
+            hot = target(box.scan());
+            assertEquals(.6, hot, 1e-9);
+        }
+        box.read(HEAT, 330, 0);
+        assertTrue(target(box.scan()) < .6, "too warm: the temperature takes the valve at once");
+    }
+
     @Test
     void aLevelHoldStraightOnItsValvesMassFlowIsANativePair() {
         var blocks = List.<Block>of(
@@ -561,7 +656,7 @@ class ProgramRunTest {
                 new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0));
         var wires = List.of(new Wire("level", 0, "hold", 0), new Wire("low", 0, "hold", 1), new Wire("hold", 0, "out", 0));
         var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL);
-        box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
         box.plant.density = HOT_WATER;
         box.read(LEVEL, .5, 21);
         var result = box.scan();
@@ -576,7 +671,7 @@ class ProgramRunTest {
     void aHoldBehindAnyOtherBlockOrOnAnotherHandleKeepsTheSearchLaw() {
         // Through a sum, not a select: the search law.
         var box = override(new Block.Add("min"));
-        assertEquals(ProgramRun.CONTROLLING, box.scan().status());
+        assertEquals(SearchLaw.SETTLING, box.scan().status());
         assertTrue(box.plant.natives.isEmpty());
         // A flow held on a still's reflux behind a Max: native straight (aCompositionHoldsAStillsRefluxThroughTheSearchLaw), but
         // a select compares only a control valve's set points.
@@ -591,7 +686,7 @@ class ProgramRunTest {
                 new Wire("floor", 0, "max", 1), new Wire("max", 0, "out", 0));
         var reflux = new Box(facts(blocks, wires, Map.of("out", REFLUX)), FLOW);
         reflux.read(FLOW, 1.2, .0012);
-        assertEquals(ProgramRun.CONTROLLING, reflux.scan().status());
+        assertEquals(SearchLaw.SETTLING, reflux.scan().status());
         assertTrue(reflux.plant.natives.isEmpty());
     }
 }

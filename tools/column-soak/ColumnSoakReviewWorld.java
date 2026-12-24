@@ -96,7 +96,7 @@ public final class ColumnSoakReviewWorld {
                     } catch (IOException e) {
                         throw new IllegalStateException(e);
                     }
-                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections");
+                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections,awake_for");
                     out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
                     out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
                     out[3].println("tick,online,phase,alpha,resolving,engine,conditions");
@@ -158,6 +158,9 @@ public final class ColumnSoakReviewWorld {
         run(helper, FEED_BATCH, FEED_TICKS);
     }
 
+    /** Online ticks from its settings a unit may take to come up before the soak samples it anyway. */
+    private static final int COMES_UP = 12000;
+
     private static void run(GameTestHelper helper, String batch, int soakTicks) {
         AssemblyGameTests.clearStartControls(helper);
         if (!batch.equals(System.getProperty(ReviewBatch.PROPERTY, ""))) {
@@ -168,18 +171,19 @@ public final class ColumnSoakReviewWorld {
         var base = ColumnOperationReviewWorld.rig(helper, options).plant.base;
         // The test world's own build, as its preset and ColumnTestWorldReviewWorld call it: the sized plant and its simulator.
         var rig = ColumnTestWorld.build(helper.getLevel(), base);
-        // Whether the starts have ended, whether the crude unit came up, whether the vacuum unit did.
+        // Whether the crude unit's settings are in ([1]), whether the vacuum unit's are ([2]).
         boolean[] ended = {false, false, false};
         // The control yard (brief 21) beside the plant, as the preset builds it after the plant: its station, wall and example pads.
         var spawn = ColumnTestWorld.spawnPosition(rig.plant);
         var yard = com.wormzjl.icheme.testworld.ControlYard.build(helper.getLevel(), rig, spawn, spawn.offset(2, 0, 2));
         IChemE.LOGGER.info("column_soak yard {}", yard == null ? "not built" : "placed shift=" + yard.shift());
-        // The vacuum unit (batch 2026-12-22-test-world-vacuum-unit), built and started after the crude unit as the preset does it.
+        // The vacuum unit (batch 2026-12-22-test-world-vacuum-unit), built after the crude unit, its settings beside the crude unit's, as the preset does it.
         var vacuum = Boolean.parseBoolean(setting("vacuum", "true")) ? ColumnTestWorld.buildVacuum(helper.getLevel(), rig) : null;
+        int[] left = {vacuum == null ? 1 : 2};
         ColumnTestWorld.start(rig, vacuum, true, (unit, ok) -> {
             ended[unit == rig ? 1 : 2] = ok;
-            IChemE.LOGGER.info("column_soak start of the {} unit ended up={}", unit == rig ? "crude" : "vacuum", ok);
-            if (unit != rig || vacuum == null) ended[0] = true;
+            IChemE.LOGGER.info("column_soak settings of the {} unit in={}", unit == rig ? "crude" : "vacuum", ok);
+            left[0]--;
         });
         int[] ticks = {0};
         long[] wall = {0};
@@ -187,7 +191,13 @@ public final class ColumnSoakReviewWorld {
         boolean clock = Boolean.parseBoolean(setting("clock", "true"));
         boolean[] held = {false};
         helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(ended[0], "Waiting for the column test world's starts"))
+                // The settings in, the plant comes up by itself (Rig.up), each unit within COMES_UP online ticks or sampled as it stands.
+                .thenWaitUntil(() -> {
+                    rig.paced();
+                    boolean crude = !ended[1] || rig.up() || rig.sinceSet() > COMES_UP;
+                    boolean second = vacuum == null || !ended[2] || vacuum.up() || vacuum.sinceSet() > COMES_UP;
+                    helper.assertTrue(left[0] == 0 && crude && second, "Waiting for the column test world to come up");
+                })
                 .thenExecute(() -> {
                     if (!ended[1]) {
                         stopped(rig);
@@ -208,7 +218,7 @@ public final class ColumnSoakReviewWorld {
                     } catch (IOException e) {
                         throw new IllegalStateException(e);
                     }
-                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections");
+                    out[0].println("tick,island,status,online,committed,retry_at,cadence,accepted,rejected,advanced_s,rejections,awake_for");
                     out[1].println("tick,device,kind,pos,island,status,p_pa,t_k,mass_kg,flow_kg_s,level_m,heat_out_k,heat_w");
                     out[2].println("tick,island,committed,pipe,id,control,mode,avg_kg_s,end_kg_s,head_pa,valve_drop_pa,drive");
                     out[3].println("tick,online,phase,alpha,resolving,engine,conditions");
@@ -263,7 +273,7 @@ public final class ColumnSoakReviewWorld {
      * average and end flow, the rise, the valve's own drop at the slice's end: the trim's inputs, ShaftTrains.seriesValveDrop),
      * and the pump's drive as its view shows it (speed, share, status).
      */
-    private static void feed(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter out) {
+    static void feed(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter out) {
         for (var s : world.diagnosticSnapshots()) {
             var last = s.lastResult();
             if (last.isEmpty()) continue;
@@ -456,15 +466,15 @@ public final class ColumnSoakReviewWorld {
         return true;
     }
 
-    private static void sample(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter[] out) {
+    static void sample(com.wormzjl.icheme.runtime.fluid.FluidWorldAuthority world, int tick, PrintWriter[] out) {
         int held = 0;
         for (var s : world.diagnosticSnapshots()) {
             var r = s.lastResult();
             var c = s.clock();
             if (s.status().startsWith("HELD")) held++;
-            out[0].printf(Locale.ROOT, "%d,%d,\"%s\",%d,%d,%d,%d,%d,%d,%.3f,\"%s\"%n", tick, s.id(), s.status().replace('"', '\''), c.onlineTick(), c.committedTick(), c.retryAtTick(),
+            out[0].printf(Locale.ROOT, "%d,%d,\"%s\",%d,%d,%d,%d,%d,%d,%.3f,\"%s\",\"%s\"%n", tick, s.id(), s.status().replace('"', '\''), c.onlineTick(), c.committedTick(), c.retryAtTick(),
                     c.cadenceTicks(), r.map(x -> x.acceptedSubsteps()).orElse(-1), r.map(x -> x.rejectedSubsteps()).orElse(-1), r.map(x -> x.advancedSeconds()).orElse(Double.NaN),
-                    r.map(x -> x.rejectionReasons().toString()).orElse(""));
+                    r.map(x -> x.rejectionReasons().toString()).orElse(""), String.valueOf(world.certificationRefusal(s.id())).replace('"', '\''));
         }
         for (var e : world.registrations().entrySet()) {
             var device = e.getValue().device();

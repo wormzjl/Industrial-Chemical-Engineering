@@ -1,5 +1,6 @@
 package com.wormzjl.icheme.science.plant.port;
 
+import com.wormzjl.icheme.science.fluid.state.SolidInventory;
 import com.wormzjl.icheme.science.fluid.network.PassiveNetwork;
 import com.wormzjl.icheme.science.fluid.network.PortPlan;
 import com.wormzjl.icheme.science.fluid.solver.PhaseLayout;
@@ -19,14 +20,14 @@ public final class PortAccounts {
     /** The engine's cycle, ticks (5 s of play at 20 TPS): a column's cycle, the still's windows. */
     public static final int CYCLE_TICKS=100;
     /**
-     * Unit {@code unit}'s first cycle tick after {@code tick}: its cycles stand on one grid, every {@link #CYCLE_TICKS} from an
-     * offset its identity staggers (the column's rule), loaded or new.
+     * The first cycle tick after {@code tick}: every unit's cycles stand on one grid, the multiples of {@link #CYCLE_TICKS}. A line's
+     * slices end at the cycles of the units it joins. While each unit's identity staggered its own grid, a line between two units was
+     * solved in two unequal slices a cycle and could never repeat one, so it never came to rest: with one grid the two hydroprocessing
+     * units U-300 and U-400 cost 31 % less (batch 2026-12-23-test-world-hydroprocessing, P8).
      */
-    public static long cycleAfter(long unit,long tick) {
-        long offset=Math.floorMod(unit*37,CYCLE_TICKS);
-        long base=Math.floorDiv(tick,CYCLE_TICKS)*CYCLE_TICKS+offset;
-        return base>tick?base:base+CYCLE_TICKS;
-    }
+    public static long cycleAfter(long tick){return (Math.floorDiv(tick,CYCLE_TICKS)+1)*CYCLE_TICKS;}
+    /** The cycle tick a unit saved with {@code next} as its next cycle goes on at: that tick, moved up to the grid where a save of the staggered grids holds another. */
+    public static long cycleAt(long next){return cycleAfter(next-1);}
     /** The outlet fence, ticks: an outlet's slice plans from what its account held this many ticks before the slice's start. */
     public static final long FENCE_TICKS=440;
     /**
@@ -107,9 +108,12 @@ public final class PortAccounts {
      */
     public static void less(double[] held,double[] later){for(int i=0;i<held.length;i++)held[i]=Math.max(0,held[i]-later[i]);}
 
-    /** The plan of an outlet that gives nothing this slice: target 0 on valve {@code valve}, the port node's own state. */
+    /**
+     * The plan of an outlet that gives nothing this slice: target 0 on valve {@code valve}, the port node's own state and
+     * contents: it stands on the fluid it last gave, and an edit fills the lines beside it from there.
+     */
     public static PortPlan idle(PassiveNetwork.Reservoir node,long valve) {
-        return new PortPlan(node.id(),valve,0,node.state().temperature(),PhaseLayout.totalAmounts(node.state()));
+        return new PortPlan(node.id(),valve,0,node.state().temperature(),PhaseLayout.totalAmounts(node.state()),SolidInventory.EMPTY,Double.NaN,node.inventory().tags());
     }
 
     /** Told of one component an outlet gave beyond what its account held (the unit logs it as OVERDRAWN). */
@@ -129,7 +133,8 @@ public final class PortAccounts {
      * Takes {@code given} (mol by component; a negative entry takes nothing) from {@code held}, in place, each component never
      * below 0, and returns the moles that clamp made: what was given beyond what was held, summed. A booking is what the
      * island moved, so a clamp makes moles from nothing; the units count them and their gates assert 0. A component given
-     * beyond {@code held·(1+1e-9)} and {@link PortPlan#DUST} is reported to {@code overdrawn}.
+     * beyond {@code held·(1+1e-9)} and {@link PortPlan#DUST} of all that was given (of 1 mol at the least) is reported to {@code overdrawn}: the
+     * share of a stream its plan counts as dust, and lets stand off the account.
      */
     public static double take(double[] held,double[] given,Overdrawn overdrawn){return take(held,given,overdrawn,null);}
     /**
@@ -137,8 +142,9 @@ public final class PortAccounts {
      * its port's MINT record (batch review F5): the island holds what it booked, and no account gave it.
      */
     public static double take(double[] held,double[] given,Overdrawn overdrawn,double[] minted) {
-        double clamped=0;
-        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+PortPlan.DUST)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
+        double clamped=0,all=0;for(double n:given)all+=Math.max(0,n);
+        double dust=PortPlan.DUST*Math.max(1,all);
+        for(int i=0;i<held.length;i++){double g=Math.max(0,given[i]);if(g>held[i]*(1+1e-9)+dust)overdrawn.component(i,held[i],g);if(g>held[i]){clamped+=g-held[i];if(minted!=null)minted[i]+=g-held[i];}held[i]=Math.max(0,held[i]-g);}
         return clamped;
     }
     /** What a void port's booking {@code n} (mol by component, below 0 into the void) sent back into its island: its entries above 0, which no account gave (REVERSED; booked as the port's MINT record, batch review F5). */
@@ -258,7 +264,7 @@ public final class PortAccounts {
      * An outlet's give rate, kg/s: what the last cycle produced, {@code produced} kg/s, times the account's fill against its
      * aim, clamp({@code held}/{@code aim}, 0, 2) with {@code held} and {@code aim} in kg, and never more than {@code cap}
      * kg/s (what the account holds over the slice). {@code cap} where there is no aim. A column's outlet aims at half its
-     * buffer ({@code ColumnOperation.outletPlan}); a cut unit's outlet has its own law ({@code LoggedUnitCut.outletRate}).
+     * buffer ({@code ColumnOperation.outletPlan}); a cut unit's outlet has its own law ({@code UnitCut.outflow}).
      */
     public static double outletRate(double produced,double held,double aim,double cap) {
         double rate=cap;

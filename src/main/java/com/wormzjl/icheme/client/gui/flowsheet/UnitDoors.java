@@ -299,6 +299,20 @@ public final class UnitDoors {
                 r.readings(Door.meter(x.text("door.temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()), Door.meter(x.text("door.pressure"), Reader.of(x, id).pressure(u), u.pressure().symbol()));
             }
             case "desalter" -> DesalterDoor.design(r, x, id);
+            // The gas purifier (batch 2026-12-23-test-world-hydroprocessing, PG): its product's pressure, its law's fixed shares, what the run read.
+            case "adsorber" -> {
+                r.group("pressure", r.choice("pressure_mode", "inlet", "inlet", "set"), r.text("pressure_mode", "inlet").equals("set") ? r.entry("pressure", x.text("door.product_pressure"), Quantity.PRESSURE)
+                        : Door.meter(x.text("door.drop"), u.p(com.wormzjl.icheme.science.purifier.GasPurifier.PRESSURE_DROP), u.pressure().symbol()));
+                String stands = x.text("door.purifier_hint");
+                r.group("purifier", new Column.Reading("hydrogen_recovery", x.text("door.hydrogen_recovery"), SheetUnits.number(1, 100 * com.wormzjl.icheme.science.purifier.GasPurifier.HYDROGEN_RECOVERY), "%", stands),
+                        new Column.Reading("purifier_slip", x.text("door.purifier_slip"), SheetUnits.number(1, 100 * com.wormzjl.icheme.science.purifier.GasPurifier.SLIP), "%", stands));
+                r.readings(Door.meter(x.text("door.outlet_temperature"), Reader.of(x, id).temperature(u), u.temperature().symbol()),
+                        Door.meter(x.text("door.off_gas_pressure"), Reader.of(x, id).pressure(u, com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.OFF_GAS_PRESSURE), u.pressure().symbol()),
+                        Door.meter(x.text("door.sulfide_in"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_IN, 1e-6, 0), "ppm"),
+                        Door.meter(x.text("door.sulfide_out"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.SULFIDE_OUT, 1e-6, 0), "ppm"),
+                        Door.meter(x.text("door.hydrogen_product"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.HYDROGEN, 1, 1), "mol/s"),
+                        Door.meter(x.text("door.hydrogen_off_gas"), r.reading(com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.HYDROGEN_LOST, 1, 1), "mol/s"));
+            }
             // The shell boiler (batch 2026-12-04-steam-generation WP9): the steam its feed is set to, then the drum.
             case "shell_boiler" -> {
                 r.group("set_point", r.entry("steam", x.text("door.steam_target"), Quantity.MASS_FLOW, com.wormzjl.icheme.science.flowsheet.unit.ShellBoilerUnit.STEAM_DEFAULT));

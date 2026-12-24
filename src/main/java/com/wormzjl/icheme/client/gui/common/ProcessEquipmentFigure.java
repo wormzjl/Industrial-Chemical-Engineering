@@ -15,7 +15,7 @@ public final class ProcessEquipmentFigure {
     private ProcessEquipmentFigure() {}
 
     public enum Kind { CONVERTER, PUMP, COMPRESSOR, EXPANDER, ENGINE, KETTLE, STILL, EJECTOR, RESERVOIR, PIPE, FILTER,
-        VALVE, DIVERTER, SAFETY_VALVE }
+        VALVE, DIVERTER, SAFETY_VALVE, PURIFIER }
 
     public record Port(String key, String caption, String label, boolean inlet, boolean flowing, String status) {}
 
@@ -159,6 +159,21 @@ public final class ProcessEquipmentFigure {
                 return;
             }
             default -> { }
+        }
+        if (kind == Kind.PURIFIER) {
+            // Two beds under one top and one bottom header.
+            int bed = Math.max(8, box.w() / 4), top = box.y() + 6, height = box.h() - 12;
+            canvas.hLine(box.x() + box.w() / 4 - 1, box.x() + 3 * box.w() / 4, box.y() + 2, Palette.MUTED);
+            canvas.hLine(box.x() + box.w() / 4 - 1, box.x() + 3 * box.w() / 4, box.bottom() - 3, Palette.MUTED);
+            for (int side = 1; side <= 3; side += 2) {
+                int centre = box.x() + side * box.w() / 4;
+                canvas.vLine(centre, box.y() + 2, box.bottom() - 3, Palette.MUTED);
+                canvas.fill(centre - bed / 2, top, centre + bed / 2, top + height, BODY);
+                canvas.outline(centre - bed / 2, top, bed, height, Palette.MUTED);
+                for (int y = top + 5; y < top + height - 4; y += 4)
+                    for (int x = centre - bed / 2 + 3 + (y - top) / 4 % 2 * 2; x < centre + bed / 2 - 2; x += 4) canvas.fill(x, y, x + 1, y + 1, Palette.MUTED);
+            }
+            return;
         }
         if (kind == Kind.PUMP) {
             int radius = (box.h() - 2) / 2, halfWidth = Math.min(27, (box.w() - 2) / 2);

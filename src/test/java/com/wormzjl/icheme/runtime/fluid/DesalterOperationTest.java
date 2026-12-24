@@ -105,7 +105,7 @@ class DesalterOperationTest {
             if (island == null) continue;
             var graph = w.coordinator.observe(island).graph();
             assertEquals(next, w.cut.replayThrough(island, graph, next - 1), n + ": to the next cycle");
-            assertEquals(com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(id, next + 1), w.cut.replayThrough(island, graph, next + 1), n + ": from past it, to the cycle after");
+            assertEquals(com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(next + 1), w.cut.replayThrough(island, graph, next + 1), n + ": from past it, to the cycle after");
         }
     }
 
@@ -865,7 +865,7 @@ class DesalterOperationTest {
                 var r = w.cut.operation().reading(id);
                 gas = Math.max(gas, r.volumes()[0]);
                 field = field == 0 ? r.field() : Math.min(field, r.field());
-                double credit = w.cut.lastCredit(w.cut.portOf(id, DesalterCut.Nozzle.OIL), next).moles()[nitrogen];
+                double credit = w.cut.lastCredit(w.cut.portOf(id, DesalterCut.Nozzle.OIL), next - DesalterOperation.CYCLE_TICKS).moles()[nitrogen];
                 least = Math.min(least, credit);
                 most = Math.max(most, credit);
                 temperature = r.temperature();
@@ -912,7 +912,7 @@ class DesalterOperationTest {
         var reading = operation.reading(id);
         var state = shown.state();
         assertNotNull(state, "a table in force");
-        assertTrue(shown.tick() > 0 && shown.tick() <= w.ledger.onlineTick() && (shown.tick() - com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(id, 0)) % DesalterOperation.CYCLE_TICKS == 0,
+        assertTrue(shown.tick() > 0 && shown.tick() <= w.ledger.onlineTick() && (shown.tick() - com.wormzjl.icheme.science.plant.port.PortAccounts.cycleAfter(0)) % DesalterOperation.CYCLE_TICKS == 0,
                 "the tick of a cycle on the unit's grid: " + shown.tick());
         assertEquals(SET, state.pressure(), 0, "the state at the set");
         assertEquals(reading.temperature(), state.temperature(), 0, "at the table's temperature");

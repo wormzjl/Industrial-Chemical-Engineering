@@ -46,8 +46,18 @@ public final class PoreDiffusion {
      * each its share of the porosity, over the tortuosity.
      */
     public static double effective(double bulk, Pellet pellet, double diameter, double mesopore) {
-        return bulk / TORTUOSITY * (pellet.porosity() * pellet.macroporeShare() * hindrance(diameter / MACROPORE)
-                + pellet.porosity() * (1 - pellet.macroporeShare()) * hindrance(diameter / Math.max(mesopore, NARROWEST)));
+        return effective(bulk, open(pellet, diameter, mesopore));
+    }
+
+    /** The share of {@code pellet} open to a molecule of {@code diameter}: each path's share of the porosity times its hindrance. It holds at any temperature. */
+    public static double open(Pellet pellet, double diameter, double mesopore) {
+        return pellet.porosity() * pellet.macroporeShare() * hindrance(diameter / MACROPORE)
+                + pellet.porosity() * (1 - pellet.macroporeShare()) * hindrance(diameter / Math.max(mesopore, NARROWEST));
+    }
+
+    /** {@link #effective(double, Pellet, double, double)} on the pellet's {@link #open} share. */
+    public static double effective(double bulk, double open) {
+        return bulk / TORTUOSITY * open;
     }
 
     /** The Thiele modulus of a first-order rate {@code constant} (m³ per kg of catalyst per s) in {@code pellet} at effective diffusivity {@code effective}. */

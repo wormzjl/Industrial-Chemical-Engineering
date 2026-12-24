@@ -274,11 +274,12 @@ public final class TrickleBedReactorDesign extends UnitDesign {
         // field is a new shape, none placed before it, and the pilot sizes are off. Layout 3: the registration's cell on
         // the axis over the bottom tangent line is a shell cell (one interior cell fewer on the full-size look).
         // Layout 4: repairs of its walkways, signs, feet and service lines reach other cells (batch 2026-12-22-model-texture-review); no nozzle moved.
+        // Layout 5: its service case for the data cable (batch 2026-12-23-test-world-hydroprocessing, fault 76); no nozzle moved.
         super(new Sizes(1, EquipmentShape.MAX_REACTOR_DIAMETER, .5,
                 1, EquipmentShape.MAX_ZONES,
                 Sizes.COMPUTED, EquipmentShape.MAX_SUPPORT,
                 Orientation.VERTICAL, "trickle_bed_reactor.diameter", "trickle_bed_reactor.beds", "trickle_bed_reactor.skirt", false,
-                4));
+                5));
     }
 
     /** The least support of a reactor of {@code length} beds with nothing stated: {@link #leastSupport}. */

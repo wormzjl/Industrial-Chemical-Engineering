@@ -1,5 +1,8 @@
 package com.wormzjl.icheme.runtime.control;
 
+import com.wormzjl.icheme.science.control.Block;
+import com.wormzjl.icheme.science.control.SearchLaw;
+
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -401,6 +404,11 @@ public final class ControlFacts extends SavedData {
         }
     }
 
+    /** The tag of the reading {@code channel} (shaft_speed) that the equipment {@code host} gives with no sensor on it. */
+    public static UUID builtInTag(long host, String channel) {
+        return UUID.nameUUIDFromBytes(("icheme:equipment-input:" + host + ":" + channel).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     /** The identity of device {@code host}'s own controller (brief 7): one a host, the same in every world. */
     public static UUID hosted(long host) {
         return UUID.nameUUIDFromBytes(("icheme:built-in:" + host).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -747,7 +755,8 @@ public final class ControlFacts extends SavedData {
 
     /**
      * The cells box {@code after} keeps after an edit from {@code before}: those of the blocks that keep their id and their
-     * record class; every other cell goes, and all of them with the program.
+     * record class; every other cell goes, and all of them with the program. A hold whose output or handle was changed starts
+     * from nothing: its memory was another quantity's.
      */
     private void retainCells(Panel before, Panel after) {
         var held = cells.get(after.id());
@@ -759,9 +768,22 @@ public final class ControlFacts extends SavedData {
         held.keySet().removeIf(id -> {
             var was = before.program().block(id);
             var is = after.program().block(id);
-            return was == null || is == null || was.getClass() != is.getClass();
+            return was == null || is == null || was.getClass() != is.getClass()
+                    || is instanceof Block.Hold hold && (hold.out() != ((Block.Hold) was).out()
+                            || !Objects.equals(ProgramRun.reached(after.program(), hold), ProgramRun.reached(before.program(), (Block.Hold) was)));
         });
         if (held.isEmpty()) cells.remove(after.id());
+    }
+
+    /** Box {@code panel}'s program does not run (switched off, held, or its output another's): its holds start anew when it runs again. */
+    void stopped(UUID panel) {
+        var box = panels.get(panel);
+        var held = cells.get(panel);
+        if (held == null || box == null || box.program() == null) return;
+        boolean any = false;
+        for (var e : held.entrySet())
+            if (box.program().block(e.getKey()) instanceof Block.Hold) any |= SearchLaw.restart(e.getValue());
+        if (any) setDirty();
     }
 
     /** Box {@code panel}'s saved program cells by block id, copies; empty for none (its blocks start from their initial cells). */

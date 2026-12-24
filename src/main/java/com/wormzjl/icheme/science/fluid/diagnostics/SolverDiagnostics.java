@@ -203,6 +203,8 @@ public final class SolverDiagnostics {
      * driving it to nothing (the D26 amendment of 2026-10-16, by direction in form 4), and proposals the next pass refuted
      * (owner decision D39 B): the refusal is written to the solve's A85 record. */
     public static final LongAdder phaseRefusals=new LongAdder();
+    /** Failed passes solved again with a two-phase junction their rows stalled on at its own flash (PhaseActiveSet.stalled). */
+    public static final LongAdder stalledFittings=new LongAdder();
     // ---- properties ----
     public static final LongAdder stateCalls=new LongAdder();
     /** The subset of {@link #stateCalls} performed while building a Jacobian: the node decodes a
@@ -317,7 +319,7 @@ public final class SolverDiagnostics {
         map.put("equationGatePolishesAccepted",equationGatePolishesAccepted);map.put("traceFlushes",traceFlushes);
         map.put("restIntervals",restIntervals);map.put("restStops",restStops);map.put("junctionCrystalSettles",junctionCrystalSettles);
         map.put("traceFolds",traceFolds);map.put("traceFoldPasses",traceFoldPasses);
-        map.put("phaseSeeds",phaseSeeds);map.put("phaseRefusals",phaseRefusals);
+        map.put("phaseSeeds",phaseSeeds);map.put("phaseRefusals",phaseRefusals);map.put("stalledFittings",stalledFittings);
         map.put("luFactorizations",luFactorizations);map.put("luFactorNanos",luFactorNanos);map.put("luFactorEntries",luFactorEntries);
         map.put("luSolves",luSolves);map.put("luSolveNanos",luSolveNanos);
         map.put("luChecks",luChecks);map.put("luRefinements",luRefinements);

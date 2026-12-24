@@ -39,7 +39,7 @@ class SimulatorColumnsTest {
                 // The steam generation batch's doors (WP9): the shell boiler and the induced tower's water treatment.
                 "shell_boiler", com.wormzjl.icheme.science.flowsheet.unit.CoolingTowerUnit.INDUCED,
                 // The trickle bed's plain door (batch 2026-12-11-catalyst-trickle-bed, S1.7), its zone's catalyst in the library below.
-                com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE);
+                com.wormzjl.icheme.science.flowsheet.unit.TrickleBedUnit.TYPE, com.wormzjl.icheme.science.flowsheet.unit.PurifierUnit.TYPE);
         var units = new ArrayList<Flowsheet.Unit>();
         int x = 40;
         for (var type : names) {
@@ -202,6 +202,25 @@ class SimulatorColumnsTest {
     @Test
     void everyDoorFitsAtEveryWidth() {
         assertDoorsFit(new SheetFixture.Texts());
+    }
+
+    /**
+     * The gas purifier's door and panel, its product's pressure from the feed and set (batch 2026-12-23-test-world-hydroprocessing, PG), in
+     * English: its lines have no Chinese before the batch's translation commit, which moves its type into {@link #sheet}'s list.
+     */
+    @Test
+    void thePurifiersDoorFits() {
+        var texts = new SheetFixture.Texts();
+        for (String mode : List.of("inlet", "set")) {
+            var params = SheetEditor.defaults("adsorber", SheetFixture::column).json().deepCopy();
+            params.addProperty("pressure_mode", mode);
+            var sheet = new Flowsheet(SheetFixture.basis(), List.of(new Flowsheet.Unit("X", "adsorber", "X-101", 40, 60, new com.wormzjl.icheme.science.flowsheet.Params(params))), List.of(), FlowsheetSolver.Settings.DEFAULT);
+            var editor = SheetFixture.editor(sheet);
+            var x = new SheetContext(editor, new SheetState(editor.sheet(), null, null, 1.2, null), SheetUnits.DEFAULT, texts, texts.measure, SheetFixture.FLUIDS, SimulatorHost.NONE, java.util.List.of());
+            assertDoorFits(texts.measure, UnitDoors.door(x, "X", new Door.View()), mode);
+            assertFixedFits(texts.measure, SelectionColumn.of(x, new SheetGestures.Selection(true, "X")).rows(), SimulatorFrame.PANEL - 18, mode);
+        }
+        assertEveryLineThere(texts);
     }
 
     @Test

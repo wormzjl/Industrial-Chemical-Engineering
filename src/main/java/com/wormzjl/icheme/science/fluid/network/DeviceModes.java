@@ -10,7 +10,7 @@ import java.util.*;
  * carry's tests {@link #shutoffMargin} and {@link #moverBounds}), the one statement of the transitions at a converged
  * point ({@link #nextMode}, with the band its tests read, {@link #shutoffBand}, and the head a closed mover must beat,
  * {@link #demand}), the pumps that return to their law with a flow valve that opens ({@link #lawBehindOpening}), the series rule of a pressure valve beside a flow regulator ({@link #regulatesInSeries},
- * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openStarved}, {@link #openFailedRegulators}). One per solver
+ * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openForLevel}, {@link #openStarved}, {@link #openFailedRegulators}). One per solver
  * ({@code PassiveStepSolver.devices}), built with it; it reads the solve constants, the suction readings and the movers'
  * laws through {@code solver} and holds no state of its own: the modes are the solve's (S-01, batch
  * 2026-11-13-codebase-review, D-S5: moved out of the solver with every body unchanged but its qualifiers, and two
@@ -30,7 +30,8 @@ final class DeviceModes {
      */
     /**
      * Owner decision of 2026-11-02 ("Lower target wins") where a pressure valve and a flow regulator carry one flow ({@link
-     * ControlConstraints#series}; batch 2026-11-11-valve-followups, item 3): with both regulating, the pressure valve holding
+     * ControlConstraints#series}; batch 2026-11-11-valve-followups, item 3) and the regulator stands downstream of the valve
+     * ({@link ControlConstraints#opposes}): with both regulating, the pressure valve holding
      * its first node and the flow regulator the flow, their junction's pressure is in no row and the pass is singular. So
      * the lower flow wins one change at a time (decision A272): where connection {@code edge} would move to {@code next} and
      * regulate while a connection of the other kind in its series regulates, that one stands open instead. A pressure valve
@@ -43,7 +44,8 @@ final class DeviceModes {
         if(series==null||series.length!=modes.size()||series[edge]<0||!regulating(graph,edge,next)||regulating(graph,edge,modes.get(edge)))return -1;
         boolean pressure=ControlConstraints.pressureRegulator(graph,edge);
         for(int e=0;e<modes.size();e++) {
-            if(e==edge||series[e]!=series[edge]||ControlConstraints.pressureRegulator(graph,e)==pressure||!regulating(graph,e,modes.get(e)))continue;
+            if(e==edge||series[e]!=series[edge]||ControlConstraints.pressureRegulator(graph,e)==pressure||!regulating(graph,e,modes.get(e))
+                    ||!ControlConstraints.opposes(graph,pressure?edge:e,pressure?e:edge))continue;
             return graph.pipes().get(e).control() instanceof FlowControl.Valve?e:pressure?edge:-1;
         }
         return -1;
@@ -116,7 +118,7 @@ final class DeviceModes {
                     if(head<-.01||target>equations.capLimit(i,0,equations.cachedTransport[pipe.first()])*(1+1e-8))return FlowControl.Mode.VALVE_OPEN;
                 } else if(mode==FlowControl.Mode.VALVE_OPEN) {
                     if(flow<-band)return FlowControl.Mode.CLOSED;
-                    if(!stands&&flow>target+band)return FlowControl.Mode.VALVE_REGULATING;
+                    return flowValve(stands,flow,target);
                 } else if(mode==FlowControl.Mode.CLOSED&&head>.01) {
                     // Batch 2026-11-23-drum-island-hold (K1): a closed valve with a target reopens regulating where its line, open
                     // on this closed point's pressures, would pass more than the target, and open where it would pass less. Open
@@ -124,7 +126,7 @@ final class DeviceModes {
                     // open line passes before it might regulate its 5.46 kg/s, and that pass failed at every step size.
                     if(row&&!(target>band))return FlowControl.Mode.CLOSED;
                     double open=solver.lawFlow(graph,pipe,states.get(pipe.first()).pressure(),states.get(pipe.second()).pressure());
-                    return !stands&&open>target+band?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
+                    return flowValve(stands,open,target);
                 }
                 return next;
             }
@@ -136,6 +138,33 @@ final class DeviceModes {
             else if(mode==FlowControl.Mode.CLOSED&&up.pressure()>valve.targetPressure()+.01&&head>.01)next=FlowControl.Mode.VALVE_REGULATING;
         }
         return next;
+    }
+    /**
+     * What a flow valve with a target does where its line, wide open, passes {@code open}, kg/s: it regulates where that is more
+     * than its target and stands open where it is not, or where the junction balances fix its flow ({@code stands}). The one
+     * statement for a solve's pass ({@link #nextMode}) and for the mint's balance ({@link #heldToTheirSets}).
+     */
+    private static FlowControl.Mode flowValve(boolean stands,double open,double target) {
+        return !stands&&open>target+Math.max(1e-10,1e-8*Math.abs(target))?FlowControl.Mode.VALVE_REGULATING:FlowControl.Mode.VALVE_OPEN;
+    }
+    /**
+     * Moves each open or regulating flow valve of {@code modes} to what it does on the mint's balance {@code start}
+     * ({@link #flowValve}): an open one on the flow the balance gives it, a regulating one on what its line would pass wide open
+     * between the balanced ends. Whether any moved. {@code stands} is {@link ControlConstraints#standing}. A regulating valve
+     * opens only where the sets at its ends converged ({@link BalanceStart.Start#balanced}; the others say nothing of it): a gas loop's make-up valve into a drum still empty took turns on two that did not,
+     * its first end at 59 bar on the open one and drained to 0.3 bar on the regulating one.
+     */
+    boolean heldToTheirSets(BalanceStart.Start start,List<FlowControl.Mode> modes,boolean[] closed,BitSet stands) {
+        var graph=start.graph();boolean moved=false;
+        for(int e=0;e<modes.size();e++) {
+            var mode=modes.get(e);var pipe=graph.pipes().get(e);
+            if(closed[e]||mode!=FlowControl.Mode.VALVE_OPEN&&(mode!=FlowControl.Mode.VALVE_REGULATING||!start.balanced()[e])||!ControlConstraints.flowRegulator(graph,e))continue;
+            double target=solver.lines.target(e,(FlowControl.Valve)pipe.control(),PortStreams.endDensity(model,graph.reservoirs().get(pipe.first()).state(),pipe.firstPort(),pipe.volume()));
+            double open=mode==FlowControl.Mode.VALVE_OPEN?start.transported()[e]:solver.initialMassFlow(graph,pipe);
+            var next=flowValve(stands.get(e),open,target);
+            if(next!=mode){modes.set(e,next);moved=true;}
+        }
+        return moved;
     }
     /**
      * Owner decision D59 (4) on a failed Newton: the first pump on its law whose suction the last iterate
@@ -183,6 +212,41 @@ final class DeviceModes {
         return changed;
     }
     /**
+     * A failed pass whose modes state every flow into and out of a set of junctions (batch 2026-12-23-test-world-hydroprocessing,
+     * fault 42): the set is a pocket ({@link PassiveStepSolver#pockets}) between regulating flow valves, set-flow movers that give into it and shut connections, so its mass
+     * has no root unless the set flows balance, and nothing states its pressure. In the plant the pressure moves until a valve
+     * stands wide open: it falls where the outlets ask for more than the inlets bring, so an outlet opens, the one into the
+     * highest pressure; it rises where they ask for less, so an inlet opens, the one from the lowest. That valve passes what
+     * the others leave it, less than its set. {@code flows} are the failed iterate's: a regulating valve's its set flow, a mover's about its displacement.
+     * Whether a valve was opened.
+     */
+    static boolean openForLevel(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double[] flows) {
+        int[] pocket=PassiveStepSolver.pockets(graph,modes,boundaryClosed,true);double[] net=new double[pocket.length],through=new double[pocket.length];
+        for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)||PassiveStepSolver.displaces(graph.pipes().get(edge),modes.get(edge),boundaryClosed[edge])) {
+            int from=pocket[graph.pipes().get(edge).first()],to=pocket[graph.pipes().get(edge).second()];if(from==to)continue;
+            if(from>=0){net[from]-=flows[edge];through[from]+=Math.abs(flows[edge]);}
+            if(to>=0){net[to]+=flows[edge];through[to]+=Math.abs(flows[edge]);}
+        }
+        boolean changed=false;
+        for(int set=0;set<net.length;set++) {
+            if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set]))continue;
+            int opens=-1;double most=0;
+            for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)) {
+                var pipe=graph.pipes().get(edge);int from=pocket[pipe.first()],to=pocket[pipe.second()];
+                if(from==to||(net[set]<0?from:to)!=set)continue;
+                double pressure=net[set]<0?graph.reservoirs().get(pipe.second()).state().pressure():-graph.reservoirs().get(pipe.first()).state().pressure();
+                if(opens<0||pressure>most){opens=edge;most=pressure;}
+            }
+            if(opens>=0){modes.set(opens,FlowControl.Mode.VALVE_OPEN);changed=true;}
+        }
+        return changed;
+    }
+    /** The share of what passes a set of junctions below which its set flows balance: the tolerance a pass's rows converge to. */
+    private static final double LEVEL_BALANCE=PassiveStepSolver.NEWTON_TOLERANCE;
+    private static boolean regulatesFlow(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int edge) {
+        return !boundaryClosed[edge]&&modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl();
+    }
+    /**
      * A failed pass's last change (batch 2026-11-16-review-plant-sizing, VALVE_HOLD_TRACE.md, option B): every flow valve
      * regulating in it that this rule has not opened yet in this solve ({@code opened}, per connection, set here) is set to
      * open; whether any was. A flow valve asked for more than its line passes stands open and the line carries what it can,
@@ -196,6 +260,23 @@ final class DeviceModes {
         for(int edge=0;edge<modes.size();edge++)
             if(!opened[edge]&&modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl())
                 {modes.set(edge,FlowControl.Mode.VALVE_OPEN);opened[edge]=true;changed=true;}
+        return changed;
+    }
+    /**
+     * Opens, once a solve ({@code opened}), every regulating flow valve that the failed pass's iterate {@code states} asks to pump: its
+     * inlet stands below its outlet. A valve only takes pressure away, so its line brings less than its set; it stands open and passes what
+     * comes. The phases such an iterate lost are the valve's pull and no evidence: a fitting full of water, whose valve wanted 16 kg/s as
+     * hydrogen reached the line, stood at 0.001 bar as steam, and every step size went on from there (batch
+     * 2026-12-23-test-world-hydroprocessing, fault 96). Whether any was opened.
+     */
+    boolean openPumping(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean[] opened,List<FluidThermodynamics.State> states) {
+        boolean changed=false;
+        for(int edge=0;edge<modes.size();edge++) {
+            if(opened[edge]||!regulatesFlow(graph,modes,boundaryClosed,edge))continue;
+            var pipe=graph.pipes().get(edge);
+            if(!(demand(graph,pipe,states,PortStreams.endDensity(model,states.get(pipe.first()),pipe.firstPort(),pipe.volume()))>0))continue;
+            modes.set(edge,FlowControl.Mode.VALVE_OPEN);opened[edge]=true;changed=true;
+        }
         return changed;
     }
     /**
@@ -264,6 +345,28 @@ final class DeviceModes {
         }
         return keep;
     }
+    /**
+     * The flow (kg/s) at which pressure valve {@code edge}, which the pass that converged to {@code states} opens, lets out over
+     * {@code dt} what the vessels behind it hold above its set pressure: their gas volume by the overshoot over the pressure,
+     * of what stands at the valve's inlet. NaN where no vessel or a source of fixed pressure stands behind it. The balance holds
+     * a vessel at its pressure, so a drum of 17 m3 of steam 0.09 bar over the set gave 17.7 kg/s through the open valve where
+     * the step passes under 1, and the empty drum beyond was laid out for the condensate of the first
+     * (batch 2026-12-23-test-world-hydroprocessing, fault 22).
+     */
+    static double relief(PassiveNetwork graph,List<FluidThermodynamics.State> states,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int edge,double dt) {
+        int inlet=graph.pipes().get(edge).first();var at=states.get(inlet);double over=at.pressure()-((FlowControl.Valve)graph.pipes().get(edge).control()).targetPressure(),volume=0;
+        int[][] nodeEdges=PassiveStepSolver.incidence(graph);boolean[] seen=new boolean[states.size()];var open=new ArrayDeque<Integer>();open.add(inlet);
+        while(!open.isEmpty()) {
+            int node=open.poll();if(seen[node])continue;seen[node]=true;var reservoir=graph.reservoirs().get(node);
+            if(reservoir.kind()==PassiveNetwork.NodeKind.RESERVOIR){var s=states.get(node);if(!reservoir.empty())volume+=Math.max(0,s.volume()-s.condensedVolume())*over/s.pressure();continue;}
+            if(!reservoir.junction()||reservoir.fixed())return Double.NaN;
+            for(int e:nodeEdges[node]) {
+                var pipe=graph.pipes().get(e);if(e==edge||boundaryClosed[e]||modes.get(e)==FlowControl.Mode.CLOSED||!OneWayClosures.plain(pipe,modes.get(e)))continue;
+                open.add(pipe.first()==node?pipe.second():pipe.first());
+            }
+        }
+        return over>0&&volume>0?at.mass()/at.volume()*volume/dt:Double.NaN;
+    }
     /** Whether {@code graph} holds a flow valve that asks for flow and does not stand open behind a lower target: one a second start opens ({@link PassiveStepSolver#solve}). */
     boolean opensValves(PassiveNetwork graph) {
         var stands=ControlConstraints.standing(graph);
@@ -282,11 +385,25 @@ final class DeviceModes {
         var modes=new ArrayList<FlowControl.Mode>();var stands=ControlConstraints.standing(graph);var heldOpenings=solver.constants.heldOpenings;
         for(var pipe:graph.pipes())modes.add(switch(pipe.control()) {
             case FlowControl.Passive ignored->FlowControl.Mode.PASSIVE;
-            case FlowControl.Mover pump->pump.targetVolumeFlow()==0||solver.suctions.vapourLocked(modes.size())?FlowControl.Mode.CLOSED:FlowControl.Mode.MOVER_LAW;
-            case FlowControl.Valve valve->heldOpenings.length==graph.pipes().size()&&!Double.isNaN(heldOpenings[modes.size()])?(heldOpenings[modes.size()]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_CONFLICT):!valve.bare()&&!valve.pressureControl()&&(valve.targetMassFlow(1)==0||solver.valvesShut&&!(valve instanceof FlowControl.Turbine))&&!stands.get(modes.size())?FlowControl.Mode.CLOSED
+            case FlowControl.Mover pump->setShut(pump,false)||solver.suctions.vapourLocked(modes.size())?FlowControl.Mode.CLOSED:FlowControl.Mode.MOVER_LAW;
+            case FlowControl.Valve valve->heldOpenings.length==graph.pipes().size()&&!Double.isNaN(heldOpenings[modes.size()])?(heldOpenings[modes.size()]==0?FlowControl.Mode.CLOSED:FlowControl.Mode.VALVE_CONFLICT):setShut(valve,stands.get(modes.size()))?FlowControl.Mode.CLOSED
                     :valve.bare()||!valve.pressureControl()||graph.reservoirs().get(pipe.first()).state().pressure()>valve.targetPressure()+.01
                     ?FlowControl.Mode.VALVE_OPEN:FlowControl.Mode.CLOSED;
         });
         return modes;
+    }
+    /** Whether {@code control}'s own setting shuts its line: a mover at no speed, a flow valve set to nothing that does not stand open. Its start mode is then closed, whatever the line holds. */
+    private boolean setShut(FlowControl control,boolean stands) {
+        return switch(control) {
+            case FlowControl.Mover mover->mover.targetVolumeFlow()==0;
+            case FlowControl.Valve valve->!valve.bare()&&!valve.pressureControl()&&(valve.targetMassFlow(1)==0||solver.valvesShut&&!(valve instanceof FlowControl.Turbine))&&!stands;
+            default->false;
+        };
+    }
+    /** The connections of {@code graph} that are shut before anything is solved: by their settings ({@link #setShut}) or both ways by a cutoff. */
+    boolean[] shut(PassiveNetwork graph) {
+        var stands=ControlConstraints.standing(graph);var shut=new boolean[graph.pipes().size()];
+        for(int e=0;e<shut.length;e++){var pipe=graph.pipes().get(e);shut[e]=pipe.effectiveBlockedDirections()==3||setShut(pipe.control(),stands.get(e));}
+        return shut;
     }
 }

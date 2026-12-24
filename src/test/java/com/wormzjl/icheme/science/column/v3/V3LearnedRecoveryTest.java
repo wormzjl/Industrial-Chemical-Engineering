@@ -32,7 +32,7 @@ class V3LearnedRecoveryTest {
     }
 
     /**
-     * Live boilup keeps this positive recovery fixture away from the old collapsed-phase root.
+     * Live boilup at 0.12 MPa separates both trays; at 0.25 MPa the first held one fluid as liquid and vapour.
      */
     private static V3ColumnInput boiledDrawInput() {
         return column(2, 1, List.of(new V3SideDrawSpec(1, 2.0)), 500_000);
@@ -49,7 +49,7 @@ class V3LearnedRecoveryTest {
         feed[7] = 50;
         feed[15] = 50;
         return new V3ColumnInput(1, thermo.packageId(), "test:recovery", thermo.componentBasis(), feed, 650,
-                stages, feedStage, 250_000, 750,
+                stages, feedStage, 120_000, 750,
                 List.of(new V3ColumnSpecification.CondenserOutletTemperature(300),
                         new V3ColumnSpecification.OrganicRefluxRatio(2),
                         new V3ColumnSpecification.ReboilerDuty(reboilerDutyWatts)),

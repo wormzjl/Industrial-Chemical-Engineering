@@ -131,9 +131,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     private final List<Reaction> records;
     private Solves solves = INLINE;
     private Integrity integrity;
-    /** The port pressure steps a table asked, by unit: {inlet, quench}, Pa, to be submitted ({@link ReactorCut#grow}). */
-    private final Map<Long, double[]> steps = new LinkedHashMap<>();
-    private long stepEdits;
     /** The cycles that could not convert ({@link #CYCLE_FAILED}): a table the cycle could not apply, or a result not finite. */
     private long failed;
     /** What each cycle booked, told as it is booked (the tests' closure; none in a world). */
@@ -314,11 +311,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         return tags.tagCount() > 0;
     }
 
-    /** The registration edits that moved a reactor's port pressure step: a count for the tests. */
-    public long stepEdits() {
-        return stepEdits;
-    }
-
     // ---------------- runs ----------------
 
     /** Unit {@code reactor}'s run, made where it has none: from its saved state where it holds one this world can use. */
@@ -356,20 +348,15 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             unsent.remove(r);
             byCycle.remove(r);
         }
-        steps.remove(reactor);
         fitted.remove(reactor);
-    }
-
-    private long firstCycle(long unit) {
-        return PortAccounts.cycleAfter(unit, coordinator.now());
     }
 
     /** The run of a unit from its saved state: its next cycle, its logs, and each table it had asked, asked again to apply at its tick. */
     private Run restore(long reactor) {
         var u = topology.reactor(reactor);
         var s = u == null ? null : u.state();
-        if (s == null) return new Run(reactor, firstCycle(reactor));
-        var r = new Run(reactor, s.nextCycle());
+        if (s == null) return new Run(reactor, PortAccounts.cycleAfter(coordinator.now()));
+        var r = new Run(reactor, PortAccounts.cycleAt(s.nextCycle()));
         r.lastAsked = s.lastAsked();
         cut.restore(reactor, s.logs());
         var reg = topology.active().get(reactor);
@@ -514,7 +501,6 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                     r.table = new InForce(p.job, p.layout, solved.table(), worldIndex(solved.table().axis().components()), p.model, wall(r.unit, p),
                             wearing(p, solved));
                     r.refusal = null;
-                    stepped(r.unit, solved.table());
                 }
                 case BedSolve.Solved solved -> r.refusal = "the table has " + solved.table().zones().size() + " zones and its layout " + p.layout.zones();
                 case BedSolve.Refused refused -> r.refusal = refused.reason();
@@ -607,40 +593,19 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
         if (!cycling && r.nextCycle <= coordinator.now() && r.nextCycle >= p.job.applyAt()) due();
     }
 
-    // ---------------- the port pressure steps ----------------
+    // ---------------- the port pressures ----------------
 
-    /** The steps table {@code t} asks of unit {@code reactor}'s inlet ports, queued where they move ({@link ReactorCut#step}). */
-    private void stepped(long reactor, BedTable t) {
-        var reg = topology.active().get(reactor);
-        if (!ReactorCut.cut(reg)) return;
-        var x = reg.spec().reactor();
-        int first = -1;
-        for (int k = 0; k < x.zones() - 1; k++)
-            if (x.injects(k)) {
-                first = k;
-                break;
-            }
-        double inlet = ReactorCut.step(t.dropBelow(-1), x.inletStep()), quench = first < 0 ? 0 : ReactorCut.step(t.dropBelow(first), x.quenchStep());
-        if (inlet != x.inletStep() || quench != x.quenchStep()) steps.put(reactor, new double[]{inlet, quench});
-    }
-
-    /** Submits, through {@code submit}, each queued step as a registration revision (as a boiler's set change is). */
-    void submitSteps(Consumer<List<WorldTopologyLedger.Edit>> submit) {
-        if (steps.isEmpty()) return;
-        var waiting = new LinkedHashMap<>(steps);
-        steps.clear();
-        for (var e : waiting.entrySet()) {
-            var r = topology.latest().get(e.getKey());
-            if (r == null || !ReactorCut.cut(r) || topology.pending(e.getKey())) {
-                if (r != null && ReactorCut.cut(r)) steps.put(e.getKey(), e.getValue());
-                continue;
-            }
-            var x = r.spec().reactor();
-            var moved = x.withSteps(e.getValue()[0], e.getValue()[1]);
-            if (moved.equals(x)) continue;
-            stepEdits++;
-            submit.accept(List.of(new WorldTopologyLedger.Edit(e.getKey(), new WorldTopologyLedger.Registration(r.device(), r.spec().withReactor(moved), Math.addExact(r.revision(), 1)))));
-        }
+    /**
+     * The pressure drop, Pa, between unit {@code reactor}'s inlet ports and its outlet by the table in force: the whole bed's
+     * for the feed and the hydrogen, for the {@code quench} what lies below the first distributor that injects (0 for none).
+     * NaN with no table.
+     */
+    double drop(long reactor, boolean quench, FluidDeviceSpec.Reactor x) {
+        var r = runs.get(reactor);
+        if (r == null || r.table == null) return Double.NaN;
+        if (!quench) return r.table.table().dropBelow(-1);
+        for (int k = 0; k < x.zones() - 1; k++) if (x.injects(k)) return r.table.table().dropBelow(k);
+        return 0;
     }
 
     // ---------------- the cycle ----------------
@@ -808,6 +773,11 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 }
             }
         }
+        // Oil the bed passes unconverted heats nowhere in it: its wells read what goes by.
+        if (heated == null && result == null && working && oil) {
+            var inlets = gasInlets(r.unit, unit.zones().size(), feed, hydrogen, b.quench(), b.valves(), fired);
+            if (inlets != null) heated = new Heated(inlets);
+        }
 
         // The inlet accounts debited by what the cycle took; the effluent credited with what left the bed; what the bed made booked.
         var solids = feed.solids().plus(hydrogen.solids()).plus(b.quench().solids());
@@ -827,10 +797,12 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
                 mint = true;
             }
         if (mint) topology.minted(minted);
+        // Its tags likewise.
+        var consumed = b.tags() == null ? b.consumed() : raised(b.tags(), tags, b.consumed());
         if (PortAccounts.mass(weights, outMoles) > 0 || !solids.empty())
             cut.moved(r.unit, ReactorCut.Nozzle.EFFLUENT, tick, true, outMoles, b.energy(), solids, b.tags() == null ? null : tags.set(b.tags()));
-        if (b.made() != null) topology.converted(b.made(), b.heat(), b.consumed());
-        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), b.consumed(), minted);
+        if (b.made() != null) topology.converted(b.made(), b.heat(), consumed);
+        if (observer != null) observer.booked(r.unit, b.made() == null ? new double[axis.size()] : b.made(), b.heat(), consumed, minted);
         // The wall reads the bed's outlet state as the table states it, on a cycle that took a feed: a
         // value, never a solve (as the desalter's).
         // A burn cycle books no wall wear: the burn gas's own attack on the wall is not modelled, and the table's is the oil's.
@@ -1008,6 +980,21 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             for (double v : consumed.values()) if (!Double.isFinite(v)) return "a tag consumed";
             return null;
         }
+    }
+
+    /**
+     * Raises to 0, in {@code rows} (kg by tag and carrier), what the bed's rounding left below it; an account's debt stands. What
+     * a tag is raised by is that much less consumed: returned, {@code consumed} with it, so the totals stay exact.
+     */
+    static Map<String, Double> raised(double[][] rows, TagModel tags, Map<String, Double> consumed) {
+        Map<String, Double> out = consumed;
+        for (int t = 0; t < rows.length; t++) for (int c = 0; c < rows[t].length; c++) {
+            if (!(rows[t][c] < 0) || tags.accountAt(t)) continue;
+            if (out == consumed) out = new TreeMap<>(consumed);
+            out.merge(tags.tags().get(t).id(), rows[t][c], Double::sum);
+            rows[t][c] = 0;
+        }
+        return out;
     }
 
     /** A workspace's rows zeroed, made on first use. */
@@ -1382,7 +1369,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * The zones of a cycle on gas alone: the temperature each one's gas comes in at ({@code inlet}) and the one its catalyst
+     * The zones of a cycle on gas alone, or on oil it passes unconverted: the temperature each one's gas comes in at ({@code inlet}) and the one its catalyst
      * stands at ({@code zone}), K, and whether one stands above its catalyst's limit.
      */
     private static final class Heated {
@@ -1477,7 +1464,7 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
     }
 
     /**
-     * Each of {@code zones} zones' inlet temperature in gas that heats nowhere in the bed, K: the feed's and the hydrogen's together
+     * Each of {@code zones} zones' inlet temperature in a stream that heats nowhere in the bed, K: the feed's and the hydrogen's together
      * at the top, and under each distributor the quench it passes ({@code valves}, kg/s) mixed in, by moles, each heated by what
      * its oxygen burnt ({@code fired}, null for none); null where an inlet that brings any is not read yet.
      */
@@ -1779,9 +1766,8 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             boolean setChanged = job.outletSet() != x.outletSet() || !sameLayout(t.layout, x);
             var bedAxis = t.table().axis();
             var mass = bedAxis.molarMass();
-            // the band reads moles only: the streams on the axis carry no tags here
-            var onFeed = onAxis(feed, t.world, 0);
-            var onHydrogen = onAxis(hydrogen, t.world, 0);
+            var onFeed = onAxis(feed, t.world, tags.tagCount());
+            var onHydrogen = onAxis(hydrogen, t.world, tags.tagCount());
             double feedMass = onFeed.mass(mass);
             var shares = new double[mass.length];
             for (int k = 0; k < shares.length; k++) shares[k] = feedMass > 0 ? onFeed.moles()[k] * mass[k] / feedMass : 0;
@@ -1793,9 +1779,11 @@ public final class ReactorOperation implements LoggedUnitCut.Cycles {
             double perKilogram = oil > 0 && bedAxis.hydrogen() >= 0 ? (onFeed.moles()[bedAxis.hydrogen()] + onHydrogen.moles()[bedAxis.hydrogen()]) / oil : 0;
             var quenchFlows = new ArrayList<Double>();
             for (double v : valves) quenchFlows.add(v);
-            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), setChanged);
-            // the hydrogen stream the table was solved on is its job's, on the table's own list
-            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), now);
+            var now = new BedBands.Now(present, shares, shares(onHydrogen.moles()), perKilogram, kelvin, oil / C, quenchFlows, activity(t, unit), BedBands.cracking(t.table(), records, onFeed, onHydrogen),
+                    BedBands.sulfur(t.table(), records, onFeed, onHydrogen), setChanged);
+            // the streams the table was solved on are its job's, on the table's own list
+            BedStream wasFeed = stream(job.feed(), bedAxis), wasHydrogen = stream(job.hydrogen(), bedAxis);
+            var moved = BedBands.check(ref, shares(job.hydrogen().moles()), BedBands.cracking(t.table(), records, wasFeed, wasHydrogen), BedBands.sulfur(t.table(), records, wasFeed, wasHydrogen), now);
             boolean bounded = result != null && result.conditions().contains(BedCycle.Condition.SHIFT_BOUNDED);
             if (moved.isEmpty() && !bounded) {
                 r.refusal = null;

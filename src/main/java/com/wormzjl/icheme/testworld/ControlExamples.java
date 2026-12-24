@@ -268,8 +268,8 @@ public final class ControlExamples {
      * at (5, 0, 0) to a void. A level pipe's four taps stand on top in one place, so the fitter's aim takes the west tap,
      * whose data socket opens south: on this east-west cell into the free cell (5, 0, 1), where on the north-south run it
      * would open into the tee. The program holds
-     * the mix at 52.5 °C (hot 1 kg/s) unless the tank would fall under 20 %; it is written off and switched on once the tank
-     * holds 35 %.
+     * the mix at 52.5 °C (hot 1 kg/s) unless the tank would fall under 20 %; on from the build: the placed
+     * tank is empty, so its low level holds the hot outlet shut until it stands at 20 %, then passes the refill.
      */
     static Plan override() {
         var tank = new Unit("tank", TANK, cell(5, 0, 6));
@@ -295,7 +295,7 @@ public final class ControlExamples {
      * 7. Filter changeover: water at 3 bar through a flow valve at 0.75 kg/s past the pressure probe P1 splits to two filters, each
      * between two automated shutoff valves, a hand valve in duty branch A (west, beside the supply at x 5; branch B at x 8);
      * the branches meet and rise past the probe P2 to a void. Each shutoff's data socket, on the west side of its north-south
-     * run, takes a free cell at x 4 or x 7. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) latches the changeover to branch B; an alarm
+     * run, takes a free cell at x 4 or x 7. The box's Filter program: P1 - P2 over 50 kPa (band 5 kPa) for {@link #PLUGGED} latches the changeover to branch B; an alarm
      * "FILTER CHANGED".
      */
     static Plan filterChangeover() {
@@ -439,7 +439,7 @@ public final class ControlExamples {
         }
     }
 
-    private enum Phase { COMMIT, FIT, PORTS, FACTS, WATCH }
+    private enum Phase { COMMIT, FIT, PORTS, FACTS, DONE }
 
     /** An example built and set going: its blocks placed at once, then one phase a tick as the engine answers. */
     public static final class Rig implements ControlYard.Job {
@@ -458,20 +458,6 @@ public final class ControlExamples {
         private int waited;
         /** The cabling's sockets: the example's (station, wall, box, beacon, vessels, valves, probed pipes), those bound, those joined. */
         public int socketsWanted, socketsBound, socketsJoined;
-        /**
-         * Examples 6 and 7: the program, written off, to switch on once the example has started (6: its hot tank holds
-         * {@link #SWITCH_ON} %; 7: its supply runs at its set flow); null after.
-         */
-        @Nullable ProgramDraft pending;
-        /** The hot tank's level at which example 6's program is switched on, %. */
-        static final double SWITCH_ON = 35;
-        /**
-         * The longest the watch waits for the start, ticks of play: twice the hand-calculated time (example 6: 337 kg at 0.625 kg/s,
-         * 539 process seconds, 135 s of play at the default time factor; example 7: its supply's flow within six
-         * cadences, 30 s of play).
-         */
-        static final int ARM_TANK = 2 * 135 * SimulationTime.TICKS_PER_SECOND, ARM_FLOW = 2 * 30 * SimulationTime.TICKS_PER_SECOND;
-
         Rig(ServerLevel level, ControlYard.Pad pad, Plan plan) {
             this.pad = pad;
             this.plan = plan;
@@ -619,10 +605,11 @@ public final class ControlExamples {
                         throw new IllegalStateException("The example's wall formed no record");
                     }
                     facts(wall);
-                    phase = Phase.WATCH;
+                    phase = Phase.DONE;
+                    return true;
                 }
-                case WATCH -> {
-                    return watch();
+                case DONE -> {
+                    return true;
                 }
             }
             return false;
@@ -717,9 +704,9 @@ public final class ControlExamples {
             return plan.beacon == null ? null : world(plan.beacon);
         }
 
-        /** Whether the example's facts are written (its program on, for example 6 once its tank holds 60 %). */
+        /** Whether the example's facts are written, its program on. */
         public boolean ready() {
-            return phase == Phase.WATCH && pending == null;
+            return phase == Phase.DONE;
         }
 
         /** The facts of section 4: the example's control, then the station's trends and arrangement and the wall's pairing. */
@@ -771,21 +758,11 @@ public final class ControlExamples {
                     // The hot flow 0 to HOT_HIGH kg/s (the mix needs 1): more hot lowers the tank and warms the mix.
                     draft = hold(draft, "guard", 0, HOT_HIGH, Block.Hold.Action.REVERSE);
                     draft = hold(draft, "main", 0, HOT_HIGH, Block.Hold.Action.DIRECT);
-                    pending = set(set(draft, "low", 20), "set", MIX);
-                    // Off until the hot tank holds 35 % (watch): a placed tank is empty, and the guard would hold its outlet shut.
-                    YardKit.program(world, box.identity(), programFacts(pending, false));
+                    // The placed tank is empty: the guard holds its outlet shut until it stands at 20 %, then passes what comes in.
+                    YardKit.program(world, box.identity(), programFacts(set(set(draft, "low", 20), "set", MIX), true));
                 }
                 case FILTER_CHANGEOVER -> {
-                    var draft = ProgramTemplates.of(ProgramTemplates.Template.FILTER, Map.of("p1", need("P1"), "p2", need("P2")),
-                            Map.of("vb", ControlOutput.of(valve("B in"), ControlOutput.Kind.VALVE_SWITCH), "va", ControlOutput.of(valve("A in"), ControlOutput.Kind.VALVE_SWITCH)));
-                    draft = set(draft, "lim", 50_000);
-                    draft = withHandle(draft, "vb2", ControlOutput.of(valve("B out"), ControlOutput.Kind.VALVE_SWITCH), 420, 22, new Wire("lat", 0, "vb2", 0));
-                    draft = withHandle(draft, "va2", ControlOutput.of(valve("A out"), ControlOutput.Kind.VALVE_SWITCH), 510, 142, new Wire("inv", 0, "va2", 0));
-                    draft = with(draft, new Block.Alarm("alarm", 3, "FILTER CHANGED"), 420, 160, new Wire("lat", 0, "alarm", 0));
-                    // Off until the supply runs (watch): while the empty lines fill, P1 - P2 is the whole supply pressure, and the
-                    // latch would change over at once.
-                    pending = draft;
-                    YardKit.program(world, box.identity(), programFacts(draft, false));
+                    YardKit.program(world, box.identity(), programFacts(changeover(need("P1"), need("P2"), valve("B in"), valve("B out"), valve("A in"), valve("A out")), true));
                 }
             }
             var places = places();
@@ -815,46 +792,6 @@ public final class ControlExamples {
             var ids = new LinkedHashMap<Long, BlockPos>();
             for (var e : devices.entrySet()) ids.put(e.getValue(), e.getKey());
             return YardKit.arrange(YardKit.plan(units, ids));
-        }
-
-        /**
-         * Done, or (examples 6 and 7) waiting for the example's start before its program is switched on, as a player's Run
-         * switch on the Program page, read every second from the engine's published views: example 6's hot tank at
-         * {@link #SWITCH_ON} %, example 7's supply within 2 % of its set flow. Past twice the hand-calculated time the job
-         * ends with a fault (logged; the yard lets its chunks go once its last job ends). A world closed while it waits does
-         * not resume it: the program stays off (open in the batch README).
-         */
-        private boolean watch() {
-            if (pending == null) return true;
-            if (++waited % 20 != 0) return false;
-            boolean tank = plan.example == ControlYard.Example.OVERRIDE;
-            double value = tank ? tankLevel() : supplyFlow();
-            double target = tank ? SWITCH_ON : .98 * plan.fitting("supply").setFlow;
-            if (!(value >= target)) {
-                int limit = tank ? ARM_TANK : ARM_FLOW;
-                if (waited < limit) return false;
-                pending = null;
-                throw new IllegalStateException("The example's program stayed off: " + (tank ? "level " : "supply ") + ControlYard.fmt(value)
-                        + (tank ? " %" : " kg/s") + " after " + limit / 20 + " s, twice the hand-calculated time");
-            }
-            YardKit.program(plant.world, box.identity(), programFacts(pending, true));
-            IChemE.LOGGER.info("control_yard example={} program on at {}={}", plan.example.number, tank ? "level %" : "supply kg/s", ControlYard.fmt(value));
-            pending = null;
-            return true;
-        }
-
-        /** Example 6's hot tank level, % (NaN while not published). */
-        private double tankLevel() {
-            var host = InstrumentHosts.at(plant.level, vessels.get("tank").controller());
-            if (host == null) return Double.NaN;
-            var view = plant.world.view(host.identity());
-            return view.tank() == null || view.state() == null ? Double.NaN : 100 * view.tank().level(view.state()) / view.tank().levelHeight();
-        }
-
-        /** Example 7's supply flow, kg/s (NaN while not published). */
-        private double supplyFlow() {
-            var r = plant.world.instrumentPipeReading(valve("supply"));
-            return r == null ? Double.NaN : r.massFlow();
         }
 
         private UUID need(String name) {
@@ -910,6 +847,29 @@ public final class ControlExamples {
         return new ProgramDraft(draft.enabled(), nodes, draft.wires());
     }
 
+    /**
+     * The process time example 7's pressure difference stands before it changes the filters over, s. The empty lines' fill puts the whole supply
+     * pressure on it, for less than that; a filter that plugs keeps it for good, whatever still flows.
+     */
+    static final double PLUGGED = 120;
+
+    /**
+     * Example 7's program: the Filter template on pressures {@code p1} and {@code p2}, whose difference over 50 kPa for {@link #PLUGGED} opens
+     * branch B's two shutoffs, shuts A's and raises an alarm.
+     */
+    static ProgramDraft changeover(UUID p1, UUID p2, long bIn, long bOut, long aIn, long aOut) {
+        var draft = ProgramTemplates.of(ProgramTemplates.Template.FILTER, Map.of("p1", p1, "p2", p2),
+                Map.of("vb", ControlOutput.of(bIn, ControlOutput.Kind.VALVE_SWITCH), "va", ControlOutput.of(aIn, ControlOutput.Kind.VALVE_SWITCH)));
+        draft = set(draft, "lim", 50_000);
+        var direct = new Wire("cmp", 0, "lat", 0);
+        if (!draft.wires().contains(direct)) throw new IllegalStateException("The Filter template's compare no longer sets its latch");
+        draft = new ProgramDraft(draft.enabled(), draft.nodes(), draft.wires().stream().filter(w -> !w.equals(direct)).toList());
+        draft = with(draft, new Block.Timer("plugged", Block.Timer.Mode.ON_DELAY, PLUGGED), 300, 0, new Wire("cmp", 0, "plugged", 0), new Wire("plugged", 0, "lat", 0));
+        draft = withHandle(draft, "vb2", ControlOutput.of(bOut, ControlOutput.Kind.VALVE_SWITCH), 420, 22, new Wire("lat", 0, "vb2", 0));
+        draft = withHandle(draft, "va2", ControlOutput.of(aOut, ControlOutput.Kind.VALVE_SWITCH), 510, 142, new Wire("inv", 0, "va2", 0));
+        return with(draft, new Block.Alarm("alarm", 3, "FILTER CHANGED"), 420, 160, new Wire("lat", 0, "alarm", 0));
+    }
+
     /** The saved facts of {@code draft}, its run switch {@code enabled}. */
     static ProgramFacts programFacts(ProgramDraft draft, boolean enabled) {
         var places = new LinkedHashMap<String, ProgramFacts.Place>();
@@ -937,6 +897,96 @@ public final class ControlExamples {
                 new ProgramDraft.Node(new Block.Handle("feed", feedOut.id(), Block.Handle.Fail.HOLD, 0), 440, 82, feedOut));
         var wires = List.of(new Wire("level", 0, "above", 0), new Wire("high", 0, "above", 1), new Wire("level", 0, "below", 0), new Wire("low", 0, "below", 1),
                 new Wire("above", 0, "lat", 0), new Wire("below", 0, "lat", 1), new Wire("lat", 0, "drain", 0), new Wire("lat", 0, "inv", 0), new Wire("inv", 0, "feed", 0));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
+    /** A trip on one shutoff valve: a flow under {@code low}, kg/s, while {@code armed}, shuts it, and it stays shut until the switch goes off; the switch off, it stands open. A {@code low} below zero is for a meter whose stream reads below zero. */
+    static ProgramDraft trip(UUID flow, long valve, double low, boolean armed) {
+        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_SWITCH);
+        var nodes = List.of(
+                new ProgramDraft.Node(new Block.Tag("flow", flow, Dimension.MASS_FLOW), 0, 0, null),
+                new ProgramDraft.Node(new Block.Constant("low", Dimension.MASS_FLOW, low), 0, 40, null),
+                new ProgramDraft.Node(new Block.Toggle("armed", armed), 0, 90, null),
+                new ProgramDraft.Node(new Block.Compare("below", low < 0 ? Block.Compare.Mode.ABOVE : Block.Compare.Mode.BELOW, 0, false), 120, 0, null),
+                new ProgramDraft.Node(new Block.Not("off"), 120, 90, null),
+                new ProgramDraft.Node(new Block.Latch("tripped"), 230, 30, null),
+                new ProgramDraft.Node(new Block.Not("run"), 340, 30, null),
+                new ProgramDraft.Node(new Block.Handle("fuel", out.id(), Block.Handle.Fail.HOLD, 0), 440, 42, out));
+        var wires = List.of(new Wire("flow", 0, "below", 0), new Wire("low", 0, "below", 1), new Wire("armed", 0, "off", 0), new Wire("below", 0, "tripped", 0),
+                new Wire("off", 0, "tripped", 1), new Wire("tripped", 0, "run", 0), new Wire("run", 0, "fuel", 0));
+        return new ProgramDraft(true, nodes, wires);
+    }
+
+    /**
+     * What a make-up gas program works with. The gas a loop lacks is made good over {@code seconds}: what its compressor lacks in flow, m³/s, times the
+     * suction's density and the loop's hold-up in seconds of flow; and over {@link #settling} what its drum lacks in pressure times the loop's kilograms a pascal.
+     *
+     * @param usual             what the loop uses at rest, kg/s
+     * @param most              the most the valve may pass, kg/s
+     * @param pressure          the drum's set, Pa
+     * @param kilogramsPerPascal the gas the loop takes up for a pascal more in its drum
+     * @param suctionFlow       what the compressor is asked for at suction, m³/s
+     * @param suctionDensity    the gas's density there, kg/m³
+     * @param holdUpSeconds     the gas the loop holds outside its drum, in seconds of the compressor's flow
+     * @param seconds           the process time a lack is made good in: some three of the controllers' cycles, or more
+     */
+    record Makeup(double usual, double most, double pressure, double kilogramsPerPascal, double suctionFlow, double suctionDensity, double holdUpSeconds, double seconds) {
+        public Makeup {
+            for (double v : new double[]{usual, most, pressure, kilogramsPerPascal, suctionFlow, suctionDensity, holdUpSeconds, seconds})
+                if (!(v > 0) || !Double.isFinite(v)) throw new IllegalArgumentException("Invalid make-up: " + v);
+        }
+
+        /**
+         * The process time the drum's pressure is made good in. The drum feels a change of the make-up only once the gas has been round the loop, so
+         * its part takes that much longer: at {@code seconds} alone U-300's loop swung for good by 0.09 bar, a round in 300 s, some four times its delay.
+         */
+        double settling() {
+            return seconds + holdUpSeconds;
+        }
+    }
+
+    /** The least speed at which a compressor counts as running, rpm. */
+    private static final double RUNNING = 10;
+
+    /**
+     * The make-up of a gas loop, from two readings an operator watches: the drum's pressure and the compressor's flow at suction. A drum's pressure adds up the
+     * error of the flow, so the search law of a {@code Hold} would swing on it; and while the loop is short of gas a purifier holds the drum at its own inlet's
+     * pressure, so that the pressure no longer says how much is missing. The compressor's flow does, by its size: a pipe teed into the suction line may turn
+     * its meter round. The program has no memory: nothing winds up, and it is switched on at any time. A compressor that stands ({@code speed}) asks for nothing.
+     */
+    static ProgramDraft makeup(UUID pressure, UUID suction, UUID speed, UUID meter, long valve, Makeup m) {
+        var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_MASS_FLOW);
+        var nodes = List.of(
+                new ProgramDraft.Node(new Block.Entry("pressure_set", Dimension.PRESSURE, m.pressure()), 0, 0, null),
+                new ProgramDraft.Node(new Block.Tag("drum_pressure", pressure, Dimension.PRESSURE), 0, 45, null),
+                new ProgramDraft.Node(new Block.Subtract("pressure_lack"), 120, 15, null),
+                new ProgramDraft.Node(new Block.Linear("refill_drum", m.kilogramsPerPascal() / m.settling(), 0, Dimension.MASS_FLOW), 230, 15, null),
+                new ProgramDraft.Node(new Block.Entry("usual_flow", Dimension.MASS_FLOW, m.usual()), 230, 70, null),
+                new ProgramDraft.Node(new Block.Add("drum_and_usual"), 350, 35, null),
+                new ProgramDraft.Node(new Block.Entry("compressor_set", Dimension.VOLUME_FLOW, m.suctionFlow()), 0, 100, null),
+                new ProgramDraft.Node(new Block.Tag("compressor_meter", suction, Dimension.VOLUME_FLOW), 0, 520, null),
+                new ProgramDraft.Node(new Block.Linear("compressor_back", -1, 0, Dimension.VOLUME_FLOW), 100, 550, null),
+                new ProgramDraft.Node(new Block.Max("compressor_flow"), 200, 520, null),
+                new ProgramDraft.Node(new Block.Subtract("flow_lack"), 120, 115, null),
+                new ProgramDraft.Node(new Block.Linear("refill_loop", m.suctionDensity() * m.holdUpSeconds() / m.seconds(), 0, Dimension.MASS_FLOW), 230, 115, null),
+                new ProgramDraft.Node(new Block.Tag("speed", speed, Dimension.SPEED), 0, 200, null),
+                new ProgramDraft.Node(new Block.Constant("least_speed", Dimension.SPEED, RUNNING), 0, 245, null),
+                new ProgramDraft.Node(new Block.Compare("running", Block.Compare.Mode.ABOVE, 0, false), 120, 215, null),
+                new ProgramDraft.Node(new Block.Constant("no_flow", Dimension.MASS_FLOW, 0), 230, 215, null),
+                new ProgramDraft.Node(new Block.Select("if_running"), 350, 130, null),
+                new ProgramDraft.Node(new Block.Add("wanted"), 460, 70, null),
+                new ProgramDraft.Node(new Block.Limit("valve_range", 0, m.most()), 570, 70, null),
+                new ProgramDraft.Node(new Block.Tag("valve_flow", meter, Dimension.MASS_FLOW), 570, 120, null),
+                new ProgramDraft.Node(new Block.Hold("hold_flow", 0, m.most(), Block.Hold.Action.DIRECT, Dimension.MASS_FLOW), 680, 85, null),
+                new ProgramDraft.Node(new Block.Handle("make_up_valve", out.id(), Block.Handle.Fail.HOLD, 0), 790, 95, out));
+        var wires = List.of(new Wire("pressure_set", 0, "pressure_lack", 0), new Wire("drum_pressure", 0, "pressure_lack", 1), new Wire("pressure_lack", 0, "refill_drum", 0),
+                new Wire("refill_drum", 0, "drum_and_usual", 0), new Wire("usual_flow", 0, "drum_and_usual", 1),
+                new Wire("compressor_meter", 0, "compressor_back", 0), new Wire("compressor_meter", 0, "compressor_flow", 0), new Wire("compressor_back", 0, "compressor_flow", 1),
+                new Wire("compressor_set", 0, "flow_lack", 0), new Wire("compressor_flow", 0, "flow_lack", 1), new Wire("flow_lack", 0, "refill_loop", 0),
+                new Wire("speed", 0, "running", 0), new Wire("least_speed", 0, "running", 1),
+                new Wire("running", 0, "if_running", 0), new Wire("refill_loop", 0, "if_running", 1), new Wire("no_flow", 0, "if_running", 2),
+                new Wire("drum_and_usual", 0, "wanted", 0), new Wire("if_running", 0, "wanted", 1), new Wire("wanted", 0, "valve_range", 0),
+                new Wire("valve_flow", 0, "hold_flow", 0), new Wire("valve_range", 0, "hold_flow", 1), new Wire("hold_flow", 0, "make_up_valve", 0));
         return new ProgramDraft(true, nodes, wires);
     }
 

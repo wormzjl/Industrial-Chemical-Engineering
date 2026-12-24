@@ -267,7 +267,7 @@ public final class FluidCheckpointCodec {
      * totals, recoveries and identity counter) and its state (the queued events, the running columns' engine state), as a unit's two sections. It changes
      * only when the ledger commits, so a save keeps the unit of an unchanged ledger.
      */
-    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters(),world.boilers(),world.towers(),world.reactors()));}
+    public static byte[] encodeTopology(WorldTopologyLedger.Snapshot world){return sections(FluidFacts.world(world),FluidFacts.topologyState(world.events(),world.columns(),world.shafts(),world.active(),world.desalters(),world.boilers(),world.towers(),world.reactors(),world.purifiers()));}
     /**
      * A topology {@link #encodeTopology} wrote, at {@code onlineTick}, validated as the ledger itself validates it. Its
      * pending recoveries' solids are read as records of its basis package, whose model {@code models} gives (asked only
@@ -287,7 +287,7 @@ public final class FluidCheckpointCodec {
         });
         // A running unit takes its engine state back; a state for a unit that is gone or stopped is dropped. A driver takes its
         // speed back (W3); one for a unit that is gone is dropped.
-        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty()&&state.boilers().isEmpty()&&state.towers().isEmpty()&&state.reactors().isEmpty())return snapshot;
+        if(state.columns().isEmpty()&&state.shafts().isEmpty()&&state.held().isEmpty()&&state.desalters().isEmpty()&&state.boilers().isEmpty()&&state.towers().isEmpty()&&state.reactors().isEmpty()&&state.purifiers().isEmpty())return snapshot;
         var columns=new HashMap<>(snapshot.columns());
         state.columns().forEach((id,saved)->{var u=columns.get(id);if(u!=null&&u.running())columns.put(id,u.withState(saved));});
         var shafts=new HashMap<>(snapshot.shafts());
@@ -304,6 +304,9 @@ public final class FluidCheckpointCodec {
         // A reactor unit takes its cycle state back (state format 58, W2.9); one for a unit that is gone is dropped.
         var reactors=new HashMap<>(snapshot.reactors());
         state.reactors().forEach((id,saved)->{var u=reactors.get(id);if(u!=null)reactors.put(id,u.withState(saved));});
+        // A gas purifier unit likewise.
+        var purifiers=new HashMap<>(snapshot.purifiers());
+        state.purifiers().forEach((id,saved)->{var u=purifiers.get(id);if(u!=null)purifiers.put(id,u.withState(saved));});
         // A held device or shaft part is held again (decision S11, W5c C1): the islands and trains were compiled with it apart.
         var active=snapshot.active();
         if(!state.held().isEmpty()) {
@@ -316,7 +319,7 @@ public final class FluidCheckpointCodec {
             active=Map.copyOf(holding);
         }
         return new WorldTopologyLedger.Snapshot(snapshot.onlineTick(),snapshot.nextIdentity(),active,snapshot.events(),snapshot.constructed(),snapshot.destroyed(),snapshot.basis(),
-                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters),snapshot.buffers(),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors));
+                snapshot.recoveries(),snapshot.restated(),Map.copyOf(columns),Map.copyOf(shafts),snapshot.stores(),snapshot.health(),snapshot.builds(),snapshot.stills(),snapshot.converters(),snapshot.integrity(),Map.copyOf(desalters),snapshot.buffers(),Map.copyOf(boilers),Map.copyOf(towers),Map.copyOf(reactors),Map.copyOf(purifiers));
     }
     /** The facts of a topology unit; facts this build cannot read refuse the world. */
     static FluidFacts.World worldFacts(byte[] data,Sections s) {
@@ -634,10 +637,10 @@ public final class FluidCheckpointCodec {
             // Format 25: a tag for the heat law (0 none, 1 heat side, 2 fired coil); format 27: 3 an air cooler's side.
             switch(p.heat()){
                 case null->w.u8(0);
-                case com.wormzjl.icheme.science.fluid.network.HeatSide heat->{var films=heat.films();var wall=heat.wall();w.u8(1);
+                case com.wormzjl.icheme.science.fluid.network.HeatSide heat->{var films=heat.films();var wall=heat.wall();w.u8(heat.bound()==0?1:7);
                     w.f64(heat.area());w.f64(films.liquid());w.f64(films.twoPhase());w.f64(films.gas());w.f64(films.deposit());
                     w.varint(wall.length);for(double t:wall)w.f64(t);w.f64(heat.bypass());w.f64(heat.giveBack());w.i64(heat.partner());w.f64(heat.active());
-                    control(w,heat.control());w.u8(heat.limit().ordinal());w.text(heat.routing().name());conductance(w,heat.conductance());}
+                    control(w,heat.control());w.u8(heat.limit().ordinal());w.text(heat.routing().name());conductance(w,heat.conductance());if(heat.bound()!=0)w.f64(heat.bound());}
                 case com.wormzjl.icheme.science.fluid.network.AirCooled cooled->{var air=cooled.air();w.u8(3);w.f64(cooled.area());
                     w.f64(air.temperature());w.f64(air.barePerFace());w.f64(air.film());w.f64(air.capacity());w.f64(air.natural());
                     var process=air.process();w.f64(process.liquid());w.f64(process.twoPhase());w.f64(process.gas());w.f64(process.deposit());
@@ -748,7 +751,7 @@ public final class FluidCheckpointCodec {
         if(tag==2)return new com.wormzjl.icheme.science.fluid.network.FiredCoil(r.f64(),r.f64(),r.f64(),r.i64(),r.f64());
         if(tag==6) {
             double set=r.f64(),duty=r.f64(),firing=r.f64();long partner=r.i64();double limit=r.f64(),reaction=r.f64();
-            if(!(reaction<0))throw r.invalid("a fired coil's reaction heat "+reaction+", not below 0");
+            if(!Double.isFinite(reaction)||reaction==0)throw r.invalid("invalid reaction heat of a fired coil "+reaction);
             return new com.wormzjl.icheme.science.fluid.network.FiredCoil(set,duty,firing,partner,limit,reaction);
         }
         if(tag==4)return new com.wormzjl.icheme.science.fluid.network.ConvectionCoil(r.f64(),r.i64(),r.f64());
@@ -759,12 +762,13 @@ public final class FluidCheckpointCodec {
             var air=new com.wormzjl.icheme.science.fluid.network.AirCooled.Air(temperature,bare,film,capacity,natural,process);double draught=r.f64();
             var control=control(r);var why=limit(r);return new com.wormzjl.icheme.science.fluid.network.AirCooled(area,air,draught,control,why,1,conductance(r));
         }
-        if(tag!=1)throw r.invalid("unknown heat law "+tag);
+        // Tag 7: tag 1 with the bound of its give-back last.
+        if(tag!=1&&tag!=7)throw r.invalid("unknown heat law "+tag);
         double area=r.f64();var films=new com.wormzjl.icheme.science.fluid.network.HeatCurve.Films(r.f64(),r.f64(),r.f64(),null,r.f64());
         var wall=new double[r.varint(MAXIMUM_WALL_CELLS)];for(int k=0;k<wall.length;k++)wall[k]=r.f64();
         double bypass=r.f64(),giveBack=r.f64();long partner=r.i64();double active=r.f64();var control=control(r);
         var why=limit(r);var routing=com.wormzjl.icheme.science.fluid.network.HeatRouting.valueOf(r.text());
-        return new com.wormzjl.icheme.science.fluid.network.HeatSide(area,films,wall,bypass,giveBack,partner,active,control,why,routing,conductance(r));
+        return new com.wormzjl.icheme.science.fluid.network.HeatSide(area,films,wall,bypass,giveBack,partner,active,control,why,routing,conductance(r),tag==7?r.f64():0);
     }
     /** Tag 5: a machine on its curve, its law (liquid flag, rated flow, head and efficiency, a pump's rated speed), speed,
      * enabled flag and (format 35, W3) set flow and set discharge pressure. */

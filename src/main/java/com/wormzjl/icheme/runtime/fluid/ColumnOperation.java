@@ -174,6 +174,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         ColumnCycle.Step last;
         /** The table that booked the last step, for its product order and condenser heat split. */
         SplitTable lastTable;
+        /** Each outlet's buffer as the last cycle took it, mol, by device ({@link ColumnOperation#capacity}). Memory only: a reload starts at the table's. */
+        final Map<Long,Double> capacities=new HashMap<>();
         /** Duration and tray capacity used for the last step, before this cycle's wear is booked. Presentation only. */
         double lastSeconds,lastTrayCapacity;
         /** The solve in flight, the tick of the last one asked, the warm seed. */
@@ -504,16 +506,19 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /**
      * A running unit's run: its saved engine state where it holds one this world can use (the network's axis, an outlet for
-     * every product), so a reload takes no solve; otherwise a start. The cycles keep their grid, staggered by the identity.
+     * every product), so a reload takes no solve; otherwise a start. The cycles keep the grid of every unit ({@link PortAccounts#cycleAfter}).
      */
     private Run restore(ColumnUnit u) {
-        var r=new Run(u.id(),firstCycle(u.id()));var s=u.state();
+        var r=new Run(u.id(),PortAccounts.cycleAfter(coordinator.now()));var s=u.state();
         if(s==null||!s.table().axis().equals(axis)||missingStation(u,s.table())!=null)return r;
         r.table=s.table();r.enthalpy=s.enthalpy();r.tableTick=s.tableTick();r.applied=s.applied();r.solvedCondenser=s.solvedCondenser();publish(r,List.of(),null);
         r.lastSolve=s.tableTick();r.probes=s.probes();r.rebuildProbes=s.probes()==null;
         // The draw curves are not saved (D6): a unit whose pumparounds have cooler sides solves once to sample them.
         for(var utility:utilities(u))if(utility.kind()==Utility.Kind.PUMPAROUND&&!sideList(u,utility).isEmpty())r.rebuildProbes=true;
-        for(var l:s.levels())r.levels.computeIfAbsent(l.device(),d->new ArrayDeque<>()).addLast(new Level(l.tick(),l.held(),l.rate(),l.molarMass()));
+        long last=Long.MIN_VALUE;
+        for(var l:s.levels()){r.levels.computeIfAbsent(l.device(),d->new ArrayDeque<>()).addLast(new Level(l.tick(),l.held(),l.rate(),l.molarMass()));last=Math.max(last,l.tick());}
+        // Each cycle logs its levels, so the last one's tick says which cycle is next: one that was due when the world was saved runs.
+        if(last!=Long.MIN_VALUE)r.nextCycle=PortAccounts.cycleAt(last+CYCLE_TICKS);
         for(var c:s.credits())r.credits.computeIfAbsent(c.device(),d->new ArrayDeque<>()).addLast(new Credit(c.tick(),c.product(),c.solids(),AccountTags.onAxis(c.tags(),tags)));
         return r;
     }
@@ -541,11 +546,6 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     private long readFrom(long device) {
         Long owner=registry.owner(device);var island=owner==null?null:coordinator.islands.get(owner);
         return island==null?Long.MAX_VALUE:island.clock.committedTick()-fence();
-    }
-    /** A unit's first cycle: the next multiple of the cycle after now, staggered by its identity. */
-    private long firstCycle(long unit) {
-        long now=coordinator.now();long offset=Math.floorMod(unit*37,CYCLE_TICKS);
-        long base=now-Math.floorMod(now-offset,CYCLE_TICKS);return base<=now?base+CYCLE_TICKS:base;
     }
     /** The run of unit {@code unit}, or null. */
     Run run(long unit){return runs.get(unit);}
@@ -641,7 +641,8 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
                 int bookedProduct=bookedTable==null?-1:bookedTable.product(s.port(),s.index());
                 if(bookedProduct>=0)actual=step.products().get(bookedProduct);
                 if(product>=0) {
-                    if(buffers[product]>0)held=s.account().total()/buffers[product];
+                    double capacity=Math.max(buffers[product],r.capacities.getOrDefault(s.device(),0.0));
+                    if(capacity>0)held=s.account().total()/capacity;
                 }
                 if(s.port()==Port.DRAW) {
                     if(s.index()<drawTargets.length) {
@@ -1221,6 +1222,16 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
     }
     /** The molar mass the feed inlet of unit {@code unit} meters by, kg/mol, or NaN: its last level's (W6.3: a flow loop's planned feed). */
     public double feedMolarMass(long unit){var r=runs.get(unit);var u=topology.column(unit);if(r==null||u==null)return Double.NaN;var s=u.station(Port.FEED,0);var log=s==null?null:r.levels.get(s.device());var last=log==null?null:log.peekLast();return last==null||!(last.molarMass()>0)?Double.NaN:last.molarMass();}
+    /**
+     * The feed rate a level loop plans for unit {@code unit}, mol/s, so that its feed valve passes {@code asked} mol/s
+     * ({@link #inletPlan}): on the account's level after its last cycle, the one the valve reads. Never over the set rate; NaN
+     * without a run.
+     */
+    public double feedPlan(long unit,double asked){
+        var r=runs.get(unit);var u=topology.column(unit);var s=u==null?null:u.station(Port.FEED,0);if(r==null||s==null)return Double.NaN;
+        var log=r.levels.get(s.device());var last=log==null?null:log.peekLast();
+        return last==null?Double.NaN:Math.min(setpoints(u).feedRate(),inletPlan(asked,last.held(),inletAimSeconds()));
+    }
     /** The condenser temperature the column runs at: the accepted set point where a table stands, the requested one before (a finding of stage 1: the water's ceiling follows the table in force). */
     private double condenserTemperature(ColumnUnit u){var r=runs.get(u.id());return running(u,r==null?null:r.table).condenserTemperature();}
     /**
@@ -1392,13 +1403,21 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         }
         double feedPressure=ColumnSolve.Job.stagePressure(design,design.feedStageNumber());double[] steamPressures=ColumnSolve.Job.steamPressures(design);
         if(!start){feedPressure=registered(u,Port.FEED,0,feedPressure);for(int j=0;j<steamPressures.length;j++)steamPressures[j]=registered(u,Port.STEAM,j,steamPressures[j]);}
-        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures,fallbacks);
+        var job=new ColumnSolve.Job(trigger,design,setpoints,taken,trigger==DriftBands.Trigger.START?null:r.seed,solves.condenser(u),duties,feedPressure,steamPressures,fallbacks,r.table==null?1:drawShare(r.table));
         // In flight before the submission: a solver may answer at once. A solve the service refuses (at capacity, a machine's
         // load) is not dropped: it is held and asked again at each decision point until it is taken (resend), and the cycle it
         // applies at waits for its outcome (applied), so the table applied is the one this cycle asked on a quiet machine
         // (codebase review R-ST4).
         r.pending=pending;r.lastSolve=tick;
         if(!solves.submit(r.unit,job,outcome->done(r,pending,outcome))){r.heldJob=job;refusedSolves.add(r.unit);}
+    }
+    /** Two shares of a side draw closer than this are the same draw. */
+    private static final double DRAW_BAND=.01;
+    /** The share of its set points' side draws {@code table} was solved at ({@link ColumnSolve#lowered}): the least of its draws' per mole of feed over its set point's. */
+    static double drawShare(SplitTable table) {
+        double[] set=table.reference().setpoints().drawsPerFeed();double share=1;
+        for(int j=0;j<set.length;j++){int k=table.product(Port.DRAW,j);if(set[j]>0&&k>=0)share=Math.min(share,table.perFeed(k)/set[j]);}
+        return share>1-DRAW_BAND||!(share>0)?1:share;
     }
     /** Port {@code port} number {@code index}'s registered pressure, Pa, or {@code otherwise} where it has no station or registration. */
     private double registered(ColumnUnit u,Port port,int index,double otherwise) {
@@ -1689,7 +1708,9 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
             var p=t.products().get(k);var s=station(stations,p.port(),p.index());
             // The account as of the fence: what the outlet gave after it is given back, a slice across it by time. Every slice
             // that started before it has booked (the cycle waited, portsThrough), so the room does not follow when jobs complete.
-            room[k]=Math.max(0,buffer[k]-s.account().total()-givenSince(r,s.device(),tick-fence()));
+            double held=s.account().total()+givenSince(r,s.device(),tick-fence()),capacity=capacity(buffer[k],r.capacities.get(s.device()),held);
+            r.capacities.put(s.device(),capacity);
+            room[k]=Math.max(0,capacity-held);
         }
         var energy=r.enthalpy;
         // The cycle runs on the accepted set points with the unit's feed rate (W2): a requested one waits for its solve.
@@ -1917,6 +1938,12 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         for(int k=0;k<out.length;k++)out[k]=design*t.perFeed(k)+(with==null?0:Arrays.stream(with[k]).sum());
         return out;
     }
+    /**
+     * The buffer an outlet that holds {@code held} mol has: {@code buffer}, the table's in force, or the one it had {@code before} (null: none)
+     * while it still holds more than the table's. A receiver does not shrink when the column makes less of its product: what it
+     * holds leaves first, and only what comes on top of the old level fills it.
+     */
+    static double capacity(double buffer,@Nullable Double before,double held){return before!=null&&held>buffer?Math.max(before,buffer):buffer;}
     /** {@code moles} of water on the axis. */
     private double[] water(double moles) {
         var out=new double[weights.length];out[axis.indexOf(SplitTable.WATER)]=moles;
@@ -2057,6 +2084,13 @@ public final class ColumnOperation implements IslandCoordinator.Ports {
         double target=level.rate()*gain*level.molarMass();
         return target<LEAST_CYCLES*designFeedRate*level.molarMass()?0:target;
     }
+    /**
+     * {@link #inletTarget} the other way: the demanded rate, mol/s, at which an inlet's valve passes {@code asked} mol/s on an
+     * account that holds {@code held} mol. The gain's two bounds never act on it: a rate r passes 2 r − held/{@code aimSeconds},
+     * at most 2 r on an empty account and never under 0 for {@code asked} of 0 or more. A plan taken as the flow itself would
+     * reach the valve with its changes doubled.
+     */
+    static double inletPlan(double asked,double held,double aimSeconds){return (Math.max(0,asked)+held/aimSeconds)/2;}
     /**
      * An outlet's generator and valve (plan 4.3, LC): the account's moles booked through the slice start less the fence, at
      * the account's own enthalpy per mole as of the fence (L0 of batch 2026-11-17-column-cold-feed: a product leaves at the
