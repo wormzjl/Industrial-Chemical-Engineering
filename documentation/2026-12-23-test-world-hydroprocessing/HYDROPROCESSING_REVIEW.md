@@ -437,19 +437,32 @@ with the purge shut, then back to 47.0. No oil for 600 ticks: down to 34.5 bar, 
 - **Built, a line that opens:** in the tag pass a junction with a `MINT` record holds, per mole of each carrier, the mean of what arrives; the record books it.
 - **Built, a line that is built** (`TagTransport.minted`): the flows of the mint's balance pass once through the new junctions, each filled by what arrives. A
   junction no balanced flow reaches (a line at rest, a set that did not converge) holds what it is joined to, hop by hop. A placeholder keeps the defaults; nothing is booked (D46).
-- **U-300's loop, once each (measured).** The jumps fell on the ticks its islands were replaced; what replaces them was not traced:
+- **What replaced the islands (measured on a logged run):** the check's four supply switches, and R-301's inlet pressure step
+  (`ReactorOperation.submitSteps`), six times in the run, in the start and after an upset, never in steady running. The jumps at 36,487 and 43,987 are likely
+  such steps; those runs did not log edits. Each one replaces the four islands round the reactor to change the pressure of its inlet ports. Open: give it at dispatch.
+- **U-300's loop (measured).** At the jump of tick 43,987 D-301's 8.9 t went from 11.7 to 285 ppm, at most 2.4 kg of sulfur, and the lines rose by 0.47 kg:
 
 | D-301's sulfur, highest, ppm | Before | Now |
 |---|---|---|
-| After the feed's outage | 742 and 941 (two runs) | 41 |
-| After the wash water's outage | 455 and 454 | 2.5 |
-| The run's end | passed, and failed on 34 ppm | passed |
+| After the feed's outage, the feed back over some 100 ticks, the bed at 120 to 168 °C | 650 | 44 and 32 |
+| The same, the feed back at its full 22.4 kg/s at once, the bed at 108 to 159 °C | 751 | 319 |
+| After the wash water's outage (nothing slips through the reactor) | 455 and 454 | 2.5 and 2.8 |
+| The run's end | passed, and failed on 34 ppm | passed, three times |
+
+  What is left after the feed's outage is the reactor's own: it passes oil at 250 to 550 ppm in the first case and at up to 4,045 ppm in the second (3,678
+  before), on a bed still too cold to treat it. Which of the two a run takes hangs on its timing (candidate, not traced).
 
 - `TagTransportTest`: a line fed by a clean and a default crude holds their mean and a step changes nothing; a line at rest holds its supply's contents.
   `ConvertersTest`'s tank stays at 90 mg/kg: its supply states no contents until the converter starts.
-- **Open: `BoilerCutTest`, one overdrawn account on a load by `FACTS`** (67 g of blowdown, booked as `MINT`). A cycle that makes no blowdown records no credit, so
-  the line's plan keeps the last one's 0.032 kg/s; a certified line replays it past what the account holds (measured). Before, the same cycle ended at 9e-9 kg. Proposed:
-  `LoggedUnitCut.outletRate` reads a cycle without a credit as one that made nothing.
+- **An edit on a running line:** `RanPlans` hands the mint each port's fluid as it last ran, its contents with it. `MintedContentsTest`: a valve's set changed on a line
+  of oil at 0.2 ppm leaves every fitting at 0.2 ppm; a second supply at 1 ppm joined to it, the mean by flow. `RanPlansTest`: a port's contents.
+- **A blowdown account overdrawn by 67 g after a load, fixed** (`BoilerCutTest`; the contents only brought it out). A cycle that makes no blowdown records no
+  credit, and the line's plan kept the last one's 0.032 kg/s; a certified line replayed it past what the account held (measured). Before, the same cycle ended at
+  9e-9 kg. Now a last cycle without a credit made nothing, and the outlet gives half its account a cycle (`LoggedUnitCut.lastCredit`, every cut unit's).
+- **An outlet that gives nothing, fixed:** its plan carried the port's fluid without its contents, so a resting reactor's port stood on its oil with the default
+  sulfur, for the next edit to fill the lines from (`PortAccounts.idle`; read, then `RanPlansTest`). U-300's run is the same to the last digit with and without it.
+- Picks since `15b8225b1`: 3 failed: `CoupledSetsTest`; `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`, which fails on the batch branch's own code
+  (`208f057ea`) too; `DesalterOperationTest`, which asked for the credit of a cycle still to come, corrected.
 
 ### Fault 19, fixed: steam with a trace of oil
 - **Found (measured):** near the dew point the flash's vapour slot falls on the liquid root and the steam is missed; a rounding cycle never ends. The trace flush
