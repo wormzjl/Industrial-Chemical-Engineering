@@ -4,7 +4,7 @@ Purpose: a new world type, the reaction test world, with three hydroprocessing u
 desulfurisation, residue demetallation and desulfurisation, and two-stage hydrocracking of vacuum gas oil. Tested as modules first,
 the reactor alone, then whole units, then built into the world. The column test world stays as it is.
 
-Status: in progress since 2026-12-23. The owner approved the plan: "Start, and keep all in the reactor test world (not 3 worlds)". One world type holds the
+Status: in progress since 2026-12-23; everything is built, the last game runs and the final lane are left (2026-12-25). The owner approved the plan: "Start, and keep all in the reactor test world (not 3 worlds)". One world type holds the
 three units.
 
 Lane: thermodynamics (`DryCore`), column solver (`V3ColumnCalculator`), flowsheet, plant and test world; the fluid step if the performance package
@@ -16,11 +16,6 @@ needs it. Class: DEFECT for the seven faults, new content for the rest.
   their order, my choices open to veto.
 - [HYDROPROCESSING_REVIEW.md](HYDROPROCESSING_REVIEW.md): what each merged package did, measured, moved and left open.
 - [HYDROPROCESSING_SHEETS.md](HYDROPROCESSING_SHEETS.md): the process simulator's sheets of the three units, the catalyst designs, the sizes.
-
-## Waits for main
-
-- `claude/desalter-rest` rewrites the ports of cut units (`LoggedUnitCut`, `ReactorCut`, `PassiveStepSolver`). When it is on main: merge main here, run R-301's
-  test and the gas loop again, and add the test that a steady reactor keeps the same bytes at tick 6,000 and 18,000 (written in P3a, `tmp/hydroprocessing-plan/waiting/hydro-kept-bytes.patch`).
 
 ## For the owner, nothing waits on these
 
