@@ -6751,7 +6751,7 @@
   "message.icheme.reaction_test.u500": "Hydrocracker U-500",
   "message.icheme.reaction_test.started": "%s: started.",
   "message.icheme.reaction_test.stopped": "%s: the start stopped at %s. See the log.",
-  "message.icheme.reaction_test.closed": "Reaction test plant: the world closed during the start; finish it by hand. See the log.",
+  "message.icheme.reaction_test.unfinished": "%s: the start did not reach its end. Finish it by hand; see the log.",
   "pollution.icheme.meter.ground": "Ground of chunk %1$s, %2$s: %3$s (%4$s)",
   "pollution.icheme.meter.ground_ph": "  Soil water pH %1$s",
   "gui.icheme.equipment_constructor.turbine_exhaust.route": "Exhaust route",
