@@ -152,7 +152,7 @@ public final class DcsColumns {
         if (pending) return Palette.TEXT;
         var s = status.toUpperCase(Locale.ROOT);
         if (s.isBlank() || s.equals("WAITING") || s.equals("OFF")) return Palette.MUTED;
-        if (s.equals("CONTROLLING") || s.equals("OPEN") || s.equals("CLOSED")) return Palette.TEAL;
+        if (s.equals("CONTROLLING") || s.equals("OPEN") || s.equals("CLOSED") || s.equals("SETTLING")) return Palette.TEAL;
         if (s.startsWith("HELD") || s.equals("OUTPUT RESERVED") || s.equals("HAND") || s.startsWith("HAND ")) return Palette.WARN;
         return Palette.RED;
     }

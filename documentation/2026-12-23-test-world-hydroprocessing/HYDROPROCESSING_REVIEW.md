@@ -1187,6 +1187,26 @@ The 1,153 lines `affected.mjs select` named since `7220b43a2` (one of 1,154, a t
 - Picks since `208f057ea`: 2,673 tests, 2 failed, both red before it (`CoupledSetsTest.anIdleSetLeavesTheOthersTheirRoot`, `CondensingSteamTest.steamMeetsColdWaterAboveAnEmptyDrum`).
 - **Left:** the networks between two dividers stay as large as they are built; U-500's largest has 90 nodes.
 
+## Fault 28, fixed: a loop on a late or slow process settles
+- **Expected:** a controller that moves a valve waits until the temperature behind an exchanger has answered, then moves again by what is still missing. It rests
+  on its target after a handful of moves.
+- **What the code did:** `SearchLaw` took each reading as the full answer to its last move. Behind an exchanger (its two sides are two networks) the answer comes two
+  scans later, so the law read its own older moves as the gain and swung: U-400's feed 2 between 248 and 320 °C round 274 °C.
+- **Built:** the law knows the gain and the quiet time (how long a move takes to show). The first answer that comes at once and fits the gain is trusted, so
+  a process without delay is held as before (on target at the third scan; the old tests' numbers stand). Any other answer shows a slow process: from then on the
+  law looks after one, two and four quiet times, moves when the reading has settled, and counts what is still to come. No tuning, no transcendental math. 11 saved
+  numbers a loop for 3.
+- **How it was chosen:** three designs and their mix on a bench of 25 plants and on random ones (dead time to 5 scans, lags, curved and saturating plants, levels, stale
+  readings, load steps, ripple). Legs that settle: 6.0 % before, 99.6 % now (six sets of 600 plants); median 52 scans, 8 moves, 0.1 moves per 100 scans at rest.
+- **Limits:** a load that swings with a period near the loop's own keeps it moving (over 6 % of the range in 26 % of such runs). An action left on AUTO needs
+  longer on a slow loop, as it learns the direction first; on a plant whose reading does not move at all it stays at a limit.
+- **Status:** SETTLING while it waits (shown as a normal state); a box on it is scanned at each cadence, else a plant at rest would leave a loop short of its target.
+- **Saves:** a loop saved with three numbers loads: its output stands and the gain is learned again. The control store's number stays 7.
+- **Tests:** `SearchLawTest` (12, five new: a late process settles, rests, takes a load step and a new target; a target out of reach; new limits; a new action; AUTO),
+  `ProgramRunTest.aHoldSavedWithThreeCellsKeepsItsOutput`, `ControlDueTest`. The Java and the bench's law give the same 60,000 outputs bit for bit.
+- **Picks** since `39bfb9c19` (without the two language classes): 1,741 tests, 2 failed, both red before it (`CoupledSetsTest`, `CondensingSteamTest`).
+- **To do:** U-400's quench loops back on their full range, and the yard's cascade (`control-example-5`), both in the game.
+
 ## P5. U-400's plant in the game (first item: it stands, joins and is cabled)
 
 **The rig stands and joins. On the committed engine its first start holds for good (fault 20, an engine fault); on a scratch form of the balance the loop starts up to all of the oil; the whole unit is stopped by faults 21 and 22.** Every run below marked *scratch* has a form of fault 20's fix that is not in this branch.

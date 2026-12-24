@@ -67,7 +67,7 @@ class ProgramRunTest {
         final List<ControlSettings> natives = new ArrayList<>();
         boolean coupled = true;
         /** The engine's law: the target as a mass flow (no series correction). */
-        Scan.Regulator law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.MASS_FLOW));
+        Scan.Regulator law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.MASS_FLOW));
 
         Fake() {
             devices.put(VALVE, pipe(VALVE, LAW));
@@ -440,7 +440,26 @@ class ProgramRunTest {
         var box = search(330, 0, 2);
         box.read(HEAT, 300, 0);
         box.scan();
-        assertArrayEquals(new double[] {1, Double.NaN, 300}, ProgramRun.cells(box.facts, box.memory).get("hold"));
+        var cells = ProgramRun.cells(box.facts, box.memory).get("hold");
+        assertEquals(1, cells[0], "its output");
+        assertEquals(300, cells[2], "the reading it stood on");
+    }
+
+    /** A hold saved with the three cells it kept before 2026-12-24 loads, and its output stands. */
+    @Test
+    void aHoldSavedWithThreeCellsKeepsItsOutput() {
+        var box = search(330, 0, 2);
+        var saved = box.facts.saveCells(Map.of("hold", new double[] {1.3, 1.2, 326}));
+        var cells = ProgramFacts.loadCells(box.facts, saved);
+        assertEquals(new Block.Hold("h", 0, 1, Block.Hold.Action.AUTO, Dimension.NUMBER).initialCells().length, cells.get("hold").length);
+        box.memory = ProgramRun.memory(cells, Scan.Memory.EMPTY);
+        box.read(HEAT, 330, 0);
+        box.scan();
+        assertEquals(1.3, ProgramRun.cells(box.facts, box.memory).get("hold")[0], "on its target it stays");
+        box.read(HEAT, 326, 0);
+        box.scan();
+        assertEquals(1.4, ProgramRun.cells(box.facts, box.memory).get("hold")[0], 1e-12, "off it, a step from where it stood");
+        assertThrows(IllegalArgumentException.class, () -> ProgramFacts.loadCells(box.facts, box.facts.saveCells(Map.of("hold", new double[] {1, 2}))));
     }
 
     // ---- (i) a tag the simple form does not regulate is held by the search law (brief 6) --------------------------------------
@@ -520,7 +539,7 @@ class ProgramRunTest {
                 new Wire("set", 0, "main", 1), new Wire("hold", 0, select.id(), 0), new Wire("main", 0, select.id(), 1),
                 new Wire(select.id(), 0, "out", 0));
         var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL, HEAT);
-        box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
         box.read(LEVEL, .5, 21);
         box.read(HEAT, 320, 0);
         return box;
@@ -561,7 +580,7 @@ class ProgramRunTest {
                 new Block.Handle("out", MASS.id(), Block.Handle.Fail.HOLD, 0));
         var wires = List.of(new Wire("level", 0, "hold", 0), new Wire("low", 0, "hold", 1), new Wire("hold", 0, "out", 0));
         var box = new Box(facts(blocks, wires, Map.of("out", MASS)), LEVEL);
-        box.plant.law = (block, pv, sp, cells) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
+        box.plant.law = (block, pv, sp, cells, seconds) -> Scan.Regulated.of(Signal.of(DRAIN, Dimension.VOLUME_FLOW));
         box.plant.density = HOT_WATER;
         box.read(LEVEL, .5, 21);
         var result = box.scan();

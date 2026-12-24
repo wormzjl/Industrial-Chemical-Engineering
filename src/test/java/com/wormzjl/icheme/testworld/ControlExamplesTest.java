@@ -97,7 +97,7 @@ final class ControlExamplesTest {
 
             @Override
             public Scan.Regulator regulator() {
-                return (block, pv, sp, cells) -> {
+                return (block, pv, sp, cells, seconds) -> {
                     asked[0] = sp.value();
                     return Scan.Regulated.of(sp);
                 };

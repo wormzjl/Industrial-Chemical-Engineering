@@ -144,7 +144,7 @@ class ControlDueTest {
     @Test
     void aBoxWhoseLastStatusWasNotAPlainDecisionIsOnTheHeartbeat() {
         var box = loop(1, FLOW, VALVE, true);
-        for (var status : List.of("NO DATA LINK", "NO SIGNAL", "CONTROLLING · LAST SETPOINT", "OUTPUT CONFLICT"))
+        for (var status : List.of("NO DATA LINK", "NO SIGNAL", "CONTROLLING · LAST SETPOINT", "OUTPUT CONFLICT", com.wormzjl.icheme.science.control.SearchLaw.SETTLING))
             assertTrue(ControlDue.heartbeat(box, INPUTS, status, PLANT), status);
         assertTrue(ControlDue.heartbeat(box, INPUTS, null, PLANT), "no status yet");
     }

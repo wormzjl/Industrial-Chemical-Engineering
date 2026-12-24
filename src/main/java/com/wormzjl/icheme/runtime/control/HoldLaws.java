@@ -68,7 +68,7 @@ final class HoldLaws implements Scan.Regulator {
     }
 
     @Override
-    public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells) {
+    public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
         return switch (output.kind()) {
             // Native outlet control already solves bypass/fans/firing against the finite heat curves.
             case HEAT_OUTLET -> Scan.Regulated.of(Signal.of(sp.value(), Dimension.TEMPERATURE));

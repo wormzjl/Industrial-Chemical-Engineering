@@ -305,7 +305,7 @@ class ScanTest {
         var inputs = new Scan.Inputs() {
             public Signal tag(UUID tag, Dimension asked) { return n(1, Dimension.LEVEL); }
             public Scan.Regulator regulator() {
-                return (block, pv, sp, cells) -> {
+                return (block, pv, sp, cells, seconds) -> {
                     seen[0] = pv.value();
                     seen[1] = sp.value();
                     seen[2] = cells.length;
@@ -316,7 +316,7 @@ class ScanTest {
         };
         answer[0] = Scan.Regulated.of(n(4, Dimension.MASS_FLOW));
         var written = Scan.run(compiled, inputs, Scan.Memory.EMPTY, 1);
-        assertArrayEquals(new double[] {1, 2, 3}, seen);
+        assertArrayEquals(new double[] {1, 2, SearchLaw.CELLS}, seen);
         assertEquals(Map.of(HANDLE, n(4, Dimension.MASS_FLOW)), written.handles());
         assertNull(written.status());
         assertEquals(7, written.memory().cells("hold")[0], "the regulator's cells are the next memory");

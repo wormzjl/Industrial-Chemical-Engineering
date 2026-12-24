@@ -279,11 +279,11 @@ final class ProgramRun {
             String refusal;
 
             @Override
-            public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells) {
+            public Scan.Regulated hold(Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
                 var off = shut.get(block.id());
                 if (off != null) return Scan.Regulated.refusal(off, block.out());
                 var pair = pairs.get(block.id());
-                var answer = pair == null ? SearchLaw.LAW.hold(block, pv, sp, cells) : nativeHold(plant, panel, pair, block, pv, sp, cells);
+                var answer = pair == null ? SearchLaw.LAW.hold(block, pv, sp, cells, seconds) : nativeHold(plant, panel, pair, block, pv, sp, cells, seconds);
                 if (answer.refused() && refusal == null) refusal = answer.status();
                 return answer;
             }
@@ -458,7 +458,7 @@ final class ProgramRun {
      * coupling; a column loop's sensor is a flow or a level), then the engine's law on the settings the pair stands for, with
      * the sp's value as the target ({@link #INVALID_SETTINGS} where the record refuses it).
      */
-    private static Scan.Regulated nativeHold(Plant plant, UUID panel, Pair pair, Block.Hold block, Signal pv, Signal sp, double[] cells) {
+    private static Scan.Regulated nativeHold(Plant plant, UUID panel, Pair pair, Block.Hold block, Signal pv, Signal sp, double[] cells, double seconds) {
         var sensor = pair.sensor();
         long host = pair.output().host();
         if (pair.device() == null && pair.column() == 0) {
@@ -481,7 +481,7 @@ final class ProgramRun {
             return Scan.Regulated.refusal(INVALID_SETTINGS, block.out());
         }
         var answer = plant.nativeLaw(key(panel, block.id()), settings, sensor, pair.reading(), pair.output(), pair.column())
-                .hold(block, pv, sp, cells);
+                .hold(block, pv, sp, cells, seconds);
         return pair.holdUnit() ? inHoldUnit(plant, host, block, answer) : answer;
     }
 
