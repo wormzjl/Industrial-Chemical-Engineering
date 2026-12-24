@@ -10,7 +10,7 @@ import java.util.*;
  * carry's tests {@link #shutoffMargin} and {@link #moverBounds}), the one statement of the transitions at a converged
  * point ({@link #nextMode}, with the band its tests read, {@link #shutoffBand}, and the head a closed mover must beat,
  * {@link #demand}), the pumps that return to their law with a flow valve that opens ({@link #lawBehindOpening}), the series rule of a pressure valve beside a flow regulator ({@link #regulatesInSeries},
- * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openStarved}, {@link #openFailedRegulators}). One per solver
+ * {@link #regulating}), and the changes a failed pass makes ({@link #cavitates}, {@link #openForLevel}, {@link #openStarved}, {@link #openFailedRegulators}). One per solver
  * ({@code PassiveStepSolver.devices}), built with it; it reads the solve constants, the suction readings and the movers'
  * laws through {@code solver} and holds no state of its own: the modes are the solve's (S-01, batch
  * 2026-11-13-codebase-review, D-S5: moved out of the solver with every body unchanged but its qualifiers, and two
@@ -183,6 +183,41 @@ final class DeviceModes {
             if(modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl()
                     &&InletPhase.starved(graph,edge,node->emptying!=null&&emptying[node])){modes.set(edge,FlowControl.Mode.VALVE_OPEN);changed=true;}
         return changed;
+    }
+    /**
+     * A failed pass whose modes state every flow into and out of a set of junctions (batch 2026-12-23-test-world-hydroprocessing,
+     * fault 24): the set is a pocket ({@link PassiveStepSolver#pockets}) between regulating flow valves, set-flow movers that give into it and shut connections, so its mass
+     * has no root unless the set flows balance, and nothing states its pressure. In the plant the pressure moves until a valve
+     * stands wide open: it falls where the outlets ask for more than the inlets bring, so an outlet opens, the one into the
+     * highest pressure; it rises where they ask for less, so an inlet opens, the one from the lowest. That valve passes what
+     * the others leave it, less than its set. {@code flows} are the failed iterate's: a regulating valve's its set flow, a mover's about its displacement.
+     * Whether a valve was opened.
+     */
+    static boolean openForLevel(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,double[] flows) {
+        int[] pocket=PassiveStepSolver.pockets(graph,modes,boundaryClosed,true);double[] net=new double[pocket.length],through=new double[pocket.length];
+        for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)||PassiveStepSolver.displaces(graph.pipes().get(edge),modes.get(edge),boundaryClosed[edge])) {
+            int from=pocket[graph.pipes().get(edge).first()],to=pocket[graph.pipes().get(edge).second()];if(from==to)continue;
+            if(from>=0){net[from]-=flows[edge];through[from]+=Math.abs(flows[edge]);}
+            if(to>=0){net[to]+=flows[edge];through[to]+=Math.abs(flows[edge]);}
+        }
+        boolean changed=false;
+        for(int set=0;set<net.length;set++) {
+            if(!(Math.abs(net[set])>LEVEL_BALANCE*through[set]))continue;
+            int opens=-1;double most=0;
+            for(int edge=0;edge<modes.size();edge++)if(regulatesFlow(graph,modes,boundaryClosed,edge)) {
+                var pipe=graph.pipes().get(edge);int from=pocket[pipe.first()],to=pocket[pipe.second()];
+                if(from==to||(net[set]<0?from:to)!=set)continue;
+                double pressure=net[set]<0?graph.reservoirs().get(pipe.second()).state().pressure():-graph.reservoirs().get(pipe.first()).state().pressure();
+                if(opens<0||pressure>most){opens=edge;most=pressure;}
+            }
+            if(opens>=0){modes.set(opens,FlowControl.Mode.VALVE_OPEN);changed=true;}
+        }
+        return changed;
+    }
+    /** The share of what passes a set of junctions below which its set flows balance: the tolerance a pass's rows converge to. */
+    private static final double LEVEL_BALANCE=PassiveStepSolver.NEWTON_TOLERANCE;
+    private static boolean regulatesFlow(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,int edge) {
+        return !boundaryClosed[edge]&&modes.get(edge)==FlowControl.Mode.VALVE_REGULATING&&graph.pipes().get(edge).control() instanceof FlowControl.Valve valve&&!valve.pressureControl();
     }
     /**
      * A failed pass's last change (batch 2026-11-16-review-plant-sizing, VALVE_HOLD_TRACE.md, option B): every flow valve

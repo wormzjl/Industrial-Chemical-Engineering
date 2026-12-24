@@ -722,6 +722,8 @@ public final class PassiveStepSolver {
             catch(SparseNewton.Nonconvergence failure) {
                 if(failure.lastVariables()==null)throw failure;
                 double[] trialFlows=Arrays.copyOfRange(failure.lastVariables(),equations.edgeOffset,equations.edgeOffset+graph.pipes().size());
+                // Junctions between regulating flow valves alone, whose set flows do not balance, have no root: one valve stands open.
+                if(DeviceModes.openForLevel(graph,modes,boundaryClosed,trialFlows)){if(flowValveSolve)SolverDiagnostics.count(SolverDiagnostics.valveFailureOpenings);continue;}
                 // Owner decisions D59 (4) and D14: a pump whose law pulled its suction below the vapour pressure of the liquid
                 // it draws cavitates; the pass is solved again with it on its suction limit.
                 if(devices.cavitates(equations,failure.lastVariables(),modes,boundaryClosed,tolerance))continue;
@@ -809,7 +811,9 @@ public final class PassiveStepSolver {
                 // What the first (suction) end draws at this flow: its bulk at a BULK end, the priority stream at a phase port.
                 var up=states.get(pipe.first());var suction=equations.drawn(i,0,equations.cachedTransport[pipe.first()],flows[i]);
                 var mode=modes.get(i);var next=mode;
-                if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0)illegalDirection=i;continue;}
+                // Of several, the one that carries most: a weak supply that swallows a header's flow draws its outlets backwards, and
+                // the closure taken stands for the step (batch 2026-12-23-test-world-hydroprocessing, fault 24).
+                if(!boundaryAllowed(graph,pipe,flows[i])&&Math.abs(flows[i])>1e-10){if(illegalDirection<0||Math.abs(flows[i])>Math.abs(flows[illegalDirection]))illegalDirection=i;continue;}
                 if(boundaryClosed[i])continue;
                 next=devices.nextMode(equations,x,i,mode,flows[i],heads[i],states,up,suction,tolerance);
                 // Owner decision of 2026-11-02 ("Lower target wins") in a series of a pressure valve and a flow regulator (batch
@@ -2556,6 +2560,10 @@ public final class PassiveStepSolver {
      * set point) and a pump on its suction limit (the vapour pressure, owner decision D59 (4)). A regulating flow valve's
      * row prescribes a flow. */
     private static boolean anchors(PassiveNetwork.Pipe pipe,FlowControl.Mode mode){return mode==FlowControl.Mode.VALVE_REGULATING&&!flowValve(pipe)||mode==FlowControl.Mode.PUMP_SUCTION_LIMIT;}
+    /** Whether {@code pipe} is a set-flow pump or compressor on its law: no machine on a curve, whose flow follows its rise. */
+    static boolean displaces(PassiveNetwork.Pipe pipe,FlowControl.Mode mode,boolean closed) {
+        return !closed&&mode==FlowControl.Mode.MOVER_LAW&&pipe.control() instanceof FlowControl.Mover&&!(pipe.control() instanceof FlowControl.Machine);
+    }
     /** Whether {@code pipe} is a configured valve on a flow target. */
     private static boolean flowValve(PassiveNetwork.Pipe pipe){return pipe.control() instanceof FlowControl.Valve valve&&!valve.bare()&&!valve.pressureControl();}
     static boolean closedEdge(FlowControl.Mode mode,boolean closed){return closed||mode==FlowControl.Mode.CLOSED||mode==FlowControl.Mode.INLET_WRONG_PHASE;}
@@ -2567,12 +2575,18 @@ public final class PassiveStepSolver {
      * algebraic, and nothing places a pocket's level: shifting every member's pressure together changes no row but those
      * of the connections on its boundary, all prescribed-flow rows with a free head or none.
      */
-    static int[] pockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed) {
+    static int[] pockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed){return pockets(graph,modes,boundaryClosed,false);}
+    /**
+     * {@link #pockets(PassiveNetwork, List, boolean[])}; with {@code displaced}, a set-flow mover on its law ({@link #displaces}) joins no
+     * pressures: it gives its discharge the flow its displacement takes at its suction's density, and so its suction a level.
+     */
+    static int[] pockets(PassiveNetwork graph,List<FlowControl.Mode> modes,boolean[] boundaryClosed,boolean displaced) {
         int nodes=graph.reservoirs().size();int[] parent=new int[nodes];for(int i=0;i<nodes;i++)parent[i]=i;
         boolean[] anchored=new boolean[nodes];
         for(int i=0;i<nodes;i++)anchored[i]=!graph.reservoirs().get(i).junction();
         for(int e=0;e<graph.pipes().size();e++) {
             var pipe=graph.pipes().get(e);var mode=modes.get(e);
+            if(displaced&&displaces(pipe,mode,boundaryClosed[e])){anchored[pipe.first()]=true;continue;}
             if(!boundaryClosed[e]&&anchors(pipe,mode))anchored[pipe.first()]=true;
             if(couples(mode,boundaryClosed[e])){int a=root(parent,pipe.first()),b=root(parent,pipe.second());if(a!=b)parent[Math.max(a,b)]=Math.min(a,b);}
         }
