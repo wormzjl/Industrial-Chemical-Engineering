@@ -1561,18 +1561,21 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
   inlets the last of the order opens first, the next only if that is not enough.
 - **After:** the 9 nodes solve in one step, none refused, at every speed from 0.007 to 0.4 m3/s. Test: `FlowControlTest.anInletThatAsksForMoreThanComesStandsOpen`.
 
-### Fault 24, open: an edit fills lines that ran at the wrong pressure
-Note, saves and probe: the batch's shared notes, `fault24/FAULT24.md`. The balance is being made to converge by another thread (owner, 2026-12-24).
-
 ### What the start changed
 - "The purifier's product line at pressure" is no longer waited for. The line holds nothing until K-501 draws; what the step read was a placeholder.
 - D-501 is not waited for cold while it fills: the filling heats its gas to 244 C by compression, and the surplus enters behind the drum. A new step after K-501's sweeps it with the loop's own washed flow.
 - The hydrogen to a reactor is counted by moles. K-501 takes a volume, and the start's gas (99.9 % hydrogen) weighs less than the running loop's: 1.069 kg/s where the check asked for 1.082.
 - A reactor's inlet is read at the fitting ahead of it. The port's own end is a boundary that holds nitrogen for show; the conversion of R-502 would have been read from that.
 - "Oil in D-502" counts D-501's filling as progress: D-501 takes some 10,000 ticks to its set at half the oil.
-- **The first oil is flushed at a low level.** It passes a bed that is still cold, so D-502 starts at 40 to 100 ppm of organic nitrogen. At 50 % the two drums hold 45 t and
-  at half the oil the nitrogen falls by a factor e in 17,000 ticks (measured); at 25 % in 5,000 to 6,400. So both stand at 25 % until the oil is clean, and go up to 50 % in steps of
-  2.5 % after the whole oil runs (`HydroUnitRig.levelSet`): a set raised at once would shut V-501 and starve P-502.
+- **D-501 and D-502 stand at 25 %, not at 50 %.** The first oil passes a cold bed and holds 40 to 170 ppm of organic nitrogen. At 50 % the two drums hold 45 t of it, and at half the oil it falls by a
+  factor e in 17,000 ticks (measured); at 25 % in 5,000 to 6,400. They stay there: raising them to 50 % after the start would only slow the next flush.
+- **The oil goes up in tenths** after half of it, each waited for until D-502 is under 5 ppm again. The whole at once (t27) took the charge from 316 to 226 °C and D-502 to 27 ppm.
+- **H-502's trip is armed last**, with the whole oil through.
+- **The bypassed exchangers are held by a valve in their own leg** (`HydroUnitRig.throttled`), the bypass stands open. The bypass lines were sized for the sheet's 0.6, 0.3 and 0.3 of the effluent; holding the
+  temperatures needs 0.83, 0.52 and 0.62. With the valves in the bypasses all three stood wide open (measured at the whole oil: 15.5 kg/s of 26 round E-501, feed 2 at 333 °C for 290). A wider line does not help E-503:
+  its bypass would need some 0.47 m (computed). E-503's bypass is 0.25 m for the sheet's 0.15.
+- **The trip reads its meter's sign.** H-502 went out some 200 ticks after the trip was armed, with 25 kg/s of clean oil running. A flowmeter counts along its pipe as it was laid; a stream the other way
+  reads below zero, and so below any low limit. `arm` now reads the sign and trips on the other side of zero.
 - **Each boot drains through one level valve**, as U-300's does: no batches, so no edits from them. XV-501, XV-503 and two controller boxes are gone. Both boots stand at 50.0 % on gas (measured).
 
 ### V-501's first oil
@@ -1581,24 +1584,23 @@ Note, saves and probe: the batch's shared notes, `fault24/FAULT24.md`. The balan
   their gas, R-501 ran on oil without hydrogen, and a bed reached 420 C.
 - With those fixes the same 0.2 s costs 1.28 million checks (8.2 before), and 4.8 s ends in 4.18 million (no answer in 20 before). Case: the shared notes, `fault21/let-down/NOTE.md`.
 
-### A compressor's discharge filled far under its receiver (fault 24; not mine; cured in U-500 by `e83fbe4bf`)
-P-501's start is an edit, and its fill put K-502's discharge line at 20 to 50 bar, where it ran at 145; the first job from there passed 45 s. With `e83fbe4bf` the first 0.2 s takes one step, 589,518 checks.
-Small case: a source at 137.8 bar, a compressor on a set flow, plain lines, a port. Still wrong there: a port at 145 bar with one line or more, and one at 139 with two; each takes its first step in one.
-Case: the shared notes, `fault24/discharge/NOTE.md`.
+### An exchanger's lines filled cold at every edit, fixed (`RanPlans`)
+- **Expected:** P-501 raised by a fifth cools the charge by 5 to 15 K, and the exchanger takes it back.
+- **Measured:** E-501's oil leaves at 313 °C before the edit and at 39 °C after it, with 251 °C oil going in. It is washed out over 400 ticks. The charge falls from 315 to 244 °C, R-501's beds to 255 °C, and
+  D-502 goes from 4.2 to 17.4 ppm of organic nitrogen. The heat missing is some 540 MJ.
+- **Cause (measured):** a compile builds an exchanger's side with its wall at 25 °C. The balance that fills the fittings of a rebuilt network read that wall. From the second slice on, the wall was right again.
+- **Built:** the fill reads each side on its last wall and bypass, without the heat it was giving back; a coil or a cooler on what it was last given. The side also starts from its last wall. A side whose facts the
+  edit changes keeps only its wall. This is what fault 36's "keeps its last wall" needs after a rebuild.
+- **After:** through the same edit the charge stays at 310 °C or above; the flush ends at tick 30,919 for 36,287. Test: `RanPlansTest.theLineBehindAnExchangerStaysHot`.
+- **Candidate, not checked:** U-400's dip of feed 2 at a rise of its oil (a bed at 438 °C; fault 45) has the same shape.
 
-### A unit's outlet stops when a new compound first reaches it (open, not mine)
-- **Expected:** R-501's first light compounds reach D-501's gas, X-501 passes on, and K-501 notices nothing.
-- **Measured, tick by tick:** both of X-501's outlets give 0.000 kg/s from tick 10,918 to 10,920, with 119 kg in the account. K-501's suction falls from 128 to 45 bar and its flow to 0. Its drive goes from 412 to 1,108 rpm
-  to get its set flow back, asks 4,017 kW, and empties its motor's store: "NO POWER". X-501's feed closes and opens again twofold a cycle from 0.01 kg/s; R-501 is on oil without hydrogen, and a bed reaches 423 to 436 C.
-- **Cause (read):** `UnitCut.give` gives an idle plan while the network's list lacks a compound, and the list grows only after the cycle that credits it. It holds for every unit on `UnitCut`.
-- **Small case:** a purifier on hydrogen at 2.0 kg/s, then 100 ppm of propane: 0.000 kg/s for two ticks, the line from 128 to 47 bar.
-- **Tried on scratch:** the port gives what its network lists and the rest waits in the account. No stop in the small case; in U-500 K-501 runs through the first oil at 0.2191 m3/s and D-501 at 131.01 bar.
-- Case: the shared notes, `new-compound/NOTE.md`. Not the cause, though it looked so at first: X-501's feed limit, 0.5 bar under D-501's purge. Its account holds three cycles of gas and carries the dip.
-
-### A fill that stopped the server (not mine)
-A flash that does not converge inside the fill of an edit is caught by nothing, and the server exits: twice in four runs, at K-502's step from 1/4 to 1/2. The point is 32 mol of nitrogen and 5.6 mol of
-water at 13.5 K and 131 bar; no line here holds nitrogen, a placeholder shows it. Not seen in three runs with faults 23, 24, 29 and 34 fixed; the call still stands outside the `try`.
-Case: the shared notes, `fill-crash/NOTE.md`.
+### Faults this start found in the engine, fixed by other threads
+- **Fault 51:** with R-501's first oil both of X-501's outlets gave 0.000 kg/s for two ticks, with 119 kg in the account. K-501's suction fell from 128 to 45 bar; its drive ran up to 1,108 rpm, asked 4,017 kW and
+  emptied its motor's store. R-501 stood on oil without hydrogen for some 800 ticks, a bed at 423 to 436 °C.
+- **Fault 24's rest:** P-501's start put K-502's discharge at 20 to 50 bar for 145; the first job from there passed the solve limit.
+- **Fault 33:** V-501's first oil into the empty D-502.
+- **The fill that stopped the server** at the wash water's step.
+- With all of them merged (`f6ca14129`) the start passes R-501's first oil with no scratch change: no network held, D-501 at 131.01 bar, K-501 on its set flow.
 
 ## P7. The reaction test world
 

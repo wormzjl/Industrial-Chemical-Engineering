@@ -956,14 +956,14 @@ public final class ControlExamples {
         return new ProgramDraft(true, nodes, wires);
     }
 
-    /** A trip on one shutoff valve: a flow under {@code low}, kg/s, while {@code armed}, shuts it, and it stays shut until the switch goes off; the switch off, it stands open. */
+    /** A trip on one shutoff valve: a flow under {@code low}, kg/s, while {@code armed}, shuts it, and it stays shut until the switch goes off; the switch off, it stands open. A {@code low} below zero is for a meter whose stream reads below zero. */
     static ProgramDraft trip(UUID flow, long valve, double low, boolean armed) {
         var out = ControlOutput.of(valve, ControlOutput.Kind.VALVE_SWITCH);
         var nodes = List.of(
                 new ProgramDraft.Node(new Block.Tag("flow", flow, Dimension.MASS_FLOW), 0, 0, null),
                 new ProgramDraft.Node(new Block.Constant("low", Dimension.MASS_FLOW, low), 0, 40, null),
                 new ProgramDraft.Node(new Block.Toggle("armed", armed), 0, 90, null),
-                new ProgramDraft.Node(new Block.Compare("below", Block.Compare.Mode.BELOW, 0, false), 120, 0, null),
+                new ProgramDraft.Node(new Block.Compare("below", low < 0 ? Block.Compare.Mode.ABOVE : Block.Compare.Mode.BELOW, 0, false), 120, 0, null),
                 new ProgramDraft.Node(new Block.Not("off"), 120, 90, null),
                 new ProgramDraft.Node(new Block.Latch("tripped"), 230, 30, null),
                 new ProgramDraft.Node(new Block.Not("run"), 340, 30, null),
