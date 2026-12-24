@@ -398,12 +398,12 @@ public final class HydroCrackerRig extends HydroUnitRig {
      */
     static final double FEED_VOLUME = .03393, OIL_VOLUME = .03344, TREATER_VOLUME = .2191, CRACKER_VOLUME = .3121;
     /**
-     * The most each exchanger's valve is asked for, kg/s: a third more than its exchanger needs on aged catalyst, and no more than the open valve passes at half the
-     * oil. A loop that may ask for more than comes gets no answer to its moves and stays where it is.
+     * The most each exchanger's valve is asked for, kg/s: a little over the most its exchanger needs, fresh or aged, clean or fouled (4.6, 14.9 and 15.1). A loop
+     * that may ask for far more than the open valve passes gets no answer to its moves and stays where it is.
      */
-    static final double FEED_HEAT_MOST = 6, LETDOWN_HEAT_MOST = 18, OIL_HEAT_MOST = 13;
+    static final double FEED_HEAT_MOST = 6, LETDOWN_HEAT_MOST = 18, OIL_HEAT_MOST = 16;
     /** E-503's bypass, m, for the sheet's 0.15: it takes 0.62 of the effluent, and at 0.15 m an open one took 0.09. */
-    static final double OIL_BYPASS_BORE = .25;
+    static final double OIL_BYPASS_BORE = .2;
     /** The purge's bore, m, over the sheet's 0.05: the start sweeps hot gas through it, as in U-400. The start-up oil's and the column heater's feed's. */
     static final double PURGE_BORE = .1, START_UP_BORE = .15, PRODUCT_BORE = .15;
     /** The two wash waters' sets and the clean oil, kg/s, as the sheet has them. */

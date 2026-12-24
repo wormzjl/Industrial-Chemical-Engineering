@@ -115,7 +115,7 @@ class RanPlansTest {
         return new PassiveNetwork(nodes, List.of(pipe(1, 0, 1, new FlowControl.Passive()), pipe(2, 1, 2, new FlowControl.Passive()).withHeat(new HeatSide(400, HeatCurve.Films.DEFAULT, cells, 0, 0, 99, 1)), pipe(3, 2, 3, valve(valve))));
     }
 
-    /** The compile's wall stands at the air's 25 °C. An edit of the flow fills the line behind the side as the wall it ran on heats it, not cold, and the side starts from that wall. */
+    /** The compile's wall stands at the air's 25 °C. An edit of the flow fills the line behind the side as the wall it ran on heats it, not cold. */
     @Test
     void theLineBehindAnExchangerStaysHot() {
         var ran = heated(1, 420);
@@ -124,7 +124,6 @@ class RanPlansTest {
         System.out.println("RAN_PLANS behind the side " + hot + " K, at the old flow " + before);
         assertTrue(before > 400, "the side heats its water: " + before);
         assertEquals(before, hot, 5, "a fifth more water leaves a little colder");
-        assertEquals(420, ((HeatSide) minted.pipes().get(1).heat()).wallTemperature(0), "its last wall");
         var fresh = RanPlans.mint(heated(1.2, 298.15), MODEL, List.of(), Set.of());
         assertTrue(fresh.reservoirs().get(2).state().temperature() < 314, "a side that never ran heats nothing");
     }

@@ -1623,7 +1623,8 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 - **H-502's trip is armed last**, with the whole oil through.
 - **The bypassed exchangers are held by a valve in their own leg** (`HydroUnitRig.throttled`), the bypass stands open. The bypass lines were sized for the sheet's 0.6, 0.3 and 0.3 of the effluent; holding the
   temperatures needs 0.83, 0.52 and 0.62. With the valves in the bypasses all three stood wide open (measured at the whole oil: 15.5 kg/s of 26 round E-501, feed 2 at 333 °C for 290). A wider line does not help E-503:
-  its bypass would need some 0.47 m (computed). E-503's bypass is 0.25 m for the sheet's 0.15.
+  its bypass would need some 0.47 m (computed). E-503's bypass is 0.2 m for the sheet's 0.15. **A loop's range ends a little over what its exchanger needs:** asked for up to 28 kg/s where the open valve
+  passes 6, E-501's loop got no answer to its moves and stood still for 20,000 ticks at 313 °C for 290 (measured).
 - **The trip reads its meter's sign.** H-502 went out some 200 ticks after the trip was armed, with 25 kg/s of clean oil running. A flowmeter counts along its pipe as it was laid; a stream the other way
   reads below zero, and so below any low limit. `arm` now reads the sign and trips on the other side of zero.
 - **Each boot drains through one level valve**, as U-300's does: no batches, so no edits from them. XV-501, XV-503 and two controller boxes are gone. Both boots stand at 50.0 % on gas (measured).
@@ -1639,10 +1640,10 @@ It does not swing, with D-503 found 4 bar low either, nor with the estimates wro
 - **Measured:** E-501's oil leaves at 313 °C before the edit and at 39 °C after it, with 251 °C oil going in. It is washed out over 400 ticks. The charge falls from 315 to 244 °C, R-501's beds to 255 °C, and
   D-502 goes from 4.2 to 17.4 ppm of organic nitrogen. The heat missing is some 540 MJ.
 - **Cause (measured):** a compile builds an exchanger's side with its wall at 25 °C. The balance that fills the fittings of a rebuilt network read that wall. From the second slice on, the wall was right again.
-- **Built:** the fill reads each side on its last wall and bypass, without the heat it was giving back; a coil or a cooler on what it was last given. The side also starts from its last wall. A side whose facts the
-  edit changes keeps only its wall. This is what fault 36's "keeps its last wall" needs after a rebuild.
+- **Built:** the fill reads each side on its last wall and bypass, without the heat it was giving back; a coil or a cooler on what it was last given. A side whose facts the
+  edit changes keeps only its wall. The rebuilt side's own first wall is `c3af84b6b`'s (fault 36), found on U-400 at the same time.
 - **After:** through the same edit the charge stays at 310 °C or above; the flush ends at tick 30,919 for 36,287. Test: `RanPlansTest.theLineBehindAnExchangerStaysHot`.
-- **Candidate, not checked:** U-400's dip of feed 2 at a rise of its oil (a bed at 438 °C; fault 45) has the same shape.
+- **On U-400 too** (measured there, `c3af84b6b`): its feed left the exchanger at 85 °C for 274 after each edited set.
 
 ### Faults this start found in the engine, fixed by other threads
 - **Fault 51:** with R-501's first oil both of X-501's outlets gave 0.000 kg/s for two ticks, with 119 kg in the account. K-501's suction fell from 128 to 45 bar; its drive ran up to 1,108 rpm, asked 4,017 kW and

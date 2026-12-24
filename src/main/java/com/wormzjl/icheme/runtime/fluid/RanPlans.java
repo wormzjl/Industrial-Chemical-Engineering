@@ -24,8 +24,8 @@ import java.util.Set;
  * alone, as they last ran; of a device it does change, only the flow the engine sets. A compiled exchanger side has its wall at
  * the air's temperature: filled on that, every line behind an exchanger stood cold after any edit, a tonne of feed at 39 °C for
  * 313. So a side is read on its last wall, a coil or a cooler on what it was last given. The compiled graph keeps its own
- * boundaries and laws; its junctions come back filled, and each side with its last wall to start from. A device the edit
- * touches, or one that never ran, starts as the facts state it, as before.
+ * boundaries and laws; only its junctions come back filled ({@link ExchangerCoupling#withLastWalls} gives a side the wall its
+ * first slice starts from). A device the edit touches, or one that never ran, starts as the facts state it, as before.
  */
 final class RanPlans {
     private RanPlans() {
@@ -40,14 +40,9 @@ final class RanPlans {
         var seen = asRan(built, own, originals, edited);
         var minted = PassiveNetwork.mintJunctions(seen, own);
         if (seen == built) return minted;
-        var pipes = new ArrayList<PassiveNetwork.Pipe>(built.pipes().size());
-        for (int e = 0; e < built.pipes().size(); e++) {
-            var pipe = built.pipes().get(e);
-            pipes.add(pipe.heat() instanceof HeatSide side && seen.pipes().get(e).heat() instanceof HeatSide ran && ran != side ? pipe.withHeat(side.withInputs(ran.wall(), ran.bypass(), 0)) : pipe);
-        }
         var nodes = new ArrayList<PassiveNetwork.Reservoir>(built.reservoirs().size());
         for (int i = 0; i < built.reservoirs().size(); i++) nodes.add((built.reservoirs().get(i).junction() ? minted : built).reservoirs().get(i));
-        return new PassiveNetwork(nodes, pipes, built.scheduledTransfers());
+        return new PassiveNetwork(nodes, built.pipes(), built.scheduledTransfers());
     }
 
     /** {@code built} as {@code originals} last ran it; {@code built} itself where nothing of it ran on another law. */
