@@ -468,6 +468,41 @@ class ExchangerCouplingTest {
         assertEquals(0,cold.law.bypass());
         assertLedger(rig,0,"direct passage across a hot inlet step");
     }
+    /**
+     * An edit rebuilds a network with its laws as the registry makes them, the wall at the air's temperature, and with no flow known
+     * (fault 36 of batch 2026-12-23-test-world-hydroprocessing). A player who adds a line sees no change at the exchanger: both outlets
+     * stand after the first slices as before. U-400's feed left its exchanger at 85 °C for 274 after each edited set point.
+     */
+    @Test void anEditOfBothNetworksLeavesTheOutletsWhereTheyStood() {
+        var rig=waterPair(100,100,CertificatePolicy.disabled());rig.run(600);
+        var hot=seen(rig.island(rig.hotIsland),HOT);var cold=seen(rig.island(rig.coldIsland),COLD);
+        assertTrue(cold.out.temperature()>cold.in.temperature()+5,"the exchanger works");
+        for(long id:new long[]{rig.hotIsland,rig.coldIsland})edited(rig,id);
+        for(int slice=1;slice<=20;slice++) {
+            rig.ticks(1);
+            assertEquals(hot.out.temperature(),seen(rig.island(rig.hotIsland),HOT).out.temperature(),1,"the hot outlet, tick "+slice);
+            assertEquals(cold.out.temperature(),seen(rig.island(rig.coldIsland),COLD).out.temperature(),1,"the cold outlet, tick "+slice);
+        }
+        rig.run(300);
+        assertSteady(rig,.05,"after the edit");
+        assertLedger(rig,0,"after the edit");
+    }
+    /** Island {@code id} built anew at its committed tick with a line of its own beside it and every exchanger side's law as made. */
+    private void edited(Rig rig,long id) {
+        var island=rig.coordinator.snapshot(id);var event=UUID.randomUUID();long tick=island.clock().committedTick();
+        rig.coordinator.fence(event,tick,Set.of(id));
+        var nodes=new ArrayList<>(island.graph().reservoirs());int n=nodes.size();
+        nodes.add(source(900+2*id,water(300,150_000)));nodes.add(sink(901+2*id,150_000));
+        var pipes=new ArrayList<PassiveNetwork.Pipe>();
+        for(var pipe:island.graph().pipes()) {
+            if(!(pipe.heat() instanceof HeatSide law)){pipes.add(pipe);continue;}
+            var wall=new double[law.cells()];Arrays.fill(wall,com.wormzjl.icheme.science.equipment.HeatSides.AIR_TEMPERATURE);
+            pipes.add(pipe.withHeat(law.withInputs(wall,law.bypass(),0,1)));
+        }
+        pipes.add(new PassiveNetwork.Pipe(900+2*id,n,n+1,List.of(STUB),new FlowControl.Passive()));
+        var graph=new PassiveNetwork(nodes,pipes,island.graph().scheduledTransfers());
+        rig.coordinator.topology(Set.of(event),Set.of(id),List.of(new IslandCoordinator.Replacement(id,graph)),model,tick,island.clock().onlineTick(),Map.of(),Set.of(),Map.of(),()->{});
+    }
     // ---- the exchanger's real lines (W8, plan section 7) ----
 
     private static final long BYPASS_VALVE=30,FEED_VALVE=31,EXCHANGER_VALVE=32,INLET_TEE=120,OUTLET_TEE=121;
